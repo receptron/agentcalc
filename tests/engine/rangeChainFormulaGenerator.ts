@@ -98,3 +98,38 @@ export function callChainFormula(random: Random): string {
   const placed = pick(random, PLACES).split("#").join(chain);
   return random() < MORE_TERMS_SHARE ? `${placed}+${callChainFormula(random)}` : placed;
 }
+
+// Short pieces joined side by side, so one pair's drop lands beside another chain: a bracket touching a bracket
+// (`(A1)(B2)`), a reference coming to name a sheet (`B2!( B2 )`), a group becoming a call's arguments, a LET or LAMBDA
+// left uncalled, and brackets left open or closed early.
+const NEIGHBOURS = [
+  "(A1)",
+  "( B2 )",
+  "((C3))",
+  "Sheet2!A1",
+  "(Sheet2!B1)",
+  "(IF(1,A1,Sheet2!B1))",
+  "IF(1,A1,Sheet2!B1)",
+  "(INDEX(A1:B2,1,1))",
+  "B2",
+  "(A1:B2)",
+  "LET",
+  "LAMBDA",
+  "(x)",
+  "A",
+  "(A)",
+  "1",
+  "(1)",
+  "SUM((A1):B2)",
+  "(A1)(B2)",
+];
+const NEIGHBOUR_JOINS = ["+", " ", "", ",", ":", ":", ":", ")", "(", "!", "(", " :"];
+const NEIGHBOUR_WRAPS = ["#", "SUM(#)", "ROWS(#)", "LET(x,A1,#)", "IFERROR(#,1)", "(#)", "( # )", "SUM(#,1)", "#+1", "LAMBDA(y,#)(A1)"];
+const MOST_NEIGHBOURS = 7;
+
+/** Two to `MOST_NEIGHBOURS` short pieces joined side by side, in a call, a group or alone. */
+export function neighbouringChainsFormula(random: Random): string {
+  const pieces = several(random, MOST_NEIGHBOURS, 2, () => pick(random, NEIGHBOURS));
+  const joined = pieces.reduce((text, piece) => text + pick(random, NEIGHBOUR_JOINS) + piece);
+  return pick(random, NEIGHBOUR_WRAPS).replace("#", joined);
+}

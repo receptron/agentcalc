@@ -12,7 +12,7 @@ export interface TokenSpan {
 }
 
 /** For each `(` strictly inside `group`, the index of the `)` closing it inside `group`. */
-function closingBrackets(tokens: readonly FormulaToken[], { first, last }: TokenSpan): Map<number, number> {
+export function closingBrackets(tokens: readonly FormulaToken[], { first, last }: TokenSpan): Map<number, number> {
   const closing = new Map<number, number>();
   const open: number[] = [];
   tokens.slice(first + 1, last).forEach((token, offset) => {
@@ -31,15 +31,20 @@ function solidInside(tokens: readonly FormulaToken[], { first, last }: TokenSpan
   return at.index > first && at.index < last ? at.index : -1;
 }
 
-/** The group `group` wraps, spaces aside, when it wraps exactly one; undefined otherwise. */
-function wrappedGroup(tokens: readonly FormulaToken[], group: TokenSpan, closing: ReadonlyMap<number, number>): TokenSpan | undefined {
+/** The group `group` wraps, spaces aside, when it wraps exactly one; undefined otherwise. `closing` holds the pairs
+ *  inside `group`, as `closingBrackets` reads them. */
+export function wrappedGroup(tokens: readonly FormulaToken[], group: TokenSpan, closing: ReadonlyMap<number, number>): TokenSpan | undefined {
   const [start, end] = [solidInside(tokens, group, "start"), solidInside(tokens, group, "end")];
   return start !== -1 && isOther(tokens[start], "(") && closing.get(start) === end ? { first: start, last: end } : undefined;
 }
 
-/** `group`, a `(` group from its first to its last token, read from inside every bracket pair that only wraps another. */
-export function innermostGroup(tokens: readonly FormulaToken[], group: TokenSpan): TokenSpan {
-  const closing = closingBrackets(tokens, group);
+/** `group`, a `(` group from its first to its last token, read from inside every bracket pair that only wraps another;
+ *  `closing` may hold the pairs of an enclosing group. */
+export function innermostGroup(
+  tokens: readonly FormulaToken[],
+  group: TokenSpan,
+  closing: ReadonlyMap<number, number> = closingBrackets(tokens, group),
+): TokenSpan {
   const reached: { group: TokenSpan; inner: TokenSpan | undefined } = { group, inner: wrappedGroup(tokens, group, closing) };
   while (reached.inner !== undefined) {
     reached.group = reached.inner;

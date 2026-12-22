@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
+import { formulaTokens } from "../../src/engine/formulaTokens.ts";
+import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
-import { callChainFormula, chainFormula } from "./rangeChainFormulaGenerator.ts";
+import { callChainFormula, chainFormula, neighbouringChainsFormula } from "./rangeChainFormulaGenerator.ts";
 import { forTrials, pick, seededRandom, type Random } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
@@ -23,6 +25,13 @@ const MOST_DEPTH = 4;
 const MANY_OPERANDS = 400;
 // Far above the rewrite's time on a loaded machine, far below the cubic one it replaced.
 const MANY_OPERANDS_BUDGET_MS = 4000;
+// Nesting deep enough that reading each group again for every chain around it never ended, and that a level of stack
+// per group, or a pass per level costing the depth's square, took tens of seconds.
+const NESTED_DEPTH = 1000;
+const NESTED_BUDGET_MS = 8000;
+// Deep enough that reading each group of a sum around a chain afresh overruns the budget.
+const ARITHMETIC_DEPTH = 16000;
+const NEIGHBOURING_COUNT = 2000;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -487,6 +496,74 @@ describe(`rangeOperandBrackets: generated mixed formulas (RANGE_BRACKETS_SEED=${
   });
 });
 
+describe(`rangeOperandBrackets: generated neighbouring chains (RANGE_BRACKETS_SEED=${SEED})`, () => {
+  const random = seededRandom(SEED);
+  const formulas = Array.from({ length: NEIGHBOURING_COUNT }, () => neighbouringChainsFormula(random));
+
+  it("leaves out only brackets and the spaces inside them", () => {
+    formulas.forEach((formula) =>
+      assert.ok(onlyBracketsLeftOut(formula, withRangeOperandBracketsDropped(formula)), `${formula} (RANGE_BRACKETS_SEED=${SEED})`),
+    );
+  });
+
+  it("leaves no bracket it would drop", () => {
+    formulas.forEach((formula) => {
+      const once = withRangeOperandBracketsDropped(formula);
+      assert.equal(withRangeOperandBracketsDropped(once), once, `${formula} (RANGE_BRACKETS_SEED=${SEED})`);
+    });
+  });
+});
+
+describe("several pairs dropped in one pass, as main drops them one pair a pass", () => {
+  it("drops one pair where it touches another bracket: `A1(B2)` is a call", () => {
+    [
+      ["ROWS((x):SUM((A1):B2):(A1)(B2):A:A)", "ROWS((x):SUM((A1):B2):A1(B2):A:A)"],
+      ["SUM((A1)(B2):(A1)(A :(INDEX(A1:B2,1,1)),1)", "SUM((A1)B2:A1(A :(INDEX(A1:B2,1,1)),1)"],
+      ["(( B2 ):SUM((A1):B2) (x))LAMBDA:( B2 ):( B2 )(SUM((A1):B2))", "(B2:SUM((A1):B2) (x))LAMBDA:B2:B2(SUM((A1):B2))"],
+    ].forEach(([formula, dropped]) => assert.equal(withRangeOperandBracketsDropped(formula ?? ""), dropped, formula));
+  });
+
+  it("drains a chain inside another before the outer one takes its operands, where a sheet is named", () => {
+    const formula = "( (( (C2 ) )):IF(TRUE,(B4))) :( ( SUM(LET!B1,A2,'Jan:Mar'!$C2)) )";
+    assert.equal(withRangeOperandBracketsDropped(formula), "C2:IF(TRUE,(B4)) :SUM(LET!B1,A2,'Jan:Mar'!$C2)");
+  });
+
+  it("drops one pair where an error mark stands before it: `#A1` is no cell", () => {
+    assert.equal(withRangeOperandBracketsDropped("#(A1):(B2)"), "#A1:(B2)");
+  });
+
+  it("keeps a neighbour's brackets once a dropped pair leaves a reference naming a sheet", () => {
+    assert.equal(withRangeOperandBracketsDropped("ROWS(B2!( B2 ) :(A1))"), "ROWS(B2!B2 :(A1))");
+  });
+
+  it("leaves a chain in brackets that a drop before them makes a call's arguments", () => {
+    const formula = "SUM(SUM((A1):B2):(A1)((1):(INDEX(A1:B2,1,1)):(IF(1,A1,Sheet2!B1)))";
+    assert.equal(withRangeOperandBracketsDropped(formula), "SUM(SUM(A1:B2):A1((1):(INDEX(A1:B2,1,1)):(IF(1,A1,Sheet2!B1)))");
+  });
+
+  it("reads a chain whose brackets cross as main does: a run inside reaches past the outer `:`", () => {
+    assert.equal(withRangeOperandBracketsDropped("(SUM(A1:{):SUM(})):B2"), "(SUM(A1:{):SUM(})):B2");
+    assert.equal(withRangeOperandBracketsDropped("SUM((SUM(A1:{):SUM(})):B2)"), "SUM((SUM(A1:{):SUM(})):B2)");
+  });
+
+  it("reads tokens sharing one object at two places as it reads them apart", () => {
+    const body = "(A1):B2+(12):B2";
+    const shared = formulaTokens(body, SPREADSHEET_ERRORS);
+    [shared[6], shared[8]] = [shared[0], shared[2]];
+    assert.equal(withRangeOperandBracketsDropped(body, shared), "A1:B2+(12):B2");
+    const right = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `A1:(${inner})`, "B2");
+    const deep = formulaTokens(`${right}+1+1`, SPREADSHEET_ERRORS);
+    deep[deep.length - 1] = deep.at(-3) ?? { kind: "number", text: "1" };
+    const started_ms = performance.now();
+    assert.equal(withRangeOperandBracketsDropped(`${right}+1+1`, deep), `${"A1:".repeat(NESTED_DEPTH)}B2+1+1`);
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
+  });
+
+  it("reads a LET left uncalled by a drop as main does", () => {
+    assert.equal(withRangeOperandBracketsDropped("SUM((B2):IF(1,A1,Sheet2!B1))+LET (A1):B2"), "SUM(B2:IF(1,A1,Sheet2!B1))+LET A1:B2");
+  });
+});
+
 describe("a long formula of chains", () => {
   it("reads a long chain of bracketed calls naming a sheet, and many bracketed terms, in time far below cubic", () => {
     const calls = `SUM(${Array.from({ length: MANY_OPERANDS }, () => "(IF(1,A1,Sheet2!B1))").join(":")})`;
@@ -494,8 +571,49 @@ describe("a long formula of chains", () => {
     const started_ms = performance.now();
     assert.equal(withRangeOperandBracketsDropped(calls), calls.replaceAll("(IF(1,A1,Sheet2!B1))", "IF(1,A1,Sheet2!B1)"));
     assert.equal(withRangeOperandBracketsDropped(terms), terms.replaceAll("(A1)", "A1"));
+    assert.equal(withRangeOperandBracketsDropped(`(${terms}+Sheet2!A1)`), `(${terms.replaceAll("(A1)", "A1")}+Sheet2!A1)`);
+    assert.equal(withRangeOperandBracketsDropped(`LET(x,Sheet2!A1,${terms})`), `LET(x,Sheet2!A1,${terms.replaceAll("(A1)", "A1")})`);
     // A timeout cannot fire while the rewrite holds the event loop, so the time is asserted after it returns.
     assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
+  });
+
+  it("reads chains nested deep in a left or a right operand, beside a sheet or not, in time far below cubic, without a stack as deep", () => {
+    const left = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `(${inner}):B2`, "A1");
+    const right = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `A1:(${inner})`, "B2");
+    const started_ms = performance.now();
+    assert.equal(withRangeOperandBracketsDropped(`ROWS(${left})`), `ROWS(A1${":B2".repeat(NESTED_DEPTH)})`);
+    assert.equal(withRangeOperandBracketsDropped(`ROWS(${right})`), `ROWS(${"A1:".repeat(NESTED_DEPTH)}B2)`);
+    assert.equal(withRangeOperandBracketsDropped(`${left}+Sheet2!A1`), `A1${":B2".repeat(NESTED_DEPTH)}+Sheet2!A1`);
+    assert.equal(withRangeOperandBracketsDropped(`SUM(${left},Sheet2!A1)`), `SUM(A1${":B2".repeat(NESTED_DEPTH)},Sheet2!A1)`);
+    assert.equal(withRangeOperandBracketsDropped(`(${left}+Sheet2!A1)`), `(A1${":B2".repeat(NESTED_DEPTH)}+Sheet2!A1)`);
+    assert.equal(withRangeOperandBracketsDropped(`LET(x,Sheet2!A1,${left})`), `LET(x,Sheet2!A1,A1${":B2".repeat(NESTED_DEPTH)})`);
+    const sums = `A1:(${"(".repeat(NESTED_DEPTH)}B2${"+1)".repeat(NESTED_DEPTH)})`;
+    assert.equal(withRangeOperandBracketsDropped(sums), sums);
+    const crossed = `(C3):D4+${"A1:(F(".repeat(NESTED_DEPTH)}{${")+1)".repeat(NESTED_DEPTH)}`;
+    assert.equal(withRangeOperandBracketsDropped(crossed), crossed.replace("(C3)", "C3"));
+    const percent = `${"(A1):B2+".repeat(NESTED_DEPTH)}A1:(B2)%`;
+    assert.equal(withRangeOperandBracketsDropped(percent), `${"A1:B2+".repeat(NESTED_DEPTH)}A1:B2%`);
+    const calls = `A1:(${"SUM(".repeat(NESTED_DEPTH)}B2${")".repeat(NESTED_DEPTH)})`;
+    assert.equal(withRangeOperandBracketsDropped(calls), calls.replace("(", "").replace(/\)$/, ""));
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
+  });
+});
+
+describe("a long formula of chains beside percent, spaces and groups", () => {
+  it("reads a sum around a call holding a chain, percent terms, and sheeted terms spaced or grouped, without a pass per pair", () => {
+    const sheeted = "(IF(1,A1,S!B1))";
+    const unbracketed = (text: string): string => text.replaceAll(sheeted, "IF(1,A1,S!B1)").replace(/\((A1|B2|C3)\)/g, "$1");
+    const sums = (end: string): string => `A1:(${"(".repeat(ARITHMETIC_DEPTH)}SUM(B2:${end})${"+1)".repeat(ARITHMETIC_DEPTH)})`;
+    const started_ms = performance.now();
+    [sums("C3"), sums("{C3")].forEach((formula) => assert.equal(withRangeOperandBracketsDropped(formula), formula));
+    [
+      `${Array(NESTED_DEPTH).fill(sheeted).join(":")}+A1:(B2)%`,
+      Array(NESTED_DEPTH).fill("A1:(B2)%").join("+"),
+      `SUM(${"(A1):B2+".repeat(NESTED_DEPTH)}1):(C3)%`,
+      Array(NESTED_DEPTH).fill(`${sheeted}:B2`).join(" + "),
+      Array(NESTED_DEPTH).fill(`(${sheeted}:B2)`).join("+"),
+    ].forEach((formula) => assert.equal(withRangeOperandBracketsDropped(formula), unbracketed(formula)));
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
   });
 
   it("drops every bracket around a deeply grouped cell at once", () => {
