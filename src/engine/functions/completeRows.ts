@@ -4,7 +4,7 @@
  * out answering blank.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 
 export interface CompleteRows {
@@ -35,8 +35,16 @@ export function completeRows(grid: CellArray): CompleteRows | SpreadsheetError {
   return { rows, kept, height: grid.length, width };
 }
 
-/** One answer row per table row: the kept rows' answers in place, a blank row of `width` for each other. */
-export function alignedRows(answers: readonly (readonly CellValue[])[], { kept, height }: CompleteRows, width: number): CellArray {
+// V8's largest array: a block past it could not be laid out to read, so no answer that large was ever built.
+const MAX_LAID_OUT_CELLS = 2 ** 27;
+
+/** Whether an answer of `height` rows and `width` columns holds more cells than can be laid out. */
+export const isTooLargeToLayOut = (height: number, width: number): boolean => height * width > MAX_LAID_OUT_CELLS;
+
+/** One answer row per table row: the kept rows' answers in place, a blank row of `width` for each other; #NUM!
+ *  when that is too large to lay out. */
+export function alignedRows(answers: readonly (readonly CellValue[])[], { kept, height }: CompleteRows, width: number): CellArray | SpreadsheetError {
+  if (isTooLargeToLayOut(height, width)) return NUM_ERROR;
   const byRow = new Map(kept.map((row, index) => [row, answers[index] ?? []]));
   return Array.from({ length: height }, (_, row) => {
     const answer = byRow.get(row);

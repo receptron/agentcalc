@@ -25,7 +25,8 @@ const polyFeaturesHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(settings)) return settings;
   const names = polynomialNames(data.width, settings);
   const rows = data.rows.map((row) => polynomialRow(row, settings).map(finiteOrNum));
-  return [names, ...alignedRows(rows, data, names.length)];
+  const aligned = alignedRows(rows, data, names.length);
+  return isSpreadsheetErrorValue(aligned) ? aligned : [names, ...aligned];
 };
 
 functionRegistry.register({

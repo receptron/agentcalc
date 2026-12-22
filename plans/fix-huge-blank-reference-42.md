@@ -13,7 +13,7 @@ KMEANS before the change.
 The readers that keep only a table's complete numeric rows (completeRows.ts) and so never need the blank places:
 
 - PCA and FACTOR.ANALYSIS (`tableArg`, multivariate.ts), with the header row
-- DISTANCE.MATRIX, MAHALANOBIS, KMEANS (data and start centres), LINKAGE, DBSCAN (clustering.ts)
+- DISTANCE.MATRIX, MAHALANOBIS, KMEANS (data and start centres), LINKAGE, CLUSTERS, DBSCAN (clustering.ts)
 - PLS and CCA (both blocks), NMF (latent-variables.ts)
 - SCALE, POLYFEATURES, SPLINEFEATURES, and the geometry tables (POLYGON.*, POINT.IN.POLYGON, CONVEXHULL, NEAREST)
 
@@ -30,6 +30,10 @@ reference there is still `#ERROR!`; their answers are often as large as the bloc
 - `completeRows.ts`: `sideBySide`, two tables' complete rows joined row by row (PLS and CCA).
 - `table-args.ts`: `cellBlock` reads a sole reference through `getSparseRangeValues` when it reaches past the sheet
   (as `matrixArg` already does), else through `cellGrid`; `completeRowsArg` is its complete rows.
+- `completeRows.ts`: `alignedRows`, and DISTANCE.MATRIX's `alignedSquare`, answer `#NUM!` for an answer of more cells
+  than V8's largest array, checked before anything is built. The dense read could not lay out a block that large, so
+  no answer that large was built before; a block reaching past the sheet with one full row would otherwise lay out
+  billions of blank answer cells.
 - The callers above read through these. Error order (X's errors, then Y's; the header's before has_header's own) and
   the block's dimensions are kept.
 

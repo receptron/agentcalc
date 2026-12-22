@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blockCompleteRows, blockFirstError, blockHeight, blockRow } from "../../src/engine/functions/cellBlock.ts";
-import { completeRows, sideBySide } from "../../src/engine/functions/completeRows.ts";
+import { alignedRows, completeRows, isTooLargeToLayOut, sideBySide, type CompleteRows } from "../../src/engine/functions/completeRows.ts";
 import type { SparseGrid } from "../../src/engine/sparseCells.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray, CellValue } from "../../src/engine/types.ts";
@@ -87,6 +87,16 @@ const ERROR_FREE = CELLS.filter((cell) => !isSpreadsheetErrorValue(cell));
 const errorFreeTable = (random: Random, height: number, width: number): CellArray =>
   Array.from({ length: height }, () => Array.from({ length: width }, () => pick(random, ERROR_FREE)));
 
+describe("an answer laid out on a table's rows", () => {
+  it("is #NUM! past the cells that can be laid out, and built below them", () => {
+    const tall: CompleteRows = { rows: [[1]], kept: [0], height: 1_048_576, width: 1 };
+    assert.equal(alignedRows([[1, 2]], { ...tall, height: 262_144 }, 16_384), NUM_ERROR);
+    assert.ok(isTooLargeToLayOut(2 ** 14, 2 ** 13 + 1));
+    assert.ok(!isTooLargeToLayOut(2 ** 14, 2 ** 13));
+    assert.deepEqual(alignedRows([[7]], { ...tall, height: 2 }, 1), [[7], [""]]);
+  });
+});
+
 describe("two tables side by side", () => {
   it("keeps the rows complete in both, as the tables joined cell by cell would", () => {
     forTrials(SEED, TRIALS, (random) => {
@@ -113,12 +123,35 @@ describe("the listwise functions over a reference of billions of blank places", 
         `=NMF(${HUGE},1)`,
         `=SCALE(${HUGE},"minmax")`,
         `=CONVEXHULL(${HUGE})`,
+        `=KMEANS({1;2},1,,${HUGE})`,
+        `=POLYFEATURES(${HUGE},2)`,
+        `=SPLINEFEATURES(${HUGE},3,2)`,
+        `=CLUSTERS(${HUGE},2)`,
       ],
     );
+    const expected = [
+      DIV_ZERO_ERROR,
+      DIV_ZERO_ERROR,
+      NUM_ERROR,
+      DIV_ZERO_ERROR,
+      NUM_ERROR,
+      NUM_ERROR,
+      VALUE_ERROR,
+      VALUE_ERROR,
+      NUM_ERROR,
+      NUM_ERROR,
+      NUM_ERROR,
+    ];
     assert.deepEqual(
       answers,
-      [DIV_ZERO_ERROR, DIV_ZERO_ERROR, NUM_ERROR, DIV_ZERO_ERROR, NUM_ERROR, NUM_ERROR, VALUE_ERROR].map((error) => error.code),
+      expected.map((error) => error.code),
     );
+  });
+
+  it("refuse an answer too large to lay out, before building it", AT_ONCE, () => {
+    const filledRow = Array.from({ length: 16_384 }, (_, column) => ({ v: column + 1 }));
+    const answers = valuesOn([{ name: "S", data: [filledRow] }], [`=SUM(DISTANCE.MATRIX(${HUGE}))`, `=SUM(SCALE(${HUGE},"minmax"))`]);
+    assert.deepEqual(answers, [NUM_ERROR.code, NUM_ERROR.code]);
   });
 
   it("read the rows inside the sheet as a reference ending there reads them", AT_ONCE, () => {
