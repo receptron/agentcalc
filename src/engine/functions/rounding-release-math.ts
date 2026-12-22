@@ -18,3 +18,7 @@ export interface BlockingShare {
  *  at one point is caught when it comes back to one of them. */
 export const isRoundingRelease = (released: readonly number[], blocking: BlockingShare | undefined, ray: boolean): boolean =>
   blocking !== undefined && released.includes(blocking.index) && blocking.length <= blocking.lengthNoise && (ray || blocking.length < 1);
+
+/** Whether two lists of row indices, each holding a row at most once, name the same rows. */
+export const isSameRowSet = (rows: readonly number[], others: readonly number[]): boolean =>
+  rows.length === others.length && rows.every((row) => others.includes(row));

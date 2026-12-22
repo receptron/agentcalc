@@ -29,7 +29,7 @@ import {
   type SubspaceStep,
 } from "./quadratic-step-math";
 import { isExactKktVertex } from "./exact-kkt-math";
-import { isRoundingRelease, type BlockingShare } from "./rounding-release-math";
+import { isRoundingRelease, isSameRowSet, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
 export interface Constraint {
@@ -62,6 +62,8 @@ export interface SearchState extends Point {
   certified?: boolean;
   /** problem.isExactProgram's answer, once asked. */
   exactProgram?: boolean;
+  /** The working set last found no exact KKT vertex at this x, not tried again until x moves. */
+  failedVertex: number[];
 }
 
 // Moves the search may make per constraint and variable before it is #NUM!: an active-set search takes a few per
@@ -199,7 +201,7 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
     Object.assign(state, { ...moved(state, step.direction, blocking.length, blocking.lengthNoise), working: [...state.working, blocking.index] });
     state.x = heldAtBounds(problem, state);
   }
-  if (state.x.some((value, at) => value !== before[at])) state.released = [];
+  if (state.x.some((value, at) => value !== before[at])) Object.assign(state, { released: [], failedVertex: [] });
   return "moved";
 }
 
@@ -216,12 +218,17 @@ function stepAfterRelease(
   return stepTo(problem, state, step, blocking);
 }
 
-/** Whether, with `blocking` held again, x is an exact KKT point of an exact program; the program is asked once. */
+/** Whether, with `blocking` held again, x is an exact KKT vertex of an exact program; the program is asked once, and a
+ *  working set too small for a vertex or already failed at this x is not checked. */
 function isCertified(problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare): boolean {
   if (problem.isExactProgram === undefined || state.exactProgram === false) return false;
   const working = [...state.working, blocking.index];
-  if (!isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x)) return false;
-  state.exactProgram ??= problem.isExactProgram();
+  if (working.length < state.x.length || isSameRowSet(working, state.failedVertex)) return false;
+  if (!isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x)) {
+    state.failedVertex = working;
+    return false;
+  }
+  state.exactProgram = problem.isExactProgram();
   if (state.exactProgram) Object.assign(state, { working, certified: true });
   return state.exactProgram;
 }
@@ -240,7 +247,7 @@ function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "opti
 /** The search from `start`, a point meeting every constraint: x and the constraints held there; "unbounded" when a ray
  *  lowers the objective without end; #NUM! past the move budget. */
 export function activeSetSearch(problem: ActiveSetProblem, start: Point): SearchState | "unbounded" | SpreadsheetError {
-  const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false, released: [] };
+  const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false, released: [], failedVertex: [] };
   state.x = heldAtBounds(problem, state);
   const moves = moveBudget(start.x.length, problem.constraints.length);
   for (let move = 0; move < moves; move += 1) {

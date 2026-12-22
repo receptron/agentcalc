@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isRoundingRelease } from "../../src/engine/functions/rounding-release-math.ts";
+import { isRoundingRelease, isSameRowSet } from "../../src/engine/functions/rounding-release-math.ts";
 
 describe("isRoundingRelease", () => {
   it("is true when the released constraint blocks the step at length 0", () => {
@@ -43,5 +43,19 @@ describe("isRoundingRelease", () => {
 
   it("reads index 0 as a constraint like any other", () => {
     assert.equal(isRoundingRelease([0], { index: 0, length: 0, lengthNoise: 0 }, false), true);
+  });
+});
+
+describe("isSameRowSet", () => {
+  it("is true for the same rows in any order", () => {
+    assert.equal(isSameRowSet([0, 4, 9, 10], [10, 0, 9, 4]), true);
+    assert.equal(isSameRowSet([], []), true);
+  });
+
+  it("is false for a different row, one more or fewer, or an empty list against rows", () => {
+    assert.equal(isSameRowSet([0, 4, 9], [0, 4, 10]), false);
+    assert.equal(isSameRowSet([0, 4], [0, 4, 9]), false);
+    assert.equal(isSameRowSet([0, 4, 9], [0, 4]), false);
+    assert.equal(isSameRowSet([3], []), false);
   });
 });
