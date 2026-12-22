@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["numpy==2.5.5", "pandas==2.3.3", "utilsforecast==0.2.17", "statsmodels==0.15.0"]
+# requires-python = ">=3.12"
+# dependencies = ["numpy==2.2.6", "pandas==2.3.3", "utilsforecast==0.2.17", "statsmodels==0.15.0"]
 # ///
 """Reference answers for FORECAST.SCORE and DM.TEST.
 
@@ -35,7 +35,7 @@ OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "forecast-sc
 SCALES = [1, 1, 1, 1e-7, 1e9]
 SEASONS = [1, 1, 2, 4, 7, 12]
 LEVELS = [80, 90, 95, 99]
-LOSSES = ["mse", "mae", "mape", 1.5, 3]
+LOSSES = ["mse", "mae", "mad", "mape", 1.5, 3]
 
 
 def seasonal_series(rng, length, season, scale, start=0):
@@ -45,7 +45,7 @@ def seasonal_series(rng, length, season, scale, start=0):
 
 
 def number_or_none(value):
-    return None if value is None or math.isnan(value) else float(value)
+    return None if value is None or not math.isfinite(value) else float(value)
 
 
 def loss_frame(actual, columns):
@@ -134,7 +134,7 @@ def main():
         "seed": SEED,
         "cases": [{"kind": "score", **score_case(rng)} for _ in range(SCORE_CASES)] + [{"kind": "dm", **dm_case(rng)} for _ in range(DM_CASES)],
     }
-    OUT.write_text(json.dumps(cases, indent=2) + "\n")
+    OUT.write_text(json.dumps(cases, indent=2, allow_nan=False) + "\n")
 
 
 if __name__ == "__main__":

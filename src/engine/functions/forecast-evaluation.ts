@@ -10,7 +10,7 @@ import { dieboldMariano, DM_LOSS_WORDS, type DmLoss } from "./dm-test-math";
 import {
   FORECAST_METRICS,
   forecastScore,
-  intervalBounds,
+  forecastColumns,
   isIntervalMetric,
   pointColumns,
   trainingPoints,
@@ -18,6 +18,7 @@ import {
   type ForecastOptions,
   type ForecastPoints,
 } from "./forecast-score-math";
+import { finiteCell } from "./series-transforms-math";
 import { booleanArg, cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { wordFrom } from "./wordArg";
 
@@ -38,15 +39,8 @@ function countArg(args: string[], context: FunctionContext, at: number): Read<nu
 }
 
 /** The holdout's points: actual against the point forecast, or against the interval's two bounds. */
-function forecastPoints(args: string[], context: FunctionContext, metric: ForecastMetric): Read<ForecastPoints> {
-  const actual = cellGrid(args, context, 0).flat();
-  const forecast = cellGrid(args, context, 1);
-  const bounds = isIntervalMetric(metric) ? intervalBounds(forecast) : [forecast.flat()];
-  if (isSpreadsheetErrorValue(bounds)) return bounds;
-  const columns = pointColumns([actual, ...bounds]);
-  if (isSpreadsheetErrorValue(columns)) return columns;
-  return { actual: columns[0] ?? [], forecast: columns[1] ?? [], upper: columns[2] ?? [] };
-}
+const forecastPoints = (args: string[], context: FunctionContext, metric: ForecastMetric): Read<ForecastPoints> =>
+  forecastColumns(cellGrid(args, context, 0), cellGrid(args, context, 1), isIntervalMetric(metric));
 
 /** pinball's quantile, from 0 to 1 (0.5 when left out), or winkler's level, strictly between 0 and 1 (0.95). */
 function quantileArg(args: string[], context: FunctionContext, metric: ForecastMetric): Read<number> {
@@ -75,7 +69,7 @@ const scoreHandler: FunctionHandler = (args, context) => {
   const points = forecastPoints(args, context, metric);
   if (isSpreadsheetErrorValue(points)) return points;
   const options = forecastOptions(args, context, metric);
-  return isSpreadsheetErrorValue(options) ? options : forecastScore(metric, points, options);
+  return isSpreadsheetErrorValue(options) ? options : finiteCell(forecastScore(metric, points, options));
 };
 
 /** DM.TEST's loss: "mse" (also when left out), "mae", "mad", "mape", or a power above 0 (#NUM! otherwise). */

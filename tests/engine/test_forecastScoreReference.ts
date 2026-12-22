@@ -97,9 +97,14 @@ describeReference(
     const n = each.actual.length;
     const loss = typeof each.loss === "string" ? `"${each.loss}"` : String(each.loss);
     const formula = `=DM.TEST(A1:A${n},B1:B${n},C1:C${n},${each.horizon},${loss},${each.harvey ? "TRUE" : "FALSE"})`;
-    const answer = answerOf(formula, columnsOf([each.actual, each.first, each.second])).map((row) => row[1]);
+    const cells = answerOf(formula, columnsOf([each.actual, each.first, each.second]));
+    const answer = cells.map((row) => row[1]);
     const [statistic, pvalue, lags] = each.answer;
-    assert.ok(typeof statistic === "number" && close(answer[0], statistic, STATISTIC_FLOOR), `${formula} statistic: ${String(answer[0])} vs ${statistic}`);
+    if (statistic === null || statistic === undefined) {
+      assert.deepEqual(cells, [["#DIV/0!"]], formula);
+      return;
+    }
+    assert.ok(close(answer[0], statistic, STATISTIC_FLOOR), `${formula} statistic: ${String(answer[0])} vs ${statistic}`);
     assert.ok(typeof pvalue === "number" && close(answer[1], pvalue, Number.MIN_VALUE), `${formula} pvalue: ${String(answer[1])} vs ${pvalue}`);
     assert.equal(answer[2], lags, formula);
   },

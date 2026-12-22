@@ -6,6 +6,7 @@
 
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { mean } from "./analysis-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -48,11 +49,25 @@ export function pointColumns(columns: readonly (readonly CellValue[])[]): Read<n
   return read.every(isNumberList) ? read : VALUE_ERROR;
 }
 
-/** An interval forecast's lower and upper bounds: the two columns of a table two wide, else the two rows of a
- *  table two high; #N/A for any other shape. */
-export function intervalBounds(grid: readonly (readonly CellValue[])[]): Read<[CellValue[], CellValue[]]> {
+/** An interval forecast's lower and upper bounds: for a row of actual values the two rows of a table two high,
+ *  else the two columns of a table two wide, else its two rows; #N/A for any other shape. */
+export function intervalBounds(grid: readonly (readonly CellValue[])[], actualIsRow: boolean): Read<[CellValue[], CellValue[]]> {
+  const rows = (): [CellValue[], CellValue[]] => [[...(grid[0] ?? [])], [...(grid[1] ?? [])]];
+  if (actualIsRow && grid.length === BOUNDS) return rows();
   if (grid.length > 0 && grid.every((row) => row.length === BOUNDS)) return [grid.map((row) => row[0] ?? ""), grid.map((row) => row[1] ?? "")];
-  return grid.length === BOUNDS ? [[...(grid[0] ?? [])], [...(grid[1] ?? [])]] : NA_ERROR;
+  return grid.length === BOUNDS ? rows() : NA_ERROR;
+}
+
+/** The holdout's points from the actual and forecast tables: an error in either first, then the interval's
+ *  shape (for an interval metric), then the pairing `pointColumns` reads. */
+export function forecastColumns(actual: CellValue[][], forecast: CellValue[][], interval: boolean): Read<ForecastPoints> {
+  const failed = firstError(actual.flat()) ?? firstError(forecast.flat());
+  if (failed) return failed;
+  const bounds = interval ? intervalBounds(forecast, actual.length === 1) : [forecast.flat()];
+  if (isSpreadsheetErrorValue(bounds)) return bounds;
+  const columns = pointColumns([actual.flat(), ...bounds]);
+  if (isSpreadsheetErrorValue(columns)) return columns;
+  return { actual: columns[0] ?? [], forecast: columns[1] ?? [], upper: columns[2] ?? [] };
 }
 
 /** A training series' cells: a blank cell a missing point, an error the answer, anything else no number #VALUE!. */
@@ -74,71 +89,74 @@ function seasonalDifferences(train: readonly (number | null)[], season: number):
   });
 }
 
-/** The holdout's mean of `loss` over the training series' mean of it on the seasonal differences; no
- *  difference, or a mean of 0, is #DIV/0!. */
-function seasonallyScaled(points: ForecastPoints, options: ForecastOptions, loss: (error: number) => number): Read<number> {
-  const differences = seasonalDifferences(options.train, options.season);
-  const scale = differences.length === 0 ? 0 : meanOf(differences.map(loss));
-  return scale === 0 ? DIV_ZERO_ERROR : meanOf(errorsOf(points).map(loss)) / scale;
+/** The mean square of `values` as a mantissa and the power of two it is multiplied by twice, so neither the
+ *  squares of values far from 1 nor their sum overflow or underflow. */
+function meanSquare(values: readonly number[]): { mantissa: number; exponent: number } {
+  const exponent = scaleExponent(values);
+  return { mantissa: meanOf(scaledBy(values, exponent).map((value) => value * value)), exponent };
 }
 
-/** |f − y| / (|f| + |y|) at each point, 0 where both are 0. */
-const symmetricErrors = ({ actual, forecast }: ForecastPoints): number[] =>
-  actual.map((value, at) => {
-    const predicted = forecast[at] ?? 0;
-    const denominator = Math.abs(predicted) + Math.abs(value);
-    return denominator === 0 ? 0 : Math.abs(predicted - value) / denominator;
-  });
+/** mase: the holdout's mean |error| over the mean |seasonal difference| of train; rmsse: the root of the ratio of
+ *  their mean squares. No difference, or a scale of 0, is #DIV/0!. */
+function seasonallyScaled(points: ForecastPoints, options: ForecastOptions, squared: boolean): Read<number> {
+  const differences = seasonalDifferences(options.train, options.season);
+  if (differences.length === 0) return DIV_ZERO_ERROR;
+  if (!squared) {
+    const scale = mean(differences.map(Math.abs));
+    return scale === 0 ? DIV_ZERO_ERROR : mean(errorsOf(points).map(Math.abs)) / scale;
+  }
+  const errors = meanSquare(errorsOf(points));
+  const scale = meanSquare(differences);
+  if (scale.mantissa === 0) return DIV_ZERO_ERROR;
+  return timesPowerOfTwo(Math.sqrt(errors.mantissa / scale.mantissa), errors.exponent - scale.exponent);
+}
+
+/** |f − y| / (|f| + |y|), 0 where both are 0; halved first where the raw sum overflows. */
+function symmetricError(value: number, predicted: number): number {
+  const denominator = Math.abs(predicted) + Math.abs(value);
+  if (denominator === 0) return 0;
+  const ratio = Math.abs(predicted - value) / denominator;
+  return Number.isFinite(ratio) ? ratio : Math.abs(predicted / 2 - value / 2) / (Math.abs(predicted / 2) + Math.abs(value / 2));
+}
 
 function weightedAbsolutePercentage(points: ForecastPoints): Read<number> {
-  const scale = meanOf(points.actual.map(Math.abs));
-  return scale === 0 ? DIV_ZERO_ERROR : meanOf(errorsOf(points).map(Math.abs)) / scale;
+  const scale = mean(points.actual.map(Math.abs));
+  return scale === 0 ? DIV_ZERO_ERROR : mean(errorsOf(points).map(Math.abs)) / scale;
 }
 
-const pinball = (points: ForecastPoints, q: number): number => meanOf(errorsOf(points).map((error) => Math.max(q * error, (q - 1) * error)));
+const pinball = (points: ForecastPoints, q: number): number => mean(errorsOf(points).map((error) => Math.max(q * error, (q - 1) * error)));
 
 const covered = ({ actual, forecast, upper }: ForecastPoints): number[] =>
   actual.map((value, at) => (value >= (forecast[at] ?? 0) && value <= (upper[at] ?? 0) ? 1 : 0));
 
-/** The interval's width plus 2/α times how far the actual falls outside it, α = 1 − level. */
+/** How far y falls outside [low, high], a fall below taking precedence as utilsforecast's when/otherwise. */
+const miss = (value: number, low: number, high: number): number => (value < low ? low - value : value > high ? value - high : 0);
+
+/** The mean of the interval's width plus 2/α times the miss, α = 1 − level. */
 function winkler({ actual, forecast, upper }: ForecastPoints, level: number): number {
   const penalty = 2 / (1 - level);
-  return meanOf(
+  return mean(
     actual.map((value, at) => {
       const low = forecast[at] ?? 0;
       const high = upper[at] ?? 0;
-      return high - low + penalty * (Math.max(low - value, 0) + Math.max(value - high, 0));
+      return high - low + penalty * miss(value, low, high);
     }),
   );
 }
 
 type Metric = (points: ForecastPoints, options: ForecastOptions) => Read<number>;
 
-/** Each metric, and how it grows with the data: an answer in data^degree. */
-const METRICS: Readonly<Record<ForecastMetric, { score: Metric; degree: number }>> = {
-  mase: { score: (points, options) => seasonallyScaled(points, options, Math.abs), degree: 0 },
-  rmsse: {
-    score: (points, options) => {
-      const ratio = seasonallyScaled(points, options, (error) => error * error);
-      return isSpreadsheetErrorValue(ratio) ? ratio : Math.sqrt(ratio);
-    },
-    degree: 0,
-  },
-  smape: { score: (points) => meanOf(symmetricErrors(points)), degree: 0 },
-  wape: { score: weightedAbsolutePercentage, degree: 0 },
-  pinball: { score: (points, options) => pinball(points, options.q), degree: 1 },
-  coverage: { score: (points) => meanOf(covered(points)), degree: 0 },
-  winkler: { score: (points, options) => winkler(points, options.q), degree: 1 },
+const METRICS: Readonly<Record<ForecastMetric, Metric>> = {
+  mase: (points, options) => seasonallyScaled(points, options, false),
+  rmsse: (points, options) => seasonallyScaled(points, options, true),
+  smape: ({ actual, forecast }) => meanOf(actual.map((value, at) => symmetricError(value, forecast[at] ?? 0))),
+  wape: weightedAbsolutePercentage,
+  pinball: (points, options) => pinball(points, options.q),
+  coverage: (points) => meanOf(covered(points)),
+  winkler: (points, options) => winkler(points, options.q),
 };
 
-/** FORECAST.SCORE: the metric over the points, every value divided by one power of two near their largest
- *  magnitude and the answer multiplied back by its degree, so no square on the way overflows or underflows. */
-export function forecastScore(metric: ForecastMetric, points: ForecastPoints, options: ForecastOptions): Read<number> {
-  const known = options.train.filter((value): value is number => value !== null);
-  const exponent = scaleExponent([...points.actual, ...points.forecast, ...points.upper, ...known]);
-  const scaled = { actual: scaledBy(points.actual, exponent), forecast: scaledBy(points.forecast, exponent), upper: scaledBy(points.upper, exponent) };
-  const train = options.train.map((value) => (value === null ? null : timesPowerOfTwo(value, -exponent)));
-  const { score, degree } = METRICS[metric];
-  const answer = score(scaled, { ...options, train });
-  return isSpreadsheetErrorValue(answer) ? answer : timesPowerOfTwo(answer, degree * exponent);
-}
+/** FORECAST.SCORE: the metric over the points. Errors, differences and interval terms are formed from the values
+ *  as given and each mean scales itself, so a small point beside a large one keeps its digits; an answer past
+ *  the largest number stays infinite, for the caller to make #NUM!. */
+export const forecastScore = (metric: ForecastMetric, points: ForecastPoints, options: ForecastOptions): Read<number> => METRICS[metric](points, options);

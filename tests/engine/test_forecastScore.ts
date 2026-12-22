@@ -41,6 +41,34 @@ describe("FORECAST.SCORE on a worked example", () => {
     assert.equal(interval("winkler", ",,,0.5"), (6 + 4 * 0.5) / 4);
   });
 
+  it("reads a 2×2 interval as rows beside a row of actual values, as columns beside a column", () => {
+    assert.equal(answer(`=FORECAST.SCORE({5,6},{0,4;7,10},"coverage")`), 1);
+    assert.equal(answer(`=FORECAST.SCORE({5;6},{0,7;4,10},"coverage")`), 1);
+  });
+
+  it("takes a fall below the interval first where the bounds cross, as utilsforecast", () => {
+    assert.equal(answer(`=FORECAST.SCORE(5,{7,3},"winkler",,,0.5)`), 4);
+  });
+
+  it("keeps a small point's digits beside a large one", () => {
+    const rows: StoredCellValue[][] = [
+      [1e300, 1e300, 1e300, 1],
+      [1e-50, 2e-50, 3e-50, 2],
+    ];
+    assert.equal(answer(`=FORECAST.SCORE(A1:A2,B1:B2,"smape")`, rows), 1e-50 / 3e-50 / 2);
+    assert.equal(answer(`=FORECAST.SCORE(A1:A2,B1:B2,"pinball")`, rows), 2.5e-51);
+    assert.equal(answer(`=FORECAST.SCORE(A1:A2,B1:C2,"coverage")`, rows), 0.5);
+    const unit: StoredCellValue[][] = [
+      [1e300, 1e300, 1],
+      [1, 2, 2],
+    ];
+    assert.equal(answer(`=FORECAST.SCORE(A1:A2,B1:B2,"rmsse",C1:C2)`, unit), Math.sqrt(0.5));
+  });
+
+  it("is #NUM! for an answer past the largest number", () => {
+    assert.equal(answer(`=FORECAST.SCORE(1E308,-1E308,"pinball",,,1)`), "#NUM!");
+  });
+
   it("reads an interval laid out as two rows", () => {
     const rows: StoredCellValue[][] = [ACTUAL, LOWER, UPPER];
     assert.equal(answer(`=FORECAST.SCORE(A1:D1,A2:D3,"coverage")`, rows), 0.75);
@@ -90,6 +118,10 @@ describe("FORECAST.SCORE's data", () => {
       [4, 5, 5],
     ];
     assert.equal(answer(`=FORECAST.SCORE(A1:A4,B1:B4,"mase",C1:C4)`, rows), (0 + 1 + 1) / 3);
+  });
+
+  it("answers an error before refusing an interval's shape", () => {
+    assert.equal(answer(`=FORECAST.SCORE(1,A1,"coverage")`, [["=1/0"]]), "#DIV/0!");
   });
 
   it("answers an error cell, lists of different lengths, no pair and text", () => {
@@ -179,6 +211,25 @@ describe("DM.TEST", () => {
     );
   });
 
+  it("is #DIV/0! for a constant differential however it rounds, and bounds its work for a large h", () => {
+    const zeros: StoredCellValue[][] = Array.from({ length: 7 }, () => [0, 0.1, 0]);
+    assert.deepEqual(dm(',1,"mae"', zeros), [["#DIV/0!"]]);
+    assert.equal(dm(",100000000")[2]?.[1], 99999999);
+  });
+
+  it("answers the same at a power of the errors whatever their magnitude", () => {
+    const at = (scale: number): CellValue[][] => dm(",1,3", [1, 2, 3].map((value) => [0, value * scale, 0]).concat([[0, 0.5 * scale, 1 * scale]]));
+    const near = at(1).map((row) => Number(row[1]));
+    [at(1e60), at(1e-60)].forEach((far) =>
+      far.forEach((row, index) => assert.ok(Math.abs(Number(row[1]) - (near[index] ?? 0)) <= 1e-12 * Math.abs(near[index] ?? 0))),
+    );
+  });
+
+  it("reads mad as mae, a pair with a blank cell left out", () => {
+    const rows: StoredCellValue[][] = [...DM_ROWS, [6, "", 6.5]];
+    assert.deepEqual(dm(',1,"mad"', rows), dm(',1,"mae"', DM_ROWS));
+  });
+
   it("names numpy's lags: ⌈n^⅓⌉ as n ** (1/3) rounds it, or h − 1", () => {
     assert.equal(defaultLags(8, 1), 2);
     assert.equal(defaultLags(27, 1), 3);
@@ -248,18 +299,47 @@ describe("the pure readers", () => {
       ],
     );
     assert.deepEqual(
-      intervalBounds([
-        [1, 2],
-        [3, 4],
-        [5, 6],
-      ]),
+      intervalBounds(
+        [
+          [1, 2],
+          [3, 4],
+          [5, 6],
+        ],
+        false,
+      ),
       [
         [1, 3, 5],
         [2, 4, 6],
       ],
     );
-    assert.deepEqual(intervalBounds([[1, 2, 3]]), NA_ERROR);
-    assert.deepEqual(intervalBounds([]), NA_ERROR);
+    assert.deepEqual(intervalBounds([[1, 2, 3]], true), NA_ERROR);
+    assert.deepEqual(
+      intervalBounds(
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        true,
+      ),
+      [
+        [1, 2],
+        [3, 4],
+      ],
+    );
+    assert.deepEqual(
+      intervalBounds(
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        false,
+      ),
+      [
+        [1, 3],
+        [2, 4],
+      ],
+    );
+    assert.deepEqual(intervalBounds([], false), NA_ERROR);
     assert.deepEqual(trainingPoints([1, "", 3]), [1, null, 3]);
     assert.equal(trainingPoints([1, true]), VALUE_ERROR);
   });
