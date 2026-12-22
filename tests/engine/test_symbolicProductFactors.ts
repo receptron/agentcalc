@@ -4,7 +4,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factorsOf, groupedConstants, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
+import {
+  appliedConstants,
+  constantSteps,
+  factorsOf,
+  signedFactorsOf,
+  writtenFactorCount,
+  type ConstantStep,
+  type SignedFactors,
+} from "../../src/engine/functions/symbolic-product-factors.ts";
 import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
@@ -107,25 +115,65 @@ function signedProduct(random: Random): string {
   return rest.reduce((product, atom) => (random() < NEGATED_GROUP_SHARE ? `-(${product}*${atom})` : `${product}*${atom}`), first);
 }
 
-function constantsOf(body: string, throughMinus: boolean): string | null {
-  const store = new ExprStore();
-  const node = parseBody(body, ["x", "y"], store);
-  assert.ok(node !== null, body);
-  const grouped = groupedConstants(mentionsOf("x"), node, throughMinus, (left, right) => store.arithmetic("*", left, right));
-  return grouped === null ? null : expressionText(grouped);
+const TREE_DEPTH = 3;
+const LEAF_SHARE = 0.3;
+
+/** A product tree of signed atoms, nested either way, some products wrapped in a negation. */
+function productTree(random: Random, depth: number): string {
+  if (depth === 0 || random() < LEAF_SHARE) return signedAtom(random);
+  const product = `(${productTree(random, depth - 1)})*(${productTree(random, depth - 1)})`;
+  return random() < NEGATED_GROUP_SHARE ? `-(${product})` : product;
 }
 
-describe("groupedConstants", () => {
-  it("multiplies the factors free of x as the body groups them, the factors with x left out", () => {
-    assert.equal(constantsOf("2*x*y*3*EXP(x)", false), "2*y*3");
-    assert.equal(constantsOf("(2*x)*(y*(3*EXP(x)))", false), "2*(y*3)");
-    assert.equal(constantsOf("x*(y*(y*(1/y))*(1/y))*EXP(x)", false), "y*(y*(1/y))*(1/y)");
-    assert.equal(constantsOf("-(2*x)*y*EXP(x)", true), "2*y");
+function stepsOf(body: string, throughMinus: boolean): string[] {
+  return constantSteps(mentionsOf("x"), parsed(body), throughMinus).map(({ constant, side }) => `${side}:${expressionText(constant)}`);
+}
+
+const sortedTexts = (nodes: readonly Expr[]): string[] => texts(nodes).sort();
+
+describe(`constantSteps (seed ${SEED}; rerun with FACTORS_SEED=${SEED})`, () => {
+  it("orders the factors free of x innermost first, on the side the body writes each, the right side's first", () => {
+    assert.deepEqual(stepsOf("(2*x)*(y*(3*EXP(x)))", false), ["left:3", "left:y", "left:2"]);
+    assert.deepEqual(stepsOf("2*x*y*3*EXP(x)", false), ["left:2", "right:y", "right:3"]);
+    assert.deepEqual(stepsOf("x*(y*(y*(1/y))*(1/y))*EXP(x)", false), ["right:y*(y*(1/y))*(1/y)"]);
+    assert.deepEqual(stepsOf("-(2*x)*y*EXP(x)", true), ["left:2", "right:y"]);
   });
 
-  it("is null without a factor free of x, and keeps a minus with x as part of its factor unless read through", () => {
-    assert.equal(constantsOf("x*EXP(x)", false), null);
-    assert.equal(constantsOf("-(2*x)*EXP(x)", false), null);
-    assert.equal(constantsOf("y", false), "y");
+  it("is empty without a factor free of x, and stops at a minus unless the reading looks through it", () => {
+    assert.deepEqual(stepsOf("x*EXP(x)", false), []);
+    assert.deepEqual(stepsOf("-(2*x)*EXP(x)", false), []);
+    assert.deepEqual(stepsOf("y", false), []);
+  });
+
+  it("names exactly the factors free of x that factorsOf and signedFactorsOf read", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const body = productTree(random, TREE_DEPTH);
+      const node = parsed(body);
+      const mentions = mentionsOf("x");
+      if (!mentions(node)) return;
+      [false, true].forEach((throughMinus) => {
+        const factors = throughMinus ? signedFactorsOf(mentions, node).factors : factorsOf(mentions, node);
+        const fromSteps = constantSteps(mentions, node, throughMinus).map((step) => step.constant);
+        assert.deepEqual(sortedTexts(fromSteps), sortedTexts(factors.filter((factor) => !mentions(factor))), `seed ${SEED}: ${body}`);
+      });
+    });
+  });
+});
+
+describe("appliedConstants", () => {
+  it("applies each step in turn on its side, and leaves the integral alone without any", () => {
+    const store = new ExprStore();
+    const nodeOf = (body: string): Expr => {
+      const node = parseBody(body, ["x", "y"], store);
+      assert.ok(node !== null, body);
+      return node;
+    };
+    const multiply = (left: Expr, right: Expr): Expr => store.arithmetic("*", left, right);
+    const steps: ConstantStep[] = [
+      { constant: nodeOf("2"), side: "left" },
+      { constant: nodeOf("y"), side: "right" },
+    ];
+    assert.equal(expressionText(appliedConstants(steps, nodeOf("EXP(x)"), multiply)), "2*EXP(x)*y");
+    assert.equal(appliedConstants([], nodeOf("x"), multiply), nodeOf("x"));
   });
 });
