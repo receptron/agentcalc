@@ -11,7 +11,7 @@ import {
   type QuadraticProgramSpec,
   type SolveOptions,
 } from "../../src/engine/functions/quadratic-program-math.ts";
-import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
+import { activeSetSearch, type Constraint } from "../../src/engine/functions/active-set-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
 import { scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
@@ -29,6 +29,23 @@ const CANCELLED = 0.01;
 // The program as QUADPROG solves it: a caller's own, so a rounding release may be certified.
 const AS_QUADPROG: SolveOptions = { certifyRoundingRelease: true };
 const IDENTITY_4 = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((column) => (row === column ? 1 : 0)));
+const BOX_4: [number, number][] = [
+  [-2, 2],
+  [-2, 0],
+  [-2, 2],
+  [-2, 2],
+];
+// The #356 program as QUADPROG hands it to the search, rows scaled by powers of two: the equality, the boxes, the two
+// inequalities whose zero multipliers round negative and come back in turn at x = 0.
+const CYCLING_ROWS: Constraint[] = [
+  { normal: [0.25, -0.25, -1, 0.25], rhs: 0, equality: true },
+  ...BOX_4.flatMap(([lower, upper], at): Constraint[] => [
+    { normal: IDENTITY_4[at]?.map((entry) => -entry) ?? [], rhs: -lower, equality: false, bound: { variable: at, value: lower } },
+    { normal: IDENTITY_4[at] ?? [], rhs: upper, equality: false, bound: { variable: at, value: upper } },
+  ]),
+  { normal: [1, 1, 0.5, -1], rhs: 0, equality: false },
+  { normal: [-1, 0, 0, -1], rhs: 0, equality: false },
+];
 
 /** Whether each expected value is within NEAR of the answer's entry. */
 const near = (actual: readonly CellValue[], expected: readonly number[]): void =>
@@ -241,6 +258,49 @@ describe("QUADPROG's search where a release is rounding", () => {
     assert.ok(typeof found === "object" && !isSpreadsheetErrorValue(found), JSON.stringify(found));
     assert.deepEqual(found.working, [0, 1, 2]);
     assert.ok((found.x[2] ?? 0) < 0, JSON.stringify(found));
+  });
+
+  it("forgets the releases made at a point once a step moves x, by a share or by snapping to a bound", () => {
+    // ½x² − 2x over 0 ≤ x ≤ u from 0: the minimum 2 inside, else the upper bound; the smallest u's share underflows.
+    const cases: [number, number][] = [
+      [3, 2],
+      [1, 1],
+      [Number.MIN_VALUE, Number.MIN_VALUE],
+    ];
+    cases.forEach(([upper, expected]) => {
+      const found = activeSetSearch(
+        {
+          q: [[1]],
+          scale: 1,
+          c: [-2],
+          constraints: [
+            { normal: [-1], rhs: 0, equality: false, bound: { variable: 0, value: 0 } },
+            { normal: [1], rhs: upper, equality: false, bound: { variable: 0, value: upper } },
+          ],
+        },
+        { x: [0], drift: [0] },
+      );
+      assert.ok(typeof found === "object" && !isSpreadsheetErrorValue(found), JSON.stringify(found));
+      assert.deepEqual([found.x, found.released], [[expected], []], `${upper}`);
+    });
+  });
+
+  it("asks whether the program is exact at most once in a search", () => {
+    const asked = { count: 0 };
+    const found = activeSetSearch(
+      {
+        q: IDENTITY_4,
+        scale: 1,
+        c: [0, -5, 0, 0],
+        constraints: CYCLING_ROWS,
+        isExactProgram: () => {
+          asked.count += 1;
+          return false;
+        },
+      },
+      { x: [0, 0, 0, 0], drift: [0, 0, 0, 0] },
+    );
+    assert.deepEqual([found, asked.count], [NUM_ERROR, 1]);
   });
 
   it("still releases a row whose multiplier is negative while a large gradient entry is held", () => {

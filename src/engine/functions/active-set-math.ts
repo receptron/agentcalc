@@ -2,8 +2,8 @@
  * A primal active-set search (Nocedal and Wright, Algorithm 16.3) for minimising ½·xᵀ·Q·x + c·x, Q positive
  * semidefinite, over rows normal·x ≤ rhs (or = rhs), from a point that meets them. QUADPROG runs it twice: once on
  * the feasibility program that finds such a point, once on the program itself. Ties go to the lowest-numbered
- * constraint (Bland's rule) against cycling on degenerate steps; a cycle through several rows at one point can still
- * run to the move budget. Pure.
+ * constraint (Bland's rule) against cycling on degenerate steps; a cycle through several rows at one point that is no
+ * exact KKT point can still run to the move budget. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -43,7 +43,7 @@ export interface ActiveSetProblem extends Curvature {
   c: number[];
   constraints: Constraint[];
   /** Whether q, c and the constraints are the caller's program exactly, with q positive semidefinite exactly, so an
-   *  exact KKT point is its minimum; asked only where a release is rounding. Absent: never. */
+   *  exact KKT point is its minimum; asked at most once per search, where a release is rounding. Absent: never. */
   isExactProgram?: () => boolean;
 }
 
@@ -60,6 +60,8 @@ export interface SearchState extends Point {
   atMinimum: boolean;
   released: number[];
   certified?: boolean;
+  /** problem.isExactProgram's answer, once asked. */
+  exactProgram?: boolean;
 }
 
 // Moves the search may make per constraint and variable before it is #NUM!: an active-set search takes a few per
@@ -168,6 +170,8 @@ function heldAtBounds(problem: ActiveSetProblem, state: SearchState): number[] {
   }, state.x);
 }
 
+const addedOnce = (indices: readonly number[], index: number): number[] => (indices.includes(index) ? [...indices] : [...indices, index]);
+
 /** At a subspace minimum: drop a constraint, or step on if x has drifted off stationary; "optimal" when neither. */
 function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "optimal" | SpreadsheetError {
   const normals = normalsOf(problem, state.working);
@@ -180,7 +184,7 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   const leaving = leavingConstraint(problem, state);
   if (isSpreadsheetErrorValue(leaving)) return leaving;
   if (leaving === undefined) return "optimal";
-  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: [...state.released, leaving] });
+  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: addedOnce(state.released, leaving) });
   return "moved";
 }
 
@@ -208,14 +212,18 @@ function stepAfterRelease(
   step: SubspaceStep,
   blocking: BlockingShare | undefined,
 ): "moved" | "optimal" | "unbounded" {
-  if (problem.isExactProgram !== undefined && blocking !== undefined && isRoundingRelease(state.released, blocking, step.ray)) {
-    const working = [...state.working, blocking.index];
-    if (isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x) && problem.isExactProgram?.() === true) {
-      Object.assign(state, { working, certified: true });
-      return "optimal";
-    }
-  }
+  if (blocking !== undefined && isRoundingRelease(state.released, blocking, step.ray) && isCertified(problem, state, blocking)) return "optimal";
   return stepTo(problem, state, step, blocking);
+}
+
+/** Whether, with `blocking` held again, x is an exact KKT point of an exact program; the program is asked once. */
+function isCertified(problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare): boolean {
+  if (problem.isExactProgram === undefined || state.exactProgram === false) return false;
+  const working = [...state.working, blocking.index];
+  if (!isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x)) return false;
+  state.exactProgram ??= problem.isExactProgram();
+  if (state.exactProgram) Object.assign(state, { working, certified: true });
+  return state.exactProgram;
 }
 
 /** One move: at a subspace minimum see atMinimum, else step until a constraint blocks; "unbounded" for a ray none stops. */
