@@ -68,25 +68,24 @@ const isEnd = (token: FormulaToken | undefined): boolean =>
  *  call, so a group read again as part of an enclosing group's content is not read again. */
 interface Reading {
   readonly whole: readonly FormulaToken[];
-  /** The partners of `whole`'s brackets, once a bracket far from its partner asks. */
-  readonly built: { partners?: Int32Array };
+  /** The partners of `whole`'s brackets, built once the scans for them have stepped over as many tokens as it holds. */
+  readonly built: { partners?: Int32Array; scanSteps: number };
   readonly kinds: Map<number, OperandKind>;
   readonly base: number;
 }
 
-const readingOf = (tokens: readonly FormulaToken[]): Reading => ({ whole: tokens, built: {}, kinds: new Map(), base: 0 });
+const readingOf = (tokens: readonly FormulaToken[]): Reading => ({ whole: tokens, built: { scanSteps: tokens.length }, kinds: new Map(), base: 0 });
 
 const partnerTable = (reading: Reading): Int32Array => (reading.built.partners ??= bracketPartners(reading.whole));
 
-// A bracket whose partner lies this close is paired by a scan, so a formula with few brackets builds no table.
-const SHORT_SCAN_TOKENS = 64;
-
-/** The partner of the bracket at `from` by a scan of at most SHORT_SCAN_TOKENS counting only its own kind: its index,
- *  -1 when the scan leaves `tokens` first, undefined when the scan stops short. */
-function scannedPartner(tokens: readonly FormulaToken[], from: number, step: 1 | -1, closing: string): number | undefined {
+/** The partner of the bracket at `from` by a scan counting only its own kind, paid from `built.scanSteps`: its index,
+ *  -1 when the scan leaves `tokens` first, undefined once the steps run out. Scans and the table together then cost at
+ *  most twice the array's length, and a formula whose brackets lie close builds no table. */
+function scannedPartner(tokens: readonly FormulaToken[], from: number, step: 1 | -1, closing: string, built: Reading["built"]): number | undefined {
   const opening = tokens[from]?.text ?? "";
   const depth = { value: 0 };
-  for (let index = from; Math.abs(index - from) < SHORT_SCAN_TOKENS; index += step) {
+  for (let index = from; built.scanSteps > 0; index += step) {
+    built.scanSteps -= 1;
     if (index < 0 || index >= tokens.length) return -1;
     if (isOther(tokens[index], opening)) depth.value += 1;
     if (isOther(tokens[index], closing)) depth.value -= 1;
@@ -102,7 +101,7 @@ const sliceReading = (reading: Reading, offset: number): Reading => ({ ...readin
 function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | -1, reading: Reading): number {
   const closing = (step === 1 ? BRACKETS : CLOSERS)[tokens[from]?.text ?? ""];
   if (tokens[from]?.kind !== "other" || closing === undefined) return -1;
-  const scanned = reading.built.partners === undefined ? scannedPartner(tokens, from, step, closing) : undefined;
+  const scanned = reading.built.partners === undefined ? scannedPartner(tokens, from, step, closing, reading.built) : undefined;
   if (scanned !== undefined) return scanned;
   const partner = partnerTable(reading)[reading.base + from] ?? -1;
   const index = partner === -1 ? -1 : partner - reading.base;

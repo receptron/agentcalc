@@ -27,8 +27,9 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   only inside the slice, as the scan on the slice found it. `bracketedKind` reads a group once and then answers from
   the memo; `innermostGroup` takes the partners instead of pairing the group's brackets again.
 - `rangeOperandBrackets.ts`: the enclosing table once a pass, built only when a chain asks (`passContext`).
-- A bracket's partner, and a chain's enclosing bracket, are found by a short scan until a lookup reaches past it; only
-  then is the table built, and from then on it answers. A formula with few brackets builds none, as main did.
+- A bracket's partner, and a chain's enclosing bracket, are found by scans paid from a budget of as many steps as the
+  array holds; once it is spent the table is built and answers from then on. Scans and table together cost at most
+  twice the length, and a formula whose brackets lie close to their partners builds no table, as main built none.
 - The memo is checked by the caller (`unpairedOperand`) and `wholeRun` is read inline in `wholeOperands`, so a chain
   nested in its operand recurses through no more frames a level than on main: a deep nest overflows the stack no
   earlier than main's (bisected in fresh processes).

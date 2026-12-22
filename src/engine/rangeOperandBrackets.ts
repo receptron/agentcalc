@@ -181,25 +181,25 @@ const isReadAsWritten = (tokens: readonly FormulaToken[], operands: readonly Ran
 
 const isOpening = (token: FormulaToken | undefined): boolean => isOther(token, "(") || isOther(token, ",");
 
-// A chain whose enclosing bracket lies this close finds it by a scan back, so a formula building no table pays nothing.
-const SHORT_SCAN_TOKENS = 64;
-
 /** The index of the bracket opening the group or argument list that holds `at`, -1 at the top of the formula: from
- *  the pass's table once built, else by a scan back of at most SHORT_SCAN_TOKENS, else from the table built then. */
+ *  the pass's table once built, else by a scan back paid from `built.scanSteps`, else from the table built then. */
 function enclosingOpen(tokens: readonly FormulaToken[], at: number, built: PassContext["built"]): number {
-  const scanned = built.enclosing === undefined ? scannedEnclosing(tokens, at) : undefined;
+  const scanned = built.enclosing === undefined ? scannedEnclosing(tokens, at, built) : undefined;
   return scanned ?? (built.enclosing ??= enclosingOpens(tokens))[at] ?? -1;
 }
 
-/** The enclosing `(` of `at` by a scan back of at most SHORT_SCAN_TOKENS; undefined when the scan stops short. */
-function scannedEnclosing(tokens: readonly FormulaToken[], at: number): number | undefined {
+/** The enclosing `(` of `at` by a scan back; undefined once `built.scanSteps` run out. Scans and the table together
+ *  then cost at most twice the pass's length, and a formula whose chains sit close to their brackets builds no table. */
+function scannedEnclosing(tokens: readonly FormulaToken[], at: number, built: PassContext["built"]): number | undefined {
   const depth = { value: 0 };
-  for (let index = at - 1; index >= 0 && at - index <= SHORT_SCAN_TOKENS; index -= 1) {
+  for (let index = at - 1; index >= 0; index -= 1) {
+    if (built.scanSteps <= 0) return undefined;
+    built.scanSteps -= 1;
     if (isOther(tokens[index], ")")) depth.value += 1;
     if (isOther(tokens[index], "(")) depth.value -= 1;
     if (depth.value < 0) return index;
   }
-  return at - SHORT_SCAN_TOKENS <= 0 ? -1 : undefined;
+  return -1;
 }
 
 // The calls a permitted chain may stand in as a whole argument: each calculates the argument at once as a reference.
@@ -233,13 +233,13 @@ function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly Rang
 }
 
 /** What one pass reads once of the whole formula: whether it binds names, and the `(` holding each token
- *  (`enclosingOpens`), read only when a chain asks. */
+ *  (`enclosingOpens`), built only once scans back have spent the budget. */
 interface PassContext {
   readonly binds: boolean;
-  readonly built: { enclosing?: readonly number[] };
+  readonly built: { enclosing?: readonly number[]; scanSteps: number };
 }
 
-const passContext = (tokens: readonly FormulaToken[]): PassContext => ({ binds: bindsNames(tokens), built: {} });
+const passContext = (tokens: readonly FormulaToken[]): PassContext => ({ binds: bindsNames(tokens), built: { scanSteps: tokens.length } });
 
 /** A chain's bracketed operands that go without their brackets, and whether the chain is read as written. */
 function chainDroppable(
