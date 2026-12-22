@@ -2,6 +2,7 @@
 // drew: one and two variables against mpmath's quadrature at EXACT_TOLERANCE, more against scipy's own Genz
 // integrators at LATTICE_ACCURACY (the accuracy docs/functions.md states) plus the reference's recorded error estimate.
 
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isNumberList, describeReference, pandasReference } from "./pandasReference.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -31,6 +32,12 @@ const isCase = (value: unknown): value is CdfCase =>
 const EXACT_TOLERANCE = 1e-12;
 const LATTICE_ACCURACY = 1e-5;
 const EXACT_UP_TO = 2;
+const DRAWN_SIZES = 7;
+const CASES_PER_SIZE = 12;
+const STRONG_PAIRS = 5;
+const GENERATED_CASES = DRAWN_SIZES * CASES_PER_SIZE + STRONG_PAIRS;
+const REFERENCE_ERROR_CAP = 1e-6;
+const LAWS = 2;
 
 const arrayOf = (rows: readonly (readonly number[])[]): string => `{${rows.map((row) => row.join(",")).join(";")}}`;
 
@@ -43,9 +50,23 @@ function answerOf(formula: string): number {
   return value;
 }
 
+const reference = pandasReference("multivariate-cdf-reference.json", isCase);
+
+/** Whether a case records one error per law, zero where mpmath answers, within the generator's cap otherwise. */
+const recordsErrors = (each: CdfCase): boolean =>
+  each.referenceErrors.length === LAWS &&
+  each.referenceErrors.every((error) => (each.mean.length <= EXACT_UP_TO ? error === 0 : error >= 0 && error <= REFERENCE_ERROR_CAP));
+
+describe("the multivariate CDF fixture", () => {
+  it("keeps every case the generator draws, each with its recorded errors", () => {
+    assert.equal(reference.cases.length, GENERATED_CASES);
+    assert.ok(reference.cases.every(recordsErrors));
+  });
+});
+
 describeReference(
   "MVNORM.DIST and MVT.DIST with cumulative TRUE against mpmath and scipy",
-  pandasReference("multivariate-cdf-reference.json", isCase),
+  reference,
   (each) => `${each.mean.length} variables, df ${each.df}`,
   (each) => {
     const args = `${arrayOf([each.x])},${arrayOf([each.mean])},${arrayOf(each.cov)}`;

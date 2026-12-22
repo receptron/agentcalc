@@ -6,7 +6,7 @@
   answers P(X ≤ x) at each row of x, a column, as scipy's `multivariate_normal.cdf` and `multivariate_t.cdf`.
   FALSE or left out keeps the density.
 - The flag is read after the matrices' error cells (and after df), as other distribution flags are read
-  (`booleanArg`); a flag that is not a boolean is that argument's error.
+  (`booleanArg`): it is coerced as Excel coerces a flag, and an error from that coercion is the answer.
 - Out of scope: a lower limit (scipy's `lower_limit`), other regions, and accuracy past the stated tolerance.
 
 ## Integrator per dimension
