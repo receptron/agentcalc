@@ -461,3 +461,12 @@ describe("CAPABILITY's negative indices", () => {
     rows.slice(6).forEach((value) => assert.ok(Math.abs(Number(value) - third) < 1e-15));
   });
 });
+
+describe("CONTROL.CHART and CAPABILITY selectors", () => {
+  it('read a table given its own width and the part "chart" as with both left out', () => {
+    const plain = spilledBeside('=CONTROL.CHART(A1:C4, "xbar-r")', TABLE);
+    assert.deepEqual(spilledBeside('=CONTROL.CHART(A1:C4, "xbar-r", 3, "chart")', TABLE), plain);
+    assert.deepEqual(spilledBeside("=CAPABILITY(A1:C4, 0, 6, 3)", TABLE), spilledBeside("=CAPABILITY(A1:C4, 0, 6)", TABLE));
+    assert.equal(answer('=CONTROL.CHART({1;2}, "p", 4, NA())'), "#N/A");
+  });
+});
