@@ -136,6 +136,15 @@ describe("a pair of normal entries at the allowance's edge", () => {
     assert.equal(values.length, 1);
   });
 
+  it("turns a dependent column whose trial leaves only a subnormal residual, as before", () => {
+    const large = (1031 / 1024) * 2 ** 1022;
+    const { values } = unrotated([
+      [large, 1],
+      [-1.5 * large, -1.5],
+    ]);
+    assert.ok((values[1] ?? 0) <= Number.EPSILON, `σ₂ = ${values[1]}`);
+  });
+
   it("is judged as by the column length where every row counts: a cosine just past ε·rows is not turned", () => {
     const { v } = unrotated([
       [1.01, 6.727951529228449e-16],

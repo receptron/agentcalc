@@ -113,13 +113,17 @@ function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
   return { cos, sin: tangent * cos };
 }
 
-/** The pair's |cosine|, its products shifted clear of underflow; 0 where either column is 0. */
+/** `column` times the power of two that brings its largest entry to [1, 2), exactly; 0s stay 0s. */
+const toUnitScale = (column: readonly number[]): number[] => {
+  const exponent = scaleExponent(column);
+  return column.map((value) => timesPowerOfTwo(value, -exponent));
+};
+
+/** The pair's |cosine|, each column scaled on its own so neither underflows beside the other; 0 where either is 0. */
 function pairCosine(wi: readonly number[], wj: readonly number[]): number {
-  const [si, sj] = [sizeOf(wi), sizeOf(wj)];
-  if (si.length === 0 || sj.length === 0) return 0;
-  const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
-  const scale = shift[0] * shift[1];
-  return Math.abs(products[2]) / (si.length * scale * (sj.length * scale));
+  const [ui, uj] = [toUnitScale(wi), toUnitScale(wj)];
+  const lengths = euclidean(ui) * euclidean(uj);
+  return lengths === 0 ? 0 : Math.abs(dot(ui, uj)) / lengths;
 }
 
 /** Whether `rotation` moves the pair towards orthogonal. A zero sine leaves it as it is; a sine below the normal range

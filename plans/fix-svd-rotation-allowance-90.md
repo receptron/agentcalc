@@ -18,7 +18,8 @@ components `{0,0}`, as scikit-learn does, but followed by rows of zeros to row 1
   order as before; `rotateOnOwnCosine` adds `subnormalRounding` only for a pair that `touchesSubnormals`. A rotation is
   applied only where it moves the pair (`makesProgress`): a sine that rounds to 0 is no rotation, and a sine below the
   normal range, which can swap two entries back and forth for ever, is tried on copies and kept only where it brings
-  the pair's cosine down, so it still eliminates a dependent column exactly (found in review).
+  the pair's cosine down (each column scaled on its own, so a residual near the subnormals still counts), so the
+  pinned dependent columns are still turned as before (found in review).
 
 ## Scope
 
