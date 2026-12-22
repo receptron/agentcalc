@@ -673,7 +673,7 @@ describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far
     });
   });
   // A prior β far below 1 can hold the quantile closer to 0 than the smallest double: each end is then 0, within it.
-  ["1E15,1E15,1E15,1E15,1,0.00001", "2.5E100,2.5E100,2.5E100,2.5E100,1,0.00005"].forEach((arms) => {
+  ["1E15,1E15,1E15,1E15,1,0.00001", "2.5E100,2.5E100,2.5E100,2.5E100,1,0.00005", "1E180,1E180,1E180,1E180,1,0.00005"].forEach((arms) => {
     it(`answers ends below the smallest double as 0 for ${arms}`, () => {
       const ends = answers(`=BAYES.ABTEST(${arms},"lift_interval")`);
       assert.equal(ends.length, 2);

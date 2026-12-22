@@ -31,7 +31,7 @@ EQUAL_ARM_COUNTS = ["1E6", "1E10", "1E14", "1E17"]
 FLAT_A_COUNTS = ["1E10", "1E20", "1E23"]
 UNEQUAL_ARM_COUNTS = [("1E25", "1E12"), ("1E18", "1E12")]
 # (count A, count B, prior beta): the quantiles lie far inside the log ratio's spread, beside a beta below 1.
-SMALL_BETA_ARMS = [("1E15", "1E12", "0.05"), ("1E15", "1E15", "0.0001"), ("1E15", "1E15", "0.00005")]
+SMALL_BETA_ARMS = [("1E15", "1E12", "0.05"), ("1E15", "1E15", "0.0001"), ("1E15", "1E15", "0.00005"), ("1E180", "1E180", "0.0001")]
 # Enough halvings of the search range, and digits, for a double's worth of each quantile; more only costs time.
 QUANTILE_BISECTIONS = 80
 SMALL_BETA_DIGITS = 30
