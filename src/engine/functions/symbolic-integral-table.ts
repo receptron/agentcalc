@@ -74,11 +74,11 @@ export interface RaisedPower {
   base: Expr;
   raised: Fraction;
   written: () => Expr;
-  /** m + 1 as the engine computes m, where the exponent is written from numbers alone; else null. */
+  /** m + 1 as the engine computes m, where the exponent is one constant (constantValue); else null. */
   evaluated: number | null;
 }
 
-/** 1 + sign·e for the engine's value of the exponent e, or null where e is not written from numbers alone. */
+/** 1 + sign·e for the engine's value of the exponent e, or null where e is not one constant (constantValue). */
 export function evaluatedRaise(exponent: Expr | null, sign: 1 | -1): number | null {
   const e = exponent === null ? 1 : floatOf(exponent);
   return e === null ? null : 1 + sign * e;

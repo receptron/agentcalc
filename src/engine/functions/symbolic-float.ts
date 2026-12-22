@@ -75,14 +75,24 @@ function numberTreeValueOnce(node: Expr): NumberTreeValue {
   return step === undefined ? null : joined(numberTreeValue(node.left), numberTreeValue(node.right), step);
 }
 
+/** The operand of V^1, 1·V or V·1; null for any other node. */
+function unitOperand(node: Expr): Expr | null {
+  const parts = powerParts(node);
+  if (parts !== null) return numberTreeValue(parts[1]) === 1 ? parts[0] : null;
+  if (node.kind !== "arithmetic" || node.operator !== "*") return null;
+  if (numberTreeValue(node.left) === 1) return node.right;
+  return numberTreeValue(node.right) === 1 ? node.left : null;
+}
+
 /**
- * A parameter written x or x^1 as x. The engine flushes a subnormal result of x^1 or c·x, but leaves x alone as it is; such an
- * argument is outside the identities, as absorption at a large x is. Any other part is kept as written.
+ * A parameter written through first powers and unit products (x, x^1, 1·x, (x·1)^1) as x. The engine flushes a
+ * subnormal result of x^1 or c·x, but leaves x alone as it is; such an argument is outside the identities, as
+ * absorption at a large x is. Any other part is kept as written.
  */
 function asParameter(node: Expr): Expr {
-  const parts = powerParts(node);
-  const isFirstPower = parts !== null && parts[0].kind === "variable" && numberTreeValue(parts[1]) === 1;
-  return isFirstPower ? parts[0] : node;
+  const inner = unitOperand(node);
+  const parameter = inner === null ? null : asParameter(inner);
+  return parameter !== null && parameter.kind === "variable" ? parameter : node;
 }
 
 /** A node as c·V for c from numbers alone (a parameter alone as 1·x): the engine rounds and flushes c·V and −c·V alike. */
@@ -95,7 +105,7 @@ function scaledOperand(node: Expr): { scale: number; operand: Expr } | null {
   return parameter.kind === "variable" ? { scale: 1, operand: parameter } : null;
 }
 
-/** The parameter a node is written as alone, as x, x^1, 1·x or x·1; null for any other node. */
+/** The parameter a node is written as alone (asParameter); null for any other node. */
 function parameterOf(node: Expr): Expr | null {
   const scaled = scaledOperand(node);
   return scaled !== null && scaled.scale === 1 && scaled.operand.kind === "variable" ? scaled.operand : null;
