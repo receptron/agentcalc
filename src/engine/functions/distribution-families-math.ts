@@ -5,6 +5,7 @@
  * computed directly rather than as 1 minus the other, so a small probability keeps its digits.
  */
 
+import { scaledOnce } from "./scaled-once-math";
 import { SMALLEST_NORMAL } from "../decimalText";
 import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper, stirlingCorrection } from "./special-functions";
 import { exactLambda } from "./exactLambda";
@@ -90,6 +91,16 @@ export function fUpper(x: number, d1: number, d2: number, scale = 1): number {
   const { logX, logComplement } = fBetaLogs(x, d1, d2);
   return regularizedBetaFromLogs(logComplement, logX, d2 / 2, d1 / 2, scale);
 }
+
+// A two-sided p is twice the smaller tail.
+const TWO_SIDES = 2;
+
+/** Twice the smaller F tail at x, each tail doubled before its last rounding where it is subnormal. */
+export const fTwoSided = (x: number, d1: number, d2: number): number =>
+  Math.min(
+    scaledOnce(TWO_SIDES, (scale) => fCdf(x, d1, d2, scale)),
+    scaledOnce(TWO_SIDES, (scale) => fUpper(x, d1, d2, scale)),
+  );
 
 export function fDensity(x: number, d1: number, d2: number): number {
   if (x === 0) return d1 === 2 ? 1 : d1 < 2 ? Infinity : 0;
