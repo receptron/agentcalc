@@ -14,8 +14,8 @@ ODE.BVP.
 - `direction` (default 0): only rising (>0) or falling (<0) zeros count, by sign.
 - As scipy's solve_ivp: g is checked at each accepted step's end (find_active_events), the event time is
   found by brentq (xtol = rtol = 4ε) on the step's dense output, y there from the same interpolant.
-- One deliberate difference: with t_eval and a terminal event scipy's rows stop at the last t_eval before
-  the event; ODE.SOLVE appends the event's own row, so the stopping time is always visible.
+- One deliberate difference: with t_eval and a terminal event scipy's rows stop at the last t_eval at or
+  before the event; ODE.SOLVE appends the event's own row, so the stopping time is always visible.
 - Without an event every answer is unchanged: proved by running main's solveOde beside the new one over
   generated problems.
 - Pure rules stay in ode-math.ts; the root reuses brent-math.ts's brentRoot.

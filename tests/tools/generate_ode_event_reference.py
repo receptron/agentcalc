@@ -10,7 +10,7 @@ against. Each case is a formula and what solve_ivp answers for the same problem 
   (t_events, y_events) when t_eval is given and does not already end there (ODE.SOLVE always ends on it);
 - not terminal: the rows t_events, y_events, or `rows: null` when there is none (ODE.SOLVE answers #N/A).
 Each formula's LAMBDAs are the same functions as the Python ones beside them; y reaches a LAMBDA as one row.
-Regenerate with:  uv run tests/tools/generate_ode_event_reference.py
+Regenerate with:  uv run tests/tools/generate_ode_event_reference.py && yarn prettier --write tests/engine/fixtures/ode-event-reference.json
 """
 
 import json
@@ -64,6 +64,8 @@ CASES = [
     (SWAP, swap, "INDEX(y, 1) - 2", lambda t, y: y[0] - 2, (0, 20), [1, 0], None, "RK45", None, None, False, 0),
     (SWAP, swap, "INDEX(y, 2) - 0.5", lambda t, y: y[1] - 0.5, (10, 0), [1, 0], None, "RK45", 1e-8, 1e-10, True, 0),
     (LOTKA, lotka, "INDEX(y, 2) - 8", lambda t, y: y[1] - 8, (0, 15), [10, 5], None, "DOP853", 1e-9, 1e-9, False, 0),
+    ("1", lambda t, y: [1], "t - 3", lambda t, y: t - 3, (5, 0), [0], [5, 4, 2], "RK45", None, None, True, -1),
+    ("1", lambda t, y: [1], "t - 3", lambda t, y: t - 3, (5, 0), [0], [5, 4, 2], "RK45", None, None, True, 1),
     ("-0.5*y", lambda t, y: [-0.5 * y[0]], "t - 3", lambda t, y: t - 3, (0, 10), [2], [0, 1, 2, 3, 4, 5], "RK45", None, None, True, 0),
 ]
 
@@ -87,7 +89,7 @@ def answer(solution, t_eval, terminal):
     events = rows_of(solution.t_events[0], solution.y_events[0])
     if not terminal:
         return events or None
-    rows = rows_of(solution.t, solution.y.T)
+    rows = rows_of(solution.t, solution.y.T) if len(solution.t) else []
     ends_elsewhere = t_eval is not None and events and (not rows or rows[-1][0] != events[0][0])
     return rows + events[:1] if ends_elsewhere else rows
 

@@ -59,7 +59,7 @@ const GUESS_GROWTH = 100;
 const FLAT_SHRINK = 1e-3;
 // scipy raises rtol to 100ε.
 const MIN_RTOL = 100 * Number.EPSILON;
-// solve_event_equation's brentq tolerance, 4ε.
+// solve_event_equation asks brentq for 4ε, not its default absolute xtol, so an event near t = 0 keeps its digits.
 const EVENT_XTOL = 4 * Number.EPSILON;
 
 const SCHEMES: Readonly<Record<OdeMethod, Scheme>> = { rk45: RK45, dop853: DOP853 };
