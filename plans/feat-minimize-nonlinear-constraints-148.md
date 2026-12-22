@@ -57,7 +57,8 @@ differenced rows that are nearly dependent or nearly zero.
 - With a constraint LAMBDA, scipy's own equality rank test (lsei in slsqp.c: an RQ diagonal of the linearised
   equalities below machine epsilon, absolute, status 6) gives `#NUM!` (`slsqp-equality-rank-math.ts`, Gram–Schmidt
   from the last row up, over the free coordinates only, as scipy drops fixed ones; none free, no test), after the
-  `#N/A` checks: a flat differenced equality otherwise stops at a false minimum where
+  `#N/A` checks; more equality rows than free coordinates are `#NUM!` before it (scipy's status 2, review round n13),
+  as rounding can leave a further row a residual past epsilon: a flat differenced equality otherwise stops at a false minimum where
   scipy reports failure (review round n9; scipy 1.18.1 run: status 6 for the equality, status 0 at the same point for
   the inequality, which stays parity).
 - Accepted as a documented limit (review round n11, Codex consult 3): a LAMBDA row flat where it is met, whose

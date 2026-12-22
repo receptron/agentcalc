@@ -310,6 +310,11 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-2))"), ["#N/A"]);
   });
 
+  it("is #NUM! with more equalities than free variables, in either order, as scipy stops (status 2)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,0},,,,,,,,,LAMBDA(p,HSTACK(INDEX(p,1),INDEX(p,2),SUM(p))))"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,0},,,,,,,,,LAMBDA(p,HSTACK(SUM(p),INDEX(p,1),INDEX(p,2))))"), ["#NUM!"]);
+  });
+
   it("is #NUM! where the step that settled was set by a column differenced behind at the point it left", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-1,1,,,,,,LAMBDA(p,SQRT(SQRT(1E-10-p))-0.5))"), ["#NUM!"]);
   });

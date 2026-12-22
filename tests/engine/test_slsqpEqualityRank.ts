@@ -31,6 +31,12 @@ const SINGULAR: number[][][] = [
     [0, 1, 0],
   ],
   [[1], [2]],
+  // More rows than variables, though rounding leaves the third a residual past epsilon (scipy's status 2).
+  [
+    [0.1, 0.7],
+    [0.3, 0.2],
+    [0.6, 0.9],
+  ],
   [[Number.NaN, 1]],
   // Absolute, not relative to the rows, as scipy judges it.
   [
