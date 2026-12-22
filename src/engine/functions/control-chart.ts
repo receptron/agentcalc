@@ -5,8 +5,7 @@
  * in order, the first that fails answering; the rules live in control-chart-math.ts.
  */
 
-import { holdsNumber } from "../numericCoercion";
-import { functionRegistry, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import {
@@ -21,8 +20,8 @@ import {
   type ChartKind,
   type ChartPoint,
 } from "./control-chart-math";
-import { blockFirstError } from "./cellBlock";
-import { cellBlock, isLeftOut, numberArg, numbersArg, type Read } from "./table-args";
+import { matrixArg } from "./matrix";
+import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const [VALUES_AT, CHART_AT, SUBGROUP_AT, PART_AT] = [0, 1, 2, 3];
@@ -36,16 +35,9 @@ const CAPABILITY_NAMES = ["cp", "cpl", "cpu", "cpk", "pp", "ppl", "ppu", "ppk", 
 
 type Groups = number[][];
 
-/** The values' cells as numbers, row by row: the first error cell is the answer, a blank or other text #VALUE!. A
- *  reference too large to lay out has blank places, so it is its first error or #VALUE! without being built. */
-function numberRows(args: string[], context: FunctionContext): Read<Groups> {
-  const block = cellBlock(args, context, VALUES_AT);
-  const error = blockFirstError(block);
-  if (error) return error;
-  if (!Array.isArray(block)) return VALUE_ERROR;
-  const cells = block.flat();
-  return cells.length > 0 && cells.every(holdsNumber) ? block.map((row) => row.map(toNumber)) : VALUE_ERROR;
-}
+/** The values' table: every cell a number, the first error cell answering, a blank or text #VALUE! (a reference
+ *  past the sheet is that without being laid out). */
+const numberRows = (args: string[], context: FunctionContext): Read<Groups> => matrixArg(args, context, VALUES_AT);
 
 const isSeries = (rows: Groups): boolean => rows.length === 1 || rows.every((row) => row.length === 1);
 
@@ -88,10 +80,16 @@ const chartRows = (points: readonly ChartPoint[], firstPoint: number, kind: Char
   }),
 ];
 
-function measurementAnswer(rows: Groups, size: number | undefined, kind: ChartKind, part: "chart" | "dispersion"): CellValue[][] | CellValue {
+/** The measurements cut into subgroups that suit the chart. */
+function measurementArgs(args: string[], context: FunctionContext, rows: Groups, kind: ChartKind): Read<Groups> {
+  const size = sizeArg(args, context, SUBGROUP_AT);
+  if (isSpreadsheetErrorValue(size)) return size;
   const groups = subgroups(rows, size);
   if (isSpreadsheetErrorValue(groups)) return groups;
-  if (!fitsChart(groups, kind)) return NUM_ERROR;
+  return fitsChart(groups, kind) ? groups : NUM_ERROR;
+}
+
+function measurementAnswer(groups: Groups, kind: ChartKind, part: "chart" | "dispersion"): CellValue[][] | CellValue {
   if (tooFew(groups)) return DIV_ZERO_ERROR;
   const charts = measurementCharts(groups, kind);
   if (kind === "cusum" && charts.sigma === 0) return DIV_ZERO_ERROR;
@@ -103,21 +101,32 @@ function measurementAnswer(rows: Groups, size: number | undefined, kind: ChartKi
 function sampleSizesArg(args: string[], context: FunctionContext, kind: ChartKind, count: number): Read<number[]> {
   if (kind === "c") return isLeftOut(args, SUBGROUP_AT) ? Array.from({ length: count }, () => 1) : VALUE_ERROR;
   if (isLeftOut(args, SUBGROUP_AT)) return VALUE_ERROR;
-  const sizes = numbersArg(args, context, SUBGROUP_AT);
+  const table = matrixArg(args, context, SUBGROUP_AT);
+  const sizes = isSpreadsheetErrorValue(table) ? table : table.flat();
   if (isSpreadsheetErrorValue(sizes)) return sizes;
   const each = sizes.length === 1 ? Array.from({ length: count }, () => sizes[0] ?? 0) : sizes;
   if (each.length !== count || (kind === "np" && new Set(each).size > 1)) return VALUE_ERROR;
   return each.every((size) => size > 0 && (kind === "u" || Number.isInteger(size))) ? each : NUM_ERROR;
 }
 
-/** Whether the counts are whole, not negative, and for p and np at most their sample's size. */
-const isCountable = (counts: readonly number[], sizes: readonly number[], kind: ChartKind): boolean =>
-  counts.every((count, at) => Number.isInteger(count) && count >= 0 && (kind === "c" || kind === "u" || count <= (sizes[at] ?? 0)));
-
-function attributeAnswer(rows: Groups, sizes: number[], kind: ChartKind): CellValue[][] | CellValue {
+/** The counts as a series of whole numbers not below 0. */
+function countsOf(rows: Groups): Read<number[]> {
   if (!isSeries(rows)) return VALUE_ERROR;
   const counts = rows.flat();
-  if (!isCountable(counts, sizes, kind)) return NUM_ERROR;
+  return counts.every((count) => Number.isInteger(count) && count >= 0) ? counts : NUM_ERROR;
+}
+
+/** The counts and their sample sizes, a p or np count at most its sample's size. */
+function attributeArgs(args: string[], context: FunctionContext, rows: Groups, kind: ChartKind): Read<{ counts: number[]; sizes: number[] }> {
+  const counts = countsOf(rows);
+  if (isSpreadsheetErrorValue(counts)) return counts;
+  const sizes = sampleSizesArg(args, context, kind, counts.length);
+  if (isSpreadsheetErrorValue(sizes)) return sizes;
+  const isProportion = kind === "p" || kind === "np";
+  return counts.every((count, at) => !isProportion || count <= (sizes[at] ?? 0)) ? { counts, sizes } : NUM_ERROR;
+}
+
+function attributeAnswer({ counts, sizes }: { counts: number[]; sizes: number[] }, kind: ChartKind): CellValue[][] | CellValue {
   const totals = [counts, sizes].map((values) => values.reduce((sum, value) => sum + value, 0));
   return totals.every(Number.isFinite) ? chartRows(attributeChart(counts, sizes, kind), 1, kind) : NUM_ERROR;
 }
@@ -134,13 +143,11 @@ const controlChartHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(rows)) return rows;
   const kind = wordArg(args, context, CHART_AT, CHART_KINDS, "i-mr");
   if (isSpreadsheetErrorValue(kind)) return kind;
-  const isAttribute = ATTRIBUTE_CHARTS.includes(kind);
-  const size = isAttribute ? sampleSizesArg(args, context, kind, rows.flat().length) : sizeArg(args, context, SUBGROUP_AT);
-  if (isSpreadsheetErrorValue(size)) return size;
+  const data = ATTRIBUTE_CHARTS.includes(kind) ? attributeArgs(args, context, rows, kind) : measurementArgs(args, context, rows, kind);
+  if (isSpreadsheetErrorValue(data)) return data;
   const part = partArg(args, context, kind);
   if (isSpreadsheetErrorValue(part)) return part;
-  if (Array.isArray(size)) return attributeAnswer(rows, size, kind);
-  return measurementAnswer(rows, size, kind, part);
+  return Array.isArray(data) ? measurementAnswer(data, kind, part) : attributeAnswer(data, kind);
 };
 
 /** A specification limit that may be left out. */
@@ -162,16 +169,16 @@ function capabilityRows(groups: Groups, lsl: number | undefined, usl: number | u
   return CAPABILITY_NAMES.map((name, at) => [name, values[at] ?? NA_ERROR]);
 }
 
-/** CAPABILITY's limits, then its subgroup size, in argument order. */
+/** CAPABILITY's limits, checked as a pair, then its subgroup size. */
 function specification(args: string[], context: FunctionContext): Read<{ lsl?: number; usl?: number; size?: number }> {
   const lsl = limitArg(args, context, LSL_AT);
   if (isSpreadsheetErrorValue(lsl)) return lsl;
   const usl = limitArg(args, context, USL_AT);
   if (isSpreadsheetErrorValue(usl)) return usl;
-  const size = sizeArg(args, context, CAPABILITY_SUBGROUP_AT);
-  if (isSpreadsheetErrorValue(size)) return size;
   if (lsl === undefined && usl === undefined) return VALUE_ERROR;
-  return lsl !== undefined && usl !== undefined && lsl >= usl ? NUM_ERROR : { lsl, usl, size };
+  if (lsl !== undefined && usl !== undefined && lsl >= usl) return NUM_ERROR;
+  const size = sizeArg(args, context, CAPABILITY_SUBGROUP_AT);
+  return isSpreadsheetErrorValue(size) ? size : { lsl, usl, size };
 }
 
 // CAPABILITY(values, lsl, usl, [subgroup])

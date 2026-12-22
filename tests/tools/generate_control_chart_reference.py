@@ -16,7 +16,8 @@ process.capability), which this reproduces in numpy since R is not part of the t
 - cusum: standardized means, se.shift 1 (slack 1/2), decision interval 5.
 - capability: Cp, Cpl, Cpu, Cpk from the chart's sigma; Pp, Ppl, Ppu, Ppk from the sample standard deviation.
 
-d2 and d3 are integrated here with scipy to double precision (qcc tabulates them to three decimals); they are also
+d2 and d3 are integrated here with scipy to double precision (qcc tabulates d2 to three decimals up to 25 and d3 to
+seven up to 50; the R chart past 25 and np over equal sizes only are the engine's choices); they are also
 written to the fixture, which the test holds the engine's table to.
 Writes tests/engine/fixtures/control-chart-reference.json, which tests/engine/test_controlChartReference.ts
 compares the engine against.
@@ -126,16 +127,16 @@ def measurement(groups, kind):
 
 
 def attribute(counts, sizes, kind):
+    """qcc's limits.np / limits.c taken in counts, n times the total count over the total size, then over n for p and u."""
     rate = sum(counts) / sum(sizes)
     rows = []
     for i, (x, n) in enumerate(zip(counts, sizes)):
-        if kind == "np":
-            stat, center, half, cap = x, n * rate, SIGMAS * math.sqrt(n * rate * (1 - rate)), n
-        elif kind == "p":
-            stat, center, half, cap = x / n, rate, SIGMAS * math.sqrt(rate * (1 - rate) / n), 1
-        else:
-            stat, center, half, cap = x / n, rate, SIGMAS * math.sqrt(rate / n), math.inf
-        rows.append(row(i + 1, [stat], center, max(0, center - half), min(cap, center + half)))
+        expected = n * sum(counts) / sum(sizes)
+        half = SIGMAS * math.sqrt(expected * (1 - rate) if kind in ("p", "np") else expected)
+        per = 1 if kind in ("np", "c") else n
+        cap = n / per if kind in ("p", "np") else math.inf
+        center = expected if kind == "np" else rate
+        rows.append(row(i + 1, [x / per], center, max(0, (expected - half) / per), min(cap, (expected + half) / per)))
     return rows
 
 

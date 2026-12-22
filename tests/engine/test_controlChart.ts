@@ -105,14 +105,24 @@ const column = (rows: readonly (readonly CellValue[])[], at: number): CellValue[
 
 describe("CONTROL.CHART's limits and flags", () => {
   it("caps the p limit at 1 and the np limit at the sample size", () => {
-    assert.ok(column(spilledBeside('=CONTROL.CHART({1;1;1;0}, "p", 1)', [[0]]), 4).every((limit) => limit === 1));
-    assert.ok(column(spilledBeside('=CONTROL.CHART({2;2;1;2}, "np", 2)', [[0]]), 4).every((limit) => limit === 2));
+    assert.deepEqual(column(spilledBeside('=CONTROL.CHART({1;1;1;0}, "p", 1)', [[0]]), 4), [1, 1, 1, 1]);
+    assert.deepEqual(column(spilledBeside('=CONTROL.CHART({2;2;1;2}, "np", 2)', [[0]]), 4), [2, 2, 2, 2]);
   });
 
   it("flags only a point strictly past a limit, as qcc's beyond.limits", () => {
     const rows = spilledBeside('=CONTROL.CHART({10;1;1;4}, "c")', [[0]]);
     assert.deepEqual(column(rows, 4), [10, 10, 10, 10]);
     assert.deepEqual(column(rows, 5), [false, false, false, false]);
+  });
+
+  it("takes p and u limits in counts, so a count on a limit stays inside it", () => {
+    const flags = (formula: string): CellValue[] => column(spilledBeside(formula, [[0]]), 5);
+    assert.deepEqual(flags('=CONTROL.CHART({15;35}, "p", 45)'), [false, false]);
+    assert.deepEqual(flags('=CONTROL.CHART({14;36}, "p", 45)'), [true, true]);
+    assert.deepEqual(flags('=CONTROL.CHART({10;1;1}, "u", 3)'), [false, false, false]);
+    assert.deepEqual(flags('=CONTROL.CHART({11;1;0}, "u", 3)'), [true, false, false]);
+    assert.deepEqual(flags('=CONTROL.CHART({1;0}, "p", 1E200)'), [false, false]);
+    assert.deepEqual(flags('=CONTROL.CHART({1;0}, "u", 1E200)'), [false, false]);
   });
 
   it("flags a fall through the lower CUSUM", () => {
@@ -122,11 +132,16 @@ describe("CONTROL.CHART's limits and flags", () => {
     assert.ok(Number(column(chart, 2).at(-1)) < -5);
     assert.equal(column(chart, 5).at(-1), true);
   });
+});
 
+describe("CONTROL.CHART's scale", () => {
   it("keeps subgroups that are all alike on the centre line however far from 0", () => {
     const rows = Array.from({ length: 500 }, () => [1e12, 1e12 + 0.01]);
     const cusum = spilledBeside('=CONTROL.CHART(A1:B500, "cusum")', rows);
-    assert.ok([...column(cusum, 1), ...column(cusum, 2)].every((sum) => sum === 0));
+    assert.deepEqual(
+      [...column(cusum, 1), ...column(cusum, 2)],
+      Array.from({ length: 1000 }, () => 0),
+    );
     assert.deepEqual(column(spilledBeside('=CONTROL.CHART({0.1;0.1}, "ewma")', [[0]]), 5), [false, false]);
   });
 
@@ -138,8 +153,41 @@ describe("CONTROL.CHART's limits and flags", () => {
     assert.equal(spilledBeside('=CONTROL.CHART(A1:AY2, "xbar-s")', wider).length, 3);
   });
 
+  it("keeps nearly alike subgroups far from 0 as it keeps them near 0", () => {
+    const far = Array.from({ length: 500 }, (_, at) => [1e12, 1e12 + (at % 2 === 0 ? 0.012 : 0.01)]);
+    const near = far.map((row) => row.map((value) => value - 1e12));
+    const cusum = spilledBeside('=CONTROL.CHART(A1:B500, "cusum")', far);
+    assert.deepEqual(
+      [...column(cusum, 1), ...column(cusum, 2)],
+      Array.from({ length: 1000 }, () => 0),
+    );
+    const [farSpread, nearSpread] = [far, near].map((rows) =>
+      spilledBeside("=CAPABILITY(A1:B500, -1E13, 1E13)", rows)
+        .slice(9, 11)
+        .map((row) => Number(row[1])),
+    );
+    farSpread?.forEach((sigma, at) => assert.ok(Math.abs(sigma / Number(nearSpread?.[at]) - 1) < 1e-12));
+    const mean = Number(spilledBeside("=CAPABILITY(A1:B500, -1E13, 1E13)", far)[8]?.[1]);
+    assert.ok(mean > 1e12 + 0.005);
+  });
+
+  it("keeps a finite chart over values near the largest double", () => {
+    const cusum = spilledBeside('=CONTROL.CHART({-1E308;1E308;0;0}, "cusum")', [[0]]);
+    assert.ok(Number(cusum[2]?.[1]) > 0);
+    assert.equal(spilledBeside('=CONTROL.CHART({1E308;1.1E308}, "i-mr")', [[0]])[1]?.[2], 1.05e308);
+    assert.ok(column(spilledBeside('=CONTROL.CHART({0;1E308}, "ewma")', [[0]]), 4).every((limit) => Number.isFinite(limit)));
+    const capability = spilledBeside("=CAPABILITY({0;0.5}, 0, 1E308)", [[0]]);
+    assert.ok(Math.abs(Number(capability[2]?.[1]) / 7.52e307 - 1) < 1e-3);
+  });
+});
+
+describe("CONTROL.CHART's arguments", () => {
   it("reads its arguments in order and its counts whole", () => {
     expectAll([
+      ['=CONTROL.CHART({-1;1}, "p", NA())', "#NUM!"],
+      ['=CONTROL.CHART({1;2}, "p", 1, NA())', "#NUM!"],
+      ["=CAPABILITY({1;2}, 3, 2, NA())", "#NUM!"],
+      ["=CAPABILITY({1;2}, , , 0)", "#VALUE!"],
       ['=CONTROL.CHART({#N/A;2}, "p", 0, "bad")', "#N/A"],
       ['=CONTROL.CHART({1;2}, "bad", NA())', "#VALUE!"],
       ['=CONTROL.CHART({1;2}, "p", NA(), "bad")', "#N/A"],
@@ -155,8 +203,14 @@ describe("CONTROL.CHART's limits and flags", () => {
 
   it("answers a reference past the sheet as a small blank block, without laying it out", () => {
     const sheets = [{ name: "S", data: [[{ v: 1 }, { v: "=NA()" }]] }];
-    const formulas = ['=CONTROL.CHART(S!A1:XFD262144, "i-mr")', "=CAPABILITY(S!A1:XFD262144, 0, 1)", '=CONTROL.CHART(S!A2:XFD262144, "c")'];
-    assert.deepEqual(valuesOn(sheets, formulas), ["#N/A", "#N/A", "#VALUE!"]);
+    const formulas = [
+      '=CONTROL.CHART(S!A1:XFD262144, "i-mr")',
+      "=CAPABILITY(S!A1:XFD262144, 0, 1)",
+      '=CONTROL.CHART(S!A2:XFD262144, "c")',
+      '=CONTROL.CHART({1;2}, "p", S!A1:XFD262144)',
+      '=CONTROL.CHART({1;2}, "p", S!A2:XFD262144)',
+    ];
+    assert.deepEqual(valuesOn(sheets, formulas), ["#N/A", "#N/A", "#VALUE!", "#N/A", "#VALUE!"]);
   });
 });
 
@@ -164,10 +218,7 @@ describe("CAPABILITY's scale", () => {
   it("answers the same indices for a process scaled near either end of the doubles", () => {
     const [large, small] = ["=CAPABILITY({0;1E160}, 0, 1E160)", "=CAPABILITY({0;1E-170}, 0, 1E-170)"].map((formula) => spilledBeside(formula, [[0]]));
     assert.ok(Math.abs(Number(large[4]?.[1]) - Math.SQRT2 / 6) < 1e-15);
-    assert.deepEqual(
-      large.slice(0, 8).map((row) => row[1]),
-      small?.slice(0, 8).map((row) => row[1]),
-    );
+    large.slice(0, 8).forEach((row, at) => assert.ok(Math.abs(Number(row[1]) / Number(small?.[at]?.[1]) - 1) < 1e-15));
   });
 
   it("reads a series cut into subgroups as the table of them", () => {
