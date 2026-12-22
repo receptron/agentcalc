@@ -4,7 +4,7 @@
  * T.INV's exact rounding. Pure.
  */
 
-import { acklamLowerQuantile, halleyStep, normalCdf, studentCdf, studentDensity, studentQuantile } from "./distribution-math";
+import { acklamLowerQuantile, halleyStep, normalCdf, studentCdf, studentLogDensity, studentQuantile } from "./distribution-math";
 
 /** The z with Φ(z) = p, 0 < p < 1: Acklam's start and one Halley step. */
 export function integrandNormalQuantile(p: number): number {
@@ -17,7 +17,9 @@ export function integrandNormalQuantile(p: number): number {
 const HILL_BRANCH_MARGIN = 0.05;
 // Below this ν a central two-tail probability takes the normal branch too (R's qt).
 const HILL_HEAVY_DF = 2.1;
-const NEWTON_STEPS = 2;
+// Hill's start is close for ν from 2 up, where two steps reach full precision; between 1 and 2 it can need more.
+const MOST_NEWTON_STEPS = 12;
+const SETTLED_STEP = 1e-13;
 const CAUCHY_DF = 1;
 const TWO_DF = 2;
 // Hill's start is for ν from 1 up; below it the exact quantile is taken.
@@ -52,10 +54,23 @@ function hillStart(twoTail: number, df: number): number {
   return Math.sqrt(df * series);
 }
 
-/** One Newton step on ln T(t) = ln q, which keeps its pace far into the lower tail. */
+/** One Newton step on ln T(t) = ln q, which keeps its pace far into the lower tail; T/f is taken through logs, so a
+ *  density that underflows does not divide by zero. */
 function newtonStep(t: number, q: number, df: number): number {
-  const cdf = studentCdf(t, df);
-  return t - ((Math.log(cdf) - Math.log(q)) * cdf) / studentDensity(t, df);
+  const logCdf = Math.log(studentCdf(t, df));
+  return t - (logCdf - Math.log(q)) * Math.exp(logCdf - studentLogDensity(t, df));
+}
+
+/** Newton steps from `start` until a step is below SETTLED_STEP of t, or MOST_NEWTON_STEPS have run. */
+function refined(start: number, q: number, df: number): number {
+  const state = { t: start, steps: 0, settled: false };
+  while (!state.settled && state.steps < MOST_NEWTON_STEPS) {
+    const next = newtonStep(state.t, q, df);
+    state.settled = !(Math.abs(next - state.t) > SETTLED_STEP * Math.abs(next));
+    state.t = next;
+    state.steps += 1;
+  }
+  return state.t;
 }
 
 /** The t ≤ 0 with P(T ≤ t) = q, 0 < q ≤ ½. */
@@ -65,7 +80,7 @@ function lowerQuantile(q: number, df: number): number {
   if (df < HILL_SMALLEST_DF) return studentQuantile(q, df);
   const magnitude = hillStart(2 * q, df);
   if (!Number.isFinite(magnitude) || magnitude <= 0) return studentQuantile(q, df);
-  return Array.from({ length: NEWTON_STEPS }).reduce<number>((t) => newtonStep(t, q, df), -magnitude);
+  return refined(-magnitude, q, df);
 }
 
 /** The t with P(T ≤ t) = p, 0 < p < 1: closed forms for ν of 1 and 2, otherwise Hill's start and Newton steps;

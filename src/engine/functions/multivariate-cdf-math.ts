@@ -10,6 +10,7 @@ import { bivariateNormalCdf } from "./bivariate-normal-math";
 import { bivariateStudentCdf } from "./bivariate-student-math";
 import { normalCdf, normalDensity, studentCdf } from "./distribution-math";
 import { integrandNormalQuantile, integrandStudentQuantile } from "./integrand-quantile-math";
+import { symmetricPart } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { definite } from "./multivariate-sample-math";
 import { LATTICE_DIMENSION_CAP, latticeMean } from "./rank-one-lattice-math";
@@ -21,6 +22,9 @@ export const CDF_DIMENSION_CAP = LATTICE_DIMENSION_CAP + 1;
 // A probability the quantiles are asked for, kept off 0 and 1, where they are infinite.
 const SMALLEST_SHARE = Number.MIN_VALUE;
 const LARGEST_SHARE = 1 - Number.EPSILON / 2;
+// A t draw is held to this size, so that the sum of every draw's square stays finite for a heavy-tailed t whose
+// quantile at a small share passes the largest double.
+const LARGEST_DRAW = Math.sqrt(Number.MAX_VALUE / CDF_DIMENSION_CAP);
 
 /** The Cholesky factor of the reordered covariance, and the bounds in the same order. */
 interface OrderedFactor {
@@ -117,7 +121,7 @@ const studentIntegrand =
       const stretch = Math.sqrt((df + i) / (df + state.squares));
       const mass = studentCdf((((bounds[i] ?? 0) - partialDot(row, drawn, i)) / (row[i] ?? 1)) * stretch, df + i);
       if (i < lower.length - 1) {
-        const t = integrandStudentQuantile(share(w[i] ?? 0, mass), df + i) / stretch;
+        const t = Math.max(-LARGEST_DRAW, Math.min(LARGEST_DRAW, integrandStudentQuantile(share(w[i] ?? 0, mass), df + i) / stretch));
         drawn.push(t);
         state.squares += t * t;
       }
@@ -154,20 +158,23 @@ function studentAt(shape: Matrix, bounds: readonly number[], df: number): number
 
 const boundsOf = (point: readonly number[], centre: readonly number[]): number[] => point.map((value, at) => value - (centre[at] ?? 0));
 
-/** The covariance's refusal, or #NUM! past the dimension cap. */
-function refusalOf(matrix: Matrix): SpreadsheetError | undefined {
+/** The covariance as the density reads it (each entry and its mirror averaged), or its refusal, or #NUM! past
+ *  the dimension cap. */
+function acceptedMatrix(matrix: Matrix): Read<Matrix> {
   if (matrix.length > CDF_DIMENSION_CAP) return NUM_ERROR;
   const factor = definite(matrix);
-  return isSpreadsheetErrorValue(factor) ? factor : undefined;
+  return isSpreadsheetErrorValue(factor) ? factor : symmetricPart(matrix);
 }
 
 /** P(X ≤ x) at each point for the normal with this mean and covariance, or the covariance's refusal. */
 export function normalCdfs(points: readonly (readonly number[])[], mean: readonly number[], covariance: Matrix): Read<number[]> {
-  return refusalOf(covariance) ?? points.map((point) => normalAt(covariance, boundsOf(point, mean)));
+  const accepted = acceptedMatrix(covariance);
+  return isSpreadsheetErrorValue(accepted) ? accepted : points.map((point) => normalAt(accepted, boundsOf(point, mean)));
 }
 
 /** P(X ≤ x) at each point for the t with this location, shape and ν; ν at or below 0 is #NUM!. */
 export function studentCdfs(points: readonly (readonly number[])[], location: readonly number[], shape: Matrix, df: number): Read<number[]> {
   if (!(df > 0)) return NUM_ERROR;
-  return refusalOf(shape) ?? points.map((point) => studentAt(shape, boundsOf(point, location), df));
+  const accepted = acceptedMatrix(shape);
+  return isSpreadsheetErrorValue(accepted) ? accepted : points.map((point) => studentAt(accepted, boundsOf(point, location), df));
 }

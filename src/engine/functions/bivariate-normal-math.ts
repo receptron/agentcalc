@@ -39,7 +39,7 @@ const TWENTY_POINTS: HalfRule = {
 const SIX_POINTS_BELOW = 0.3;
 const TWELVE_POINTS_BELOW = 0.75;
 const EXPANSION_FROM = 0.925;
-// An exponent below this contributes nothing a double can hold.
+// Genz's cut-off: a term with an exponent below this is far under the answer's absolute accuracy.
 const NEGLIGIBLE_EXPONENT = -100;
 
 /** The rule's nodes as points of [0, 2] (1 ∓ x) with their weights, the form Genz's sums take. */

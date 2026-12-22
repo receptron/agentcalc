@@ -24,7 +24,7 @@ const orthant = (r: number): number => 0.25 + Math.asin(r) / (2 * Math.PI);
 // Correlations across every band of Genz's bivariate normal: six, twelve and twenty points, and the expansion.
 const CORRELATIONS = [-0.999, -0.95, -0.8, -0.5, -0.1, 0.1, 0.5, 0.8, 0.95, 0.999];
 const WHOLE_DFS = [1, 2, 3, 4, 7, 30];
-const OTHER_DFS = [0.5, 2.5, 7.5];
+const OTHER_DFS = [0.01, 0.5, 1.1, 2.5, 7.5];
 const FAR = 40;
 
 describe("the bivariate normal distribution function", () => {
@@ -56,13 +56,13 @@ describe("the bivariate t distribution function", () => {
 });
 
 describe("the integrand's quantiles", () => {
-  const shares = [1e-300, 1e-30, 1e-8, 0.001, 0.2, 0.5, 0.8, 0.999, 1 - 1e-10];
+  const shares = [1e-300, 1e-30, 1e-8, 0.001, 0.138, 0.2, 0.5, 0.8, 0.999, 1 - 1e-10];
   it("match NORM.S.INV's", () =>
     shares.forEach((p) => near(integrandNormalQuantile(p), normalQuantile(p), 1e-12 * Math.max(1, Math.abs(normalQuantile(p))), `p=${p}`)));
   it("match T.INV's for ν below, at and above Hill's range", () =>
-    [0.5, 1, 1.5, 2, 2.5, 4, 30, 1e5].forEach((df) =>
+    [0.5, 1, 1.1, 1.5, 2, 2.5, 4, 30, 1e5].forEach((df) =>
       shares
-        .filter((p) => p >= 1e-30)
+        .filter((p) => Number.isFinite(studentQuantile(p, df)))
         .forEach((p) => near(integrandStudentQuantile(p, df), studentQuantile(p, df), 1e-8 * Math.max(1, Math.abs(studentQuantile(p, df))), `df=${df} p=${p}`)),
     ));
 });
@@ -113,8 +113,7 @@ describe("the distribution functions' refusals", () => {
     [1, 0.5],
     [0.4, 1],
   ];
-  const tooMany = CDF_DIMENSION_CAP + 1;
-  const identity = Array.from({ length: tooMany }, (_, i) => Array.from({ length: tooMany }, (_, j) => (i === j ? 1 : 0)));
+  const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_, j) => (i === j ? 1 : 0)));
   it("refuses as the density does", () => {
     assert.equal(normalCdfs([[0, 0]], [0, 0], notDefinite), NUM_ERROR);
     assert.equal(normalCdfs([[0, 0]], [0, 0], notSymmetric), VALUE_ERROR);
@@ -132,10 +131,26 @@ describe("the distribution functions' refusals", () => {
       NUM_ERROR,
     );
   });
-  it("refuses past the dimension cap", () => {
-    const zeros = Array.from({ length: tooMany }, () => 0);
-    assert.equal(normalCdfs([zeros], zeros, identity), NUM_ERROR);
-    assert.equal(studentCdfs([zeros], zeros, identity, 3), NUM_ERROR);
+  it("answers 20 variables and refuses 21", () => {
+    const zeros = (size: number): number[] => Array.from({ length: size }, () => 0);
+    assert.equal(CDF_DIMENSION_CAP, 20);
+    near(asNumbers(normalCdfs([zeros(20)], zeros(20), identity(20)))[0] ?? Number.NaN, 0.5 ** 20, LATTICE_TOLERANCE, "normal at 20");
+    assert.equal(normalCdfs([zeros(21)], zeros(21), identity(21)), NUM_ERROR);
+    assert.equal(studentCdfs([zeros(21)], zeros(21), identity(21), 3), NUM_ERROR);
+  });
+  it("reads a covariance within the symmetry tolerance as the density does, each entry and its mirror averaged", () => {
+    const lopsided = [
+      [1, 0, 0],
+      [0, 1e-9, 1e-10],
+      [0, 0, 1e-9],
+    ];
+    const averaged = [
+      [1, 0, 0],
+      [0, 1e-9, 5e-11],
+      [0, 5e-11, 1e-9],
+    ];
+    assert.deepEqual(normalCdfs([[0, 0, 0]], [0, 0, 0], lopsided), normalCdfs([[0, 0, 0]], [0, 0, 0], averaged));
+    assert.deepEqual(studentCdfs([[0, 0, 0]], [0, 0, 0], lopsided, 3), studentCdfs([[0, 0, 0]], [0, 0, 0], averaged, 3));
   });
 });
 

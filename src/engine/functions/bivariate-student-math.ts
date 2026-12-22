@@ -88,13 +88,19 @@ function seriesCdf(h: number, k: number, r: number, df: number): number {
 // The series has a term per two degrees of freedom; past this the quadrature is cheaper.
 const SERIES_DF_CAP = 1000;
 const QUADRATURE_RELATIVE = 1e-12;
+// The probability scale is kept off its ends, where X's quantile is infinite: the mass there is below rounding.
+const SMALLEST_SHARE = Number.MIN_VALUE;
+const LARGEST_SHARE = 1 - Number.EPSILON / 2;
+// X is held to this size, so that its square stays finite for a heavy-tailed t whose quantile passes the largest double.
+const LARGEST_DRAW = Math.sqrt(Number.MAX_VALUE) / 2;
 
 /** ∫ over u from 0 to T_ν(h) of P(Y ≤ k | X = T_ν⁻¹(u)): given X = s, Y − rs over √(1 − r²) is a t with ν + 1 degrees
  *  of freedom scaled by √((ν + s²)/(ν + 1)). */
 function quadratureCdf(h: number, k: number, r: number, df: number): number {
   const spread = Math.sqrt(1 - r * r);
   const conditional = (u: number): number => {
-    const s = integrandStudentQuantile(u, df);
+    const drawn = integrandStudentQuantile(Math.min(LARGEST_SHARE, Math.max(SMALLEST_SHARE, u)), df);
+    const s = Math.max(-LARGEST_DRAW, Math.min(LARGEST_DRAW, drawn));
     return studentCdf(((k - r * s) / spread) * Math.sqrt((df + 1) / (df + s * s)), df + 1);
   };
   return integrate(conditional, [0, studentCdf(h, df)], QUADRATURE_RELATIVE);
