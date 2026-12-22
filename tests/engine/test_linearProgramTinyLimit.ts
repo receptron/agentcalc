@@ -31,6 +31,11 @@ describe("LINPROG and MILP with a row or c far below the simplex's tolerance (a 
     assert.deepEqual(spilled("=LINPROG(-1,1.01E-9,1.01E-9)"), [1, -1]);
   });
 
+  it("may keep a worse whole point in MILP, whose branch and bound compares with its own absolute 1E-6", () => {
+    assert.deepEqual(spilled("=MILP({-3E-8,-4E-8},{2,3},3,,,,1)"), [1, 0, -3e-8]);
+    assert.deepEqual(spilled("=MILP({-3,-4},{2,3},3,,,,1)"), [0, 1, -4]);
+  });
+
   it("answers the optimum once the row and its right side, or c, are scaled near 1", () => {
     LIMITS.forEach(({ scaled, optimum }) => assert.deepEqual(spilled(scaled), optimum, scaled));
   });
