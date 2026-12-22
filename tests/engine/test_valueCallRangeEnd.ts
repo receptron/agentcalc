@@ -1,4 +1,4 @@
-// A range argument ending at a call that answers a value is #VALUE! whatever the call draws (#316).
+// A range argument ending at a call that answers a value is an error whatever the call draws (#316).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -10,23 +10,31 @@ import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 const SEPARATOR = "|";
 
+/** The draw a trailing RAND() takes after `formula` (with no `=`), an error in it read as 0. */
+const drawAfter = (formula: string): string => String(answer(`=IFERROR(${formula},0)&"${SEPARATOR}"&RAND()`)).split(SEPARATOR)[1] ?? "";
+const drawAfterWritten = (formula: string): string => String(answer(`=${formula}&"${SEPARATOR}"&RAND()`)).split(SEPARATOR)[1] ?? "";
+const FIRST_DRAW = drawAfterWritten("0");
+const SECOND_DRAW = drawAfterWritten("0*RAND()");
+
 describe("endsAtValueCall", () => {
-  it("finds a range with an operand that is a built-in call answering a value, on either side or spaced", () => {
-    ["A1:RAND()", "RAND():A1", " A1 : RANDBETWEEN(1,2) ", "A1:SUM(SAMPLE(A1:A9,1))", "A1:B2:NOW()", "Sheet2!A1:TODAY()"].forEach((text) =>
+  it("finds a range whose calls are built-ins answering a value, on either side, spaced, or beside an engine error", () => {
+    ["A1:RAND()", "RAND():A1", " A1 : RANDBETWEEN(1,2) ", "A1:SUM(SAMPLE(A1:A9,1))", "A1:B2:NOW()", "Sheet2!A1:TODAY()", "A1:RAND():#CALC!"].forEach((text) =>
       assert.equal(endsAtValueCall(text, isBuiltIn), true, text),
     );
   });
 
-  it("finds none where every call may answer a reference, a call is a workbook's own, or the text is no whole range", () => {
+  it("finds none where a call may answer a reference, a call is a workbook's own, or the text is no whole range", () => {
     [
       "A1:B2",
       "A1:IF(RAND()>2,A2,A3)",
+      "A1:IF(RAND()<0.5,NA(),A1):SQRT(-1)",
       "A1:INDEX(A1:A12,RANDBETWEEN(11,12))",
       "A1:OFFSET(A1,RAND(),0)",
+      "A1:TAKE(A1:A2,RANDBETWEEN(1,1))",
+      "A1:DROP(A1:A3,RANDBETWEEN(1,1))",
       "A1:MYFUNC()",
       "SUM(A1:RAND())",
       "A1:RAND()+1",
-      "(RAND()):A1",
       "RAND()",
       "",
       "A1:",
@@ -41,22 +49,35 @@ describe("endsAtValueCall", () => {
 });
 
 describe("a range argument ending at a call that draws", () => {
-  it("answers #VALUE! in a range place, as a range ending at any other value does", () => {
+  it("answers as a range ending at any other value does, in COUNTBLANK, the criteria functions and XMATCH", () => {
     expectAnswers([
       ["=COUNTBLANK(A1:RAND())", "#VALUE!"],
       ["=COUNTBLANK(RAND():A1)", "#VALUE!"],
       ["=COUNTBLANK(A1:RANDBETWEEN(1,2))", "#VALUE!"],
-      ["=COUNTBLANK(A1:NOW())", "#VALUE!"],
-      ["=COUNTBLANK(A1:SUM(RAND()))", "#VALUE!"],
+      ["=COUNTBLANK(A1:SQRT(-RAND()))", "#NUM!"],
+      ["=COUNTBLANK(A1:RAND():#CALC!)", "#VALUE!"],
       ["=COUNTIF(A1:RAND(),1)", "#VALUE!"],
+      ["=SUMIF(A1:NOW(),1)", "#VALUE!"],
+      ["=COUNTIFS(A1:SUM(RAND(),NA()),1)", "#N/A"],
+      ["=XMATCH(1,A1:RAND())", "#VALUE!"],
       ["=COUNTBLANK(A1:0.5)", "#VALUE!"],
     ]);
   });
 
-  it("takes the draw once, as ROWS does, and leaves a range a call may end at a reference to be read", () => {
-    const after = (formula: string): string => String(answer(`=IFERROR(${formula},0)&"${SEPARATOR}"&RAND()`)).split(SEPARATOR)[1] ?? "";
-    assert.equal(after("COUNTBLANK(A1:RAND())"), after("ROWS(A1:RAND())"));
-    assert.equal(typeof answer("=COUNTBLANK(A1:INDEX(A1:A12,RANDBETWEEN(11,12)))"), "number");
-    assert.equal(typeof answer("=COUNTBLANK(A1:IF(RAND()>2,A2,A3))"), "number");
+  it("takes its draw once, in the call's turn, as ROWS does", () => {
+    assert.equal(drawAfter("COUNTBLANK(A1:RAND())"), SECOND_DRAW);
+    assert.equal(drawAfter("COUNTIF(A1:RANDBETWEEN(1,2),1)"), SECOND_DRAW);
+    assert.equal(drawAfter("ROWS(A1:RAND())"), SECOND_DRAW);
+  });
+
+  it("leaves it to the call where an argument before it may draw or is an error the call answers first", () => {
+    assert.equal(drawAfter("MATCH(NA(),A1:RAND(),0)"), FIRST_DRAW);
+    assert.equal(answer("=MATCH(IF(RAND()<0.5,NA(),1),A1:RAND(),0)"), answer("=IF(RAND()<0.5,NA(),1)") === 1 ? "#VALUE!" : "#N/A");
+  });
+
+  it("leaves a range a call may end at a reference to be read", () => {
+    ["=COUNTBLANK(A1:INDEX(A1:A12,RANDBETWEEN(11,12)))", "=COUNTBLANK(A1:IF(RAND()>2,A2,A3))", "=COUNTBLANK(A1:TAKE(A1:A2,RANDBETWEEN(1,1)))"].forEach(
+      (formula) => assert.equal(typeof answer(formula), "number", formula),
+    );
   });
 });

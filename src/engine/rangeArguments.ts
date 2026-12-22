@@ -92,7 +92,7 @@ export interface RangeReading {
   /** Whether the argument may be evaluated ahead of the call (a draw is not). */
   readonly decidedAhead: (arg: string) => boolean;
   /** Whether the argument, not decided ahead, is a range that is an error whatever it draws (valueCallRangeEnd.ts):
-   *  it is evaluated ahead once, as the call reading it is then never run. */
+   *  where it is read first (`readsFirst`), it is evaluated ahead once, as the call reading it is then never run. */
   readonly endsAtValue?: ((arg: string) => boolean) | undefined;
   /** The argument's value. */
   readonly evaluate: (arg: string) => FormulaValue;
@@ -126,7 +126,7 @@ const errorCodeOf = (text: string): SpreadsheetErrorCode | undefined => loneWrit
  * argument's value is that error: a reference call read ahead may not follow what it holds
  * (`OFFSET(IF(TRUE,A1),0,0)` is A1, though OFFSET read ahead sees no reference in `IF(TRUE,A1)`).
  */
-export function computedRangeError(arg: string, reading: RangeReading): SpreadsheetErrorCode | undefined {
+export function computedRangeError(arg: string, reading: RangeReading, readsFirst: () => boolean = () => false): SpreadsheetErrorCode | undefined {
   const inner = stripOuterParens(arg.trim()).trim();
   const written = errorCodeOf(inner);
   if (written !== undefined || inner === "") return written;
@@ -135,7 +135,7 @@ export function computedRangeError(arg: string, reading: RangeReading): Spreadsh
   const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
-  if (!reading.decidedAhead(inner)) return reading.endsAtValue?.(inner) === true ? valueRangeError(reading.evaluate(inner)) : undefined;
+  if (!reading.decidedAhead(inner)) return reading.endsAtValue?.(inner) === true && readsFirst() ? valueRangeError(reading.evaluate(inner)) : undefined;
   const value = reading.evaluate(inner);
   if (!isSpreadsheetErrorValue(value)) return undefined;
   return namedError === undefined || namedError === value.code ? value.code : undefined;
@@ -164,13 +164,27 @@ export function errorAtRangeArgument(
   name: string,
   args: readonly string[],
   errorOf: (arg: string) => SpreadsheetErrorCode | undefined,
-  rangeErrorOf: (arg: string) => SpreadsheetErrorCode | undefined = loneWrittenError,
+  rangeErrorOf: (arg: string, place: number) => SpreadsheetErrorCode | undefined = loneWrittenError,
 ): SpreadsheetErrorCode | undefined {
   const places = rangeArgumentPlaces(name, args.length);
-  const found = firstRangeError(places, (place) => rangeErrorOf(args[place] ?? ""));
+  const found = firstRangeError(places, (place) => rangeErrorOf(args[place] ?? "", place));
   if (found === undefined) return undefined;
   const earlier = earlierValueArguments(name, args, places, found.place)
     .map(errorOf)
     .find((code) => code !== undefined);
   return earlier ?? found.code;
+}
+
+/** Whether the argument at `place` is the first a call reads that may draw: every argument before it is decided ahead
+ *  (`decidedAhead`) and none read as one value before it is an error (`errorOf`), which the call would answer first. */
+export function readsFirstAt(
+  name: string,
+  args: readonly string[],
+  place: number,
+  decidedAhead: (arg: string) => boolean,
+  errorOf: (arg: string) => SpreadsheetErrorCode | undefined,
+): boolean {
+  if (!args.slice(0, place).every(decidedAhead)) return false;
+  const places = rangeArgumentPlaces(name, args.length);
+  return earlierValueArguments(name, args, places, place).every((arg) => errorOf(arg) === undefined);
 }

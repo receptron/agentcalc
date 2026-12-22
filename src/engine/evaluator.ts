@@ -61,7 +61,7 @@ import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
-import { computedRangeError, errorAtRangeArgument, namesMissingSheet } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -261,7 +261,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         normalizedFuncName,
         args,
         (arg) => errorOfArgument(arg, context),
-        (arg) => computedRangeError(arg, reading),
+        (arg, place) =>
+          computedRangeError(arg, reading, () =>
+            readsFirstAt(normalizedFuncName, args, place, reading.decidedAhead, (earlier) => errorOfArgument(earlier, context)),
+          ),
       );
       if (rangeError !== undefined) throw propagatedError(rangeError);
       const readAhead: ReadAhead = new Map();
