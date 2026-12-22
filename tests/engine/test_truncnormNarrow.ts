@@ -289,6 +289,7 @@ describe("the hazard and its integral", () => {
     assert.equal(cumulativeHazard(1, 1), 0);
     assert.equal(cumulativeHazard(0, Number.MIN_VALUE), Number.MIN_VALUE);
     assert.ok(tailMassPer(38, 38 + 2 ** -47, 2 ** -47) > 0);
+    assert.equal(tailMassPer(0, 1, 3e-309), halfMassPer(1, 3e-309));
     assert.ok(unitsOff(cumulativeHazard(0, 1), Math.log(HALF / normalCdf(-1))) <= TAIL_UNITS);
   });
 
