@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
+import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
 import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
-import { pointAtX, type UnitPoint } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
+import { ORDINARY_COUNT_QUADRATURE, pointAtLogit, pointAtX, type BetaQuadrature, type UnitPoint } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { LIFT_BELOW, liftedIntegral, liftFor, ZERO_LIFT } from "../../src/engine/functions/lifted-integral-math.ts";
 
 // The quadrature's own relative tolerance is 1e-12; these answers are held a little wider than it.
@@ -65,12 +67,19 @@ describe("BAYES.ABTEST beside extreme priors against mpmath", () => {
 });
 
 describe("BAYES.ABTEST where no double can place an arm", () => {
-  // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, and 1E308 arms
-  // overflow their shapes' sum: #NUM! rather than a wrong 0, as past ordinary counts.
-  ["1,1,1,1,0.5,1E-310", "0,0,0,0,1E308,1E308", "1000,1000,0,1000,0.5,1E-310"].forEach((arms) => {
+  // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, 1E308 arms
+  // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places:
+  // #NUM! rather than a wrong answer.
+  ["1,1,1,1,0.5,1E-310", "0,0,0,0,1E308,1E308", "1000,1000,0,1000,0.5,1E-310", "0,0,0,0,1E200,1E200", "0,0,0,0,1E20,1E20"].forEach((arms) => {
     ["prob_b_better", "expected_loss", "lift_interval"].forEach((part) => {
       it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
     });
+  });
+
+  // Only the integrated arm must be placed: the exact sum, and a B read only through its distribution, answer.
+  it("answers where only an arm that is not integrated is unplaceable", () => {
+    assert.ok(relativelyClose(answers("=BAYES.ABTEST(1,1,1,1,1,1E-310)")[0], 0.5, FORMULA_AGREEMENT));
+    assert.equal(answers("=BAYES.ABTEST(0,1,0,0,0.5,1E-310)")[0], 1);
   });
 
   it("counts the failures before adding a prior that a trial would round away", () => {
@@ -87,14 +96,15 @@ describe("the expected loss's series below B's mean", () => {
     });
   });
 
-  it("takes x from ln x where a logit point's x reads 0", () => {
+  it("is reached with x from ln x where a logit point's x reads 0", () => {
     const logX = -720;
     const kept: UnitPoint = { x: Math.exp(logX), logX, logComplement: -Math.exp(logX) };
     const read: UnitPoint = { ...kept, x: 0 };
     // A loss below x itself, so subnormal beside a subnormal x: a shape far below 1 keeps it above 0.
     const shape = { alpha: 0.01, beta: 1e300 };
-    assert.equal(lossBelowMean(read, shape), lossBelowMean(kept, shape));
-    assert.ok((lossBelowMean(read, shape) ?? 0) > 0);
+    const conditional = ORDINARY_COUNT_QUADRATURE.conditionalLoss(shape);
+    assert.equal(conditional(read), lossBelowMean(kept, shape));
+    assert.ok(conditional(read) > 0);
   });
 
   it("is not taken at or past the mean, at 0, or for a point that is not a number", () => {
@@ -117,7 +127,54 @@ describe("the expected loss's series below B's mean", () => {
   });
 });
 
+describe("the expected loss with both arms reflected", () => {
+  const unreflected: BetaQuadrature = { ...ORDINARY_COUNT_QUADRATURE, reflectsLoss: () => false };
+
+  it("agrees with the arms' own orientation where both are accurate", () => {
+    const [a, b] = [
+      { alpha: 30, beta: 2 },
+      { alpha: 40, beta: 3 },
+    ];
+    assert.ok(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a, b));
+    const reflected = expectedLossOfB(a, b, ORDINARY_COUNT_QUADRATURE);
+    assert.ok(relativelyClose(reflected, expectedLossOfB(a, b, unreflected), FORMULA_AGREEMENT), String(reflected));
+  });
+
+  it("reflects only where both means are above 1/2", () => {
+    const [above, half, below] = [
+      { alpha: 3, beta: 2 },
+      { alpha: 2, beta: 2 },
+      { alpha: 2, beta: 3 },
+    ];
+    assert.ok(ORDINARY_COUNT_QUADRATURE.reflectsLoss(above, above));
+    [
+      [above, half],
+      [half, above],
+      [below, above],
+      [half, half],
+    ].forEach(([a, b]) => assert.equal(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a ?? half, b ?? half), false));
+    assert.equal(LARGE_COUNT_QUADRATURE.reflectsLoss(above, above), false);
+  });
+});
+
+describe("the conditional loss at a subnormal point", () => {
+  // Past t ≈ −709.8 a logit point's x reads 0; past B's mean the difference form takes over, and must see the same x.
+  it("is not negative where the point lies past a tiny mean", () => {
+    const b = { alpha: 0.5, beta: 1e308 };
+    const loss = ORDINARY_COUNT_QUADRATURE.conditionalLoss(b)(pointAtLogit(-709.8));
+    assert.ok(loss >= 0, String(loss));
+  });
+});
+
 describe("an integral taken again lifted from far below 1", () => {
+  it("takes a zero again at ZERO_LIFT, keeping what that recovers", () => {
+    const recovered = 5;
+    assert.equal(
+      liftedIntegral((lift) => (lift === ZERO_LIFT ? recovered : 0)),
+      recovered / ZERO_LIFT,
+    );
+  });
+
   it("answers once where the value is not far below 1", () => {
     const lifts: number[] = [];
     assert.equal(

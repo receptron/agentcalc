@@ -14,6 +14,7 @@ Regenerate with:  uv run tests/tools/generate_bayes_extreme_prior_reference.py  
 """
 
 import json
+from math import comb
 from pathlib import Path
 
 import mpmath as mp
@@ -141,6 +142,47 @@ def gamma_loss(arm_a, arm_b):
     return mp.quad(f, breaks + [mp.inf]) / arm_a[1]
 
 
+def beta_above_half(p, q):
+    # P(W > 1/2) for W ~ Beta(p, q) with whole shapes: P(Bin(p + q - 1, 1/2) < p), summed exactly.
+    n = p + q - 1
+    return mp.mpf(sum(comb(n, k) for k in range(p))) / mp.mpf(2) ** n
+
+
+def whole_gamma_loss(arm_a, arm_b):
+    # Gamma limit with whole alphas: E[max(G_A - G_B, 0)] = a P(G_(a+1) > G_b) - b P(G_a > G_(b+1)), over beta.
+    a, b = int(arm_a[0]), int(arm_b[0])
+    return (a * beta_above_half(a + 1, b) - b * beta_above_half(a, b + 1)) / arm_a[1]
+
+
+def half_gamma_loss(arm_a, arm_b):
+    # Gamma limit of two Gamma(1/2) arms: E[max(G - G', 0)] = 1/pi, over beta.
+    return 1 / (mp.pi * arm_a[1])
+
+
+def mirrored_exponential_loss(arm_a, arm_b):
+    # 1 - p ~ Beta(b, 1) for p ~ Beta(1, b): the loss is that of the mirrored arms, B's first.
+    return exponential_loss(arm_b[::-1], arm_a[::-1])
+
+
+def tiny_beta_b_loss(arm_a, arm_b):
+    # A ~ Beta(a, 1), B ~ Beta(n, e) with n whole and e tiny: to a relative O(e), P(pB < y) = e (-ln(1 - y) - sum_{k<n} y^k / k),
+    # and the loss is its integral times P(pA > y) = 1 - y^a.
+    a, n, e = arm_a[0], int(arm_b[0]), arm_b[1]
+    below = lambda y: -mp.log(1 - y) - sum(y**k / k for k in range(1, n))
+    return e * mp.quad(lambda y: below(y) * (1 - y**a), [0, 0.5, 0.9, 0.99, 1])
+
+
+def equal_arms_half(arm_a, arm_b):
+    return mp.mpf(1) / 2
+
+
+def gamma_point(x, a, b):
+    # Gamma limit beside a huge b: pB is G / b, so E[max(x - pB, 0)] = (y P(a, y) - a P(a + 1, y)) / b at y = x b.
+    y = mp.mpf(x) * mp.mpf(b)
+    value = (y * mp.gammainc(a, 0, y, regularized=True) - a * mp.gammainc(a + 1, 0, y, regularized=True)) / mp.mpf(b)
+    return {"kind": "point", "x": x, "alpha": a, "beta": b, "expected": float(value)}
+
+
 def main():
     one = 1
     formulas = [
@@ -151,6 +193,17 @@ def main():
         formula_case((0, 5, 3, 9), (one, 1e300), "expected_loss", gamma_loss),
         formula_case((0, 350, 550, 550), (one, one), "expected_loss", beta_one_loss),
         formula_case((0, 0, 0, 0), (1e-200, 1e-200), "expected_loss", point_mass_loss),
+        formula_case((8999, 8999, 9999, 9999), (one, 1e280), "expected_loss", whole_gamma_loss),
+        formula_case((0, 0, 0, 0), (0.5, 1e308), "expected_loss", half_gamma_loss),
+        formula_case((0, 0, 0, 0), (one, 1e-20), "expected_loss", mirrored_exponential_loss),
+        formula_case((0, 0, 0, 0), (one, 1e-200), "expected_loss", mirrored_exponential_loss),
+        formula_case((5, 10, 6, 10), (one, one), "expected_loss"),
+        formula_case((6, 10, 7, 10), (one, one), "expected_loss"),
+        formula_case((0, 0, 0, 0), (1e308, 3), "prob_b_better", equal_arms_half),
+        formula_case((0, 0, 0, 0), (one, 1e308), "prob_b_better", equal_arms_half),
+        formula_case((0, 0, 2, 2), (one, 1e308), "prob_b_better", gamma_probability),
+        formula_case((2, 2, 0, 0), (one, 1e308), "prob_b_better", gamma_probability),
+        formula_case((5, 6, 3, 3), (one, 1e-310), "expected_loss", tiny_beta_b_loss),
         formula_case((0, 0, 0, 0), (one, 1e308), "expected_loss", gamma_loss),
         formula_case((0, 529, 536, 536), (one, one), "expected_loss", beta_one_loss),
         formula_case((1165, 1165, 0, 299), (0.5, one), "prob_b_better", beta_one_probability),
@@ -177,6 +230,7 @@ def main():
         point_case(0.2, 1, 1),
         point_case(0.4, 0.3, 0.2),
         point_case(1e-25, 1e-20, 1),
+        gamma_point(9.5e-196, 100000, 1e200),
     ]
     OUT.write_text(json.dumps({"cases": formulas + deep_tails + points}, indent=1) + "\n")
 
