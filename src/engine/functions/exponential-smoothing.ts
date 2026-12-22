@@ -1,11 +1,12 @@
 /**
- * ETS, HOLTWINTERS and THETA: not Excel or Google Sheets functions; statsmodels' ETSModel, Holt-Winters
- * ExponentialSmoothing and ThetaModel. The series is one row or one column of numbers, read as ARIMA reads it, with
+ * ETS, ETS.AUTO, HOLTWINTERS and THETA: not Excel or Google Sheets functions; statsmodels' ETSModel (ETS.AUTO choosing
+ * among the models statsforecast's AutoETS tries), Holt-Winters ExponentialSmoothing and ThetaModel. The series is one row or one column of numbers, read as ARIMA reads it, with
  * no point missing. The rules live in the ets-*-math.ts, holt-winters-*-math.ts and theta-math.ts files.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { ETS_CRITERIA, etsCandidateSpecs, fitCandidates, rankedCandidates, type EtsCandidate, type EtsCriterion } from "./ets-auto-math";
 import type { CellValue, FormulaValue } from "../types";
 import { fitted, horizonArg, pointsArg } from "./arima";
 import { enoughPoints } from "./arima-args-math";
@@ -20,6 +21,9 @@ import { wordArg } from "./wordArg";
 
 const PARTS = ["forecast", "summary"] as const;
 type Part = (typeof PARTS)[number];
+const AUTO_PARTS = [...PARTS, "models"] as const;
+type AutoPart = (typeof AUTO_PARTS)[number];
+const MODELS_HEADER = ["model", "Log Likelihood", "AIC", "AICc", "BIC"];
 
 const TRENDS = ["n", "a", "ad", "m", "md"];
 const SEASONS = ["n", "a", "m"];
@@ -79,6 +83,58 @@ const etsHandler: FunctionHandler = (args, context) => {
   const checked = seedOf(seed);
   if (isSpreadsheetErrorValue(checked)) return checked;
   return unfit(values, isMultiplicative(spec), leastPoints(spec)) ?? etsAnswer(spec, values, part, horizon, checked);
+};
+
+/** ETS.AUTO's period: left out or 1 for no season, else a whole number from 2; #NUM! otherwise. */
+const autoPeriod = (period: number | undefined): Read<number | undefined> =>
+  period === undefined || period === 1 ? undefined : Number.isInteger(period) && period >= 2 ? period : NUM_ERROR;
+
+const modelRow = ({ code, fit, information }: EtsCandidate): CellValue[] =>
+  [code, fit.logLikelihood, information.aic, information.aicc, information.bic].map((cell) => (typeof cell === "number" ? finiteOrNum(cell) : cell));
+
+function autoAnswer(ranked: EtsCandidate[], values: number[], part: AutoPart, horizon: number, seed: number): FormulaValue {
+  const [best] = ranked;
+  if (best === undefined) return NUM_ERROR;
+  if (part === "models") return fitted([MODELS_HEADER, ...ranked.map(modelRow)]);
+  if (part === "summary") return fitted([["model", best.code], ...etsSummaryTable(best.spec, best.fit.internal, best.fit.logLikelihood, values.length)]);
+  if (!reachesHorizon(best.spec, horizon)) return NUM_ERROR;
+  return fitted(etsForecastTable({ spec: best.spec, internal: best.fit.internal, path: best.fit.path, values, horizon, seed }));
+}
+
+interface AutoOptions {
+  period: number | undefined;
+  horizon: number;
+  criterion: EtsCriterion;
+  part: AutoPart;
+  seed: number;
+}
+
+/** ETS.AUTO's period, horizon, criterion, part and seed. */
+function autoOptions(args: string[], context: FunctionContext): Read<AutoOptions> {
+  const period = periodArg(args, context, 1);
+  if (isSpreadsheetErrorValue(period)) return period;
+  const horizon = horizonArg(args, context, 2);
+  if (isSpreadsheetErrorValue(horizon)) return horizon;
+  const criterion = wordArg(args, context, 3, ETS_CRITERIA, "aicc");
+  if (isSpreadsheetErrorValue(criterion)) return criterion;
+  const part = wordArg(args, context, 4, AUTO_PARTS, "forecast");
+  if (isSpreadsheetErrorValue(part)) return part;
+  const seed = optionalNumberArg(args, context, 5, DEFAULT_SEED);
+  if (isSpreadsheetErrorValue(seed)) return seed;
+  const [season, checked] = [autoPeriod(period), seedOf(seed)];
+  if (isSpreadsheetErrorValue(season)) return season;
+  return isSpreadsheetErrorValue(checked) ? checked : { period: season, horizon, criterion, part, seed: checked };
+}
+
+// ETS.AUTO(values, [period], [horizon], [criterion], [part], [seed])
+const etsAutoHandler: FunctionHandler = (args, context) => {
+  const values = seriesArg(args, context);
+  if (isSpreadsheetErrorValue(values)) return values;
+  const options = autoOptions(args, context);
+  if (isSpreadsheetErrorValue(options)) return options;
+  const specs = etsCandidateSpecs(values, options.period, (spec) => unfit(values, false, leastPoints(spec)) === null);
+  const ranked = rankedCandidates(fitCandidates(specs, values, options.criterion), options.criterion);
+  return isSpreadsheetErrorValue(ranked) ? ranked : autoAnswer(ranked, values, options.part, options.horizon, options.seed);
 };
 
 function holtWintersAnswer(spec: HwSpec, values: number[], part: Part, horizon: number): FormulaValue {
@@ -147,6 +203,18 @@ functionRegistry.register({
   description:
     'Fits an ETS exponential smoothing model by maximum likelihood, as statsmodels\' ETSModel: model is the error, trend and seasonal code ("ANN", "AAdN", "MAdM", …), period the season\'s length. part "forecast" (the default) spills the next horizon points\' mean with 95% bounds (closed form for ANN, AAN, AAdN, ANA, AAA and AAdA; else 1000 paths simulated from numpy\'s RandomState(seed)); "summary" spills the parameters, log-likelihood, AIC, AICc and BIC (not an Excel function)',
   examples: ['ETS(B2:B120, "MAdM", 12, 6)', 'ETS(B2:B60, "AAdN", , 4, "summary")'],
+});
+
+functionRegistry.register({
+  name: "ETS.AUTO",
+  handler: etsAutoHandler,
+  minArgs: 1,
+  maxArgs: 6,
+  category: "Statistical",
+  spills: true,
+  description:
+    'Fits each ETS model statsforecast\'s AutoETS tries (additive or multiplicative errors, no, additive or damped trend, and with a period no, additive or multiplicative season; multiplicative parts only over positive values) as ETS fits it, and answers the one with the least criterion ("aicc" by default, "aic" or "bic"): part "forecast" (the default) spills its forecast as ETS does, "summary" its model code, parameters and criteria, "models" every model fitted with its criteria, best first (not an Excel function)',
+  examples: ["ETS.AUTO(B2:B120, 12, 6)", 'ETS.AUTO(B2:B60, , , "bic", "models")'],
 });
 
 functionRegistry.register({

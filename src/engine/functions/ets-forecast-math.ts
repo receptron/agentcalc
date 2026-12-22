@@ -107,15 +107,27 @@ export function etsForecastTable(input: EtsForecastInput): CellValue[][] {
   return [ETS_FORECAST_HEADER, ...rows];
 }
 
-/** The log-likelihood with statsmodels' AIC, AICc and BIC over k = parameters + 1 (the scale). */
-export function etsCriteria(logLikelihood: number, parameters: number, points: number): [string, CellValue][] {
+export interface EtsInformation {
+  aic: number;
+  aicc: number;
+  bic: number;
+}
+
+/** statsmodels' AIC, AICc and BIC over k = parameters + 1 (the scale). */
+export function etsInformation(logLikelihood: number, parameters: number, points: number): EtsInformation {
   const k = parameters + 1;
   const deviance = -2 * logLikelihood;
+  return { aic: deviance + 2 * k, aicc: deviance + (2 * k * points) / (points - k - 1), bic: deviance + k * Math.log(points) };
+}
+
+/** The log-likelihood with statsmodels' AIC, AICc and BIC. */
+export function etsCriteria(logLikelihood: number, parameters: number, points: number): [string, CellValue][] {
+  const { aic, aicc, bic } = etsInformation(logLikelihood, parameters, points);
   return [
     ["Log Likelihood", finiteOrNum(logLikelihood)],
-    ["AIC", finiteOrNum(deviance + 2 * k)],
-    ["AICc", finiteOrNum(deviance + (2 * k * points) / (points - k - 1))],
-    ["BIC", finiteOrNum(deviance + k * Math.log(points))],
+    ["AIC", finiteOrNum(aic)],
+    ["AICc", finiteOrNum(aicc)],
+    ["BIC", finiteOrNum(bic)],
   ];
 }
 
