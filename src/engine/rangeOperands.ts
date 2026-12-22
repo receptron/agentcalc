@@ -224,14 +224,37 @@ function kindsInside(tokens: readonly FormulaToken[], group: Extent, kinds: Grou
 
 /** The groups inside `group` whose kinds its own reads, innermost first. None where it holds no `:`: with every
  *  wrapping pair read from inside, its content is no lone group, and a call is a call whatever its arguments hold. Where
- *  brackets nest, those outside every call's arguments; where they cross, every one, since a run read across them
- *  reads inside calls too. */
+ *  brackets nest, those outside every call's arguments that a chain may read; where they cross, every one, since a run
+ *  read across them reads inside calls too. */
 function readAhead(tokens: readonly FormulaToken[], group: Extent, closing: ReadonlyMap<number, number>): Extent[] {
   const inside = tokens.slice(group.first, group.last + 1);
   if (!inside.some((token) => isOther(token, RANGE_OPERATOR))) return [];
-  if (isWellNested(inside)) return outsideCalls(tokens, closing);
+  if (isWellNested(inside)) return chainedGroups(tokens, group, outsideCalls(tokens, closing));
   return [...closing].map(([first, last]) => ({ first, last })).toSorted((left, right) => left.last - right.last);
 }
+
+/** Of the nested `pairs`, innermost first, those reached from `group` through pairs each beside a `:` or alone in the
+ *  pair holding it, spaces aside. A group reached otherwise (`((A1:B2)+1)`'s inner one) decides no chain `group` holds
+ *  and is read where it is met, so a calculation around a chain is not read group by group. */
+function chainedGroups(tokens: readonly FormulaToken[], group: Extent, pairs: readonly Extent[]): Extent[] {
+  const open: { pair: Extent; reached: boolean }[] = [];
+  const reached = pairs
+    .toSorted((left, right) => left.first - right.first)
+    .filter((pair) => {
+      while (open.length > 0 && (open.at(-1)?.pair.last ?? Infinity) < pair.first) open.pop();
+      const holder = open.at(-1);
+      const isReached = pair.first === group.first || (holder?.reached === true && (besideRangeOperator(tokens, pair) || aloneIn(tokens, pair, holder.pair)));
+      open.push({ pair, reached: isReached });
+      return isReached;
+    });
+  return reached.toSorted((left, right) => left.last - right.last);
+}
+
+const besideRangeOperator = (tokens: readonly FormulaToken[], { first, last }: Extent): boolean =>
+  isOther(tokens[nextSolid(tokens, first - 1, -1)], RANGE_OPERATOR) || isOther(tokens[nextSolid(tokens, last + 1, 1)], RANGE_OPERATOR);
+
+const aloneIn = (tokens: readonly FormulaToken[], { first, last }: Extent, holder: Extent): boolean =>
+  nextSolid(tokens, holder.first + 1, 1) === first && nextSolid(tokens, holder.last - 1, -1) === last;
 
 /** The groups among the pairs in `closing` outside every call's arguments, innermost first. */
 function outsideCalls(tokens: readonly FormulaToken[], closing: ReadonlyMap<number, number>): Extent[] {

@@ -33,7 +33,7 @@ describe("droppedTogether", () => {
     assert.deepEqual(batched("(A1)(B2):(C3)+(D4):E5"), ["(B2)", "(D4)"]);
     assert.deepEqual(batched("#(A1):(B2)+(C3):D4"), ["(A1)", "(C3)"]);
     assert.deepEqual(batched("(A1):B2+C1!(C3):D4"), ["(A1)"]);
-    assert.deepEqual(batched("(A1):B2+(A3):B4+A1:(B2)%"), ["(A1)", "(A3)"]);
+    assert.deepEqual(batched("(A1):B2+(A3):B4+A1:(B2)%"), ["(A1)", "(A3)", "(B2)"]);
   });
 
   it("takes, where a sheet is named, the first chain's first operand and its calls", () => {
@@ -43,6 +43,18 @@ describe("droppedTogether", () => {
   it("takes, where a sheet is named, a chain no other reaches with a separator beside it", () => {
     assert.deepEqual(batched("ROWS((A1):B2)+ROWS((C3):D4)+Sheet2!A1"), ["(A1)", "(C3)"]);
     assert.deepEqual(batched("(A1):B2+(C3):D4+Sheet2!A1"), ["(A1)", "(C3)"]);
+  });
+
+  it("takes, where a sheet is named, a chain whose separator stands past spaces or past a group's bracket", () => {
+    assert.deepEqual(batched("(A1):S!B2 + (C3):S!D4"), ["(A1)", "(C3)"]);
+    assert.deepEqual(batched("((A1):S!B2)+((C3):S!D4)"), ["(A1)", "(C3)"]);
+    assert.deepEqual(batched("(A1):S!B2+ ( (C3):S!D4 ) "), ["(A1)", "(C3)"]);
+  });
+
+  it("leaves out, where a sheet is named, a chain a space joins to what stands before it", () => {
+    assert.deepEqual(batched("(A1):S!B2+B1 (C3):S!D4"), ["(A1)"]);
+    assert.deepEqual(batched("(A1):S!B2+A1% (C3):S!D4"), ["(A1)"]);
+    assert.deepEqual(batched("(A1):S!B2+(C3):S!D4 %"), ["(A1)"]);
   });
 
   it("takes every droppable operand in a term naming no sheet, parted from one that does by an operator or comma, names bound or not", () => {
@@ -59,8 +71,8 @@ describe("droppedTogether", () => {
     assert.deepEqual(batched("(A1):(B2):(C3!D4)"), ["(A1)"]);
   });
 
-  it("leaves out, where a sheet is named, a chain inside another beside a group's bracket, or binding names", () => {
-    assert.deepEqual(batched("(A1):B2+((C3):(D4):Sheet2!A1)"), ["(A1)"]);
+  it("leaves out, where a sheet is named, a chain inside another, beside a group a drop may make a call's, or binding names", () => {
+    assert.deepEqual(batched("(A1):S!B2+(B1)((C3):S!D4)"), ["(A1)"]);
     assert.deepEqual(batched("(A1):(B2):Sheet2!C1+(C3):(D4):Sheet2!C1"), ["(A1)", "(C3)"]);
     assert.deepEqual(batched("(A1):(B2):Sheet2!C1+(C3):(D4):Sheet2!C1", true), ["(A1)"]);
   });

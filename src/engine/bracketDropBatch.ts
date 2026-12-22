@@ -20,7 +20,7 @@ const OPERATORS = ["+", "-", "*", "/", "^", "&", "=", "<", ">"];
 // they are once the pair goes. A `#`, a `!`, a word or a bracket there would join what the brackets held
 // (`#(A1)`, `B2!(B2)`, `(A1)(B2)`).
 const BEFORE_BATCHED: ReadonlySet<string> = new Set([":", ",", "(", ...OPERATORS]);
-const AFTER_BATCHED: ReadonlySet<string> = new Set([":", ",", ")", ...OPERATORS]);
+const AFTER_BATCHED: ReadonlySet<string> = new Set([":", ",", ")", "%", ...OPERATORS]);
 // What may stand beside a chain batched with another chain: an operator, a comma or the end of the formula.
 const SEPARATORS: ReadonlySet<string> = new Set([",", "%", ...OPERATORS]);
 
@@ -171,14 +171,35 @@ function isolatedChains(tokens: readonly FormulaToken[], chains: readonly Droppa
 }
 
 /** Whether a call's opening bracket, a separator or the start stands before a span, and a closing bracket, a separator
- *  or the end after it. */
+ *  or the end after it, spaces aside. A group's opening bracket does where the same stands before the group. */
 function separatedSpan(tokens: readonly FormulaToken[], { first, last }: Span): boolean {
-  const opensCall = isOther(tokens[first - 1], "(") && tokens[first - 2]?.kind === "word";
-  const after = tokens[last + 1];
-  return (opensCall || isSeparator(tokens[first - 1])) && (isSeparator(after) || isOther(after, ")"));
+  const after = solidBeside(tokens, last, 1);
+  return separatedBefore(tokens, first) && (isSeparator(tokens[after], after !== last + 1) || isOther(tokens[after], ")"));
 }
 
-const isSeparator = (token: FormulaToken | undefined): boolean => token === undefined || (token.kind === "other" && SEPARATORS.has(token.text));
+/** Whether a call's opening bracket, a separator or the start stands before the token at `first`, spaces aside, or a
+ *  group's opening bracket with the same before it. */
+function separatedBefore(tokens: readonly FormulaToken[], first: number): boolean {
+  const at = { before: solidBeside(tokens, first, -1), spaced: false };
+  at.spaced = at.before !== first - 1;
+  while (isOther(tokens[at.before], "(") && tokens[at.before - 1]?.kind !== "word") {
+    const next = solidBeside(tokens, at.before, -1);
+    at.spaced = next !== at.before - 1;
+    at.before = next;
+  }
+  return isOther(tokens[at.before], "(") || isSeparator(tokens[at.before], at.spaced);
+}
+
+/** The index of the first token past `index` by `step` that is no space; past either end when there is none. */
+function solidBeside(tokens: readonly FormulaToken[], index: number, step: 1 | -1): number {
+  const at = { index: index + step };
+  while (isSpace(tokens[at.index])) at.index += step;
+  return at.index;
+}
+
+/** Whether a token is a separator or the formula's end; after a space a `%` is not, the space intersecting what it follows. */
+const isSeparator = (token: FormulaToken | undefined, spaced = false): boolean =>
+  token === undefined || (token.kind === "other" && SEPARATORS.has(token.text) && !(spaced && token.text === "%"));
 
 /** For each span, whether another holds, meets or touches it, found in order of first token: an earlier one reaches it
  *  when it ends at or after the token before it, a later one when it starts at or before the token after it. */
@@ -206,3 +227,5 @@ export function bracketIndices(tokens: readonly FormulaToken[], { first, last }:
   for (let index = last - 1; index > first && isWhitespace(tokens[index]); index -= 1) indices.push(index);
   return indices;
 }
+
+const isSpace = (token: FormulaToken | undefined): boolean => token !== undefined && isWhitespace(token);

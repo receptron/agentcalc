@@ -595,6 +595,24 @@ describe("a long formula of chains", () => {
     assert.equal(withRangeOperandBracketsDropped(calls), calls.replace("(", "").replace(/\)$/, ""));
     assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
   });
+});
+
+describe("a long formula of chains beside percent, spaces and groups", () => {
+  it("reads a sum around a call holding a chain, percent terms, and sheeted terms spaced or grouped, without a pass per pair", () => {
+    const sheeted = "(IF(1,A1,S!B1))";
+    const unbracketed = (text: string): string => text.replaceAll(sheeted, "IF(1,A1,S!B1)").replace(/\((A1|B2|C3)\)/g, "$1");
+    const sums = `A1:(${"(".repeat(NESTED_DEPTH)}SUM(B2:C3)${"+1)".repeat(NESTED_DEPTH)})`;
+    const started_ms = performance.now();
+    assert.equal(withRangeOperandBracketsDropped(sums), sums);
+    [
+      `${Array(NESTED_DEPTH).fill(sheeted).join(":")}+A1:(B2)%`,
+      Array(NESTED_DEPTH).fill("A1:(B2)%").join("+"),
+      `SUM(${"(A1):B2+".repeat(NESTED_DEPTH)}1):(C3)%`,
+      Array(NESTED_DEPTH).fill(`${sheeted}:B2`).join(" + "),
+      Array(NESTED_DEPTH).fill(`(${sheeted}:B2)`).join("+"),
+    ].forEach((formula) => assert.equal(withRangeOperandBracketsDropped(formula), unbracketed(formula)));
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
+  });
 
   it("drops every bracket around a deeply grouped cell at once", () => {
     const grouped = `ROWS(${"(".repeat(LONG_CHAIN)}A1${")".repeat(LONG_CHAIN)}:IF(1,A2,Sheet2!A1))`;
