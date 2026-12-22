@@ -15,3 +15,14 @@ export function linearCritical(level: number, df: number, densityAtZero: number)
   const cubicShare = (t * t + (t / Math.sqrt(df)) ** 2) / CUBIC_DIVISOR;
   return cubicShare <= LINEAR_SHARE ? t : null;
 }
+
+// Below this, ν and the level are past a double's last digit in the tiny-ν mass's neglected terms.
+const TINY = 2 ** -60;
+
+/** √ν·sinh(level/ν) where ν and the level are tiny: the density is then √ν/2 · (1 + t²/ν)^(−½) to a double's
+ *  digits, whose mass (ν/2)·asinh(t/√ν) inverts in closed form; otherwise, or past the finite doubles, null. */
+export function tinyFreedomCritical(level: number, df: number): number | null {
+  if (!(df <= TINY && level <= TINY)) return null;
+  const t = Math.sqrt(df) * Math.sinh(level / df);
+  return Number.isFinite(t) ? t : null;
+}

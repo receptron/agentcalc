@@ -5,7 +5,7 @@
 """BAYES.NORMAL's t critical value below the search's cap, from the exact level (#318).
 
 Writes tests/engine/fixtures/bayes-normal-level-target-reference.json for tests/engine/test_bayesLevelTarget.ts. Each case
-is a level and a doubled degrees of freedom ν with the t ≥ 0 where P(|T| > t) = 1 − level, found at 300 bits by bisecting
+is a level and a doubled degrees of freedom ν with the t ≥ 0 where P(|T| > t) = 1 − level, found at 300 bits or more (more for a tiny level or ν, extra_bits) by bisecting
 ln t on the mass ½·I_x(½, ν/2) = level/2. The cases: at tiny ν, levels a fraction of the one whose t is the cap (where
 the rounded tail (1 − level)/2 lost the most); at ordinary ν, levels whose 1 − level rounds (tiny ones, and ones below ½);
 and EDGE_CASES.
@@ -42,6 +42,10 @@ EDGE_CASES = [
     (1e-88, 1e-80),
     # A ν whose inverse overflows.
     (5e-324, 1e-310),
+    # Tiny ν where the mass is (ν/2)·asinh(t/√ν), past the linear range; and a subnormal level outside it.
+    (3e-298, 1e-300),
+    (1.5e-298, 1e-300),
+    (4.9406565e-316, 1e-307),
 ]
 
 

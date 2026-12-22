@@ -14,10 +14,10 @@ tiny ν a small change in the mass is a large relative change in t, so the inter
   equation at the cap. From a level of ½ up, 1 − level is exact and level/2 is the double ½ − q, so those answers keep
   their bits. The tail equation, used where q is below the central range, is unchanged.
 - `small-level-critical-math.ts`: where the mass P(0 < T < t) = f(0)·t·(1 − (ν + 1)/(6ν)·t² + …) is linear in t to a
-  double's digits, t = level / (2 f(0)) directly. That covers most levels whose (1 − level)/2 rounds to ½ and those where halving rounds. Past the linear range
-  with (1 − level)/2 rounding to ½ (ν far below 1), the search starts from the mass over f(0), a lower bound of the
-  root, and a Newton step lost in ln's rounding there counts as converged (main never searched at q = ½). At an
-  infinite ν f(0) is the normal's. Left for #423: a subnormal ν or a subnormal t, which need a scale carried through.
+  double's digits, t = level / (2 f(0)) directly. At ν and level ≤ 2⁻⁶⁰ the density is √ν/2·(1 + t²/ν)^(−½) to a double's digits and the mass
+  (ν/2)·asinh(t/√ν), so t = √ν·sinh(level/ν). Neither form halves the level, so a level where halving rounds keeps
+  its digits; together they cover the levels whose (1 − level)/2 rounds to ½ with a root the search could not reach.
+  At an infinite ν f(0) is the normal's. Left for #423: a subnormal ν or a subnormal t, which need a scale carried through.
 - `conjugate-posterior-math.ts`: `posteriorReach` uses them; the rounded-tail predicate it replaced had no other caller.
 - Out of scope: from a level of ½ up at ν near 1e-3, the remaining error is the upper tail's own (a few units of the
   incomplete beta, magnified by 1/ν), #152's subject. The other callers of the capped quantile (POWER.TTEST, the
