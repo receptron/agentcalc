@@ -253,35 +253,35 @@ function solvedSmooth(values: readonly number[], lambda: number, order: number):
 const rangeOf = (values: readonly number[]): [number, number] =>
   values.reduce<[number, number]>(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
 
-/** A solve's frame: half of the centre taken off each value first (0, a constant, or a line, which every order from 2
- *  smooths to itself), and the power of two the rest is divided by. Halves keep the difference finite near the largest
- *  number. */
+/** A solve's frame: the values in units of 2^unit, less a centre the penalty leaves alone (0; or the values' midpoint
+ *  at order 1, or their least-squares polynomial of degree order − 1 beyond, in those units), divided by 2^shift. Keeping the centre in units of about 1 lets it
+ *  and the difference stay finite near the largest number. */
 interface Frame {
-  halfCentres: readonly number[];
+  centres: readonly number[];
+  unit: number;
   shift: number;
 }
 
-const frameValue = (value: number, halfCentre: number, shift: number): number =>
-  halfCentre === 0 ? timesPowerOfTwo(value, -shift) : timesPowerOfTwo(value / 2 - halfCentre, 1 - shift);
+const frameValue = (value: number, centre: number, { unit, shift }: Frame): number => timesPowerOfTwo(timesPowerOfTwo(value, -unit) - centre, -shift);
 
 /** A solved cell restored to the values' scale; past the largest number by no more than a solve's rounding, it is the
  *  largest. */
-function restored(cell: number, halfCentre: number, shift: number): number {
-  if (halfCentre === 0 && Number.isFinite(timesPowerOfTwo(cell, shift))) return timesPowerOfTwo(cell, shift);
-  const half = timesPowerOfTwo(cell, shift - 1) + halfCentre;
-  if (!Number.isFinite(half) || Math.abs(half) <= Number.MAX_VALUE / 2) return half * 2;
-  return Math.abs(half) <= (Number.MAX_VALUE / 2) * (1 + OVERFLOW_ROUNDING) ? Math.sign(half) * Number.MAX_VALUE : half * 2;
+function restored(cell: number, centre: number, { unit, shift }: Frame): number {
+  const inUnits = timesPowerOfTwo(cell, shift) + centre;
+  const value = timesPowerOfTwo(inUnits, unit);
+  if (Number.isFinite(value) || !Number.isFinite(inUnits)) return value;
+  return Math.abs(inUnits) <= timesPowerOfTwo(Number.MAX_VALUE, -unit) * (1 + OVERFLOW_ROUNDING) ? Math.sign(inUnits) * Number.MAX_VALUE : value;
 }
 
 /** The smooth of the values in a frame: `raw` as solved, `cells` restored. Every solver commutes with the frame, since
  *  the centre is smoothed to itself. At order 1 every answer is an average of the values (the inverse is nonnegative
  *  with rows summing to 1), so rounding is kept within their range. */
-function framedSmooth(values: readonly number[], lambda: number, order: number, { halfCentres, shift }: Frame): { raw: number[]; cells: number[] } {
-  const framed = values.map((value, at) => frameValue(value, halfCentres[at] ?? 0, shift));
+function framedSmooth(values: readonly number[], lambda: number, order: number, frame: Frame): { raw: number[]; cells: number[] } {
+  const framed = values.map((value, at) => frameValue(value, frame.centres[at] ?? 0, frame));
   const [low, high] = rangeOf(framed);
   const smooth = solvedSmooth(framed, lambda, order);
   const raw = order === 1 ? smooth.map((value) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : value)) : smooth;
-  return { raw, cells: raw.map((cell, at) => restored(cell, halfCentres[at] ?? 0, shift)) };
+  return { raw, cells: raw.map((cell, at) => restored(cell, frame.centres[at] ?? 0, frame)) };
 }
 
 /** Each overflowed cell of `smooth` taken from `again`; a finite cell is never touched by an overflow, since every
@@ -294,23 +294,21 @@ const merged = (smooth: readonly number[], again: readonly number[]): number[] =
 function downshifted(values: readonly number[], lambda: number, order: number, smooth: number[], shifts: readonly number[]): number[] {
   const [shift, ...rest] = shifts;
   if (shift === undefined || smooth.every(Number.isFinite)) return smooth;
-  const { raw, cells } = framedSmooth(values, lambda, order, { halfCentres: values.map(() => 0), shift });
+  const { raw, cells } = framedSmooth(values, lambda, order, { centres: values.map(() => 0), unit: shift, shift: 0 });
   const next = merged(smooth, cells);
   return raw.every(Number.isFinite) ? next : downshifted(values, lambda, order, next, rest);
 }
 
-/** The frame about the values' own centre, half of it: their midpoint at order 1, beyond it their least-squares
- *  polynomial of degree order − 1, which the penalty leaves alone. */
+/** The frame about the values' own centre, in units of their largest: their midpoint at order 1, beyond it their
+ *  least-squares polynomial of degree order − 1. */
 function centredFrame(values: readonly number[], order: number): Frame {
   const [low, high] = rangeOf(values);
-  const scale = Math.floor(Math.log2(Math.max(-low, high))) + 1;
-  const fitted = polynomialLimit(
-    values.map((value) => timesPowerOfTwo(value, -scale)),
-    order,
-  );
-  const halfCentres = order === 1 ? values.map(() => low / 4 + high / 4) : fitted.map((value) => timesPowerOfTwo(value, scale - 1));
-  const largest = values.reduce((most, value, at) => Math.max(most, Math.abs(value / 2 - (halfCentres[at] ?? 0))), 0);
-  return { halfCentres, shift: largest === 0 ? 0 : Math.floor(Math.log2(largest)) + 1 };
+  const unit = Math.floor(Math.log2(Math.max(-low, high))) + 1;
+  const inUnits = values.map((value) => timesPowerOfTwo(value, -unit));
+  const [lowInUnits, highInUnits] = rangeOf(inUnits);
+  const centres = order === 1 ? inUnits.map(() => lowInUnits / 2 + highInUnits / 2) : polynomialLimit(inUnits, order);
+  const largest = inUnits.reduce((most, value, at) => Math.max(most, Math.abs(value - (centres[at] ?? 0))), 0);
+  return { centres, unit, shift: largest === 0 ? 0 : Math.floor(Math.log2(largest)) };
 }
 
 /** Whether a cell is finite and farther below the largest number than a solve's error, so no retry can move it past. */
@@ -325,7 +323,7 @@ export function whittaker(values: readonly number[], lambda: number, order: numb
   const [low, high] = rangeOf(values);
   const exponent = Math.floor(Math.log2(Math.max(-low, high)));
   const zeros = values.map(() => 0);
-  const direct = framedSmooth(values, lambda, order, { halfCentres: zeros, shift: Math.min(0, exponent + SMALLEST_SAFE_EXPONENT) }).cells;
+  const direct = framedSmooth(values, lambda, order, { centres: zeros, unit: Math.min(0, exponent + SMALLEST_SAFE_EXPONENT), shift: 0 }).cells;
   const shifted = downshifted(values, lambda, order, direct, DOWNSHIFTS);
   if (shifted.every(settled)) return shifted;
   const centred = framedSmooth(values, lambda, order, centredFrame(values, order)).cells;

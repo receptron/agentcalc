@@ -189,6 +189,9 @@ describe("WHITTAKER's centre near the largest number", () => {
     smoothQuadratic.forEach((value, at) => assert.ok(Math.abs(value - (quadratic[at] ?? 0)) <= LARGEST_VALUE_AGREEMENT * top, `${at}: ${value}`));
     const pastLargest = Array.from({ length: 129 }, (_, at) => max * (1 - at / 128 + (at === 1 ? 2 ** -37 : 0)));
     assert.equal(Number.isFinite(whittaker(pastLargest, 1e12, 4)[0]), false);
+    const near = max * (1 - 2 ** -22);
+    const steps = [...Array.from({ length: 36 }, () => near), ...Array.from({ length: 49 }, () => -near), ...Array.from({ length: 15 }, () => near)];
+    whittaker(steps, 1e-30, 3).forEach((value, at) => relativelyNear(value, steps[at] ?? 0));
   });
 });
 
