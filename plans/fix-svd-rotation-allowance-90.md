@@ -15,7 +15,9 @@ components `{0,0}`, as scikit-learn does, but followed by rows of zeros to row 1
   `subnormalRounding`, the absolute rounding γ carries there. Without that absolute term a pair whose entries reach the
   subnormals can be rotated back and forth by rounding alone once fewer rows count (found in review).
 - `rotate` and `rotateOnOwnCosine` count `pairSupport` rows in place of the column length, multiplied in the same
-  order as before; `rotateOnOwnCosine` adds `subnormalRounding` only for a pair that `touchesSubnormals`.
+  order as before; `rotateOnOwnCosine` adds `subnormalRounding` only for a pair that `touchesSubnormals`, and does not
+  apply a rotation whose sine is below the normal range (it cannot turn the pair to its own rounding, and once swapped
+  two entries back and forth: found in review).
 
 ## Scope
 
@@ -23,9 +25,9 @@ components `{0,0}`, as scikit-learn does, but followed by rows of zeros to row 1
   two tests. A pair compared with no row 0 in both its columns and no entry or product below the normal range is
   judged exactly as before. Where the pair does reach the subnormals, a cosine within their absolute rounding is left
   unturned (`{1, 3·2^-1074; 0, 2^-1022}` keeps a cosine of a few ε that the old test turned). The count is taken at
-  each comparison, so a table can still move within rounding
-  where the power-of-two shift (an entry far below the largest rounding to 0) or a rotation leaves two columns sharing
-  an exact zero row.
+  each comparison, so the rotation test can still decide differently where the power-of-two shift (an entry far below
+  the largest rounding to 0) or a rotation leaves two columns sharing an exact zero row; with two close singular values
+  that can turn the vectors far (`{2, 2.5ε; 2.5ε, 2; 2^-1074, 2^-1074}`: V from the identity to 45°).
 - Left out: the rank cutoffs that scale with the rows (`max(m, n)·ε`), which mirror numpy's defaults; the absolute
   rounding floor of the matrix kind, which does not count rows (#44).
 

@@ -7,7 +7,8 @@
 Each case is a small table and how many all-zero rows follow it. numpy's svd(full_matrices=False) of the padded
 table, its signs turned by scikit-learn's svd_flip (u-based, as MSVD turns them): the singular values and V. And
 scikit-learn's NMF(n_components=1, init="nndsvd", solver="cd") on the padded table: components_, W's rows for the
-table (the zero rows' weights are 0) and reconstruction_err_. Rows of zeros below a tall table change none of these.
+table (the zero rows' weights are 0) and reconstruction_err_. For these tables the padding changes none of them; in
+general rows of zeros below a tall table keep its singular values and V up to sign.
 
 Writes tests/engine/fixtures/svd-zero-rows-reference.json, which tests/engine/test_svdZeroRows.ts compares the engine
 against. Regenerate with:
@@ -23,7 +24,7 @@ from sklearn.decomposition import NMF
 from sklearn.utils.extmath import svd_flip
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "svd-zero-rows-reference.json"
-# How far each table is padded: the height of the issue's reference, A1:B16384.
+# How far each table is padded: the height of the issue's reference.
 SHEET_ROWS = 16384
 TABLES = [
     # Two columns whose normalised cross product sits below rows·ε once the table reaches the reference height (#90).

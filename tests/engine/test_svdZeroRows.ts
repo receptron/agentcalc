@@ -17,8 +17,8 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
-// numpy's LAPACK and the engine's Jacobi sweeps round differently: values to a few ε of σmax, vectors to a few ε of
-// σmax over the closest gap between values.
+// numpy's LAPACK and the engine's Jacobi sweeps round differently: values are compared relative to σmax, vectors by
+// VECTOR_ROUNDINGS·ε·σmax over the closest gap between values.
 const VALUE_TOLERANCE = 1e-12;
 const VECTOR_ROUNDINGS = 64;
 const NMF_TOLERANCE = 1e-9;
@@ -162,7 +162,30 @@ describe("a pair whose entries reach the subnormal range", () => {
     return [...LEADING.map((x) => [x, -x, ...zeros]), small];
   };
 
+  // A normal column one step above the subnormals beside a column far larger: the sine that would turn them is below
+  // the normal range, and applying it once swapped two entries back and forth until the sweeps ran out.
+  const NEAR_SUBNORMAL = SMALLEST_NORMAL + 64 * Number.MIN_VALUE;
+  const OFFSET = 11 * Number.MIN_VALUE;
+  const NEAR_LEADING = [
+    1.99, 1.98, 1.979, 1.975, 1.977, 1.98, 1.975, 1.98, 1.977, 1.975, 1.979, 1.98, 1.979, 1.979, 1.977, 1.973, 1.98, 1.979, 1.979, 1.977, 1.98, 1.979, 1.98,
+    1.98, 1.977, 1.977, 1.979, 1.98, 1.979, 1.975, 1.979,
+  ];
+  const nearSubnormalColumns = (extraZeros: number): Matrix => {
+    const zeros = Array.from({ length: NEAR_LEADING.length + extraZeros }, () => 0);
+    const small = [NEAR_SUBNORMAL + OFFSET, NEAR_SUBNORMAL - OFFSET, -NEAR_SUBNORMAL, -NEAR_SUBNORMAL, ...zeros.slice(2)];
+    return [...NEAR_LEADING.map((x) => [x, -x, ...zeros]), small];
+  };
+
   [0, 5].forEach((extraZeros) => {
+    it(`settles where the sine is below the normal range, with ${extraZeros} more rows of zeros`, () => {
+      const columns = nearSubnormalColumns(extraZeros);
+      const ys = [1, -1, ...Array.from({ length: (columns[0]?.length ?? 0) - 2 }, () => 0)];
+      const work = { sweeps: 0, updates: 0 };
+      const fit = bayesianRidge({ columns, ys }, work);
+      assert.ok(!isSpreadsheetErrorValue(fit), `answered ${JSON.stringify(fit)} after ${work.sweeps} sweeps`);
+      assert.ok(fit.coefficients.every(Number.isFinite));
+    });
+
     it(`settles, and BayesianRidge answers finite coefficients, with ${extraZeros} more rows of zeros`, () => {
       const columns = columnsWith(extraZeros);
       const ys = [1, -1, ...Array.from({ length: (columns[0]?.length ?? 0) - 2 }, () => 0)];

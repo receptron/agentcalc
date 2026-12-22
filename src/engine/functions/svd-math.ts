@@ -113,6 +113,10 @@ function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
   return { cos, sin: tangent * cos };
 }
 
+/** Whether a rotation's sine is below the normal range: it holds too few digits to turn the pair to its own rounding,
+ *  and applying it can swap the pair's entries back and forth without end. */
+const isUnresolvable = ({ sin }: Rotation): boolean => sin !== 0 && Math.abs(sin) < SMALLEST_NORMAL;
+
 /** rotate judged on the pair alone: the bar is the product of the two lengths, so a small length does not underflow to
  *  a zero bar, and the rotation is taken from α, β and γ, which stays right where β underflows beside α; a column
  *  of only subnormal entries, judged on its own `sizes`, has nothing to rotate. */
@@ -130,6 +134,7 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   const absolute = touchesSubnormals(wi, wj) ? subnormalRounding(support, shifted(Math.max(si.largest, sj.largest))) : 0;
   if (Math.abs(gamma) <= relative + absolute) return false;
   const rotation = pairRotation(alpha, beta, gamma);
+  if (isUnresolvable(rotation)) return false;
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
   sizes[i] = sizeOf(wi);
