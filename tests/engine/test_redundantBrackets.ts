@@ -69,6 +69,12 @@ describe("redundant brackets around a failing group", () => {
     assert.equal(answerAt({ A2: `=IF(TRUE,42,(T[1${">".repeat(20_000)}2]+1)+1)` }, "A2"), 42);
   });
 
+  it("leaves a long grouped chain grouped, so it still answers", () => {
+    const run = Array.from({ length: 50 }, () => "1").join("^");
+    const grouped = Array.from({ length: 49 }).reduce<string>((chain) => `(${chain})^${run}`, run);
+    assert.equal(answerAt({ A2: `=${grouped}` }, "A2"), 1);
+  });
+
   it("settles competing spills alike", () => {
     const spills = { C1: "=SEQUENCE(2)", A2: "=SEQUENCE(1,3)" };
     ["=IFERROR((1/0)+A2+C1,C2)", "=IFERROR((1/0)+C1+A2,C2)", "=IFERROR((1/0)+A2,C2)", "=IFERROR((1/0)=C2=A2,C2)"].forEach((formula) => {

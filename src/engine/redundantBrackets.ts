@@ -4,8 +4,8 @@
  * that bind at least as tightly as those beside it (Excel's binary operators all group left to right, so the right
  * side's must bind more tightly). Anything else stays: a call's or reference's brackets, a pair beside a range,
  * whitespace, percent or spill, one holding a separator or whitespace at its own top level, one opening with a sign where an operator stands before
- * it, and a reference or range alone. A formula holding an unresolved `[`, a number run into a name or
- * nested braces, or one whose dropped brackets would join their neighbours into another token, keeps every pair. Pure.
+ * it, and a reference or range alone. A formula holding an unresolved `[`, a number run into a name,
+ * nested braces or more than `MAX_OPERATORS` operators, or one whose dropped brackets would join their neighbours into another token, keeps every pair. Pure.
  */
 
 import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
@@ -19,6 +19,9 @@ const HOLDS_MORE_THAN_AN_OPERAND = new Set([",", ";", "@"]);
 const ATOM_KINDS = new Set(["number", "text", "error"]);
 /** No binary operator: what a pair holding one operand binds as. */
 const OPERAND = Number.POSITIVE_INFINITY;
+/** Past this many operators a formula is left as written: a flattened chain of a few hundred terms overruns the
+ *  evaluator's stack where the grouped spelling does not. */
+const MAX_OPERATORS = 100;
 
 const otherAt = (tokens: readonly FormulaToken[], at: number): string | null => {
   const token = tokens[at];
@@ -45,7 +48,8 @@ interface Pairs {
   readonly braces: Map<number, number>;
 }
 
-/** The pairs of `tokens`; null when its brackets or braces do not pair. */
+/** The pairs of `tokens`, whose array literals the syntax check has already validated; null when its brackets or
+ *  braces visibly do not pair. */
 function pairsOf(tokens: readonly FormulaToken[]): Pairs | null {
   const pairs: Pairs = { brackets: new Map(), braces: new Map() };
   const open: number[] = [];
@@ -138,9 +142,11 @@ function droppedBinding(pass: Pass, open: number, close: number): number | null 
   return held > left && held >= right && !(opensWithSign && left >= 0) ? held : null;
 }
 
-/** Whether the pass may read `tokens` at all: no unresolved `[` (its text is masked, not syntax) and no number
- *  run into a name (`1E-(B1*4)`), whose exponent is the operand that follows however it is spelled. */
+/** Whether the pass may read `tokens` at all: no unresolved `[` (its text is masked, not syntax), no number run
+ *  into a name (`1E-(B1*4)`, whose exponent is the operand that follows however it is spelled), and few enough
+ *  operators that a chain flattened from them stays within what the evaluator's recursion reads. */
 const normalizable = (tokens: readonly FormulaToken[]): boolean =>
+  tokens.filter((token) => token.kind === "other" && PRECEDENCE[token.text] !== undefined).length <= MAX_OPERATORS &&
   tokens.every((token, at) => !(token.kind === "other" && token.text === "[") && !(token.kind === "word" && tokens[at - 1]?.kind === "number"));
 
 /** Whether `text` reads as the tokens `kept`: a dropped bracket can join its neighbours into one token, as
