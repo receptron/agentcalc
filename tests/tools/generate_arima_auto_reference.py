@@ -39,6 +39,8 @@ MAX_P, MAX_Q, MAX_SP, MAX_SQ, MAX_MODELS, MAX_D = 5, 5, 2, 2, 94, 2
 STRENGTH_LIMIT, KPSS_ALPHA = 0.64, 0.05
 # forecast's myarima: a fit with an AR or MA root this close to the unit circle is never chosen.
 LEAST_ROOT_MODULUS = 1.01
+# The engine's pairScale bound, past which the STL input is rescaled by a power of two.
+SAFE_EXPONENT = 240
 # myarima drops trailing lag coefficients this small before taking the roots.
 NEGLIGIBLE_COEFFICIENT = 1e-8
 # R's all.equal tolerance, which forecast's is.constant uses.
@@ -74,10 +76,19 @@ def ndiffs(x):
     return d
 
 
+def scale_exponent(y):
+    """The engine's pairScale: an even power of two to divide by when the largest magnitude is past 2^±240."""
+    largest = np.max(np.abs(y))
+    if largest == 0 or not np.isfinite(largest):
+        return 0
+    exponent = math.floor(math.log2(largest))
+    return 0 if abs(exponent) <= SAFE_EXPONENT else exponent - int(math.fmod(exponent, 2))
+
+
 def seasonal_diffs(y, period):
     if period < 2 or len(y) <= 2 * period or is_constant(y):
         return 0
-    fit = STL(y, period=period, seasonal=11).fit(inner_iter=2, outer_iter=0)
+    fit = STL(np.ldexp(y, -scale_exponent(y)), period=period, seasonal=11).fit(inner_iter=2, outer_iter=0)
     remainder, season = np.asarray(fit.resid), np.asarray(fit.seasonal)
     total = np.var(season + remainder, ddof=1)
     strength = 0.0 if total == 0 else max(0.0, min(1.0, 1 - np.var(remainder, ddof=1) / total))

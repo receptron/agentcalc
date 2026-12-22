@@ -285,10 +285,27 @@ describe("ARIMA.AUTO's arguments and parts", () => {
     ['"bic"', '"aicc"'].forEach((criterion) => assert.equal(chosenLabel(criterion, shortSeries), lowestOfSearch(criterion, shortSeries)));
     assert.notEqual(chosenLabel('"bic"', shortSeries), chosenLabel('"aicc"', shortSeries));
   });
+});
 
+describe("ARIMA.AUTO's differencing through the formula", () => {
   it("measures the seasonal strength with mstl's window, so this series takes no seasonal difference (a window of 7 would take one)", () => {
     const models = answer(',2,,,"models"', [-4, 4, 5, 5, 4, -3, -1, -4, 1, -2, -5, 1]);
     assert.match(String(models[1]?.[0]), /\(\d,0,\d\)\[2\]/);
+  });
+
+  it("measures the seasonal strength of huge values as of small ones", () => {
+    const flip = Array.from({ length: 12 }, (_, at) => (at % 2 === 0 ? 1 : -1));
+    [1, 1e175].forEach((size) => {
+      assert.deepEqual(
+        answer(
+          ',2,,,"models"',
+          flip.map((value) => value * size),
+        ),
+        [["#DIV/0!"]],
+      );
+      const windowed = [-4, 4, 5, 5, 4, -3, -1, -4, 1, -2, -5, 1].map((value) => value * size);
+      assert.match(String(answer(',2,,,"models"', windowed)[1]?.[0]), /\(\d,0,\d\)\[2\]/);
+    });
   });
 
   it("measures the seasonal strength with stl's two inner passes, so this series takes a seasonal difference", () => {

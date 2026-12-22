@@ -4,6 +4,7 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { scaledBy, scaleExponent } from "./pairScale";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { fitted, horizonArg, pointsArg } from "./arima";
@@ -82,7 +83,8 @@ function strengthOf(period: number): (series: readonly number[]) => number {
   return (series) => {
     const config = stlConfig({ period, ...STRENGTH_STL });
     if (isSpreadsheetErrorValue(config)) return 0;
-    const parts = stlDecompose(series, config);
+    // The strength is a ratio of variances, so a power-of-two rescale changes nothing but keeps them finite.
+    const parts = stlDecompose(scaledBy(series, scaleExponent(series)), config);
     return seasonalStrength(parts.seasonal, parts.resid);
   };
 }
