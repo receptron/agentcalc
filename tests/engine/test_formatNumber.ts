@@ -22,6 +22,7 @@ describe("isWholeFormatNumberCall", () => {
   it("is not a call something else is done to, or another function", () => {
     [
       '=FORMATNUMBER(A1,"0.00")+1',
+      '=FORMATNUMBER(SUM(T[x(]),"0.00")+SUM(1)',
       '=FORMATNUMBER(LEN("\\"),"0.00")+SUM(1)',
       '=-FORMATNUMBER(A1,"0")',
       "=FORMATNUMBER(A1)*FORMATNUMBER(B1)",
@@ -99,6 +100,15 @@ describe("FORMATNUMBER", () => {
       rows.map((row) => row[1]),
       ["12.50 hours", "n/a", "8.00 hours"],
     );
+  });
+
+  it("reads a table column whose name holds a bracket", () => {
+    const withTable = (header: string, formula: string): CellValue[] =>
+      new SpreadsheetEngine()
+        .calculate({ name: "S", data: [[{ v: header }, { v: formula }], [{ v: 2 }], [{ v: 5 }]], tables: [{ name: "T", range: "A1:A3" }] })
+        .data.map((row) => row[1] ?? null);
+    assert.deepEqual(withTable("x(", '=FORMATNUMBER(SUM(T[x(]),"0.00")+SUM(1)'), [8, null, null]);
+    assert.deepEqual(withTable("x)", '=FORMATNUMBER(T[x)],"0.00")'), ["2.00", "5.00", null]);
   });
 
   it("shows each cell's own format when one reads another not yet calculated", () => {
