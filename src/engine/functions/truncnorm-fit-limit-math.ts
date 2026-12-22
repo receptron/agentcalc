@@ -68,17 +68,17 @@ function tiltOfMean(mean: number): number {
 const SUM_HEADROOM_EXPONENT = 1020;
 const TERMS_PER_VALUE = 4;
 
-/** The power of two that brings the data and held loc down far enough that a sum of four terms per value stays
- *  finite; 1 for data of modest size. Scaling by it is exact, and the rule does not depend on the data's scale. */
-function downScale(values: number[], held: number | null): number {
-  const largest = [...values, held ?? 0].reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+/** The power of two that brings the data down far enough that a sum of four terms per value stays finite; 1 for data
+ *  of modest size, so that no small value is rounded away. Scaling by it is exact for data that large. */
+function downScale(values: number[]): number {
+  const largest = values.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
   const exponent = Math.ceil(Math.log2(TERMS_PER_VALUE * values.length)) + Math.ceil(Math.log2(largest));
   return 2 ** -Math.max(0, exponent - SUM_HEADROOM_EXPONENT);
 }
 
 /** Whether truncnorm's likelihood on `values` (two or more distinct) peaks at a finite scale, with loc free or held. */
 export function hasFiniteTruncnormPeak(values: number[], held: number | null): boolean {
-  const scale = downScale(values, held);
+  const scale = downScale(values);
   if (scale === 1) return hasPeakAtScale(values, held);
   return hasPeakAtScale(
     values.map((x) => x * scale),
@@ -89,8 +89,8 @@ export function hasFiniteTruncnormPeak(values: number[], held: number | null): b
 /** 2·c·m for c = (held − least)/width and the mean offset m: 0 where m is, and from logs where c alone overflows. */
 function centreTimesOffset(held: number, least: number, width: number, meanOffset: number): number {
   if (meanOffset === 0) return 0;
-  const centre = (held - least) / width;
-  if (Number.isFinite(centre)) return 2 * centre * meanOffset;
+  const product = ((held - least) / width) * (2 * meanOffset);
+  if (Number.isFinite(product)) return product;
   const logMagnitude = Math.log(Math.abs(2 * meanOffset)) + Math.log(Math.abs(held - least)) - Math.log(width);
   return Math.sign(meanOffset * (held - least)) * Math.exp(logMagnitude);
 }

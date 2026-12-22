@@ -93,9 +93,12 @@ function halfSquareGap(x: number, y: number): DoubleDouble {
 /** e^(−e) for a pair e: the low part moves the exponential by a factor 1 − lo. */
 const negativeExp = (exponent: DoubleDouble): number => Math.exp(-exponent.hi) * (1 - exponent.lo);
 
-/** Q(y)/Q(x) for 0 ≤ x ≤ y, times `by`: the exponential, which may be subnormal, multiplies last. */
-export const tailRatio = (x: number, y: number, by = 1): number =>
+/** Q(y)/Q(x) for 0 ≤ x ≤ y, times `by` ≤ 1: the exponential, which may be subnormal, multiplies last. */
+const scaledTailRatio = (x: number, y: number, by: number): number =>
   y === Number.POSITIVE_INFINITY ? 0 : negativeExp(halfSquareGap(x, y)) * ((millsAt(y) / millsAt(x)) * by);
+
+/** Q(y)/Q(x) for 0 ≤ x ≤ y. */
+export const tailRatio = (x: number, y: number): number => scaledTailRatio(x, y, 1);
 
 /** 1 − Q(y)/Q(x) = (Q(x) − Q(y))/Q(x) for 0 ≤ x ≤ y: from H where the ratio is above ½ and the difference would cancel. */
 function shareBetween(x: number, y: number): number {
@@ -115,7 +118,7 @@ const shareOver = (x: number, y: number, total: number): number => (y - x < FLAT
 /** CDF and SF at lo ≤ y ≤ hi on an interval past 0, each a ratio to Q(lo). */
 function upperTails(y: number, lo: number, hi: number): Tails {
   const total = shareBetween(lo, hi);
-  return { cdf: shareOver(lo, y, total), sf: tailRatio(lo, y, shareOver(y, hi, total)) };
+  return { cdf: shareOver(lo, y, total), sf: scaledTailRatio(lo, y, shareOver(y, hi, total)) };
 }
 
 /** The share of Q(from) up to `to`, given ln(Q(to)/Q(from)) and, for where that ratio is near 1, H(from, to). */
