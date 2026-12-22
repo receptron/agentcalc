@@ -114,14 +114,13 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
       // A swap moving an entry that earlier rounding wrote carries that rounding into the prefix.
       const carriesRounding = reach.some((entry, column) => entry !== 0 && written[above]?.has(column));
       const exact = swap && !carriesRounding && isExactlySwapped(row, v, length);
-      if (!exact) reach.forEach((entry, column) => entry !== 0 && written[above]?.add(column));
       activeEnd[above] = Math.max(activeEnd[above] ?? 0, length - 1);
-      if (reflectorWeight(row, v) === 0) return;
-      work[above] = reflected(row, v, tau, length);
+      if (reflectorWeight(row, v) !== 0) work[above] = reflected(row, v, tau, length);
       if (exact) return;
+      reach.forEach((entry, column) => entry !== 0 && written[above]?.add(column));
       rounded[above] = true;
       const ownDiagonal = columns - work.length + above;
-      spanMoved[above] ||= [...v, 1].some((entry, column) => entry !== 0 && column <= ownDiagonal);
+      spanMoved[above] ||= reach.some((entry, column) => entry !== 0 && column <= ownDiagonal);
     });
   });
   return { reduced: work, diagonal, rounded, groups: rowGroups(rows), spanMoved, written, activeEnd };

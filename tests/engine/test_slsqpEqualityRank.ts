@@ -149,6 +149,12 @@ const NONSINGULAR: number[][][] = [
 ];
 
 const SINGULAR: number[][][] = [
+  // A weight that cancels to exactly 0 here still turns the span in a BLAS that rounds it otherwise.
+  [
+    [0, -7 * ((976970859901198 / 2 ** 53) * 2 ** -52), 6 * ((976970859901198 / 2 ** 53) * 2 ** -52), 0, 0],
+    [0, 18, 21, 9e-13, 4],
+    [0, 18, 21, 0, 4],
+  ],
   // An exact swap carries the rounding left by the reflector below it into the prefix.
   [
     [0, 0, 12, 1],
