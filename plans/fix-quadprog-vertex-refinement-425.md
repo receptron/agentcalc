@@ -18,10 +18,12 @@ reachable. The test's tolerance, the generator and the stationarity tolerances s
 - `quadratic-vertex-refinement-math.ts` (pure): where the working set holds as many constraints as x has entries, put
   x back on the working non-box rows (each held as an equality) with `correctedPoint`, the held boxes fixed; keep the
   result only if it still meets every stated row, else the point as it was.
-- The refined point must stay optimal: no working inequality's multiplier negative beyond its rounding there
-  (`leavingConstraint`, the search's own test). A working inequality the search counted as active within its
-  allowance can be slack, and forcing it tight would leave the optimum (review round 1).
-- `optimumOf` applies it after `onEveryRow`, and answers the unrefined point where the refined objective is not finite.
+- What the refinement is permitted to do (review rounds 1–2, restated as a permitted rule after three findings on it):
+  the refined point is kept only where it meets every stated row within its allowance, misses no stated row more than
+  the point did (exact excess, beyond 64ε of the row's terms), its objective is finite, and the multipliers fitted
+  there on the rows as given are finite and not negative on any inequality or box. Anything else answers the point
+  as the search left it, as main does.
+- `optimumOf` applies it after `onEveryRow`.
 - `solveQuadraticProgramWithMultipliers` (SLSQP's subproblem) answers the same x and fits its multipliers there, not
   where the search ended (review round 1).
 - `meetsEveryRow` is exported from `quadratic-feasibility-math.ts` and used by its existing checks.

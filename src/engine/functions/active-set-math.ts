@@ -108,7 +108,7 @@ export function constraintMultipliers(problem: ActiveSetProblem, state: SearchSt
 }
 
 /** The lowest-numbered working inequality whose multiplier is negative beyond its rounding; none at the optimum. */
-export function leavingConstraint(problem: ActiveSetProblem, state: SearchState): number | undefined | SpreadsheetError {
+function leavingConstraint(problem: ActiveSetProblem, state: SearchState): number | undefined | SpreadsheetError {
   const noise = gradientNoise(problem, problem.c, state.x);
   const multipliers = workingMultipliers(normalsOf(problem, state.working), gradientAt(problem, state.x), noise);
   if (isSpreadsheetErrorValue(multipliers)) return multipliers;

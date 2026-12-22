@@ -5,15 +5,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import {
-  activeSetSearch,
-  constraintMultipliers,
-  leavingConstraint,
-  type ActiveSetProblem,
-  type Constraint,
-  type Point,
-  type SearchState,
-} from "./active-set-math";
+import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Constraint, type Point, type SearchState } from "./active-set-math";
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
 import { exactDot } from "./exact-residual-math";
@@ -104,10 +96,16 @@ function optimumOf(spec: QuadraticProgramSpec, run: Searched): QuadraticOptimum 
   // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
   // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
   const onRows = onEveryRow(run.rows, held, { x: inBox, drift: state.drift });
-  const staysOptimal = (refined: Point): boolean => leavingConstraint(run.problem, { ...state, ...refined }) === undefined;
-  const refined = refinedAtVertex(run.rows, run.problem.constraints, state.working, held, onRows, staysOptimal);
-  const answer = answerAt(spec, run, refined.x);
-  return isSpreadsheetErrorValue(answer) && refined !== onRows ? answerAt(spec, run, onRows.x) : answer;
+  const isOptimum = (refined: Point): boolean => !isSpreadsheetErrorValue(answerAt(spec, run, refined.x)) && hasKktMultipliers(spec, run, refined.x);
+  return answerAt(spec, run, refinedAtVertex(run.rows, run.problem.constraints, state.working, held, onRows, isOptimum).x);
+}
+
+/** Whether the multipliers fitted at x are finite on every row as given and not negative on any inequality or box. */
+function hasKktMultipliers(spec: QuadraticProgramSpec, run: Searched, x: number[]): boolean {
+  const given = givenMultipliers(spec, { ...run, found: { ...run.found, x } });
+  if (isSpreadsheetErrorValue(given)) return false;
+  const rows = givenRows(run);
+  return given.every((multiplier, at) => Number.isFinite(multiplier) && (rows[at]?.equality === true || multiplier >= 0));
 }
 
 /** x and the objective there; #NUM! where either is not finite. */
