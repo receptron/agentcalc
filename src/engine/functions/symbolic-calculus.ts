@@ -92,8 +92,8 @@ function spelledDerivative(parsed: Parsed, parameter: string, order: number, spe
   return shadowsCall(parsed.parameters, [node]) ? NA_ERROR : text;
 }
 
-/** The derivative as formula text, TANH's through SECH where that fits Excel's longest formula; else as main wrote it,
- *  through COSH, where that fits, so the text answers wherever main's did; else the first within the longest cell text. */
+/** The derivative as formula text, among spellings no parameter captures: TANH's through SECH where that fits Excel's longest
+ *  formula; else through COSH, where that fits; else the first within the longest cell text. #N/A where only captured ones fit. */
 function derivativeText(parsed: Parsed, parameter: string, order: number): Read<string> {
   if (shadowsCall(parsed.parameters, [parsed.body])) return NA_ERROR;
   const throughSech = spelledDerivative(parsed, parameter, order, "sech");

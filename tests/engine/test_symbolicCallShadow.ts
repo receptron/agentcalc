@@ -57,6 +57,8 @@ describe("DERIV.TEXT's spellings beside a captured one", () => {
     assert.ok(throughSech.includes("SECH") && !throughSech.includes("COSH"), throughSech.slice(0, 40));
     assert.ok(String(formulaValue(`=DERIV.TEXT(LAMBDA(x,y,${nested(40)}))`)).includes("COSH"));
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x,sech,cosh,TANH(x)))"), "#N/A");
+    // SECH past the cell length, and the COSH text that fits is captured.
+    assert.equal(formulaValue(`=DERIV.TEXT(LAMBDA(x,cosh,${nested(75)}))`), "#N/A");
   });
 
   it("stays #NUM! where no spelling fits, whatever a parameter is named, and checks only the final order", () => {
