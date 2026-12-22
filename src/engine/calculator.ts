@@ -21,6 +21,7 @@ import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withRangeOperandBracketsDropped, withSheetedChainsWritten } from "./rangeOperandBrackets";
+import { withRedundantBracketsDropped } from "./redundantBrackets";
 import { withRangeChainsBounded } from "./rangeChainBounds";
 import { withTrimReferencesAsCalls } from "./trimReferences";
 import { withSheetSpansWritten } from "./threeDReferences";
@@ -287,7 +288,7 @@ function openSheet(
       isArrayFormulaAnchor: (row, col) => arrayRanges.has(`${row},${col}`),
     });
 
-  /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
+  /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, brackets that change nothing dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
    *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a range chain naming a sheet
    *  on its one sheet or #VALUE! (rangeOperands.ts), a chain of three or more references as its bounding rectangle, a reference past the grid as
    *  `#NAME?`, and an intersection of written references as their overlap. */
@@ -296,8 +297,10 @@ function openSheet(
     const writtenBody = withRangeColonSpacesClosed(typedBody, typedTokens);
     const writtenTokens = writtenBody === typedBody ? typedTokens : formulaTokens(writtenBody, SPREADSHEET_ERRORS);
     if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
-    const unbracketedBody = withRangeOperandBracketsDropped(writtenBody, writtenTokens);
-    const unbracketedTokens = unbracketedBody === writtenBody ? writtenTokens : formulaTokens(unbracketedBody, SPREADSHEET_ERRORS);
+    const plainBody = withRedundantBracketsDropped(writtenBody, writtenTokens);
+    const plainTokens = plainBody === writtenBody ? writtenTokens : formulaTokens(plainBody, SPREADSHEET_ERRORS);
+    const unbracketedBody = withRangeOperandBracketsDropped(plainBody, plainTokens);
+    const unbracketedTokens = unbracketedBody === plainBody ? plainTokens : formulaTokens(unbracketedBody, SPREADSHEET_ERRORS);
     const literalTokens = tokensWithLiteralsAsRead(unbracketedTokens);
     const literalBody = literalTokens === unbracketedTokens ? unbracketedBody : literalTokens.map((token) => token.text).join("");
     const formulaBody = withTrimReferencesAsCalls(literalBody, literalTokens);

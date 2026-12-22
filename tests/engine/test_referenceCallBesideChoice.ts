@@ -6,13 +6,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closingBracket, closingBrackets, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { closingBracket, closingBrackets, referenceCallAnswer, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
+import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
 import { cellAt } from "./cellAccess.ts";
-import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
+const DRAW_TOLERANCE = 1e-9;
 // main's answer, with the choosing call in place: RANDBETWEEN handed to REDUCE draws in written order.
 const DRAWN_BY_NAME = 130;
 const TRIALS = 400;
@@ -67,6 +69,130 @@ describe("a reference call whose arguments hold a choosing call, beside the rang
       ["=IF(TRUE,ROWS(A1:OFFSET(A1,IF(TRUE,11),0)),0)", 12],
       ["=IF(FALSE,ROWS(A1:OFFSET(A1,1/0,0)),5)", 5],
       ['=IF(FALSE,INDIRECT("Z"&1/0),1)', 1],
+    ]);
+  });
+});
+
+describe("a reference call a choosing call answers, beside the range operator", () => {
+  it("answers the reference the call names, a blank cell included, as the cell written in its place", () => {
+    expectAnswers([
+      ["=SUM(B2:CHOOSE(1,OFFSET(A11,0,0),B1))", B2_A11],
+      ['=SUM(B2:IF(TRUE,INDIRECT("A11"),B1))', B2_A11],
+      ["=SUM(B2:CHOOSE(1,OFFSET(A10,0,0),B1))", B2_A11],
+      ['=SUM(B2:IF(TRUE,INDIRECT("A10"),B1))', B2_A11],
+      ["=SUM(CHOOSE(2,B1,OFFSET(A11,0,0)):B2)", B2_A11],
+      ["=SUM(B2:IF(TRUE,IF(TRUE,offset(a11,0,0))))", B2_A11],
+      ["=SUM((B2):SWITCH(1,1,OFFSET(A11,0,0)))", B2_A11],
+      ["=COUNTBLANK(A11:IFS(TRUE,OFFSET(A11,0,0,2,2)))", 4],
+      ['=ROWS(B2:IF(FALSE,B1,INDIRECT("A11")))', 10],
+      ["=SUM(B2:IF(TRUE,OFFSET(INDEX(A1:A12,11),0,0)))", B2_A11],
+    ]);
+  });
+
+  it("answers the error the call answers, and #VALUE! for a reference on another sheet", () => {
+    expectAnswers([
+      ["=SUM(B2:CHOOSE(1,OFFSET(A1,-5,0),B1))", "#REF!"],
+      ['=SUM(B2:IF(TRUE,INDIRECT("ZZ"),B1))', "#REF!"],
+      ["=SUM(A1:IF(TRUE,OFFSET(IF(TRUE,1/0),0,0)))", "#DIV/0!"],
+      ['=SUM(A1:IF(TRUE,OFFSET(INDIRECT("ZZ"),0,0)))', "#REF!"],
+      ['=SUM(A1:IF(TRUE,INDIRECT("Missing!A1")))', "#REF!"],
+      ['=SUM(IF(TRUE,INDIRECT("Missing!A1")):A1)', "#REF!"],
+      ['=SUM(IF(TRUE,INDIRECT("Sheet2!A1")):A1)', "#VALUE!"],
+      ['=SUM(B2:IF(TRUE,INDIRECT("Sheet2!A1"),B1))', "#VALUE!"],
+      ["=SUM(B2:CHOOSE(1,OFFSET(Sheet2!A1,0,0),B1))", "#VALUE!"],
+      ["=SUM(B2:CHOOSE(1,OFFSET(A11,0,0)+0,B1))", "#VALUE!"],
+    ]);
+  });
+
+  it("reads only a whole OFFSET or INDIRECT call as one naming a reference", () => {
+    const valueOf = (text: string): number | string => (text.startsWith('"') ? text.slice(1, -1) : Number(text));
+    const context = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: valueOf };
+    assert.equal(referenceCallAnswer("OFFSET(A1,1,0)", context), "A2");
+    assert.equal(referenceCallAnswer('indirect("B3")', context), "B3");
+    assert.equal(referenceCallAnswer('INDIRECT("Missing!A1")', { ...context, sheetNames: ["S"] }), "#REF!");
+    assert.equal(referenceCallAnswer("OFFSET(A1,RAND(),0)", context), null);
+    ["OFFSET(A1,1,0)+0", "OFFSET(A1,1,0):B2", "A1", "SUM(A1)", "INDEX(A1:A3,2)", "(OFFSET(A1,1,0))", "OFFSET(A1,1,0", ""].forEach((text) =>
+      assert.equal(referenceCallAnswer(text, context), null, text),
+    );
+  });
+
+  it("leaves a call that draws to its written turn, as on main, and takes no draw from a fallback left unused", () => {
+    expectAnswers([
+      ["=SUM(B2:IF(TRUE,OFFSET(A1,INT(RAND()*2)+9,0)))", "#VALUE!"],
+      ["=SUM(B2:CHOOSE(1,OFFSET(A1,9,0),OFFSET(A1,RAND(),0)))", "#VALUE!"],
+    ]);
+    expectDrawsBefore([
+      ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0))))", 0],
+      ['SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT("A"&RANDBETWEEN(1,9))))))', 0],
+      ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0))))", 0],
+      ['SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT("A"&REDUCE(1,{9},RANDBETWEEN))))))', 0],
+    ]);
+    const [first, second, third] = draws();
+    const rows = Math.trunc((second ?? 0) * 10) + 1;
+    assert.equal(answer('=RAND()&"|"&ROWS(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0)))&"|"&RAND()'), `${first}|${rows}|${third}`);
+  });
+});
+
+describe("a chosen reference call handing a draw to a helper by name", () => {
+  it("leaves a call handing a draw to a helper by name to its written turn, so a RAND before it takes the first draw", () => {
+    const [first] = draws();
+    ["OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0)", 'INDIRECT("A"&REDUCE(1,{9},RANDBETWEEN))'].forEach((call) => {
+      const leading = String(answer(`=RAND()&"|"&ROWS(A1:IF(TRUE,${call}))`)).split(SEPARATOR)[0];
+      assert.equal(Number(leading), first, call);
+    });
+  });
+});
+
+describe("a chosen reference call in an argument read only when needed", () => {
+  it("reads nothing of a fallback left unused, the formula's own cell included, and resolves one that is used", () => {
+    expectAnswers([
+      ['=XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,INDIRECT("A13"),0))))', 2],
+      ["=XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(RAND()>0,INDIRECT(A13),A2)))", 2],
+      ["=SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT(A13)))))", 12],
+      ["=ISOMITTED(ROWS(A1:IF(TRUE,INDIRECT(A13))))", false],
+      ["=XLOOKUP(99,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,1,0))))", 12],
+    ]);
+  });
+
+  it("reads nothing of another reference call in a fallback left unused, the choosing call taken or not", () => {
+    const chooser = "ROWS(A1:IF(TRUE,OFFSET(A1,0,0)))";
+    const fallbacks = ["SUM(OFFSET(A1,A13,0))", "SUM(A1:INDIRECT(A13))", "SUM(A1:INDEX(A1:A2,A13))", "SUM(TRIMRANGE(A1:A2,A13))"];
+    expectAnswers([
+      ...fallbacks.map((fallback): [string, number] => [`=XLOOKUP(${chooser},A1:A2,B1:B2,${fallback})`, 2]),
+      [`=SUM(FILTER(A1:A2,A1:A2>=${chooser},SUM(OFFSET(A1,A13,0))))`, 12],
+    ]);
+  });
+});
+
+describe("a chosen reference call beside other reference calls the choosing call kept in their turn", () => {
+  const chosen = "ROWS(A1:IF(TRUE,OFFSET(A1,0,0)))";
+
+  it("leaves another call that draws, used or not, to its written turn", () => {
+    const [first] = draws();
+    const sum = Number(answer(`=SUM(${chosen},RAND(),OFFSET(A1,INT(RAND()*2),0))`));
+    assert.ok(Math.abs(sum - Math.trunc(sum) - (first ?? 0)) < DRAW_TOLERANCE, String(sum));
+    expectDrawsBefore(
+      ["OFFSET(A1,RAND(),0)", 'INDIRECT("A"&RANDBETWEEN(1,9))', "OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0)"].map(
+        (fallback) => [`XLOOKUP(${chosen},A1:A2,B1:B2,${fallback})`, 0] as const,
+      ),
+    );
+  });
+
+  it("leaves a choosing call that draws to its written turn, with the calls beside it", () => {
+    const context = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: (text: string) => (text.startsWith('"') ? text.slice(1, -1) : true) };
+    ["OFFSET(A2,0,0)", 'INDIRECT("A2")'].forEach((call) => {
+      const drawn = `SUM(ROWS(A1:IF(RAND()>0,${call},A3)))`;
+      assert.equal(resolveChoiceRanges(drawn, context), drawn, call);
+      assert.notEqual(resolveChoiceRanges(drawn.replace("RAND()>0", "TRUE"), context), drawn.replace("RAND()>0", "TRUE"), call);
+    });
+  });
+
+  it("leaves an outer OFFSET whose reference a call computes to answer its error", () => {
+    expectAnswers([
+      [`=OFFSET(INDEX(1/0,1),${chosen},0)`, "#DIV/0!"],
+      [`=OFFSET(INDEX({1,2},1,3),${chosen},0)`, "#REF!"],
+      [`=OFFSET(INDEX(NA(),1),${chosen},0)`, "#N/A"],
+      [`=SUM(A1:OFFSET(INDEX(1/0,1),${chosen},0))`, "#DIV/0!"],
     ]);
   });
 });
