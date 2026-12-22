@@ -671,4 +671,10 @@ describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far
       expected.forEach((value, index) => assert.ok(close(found[index], value, QUADRATURE_AGREEMENT), `${index}: ${String(found[index])} vs ${value}`));
     });
   });
+  // Identical arms too narrow to place: their quadrature can cross away from the quantile and leave the ends reversed.
+  ["1E40,2E40,1E40,2E40", "1E300,2E300,1E300,2E300"].forEach((arms) =>
+    it(`answers #NUM!, not reversed ends, for identical unplaced arms ${arms}`, () => {
+      assert.deepEqual(answers(`=BAYES.ABTEST(${arms},1,1,"lift_interval")`), ["#NUM!"]);
+    }),
+  );
 });
