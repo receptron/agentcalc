@@ -7,7 +7,7 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { chiSquareUpper, fCdf, fUpper } from "./distribution-families-math";
+import { chiSquareUpper, fTwoSided, fUpper } from "./distribution-families-math";
 import { normalCdf, normalQuantile, summarize } from "./distribution-math";
 import { oneWaySums } from "./anova-math";
 import { sampleMean } from "./sampleMean";
@@ -32,7 +32,7 @@ export function fTest(first: number[], second: number[]): Result {
   if (a.variance === 0 || b.variance === 0) return DIV_ZERO_ERROR;
   const ratio = a.variance / b.variance;
   const [d1, d2] = [a.count - 1, b.count - 1];
-  return clampProbability(2 * Math.min(fCdf(ratio, d1, d2), fUpper(ratio, d1, d2)));
+  return clampProbability(fTwoSided(ratio, d1, d2));
 }
 
 /** Z.TEST: the one-tailed probability of a mean at least this far above x, with the sample's own

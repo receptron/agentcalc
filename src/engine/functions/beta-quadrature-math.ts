@@ -68,8 +68,8 @@ function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
 }
 
 /** ∫ A's density · g(point) over (0, 1). */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
-  const interior = interiorBreaks(a, b, scale);
+export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number {
+  const interior = interiorBreaks(a, b, Math.exp(logScale));
   if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE) {
     const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
@@ -91,7 +91,8 @@ export function lossByDifference(cdf: (point: UnitPoint, shape: BetaShape) => nu
 
 /** The reads the A/B comparisons take from a quadrature, so ordinary and large counts can each pick theirs. */
 export interface BetaQuadrature {
-  overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale?: number) => number;
+  /** ∫ A's density · g over (0, 1); `logScale` is u where g reads B at e^u·x, for the lift. */
+  overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale?: number) => number;
   cdfAt: (point: UnitPoint, shape: BetaShape) => number;
   upperTailAt: (point: UnitPoint, shape: BetaShape) => number;
   scaledPoint: (point: UnitPoint, u: number) => UnitPoint | null;

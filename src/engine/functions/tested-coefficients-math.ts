@@ -7,7 +7,7 @@
 
 import { DIV_ZERO_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { normalUpperQuantile, normalUpperTail, studentUpperTail } from "./distribution-math";
+import { doubledStudentTail, normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 
 // The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
@@ -20,9 +20,10 @@ export interface Reference {
 
 export const finiteOrDivZero = (value: number): CellValue => (Number.isFinite(value) ? value : DIV_ZERO_ERROR);
 
-function upperTail({ df }: Reference, statistic: number): number {
-  if (df === null) return normalUpperTail(statistic);
-  return df > 0 ? studentUpperTail(statistic, df) : Number.NaN;
+/** Twice the reference's upper tail at s; the t's doubled before its last rounding where that is subnormal. */
+function twoSidedTail({ df }: Reference, statistic: number): number {
+  if (df === null) return 2 * normalUpperTail(statistic);
+  return df > 0 ? doubledStudentTail(statistic, df) : Number.NaN;
 }
 
 /** The interval's half-width for a standard error: its upper quantile times the error, from logs where a t quantile is
@@ -49,7 +50,7 @@ export function testedRow(name: CellValue, coefficient: number, error: number, r
         .map(() => DIV_ZERO_ERROR),
     ];
   const statistic = coefficient / error;
-  const p = Number.isFinite(statistic) ? 2 * upperTail(reference, Math.abs(statistic)) : Number.NaN;
+  const p = Number.isFinite(statistic) ? twoSidedTail(reference, Math.abs(statistic)) : Number.NaN;
   const reach = error === 0 ? 0 : reachOf(reference, error);
   return [name, coefficient, error, ...[statistic, p].map(finiteOrDivZero), ...endsAround(coefficient, reach, finiteOrDivZero)];
 }
