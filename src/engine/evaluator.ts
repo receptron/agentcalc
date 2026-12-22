@@ -268,7 +268,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
               normalizedFuncName,
               args,
               place,
-              (earlier) => reading.decidedAhead(earlier) && !drawsUnseenAhead(earlier, (name) => functionRegistry.isBuiltIn(name)),
+              (earlier) =>
+                reading.decidedAhead(earlier) && !drawsUnseenAhead(earlier, (name) => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name)),
               (earlier) => errorOfArgument(earlier, context),
             ),
           ),

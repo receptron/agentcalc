@@ -9,6 +9,7 @@ import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 const SEPARATOR = "|";
+const isTick = (name: string): boolean => name === "TICK";
 
 /** The draw a trailing RAND() takes after `formula` (with no `=`), an error in it read as 0. */
 const drawAfter = (formula: string): string => String(answer(`=IFERROR(${formula},0)&"${SEPARATOR}"&RAND()`)).split(SEPARATOR)[1] ?? "";
@@ -33,6 +34,9 @@ describe("endsAtValueCall", () => {
       "A1:TAKE(A1:A2,RANDBETWEEN(1,1))",
       "A1:DROP(A1:A3,RANDBETWEEN(1,1))",
       "A1:MYFUNC()",
+      "(A1:A2,C1):RAND()",
+      "Absent!foo:SQRT(-RAND())",
+      "foo:RAND()",
       "SUM(A1:RAND())",
       "A1:RAND()+1",
       "RAND()",
@@ -51,13 +55,13 @@ describe("endsAtValueCall", () => {
 describe("drawsUnseenAhead", () => {
   it("finds SAMPLE, LHS and RANDOM.DRAW called, and a draw, the clock or a workbook function handed by name", () => {
     ["SUM(SAMPLE(A1:A5,1))", "lhs(2,1)", 'IF(1,RANDOM.DRAW("normal",{0,1},1))', "REDUCE(1,{100},RANDBETWEEN)", "MAP({1},RAND)", "MAP({1},TICK)"].forEach(
-      (text) => assert.equal(drawsUnseenAhead(text, isBuiltIn), true, text),
+      (text) => assert.equal(drawsUnseenAhead(text, isTick), true, text),
     );
   });
 
-  it("finds none in other calls, built-ins handed by name, names not called, or text", () => {
-    ["RAND()", "SAMPLES(1)", "SAMPLE", '"SAMPLE(1)"', "", "A1:B2", "REDUCE(0,{1,2},SUM)"].forEach((text) =>
-      assert.equal(drawsUnseenAhead(text, isBuiltIn), false, text),
+  it("finds none in other calls, built-ins, cells or logicals handed alone, names not called, or text", () => {
+    ["RAND()", "SAMPLES(1)", "SAMPLE", '"SAMPLE(1)"', "", "A1:B2", "REDUCE(0,{1,2},SUM)", "SUM(A1)", "SUM($A$1)", "AND(TRUE)"].forEach((text) =>
+      assert.equal(drawsUnseenAhead(text, isTick), false, text),
     );
   });
 });
@@ -85,6 +89,8 @@ describe("a range argument ending at a call that draws", () => {
       ["=SUMIF(A1:NOW(),1)", "#VALUE!"],
       ["=COUNTIFS(A1:SUM(RAND(),NA()),1)", "#N/A"],
       ["=XMATCH(1,A1:RAND())", "#VALUE!"],
+      ["=XMATCH(SUM(A1),A1:RAND())", "#VALUE!"],
+      ["=XMATCH(SUM($A$1),A1:RAND())", "#VALUE!"],
       ["=COUNTBLANK(A1:0.5)", "#VALUE!"],
     ]);
   });
@@ -108,8 +114,16 @@ describe("a range argument ending at a call that draws", () => {
       ["=COUNTBLANK(Absent!A1:SQRT(-RAND()))", "#REF!"],
       ["=COUNTIF('Absent Sheet'!A1:RAND(),1)", "#REF!"],
       ["=COUNTIF((Absent!A1):RAND(),1)", "#REF!"],
+      ["=COUNTBLANK((Absent!A1,B2):SQRT(-RAND()))", "#REF!"],
+      ["=COUNTBLANK(Absent!foo:SQRT(-RAND()))", "#REF!"],
     ]);
     assert.equal(drawAfter("COUNTBLANK(Absent!A1:SQRT(-RAND()))"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK((Absent!A1,B2):SQRT(-RAND()))"), FIRST_DRAW);
+  });
+
+  it("leaves a range beside a union to the call, drawing as main does whatever the union's size", () => {
+    assert.equal(drawAfter("COUNTBLANK((A1:A2,C1):RAND())"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK((A1:B2,C1):RAND())"), FIRST_DRAW);
   });
 
   it("leaves a range a call may end at a reference to be read", () => {

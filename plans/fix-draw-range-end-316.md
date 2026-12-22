@@ -8,11 +8,13 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
 
 ## Fix
 
-- `endsAtValueCall` (src/engine/valueCallRangeEnd.ts, pure): the whole argument is one range chain whose calls are all
+- `endsAtValueCall` (src/engine/valueCallRangeEnd.ts, pure): the whole argument is one range chain, with no name or union
+  operand (read as a whole, its sheets and areas unknown there), whose calls are all
   built-ins answering a value, never a reference (not IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, INDEX,
   OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, XLOOKUP, TAKE or DROP), read with every engine error literal.
 - `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead and calls no SAMPLE, LHS or
-  RANDOM.DRAW and hands no drawing or workbook function to a helper by name (`drawsUnseenAhead`: the shared list sees
+  RANDOM.DRAW and hands no drawing or workbook function to a helper by name, a cell or logical handed alone being no
+  function (`drawsUnseenAhead`: the shared list sees
   neither yet), and names no missing sheet (its #REF! comes first), and none the call reads as one
   value before it is an error the call answers first. Only then is the draw the call's first, as Excel reads left to
   right.

@@ -51,7 +51,10 @@ function wholeChainOf(text: string): WholeChain | null {
  *  a value, and none a call that may answer a reference: a workbook's own function may answer one. */
 export function endsAtValueCall(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const whole = wholeChainOf(text);
-  const calls = whole?.chain.operands.filter(({ kind }) => kind === "call") ?? [];
+  const operands = whole?.chain.operands ?? [];
+  const calls = operands.filter(({ kind }) => kind === "call");
+  // A name or union beside it is read as a whole, its sheets and areas unknown here, so the chain is left to the call.
+  if (operands.some(({ kind }) => kind === "name")) return false;
   return whole !== null && calls.length > 0 && calls.every((operand) => answersValue(whole.tokens, operand, isBuiltIn));
 }
 
@@ -73,10 +76,10 @@ export function referenceOperandsOf(text: string): string[] {
 }
 
 /** Whether `text` may draw where the shared read-ahead list does not see it: it calls SAMPLE, LHS or RANDOM.DRAW, or
- *  hands a helper by name a function that answers anew, draws so, or is not a built-in (`isBuiltIn`). */
-export function drawsUnseenAhead(text: string, isBuiltIn: (name: string) => boolean): boolean {
+ *  hands a helper by name a function that answers anew, draws so, or is the workbook's own (`isWorkbookFunction`). */
+export function drawsUnseenAhead(text: string, isWorkbookFunction: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(text);
   const handed = namesHandedAlone(blanked).map((name) => name.toUpperCase());
-  const unseen = (name: string): boolean => DRAWS_FROM_STREAM.has(name) || answersAnew(name) || !isBuiltIn(name);
+  const unseen = (name: string): boolean => DRAWS_FROM_STREAM.has(name) || answersAnew(name) || isWorkbookFunction(name);
   return calledNames(blanked).some((name) => DRAWS_FROM_STREAM.has(name.toUpperCase())) || handed.some(unseen);
 }
