@@ -40,7 +40,8 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 ## Review round 1 (Codex consult 2, decision (a): port the placement machinery, keep each route's policies)
 
 - The large route's placement helpers (`takesX`, placed spacings, `keptSubnormal`, `logitBreaks` with B's logit
-  spreads) move into `beta-quadrature-math.ts`; both routes use them, the large route's answers unchanged. The ordinary
+  spreads) move into `beta-quadrature-math.ts`; both routes use them, the large route's answers unchanged (but for the two exceptions under Review round 2 and
+  round 5). The ordinary
   route's logit breaks are A's alone: B's would split the deep tails where the difference form is least accurate.
 - `interiorBreaks` is shared too, with the large route's break at the scaled B's end, 1/e^u, which a lift over t needs.
 - The ordinary route integrates over x only where `takesX` resolves A there, else over t, and answers NaN (#NUM!)
@@ -76,7 +77,8 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
   beside a huge β a tiny α spreads A far from it (a prior of 1E-8 beside 1E308).
 - `integrate` takes each piece's midpoint and half-width halved before adding where the ends' sum or difference
   overflows (finite logit bounds near the largest double); elsewhere they are computed as before, so other callers
-  are unchanged.
+  are unchanged. This is a second exception to large-route compatibility: a large-count formula whose logit pieces
+  overflowed, such as `(0,4294967296,0,4294967296,2.51E-307,1)`, moves to its right answer, ½.
 
 ## Decisions
 
@@ -96,5 +98,6 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 - The pins of main's ordinary-count answers (errors included) in `test_bayes.ts` are retired: their formulas now hold to references in the new fixture, two deep tails beside a B whose mean is near 1 only to the suite's agreement, as the difference form still cancels there. The cutoff test checks `isLargeCount` and equal arms on both sides, since the two routes now answer alike there.
 - Old (origin/main) and new answers compared over generated ordinary-count formulas (all three parts, priors from
   1E-300 to 1E300, with large counts mixed in): the finite answers lost are arms no double places, now #NUM! as
-  documented; the large-count answers do not move except where the exact sum overflowed (above); the moves past the quadrature tolerance checked against mpmath
+  documented; the large-count answers do not move except where the exact sum overflowed or a piece's midpoint overflowed (both
+  above); the moves past the quadrature tolerance checked against mpmath
   (exact beta integrals, or the gamma limit beside a huge β) are all toward it.
