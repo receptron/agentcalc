@@ -211,6 +211,7 @@ import "./graph";
 import "./graph-communities";
 import "./graph-flows";
 import "./geometry";
+import "./control-chart";
 import "./trend-tests";
 
 export { functionRegistry } from "../registry";
