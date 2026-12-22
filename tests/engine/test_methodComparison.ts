@@ -4,9 +4,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
+import { lowerConfidenceRank } from "../../src/engine/functions/method-comparison-math.ts";
 
 const spilled = (formula: string): unknown[][] => spilledBeside(formula, [[0]]);
 const near = (actual: unknown, expected: number, label: string): void => assert.ok(Math.abs(Number(actual) - expected) < 1e-12, `${label}: ${String(actual)}`);
+const relativelyNear = (actual: unknown, expected: number, label: string): void =>
+  assert.ok(Math.abs(Number(actual) / expected - 1) < 1e-12, `${label}: ${String(actual)} vs ${expected}`);
 
 describe("BLANDALTMAN", () => {
   it("answers the bias and the limits 1.96 sd either side, under a header", () => {
@@ -29,6 +32,9 @@ describe("BLANDALTMAN", () => {
     const huge = spilled("=BLANDALTMAN({1E154;-1E154}, {0;0})");
     near(Number(huge[3]?.[1]) / 1e154, 1.96 * Math.SQRT2, "huge upper limit");
     assert.ok(huge.slice(1).every((row) => row.slice(1).every(Number.isFinite)));
+    const edge = spilled("=BLANDALTMAN({0;1.5E308}, {0;0})");
+    relativelyNear(edge[2]?.[1], (0.75 - (1.96 * 1.5) / Math.SQRT2) * 1e308, "a finite limit beside an overflowing one");
+    assert.equal(edge[3]?.[1], "#NUM!");
   });
 
   it("answers finite intervals for a confidence just below 1, and takes 0.95 when left out", () => {
@@ -37,6 +43,7 @@ describe("BLANDALTMAN", () => {
         .slice(1)
         .every((row) => row.slice(1).every(Number.isFinite)),
     );
+    relativelyNear(spilled("=BLANDALTMAN({-1E20;1E20}, {0;0}, 1E-20)")[1]?.[3], Math.PI / 2, "1E20·tan(π·1E-20/2)");
     const pairs = "{3;5;7;9;4;8}, {2;5;6;10;5;7}";
     assert.deepEqual(spilled(`=BLANDALTMAN(${pairs})`), spilled(`=BLANDALTMAN(${pairs}, 0.95)`));
     assert.notDeepEqual(spilled(`=BLANDALTMAN(${pairs})`), spilled(`=BLANDALTMAN(${pairs}, 0.9)`));
@@ -62,6 +69,37 @@ describe("DEMING", () => {
       ]),
     );
     near(Number(spilled("=DEMING({1;2;3}, {1E-9;2E-9;3E-9})")[2]?.[1]) / 1e-9, 1, "small slope");
+    assert.deepEqual(spilled("=DEMING({1E100;2E100;3E100}, {1E100;2E100;3E100}, 2)").slice(1), [
+      ["intercept", 0, 0],
+      ["slope", 1, 0],
+    ]);
+    assert.deepEqual(spilled("=DEMING({0;1;2}, {0;1E-200;2E-200}, 1E300)").slice(1), [
+      ["intercept", 0, 0],
+      ["slope", 1e-200, 0],
+    ]);
+  });
+
+  it("keeps the variance difference and the cross term exactly", () => {
+    assert.equal(spilled("=DEMING({-1;1;0;0;0}, {0;1E-20;-1;1;1E-9})")[2]?.[1], 80.01249804708519);
+    assert.equal(spilled("=DEMING({3;6;12;21}, {7;9;13;19}, 0.3)")[2]?.[1], 2 / 3);
+    relativelyNear(spilled("=DEMING({0;1;2}, {0;1E-200;3E-200}, 1E300)")[2]?.[1], 1.5e-200, "Sxy/Sxx at a large ratio");
+  });
+});
+
+describe("DEMING's scale", () => {
+  it("scales each left-out fit and its standard error on its own", () => {
+    relativelyNear(spilled("=DEMING({0;1;1E200}, {0;2;1E200})")[2]?.[2], 2 / 3, "slopes 1, 1, 2");
+    assert.deepEqual(
+      spilled("=DEMING({1;2;1E200}, {1;2;1E200})")
+        .slice(1)
+        .map((row) => row[2]),
+      [0, 0],
+    );
+    [1e200, 1e-200].forEach((scale) => {
+      const rows = spilled(`=DEMING({1;2;3}*${scale}, {1;1;2}*${scale})`);
+      relativelyNear(rows[1]?.[2], Math.sqrt(13 / 9) * scale, `intercept se at ${scale}`);
+      relativelyNear(rows[2]?.[2], Math.sqrt(1 / 3), `slope se at ${scale}`);
+    });
   });
 
   it("refuses an exactly zero co-moment, and takes a horizontal deleted fit as slope 0", () => {
@@ -76,7 +114,10 @@ describe("DEMING", () => {
     const pairs = "{1;2;3;4;5}, {1.5;1.8;3.6;3.9;5.4}";
     assert.deepEqual(spilled(`=DEMING(${pairs})`), spilled(`=DEMING(${pairs}, 1)`));
     assert.notDeepEqual(spilled(`=DEMING(${pairs})`), spilled(`=DEMING(${pairs}, 2)`));
-    expectAll([["=DEMING(SEQUENCE(100001), MOD(SEQUENCE(100001), 7))", "#NUM!"]]);
+    expectAll([
+      ["=DEMING(SEQUENCE(20000), SEQUENCE(20000) * 0 + 5)", "#DIV/0!"],
+      ["=DEMING(SEQUENCE(20001), SEQUENCE(20001) * 0 + 5)", "#NUM!"],
+    ]);
   });
 });
 
@@ -97,6 +138,20 @@ describe("PASSING.BABLOK", () => {
     assert.deepEqual(spilled("=PASSING.BABLOK({-6;-5;-4;-3;-2;-1}, {1;2;4;6;7;8})")[1], ["intercept", 10, 8.5, 12]);
     assert.equal(spilled("=PASSING.BABLOK({-1E308;0;1E308}, {-1E308;0;1E308})")[2]?.[1], 1);
     assert.equal(spilled("=PASSING.BABLOK({0;0.1;0.2;0.3}, {0;1E307;2E307;3E307})")[2]?.[1], 1e308);
+    relativelyNear(spilled("=PASSING.BABLOK({1E308;1.1E308;1.2E308}, {1E308;1.2E308;1.4E308})")[1]?.[1], -1e308, "y − b·x past the largest product");
+  });
+
+  it("decides a slope that rounds to -1 by its exact steps", () => {
+    assert.equal(spilled("=PASSING.BABLOK({0;1E17;-1}, {0;-1E17;-2})")[2]?.[1], 0.5);
+    const nearMinusOne = (y: string): unknown[] | undefined => spilled(`=PASSING.BABLOK({0;1E17;-1;10;11;12;13;14}, {0;-1E17;${y};10;11;12;13;14})`)[2];
+    assert.deepEqual(nearMinusOne("-2"), ["slope", 1, 1, 2]);
+    assert.deepEqual(nearMinusOne("2"), ["slope", 1, 1, "#NUM!"]);
+  });
+
+  it("rounds a confidence rank that lands on a half to even", () => {
+    assert.equal(lowerConfidenceRank(21, 0), 10);
+    assert.equal(lowerConfidenceRank(23, 0), 12);
+    assert.deepEqual(spilled("=PASSING.BABLOK(SEQUENCE(7), SEQUENCE(7)^3, 1E-20)")[2], ["slope", 52, 49, 57]);
   });
 
   it("answers slope bounds for a confidence just below 1, takes 0.95 when left out, and refuses past its pair limit", () => {

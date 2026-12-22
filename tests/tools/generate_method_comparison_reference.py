@@ -23,6 +23,7 @@ Regenerate with:  uv run tests/tools/generate_method_comparison_reference.py && 
 
 import json
 import math
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -72,19 +73,23 @@ def deming(x, y, delta):
 
 
 def passing_bablok(x, y, ci):
-    n, slopes = len(x), []
+    n, slopes, below = len(x), [], 0
     for i in range(n):
         for j in range(i + 1, n):
             dx, dy = x[j] - x[i], y[j] - y[i]
             if dx == 0:
                 if dy != 0:
                     slopes.append(math.copysign(math.inf, dy))
+                    below += dy < 0
                 continue
             s = dy / dx
-            if s != -1:
+            # A slope that rounds to -1 is left out only when exactly -1, and counts below -1 by its exact side.
+            exact = (Fraction(y[j]) - Fraction(y[i])) / (Fraction(x[j]) - Fraction(x[i]))
+            if exact != -1:
                 slopes.append(s)
+                below += exact < -1
     slopes.sort()
-    count, shift = len(slopes), sum(1 for s in slopes if s < -1)
+    count, shift = len(slopes), below
     at = lambda k: slopes[k - 1] if 1 <= k <= count else math.nan
     middle = at((count + 1) // 2 + shift) if count % 2 else (at(count // 2 + shift) + at(count // 2 + shift + 1)) / 2
     c = stats.norm.ppf((1 + ci) / 2) * math.sqrt(n * (n - 1) * (2 * n + 5) / 18)
