@@ -136,6 +136,15 @@ describe("ODE.BVP's arguments", () => {
     const reversed = "=ODE.BVP(LAMBDA(x, y, HSTACK(-EXP(INDEX(y, 2)), INDEX(y, 1))), LAMBDA(ya, yb, HSTACK(INDEX(ya, 2), INDEX(yb, 2))), {0;0.25;0.5;0.75;1}";
     assert.ok(Number(spilled(`${reversed}, 3)`)[2]?.[2]) > 4, "the upper branch");
     assert.ok(Number(spilled(`${reversed}, {3, 0})`)[2]?.[2]) < 1, "the lower branch");
+    assert.ok(Number(spilled(`${reversed}, {0, 3})`)[2]?.[2]) > 4, "a row's second value reaches the second component");
+  });
+
+  it("takes the smallest width that fits, and #VALUE! when the widths fail with different errors", () => {
+    assert.deepEqual(spilled("=ODE.BVP(LAMBDA(x, y, y), LAMBDA(ya, yb, ya), {0;1}, 0)"), [
+      [0, 0],
+      [1, 0],
+    ]);
+    assert.equal(formulaValue("=ODE.BVP(LAMBDA(x, y, IF(COLUMNS(y) = 1, NA(), 1/0)), LAMBDA(ya, yb, ya), {0;1}, 0)"), "#VALUE!");
   });
 
   it("raises a tolerance of 0 to 100ε rather than refusing it or taking the default", () => {
