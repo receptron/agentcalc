@@ -47,16 +47,10 @@ interface GroupKind {
   readonly kind: OperandKind;
 }
 
-/** Kinds never remembered: tokens sharing one object at two places would let one group's kind stand for another's. */
-class UnrememberedKinds extends Map<FormulaToken, GroupKind> {
-  override set(): this {
-    return this;
-  }
-}
-
-/** A memo of group kinds for `tokens` and the readings of them that only lose tokens; one remembering nothing when a
- *  token object stands at two places. */
-export const groupKindsFor = (tokens: readonly FormulaToken[]): GroupKinds => (new Set(tokens).size === tokens.length ? new Map() : new UnrememberedKinds());
+/** `tokens`, each a token object of its own: a group's kind is remembered by its opening token, which a token object
+ *  standing at two places would let stand for another group. Copied only where one does. */
+export const distinctTokens = (tokens: readonly FormulaToken[]): readonly FormulaToken[] =>
+  new Set(tokens).size === tokens.length ? tokens : tokens.map((token) => ({ ...token }));
 
 export interface Extent {
   first: number;
@@ -219,14 +213,28 @@ const remember = (tokens: readonly FormulaToken[], { first, last }: Extent, kind
  *  already read and no reading goes a stack level deeper per group; a group wrapping one other takes its kind. */
 function kindsInside(tokens: readonly FormulaToken[], group: Extent, kinds: GroupKinds): OperandKind {
   const closing = closingBrackets(tokens, { first: group.first - 1, last: group.last + 1 });
-  const groups = [...closing].map(([first, last]) => ({ first, last })).toSorted((left, right) => left.last - right.last);
-  groups.forEach((inner) => {
+  outsideCalls(tokens, closing).forEach((inner) => {
     if (knownKind(tokens, inner, kinds) !== undefined) return;
     const wrapped = wrappedGroup(tokens, inner, closing);
     const kind = wrapped === undefined ? undefined : knownKind(tokens, wrapped, kinds);
     remember(tokens, inner, kinds, kind ?? groupContentKind(tokens, inner, kinds, closing));
   });
   return knownKind(tokens, group, kinds) ?? remember(tokens, group, kinds, groupContentKind(tokens, group, kinds, closing));
+}
+
+/** The groups among the pairs in `closing` outside every call's arguments, innermost first: a call is a call whatever
+ *  its arguments hold, so no group's kind reads a group inside them. */
+function outsideCalls(tokens: readonly FormulaToken[], closing: ReadonlyMap<number, number>): Extent[] {
+  const outside: Extent[] = [];
+  const skipped = { through: -1 };
+  [...closing]
+    .toSorted(([left], [right]) => left - right)
+    .forEach(([first, last]) => {
+      if (first <= skipped.through) return;
+      if (tokens[first - 1]?.kind === "word") skipped.through = last;
+      else outside.push({ first, last });
+    });
+  return outside.toSorted((left, right) => left.last - right.last);
 }
 
 /** What `bracketedKind` answers, read afresh; `closing` holds the pairs of brackets around and inside `group`. */
@@ -359,10 +367,12 @@ function firstOutermostColon(tokens: readonly FormulaToken[]): number {
 }
 
 /** Every range chain among `tokens`, left to right, each with its operands read. `kinds` may be shared by readings of
- *  tokens that only ever lose tokens, as dropping brackets leaves them: a group keeping its ends and length then holds
- *  what it held. */
-export const rangeChains = (tokens: readonly FormulaToken[], kinds: GroupKinds = groupKindsFor(tokens)): RangeChain[] =>
-  operandRuns(tokens, kinds).filter((chain) => chain.operands.length > 1);
+ *  tokens that only ever lose tokens, as dropping brackets leaves them, each a token object of its own: a group keeping
+ *  its ends and length then holds what it held. */
+export function rangeChains(tokens: readonly FormulaToken[], kinds?: GroupKinds): RangeChain[] {
+  const runs = kinds === undefined ? operandRuns(distinctTokens(tokens), new Map()) : operandRuns(tokens, kinds);
+  return runs.filter((chain) => chain.operands.length > 1);
+}
 
 /** Whether every bracket and array among `tokens` closes, and closes inside the one around it. */
 export function isWellNested(tokens: readonly FormulaToken[]): boolean {
@@ -404,7 +414,7 @@ function quotedSpanAt(tokens: readonly FormulaToken[], index: number, inRuns: Re
 /** Every span of sheets among `tokens` standing alone, not joined by `:` to another operand: its first and last token.
  *  A span joined to more is its chain's to answer (`chainSheet`). */
 export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
-  const runs = operandRuns(tokens, groupKindsFor(tokens));
+  const runs = operandRuns(distinctTokens(tokens), new Map());
   const inRuns = new Set(runs.flatMap(({ operands }) => operands.map((operand) => operand.first)));
   const fromRuns = runs
     .filter(({ operands }) => isLoneSpan(tokens, operands))
@@ -429,14 +439,14 @@ function wholeOperands(tokens: readonly FormulaToken[], kinds: GroupKinds): Rang
 /** The operands of `tokens` when the whole of them is one reference: an operand (perhaps bracketed) or a chain of
  *  references; null otherwise. */
 export function wholeReference(tokens: readonly FormulaToken[]): RangeOperand[] | null {
-  const operands = wholeOperands(tokens, groupKindsFor(tokens));
+  const operands = wholeOperands(distinctTokens(tokens), new Map());
   return operands !== null && operands.every((operand) => operand.kind === "reference") ? operands : null;
 }
 
 /** Whether the whole of `tokens` is one range chain with an operand that is no reference: one decided by a value or an
  *  error, or waiting on a call evaluated in turn. Such an argument is evaluated, never read as a table of cells. */
 export function isRangeWithNonReference(tokens: readonly FormulaToken[]): boolean {
-  const operands = wholeOperands(tokens, groupKindsFor(tokens));
+  const operands = wholeOperands(distinctTokens(tokens), new Map());
   return operands !== null && operands.length > 1 && decidingOperand({ operands }) !== undefined;
 }
 
@@ -494,8 +504,8 @@ function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): b
 /** The ends of a bracketed reference: those of what it holds, read as a chain of its own; null when unreadable. */
 function bracketedEnds(tokens: readonly FormulaToken[], operand: RangeOperand): SheetedEnd[] | null {
   const { first, last } = innermostGroup(tokens, operand);
-  const content = tokens.slice(first + 1, last);
-  const operands = wholeOperands(content, groupKindsFor(content));
+  const content = distinctTokens(tokens.slice(first + 1, last));
+  const operands = wholeOperands(content, new Map());
   const start = nextSolid(content, 0, 1);
   if (operands === null) return null;
   const read = sheetedEnds(content.slice(start), operands);

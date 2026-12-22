@@ -1,4 +1,4 @@
-# fix: bracket dropping beside `:` in time close to the formula's length (#354, #286)
+# fix: bracket dropping beside `:` far faster (#286, part of #354)
 
 Behaviour-preserving: which brackets go is unchanged.
 
@@ -22,13 +22,15 @@ Behaviour-preserving: which brackets go is unchanged.
 - bracketDropBatch.ts (new, pure): which pairs go in one pass. Several go together only where the one-pair-a-pass order
   reaches the same: the first alone when any droppable operand has a neighbour other than a space, `:`, `,`, an
   operator or a bracket on its own side (`#(A1)`, `(A1)(B2)`, `B2!(B2)`); every droppable one in a formula naming no
-  sheet; otherwise, unless names are bound, every droppable one in a term naming no sheet (the formula or a call's
-  argument list parted at each comma and operator outside its groups), and the first chain's first droppable and its
-  droppable calls, and the same for each chain no other chain holds, meets or touches, with a separator or a call's
-  bracket beside it. Where brackets cross or stay open no term is read.
+  sheet; otherwise every droppable one in a term naming no sheet (the formula, a call's argument list, or a group
+  holding a comma or operator, which is a calculation or union whose brackets never go, parted at each comma and
+  operator outside its groups), and the first chain's first droppable and its droppable calls, and, unless names are
+  bound, the same for each chain no other chain holds, meets or touches, with a separator or a call's bracket beside
+  it. Where brackets cross or stay open no term is read.
 - rangeOperands.ts: where a group's brackets cross (`(SUM(A1:{):SUM(})):B2`), its content is read run by run as on
-  main, since a run inside may reach past the outermost `:`. Tokens sharing one object at two places get a kind map
-  that remembers nothing.
+  main, since a run inside may reach past the outermost `:`. Tokens sharing one object at two places are copied at
+  each entry point, so a kind is remembered per place. A group reads ahead only the groups outside every call's
+  arguments, since a call is a call whatever they hold.
 
 ## Verification
 
@@ -49,4 +51,7 @@ Behaviour-preserving: which brackets go is unchanged.
   quadratic in that depth, where it was cubic.
 - One pass over a chain nested in a left operand still reads each group's content to find its outermost `:`, so a
   single pass is quadratic in that depth; the rewrite as a whole no longer multiplies that by the depth.
+- A chain nested in a left operand whose innermost operand names a sheet (`((IF(1,A1,S!B1)):B2):B2…`) still drops a
+  pair a pass: each level's chain names the sheet, and with a sheet in the chain the order of drops decides the answer.
+- So #354 stays open for these; #286's families, and their grouped and LET-bound forms, are near-linear.
 - Plain deep brackets elsewhere in the engine are not this change.

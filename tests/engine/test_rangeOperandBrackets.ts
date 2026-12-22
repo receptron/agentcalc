@@ -549,6 +549,12 @@ describe("several pairs dropped in one pass, as main drops them one pair a pass"
     const shared = formulaTokens(body, SPREADSHEET_ERRORS);
     [shared[6], shared[8]] = [shared[0], shared[2]];
     assert.equal(withRangeOperandBracketsDropped(body, shared), "A1:B2+(12):B2");
+    const right = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `A1:(${inner})`, "B2");
+    const deep = formulaTokens(`${right}+1+1`, SPREADSHEET_ERRORS);
+    deep[deep.length - 1] = deep.at(-3) ?? { kind: "number", text: "1" };
+    const started_ms = performance.now();
+    assert.equal(withRangeOperandBracketsDropped(`${right}+1+1`, deep), `${"A1:".repeat(NESTED_DEPTH)}B2+1+1`);
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
   });
 
   it("reads a LET left uncalled by a drop as main does", () => {
@@ -563,6 +569,8 @@ describe("a long formula of chains", () => {
     const started_ms = performance.now();
     assert.equal(withRangeOperandBracketsDropped(calls), calls.replaceAll("(IF(1,A1,Sheet2!B1))", "IF(1,A1,Sheet2!B1)"));
     assert.equal(withRangeOperandBracketsDropped(terms), terms.replaceAll("(A1)", "A1"));
+    assert.equal(withRangeOperandBracketsDropped(`(${terms}+Sheet2!A1)`), `(${terms.replaceAll("(A1)", "A1")}+Sheet2!A1)`);
+    assert.equal(withRangeOperandBracketsDropped(`LET(x,Sheet2!A1,${terms})`), `LET(x,Sheet2!A1,${terms.replaceAll("(A1)", "A1")})`);
     // A timeout cannot fire while the rewrite holds the event loop, so the time is asserted after it returns.
     assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
   });
@@ -575,6 +583,10 @@ describe("a long formula of chains", () => {
     assert.equal(withRangeOperandBracketsDropped(`ROWS(${right})`), `ROWS(${"A1:".repeat(NESTED_DEPTH)}B2)`);
     assert.equal(withRangeOperandBracketsDropped(`${left}+Sheet2!A1`), `A1${":B2".repeat(NESTED_DEPTH)}+Sheet2!A1`);
     assert.equal(withRangeOperandBracketsDropped(`SUM(${left},Sheet2!A1)`), `SUM(A1${":B2".repeat(NESTED_DEPTH)},Sheet2!A1)`);
+    assert.equal(withRangeOperandBracketsDropped(`(${left}+Sheet2!A1)`), `(A1${":B2".repeat(NESTED_DEPTH)}+Sheet2!A1)`);
+    assert.equal(withRangeOperandBracketsDropped(`LET(x,Sheet2!A1,${left})`), `LET(x,Sheet2!A1,A1${":B2".repeat(NESTED_DEPTH)})`);
+    const calls = `A1:(${"SUM(".repeat(NESTED_DEPTH)}B2${")".repeat(NESTED_DEPTH)})`;
+    assert.equal(withRangeOperandBracketsDropped(calls), calls.replace("(", "").replace(/\)$/, ""));
     assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
   });
 
