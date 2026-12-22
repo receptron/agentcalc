@@ -75,16 +75,20 @@ function fitsChart(groups: Groups, kind: ChartKind): boolean {
 /** Single values need two to have a moving range. */
 const tooFew = (groups: Groups): boolean => groups[0]?.length === 1 && groups.length < 2;
 
-/** Each point's row: its number, statistic (CUSUM's two sums), limits and whether it is out of control; #NUM!
- *  in place of a number, and of the flag, that passes the largest double. */
-const chartRows = (points: readonly ChartPoint[], firstPoint: number, kind: ChartKind): CellValue[][] => [
-  kind === "cusum" ? CUSUM_HEADER : CHART_HEADER,
-  ...points.map((point, at) => {
-    const middle = kind === "cusum" ? [] : [point.center];
-    const flag = isFinitePoint(point) ? (point.outside ?? isOutOfControl(point)) : NUM_ERROR;
-    return [firstPoint + at, ...[...point.statistics, ...middle, point.lcl, point.ucl].map(finiteOrNum), flag];
-  }),
-];
+/** A point's row: its number, then its cells, a number past the largest double #NUM! in its cell and then the flag
+ *  too; a centre past it leaves nothing to judge against, so the whole row is #NUM!. */
+function pointRow(point: ChartPoint, number: number, kind: ChartKind): CellValue[] {
+  const cells = [...point.statistics, ...(kind === "cusum" ? [] : [point.center]), point.lcl, point.ucl];
+  if (!Number.isFinite(point.center)) return [number, ...cells.map(() => NUM_ERROR), NUM_ERROR];
+  const flag = isFinitePoint(point) ? (point.outside ?? isOutOfControl(point)) : NUM_ERROR;
+  return [number, ...cells.map(finiteOrNum), flag];
+}
+
+/** The chart's spill, #NUM! when it would not fit on a sheet. */
+function chartRows(points: readonly ChartPoint[], firstPoint: number, kind: ChartKind): CellValue[][] | CellValue {
+  if (!fitsInSheet(points.length + 1, CHART_HEADER.length)) return NUM_ERROR;
+  return [kind === "cusum" ? CUSUM_HEADER : CHART_HEADER, ...points.map((point, at) => pointRow(point, firstPoint + at, kind))];
+}
 
 /** The measurements cut into subgroups that suit the chart. */
 function measurementArgs(args: string[], context: FunctionContext, rows: Groups, kind: ChartKind): Read<Groups> {
@@ -93,7 +97,7 @@ function measurementArgs(args: string[], context: FunctionContext, rows: Groups,
   const groups = subgroups(rows, size);
   if (isSpreadsheetErrorValue(groups)) return groups;
   if (!fitsChart(groups, kind)) return NUM_ERROR;
-  if (!fitsInSheet(groups.length + 1, CHART_HEADER.length)) return NUM_ERROR;
+  if (!fitsInSheet(groups.length, CHART_HEADER.length)) return NUM_ERROR;
   return tooFew(groups) ? DIV_ZERO_ERROR : groups;
 }
 
@@ -176,7 +180,8 @@ function indicesFor(basis: Capability, sigma: number, lsl: number | undefined, u
   const [lower, upper] = [lsl, usl].map((limit) => (limit === undefined ? undefined : framedValue(frame, limit)));
   const inUnits = capabilityIndices(unframed(frame, mean), timesPowerOfTwo(sigma, -frame.shift), lsl, usl);
   const inFrame = capabilityIndices(mean, sigma, lower, upper);
-  if (lsl !== undefined && usl !== undefined) inFrame[0] = capabilityIndices(0, sigma, 0, timesPowerOfTwo(usl - lsl, frame.shift))[0];
+  const width = lsl === undefined || usl === undefined ? Number.NaN : usl - lsl;
+  if (Number.isFinite(width)) inFrame[0] = capabilityIndices(0, sigma, 0, timesPowerOfTwo(width, frame.shift))[0];
   return inFrame.map((value, at) => indexValue(value === undefined || Number.isFinite(value) ? value : inUnits[at], sigma));
 }
 

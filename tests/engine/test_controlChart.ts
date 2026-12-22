@@ -322,3 +322,26 @@ describe("CONTROL.CHART's precision", () => {
     assert.deepEqual(edge.slice(4), ["#NUM!", "#NUM!"]);
   });
 });
+
+describe("CONTROL.CHART's round-five cases", () => {
+  it("keeps Cp and Pp symmetric when the specification width passes the largest double", () => {
+    const rows = spilledBeside("=CAPABILITY({-1.5E308;1.5E308}, -1.5E308, 1.5E308)", [[0]]);
+    assert.equal(rows[0]?.[1], rows[1]?.[1]);
+    assert.equal(rows[4]?.[1], rows[5]?.[1]);
+  });
+
+  it("budgets the moving-range chart by its own rows", () => {
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174762), "i-mr", , "dispersion"))', [[0]])[0]?.[0], 174762);
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174762), "i-mr"))', [[0]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174763), "i-mr", , "dispersion"))', [[0]])[0]?.[0], "#NUM!");
+  });
+
+  it("refuses a row whose centre passes the largest double, and judges np from the failures", () => {
+    assert.deepEqual(spilledBeside('=CONTROL.CHART({10;10}, "u", 5E-308)', [[0]])[1]?.slice(1), ["#NUM!", "#NUM!", "#NUM!", "#NUM!", "#NUM!"]);
+    const np = spilledBeside('=CONTROL.CHART(A1:A7, "np", 1E15)', [[999999999999998], ...Array.from({ length: 6 }, () => [1e15])])[1] ?? [];
+    assert.ok(Math.abs(Number(np[3]) - 999999999999998.1) < 0.05);
+    assert.equal(np[5], true);
+    const cusum = (values: string): CellValue[][] => spilledBeside(`=CONTROL.CHART(${values}, "cusum")`, [[0]]);
+    assert.deepEqual(cusum("{0;0;5E-324}"), cusum("{0;0;1}"));
+  });
+});
