@@ -173,7 +173,7 @@ export function polishedTruncnormQuantile(start: number, q: number, a: number, b
   if (!(q > 0 && q < 1 && a < b)) return start;
   if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
   const equation = equationOf(q, a, b);
-  // The mass from 0 is 0 only at 0, which Newton nears by a factor of its rounding per step and need not reach.
+  // The mass from 0 is 0 only at 0.
   if (equation.fromZero && equation.target === 0) return 0;
   return searched(equation, a, b);
 }

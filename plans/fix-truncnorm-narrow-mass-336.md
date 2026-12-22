@@ -26,18 +26,19 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
     The CDF and SF are kept within [0, 1]. A part of an interval narrower than that is its width over the total, times
     λ, so a subnormal part is divided before it is scaled. Above 3 the hazard is the continued fraction itself, never
     the reciprocal of a Mills ratio that may be subnormal.
-- `truncnorm-quantile-math.ts`: from scipy's log-Φ start, Newton's method on a measure whose target does not cancel:
+- `truncnorm-quantile-math.ts`: a search in the doubles' order on a measure whose target does not cancel:
   - the CDF at q in the lower part, or the SF at 1 − q in the upper part;
   - on an interval across 0 with the root near 0, the signed mass from 0. Its target keeps q's digits: q·total − below
     for small q, above − (1 − q)·total for q near 1, and between them (q − ½)·total plus half the mass between the
     two halves' reaches, so a nearly symmetric interval's median keeps its small offset; exactly 0 where that is 0.
-    Steps stay in a bracket of [a, b] that holds the root. Where Newton leaves it, or it has not halved in the doubles'
-    order over two steps, it is halved in that order, so the search ends in a bounded count of steps from any start,
-    an infinite end included. It ends with the root between two adjacent doubles and answers the one on the root's side
+    The search halves [a, b] in the doubles' order, an infinite end included, so its path depends on the target
+    alone: equal targets give the same answer and a larger target never a smaller one, even where rounding leaves the
+    measure not monotone across a double. Each end's target form is bounded by the about-½ form at its quarter. It ends with the root between two adjacent doubles and answers the one on the root's side
     of their middle, the measure there taken from the mass math's tails at that middle: across one double the hazard
     is constant to rounding, so H to the middle is H to the lower double plus half the hazard times their gap. No
     estimate of distance is used, so the nearer double is found where the tail falls by orders across one double,
-    and adjacent q keep their order. An interval too narrow for φ to curve interpolates from its nearer end.
+    and adjacent q keep their order. An interval too narrow for φ to curve interpolates on ends scaled to normal numbers, from its nearer end or, about ½,
+    from the ends' sum with its rounding carried.
 - `truncnorm-fit-limit-math.ts`, used by `shaped-fits.ts`: truncnorm cut at the extremes is the exponential family
   e^(η₁x + η₂x²) with η₂ < 0, and its edge η₂ = 0 (the uniform and the tilted exponentials) is what a growing scale
   reaches. The loglik is concave, so a peak at a finite scale exists exactly where the slope in η₂ at the edge's best
@@ -80,4 +81,5 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
   bracket stalls, the target from the nearer end, the flat interval's nearer end, the share over the total, the
   hazard as the fraction, the held loc without cubes, the middle bounded by its ends, the quarter forms bounded at their switch, the flat
   median from the middle, the mass unit, or the held loc's offsets summed exactly, and a suite fails. A subnormal q's
-  quantile, solved against a subnormal measure, is #439.
+  quantile, solved against a subnormal measure, is #439. Undoing the search in order, the end's density in a narrow part, or the scaling of
+  huge data also fails a suite. A far held loc's climb ending far below the uniform limit is #441.
