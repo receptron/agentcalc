@@ -63,6 +63,7 @@ describe("a failing group beside a reference", () => {
   it("finds a loop through another cell", () => {
     assert.deepEqual(answerAt({ A1: "=(1/0)-B1", B1: "=A1" }, "A1"), REF_ERROR);
     assert.deepEqual(answerAt({ A1: "=(1/0)-B1", B1: "=A1" }, "B1"), REF_ERROR);
+    assert.deepEqual(answerAt({ A2: "=(1/0)-B1:B3", B2: "=A2" }, "A2"), REF_ERROR);
   });
 
   it("keeps the group's own error when nothing loops", () => {
