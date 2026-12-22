@@ -5,7 +5,10 @@
 """Reference answers, in units of the smallest double, for probabilities a caller scales by a power of 2 where the
 answer is subnormal: a two-sided t p, P(|T| > t); twice the smaller F tail; McNemar's exact p, twice a binomial lower
 tail at ½; and the t mass between 0 and a subnormal t, ½·I_x(½, ν/2). Each was the rounded tail scaled afterwards,
-rounded twice; the inputs are ones where that landed a unit away. Answers by mpmath at 400 bits; the binomial is exact.
+rounded twice; the inputs are ones where that landed a unit away. Answers by mpmath at 400 bits; the small binomial
+sums are exact; the large-shape rows (F with even degrees of freedom, a large McNemar) are binomial sums at that precision,
+cut where the terms fall below 2^-200 of the sum, guarding the beta's expansion about its mean on a scaled retry.
+Twice a normal tail is erfc(z/√2).
 
 Writes tests/engine/fixtures/scaled-tail-once-reference.json, which tests/engine/test_scaledTailOnce.ts compares
 the callers against. Regenerate with:  uv run tests/tools/generate_scaled_tail_once_reference.py
@@ -33,6 +36,8 @@ F_TAILS = [
     (1 / 8.666545378453628e-217, 2, 3),
 ]
 MCNEMAR = [(2, 1085), (3, 1091)]
+# z for twice the normal upper tail, erfc(z/√2), the t's tail past LARGE_DF.
+DOUBLED_NORMAL = [38.00001, 38.2]
 # Shapes large enough for the beta's expansion about its mean: (x, d1, d2) with even d's, and McNemar's counts.
 LARGE_SHAPE_F = [(0.9701083697497525, 16000000, 4000000), (1 / 0.9701083697497525, 4000000, 16000000)]
 LARGE_SHAPE_MCNEMAR = [(972816, 972816 + 1027185)]
@@ -88,6 +93,10 @@ def large_shape_mcnemar(smaller, discordant):
     return {"smaller": smaller, "discordant": discordant, "units": units(2 * tail)}
 
 
+def doubled_normal(z):
+    return {"z": z, "units": units(mpmath.erfc(mpmath.mpf(z) / mpmath.sqrt(2)))}
+
+
 def central_mass(t, df):
     t, df = mpmath.mpf(t), mpmath.mpf(df)
     return {"t": float(t), "df": float(df), "units": units(HALF * mpmath.betainc(HALF, df / 2, 0, t * t / (df + t * t), regularized=True))}
@@ -99,6 +108,7 @@ def main():
         "twoSidedT": [two_sided_t(*row) for row in TWO_SIDED_T],
         "fTails": [f_tails(*row) for row in F_TAILS] + [large_shape_f(*row) for row in LARGE_SHAPE_F],
         "mcnemar": [mcnemar(*row) for row in MCNEMAR] + [large_shape_mcnemar(*row) for row in LARGE_SHAPE_MCNEMAR],
+        "doubledNormal": [doubled_normal(z) for z in DOUBLED_NORMAL],
         "centralMass": [central_mass(*row) for row in CENTRAL_MASS],
     }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")

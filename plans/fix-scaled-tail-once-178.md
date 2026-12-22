@@ -24,8 +24,11 @@ subnormal answer twice: once onto the subnormal grid, then again (halving) or at
 - The t sites take `doubledStudentTail(t, ν)` = `scaledOnce(2, scale => studentUpperTail(t, ν, scale))`; past
   `LARGE_DF` that passes the scale to the incomplete gamma, which takes a factor above 1.
 - `largeShapeBeta.ts`'s expansion about the mean multiplied a subnormal exponential by its factors, rounding on the
-  subnormal grid at each product; below a threshold it now works raised by a power of 2 and lowers once. A normal
-  exponential is raised exactly, so every normal answer keeps its bits.
+  subnormal grid at each product; a subnormal exponential is now taken raised by a power of 2 and lowered once at the
+  end. A normal exponential keeps main's products exactly (a product that falls below the normals after it still
+  rounds there); a scale too large to raise further keeps main's path.
+- `normalUpperTail` with a scale of 2 or more passes the ½ into the gamma's own scale, so twice a normal tail (the
+  t's past `LARGE_DF`) is not halved after rounding.
 - A p that is normal is main's; a quantity computed downstream from a subnormal p (an adjusted p in `CONOVER.TEST`,
   Dunnett's Bonferroni bound) starts from the once-rounded p and can move in its last unit, normal or not.
 - The incomplete beta's lower side took a front as vanished by the unscaled bound; a scale above 1 now lifts that

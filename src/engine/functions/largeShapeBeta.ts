@@ -14,9 +14,8 @@ const ONE_OVER_TWO_SQRT_2 = 1 / (2 * Math.SQRT2);
 // The most terms of the expansion taken (even), as in TOMS 708.
 const MAX_ORDER = 20;
 const TOLERANCE = 1e-15;
-// Below this the products after the exponential could land on the subnormals' grid and round there more than once;
-// they are taken raised by SUBNORMAL_RAISE and lowered once at the end.
-const RAISED_BELOW = 2 ** -960;
+// A subnormal exponential would round on the subnormals' grid at each product after it; it is taken raised by this
+// and lowered once at the end. A normal one keeps main's products.
 const SUBNORMAL_RAISE = 2 ** 64;
 // TOMS 708's region: both shapes above this, and λ within this fraction of the smaller.
 const MIN_SHAPE = 100;
@@ -121,9 +120,8 @@ function addOrder(n: number, { h, r0, r1, w0 }: ShapeTerms, z2: number, coeffici
 export function betaNearMean(a: number, b: number, lambda: number, stirlingDifference: number, scaledErfc: (z: number) => number, scale = 1): number {
   const f = -a * log1pmx(-lambda / a) - b * log1pmx(lambda / b);
   const plain = scaledExp(-f, scale);
-  const raise = plain < RAISED_BELOW ? SUBNORMAL_RAISE : 1;
-  // A normal exponential is raised exactly; only a subnormal one, short of digits, is taken again.
-  const t = plain >= SMALLEST_NORMAL ? plain * raise : scaledExp(-f, scale * raise);
+  const raise = plain < SMALLEST_NORMAL && Number.isFinite(scale * SUBNORMAL_RAISE) ? SUBNORMAL_RAISE : 1;
+  const t = raise === 1 ? plain : scaledExp(-f, scale * raise);
   if (t === 0) return 0;
   const z0 = Math.sqrt(f);
   return (TWO_OVER_SQRT_PI * t * Math.exp(-stirlingDifference) * expansionSum(a, b, z0, scaledErfc(z0))) / raise;

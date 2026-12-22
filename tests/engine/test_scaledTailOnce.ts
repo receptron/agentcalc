@@ -6,8 +6,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fTwoSided } from "../../src/engine/functions/distribution-families-math.ts";
-import { doubledStudentTail, studentUpperTail, tTestProbability } from "../../src/engine/functions/distribution-math.ts";
+import { betaCdf, fTwoSided } from "../../src/engine/functions/distribution-families-math.ts";
+import { doubledStudentTail, normalUpperTail, studentUpperTail, tTestProbability } from "../../src/engine/functions/distribution-math.ts";
 import { dunnettTail, loadingsOf } from "../../src/engine/functions/dunnett-tail-math.ts";
 import { inference } from "../../src/engine/functions/ols-math.ts";
 import { valuesOf } from "./formulaColumns.ts";
@@ -33,6 +33,17 @@ const ODD_FORMULAS = [
 ];
 const F_TEST_FIRST = [-1e-105, 1e-105, 0, 0];
 const F_TEST_SECOND = [-1, 1, 0];
+const LARGE_D1 = 16000000;
+const LARGE_D2 = 4000000;
+// main's answers, normal, which a normal exponential must keep bit for bit.
+const MAIN_FIRST_BINADE = {
+  x: 0.9708530147461235,
+  f: 3.3376107877478576e-308,
+  reciprocalF: 3.3376107878013975e-308,
+  mcnemarCounts: [0, 973462, 1026539, 0],
+  mcnemarP: 2.709536786857328e-308,
+};
+const HUGE_SCALE_BETA: [number, number, number, number] = [0.4906, 4000000, 4000000, 2 ** 1000];
 const GOLDFELD_QUANDT_Y = [-1, 1, 0, 0, 0, -1e-106, 1e-106, 0, 0, 0];
 // A t whose two-sided p lies in [N, 2N), N the smallest normal double: half of it, the tail, is subnormal.
 const NORMAL_BINADE_T: [number, number] = [4.1e102, 3];
@@ -104,6 +115,22 @@ describe("a scaled probability rounded once against mpmath (#178)", () => {
       const counts = [0, smaller, field(row, "discordant") - smaller, 0];
       assertRoundedOnce(mcnemar(counts, { exact: true, correction: false }), row);
     });
+  });
+
+  it("takes twice a normal tail into the gamma's scale, the t's tail past LARGE_DF", () => {
+    rowsOf("doubledNormal").forEach((row) => assertRoundedOnce(normalUpperTail(field(row, "z"), TWICE), row));
+  });
+
+  it("keeps main's answers where the large-shape expansion's exponential is normal, in the first normal binade", () => {
+    const { x, f, reciprocalF, mcnemarCounts, mcnemarP } = MAIN_FIRST_BINADE;
+    assert.equal(fTwoSided(x, LARGE_D1, LARGE_D2), f);
+    assert.equal(fTwoSided(1 / x, LARGE_D2, LARGE_D1), reciprocalF);
+    assert.equal(mcnemar(mcnemarCounts, { exact: true, correction: false }), mcnemarP);
+  });
+
+  it("leaves a scale too large to raise further to the expansion as it was, finite", () => {
+    const answer = betaCdf(...HUGE_SCALE_BETA);
+    assert.ok(Number.isFinite(answer) && answer > 0 && answer < SMALLEST_NORMAL, String(answer));
   });
 
   it("halves the t mass's incomplete beta before it is rounded", () => {
