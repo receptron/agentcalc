@@ -219,6 +219,9 @@ describe("WHITTAKER's cells near the largest number", () => {
   it("keeps order 1 within the values' range near the largest number", () => {
     const values = [1.7976931348623153e308, 1.7976931348623137e308, 1.7976931348623153e308];
     whittaker(values, 0.001, 1).forEach((value) => assert.ok(value <= (values[0] ?? 0), String(value)));
+    const [upper, lower] = [1.7976922776554292e308, -1.5e308];
+    whittaker([upper, lower], 1e-40, 1).forEach((value) => assert.ok(value <= upper && value >= lower, String(value)));
+    whittaker([-upper, -lower], 1e-40, 1).forEach((value) => assert.ok(value >= -upper && value <= -lower, String(value)));
   });
 });
 

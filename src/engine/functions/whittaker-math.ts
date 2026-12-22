@@ -274,13 +274,10 @@ function restored(cell: number, centre: number, { unit, shift }: Frame): number 
 }
 
 /** The smooth of the values in a frame: `raw` as solved, `cells` restored. Every solver commutes with the frame, since
- *  the centre is smoothed to itself. At order 1 every answer is an average of the values (the inverse is nonnegative
- *  with rows summing to 1), so rounding is kept within their range. */
+ *  the centre is smoothed to itself. */
 function framedSmooth(values: readonly number[], lambda: number, order: number, frame: Frame): { raw: number[]; cells: number[] } {
   const framed = values.map((value, at) => frameValue(value, frame.centres[at] ?? 0, frame));
-  const [low, high] = rangeOf(framed);
-  const smooth = solvedSmooth(framed, lambda, order);
-  const raw = order === 1 ? smooth.map((value) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : value)) : smooth;
+  const raw = solvedSmooth(framed, lambda, order);
   return { raw, cells: raw.map((cell, at) => restored(cell, frame.centres[at] ?? 0, frame)) };
 }
 
@@ -327,5 +324,7 @@ export function whittaker(values: readonly number[], lambda: number, order: numb
   const shifted = downshifted(values, lambda, order, direct, DOWNSHIFTS);
   if (shifted.every(settled)) return shifted;
   const centred = framedSmooth(values, lambda, order, centredFrame(values, order)).cells;
-  return shifted.map((cell, at) => (settled(cell) ? cell : (centred[at] ?? Number.NaN)));
+  const kept = shifted.map((cell, at) => (settled(cell) ? cell : (centred[at] ?? Number.NaN)));
+  // At order 1 every answer is an average of the values (the inverse is nonnegative with rows summing to 1).
+  return order === 1 ? kept.map((cell) => (Number.isFinite(cell) ? Math.min(high, Math.max(low, cell)) : cell)) : kept;
 }
