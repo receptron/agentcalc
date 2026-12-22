@@ -10,7 +10,10 @@ count is taken as the double the engine reads (`3.6E19-25500000000` is that subt
   whose error at these shapes is O(z^4/n), far below the placement error the test allows;
 - narrowB: E[B^a] for A ~ Beta(a, 1) and B ~ Beta(b, f), which is P(B > A), from log-gamma;
 - liftLower: the lower end of the 95% interval of pB/pA - 1 for arms (1, 2) and (3, 3) with prior (1, 1/16), the root
-  of the lift's distribution function, itself a quadrature.
+  of the lift's distribution function, itself a quadrature;
+- deepTail: P(B > A) for two narrow flat-prior arms far apart, deep in both tails: the double integral of
+  f_A(x)·f_B(y) over y > x from ln Γ, over x in steps of the product's spread about where f_A·f_B peaks, and over
+  y − x in multiples of B's density's decay length there, σB²/(peak − E[pB]).
 Regenerate with:  uv run tests/tools/generate_bayes_placement_reference.py
 """
 
@@ -34,6 +37,15 @@ PLACED_ARMS = [
     ("2.3E18,4.6E18,2.3E18-45497252608,4.6E18", (2.3e18, 4.6e18, 2.3e18 - 45497252608, 4.6e18)),
     ("3.6E19,7.2E19,3.6E19-25500000000,7.2E19", (3.6e19, 7.2e19, 3.6e19 - 25500000000, 7.2e19)),
 ]
+
+
+DEEP_TAIL_ARMS = [
+    ("1E14,2E14,99999630000000,2E14", (10**14, 2 * 10**14, 99999630000000, 2 * 10**14)),
+    ("1E13,2E13,9999905200000,2E13", (10**13, 2 * 10**13, 9999905200000, 2 * 10**13)),
+    ("3E14,1E15,299999320000000,1E15", (3 * 10**14, 10**15, 299999320000000, 10**15)),
+]
+DEEP_X_STEPS = range(-80, 81)
+DEEP_DECAY_MULTIPLES = [0, 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128, 256]
 
 
 def flat_shapes(successes: float, trials: float) -> tuple[mp.mpf, mp.mpf]:
@@ -63,6 +75,23 @@ def lift_lower() -> mp.mpf:
     return mp.findroot(lambda lift: lift_cdf(lift) - mp.mpf("0.025"), mp.mpf("0.0001"))
 
 
+def log_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
+    a, b = shape
+    return (a - 1) * mp.log(x) + (b - 1) * mp.log1p(-x) - (mp.loggamma(a) + mp.loggamma(b) - mp.loggamma(a + b))
+
+
+def deep_tail(c1: int, n1: int, c2: int, n2: int) -> mp.mpf:
+    arm_a, arm_b = flat_shapes(c1, n1), flat_shapes(c2, n2)
+    mean = lambda shape: shape[0] / (shape[0] + shape[1])
+    variance = lambda shape: shape[0] * shape[1] / ((shape[0] + shape[1]) ** 2 * (shape[0] + shape[1] + 1))
+    va, vb = variance(arm_a), variance(arm_b)
+    peak = (mean(arm_a) * vb + mean(arm_b) * va) / (va + vb)
+    spread = mp.sqrt(va * vb / (va + vb))
+    gaps = [k * vb / (peak - mean(arm_b)) for k in DEEP_DECAY_MULTIPLES]
+    inner = lambda x: mp.quad(lambda gap: mp.exp(log_density(x, arm_a) + log_density(x + gap, arm_b)), gaps)
+    return mp.quad(inner, [peak + k * spread for k in DEEP_X_STEPS])
+
+
 def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
     a, b = shape
     return x ** (a - 1) * (1 - x) ** (b - 1) / mp.beta(a, b)
@@ -70,6 +99,7 @@ def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
 
 cases = [{"kind": "placed", "arms": arms, "expected": float(placed_probability(*counts))} for arms, counts in PLACED_ARMS]
 cases.append({"kind": "narrowB", "arms": "149533581377536,149533581377536,1E26,1E26+67E10", "expected": float(narrow_b())})
+cases.extend({"kind": "deepTail", "arms": arms, "expected": float(deep_tail(*counts))} for arms, counts in DEEP_TAIL_ARMS)
 cases.append({"kind": "liftLower", "arms": '1,2,3,3,1,0.0625,"lift_interval"', "expected": float(lift_lower())})
 # Prettier writes an exponent without its leading zero (1e-5, not 1e-05), and checks the fixture so.
 text = re.sub(r"e([-+])0(\d)", r"e\1\2", json.dumps({"cases": cases}, indent=2)) + "\n"
