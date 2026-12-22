@@ -128,10 +128,8 @@ function peakPlace(successes: readonly number[], centre: number): number {
   return search.low;
 }
 
-type Terms = ReturnType<typeof termsAt>;
-
-/** Walks from `start` by `step` while the bound stays above `floor(best)`, folding each term into `fold`. */
-function walk(terms: Terms, count: number, start: number, step: number, visit: (at: number) => boolean): void {
+/** Visits places from `start` by `step` while `visit` asks to go on and the places last. */
+function walk(count: number, start: number, step: number, visit: (at: number) => boolean): void {
   const place = { at: start };
   while (place.at >= 0 && place.at < count && visit(place.at)) place.at += step;
 }
@@ -145,12 +143,12 @@ function logProbability(polynomial: RegionPolynomial, pi: number): number {
   const start = peakPlace(polynomial.successes, polynomial.tableTotal * pi);
   const largest = { value: Number.NEGATIVE_INFINITY };
   const seek = (at: number): boolean => terms.bound(at) > largest.value && ((largest.value = Math.max(largest.value, terms.term(at))), true);
-  [1, -1].forEach((step) => walk(terms, count, step > 0 ? start : start - 1, step, seek));
+  [1, -1].forEach((step) => walk(count, step > 0 ? start : start - 1, step, seek));
   const top = largest.value;
   if (top === Number.NEGATIVE_INFINITY) return top;
   const total = { sum: 0 };
   const add = (at: number): boolean => terms.bound(at) >= top - NEGLIGIBLE_LOG && ((total.sum += Math.exp(terms.term(at) - top)), true);
-  [1, -1].forEach((step) => walk(terms, count, step > 0 ? start : start - 1, step, add));
+  [1, -1].forEach((step) => walk(count, step > 0 ? start : start - 1, step, add));
   return top + Math.log(total.sum);
 }
 
