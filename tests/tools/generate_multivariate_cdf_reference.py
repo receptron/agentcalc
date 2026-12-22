@@ -11,7 +11,8 @@
   multivariate_t.cdf call), on QMC_POINTS points; each case records scipy's error estimate, three standard errors
   of its randomised batches, and the generator refuses a case whose estimate passes REFERENCE_ERROR_CAP.
 
-The covariance is a random positive definite matrix; the rng is pinned. Writes
+The covariance is a random positive definite matrix; the rng is pinned. STRONG_PAIRS adds two-variable cases with
+|r| past 0.925, where Genz's bivariate normal switches to its expansion about the singular case. Writes
 tests/engine/fixtures/multivariate-cdf-reference.json, which tests/engine/test_multivariateCdfReference.ts compares
 the engine against. Regenerate with:  uv run tests/tools/generate_multivariate_cdf_reference.py && yarn format
 """
@@ -29,6 +30,8 @@ SIZES = [1, 2, 3, 4, 5, 6, 10]
 DFS = [1, 2, 2.5, 3, 5, 7.5, 30]
 QMC_POINTS = 4_000_000
 REFERENCE_ERROR_CAP = 1e-6
+# (h, k, r, df): bounds and correlation of a standard pair, past the expansion's threshold.
+STRONG_PAIRS = [(1, 1, 0.95, 3), (-0.5, 0.3, -0.97, 2.5), (0.2, -1.1, 0.999, 7), (2, 1.5, -0.93, 4), (-1.3, -0.8, 0.96, 30)]
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "multivariate-cdf-reference.json"
 mp.mp.dps = 30
 
@@ -95,9 +98,15 @@ def case(rng, k):
     return {"x": point.tolist(), "mean": mean.tolist(), "cov": cov.tolist(), "df": df, "normal": normal, "student": student, "referenceErrors": errors}
 
 
+def strong_case(h, k, r, df):
+    cov = [[1.0, r], [r, 1.0]]
+    normal, student = float(exact([h, k], cov, None)), float(exact([h, k], cov, float(df)))
+    return {"x": [float(h), float(k)], "mean": [0.0, 0.0], "cov": cov, "df": float(df), "normal": normal, "student": student, "referenceErrors": [0.0, 0.0]}
+
+
 def main():
     rng = np.random.default_rng(SEED)
-    cases = [case(rng, k) for k in SIZES for _ in range(CASES_PER_SIZE)]
+    cases = [case(rng, k) for k in SIZES for _ in range(CASES_PER_SIZE)] + [strong_case(*pair) for pair in STRONG_PAIRS]
     versions = {"scipy": "1.18.1", "numpy": "2.5.5", "mpmath": "1.3.0"}
     OUT.write_text(json.dumps({"seed": SEED, **versions, "cases": cases}) + "\n")
 

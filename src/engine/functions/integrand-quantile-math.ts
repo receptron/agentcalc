@@ -1,10 +1,11 @@
 /**
  * Normal and Student t quantiles for an integrand evaluated hundreds of thousands of times: a closed-form start
- * and a fixed number of refining steps, near full precision at a fraction of the cost of NORM.S.INV's and
- * T.INV's exact rounding. Pure.
+ * refined by Halley or Newton steps (the t's until a step settles, with a cap), near full precision at a fraction
+ * of the cost of NORM.S.INV's and T.INV's exact rounding. Pure.
  */
 
-import { acklamLowerQuantile, halleyStep, normalCdf, studentCdf, studentLogDensity, studentQuantile } from "./distribution-math";
+import { SMALLEST_NORMAL } from "../decimalText";
+import { acklamLowerQuantile, cappedStudentUpperQuantile, halleyStep, normalCdf, studentCdf, studentLogDensity } from "./distribution-math";
 
 /** The z with Φ(z) = p, 0 < p < 1: Acklam's start and one Halley step. */
 export function integrandNormalQuantile(p: number): number {
@@ -17,12 +18,12 @@ export function integrandNormalQuantile(p: number): number {
 const HILL_BRANCH_MARGIN = 0.05;
 // Below this ν a central two-tail probability takes the normal branch too (R's qt).
 const HILL_HEAVY_DF = 2.1;
-// Hill's start is close for ν from 2 up, where two steps reach full precision; between 1 and 2 it can need more.
+// Hill's start is close for ν from 2 up, where a step or two settle; between 1 and 2 it can need more.
 const MOST_NEWTON_STEPS = 12;
 const SETTLED_STEP = 1e-13;
 const CAUCHY_DF = 1;
 const TWO_DF = 2;
-// Hill's start is for ν from 1 up; below it the exact quantile is taken.
+// Hill's start is for ν from 1 up; below it T.INV's root is solved for.
 const HILL_SMALLEST_DF = 1;
 
 /** Hill's coefficients for ν. */
@@ -73,16 +74,20 @@ function refined(start: number, q: number, df: number): number {
   return state.t;
 }
 
+/** T.INV's lower root, stopped at its cap where a heavy tail puts it past the largest double, so it is never NaN;
+ *  a subnormal q is read as the smallest normal one, which the capped search needs. */
+const solvedLowerQuantile = (q: number, df: number): number => -cappedStudentUpperQuantile(Math.max(q, SMALLEST_NORMAL), df);
+
 /** The t ≤ 0 with P(T ≤ t) = q, 0 < q ≤ ½. */
 function lowerQuantile(q: number, df: number): number {
   if (df === CAUCHY_DF) return -1 / Math.tan(Math.PI * q);
   if (df === TWO_DF) return (2 * q - 1) / Math.sqrt(2 * q * (1 - q));
-  if (df < HILL_SMALLEST_DF) return studentQuantile(q, df);
+  if (df < HILL_SMALLEST_DF) return solvedLowerQuantile(q, df);
   const magnitude = hillStart(2 * q, df);
-  if (!Number.isFinite(magnitude) || magnitude <= 0) return studentQuantile(q, df);
+  if (!Number.isFinite(magnitude) || magnitude <= 0) return solvedLowerQuantile(q, df);
   return refined(-magnitude, q, df);
 }
 
 /** The t with P(T ≤ t) = p, 0 < p < 1: closed forms for ν of 1 and 2, otherwise Hill's start and Newton steps;
- *  for ν below 1, or a start Hill cannot give, the exact quantile. */
+ *  for ν below 1, or a start Hill cannot give, T.INV's root, capped. */
 export const integrandStudentQuantile = (p: number, df: number): number => (p > 0.5 ? -lowerQuantile(1 - p, df) : lowerQuantile(p, df));

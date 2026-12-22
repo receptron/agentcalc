@@ -1,7 +1,7 @@
 /**
  * The multivariate normal and Student t distribution functions P(X ≤ x), as scipy's multivariate_normal.cdf and
- * multivariate_t.cdf: exact for one variable, Genz's bivariate forms for two (the t's when ν is a whole number),
- * and above that Genz's separation of variables over a fixed rank-one lattice, the variables ordered by Genz and
+ * multivariate_t.cdf: the univariate distribution function for one variable (df not rounded), Genz's bivariate
+ * forms for two (the t's when ν is a whole number up to a cap, quadrature otherwise), and above that Genz's separation of variables over a fixed rank-one lattice, the variables ordered by Genz and
  * Bretz's rule (most constrained first). The covariance (shape) is refused as the densities refuse it. Pure.
  */
 

@@ -24,7 +24,7 @@ const orthant = (r: number): number => 0.25 + Math.asin(r) / (2 * Math.PI);
 // Correlations across every band of Genz's bivariate normal: six, twelve and twenty points, and the expansion.
 const CORRELATIONS = [-0.999, -0.95, -0.8, -0.5, -0.1, 0.1, 0.5, 0.8, 0.95, 0.999];
 const WHOLE_DFS = [1, 2, 3, 4, 7, 30];
-const OTHER_DFS = [0.01, 0.5, 1.1, 2.5, 7.5];
+const OTHER_DFS = [0.001, 0.01, 0.5, 1.1, 2.5, 7.5];
 const FAR = 40;
 
 describe("the bivariate normal distribution function", () => {
@@ -59,6 +59,8 @@ describe("the integrand's quantiles", () => {
   const shares = [1e-300, 1e-30, 1e-8, 0.001, 0.138, 0.2, 0.5, 0.8, 0.999, 1 - 1e-10];
   it("match NORM.S.INV's", () =>
     shares.forEach((p) => near(integrandNormalQuantile(p), normalQuantile(p), 1e-12 * Math.max(1, Math.abs(normalQuantile(p))), `p=${p}`)));
+  it("stay finite where a heavy tail puts T.INV's root past the largest double", () =>
+    [1e-300, 2e-5, 1e-3].forEach((p) => assert.ok(Number.isFinite(integrandStudentQuantile(p, 0.01)), `p=${p}`)));
   it("match T.INV's for ν below, at and above Hill's range", () =>
     [0.5, 1, 1.1, 1.5, 2, 2.5, 4, 30, 1e5].forEach((df) =>
       shares
@@ -134,7 +136,8 @@ describe("the distribution functions' refusals", () => {
   it("answers 20 variables and refuses 21", () => {
     const zeros = (size: number): number[] => Array.from({ length: size }, () => 0);
     assert.equal(CDF_DIMENSION_CAP, 20);
-    near(asNumbers(normalCdfs([zeros(20)], zeros(20), identity(20)))[0] ?? Number.NaN, 0.5 ** 20, LATTICE_TOLERANCE, "normal at 20");
+    // Every point's integrand is exactly 2⁻²⁰ here, and so is every shift's mean.
+    assert.deepEqual(normalCdfs([zeros(20)], zeros(20), identity(20)), [0.5 ** 20]);
     assert.equal(normalCdfs([zeros(21)], zeros(21), identity(21)), NUM_ERROR);
     assert.equal(studentCdfs([zeros(21)], zeros(21), identity(21), 3), NUM_ERROR);
   });
