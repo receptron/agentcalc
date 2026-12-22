@@ -247,7 +247,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
-      if (refusedEmpty !== undefined) throw emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+      if (refusedEmpty !== undefined) {
+        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+        refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
+        throw refusal;
+      }
       const args = argumentsAsReferences(normalizedFuncName, handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func), context);
 
       // Validate argument count
@@ -264,7 +269,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         (arg) => errorOfArgument(arg, context),
         (arg) => computedRangeError(arg, reading),
       );
-      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);

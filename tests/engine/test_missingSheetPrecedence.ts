@@ -22,13 +22,15 @@ const answers = (formulas: string[]): CellValue[] => valuesOn([{ name: "D", data
 describe("missingSheetBehindError", () => {
   it("names the missing-sheet argument behind an error answer, at any place the call reads", () => {
     assert.equal(missingSheetBehindError("SUM", ["NA()", "Missing!B1"], NA_ERROR, isMissing), "Missing!B1");
+    assert.equal(missingSheetBehindError("QCUT", ["", "Missing!B1"], [[NA_ERROR]], isMissing), "Missing!B1");
     assert.equal(missingSheetBehindError("round", ["Missing!B1", "NA()"], NA_ERROR, isMissing), "Missing!B1");
     assert.equal(missingSheetBehindError("XLOOKUP", ["1", "A1", "Missing!B1", "2"], NA_ERROR, isMissing), "Missing!B1");
   });
 
   it("names nothing for an answer that is no error, an argument list without one, or none at all", () => {
     assert.equal(missingSheetBehindError("SUM", ["1", "Missing!B1"], 1, isMissing), undefined);
-    assert.equal(missingSheetBehindError("SUM", ["1", "Missing!B1"], [[NA_ERROR]], isMissing), undefined);
+    assert.equal(missingSheetBehindError("SUM", ["1", "Missing!B1"], [[NA_ERROR, 1]], isMissing), undefined);
+    assert.equal(missingSheetBehindError("SUM", ["1", "Missing!B1"], [[NA_ERROR], [NA_ERROR]], isMissing), undefined);
     assert.equal(missingSheetBehindError("SUM", ["NA()", "D!A1"], NA_ERROR, isMissing), undefined);
     assert.equal(missingSheetBehindError("SUM", [], NA_ERROR, isMissing), undefined);
   });
@@ -101,6 +103,13 @@ describe("a missing sheet behind an earlier error, in the engine", () => {
       "=INDIRECT(NA(),Missing!B1)",
       "=OFFSET(D!A1,NA(),Missing!B1)",
       "=PERCENTILE(Missing!B1,NA())",
+      "=EDATE(,Missing!B1)",
+      "=GCD(1/0,,Missing!B1)",
+      "=INDEX(D!A1:A2,NA(),Missing!B1)",
+      "=ROW(INDEX(D!A1:A2,NA(),Missing!B1))",
+      "=SUM(D!A1:INDEX(D!A1:A2,NA(),Missing!B1))",
+      "=IFNA(ROW(INDEX(D!A1:A2,NA(),Missing!B1)),42)",
+      "=QCUT(,Missing!B1)",
     ];
     assert.deepEqual(
       answers(formulas),
@@ -118,13 +127,15 @@ describe("a missing sheet behind an earlier error, in the engine", () => {
         "=XLOOKUP(1,D!A1,D!A1,Missing!B1)",
         "=FILTER(D!A1,NA(),Missing!B1)",
         "=IFERROR(Missing!B1,NA())",
+        "=EDATE(,D!A1)",
+        "=ROW(INDEX(D!A1:A2,2))",
       ]),
-      ["#N/A", 1, "#N/A", 42, 1, "#N/A", "#N/A"],
+      ["#N/A", 1, "#N/A", 42, 1, "#N/A", "#N/A", "#N/A", 2],
     );
   });
 });
 
-const POOL = ["NA()", "1", "D!A1", "D!A1:A2", "D!B1", '"x"', "1/0", "TRUE", "-1", "{1,2}"];
+const POOL = ["", "NA()", "1", "D!A1", "D!A1:A2", "D!B1", '"x"', "1/0", "TRUE", "-1", "{1,2}"];
 const MISSING = ["Missing!B1", "Missing!B1:B2", "'No pe'!A:A"];
 const GENERATED = 400;
 const MOST_ARGUMENTS = 3;

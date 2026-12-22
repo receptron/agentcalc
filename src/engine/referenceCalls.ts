@@ -289,10 +289,20 @@ const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: Evalu
  *  answers where OFFSET's reference is one. */
 export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
-  const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf);
+  const reference = missingSheetChecked(name, args, (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf), context);
   if (reference === null) return `${name}(${argumentText})`;
-  if (typeof reference === "string") return reference;
-  return missingSheetBehindError(name, args, reference, (arg) => namesMissingSheet(arg, context.sheetNames)) === undefined ? reference.code : REF_ERROR.code;
+  return typeof reference === "string" ? reference : reference.code;
+}
+
+/** The reference a call answers, or its error: #REF! when a missing sheet stands where the call reads every time. */
+function missingSheetChecked(
+  name: string,
+  args: string[],
+  reference: string | SpreadsheetError | null,
+  context: EvaluatorContext,
+): string | SpreadsheetError | null {
+  if (reference === null || typeof reference === "string") return reference;
+  return missingSheetBehindError(name, args, reference, (arg) => namesMissingSheet(arg, context.sheetNames)) === undefined ? reference : REF_ERROR;
 }
 
 /** The area INDEX(reference, row, [column], [area_num]) picks from: area_num's area of a union, the
@@ -317,7 +327,10 @@ const liftsOverPositions = (args: string[]): boolean => args.slice(1, INDEX_AREA
 
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
  *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
-function indexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
+const indexReference = (args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null =>
+  missingSheetChecked("INDEX", args, pickedIndexReference(args, context, pick), context);
+
+function pickedIndexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
   const reference = indexedReference(args, context);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;

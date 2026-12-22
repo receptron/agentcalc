@@ -9,6 +9,10 @@ import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
+/** A one-cell table as its cell, which is what the formula shows; any other answer as it is. */
+const soleValueOf = (answer: FormulaValue): FormulaValue =>
+  Array.isArray(answer) && answer.length === 1 && answer[0]?.length === 1 ? (answer[0][0] ?? answer) : answer;
+
 /** The argument naming a missing sheet that turns the error `answer` of a call to `name` into #REF!, if any. Pure. */
 export function missingSheetBehindError(
   name: string,
@@ -16,7 +20,7 @@ export function missingSheetBehindError(
   answer: FormulaValue,
   namesMissingSheet: (arg: string) => boolean,
 ): string | undefined {
-  if (!isSpreadsheetErrorValue(answer)) return undefined;
+  if (!isSpreadsheetErrorValue(soleValueOf(answer))) return undefined;
   return args.find((arg, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(arg));
 }
 
