@@ -37,7 +37,6 @@ import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
-import { failedGroupForReads } from "./failedGroupForReads";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
 import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison } from "./translateFormula";
@@ -123,35 +122,6 @@ function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorCon
   return failureAt(expr, decided.rangeStart, propagatedError(code), context);
 }
 
-interface GroupSpan {
-  readonly open: number;
-  readonly close: number;
-}
-
-/** `expr` with each group written as its outcome, a failed one as `failed` writes it from the text around it. */
-function withOutcomesWritten(
-  expr: string,
-  groups: readonly GroupSpan[],
-  outcomes: readonly (CellValue | FormulaError)[],
-  failed: (before: string, inner: string, after: string) => string = () => renderOperand(null),
-): string {
-  return groups.reduceRight((rewritten, { open, close }, index) => {
-    const [before, inner, after] = [rewritten.slice(0, open), rewritten.slice(open + 1, close), rewritten.slice(close + 1)];
-    const value = outcomes[index];
-    return before + (isFormulaError(value) ? failed(before, inner, after) : renderOperand(value)) + after;
-  }, expr);
-}
-
-/** Evaluates `text` for the reads it makes and nothing else (a circular reference is found by its read): the same
- *  path the formula without its failed group's brackets takes past the groups, its answer dropped. */
-function readThrough(text: string, context: EvaluatorContext): void {
-  try {
-    context.evaluateFormula(text);
-  } catch (failure) {
-    if (!isFormulaError(failure)) throw failure;
-  }
-}
-
 /** `expr` with each top-level bracketed part evaluated and written as its
  *  value. A part that is only a reference is left for the substitution, which knows a blank
  *  cell from a 0 (#127), and a range is left as written. */
@@ -167,16 +137,11 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
   const outcomes = groups.map(({ open, close }) => groupOutcome(expr, open, close, context));
   const failed = outcomes.findIndex(isFormulaError);
   const failure = outcomes[failed];
-  if (isFormulaError(failure)) {
-    readThrough(
-      withOutcomesWritten(expr, groups, outcomes, (before, inner, after) =>
-        failedGroupForReads(before, inner, after, (ref) => namesMissingSheet(ref, context.sheetNames)),
-      ),
-      context,
-    );
-    throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
-  }
-  return withOutcomesWritten(expr, groups, outcomes);
+  if (isFormulaError(failure)) throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
+  return groups.reduceRight((rewritten, { open, close }, index) => {
+    const value = outcomes[index];
+    return rewritten.slice(0, open) + renderOperand(isFormulaError(value) ? null : value) + rewritten.slice(close + 1);
+  }, expr);
 }
 
 /**

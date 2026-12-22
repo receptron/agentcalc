@@ -1,64 +1,60 @@
-# fix: redundant brackets hide a circular reference (#265)
+# fix: an answer must not depend on redundant brackets (#265)
 
 ## Problem
 
 On a cell that refers to itself, `=(1/0)-B2` answered #DIV/0! where `=1/0-B2` answered #REF!, and the issue reports
 #SPILL! for `=(1/0)-A2:B3` where `=1/0-A2:B3` answered #REF!. The evaluator works out top-level bracket groups before
 it substitutes references, and a group that failed threw at once, so the rest of the formula was never read. A read
-is what finds a circular reference, so the brackets hid the loop.
+is what finds a circular reference, so the brackets hid the loop. The plugin's round-trip sweep found more pairs that
+differ only in redundant brackets (#265's later comments).
 
-## Decision (settled with a Codex consult, posted on #265)
+## Decision (settled with Codex consults, posted on #265 and #445)
 
-Reads do not depend on brackets. When a group fails, the rest of the formula is still evaluated for its reads, its
-answer dropped, and the formula then fails as before. A loop found by those reads is answered by the
-circular-reference handling (#REF! with iteration off; with iteration on the passes read previous values, so
-`(1/0)-B2` answers #DIV/0! like `1/0-B2`). Error precedence between ordinary errors is untouched: `failureAt` still
-decides which error wins. Rejected: left-to-right first error everywhere (changes unbracketed answers), static loop
-detection (changes lazy branches), special-casing self-reference (indirect loops must match).
+Brackets that change nothing are dropped from a cell formula before it is read, so both spellings evaluate the same
+text and answer alike by construction: loops, spills, missing sheets, error precedence and iteration included.
 
-What is permitted, stated once (review rounds 1-3 each found a read the earlier hand-made traversals did differently
-from the bare path): the rest of the formula is read by the evaluator's own path, not by a copy of it. The text it
-reads is the formula with each group written as its value, a failed group as 0, except a failed group naming a
-reference to a missing sheet (`failedGroupForReads`), whose read throws and ends the reads: that reference is written
-alone where the bare spelling has it as a lone comparison side (its blank check throws before any value is read) and
-inside an operand otherwise (its read throws when substitution reaches it, right to left). Groups are still evaluated first and read their own references first, and `failureAt` may still
-read left operands after; neither is changed. So the bracketed spelling reads what the bare one reads only up to
-that group-first order: `=IFERROR((1/0+A2)+C1,C2)` reads A2 inside the group before C1, and with B1
-`=IFERROR(A1,7)`, `=(1/0+B1)+Absent!A1` reads B1 where `=1/0+B1+Absent!A1` stops at the missing sheet first.
+The first approach kept the brackets and, on a failed group, read the rest of the formula for its reads only. Five
+review rounds each found another read it made differently from the bare spelling (comparison blank checks, a throwing
+read inside another group, a missing sheet as a lone comparison side, nested comparisons), and a generated harness of
+left-associative chains found nested groups reading past a missing sheet the whole formula would stop at: group-first
+evaluation cannot know what lies to the right of an inner group. The second consult chose normalization instead.
+
+A pair is dropped only where the same operator tree survives without it (`redundantBrackets.ts`):
+
+- around one literal or call, beside an operator: `(NA())-B2`;
+- around operators that bind at least as tightly as the operator on its right and more tightly than the one on its
+  left (Excel's binary operators group left to right): `(a-b)-c`, `(a/b)*c`, `(2^3)^2`, `(a=b)=c`, `(a+b)&c`;
+- a pair doubled inside another grouping pair: `((a+b))` is `(a+b)`.
+
+Everything else stays: a pair with no operator beside it (around a whole formula Excel does not snap a cancellation,
+`=(0.5-0.4-0.1)`, so that pair is not redundant; a pair around a whole argument is kept too, not having been checked against Excel), a call's or LAMBDA
+invocation's brackets, a pair beside a sign, percent, spill, range operator or space, one holding a separator or a
+space, one opening with a sign after an operator, a reference or range alone (`(A1)`, which the range-operand rewrite
+handles), anything inside an array literal, and text whose brackets do not pair.
 
 ## Implementation
 
-- `src/engine/failedGroupForReads.ts` (pure): how a failed group is written for those reads.
-- `withGroupsEvaluated` (evaluator.ts): on a failed group, `readThrough` evaluates the text `withOutcomesWritten`
-  builds with `context.evaluateFormula`, drops its answer and any formula error, then throws the group's failure
-  through `failureAt`. The success path writes the groups with the same `withOutcomesWritten`. The user's calls are
-  replaced by their values before this, so none is replayed; an internal marker left in the text (EXPAND's blank,
-  `ARRAY.BLANK`) is evaluated again, and a precedent newly reached by the reads is calculated and may draw.
+- `src/engine/redundantBrackets.ts` (pure): `withRedundantBracketsDropped(text, tokens)`, one pass over the bracket
+  pairs innermost first; a dropped pair's binding counts toward the pair around it.
+- `readAsExcel` (calculator.ts): applied right after `operatorsAndSeparatorsInPlace`, before the range-operand
+  rewrite; retokenized only when it changed the text.
+- The evaluator is unchanged from main.
 
 ## Verification
 
-- `tests/engine/test_failedGroupForReads.ts`: the writer's cases both ways.
-- `tests/engine/test_redundantBracketReads.ts`: the issue's rows, loops through another cell and through a range,
-  the non-circular cases keeping the group's error, an error left of the group winning, competing spills and
-  comparisons settling as in the bare spelling, a missing sheet ending the reads (beside the group, inside another
-  group, inside a whole-formula group, a grouped comparison and an arithmetic comparison side), reading on past a read answering an error, one
-  iteration pass, iteration on, and a generated comparison of `(lead) op tail` against `lead op tail` over arithmetic,
-  concatenation and comparison (REDUNDANT_BRACKETS_SEED). On main's evaluator all but the non-circular, precedence
-  and iteration-on checks fail.
-- Differential, main's evaluator against this one, on generated loop-free formulas with nested groups over values,
-  errors, blanks, text, a spill and a missing sheet: a throwaway harness, not kept, identical grids on the seeds tried. The generated
-  suite above compares the two spellings at this head; it does not compare against main.
+- `tests/engine/test_redundantBracketsDropped.ts`: dropped and kept pairs both ways, malformed text, and a generated
+  check over random operator trees: the minimal spelling is left alone, a spelling with random redundant pairs reads as
+  the minimal one, and the rewrite is idempotent (REDUNDANT_BRACKETS_SEED).
+- `tests/engine/test_redundantBrackets.ts`: workbooks answering alike in both spellings: the issue's rows, loops
+  through another cell and a range, competing spills, missing sheets (beside, inside another group, nested
+  comparisons, an arithmetic comparison side), one iteration pass and iteration on, and a generated check of a failing
+  lead before an operator binding no more tightly.
+- The existing suites, among them the root-cancellation goldens (`=(0.5-0.4-0.1)`) and the generated caret and unary
+  minus suites, which caught a wrapper and a signed group dropped by an early version.
 
 ## Left open
 
-- The reads make the bracketed spelling as deep as the bare one: a chain `=(1/0)+A2` copied down a thousand rows now
-  meets the engine's existing recursion limit where `=1/0+A2` and `=A2` chains already do. An explicit work stack for
-  dependency reads would lift it for every spelling; that is a separate engine change.
-- `=(1/0)+B1+Absent!B1` answers #DIV/0! (left first, `failureAt`) where the bare spelling answers the missing sheet's
-  #REF!, thrown while substituting. The reads and the loops they find match; which error wins is the ordinary
-  precedence question below.
-
-- The plugin rows added to #265 later (`(FALSE-'My Sheet'!C5)-F5:F6`, `ROWS(($A2):CHOOSE(...))`, the `IF(...)`
-  row) are about ordinary error precedence and range chains, not reads; per the consult they go in a separate PR.
-- `(Absent!A1):B2` answers #VALUE! where `Absent!A1:B2` answers #REF!: the consult answers #REF! (a missing sheet
-  fails before the two-sheet comparison), fixed in range-chain resolution with sheet knowledge, separately.
+- The plugin rows on #265 that involve range binding (`ROWS(($A2):CHOOSE(...))`, the sheet-qualified `IF(...)` row)
+  are not claimed here; `(FALSE-'My Sheet'!C5)-F5:F6` now reads as `FALSE-'My Sheet'!C5-F5:F6`.
+- `(Absent!A1):B2` against `Absent!A1:B2` (#VALUE! against #REF!) is range binding, left to the range-chain rewrite.
+- Formulas that do not pass through a cell (named formulas, direct evaluator entry points) are not normalized.

@@ -1,6 +1,5 @@
-// A group that fails does not stop the references outside it from being read, so brackets that change nothing
-// leave the answer unchanged: a read is what finds a circular reference. Rerun a generated case with
-// REDUNDANT_BRACKETS_SEED=<seed>.
+// Brackets that change nothing change no answer: a workbook answers alike with and without them, loops, spills,
+// missing sheets and iteration included. Rerun a generated case with REDUNDANT_BRACKETS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +36,7 @@ const bothSpellings = (cells: Cells, bracketed: string, bare = bracketed.replace
   gridOf({ ...cells, A1: bare }),
 ];
 
-describe("a failing group beside a reference", () => {
+describe("redundant brackets around a failing group", () => {
   it("answers a circular reference the same with and without the brackets", () => {
     ["=(1/0)-B2", "=1/0-B2", "=(1/0)-A2:B3", "=1/0-A2:B3"].forEach((formula) => assert.deepEqual(answerAt({ B2: formula }, "B2"), REF_ERROR, formula));
   });
@@ -57,7 +56,7 @@ describe("a failing group beside a reference", () => {
     assert.deepEqual(answerAt({ A1: "=B1+(1/0)", B1: "=NA()" }, "A1"), NA_ERROR);
   });
 
-  it("reads the references as substitution does, right to left, so competing spills settle alike", () => {
+  it("settles competing spills alike", () => {
     const spills = { C1: "=SEQUENCE(2)", A2: "=SEQUENCE(1,3)" };
     ["=IFERROR((1/0)+A2+C1,C2)", "=IFERROR((1/0)+C1+A2,C2)", "=IFERROR((1/0)+A2,C2)", "=IFERROR((1/0)=C2=A2,C2)"].forEach((formula) => {
       const [bracketed, bare] = bothSpellings(spills, formula);
@@ -68,9 +67,29 @@ describe("a failing group beside a reference", () => {
     assert.equal(bracketed[0]?.[0], 2);
   });
 
+  it("finds a loop past a reference answering an error", () => {
+    const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)", C1: "=NA()" }, "=(1/0)+B1+C1");
+    assert.deepEqual(bracketed[0]?.[1], REF_ERROR);
+    assert.deepEqual(bare[0]?.[1], REF_ERROR);
+  });
+
+  it("iterates one pass alike", () => {
+    const cells = { B1: "=C1", C1: "=IFERROR(A1,7)" };
+    const once = { enabled: true, maxIterations: 1 };
+    const [bracketed, bare] = [gridOf({ ...cells, A1: "=(1/0)+B1" }, once), gridOf({ ...cells, A1: "=1/0+B1" }, once)];
+    assert.deepEqual(bracketed, bare);
+    assert.notDeepEqual(bracketed[0]?.[1], 7);
+  });
+
+  it("iterates the loop it finds as the unbracketed formula does", () => {
+    ["=(1/0)-B2", "=1/0-B2"].forEach((formula) => assert.deepEqual(answerAt({ B2: formula }, "B2", { enabled: true }), DIV_ZERO_ERROR, formula));
+  });
+});
+
+describe("redundant brackets beside a missing sheet", () => {
   // A1 itself keeps the group's error (left first); the bare spelling answers the missing sheet's #REF!, thrown while
   // substituting. Only what the reads find is compared here.
-  it("stops reading at a reference that throws, as substitution does", () => {
+  it("finds the same loops", () => {
     [
       ["=(1/0)+B1+Absent!B1", 7],
       ["=(1/0)+Absent!B1+B1", REF_ERROR],
@@ -86,39 +105,46 @@ describe("a failing group beside a reference", () => {
     });
   });
 
+  it("finds no loop past a missing sheet a nested comparison checks first", () => {
+    ["=IFERROR(((Absent!A1=2))=A1,7)", "=IFERROR(((Absent!A1=2)=3)=A1,7)", "=IFERROR(Absent!A1=2=3=A1,7)"].forEach((formula) =>
+      assert.equal(answerAt({ A1: formula }, "A1"), 7, formula),
+    );
+  });
+
   it("finds a loop behind a missing sheet inside a comparison side", () => {
     ["=IFERROR((Absent!A1*2)=A1,7)", "=IFERROR(Absent!A1*2=A1,7)"].forEach((formula) => assert.deepEqual(answerAt({ A1: formula }, "A1"), REF_ERROR, formula));
   });
-
-  it("reads on past a reference answering an error", () => {
-    const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)", C1: "=NA()" }, "=(1/0)+B1+C1");
-    assert.deepEqual(bracketed[0]?.[1], REF_ERROR);
-    assert.deepEqual(bare[0]?.[1], REF_ERROR);
-  });
-
-  it("lets one iteration pass read through the loop it finds", () => {
-    const cells = { B1: "=C1", C1: "=IFERROR(A1,7)" };
-    const once = { enabled: true, maxIterations: 1 };
-    const [bracketed, bare] = [gridOf({ ...cells, A1: "=(1/0)+B1" }, once), gridOf({ ...cells, A1: "=1/0+B1" }, once)];
-    assert.deepEqual(bracketed, bare);
-    assert.notDeepEqual(bracketed[0]?.[1], 7);
-  });
-
-  it("iterates the loop it finds as the unbracketed formula does", () => {
-    ["=(1/0)-B2", "=1/0-B2"].forEach((formula) => assert.deepEqual(answerAt({ B2: formula }, "B2", { enabled: true }), DIV_ZERO_ERROR, formula));
-  });
 });
 
-const FAILING_LEADS = ["1/0", "NA()", '"x"+1', "SQRT(-1)", "1/0+C1"];
-const OPERATORS = ["-", "+", "*", "/", "^", "&", "=", "<"];
+/** A failing lead and how loosely it binds: its brackets are redundant before an operator binding no more tightly. */
+const FAILING_LEADS: readonly [string, number][] = [
+  ["1/0", 3],
+  ["NA()", 5],
+  ["SQRT(-1)", 5],
+  ['"x"+1', 2],
+  ["1/0+C1", 2],
+];
+const OPERATORS: readonly [string, number][] = [
+  ["-", 2],
+  ["+", 2],
+  ["*", 3],
+  ["/", 3],
+  ["^", 4],
+  ["&", 1],
+  ["=", 0],
+  ["<", 0],
+];
 const TAILS = ["B2", "A1:B3", "C1", "D4", "C1:D2", "2"];
 const NEIGHBOURS: Cells = { C1: 3, D4: "=B2", C2: "=NA()", D2: "x" };
 
 describe("generated: redundant brackets around a failing lead", () => {
   it(`answer as the bare formula (seed ${SEED})`, () => {
     forTrials(SEED, TRIALS, (random) => {
-      const lead = pick(random, FAILING_LEADS);
-      const operator = pick(random, OPERATORS);
+      const [lead, binding] = pick(random, FAILING_LEADS);
+      const [operator] = pick(
+        random,
+        OPERATORS.filter(([, operatorBinding]) => operatorBinding <= binding),
+      );
       const tail = pick(random, TAILS);
       const bare = `=${lead}${operator}${tail}`;
       const bracketed = `=(${lead})${operator}${tail}`;
