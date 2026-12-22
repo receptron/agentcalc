@@ -155,6 +155,7 @@ import "./survreg";
 import "./lambda-calculus";
 import "./numeric-series";
 import "./minimize";
+import "./solve-system";
 import "./linear-programming";
 import "./bounded-least-squares";
 import "./quadratic-programming";
