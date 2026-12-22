@@ -47,6 +47,8 @@ const isIntegralCase = (value: unknown): value is IntegralCase =>
 
 const cases = referenceCases("symbolic-integral-reference.json", isIntegralCase);
 
+const isNumberAt = (text: string, x: number): boolean => typeof valueAt(text, x) === "number";
+
 describe("INTEG.TEXT agrees with sympy's integrate on every interval", () => {
   cases.forEach(({ body, intervals }) => {
     it(body, () => {
@@ -110,6 +112,31 @@ describe("INTEG.TEXT's text", () => {
 
   it("reads -x^2 as Excel does, (-x)^2", () => {
     assert.equal(integralOf("(x + 1)/(-x^2 - 1)"), "LN(ABS(x - 1))");
+  });
+});
+
+describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
+  it("writes the body itself, so the text is an error wherever the body is", () => {
+    [
+      ["0*LN(x)", "0*LN(x)"],
+      ["LN(x)*0", "LN(x)*0"],
+      ["-0*LN(x)*SIN(x)", "-0*LN(x)*SIN(x)"],
+      ["0/x", "0/x"],
+      ["x*0*1/(x-1)", "x*0*1/(x - 1)"],
+      ["(x-x)/x", "(x - x)/x"],
+      ["0*x/(x^2+1)", "0*x/(x^2 + 1)"],
+    ].forEach(([body = "", expected]) => {
+      assert.equal(integralOf(body), expected, body);
+      [-1, 0, 1, 2].forEach((x) => assert.equal(isNumberAt(String(expected), x), isNumberAt(body, x), `${body} at ${x}`));
+    });
+    assert.equal(integralOf("0*LN(x) + x"), "0*LN(x) + 1/2*x^2");
+  });
+
+  it("still writes 0 or the rules' text where the body is 0 everywhere or its zero is not a written factor", () => {
+    assert.equal(integralOf("0"), "0");
+    assert.equal(integralOf("(x-x)*x"), "0");
+    assert.equal(integralOf("0*x"), "0");
+    assert.equal(integralOf("(1-1)*LN(x)"), "(1 - 1)*(x*LN(x) - x)");
   });
 });
 

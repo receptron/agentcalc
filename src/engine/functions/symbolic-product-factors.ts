@@ -5,6 +5,7 @@
  */
 
 import type { Expr } from "./symbolic-expression";
+import type { Ratio } from "./symbolic-rational-reader";
 
 type Mentions = (node: Expr) => boolean;
 
@@ -42,3 +43,22 @@ export function signedFactorsOf(mentions: Mentions, node: Expr): SignedFactors {
   const factors = [...left.factors, ...right.factors];
   return { factors, signed: left.signed || right.signed, negated: left.negated !== right.negated };
 }
+
+/**
+ * Whether a written 0 is a factor of the node's products (through a unary minus, or a quotient's numerator), so its
+ * value is 0 wherever it has one; where another factor is an error, so is the node.
+ */
+export function hasZeroFactor(node: Expr): boolean {
+  if (node.kind === "number") return node.value === 0;
+  if (node.kind === "negate") return hasZeroFactor(node.operand);
+  if (node.kind !== "arithmetic") return false;
+  if (node.operator === "*") return hasZeroFactor(node.left) || hasZeroFactor(node.right);
+  return node.operator === "/" && hasZeroFactor(node.left);
+}
+
+/**
+ * Whether a part is 0 wherever it has a value but is not 0 everywhere: read as a ratio, 0 over a divisor with x; not
+ * read, a written 0 among its factors.
+ */
+export const isZeroWhereDefined = (node: Expr, ratio: Ratio | null): boolean =>
+  ratio === null ? hasZeroFactor(node) : ratio.top.length === 0 && ratio.bottom.length > 1;

@@ -4,9 +4,17 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factorsOf, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
+import {
+  factorsOf,
+  hasZeroFactor,
+  isZeroWhereDefined,
+  signedFactorsOf,
+  writtenFactorCount,
+  type SignedFactors,
+} from "../../src/engine/functions/symbolic-product-factors.ts";
 import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { fraction, ONE } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -106,3 +114,27 @@ function signedProduct(random: Random): string {
   const [first = "x", ...rest] = atoms;
   return rest.reduce((product, atom) => (random() < NEGATED_GROUP_SHARE ? `-(${product}*${atom})` : `${product}*${atom}`), first);
 }
+
+describe("hasZeroFactor", () => {
+  it("finds a written 0 among the factors, through a unary minus and a quotient's numerator", () => {
+    ["0", "0*x", "x*0", "-0*LN(x)", "SIN(x)*(0*COS(x))", "0/x", "(x*0)/(x-1)", "-(0*x)*y"].forEach((body) => assert.ok(hasZeroFactor(parsed(body)), body));
+  });
+
+  it("is false for a 0 that is not a factor: in a sum, a divisor, an exponent or a call, or computed", () => {
+    ["x", "x + 0", "x/0", "x^0", "SIN(0)*x", "(1-1)*x", "(x-x)*LN(x)", "0.0001*x", "0+0*x"].forEach((body) => assert.ok(!hasZeroFactor(parsed(body)), body));
+  });
+});
+
+describe("isZeroWhereDefined", () => {
+  const overX = { top: [], bottom: [fraction(0n), ONE] };
+  it("is true for a ratio read as 0 over a divisor with x, or a part not read with a written 0 factor", () => {
+    assert.ok(isZeroWhereDefined(parsed("0/x"), overX));
+    assert.ok(isZeroWhereDefined(parsed("0*LN(x)"), null));
+  });
+
+  it("is false for 0 over a constant, a ratio that is not 0, and a part not read without a written 0 factor", () => {
+    assert.ok(!isZeroWhereDefined(parsed("0*x"), { top: [], bottom: [ONE] }));
+    assert.ok(!isZeroWhereDefined(parsed("1/x"), { top: [ONE], bottom: [fraction(0n), ONE] }));
+    assert.ok(!isZeroWhereDefined(parsed("(1-1)*LN(x)"), null));
+  });
+});
