@@ -51,10 +51,14 @@ function factor(value: number): ScaledNumber {
   return { mantissa: timesPowerOfTwo(value, -exponent), exponent };
 }
 
-function relativeProducts(values: readonly number[], weights: readonly number[]): { products: number[]; top: number } {
-  const factors = values.map((value, at) => product([factor(value), factor(weights[at] ?? 0)]));
+function relativeProducts(values: readonly number[], weights: readonly number[]): { parts: number[]; top: number } {
+  return inCommonFrame(values.map((value, at) => product([factor(value), factor(weights[at] ?? 0)])));
+}
+
+/** Scaled numbers as plain parts over one power of two, that of the largest, so they can be summed and scaled once. */
+function inCommonFrame(factors: readonly ScaledNumber[]): { parts: number[]; top: number } {
   const top = factors.reduce((largest, { mantissa, exponent }) => (mantissa > 0 ? Math.max(largest, exponent) : largest), Number.NEGATIVE_INFINITY);
-  return { products: factors.map(({ mantissa, exponent }) => (mantissa > 0 ? timesPowerOfTwo(mantissa, exponent - top) : 0)), top };
+  return { parts: factors.map(({ mantissa, exponent }) => (mantissa > 0 ? timesPowerOfTwo(mantissa, exponent - top) : 0)), top };
 }
 
 const product = (factors: readonly ScaledNumber[]): ScaledNumber =>
@@ -65,7 +69,7 @@ const product = (factors: readonly ScaledNumber[]): ScaledNumber =>
 
 /** Σ weight × value as a scaled number. */
 function weightedMass(values: readonly number[], weights: readonly number[]): ScaledNumber {
-  const { products, top } = relativeProducts(values, weights);
+  const { parts: products, top } = relativeProducts(values, weights);
   return factorAt(total(products), top);
 }
 
@@ -78,9 +82,9 @@ function factorAt(value: number, exponent: number): ScaledNumber {
 /** The weights summed before and after each place, and in all, scaled apart: plain while their plain total is finite,
  *  framed past that, so a tiny weight beside a huge one is kept until the sums would overflow. */
 function weightSums(weights: readonly number[]): { before: ScaledNumber[]; after: ScaledNumber[]; whole: ScaledNumber } {
-  const shift = Number.isFinite(cumulative(weights).at(-1) ?? 0) ? 0 : -scaleExponent(weights);
-  const scaled = weights.map((weight) => timesPowerOfTwo(weight, shift));
-  const asScaled = (sum: number): ScaledNumber => factorAt(sum, -shift);
+  const halvings = Number.isFinite(cumulative(weights).at(-1) ?? 0) ? 0 : Math.ceil(Math.log2(weights.length));
+  const scaled = weights.map((weight) => timesPowerOfTwo(weight, -halvings));
+  const asScaled = (sum: number): ScaledNumber => factorAt(sum, halvings);
   const before = cumulative(scaled);
   return { before: before.map(asScaled), after: cumulative(scaled.toReversed()).toReversed().map(asScaled), whole: asScaled(before.at(-1) ?? 0) };
 }
@@ -96,7 +100,7 @@ const ascendingOrder = (values: readonly number[]): number[] => values.map((_, a
 /** The Lorenz curve's points from (0, 0): the cumulative share of the weight and of the weighted values, smallest first. */
 function lorenzPoints(values: readonly number[], weights: readonly number[]): [number, number][] {
   const order = ascendingOrder(values);
-  const [scaledWeights, { products }] = [framed(weights).values, relativeProducts(values, weights)];
+  const [scaledWeights, { parts: products }] = [framed(weights).values, relativeProducts(values, weights)];
   const population = cumulative(order.map((at) => scaledWeights[at] ?? 0));
   const mass = cumulative(order.map((at) => products[at] ?? 0));
   const [people, amount] = [population.at(-1) ?? 1, mass.at(-1) ?? 1];
@@ -119,11 +123,10 @@ export function gini(values: readonly number[], weights: readonly number[]): num
   const sorted = order.map((at) => values[at] ?? 0);
   const { before, after, whole } = weightSums(order.map((at) => weights[at] ?? 0));
   const below = product([whole, weightedMass(values, weights)]);
-  const terms = sorted.slice(1).map((value, at) => {
-    const above = product([factor(value - (sorted[at] ?? 0)), before[at] ?? factor(0), after[at + 1] ?? factor(0)]);
-    return timesPowerOfTwo(above.mantissa / below.mantissa, above.exponent - below.exponent);
-  });
-  return total(terms);
+  const above = inCommonFrame(
+    sorted.slice(1).map((value, at) => product([factor(value - (sorted[at] ?? 0)), before[at] ?? factor(0), after[at + 1] ?? factor(0)])),
+  );
+  return timesPowerOfTwo(total(above.parts) / below.mantissa, above.top - below.exponent);
 }
 
 /** The Herfindahl-Hirschman index: the shares squared and summed, in whatever unit they are given, scaled apart
@@ -134,6 +137,8 @@ export function herfindahl(shares: readonly number[]): number {
 }
 
 const SERIES_BELOW = 1e-2;
+// Past this |d|, 1 + d loses the digits of a value far below the mean, so the term is taken through x/μ itself.
+const THROUGH_RATIO_BEYOND = 0.5;
 const SERIES_TERMS = 12;
 
 /** Σ (−1)^n·dⁿ/divisor(n) from n = 2, smallest terms first. */
@@ -141,11 +146,13 @@ const alternatingSeries = (d: number, divisor: (power: number) => number): numbe
   Array.from({ length: SERIES_TERMS }, (_, at) => at + 2).reduceRight((sum, power) => sum + (-d) ** power / divisor(power), 0);
 
 /** Theil's term about the mean, d = x/μ − 1: (1 + d)·ln(1 + d) − d for T and d − ln(1 + d) for L, both never below 0
- *  and summing to the index because the d sum to 0; by their series where the difference would round away. */
-function theilTerm(d: number, kind: TheilKind): number {
+ *  and summing to the index because the d sum to 0; by their series where the difference would round away. Far from
+ *  the mean, (x/μ)·ln(x/μ) − d and d − ln(x/μ). */
+function theilTerm(d: number, ratio: number, logRatio: number, kind: TheilKind): number {
   if (Math.abs(d) < SERIES_BELOW) return alternatingSeries(d, (power) => (kind === 0 ? power * (power - 1) : power));
-  if (kind === 1) return d - Math.log1p(d);
-  return d === -1 ? 1 : (1 + d) * Math.log1p(d) - d;
+  if (Math.abs(d) <= THROUGH_RATIO_BEYOND) return kind === 1 ? d - Math.log1p(d) : (1 + d) * Math.log1p(d) - d;
+  if (kind === 1) return d - logRatio;
+  return ratio === 0 ? -d : ratio * logRatio - d;
 }
 
 /** ln(μ/x) through logarithms, for a value that lost its digits below the normal doubles when framed. */
@@ -156,10 +163,14 @@ export function theil(unscaled: readonly number[], kind: TheilKind): number | Sp
   if (kind === 1 && unscaled.some((value) => value === 0)) return NUM_ERROR;
   if (unscaled.every((value) => value === unscaled[0])) return 0;
   const { values, shift } = framed(unscaled);
-  const mean = total(values) / values.length;
+  const origin = values[0] ?? 0;
+  const offsets = values.map((value) => value - origin);
+  const meanOffset = total(offsets) / values.length;
+  const mean = origin + meanOffset;
   const terms = values.map((value, at) => {
-    const d = (value - mean) / mean;
-    return kind === 1 && value < SMALLEST_NORMAL ? d + logOfMeanOver(mean, unscaled[at] ?? 0, shift) : theilTerm(d, kind);
+    const d = ((offsets[at] ?? 0) - meanOffset) / mean;
+    const logRatio = value < SMALLEST_NORMAL && (unscaled[at] ?? 0) > 0 ? -logOfMeanOver(mean, unscaled[at] ?? 0, shift) : Math.log(value / mean);
+    return theilTerm(d, value / mean, logRatio, kind);
   });
   return total(terms) / values.length;
 }

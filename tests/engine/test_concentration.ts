@@ -165,3 +165,47 @@ describe("concentration measures near equality and the ends of the doubles", () 
     assert.deepEqual(shares(2e-10), ["B"]);
   });
 });
+
+describe("concentration measures over wide ranges", () => {
+  it("take Theil's indices of values far apart and of values one unit apart", () => {
+    const wide = (x: number): number => Math.log((1 + x) / 2) - Math.log(x) / 2;
+    [1e20, 1e15].forEach((x) => assert.ok(Math.abs(Number(formulaValue(`=THEIL.INDEX({1,${x}}, 1)`)) / wide(x) - 1) < 1e-14, String(x)));
+    const close = (parameter: number): number => Number(spilledBeside(`=THEIL.INDEX(A1:A2, ${parameter})`, [[1], [1 + Number.EPSILON]])[0]?.[0]);
+    [0, 1].forEach((parameter) => assert.ok(Math.abs(close(parameter) / (Number.EPSILON ** 2 / 8) - 1) < 1e-6, String(parameter)));
+  });
+
+  it("keep a Gini contribution when the weights overflow and when each gap underflows", () => {
+    assert.equal(formulaValue("=GINI({0,0,1}, {1E308,1E308,1E-200})"), 1);
+    assert.equal(formulaValue("=GINI({1,0,0}, {1E-200,1E308,1E308})"), 1);
+    const tiny = (rows: number[][]): CellValue => spilledBeside("=GINI(A1:A9, B1:B9)", rows)[0]?.[0] ?? "";
+    assert.equal(
+      spilledBeside("=GINI(A1:A2, B1:B2)", [
+        [1, 1],
+        [2, Number.MIN_VALUE],
+      ])[0]?.[0],
+      Number.MIN_VALUE,
+    );
+    assert.equal(
+      tiny([
+        [1, 1],
+        [1.25, 0],
+        [1.5, 0],
+        [1.75, 0],
+        [2, Number.MIN_VALUE],
+        [2, 0],
+        [2, 0],
+        [2, 0],
+        [2, 0],
+      ]),
+      Number.MIN_VALUE,
+    );
+  });
+
+  it("answer a sparse series with a blank without laying it out", () => {
+    const sheets = [
+      { name: "S", data: [[{ v: 1 }]] },
+      { name: "E", data: [[{ v: 1 }], [{ v: "" }], [{ v: "=NA()" }]] },
+    ];
+    assert.deepEqual(valuesOn(sheets, ["=GINI(S!A1:A1048576)", "=HHI(E!A1:A1048576)"]), ["#VALUE!", "#N/A"]);
+  });
+});

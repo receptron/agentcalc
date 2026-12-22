@@ -100,10 +100,13 @@ function sparseReference(args: string[], context: FunctionContext, at: number): 
 
 const isSeriesShape = ({ size, columns }: SparseGrid): boolean => columns === 1 || size === columns;
 
-/** A series of numbers; a stored-cell reference that is no row or column is #VALUE!, as seriesArg answers it. */
+/** A series of numbers. A stored-cell reference answers without being laid out: no row or column is #VALUE!, as
+ *  seriesArg answers it, and so is one with a blank place, after its first error. */
 function numberSeries(args: string[], context: FunctionContext, at: number): Read<Series> {
   const sparse = sparseReference(args, context, at);
-  return sparse === undefined || isSeriesShape(sparse) ? seriesArg(args, context, at) : VALUE_ERROR;
+  if (sparse === undefined) return seriesArg(args, context, at);
+  if (!isSeriesShape(sparse)) return VALUE_ERROR;
+  return sparse.places.length < sparse.size ? (blockFirstError(sparse) ?? VALUE_ERROR) : seriesArg(args, context, at);
 }
 
 /** A sparse block in reading order as pieces of one stored cell or a run of blank places. */
