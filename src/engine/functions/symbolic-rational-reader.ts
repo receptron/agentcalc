@@ -191,7 +191,7 @@ const isSum = (node: Expr): boolean => node.kind === "arithmetic" && (node.opera
 
 /**
  * A sum with x read as a constant and no identity behind it: its terms may not cancel in the engine as they do on
- * paper. A product or quotient read as a constant is not checked (#404 holds what is left).
+ * paper. A product or quotient need not be shown constant by an identity, but where the engine has one constant for it the two must still agree (#404 holds what is left).
  */
 const unprovenConstant = (read: Read): Read => (read !== null && read !== DISAGREES && constantOf(read) !== null ? DISAGREES : read);
 

@@ -19,7 +19,7 @@ symbolic-float.ts):
 
 The part's own parts are read with their own checks, and the engine's value must then agree with the exact reading, so
 a constant shown this way is treated exactly as one from numbers alone. Any other such sum makes the part _disagree_:
-every part containing it is `#N/A`, on both passes. A product or quotient read as a constant is not checked (#404).
+every part containing it is `#N/A`, on both passes. A product or quotient read as a constant need not be shown one by an identity, though where the engine has one constant for it the two must still agree; the rest is #404.
 
 Per-coefficient double shadows were tried in earlier rounds and dropped: they miss the rounding of unlike degrees
 added together (`x + 0.1 - x - 0.1`) and of `x/10` against `0.1*x`.

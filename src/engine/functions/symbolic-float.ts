@@ -95,8 +95,14 @@ function scaledOperand(node: Expr): { scale: number; operand: Expr } | null {
   return parameter.kind === "variable" ? { scale: 1, operand: parameter } : null;
 }
 
+/** The parameter a node is written as alone, as x, x^1, 1·x or x·1; null for any other node. */
+function parameterOf(node: Expr): Expr | null {
+  const scaled = scaledOperand(node);
+  return scaled !== null && scaled.scale === 1 && scaled.operand.kind === "variable" ? scaled.operand : null;
+}
+
 // The engine's unary minus leaves a tiny positive value positive, so a + (−a) is 0 only for a parameter (see asParameter).
-const isNegatedParameter = (a: Expr, b: Expr): boolean => a.kind === "variable" && b.kind === "negate" && b.operand === a;
+const isNegatedParameter = (a: Expr, b: Expr): boolean => b.kind === "negate" && parameterOf(a) !== null && parameterOf(a) === parameterOf(b.operand);
 
 /** Whether a ± b is 0 wherever the engine has a value for it: a − a, x + (−x), or c·V ∓ ±c·V of one V. */
 function cancelsByIdentity(node: Arithmetic): boolean {

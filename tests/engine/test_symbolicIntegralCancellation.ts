@@ -37,6 +37,9 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
   it("reads a - a, c·x - c·x, 0·f, 0/f and a/a, and a constant the engine computes up to rounding", () => {
     assert.equal(integralOf("2*x^1 + -2*x + 1.5"), "3/2*x");
     assert.equal(integralOf("x - x + 2"), "2*x");
+    // The parameter written as x, x^1, 1*x or x*1 on either side of a unary minus; any other part is declined.
+    ["x^1 + -x", "1*x + -x", "-x + x^1", "-(x^1) + x", "x*1 + -(1*x)"].forEach((body) => assert.equal(integralOf(body), "0", body));
+    ["(x+1) + -(x+1)", "2*x + -(2*x)"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
     assert.equal(integralOf("(0.1*x+0.2*x)-(0.1*x+0.2*x)"), "0");
     assert.equal(integralOf("(1/x+1/x)-(1/x+1/x)"), "0");
     assert.equal(integralOf("x/x"), "x");
