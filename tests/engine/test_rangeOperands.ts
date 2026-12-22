@@ -97,6 +97,9 @@ describe("wholeReference and isRangeWithNonReference", () => {
     it(`${JSON.stringify(text)} is a whole reference`, () => assert.notEqual(wholeReference(formulaTokens(text)), null));
   });
   const others: readonly string[] = ["", "5", "A", "A1:5", "IF(TRUE,A1):B2", "(A1,B1)", "A1+B2", "A1:B2 B1", "SUM(A1:B2)", "XFE1"];
+  // Two nested groups at the same index of different slices, one a reference and one a calculation, each large enough to be remembered.
+  const nested = "A1:(B2:(A1:A1:A1:A1:A1:A1:A1:A1):(C3:(1+1+1+1+1+1+1+1)))";
+  it(`${nested} is no whole reference`, () => assert.equal(wholeReference(formulaTokens(nested)), null));
   others.forEach((text) => {
     it(`${JSON.stringify(text)} is no whole reference`, () => assert.equal(wholeReference(formulaTokens(text)), null));
   });

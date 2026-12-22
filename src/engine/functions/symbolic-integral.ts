@@ -13,6 +13,7 @@
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
  * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
  *   (symbolic-integral-inverse.ts);
+ * - a polynomial times SQRT(u) or a non-whole power of a linear u, by t = u (symbolic-integral-root.ts);
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, the squares of TAN, SEC, CSC, COT and TANH, and a polynomial of
@@ -59,6 +60,7 @@ import {
 } from "./symbolic-integral-tangent";
 import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
+import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
   CYCLES,
   evaluatedRaise,
@@ -118,11 +120,14 @@ function exactPolynomial(context: Context, node: Expr): Polynomial | null {
   return polynomial.every((c) => written(c) !== null) ? polynomial : null;
 }
 
-/** a in u = a·x + b, exactly, when u reads as a polynomial of degree 1; else null. */
-function slopeOf(context: Context, u: Expr): Fraction | null {
+/** u as [b, a] when it reads as a polynomial of degree 1, u = a·x + b with exact coefficients; else null. */
+function linearOf(context: Context, u: Expr): Polynomial | null {
   const polynomial = exactPolynomial(context, u);
-  return polynomial?.length === 2 ? (polynomial[1] ?? null) : null;
+  return polynomial?.length === 2 ? polynomial : null;
 }
+
+/** a in u = a·x + b, exactly, when u reads as a polynomial of degree 1; else null. */
+const slopeOf = (context: Context, u: Expr): Fraction | null => linearOf(context, u)?.[1] ?? null;
 
 /** xᵏ written plainly: 1, x, or x^k. */
 function monomial(context: Context, k: number): Expr {
@@ -416,24 +421,24 @@ function substitutionTools(context: Context): SubstitutionTools {
   };
 }
 
-/** The tools the inverse-function rule works with, over this antiderivative's x. */
-function inverseTools(context: Context): InverseTools {
+/** The tools the inverse-function and root rules work with, over this antiderivative's x. */
+function inverseTools(context: Context): InverseTools & RootTools {
   return {
     algebra: context.algebra,
     mentions: context.mentions,
-    linearOf: (u) => {
-      const line = exactPolynomial(context, u);
-      return line?.length === 2 ? line : null;
-    },
+    linearOf: (u) => linearOf(context, u),
     polynomial: (p) => polynomialExpr(context, p),
+    constantOf: (node) => (context.mentions(node) ? null : exactConstant(context, node)),
+    valueOf: (node) => (context.mentions(node) ? null : floatOf(node)),
   };
 }
 
-/** ∫p·g(u) for g(u) a cycling function or an inverse function of a linear u, as a rule over p; else null. */
+/** ∫p·g(u) for g(u) a cycling function, an inverse function or a non-whole power of a linear u, as a rule over p; else null. */
 function partsRuleOf(context: Context, node: Expr): PartsRule | null {
   const call = linearCall(context, node);
   if (call !== null) return (p) => byParts(context, p, call);
-  const inverse = inversePartsRule(inverseTools(context), node);
+  const tools = inverseTools(context);
+  const inverse = inversePartsRule(tools, node) ?? rootPartsRule(tools, node);
   return inverse === null ? null : (p) => (p.length - 1 > MAX_PARTS_DEGREE ? null : inverse(p));
 }
 
