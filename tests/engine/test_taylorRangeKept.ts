@@ -11,8 +11,7 @@ import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "
 import { boundedStep, exact, rounded, withinLimit, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
-import { roundedToDouble } from "./exactDyadic.ts";
-import { dividedBy, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { dividedBy, minus, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { at, sumOver } from "./truncatedSeries.ts";
 
@@ -56,21 +55,6 @@ const exactSumOver = (from: number, to: number, term: (j: number) => Rational): 
 const exactBuilt = (length: number, next: (done: Rational[], k: number) => Rational): Rational[] =>
   Array.from({ length }).reduce<Rational[]>((done, _, k) => [...done, next(done, k)], []);
 const whole = (k: number): Rational => rationalOf(k);
-
-// Bits of the quotient kept before rounding, past the double's own; a sticky bit stands for the rest.
-const REFERENCE_BITS = 64;
-const bitLength = (value: bigint): number => (value === 0n ? 0 : value.toString(2).length);
-
-/** The double nearest value · 2^power, rounded once: the quotient's discarded remainder is kept as a sticky bit, so
- *  truncation cannot make a false tie. */
-function nearestDouble({ numerator, denominator }: Rational, power = 0): number {
-  const magnitude = numerator < 0n ? -numerator : numerator;
-  const shift = Math.max(0, REFERENCE_BITS + bitLength(denominator) - bitLength(magnitude));
-  const scaledUp = magnitude << BigInt(shift);
-  const sticky = scaledUp % denominator === 0n ? 0n : 1n;
-  const integer = ((scaledUp / denominator) << 1n) | sticky;
-  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: power - shift - 1 });
-}
 
 /** The recurrences worked in exact rationals, so no step overflows, underflows or rounds. */
 const exactRecurrence = {
