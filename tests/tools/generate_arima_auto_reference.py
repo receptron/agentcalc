@@ -53,7 +53,8 @@ def kpss_pvalue(x):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            return float(kpss(x, regression="c", nlags=lags)[1])
+            # The engine's KPSS rescales by a power of two, which leaves the statistic unchanged but finite.
+            return float(kpss(np.ldexp(x, -scale_exponent(x)), regression="c", nlags=lags)[1])
         except (ValueError, ZeroDivisionError):
             return None
 
@@ -261,7 +262,17 @@ def case(y, kind, period, criterion, horizon=4):
     }
 
 
+def check_scale_free():
+    """The differencing tests must not depend on the size of the values, as the engine's do not."""
+    lagged = np.array([1, 0, 1, 0, 1, 0, 3, 2, 3, 2, 3, 2], dtype=float)
+    windowed = np.array([-4, 4, 5, 5, 4, -3, -1, -4, 1, -2, -5, 1], dtype=float)
+    for size in (1.0, 1e175):
+        assert ndiffs(lagged * size) == 1, size
+        assert seasonal_diffs(windowed * size, 2) == 0, size
+
+
 def main():
+    check_scale_free()
     rng = np.random.default_rng(SEED)
     cases = []
     for kind, n, period, criteria in CASES:
