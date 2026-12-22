@@ -459,7 +459,7 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
 const truncnormPair = (kind: string, [first, second, a, b]: number[]): (CellValue | undefined)[] =>
   ["A1", "A2"].map((at) => answer(`=DIST("truncnorm",${at},A3:A4,"${kind}")`, [[first], [second], [a], [b]]));
 
-describe("truncnorm on main's Φ until #336", () => {
+describe("truncnorm's fit and order", () => {
   it("answers #NUM! on samples whose likelihood has no maximum, as scipy's fit finds none", () => {
     [
       [1, 2, 3, 3, 4, 5],
@@ -474,12 +474,6 @@ describe("truncnorm on main's Φ until #336", () => {
         sample.join(","),
       ),
     );
-  });
-
-  it("answers main's numbers on an interval whose ends' Φ log alike", () => {
-    const cells = [[-0.14919999999999997], [-0.1492], [-0.14919999999999994]];
-    const answers = ["pdf", "cdf", "sf"].map((kind) => answer(`=DIST("truncnorm",A1,A2:A3,"${kind}")`, cells));
-    assert.deepEqual(answers, [4031763166635233, 1, 0]);
   });
 
   it("keeps main's order across the doubles where the series' Φ reversed it", () => {

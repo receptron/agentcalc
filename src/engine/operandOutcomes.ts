@@ -87,23 +87,18 @@ function groupOutcome(expr: string, open: number, close: number, context: Evalua
 
 /** What `text` evaluates to with any failure as an error value: a lookahead must never fail where the
  *  call itself would be caught (`ISBLANK(IFS(TRUE,B1,TRUE))`). */
-function outcomeOf(text: string, context: EvaluatorContext): FormulaValue {
+function readOutcome(text: string, read: (text: string) => FormulaValue): FormulaValue {
   try {
-    return context.evaluateFormula(text);
+    return read(text);
   } catch (failure) {
     return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
   }
 }
+
+const outcomeOf = (text: string, context: EvaluatorContext): FormulaValue => readOutcome(text, context.evaluateFormula);
 
 /** What `text` evaluates to, a table kept whole (`A1:A3*1` is its three values, not one of them), with
  *  any failure as an error value. */
-function tableOutcomeOf(text: string, context: EvaluatorContext): FormulaValue {
-  if (!context.evaluateValue) return outcomeOf(text, context);
-  try {
-    return context.evaluateValue(text);
-  } catch (failure) {
-    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
-  }
-}
+const tableOutcomeOf = (text: string, context: EvaluatorContext): FormulaValue => readOutcome(text, context.evaluateValue ?? context.evaluateFormula);
 
-export { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, operandErrorCode, outcomeOf, tableOutcomeOf };
+export { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, operandErrorCode, outcomeOf, readOutcome, tableOutcomeOf };

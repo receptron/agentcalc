@@ -293,7 +293,6 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(x)*LN(x)",
       "x*TAN(x)",
       "ACOSH(x)",
-      "SQRT(x)*x",
       "SQRT(x^2 + 1)",
       "1/SQRT(x)",
       "x^x",
@@ -449,6 +448,16 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
       const [a, b] = [point(random), point(random)];
       assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
       assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+
+  // The generated bodies skip terms that add up to a constant, so two such sums the rules integrate term by term are kept here.
+  it("terms that add up to a constant: integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    ["(1)*ASIN(0.25*x) + (1)*ACOS(0.25*x)", "(1)*TAN(0.25*x)^2 + (-1)*SEC(0.25*x)^2"].forEach((body) => {
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `${body}: ${String(text)}`);
+      assert.ok(derivativeMatches(body, text, 0.3), `${body}: F' of ${text}`);
+      assert.ok(integralMatches(body, text, -2, 2), `${body}: ${text} on [−2, 2]`);
     });
   });
 
