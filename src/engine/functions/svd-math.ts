@@ -10,6 +10,7 @@ import { timesPowerOfTwo } from "./scaledNumber";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import { completionCandidates } from "./completion-candidates";
+import { pairSupport } from "./pairSupport";
 import {
   dot,
   euclidean,
@@ -41,8 +42,8 @@ export interface Svd {
 function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor: number): boolean {
   const [wi = [], wj = []] = [work[i], work[j]];
   const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
-  // γ is a dot product of wi.length terms, so it rounds by up to that many ε of √(αβ): asking for less cycles forever.
-  if (!needsRotation(alpha, beta, gamma, floor, Number.EPSILON * wi.length)) return false;
+  // γ rounds by up to one ε of √(αβ) per row the pair is not 0 in: asking for less cycles forever.
+  if (!needsRotation(alpha, beta, gamma, floor, Number.EPSILON * pairSupport(wi, wj))) return false;
   const rotation = jacobiRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
@@ -50,7 +51,7 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
 }
 
 /** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
- *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, n·ε times the two columns'
+ *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, pairSupport·ε times the two columns'
  *  lengths, and neither column has only subnormal entries. */
 export type RotationFloor = "matrix" | "pair";
 
@@ -122,7 +123,7 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   const [alpha, beta, gamma] = products;
   const shifted = (length: number): number => length * shift[0] * shift[1];
   // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
-  if (Math.abs(gamma) <= Number.EPSILON * wi.length * shifted(si.length) * shifted(sj.length)) return false;
+  if (Math.abs(gamma) <= Number.EPSILON * pairSupport(wi, wj) * shifted(si.length) * shifted(sj.length)) return false;
   const rotation = pairRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
