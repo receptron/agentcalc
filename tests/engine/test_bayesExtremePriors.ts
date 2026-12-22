@@ -156,7 +156,7 @@ describe("integrate between ends near the largest double", () => {
   // ∫ 1/(1 + (x/s)²) over [−L, L] is 2s·atan(L/s); L + L and L − (−L) overflow, so each piece's midpoint must not.
   it("integrates a wide bump across the whole double range", () => {
     const [scale, end] = [1e307, Number.MAX_VALUE];
-    const found = integrate((x) => 1 / (1 + (x / scale) ** 2), [-end, 0, end], FORMULA_AGREEMENT);
+    const found = integrate((x) => 1 / (1 + (x / scale) ** 2), [-end, end], FORMULA_AGREEMENT);
     assert.ok(relativelyClose(found, 2 * scale * Math.atan(end / scale), FORMULA_AGREEMENT), String(found));
   });
 });
