@@ -4,10 +4,10 @@
  * it for its first error cell, its height, one row, and its complete numeric rows (completeRows.ts). Pure.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { SparseGrid } from "../sparseCells";
 import type { CellArray, CellValue } from "../types";
-import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
+import { completeRows, firstErrorCell, isTooLargeToLayOut, type CompleteRows } from "./completeRows";
 
 export type CellBlock = CellArray | SparseGrid;
 
@@ -48,12 +48,14 @@ function numbersByRow({ places, values, columns }: SparseGrid, skipped: number):
 }
 
 /** completeRows of a sparse block below its first `skipped` rows: a row is kept only when every one of its
- *  places holds a kept number, so the blank places past the sheet keep none. */
+ *  places holds a kept number, so the blank places past the sheet keep none. A block too large to lay out answers
+ *  only when no row is complete: its kept rows would carry its width into fits the dense read never reached. */
 function sparseCompleteRows(block: SparseGrid, skipped: number): CompleteRows | SpreadsheetError {
   const failed = block.values.find((cell, at) => isSpreadsheetErrorValue(cell) && (block.places[at] ?? 0) >= skipped * block.columns);
   if (isSpreadsheetErrorValue(failed)) return failed;
   const height = Math.max(0, sparseHeight(block) - skipped);
   const complete = [...numbersByRow(block, skipped)].filter(([, numbers]) => numbers.length === block.columns);
+  if (complete.length > 0 && isTooLargeToLayOut(sparseHeight(block), block.columns)) return NUM_ERROR;
   return { rows: complete.map(([, numbers]) => numbers), kept: complete.map(([row]) => row), height, width: height === 0 ? 0 : block.columns };
 }
 

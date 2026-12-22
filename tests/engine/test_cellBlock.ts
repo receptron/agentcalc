@@ -5,6 +5,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { distanceMatrix } from "../../src/engine/functions/clustering-table-math.ts";
+import { EUCLIDEAN } from "../../src/engine/functions/distance-metrics-math.ts";
 import { blockCompleteRows, blockFirstError, blockHeight, blockRow } from "../../src/engine/functions/cellBlock.ts";
 import { alignedRows, completeRows, isTooLargeToLayOut, sideBySide, type CompleteRows } from "../../src/engine/functions/completeRows.ts";
 import type { SparseGrid } from "../../src/engine/sparseCells.ts";
@@ -94,6 +96,30 @@ describe("an answer laid out on a table's rows", () => {
     assert.ok(isTooLargeToLayOut(2 ** 14, 2 ** 13 + 1));
     assert.ok(!isTooLargeToLayOut(2 ** 14, 2 ** 13));
     assert.deepEqual(alignedRows([[7]], { ...tall, height: 2 }, 1), [[7], [""]]);
+  });
+});
+
+describe("DISTANCE.MATRIX's square laid out on both tables' rows", () => {
+  it("is refused before any row is widened", () => {
+    const tall: CompleteRows = { rows: [[1]], kept: [0], height: 262_144, width: 1 };
+    const unread: CompleteRows = {
+      ...tall,
+      get kept(): number[] {
+        throw new Error("the other table's rows were read before the size was checked");
+      },
+    };
+    assert.equal(distanceMatrix(tall, unread, EUCLIDEAN), NUM_ERROR);
+  });
+});
+
+describe("a block too large to lay out", () => {
+  it("answers no complete row as such, and #NUM! for a complete one", () => {
+    const [rows, columns] = [262_144, 16_384];
+    const blank: SparseGrid = { size: rows * columns, columns, places: [], values: [] };
+    assert.deepEqual(blockCompleteRows(blank), { rows: [], kept: [], height: rows, width: columns });
+    const filledRow: SparseGrid = { ...blank, places: Array.from({ length: columns }, (_, place) => place), values: Array.from({ length: columns }, () => 1) };
+    assert.equal(blockCompleteRows(filledRow), NUM_ERROR);
+    assert.equal(blockCompleteRows({ ...filledRow, values: [VALUE_ERROR, ...filledRow.values.slice(1)] }), VALUE_ERROR);
   });
 });
 

@@ -35,10 +35,11 @@ export function completeRows(grid: CellArray): CompleteRows | SpreadsheetError {
   return { rows, kept, height: grid.length, width };
 }
 
-// V8's largest array: a block past it could not be laid out to read, so no answer that large was ever built.
+// The engine's cap on a table laid out cell by cell: the dense range read fails on a block just past it, and an answer
+// laid out on a table's rows past it is refused rather than left to exhaust memory.
 const MAX_LAID_OUT_CELLS = 2 ** 27;
 
-/** Whether an answer of `height` rows and `width` columns holds more cells than can be laid out. */
+/** Whether a table of `height` rows and `width` columns holds more cells than the engine lays out. */
 export const isTooLargeToLayOut = (height: number, width: number): boolean => height * width > MAX_LAID_OUT_CELLS;
 
 /** One answer row per table row: the kept rows' answers in place, a blank row of `width` for each other; #NUM!

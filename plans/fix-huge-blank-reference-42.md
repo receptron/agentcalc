@@ -30,10 +30,14 @@ reference there is still `#ERROR!`; their answers are often as large as the bloc
 - `completeRows.ts`: `sideBySide`, two tables' complete rows joined row by row (PLS and CCA).
 - `table-args.ts`: `cellBlock` reads a sole reference through `getSparseRangeValues` when it reaches past the sheet
   (as `matrixArg` already does), else through `cellGrid`; `completeRowsArg` is its complete rows.
+- What the sparse read permits: a block too large to lay out cell by cell (the engine's cap, just under the size at
+  which the dense read failed) is answered only while it has no complete row. With a complete row it is `#NUM!`:
+  its rows would carry its width into fits (covariance, distances) that the dense read never reached. A block within
+  the cap reaches the same code with the same rows as before.
 - `completeRows.ts`: `alignedRows`, and DISTANCE.MATRIX's `alignedSquare`, answer `#NUM!` for an answer of more cells
-  than V8's largest array, checked before anything is built. The dense read could not lay out a block that large, so
-  no answer that large was built before; a block reaching past the sheet with one full row would otherwise lay out
-  billions of blank answer cells.
+  than the cap, checked before anything is built. This is a project cap, not a reproduction of the old limit: it
+  also refuses answers the old code built from a narrow reference (NEAREST with a large k over a whole column, a
+  DISTANCE.MATRIX square of many thousands of rows), recorded as a limit.
 - The callers above read through these. Error order (X's errors, then Y's; the header's before has_header's own) and
   the block's dimensions are kept.
 
