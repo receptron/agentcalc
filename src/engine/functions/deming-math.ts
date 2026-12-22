@@ -43,7 +43,7 @@ const UNIT_SCALE = 1n << BigInt(UNIT_EXPONENT);
 // Enough to bring any denominator of a representable slope, down to 2^−1074, back inside the doubles.
 const SHRINK = 64;
 
-/** q + sign·√(q² + λ) for q = (Syy − λSxx)/(2Sxy) ≥ 0 in Sxy's direction: the two parts add without cancelling. */
+/** q + sign·√(q² + λ) for q = (Syy − λSxx)/(2Sxy) with Syy − λSxx ≥ 0, so q has Sxy's sign and the parts add. */
 function addedRoot(spread: bigint, xy: bigint, ratioUnits: bigint): number {
   const q = over(rational(spread, 1n), rational(2n * UNIT_SCALE * xy, 1n));
   const squared = rational(q.numerator ** 2n * UNIT_SCALE + ratioUnits * q.denominator ** 2n, q.denominator ** 2n * UNIT_SCALE);
@@ -65,21 +65,20 @@ function conjugateRoot(spread: bigint, xy: bigint, ratioUnits: bigint): number {
 function slopeOf([xx = 0n, yy = 0n, xy = 0n]: readonly bigint[], ratioUnits: bigint): number {
   const spread = yy * UNIT_SCALE - ratioUnits * xx;
   if (xy === 0n) return spread < 0n ? 0 : Number.NaN;
-  return spread >= 0n === xy > 0n || spread === 0n ? addedRoot(spread, xy, ratioUnits) : conjugateRoot(spread, xy, ratioUnits);
+  return spread >= 0n ? addedRoot(spread, xy, ratioUnits) : conjugateRoot(spread, xy, ratioUnits);
 }
 
-/** An intercept and slope from exact sums. Points on one line give Sxy/Sxx and its intercept exactly, rounded once;
- *  otherwise the intercept ȳ − b·x̄ is exact for the rounded slope b and rounded once. */
-function fitOf(sums: UnitSums, ratioUnits: bigint): [number, number] {
+/** An intercept less `origin` and a slope from exact sums. Points on one line give Sxy/Sxx and their intercept
+ *  exactly, each rounded once; otherwise the intercept ȳ − b·x̄ is exact for the rounded slope b. The origin is taken
+ *  off before rounding, so left-out intercepts sharing a large offset keep their differences. */
+function fitOf(sums: UnitSums, ratioUnits: bigint, origin = 0): [number, number] {
   const moments = coMoments(sums);
   const [xx = 0n, yy = 0n, xy = 0n] = moments;
-  if (xy !== 0n && xx * yy === xy * xy) {
-    const intercept = rational(sums.y * xx - xy * sums.x, sums.count * xx);
-    return [unitsValue(intercept), nearestOf(over(rational(xy, 1n), rational(xx, 1n)), 0)];
-  }
+  const shifted = (numerator: bigint, denominator: bigint): number => unitsValue(rational(numerator - unitsOf(origin) * denominator, denominator));
+  if (xy !== 0n && xx * yy === xy * xy) return [shifted(sums.y * xx - xy * sums.x, sums.count * xx), nearestOf(over(rational(xy, 1n), rational(xx, 1n)), 0)];
   const slope = slopeOf(moments, ratioUnits);
   if (!Number.isFinite(slope)) return [Number.NaN, slope];
-  return [unitsValue(rational(sums.y * UNIT_SCALE - unitsOf(slope) * sums.x, sums.count * UNIT_SCALE)), slope];
+  return [shifted(sums.y * UNIT_SCALE - unitsOf(slope) * sums.x, sums.count * UNIT_SCALE), slope];
 }
 
 /** Each value less the first, from halves where a difference overflows, with the factor that undoes the halving. */
@@ -99,7 +98,8 @@ function jackknifeSe(fits: readonly (readonly [number, number])[]): number[] {
     if (size === 0 || !Number.isFinite(size)) return size === 0 ? 0 : Number.NaN;
     const units = shifted.map((value) => value / size);
     const centre = units.reduce((sum, value) => sum + value, 0) / n;
-    return factor * size * Math.sqrt(((n - 1) / n) * units.reduce((sum, value) => sum + (value - centre) ** 2, 0));
+    const normalised = Math.sqrt(((n - 1) / n) * units.reduce((sum, value) => sum + (value - centre) ** 2, 0));
+    return factor * (size * normalised);
   });
 }
 
@@ -114,7 +114,8 @@ export function deming(x: readonly number[], y: readonly number[], ratio: number
   if (coMoments(sums)[2] === 0n) return DIV_ZERO_ERROR;
   const ratioUnits = unitsOf(ratio);
   const [intercept, slope] = fitOf(sums, ratioUnits);
-  const [interceptSe = 0, slopeSe = 0] = jackknifeSe(units.map(([ux, uy]) => fitOf(withPair(sums, ux, uy, -1n), ratioUnits)));
+  const origin = Number.isFinite(intercept) ? intercept : 0;
+  const [interceptSe = 0, slopeSe = 0] = jackknifeSe(units.map(([ux, uy]) => fitOf(withPair(sums, ux, uy, -1n), ratioUnits, origin)));
   return [
     [intercept, interceptSe],
     [slope, slopeSe],

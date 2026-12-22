@@ -8,6 +8,7 @@
 import { MAX_TABLE_CELLS } from "../cellArray";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { normalQuantile, studentDensity, studentUpperQuantile } from "./distribution-math";
+import { unitsValue } from "./exactMoments";
 import { nearestOf, nearestRootOf, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
 import { medianOf } from "./impute-math";
 import { roundHalfEven } from "./sample-math";
@@ -52,7 +53,8 @@ const commonScale = (sum: bigint, spread: bigint, n: bigint): number =>
   Math.max(bitLength(sum) - bitLength(n), Math.ceil((bitLength(spread) - bitLength(n * (n - 1n))) / 2));
 
 /** The bias (mean of a − b) and the lower and upper limits of agreement, each with its confidence interval. Every
- *  answer is formed at a common power-of-two scale from the exact moments and scaled back once, so a finite one
+ *  interval and limit is formed at a common power-of-two scale from the exact moments and scaled back once (the bias
+ *  itself is the exact mean rounded once), so a finite one
  *  survives beside one that overflows, and a tiny spread is not rounded away before t multiplies it. */
 export function blandAltman(a: readonly number[], b: readonly number[], confidence: number): Estimate[] | SpreadsheetError {
   const n = BigInt(a.length);
@@ -71,7 +73,7 @@ export function blandAltman(a: readonly number[], b: readonly number[], confiden
     lower: restored(estimate - t * se),
     upper: restored(estimate + t * se),
   });
-  return [around(bias, biasSe), around(bias - LIMIT_SDS * sd, limitSe), around(bias + LIMIT_SDS * sd, limitSe)];
+  return [{ ...around(bias, biasSe), estimate: unitsValue(ratio(sum, n)) }, around(bias - LIMIT_SDS * sd, limitSe), around(bias + LIMIT_SDS * sd, limitSe)];
 }
 
 /** The slope between two points, from halved steps when a whole step passes the largest number. */
@@ -143,7 +145,7 @@ export function passingBablok(x: readonly number[], y: readonly number[], confid
   const z = centralQuantile(confidence, (tail) => -normalQuantile(tail), NORMAL_DENSITY_AT_ZERO);
   const lowRank = lowerConfidenceRank(sorted.length, z * Math.sqrt((n * (n - 1) * (2 * n + 5)) / RANK_VARIANCE_DIVISOR));
   const [lowSlope, highSlope] = [slopeAt(sorted, lowRank + shift), slopeAt(sorted, sorted.length - lowRank + 1 + shift)];
-  const interceptAt = (slope: number): number => medianOf(x.map((value, at) => plusProduct(y[at] ?? 0, -slope, value)));
+  const interceptAt = (slope: number): number => (Number.isFinite(slope) ? medianOf(x.map((value, at) => plusProduct(y[at] ?? 0, -slope, value))) : Number.NaN);
   const middle = medianSlope(sorted, shift);
   return [
     { estimate: interceptAt(middle), ...interceptBounds(x, interceptAt(lowSlope), interceptAt(highSlope)) },
