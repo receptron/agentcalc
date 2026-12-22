@@ -462,6 +462,17 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
   });
 });
 
+describe("the search with LAMBDA constraints: which reflectors reach a row's diagonal", () => {
+  it("answers a triangle no reflector touches, however large the entries right of a diagonal", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0},,,,,,,,,LAMBDA(p,HSTACK(INDEX(p,2)+2^46*INDEX(p,3),2^46*INDEX(p,3))))", [1, 0, 0], 0);
+  });
+
+  it("is #NUM! where a reflector's own diagonal column links a row near epsilon to rows that turn", () => {
+    const rows = "1.0000026*2^(-52)*INDEX(p,5),3*INDEX(p,2)+4*INDEX(p,3)+1.6E-13*INDEX(p,4),3*INDEX(p,2)+4*INDEX(p,3)";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0,0},-1,1,,,,,,,LAMBDA(p,HSTACK(${rows})))`), ["#NUM!"]);
+  });
+});
+
 describe("the search with LAMBDA constraints: calls and linear rows", () => {
   it("counts the equality LAMBDA's calls with the inequality's", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,p-1),LAMBDA(p,p))"), [0, 0, 6]);

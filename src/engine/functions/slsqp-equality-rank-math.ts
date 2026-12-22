@@ -145,13 +145,17 @@ function triangleInverse(reduced: readonly (readonly number[])[], diagonal: read
  *  in the factor, so rounding in one group never reaches another's diagonals. */
 function rowGroups(rows: readonly (readonly number[])[]): number[] {
   const groups = rows.map((_, index) => index);
-  const shares = (a: readonly number[], b: readonly number[]): boolean => a.some((value, column) => value !== 0 && (b[column] ?? 0) !== 0);
+  const offset = (rows[0]?.length ?? 0) - rows.length;
+  // A row's reflector also writes its own diagonal column (the implicit 1 of v), whatever the row holds there.
+  const reaches = (row: readonly number[], at: number, column: number): boolean => (row[column] ?? 0) !== 0 || column === offset + at;
+  const shares = (a: readonly number[], aAt: number, b: readonly number[], bAt: number): boolean =>
+    a.some((_, column) => reaches(a, aAt, column) && reaches(b, bAt, column));
   const merge = (from: number, to: number): void => groups.forEach((group, index) => (groups[index] = group === from ? to : group));
   rows.forEach((row, at) =>
     rows.slice(at + 1).forEach((other, step) => {
       const from = groups[at + 1 + step] ?? 0;
       const to = groups[at] ?? 0;
-      if (from !== to && shares(row, other)) merge(from, to);
+      if (from !== to && shares(row, at, other, at + 1 + step)) merge(from, to);
     }),
   );
   return groups;
@@ -163,9 +167,10 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, i
   const { reduced, diagonal, rounded, groups, spanMoved } = factor;
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
+  // The row's reflector reads only entries no reflector from below moved, those at or left of its diagonal: its
+  // diagonal is their own rounding alone.
+  if (!spanMoved[at]) return Number.EPSILON + share * Math.max(norm((rows[at] ?? []).slice(0, offset + at + 1)), Number.EPSILON);
   const own = share * Math.max(norm(rows[at] ?? []), Number.EPSILON);
-  // The row's reflector reads only entries no reflector from below moved: its diagonal is its own rounding alone.
-  if (!spanMoved[at]) return Number.EPSILON + own;
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
   const roundedBelow = below.filter((j) => rounded[j] && groups[j] === groups[at]);
   const weight = (j: number): number => below.reduce((sum, k) => sum + (reduced[at]?.[offset + k] ?? 0) * (inverse[k]?.[j] ?? 0), 0);

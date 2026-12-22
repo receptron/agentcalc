@@ -68,6 +68,18 @@ const NONSINGULAR: number[][][] = [
     [0, 1, 192 * u, 0],
     [0, 1, 0, 0],
   ],
+  // An untouched row's band is the rounding of the entries its reflector reads, at or left of its diagonal (review
+  // round n27).
+  [
+    [0, 1, 2 ** 46],
+    [0, 0, 2 ** 46],
+  ],
+  // A swap by exactly 1 rounds nothing (review round n27); see the swap by 49 among the singular rows.
+  [
+    [0, u, 0, -1.5 * u],
+    [0, 1, 192 * u, 0],
+    [0, 1, 0, 0],
+  ],
   // Rows that do not couple keep their own bands, whatever their sizes beside each other (review round n19).
   [
     [0, 1, 0, 0],
@@ -142,6 +154,12 @@ const SINGULAR: number[][][] = [
     [0, -ROTATION_SCALE * u, 0, 4 * ROTATION_SCALE * u],
     [0, 4, 1e-12, 1],
     [0, 4, 0, 1],
+  ],
+  // A swap by 49: v = 49·(1/49) is not exactly 1, so the swap rounds the rows it moves (review round n27).
+  [
+    [0, u, 0, -1.5 * u],
+    [0, 1, 192 * u, 0],
+    [0, 49, 0, 0],
   ],
   // Rounding carried through two pivots below, 0.002 and 1e-4 (review round n19, x86_64 scipy 1.18.1 dgerqf:
   // |R₁₁|/ε 0.9999999971070526, status 6).
