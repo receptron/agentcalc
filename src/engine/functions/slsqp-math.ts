@@ -338,6 +338,14 @@ type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
 const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
 
+/** A subproblem with no solution: #NUM! from the identity, which always has one, or where a constraint LAMBDA's learned
+ *  curvature fails scipy's least-squares test (scipy stops there, status 5 or 7); otherwise B starts afresh. */
+function unsolved(search: Search, state: State, last: boolean): Outcome {
+  if (state.updates === 0) return NUM_ERROR;
+  if (hasLambdaRows(search.problem) && isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
+  return last ? { done: false } : { next: afresh(state) };
+}
+
 /** With a constraint LAMBDA, the error for a step scipy's subproblem would not take: a linearised row the step leaves
  *  unmet (#N/A), or one of scipy's failure statuses (#NUM!); undefined where the step stands. */
 function lambdaStepRefused(search: Search, state: State, step: Step): SpreadsheetError | undefined {
@@ -360,7 +368,7 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (lambdaRows && rowOutOfReach(at.linearised, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   const step = subproblemStep(subproblemOf(search, state));
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
-  if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : last ? { done: false } : { next: afresh(state) };
+  if (isSpreadsheetErrorValue(step)) return unsolved(search, state, last);
   const feasible = isFeasible(search.problem, at);
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
   const refused = lambdaRows ? lambdaStepRefused(search, state, step) : undefined;

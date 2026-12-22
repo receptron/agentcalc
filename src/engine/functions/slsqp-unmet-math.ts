@@ -1,6 +1,8 @@
 /** When SLSQP's linearised rows count as unmeetable. Pure. */
 
+import { scaleExponent } from "./equilibration";
 import type { VariableBound } from "./linear-program-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import type { Linearised } from "./slsqp-subproblem-math";
 
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
@@ -61,11 +63,35 @@ function provablyBeyond(value: number, terms: number[], sign: number): boolean {
   return sign * total > rounding;
 }
 
+interface ScaledRow {
+  value: number;
+  gradient: number[];
+  box: VariableBound[];
+}
+
+/** The row with its gradient and the box each shifted by a power of two to a largest entry near 1, and its value by
+ *  both, so no product Jₖ·dₖ underflows; the row as given where a shifted value would leave the doubles. */
+function scaledRow(value: number, gradient: number[], box: VariableBound[]): ScaledRow {
+  const sides = box.flatMap((side) => [side.lower, side.upper].filter(Number.isFinite));
+  const [a, b] = [-scaleExponent(gradient), -scaleExponent(sides)];
+  const shifted = timesPowerOfTwo(value, a + b);
+  if (!Number.isFinite(shifted) || (shifted === 0 && value !== 0)) return { value, gradient, box };
+  return {
+    value: shifted,
+    gradient: gradient.map((entry) => timesPowerOfTwo(entry, a)),
+    box: box.map((side) => ({ lower: timesPowerOfTwo(side.lower, b), upper: timesPowerOfTwo(side.upper, b) })),
+  };
+}
+
 /** Whether a linearised row cannot be met anywhere in the box, however small its miss: the subproblem may accept such a
  *  miss within its own tolerance. */
 export function rowOutOfReach(linearised: Linearised, box: VariableBound[]): boolean {
-  const below = (value: number, gradient: number[]): boolean => provablyBeyond(value, extremeTerms(gradient, box, 1), 1);
-  const above = (value: number, gradient: number[]): boolean => provablyBeyond(value, extremeTerms(gradient, box, -1), -1);
+  const beyond = (value: number, gradient: number[], sign: number): boolean => {
+    const row = scaledRow(value, gradient, box);
+    return provablyBeyond(row.value, extremeTerms(row.gradient, row.box, sign), sign);
+  };
+  const below = (value: number, gradient: number[]): boolean => beyond(value, gradient, 1);
+  const above = (value: number, gradient: number[]): boolean => beyond(value, gradient, -1);
   const inequality = linearised.inequalityValues.some((value, row) => below(value, linearised.inequalityGradients[row] ?? []));
   const equality = linearised.equalityValues.some((value, row) => {
     const gradient = linearised.equalityGradients[row] ?? [];

@@ -173,6 +173,7 @@ describe("the search with LAMBDA constraints: #N/A where the linearised rows can
   it("is #N/A for a row the box proves out of reach before any solve, however small its miss", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,1,,,,,,LAMBDA(p,1E-320))"), ["#N/A"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,1,,,,,,,LAMBDA(p,1E-320))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0),{0,0},-1,2.6E-164,,,,,,LAMBDA(p,1E-323-1E-160*SUM(p)))"), ["#N/A"]);
   });
 
   it("answers #N/A rather than stop at a point a relaxed step reached short of the minimum, a row within tolerance too", () => {
@@ -629,6 +630,13 @@ describe("the search with LAMBDA constraints: scipy's least-squares rank test", 
   it("is #NUM! where the curvature left by the equalities loses rank at √ε, as scipy's status 7", () => {
     const f = "LAMBDA(p,MAX(-INDEX(p,1),-1E18+(INDEX(p,2)-2E16)^2/4.096E19))";
     assert.deepEqual(spilled(`=MINIMIZE(${f},{0,1E16,0},,,,,,,,,LAMBDA(p,INDEX(p,3)))`), ["#NUM!"]);
+  });
+
+  it("is #NUM! where the learned curvature leaves the subproblem unsolved and fails the test, rather than starting afresh", () => {
+    const f = "LAMBDA(p,INDEX(p,1)^2/2-INDEX(p,1)+INDEX(p,2)-INDEX(p,1)*INDEX(p,3)/2048)";
+    const g = "LAMBDA(p,(1+1E155*INDEX(p,1))*INDEX(p,2))";
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},-2,2,,,,,,,${g})`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,,,,,,,,${g})`), ["#NUM!"]);
   });
 
   it("is #NUM! where a diagonal of the least-squares factor falls below ε with an inequality, as scipy's status 5", () => {

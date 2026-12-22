@@ -67,6 +67,16 @@ describe("stepMissesLinearisation", () => {
 
 describe("rowOutOfReach", () => {
   const unit = [{ lower: 0, upper: 1 }];
+  it("compares terms whose products would underflow on a shared power-of-two scale", () => {
+    const box = [
+      { lower: -1, upper: 2.6e-164 },
+      { lower: -1, upper: 2.6e-164 },
+    ];
+    assert.equal(rowOutOfReach(rows([1e-323], [[-1e-160, -1e-160]]), box), true);
+    assert.equal(rowOutOfReach(rows([1e-323], [[-1e-160, -1e-160]]), [{ lower: -1, upper: 2.6e-163 }, box[1] ?? FREE]), false);
+    assert.equal(rowOutOfReach(rows([], [], [1e-323], [[-1e-160, -1e-160]]), box), true);
+  });
+
   it("catches a row the box keeps from 0 by more than its sum's rounding, however small", () => {
     assert.equal(rowOutOfReach(rows([1.0000000001 / 1024], [[-1 / 1024]]), unit), true);
     assert.equal(rowOutOfReach(rows([1.0000000000004], [[-1]]), unit), true);
