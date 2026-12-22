@@ -3,6 +3,7 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
+import { keptKey } from "./computedRangeReads";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
@@ -87,7 +88,7 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
   evaluate: (arg) => {
     const read = context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
     const value = readOutcome(arg, read);
-    if (!isSpreadsheetErrorValue(value)) values.set(arg, value);
+    if (!isSpreadsheetErrorValue(value)) values.set(keptKey(arg), value);
     return value;
   },
   sheetNames: context.sheetNames,

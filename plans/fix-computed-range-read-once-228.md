@@ -32,5 +32,9 @@ decides anything, and the two agree on that.
 
 ## Left open
 
+XLOOKUP still calculates a computed lookup array more than once: its own handler reads it for the shape check, the
+search and the answer (one read fewer than on main). A key ignores brackets around the whole argument, so
+`(SEQUENCE(3)+0)` is found as `SEQUENCE(3)+0`.
+
 Steps 3 to 6 of the consult (TRIMRANGE, GLM/TREND scalars, AGGREGATE's reference form, the one-cell lifting fallback
 and the remaining MATCH cases); #228, #226 and #196 stay open.

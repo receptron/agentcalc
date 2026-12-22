@@ -8,23 +8,30 @@ import { rangeArgumentPlaces } from "../../src/engine/rangeArguments.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 
 describe("computed lookup tables", () => {
-  ["VLOOKUP", "HLOOKUP", "MATCH"].forEach((lookup) =>
-    ['CONCAT("a","b")', "SORT({2;1})", "SEQUENCE(2)"].forEach((table) => {
-      const formula = `=${lookup}(1,${table},1)`;
+  [
+    ["VLOOKUP", "1,", ",1"],
+    ["HLOOKUP", "1,", ",1"],
+    ["MATCH", "1,", ",1"],
+    ["COUNTIF", "", ",1"],
+    ["ROWS", "", ""],
+  ].forEach(([lookup, before, after]) =>
+    ['CONCAT("a","b")', "SORT({2;1})", "SEQUENCE(2)", "(SEQUENCE(2)+0)"].forEach((table) => {
+      const formula = `=${lookup}(${before}${table}${after})`;
       it(`calculates ${table} once in ${formula}`, () => {
-        const definition = functionRegistry.get(table.split("(")[0] ?? "");
+        const counted = table.replace(/^\(/, "").split("(")[0] ?? "";
+        const definition = functionRegistry.get(counted);
         assert.ok(definition);
         const calls: string[] = [];
         functionRegistry.register({
           ...definition,
           handler: (args, context) => {
-            calls.push(table);
+            calls.push(counted);
             return definition.handler(args, context);
           },
         });
         try {
           formulaValue(formula);
-          assert.deepEqual(calls, [table]);
+          assert.deepEqual(calls, [counted]);
         } finally {
           functionRegistry.register(definition);
         }
