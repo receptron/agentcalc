@@ -1,0 +1,72 @@
+{
+  "cases": [
+    {
+      "formula": "=BAYES.ABTEST(1E6,1E6,1E6,1E6,1,1,\"lift_interval\")",
+      "expected": [-2.995724790632241e-6, 2.995733765026147e-6]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E6,1E6,1E6,1E6,1,1,\"expected_loss\")",
+      "expected": [4.99998750002875e-7]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E10,1E10,1E10,1E10,1,1,\"lift_interval\")",
+      "expected": [-2.995732272805697e-10, 2.9957322737031383e-10]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E10,1E10,1E10,1E10,1,1,\"expected_loss\")",
+      "expected": [4.99999999875e-11]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E14,1E14,1E14,1E14,1,1,\"lift_interval\")",
+      "expected": [-2.995732273553916e-14, 2.9957322735540057e-14]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E14,1E14,1E14,1E14,1,1,\"expected_loss\")",
+      "expected": [4.999999999999875e-15]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E17,1E17,1E17,1E17,1,1,\"lift_interval\")",
+      "expected": [-2.995732273553991e-17, 2.995732273553991e-17]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E17,1E17,1E17,1E17,1,1,\"expected_loss\")",
+      "expected": [4.9999999999999996e-18]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0,0,1E10,1E10,1,1,\"expected_loss\")",
+      "expected": [9.999999995e-21]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0,0,1E20,1E20,1,1,\"expected_loss\")",
+      "expected": [1e-40]
+    },
+    {
+      "formula": "=BAYES.ABTEST(0,0,1E23,1E23,1,1,\"expected_loss\")",
+      "expected": [1.0000000000000002e-46]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E25,1E25,1E12,1E12,1,1,\"lift_interval\")",
+      "expected": [-3.688879454103343e-12, -2.5317807984164236e-14]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E18,1E18,1E12,1E12,1,1,\"lift_interval\")",
+      "expected": [-3.688878454103944e-12, -2.5316807984764237e-14]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E15,1E15,1E12,1E12,1,0.05,\"lift_interval\")",
+      "expected": [-5.671238284596132e-13, 3.9025663978360837e-16]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E15,1E15,1E15,1E15,1,0.0001,\"lift_interval\")",
+      "expected": [-2.3297490314357583e-127, 2.3297490314357583e-127]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E15,1E15,1E15,1E15,1,0.00005,\"lift_interval\")",
+      "expected": [-9.668374161436512e-239, 9.668374161436512e-239]
+    },
+    {
+      "formula": "=BAYES.ABTEST(1E180,1E180,1E180,1E180,1,0.0001,\"lift_interval\")",
+      "expected": [-2.3297490314357607e-292, 2.3297490314357607e-292]
+    }
+  ]
+}

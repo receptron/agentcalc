@@ -45,7 +45,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { floatOf, powerParts } from "./symbolic-float";
-import { ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -58,16 +58,16 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { factorsOf, isZeroPart, isZeroWhereDefined, signedFactorsOf, writtenFactorCount, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
   CYCLES,
   evaluatedRaise,
   exponentialOver,
-  fits,
   fractionExpr,
   powerIntegral,
+  rootFraction,
   scaled,
   threeHalvesPower,
   timesPower,
@@ -91,6 +91,8 @@ interface Context {
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
+  // A part holding a sum with x read as a constant that no identity the engine keeps shows to be one: no text may use it.
+  disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
   failedDenominators: Set<string>;
@@ -165,19 +167,6 @@ function linearTerm(context: Context, term: PartialFraction): Expr | null {
 }
 
 const magnitude = (q: Fraction): Fraction => (q.numerator < 0n ? negate(q) : q);
-
-/** √n for a perfect square n ≥ 0, else null. */
-function integerRoot(n: bigint): bigint | null {
-  if (!fits(n)) return null;
-  const guess = BigInt(Math.round(Math.sqrt(Number(n))));
-  return [guess - 1n, guess, guess + 1n].find((root) => root >= 0n && root * root === n) ?? null;
-}
-
-/** √q as a fraction when q is the square of one, else null. */
-function rootFraction(q: Fraction): Fraction | null {
-  const [top, bottom] = [integerRoot(q.numerator), integerRoot(q.denominator)];
-  return top === null || bottom === null ? null : fraction(top, bottom);
-}
 
 /** ∫ 1/q with √|D| = r a fraction, in u = q′/r: (2/r)·ATAN(u) when D < 0, (1/r)·LN|(u − 1)/(u + 1)| when D > 0. */
 function rationalRootQuadratic(context: Context, base: Polynomial, discriminant: Fraction, r: Fraction): Expr | null {
@@ -639,7 +628,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
-  if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutedProduct(context, varying);
+  if (whole !== null && ratio !== null)
+    return isZeroWhereDefined(whole, ratio) ? null : (rationalIntegral(context, ratio) ?? substitutedProduct(context, varying));
   const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
@@ -761,7 +751,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     algebra,
     x: algebra.store.variable(name),
     mentions,
-    read: ratioReader(mentions),
+    ...ratioReading(mentions),
     rationals: new Map<string, Expr | null>(),
     failedDenominators: new Set<string>(),
   };
@@ -772,12 +762,15 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
   const integrated = [...firstPass].filter((entry): entry is [Expr, Expr] => entry[1] !== null);
   return integratePass({ ...shared, substitution: true }, body, new Map<Expr, Expr | null>(integrated));
 }
-
 /** ∫ body on one pass of the rules, each node integrated once on it and recorded in `integrated`. */
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
+    if (context.disagrees(node)) return null;
+    // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
+    // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.
+    if (isZeroPart(context, node, MAX_PRODUCT_FACTORS)) return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
