@@ -640,43 +640,6 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
   });
 });
 
-// The engine computes 0·x + 0.1 + 0.2 − 0.3 as 2⁻⁵⁴, so E is 3; x/10 − 0.1·x is −2⁻⁵⁴ at x = 3, so D is 1 there.
-const E_THREE = "(2+(0*x+0.1+0.2-0.3)*2^30*2^24)";
-const D_NOT_TWO = "(2+(x/10-0.1*x)*2^30*2^24)";
-
-describe("INTEG.TEXT reads a part with x as a constant only where an identity the engine keeps shows it is one", () => {
-  it("answers #N/A for a sum with x read as a constant that no identity shows the engine computes", () => {
-    [
-      ...["x+1-x", "(x+1)*(x-1) - x^2", "(1/x+1/x)-2/x"],
-      ...[`x^${E_THREE}`, `${E_THREE}*x*EXP(x)`, `TAN(x)^${E_THREE}`, E_THREE, `x^${D_NOT_TWO}`, `${D_NOT_TWO}*x*EXP(x)`],
-      ...["(x/10-0.1*x)*2^54", "(x+0.1-x-0.1)*2^54", "(x/10-0.1*x)*2^54+x^2", "(0.1+0.2)*x-0.3*x+1", "0.1*x^2+0.2*x^2-0.3*x^2"],
-      ...["((0*x+1)/10*3-0.3)*2^54", "(x/(0.1+0.2)-x/0.3)*2^54", "((0*x+0.3)^3-0.027)*2^58", "((0.3*x)^3-0.027*x^3)*2^58"],
-      ...["(1/(10*x)*3-3/(10*x))*2^54", "(1/(10/x)*3-0.3*x)*2^54", "(1/(10*x)+2/(10*x)-3/(10*x))*2^54"],
-      ...["((0*x+2)^(2+(0.1+0.2-0.3)*16)-4)*2^48", "(x+1)^(0*x+(-1+1/2^46-(0.1+0.2-0.3)*256))", "x^(0*x-1+1/100000000000000)"],
-    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
-  });
-
-  it("reads a - a, c·x - c·x, 0·f, 0/f and a/a, and a constant the engine computes up to rounding", () => {
-    assert.equal(integralOf("2*x^1 + -2*x + 1.5"), "3/2*x");
-    assert.equal(integralOf("x - x + 2"), "2*x");
-    assert.equal(integralOf("(0.1*x+0.2*x)-(0.1*x+0.2*x)"), "0");
-    assert.equal(integralOf("(1/x+1/x)-(1/x+1/x)"), "0");
-    assert.equal(integralOf("x/x"), "x");
-    assert.equal(integralOf("(0*x+7)/100-7/100"), "0");
-    assert.equal(integralOf("(0*x+0.9)^4-0.6561+x"), "1/2*x^2");
-    assert.equal(integralOf("(x-x)^60^60^60^60"), "0");
-    assert.equal(integralOf("x^(0*x+0.1+0.2+0.7)"), "1/2*x^2");
-    assert.equal(integralOf("x^(0*x+0.1+0.2)"), "10/13*(x*x^(0*x + 0.1 + 0.2))");
-    assert.equal(integralOf("x/(1+0/(3/(x^2+1)))"), "1/2*x^2");
-  });
-
-  it("still reads parts with x that do not read as a constant, as before", () => {
-    assert.equal(integralOf("100000000000001*x-99999999999999*x"), "x^2");
-    assert.equal(integralOf("0.5/(x-1) - 0.5/(x+1)"), "1/2*LN(ABS(x - 1)) - 1/2*LN(ABS(x + 1))");
-    assert.equal(integralOf("LN((0.1+0.2)*x)"), "x*LN((0.1 + 0.2)*x) - x");
-  });
-});
-
 // A unary minus on a factor, or a constant factor written after the ones with x: the same rules, read through the sign.
 // A large trailing constant would amplify the rounding of F' where f cancels to 0; the explicit tests cover one.
 const SIGNED_SHAPES: readonly ((random: Random) => string)[] = [

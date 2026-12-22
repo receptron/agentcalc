@@ -127,7 +127,7 @@ const POINTS = [-2.5, -0.5, 0.3, 1, 3, 1e10];
 function identityBody(random: Random): string {
   const [v, c] = [pick(random, VARYING), pick(random, SCALES)];
   const shapes = [`(${v}) - (${v})`, `${c}*(${v}) - ${c}*(${v})`, `${c}*(${v}) + -${c}*(${v})`, `0*(${v}) + ${c}`];
-  return pick(random, [...shapes, `(${v})/(${v})*${c}`, `(${v})^0 - ${c}`, `(${v}) + -(${v})`, `(${v})^1*${c} - ${c}*(${v})`]);
+  return pick(random, [...shapes, `(${v})/(${v})*${c}`, `(${v})^0 - ${c}`, "x + -x", `x^1*${c} - ${c}*x`]);
 }
 
 describe(`constantValue (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
@@ -144,6 +144,10 @@ describe(`constantValue (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
   });
 
   it("is null for a part with x that cancels only on paper, or through steps no identity covers", () => {
+    const subnormalPart = "(x^60-0.999*x^60)";
+    [`${subnormalPart}-1*${subnormalPart}`, `${subnormalPart}-${subnormalPart}^1`, `${subnormalPart} + -${subnormalPart}`].forEach((body) =>
+      assert.equal(constantValue(parsed(body)), null, body),
+    );
     ["x+1-x", "x/10-0.1*x", "(x+1)*(x-1)-x^2", "2*x-x-x", "(0.1+0.2)*x-0.3*x", "x*(1/x)", "SIN(x)*0.3-SIN(x)*(0.1+0.2)", "1/(10*x)*3-3/(10*x)"].forEach(
       (body) => assert.equal(constantValue(parsed(body)), null, body),
     );

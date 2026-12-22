@@ -65,26 +65,34 @@ export function numberTreeValue(node: Expr): NumberTreeValue {
   return step === undefined ? null : joined(numberTreeValue(node.left), numberTreeValue(node.right), step);
 }
 
-/** A node V written as V^1 or POWER(V, 1), which the engine computes as V itself, read as V. */
-function withoutFirstPower(node: Expr): Expr {
+/**
+ * A parameter written x or x^1 as x. The engine flushes x^1, and c·x, at a subnormal x, but not x alone; such an
+ * argument is outside the identities, as absorption at a large x is. Any other part is kept as written.
+ */
+function asParameter(node: Expr): Expr {
   const parts = powerParts(node);
-  return parts !== null && numberTreeValue(parts[1]) === 1 ? withoutFirstPower(parts[0]) : node;
+  const isFirstPower = parts !== null && parts[0].kind === "variable" && numberTreeValue(parts[1]) === 1;
+  return isFirstPower ? parts[0] : node;
 }
 
-/** A node as c·V for c written from numbers alone (1 where V stands alone): the engine rounds c·V and −c·V alike. */
+/** A node as c·V for c from numbers alone (a parameter alone as 1·x): the engine rounds and flushes c·V and −c·V alike. */
 function scaledOperand(node: Expr): { scale: number; operand: Expr } | null {
   const isProduct = node.kind === "arithmetic" && node.operator === "*";
   const [left, right] = isProduct ? [numberTreeValue(node.left), numberTreeValue(node.right)] : [null, null];
-  if (isProduct && typeof left === "number" && right === null) return { scale: left, operand: withoutFirstPower(node.right) };
-  if (isProduct && typeof right === "number" && left === null) return { scale: right, operand: withoutFirstPower(node.left) };
-  return numberTreeValue(node) === null ? { scale: 1, operand: withoutFirstPower(node) } : null;
+  if (isProduct && typeof left === "number" && right === null) return { scale: left, operand: asParameter(node.right) };
+  if (isProduct && typeof right === "number" && left === null) return { scale: right, operand: asParameter(node.left) };
+  const parameter = asParameter(node);
+  return parameter.kind === "variable" ? { scale: 1, operand: parameter } : null;
 }
 
-/** Whether a ± b is 0 wherever the engine has a value for it: a − a, a + (−a), or c·V ∓ ±c·V of one V. */
+// The engine's unary minus leaves a tiny positive value positive, so a + (−a) is 0 only for a parameter (see asParameter).
+const isNegatedParameter = (a: Expr, b: Expr): boolean => a.kind === "variable" && b.kind === "negate" && b.operand === a;
+
+/** Whether a ± b is 0 wherever the engine has a value for it: a − a, x + (−x), or c·V ∓ ±c·V of one V. */
 function cancelsByIdentity(node: Arithmetic): boolean {
   const { left, right, operator } = node;
   if (operator === "-" && left === right) return true;
-  if (operator === "+" && ((right.kind === "negate" && right.operand === left) || (left.kind === "negate" && left.operand === right))) return true;
+  if (operator === "+" && (isNegatedParameter(left, right) || isNegatedParameter(right, left))) return true;
   const [a, b] = [scaledOperand(left), scaledOperand(right)];
   if (a === null || b === null || a.operand !== b.operand) return false;
   return operator === "-" ? a.scale === b.scale : operator === "+" && a.scale === -b.scale;
@@ -110,7 +118,7 @@ function powerValue(base: Expr, exponent: Expr): NumberTreeValue {
 
 /**
  * The engine's value for a node that is one constant wherever it has a value: written from numbers alone, or shown
- * constant by an identity each engine step keeps at every x (a − a, c·x − c·x, 0·f, a/a, f⁰), its constant parts
+ * constant by an identity each engine step keeps at every x (a − a, c·V − c·V, 0·f, a/a, f⁰), its constant parts
  * evaluated step by step. Null where no such identity holds, though the node may still read as a constant on paper.
  */
 export function constantValue(node: Expr): NumberTreeValue {

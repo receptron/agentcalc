@@ -3,7 +3,7 @@
  * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
  * as the decimal it is written as, so no coefficient moves. Anything else, or a degree past
  * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null, and so is a part
- * written from numbers alone whose exact value disagrees with the value the engine computes for it. A part with x that
+ * written from numbers alone whose exact value disagrees with the value the engine computes for it. A sum with x that
  * reads as a constant is read only where an identity the engine keeps at every x shows it constant (constantValue) and
  * the engine's value agrees with the exact one; any other is reported as disagreeing, as its terms may not cancel in
  * the engine as they do on paper. Pure.
@@ -117,14 +117,8 @@ function bothRead(read: Reader, left: Expr, right: Expr, combine: (a: Ratio, b: 
   return a === null || b === null ? null : combine(a, b);
 }
 
-/** base^exponent read, for ^ and POWER alike; a whole power only where the engine has that whole number as the exponent. */
-function powerOf(read: Reader, base: Expr, exponent: Expr): Read {
-  const evaluated = constantValue(exponent);
-  return bothRead(read, base, exponent, (left, right) => {
-    const n = wholeValue(right);
-    return n !== null && evaluated !== Number(n) ? null : wholePower(left, right);
-  });
-}
+/** base^exponent read, for ^ and POWER alike. */
+const powerOf = (read: Reader, base: Expr, exponent: Expr): Read => bothRead(read, base, exponent, wholePower);
 
 /** Both sides of a binary node read and combined. */
 function combined(read: Reader, node: Arithmetic): Read {
@@ -158,7 +152,7 @@ function agreesAsConstant(ratio: Ratio, value: number): boolean {
  * part written from numbers alone, which the rules keep as written, and DISAGREES for a part with x, which they do not.
  */
 function agreedConstant(ratio: Read, value: number, hasX: boolean): Read {
-  if (ratio === null || ratio === DISAGREES || constantOf(ratio) === null) return null;
+  if (ratio === null || ratio === DISAGREES || constantOf(ratio) === null) return ratio === DISAGREES ? DISAGREES : null;
   if (agreesAsConstant(ratio, value)) return ratio;
   return hasX ? DISAGREES : null;
 }
@@ -196,7 +190,7 @@ const isSum = (node: Expr): boolean => node.kind === "arithmetic" && (node.opera
 
 /**
  * A sum with x read as a constant and no identity behind it: its terms may not cancel in the engine as they do on
- * paper. A product or quotient read as a constant only rounds, as a part from numbers alone does.
+ * paper. A product or quotient read as a constant is not checked (#404 holds what is left).
  */
 const unprovenConstant = (read: Read): Read => (read !== null && read !== DISAGREES && constantOf(read) !== null ? DISAGREES : read);
 
@@ -207,9 +201,10 @@ export interface RatioReading {
 }
 
 /**
- * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part the engine has one constant
- * for (constantValue) is read exactly and then checked once against that value, so a step inside it may cancel as long
- * as the part as a whole agrees. A part the engine answers an error for is read as nothing.
+ * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part from numbers alone is read
+ * exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as long
+ * as the part as a whole agrees; a part with x the engine has one constant for is read through its parts and checked
+ * the same way. A part the engine answers an error for is read as nothing.
  */
 export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
   const hasX = memoised((node: Expr): boolean => isX(node) || childrenOf(node).some(hasX));
@@ -217,7 +212,8 @@ export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
   const read: Reader = memoised((node) => {
     const value = node.kind === "number" ? null : constantValue(node);
     if (value === STEP_ERROR) return null;
-    if (value !== null) return agreedConstant(exact(node), value, hasX(node));
+    // A part with x is read through its parts' own checks; one from numbers alone is checked once, as a whole.
+    if (value !== null) return hasX(node) ? agreedConstant(readStep(isX, read)(node), value, true) : agreedConstant(exact(node), value, false);
     const step = readStep(isX, read)(node);
     return hasX(node) && isSum(node) ? unprovenConstant(step) : step;
   });

@@ -89,7 +89,7 @@ interface Context {
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
-  // A part with x read as a constant that no identity the engine keeps shows to be one: no text may be built from it.
+  // A part holding a sum with x read as a constant that no identity the engine keeps shows to be one: no text may use it.
   disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
