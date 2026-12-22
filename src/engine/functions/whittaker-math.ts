@@ -9,6 +9,7 @@
  * cancel, the cell is accurate to the rounding of the larger terms. Pure.
  */
 
+import { saturatedPowerOfTwo } from "./overflowSaturation";
 import { exactDot, scaledSum, scaledSumOfProducts } from "./exact-residual-math";
 import { dot, euclidean } from "./linear-algebra-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
@@ -28,8 +29,6 @@ const DOWNSHIFTS = [1, 2, 4, 8, 16, 32, 64];
 // A cell within this fraction of the largest number may be on either side of it by a solve's rounding (the rotations
 // keep about half the digits at worst), so it is solved again about the values' centre.
 const NEAR_LARGEST = 2 ** -20;
-// A cell past the largest number by at most this fraction is taken as within it: a solve's rounding, not an overflow.
-const OVERFLOW_ROUNDING = 2 ** -46;
 
 /** The coefficients of the p-th forward difference, (−1)^(p−m) C(p, m) for m from 0 to p. */
 export function differenceWeights(order: number): number[] {
@@ -267,10 +266,7 @@ const frameValue = (value: number, centre: number, { unit, shift }: Frame): numb
 /** A solved cell restored to the values' scale; past the largest number by no more than a solve's rounding, it is the
  *  largest. */
 function restored(cell: number, centre: number, { unit, shift }: Frame): number {
-  const inUnits = timesPowerOfTwo(cell, shift) + centre;
-  const value = timesPowerOfTwo(inUnits, unit);
-  if (Number.isFinite(value) || !Number.isFinite(inUnits)) return value;
-  return Math.abs(inUnits) <= timesPowerOfTwo(Number.MAX_VALUE, -unit) * (1 + OVERFLOW_ROUNDING) ? Math.sign(inUnits) * Number.MAX_VALUE : value;
+  return saturatedPowerOfTwo(timesPowerOfTwo(cell, shift) + centre, unit);
 }
 
 /** The smooth of the values in a frame: `raw` as solved, `cells` restored. Every solver commutes with the frame, since
