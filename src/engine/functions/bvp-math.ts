@@ -215,7 +215,8 @@ const dot = (values: readonly number[]): number => values.reduce((sum, value) =>
 function factoredAt(problem: Problem, mesh: Mesh, state: Evaluated): Read<Factored | null> {
   const rows = systemJacobian(problem, mesh, state);
   if (isSpreadsheetErrorValue(rows)) return rows;
-  // A column's nonzeros lie in the boundary rows and the rows of the two intervals beside its node.
+  // Initially a column's nonzeros lie in the boundary rows and the two intervals beside its node; elimination
+  // only adds fill to rows already above that bound, so the bound holds throughout.
   const lu = sparseLu(rows, (column) => problem.n * (Math.floor(column / problem.n) + 2));
   if (lu === null) return null;
   const step = sparseSolve(lu, state.residual);

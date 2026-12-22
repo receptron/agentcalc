@@ -72,6 +72,7 @@ CASES = [
     (SWAP, swap, ENDS_0_1, mesh(0, 1, 11), 0, 1e-8),
     (BRATU, bratu, ZEROS, mesh(0, 1, 5), 0, None),
     (BRATU, bratu, ZEROS, mesh(0, 1, 5), [3, 0], None),
+    (BRATU, bratu, ZEROS, mesh(0, 1, 5), 3, None),
     (BRATU, bratu, ZEROS, mesh(0, 1, 5), [[0, 2], [0.5, 1], [0.8, 0], [0.5, -1], [0, -2]], 1e-6),
     (BRATU, bratu, ZEROS, mesh(0, 1, 5), [[0, 0], [3, 0], [4, 0], [3, 0], [0, 0]], None),
     (LAYER, layer, LAYER_ENDS, mesh(0, 1, 5), 0, 1e-6),
