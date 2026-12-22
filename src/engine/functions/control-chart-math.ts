@@ -111,7 +111,8 @@ const flatLimits = (statistics: readonly number[], center: number, halfWidth: nu
 
 /** The X̄ (or individuals) chart: each subgroup's mean, the grand mean, σ/√n limits. */
 function meansChart(groups: Groups, sigma: number): ChartPoint[] {
-  const halfWidth = SIGMAS * (sigma / Math.sqrt(groups[0]?.length ?? 1));
+  // σ is scaled by 3/√n, not divided by √n first, so a tiny σ keeps a half-width its quotient would round to 0.
+  const halfWidth = sigma * (SIGMAS / Math.sqrt(groups[0]?.length ?? 1));
   return flatLimits(groups.map(sampleMean), grandMean(groups), halfWidth, Number.NEGATIVE_INFINITY);
 }
 
@@ -231,11 +232,12 @@ function ewmaChart(groups: Groups, sigma: number): ChartPoint[] {
 /** qcc's tabular CUSUM of standardized subgroup means: the upper sum less the slack, the lower plus it, against ±h. */
 function cusumChart(groups: Groups, sigma: number): ChartPoint[] {
   const center = grandMean(groups);
-  const standardError = sigma / Math.sqrt(groups[0]?.length ?? 1);
+  const rootSize = Math.sqrt(groups[0]?.length ?? 1);
   const slack = CUSUM_SHIFT / 2;
   const sums: [number, number][] = [];
   groups.forEach((group, at) => {
-    const z = (sampleMean(group) - center) / standardError;
+    // Over σ, then times √n: σ/√n can round to 0 where σ itself does not.
+    const z = ((sampleMean(group) - center) / sigma) * rootSize;
     const [upper, lower] = sums[at - 1] ?? [0, 0];
     sums.push([Math.max(0, upper + z - slack), Math.min(0, lower + z + slack)]);
   });

@@ -437,7 +437,7 @@ describe("CAPABILITY's negative indices", () => {
   });
 
   it("keeps a CUSUM sum that passed the largest double at #NUM!, the other sum and the limits unaffected", () => {
-    const z = 9.973557010035816e307;
+    const z = 9.973557010035818e307;
     const upperFirst = spilledBeside('=CONTROL.CHART({1,1;1,1;-1,-1;-1,-1;-4E-308,4E-308}, "cusum")', [[0]]);
     assert.deepEqual(upperFirst.slice(1, 4), [
       [1, z, 0, -5, 5, true],
@@ -475,5 +475,15 @@ describe("CONTROL.CHART and CAPABILITY selectors", () => {
     ["=CONTROL.CHART({1;2})", "=CAPABILITY({1;2}, 0)", '=CONTROL.CHART({1;2}, "p", 4, "chart", 1)', "=CAPABILITY({1;2}, 0, 4, 1, 1)"].forEach((formula) =>
       assert.equal(answer(formula), "#ERROR!", formula),
     );
+  });
+});
+
+describe("a σ whose standard error would round to 0", () => {
+  const data = "{0,0,0,0,0;1,1,1,1,1;-1,-1,-1,-1,-1;-2E-323,2E-323,0,0,0}";
+
+  it("keeps a centred CUSUM point at 0 and X̄ limits apart", () => {
+    assert.deepEqual(spilledBeside(`=CONTROL.CHART(${data}, "cusum")`, [[0]])[1], [1, 0, 0, -5, 5, false]);
+    const first = spilledBeside(`=CONTROL.CHART(${data}, "xbar-s")`, [[0]])[1];
+    assert.ok(Number(first?.[4]) > 0 && Number(first?.[3]) < 0);
   });
 });
