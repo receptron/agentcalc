@@ -1,6 +1,7 @@
 /**
  * How far a Jacobi pair's dot product γ can be from exact. A row that is 0 in both columns adds an exact 0 and stays 0
- * under every rotation of that pair, so it carries no rounding. Pure.
+ * under every rotation of that pair, so it carries no rounding. These bound γ's rounding on the entries as they are,
+ * not on the shifted products svd-math takes γ from. Pure.
  */
 
 // Below this an entry or product holds fewer digits than a double, and rounds by an absolute amount instead.

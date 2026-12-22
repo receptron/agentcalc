@@ -136,6 +136,14 @@ describe("a pair of normal entries at the allowance's edge", () => {
     assert.equal(values.length, 1);
   });
 
+  it("keeps a subnormal sine that lowers the cosine with both columns still live", () => {
+    const { u } = unrotated([
+      [1.5, 2 ** -1022],
+      [0, 2 ** -1022],
+    ]);
+    assert.equal(u[0]?.[1], 0);
+  });
+
   it("turns a dependent column whose trial leaves only a subnormal residual, as before", () => {
     const large = (1031 / 1024) * 2 ** 1022;
     const { values } = unrotated([

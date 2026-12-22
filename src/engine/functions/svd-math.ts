@@ -59,8 +59,9 @@ interface ShiftedProducts {
 }
 
 /** α, β and γ of a pair; when either squared length is near the subnormals (or has underflowed to 0 though the column
- *  is not 0), they are taken on the pair shifted together by `largest`'s power of two, which loses nothing and leaves
- *  the angle between the columns as it is. */
+ *  is not 0), they are taken on the pair shifted together by `largest`'s power of two. The shift itself is exact, but
+ *  the smaller column's products can still round below the normal range, which touchesSubnormals (on the unshifted
+ *  entries) does not see: makesProgress is what keeps such a turn from cycling. */
 function pairProducts(wi: readonly number[], wj: readonly number[], products: [number, number, number], largest: number): ShiftedProducts {
   if (Math.min(products[0], products[1]) >= SUBNORMAL_RISK || largest === 0) return { products, shift: [1, 1] };
   const shift = pairShift(largest);
