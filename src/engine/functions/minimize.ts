@@ -53,7 +53,7 @@ function objectiveArg(args: string[], context: FunctionContext, columns: number)
 }
 
 /** A start cell: a number, its own error, or #VALUE! for anything else. */
-const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR);
+export const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR);
 
 /** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank (a cell or a call's blank element) for none; empty text is #VALUE!. */
 function boundCell(cell: CellValue, context: FunctionContext, none: number): Read<number> {
@@ -84,11 +84,11 @@ function boxArg(args: string[], context: FunctionContext, start: CellArray): Rea
   return isSpreadsheetErrorValue(upper) ? upper : checkedBox(lower, upper);
 }
 
-/** x, then f(x) and the evaluations used: down a column when the start is one, else along a row. */
-function spilled(start: CellArray, minimum: VectorMinimum): CellArray {
-  const line = [...minimum.x, minimum.value, minimum.evaluations];
-  return start.length > 1 && start[0]?.length === 1 ? line.map((value) => [value]) : [line];
-}
+/** `line` spilled down a column when the start is one, else along a row. */
+export const alongStart = (start: CellArray, line: number[]): CellArray => (start.length > 1 && start[0]?.length === 1 ? line.map((value) => [value]) : [line]);
+
+/** x, then f(x) and the evaluations used. */
+const spilled = (start: CellArray, minimum: VectorMinimum): CellArray => alongStart(start, [...minimum.x, minimum.value, minimum.evaluations]);
 
 const minimizeHandler =
   (sense: Sense): FunctionHandler =>
