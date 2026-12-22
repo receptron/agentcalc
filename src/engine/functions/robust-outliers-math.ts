@@ -16,6 +16,8 @@ export const MODIFIED_Z_LIMIT = 3.5;
 const HAMPEL_SCALE = 1.4826;
 export const HAMPEL_LIMIT = 3;
 export const HAMPEL_HALF_WINDOW = 3;
+// Full windows × window length, the values the median sorts; past it the call is #NUM!, so a sheet cannot stall.
+export const HAMPEL_WORK_LIMIT = 10_000_000;
 
 const absoluteDeviation = (values: readonly number[], centre: number): number => medianOf(values.map((value) => Math.abs(value - centre)));
 
@@ -32,14 +34,20 @@ export function modifiedZFlags(values: readonly number[], threshold: number): Ce
   });
 }
 
+const hampelWork = (count: number, halfWindow: number): number => Math.max(0, count - 2 * halfWindow) * (2 * halfWindow + 1);
+
+/** Whether a point lies more than threshold scaled MADs from its window's median, scaled first as pracma does. */
+function hampelFlag(window: readonly number[], value: number, threshold: number): CellValue {
+  const centre = medianOf(window);
+  const gap = finiteOrNum(Math.abs(value - centre));
+  return typeof gap === "number" ? gap > threshold * (HAMPEL_SCALE * absoluteDeviation(window, centre)) : gap;
+}
+
 /** Whether each value lies more than threshold scaled MADs from its window's median, k points either side. */
 export function hampelFlags(values: readonly number[], threshold: number, halfWindow: number): CellValue[] | SpreadsheetError {
   if (!(threshold >= 0) || !Number.isInteger(halfWindow) || halfWindow < 1) return NUM_ERROR;
-  return values.map((value, at) => {
-    if (at < halfWindow || at + halfWindow >= values.length) return false;
-    const window = values.slice(at - halfWindow, at + halfWindow + 1);
-    const centre = medianOf(window);
-    const gap = finiteOrNum(Math.abs(value - centre));
-    return typeof gap === "number" ? gap > threshold * HAMPEL_SCALE * absoluteDeviation(window, centre) : gap;
-  });
+  if (hampelWork(values.length, halfWindow) > HAMPEL_WORK_LIMIT) return NUM_ERROR;
+  return values.map((value, at) =>
+    at < halfWindow || at + halfWindow >= values.length ? false : hampelFlag(values.slice(at - halfWindow, at + halfWindow + 1), value, threshold),
+  );
 }

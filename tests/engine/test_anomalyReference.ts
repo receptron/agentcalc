@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -36,7 +36,7 @@ const isAnomalyCase = (value: unknown): value is AnomalyCase =>
 
 const column = (values: readonly number[]): string => `{${values.join(";")}}`;
 const table = (rows: readonly (readonly number[])[]): string => `{${rows.map((row) => row.join(",")).join(";")}}`;
-const spilledColumn = (formula: string): CellValue[] => spilledBeside(formula, [[0]]).map((row) => row[0] ?? "");
+const spilledColumn = (formula: string): CellValue[] => spilledColumnBeside(formula, [[0]]);
 
 function closeAll(actual: readonly CellValue[], expected: readonly number[], label: string): void {
   assert.equal(actual.length, expected.length, label);
