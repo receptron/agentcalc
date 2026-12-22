@@ -161,6 +161,8 @@ FIT_HELD = [
     ([-SMALLEST, 0, 0, 0, 0, 0, SMALLEST], 1e308),
     ([-4e305, 0, 0, 4e304], 1.797e308),
     ([-2e305, 0, 0, 2e304], 0.8985e308),
+    ([-2e305, 1e299, 2e305], 1.797e308),
+    ([-1e305, 5e298, 1e305], 0.8985e308),
 ]
 # Digits kept past a held loc's square in its mean square.
 HELD_DIGITS = 60
