@@ -45,8 +45,8 @@ function levelsFrom(network: Residual, source: number): number[] {
   const level = network.out.map(() => UNREACHED);
   level[source] = 0;
   const queue = [source];
-  for (let at = 0; at < queue.length; at += 1) {
-    const node = queue[at] ?? 0;
+  // for-of over the queue also visits the nodes pushed while it runs
+  for (const node of queue) {
     (network.out[node] ?? []).forEach((edge) => {
       const next = network.head[edge] ?? 0;
       if ((network.room[edge] ?? 0) > 0 && level[next] === UNREACHED) {
@@ -122,8 +122,8 @@ function reachesSink(network: Residual, sink: number): boolean[] {
   const reaches = network.out.map(() => false);
   reaches[sink] = true;
   const queue = [sink];
-  for (let at = 0; at < queue.length; at += 1) {
-    (network.out[queue[at] ?? 0] ?? []).forEach((edge) => {
+  for (const node of queue) {
+    (network.out[node] ?? []).forEach((edge) => {
       const before = network.head[edge] ?? 0;
       if (!reaches[before] && (network.room[edge ^ 1] ?? 0) > 0) {
         reaches[before] = true;
