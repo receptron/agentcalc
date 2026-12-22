@@ -24,8 +24,11 @@ calls keep their pinned lazy rule (`=IF(FALSE,SUM(Nope!A1:A2),9)` is 9), so the 
   `answeredAheadOfMissingSheet`, which checks an error answered or thrown.
 - `src/engine/evaluator.ts`: the handler's answer, the range-place error read ahead and the logical refusal go through
   the check.
-- `src/engine/referenceCalls.ts`: an OFFSET, INDIRECT or TRIMRANGE resolved ahead to an error goes through the same
-  check.
+- `src/engine/referenceCalls.ts`: an OFFSET, INDIRECT or TRIMRANGE resolved ahead to an error, and INDEX read as a
+  reference, go through the same check; so do a refusal of an empty argument and the logical refusal.
+- `src/engine/functions/chosenArgument.ts`: a call that picks an argument (XLOOKUP, TAKE, DROP) is not picked ahead
+  when a missing sheet stands where it always reads, so it answers inside another call as it does alone (#437); a
+  failure while picking goes through the check.
 
 ## Tests
 

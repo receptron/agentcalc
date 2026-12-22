@@ -12,6 +12,7 @@ import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArgume
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
 import { refuseMissingSheetBehind } from "../missingSheetPrecedence";
+import { readsArgumentWhenNeeded } from "../pieceByPieceCalls";
 import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
@@ -117,10 +118,13 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
   if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
   const args = parseFunctionArgs(call.slice(open + 1, -1));
+  const namesMissing = (text: string): boolean => namesMissingSheet(text, context.sheetNames);
+  // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
+  if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissing(text))) return null;
   try {
     return pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
   } catch (failure) {
-    if (isFormulaError(failure)) refuseMissingSheetBehind(name, args, spreadsheetError(failure.display), (text) => namesMissingSheet(text, context.sheetNames));
+    if (isFormulaError(failure)) refuseMissingSheetBehind(name, args, spreadsheetError(failure.display), namesMissing);
     throw failure;
   }
 }

@@ -112,6 +112,10 @@ describe("a missing sheet behind an earlier error, in the engine", () => {
       "=QCUT(,Missing!B1)",
       "=IFNA(ROW(XLOOKUP(1,D!A1,D!A1,99,NA(),Missing!B1)),42)",
       "=IFNA(SUM(XLOOKUP(1,D!A1,D!A1,99,NA(),Missing!B1)),42)",
+      "=XLOOKUP(3,D!A1,Missing!B1,NA())",
+      "=SUM(XLOOKUP(3,D!A1,Missing!B1,NA()))",
+      '=SUM(XLOOKUP("x",D!B1,Missing!B1,D!B1))',
+      "=SUM(XLOOKUP(3,D!A1,Missing!B1,5))",
     ];
     assert.deepEqual(
       answers(formulas),
