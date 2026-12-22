@@ -213,11 +213,12 @@ export function isConstant(values: readonly number[]): boolean {
   // all.equal leaves out the points already equal (countEQ = FALSE) before taking either mean.
   const differing = values.filter((value) => value !== first);
   if (differing.length === 0) return true;
-  // Each term is divided before summing, so magnitudes near the largest double do not overflow the mean.
-  const meanOf = (term: (value: number) => number): number => differing.reduce((sum, value) => sum + term(value) / differing.length, 0);
-  const gap = meanOf((value) => Math.abs(value - first));
+  // Both means are taken in units of the largest magnitude, so no difference, term or sum can overflow.
+  const unit = differing.reduce((largest, value) => Math.max(largest, Math.abs(value)), Math.abs(first));
+  const meanOf = (term: (value: number) => number): number => differing.reduce((sum, value) => sum + term(value / unit), 0) / differing.length;
+  const gap = meanOf((scaled) => Math.abs(scaled - first / unit));
   const scale = meanOf(Math.abs);
-  return (scale > CONSTANT_TOLERANCE ? gap / scale : gap) <= CONSTANT_TOLERANCE;
+  return scale * unit > CONSTANT_TOLERANCE ? gap / scale <= CONSTANT_TOLERANCE : gap * unit <= CONSTANT_TOLERANCE;
 }
 
 /** forecast's `ndiffs`: difference while a KPSS test rejects level stationarity at KPSS_ALPHA, at most MAX_D times;

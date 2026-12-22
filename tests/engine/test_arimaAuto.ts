@@ -162,6 +162,10 @@ describe("ARIMA.AUTO's differencing", () => {
     assert.ok(!isConstant([0, 1e-6, 0]));
     assert.ok(!isConstant([1, 1, 1, 1, 1.00000005]));
     assert.ok(!isConstant([1e308, 9e307, 9e307]));
+    assert.ok(!isConstant([1e308, Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE]));
+    assert.ok(!isConstant([-Number.MAX_VALUE, Number.MAX_VALUE]));
+    assert.ok(isConstant([Number.MAX_VALUE, Number.MAX_VALUE * (1 - 1e-12), Number.MAX_VALUE]));
+    assert.ok(isConstant([1e-300, 2e-300]));
   });
 
   it("stops at a constant series, and steps back where the test cannot be taken", () => {
@@ -285,6 +289,11 @@ describe("ARIMA.AUTO's arguments and parts", () => {
   it("measures the seasonal strength with mstl's window, so this series takes no seasonal difference (a window of 7 would take one)", () => {
     const models = answer(',2,,,"models"', [-4, 4, 5, 5, 4, -3, -1, -4, 1, -2, -5, 1]);
     assert.match(String(models[1]?.[0]), /\(\d,0,\d\)\[2\]/);
+  });
+
+  it("measures the seasonal strength with stl's two inner passes, so this series takes a seasonal difference", () => {
+    const models = answer(',2,,,"models"', [4, 3, 3, -1, -4, 2, -3, 3, -1, 0, -5, -5]);
+    assert.match(String(models[1]?.[0]), /\(\d,1,\d\)\[2\]/);
   });
 
   it("tests KPSS with forecast's trunc(3√n/13) lags, so this series takes one difference", () => {

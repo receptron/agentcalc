@@ -123,9 +123,11 @@ def is_constant(x):
     differing = x[x != x[0]]
     if len(differing) == 0:
         return True
-    gap = np.sum(np.abs(differing - x[0]) / len(differing))
-    scale = np.sum(np.abs(differing) / len(differing))
-    return (gap / scale if scale > CONSTANT_TOLERANCE else gap) <= CONSTANT_TOLERANCE
+    # Both means in units of the largest magnitude, so nothing overflows near the largest double.
+    unit = max(np.max(np.abs(differing)), abs(x[0]))
+    gap = np.mean(np.abs(differing / unit - x[0] / unit))
+    scale = np.mean(np.abs(differing / unit))
+    return gap / scale <= CONSTANT_TOLERANCE if scale * unit > CONSTANT_TOLERANCE else gap * unit <= CONSTANT_TOLERANCE
 
 
 def bounds(n, period):
