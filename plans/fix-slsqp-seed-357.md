@@ -16,11 +16,14 @@ tighter ftol. The property was stricter than SLSQP's stopping rule promises.
 
 ## Change
 
-- The property allows f up to `QP_STOP_SHARES` times Kraft's accuracy above the optimum, and still only one share
-  below it. The allowance covers the largest gap measured and rejects the accepted iterate just before seed 32296's
-  stop, which a premature stop would answer.
-- The property's body becomes `assertLandsOnOptimum(seed)`, and a second test runs it at the three seeds found
-  failing, so they stay covered whatever seed CI draws.
+- On a random seed the property allows f up to `QP_STOP_SHARES` times Kraft's accuracy above the optimum, and still
+  only one share below it: a random seed may draw a program SLSQP stops short on, and the allowance covers the
+  largest gap measured.
+- The property's body becomes `assertLandsOnOptimum(seed, sharesAbove)`. A second test runs it at the three seeds
+  found failing with one share above at every trial except the one trial per seed where scipy was seen stopping at
+  the same point (`KRAFT_STOPS`), so an earlier stop on any other pinned trial still fails.
+- The allowance cannot tell a Kraft stop from a premature one by f alone: on the pinned seeds the gaps of feasible
+  iterates just before a stop overlap the gaps of the verified stops. That is why the pinned seeds are strict.
 
 ## Verification
 

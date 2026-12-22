@@ -517,8 +517,8 @@ function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): bool
 }
 
 // Kraft's first-order test can stop where the step's predicted change is below their accuracy while f is still a few
-// times that above the minimum's, as scipy's does; this many shares covers the worst measured and still rejects the
-// iterate before such a stop.
+// times that above the minimum's, as scipy's does. A random seed may draw such a stop, so it is allowed this many
+// shares; the pinned seeds allow it only at the trials where scipy was seen stopping at the same point.
 const QP_STOP_SHARES = 4;
 
 describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
@@ -541,22 +541,30 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
   });
 
   it("lands on QUADPROG's optimum of a convex quadratic program, meeting its rows", () => {
-    assertLandsOnOptimum(baseSeed);
+    assertLandsOnOptimum(baseSeed, () => QP_STOP_SHARES);
   });
 });
 
-// Seeds whose programs scipy's SLSQP also stops more than its accuracy above the minimum at its default ftol.
-const KRAFT_STOP_SEEDS = [32296, 546412, 929750];
+// Per seed, the trials (counted from 1) whose program scipy's SLSQP at its default ftol also stops on, more than its
+// accuracy above the minimum, at the point MINIMIZE stops at.
+const KRAFT_STOPS = new Map([
+  [32296, [4]],
+  [546412, [29]],
+  [929750, [26]],
+]);
 
 describe("generated programs at seeds where Kraft's tests stop short", () => {
-  it("lands within Kraft's stop of QUADPROG's optimum", () => {
-    KRAFT_STOP_SEEDS.forEach(assertLandsOnOptimum);
+  it("lands within Kraft's accuracy of QUADPROG's optimum, but at the trials scipy stops short at too", () => {
+    KRAFT_STOPS.forEach((trials, seed) => assertLandsOnOptimum(seed, (trial) => (trials.includes(trial) ? QP_STOP_SHARES : 1)));
   });
 });
 
-/** MINIMIZE on TRIALS convex quadratic programs from seed lands where QUADPROG's optimum is, or where Kraft's tests stop. */
-function assertLandsOnOptimum(seed: number): void {
+/** MINIMIZE on TRIALS convex quadratic programs from seed lands on QUADPROG's optimum: f within Kraft's accuracy below
+ *  it and within sharesAbove(trial) of that accuracy above it. */
+function assertLandsOnOptimum(seed: number, sharesAbove: (trial: number) => number): void {
+  const counter = { trial: 0 };
   forTrials(seed, TRIALS, (random) => {
+    counter.trial += 1;
     const program = randomProgram(random);
     const objective = (x: number[]): number =>
       0.5 *
@@ -573,7 +581,7 @@ function assertLandsOnOptimum(seed: number): void {
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify({ program, found }));
     const tolerance = PROGRAM_TOLERANCE * scale(exact.fun);
     const context = JSON.stringify({ program, found, exact });
-    assert.ok(found.value - exact.fun < QP_STOP_SHARES * KRAFT_ACCURACY && exact.fun - found.value < KRAFT_ACCURACY, context);
+    assert.ok(found.value - exact.fun < sharesAbove(counter.trial) * KRAFT_ACCURACY && exact.fun - found.value < KRAFT_ACCURACY, context);
     assert.ok(
       rowsMiss(program.inequalities, found.x, false) <= tolerance && rowsMiss(program.equalities, found.x, true) <= tolerance,
       JSON.stringify({ program, found }),
