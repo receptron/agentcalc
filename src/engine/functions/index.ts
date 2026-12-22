@@ -211,5 +211,6 @@ import "./graph";
 import "./graph-communities";
 import "./graph-flows";
 import "./geometry";
+import "./concentration";
 
 export { functionRegistry } from "../registry";
