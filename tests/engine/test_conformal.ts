@@ -27,7 +27,25 @@ describe("CONFORMAL.INTERVAL", () => {
     assert.deepEqual(spilled(`=CONFORMAL.INTERVAL(${actual}, ${bands}, {2,3}, 0.6, "cqr-symmetric")`), [[2, 3]]);
   });
 
-  it("refuses too few calibration points for α, a bad α, mismatched shapes and an unknown method", () => {
+  it("refuses too few calibration points for α as MAPIE does, at α/2 too for the default CQR", () => {
+    const [actual, bands] = ["{1;2;3;4;5;6;7;8;9}", "{0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1;0,1}"];
+    expectAll([
+      ["=CONFORMAL.INTERVAL({1;2;3}, {0;0;0}, 0, 0.25)", "#NUM!"],
+      ["=CONFORMAL.INTERVAL({1;2;3}, {0;0;0}, 0, 0.8)", "#NUM!"],
+      [`=CONFORMAL.INTERVAL(${actual}, ${bands}, {0,1}, 0.2, "cqr")`, "#NUM!"],
+    ]);
+    assert.deepEqual(spilled("=CONFORMAL.INTERVAL({1;2;3}, {0;0;0}, 0, 1/3)"), [[-3, 3]]);
+    assert.deepEqual(spilled(`=CONFORMAL.INTERVAL(${actual}, ${bands}, {0,1}, 0.2, "cqr-symmetric")`), [[-7, 8]]);
+  });
+
+  it("spills a bound past the largest double as #NUM! in its own cell", () => {
+    assert.deepEqual(spilled("=CONFORMAL.INTERVAL({1E308;0}, {0;0}, {0;1E308}, 0.5)"), [
+      [-1e308, 1e308],
+      [0, "#NUM!"],
+    ]);
+  });
+
+  it("refuses a bad α, mismatched shapes and an unknown method, the earliest argument first", () => {
     expectAll([
       [`=CONFORMAL.INTERVAL(${RESIDUALS}, ${ZEROS}, 0, 0.05)`, "#NUM!"],
       [`=CONFORMAL.INTERVAL(${RESIDUALS}, ${ZEROS}, 0, 0)`, "#NUM!"],
@@ -35,6 +53,10 @@ describe("CONFORMAL.INTERVAL", () => {
       ["=CONFORMAL.INTERVAL({1;2}, {1;2;3}, 0)", "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;2}, {1,2;3,4}, 0)", "#VALUE!"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;2}, {1;2}, 0.5, "cqr")', "#VALUE!"],
+      ['=CONFORMAL.INTERVAL({1;2;3;4}, {2,3;2,3;2,3;2,3}, {2;3}, 0.6, "cqr")', "#VALUE!"],
+      ["=CONFORMAL.INTERVAL({1;2;3}, {0,0,0}, {10,20}, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0;0}, {10,20}, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.INTERVAL({1;2;3}, {0;0}, 0, 0)", "#VALUE!"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;2}, 0, 0.5, "bayes")', "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;#N/A}, {1;2}, 0, 2)", "#N/A"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;"a"}, 0)', "#VALUE!"],
@@ -44,7 +66,7 @@ describe("CONFORMAL.INTERVAL", () => {
 });
 
 describe("CONFORMAL.SET", () => {
-  const [labels, probabilities] = ["{1;2;1;2}", "{0.9,0.1;0.2,0.8;0.6,0.4;0.3,0.7}"];
+  const [labels, probabilities] = ["{1;2;1;2;1}", "{0.9,0.1;0.2,0.8;0.6,0.4;0.3,0.7;0.75,0.25}"];
 
   it("admits each class whose 1 − p is within the calibration threshold", () => {
     assert.deepEqual(spilled(`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.5;0.7,0.3;0.6,0.4}, 0.2)`), [
@@ -54,14 +76,25 @@ describe("CONFORMAL.SET", () => {
     ]);
   });
 
-  it("refuses a label outside the classes, a probability outside [0, 1] and mismatched widths", () => {
+  it("admits a class past the threshold by MAPIE's 1E-8 allowance and no further", () => {
+    assert.deepEqual(spilled(`=CONFORMAL.SET(${labels}, ${probabilities}, {0.599999995,0.400000005}, 0.2)`), [[true, false]]);
+    assert.deepEqual(spilled(`=CONFORMAL.SET(${labels}, ${probabilities}, {0.59999998,0.40000002}, 0.2)`), [[false, false]]);
+  });
+
+  it("refuses a label outside the classes, a probability outside [0, 1] or a row not summing to 1, and mismatched widths", () => {
+    const halves = "{0.5,0.5;0.5,0.5;0.5,0.5}";
     expectAll([
-      [`=CONFORMAL.SET({1;3;1;2}, ${probabilities}, {0.5,0.5}, 0.2)`, "#NUM!"],
-      [`=CONFORMAL.SET({1;1.5;1;2}, ${probabilities}, {0.5,0.5}, 0.2)`, "#NUM!"],
-      [`=CONFORMAL.SET(${labels}, ${probabilities}, {1.5,0.5}, 0.2)`, "#NUM!"],
+      [`=CONFORMAL.SET({1;3;1;2;1}, ${probabilities}, {0.5,0.5}, 0.2)`, "#NUM!"],
+      [`=CONFORMAL.SET({1;1.5;1;2;1}, ${probabilities}, {0.5,0.5}, 0.2)`, "#NUM!"],
+      [`=CONFORMAL.SET(${labels}, ${probabilities}, {1.5,-0.5}, 0.2)`, "#NUM!"],
+      [`=CONFORMAL.SET({1;2;1}, ${halves}, {0.9,0.9}, 0.5)`, "#NUM!"],
+      ["=CONFORMAL.SET({1;2;1}, {0.5,0.5;0.5,0.6;0.5,0.5}, {0.5,0.5}, 0.5)", "#NUM!"],
+      [`=CONFORMAL.SET({1;2;1}, ${halves}, {0.5,0.500011}, 0.5)`, "#NUM!"],
       [`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.3,0.2}, 0.2)`, "#VALUE!"],
       [`=CONFORMAL.SET({1;2;1}, ${probabilities}, {0.5,0.5}, 0.2)`, "#VALUE!"],
       [`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.5}, 0.1)`, "#NUM!"],
+      ["=CONFORMAL.SET({0;2;1}, {0.5,0.5;0.5,0.5;0.5,0.5}, #N/A, 0.5)", "#NUM!"],
     ]);
+    assert.deepEqual(spilled(`=CONFORMAL.SET({1;2;1}, ${halves}, {0.5,0.500009}, 0.5)`), [[true, true]]);
   });
 });

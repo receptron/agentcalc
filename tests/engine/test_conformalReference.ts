@@ -1,5 +1,6 @@
 // CONFORMAL.INTERVAL and CONFORMAL.SET against MAPIE 1.6.0 itself (SplitConformalRegressor,
-// ConformalizedQuantileRegressor, SplitConformalClassifier). Fixture: tests/tools/generate_conformal_reference.py.
+// ConformalizedQuantileRegressor, SplitConformalClassifier), refusals included. Fixture:
+// tests/tools/generate_conformal_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -9,6 +10,8 @@ import { isObject } from "./referenceTableCase.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const AGREEMENT = 1e-12;
+/** A case MAPIE raises for (too few calibration points for α, probabilities not summing to 1) is #NUM!. */
+const REFUSED = [["#NUM!"]];
 
 interface IntervalCase {
   kind: "interval";
@@ -17,7 +20,8 @@ interface IntervalCase {
   actual: number[];
   calibration: number[] | number[][];
   fresh: number[] | number[][];
-  bounds: number[][];
+  bounds?: number[][];
+  refused?: true;
 }
 
 interface SetCase {
@@ -26,7 +30,8 @@ interface SetCase {
   labels: number[];
   calibration: number[][];
   fresh: number[][];
-  sets: boolean[][];
+  sets?: boolean[][];
+  refused?: true;
 }
 
 type ConformalCase = IntervalCase | SetCase;
@@ -52,6 +57,7 @@ function close(actual: CellValue | undefined, expected: number, label: string): 
 function checkInterval(testCase: IntervalCase): void {
   const arguments_ = [literal(testCase.actual), literal(testCase.calibration), literal(testCase.fresh), testCase.alpha, `"${testCase.method}"`];
   const answer = spilled(`=CONFORMAL.INTERVAL(${arguments_.join(", ")})`);
+  if (testCase.bounds === undefined) return assert.deepEqual(answer, REFUSED);
   assert.equal(answer.length, testCase.bounds.length);
   testCase.bounds.forEach(([lower = 0, upper = 0], r) => {
     close(answer[r]?.[0], lower, `${testCase.method} lower ${r}`);
@@ -61,7 +67,7 @@ function checkInterval(testCase: IntervalCase): void {
 
 function checkSet(testCase: SetCase): void {
   const arguments_ = [literal(testCase.labels), literal(testCase.calibration), literal(testCase.fresh), testCase.alpha];
-  assert.deepEqual(spilled(`=CONFORMAL.SET(${arguments_.join(", ")})`), testCase.sets);
+  assert.deepEqual(spilled(`=CONFORMAL.SET(${arguments_.join(", ")})`), testCase.sets ?? REFUSED);
 }
 
 describe("conformal prediction against MAPIE", () => {

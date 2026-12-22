@@ -9,6 +9,15 @@
 export const DEFAULT_ALPHA = 0.1;
 /** MAPIE admits a class whose score passes the threshold by no more than its machine-precision allowance. */
 const SET_ALLOWANCE = 1e-8;
+/** MAPIE's relative tolerance on a row of class probabilities summing to 1 (check_proba_normalized). */
+const SUM_TOLERANCE = 1e-5;
+
+/** MAPIE refuses α unless the n calibration scores reach both 1/α and 1/(1 − α) (_check_alpha_and_n_samples),
+ *  stricter than the threshold's rank existing. */
+export const hasEnoughScores = (count: number, alpha: number): boolean => count >= Math.max(1 / alpha, 1 / (1 - alpha));
+
+/** A row of class probabilities whose sum is 1 within MAPIE's tolerance. */
+export const isNormalized = (row: readonly number[]): boolean => Math.abs(row.reduce((sum, value) => sum + value, 0) - 1) <= SUM_TOLERANCE;
 
 /** The ⌈(1 − α)(n + 1)⌉-th smallest score, or undefined when that passes the n scores. */
 export function conformalThreshold(scores: readonly number[], alpha: number): number | undefined {
@@ -30,9 +39,19 @@ export function splitIntervals(
   return threshold === undefined ? undefined : fresh.map((prediction) => [prediction - threshold, prediction + threshold]);
 }
 
-/** Each new quantile band widened as ConformalizedQuantileRegressor widens it: by default each side by the threshold,
- *  at α/2, of how far the calibration values fall below the lower band or above the upper one; symmetric, both by the
- *  threshold at α of the larger of the two. */
+/** The widening of each side of a quantile band, as ConformalizedQuantileRegressor widens it: by default each side
+ *  by the threshold, at α/2, of how far the calibration values fall below the lower band or above the upper one, since
+ *  each tail may miss alone; symmetric, both by the one threshold at α of the larger of the two. */
+function bandThresholds(below: readonly number[], above: readonly number[], alpha: number, symmetric: boolean): (number | undefined)[] {
+  if (!symmetric) return [conformalThreshold(below, alpha / 2), conformalThreshold(above, alpha / 2)];
+  const both = conformalThreshold(
+    below.map((gap, at) => Math.max(gap, above[at] ?? gap)),
+    alpha,
+  );
+  return [both, both];
+}
+
+/** Each new quantile band widened by bandThresholds. */
 export function quantileIntervals(
   actual: readonly number[],
   bands: readonly (readonly number[])[],
@@ -42,14 +61,7 @@ export function quantileIntervals(
 ): [number, number][] | undefined {
   const below = actual.map((value, at) => (bands[at]?.[0] ?? 0) - value);
   const above = actual.map((value, at) => value - (bands[at]?.[1] ?? 0));
-  const [lower, upper] = symmetric
-    ? Array.from({ length: 2 }, () =>
-        conformalThreshold(
-          below.map((gap, at) => Math.max(gap, above[at] ?? gap)),
-          alpha,
-        ),
-      )
-    : [conformalThreshold(below, alpha / 2), conformalThreshold(above, alpha / 2)];
+  const [lower, upper] = bandThresholds(below, above, alpha, symmetric);
   if (lower === undefined || upper === undefined) return undefined;
   return fresh.map(([low = 0, high = 0]) => [low - lower, high + upper]);
 }
