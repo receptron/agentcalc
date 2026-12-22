@@ -7,6 +7,13 @@ import { isEqualitySingular } from "../../src/engine/functions/slsqp-equality-ra
 
 const u = 2 ** -52;
 
+// One row of u-sized entries: `first`, then `count` copies of `small`, then `last`, then a zero diagonal column.
+const longRow = (first: number, small: number, count: number, last: number): number[] =>
+  [first, ...Array<number>(count).fill(small), last, 0].map((entry) => entry * u);
+
+// The band's edge for a row of two: ε + (64 + 2)·ε of the row's norm, met exactly at 66.
+const EDGE_STEP = 66;
+
 const NONSINGULAR: number[][][] = [
   [],
   [
@@ -19,6 +26,8 @@ const NONSINGULAR: number[][][] = [
   ],
   [[2 * Number.EPSILON, 0]],
   [[1.001 * Number.EPSILON, 0]],
+  [[u * (1 + EDGE_STEP * u), 0]],
+  [longRow(2, 1.05e-8, 320, 0)],
   // The rounding band is each row's own: a small row beside a large one keeps its diagonal.
   [
     [1e20, 0],
@@ -30,6 +39,11 @@ const SINGULAR: number[][][] = [
   // Within the factor's rounding of epsilon, where scipy's verdict depends on its BLAS's summation order (review rounds
   // n14–n16, x86_64 scipy 1.18.1 dgerqf: status 6 for the first of each pair, status 0 for the second).
   [[Number.EPSILON, 0]],
+  [[u * (1 + (EDGE_STEP - 1) * u), 0]],
+  // Long rows whose small squares round away in one order and not another (review round n17); the band grows with length.
+  [longRow(1, 1.05e-8, 320, 0)],
+  [longRow(0, 1.05e-8, 320, 1)],
+  [longRow(0.75, 7.5e-9, 2048, 0.6614378277660191)],
   [[0.019 * u, 0.999819483706934 * u, 0]],
   [[0.002 * u, 0.999997999998 * u, 0]],
   [

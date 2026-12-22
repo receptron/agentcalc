@@ -65,12 +65,14 @@ function rqDiagonal(rows: readonly (readonly number[])[]): number[] {
   return diagonal;
 }
 
-// A row's diagonal carries the rounding of the reflections that reduced it, a few ε of the row's own size; the
-// reflections keep that size, so the share is taken of the row as given.
+// A row's diagonal carries the rounding of the reflections that reduced it: a few ε of the row's own size for each
+// entry summed into it, since a long row's small squares can each round away. The reflections keep that size.
 const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
+const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
 /** The size below which a row's diagonal counts as singular: epsilon, widened by the factor's rounding. */
-const singularBelow = (row: readonly number[]): number => Number.EPSILON + FACTOR_ROUNDING_SHARE * Math.max(norm(row), Number.EPSILON);
+const singularBelow = (row: readonly number[]): number =>
+  Number.EPSILON + (FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * row.length) * Math.max(norm(row), Number.EPSILON);
 
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
  *  machine epsilon, or within the factor's rounding of it, or is not a number (status 6). */

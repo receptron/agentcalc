@@ -57,7 +57,7 @@ differenced rows that are nearly dependent or nearly zero.
 - With a constraint LAMBDA, scipy's own equality rank test (lsei in slsqp.c: an RQ diagonal of the linearised
   equalities below machine epsilon, absolute, status 6) gives `#NUM!` (`slsqp-equality-rank-math.ts`, LAPACK's
   dgerq2 Householder RQ, since Gram–Schmidt rounds to the other side of epsilon on nearly dependent rows (review
-  round n14); a diagonal within the factor's rounding of epsilon (64ε of its row's norm) counts as singular too, since
+  round n14); a diagonal within the factor's rounding of epsilon ((64 + its length)·ε of its row's norm, as a long row's small squares can each round away, review round n17) counts as singular too, since
   scipy's own verdict there turns on its BLAS's summation order (review rounds n15–n16 found pairs a summation order decides);
   consult 5: an equality LAMBDA whose differenced slope equals a linear
   equality's exactly is then `#NUM!`, though scipy may reach the minimum, and the reference case says so), over the free coordinates only, as scipy drops fixed ones; none free, no test), after the
