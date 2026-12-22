@@ -62,7 +62,9 @@ describe("LMOMENTS", () => {
       ["l2", "#DIV/0!"],
     ]);
   });
+});
 
+describe("LMOMENTS at the edges", () => {
   it("answers a constant decimal sample's higher L-moments as 0, and their ratios #DIV/0!", () => {
     assert.deepEqual(lmoments(Array.from({ length: 10 }, () => 0.1)), [
       ["l1", 0.1],
@@ -88,6 +90,21 @@ describe("LMOMENTS", () => {
       const expected = Number(moment) * (at < 2 ? 1e307 : 1);
       assert.ok(Math.abs(Number(scaled[at]?.[1]) - expected) <= 1e-12 * Math.max(Math.abs(expected), at < 2 ? 1e307 : 1), String(name));
     });
+  });
+
+  it("keeps a range of a few subnormal steps, and answers an L-moment past the largest number #NUM!", () => {
+    const u = Number.MIN_VALUE;
+    const tiny = lmoments([3 * u, 5 * u, 5 * u], ",3,TRUE");
+    assert.deepEqual(tiny[1], ["l2", u]);
+    assert.ok(near(tiny[2]?.[1], -1, 1e-12));
+    const huge = lmoments([0, 0, 0, 0, 1e308, 1e308, 1e308, 1e308], ",8,FALSE");
+    assert.deepEqual(huge[7], ["l8", "#NUM!"]);
+    assert.deepEqual(lmoments([7], ",2").at(1), ["l2", "#DIV/0!"]);
+  });
+
+  it("refuses text for standardize, and ECDF text for x", () => {
+    assert.deepEqual(lmoments([1, 2, 3], ',4,"yes"'), [["#VALUE!"]]);
+    assert.deepEqual(ecdf([1, 2, 3], ',"x"'), [["#VALUE!"]]);
   });
 
   it("refuses an order count outside 1 to 20", () => {
@@ -133,6 +150,14 @@ describe("BARNARD.TEST and BOSCHLOO.TEST", () => {
     assert.ok(
       Math.abs(sum('BARNARD.TEST({7,12;8,3},"less",TRUE,TRUE)') - Number(formulaValue('=INDEX(BARNARD.TEST({7,12;8,3},"less",TRUE),1,2)')) - 0.03407) < 1e-4,
     );
+  });
+
+  it("refuse fractional counts, and text for detail or pooled", () => {
+    ["BARNARD", "BOSCHLOO"].forEach((test) => {
+      assert.equal(formulaValue(`=${test}.TEST({1.5,2;3,4})`), "#NUM!", test);
+      assert.equal(formulaValue(`=${test}.TEST({1,2;3,4},"less","yes")`), "#VALUE!", test);
+    });
+    assert.equal(formulaValue('=BARNARD.TEST({1,2;3,4},"less",FALSE,"yes")'), "#VALUE!");
   });
 
   it("refuse a table past the size limit before a column of zeros, a table not 2×2 and an unknown alternative", () => {

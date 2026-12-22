@@ -2231,6 +2231,14 @@
       "moments": [0.6666666666666666]
     },
     {
+      "kind": "lmoment",
+      "source": "exact",
+      "sample": [-1e308, -1e308, 1.0, 1e308, 1e308],
+      "orders": 1,
+      "standardize": true,
+      "moments": [0.2]
+    },
+    {
       "kind": "table",
       "table": [
         [1, 12],

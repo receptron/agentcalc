@@ -109,6 +109,7 @@ def fixed_lmoment_cases(rng):
         exact_lmoment_case([0.0] * 10 + [1.0] * 10, 20, True),
         exact_lmoment_case([0.0] * 10 + [1e307] * 10, 20, True),
         exact_lmoment_case([-1e16, 2.0, 1e16], 1, True),
+        exact_lmoment_case([-1e308, -1e308, 1.0, 1e308, 1e308], 1, True),
     ]
 
 

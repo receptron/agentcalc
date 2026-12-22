@@ -7,7 +7,7 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellArray, CellValue } from "../types";
+import type { CellArray } from "../types";
 import { countTable, isTwoByTwo } from "./countTables";
 import { ecdf } from "./ecdf-math";
 import { barnardExact, boschlooExact } from "./exact-unconditional-math";
@@ -16,7 +16,7 @@ import { lMoments } from "./lmoments-math";
 import { rangeNumbers } from "./statistical";
 import { booleanArg, isLeftOut, numbersArg, optionalNumberArg, type Read } from "./table-args";
 import { DETAIL_SPILLS, detailSpillsAt, testOptions } from "./testArgs";
-import { testAnswer, type TestOutcome } from "./testResult";
+import { statisticCell, testAnswer, type TestOutcome } from "./testResult";
 
 const X_AT = 1;
 const CONFIDENCE_AT = 2;
@@ -61,9 +61,6 @@ function ordersArg(args: string[], context: FunctionContext): Read<number> {
   return isSpreadsheetErrorValue(orders) || (Number.isInteger(orders) && orders >= 1 && orders <= MAX_ORDERS) ? orders : NUM_ERROR;
 }
 
-/** An L-moment that is not finite (an order past the sample's size, or a ratio over λ₂ of 0) is #DIV/0!. */
-const momentCell = (moment: number): CellValue => (Number.isFinite(moment) ? moment : DIV_ZERO_ERROR);
-
 // LMOMENTS(values, [n], [standardize])
 const lmomentsHandler: FunctionHandler = (args, context) => {
   const values = sampleArg(args, context);
@@ -73,7 +70,7 @@ const lmomentsHandler: FunctionHandler = (args, context) => {
   const standardize = booleanArg(args, context, STANDARDIZE_AT, true);
   if (isSpreadsheetErrorValue(standardize)) return standardize;
   const label = (k: number): string => (standardize && k >= 2 ? `t${k + 1}` : `l${k + 1}`);
-  const rows: CellArray = lMoments(values, orders, standardize).map((moment, k) => [label(k), momentCell(moment)]);
+  const rows: CellArray = lMoments(values, orders, standardize).map((moment, k) => [label(k), statisticCell(moment)]);
   return rows;
 };
 
