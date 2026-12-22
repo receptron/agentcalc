@@ -31,7 +31,7 @@ export interface AcceptedStep extends Stepped {
   h: number;
 }
 
-type Interpolant = (t: number) => number[];
+export type Interpolant = (t: number) => number[];
 
 export interface Scheme {
   c: readonly number[];
