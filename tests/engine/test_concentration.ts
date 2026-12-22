@@ -343,13 +343,21 @@ describe("concentration measures' round-seven cases", () => {
     assert.deepEqual(
       spilledBeside("=RLE(A1:B2)", [
         [1, ""],
-        ["", 2],
+        [2, 2],
       ]),
       [
         [1, 1],
-        ["", 2],
-        [2, 1],
+        ["", 1],
+        [2, 2],
       ],
     );
+  });
+});
+
+describe("RLE over a sparse reference with an interior gap", () => {
+  it("counts the blank places between stored cells as their own run", () => {
+    const sheet: SheetData = { name: "S", data: [[{ v: 1 }], [{ v: 2 }]] };
+    const at = (row: number, column: number): string => `=INDEX(RLE(S!A1:B3), ${row}, ${column})`;
+    assert.deepEqual(valuesOn([sheet], ["=ROWS(RLE(S!A1:B3))", at(2, 2), at(3, 1), at(4, 2)]), [4, 1, 2, 3]);
   });
 });

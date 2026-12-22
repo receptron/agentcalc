@@ -196,7 +196,7 @@ const rleHandler: FunctionHandler = (args, context) => {
     minArgs: 1,
     maxArgs: 2,
     description:
-      'Each value\'s ABC class: largest first, "A" while the cumulative share up to and including it is at most the first cut, "B" the second, and so on (cuts 0.8 and 0.95 by default); spills (not an Excel function)',
+      'Each value\'s ABC class: largest first, "A" while the cumulative share up to and including it is at most the first cut (a share within 1e-10 of a cut counts as on it), "B" the second, and so on (cuts 0.8 and 0.95 by default); spills (not an Excel function)',
     examples: ["ABC.CLASS(B2:B500)", "ABC.CLASS(B2:B500, {0.7, 0.9})"],
   },
   {
