@@ -211,5 +211,6 @@ import "./graph";
 import "./graph-communities";
 import "./graph-flows";
 import "./geometry";
+import "./forecast-evaluation";
 
 export { functionRegistry } from "../registry";
