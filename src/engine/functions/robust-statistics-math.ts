@@ -5,12 +5,14 @@
  */
 
 import { DIV_ZERO_ERROR, finiteOrNum, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { mean, percentileInclusive, populationStdev, sumOfSquaredDeviations } from "./analysis-math";
-import { atUnitScale, squaresLeaveRange } from "./unit-scale-math";
-import { worksheetSampleStdev } from "./worksheet-spread-math";
+import { mean, percentileInclusive, populationStdev } from "./analysis-math";
 import { normalQuantile } from "./distribution-math";
 import { overflowSafe } from "./overflowSafe";
-import { computeMedian } from "./statistical-math";
+import { computeMedian, sampleStdev } from "./statistical-math";
+import { exactStandardError, exactVariation, needsExactWork } from "./exact-sample-statistics-math";
+
+// A sample spread needs two values.
+const MIN_SPREAD_COUNT = 2;
 
 type Result = number | SpreadsheetError;
 
@@ -44,7 +46,8 @@ export function medianAbsoluteDeviation(values: number[], scale: number): Result
 
 /** The sample standard deviation over √n; fewer than two values: #DIV/0!, as STDEV.S. */
 export function standardError(values: number[]): Result {
-  const deviation = worksheetSampleStdev(values);
+  if (values.length >= MIN_SPREAD_COUNT && needsExactWork(values)) return exactStandardError(values);
+  const deviation = sampleStdev(values);
   return isNumber(deviation) ? deviation / Math.sqrt(values.length) : deviation;
 }
 
@@ -55,17 +58,12 @@ export const interquartileRange = scaledStatistic((values) => {
   return isNumber(upper) ? upper - lower : upper;
 });
 
-/** The population standard deviation over the mean; no values, or a mean of 0: #DIV/0!. The ratio does not change
- *  with the values' power of two, so where their squares or the plain ratio leave the double range it is worked on
- *  the values shifted to unit scale. */
-export function coefficientOfVariation(values: number[]): Result {
-  const plain = plainVariation(values);
-  const leaves = squaresLeaveRange(values, sumOfSquaredDeviations(values)) || (isNumber(plain) && !Number.isFinite(plain) && values.every(Number.isFinite));
-  return leaves ? plainVariation(atUnitScale(values)) : plain;
-}
+const finiteOrDivZero = (value: number | null): Result => (value === null ? DIV_ZERO_ERROR : finiteOrNum(value));
 
-function plainVariation(values: number[]): Result {
+/** The population standard deviation over the mean; no values, or a mean of 0: #DIV/0!. */
+export function coefficientOfVariation(values: number[]): Result {
   if (values.length === 0) return DIV_ZERO_ERROR;
+  if (needsExactWork(values)) return finiteOrDivZero(exactVariation(values));
   const [centre, deviation] = [mean(values), populationStdev(values)];
   if (!isNumber(deviation)) return deviation;
   return centre === 0 ? DIV_ZERO_ERROR : deviation / centre;

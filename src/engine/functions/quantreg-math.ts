@@ -13,6 +13,8 @@ import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-e
 import type { CellValue } from "../types";
 import { percentileInclusive } from "./analysis-math";
 import { worksheetPopulationStdev } from "./worksheet-spread-math";
+import { needsExactWork } from "./exact-sample-statistics-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { endsAround, studentReach, twoTailCritical } from "./student-reach-math";
 import { normalInverse, quadraticForm, residualsAt, weightedCoefficients, type DesignData } from "./irls-math";
@@ -75,8 +77,21 @@ const numberOrNaN = (value: number | SpreadsheetError): number => (typeof value 
 /** Φ⁻¹, or not a number outside (0, 1). */
 const quantileOrNaN = (p: number): number => (p > 0 && p < 1 ? normalQuantile(p) : Number.NaN);
 
-/** statsmodels' `hall_sheather(n, q)`, scaled by min(σ of y, IQR of the residuals / 1.34) through Φ⁻¹. */
+/** The power of two that brings the largest magnitude to about 1, where any value is past the plain scale; else 0. */
+function scaleExponentOf(values: readonly number[]): number {
+  if (!needsExactWork(values)) return 0;
+  return -Math.floor(Math.log2(Math.max(...values.map(Math.abs))));
+}
+
+/** The bandwidth worked with y and the residuals scaled by a power of two, which it scales with, the power restored last. */
 function bandwidth(ys: number[], residuals: number[], q: number): number {
+  const exponent = scaleExponentOf([...ys, ...residuals]);
+  const scaled = (values: number[]): number[] => values.map((value) => timesPowerOfTwo(value, exponent));
+  return timesPowerOfTwo(plainBandwidth(scaled(ys), scaled(residuals), q), -exponent);
+}
+
+/** statsmodels' `hall_sheather(n, q)`, scaled by min(σ of y, IQR of the residuals / 1.34) through Φ⁻¹. */
+function plainBandwidth(ys: number[], residuals: number[], q: number): number {
   const z = normalQuantile(q);
   const shape = (HALL_SHEATHER_NUMERATOR * normalDensity(z) ** 2) / (2 * z * z + 1);
   const raw = ys.length ** -ONE_THIRD * normalQuantile(1 - BANDWIDTH_ALPHA / 2) ** TWO_THIRDS * shape ** ONE_THIRD;

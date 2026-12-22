@@ -4,7 +4,7 @@
  * shortfall and market beta over returns. The spreadsheet arguments are read in risk-metrics.ts.
  */
 
-import { correctedSumOfProducts, correctedSumOfSquares, deviationsFromMean } from "./centredDeviations";
+import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
 import { sumOfProducts } from "./exact-residual-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { lossTail, type LossTail } from "./loss-tail-math";
@@ -16,10 +16,10 @@ import { annualisedScaledRatio } from "./scaled-ratio-math";
 import { sampleMean } from "./sampleMean";
 import { downsideSquares, sortinoFromSquares } from "./sortino-ratio-math";
 import { scaledSampleStdev } from "./scaled-spread-math";
+import { exactBeta, exactSampleStdev, exactSharpe, exactVolatility, needsExactWork, staysUnderPlainTop } from "./exact-sample-statistics-math";
+import { exactMean } from "./exactMoments";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { sampleSquaredDeviations, sampleStdev, sampleVariance } from "./statistical-math";
-import { atUnitScale, squaresLeaveRange } from "./unit-scale-math";
-import { scaleExponent } from "./equilibration";
+import { sampleStdev, sampleVariance } from "./statistical-math";
 import { equivalentRate } from "../moreFinancialMath";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
@@ -56,12 +56,19 @@ export function compoundGrowth(prices: readonly number[], periodsPerYear: number
 const annualised = (value: Answer, periodsPerYear: number): Answer =>
   periodsPerYear <= 0 ? NUM_ERROR : typeof value === "number" ? finiteOrNum(value * Math.sqrt(periodsPerYear)) : value;
 
+/** Whether a sample is worked exactly: two or more values, one past the plain scale, all finite. */
+const worksExactly = (values: readonly number[]): boolean => values.length >= MIN_SAMPLE && needsExactWork(values);
+
+/** An exact answer, #DIV/0! where it had no spread to divide by. */
+const finiteOrNoSpread = (value: number | null): Answer => (value === null ? DIV_ZERO_ERROR : finiteOrNum(value));
+
+const isPeriods = (periodsPerYear: number): boolean => Number.isFinite(periodsPerYear) && periodsPerYear > 0;
+
 /** `r.std(ddof=1) * sqrt(periods)`. */
-export function volatility(returns: readonly number[], periodsPerYear: number): Answer {
-  const spread = scaledSampleStdev(returns);
-  if (isSpreadsheetErrorValue(spread) || spread.exponent === 0) return annualised(isSpreadsheetErrorValue(spread) ? spread : spread.mantissa, periodsPerYear);
-  return periodsPerYear <= 0 ? NUM_ERROR : finiteOrNum(timesPowerOfTwo(spread.mantissa * Math.sqrt(periodsPerYear), spread.exponent));
-}
+export const volatility = (returns: readonly number[], periodsPerYear: number): Answer =>
+  worksExactly(returns) && isPeriods(periodsPerYear)
+    ? finiteOrNum(exactVolatility(returns, periodsPerYear))
+    : annualised(sampleStdev([...returns]), periodsPerYear);
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
@@ -90,6 +97,7 @@ function plainSortino(over: readonly number[], periodsPerYear: number): Answer {
 }
 
 function rescuedSharpe(over: readonly number[], periodsPerYear: number): Answer {
+  if (worksExactly(over)) return finiteOrNoSpread(exactSharpe(over, periodsPerYear));
   const spread = scaledSampleStdev(over);
   if (isSpreadsheetErrorValue(spread)) return spread;
   return spread.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, spread, periodsPerYear);
@@ -131,10 +139,12 @@ interface NormalFit {
 /** The normal fit's mean and sample standard deviation, and its z at 1 − confidence. */
 function normalFit(returns: readonly number[], confidence: number): NormalFit | SpreadsheetError {
   if (!isConfidence(confidence)) return NUM_ERROR;
-  const spread = scaledSampleStdev(returns);
+  const exactly = worksExactly(returns);
+  // Past the top main's spread shifted by a power of two holds, and the fit's rounding there is pinned to it.
+  const spread = exactly && staysUnderPlainTop(returns) ? exactSampleStdev(returns) : scaledSampleStdev(returns);
   if (isSpreadsheetErrorValue(spread)) return spread;
   if (spread.mantissa === 0) return DIV_ZERO_ERROR;
-  return { mean: overflowFreeMean(returns), spread, loss: lossTail(confidence) };
+  return { mean: exactly ? exactMean(returns) : overflowFreeMean(returns), spread, loss: lossTail(confidence) };
 }
 
 /** mean + spread · z; a fit over a non-finite return keeps the plain sum, as its rounding is not this rule's. */
@@ -170,30 +180,10 @@ export function conditionalVar(returns: readonly number[], confidence: number, m
   return sampleMean(returns.filter((value) => value <= threshold));
 }
 
-/** `cov(r, b, ddof=1) / var(b, ddof=1)`; series of different lengths #N/A, a benchmark without spread #DIV/0!. Where
- *  the benchmark's squares or the plain answer leave the double range, each series is shifted to unit scale on its own,
- *  and β, which scales as the returns over the benchmark, is shifted back by the difference of the powers. */
+/** `cov(r, b, ddof=1) / var(b, ddof=1)`; series of different lengths #N/A, a benchmark without spread #DIV/0!. */
 export function marketBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
   if (returns.length !== benchmark.length) return NA_ERROR;
-  const plain = plainBeta(returns, benchmark);
-  if (!betaLeavesRange(returns, benchmark, plain)) return plain;
-  const [returnsExponent, benchmarkExponent] = [scaleExponent(returns), scaleExponent(benchmark)];
-  const shifted = centredBeta(atUnitScale(returns, returnsExponent), atUnitScale(benchmark, benchmarkExponent));
-  return typeof shifted === "number" ? finiteOrNum(timesPowerOfTwo(shifted, returnsExponent - benchmarkExponent)) : shifted;
-}
-
-const betaLeavesRange = (returns: readonly number[], benchmark: readonly number[], plain: Answer): boolean =>
-  [...returns, ...benchmark].every(Number.isFinite) && (squaresLeaveRange(benchmark, sampleSquaredDeviations(benchmark)) || plain === NUM_ERROR);
-
-/** Σ(r − r̄)(b − b̄) / Σ(b − b̄)², both sums over the same deviations, so a series against itself is exactly 1. */
-function centredBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
-  const benchmarkDeviations = deviationsFromMean(benchmark);
-  const spread = correctedSumOfSquares(benchmarkDeviations);
-  if (returns.length < MIN_SAMPLE) return DIV_ZERO_ERROR;
-  return spread === 0 ? DIV_ZERO_ERROR : correctedSumOfProducts(deviationsFromMean(returns), benchmarkDeviations) / spread;
-}
-
-function plainBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
+  if (worksExactly([...returns, ...benchmark]) && benchmark.length >= MIN_SAMPLE) return finiteOrNoSpread(exactBeta(returns, benchmark));
   const variance = sampleVariance([...benchmark]);
   if (typeof variance !== "number") return variance;
   if (variance === 0) return DIV_ZERO_ERROR;

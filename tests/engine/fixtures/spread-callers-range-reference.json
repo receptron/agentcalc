@@ -323,6 +323,705 @@
     },
     {
       "name": "SEM",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "expected": 5.773502691896258e-101
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "periods": 1.0,
+      "expected": 1e-100
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "periods": 252.0,
+      "expected": 1.5874507866387543e-99
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "periods": 1e300,
+      "expected": 1e50
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "periods": 1.0,
+      "expected": 1.6468854861374884e-224
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "periods": 252.0,
+      "expected": 2.6143496604729033e-223
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "periods": 1e300,
+      "expected": 1.6468854861374885e-74
+    },
+    {
+      "name": "VARIATION",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "expected": 4.957822433924599e223
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e-100,
+      "cvar": -2.0627128075074257e-100,
+      "varParamScale": 1.6448536269514724e-100,
+      "cvarScale": 2.0627128075074257e-100
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e-100, 1e-100, 5e-324],
+      "confidence": 0.99,
+      "varParam": -2.326347874040841e-100,
+      "cvar": -2.665214220345805e-100,
+      "varParamScale": 2.326347874040841e-100,
+      "cvarScale": 2.665214220345805e-100
+    },
+    {
+      "name": "SEM",
+      "values": [-1e100, 1e100, 1e-250],
+      "expected": 5.773502691896257e99
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e100, 1e100, 1e-250],
+      "periods": 1.0,
+      "expected": 1e100
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e100, 1e100, 1e-250],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e101
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e100, 1e100, 1e-250],
+      "periods": 1e300,
+      "expected": 1.0000000000000001e250
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e100, 1e100, 1e-250],
+      "periods": 1.0,
+      "expected": 0.0
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e100, 1e100, 1e-250],
+      "periods": 252.0,
+      "expected": 0.0
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e100, 1e100, 1e-250],
+      "periods": 1e300,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "VARIATION",
+      "values": [-1e100, 1e100, 1e-250],
+      "expected": null
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e100, 1e100, 1e-250],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514723e100,
+      "cvar": -2.0627128075074256e100,
+      "varParamScale": 1.6448536269514723e100,
+      "cvarScale": 2.0627128075074256e100
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e100, 1e100, 1e-250],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408408e100,
+      "cvar": -2.6652142203458046e100,
+      "varParamScale": 2.3263478740408408e100,
+      "cvarScale": 2.6652142203458046e100
+    },
+    {
+      "name": "SEM",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "expected": 5.83992399055641e194
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "periods": 1.0,
+      "expected": 8.258899710672882e194
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "periods": 252.0,
+      "expected": 1.3110596842478247e196
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "periods": 1.0,
+      "expected": 1.2101198177798968e16
+    },
+    {
+      "name": "SHARPE",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "periods": 252.0,
+      "expected": 1.9210056566618432e17
+    },
+    {
+      "name": "SHARPE",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "periods": 1e300,
+      "expected": 1.2101198177798969e166
+    },
+    {
+      "name": "VARIATION",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "expected": 5.843279076974508e-17
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "confidence": 0.95,
+      "varParam": 9.994258212941908e210,
+      "cvar": 9.994258212941908e210,
+      "varParamScale": 9.994258212941912e210,
+      "cvarScale": 9.994258212941912e210
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "confidence": 0.99,
+      "varParam": 9.994258212941908e210,
+      "cvar": 9.994258212941908e210,
+      "varParamScale": 9.994258212941912e210,
+      "cvarScale": 9.994258212941912e210
+    },
+    {
+      "name": "SEM",
+      "values": [-1.5e308, 1.5e308],
+      "expected": 1.5e308
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1.5e308, 1.5e308],
+      "periods": 1.0,
+      "expected": null
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1.5e308, 1.5e308],
+      "periods": 252.0,
+      "expected": null
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1.5e308, 1.5e308],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1.5e308, 1.5e308],
+      "periods": 1.0,
+      "expected": 0.0
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1.5e308, 1.5e308],
+      "periods": 252.0,
+      "expected": 0.0
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1.5e308, 1.5e308],
+      "periods": 1e300,
+      "expected": 0.0
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1.5e308, 1.5e308],
+      "confidence": 0.95,
+      "varParam": null,
+      "cvar": null,
+      "varParamScale": null,
+      "cvarScale": null
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1.5e308, 1.5e308],
+      "confidence": 0.99,
+      "varParam": null,
+      "cvar": null,
+      "varParamScale": null,
+      "cvarScale": null
+    },
+    {
+      "name": "SEM",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "expected": 5.7735026918962574e-201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "periods": 1.0,
+      "expected": 1e-200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "periods": 252.0,
+      "expected": 1.5874507866387544e-199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "periods": 1e300,
+      "expected": 1e-50
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "periods": 1.0,
+      "expected": 3.3333333333333333e-21
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "periods": 252.0,
+      "expected": 5.291502622129181e-20
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "periods": 1e300,
+      "expected": 3.333333333333334e129
+    },
+    {
+      "name": "VARIATION",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "expected": 2.449489742783178e20
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514723e-200,
+      "cvar": -2.0627128075074255e-200,
+      "varParamScale": 1.6448536269514723e-200,
+      "cvarScale": 2.0627128075074255e-200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e-200, 1e-220, 1e-200],
+      "confidence": 0.99,
+      "varParam": -2.326347874040841e-200,
+      "cvar": -2.6652142203458046e-200,
+      "varParamScale": 2.326347874040841e-200,
+      "cvarScale": 2.6652142203458046e-200
+    },
+    {
+      "name": "SEM",
+      "values": [-1e200, 1.0, 1e200],
+      "expected": 5.773502691896257e199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e200, 1.0, 1e200],
+      "periods": 1.0,
+      "expected": 1e200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e200, 1.0, 1e200],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e200, 1.0, 1e200],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e200, 1.0, 1e200],
+      "periods": 1.0,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e200, 1.0, 1e200],
+      "periods": 252.0,
+      "expected": 5.291502622129182e-200
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e200, 1.0, 1e200],
+      "periods": 1e300,
+      "expected": 3.333333333333334e-51
+    },
+    {
+      "name": "VARIATION",
+      "values": [-1e200, 1.0, 1e200],
+      "expected": 2.449489742783178e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e200, 1.0, 1e200],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e200,
+      "cvar": -2.0627128075074255e200,
+      "varParamScale": 1.6448536269514724e200,
+      "cvarScale": 2.0627128075074255e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e200, 1.0, 1e200],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408407e200,
+      "cvar": -2.6652142203458043e200,
+      "varParamScale": 2.3263478740408407e200,
+      "cvarScale": 2.6652142203458043e200
+    },
+    {
+      "name": "SEM",
+      "values": [-1e200, 1e200, 1.0],
+      "expected": 5.773502691896257e199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e200, 1e200, 1.0],
+      "periods": 1.0,
+      "expected": 1e200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e200, 1e200, 1.0],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [-1e200, 1e200, 1.0],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e200, 1e200, 1.0],
+      "periods": 1.0,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e200, 1e200, 1.0],
+      "periods": 252.0,
+      "expected": 5.291502622129182e-200
+    },
+    {
+      "name": "SHARPE",
+      "values": [-1e200, 1e200, 1.0],
+      "periods": 1e300,
+      "expected": 3.333333333333334e-51
+    },
+    {
+      "name": "VARIATION",
+      "values": [-1e200, 1e200, 1.0],
+      "expected": 2.449489742783178e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e200, 1e200, 1.0],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e200,
+      "cvar": -2.0627128075074255e200,
+      "varParamScale": 1.6448536269514724e200,
+      "cvarScale": 2.0627128075074255e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [-1e200, 1e200, 1.0],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408407e200,
+      "cvar": -2.6652142203458043e200,
+      "varParamScale": 2.3263478740408407e200,
+      "cvarScale": 2.6652142203458043e200
+    },
+    {
+      "name": "SEM",
+      "values": [1.0, -1e200, 1e200],
+      "expected": 5.773502691896257e199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1.0, -1e200, 1e200],
+      "periods": 1.0,
+      "expected": 1e200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1.0, -1e200, 1e200],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1.0, -1e200, 1e200],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [1.0, -1e200, 1e200],
+      "periods": 1.0,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "SHARPE",
+      "values": [1.0, -1e200, 1e200],
+      "periods": 252.0,
+      "expected": 5.291502622129182e-200
+    },
+    {
+      "name": "SHARPE",
+      "values": [1.0, -1e200, 1e200],
+      "periods": 1e300,
+      "expected": 3.333333333333334e-51
+    },
+    {
+      "name": "VARIATION",
+      "values": [1.0, -1e200, 1e200],
+      "expected": 2.449489742783178e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1.0, -1e200, 1e200],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e200,
+      "cvar": -2.0627128075074255e200,
+      "varParamScale": 1.6448536269514724e200,
+      "cvarScale": 2.0627128075074255e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1.0, -1e200, 1e200],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408407e200,
+      "cvar": -2.6652142203458043e200,
+      "varParamScale": 2.3263478740408407e200,
+      "cvarScale": 2.6652142203458043e200
+    },
+    {
+      "name": "SEM",
+      "values": [1.0, 1e200, -1e200],
+      "expected": 5.773502691896257e199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1.0, 1e200, -1e200],
+      "periods": 1.0,
+      "expected": 1e200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1.0, 1e200, -1e200],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1.0, 1e200, -1e200],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [1.0, 1e200, -1e200],
+      "periods": 1.0,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "SHARPE",
+      "values": [1.0, 1e200, -1e200],
+      "periods": 252.0,
+      "expected": 5.291502622129182e-200
+    },
+    {
+      "name": "SHARPE",
+      "values": [1.0, 1e200, -1e200],
+      "periods": 1e300,
+      "expected": 3.333333333333334e-51
+    },
+    {
+      "name": "VARIATION",
+      "values": [1.0, 1e200, -1e200],
+      "expected": 2.449489742783178e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1.0, 1e200, -1e200],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e200,
+      "cvar": -2.0627128075074255e200,
+      "varParamScale": 1.6448536269514724e200,
+      "cvarScale": 2.0627128075074255e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1.0, 1e200, -1e200],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408407e200,
+      "cvar": -2.6652142203458043e200,
+      "varParamScale": 2.3263478740408407e200,
+      "cvarScale": 2.6652142203458043e200
+    },
+    {
+      "name": "SEM",
+      "values": [1e200, -1e200, 1.0],
+      "expected": 5.773502691896257e199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1e200, -1e200, 1.0],
+      "periods": 1.0,
+      "expected": 1e200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1e200, -1e200, 1.0],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1e200, -1e200, 1.0],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [1e200, -1e200, 1.0],
+      "periods": 1.0,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "SHARPE",
+      "values": [1e200, -1e200, 1.0],
+      "periods": 252.0,
+      "expected": 5.291502622129182e-200
+    },
+    {
+      "name": "SHARPE",
+      "values": [1e200, -1e200, 1.0],
+      "periods": 1e300,
+      "expected": 3.333333333333334e-51
+    },
+    {
+      "name": "VARIATION",
+      "values": [1e200, -1e200, 1.0],
+      "expected": 2.449489742783178e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1e200, -1e200, 1.0],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e200,
+      "cvar": -2.0627128075074255e200,
+      "varParamScale": 1.6448536269514724e200,
+      "cvarScale": 2.0627128075074255e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1e200, -1e200, 1.0],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408407e200,
+      "cvar": -2.6652142203458043e200,
+      "varParamScale": 2.3263478740408407e200,
+      "cvarScale": 2.6652142203458043e200
+    },
+    {
+      "name": "SEM",
+      "values": [1e200, 1.0, -1e200],
+      "expected": 5.773502691896257e199
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1e200, 1.0, -1e200],
+      "periods": 1.0,
+      "expected": 1e200
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1e200, 1.0, -1e200],
+      "periods": 252.0,
+      "expected": 1.5874507866387542e201
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [1e200, 1.0, -1e200],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [1e200, 1.0, -1e200],
+      "periods": 1.0,
+      "expected": 3.3333333333333335e-201
+    },
+    {
+      "name": "SHARPE",
+      "values": [1e200, 1.0, -1e200],
+      "periods": 252.0,
+      "expected": 5.291502622129182e-200
+    },
+    {
+      "name": "SHARPE",
+      "values": [1e200, 1.0, -1e200],
+      "periods": 1e300,
+      "expected": 3.333333333333334e-51
+    },
+    {
+      "name": "VARIATION",
+      "values": [1e200, 1.0, -1e200],
+      "expected": 2.449489742783178e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1e200, 1.0, -1e200],
+      "confidence": 0.95,
+      "varParam": -1.6448536269514724e200,
+      "cvar": -2.0627128075074255e200,
+      "varParamScale": 1.6448536269514724e200,
+      "cvarScale": 2.0627128075074255e200
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [1e200, 1.0, -1e200],
+      "confidence": 0.99,
+      "varParam": -2.3263478740408407e200,
+      "cvar": -2.6652142203458043e200,
+      "varParamScale": 2.3263478740408407e200,
+      "cvarScale": 2.6652142203458043e200
+    },
+    {
+      "name": "SEM",
       "values": [0.0, 0.0, 1e-323, -1.5e-323],
       "expected": 5e-324
     },
@@ -2944,6 +3643,177 @@
       "other": [3.2e-162, 3.2e-162],
       "paired": true,
       "expected": -1.0
+    },
+    {
+      "name": "CAPM.BETA",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1.8645851828000517e-154, 1.8645851828000517e-154],
+      "expected": 2.6815615859885196e53
+    },
+    {
+      "name": "COHEN.D",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1.8645851828000517e-154, 1.8645851828000517e-154],
+      "paired": false,
+      "expected": 0.0
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1.8645851828000517e-154, 1.8645851828000517e-154],
+      "paired": false,
+      "expected": 0.0
+    },
+    {
+      "name": "COHEN.D",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1.8645851828000517e-154, 1.8645851828000517e-154],
+      "paired": true,
+      "expected": 0.0
+    },
+    {
+      "name": "CAPM.BETA",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1e154, 1e154],
+      "expected": 5e-255
+    },
+    {
+      "name": "COHEN.D",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1e154, 1e154],
+      "paired": false,
+      "expected": 0.0
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1e154, 1e154],
+      "paired": false,
+      "expected": 0.0
+    },
+    {
+      "name": "COHEN.D",
+      "values": [1e300, -1e300, 0.0, 1e-100],
+      "other": [0.0, 0.0, -1e154, 1e154],
+      "paired": true,
+      "expected": 0.0
+    },
+    {
+      "name": "CAPM.BETA",
+      "values": [0.0, 1e-250],
+      "other": [0.0, 1e-100],
+      "expected": 1e-150
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1e-250],
+      "other": [0.0, 1e-100],
+      "paired": false,
+      "expected": -1.0
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [0.0, 1e-250],
+      "other": [0.0, 1e-100],
+      "paired": false,
+      "expected": -0.5714285714285714
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1e-250],
+      "other": [0.0, 1e-100],
+      "paired": true,
+      "expected": -1.0
+    },
+    {
+      "name": "CAPM.BETA",
+      "values": [0.0, 1.5e154],
+      "other": [1.5e154, 3e154],
+      "expected": 1.0
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1.5e154],
+      "other": [1.5e154, 3e154],
+      "paired": false,
+      "expected": -1.4142135623730951
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [0.0, 1.5e154],
+      "other": [1.5e154, 3e154],
+      "paired": false,
+      "expected": -0.8081220356417687
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1.5e154],
+      "other": [1.5e154, 3e154],
+      "paired": true,
+      "expected": -1.4142135623730951
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1e-200],
+      "other": [1.0, 1.0],
+      "paired": false,
+      "expected": -2e200
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [0.0, 1e-200],
+      "other": [1.0, 1.0],
+      "paired": false,
+      "expected": -1.1428571428571429e200
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1e-200],
+      "other": [1.0, 1.0],
+      "paired": true,
+      "expected": -2e200
+    },
+    {
+      "name": "COHEN.D",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "other": [9.994258212941909e210, 9.994258212941909e210],
+      "paired": false,
+      "expected": 1.0
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "other": [9.994258212941909e210, 9.994258212941909e210],
+      "paired": false,
+      "expected": 0.5714285714285714
+    },
+    {
+      "name": "COHEN.D",
+      "values": [9.99425821294191e210, 9.994258212941909e210],
+      "other": [9.994258212941909e210, 9.994258212941909e210],
+      "paired": true,
+      "expected": 1.0
+    },
+    {
+      "name": "COHEN.D",
+      "values": [-1e-100, 1e-100],
+      "other": [1e-310, 1e-310],
+      "paired": false,
+      "expected": -9.99999999999997e-211
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [-1e-100, 1e-100],
+      "other": [1e-310, 1e-310],
+      "paired": false,
+      "expected": -5.714285714285696e-211
+    },
+    {
+      "name": "COHEN.D",
+      "values": [-1e-100, 1e-100],
+      "other": [1e-310, 1e-310],
+      "paired": true,
+      "expected": -9.99999999999997e-211
     },
     {
       "name": "CAPM.BETA",

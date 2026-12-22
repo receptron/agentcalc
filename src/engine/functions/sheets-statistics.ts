@@ -16,7 +16,7 @@ import {
 } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { rowsOfRange } from "../cellArray";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { firstError, isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
 import { invalidRefError } from "../formulaError";
@@ -25,7 +25,9 @@ import { namesMissingSheet } from "../rangeArguments";
 import { allRead, isLeftOut, tableArg, type Read } from "./table-args";
 import { soleErrorOf } from "./soleError";
 import { collectNumbersOrError } from "./statistical";
-import { worksheetSampleStdev } from "./worksheet-spread-math";
+import { sampleStdev } from "./statistical-math";
+import { exactSampleStdev, needsExactWork } from "./exact-sample-statistics-math";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { confidenceT } from "./distributions";
 import { PAIRED_PLACES } from "../requiredPlace";
 
@@ -101,9 +103,20 @@ const marginOfErrorHandler: FunctionHandler = (args, context) => {
   const values = collectNumbersOrError([requiredArg(context, args, 0)], context);
   if (isSpreadsheetErrorValue(values)) return values;
   const confidence = numberArgument(requiredArg(context, args, 1), context);
-  const spread = worksheetSampleStdev(values);
+  if (values.length >= MIN_SPREAD_COUNT && needsExactWork(values)) return scaledMargin(exactSampleStdev(values), confidence, values.length);
+  const spread = sampleStdev(values);
   return isSpreadsheetErrorValue(spread) ? spread : confidenceT([1 - confidence, spread, values.length]);
 };
+
+// A sample spread needs two values.
+const MIN_SPREAD_COUNT = 2;
+
+/** CONFIDENCE.T is the spread times t/√n, so a spread carried with its power apart meets that factor before the power. */
+function scaledMargin(spread: ScaledNumber, confidence: number, count: number): number | SpreadsheetError {
+  if (spread.mantissa === 0) return confidenceT([1 - confidence, 0, count]);
+  const factor = confidenceT([1 - confidence, 1, count]);
+  return typeof factor === "number" ? finiteOrNum(timesPowerOfTwo(spread.mantissa * factor, spread.exponent)) : factor;
+}
 
 functionRegistry.register({
   name: "ISBETWEEN",

@@ -9,35 +9,35 @@ profile's standard deviation.
 
 ## Rule
 
-Each caller has its own contract, because a ratio's scale cancels while a spread's does not.
+A sample whose values all lie in the plain scale (0, or a magnitude in [2^-400, 2^400]) keeps main's arithmetic
+unchanged. A sample of finite values with any value outside it is worked exactly:
 
-- A spread on its own (SEM, MARGINOFERROR, the table profile, QUANTREG's bandwidth) uses the worksheet spread from
-  #329 (`worksheetSampleStdev` / `worksheetPopulationStdev`).
-- `scaledSampleStdev` carries a spread whose squares fall among the subnormals as the spread of the values shifted
-  to unit scale, with the power of two apart. SHARPE, VOLATILITY, VAR.PARAM and CVAR read it.
-- A ratio (VARIATION, COHEN.D, HEDGES.G) is worked on the values shifted to unit scale, by one power for every
-  series it compares, where the squares or the plain answer leave the range.
-- CAPM.BETA shifts the series and the benchmark by their own powers, takes the products and the squares of the same
-  deviations, and restores the difference of the powers once. `CAPM.BETA({0,1E200},{0,1})` stays 1E200.
-- In range, every function keeps its plain answer: the shifted path is taken only where the plain one left it.
-
-`unit-scale-math.ts` holds the shift and the test of whether the squares left the range, as pure functions.
+- `exact-sample-statistics-math.ts` reads every value as an integer count of 2^-1074, takes the exact sums Σx and
+  Σx², and forms each statistic as one rational, rounded once to a double (square roots through `nearestRootOf`).
+  SHARPE, VOLATILITY, SEM, VARIATION, CAPM.BETA, COHEN.D and HEDGES.G answer that rounding; past the largest
+  double they answer `#NUM!`, and where the exact spread is 0 their usual `#DIV/0!`.
+- VAR.PARAM, CVAR and MARGINOFERROR take the exact sample spread as a mantissa and a power of two, so the normal or
+  t factor multiplies it before the power is restored. VAR.PARAM and CVAR keep main's shifted spread where a value
+  is past the top of the plain scale, whose rounding there is already pinned.
+- A spread on its own (the table profile) uses the worksheet spread from #329; QUANTREG's bandwidth scales y and
+  the residuals by a power of two, which it scales with, and restores the power last.
 
 ## Tests
 
-- `tests/tools/generate_spread_callers_range_reference.py` writes exact references (Fractions, roots settled
-  exactly; VAR.PARAM and CVAR's normal factor from mpmath) for hand-picked and generated samples at both ends of
-  the range; `tests/engine/test_spreadCallersRange.ts` checks each function against them, plus the issue's cases
-  and the helpers in both directions.
-- `tests/engine/test_scaledSpread.ts`: a subnormal spread is now carried shifted.
+- `tests/tools/generate_spread_callers_range_reference.py` writes exact references (Fractions, roots settled to the
+  nearest double; VAR.PARAM and CVAR's normal factor from mpmath) for hand-picked, generated and review-found
+  samples at both ends of the range, including every order of a cancelling sample.
+- `tests/engine/test_spreadCallersRange.ts` checks each function against them: the exact-path functions equal the
+  reference, and `#NUM!` where it is past the largest double; VAR.PARAM and CVAR within a few units of their terms.
+  It pins the issue's cases, MARGINOFERROR, DESCRIBE's std, QUANTREG's bandwidth and the helpers in both directions.
 
 ## Verification
 
-Old and new compared over generated samples across the range: in range nothing changed except CAPM.BETA answers
-that were `#NUM!` from an overflowing intermediate. The new suite fails on the old tree in every test.
+Old and new compared over generated samples (`SEED`, `TRIALS` in the scratch harness): every sample in the plain
+scale answers the same; changes are only where a value is outside it.
 
 ## Out of scope
 
-CORREL, PEARSON, RSQ, SLOPE and STEYX were probed at both ends of the range and already answer through their own
-range-safe sums. The variances inside model fits (naive Bayes, RLM, the ARIMA start, the scale tests) are not
-changed here.
+CORREL, PEARSON, RSQ, SLOPE and STEYX already answer through their own range-safe sums. QUANTREG's covariance,
+whose sparsity squared overflows for large y, and the variances inside other model fits (naive Bayes, RLM, the ARIMA
+start, the scale tests) are not changed here.
