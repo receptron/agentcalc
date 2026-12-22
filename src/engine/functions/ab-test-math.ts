@@ -31,6 +31,8 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 }
 
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
+// Each term's ln B(αA + i, βA + βB) needs the two βs' sum, which can pass the largest double.
+const sumsBetas = (a: BetaShape, b: BetaShape): boolean => Number.isFinite(a.beta + b.beta);
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is. */
 export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
@@ -44,15 +46,24 @@ export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQu
 
 /** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
-  if (summable(b)) return exactBBeatsA(a, b);
-  if (summable(a)) return 1 - exactBBeatsA(b, a);
+  if (sumsBetas(a, b) && summable(b)) return exactBBeatsA(a, b);
+  if (sumsBetas(a, b) && summable(a)) return 1 - exactBBeatsA(b, a);
   return quadratureBBeatsA(a, b, quadrature);
 }
 
 /** E[max(pA − pB, 0)], the rate expected to be lost by choosing B: ∫ f_A(x) E[max(x − pB, 0)] dx. */
-export function expectedLossOfB(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
+function lossOfB(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
   const loss = Math.max(0, quadrature.overBeta(a, b, quadrature.conditionalLoss(b)));
   return Number.isFinite(loss) ? Math.min(loss, quadrature.lossCeiling(a)) : loss;
+}
+
+const mirrored = ({ alpha, beta }: BetaShape): BetaShape => ({ alpha: beta, beta: alpha });
+
+/** E[max(pA − pB, 0)], which is also E[max((1 − pB) − (1 − pA), 0)]: where the quadrature reflects both arms
+ *  (`reflectsLoss`), that form is taken, so points and means near 1 do not cancel, unless its own arm cannot be placed. */
+export function expectedLossOfB(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
+  const reflected = quadrature.reflectsLoss(a, b) ? lossOfB(mirrored(b), mirrored(a), quadrature) : Number.NaN;
+  return Number.isNaN(reflected) ? lossOfB(a, b, quadrature) : reflected;
 }
 
 /** P(ln pB − ln pA ≤ u) − p: the log ratio's distribution function, less the target. */

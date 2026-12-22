@@ -6,7 +6,7 @@
  */
 
 import type { BetaShape, UnitPoint } from "./beta-quadrature-math";
-import { logBeta } from "./special-functions";
+import { betaFront } from "./special-functions";
 
 // The series is summed only where it settles within this many terms (`termsToSettle`).
 export const MAX_TERMS = 1000;
@@ -37,12 +37,12 @@ function seriesSum(x: number, { alpha, beta }: BetaShape, terms: number): number
 }
 
 /** E[max(x − pB, 0)] at A's point x by the positive series; null where the series is not taken. */
-export function lossBelowMean({ x: rounded, logX, logComplement }: UnitPoint, b: BetaShape): number | null {
-  // Past t ≈ −709.8 a logit point's x reads 0 though ln x is kept, and a subnormal x is still a double from it.
-  const x = rounded > 0 ? rounded : Math.exp(logX);
+export function lossBelowMean({ x, logX, logComplement }: UnitPoint, b: BetaShape): number | null {
   const terms = termsToSettle(ratioBound(x, b));
   if (!(x > 0) || !(x < b.alpha / (b.alpha + b.beta)) || terms === null) return null;
-  const front = Math.exp((b.alpha + 1) * logX + b.beta * logComplement - logBeta(b.alpha + 1, b.beta) - Math.log(b.alpha + b.beta));
+  // The deviance form where Stirling's applies: for large shapes the front's logarithms cancel, each carrying rounding.
+  const logFront = betaFront(logX, logComplement, x, Math.exp(logComplement), b.alpha + 1, b.beta).log;
+  const front = Math.exp(logFront - Math.log(b.alpha + b.beta));
   const loss = front * seriesSum(x, b, terms);
   return Number.isFinite(loss) ? loss : null;
 }
