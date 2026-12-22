@@ -1,7 +1,8 @@
 /**
  * MVNORM.DIST, MVT.DIST, HOTELLING.TEST, BOXM.TEST and MAUCHLY.TEST: not Excel or Google Sheets
- * functions; scipy's multivariate_normal.pdf and multivariate_t.pdf, and pingouin's multivariate_ttest,
- * box_m and sphericity. The rules live in multivariate-density-math.ts and multivariate-tests-math.ts;
+ * functions; scipy's multivariate_normal and multivariate_t (pdf, and cdf with cumulative TRUE), and pingouin's
+ * multivariate_ttest, box_m and sphericity. The rules live in multivariate-density-math.ts,
+ * multivariate-cdf-math.ts and multivariate-tests-math.ts;
  * the answers are laid out in multivariate-layout-math.ts.
  */
 
@@ -13,6 +14,7 @@ import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
 import type { Matrix } from "./matrix-math";
 import { densityPoints, densityColumn, groupedRows, hotellingTable, chiSquareTable, pairedRows } from "./multivariate-layout-math";
+import { normalCdfs, studentCdfs } from "./multivariate-cdf-math";
 import { normalDensities, studentDensities } from "./multivariate-density-math";
 import { boxM, hotellingOneSample, hotellingPaired, hotellingTwoSample, mauchly } from "./multivariate-tests-math";
 import { allRead, booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
@@ -66,27 +68,34 @@ function scannedMatrices(args: string[], context: FunctionContext): Read<MatrixC
 /** The scanned arguments as numbers, read only once every argument's error cells have had their turn. */
 const matricesOf = (reads: readonly MatrixCells[]): Read<Matrix[]> => allRead(reads.map((read) => numericMatrix(read.cells)));
 
-// MVNORM.DIST(x, mean, cov)
+// MVNORM.DIST(x, mean, cov, [cumulative])
 const normalHandler: FunctionHandler = (args, context) => {
   const reads = scannedMatrices(args, context);
-  const matrices = isSpreadsheetErrorValue(reads) ? reads : matricesOf(reads);
+  if (isSpreadsheetErrorValue(reads)) return reads;
+  const cumulative = booleanArg(args, context, 3);
+  if (isSpreadsheetErrorValue(cumulative)) return cumulative;
+  const matrices = matricesOf(reads);
   if (isSpreadsheetErrorValue(matrices)) return matrices;
   const [x = [], mean = [], covariance = []] = matrices;
   const points = densityPoints(x, mean, covariance);
-  return isSpreadsheetErrorValue(points) ? points : densityColumn(normalDensities(points, mean.flat(), covariance));
+  if (isSpreadsheetErrorValue(points)) return points;
+  return densityColumn((cumulative ? normalCdfs : normalDensities)(points, mean.flat(), covariance));
 };
 
-// MVT.DIST(x, location, shape, df)
+// MVT.DIST(x, location, shape, df, [cumulative])
 const studentHandler: FunctionHandler = (args, context) => {
   const reads = scannedMatrices(args, context);
   if (isSpreadsheetErrorValue(reads)) return reads;
   const df = numberArg(args, context, 3);
   if (isSpreadsheetErrorValue(df)) return df;
+  const cumulative = booleanArg(args, context, 4);
+  if (isSpreadsheetErrorValue(cumulative)) return cumulative;
   const matrices = matricesOf(reads);
   if (isSpreadsheetErrorValue(matrices)) return matrices;
   const [x = [], location = [], shape = []] = matrices;
   const points = densityPoints(x, location, shape);
-  return isSpreadsheetErrorValue(points) ? points : densityColumn(studentDensities(points, location.flat(), shape, df));
+  if (isSpreadsheetErrorValue(points)) return points;
+  return densityColumn((cumulative ? studentCdfs : studentDensities)(points, location.flat(), shape, df));
 };
 
 /** The two-sample test, or with a Y of one row the one-sample test against it; Y's form and both widths
@@ -162,19 +171,19 @@ const mauchlyHandler: FunctionHandler = (args, context) => {
     name: "MVNORM.DIST",
     handler: normalHandler,
     minArgs: 3,
-    maxArgs: 3,
+    maxArgs: 4,
     description:
-      "The multivariate normal density at each row of x, as scipy's multivariate_normal.pdf(x, mean, cov): cov must be positive definite (#NUM! otherwise, as MCHOLESKY decides); spills a column, one density per point (not an Excel function)",
-    examples: ["MVNORM.DIST({1,2}, {0,0}, {1,0.5;0.5,1})", "MVNORM.DIST(B2:C20, E2:F2, H2:I3)"],
+      "The multivariate normal density at each row of x, as scipy's multivariate_normal.pdf(x, mean, cov), or with cumulative TRUE P(X ≤ x), as multivariate_normal.cdf: cov must be positive definite (#NUM! otherwise, as MCHOLESKY decides); spills a column, one value per point (not an Excel function)",
+    examples: ["MVNORM.DIST({1,2}, {0,0}, {1,0.5;0.5,1})", "MVNORM.DIST(B2:C20, E2:F2, H2:I3)", "MVNORM.DIST({1,2,0}, {0,0,0}, H2:J4, TRUE)"],
   },
   {
     name: "MVT.DIST",
     handler: studentHandler,
     minArgs: 4,
-    maxArgs: 4,
+    maxArgs: 5,
     description:
-      "The multivariate Student t density at each row of x with df degrees of freedom, as scipy's multivariate_t.pdf(x, loc, shape, df): shape must be positive definite; spills a column, one density per point (not an Excel function)",
-    examples: ["MVT.DIST({1,2}, {0,0}, {1,0.5;0.5,1}, 4)"],
+      "The multivariate Student t density at each row of x with df degrees of freedom, as scipy's multivariate_t.pdf(x, loc, shape, df), or with cumulative TRUE P(X ≤ x), as multivariate_t.cdf: shape must be positive definite; spills a column, one value per point (not an Excel function)",
+    examples: ["MVT.DIST({1,2}, {0,0}, {1,0.5;0.5,1}, 4)", "MVT.DIST({1,2}, {0,0}, {1,0.5;0.5,1}, 4, TRUE)"],
   },
   {
     name: "HOTELLING.TEST",
