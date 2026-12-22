@@ -24,7 +24,8 @@ export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, kn
   let answered = cursor >= 0 ? (positions[cursor] ?? -1) : -1;
   for (let index = at - 1; index >= 0; index -= 1) {
     if (answered > index + 1) {
-      cursor = positionsAtMost(positions, index + 1) - 1;
+      // Positions are distinct integers, so fewer than `answered - (index + 1)` stand between the two.
+      cursor = positionsAtMostIn(positions, index + 1, Math.max(0, cursor - (answered - index - 1)), cursor) - 1;
       answered = cursor >= 0 ? (positions[cursor] ?? -1) : -1;
     }
     const reached = answered === index + 1 ? known.answers.get(answered) : undefined;
@@ -53,9 +54,13 @@ function groupOpening(tokens: readonly FormulaToken[], close: number): number {
 
 /** How many of the ascending `positions` are at most `at`; at once for a query past them all, as chains come in order. */
 function positionsAtMost(positions: readonly number[], at: number): number {
-  if ((positions.at(-1) ?? -1) <= at) return positions.length;
-  let low = 0;
-  let high = positions.length;
+  return (positions.at(-1) ?? -1) <= at ? positions.length : positionsAtMostIn(positions, at, 0, positions.length);
+}
+
+/** `positionsAtMost` when the answer is known to lie from `from` to `to`, by binary search between them. */
+function positionsAtMostIn(positions: readonly number[], at: number, from: number, to: number): number {
+  let low = from;
+  let high = to;
   while (low < high) {
     const middle = (low + high) >> 1;
     if ((positions[middle] ?? 0) <= at) low = middle + 1;

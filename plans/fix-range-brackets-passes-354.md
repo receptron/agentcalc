@@ -37,7 +37,7 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   main's scan back, which stops at a token whose answer is known with every bracket between closed, so it never visits
   a token main's scan does not. It keeps the answered indices in order (appended at once when a scan comes after them
   all, else inserted by binary search), passes a closed group by main's plain scan, and keeps the nearest answered
-  index at or below the next token at hand, searching again only when a passed group jumped over it; so it looks an
+  index at or below the next token at hand, searching again, among only the positions it jumped, when a passed group jumped over it; so it looks an
   answer up only at a token that has one and never visits the answers inside a group it passes.
 - `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`, built only when the pass has a
   chain) in place of the backward scan per chain.
@@ -65,7 +65,8 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   rewrite is polynomial, not near linear, and a nested chain whose brackets go takes a pass per level.
 - #286: the flat families still take a pass per bracket pair, quadratic in their length. Within a pass the enclosing
   scan passes a closed group by main's plain scan and searches the memo's positions only when that group held an
-  answer (a binary search), so its memo work is a search per group that holds answers.
+  answer, and then only among the positions the group spans, so its memo work grows with the answers a group
+  holds, not with the pass.
 - Stack depth after warm-up: on main and on this branch, the deepest nest read after many shallow ones varies with V8's
   optimisation of the recursive readers, by far more than the frames this change saves or adds (adding one unused
   numeric parameter to main's four recursive readers moves it as much). Run
