@@ -102,15 +102,19 @@ describe(`INTEG.TEXT of a polynomial times a non-whole power of a linear u (seed
     });
   });
 
-  it("declines two roots, a polynomial past the by-parts degree, a coefficient in u past 10^15, and an exponent the engine computes as whole", () => {
+  // x*x^(-2+1/10^9): the evaluated exponent is not whole, but its raised exponent disagrees with the exact one.
+  it("declines two roots, a polynomial past the by-parts degree, x or a coefficient in u past 10^15, and an exponent the engine computes as whole", () => {
     [
       "x*SQRT(x)*SQRT(x+1)",
       "x^60*SQRT(x)",
       "x^20*SQRT(3*x+7)",
       "(600000000000000*x+1)*SQRT(x/2)",
+      "(x/100)*SQRT(0.1*x+100000000000000)",
+      "(x/100)*POWER(0.1*x+100000000000000,1/2)",
       "x*(x+1)^(2+(0.1+0.2-0.3)*2^30*2^24)",
       "(107*x^16+0)*x^(-1+1/2^49-(0.1+0.2-0.3)*32)",
       "x*x^(-2+1/2^46-(0.1+0.2-0.3)*256)",
+      "x*x^(-2+1/10^9)",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 });

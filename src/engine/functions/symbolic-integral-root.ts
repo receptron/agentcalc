@@ -49,7 +49,7 @@ function rootFactorOf(tools: RootTools, node: Expr): RootFactor | null {
   if (parts === null) return null;
   const [u, raised] = parts;
   const [line, exponent, evaluated] = [tools.linearOf(u), tools.constantOf(raised), tools.valueOf(raised)];
-  // An exponent the engine computes as whole makes the body a polynomial there, whatever its exact value.
+  // An exponent the engine computes as whole is left to the other rules, whatever its exact value.
   if (line === null || exponent === null || evaluated === null || isWhole(exponent) || Number.isInteger(evaluated)) return null;
   return { u, line, exponent, evaluated, written: node };
 }
@@ -75,11 +75,12 @@ function termIntegral(algebra: ExactWriter, factor: RootFactor, c: Fraction, k: 
   return term === null ? null : liftedSign(algebra, term);
 }
 
-/** ∫p·g for the polynomial p, highest power of u first; null where a term is. */
+/** ∫p·g for the polynomial p, highest power of u first; null where a term is, or x or p in u is past 10^15. */
 function rootTimesPolynomial(algebra: ExactWriter, factor: RootFactor, p: RationalPolynomial): Expr | null {
   const [intercept = fraction(0n), slope = ONE] = factor.line;
-  const inU = composedWithLinear(p, [negate(divide(intercept, slope)), divide(ONE, slope)]);
-  if (inU.some((c) => written(c) === null)) return null;
+  const xInU = [negate(divide(intercept, slope)), divide(ONE, slope)];
+  const inU = composedWithLinear(p, xInU);
+  if ([...xInU, ...inU].some((c) => written(c) === null)) return null;
   const terms = inU.map((c, k) => (isZero(c) ? undefined : termIntegral(algebra, factor, c, k))).filter((term) => term !== undefined);
   if (terms.length === 0 || terms.some((term) => term === null)) return null;
   return terms.toReversed().reduce<Expr>((sum, term) => (term === null ? sum : algebra.add(sum, term)), algebra.number(0));
