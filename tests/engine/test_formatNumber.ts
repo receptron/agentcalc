@@ -101,6 +101,11 @@ describe("FORMATNUMBER", () => {
     );
   });
 
+  it("shows each cell's own format when one reads another not yet calculated", () => {
+    const rows = shown([[{ v: '=FORMATNUMBER(B1,"0.000")' }, { v: '=FORMATNUMBER(2,"0%")' }]]);
+    assert.deepEqual(rows[0], ["2.000", "200%"]);
+  });
+
   it("answers the number itself to other formulas", () => {
     const rows = shown([[{ v: '=FORMATNUMBER(2,"0.00")' }, { v: "=A1*3" }, { v: '=TEXT(A1,"0")' }, { v: "=SUM(A1,A1)" }]]);
     assert.deepEqual(rows[0], ["2.00", 6, "2", 4]);
@@ -140,6 +145,9 @@ describe("FORMATNUMBER", () => {
     assert.equal(shownAlone('=FORMATNUMBER(1,"Standard")'), "#VALUE!");
     assert.equal(shownAlone('=FORMATNUMBER("x","h:nn")'), "#VALUE!");
     assert.equal(shownAlone("=FORMATNUMBER(1,1/0)"), "#DIV/0!");
+    assert.equal(shownAlone('=FORMATNUMBER(1,"mm###")'), "#VALUE!");
+    assert.equal(shownAlone('=FORMATNUMBER(-1,"0;mm###")'), "#VALUE!");
+    assert.equal(shownAlone('=FORMATNUMBER(1,"0;mm###")'), "1");
   });
 
   it("needs a value and takes at most two arguments", () => {

@@ -9,7 +9,7 @@ Unlike TEXT, the answer is a number: `ISNUMBER` is TRUE and arithmetic uses it, 
 - A number answers unchanged; text, Booleans (and errors) answer unchanged, so a range spills one answer
   per cell (the function is elementwise, like TO_DOLLARS).
 - The preferred format shows only where the cell has no format of its own, or General.
-- An omitted format removes the preferred format, an inner call's included (`=FORMATNUMBER(A5)` shows the plain number); `""` shows nothing.
+- An omitted format removes the preferred format, an inner call's included (`=FORMATNUMBER(A5)` shows the number without it); `""` shows nothing.
 - `#VALUE!` for a format code TEXT refuses (`refusesFormatCode`, after `withoutFills`), so both read
   codes alike.
 - The format may come from a cell or any expression (`=FORMATNUMBER(B2,B3)`): it is the evaluated argument.

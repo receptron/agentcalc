@@ -12,7 +12,9 @@ import { formatNumber } from "../formatter";
 import { isLeftOut } from "./table-args";
 import { epochSerial } from "./conversion-math";
 import { textArg } from "./text";
-import { VALUE_ERROR } from "../spreadsheet-errors";
+import { VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { chosenSectionMixes } from "../mixedFormatCode";
+import { withSystemDateTime } from "../systemDateTimeTag";
 import { refusesFormatCode } from "../formatCodeRefusal";
 import { withoutFills } from "../textFill";
 
@@ -22,7 +24,7 @@ const SECONDS = 1;
 
 /** A TO_ function's argument: a number answers through `convert`, anything else as it is. */
 const ifNumber =
-  (convert: (value: number, arg: string, context: FunctionContext) => string | number): FunctionHandler =>
+  (convert: (value: number, arg: string, context: FunctionContext) => string | number | SpreadsheetError): FunctionHandler =>
   (args, context) => {
     const arg = requiredArg(context, args, 0);
     const value = arg.trim() === "" ? 0 : context.evaluateFormula(arg);
@@ -51,17 +53,24 @@ const epochToDateHandler: FunctionHandler = (args, context) => {
   return epochSerial(timestamp, unit);
 };
 
-/** Whether TEXT would refuse a format code, so FORMATNUMBER refuses it too: one Excel cannot read. */
+/** Whether TEXT refuses a format code whatever it formats, so FORMATNUMBER refuses it too: one Excel cannot read. */
 const isUnreadableFormat = (format: string): boolean => {
   const code = withoutFills(format);
   return code === null || refusesFormatCode(code);
+};
+
+/** Whether TEXT refuses the section a readable code chooses for this number (date parts mixed with digits). */
+const refusesNumberSection = (value: number, format: string): boolean => {
+  const code = withoutFills(format) ?? "";
+  return code !== "" && chosenSectionMixes(value, withSystemDateTime(code));
 };
 
 // FORMATNUMBER(value, [number_format]): the number unchanged, the format attached to its cell; none when left out.
 const formatNumberHandler: FunctionHandler = (args, context) => {
   const format = isLeftOut(args, 1) ? null : textArg(context, args, 1);
   if (format !== null && isUnreadableFormat(format)) return VALUE_ERROR;
-  const attached = (value: number): number => {
+  const attached = (value: number): number | SpreadsheetError => {
+    if (format !== null && refusesNumberSection(value, format)) return VALUE_ERROR;
     context.attachFormat?.(format);
     return value;
   };
