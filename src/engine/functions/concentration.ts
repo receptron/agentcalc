@@ -9,6 +9,7 @@ import { toScalarNumber } from "../numericCoercion";
 import type { SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
 import { blockFirstError } from "./cellBlock";
+import { writtenInPlace } from "./chosenArgument";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import {
   abcClasses,
@@ -121,11 +122,17 @@ const isSeriesShape = ({ size, columns }: SparseGrid): boolean => columns === 1 
 /** A series of numbers. A stored-cell reference answers without being laid out: no row or column is #VALUE!, as
  *  seriesArg answers it, and so is one with a blank place, after its first error. */
 function numberSeries(args: string[], context: FunctionContext, at: number): Read<Series> {
-  const sparse = sparseReference(args, context, at);
-  if (sparse === undefined) return seriesArg(args, context, at);
+  const written = inPlace(args, context, at);
+  const sparse = sparseReference(written, context, at);
+  if (sparse === undefined) return seriesArg(written, context, at);
   if (!isSeriesShape(sparse)) return VALUE_ERROR;
-  return sparseSeriesFailure(sparse) ?? seriesArg(args, context, at);
+  return sparseSeriesFailure(sparse) ?? seriesArg(written, context, at);
 }
+
+/** The arguments with the one at `at` written as the reference it names, so a TAKE or DROP slice of a range reads
+ *  as that range, its blanks blank. */
+const inPlace = (args: string[], context: FunctionContext, at: number): string[] =>
+  isLeftOut(args, at) ? args : args.with(at, writtenInPlace(requiredArg(context, args, at).trim(), context));
 
 /** A sparse block in reading order as pieces of one stored cell or a run of blank places. */
 function sparsePieces({ size, places, values }: SparseGrid): [CellValue, number][] {
@@ -141,9 +148,10 @@ function sparsePieces({ size, places, values }: SparseGrid): [CellValue, number]
 
 // RLE(values)
 const rleHandler: FunctionHandler = (args, context) => {
-  const sparse = sparseReference(args, context, 0);
+  const written = inPlace(args, context, 0);
+  const sparse = sparseReference(written, context, 0);
   if (sparse !== undefined) return blockFirstError(sparse) ?? runLengths(sparsePieces(sparse));
-  const cells = cellGrid(args, context, 0).flat();
+  const cells = cellGrid(written, context, 0).flat();
   const error = cells.find(isSpreadsheetErrorValue);
   return error ?? runLengths(cells.map((cell) => [cell, 1]));
 };

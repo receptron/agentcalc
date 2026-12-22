@@ -5,7 +5,7 @@
 """Reference answers for GINI, LORENZ, HHI, THEIL.INDEX, ABC.CLASS and RLE over series drawn from a fixed seed.
 
 - GINI: PySAL inequality's Gini (equal to R ineq's uncorrected Gini); with weights, R reldist's gini formula
-  (the Lorenz curve's steps) written out here, since no Python package carries it.
+  (the Lorenz curve's steps) transcribed here from reldist's gini.r.
 - LORENZ: R ineq's Lc written out (p and L from 0, values smallest first).
 - HHI: the sum of squared shares, the DOJ's definition.
 - THEIL.INDEX: PySAL's Theil for T (it puts the smallest normal double in place of a zero, which matches the

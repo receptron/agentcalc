@@ -361,3 +361,19 @@ describe("RLE over a sparse reference with an interior gap", () => {
     assert.deepEqual(valuesOn([sheet], ["=ROWS(RLE(S!A1:B3))", at(2, 2), at(3, 1), at(4, 2)]), [4, 1, 2, 3]);
   });
 });
+
+describe("concentration measures over a TAKE or DROP slice", () => {
+  const rows = [[""], [0], [1], [1]];
+
+  it("read the slice as the range it names, its blank blank", () => {
+    ["=GINI(TAKE(A1:A4, 3))", "=GINI(DROP(A1:A4, -1))", "=HHI(TAKE(A1:A4, 3))", "=THEIL.INDEX(TAKE(A1:A4, 3))", "=GINI({1;2;3}, TAKE(A1:A4, 3))"].forEach(
+      (formula) => assert.equal(spilledBeside(formula, rows)[0]?.[0], "#VALUE!", formula),
+    );
+    assert.deepEqual(spilledBeside("=RLE(TAKE(A1:A4, 3))", rows), spilledBeside("=RLE(A1:A3)", rows));
+  });
+
+  it("count numeric text and refuse cuts that do not rise", () => {
+    assert.ok(Math.abs(Number(formulaValue('=GINI({"1","2"})')) - 1 / 6) < 1e-15);
+    assert.equal(formulaValue("=ABC.CLASS({1,2}, {0.5,0.5})"), "#NUM!");
+  });
+});
