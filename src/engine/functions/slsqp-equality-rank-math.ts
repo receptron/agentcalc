@@ -111,7 +111,9 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
     work.slice(0, at).forEach((row, above) => {
       if (!row.some((entry, column) => entry !== 0 && (reach[column] ?? 0) !== 0)) return;
       // A weight that cancels to 0 here can round otherwise in a BLAS: the entries it would write are not exact.
-      const exact = swap && isExactlySwapped(row, v, length);
+      // A swap moving an entry that earlier rounding wrote carries that rounding into the prefix.
+      const carriesRounding = reach.some((entry, column) => entry !== 0 && written[above]?.has(column));
+      const exact = swap && !carriesRounding && isExactlySwapped(row, v, length);
       if (!exact) reach.forEach((entry, column) => entry !== 0 && written[above]?.add(column));
       activeEnd[above] = Math.max(activeEnd[above] ?? 0, length - 1);
       if (reflectorWeight(row, v) === 0) return;
@@ -194,7 +196,7 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, i
   const columnNorm = (j: number): number => norm(below.map((k) => inverse[k]?.[j] ?? 0));
   const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);
   const turn = Math.min(1, share * roundedBelow.reduce((sum, j) => sum + columnNorm(j) * norm(rows[j] ?? []), 0));
-  const firstOrder = (own + share * carried) * (1 + turn);
+  const firstOrder = (own + share * carried) * (turn >= TURN_COUNTED ? 1 + turn : 1);
   const turned = turn >= TURN_COUNTED ? Math.abs(diagonal[at] ?? 0) * turn * turn : 0;
   return Number.EPSILON + firstOrder + turned;
 }

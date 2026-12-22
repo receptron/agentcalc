@@ -33,6 +33,13 @@ const NONSINGULAR: number[][][] = [
     [0, 0.5, 1, 0],
     [0, 0, 0, 2 ** 46],
   ],
+  // The span below turns by less than a hundredth: its first-order band is not amplified.
+  [
+    [0, 0, 2 ** 46, 1.807, 0],
+    [0, 0, 1, 0, 0],
+    [0, 3, 0, 4, 2 ** 40],
+    [0, 0, 0, 0, 2 ** 40],
+  ],
   [
     [1, 0],
     [0, 1],
@@ -142,6 +149,12 @@ const NONSINGULAR: number[][][] = [
 ];
 
 const SINGULAR: number[][][] = [
+  // An exact swap carries the rounding left by the reflector below it into the prefix.
+  [
+    [0, 0, 12, 1],
+    [0, 1, 0, 0],
+    [0, 0, 12, 1],
+  ],
   // Within the factor's rounding of epsilon, where scipy's verdict depends on its BLAS's summation order (review rounds
   // n14–n16, x86_64 scipy 1.18.1 dgerqf: status 6 for the first of each pair, status 0 for the second).
   [[Number.EPSILON, 0]],

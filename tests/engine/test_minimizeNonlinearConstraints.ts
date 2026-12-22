@@ -475,6 +475,10 @@ describe("the search with LAMBDA constraints: which reflectors reach a row's dia
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${linked})))`), [0, 0, 0, 0, 0, 10]);
   });
 
+  it("is #NUM! where an exact swap moves an equal slope's rounding into the prefix", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0),{0,0,0,0},,,,,,{0,0,12,1;0,1,0,0},{0;0},,LAMBDA(p,12*INDEX(p,3)+INDEX(p,4)))"), ["#NUM!"]);
+  });
+
   it("is #NUM! where a reflector's own diagonal column links a row near epsilon to rows that turn", () => {
     const rows = "1.0000026*2^(-52)*INDEX(p,5),3*INDEX(p,2)+4*INDEX(p,3)+1.6E-13*INDEX(p,4),3*INDEX(p,2)+4*INDEX(p,3)";
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0,0},-1,1,,,,,,,LAMBDA(p,HSTACK(${rows})))`), ["#NUM!"]);
