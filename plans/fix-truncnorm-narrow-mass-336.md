@@ -82,4 +82,5 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
   hazard as the fraction, the held loc without cubes, the middle bounded by its ends, the quarter forms bounded at their switch, the flat
   median from the middle, the mass unit, or the held loc's offsets summed exactly, and a suite fails. A subnormal q's
   quantile, solved against a subnormal measure, is #439. Undoing the search in order, the end's density in a narrow part, or the scaling of
-  huge data also fails a suite. A far held loc's climb ending far below the uniform limit is #441.
+  huge data also fails a suite. A far held loc's climb ending far below the uniform limit is #441. The finite-peak rule is judged on the
+  data and held loc as given, before standardising, with huge data scaled by a power of two; undoing either fails a suite.
