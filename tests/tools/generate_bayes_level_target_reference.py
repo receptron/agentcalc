@@ -37,11 +37,13 @@ EDGE_CASES = [
     (5e-324, 1e-40),
     (1.5e-323, 1e-40),
     (1e-20, 1e-12),
-    # Past the linear range with (1 − level)/2 rounding to ½, where the search starts from the mass over f(0).
+    # Past the linear range with (1 − level)/2 rounding to ½, answered by tinyFreedomCritical.
     (1e-200, 1e-200),
     (1e-88, 1e-80),
     # A ν whose inverse overflows.
     (5e-324, 1e-310),
+    # A subnormal level answered by linearCritical (ν above tinyFreedomCritical's), whose half would round.
+    (4.940657e-317, 1e-18),
     # Tiny ν where the mass is (ν/2)·asinh(t/√ν), past the linear range; and a subnormal level outside it.
     (3e-298, 1e-300),
     (1.5e-298, 1e-300),

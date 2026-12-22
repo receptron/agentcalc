@@ -19,8 +19,9 @@ export function linearCritical(level: number, df: number, densityAtZero: number)
 // Below this, ν and the level are past a double's last digit in the tiny-ν mass's neglected terms.
 const TINY = 2 ** -60;
 
-/** √ν·sinh(level/ν) where ν and the level are tiny: the density is then √ν/2 · (1 + t²/ν)^(−½) to a double's
- *  digits, whose mass (ν/2)·asinh(t/√ν) inverts in closed form; otherwise, or past the finite doubles, null. */
+/** √ν·sinh(level/ν) where ν and the level are tiny: the density is then √ν/2 · (1 + t²/ν)^(−½) and the mass
+ *  (ν/2)·asinh(t/√ν) to a double's digits; inverted, t is within 1e-12 (the log of t carries about level²/(2ν) more).
+ *  Where sinh overflows, though t may be finite, null, as where ν or the level is not tiny. */
 export function tinyFreedomCritical(level: number, df: number): number | null {
   if (!(df <= TINY && level <= TINY)) return null;
   const t = Math.sqrt(df) * Math.sinh(level / df);

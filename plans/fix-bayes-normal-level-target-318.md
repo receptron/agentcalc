@@ -15,7 +15,8 @@ tiny ν a small change in the mass is a large relative change in t, so the inter
   their bits. The tail equation, used where q is below the central range, is unchanged.
 - `small-level-critical-math.ts`: where the mass P(0 < T < t) = f(0)·t·(1 − (ν + 1)/(6ν)·t² + …) is linear in t to a
   double's digits, t = level / (2 f(0)) directly. At ν and level ≤ 2⁻⁶⁰ the density is √ν/2·(1 + t²/ν)^(−½) to a double's digits and the mass
-  (ν/2)·asinh(t/√ν), so t = √ν·sinh(level/ν). Neither form halves the level, so a level where halving rounds keeps
+  (ν/2)·asinh(t/√ν), so t = √ν·sinh(level/ν), within 1e-12 (inverting adds about level²/(2ν) to ln t; where sinh
+  overflows the search answers). Neither form halves the level, so a level where halving rounds keeps
   its digits; together they cover the levels whose (1 − level)/2 rounds to ½ with a root the search could not reach.
   At an infinite ν f(0) is the normal's. Left for #423: a subnormal ν or a subnormal t, which need a scale carried through.
 - `conjugate-posterior-math.ts`: `posteriorReach` uses them; the rounded-tail predicate it replaced had no other caller.

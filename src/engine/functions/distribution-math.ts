@@ -259,8 +259,8 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
 /** The t ≥ 0 with P(|T| > t) = 1 − level for 0 < level < 1. In the body the mass P(0 < T < t) = level/2 is solved
  *  from the level itself: below a level of ½, ½ − (1 − level)/2 loses what 1 − level rounded away, which a tiny ν
  *  magnifies many times in t. From ½ up the two targets are the same double. Where the mass has a closed form to a
- *  double's digits (a tiny ν, or a mass linear in t), t comes from it (small-level-critical-math), always
- *  below the cap. */
+ *  double's digits (a tiny ν, or a mass linear in t), t comes from it, within 1e-12 (small-level-critical-math),
+ *  always below the cap. */
 function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
   const closed = tinyFreedomCritical(level, df) ?? linearCritical(level, df, studentDensityAtZero(df));
   return closed ?? studentUpperQuantileHalf((1 - level) / 2, df, (1 - level) / 2, 1, rule, level / 2);
