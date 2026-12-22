@@ -16,6 +16,7 @@ import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./speci
 import { sampleMean } from "./sampleMean";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
+import { polishedStudentRoot } from "./student-quantile-polish-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -224,8 +225,9 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
 function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE): number {
   if (q === 0.5) return 0;
   const equation = quantileEquation(q, scaledTarget, scale, rule);
-  const bracket = { low: 0, high: upperBracket(equation, df) };
-  if (Number.isNaN(bracket.high)) return Number.NaN;
+  const top = upperBracket(equation, df);
+  if (Number.isNaN(top)) return Number.NaN;
+  const bracket = { low: 0, high: top };
   // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
   const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
   const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
@@ -235,7 +237,7 @@ function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale
     state.t = next;
     if (converged) break;
   }
-  return state.t;
+  return equation.scale === 1 ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), top) : state.t;
 }
 
 /** The t with P(T > t) = q, for 0 < q < 1. */

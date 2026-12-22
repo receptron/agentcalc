@@ -113,11 +113,14 @@ function seriesBeta(side: SeriesSide): DoubleDouble | null {
 }
 
 /** P(T ≤ t) for finite t > 0 and an ordinary ν, rounded once. */
-export function studentCdfAboveMedian(t: number, df: number): number {
+export const studentCdfAboveMedian = (t: number, df: number): number => ddValue(studentCdfAboveMedianPair(t, df));
+
+/** P(T ≤ t) for finite t > 0 and an ordinary ν as a pair; 1 where the tail is past the last digit of 1. */
+export function studentCdfAboveMedianPair(t: number, df: number): DoubleDouble {
   const logRatio = preciseLogSquareRatio(t, df);
   const logOnePlus = logOnePlusRatio(logRatio);
   // The tail's front holds y^(ν/2) = (1 + r)^(−ν/2): below e^NEGLIGIBLE_LOG the tail is far under the last digit of 1.
-  if ((df / 2) * logOnePlus.hi > -NEGLIGIBLE_LOG) return 1;
+  if ((df / 2) * logOnePlus.hi > -NEGLIGIBLE_LOG) return ddOf(1);
   const logX = ddAdd(logRatio, ddNegate(logOnePlus));
   const logY = ddNegate(logOnePlus);
   const tail: SeriesSide = { p: df / 2, q: HALF, logX: logY, logComplement: logX };
@@ -127,9 +130,9 @@ export function studentCdfAboveMedian(t: number, df: number): number {
   return complementOfHalf(seriesBeta(mass), -1);
 }
 
-/** 1 − ½·I for the tail (sign 1), ½ + ½·I for the mass (sign −1), rounded once; a negligible I leaves 1 or ½. */
-function complementOfHalf(beta: DoubleDouble | null, sign: number): number {
+/** 1 − ½·I for the tail (sign 1), ½ + ½·I for the mass (sign −1), as a pair; a negligible I leaves 1 or ½. */
+function complementOfHalf(beta: DoubleDouble | null, sign: number): DoubleDouble {
   const base = sign > 0 ? 1 : HALF;
-  if (beta === null) return base;
-  return ddValue(ddAdd(ddOf(base), { hi: -sign * HALF * beta.hi, lo: -sign * HALF * beta.lo }));
+  if (beta === null) return ddOf(base);
+  return ddAdd(ddOf(base), { hi: -sign * HALF * beta.hi, lo: -sign * HALF * beta.lo });
 }
