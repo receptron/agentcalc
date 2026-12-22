@@ -35,6 +35,8 @@ EDGE_SEED = 3940
 EDGE_SIZES = [3, 4, 5, 9, 10]
 EDGE_ALPHAS = [0.2, 0.25, 0.5, 0.8]
 SUM_OFFSETS = [0.0, 9e-6, 1.1e-5, -1.1e-5]
+# Rows of ten classes whose NumPy (pairwise) sum lands either side of the tolerance where a left-to-right sum does not.
+LAST_CLASS = [0.10001, 0.100009]
 
 
 class Lookup(RegressorMixin, BaseEstimator):
@@ -134,6 +136,27 @@ def set_case(rng, n, m, alpha, classes, offset=0.0):
     return answered(case, "sets", sets)
 
 
+def fixed_set_case(calibration, labels, fresh, alpha):
+    probabilities = np.vstack([calibration, fresh])
+    model = LookupClassifier(probabilities, list(range(probabilities.shape[1])))
+    n = len(labels)
+
+    def sets():
+        conformal = SplitConformalClassifier(model, confidence_level=1 - alpha, conformity_score="lac", prefit=True)
+        conformal.conformalize(rows(n), np.asarray(labels))
+        return conformal.predict_set(np.arange(n, len(probabilities)).reshape(-1, 1))[1][:, :, 0].astype(bool).tolist()
+
+    case = {"kind": "set", "alpha": alpha, "labels": [label + 1 for label in labels], "calibration": calibration.tolist(),
+            "fresh": fresh.tolist()}
+    return answered(case, "sets", sets)
+
+
+def pairwise_sum_cases():
+    calibration = np.full((20, 10), 0.1)
+    labels = [at % 10 for at in range(20)]
+    return [fixed_set_case(calibration, labels, np.array([[0.1] * 9 + [last]]), 0.5) for last in LAST_CLASS]
+
+
 def edge_cases():
     rng = np.random.default_rng(EDGE_SEED)
     cases = []
@@ -141,7 +164,7 @@ def edge_cases():
         for alpha in EDGE_ALPHAS:
             cases += [split_case(rng, n, 2, alpha), quantile_case(rng, n, 2, alpha, symmetric=False),
                       quantile_case(rng, n, 2, alpha, symmetric=True), set_case(rng, n, 2, alpha, 3)]
-    return cases + [set_case(rng, 20, 2, 0.2, 3, offset) for offset in SUM_OFFSETS]
+    return cases + [set_case(rng, 20, 2, 0.2, 3, offset) for offset in SUM_OFFSETS] + pairwise_sum_cases()
 
 
 def main():

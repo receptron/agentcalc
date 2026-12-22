@@ -113,7 +113,7 @@ describe("CONFORMAL.SET", () => {
   it("takes the labels as one row, and alpha 0.1 when left out", () => {
     assert.deepEqual(spilled(`=CONFORMAL.SET({1,2,1,2,1}, ${probabilities}, {0.7,0.3}, 0.2)`), [[true, false]]);
     const tenLabels = "{1;2;1;2;1;2;1;2;1;2}";
-    const tenRows = "{0.9,0.1;0.2,0.8;0.8,0.2;0.3,0.7;0.7,0.3;0.4,0.6;0.6,0.4;0.1,0.9;0.95,0.05;0.35,0.65}";
+    const tenRows = "{0.9,0.1;0.2,0.8;0.8,0.2;0.3,0.7;0.7,0.3;0.38,0.62;0.6,0.4;0.1,0.9;0.95,0.05;0.35,0.65}";
     assert.deepEqual(spilled(`=CONFORMAL.SET(${tenLabels}, ${tenRows}, {0.6,0.4})`), [[true, false]]);
     assert.deepEqual(spilled(`=CONFORMAL.SET(${tenLabels}, ${tenRows}, {0.6,0.4}, 0.5)`), [[false, false]]);
   });

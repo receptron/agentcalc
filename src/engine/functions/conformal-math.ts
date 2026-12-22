@@ -1,10 +1,12 @@
 /**
  * The rules of CONFORMAL.INTERVAL and CONFORMAL.SET, split conformal prediction as MAPIE 1.6 computes it: the
  * calibration scores' ⌈(1 − α)(n + 1)⌉-th smallest is the threshold, which covers a new point with probability at
- * least 1 − α when the points are exchangeable. Scores are |y − ŷ| (SplitConformalRegressor), max(lo − y, y − hi)
- * for conformalized quantile regression (ConformalizedQuantileRegressor), and 1 − p of the true class for sets
- * (SplitConformalClassifier's "lac").
+ * least 1 − α when the points are exchangeable. Scores are |y − ŷ| (SplitConformalRegressor); for conformalized
+ * quantile regression (ConformalizedQuantileRegressor) lo − y and y − hi, each side at α/2, or with the symmetric
+ * correction their max at α; and 1 − p of the true class for sets (SplitConformalClassifier's "lac").
  */
+
+import { numpySum } from "./numpy-sum";
 
 export const DEFAULT_ALPHA = 0.1;
 /** MAPIE admits a class whose score passes the threshold by no more than its machine-precision allowance. */
@@ -16,8 +18,9 @@ const SUM_TOLERANCE = 1e-5;
  *  stricter than the threshold's rank existing. */
 export const hasEnoughScores = (count: number, alpha: number): boolean => count >= Math.max(1 / alpha, 1 / (1 - alpha));
 
-/** A row of class probabilities whose sum is 1 within MAPIE's tolerance. */
-export const isNormalized = (row: readonly number[]): boolean => Math.abs(row.reduce((sum, value) => sum + value, 0) - 1) <= SUM_TOLERANCE;
+/** A row of class probabilities whose sum is 1 within MAPIE's tolerance, summed as NumPy sums it so a row at the
+ *  tolerance's edge is judged as MAPIE judges it. */
+export const isNormalized = (row: readonly number[]): boolean => Math.abs(numpySum(row) - 1) <= SUM_TOLERANCE;
 
 /** The ⌈(1 − α)(n + 1)⌉-th smallest score, or undefined when that passes the n scores. */
 export function conformalThreshold(scores: readonly number[], alpha: number): number | undefined {
