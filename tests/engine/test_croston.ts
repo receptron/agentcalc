@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { crostonForecast, demandIntervals, goldenSectionAlpha, sesForecast } from "../../src/engine/functions/croston-math.ts";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 
 const DEMANDS = [0, 3, 0, 0, 5, 0, 4];
 
@@ -63,6 +63,11 @@ describe("CROSTON's arguments", () => {
 
   it("refuses a horizon below 1", () => {
     assert.deepEqual(croston(',"classic",0'), [["#NUM!"]]);
+  });
+
+  it("takes up to 10,000 points and refuses more", () => {
+    assert.equal(formulaValue("=CROSTON(SEQUENCE(10000,1,1,0))"), 1);
+    assert.equal(formulaValue("=CROSTON(SEQUENCE(10001,1,1,0))"), "#NUM!");
   });
 });
 
