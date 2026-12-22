@@ -290,18 +290,20 @@ export function capabilityBasis(groups: Groups): Capability {
 
 const SIDES = 2;
 
-/** (high − low)/parts, divided first where the difference itself passes the largest double. */
-function shareOfGap(high: number, low: number, parts: number): number {
+/** (high − low)/(parts·σ): over σ first so a tiny gap is kept, over parts first where that passes the largest double. */
+function gapOver(high: number, low: number, parts: number, sigma: number): number {
   const gap = high - low;
-  return Number.isFinite(gap) ? gap / parts : high / parts - low / parts;
+  if (!Number.isFinite(gap)) return (high / parts - low / parts) / sigma;
+  const inSigmas = gap / sigma;
+  return Number.isFinite(inSigmas) ? inSigmas / parts : gap / parts / sigma;
 }
 
 /** C (or P) indices for one σ, mean, σ and limits all in one frame: the two-sided index, each side's, and the smaller
  *  side's of those given (as Minitab takes a one-sided Cpk; qcc answers NA there). */
 export function capabilityIndices(mean: number, sigma: number, lsl: number | undefined, usl: number | undefined): (number | undefined)[] {
-  const lower = lsl === undefined ? undefined : shareOfGap(mean, lsl, SIGMAS) / sigma;
-  const upper = usl === undefined ? undefined : shareOfGap(usl, mean, SIGMAS) / sigma;
-  const both = lsl === undefined || usl === undefined ? undefined : shareOfGap(usl, lsl, SIDES * SIGMAS) / sigma;
+  const lower = lsl === undefined ? undefined : gapOver(mean, lsl, SIGMAS, sigma);
+  const upper = usl === undefined ? undefined : gapOver(usl, mean, SIGMAS, sigma);
+  const both = lsl === undefined || usl === undefined ? undefined : gapOver(usl, lsl, SIDES * SIGMAS, sigma);
   const sides = [lower, upper].filter((side): side is number => side !== undefined);
   return [both, lower, upper, Math.min(...sides)];
 }

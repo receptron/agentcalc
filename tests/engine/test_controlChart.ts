@@ -393,3 +393,15 @@ describe("CONTROL.CHART's subnormal means", () => {
     });
   });
 });
+
+describe("CONTROL.CHART's round-eight cases", () => {
+  it("keeps a tiny specification gap over σ", () => {
+    const rows = spilledBeside("=CAPABILITY({-1E308,-1E308;1E308,1E308;-0.5,0.5}, -4.440892098500626E-16, 4.440892098500626E-16)", [[0]]);
+    rows.slice(0, 4).forEach((row) => assert.ok(Math.abs(Number(row[1]) / 5.011010127267181e-16 - 1) < 1e-9, String(row[0])));
+  });
+
+  it("refuses X̄-S of single values and reads an empty chart slot as i-mr", () => {
+    assert.equal(spilledBeside('=CONTROL.CHART({1;2}, "xbar-s", , NA())', [[0]])[0]?.[0], "#NUM!");
+    assert.deepEqual(spilledBeside("=CONTROL.CHART({1;2;4},)", [[0]]), spilledBeside('=CONTROL.CHART({1;2;4}, "I-MR")', [[0]]));
+  });
+});
