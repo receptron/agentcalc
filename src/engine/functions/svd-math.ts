@@ -224,6 +224,14 @@ function completion(basis: readonly number[][], length: number): number[] {
   return best.vector.map((value) => value / best.size);
 }
 
+/** `column` normalised after scaling it on its own, so a column near the subnormals, whose length rounds there, still
+ *  comes out of unit length. */
+const unitAtOwnScale = (column: readonly number[]): number[] => {
+  const scaled = toUnitScale(column);
+  const length = euclidean(scaled);
+  return scaled.map((value) => value / length);
+};
+
 /** Whether `unit` is as near orthogonal to each of `basis` as the sweeps leave two columns they stop rotating. */
 const isOrthogonalTo = (unit: readonly number[], basis: readonly number[][]): boolean =>
   basis.every((other) => Math.abs(dot(other, unit)) <= Number.EPSILON * unit.length);
@@ -234,13 +242,16 @@ const isOrthogonalTo = (unit: readonly number[], basis: readonly number[][]): bo
 function keptVectors({ work, roundings }: Sweeping, norms: number[], order: number[]): (number[] | null)[] {
   const floor = (norms[order[0] ?? 0] ?? 0) * Number.EPSILON;
   const kept: number[][] = [];
-  return order.map((index) => {
-    const norm = norms[index] ?? 0;
-    const unit = norm > 0 ? (work[index] ?? []).map((value) => value / norm) : null;
-    const resolved = (candidate: number[]): boolean => isResolved(norm, roundings[index] ?? Infinity) && isOrthogonalTo(candidate, kept);
-    if (unit === null || !(norm > floor || resolved(unit))) return null;
+  const keep = (unit: number[]): number[] => {
     kept.push(unit);
     return unit;
+  };
+  return order.map((index) => {
+    const [column = [], norm = 0] = [work[index], norms[index]];
+    if (norm > floor) return keep(column.map((value) => value / norm));
+    if (!(norm > 0) || !isResolved(norm, roundings[index] ?? Infinity)) return null;
+    const unit = unitAtOwnScale(column);
+    return isOrthogonalTo(unit, kept) ? keep(unit) : null;
   });
 }
 

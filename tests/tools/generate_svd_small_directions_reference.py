@@ -69,7 +69,7 @@ def graded(rng):
 
 
 def nmf_case(table, count):
-    model = NMF(n_components=count, init="nndsvd", solver="cd")
+    model = NMF(n_components=count, init="nndsvd", solver="cd", random_state=SEED)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         weights = model.fit_transform(np.array(table))

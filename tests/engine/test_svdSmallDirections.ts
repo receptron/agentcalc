@@ -18,6 +18,7 @@ import { isObject } from "./referenceTableCase.ts";
 const VALUE_TOLERANCE = 1e-12;
 const DIRECTION_TOLERANCE = 1e-10;
 const NMF_TOLERANCE = 1e-9;
+const NMF_ERROR_TOLERANCE = 1e-6;
 const SMALLEST_SUBNORMAL = 2 ** -1074;
 
 interface SvdCase {
@@ -141,12 +142,18 @@ function expectClose(actual: number[][], expected: number[][], label: string): v
   );
 }
 
+/** A residual this small is all rounding, so it is compared to its own size; an exact fit must stay exact. */
+function expectError(actual: number, expected: number): void {
+  if (expected === 0) assert.equal(actual, 0);
+  else assert.ok(Math.abs(actual - expected) <= NMF_ERROR_TOLERANCE * expected, `error ${actual} against ${expected}`);
+}
+
 describe("NMF started from directions below σmax·ε, against scikit-learn", () => {
   CASES.filter(isNmfCase).forEach(({ table, count, weights, components, error }, index) => {
     it(`answers scikit-learn's weights, components and error (case ${index})`, () => {
       expectClose(nmfPart(table, count, "weights"), weights, "weights");
       expectClose(nmfPart(table, count, "components"), components, "components");
-      expectClose(nmfPart(table, count, "reconstruction_error"), [[error]], "error");
+      expectError(nmfPart(table, count, "reconstruction_error")[0]?.[0] ?? NaN, error);
     });
   });
 });
@@ -178,4 +185,35 @@ describe("columns too small for the sweeps to turn", () => {
       columns.forEach((second, j) => assert.ok(Math.abs(dotOf(first, second) - (i === j ? 1 : 0)) <= Number.EPSILON, `u${i}·u${j}`)),
     );
   });
+
+  it("keeps a direction near the subnormals at unit length", () => {
+    const small = 2 ** -51;
+    const svd = svdOf([
+      [2 ** 1023, 0],
+      [0, small],
+      [0, small],
+    ]);
+    expectOrthonormalColumns(svd.u, "u");
+    expectOrthonormalColumns(svd.v, "v");
+    const along = Math.abs(dotOf(columnOf(svd.u, 1), [0, Math.SQRT1_2, Math.SQRT1_2]));
+    assert.ok(1 - along <= Number.EPSILON, `u1 is ${1 - along} off (0,1,1)/√2`);
+  });
+
+  it("completes a direction off a kept vector that comes after it", () => {
+    const svd = svdOf([
+      [1, 3, 0],
+      [3, 9, 0],
+      [0, 0, 1e-25],
+      [0, 0, 0],
+    ]);
+    expectOrthonormalColumns(svd.u, "u");
+    assert.deepEqual(columnOf(svd.u, 2), [0, 0, 1, 0]);
+  });
 });
+
+function expectOrthonormalColumns(matrix: number[][], label: string): void {
+  const columns = (matrix[0] ?? []).map((_, index) => columnOf(matrix, index));
+  columns.forEach((first, i) =>
+    columns.forEach((second, j) => assert.ok(Math.abs(dotOf(first, second) - (i === j ? 1 : 0)) <= 2 * Number.EPSILON, `${label}${i}·${label}${j}`)),
+  );
+}
