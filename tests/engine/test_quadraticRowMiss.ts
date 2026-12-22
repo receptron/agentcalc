@@ -54,6 +54,27 @@ describe("meetsEveryRowAtScale", () => {
     assert.equal(meetsEveryRowAtScale([row([1, 0], 1, false)], [-1e6, 0]), true);
   });
 
+  it("checks every row, not only the first", () => {
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true), row([1, -1], 1, true)], [0.5, 0.5]), false);
+  });
+
+  it("draws the line at 1E-10 of the row's terms", () => {
+    assert.equal(meetsEveryRowAtScale([row([1, 0], 0, true)], [9e-11, 1]), true);
+    assert.equal(meetsEveryRowAtScale([row([1, 0], 0, true)], [1.1e-10, 1]), false);
+  });
+
+  it("decides a row the same at every power-of-two scale, at the ends of the doubles too", () => {
+    [1e308, 1, 5e-324].forEach((size) => {
+      assert.equal(meetsEveryRowAtScale([row([size, size], 0, true)], [0, 0]), true, String(size));
+      assert.equal(meetsEveryRowAtScale([row([size, size], 0, true)], [0.25, 0]), false, String(size));
+    });
+    assert.equal(meetsEveryRowAtScale([row([1, 0], 1, true)], [1e-320, 0]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 0], 1, false)], [1e-320, 0]), true);
+    assert.equal(meetsEveryRowAtScale([row([1, 0], -1, false)], [1e-320, 0]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 0, true)], [1.5e308, -1e308]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 0, true)], [1.5e308, -1.5e308]), true);
+  });
+
   it("rejects a row of zeros it cannot meet, and NaN", () => {
     assert.equal(meetsEveryRowAtScale([row([0, 0], 1, true)], [3, 4]), false);
     assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true)], [Number.NaN, 0]), false);
@@ -68,7 +89,14 @@ describe("QUADPROG answers no point that misses a stated row", () => {
   it("still answers the point the rows meet where they are less nearly dependent, and #N/A boxed", () => {
     const [x = Number.NaN, y = Number.NaN] = spilled('=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.000000000004},{1;2},{"-inf","inf"})').map(Number);
     assert.ok(Math.abs(x + y - 1) <= 1e-10 * (Math.abs(x) + Math.abs(y) + 1), String([x, y]));
+    assert.ok(Math.abs(x + 1.000000000004 * y - 2) <= 1e-10 * (Math.abs(x) + Math.abs(y) + 2), String([x, y]));
     assert.deepEqual(spilled("=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.00000000000004},{1;2})"), ["#N/A"]);
+  });
+});
+
+describe("QUADPROG at the ends of the doubles", () => {
+  it("answers the exact optimum at 0 of a row whose coefficients' sizes overflow when summed", () => {
+    assert.deepEqual(spilled('=QUADPROG({1,0;0,1},{0,0},,,{1E308,1E308},0,{"-inf","inf"})'), [0, 0, 0]);
   });
 });
 

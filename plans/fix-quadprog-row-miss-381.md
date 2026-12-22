@@ -21,3 +21,10 @@ rows (`=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.00000000000004},{1;2},{"-inf","inf"}
   family (free and boxed variables, an optional inequality): every answer identical except new `#NUM!` where old's x
   missed a stated row beyond that allowance; no other difference. Kept as the permanent test: the property (an answer
   meets every stated row at x's scale) in `tests/engine/test_quadraticRowMiss.ts`, with the issue's formulas.
+
+## Review round 1
+
+The check shifts each row and x by powers of two to entries near 1 before comparing, so a row whose coefficients'
+sizes overflow when summed, or whose products underflow, is decided as at any other scale (an exact optimum at 0 of a
+row of 1E308s is answered again). The docs say that x's largest entry is taken over every variable, even one with no
+coefficient in the row.
