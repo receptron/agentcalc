@@ -10,20 +10,27 @@ components `{0,0}`, as scikit-learn does, but followed by rows of zeros to row 1
 
 ## Change
 
-- `src/engine/functions/pairSupport.ts` (new, pure): the rows where either column of a pair is not 0.
-- `rotate` and `rotateOnOwnCosine` count those rows in place of the column length.
+- `src/engine/functions/pairSupport.ts` (new, pure): `pairSupport`, the rows where either column of a pair is not 0,
+  and `dotRounding`, γ's rounding over those rows: ε of the two lengths per row, plus the absolute rounding of entries
+  and products below the normal range. Without that absolute term a pair whose entries reach the subnormals can be
+  rotated back and forth by rounding alone once fewer rows count (found in review).
+- `rotate` counts those rows in place of the column length; `rotateOnOwnCosine` compares |γ| with `dotRounding`.
 
 ## Scope
 
 - Every SVD consumer (MSVD, NMF's start, PCA, the pseudo-inverses, CCA, BayesianRidge's kept SVD) goes through these
-  two tests. A pair with no row 0 in both columns answers exactly as before, so a table without zeros is unchanged.
+  two tests. A pair compared with no row 0 in both its columns is judged exactly as before (the subnormal term moves
+  nothing above the normal range). The count is taken at each comparison, so a table can still move within rounding
+  where the power-of-two shift (an entry far below the largest rounding to 0) or a rotation leaves two columns sharing
+  an exact zero row.
 - Left out: the rank cutoffs that scale with the rows (`max(m, n)·ε`), which mirror numpy's defaults; the absolute
   rounding floor of the matrix kind, which does not count rows (#44).
 
 ## Verification
 
 - Old and new side by side over generated tables (dense, sparse, low rank, scaled, near-identity, with zero rows):
-  every table whose pairs share no zero row answers digit for digit as before.
+  the only tables that differ have a pair sharing a zero row.
 - Generated tables padded with zero rows: the old code moved values or V on a large share, the new code on none.
 - `tests/engine/test_svdZeroRows.ts`: numpy and scikit-learn references from
-  `tests/tools/generate_svd_zero_rows_reference.py`, and the padding property for both rotation kinds.
+  `tests/tools/generate_svd_zero_rows_reference.py`, the padding property for both rotation kinds (values and V; a
+  completed left vector can take a zero row's coordinate), and a pair reaching the subnormals that must settle.

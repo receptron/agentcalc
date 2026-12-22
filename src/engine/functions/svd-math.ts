@@ -10,7 +10,7 @@ import { timesPowerOfTwo } from "./scaledNumber";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import { completionCandidates } from "./completion-candidates";
-import { pairSupport } from "./pairSupport";
+import { dotRounding, pairSupport } from "./pairSupport";
 import {
   dot,
   euclidean,
@@ -51,8 +51,8 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
 }
 
 /** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
- *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, pairSupport·ε times the two columns'
- *  lengths, and neither column has only subnormal entries. */
+ *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product (dotRounding), and neither
+ *  column has only subnormal entries. */
 export type RotationFloor = "matrix" | "pair";
 
 // Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
@@ -123,7 +123,8 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   const [alpha, beta, gamma] = products;
   const shifted = (length: number): number => length * shift[0] * shift[1];
   // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
-  if (Math.abs(gamma) <= Number.EPSILON * pairSupport(wi, wj) * shifted(si.length) * shifted(sj.length)) return false;
+  const rounding = dotRounding(pairSupport(wi, wj), shifted(si.length), shifted(sj.length), shifted(Math.max(si.largest, sj.largest)));
+  if (Math.abs(gamma) <= rounding) return false;
   const rotation = pairRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);

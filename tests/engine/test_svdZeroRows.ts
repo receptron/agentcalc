@@ -1,11 +1,12 @@
 // The SVD of a table followed by rows of zeros: those rows round nothing, so they change neither the Jacobi sweeps'
-// rotations nor the answer. Checked against numpy's svd and scikit-learn's NMF (fixtures/svd-zero-rows-reference.json,
+// rotations nor the singular values and right vectors (a completed left vector can take a zero row's coordinate). Checked against numpy's svd and scikit-learn's NMF (fixtures/svd-zero-rows-reference.json,
 // from tests/tools/generate_svd_zero_rows_reference.py), then generated tables padded and not, which print their seed;
 // rerun them with SVD_ZERO_ROWS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { pairSupport } from "../../src/engine/functions/pairSupport.ts";
+import { dotRounding, pairSupport } from "../../src/engine/functions/pairSupport.ts";
+import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
 import { singularValueDecomposition, tallKeptSvd, type Svd } from "../../src/engine/functions/svd-math.ts";
 import { nmfTable } from "../../src/engine/functions/nmf-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -61,6 +62,7 @@ const padded = (table: Matrix, zeroRows: number): Matrix => [...table, ...Array.
 
 function expectClose(actual: readonly number[][], expected: readonly number[][], tolerance: number, label: string): void {
   assert.equal(actual.length, expected.length, `${label} rows`);
+  actual.forEach((row, r) => assert.equal(row.length, expected[r]?.length, `${label} row ${r} width`));
   actual.forEach((row, r) => row.forEach((value, c) => assert.ok(Math.abs(value - (expected[r]?.[c] ?? NaN)) <= tolerance, `${label}[${r}][${c}]: ${value}`)));
 }
 
@@ -93,6 +95,44 @@ describe("pairSupport", () => {
 
   it("reads a shorter second column as 0 past its end", () => {
     assert.equal(pairSupport([0, 0, 5], [1]), 2);
+  });
+});
+
+describe("dotRounding", () => {
+  it("is ε of the two lengths per row above the normal range, and grows with the rows counted", () => {
+    const one = dotRounding(1, 2, 3, 2);
+    assert.ok(Math.abs(one - 6 * Number.EPSILON) <= Number.EPSILON * Number.EPSILON);
+    assert.equal(dotRounding(4, 2, 3, 2), 4 * one);
+  });
+
+  it("is nothing over no rows, and a few subnormals per row where the lengths underflow", () => {
+    assert.equal(dotRounding(0, 1, 1, 1), 0);
+    assert.ok(dotRounding(3, 0, 0, 2) > 0 && dotRounding(3, 0, 0, 2) <= 9 * Number.MIN_VALUE);
+  });
+});
+
+describe("a pair whose entries reach the subnormal range", () => {
+  const SUBNORMAL_ENTRY = 3 * Number.MIN_VALUE;
+  const SMALLEST_NORMAL = 2 ** -1022;
+  const LEADING = [1.99, 1.95, 1.97, 1.92, 1.97, 1.95, 1.95, 1.95, 1.95, 1.95];
+  const ZERO_ROWS = 10;
+  // Each column is two rows of a large value beside a column of subnormal and smallest-normal entries: rounding alone
+  // once turned that pair back and forth until the sweeps ran out.
+  const columnsWith = (extraZeros: number): Matrix => {
+    const zeros = Array.from({ length: ZERO_ROWS + extraZeros }, () => 0);
+    const small = [SUBNORMAL_ENTRY, -SUBNORMAL_ENTRY, SMALLEST_NORMAL, -SMALLEST_NORMAL, ...zeros.slice(2)];
+    return [...LEADING.map((x) => [x, -x, ...zeros]), small];
+  };
+
+  [0, 5].forEach((extraZeros) => {
+    it(`settles, and BayesianRidge answers finite coefficients, with ${extraZeros} more rows of zeros`, () => {
+      const columns = columnsWith(extraZeros);
+      const ys = [1, -1, ...Array.from({ length: (columns[0]?.length ?? 0) - 2 }, () => 0)];
+      const work = { sweeps: 0, updates: 0 };
+      const fit = bayesianRidge({ columns, ys }, work);
+      assert.ok(!isSpreadsheetErrorValue(fit), `answered ${JSON.stringify(fit)} after ${work.sweeps} sweeps`);
+      assert.ok(fit.coefficients.every(Number.isFinite));
+    });
   });
 });
 
