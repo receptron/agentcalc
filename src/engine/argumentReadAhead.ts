@@ -15,6 +15,7 @@ import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } 
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
+import { endsAtValueCall } from "./valueCallRangeEnd";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** The error the argument `arg` is, read as one value, if any. */
@@ -84,6 +85,7 @@ const readAheadFirst =
 const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
+  endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
   evaluate: (arg) => tableOutcomeOf(arg, context),
   sheetNames: context.sheetNames,
 });

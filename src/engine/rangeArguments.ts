@@ -13,7 +13,7 @@ import { isUnion, unionPieces } from "./referenceAreas";
 import { sheetNameMatching } from "./sheetNames";
 import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
-import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
 /** Places from `first` on, every `step`, up to `argCount`. */
@@ -91,6 +91,9 @@ export interface RangeReading {
   readonly referenceOf: (arg: string) => string | null;
   /** Whether the argument may be evaluated ahead of the call (a draw is not). */
   readonly decidedAhead: (arg: string) => boolean;
+  /** Whether the argument, not decided ahead, is a range that is an error whatever it draws (valueCallRangeEnd.ts):
+   *  it is evaluated ahead once, as the call reading it is then never run. */
+  readonly endsAtValue?: ((arg: string) => boolean) | undefined;
   /** The argument's value. */
   readonly evaluate: (arg: string) => FormulaValue;
   /** The workbook's sheets, when known: a reference to any other sheet is #REF!. */
@@ -132,11 +135,14 @@ export function computedRangeError(arg: string, reading: RangeReading): Spreadsh
   const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
-  if (!reading.decidedAhead(inner)) return undefined;
+  if (!reading.decidedAhead(inner)) return reading.endsAtValue?.(inner) === true ? valueRangeError(reading.evaluate(inner)) : undefined;
   const value = reading.evaluate(inner);
   if (!isSpreadsheetErrorValue(value)) return undefined;
   return namedError === undefined || namedError === value.code ? value.code : undefined;
 }
+
+/** The error a range that is one whatever it draws answers: its value's, or #VALUE! for a range ending at a value. */
+const valueRangeError = (value: FormulaValue): SpreadsheetErrorCode => (isSpreadsheetErrorValue(value) ? value.code : VALUE_ERROR.code);
 
 /** The first place whose argument is an error, and that error; later places are not read. */
 function firstRangeError(
