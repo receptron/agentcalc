@@ -142,9 +142,10 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
 function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
   const interior = interiorBreaks(a, b, scale);
   if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
-  // Only A's logit spreads: B's own, which the large route adds, split the pieces where the loss's difference form is
-  // least accurate, and the ordinary route's answers there are held as they were.
-  const breaks = logitBreaks(a, interior, [a]);
+  // A's logit spreads, and those of A weighted by x, Beta(α + 1, β), where the loss peaks: beside a huge β a tiny α
+  // spreads A over thousands of units of t, far from that peak. Not B's, which the large route adds: they split the
+  // pieces where the loss's difference form is least accurate, and the ordinary route's answers there are held.
+  const breaks = logitBreaks(a, interior, [a, { alpha: a.alpha + 1, beta: a.beta }]);
   if (breaks.length === 0 || placedSpacings(a) < PLACED_SPACINGS) return Number.NaN;
   const integrand = (t: number): number => {
     const point = keptSubnormal(pointAtLogit(t));

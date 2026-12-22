@@ -14,7 +14,7 @@ export const MAX_TERMS = 1000;
 /** ρ, a bound on the ratio of consecutive c_n: x(α + β + n − 1)/(α + n) falls toward x when β > 1 and stays below x when β < 1. */
 const ratioBound = (x: number, { alpha, beta }: BetaShape): number => x * Math.max(1, (alpha + beta) / (alpha + 1));
 
-/** How many terms bring the tail below two doubles' spacings of the first term at ratio ρ: term N + k is at most
+/** How many terms bring the tail to within a few doubles' spacings of the first term at ratio ρ: term N + k is at most
  *  ρ^k (1 + k/N) of term N, since each weight (m + (1 − m) n)/(α + n) grows at most as n; null past MAX_TERMS or ρ ≥ 1. */
 export function termsToSettle(rho: number): number | null {
   if (!(rho < 1)) return null;
