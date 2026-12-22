@@ -68,6 +68,9 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
   - Extremes through DIST against mpmath; roots beside a huge end or on an interval a few units wide exactly; the
     same quantile from the seed, from either end and from no start; the unbounded support against a vast one; the CDF and SF within [0, 1] at both ends of each interval;
     order checks that fail on a NaN.
+  - Adjacent q around the target's quarter switches, and on a flat interval, answer quantiles in order; the CDF, SF and
+    mass from 0 at a step's middle lie between their values at its ends on every route; the CDF and SF rows come from
+    the mass module itself as through DIST.
   - The finite-peak rule against mpmath's η₂ in both directions, `#NUM!` where it fails, a shallow real peak answered,
     a held loc, near or far, against mpmath's sign of the mean square about it less the uniform's, and a held loc at
     a symmetric sample's centre agreeing with the free fit.
@@ -75,4 +78,6 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
   exact exponent, the pair square gap, the density's reach, the equal-ends gap, the exponential last, the clamp, the
   flat interval, the halves' gap, the choice by the middle (or by interpolating the ends), the halving when the
   bracket stalls, the target from the nearer end, the flat interval's nearer end, the share over the total, the
-  hazard as the fraction, or the held loc without cubes, and a suite fails.
+  hazard as the fraction, the held loc without cubes, the middle bounded by its ends, the quarter forms bounded at their switch, the flat
+  median from the middle, the mass unit, or the held loc's offsets summed exactly, and a suite fails. A subnormal q's
+  quantile, solved against a subnormal measure, is #439.
