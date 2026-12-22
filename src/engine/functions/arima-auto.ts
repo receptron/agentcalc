@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-
 import type { CellValue, FormulaValue } from "../types";
 import { fitted, horizonArg, pointsArg } from "./arima";
 import { arimaSpecOf, enoughPoints, leastPoints, trendNames, withTrend, type Trend } from "./arima-args-math";
-import { differencesNeeded, seasonalStrength, SEASONAL_STRENGTH_LIMIT, stepwiseSearch, type AutoOrders, type Visit } from "./arima-auto-math";
+import { differencesNeeded, searchBounds, seasonalDifferencesNeeded, seasonalStrength, stepwiseSearch, type AutoOrders, type Visit } from "./arima-auto-math";
 import { arimaForecasts, fitArima, type ArimaFit } from "./arima-fit-math";
 import { differencingStates, type ArimaSpec } from "./arima-model-math";
 import { arimaCriteria, arimaNames, forecastTable, summaryTable } from "./arima-table-math";
@@ -23,8 +23,12 @@ type Criterion = (typeof CRITERIA)[number];
 const PARTS = ["forecast", "summary", "models"] as const;
 type Part = (typeof PARTS)[number];
 const MODELS_HEADER = ["model", "Log Likelihood", "AIC", "AICc", "BIC"];
-// pmdarima's KPSS lag rule (lshort): trunc(3√n / 13).
+// forecast's ndiffs: ur.kpss with trunc(3√n / 13) lags.
 const KPSS_LAG_SCALE = 3 / 13;
+// mstl's first seasonal window and stl's non-robust inner passes, which nsdiffs' seasonal strength reads.
+const STRENGTH_STL = { seasonal: 11, innerIter: 2, outerIter: 0 };
+// auto.arima falls back to AIC for this few points.
+const AIC_ONLY_POINTS = 3;
 
 /** The differencing the search keeps fixed, and the season. */
 interface Differencing {
@@ -50,24 +54,26 @@ function periodArg(args: string[], context: FunctionContext): Read<number> {
   return period === 1 || (Number.isInteger(period) && period >= 2) ? period : NUM_ERROR;
 }
 
-/** The KPSS p-value of a series (level, pmdarima's lags), null where the test cannot be taken. */
+/** The KPSS p-value of a series (level, forecast's lags), null where the test cannot be taken. */
 function kpssPValue(series: readonly number[]): number | null {
   const table = kpssTest(series, "c", Math.trunc(KPSS_LAG_SCALE * Math.sqrt(series.length)));
   const pvalue = isSpreadsheetErrorValue(table) ? null : table[1]?.[1];
   return typeof pvalue === "number" && Number.isFinite(pvalue) ? pvalue : null;
 }
 
-/** forecast's `nsdiffs(test = "seas")`: one seasonal difference when the STL seasonal strength passes the limit. */
-function seasonalDifferences(values: readonly number[], period: number): number {
-  const config = period >= 2 && values.length >= 2 * period ? stlConfig({ period }) : NUM_ERROR;
-  if (isSpreadsheetErrorValue(config)) return 0;
-  const parts = stlDecompose(values, config);
-  return seasonalStrength(parts.seasonal, parts.resid) > SEASONAL_STRENGTH_LIMIT ? 1 : 0;
+/** The seasonal strength of an STL decomposition with mstl's window; 0 where STL cannot take the period. */
+function strengthOf(period: number): (series: readonly number[]) => number {
+  return (series) => {
+    const config = stlConfig({ period, ...STRENGTH_STL });
+    if (isSpreadsheetErrorValue(config)) return 0;
+    const parts = stlDecompose(series, config);
+    return seasonalStrength(parts.seasonal, parts.resid);
+  };
 }
 
 /** D, then d over the seasonally differenced series. */
 function differencingOf(values: readonly number[], period: number): Differencing {
-  const seasonalD = seasonalDifferences(values, period);
+  const seasonalD = seasonalDifferencesNeeded(values, period, strengthOf(period));
   const deseasoned = seasonalD === 0 ? values : values.slice(period).map((value, at) => value - (values[at] ?? 0));
   return { d: differencesNeeded(deseasoned, kpssPValue), seasonalD, period };
 }
@@ -132,7 +138,8 @@ function completeSeries(args: string[], context: FunctionContext): Read<number[]
   const points = pointsArg(args, context);
   if (isSpreadsheetErrorValue(points)) return points;
   const values = points.values.filter((value): value is number => value !== null);
-  return values.length === points.values.length ? values : VALUE_ERROR;
+  if (values.length !== points.values.length) return VALUE_ERROR;
+  return enoughPoints(values, 1) ?? values;
 }
 
 interface AutoOptions {
@@ -160,10 +167,10 @@ function searched(values: number[], options: AutoOptions, differencing: Differen
   const criterionOf = (orders: AutoOrders): number | null => {
     const fit = fitCandidate(values, orders, differencing);
     fits.set(keyOf(orders), fit);
-    const value = fit?.criteria[options.criterion];
+    const value = fit?.criteria[values.length <= AIC_ONLY_POINTS ? "aic" : options.criterion];
     return value !== undefined && Number.isFinite(value) ? value : null;
   };
-  const bounds = { seasonal: differencing.period > 1, constantAllowed: differencing.d + differencing.seasonalD <= 1 };
+  const bounds = searchBounds(values.length, differencing.period, differencing.d + differencing.seasonalD <= 1);
   const { visits, best } = stepwiseSearch(bounds, criterionOf);
   return { visits, best, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
 }

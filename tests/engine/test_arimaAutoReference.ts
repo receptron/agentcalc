@@ -57,6 +57,8 @@ const CRITERION_SHARE = 1e-6;
 // Forecasts from parameters that agree only as closely as test_arima.ts holds fitted parameters, the optimum being flat.
 const FORECAST_SHARE = 1e-3;
 const CRITERION_COLUMN = { aic: 2, aicc: 3, bic: 4 } as const;
+// Criteria recomputed from the displayed log-likelihood agree to rounding.
+const EXACT_SHARE = 1e-12;
 
 const atMost = (actual: CellValue | undefined, expected: number): boolean =>
   typeof actual === "number" && actual <= expected + CRITERION_SHARE * Math.max(1, Math.abs(expected));
@@ -74,14 +76,69 @@ function labelOf(each: ArimaAutoCase, [p, q, sp, sq, constant]: ReferenceVisit["
 const formula = (each: ArimaAutoCase, part: string): string =>
   `=ARIMA.AUTO(A1:A${each.values.length},${each.period},${each.horizon},"${each.criterion}","${part}")`;
 
-/** ARIMA with the chosen model's orders and trend: ARIMA.AUTO answers the forecast ARIMA answers for it. */
-function arimaFormula(each: ArimaAutoCase, [p, q, sp, sq, constant]: ReferenceVisit["orders"]): string {
+/** ARIMA with a visit's orders and trend. */
+function arimaFormula(each: ArimaAutoCase, [p, q, sp, sq, constant]: ReferenceVisit["orders"], part: string): string {
   const seasonal = each.period > 1 ? `{${sp},${each.seasonalD},${sq},${each.period}}` : "";
   const trend = !constant ? "n" : each.d + each.seasonalD === 0 ? "c" : "t";
-  return `=ARIMA(A1:A${each.values.length},{${p},${each.d},${q}},${seasonal},${each.horizon},,,"${trend}","forecast")`;
+  return `=ARIMA(A1:A${each.values.length},{${p},${each.d},${q}},${seasonal},${each.horizon},,,"${trend}","${part}")`;
 }
 
 const column = (each: ArimaAutoCase): number[][] => each.values.map((value) => [value]);
+
+/** AIC, AICc and BIC from a row's log-likelihood, as statsmodels: k counts sigma2, n the points past the differencing. */
+function criteriaOf(each: ArimaAutoCase, [p, q, sp, sq, constant]: ReferenceVisit["orders"], logLikelihood: number): number[] {
+  const count = p + q + sp + sq + (constant ? 1 : 0) + 1;
+  const effective = each.values.length - each.d - each.seasonalD * each.period;
+  const aic = -2 * logLikelihood + 2 * count;
+  const aicc = effective - count - 1 > 0 ? aic + (2 * count * (count + 1)) / (effective - count - 1) : Number.POSITIVE_INFINITY;
+  return [aic, aicc, -2 * logLikelihood + count * Math.log(effective)];
+}
+
+/** Each row's criteria follow from its log-likelihood, so no column can be shifted on its own. */
+function assertCriteria(each: ArimaAutoCase, rows: CellValue[][]): void {
+  each.visits.forEach((visit, at) => {
+    const row = rows[at] ?? [];
+    if (typeof row[1] !== "number") return assert.deepEqual(row.slice(1), ["#NUM!", "#NUM!", "#NUM!", "#NUM!"]);
+    criteriaOf(each, visit.orders, row[1]).forEach((value, column) =>
+      assert.ok(Number.isFinite(value) ? near(row[column + 2], value, EXACT_SHARE) : row[column + 2] === "#NUM!", `${String(row[0])} column ${column}`),
+    );
+  });
+}
+
+/** The chosen row holds the least criterion, first among equals, and the summary names it. */
+function assertChosen(each: ArimaAutoCase, cells: CellValue[], chosenAt: number): void {
+  const scores = cells.map((cell) => (typeof cell === "number" ? cell : Number.POSITIVE_INFINITY));
+  assert.equal(scores.indexOf(Math.min(...scores)), chosenAt);
+  const summary = spilledBeside(formula(each, "summary"), column(each));
+  assert.deepEqual(summary[0]?.slice(0, 2), ["model", each.best === null ? undefined : labelOf(each, each.best)]);
+}
+
+const logLikelihoodOf = (table: CellValue[][]): CellValue | undefined => table.find((row) => row[0] === "Log Likelihood")?.[1];
+
+/** A criterion at statsmodels' optimum or below; where above, the model is not chosen, scores above the chosen one,
+ *  and its log-likelihood is ARIMA's own for those orders, a genuine fit at another optimum. */
+function assertReached(each: ArimaAutoCase, rows: CellValue[][], chosenAt: number): void {
+  const cells = rows.map((row) => row[CRITERION_COLUMN[each.criterion]]);
+  const chosen = cells[chosenAt];
+  each.visits.forEach((visit, at) => {
+    const [cell, label] = [cells[at], labelOf(each, visit.orders)];
+    if (visit.criterion === null) return assert.equal(cell, "#NUM!", label);
+    if (atMost(cell, visit.criterion)) return;
+    assert.ok(at !== chosenAt && typeof cell === "number" && typeof chosen === "number" && cell > chosen, `${label}: ${String(cell)} vs ${visit.criterion}`);
+    const own = logLikelihoodOf(spilledBeside(arimaFormula(each, visit.orders, "summary"), column(each)));
+    assert.equal(rows[at]?.[1], own, `${label}: ARIMA's own fit`);
+  });
+}
+
+/** The forecast is ARIMA's at the chosen orders, and statsmodels' where both reach one optimum. */
+function assertForecast(each: ArimaAutoCase, chosenCell: CellValue | undefined, chosenAt: number): void {
+  if (each.forecast === null || each.best === null) return;
+  const forecast = spilledBeside(formula(each, "forecast"), column(each));
+  assert.deepEqual(forecast, spilledBeside(arimaFormula(each, each.best, "forecast"), column(each)));
+  if (!near(chosenCell, each.visits[chosenAt]?.criterion ?? Number.NaN, CRITERION_SHARE)) return;
+  each.forecast.mean.forEach((mean, at) => assert.ok(near(forecast[at + 1]?.[0], mean, FORECAST_SHARE), `mean ${at}`));
+  each.forecast.se.forEach((se, at) => assert.ok(near(forecast[at + 1]?.[1], se, FORECAST_SHARE), `se ${at}`));
+}
 
 describeReference(
   "ARIMA.AUTO against auto.arima's search over statsmodels' ARIMA",
@@ -93,22 +150,13 @@ describeReference(
       rows.map((row) => row[0]),
       each.visits.map((visit) => labelOf(each, visit.orders)),
     );
-    const cells = rows.map((row) => row[CRITERION_COLUMN[each.criterion]]);
     const chosenLabel = each.best === null ? null : labelOf(each, each.best);
     const chosenAt = rows.findIndex((row) => row[0] === chosenLabel);
-    const chosen = cells[chosenAt];
-    const chosenReference = each.visits[chosenAt]?.criterion ?? Number.NaN;
-    each.visits.forEach((visit, at) => {
-      const [cell, label] = [cells[at], labelOf(each, visit.orders)];
-      if (visit.criterion === null) return assert.equal(cell, "#NUM!", label);
-      const aboveChosen = at !== chosenAt && typeof cell === "number" && typeof chosen === "number" && cell > chosen;
-      assert.ok(atMost(cell, visit.criterion) || aboveChosen, `${label}: ${String(cell)} vs ${visit.criterion}`);
-    });
-    if (each.forecast === null || each.best === null) return;
-    const forecast = spilledBeside(formula(each, "forecast"), column(each));
-    assert.deepEqual(forecast, spilledBeside(arimaFormula(each, each.best), column(each)));
-    if (!near(chosen, chosenReference, CRITERION_SHARE)) return;
-    each.forecast.mean.forEach((mean, at) => assert.ok(near(forecast[at + 1]?.[0], mean, FORECAST_SHARE), `mean ${at}`));
-    each.forecast.se.forEach((se, at) => assert.ok(near(forecast[at + 1]?.[1], se, FORECAST_SHARE), `se ${at}`));
+    assertCriteria(each, rows);
+    assertReached(each, rows, chosenAt);
+    if (each.best === null) return;
+    const cells = rows.map((row) => row[CRITERION_COLUMN[each.criterion]]);
+    assertChosen(each, cells, chosenAt);
+    assertForecast(each, cells[chosenAt], chosenAt);
   },
 );

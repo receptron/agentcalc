@@ -2,7 +2,7 @@
  * ARIMA.AUTO's search, as R forecast's `auto.arima` (and statsforecast's AutoARIMA) runs it stepwise (Hyndman and
  * Khandakar): fit the start models, then from the best so far try its neighbours in a fixed order, moving to the
  * first that lowers the criterion, until none does or the model budget is spent. The differencing is chosen first:
- * d by repeated KPSS tests, as pmdarima's `ndiffs`, and D by the seasonal strength of an STL decomposition, as
+ * d by repeated KPSS tests, as forecast's `ndiffs`, and D by the seasonal strength of an STL decomposition, as
  * forecast's `nsdiffs(test = "seas")`. The fits and tests are injected. Pure.
  */
 
@@ -15,10 +15,14 @@ export interface AutoOrders {
   constant: boolean;
 }
 
-/** The search's bounds: whether there is a season, whether a constant may be tried, and the largest orders. */
+/** The search's bounds: the largest orders and whether a constant may be tried, with the series' length. */
 export interface SearchBounds {
-  seasonal: boolean;
+  maxP: number;
+  maxQ: number;
+  maxSeasonalP: number;
+  maxSeasonalQ: number;
   constantAllowed: boolean;
+  points: number;
 }
 
 /** Each model tried, in order, with its criterion (null where the fit failed). */
@@ -33,26 +37,43 @@ export const MAX_SEASONAL_P = 2;
 export const MAX_SEASONAL_Q = 2;
 /** auto.arima's `nmodels`: the most models a stepwise search fits. */
 export const MAX_MODELS = 94;
-/** pmdarima's `ndiffs` and `auto_arima`'s `max_d`. */
+/** forecast's `ndiffs` and auto.arima's `max.d`. */
 export const MAX_D = 2;
 /** forecast's `seas.heuristic` threshold: a seasonal strength past it calls for one seasonal difference. */
 export const SEASONAL_STRENGTH_LIMIT = 0.64;
 /** The level of the KPSS test that decides d. */
 export const KPSS_ALPHA = 0.05;
+// auto.arima caps each order at a third of the points (of the seasons, for P and Q).
+const ORDER_SHARE = 3;
+// Below this many points auto.arima starts from (1,1)(0,0) at most.
+const SHORT_SERIES = 10;
+const START = { p: 2, q: 2, seasonalP: 1, seasonalQ: 1 };
+const SHORT_START = { p: 1, q: 1, seasonalP: 0, seasonalQ: 0 };
+
+/** auto.arima's bounds for a series of `points` with season `period` (1 for none): p, q ≤ 5 and P, Q ≤ 2, each at
+ *  most a third of the points (of the seasons), and p, q below the period where P, Q may be tried. */
+export function searchBounds(points: number, period: number, constantAllowed: boolean): SearchBounds {
+  const third = Math.floor(points / ORDER_SHARE);
+  const seasonThird = period > 1 ? Math.floor(points / ORDER_SHARE / period) : 0;
+  const [maxSeasonalP, maxSeasonalQ] = [Math.min(MAX_SEASONAL_P, seasonThird), Math.min(MAX_SEASONAL_Q, seasonThird)];
+  const maxP = Math.min(MAX_P, third, maxSeasonalP > 0 ? period - 1 : MAX_P);
+  const maxQ = Math.min(MAX_Q, third, maxSeasonalQ > 0 ? period - 1 : MAX_Q);
+  return { maxP, maxQ, maxSeasonalP, maxSeasonalQ, constantAllowed, points };
+}
 
 const sameOrders = (a: AutoOrders, b: AutoOrders): boolean =>
   a.p === b.p && a.q === b.q && a.seasonalP === b.seasonalP && a.seasonalQ === b.seasonalQ && a.constant === b.constant;
 
-const withinBounds = (orders: AutoOrders, bounds: SearchBounds): boolean =>
-  orders.p >= 0 &&
-  orders.p <= MAX_P &&
-  orders.q >= 0 &&
-  orders.q <= MAX_Q &&
-  orders.seasonalP >= 0 &&
-  orders.seasonalP <= (bounds.seasonal ? MAX_SEASONAL_P : 0) &&
-  orders.seasonalQ >= 0 &&
-  orders.seasonalQ <= (bounds.seasonal ? MAX_SEASONAL_Q : 0) &&
-  (bounds.constantAllowed || !orders.constant);
+const withinBounds = (candidate: AutoOrders, bounds: SearchBounds): boolean =>
+  candidate.p >= 0 &&
+  candidate.p <= bounds.maxP &&
+  candidate.q >= 0 &&
+  candidate.q <= bounds.maxQ &&
+  candidate.seasonalP >= 0 &&
+  candidate.seasonalP <= bounds.maxSeasonalP &&
+  candidate.seasonalQ >= 0 &&
+  candidate.seasonalQ <= bounds.maxSeasonalQ &&
+  (bounds.constantAllowed || !candidate.constant);
 
 const orders = (p: number, q: number, seasonalP: number, seasonalQ: number, constant: boolean): AutoOrders => ({
   p,
@@ -62,12 +83,29 @@ const orders = (p: number, q: number, seasonalP: number, seasonalQ: number, cons
   constant,
 });
 
-/** auto.arima's start models: (2,2)(1,1), (0,0)(0,0), (1,0)(1,0), (0,1)(0,1), each with the constant where allowed,
- *  then (0,0)(0,0) without it; the seasonal orders 0 without a season. */
+const one = (allowed: boolean): number => (allowed ? 1 : 0);
+
+/** auto.arima's first model: (2,2)(1,1), or (1,1)(0,0) for a short series, clamped to the bounds. */
+function firstModel(bounds: SearchBounds): AutoOrders {
+  const start = bounds.points < SHORT_SERIES ? SHORT_START : START;
+  const { maxP, maxQ, maxSeasonalP, maxSeasonalQ, constantAllowed } = bounds;
+  return orders(
+    Math.min(start.p, maxP),
+    Math.min(start.q, maxQ),
+    Math.min(start.seasonalP, maxSeasonalP),
+    Math.min(start.seasonalQ, maxSeasonalQ),
+    constantAllowed,
+  );
+}
+
+/** auto.arima's start models: the first model, the null model, an AR(1)·SAR(1) and an MA(1)·SMA(1) (each order 1
+ *  only where the bounds allow it, and left out where none does), each with the constant where allowed, then the
+ *  null model without it. */
 export function startModels(bounds: SearchBounds): AutoOrders[] {
-  const season = bounds.seasonal ? 1 : 0;
-  const constant = bounds.constantAllowed;
-  const starts = [orders(2, 2, season, season, constant), orders(0, 0, 0, 0, constant), orders(1, 0, season, 0, constant), orders(0, 1, 0, season, constant)];
+  const { maxP, maxQ, maxSeasonalP, maxSeasonalQ, constantAllowed: constant } = bounds;
+  const autoregressive = maxP > 0 || maxSeasonalP > 0 ? [orders(one(maxP > 0), 0, one(maxSeasonalP > 0), 0, constant)] : [];
+  const movingAverage = maxQ > 0 || maxSeasonalQ > 0 ? [orders(0, one(maxQ > 0), 0, one(maxSeasonalQ > 0), constant)] : [];
+  const starts = [firstModel(bounds), orders(0, 0, 0, 0, constant), ...autoregressive, ...movingAverage];
   return constant ? [...starts, orders(0, 0, 0, 0, false)] : starts;
 }
 
@@ -119,7 +157,7 @@ export const differenced = (values: readonly number[]): number[] => values.slice
 
 const isConstant = (values: readonly number[]): boolean => values.every((value) => value === values[0]);
 
-/** pmdarima's `ndiffs`: difference while a KPSS test rejects level stationarity at KPSS_ALPHA, at most MAX_D times;
+/** forecast's `ndiffs`: difference while a KPSS test rejects level stationarity at KPSS_ALPHA, at most MAX_D times;
  *  a constant series needs no more, and a test that cannot be taken stops the count (one back when it is not the
  *  first). */
 export function differencesNeeded(values: readonly number[], kpssPValue: (series: readonly number[]) => number | null): number {
@@ -136,6 +174,13 @@ export function differencesNeeded(values: readonly number[], kpssPValue: (series
     walk.pvalue = next;
   }
   return walk.d;
+}
+
+/** forecast's `nsdiffs(test = "seas")` within auto.arima: no seasonal difference without a period, for a series of
+ *  at most two periods or for a constant one; else one where the seasonal strength passes SEASONAL_STRENGTH_LIMIT. */
+export function seasonalDifferencesNeeded(values: readonly number[], period: number, strengthOf: (series: readonly number[]) => number): number {
+  if (period < 2 || values.length <= 2 * period || isConstant(values)) return 0;
+  return strengthOf(values) > SEASONAL_STRENGTH_LIMIT ? 1 : 0;
 }
 
 /** forecast's seasonal strength, max(0, min(1, 1 − var(remainder)/var(season + remainder))), from the parts. */

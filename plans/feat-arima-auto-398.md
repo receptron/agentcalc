@@ -12,11 +12,12 @@ candidate fitted by the engine's existing ARIMA (statsmodels' ARIMA likelihood),
   ARIMA's, criterion `"aicc"` (default, as statsforecast's AutoARIMA) / `"aic"` / `"bic"`, part `"forecast"`
   (default) / `"summary"` (the chosen model's forecast-style label, then ARIMA's summary) / `"models"` (every
   candidate in the order fitted: label, log-likelihood, AIC, AICc, BIC).
-- d: the fewest differences (at most 2) after which a KPSS test (level, pmdarima's lag rule trunc(3√n/13)) keeps
-  stationarity at 0.05, as pmdarima's `ndiffs(test="kpss")`.
-- D (with a period and two periods of points): 1 when the STL seasonal strength passes 0.64, else 0, as
-  forecast's / statsforecast's `nsdiffs` "seas" test (at most 1).
-- Search: auto.arima's stepwise over p, q ≤ 5 and P, Q ≤ 2 (with a period): the four start models with the constant,
+- d: the fewest differences (at most 2) after which a KPSS test (level, trunc(3√n/13) lags) keeps stationarity at
+  0.05, as forecast's `ndiffs`.
+- D (with a period, more than two periods of points and a varying series): 1 when the strength of an STL with
+  mstl's window passes 0.64, else 0, as forecast's `nsdiffs` "seas" test (at most 1).
+- Search: auto.arima's stepwise over p, q ≤ 5 and P, Q ≤ 2 (with a period), bounded and started as auto.arima bounds
+  and starts them (a third of the points, short-series start): the four start models with the constant,
   then the null model without it; from the best, the neighbours in auto.arima's order (P/Q singly then together,
   then p/q the same way, then the constant toggled), moving to the first that improves, until none does or the
   model budget (auto.arima's nmodels) is spent; a constant only while d + D ≤ 1. A fit that fails is recorded and

@@ -51,7 +51,8 @@ export interface FitSummary {
   burn: number;
 }
 
-/** statsmodels' information criteria, k the parameter count and nobs_effective = points − burn. */
+/** statsmodels' information criteria, k the parameter count and nobs_effective = points − burn; AICc is +∞ where
+ *  nobs_effective − k − 1 is not positive, as statsmodels'. */
 export function arimaCriteria({ params, logLikelihood, points, burn }: Pick<FitSummary, "params" | "logLikelihood" | "points" | "burn">) {
   const count = params.length;
   const effective = points - burn;
@@ -59,7 +60,7 @@ export function arimaCriteria({ params, logLikelihood, points, burn }: Pick<FitS
   const aic = deviance + 2 * count;
   return {
     aic,
-    aicc: aic + (2 * count * (count + 1)) / (effective - count - 1),
+    aicc: effective - count - 1 > 0 ? aic + (2 * count * (count + 1)) / (effective - count - 1) : Number.POSITIVE_INFINITY,
     bic: deviance + count * Math.log(effective),
     hqic: deviance + 2 * count * Math.log(Math.log(effective)),
   };

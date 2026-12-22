@@ -5,9 +5,12 @@
 """Reference answers for ARIMA.AUTO.
 
 The search of R forecast's auto.arima (stepwise, Hyndman and Khandakar), run here with statsmodels: D is 1 when the
-seasonal strength of STL(y, period).fit() (1 - var(remainder) / var(season + remainder)) exceeds 0.64 and the series
-holds two periods; d is pmdarima's ndiffs over the seasonally differenced series (KPSS, level, lags
-trunc(3 sqrt(n) / 13), statsmodels' kpss p-value below 0.05, at most twice). Each candidate is statsmodels'
+seasonal strength of STL(y, period, seasonal=11).fit(inner_iter=2, outer_iter=0) (mstl's first window and stl's
+non-robust passes; 1 - var(remainder) / var(season + remainder)) exceeds 0.64, the series holds more than two periods
+and is not constant; d is forecast's ndiffs over the seasonally differenced series (KPSS, level, lags
+trunc(3 sqrt(n) / 13), statsmodels' kpss p-value below 0.05, at most twice). The orders are bounded as auto.arima
+bounds them (a third of the points, of the seasons for P and Q, p and q below the period where P and Q may be tried),
+the first start model is (1,1)(0,0) below ten points, and AIC is used for three points or fewer. Each candidate is statsmodels'
 ARIMA(y, order, seasonal_order, trend).fit(), refitted from its optimum to a tight tolerance (the optimum the engine's
 ARIMA is pinned to), with a constant as trend "c" without differencing and "t" (a drift) with one difference. The
 criterion of each model visited is recorded in order, with the chosen model's forecast.
@@ -64,9 +67,9 @@ def ndiffs(x):
 
 
 def seasonal_diffs(y, period):
-    if period < 2 or len(y) < 2 * period:
+    if period < 2 or len(y) <= 2 * period or np.all(y == y[0]):
         return 0
-    fit = STL(y, period=period).fit()
+    fit = STL(y, period=period, seasonal=11).fit(inner_iter=2, outer_iter=0)
     remainder, season = np.asarray(fit.resid), np.asarray(fit.seasonal)
     total = np.var(season + remainder, ddof=1)
     strength = 0.0 if total == 0 else max(0.0, min(1.0, 1 - np.var(remainder, ddof=1) / total))
@@ -83,35 +86,49 @@ def fit_model(y, orders, d, sd, period, criterion):
             model = ARIMA(y, order=(p, d, q), seasonal_order=seasonal, trend=trend)
             first = model.fit()
             tight = model.fit(start_params=first.params, method_kwargs=dict(TIGHT))
-        except (ValueError, np.linalg.LinAlgError):
+        except (ValueError, IndexError, ZeroDivisionError, np.linalg.LinAlgError):
             return None, None
     value = float(getattr(tight, criterion))
     return (value if math.isfinite(value) else None), tight
 
 
-def start_models(seasonal, constant):
-    s = 1 if seasonal else 0
-    starts = [(2, 2, s, s, constant), (0, 0, 0, 0, constant), (1, 0, s, 0, constant), (0, 1, 0, s, constant)]
+def bounds(n, period):
+    max_sp = min(MAX_SP, n // 3 // period) if period > 1 else 0
+    max_sq = min(MAX_SQ, n // 3 // period) if period > 1 else 0
+    max_p = min(MAX_P, n // 3, period - 1 if max_sp > 0 else MAX_P)
+    max_q = min(MAX_Q, n // 3, period - 1 if max_sq > 0 else MAX_Q)
+    return max_p, max_q, max_sp, max_sq
+
+
+def start_models(top, n, constant):
+    max_p, max_q, max_sp, max_sq = top
+    sp0, sq0, p0, q0 = (0, 0, 1, 1) if n < 10 else (1, 1, 2, 2)
+    starts = [(min(p0, max_p), min(q0, max_q), min(sp0, max_sp), min(sq0, max_sq), constant), (0, 0, 0, 0, constant)]
+    if max_p > 0 or max_sp > 0:
+        starts.append((int(max_p > 0), 0, int(max_sp > 0), 0, constant))
+    if max_q > 0 or max_sq > 0:
+        starts.append((0, int(max_q > 0), 0, int(max_sq > 0), constant))
     return starts + [(0, 0, 0, 0, False)] if constant else starts
 
 
-def within(orders, seasonal, constant_allowed):
+def within(orders, top, constant_allowed):
     p, q, sp, sq, c = orders
-    top_sp, top_sq = (MAX_SP, MAX_SQ) if seasonal else (0, 0)
-    return 0 <= p <= MAX_P and 0 <= q <= MAX_Q and 0 <= sp <= top_sp and 0 <= sq <= top_sq and (constant_allowed or not c)
+    max_p, max_q, max_sp, max_sq = top
+    return 0 <= p <= max_p and 0 <= q <= max_q and 0 <= sp <= max_sp and 0 <= sq <= max_sq and (constant_allowed or not c)
 
 
-def neighbours(best, seasonal, constant_allowed):
+def neighbours(best, top, constant_allowed):
     p, q, sp, sq, c = best
     found = [(p, q, sp + a, sq + b, c) for a, b in STEPS] + [(p + a, q + b, sp, sq, c) for a, b in STEPS] + [(p, q, sp, sq, not c)]
-    return [o for o in found if within(o, seasonal, constant_allowed)]
+    return [o for o in found if within(o, top, constant_allowed)]
 
 
 def search(y, period, criterion):
     sd = seasonal_diffs(y, period)
     yd = y[period:] - y[:-period] if sd else y
     d = ndiffs(yd)
-    seasonal, constant_allowed = period > 1, d + sd <= 1
+    top, constant_allowed = bounds(len(y), period), d + sd <= 1
+    criterion = "aic" if len(y) <= 3 else criterion
     visits, fits, best = [], {}, None
 
     def try_model(orders):
@@ -126,9 +143,9 @@ def search(y, period, criterion):
         best = (orders, value)
         return True
 
-    for orders in start_models(seasonal, constant_allowed):
+    for orders in start_models(top, len(y), constant_allowed):
         try_model(orders)
-    while len(visits) < MAX_MODELS and best is not None and any(try_model(o) for o in neighbours(best[0], seasonal, constant_allowed)):
+    while len(visits) < MAX_MODELS and best is not None and any(try_model(o) for o in neighbours(best[0], top, constant_allowed)):
         pass
     return d, sd, visits, best, fits
 
@@ -163,6 +180,9 @@ CASES = [
     ("twice", 70, 1, "aicc"),
     ("seasonal", 48, 4, "aicc"),
     ("seasonal", 72, 12, "aicc"),
+    ("ar1", 8, 1, "aicc"),
+    ("noise", 6, 1, "aicc"),
+    ("seasonal", 30, 2, "aicc"),
 ]
 
 

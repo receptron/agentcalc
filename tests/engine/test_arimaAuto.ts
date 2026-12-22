@@ -3,13 +3,15 @@ import { describe, it } from "node:test";
 import {
   differencesNeeded,
   MAX_D,
-  MAX_MODELS,
   neighbours,
+  searchBounds,
+  seasonalDifferencesNeeded,
   seasonalStrength,
   startModels,
   stepwiseSearch,
   type AutoOrders,
 } from "../../src/engine/functions/arima-auto-math.ts";
+import { arimaCriteria } from "../../src/engine/functions/arima-table-math.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const orders = (p: number, q: number, seasonalP: number, seasonalQ: number, constant: boolean): AutoOrders => ({ p, q, seasonalP, seasonalQ, constant });
@@ -21,41 +23,56 @@ const distance = (target: AutoOrders) => (candidate: AutoOrders) =>
   Math.abs(candidate.seasonalQ - target.seasonalQ) +
   (candidate.constant === target.constant ? 0 : 1);
 
+// auto.arima's nmodels, written out so that a changed budget fails here.
+const BUDGET = 94;
+const yearly = searchBounds(100, 12, true);
+const plain = searchBounds(100, 1, false);
+
+describe("ARIMA.AUTO's bounds", () => {
+  it("caps the orders at a third of the points (of the seasons), and p, q below the period with a season", () => {
+    assert.deepEqual(yearly, { maxP: 5, maxQ: 5, maxSeasonalP: 2, maxSeasonalQ: 2, constantAllowed: true, points: 100 });
+    assert.deepEqual(searchBounds(30, 2, true), { maxP: 1, maxQ: 1, maxSeasonalP: 2, maxSeasonalQ: 2, constantAllowed: true, points: 30 });
+    assert.deepEqual(searchBounds(6, 1, true), { maxP: 2, maxQ: 2, maxSeasonalP: 0, maxSeasonalQ: 0, constantAllowed: true, points: 6 });
+    assert.deepEqual(searchBounds(20, 12, true), { maxP: 5, maxQ: 5, maxSeasonalP: 0, maxSeasonalQ: 0, constantAllowed: true, points: 20 });
+  });
+});
+
 describe("ARIMA.AUTO's stepwise search", () => {
   it("starts from auto.arima's models, the constant-free null model last", () => {
-    assert.deepEqual(startModels({ seasonal: true, constantAllowed: true }).map(key), ["2211c", "0000c", "1010c", "0101c", "0000"]);
-    assert.deepEqual(startModels({ seasonal: false, constantAllowed: false }).map(key), ["2200", "0000", "1000", "0100"]);
+    assert.deepEqual(startModels(yearly).map(key), ["2211c", "0000c", "1010c", "0101c", "0000"]);
+    assert.deepEqual(startModels(plain).map(key), ["2200", "0000", "1000", "0100"]);
+  });
+
+  it("starts a short series from (1,1)(0,0), and clamps the starts to the bounds", () => {
+    assert.deepEqual(startModels(searchBounds(8, 1, true)).map(key), ["1100c", "0000c", "1000c", "0100c", "0000"]);
+    assert.deepEqual(startModels(searchBounds(30, 2, true)).map(key), ["1111c", "0000c", "1010c", "0101c", "0000"]);
+    assert.deepEqual(startModels(searchBounds(2, 1, true)).map(key), ["0000c", "0000c", "0000"]);
   });
 
   it("steps the seasonal orders, then the plain ones, then the constant, within the bounds", () => {
-    assert.deepEqual(neighbours(orders(0, 0, 0, 0, true), { seasonal: false, constantAllowed: true }).map(key), ["1000c", "0100c", "1100c", "0000"]);
-    assert.deepEqual(neighbours(orders(5, 5, 2, 2, false), { seasonal: true, constantAllowed: false }).map(key), [
-      "5512",
-      "5521",
-      "5511",
-      "4522",
-      "5422",
-      "4422",
-    ]);
+    assert.deepEqual(neighbours(orders(0, 0, 0, 0, true), searchBounds(100, 1, true)).map(key), ["1000c", "0100c", "1100c", "0000"]);
+    assert.deepEqual(neighbours(orders(5, 5, 2, 2, false), searchBounds(100, 12, false)).map(key), ["5512", "5521", "5511", "4522", "5422", "4422"]);
   });
 
   it("walks to the least criterion, fitting each model once", () => {
     const target = orders(4, 1, 2, 0, false);
-    const { visits, best } = stepwiseSearch({ seasonal: true, constantAllowed: true }, distance(target));
+    const { visits, best } = stepwiseSearch(yearly, distance(target));
     assert.equal(best && key(best.orders), key(target));
     assert.equal(new Set(visits.map((visit) => key(visit.orders))).size, visits.length);
   });
 
   it("stops at the model budget", () => {
     const calls = { count: 0 };
-    const { visits } = stepwiseSearch({ seasonal: true, constantAllowed: true }, () => -(calls.count += 1));
-    assert.equal(visits.length, MAX_MODELS);
+    const { visits } = stepwiseSearch(yearly, () => -(calls.count += 1));
+    assert.equal(visits.length, BUDGET);
+    assert.equal(calls.count, BUDGET);
   });
 
   it("has no best when no fit succeeds, and tries no neighbour", () => {
-    const { visits, best } = stepwiseSearch({ seasonal: false, constantAllowed: true }, () => null);
+    const bounds = searchBounds(100, 1, true);
+    const { visits, best } = stepwiseSearch(bounds, () => null);
     assert.equal(best, undefined);
-    assert.equal(visits.length, startModels({ seasonal: false, constantAllowed: true }).length);
+    assert.equal(visits.length, startModels(bounds).length);
   });
 });
 
@@ -93,6 +110,30 @@ describe("ARIMA.AUTO's differencing", () => {
     );
   });
 
+  it("takes a seasonal difference only past a strength of 0.64, over more than two periods of a varying series", () => {
+    const nine = [1, 4, 2, 3, 1, 4, 2, 3, 1];
+    assert.equal(
+      seasonalDifferencesNeeded(nine, 4, () => 0.6401),
+      1,
+    );
+    assert.equal(
+      seasonalDifferencesNeeded(nine, 4, () => 0.64),
+      0,
+    );
+    assert.equal(
+      seasonalDifferencesNeeded(nine.slice(0, 8), 4, () => 1),
+      0,
+    );
+    assert.equal(
+      seasonalDifferencesNeeded([5, 5, 5, 5, 5, 5, 5, 5, 5, 5], 4, () => 1),
+      0,
+    );
+    assert.equal(
+      seasonalDifferencesNeeded(nine, 1, () => 1),
+      0,
+    );
+  });
+
   it("measures the seasonal strength in [0, 1]", () => {
     assert.equal(seasonalStrength([1, -1, 1, -1], [0, 0, 0, 0]), 1);
     assert.equal(seasonalStrength([0, 0, 0], [0, 0, 0]), 0);
@@ -105,8 +146,10 @@ const column = (values: readonly (number | string)[]) => values.map((value) => [
 const answer = (args: string, values: readonly (number | string)[] = series) => spilledBeside(`=ARIMA.AUTO(A1:A${values.length}${args})`, column(values));
 
 describe("ARIMA.AUTO's arguments and parts", () => {
-  it("refuses a missing point, a bad period, criterion or part", () => {
+  it("refuses a missing point, a bad period, horizon, criterion or part", () => {
     assert.deepEqual(answer("", [...series.slice(0, 10), "x", ...series.slice(11)]), [["#VALUE!"]]);
+    assert.deepEqual(answer("", [...series.slice(0, 10), "", ...series.slice(11)]), [["#VALUE!"]]);
+    assert.deepEqual(answer(",,0"), [["#NUM!"]]);
     assert.deepEqual(answer(",1.5"), [["#NUM!"]]);
     assert.deepEqual(answer(",0"), [["#NUM!"]]);
     assert.deepEqual(answer(',,,"hqic"'), [["#VALUE!"]]);
@@ -124,5 +167,14 @@ describe("ARIMA.AUTO's arguments and parts", () => {
 
   it("forecasts the horizon asked for", () => {
     assert.equal(answer(",,6").length, 7);
+  });
+});
+
+describe("ARIMA.AUTO's criteria", () => {
+  it("answers AICc +∞ where the points past the differencing leave no degree of freedom, as statsmodels", () => {
+    const fit = { params: [1, 1, 1], logLikelihood: -2, burn: 0 };
+    assert.equal(arimaCriteria({ ...fit, points: 4 }).aicc, Number.POSITIVE_INFINITY);
+    assert.equal(arimaCriteria({ ...fit, points: 3 }).aicc, Number.POSITIVE_INFINITY);
+    assert.equal(arimaCriteria({ ...fit, points: 10 }).aicc, 14);
   });
 });
