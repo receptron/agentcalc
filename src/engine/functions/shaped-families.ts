@@ -73,11 +73,18 @@ const genpareto: StandardFamily = {
 /** log(−log CDF) of genextreme: log1p(−cy)/c, −y at c = 0. */
 const logLogCdf = (y: number, c: number): number => (c === 0 ? -y : Math.log1p(-c * y) / c);
 
+/** genextreme's log-density from log t, t = 1 − cy (c ≠ 0): a chart that holds t's distance to the support's end
+ *  exactly can pass it here without forming y. */
+export const extremeLogDensityOfLog = (logT: number, c: number): number => {
+  const logPower = logT / c;
+  return -Math.exp(logPower) + logPower - logT;
+};
+
 function extremeLogDensity(y: number, c: number): number {
   const cy = c === 0 ? 0 : c * y;
   if (cy === 1 || cy === -Infinity) return c === 1 && y === 1 ? 0 : -Infinity;
-  const logPower = logLogCdf(y, c);
-  return -Math.exp(logPower) + logPower - Math.log1p(-cy);
+  if (c === 0) return -Math.exp(-y) - y;
+  return extremeLogDensityOfLog(Math.log1p(-cy), c);
 }
 
 /** genextreme's ppf from x = −log(−log q): −expm1(−cx)/c, x itself at c = 0. */
