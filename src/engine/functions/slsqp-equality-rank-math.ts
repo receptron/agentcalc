@@ -1,10 +1,11 @@
 /**
  * scipy's SLSQP stops with status 6 ("Singular matrix C in LSQ subproblem") where a diagonal entry of the linearised
  * equalities' RQ factor is below machine epsilon in absolute size (lsei in slsqp.c), and with status 2 before that
- * where there are more equality rows than variables. The RQ factor is LAPACK's dgerq2, reproduced step for step:
- * from the last row up, a Householder reflector folds each row's leading entries into its diagonal and is applied to
- * the rows above it. A nearby factorisation (Gram–Schmidt) rounds to the other side of epsilon where the rows are
- * nearly dependent. Pure.
+ * where there are more equality rows than variables. The RQ factor here is LAPACK's dgerq2 (Householder reflectors
+ * from the last row up), but its rounding is not any one BLAS's: a BLAS kernel's summation order moves a diagonal by
+ * the factor's rounding, so scipy's own verdict near epsilon differs between builds. A diagonal within that rounding
+ * of epsilon is counted as below it, so a row that might be singular gives an error rather than a converged point.
+ * Pure.
  */
 
 /** sqrt(x² + y²) without overflow, as LAPACK's dlapy2. */
@@ -20,8 +21,8 @@ const LARGEST_UNSCALED = 2 ** 486;
 
 const isUnscaled = (value: number): boolean => value === 0 || (Math.abs(value) >= SMALLEST_UNSCALED && Math.abs(value) <= LARGEST_UNSCALED);
 
-/** The Euclidean norm as dnrm2 takes it: the plain sum of squares where every entry is of ordinary size, so its
- *  rounding is LAPACK's; scaled by the largest entry against overflow and underflow otherwise. */
+/** The Euclidean norm as reference dnrm2 takes it: the plain sum of squares where every entry is of ordinary size;
+ *  scaled by the largest entry against overflow and underflow otherwise. */
 function norm(values: readonly number[]): number {
   if (values.every(isUnscaled)) return Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
   const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
@@ -64,9 +65,16 @@ function rqDiagonal(rows: readonly (readonly number[])[]): number[] {
   return diagonal;
 }
 
+// A row's diagonal carries the rounding of the reflections that reduced it, a few ε of the row's own size; the
+// reflections keep that size, so the share is taken of the row as given.
+const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
+
+/** The size below which a row's diagonal counts as singular: epsilon, widened by the factor's rounding. */
+const singularBelow = (row: readonly number[]): number => Number.EPSILON + FACTOR_ROUNDING_SHARE * Math.max(norm(row), Number.EPSILON);
+
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
- *  machine epsilon in absolute size or is not a number (status 6), where scipy's subproblem stops. */
+ *  machine epsilon, or within the factor's rounding of it, or is not a number (status 6). */
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
-  return rqDiagonal(rows).some((entry) => !(Math.abs(entry) >= Number.EPSILON));
+  return rqDiagonal(rows).some((entry, at) => !(Math.abs(entry) >= singularBelow(rows[at] ?? [])));
 }
