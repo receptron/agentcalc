@@ -64,6 +64,9 @@ differenced rows that are nearly dependent or nearly zero.
   forward difference reads curvature or rounding as slope, can stop at a false minimum without an error, equality or
   inequality alike, even where scipy, which differences the linear rows too, takes another step or stops with its rank
   error. The engine keeps linear rows exact; the n9/n10 rank test stays on the Jacobian the search uses.
+- Accepted as a documented limit (review round n12, Codex consult 4): wherever scipy's forward difference of a linear
+  row loses a nonzero coefficient, the engine keeps it exactly, so Kraft's absolute tests may stop short of a
+  minimum scipy reaches, or the engine answers where scipy reports a singular equality, regular LAMBDA rows included.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
