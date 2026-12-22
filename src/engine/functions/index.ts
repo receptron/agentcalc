@@ -147,6 +147,7 @@ import "./matrix-decompositions";
 import "./calculus";
 import "./symbolic-calculus";
 import "./ode";
+import "./ode-bvp";
 import "./robust-regression";
 import "./class-regression";
 import "./cox";

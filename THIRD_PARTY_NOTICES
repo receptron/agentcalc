@@ -327,6 +327,8 @@ licensed under the BSD 3-Clause License:
 - src/engine/functions/ks-one-sample-math.ts, the method choice of _kolmogn in scipy/stats/_ksstats.py
 - src/engine/functions/brent-math.ts, from scipy/optimize's brentq C code and newton
 - src/engine/functions/brent-minimize-math.ts, from bracket and Brent.optimize in scipy/optimize/_optimize.py
+- src/engine/functions/bvp-math.ts, from scipy/integrate/_bvp.py (solve_bvp)
+- src/engine/functions/ode-math.ts, the event handling of scipy/integrate/_ivp/ivp.py (find_active_events, handle_events)
 - src/engine/functions/runge-kutta-math.ts, from scipy/integrate/_ivp/rk.py
 - src/engine/functions/runge-kutta-tableaux.ts, the coefficients of scipy/integrate/_ivp/rk.py and dop853_coefficients.py
 - src/engine/functions/shaped-families.ts, location-scale-families.ts and distribution-fit-families.ts, from the
