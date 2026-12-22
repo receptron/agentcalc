@@ -21,8 +21,8 @@ export function isLeastDistanceUnresolved(distanceSquared: number, coordinates: 
   return fac <= DENOMINATOR_ROUNDING_SHARE * (coordinates + 1) * Math.max(1, dualSpread);
 }
 
-// scipy's NNLS takes each least-distance column's norm unscaled by its own size; a column within this share of the
-// largest double can overflow it, or the reflector built on it.
+// scipy's NNLS takes each least-distance column's norm unscaled by its own size; a column whose norm exceeds this share
+// of the largest double can overflow it, or the reflector built on it.
 const COLUMN_HEADROOM = 2 ** -16 * Number.MAX_VALUE;
 
 const isFixed = (side: VariableBound | undefined): boolean => (side?.lower ?? -Infinity) >= (side?.upper ?? Infinity);
@@ -94,7 +94,7 @@ function throughFactor(curvature: LdlFactor, row: readonly number[]): number[] {
   return solved.map((value, i) => value / Math.sqrt(curvature.diagonal[i] ?? 0));
 }
 
-/** Whether some inequality row's least-distance column [g·E⁻¹, h] comes within COLUMN_HEADROOM of overflow, h its value
+/** Whether some inequality row's least-distance column [g·E⁻¹, h] has a norm above COLUMN_HEADROOM, h its value
  *  at the equality-only step: the full-space column, a stand-in for the one scipy forms after its equality reduction. */
 export function isColumnUnrepresentable(input: SubproblemInput, reference: readonly number[]): boolean {
   return input.inequalityGradients.some((row, j) => {

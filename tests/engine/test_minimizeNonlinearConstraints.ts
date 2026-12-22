@@ -155,6 +155,14 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
 });
 
 describe("the search with LAMBDA constraints: documented limits", () => {
+  it("answers the start where Kraft's absolute tests hold though scipy's NNLS runs out of iterations (status 3)", () => {
+    const rows = "{-2,9,9,-2,0;3,20,6,-9,-12;15,8,-15,-4,-18;8,0,-6,2,0;1,-20,-6,10,12}";
+    assert.deepEqual(
+      spilled(`=MINIMIZE(LAMBDA(p,INDEX(p,1)^4-INDEX(p,1)/2048),{0,0,0,0,0},,,,,,,,LAMBDA(p,MMULT(${rows},TRANSPOSE(p))))`),
+      [0, 0, 0, 0, 0, 0, 12],
+    );
+  });
+
   it("stops where a first subproblem's multipliers are not unique, as with the linear rows' redundant third row", () => {
     // scipy reaches (1, 0.75); the LAMBDA row's linearisation at the start is the linear example's row x + y ≤ 2.
     assertLandsOn("=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))", [1, 1], -2);
