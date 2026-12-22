@@ -653,7 +653,7 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 /**
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c; with x on both sides, the factors with x are
  * integrated together and each factor free of x is applied to that as constantSteps orders them, a choice that can
- * still leave the double range where the body does not; else (a coefficient past 10^15 on the way) all the factors are
+ * still leave the double range where the body does not; else (an exact coefficient past its limit on the way) all the factors are
  * integrated together. A side free of x whose in-place form fails goes the same way, and last a unary minus among the
  * factors is taken out as one sign.
  */

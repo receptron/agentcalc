@@ -16,7 +16,7 @@ const FAR_X = 300;
 // The product of each point's three constants, written out rather than computed, which would underflow or overflow.
 const SMALL_SCALE = 1e-100;
 const LARGE_SCALE = 1e100;
-// Cells hold at most this many characters; INTEG.TEXT answers #NUM! past it.
+// Term counts on either side of the cell's text limit, for the right-nested term below; past it INTEG.TEXT is #NUM!.
 const TERMS_PAST_LIMIT = 74;
 const TERMS_WITHIN_LIMIT = 72;
 
@@ -28,7 +28,7 @@ function assertNear(value: unknown, expected: number, label: string): void {
   assert.ok(typeof value === "number" && Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected), `${label}: ${String(value)}`);
 }
 
-/** F(2) − F(1) at the point's constants against ± e² times `scale`. */
+/** F(2) − F(1) at the point's constants against `expected` times e²: F(1) is 0, as (x − 1)·EXP(x) is there. */
 function assertDefinite(text: string, [, a, b, c]: Point, expected: number): void {
   const value = formulaValue(`=LAMBDA(x, a, b, c, ${text})(2, ${a}, ${b}, ${c}) - LAMBDA(x, a, b, c, ${text})(1, ${a}, ${b}, ${c})`);
   assertNear(value, expected * Math.exp(2), `${text} at ${[a, b, c].join(", ")}`);

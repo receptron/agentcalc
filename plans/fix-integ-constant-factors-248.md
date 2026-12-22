@@ -27,13 +27,15 @@ and rejected, as it leaves the issue's failure in place.
 
 - The text can still leave the double range where the body does not (`a*x*b*EXP(x)` at x = 300, a = 1E200,
   b = 1E-200: a·F overflows). Documented.
-- Right-nested factors cost parentheses, so a long sum of such terms can pass the cell's text limit where main's
-  text fit. Left chains keep main's length. The cap is kept.
+- Right-nested factors, and a compound factor written after the integral (`a/b`), cost parentheses, so a long sum of
+  such terms can pass the cell's text limit where main's text fitted. A left chain of simple factors keeps main's
+  length. The cap is kept.
 
 ## Verification
 
-- Both shapes and the signed readings at both extremes, against the definite integral (e² times the constants'
-  product) and against the primitive at x = ±300.
+- The right-nested shape, plain and signed, at all four points (definite integral from 1 to 2 against e² times the
+  constants' product, and the primitive at x = ±300); the left chain at both extremes of the definite integral and
+  the two-constant chain at x = 300; the signed two-constant chain's text and its value at x = 300.
 - `constantSteps` names exactly the constants `factorsOf` and `signedFactorsOf` read, over generated product trees.
 - Mutations (the signed call reading as written; the right-first order flipped) turn the suites red.
 - Old-vs-new over generated products: changed texts differ only in the order and grouping of factors free of x.
