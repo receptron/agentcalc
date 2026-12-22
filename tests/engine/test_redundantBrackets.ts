@@ -60,6 +60,12 @@ describe("redundant brackets around a failing group", () => {
     assert.equal(answerAt({ A2: "=1+(1\n=2*3)" }, "A2"), 1);
   });
 
+  it("keeps a pair after a number's exponent, and every pair beside an unresolved column reference", () => {
+    assert.equal(answerAt({ A2: "=1E-(3*4)" }, "A2"), 1e-12);
+    assert.equal(answerAt({ A2: "=1E+(2^3)" }, "A2"), 100_000_000);
+    assert.equal(answerAt({ A2: `=IF(TRUE,42,(T[1${">".repeat(20_000)}2]+1)+1)` }, "A2"), 42);
+  });
+
   it("settles competing spills alike", () => {
     const spills = { C1: "=SEQUENCE(2)", A2: "=SEQUENCE(1,3)" };
     ["=IFERROR((1/0)+A2+C1,C2)", "=IFERROR((1/0)+C1+A2,C2)", "=IFERROR((1/0)+A2,C2)", "=IFERROR((1/0)=C2=A2,C2)"].forEach((formula) => {

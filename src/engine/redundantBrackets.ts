@@ -3,11 +3,13 @@
  * A pair goes only where the same operator tree survives without it: around one literal or call, or around operators
  * that bind at least as tightly as those beside it (Excel's binary operators all group left to right, so the right
  * side's must bind more tightly). Anything else stays: a call's or reference's brackets, a pair beside a range,
- * whitespace, percent or spill, one holding a separator or whitespace, one opening with a sign where an operator stands before
- * it, and a reference or range alone. Pure.
+ * whitespace, percent or spill, one holding a separator or whitespace at its top level, one opening with a sign where an operator stands before
+ * it, and a reference or range alone. A formula holding an unresolved `[`, or one whose dropped brackets would
+ * join their neighbours into another token, keeps every pair. Pure.
  */
 
-import { isWhitespace, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 const PRECEDENCE: Readonly<Record<string, number>> = { "^": 4, "*": 3, "/": 3, "+": 2, "-": 2, "&": 1, "=": 0, "<": 0, ">": 0 };
 const SIGNS = new Set(["+", "-"]);
@@ -135,8 +137,16 @@ function droppedBinding(pass: Pass, open: number, close: number): number | null 
   return held > left && held >= right && !(opensWithSign && left >= 0) ? held : null;
 }
 
+/** Whether `text` reads as the tokens `kept`: a dropped bracket can join its neighbours into one token, as
+ *  `1E-(3*4)` would become the number `1E-3`. */
+function readsAsKept(text: string, kept: readonly FormulaToken[]): boolean {
+  const read = formulaTokens(text, SPREADSHEET_ERRORS);
+  return read.length === kept.length && read.every((token, at) => token.kind === kept[at]?.kind && token.text === kept[at]?.text);
+}
+
 /** `text` (`tokens` its tokens) with each bracket pair that changes nothing dropped; `text` itself when none does. */
 export function withRedundantBracketsDropped(text: string, tokens: readonly FormulaToken[]): string {
+  if (tokens.some((token) => token.kind === "other" && token.text === "[")) return text;
   const pairs = pairsOf(tokens);
   if (pairs === null || pairs.brackets.size === 0) return text;
   const pass: Pass = { tokens, pairs, dropped: new Map(), firsts: new Map() };
@@ -150,5 +160,7 @@ export function withRedundantBracketsDropped(text: string, tokens: readonly Form
     });
   if (pass.dropped.size === 0) return text;
   const gone = new Set([...pass.dropped.keys()].flatMap((open) => [open, pairs.brackets.get(open) ?? open]));
-  return tokens.map((token, at) => (gone.has(at) ? "" : token.text)).join("");
+  const kept = tokens.filter((_, at) => !gone.has(at));
+  const unbracketed = kept.map((token) => token.text).join("");
+  return readsAsKept(unbracketed, kept) ? unbracketed : text;
 }

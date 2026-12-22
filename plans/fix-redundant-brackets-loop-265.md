@@ -31,7 +31,10 @@ Everything else stays: a pair with no operator beside it (around a whole formula
 invocation's brackets, a pair beside a sign, percent, spill, range operator or whitespace, one holding a separator or
 whitespace (a line break or tab included: `1+(1\n=2*3)` keeps its pair; `=(1/0) - A1` therefore still answers the
 group's error, unlike `=1/0 - A1`), one opening with a sign after an operator, a reference or range alone (`(A1)`, which the range-operand rewrite
-handles), anything inside an array literal, and text whose brackets do not pair.
+handles), anything inside an array literal, and text whose brackets do not pair. Whitespace counts at the pair's
+top level, not inside a call it holds. A formula holding an unresolved `[` (a column reference, whose text the syntax
+check masks) keeps every pair, and so does one whose dropped brackets would join their neighbours into another token
+(`1E-(3*4)` would read as the number `1E-3`).
 
 ## Implementation
 
