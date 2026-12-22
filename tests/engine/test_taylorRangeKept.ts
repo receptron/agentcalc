@@ -2,7 +2,7 @@
  * Series products, quotients, EXP and LN whose plain recurrence passes the largest double while a coefficient does
  * not, which once made TAYLOR answer #NUM!. A coefficient the plain recurrence keeps finite stands bit for bit; one it
  * does not is checked against the same recurrence worked in exact rationals and rounded once, wherever that reference is
- * a normal number; EXP's is e^{a_0}, rounded, times the exact exp(a − a_0).
+ * a normal number; EXP's is e^{a_0}, approximated in doubles, times the exact exp(a − a_0).
  * Rerun with TAYLOR_RANGE_SEED=<seed>.
  */
 import { describe, it } from "node:test";
@@ -21,7 +21,7 @@ const TRIALS = 3_000;
 const LONGEST = 7;
 // The decades a coefficient is drawn from: most near the largest double, where products overflow.
 const DECADES = [-100, 0, 100, 300, 305, 307, 308];
-// The answer is vouched to 2^-40 of itself; the exact reference adds only its one rounding.
+// The answer is vouched to 2^-40 of itself; the reference adds its final rounding, and EXP's also e^{a_0}'s.
 const RELATIVE_TOLERANCE = 2 ** -39;
 // A single recovered coefficient is vouched for to this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
@@ -57,16 +57,19 @@ const exactBuilt = (length: number, next: (done: Rational[], k: number) => Ratio
   Array.from({ length }).reduce<Rational[]>((done, _, k) => [...done, next(done, k)], []);
 const whole = (k: number): Rational => rationalOf(k);
 
-// Bits kept past the leading one when a reference is rounded to a double: far more than the tolerance needs.
+// Bits of the quotient kept before rounding, past the double's own; a sticky bit stands for the rest.
 const REFERENCE_BITS = 64;
 const bitLength = (value: bigint): number => (value === 0n ? 0 : value.toString(2).length);
 
-/** The double nearest value · 2^power, from a quotient truncated past REFERENCE_BITS bits. */
+/** The double nearest value · 2^power, rounded once: the quotient's discarded remainder is kept as a sticky bit, so
+ *  truncation cannot make a false tie. */
 function nearestDouble({ numerator, denominator }: Rational, power = 0): number {
   const magnitude = numerator < 0n ? -numerator : numerator;
   const shift = Math.max(0, REFERENCE_BITS + bitLength(denominator) - bitLength(magnitude));
-  const integer = (magnitude << BigInt(shift)) / denominator;
-  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: power - shift });
+  const scaledUp = magnitude << BigInt(shift);
+  const sticky = scaledUp % denominator === 0n ? 0n : 1n;
+  const integer = ((scaledUp / denominator) << 1n) | sticky;
+  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: power - shift - 1 });
 }
 
 /** The recurrences worked in exact rationals, so no step overflows, underflows or rounds. */
@@ -196,13 +199,23 @@ describe("a series operation whose plain steps leave the number range", () => {
     assert.ok(recovered.count >= LEAST_RECOVERED_SHARE * TRIALS, `seed ${SEED}: only ${recovered.count} trials recovered a coefficient`);
   });
 
-  // Drawn by seed 997973. A reference worked on inputs scaled down by powers of two lost b₁·q₀ to underflow, so it
-  // missed q₁ and disagreed with this quotient at x⁵.
+  // A reference worked on inputs scaled down by powers of two lost b₁·q₀ to underflow here, so it missed q₁ and
+  // disagreed with this quotient at x⁵.
   it("recovers the quotient seed 997973 drew to the exact recurrence", () => {
     const a = [0.6618277875240892, 0, 0, -0.7504122192040086, 9.22725114505738e304, 1.417709167348221e-100];
     const b = [9.04454192146659e99, 1.4781434771139175e-100, -1.4860994599293918e300, 0, 1.1094553533475846e-100, 0];
-    const label = `${JSON.stringify(a)} / ${JSON.stringify(b)}`;
-    assert.ok(checkCase({ label, answer: divideSeries(a, b), plain: plain.divide(a, b), reference: references.divide(a, b) }), label);
+    const [label, answer, reference] = [`${JSON.stringify(a)} / ${JSON.stringify(b)}`, divideSeries(a, b), references.divide(a, b)];
+    assert.ok(checkCase({ label, answer, plain: plain.divide(a, b), reference }), label);
+    const [fifth, expected] = [at(answer ?? [], 5), at(reference, 5)];
+    assert.ok(Math.abs(fifth - expected) <= RELATIVE_TOLERANCE * Math.abs(expected), `${label} at k = 5: ${fifth}, reference ${expected}`);
+  });
+
+  it("rounds an exact reference once, where truncating it would make a false tie", () => {
+    const justPastHalf = plus(plus(rationalOf(1), rationalOf(2 ** -53)), rationalOf(2 ** -70));
+    assert.equal(nearestDouble(justPastHalf), 1 + Number.EPSILON);
+    const halfMinimum = dividedBy(rationalOf(Number.MIN_VALUE), rationalOf(2));
+    const justPastHalfMinimum = plus(halfMinimum, dividedBy(halfMinimum, rationalOf(2 ** 65)));
+    assert.equal(nearestDouble(minus(rationalOf(0), justPastHalfMinimum)), -Number.MIN_VALUE);
   });
 
   const formulas: [string, number[]][] = [
