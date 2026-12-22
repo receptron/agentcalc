@@ -31,6 +31,12 @@ const NONSINGULAR: number[][][] = [
   [[1.001 * Number.EPSILON, 0]],
   [[u * (1 + EDGE_STEP * u), 0]],
   [longRow(2, 1.05e-8, 320, 0)],
+  // Rows below that no reflector moved are R exactly, so they neither turn nor carry rounding (review round n21).
+  [
+    [0, 1.5 * u, 0, 0],
+    [0, 0, 5e-14, 1],
+    [0, 0, 0, 1],
+  ],
   // Rows that do not couple keep their own bands, whatever their sizes beside each other (review round n19).
   [
     [0, 1, 0, 0],

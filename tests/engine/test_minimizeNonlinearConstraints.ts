@@ -393,6 +393,11 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
     assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${rows("0.4850712500731511")})`, [0.5, 0, 0, 0], 0);
   });
 
+  it("answers where the rows below are already triangular, so no rounding reaches a small diagonal above them", () => {
+    const formula = "=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(1.5*2^(-52)*INDEX(p,2),5e-14*INDEX(p,3)+INDEX(p,4),INDEX(p,4))))";
+    assertLandsOn(formula, [1, 0, 0, 0], 0);
+  });
+
   it("answers equalities of very different sizes that do not couple, in either order", () => {
     ["INDEX(p,2),1E-10*INDEX(p,3),1E5*INDEX(p,4)", "1E-10*INDEX(p,3),INDEX(p,2),1E5*INDEX(p,4)"].forEach((rows) =>
       assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`, [1, 0, 0, 0], 0),

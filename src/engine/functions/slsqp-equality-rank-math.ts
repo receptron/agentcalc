@@ -42,33 +42,50 @@ function reflector(row: readonly number[], length: number): { v: number[]; tau: 
   return { v: tail.map((value) => value * scale), tau: (beta - alpha) / beta, diagonal: beta };
 }
 
+/** The weight a row above takes in the reflector (v, 1): at 0 the reflector leaves it exactly as it was. */
+const reflectorWeight = (row: readonly number[], v: readonly number[]): number => [...v, 1].reduce((sum, value, j) => sum + (row[j] ?? 0) * value, 0);
+
 /** A row above, with the reflector (v, 1) applied from the right on its first `length` entries, as dlarf (dgemv,
  *  then dger) does. */
 function reflected(row: readonly number[], v: readonly number[], tau: number, length: number): number[] {
   const full = [...v, 1];
-  const w = full.reduce((sum, value, j) => sum + (row[j] ?? 0) * value, 0);
+  const w = reflectorWeight(row, v);
   return row.map((value, j) => (j < length ? value + w * (-tau * (full[j] ?? 0)) : value));
 }
 
+interface RqFactor {
+  reduced: number[][];
+  diagonal: number[];
+  rounded: boolean[];
+}
+
 /** dgerq2's R for rows of at most as many entries as rows, from the last row up: each row as it stood when its own
- *  reflector was taken (its entries right of the diagonal are R's), and the diagonal. */
-function rqFactor(rows: readonly (readonly number[])[]): { reduced: number[][]; diagonal: number[] } {
+ *  reflector was taken (its entries right of the diagonal are R's), the diagonal, and which rows any rounding reached
+ *  (a reflector of its own, or one from below that moved it); a row no arithmetic touched is R exactly. */
+function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
   const columns = rows[0]?.length ?? 0;
   const work = rows.map((row) => [...row]);
+  const rounded = rows.map(() => false);
   const diagonal: number[] = [];
   work.forEach((_, fromEnd) => {
     const at = work.length - 1 - fromEnd;
     const length = columns - work.length + at + 1;
     const { v, tau, diagonal: entry } = reflector(work[at] ?? [], length);
     diagonal.unshift(entry);
-    if (tau !== 0) work.slice(0, at).forEach((row, above) => (work[above] = reflected(row, v, tau, length)));
+    if (tau === 0) return;
+    rounded[at] = true;
+    work.slice(0, at).forEach((row, above) => {
+      if (reflectorWeight(row, v) === 0) return;
+      rounded[above] = true;
+      work[above] = reflected(row, v, tau, length);
+    });
   });
-  return { reduced: work, diagonal };
+  return { reduced: work, diagonal, rounded };
 }
 
 // Each row's R is exact for the row moved by a few ε of its own size for each entry summed into it (a long row's small
-// squares can each round away). A row's diagonal moves with the rows below to first order by its weight on each, and
-// to second order as their span turns, by as much as their moves divided through R's triangle.
+// squares can each round away). A row's diagonal moves with the rounded rows below to first order by its weight on
+// each, and to second order as their span turns, by as much as their moves divided through R's triangle.
 const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
 const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
@@ -91,20 +108,16 @@ function triangleInverse(reduced: readonly (readonly number[])[], diagonal: read
 
 /** The size below which row `at`'s diagonal counts as singular: epsilon, widened by the rounding of the row and of
  *  the rows below as weighted in it, and by the turn of their span. */
-function singularBelow(
-  rows: readonly (readonly number[])[],
-  reduced: readonly (readonly number[])[],
-  diagonal: readonly number[],
-  inverse: readonly (readonly number[])[],
-  at: number,
-): number {
+function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, inverse: readonly (readonly number[])[], at: number): number {
+  const { reduced, diagonal, rounded } = factor;
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
+  const roundedBelow = below.filter((j) => rounded[j]);
   const weight = (j: number): number => below.reduce((sum, k) => sum + (reduced[at]?.[offset + k] ?? 0) * (inverse[k]?.[j] ?? 0), 0);
   const columnNorm = (j: number): number => norm(below.map((k) => inverse[k]?.[j] ?? 0));
-  const carried = below.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);
-  const turn = Math.min(1, share * below.reduce((sum, j) => sum + columnNorm(j) * norm(rows[j] ?? []), 0));
+  const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);
+  const turn = Math.min(1, share * roundedBelow.reduce((sum, j) => sum + columnNorm(j) * norm(rows[j] ?? []), 0));
   const firstOrder = share * (Math.max(norm(rows[at] ?? []), Number.EPSILON) + carried) * (1 + turn);
   return Number.EPSILON + firstOrder + Math.abs(diagonal[at] ?? 0) * turn * turn;
 }
@@ -113,7 +126,7 @@ function singularBelow(
  *  machine epsilon, or within the factor's rounding of it, or is not a number (status 6). */
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
-  const { reduced, diagonal } = rqFactor(rows);
-  const inverse = triangleInverse(reduced, diagonal);
-  return diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, reduced, diagonal, inverse, at)));
+  const factor = rqFactor(rows);
+  const inverse = triangleInverse(factor.reduced, factor.diagonal);
+  return factor.diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, factor, inverse, at)));
 }
