@@ -26,7 +26,8 @@ differenced rows that are nearly dependent or nearly zero.
 - With a constraint LAMBDA the subproblem's step, clipped into the box as the search takes it, must also meet every
   linearised row to rounding of max(1, its terms); the subproblem can answer δ = 0 while accepting a miss within its
   own tolerance, and the clipped step can then cross a row and stop the search short of the minimum. A row whose
-  linearisation stays off 0 over the whole box by more than its sum's rounding (n terms: n·ε·Σ|terms|) is also
+  linearisation stays on its wrong side over the whole box (positive for an inequality, off 0 on one side for an
+  equality) by more than its sum's rounding (n terms: n·ε·Σ|terms|) is also
   `#N/A`, however small the miss, so scaling a row down cannot slip it under that allowance. Elsewhere the
   stops are scipy's: first-order points (a maximum included), a forward difference reading curvature as slope, and
   rows scaled within the tolerance everywhere.
@@ -39,6 +40,10 @@ differenced rows that are nearly dependent or nearly zero.
     `=MINIMIZE(LAMBDA(p,0.12*INDEX(p,1)+0.25*INDEX(p,2)^2),{0,64},,,,,,,,LAMBDA(p,6400-INDEX(p,1)+(INDEX(p,1)*(INDEX(p,1)-6400)/1E6)^4))`;
   - the linear-row cancellation limit with g_eq:
     `=MINIMIZE(LAMBDA(p,2^46*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,,,,LAMBDA(p,INDEX(p,1)-INDEX(p,2)))`.
+    - the linear rows' limit where a subproblem's multipliers are not unique (review round n5), with a LAMBDA row
+    whose linearisation at the start is the redundant row of the linear example (pinned in the suite's documented
+    limits):
+    `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
   A joint check (bounds propagated across rows) is the way to close the first; it is a leftover.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.

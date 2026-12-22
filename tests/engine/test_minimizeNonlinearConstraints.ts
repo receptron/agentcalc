@@ -137,6 +137,13 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
   });
 });
 
+describe("the search with LAMBDA constraints: documented limits", () => {
+  it("stops where a first subproblem's multipliers are not unique, as with the linear rows' redundant third row", () => {
+    // scipy reaches (1, 0.75); the LAMBDA row's linearisation at the start is the linear example's row x + y ≤ 2.
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))", [1, 1], -2);
+  });
+});
+
 describe("the search with LAMBDA constraints: #N/A where the linearised rows cannot be met", () => {
   it("answers #N/A rather than stop at a point a relaxed step reached short of the minimum, a row within tolerance too", () => {
     [
