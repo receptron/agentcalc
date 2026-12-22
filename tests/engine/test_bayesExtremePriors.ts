@@ -70,6 +70,16 @@ describe("BAYES.ABTEST beside extreme priors against mpmath", () => {
   });
 });
 
+// Over x each node is its own point; over t the point's x rounds beside its exact logarithms, which costs equal 1E18
+// arms more than this.
+const PLACED_IN_X_AGREEMENT = 1e-9;
+
+describe("BAYES.ABTEST over x wherever a double places A there", () => {
+  it("answers equal arms a double places in x to more than the placement bound", () => {
+    assert.ok(relativelyClose(answers("=BAYES.ABTEST(0,0,0,0,1E18,1E18)")[0], 0.5, PLACED_IN_X_AGREEMENT));
+  });
+});
+
 describe("BAYES.ABTEST where no double can place an arm", () => {
   // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, 1E308 arms
   // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places, as
