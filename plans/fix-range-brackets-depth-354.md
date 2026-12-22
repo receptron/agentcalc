@@ -20,17 +20,20 @@ Behaviour-preserving: which brackets go is unchanged.
 - rangeOperandBrackets.ts: the kind map lives across the passes of one rewrite; each token's enclosing bracket is read
   once a pass; the standing chains' brackets are left out in one filter.
 - bracketDropBatch.ts (new, pure): which pairs go in one pass. Several go together only where the one-pair-a-pass order
-  reaches the same: the first alone when any droppable operand has a neighbour other than a space, `:`, `,`, an
-  operator or a bracket on its own side (`#(A1)`, `(A1)(B2)`, `B2!(B2)`); every droppable one in a formula naming no
-  sheet; otherwise every droppable one in a term naming no sheet (the formula, a call's argument list, or a group
-  holding a comma or operator, which is a calculation or union whose brackets never go, parted at each comma and
-  operator outside its groups), and the first chain's first droppable and its droppable calls, and, unless names are
-  bound, the same for each chain no other chain holds, meets or touches, with a separator or a call's bracket beside
-  it. Where brackets cross or stay open no term is read.
+  reaches the same. A _joining_ operand is one with a neighbour other than a space, `:`, `,`, an operator or a bracket
+  on its own side (`#(A1)`, `(A1)(B2)`, `B2!(B2)`, `(B2)%`). Every droppable one goes in a formula naming no sheet and
+  holding no joining operand. Otherwise the first droppable goes, and every droppable one in a _free_ term: a term
+  (the formula, a call's argument list, or a group holding a comma or operator, which is a calculation or union whose
+  brackets never go, parted at each comma and operator outside its groups) naming no sheet, holding no joining operand
+  and inside no term holding one, since a joining drop may make a pair around it a call's arguments
+  (`( B2 )(SUM((A1):B2))`). Where no operand joins, the first chain's first droppable and its droppable calls go too,
+  and, unless names are bound, the same for each chain no other chain holds, meets or touches, with a separator or a
+  call's bracket beside it. Where brackets cross or stay open no term is free.
 - rangeOperands.ts: where a group's brackets cross (`(SUM(A1:{):SUM(})):B2`), its content is read run by run as on
   main, since a run inside may reach past the outermost `:`. Tokens sharing one object at two places are copied at
-  each entry point, so a kind is remembered per place. A group reads ahead only the groups outside every call's
-  arguments, since a call is a call whatever they hold.
+  each entry point, so a kind is remembered per place. A group holding a `:` reads ahead only the groups outside
+  every call's arguments, since a call is a call whatever they hold (every group where its brackets cross); one
+  holding none reads ahead nothing, since with its wrapping pairs read from inside its content is no lone group.
 
 ## Verification
 
@@ -53,5 +56,9 @@ Behaviour-preserving: which brackets go is unchanged.
   single pass is quadratic in that depth; the rewrite as a whole no longer multiplies that by the depth.
 - A chain nested in a left operand whose innermost operand names a sheet (`((IF(1,A1,S!B1)):B2):B2…`) still drops a
   pair a pass: each level's chain names the sheet, and with a sheet in the chain the order of drops decides the answer.
-- So #354 stays open for these; #286's families, and their grouped and LET-bound forms, are near-linear.
+- Under a LET or LAMBDA, chains that each name a sheet (`LET(x,1,(IF(1,A1,S!B1)):B2+(IF(1,A1,S!B1)):B2+…)`) drop a
+  chain a pass: bound names keep each chain from being read as isolated. A sheet named elsewhere, in its own term,
+  batches as without the LET.
+- So #354 stays open for these; #286's families, and their grouped forms and LET-bound forms with the sheet in a term
+  of its own, are near-linear.
 - Plain deep brackets elsewhere in the engine are not this change.

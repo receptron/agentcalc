@@ -213,7 +213,7 @@ const remember = (tokens: readonly FormulaToken[], { first, last }: Extent, kind
  *  already read and no reading goes a stack level deeper per group; a group wrapping one other takes its kind. */
 function kindsInside(tokens: readonly FormulaToken[], group: Extent, kinds: GroupKinds): OperandKind {
   const closing = closingBrackets(tokens, { first: group.first - 1, last: group.last + 1 });
-  outsideCalls(tokens, closing).forEach((inner) => {
+  readAhead(tokens, group, closing).forEach((inner) => {
     if (knownKind(tokens, inner, kinds) !== undefined) return;
     const wrapped = wrappedGroup(tokens, inner, closing);
     const kind = wrapped === undefined ? undefined : knownKind(tokens, wrapped, kinds);
@@ -222,8 +222,18 @@ function kindsInside(tokens: readonly FormulaToken[], group: Extent, kinds: Grou
   return knownKind(tokens, group, kinds) ?? remember(tokens, group, kinds, groupContentKind(tokens, group, kinds, closing));
 }
 
-/** The groups among the pairs in `closing` outside every call's arguments, innermost first: a call is a call whatever
- *  its arguments hold, so no group's kind reads a group inside them. */
+/** The groups inside `group` whose kinds its own reads, innermost first. None where it holds no `:`: with every
+ *  wrapping pair read from inside, its content is no lone group, and a call is a call whatever its arguments hold. Where
+ *  brackets nest, those outside every call's arguments; where they cross, every one, since a run read across them
+ *  reads inside calls too. */
+function readAhead(tokens: readonly FormulaToken[], group: Extent, closing: ReadonlyMap<number, number>): Extent[] {
+  const inside = tokens.slice(group.first, group.last + 1);
+  if (!inside.some((token) => isOther(token, RANGE_OPERATOR))) return [];
+  if (isWellNested(inside)) return outsideCalls(tokens, closing);
+  return [...closing].map(([first, last]) => ({ first, last })).toSorted((left, right) => left.last - right.last);
+}
+
+/** The groups among the pairs in `closing` outside every call's arguments, innermost first. */
 function outsideCalls(tokens: readonly FormulaToken[], closing: ReadonlyMap<number, number>): Extent[] {
   const outside: Extent[] = [];
   const skipped = { through: -1 };

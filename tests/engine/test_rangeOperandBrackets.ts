@@ -585,6 +585,12 @@ describe("a long formula of chains", () => {
     assert.equal(withRangeOperandBracketsDropped(`SUM(${left},Sheet2!A1)`), `SUM(A1${":B2".repeat(NESTED_DEPTH)},Sheet2!A1)`);
     assert.equal(withRangeOperandBracketsDropped(`(${left}+Sheet2!A1)`), `(A1${":B2".repeat(NESTED_DEPTH)}+Sheet2!A1)`);
     assert.equal(withRangeOperandBracketsDropped(`LET(x,Sheet2!A1,${left})`), `LET(x,Sheet2!A1,A1${":B2".repeat(NESTED_DEPTH)})`);
+    const sums = `A1:(${"(".repeat(NESTED_DEPTH)}B2${"+1)".repeat(NESTED_DEPTH)})`;
+    assert.equal(withRangeOperandBracketsDropped(sums), sums);
+    const crossed = `(C3):D4+${"A1:(F(".repeat(NESTED_DEPTH)}{${")+1)".repeat(NESTED_DEPTH)}`;
+    assert.equal(withRangeOperandBracketsDropped(crossed), crossed.replace("(C3)", "C3"));
+    const percent = `${"(A1):B2+".repeat(NESTED_DEPTH)}A1:(B2)%`;
+    assert.equal(withRangeOperandBracketsDropped(percent), `${"A1:B2+".repeat(NESTED_DEPTH)}A1:B2%`);
     const calls = `A1:(${"SUM(".repeat(NESTED_DEPTH)}B2${")".repeat(NESTED_DEPTH)})`;
     assert.equal(withRangeOperandBracketsDropped(calls), calls.replace("(", "").replace(/\)$/, ""));
     assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);

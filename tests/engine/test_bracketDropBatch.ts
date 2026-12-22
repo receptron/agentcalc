@@ -28,10 +28,12 @@ describe("droppedTogether", () => {
     assert.deepEqual(batched("SUM((A1):B2,(C3):D4)"), ["(A1)", "(C3)"]);
   });
 
-  it("takes the first alone where one has a neighbour that would join what its brackets hold", () => {
-    ["(A1)(B2):(C3)+(D4):E5", "#(A1):(B2)+(C3):D4", "(A1):B2+C1!(C3):D4", "(A1):B2+(C3)%:D4"].forEach((formula) =>
-      assert.equal(batched(formula).length, 1, formula),
-    );
+  it("takes the first and the free terms where one has a neighbour that would join what its brackets hold", () => {
+    assert.deepEqual(batched("(A1)(B2):(C3)"), ["(B2)"]);
+    assert.deepEqual(batched("(A1)(B2):(C3)+(D4):E5"), ["(B2)", "(D4)"]);
+    assert.deepEqual(batched("#(A1):(B2)+(C3):D4"), ["(A1)", "(C3)"]);
+    assert.deepEqual(batched("(A1):B2+C1!(C3):D4"), ["(A1)"]);
+    assert.deepEqual(batched("(A1):B2+(A3):B4+A1:(B2)%"), ["(A1)", "(A3)"]);
   });
 
   it("takes, where a sheet is named, the first chain's first operand and its calls", () => {

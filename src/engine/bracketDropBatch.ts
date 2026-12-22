@@ -24,21 +24,25 @@ const AFTER_BATCHED: ReadonlySet<string> = new Set([":", ",", ")", ...OPERATORS]
 // What may stand beside a chain batched with another chain: an operator, a comma or the end of the formula.
 const SEPARATORS: ReadonlySet<string> = new Set([",", "%", ...OPERATORS]);
 
-/** The operands whose brackets go in one pass: the first droppable alone when one has a neighbour `BEFORE_BATCHED` or
- *  `AFTER_BATCHED` leaves out; else every droppable one in a formula naming no sheet, where whether an operand goes
- *  never turns; else every one in a term naming no sheet, and those `chainBatch` takes of the first chain with one and,
- *  unless names are bound, of each chain `isolatedChains` finds. */
+/** The operands whose brackets go in one pass: every droppable one in a formula naming no sheet, where whether an
+ *  operand goes never turns, unless one has a neighbour `BEFORE_BATCHED` or `AFTER_BATCHED` leaves out; else the first,
+ *  and every one in a term naming no sheet and holding no such operand, and, where no operand has such a neighbour,
+ *  those `chainBatch` takes of the first chain with one and, unless names are bound, of each chain `isolatedChains`
+ *  finds. */
 export function droppedTogether(tokens: readonly FormulaToken[], chains: readonly DroppableChain[], binds: boolean): RangeOperand[] {
   const withDroppable = chains.filter((chain) => chain.droppable.length > 0);
   const droppable = withDroppable.flatMap((chain) => chain.droppable);
-  if (!droppable.every((operand) => hasBatchedNeighbours(tokens, operand))) return droppable.slice(0, 1);
-  if (!tokens.some(namesSheetToken)) return droppable;
-  const isolated = binds ? new Set<DroppableChain>() : isolatedChains(tokens, chains);
-  const unsheeted = inSheetFreeTerm(tokens);
-  return withDroppable.flatMap((chain, index) => {
-    if (unsheeted(spanOf(chain))) return [...chain.droppable];
+  const joining = droppable.filter((operand) => !hasBatchedNeighbours(tokens, operand)).map((operand) => operand.first);
+  if (joining.length === 0 && !tokens.some(namesSheetToken)) return droppable;
+  const free = inFreeTerm(tokens, new Set(joining));
+  const isolated = binds || joining.length > 0 ? new Set<DroppableChain>() : isolatedChains(tokens, chains);
+  const batched = withDroppable.flatMap((chain, index) => {
+    if (free(spanOf(chain))) return [...chain.droppable];
+    if (joining.length > 0) return [];
     return index === 0 || isolated.has(chain) ? chainBatch(chain.droppable) : [];
   });
+  const [first] = droppable;
+  return first === undefined || batched.includes(first) ? batched : [first, ...batched];
 }
 
 interface Frame {
@@ -47,17 +51,27 @@ interface Frame {
   namesSheet: boolean;
 }
 
-/** Whether a span lies in one term naming no sheet: the formula, a call's argument list, or a group holding a comma or
- *  operator, parted at each comma and operator outside the groups within it, a term holding the pairs in it. A drop in such a term leaves every
- *  reading outside it as it was, as one in a formula naming no sheet does. Every span is outside one where brackets
- *  cross or stay open. */
-function inSheetFreeTerm(tokens: readonly FormulaToken[]): (span: Span) => boolean {
+/** Whether a span lies in one free term: one naming no sheet, holding no operand starting at an index in `joining`, and
+ *  inside no term holding one, whose drop may make a pair around it a call's arguments (`( B2 )(SUM((A1):B2))`). A term
+ *  is the formula, a call's argument list, or a group holding a comma or operator, parted at each comma and operator
+ *  outside the groups within it, and holds the pairs in it. A drop in a free term leaves every reading outside it as it
+ *  was, as one in a formula naming no sheet does. No term is free where brackets cross or stay open. */
+function inFreeTerm(tokens: readonly FormulaToken[], joining: ReadonlySet<number>): (span: Span) => boolean {
   if (!isWellNested(tokens)) return () => false;
-  const sheeted: boolean[] = [false];
+  const terms: Terms = { sheeted: [false], joined: [false], outer: [-1] };
   const frames: Frame[] = [{ term: 0, groups: 0, namesSheet: false }];
-  const framing = framingOpens(tokens);
-  const termOf = tokens.map((_, index) => readTerm(tokens, index, { frames, sheeted, framing }));
-  return ({ first, last }) => termOf[first] === termOf[last] && sheeted[termOf[first] ?? 0] === false;
+  const reading = { frames, terms, framing: framingOpens(tokens), joining };
+  const termOf = tokens.map((_, index) => readTerm(tokens, index, reading));
+  const blocked: boolean[] = [];
+  terms.joined.forEach((joined, term) => blocked.push(joined || blocked[terms.outer[term] ?? -1] === true));
+  return ({ first, last }) => termOf[first] === termOf[last] && terms.sheeted[termOf[first] ?? 0] === false && blocked[termOf[first] ?? 0] === false;
+}
+
+/** Per term: whether it names a sheet, whether it holds a joining operand, and the term its pair stands in. */
+interface Terms {
+  readonly sheeted: boolean[];
+  readonly joined: boolean[];
+  readonly outer: number[];
 }
 
 /** The opening brackets whose pair holds terms of its own: a call's, and a group's with a comma or operator outside
@@ -78,41 +92,51 @@ function framingOpens(tokens: readonly FormulaToken[]): Set<number> {
 
 interface TermReading {
   readonly frames: Frame[];
-  readonly sheeted: boolean[];
+  readonly terms: Terms;
   readonly framing: ReadonlySet<number>;
+  readonly joining: ReadonlySet<number>;
 }
 
-/** The term the token at `index` stands in, reading it into `frames`, the pairs holding terms of their own open there. */
-function readTerm(tokens: readonly FormulaToken[], index: number, { frames, sheeted, framing }: TermReading): number {
-  const token = tokens[index];
+const MARK: FormulaToken = { kind: "other", text: SHEET_MARK };
+
+/** The term the token at `index` stands in, reading it into `frames`, the pairs holding terms of their own open there.
+ *  An operand starting in `joining` marks its term as joined, and as a sheet does. */
+function readTerm(tokens: readonly FormulaToken[], index: number, { frames, terms, framing, joining }: TermReading): number {
   const frame = frames.at(-1) ?? { term: 0, groups: 0, namesSheet: false };
-  if (token === undefined || token.kind !== "other" || token.text === SHEET_MARK) return withSheetRead(token, frame, sheeted);
-  if (framing.has(index)) frames.push({ term: newTerm(sheeted), groups: 0, namesSheet: false });
+  if (joining.has(index)) terms.joined[withSheetRead(MARK, frame, terms)] = true;
+  const token = tokens[index];
+  if (token === undefined || token.kind !== "other" || token.text === SHEET_MARK) return withSheetRead(token, frame, terms);
+  if (framing.has(index)) frames.push({ term: newTerm(terms, frame.term), groups: 0, namesSheet: false });
   else if (token.text === "(" || token.text === "{") frame.groups += 1;
   else if ((token.text === ")" || token.text === "}") && frame.groups > 0) frame.groups -= 1;
-  else if (token.text === ")") return closedCall(frames, sheeted);
-  else if (frame.groups === 0 && TERM_SEPARATORS.has(token.text)) frame.term = newTerm(sheeted);
+  else if (token.text === ")") return closedCall(frames, terms);
+  else if (frame.groups === 0 && TERM_SEPARATORS.has(token.text)) frame.term = newTerm(terms, terms.outer[frame.term] ?? -1);
   return frame.term;
 }
 
 const TERM_SEPARATORS: ReadonlySet<string> = new Set([",", ...OPERATORS]);
 
-const newTerm = (sheeted: boolean[]): number => sheeted.push(false) - 1;
+/** A new term standing in the term `outer`. */
+function newTerm(terms: Terms, outer: number): number {
+  terms.joined.push(false);
+  terms.outer.push(outer);
+  return terms.sheeted.push(false) - 1;
+}
 
 /** The term of a token, marking it, and its argument list, as naming a sheet where the token does. */
-function withSheetRead(token: FormulaToken | undefined, frame: Frame, sheeted: boolean[]): number {
+function withSheetRead(token: FormulaToken | undefined, frame: Frame, terms: Terms): number {
   if (token !== undefined && namesSheetToken(token)) {
-    sheeted[frame.term] = true;
+    terms.sheeted[frame.term] = true;
     frame.namesSheet = true;
   }
   return frame.term;
 }
 
 /** The term of a framing pair's closing bracket: the one the pair stands in, which names a sheet where the pair's terms do. */
-function closedCall(frames: Frame[], sheeted: boolean[]): number {
+function closedCall(frames: Frame[], terms: Terms): number {
   const closed = frames.pop();
   const outer = frames.at(-1) ?? { term: 0, groups: 0, namesSheet: false };
-  if (closed?.namesSheet === true) withSheetRead({ kind: "other", text: SHEET_MARK }, outer, sheeted);
+  if (closed?.namesSheet === true) withSheetRead(MARK, outer, terms);
   return outer.term;
 }
 
