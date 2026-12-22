@@ -55,12 +55,17 @@ describe("PADJUST's local FDR", () => {
     assert.deepEqual(answer('=PADJUST(A1:A2, "lfdr")', [[""], [""]]), [["#CALC!"]]);
   });
 
-  it("keeps its answers rising where they fall below the normal doubles", () => {
+  it("keeps its answers rising where they fall below the normal doubles or two slopes nearly tie", () => {
     // statsmodels 0.15.0 answers [m, m, m] for the first: 0.675·m is not rounded to 0 before π₀ is applied.
     const m = Number.MIN_VALUE;
     assert.deepEqual(localFdr([0.18, 0.63, 0.63], m), [m, m, m]);
     assert.deepEqual(localFdr([m, m], 0.6), [m, m]);
     assert.deepEqual(localFdr([m], 0.6), [m]);
+    // Nearly equal slopes, each rounded on its own, came out a unit apart in the wrong order.
+    const rising = (values: readonly number[]): boolean => values.every((value, index) => index === 0 || value >= (values[index - 1] ?? 0));
+    assert.ok(rising(localFdr([...Array<number>(5).fill(0.35), ...Array<number>(7).fill(0.84)], 0.9)));
+    const tinyShare = localFdr([...Array<number>(7).fill(0.0007551240560949298), ...Array<number>(2).fill(0.000970873786407767)], 2.544e-321);
+    assert.ok(rising(tinyShare) && tinyShare.every((value) => value === m), JSON.stringify(tinyShare));
   });
 
   it("is not a method the post-hoc tests adjust by", () => {

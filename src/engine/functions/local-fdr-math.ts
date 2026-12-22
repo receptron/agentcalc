@@ -52,9 +52,13 @@ function stretchLfdr(stretch: Stretch, tests: number, nullShare: number): number
   return Math.min(1, larger * perCount * smaller);
 }
 
-/** Each distinct positive p-value with its local FDR. */
+/** Each distinct positive p-value with its local FDR, raised to the largest before it: the exact values rise, and rounding nearly equal slopes can reverse two by a unit. */
 function lfdrByValue(positive: readonly [number, number][], tests: number, nullShare: number): Map<number, number> {
-  const perValue = majorantStretches(positive).flatMap((stretch) => Array.from({ length: stretch.members }, () => stretchLfdr(stretch, tests, nullShare)));
+  const state = { highest: 0 };
+  const perValue = majorantStretches(positive).flatMap((stretch) => {
+    state.highest = Math.max(state.highest, stretchLfdr(stretch, tests, nullShare));
+    return Array.from({ length: stretch.members }, () => state.highest);
+  });
   return new Map(positive.map(([p], index) => [p, perValue[index] ?? 1]));
 }
 
