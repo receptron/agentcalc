@@ -4,7 +4,9 @@
  * chosen by it: near the identity (λ·4ᵖ ≤ 1) their band is factored by LDLᵀ as scipy does, which keeps a tail far
  * below the largest value; beyond that the least-squares form [I; √λ·D] x ≈ [y; 0] is reduced by Givens rotations, whose condition
  * is the square root. Where even that passes 2^32, or λ·ε passes 8 as in scipy, the answer is the limit, the
- * least-squares polynomial of degree p − 1 (scipy's fallback; past 2^32 the bound is this engine's choice). Pure.
+ * least-squares polynomial of degree p − 1 (scipy's fallback; past 2^32 the bound is this engine's choice). Accuracy
+ * is relative to the largest value, as scipy's, not to each cell's own size: where 1 + λ rounds or a cell's terms
+ * cancel, the cell is accurate to the rounding of the larger terms. Pure.
  */
 
 import { exactDot, scaledSum, scaledSumOfProducts } from "./exact-residual-math";
@@ -23,6 +25,9 @@ const SMALLEST_SAFE_EXPONENT = 500;
 // The powers of two overflowed cells are retried at, smallest first so a tail loses the fewest bits; the solvers
 // grow values by less than 2^64.
 const DOWNSHIFTS = [1, 2, 4, 8, 16, 32, 64];
+// A cell within this fraction of the largest number may be on either side of it by a solve's rounding (the rotations
+// keep about half the digits at worst), so it is solved again about the values' centre.
+const NEAR_LARGEST = 2 ** -20;
 // A cell past the largest number by at most this fraction is taken as within it: a solve's rounding, not an overflow.
 const OVERFLOW_ROUNDING = 2 ** -46;
 
@@ -193,8 +198,6 @@ function polynomialBasis(points: readonly number[], size: number): number[][] {
   );
 }
 
-/** The least-squares polynomial of degree order − 1 through the values at 0, 1, … (numpy's Polynomial.fit where it
- *  keeps full rank), as their projection onto an orthonormal polynomial basis over [−1, 1]. */
 /** A scaled sum divided by `divisor`, rounded once more. */
 const quotient = ({ mantissa, exponent }: ScaledNumber, divisor: number): number => timesPowerOfTwo(mantissa / divisor, exponent);
 
@@ -211,6 +214,8 @@ function exactLine(values: readonly number[]): number[] {
   return centred.map((offset) => mean + slope * offset);
 }
 
+/** The least-squares polynomial of degree order − 1 through the values at 0, 1, … (numpy's Polynomial.fit where it
+ *  keeps full rank), as their projection onto an orthonormal polynomial basis over [−1, 1]. */
 function polynomialLimit(values: readonly number[], order: number): number[] {
   if (order === 1) {
     const mean = exactMean(values);
@@ -294,18 +299,27 @@ function downshifted(values: readonly number[], lambda: number, order: number, s
   return raw.every(Number.isFinite) ? next : downshifted(values, lambda, order, next, rest);
 }
 
-/** The frame about the values' own centre, half of it: their midpoint at order 1, their least-squares line beyond. */
+/** The frame about the values' own centre, half of it: their midpoint at order 1, beyond it their least-squares
+ *  polynomial of degree order − 1, which the penalty leaves alone. */
 function centredFrame(values: readonly number[], order: number): Frame {
   const [low, high] = rangeOf(values);
-  const halves = values.map((value) => value / 2);
-  const halfCentres = order === 1 ? values.map(() => low / 4 + high / 4) : exactLine(halves);
+  const scale = Math.floor(Math.log2(Math.max(-low, high))) + 1;
+  const fitted = polynomialLimit(
+    values.map((value) => timesPowerOfTwo(value, -scale)),
+    order,
+  );
+  const halfCentres = order === 1 ? values.map(() => low / 4 + high / 4) : fitted.map((value) => timesPowerOfTwo(value, scale - 1));
   const largest = values.reduce((most, value, at) => Math.max(most, Math.abs(value / 2 - (halfCentres[at] ?? 0))), 0);
   return { halfCentres, shift: largest === 0 ? 0 : Math.floor(Math.log2(largest)) + 1 };
 }
 
+/** Whether a cell is finite and farther below the largest number than a solve's error, so no retry can move it past. */
+const settled = (cell: number): boolean => Number.isFinite(cell) && Math.abs(cell) <= Number.MAX_VALUE * (1 - NEAR_LARGEST);
+
 /** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more; a constant
  *  series is its own. Tiny values are shifted up first. Cells that overflow are solved again with the values shifted
- *  down by 1, 2, 4, … 64 bits in turn, and those that still do about the values' centre, shifted to about 1. */
+ *  down by 1, 2, 4, … 64 bits in turn, and those that still do, or lie within a solve's error of the largest number,
+ *  about the values' centre, shifted to about 1, where that error is the centre's deviation's. */
 export function whittaker(values: readonly number[], lambda: number, order: number): number[] {
   if (lambda === 0 || values.every((value) => value === values[0])) return [...values];
   const [low, high] = rangeOf(values);
@@ -313,5 +327,7 @@ export function whittaker(values: readonly number[], lambda: number, order: numb
   const zeros = values.map(() => 0);
   const direct = framedSmooth(values, lambda, order, { halfCentres: zeros, shift: Math.min(0, exponent + SMALLEST_SAFE_EXPONENT) }).cells;
   const shifted = downshifted(values, lambda, order, direct, DOWNSHIFTS);
-  return shifted.every(Number.isFinite) ? shifted : merged(shifted, framedSmooth(values, lambda, order, centredFrame(values, order)).cells);
+  if (shifted.every(settled)) return shifted;
+  const centred = framedSmooth(values, lambda, order, centredFrame(values, order)).cells;
+  return shifted.map((cell, at) => (settled(cell) ? cell : (centred[at] ?? Number.NaN)));
 }

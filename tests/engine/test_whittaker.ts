@@ -9,6 +9,8 @@ import { differenceWeights, fitsWorkLimit, solverFor, whittaker } from "../../sr
 const LIMIT_AGREEMENT = 1e-3;
 // A line of values up to 100 through the polynomial limit, to about nine digits.
 const LINE_AGREEMENT = 1e-7;
+// Accuracy relative to the largest value, through rotations of a large λ.
+const LARGEST_VALUE_AGREEMENT = 1e-10;
 // Exact answers rounded through a few solver steps.
 const SOLVE_AGREEMENT = 1e-12;
 // The polynomial limit by another basis than numpy's.
@@ -139,14 +141,6 @@ describe("WHITTAKER's overflow retries", () => {
     const reversed = whittaker([0, 0, 0, 0, max, max], 4e-17, 2);
     expected.forEach((value, i) => relativelyNear(reversed[5 - i], value));
     assert.equal(Number.isFinite(whittaker([max, max, 0, 0, 0, 0], 1e-12, 2)[0]), false);
-    const top = 2 ** 1023 * (2 - 2 ** -39);
-    const line = whittaker(
-      Array.from({ length: 129 }, (_, at) => top * (1 - at / 64)),
-      1e12,
-      4,
-    );
-    relativelyNear(line[0], top);
-    relativelyNear(line[128], -top);
   });
 
   it("takes order 1's limit as the mean, however the values cancel", () => {
@@ -178,6 +172,26 @@ describe("WHITTAKER's overflow retries", () => {
   });
 });
 
+describe("WHITTAKER's centre near the largest number", () => {
+  const max = Number.MAX_VALUE;
+  it("keeps a polynomial the penalty leaves alone, and still finds an overflow within a solve's error", () => {
+    const top = 2 ** 1023 * (2 - 2 ** -39);
+    const line = whittaker(
+      Array.from({ length: 129 }, (_, at) => top * (1 - at / 64)),
+      1e12,
+      4,
+    );
+    relativelyNear(line[0], top);
+    relativelyNear(line[128], -top);
+    const quadratic = Array.from({ length: 33 }, (_, at) => top * (1 - 2 * (at / 16 - 1) ** 2));
+    const smoothQuadratic = whittaker(quadratic, 1e12, 4);
+    assert.ok(smoothQuadratic.every(Number.isFinite));
+    smoothQuadratic.forEach((value, at) => assert.ok(Math.abs(value - (quadratic[at] ?? 0)) <= LARGEST_VALUE_AGREEMENT * top, `${at}: ${value}`));
+    const pastLargest = Array.from({ length: 129 }, (_, at) => max * (1 - at / 128 + (at === 1 ? 2 ** -37 : 0)));
+    assert.equal(Number.isFinite(whittaker(pastLargest, 1e12, 4)[0]), false);
+  });
+});
+
 describe("WHITTAKER's cells near the largest number", () => {
   const max = Number.MAX_VALUE;
   it("keeps the cells a downshift solves, where the direct solve overflowed only the first", () => {
@@ -187,7 +201,7 @@ describe("WHITTAKER's cells near the largest number", () => {
     relativelyNear(smooth[2], 1.7976931348515296e296);
   });
 
-  it("solves a near-constant series about its midpoint where the downshift still overflows", () => {
+  it("solves a near-constant series about its least-squares polynomial where the downshift still overflows", () => {
     const values = Array.from({ length: 20 }, (_, i) => max * (1 - 2 ** -40 * (((i * 7) % 11) / 11)));
     const exact = [
       1.797693134862176e308, 1.7976931348616695e308, 1.7976931348613998e308, 1.7976931348613016e308, 1.7976931348613178e308, 1.797693134861401e308,
