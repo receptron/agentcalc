@@ -18,8 +18,10 @@ compares the engine against, in the shape of minimize-constraints-reference.json
 Each formula's LAMBDAs are the same functions as the Python ones beside them. The engine reads g_ub(x) <= 0; scipy's
 "ineq" is fun(x) >= 0, so it is given -g_ub(x).
 Regenerate with:  uv run tests/tools/generate_minimize_nonlinear_reference.py
-on an x86_64 Python (under Rosetta on Apple Silicon): scipy's native arm64 build stops one of these cases on its line
-search (status 8) where the x86_64 build converges, and the fixture holds the x86_64 answers. Then format the fixture,
+on an x86_64 Python (under Rosetta on Apple Silicon) with the macOS 14 x86_64 wheels of NumPy 2.5.5 and SciPy 1.18.1,
+which link Accelerate (`scipy.show_config()` names it): scipy's native arm64 build stops one of these cases on its line
+search (status 8) where this build converges, and the macOS 10.15 x86_64 wheels, which link OpenBLAS, do too; the
+fixture and the scipy statuses the engine suite cites hold the Accelerate build's answers. Then format the fixture,
 as format:check covers it:  yarn prettier --write tests/engine/fixtures/minimize-nonlinear-reference.json
 """
 

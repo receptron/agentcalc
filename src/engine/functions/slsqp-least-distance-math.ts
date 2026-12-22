@@ -94,11 +94,20 @@ function throughFactor(curvature: LdlFactor, row: readonly number[]): number[] {
   return solved.map((value, i) => value / Math.sqrt(curvature.diagonal[i] ?? 0));
 }
 
-/** Whether some inequality row's least-distance column [g·E⁻¹, h] has a norm above COLUMN_HEADROOM, h its value
- *  at the equality-only step: the full-space column, a stand-in for the one scipy forms after its equality reduction. */
+/** Whether h = v + Σ gₖ·xₖ, formed as scipy's dgemv forms it, a product or partial sum at a time, stays finite: the
+ *  exact sum can be small where a product overflowed. */
+const isFormedFinite = (value: number, row: readonly number[], reference: readonly number[]): boolean =>
+  Number.isFinite(row.reduce((sum, entry, k) => sum + entry * (reference[k] ?? 0), value)) &&
+  row.every((entry, k) => Number.isFinite(entry * (reference[k] ?? 0)));
+
+/** Whether some inequality row's least-distance column [g·E⁻¹, h] has a norm above COLUMN_HEADROOM, or overflows as
+ *  scipy forms h, h its value at the equality-only step: the full-space column, a stand-in for the one scipy forms
+ *  after its equality reduction. */
 export function isColumnUnrepresentable(input: SubproblemInput, reference: readonly number[]): boolean {
   return input.inequalityGradients.some((row, j) => {
-    const value = exactDot(row, reference) + (input.inequalityValues[j] ?? 0);
+    const given = input.inequalityValues[j] ?? 0;
+    const value = exactDot(row, reference) + given;
+    if (!isFormedFinite(given, row, reference)) return true;
     return !(Math.hypot(...throughFactor(input.curvature, row), value) <= COLUMN_HEADROOM);
   });
 }
