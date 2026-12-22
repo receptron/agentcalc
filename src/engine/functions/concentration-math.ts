@@ -1,6 +1,6 @@
 /**
- * The rules of GINI, LORENZ, HHI, THEIL.INDEX, ABC.CLASS and RLE: the Gini coefficient as the area between the
- * Lorenz curve and the diagonal (R ineq's Gini, reldist's gini with weights), the Lorenz curve (ineq's Lc), the
+ * The rules of GINI, LORENZ, HHI, THEIL.INDEX, ABC.CLASS and RLE: the Gini coefficient as twice the area between
+ * the Lorenz curve and the diagonal (R ineq's Gini, reldist's gini with weights), the Lorenz curve (ineq's Lc), the
  * Herfindahl-Hirschman index as the sum of squared shares (the DOJ's definition), Theil's T and L (PySAL's Theil,
  * a zero adding its limit 0 to T, where PySAL puts the smallest normal double in its place), ABC classes by cumulative share, and R's rle. Values are not negative.
  */
@@ -122,8 +122,10 @@ function runningSums(values: readonly number[]): ScaledNumber[] {
 }
 
 /** Why values cannot be measured: a negative one is #NUM!, all zero #DIV/0!. */
+export const isMeasurable = (value: number): boolean => Number.isFinite(value) && value >= 0;
+
 export function concentrationFailure(values: readonly number[]): SpreadsheetError | undefined {
-  if (values.some((value) => value < 0)) return NUM_ERROR;
+  if (!values.every(isMeasurable)) return NUM_ERROR;
   return values.some((value) => value > 0) ? undefined : DIV_ZERO_ERROR;
 }
 

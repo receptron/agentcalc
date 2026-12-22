@@ -304,3 +304,24 @@ describe("concentration measures of zeros", () => {
     ]);
   });
 });
+
+describe("concentration measures' round-six cases", () => {
+  it("refuse an infinite value, weight or share", () => {
+    ["=GINI(A1:A2)", "=LORENZ(A1:A2)", "=HHI(A1:A2)", "=THEIL.INDEX(A1:A2)", "=ABC.CLASS(A1:A2)"].forEach((formula) =>
+      assert.equal(spilledBeside(formula, [[Infinity], [1]])[0]?.[0], "#NUM!", formula),
+    );
+    assert.equal(spilledBeside("=THEIL.INDEX(A1:A2)", [[Infinity], [Infinity]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside("=GINI({1;2}, A1:A2)", [[Infinity], [1]])[0]?.[0], "#NUM!");
+    assert.equal(formulaValue("=GINI({0,1}, {1,0})"), "#DIV/0!");
+  });
+
+  it("find empty text by its place among oversized sparse cuts", () => {
+    const sheet: SheetData = { name: "S", data: [[{ v: 0.5 }], [{ v: '=""' }], [{ v: "=NA()" }]] };
+    assert.equal(valuesOn([sheet], ["=ABC.CLASS({1,2}, S!A1:B13)"])[0], "#VALUE!");
+  });
+
+  it("keep a reverse sum that the overflow correction contributes to", () => {
+    const [most, unit] = [Number.MAX_VALUE, 2 ** 969];
+    assert.ok(Math.abs(gini([0, 1, 1, 1], [unit, most, unit, unit]) / (unit / most) - 1) < 1e-12);
+  });
+});

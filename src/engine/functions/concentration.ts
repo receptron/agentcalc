@@ -16,6 +16,7 @@ import {
   DEFAULT_ABC_CUTS,
   gini,
   herfindahl,
+  isMeasurable,
   lorenzCurve,
   runLengths,
   sparseSeriesFailure,
@@ -28,7 +29,7 @@ import { alongSeries, seriesArg, type Series } from "./time-series";
 const SECOND_AT = 1;
 const LAST_CLASS_COUNT = 26;
 
-/** A series and its second argument, read in order, then the series refused when a value is negative or all are 0. */
+/** A series and its second argument, read in order, then the series refused when a value is negative or infinite or all are 0. */
 function measuredWith<T>(args: string[], context: FunctionContext, readSecond: (count: number) => Read<T>): Read<[Series, T]> {
   const series = numberSeries(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
@@ -37,13 +38,13 @@ function measuredWith<T>(args: string[], context: FunctionContext, readSecond: (
   return concentrationFailure(series.values) ?? [series, second];
 }
 
-/** Weights paired with `count` values, each 1 when left out; none negative. */
+/** Weights paired with `count` values, each 1 when left out; none negative or infinite. */
 function weightsArg(args: string[], context: FunctionContext, count: number): Read<number[]> {
   if (isLeftOut(args, SECOND_AT)) return Array.from({ length: count }, () => 1);
   const weights = numberSeries(args, context, SECOND_AT);
   if (isSpreadsheetErrorValue(weights)) return weights;
   if (weights.values.length !== count) return VALUE_ERROR;
-  return weights.values.some((weight) => weight < 0) ? NUM_ERROR : weights.values;
+  return weights.values.every(isMeasurable) ? weights.values : NUM_ERROR;
 }
 
 // GINI(values, [weights])
@@ -64,7 +65,7 @@ const lorenzHandler: FunctionHandler = (args, context) => {
 const hhiHandler: FunctionHandler = (args, context) => {
   const series = numberSeries(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
-  return series.values.some((share) => share < 0) ? NUM_ERROR : finiteOrNum(herfindahl(series.values));
+  return series.values.every(isMeasurable) ? finiteOrNum(herfindahl(series.values)) : NUM_ERROR;
 };
 
 /** THEIL.INDEX's parameter: 0 (T) or 1 (L). */
