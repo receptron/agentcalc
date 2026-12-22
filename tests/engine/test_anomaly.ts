@@ -122,6 +122,8 @@ describe("ANOMALY.SCORE", () => {
     assert.notDeepEqual(spilledColumn('=ANOMALY.SCORE(SEQUENCE(25)^1.5, "lof")'), spilledColumn('=ANOMALY.SCORE(SEQUENCE(25)^1.5, "lof", 19)'));
     assert.deepEqual(spilledColumn('=ANOMALY.SCORE({0;0;1}, "lof", 1)'), [1, 1, 10000000001]);
     assert.deepEqual(spilledColumn('=ANOMALY.SCORE({0;2;4;5}, "lof", 1)'), [1, 1, 1, 1]);
+    assert.deepEqual(spilledColumn('=ANOMALY.SCORE({0;1;1E155}, "lof", 1)'), [1, 1, "#NUM!"]);
+    assert.deepEqual(spilledColumn('=OUTLIERS({-1E308;1E308;-1E308}, "hampel", 3, 1)'), [false, "#NUM!", false]);
   });
 });
 
