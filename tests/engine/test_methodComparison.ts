@@ -119,6 +119,9 @@ describe("DEMING's scale", () => {
       relativelyNear(spilled(`=DEMING({1;2;3}, {0;4;1E-20}, ${ratio})`)[1]?.[2], Math.sqrt(832 / 9), `left-out intercepts 12, 0, -4 at ${ratio}`),
     );
     relativelyNear(spilled("=DEMING({0;1;2}, {1;0;0} + {0;1;2} * 2^54)")[2]?.[2], Math.sqrt(1 / 3), "left-out slopes A, A - 1/2, A - 1");
+    const offsetOnALine = spilled("=DEMING({1;4;7}, {1;0;0} + {0;2;4} * 2^120)");
+    relativelyNear(offsetOnALine[1]?.[2], Math.sqrt(19 / 27), "left-out intercepts A, A + 7/6, A + 4/3");
+    relativelyNear(offsetOnALine[2]?.[2], Math.sqrt(1 / 27), "left-out slopes B, B - 1/6, B - 1/3");
     relativelyNear(spilled("=DEMING({-1;0;1}, {0;-6E307;8E307})")[2]?.[2], Math.sqrt(4 / 3) * 1e308, "an se near the largest number");
     assert.deepEqual(spilled("=DEMING({3;6;12;21} * 2^300, {2;4;8;14} * 2^300)").slice(1), [
       ["intercept", 0, 0],
@@ -179,6 +182,8 @@ describe("PASSING.BABLOK", () => {
 
   it("orders the intercept's bounds for negative x, and keeps slopes whose steps overflow", () => {
     assert.deepEqual(spilled("=PASSING.BABLOK({-6;-5;-4;-3;-2;-1}, {1;2;4;6;7;8})")[1], ["intercept", 10, 8.5, 12]);
+    assert.deepEqual(spilled("=PASSING.BABLOK({-4;-3;-2;-1;0;1}, {1;2;4;6;7;8})")[1], ["intercept", 7, 6.5, 8]);
+    assert.deepEqual(spilled("=PASSING.BABLOK({-1;0;1;2;3;4}, {1;2;4;6;7;8})")[1], ["intercept", 2.5, 2, 3.5]);
     assert.equal(spilled("=PASSING.BABLOK({-1E308;0;1E308}, {-1E308;0;1E308})")[2]?.[1], 1);
     assert.equal(spilled("=PASSING.BABLOK({0;0.1;0.2;0.3}, {0;1E307;2E307;3E307})")[2]?.[1], 1e308);
     relativelyNear(spilled("=PASSING.BABLOK({1E308;1.1E308;1.2E308}, {1E308;1.2E308;1.4E308})")[1]?.[1], -1e308, "y − b·x past the largest product");

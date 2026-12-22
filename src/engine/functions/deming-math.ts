@@ -7,7 +7,7 @@
 
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unitsValue } from "./exactMoments";
-import { nearestOf, nearestRootOf, over, ratio as rational, UNIT_EXPONENT, unitsOf } from "./exactRational";
+import { nearestOf, nearestRootOf, over, type Rational, ratio as rational, UNIT_EXPONENT, unitsOf } from "./exactRational";
 
 // The exact sums cost a few BigInt products per pair; past this many pairs the call is #NUM!, so a sheet cannot stall.
 export const DEMING_MAX_PAIRS = 20_000;
@@ -68,21 +68,28 @@ function slopeOf([xx = 0n, yy = 0n, xy = 0n]: readonly bigint[], ratioUnits: big
   return spread >= 0n ? addedRoot(spread, xy, ratioUnits) : conjugateRoot(spread, xy, ratioUnits);
 }
 
-/** An intercept and a slope from exact sums, each less its `origin`. Points on one line give Sxy/Sxx and their
- *  intercept exactly, each rounded once after the origin comes off; otherwise the intercept ȳ − b·x̄ is exact for the
- *  rounded slope b. Taking the origins off before rounding keeps left-out fits that share a large offset apart. */
-function fitOf(sums: UnitSums, ratioUnits: bigint, [interceptOrigin, slopeOrigin]: readonly number[] = [0, 0]): [number, number] {
+type ExactFit = readonly [Rational, Rational];
+const ZERO_FIT: ExactFit = [rational(0n, 1n), rational(0n, 1n)];
+const minus = (a: Rational, b: Rational): Rational => rational(a.numerator * b.denominator - b.numerator * a.denominator, a.denominator * b.denominator);
+
+/** A fit's intercept (in units) and slope as exact rationals, or its slope where that is not finite. Points on one line
+ *  give Sxy/Sxx and their intercept exactly; otherwise the slope is the rounded root and ȳ − b·x̄ is exact for it. */
+function exactFitOf(sums: UnitSums, ratioUnits: bigint): ExactFit | number {
   const moments = coMoments(sums);
   const [xx = 0n, yy = 0n, xy = 0n] = moments;
-  const shifted = (numerator: bigint, denominator: bigint): number =>
-    unitsValue(rational(numerator - unitsOf(interceptOrigin ?? 0) * denominator, denominator));
-  if (xy !== 0n && xx * yy === xy * xy) {
-    const slope = rational(xy * UNIT_SCALE - unitsOf(slopeOrigin ?? 0) * xx, xx * UNIT_SCALE);
-    return [shifted(sums.y * xx - xy * sums.x, sums.count * xx), nearestOf(slope, 0)];
-  }
+  if (xy !== 0n && xx * yy === xy * xy) return [rational(sums.y * xx - xy * sums.x, sums.count * xx), rational(xy, xx)];
   const slope = slopeOf(moments, ratioUnits);
-  if (!Number.isFinite(slope)) return [Number.NaN, slope];
-  return [shifted(sums.y * UNIT_SCALE - unitsOf(slope) * sums.x, sums.count * UNIT_SCALE), slope - (slopeOrigin ?? 0)];
+  if (!Number.isFinite(slope)) return slope;
+  const slopeUnits = unitsOf(slope);
+  return [rational(sums.y * UNIT_SCALE - slopeUnits * sums.x, sums.count * UNIT_SCALE), rational(slopeUnits, UNIT_SCALE)];
+}
+
+/** A fit's intercept and slope, each less its exact `origin` before it is rounded, so left-out fits sharing a large
+ *  offset keep their differences. */
+function fitOf(sums: UnitSums, ratioUnits: bigint, [interceptOrigin, slopeOrigin]: ExactFit = ZERO_FIT): [number, number] {
+  const fit = exactFitOf(sums, ratioUnits);
+  if (typeof fit === "number") return [Number.NaN, fit];
+  return [unitsValue(minus(fit[0], interceptOrigin)), nearestOf(minus(fit[1], slopeOrigin), 0)];
 }
 
 /** Each value less the first, from halves where a difference overflows, with the factor that undoes the halving. */
@@ -107,14 +114,13 @@ function jackknifeSe(columns: readonly (readonly number[])[]): number[] {
   });
 }
 
-/** The intercepts and the slopes of the fits leaving out each pair, each coefficient less the first fit's (taken off exactly where the fit is exact)
- *  so fits sharing a large offset keep their differences; a coefficient whose differences overflow keeps its own
- *  values. */
+/** The intercepts and the slopes of the fits leaving out each pair, each coefficient less the first fit's exact one;
+ *  a coefficient whose differences overflow keeps its own values. */
 function leftOutFits(units: readonly (readonly [bigint, bigint])[], sums: UnitSums, ratioUnits: bigint): number[][] {
-  const fitsFrom = (origin?: readonly number[]): [number, number][] => units.map(([ux, uy]) => fitOf(withPair(sums, ux, uy, -1n), ratioUnits, origin));
+  const fitsFrom = (origin?: ExactFit): [number, number][] => units.map(([ux, uy]) => fitOf(withPair(sums, ux, uy, -1n), ratioUnits, origin));
   const [ux = 0n, uy = 0n] = units[0] ?? [];
-  const origin = fitOf(withPair(sums, ux, uy, -1n), ratioUnits).map((value) => (Number.isFinite(value) ? value : 0));
-  const shifted = fitsFrom(origin);
+  const first = exactFitOf(withPair(sums, ux, uy, -1n), ratioUnits);
+  const shifted = fitsFrom(typeof first === "number" ? ZERO_FIT : first);
   const column = (fits: readonly (readonly number[])[], at: number): number[] => fits.map((fit) => fit[at] ?? Number.NaN);
   const finite = [0, 1].map((at) => column(shifted, at).every(Number.isFinite));
   const plain = finite.every(Boolean) ? shifted : fitsFrom();
