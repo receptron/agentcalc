@@ -250,6 +250,7 @@ describe("method comparison refusals", () => {
       ["=DEMING({1;2}, {1;2})", "#DIV/0!"],
       ["=DEMING({1;2;3}, {5;5;5})", "#DIV/0!"],
       ["=PASSING.BABLOK({1;1}, {2;2})", "#NUM!"],
+      ["=PASSING.BABLOK({1;2;3}, {1;2;3}, 1)", "#NUM!"],
       ['=PASSING.BABLOK({1;"a"}, {2;3})', "#VALUE!"],
     ]);
     assert.equal(spilledBeside("=PASSING.BABLOK({1;2}, A1:A2)", [["=NA()"], [3]])[0]?.[0], "#N/A");
