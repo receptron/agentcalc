@@ -34,9 +34,15 @@ export const normalDensity = (z: number): number => Math.exp(-0.5 * z * z) / SQR
 /** P(Z > z) for the standard normal, times `scale` (a power of 2) where an inverse asks for it. erfc(x) is
  *  Q(1/2, x²), so the upper tail is half of it. */
 export function normalUpperTail(z: number, scale = 1): number {
-  // A scale of 2 or more takes the ½ into the gamma's own scale, so a subnormal tail is not halved after rounding.
-  const half = scale >= 2 ? regularizedGammaUpper(0.5, 0.5 * z * z, scale / 2) : 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  const half = halvedGammaTail(z, scale);
   return z >= 0 ? half : scale - half;
+}
+
+/** ½ · Q(½, z²/2) · scale; where that is subnormal and the scale is 2 or more, the ½ goes into the gamma's own scale
+ *  instead, so it is not halved after rounding. A normal answer is main's. */
+function halvedGammaTail(z: number, scale: number): number {
+  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  return half < SMALLEST_NORMAL && scale >= 2 ? regularizedGammaUpper(0.5, 0.5 * z * z, scale / 2) : half;
 }
 
 /** P(Z ≤ z) as main computed it for every z, through the incomplete gamma: tens of units off at ordinary z. */
