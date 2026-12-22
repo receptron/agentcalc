@@ -9,10 +9,11 @@
  */
 
 import {
-  halfNormalMass,
-  halfNormalMassAtMiddle,
+  halfMassAtMiddlePer,
+  halfMassPer,
   isFlatInterval,
-  tailMass,
+  massUnit,
+  tailMassPer,
   truncatedNormalLogDensity,
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
@@ -23,16 +24,18 @@ const HALF = 0.5;
 const MAX_STEPS = 400;
 // Where the target's share of a half's mass is below this, the root's tail is solved, else its mass from 0.
 const TAIL_SHARE = 0.25;
-// Between these the mass-from-0 target is formed about ½, where q − ½ is exact; outside, from the nearer end.
+// Between these a target is formed about ½, where q − ½ is exact; outside, from the nearer end.
 const [LOWER_QUARTER, UPPER_QUARTER] = [0.25, 0.75];
 
-/** A measure of y, increasing (1) or decreasing (−1), the value it must reach, and the measure halfway between
- *  adjacent doubles. */
+/** A measure of y, increasing (1) or decreasing (−1), the value it must reach, the measure halfway between adjacent
+ *  doubles, and its slope's ratio to the density. */
 interface Equation {
   measure: (y: number) => number;
   atMiddle: (low: number, high: number) => number;
   direction: number;
   target: number;
+  slopeScale: number;
+  fromZero: boolean;
 }
 
 interface Bracket {
@@ -41,49 +44,76 @@ interface Bracket {
   high: number;
 }
 
-/** Φ(y) − ½, signed, on an interval across 0. */
-const massFromZero = (y: number): number => (y < 0 ? -halfNormalMass(-y) : halfNormalMass(y));
+/** An interval across 0's halves' masses and half their gap, all over its mass unit. */
+interface Halves {
+  unit: number;
+  below: number;
+  above: number;
+  gap: number;
+}
 
-/** (Φ(b) − ½) − (½ − Φ(a)) for a < 0 < b, halved: the mass between the halves' reaches, so it does not cancel. */
-const halvesGap = (a: number, b: number): number => (b >= -a ? HALF * tailMass(-a, b) : -HALF * tailMass(b, -a));
+/** The halves of a < 0 < b; their gap is the mass between their reaches, so it does not cancel. */
+function halvesOf(a: number, b: number): Halves {
+  const unit = massUnit(a, b);
+  const gap = b >= -a ? HALF * tailMassPer(-a, b, unit) : -HALF * tailMassPer(b, -a, unit);
+  return { unit, below: halfMassPer(-a, unit), above: halfMassPer(b, unit), gap };
+}
 
-/** Φ(root) − ½ = q·total − below, from whichever form keeps q's digits: the lower end's, the upper's, or about ½. */
-function massTarget(q: number, a: number, b: number): number {
-  const [below, above] = [halfNormalMass(-a), halfNormalMass(b)];
+/** The value at q of the form for the lower end, the upper end, or about ½, whichever keeps q's digits; an end's form is
+ *  bounded by the form about ½ at its quarter, so that rounding apart the two cannot reverse the order of adjacent q. */
+function quarteredForms(q: number, fromLower: (p: number) => number, fromUpper: (p: number) => number, aboutHalf: (p: number) => number): number {
+  if (q < LOWER_QUARTER) return Math.min(fromLower(q), aboutHalf(LOWER_QUARTER));
+  if (q > UPPER_QUARTER) return Math.max(fromUpper(q), aboutHalf(UPPER_QUARTER));
+  return aboutHalf(q);
+}
+
+/** (Φ(root) − ½)/unit = q·total − below. */
+function massTarget(q: number, { below, above, gap }: Halves): number {
   const total = below + above;
-  if (q < LOWER_QUARTER) return q * total - below;
-  if (q > UPPER_QUARTER) return above - (1 - q) * total;
-  return (q - HALF) * total + halvesGap(a, b);
+  return quarteredForms(
+    q,
+    (p) => p * total - below,
+    (p) => above - (1 - p) * total,
+    (p) => (p - HALF) * total + gap,
+  );
+}
+
+/** The mass from 0 to y, signed, over the unit, solved for the root's. */
+const fromZeroEquation = (q: number, halves: Halves): Equation => ({
+  measure: (y) => (y < 0 ? -halfMassPer(-y, halves.unit) : halfMassPer(y, halves.unit)),
+  atMiddle: (low, high) => halfMassAtMiddlePer(low, high, halves.unit),
+  direction: 1,
+  target: massTarget(q, halves),
+  slopeScale: halves.below + halves.above,
+  fromZero: true,
+});
+
+/** The CDF solved for q, or the SF for 1 − q. */
+function tailEquation(q: number, a: number, b: number, isLower: boolean): Equation {
+  const side = (tails: { cdf: number; sf: number }): number => (isLower ? tails.cdf : tails.sf);
+  return {
+    measure: (y) => side(truncatedNormalTails(y, a, b)),
+    atMiddle: (low, high) => side(truncatedNormalTailsAtMiddle(low, high, a, b)),
+    direction: isLower ? 1 : -1,
+    target: isLower ? q : 1 - q,
+    slopeScale: 1,
+    fromZero: false,
+  };
 }
 
 /** The CDF at q from the lower part, the SF at 1 − q from the upper; across 0 the mass from 0 where y is near 0. */
 function equationOf(q: number, a: number, b: number): Equation {
-  const cdf: Equation = {
-    measure: (y) => truncatedNormalTails(y, a, b).cdf,
-    atMiddle: (low, high) => truncatedNormalTailsAtMiddle(low, high, a, b).cdf,
-    direction: 1,
-    target: q,
-  };
-  const sf: Equation = {
-    measure: (y) => truncatedNormalTails(y, a, b).sf,
-    atMiddle: (low, high) => truncatedNormalTailsAtMiddle(low, high, a, b).sf,
-    direction: -1,
-    target: 1 - q,
-  };
-  if (!(a < 0 && b > 0)) return q <= HALF ? cdf : sf;
-  const [below, above] = [halfNormalMass(-a), halfNormalMass(b)];
-  const total = below + above;
-  if (q * total <= TAIL_SHARE * below) return cdf;
-  if ((1 - q) * total <= TAIL_SHARE * above) return sf;
-  return { measure: massFromZero, atMiddle: halfNormalMassAtMiddle, direction: 1, target: massTarget(q, a, b) };
+  if (!(a < 0 && b > 0)) return tailEquation(q, a, b, q <= HALF);
+  const halves = halvesOf(a, b);
+  const total = halves.below + halves.above;
+  if (q * total <= TAIL_SHARE * halves.below) return tailEquation(q, a, b, true);
+  if ((1 - q) * total <= TAIL_SHARE * halves.above) return tailEquation(q, a, b, false);
+  return fromZeroEquation(q, halves);
 }
 
-/** The slope of the equation's measure at y: the density, times the interval's mass for the mass from 0. */
-function slopeAt(y: number, equation: Equation, a: number, b: number): number {
-  const density = Math.exp(truncatedNormalLogDensity(y, a, b));
-  const scale = equation.measure === massFromZero ? halfNormalMass(-a) + halfNormalMass(b) : 1;
-  return equation.direction * density * scale;
-}
+/** The slope of the equation's measure at y. */
+const slopeAt = (y: number, equation: Equation, a: number, b: number): number =>
+  equation.direction * Math.exp(truncatedNormalLogDensity(y, a, b)) * equation.slopeScale;
 
 /** A double's place in the doubles' order, so that halving places halves the doubles between two ends. */
 function ordinalOf(x: number): bigint {
@@ -140,12 +170,22 @@ function searched(start: number, equation: Equation, a: number, b: number): numb
   return nearerEnd(state, equation);
 }
 
+/** On a flat interval the quantile interpolates, from the nearer end or, about ½, from the middle, whose offset the
+ *  width alone would round away. */
+const flatQuantile = (q: number, a: number, b: number): number =>
+  quarteredForms(
+    q,
+    (p) => a + p * (b - a),
+    (p) => b - (1 - p) * (b - a),
+    (p) => HALF * (a + b) + (p - HALF) * (b - a),
+  );
+
 /** The y in [a, b] with P(Y ≤ y) = q for the normal cut to [a, b], from `start`; `start` itself at q of 0 or 1. */
 export function polishedTruncnormQuantile(start: number, q: number, a: number, b: number): number {
   if (!(q > 0 && q < 1 && a < b)) return start;
-  if (isFlatInterval(a, b)) return q <= HALF ? a + q * (b - a) : b - (1 - q) * (b - a);
+  if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
   const equation = equationOf(q, a, b);
   // The mass from 0 is 0 only at 0, which Newton nears by a factor of its rounding per step and need not reach.
-  if (equation.measure === massFromZero && equation.target === 0) return 0;
+  if (equation.fromZero && equation.target === 0) return 0;
   return searched(start, equation, a, b);
 }

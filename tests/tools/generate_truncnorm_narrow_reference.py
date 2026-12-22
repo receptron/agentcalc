@@ -96,6 +96,13 @@ EXTREMES = [
     ("cdf", SMALLEST, 0.0, 2**-61),
     ("pdf", NEXT_BELOW_MAX, NEXT_BELOW_MAX, MAX_DOUBLE),
     ("pdf", -NEXT_BELOW_MAX, -MAX_DOUBLE, -NEXT_BELOW_MAX),
+    # A narrow half across 0 with a subnormal end, and a flat interval whose median is off 0 by less than its width's unit.
+    ("cdf", 0.0, -SMALLEST, 2**-60),
+    ("sf", 0.0, -(2**-60), SMALLEST),
+    ("ppf", 1e-306, -SMALLEST, 2**-60),
+    ("ppf", 7e-306, 0.0, 2**-60),
+    ("ppf", 0.5, -(2**-64), 2**-64 + 2**-116),
+    ("ppf", 0.5, -(2**-64) - 2**-116, 2**-64),
 ]
 # mpmath's erfc overflows a float past about 1e154; well before that Q's asymptotic series serves.
 ASYMPTOTIC_FROM = 10**6
@@ -126,6 +133,9 @@ FIT_HELD = [
     ([0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1], 0.4),
     ([0, 0.01, 0.02, 0.05, 1], -1e6),
     ([0, 0.95, 0.97, 0.99, 1], 1e6),
+    ([0, 1, 1, 1.5, 1.5, 2, 2, 3], 2e14),
+    ([0, 1, 1, 1.5, 1.5, 2, 2, 3], 3 - 2e14),
+    ([3, 2, 2, 1.5, 1.5, 1, 1, 0], -2e14),
 ]
 DRAWS = 160
 # Where the interval sits, as log10 |a|, and its width as log10 of a share of max(1, |a|).

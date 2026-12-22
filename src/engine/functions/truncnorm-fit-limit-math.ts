@@ -7,6 +7,7 @@
  */
 
 import { gaussRule, type GaussRule } from "./gauss-nodes-math";
+import { exactSum } from "./exact-residual-math";
 import { numpyMean } from "./numpy-sum";
 
 const HALF = 0.5;
@@ -69,9 +70,12 @@ export function hasFiniteTruncnormPeak(values: number[], held: number | null): b
   const width = values.reduce((high, x) => Math.max(high, x), -Infinity) - least;
   const placed = values.map((x) => (x - least) / width);
   if (held !== null) {
-    // mean (v − c)² below the uniform's, its c² cancelled out so a far c does not cancel the comparison's digits.
+    // mean (v − c)² below the uniform's, its c² cancelled out; mean v − ½ is summed from the middle, rounded once, as a
+    // far c multiplies its rounding.
     const centre = (held - least) / width;
-    return numpyMean(placed.map((v) => v * v)) - 1 / 3 < 2 * centre * (numpyMean(placed) - HALF);
+    const middle = least + HALF * width;
+    const meanOffset = exactSum(values.map((x) => x - middle)) / width / values.length;
+    return numpyMean(placed.map((v) => v * v)) - 1 / 3 < 2 * centre * meanOffset;
   }
   return numpyMean(placed.map((v) => v * v)) < tiltedMoments(tiltOfMean(numpyMean(placed))).square;
 }

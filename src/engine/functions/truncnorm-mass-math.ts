@@ -122,34 +122,64 @@ const shareOfLog = (logRatio: number, hazard: () => number): number => {
   return ratio > HALF ? -Math.expm1(-hazard()) : 1 - ratio;
 };
 
-/** CDF and SF at the point halfway between adjacent doubles low < high in [lo, hi], lo ≥ 0. Across one double λ is
- *  constant to rounding, so H to that point is H to low plus half of λ(low) times their gap. */
-function middleUpperTails(low: number, high: number, lo: number, hi: number): Tails {
-  const halfStep = HALF * (high - low) * normalHazard(low);
+/** Whether [a, b] is narrow enough that the normal on it is uniform to below a unit. */
+export const isFlatInterval = (a: number, b: number): boolean => b - a < FLAT_WIDTH;
+
+/** (before + step/2)·λ over total, for a stretch on which λ is flat: each width, which may be subnormal, is divided by
+ *  the total before it is multiplied. */
+const narrowShare = (before: number, step: number, total: number, hazard: number): number => (before / total + HALF * (step / total)) * hazard;
+
+const halfStepOf = (low: number, high: number): number => HALF * (high - low) * normalHazard(low);
+
+/** ln(Q(m)/Q(lo)) for m halfway between adjacent doubles low < high: across one double λ is constant to rounding, so H
+ *  to m is H to low plus half of λ(low) times their gap. */
+function logRatioToMiddle(low: number, high: number, lo: number): number {
   const gap = halfSquareGap(lo, low);
-  const logFromLo = -gap.hi - gap.lo + Math.log(normalHazard(lo) / normalHazard(low)) - halfStep;
-  const logToHi = hi === Number.POSITIVE_INFINITY ? Number.NEGATIVE_INFINITY : Math.log(tailRatio(high, hi)) - halfStep;
-  const total = shareBetween(lo, hi);
-  const fromLo = shareOfLog(logFromLo, () => cumulativeHazard(lo, low) + halfStep);
-  const toHi = shareOfLog(logToHi, () => cumulativeHazard(high, hi) + halfStep);
-  return { cdf: fromLo / total, sf: Math.exp(logFromLo) * (toHi / total) };
+  return -gap.hi - gap.lo + Math.log(normalHazard(lo) / normalHazard(low)) - halfStepOf(low, high);
 }
 
-/** Φ(c) − ½ for c ≥ 0. */
-export const halfNormalMass = (c: number): number => HALF * shareBetween(0, c);
-/** Q(x) − Q(y) for 0 ≤ x ≤ y. */
-export const tailMass = (x: number, y: number): number => (x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y);
+/** The share of Q(lo) from lo to that middle, over total. */
+function middleShareFromLo(low: number, high: number, lo: number, total: number): number {
+  if (high - lo < FLAT_WIDTH) return narrowShare(low - lo, high - low, total, normalHazard(lo));
+  return shareOfLog(logRatioToMiddle(low, high, lo), () => cumulativeHazard(lo, low) + halfStepOf(low, high)) / total;
+}
+
+/** The share of Q at that middle from it to hi, over total. */
+function middleShareToHi(low: number, high: number, hi: number, total: number): number {
+  if (hi - low < FLAT_WIDTH) return narrowShare(hi - high, high - low, total, normalHazard(low));
+  const halfStep = halfStepOf(low, high);
+  return shareOfLog(Math.log(tailRatio(high, hi)) - halfStep, () => cumulativeHazard(high, hi) + halfStep) / total;
+}
+
+/** CDF and SF at the point halfway between adjacent doubles low < high in [lo, hi], lo ≥ 0. */
+function middleUpperTails(low: number, high: number, lo: number, hi: number): Tails {
+  if (isFlatInterval(lo, hi)) return { cdf: narrowShare(low - lo, high - low, hi - lo, 1), sf: narrowShare(hi - high, high - low, hi - lo, 1) };
+  const total = shareBetween(lo, hi);
+  const toHi = middleShareToHi(low, high, hi, total);
+  return { cdf: middleShareFromLo(low, high, lo, total), sf: Math.exp(logRatioToMiddle(low, high, lo)) * toHi };
+}
+
+/** The unit an interval's masses are counted in: its width where that is below 1, so that its parts' masses, however
+ *  narrow, stay normal numbers. */
+export const massUnit = (a: number, b: number): number => Math.min(1, b - a);
+
+/** (Φ(c) − ½)/unit for c ≥ 0: below FLAT_WIDTH it is c·φ(0) to below a unit, c divided by the unit first. */
+export const halfMassPer = (c: number, unit: number): number => (c < FLAT_WIDTH ? (c / unit) * INV_SQRT_2PI : (HALF * shareBetween(0, c)) / unit);
+
+/** (Q(x) − Q(y))/unit for 0 ≤ x ≤ y, the same way. */
+export function tailMassPer(x: number, y: number, unit: number): number {
+  if (y - x < FLAT_WIDTH) return ((y - x) / unit) * normalDensityExact(x);
+  return ((x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y)) / unit;
+}
 
 /** CDF and SF at a ≤ y ≤ b on an interval across 0, its masses summed from 0. */
 function acrossZeroTails(y: number, a: number, b: number): Tails {
-  const total = halfNormalMass(-a) + halfNormalMass(b);
-  const below = y <= 0 ? tailMass(-y, -a) : halfNormalMass(-a) + halfNormalMass(y);
-  const above = y >= 0 ? tailMass(y, b) : halfNormalMass(-y) + halfNormalMass(b);
-  return { cdf: below / total, sf: above / total };
+  const unit = massUnit(a, b);
+  const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
+  const lower = y <= 0 ? tailMassPer(-y, -a, unit) : below + halfMassPer(y, unit);
+  const upper = y >= 0 ? tailMassPer(y, b, unit) : halfMassPer(-y, unit) + above;
+  return { cdf: lower / (below + above), sf: upper / (below + above) };
 }
-
-/** Whether [a, b] is narrow enough that the normal on it is uniform to below a unit. */
-export const isFlatInterval = (a: number, b: number): boolean => b - a < FLAT_WIDTH;
 
 /** CDF and SF at a ≤ y ≤ b by where y falls in [a, b], before any route turns them to rounding's leftovers. */
 function routedTails(at: number, a: number, b: number): Tails {
@@ -171,7 +201,7 @@ export function truncatedNormalTails(y: number, a: number, b: number): Tails {
 /** ln of its density at y: on a half-line ln φ(y) − ln Q(lo) is −(y² − lo²)/2 + ln λ(lo), no large log formed. */
 export function truncatedNormalLogDensity(y: number, a: number, b: number): number {
   if (isFlatInterval(a, b)) return -Math.log(b - a);
-  if (a < 0 && b > 0) return -HALF * y * y - LOG_SQRT_2PI - Math.log(halfNormalMass(-a) + halfNormalMass(b));
+  if (a < 0 && b > 0) return -HALF * y * y - LOG_SQRT_2PI - Math.log(halfMassPer(-a, 1) + halfMassPer(b, 1));
   const [lo, hi, at] = a >= 0 ? [a, b, y] : [-b, -a, -y];
   const gap = halfSquareGap(lo, at);
   return -gap.hi - gap.lo + Math.log(normalHazard(lo)) - Math.log(shareBetween(lo, hi));
@@ -181,13 +211,14 @@ export function truncatedNormalLogDensity(y: number, a: number, b: number): numb
  *  part past the middle, each a share of that half's mass. */
 function middleAcrossZeroTails(low: number, high: number, a: number, b: number): Tails {
   const half = middleUpperTails(low, high, 0, b);
-  const [below, above] = [halfNormalMass(-a), halfNormalMass(b)];
+  const unit = massUnit(a, b);
+  const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
   return { cdf: (below + above * half.cdf) / (below + above), sf: (above * half.sf) / (below + above) };
 }
 
 /** Tails at the middle of adjacent doubles, by where they fall, a mirror below 0. */
 function routedMiddleTails(low: number, high: number, a: number, b: number): Tails {
-  if (isFlatInterval(a, b)) return { cdf: (low - a + HALF * (high - low)) / (b - a), sf: (b - high + HALF * (high - low)) / (b - a) };
+  if (isFlatInterval(a, b)) return { cdf: narrowShare(low - a, high - low, b - a, 1), sf: narrowShare(b - high, high - low, b - a, 1) };
   if (low < 0) {
     const mirror = routedMiddleTails(-high, -low, -b, -a);
     return { cdf: mirror.sf, sf: mirror.cdf };
@@ -195,15 +226,20 @@ function routedMiddleTails(low: number, high: number, a: number, b: number): Tai
   return a >= 0 ? middleUpperTails(low, high, a, b) : middleAcrossZeroTails(low, high, a, b);
 }
 
+/** A value bounded by the values at the ends of its step, which rounding apart could otherwise leave it outside. */
+const between = (value: number, atLow: number, atHigh: number): number => Math.min(Math.max(value, atLow), atHigh);
+
 /** The CDF and SF halfway between adjacent doubles low < high in [a, b], where neither is a double, so that the nearer
  *  of the two to a root between them can be told. */
 export function truncatedNormalTailsAtMiddle(low: number, high: number, a: number, b: number): Tails {
-  const { cdf, sf } = routedMiddleTails(low, high, a, b);
-  return { cdf: unitClamped(cdf), sf: unitClamped(sf) };
+  const middle = routedMiddleTails(low, high, a, b);
+  const [atLow, atHigh] = [truncatedNormalTails(low, a, b), truncatedNormalTails(high, a, b)];
+  return { cdf: between(middle.cdf, atLow.cdf, atHigh.cdf), sf: between(middle.sf, atHigh.sf, atLow.sf) };
 }
 
-/** Φ − ½ halfway between adjacent doubles low < high, signed. */
-export function halfNormalMassAtMiddle(low: number, high: number): number {
-  if (low < 0) return -halfNormalMassAtMiddle(-high, -low);
-  return HALF * middleUpperTails(low, high, 0, Number.POSITIVE_INFINITY).cdf;
+/** (Φ − ½)/unit halfway between adjacent doubles low < high, signed. */
+export function halfMassAtMiddlePer(low: number, high: number, unit: number): number {
+  if (low < 0) return -halfMassAtMiddlePer(-high, -low, unit);
+  const middle = high < FLAT_WIDTH ? narrowShare(low, high - low, unit, INV_SQRT_2PI) : (HALF * middleUpperTails(low, high, 0, Number.POSITIVE_INFINITY).cdf) / unit;
+  return between(middle, halfMassPer(low, unit), halfMassPer(high, unit));
 }

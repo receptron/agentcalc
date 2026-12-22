@@ -10,7 +10,15 @@ import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { truncnorm } from "../../src/engine/functions/truncnorm-family.ts";
 import { polishedTruncnormQuantile } from "../../src/engine/functions/truncnorm-quantile-math.ts";
 import { hasFiniteTruncnormPeak } from "../../src/engine/functions/truncnorm-fit-limit-math.ts";
-import { cumulativeHazard, normalHazard, tailRatio, truncatedNormalTails } from "../../src/engine/functions/truncnorm-mass-math.ts";
+import {
+  cumulativeHazard,
+  halfMassAtMiddlePer,
+  halfMassPer,
+  normalHazard,
+  tailRatio,
+  truncatedNormalTails,
+  truncatedNormalTailsAtMiddle,
+} from "../../src/engine/functions/truncnorm-mass-math.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const UNIT = 2 ** -52;
@@ -93,6 +101,28 @@ const worstReversal = (values: number[], rising: boolean): number =>
   }, 0);
 /** Whether every value is finite and none steps against the direction by more than its own rounding, TAIL_UNITS of a unit. */
 const isMonotone = (values: number[], rising: boolean): boolean => values.every(Number.isFinite) && worstReversal(values, rising) <= TAIL_UNITS;
+
+const QUARTERS = [0.25, 0.75];
+/** Intervals across 0 whose quantile switches its target's form at the quarters, one with a root near 0, and a flat one. */
+const QUARTER_INTERVALS = [
+  [-0.1, 0.3],
+  [-1, 2],
+  [-3, 0.5],
+  [-(2 ** -30), 3 * 2 ** -30],
+  [-(2 ** -64), 2 ** -64 + 2 ** -116],
+];
+/** A step's lower double and its interval: on [0, 1], the whole line, across 0 below it, a far mirror, a narrow half with
+ *  a subnormal end, a flat interval, and beside a huge end. */
+const MIDDLE_STEPS = [
+  [0.34, 0, 1],
+  [0.75, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY],
+  [-0.5, -1, 2],
+  [-38, -40, 0.1],
+  [Number.MIN_VALUE, 0, 2 ** -60],
+  [0, -(2 ** -60), Number.MIN_VALUE],
+  [0, 0, 2 * Number.MIN_VALUE],
+  [1e9, 1e9, 1e60],
+];
 
 /** The y in [a, b] where Q(y)/Q(a) crosses ½, the share's switch from the hazard integral to 1 − ratio, for a ≥ 0. */
 function ratioSwitch(a: number, b: number): number {
@@ -178,7 +208,44 @@ describe("truncnorm's order across its routes (#336)", () => {
       assert.ok(isMonotone(ys, true), `ppf ${label(row)}`);
     });
   });
+});
 
+describe("truncnorm's order at its switches and within a step (#336)", () => {
+  it("has a quantile that never falls across adjacent q at its target's quarter switches, nor on a flat interval", () => {
+    QUARTER_INTERVALS.forEach(([a, b]) =>
+      QUARTERS.forEach((quarter) => {
+        const ys = [nextAfter(quarter, 0), quarter, nextAfter(quarter, 1)].map((q) => polishedTruncnormQuantile(Number.NaN, q, a, b));
+        assert.ok(
+          ys.every((y, index) => index === 0 || y >= (ys[index - 1] ?? y)),
+          `${JSON.stringify([quarter, a, b])}: ${ys.join(", ")}`,
+        );
+      }),
+    );
+  });
+
+  it("keeps the CDF and SF at a step's middle between their values at its ends, on every route", () => {
+    MIDDLE_STEPS.forEach(([low, a, b]) => {
+      const high = nextAfter(low, Number.POSITIVE_INFINITY);
+      const [atLow, middle, atHigh] = [truncatedNormalTails(low, a, b), truncatedNormalTailsAtMiddle(low, high, a, b), truncatedNormalTails(high, a, b)];
+      const where = `${JSON.stringify([low, a, b])}: ${JSON.stringify([atLow, middle, atHigh])}`;
+      assert.ok(middle.cdf >= atLow.cdf && middle.cdf <= atHigh.cdf, where);
+      assert.ok(middle.sf <= atLow.sf && middle.sf >= atHigh.sf, where);
+    });
+  });
+
+  it("keeps the mass from 0 at a step's middle between its values at the ends, a subnormal step included", () => {
+    [0.34, -0.34, 3, Number.MIN_VALUE, -Number.MIN_VALUE, 2 ** -61].forEach((low) => {
+      const high = nextAfter(low, Number.POSITIVE_INFINITY);
+      const signed = (y: number, unit: number): number => (y < 0 ? -halfMassPer(-y, unit) : halfMassPer(y, unit));
+      [1, 2 ** -60].forEach((unit) => {
+        const middle = halfMassAtMiddlePer(low, high, unit);
+        assert.ok(middle >= signed(low, unit) && middle <= signed(high, unit), `${low} per ${unit}: ${middle}`);
+      });
+    });
+  });
+});
+
+describe("truncnorm's CDF as its interval widens (#336)", () => {
   it("has a CDF at a fixed y that never rises as a falls, nor as b rises, at the narrow examples", () => {
     EXAMPLES.forEach((row) => {
       const lowerEnds = doublesFrom(row.a, SWEEP)
@@ -241,6 +308,14 @@ describe("truncnorm at the doubles' extremes", () => {
     EXTREMES.forEach((row) => {
       const found = viaDist(row.kind, row.x, row.a, row.b);
       assert.ok(isWithinUnits(found, row.value, unitsFor(row)), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
+    });
+  });
+
+  it("answers the CDF and SF rows from the mass module itself as through DIST", () => {
+    EXTREMES.filter(({ kind }) => kind === "cdf" || kind === "sf").forEach((row) => {
+      const tails = truncatedNormalTails(row.x, row.a, row.b);
+      const found = row.kind === "cdf" ? tails.cdf : tails.sf;
+      assert.ok(isWithinUnits(found, row.value, TAIL_UNITS), `${extremeLabel(row)}: ${found} against ${row.value}`);
     });
   });
 
