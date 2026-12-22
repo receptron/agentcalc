@@ -81,8 +81,8 @@ function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | 
 }
 
 /** The kinds of the large groups read so far inside one top-level group's content, by index in that content, and
- *  `base`, where the tokens a read holds start in it. A group there is read again by every chain around it, so its kind
- *  is remembered; the formula's own chains read each operand once and remember nothing (`kinds` undefined). */
+ *  `base`, where the tokens a read holds start in it. A group there can be read again by the chains around it (by every
+ *  level of a left nest), so its kind is remembered; the formula's own chains read each operand once and remember nothing (`kinds` undefined). */
 interface Reading {
   readonly kinds: Map<number, OperandKind> | undefined;
   readonly base: number;

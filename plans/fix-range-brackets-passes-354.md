@@ -6,8 +6,8 @@
 as written, `withStandingDropped`) and reads every chain again each pass. Within one
 pass, two pieces of work were repeated:
 
-- A bracket group's kind (`bracketedKind`) reads the group's content as a whole operand or chain, which reads every
-  chain inside it, each of whose bracketed operands is read again. A chain nested in its left operand,
+- A bracket group's kind (`bracketedKind`) reads the group's content as a whole operand or chain, which reads the
+  chains inside it, whose bracketed operands can be read again. A chain nested in its left operand,
   `(((A1):B2):B2):B2…`, was read again by every level around it: time exponential in the depth (#354).
 - `standsAlone` scanned back from each chain to the bracket holding it (`enclosingOpen`), once per chain per pass: in
   a call holding many chains that name a sheet, followed by bracketed terms, the scans made each pass quadratic (#286's
@@ -24,7 +24,7 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - `rangeOperands.ts`: a `Reading` threads through the reads that recurse (`operandRuns`, `unpairedOperand`,
   `bracketedKind`, `wholeOperands`): `kinds`, the kind of each group spanning `REMEMBERED_SPAN` tokens or more read
   inside one top-level group's content, and `base`, where the tokens a read holds start in that content. A group there
-  is read again by every chain around it; the caller (`unpairedOperand`) answers it from the memo, else `bracketedKind`
+  can be read again by the chains around it (by every level of a left nest); the caller (`unpairedOperand`) answers it from the memo, else `bracketedKind`
   reads it. The formula's own chains read each operand once, so a top-level read carries no map (`TOP_READING`, no
   allocation for slices); a map is made on entering a top-level group's content long enough to hold such a group, and
   each top-level group has its own, so two top-level groups holding the same descendants read them apart. Partner scans stay main's
@@ -36,8 +36,9 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - `enclosingBracket.ts` (new, pure apart from the memo it is handed): `scannedEnclosing`, the `(` holding a token by
   main's scan back, which stops at a token whose answer is known with every bracket between closed, so it never reads
   more tokens than main's scan; it keeps the answered indices in order (appended at once when a scan comes after them all, else
-  inserted by binary search) and walks a cursor down them, so it looks an
-  answer up only at a token that has one.
+  inserted by binary search) ; it passes a closed group by main's plain scan, and at depth zero keeps a cursor on the nearest
+  answered index (placed by one search on leaving a group, then stepped), so it looks an answer up only at a token
+  that has one and never visits the answers inside a group it passes.
 - `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`, built only when the pass has a
   chain) in place of the backward scan per chain.
 
@@ -63,8 +64,8 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - #354: a pass over a nested chain still reads each level's content (`hasTopLevelValueOperator`, the slices), so the
   rewrite is polynomial, not near linear, and a nested chain whose brackets go takes a pass per level.
 - #286: the flat families still take a pass per bracket pair, quadratic in their length. Within a pass the enclosing
-  memo costs a constant a chain when chains are scanned left to right, as they are; only a chain scanned out of order
-  pays a binary search.
+  scan passes a closed group by main's plain scan and searches the memo's positions once on leaving it (a binary
+  search, at once when the scan comes after every answer), so its memo work is logarithmic in the chains a group passed.
 - Stack depth after warm-up: on main and on this branch, the deepest nest read after many shallow ones varies with V8's
   optimisation of the recursive readers, by far more than the frames this change saves or adds (adding one unused
   numeric parameter to main's four recursive readers moves it as much). Run

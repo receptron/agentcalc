@@ -48,6 +48,16 @@ function countingGets(answers: Map<number, number>, lookups: { count: number }):
   });
 }
 
+/** `positions`, counting each indexed read in `reads`. */
+function countingReads(positions: number[], reads: { count: number }): number[] {
+  return new Proxy(positions, {
+    get: (target, key, receiver) => {
+      if (typeof key === "string" && /^\d+$/.test(key)) reads.count += 1;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+}
+
 describe("scannedEnclosing", () => {
   it("gives the `(` holding each token, -1 at the top", () => {
     const enclosingOf = (body: string): number[] => {
@@ -109,19 +119,21 @@ describe("scannedEnclosing: what a scan reads of its memo", () => {
   });
 
   it("reads a bounded number of remembered positions a scan when the scans come left to right", () => {
-    const CALLS = 1024;
+    const CALLS = 512;
     const READS_PER_SCAN = 4;
-    const tokens = tokensOf(Array.from({ length: CALLS }, () => "SUM(A1:IF(1,A1,S!B1))").join("+"));
-    const chainStarts = tokens.flatMap((token, index) => (token.text === "A1" && isOther(tokens[index + 1], ":") ? [index] : []));
-    const reads = { count: 0 };
-    const positions = new Proxy<number[]>([], {
-      get: (target, key, receiver) => {
-        if (typeof key === "string" && /^\d+$/.test(key)) reads.count += 1;
-        return Reflect.get(target, key, receiver);
-      },
+    const CHAIN = "A1:IF(1,A1,S!B1)";
+    // Separate calls never pass an answer; nested calls pass every earlier one inside a group, searched past once.
+    const cases: readonly (readonly [string, number])[] = [
+      [Array.from({ length: CALLS }, () => `SUM(${CHAIN})`).join("+"), READS_PER_SCAN],
+      [`${"SUM(".repeat(CALLS)}1${`,${CHAIN})`.repeat(CALLS)}`, READS_PER_SCAN + Math.ceil(Math.log2(CALLS))],
+    ];
+    cases.forEach(([body, readsPerScan]) => {
+      const tokens = tokensOf(body);
+      const chainStarts = tokens.flatMap((token, index) => (token.text === "A1" && isOther(tokens[index + 1], ":") ? [index] : []));
+      const reads = { count: 0 };
+      const known: EnclosingMemo = { answers: new Map(), positions: countingReads([], reads) };
+      chainStarts.forEach((at) => assert.equal(scannedEnclosing(tokens, at, known), plainEnclosing(tokens, at)));
+      assert.ok(reads.count <= chainStarts.length * readsPerScan, `${reads.count} position reads for ${chainStarts.length} scans`);
     });
-    const known: EnclosingMemo = { answers: new Map(), positions };
-    chainStarts.forEach((at) => assert.equal(scannedEnclosing(tokens, at, known), plainEnclosing(tokens, at)));
-    assert.ok(reads.count <= chainStarts.length * READS_PER_SCAN, `${reads.count} position reads for ${chainStarts.length} scans`);
   });
 });
