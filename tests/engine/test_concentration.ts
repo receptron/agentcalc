@@ -436,7 +436,7 @@ describe("RLE keeps a number apart from its text spelling", () => {
 });
 
 describe("a slice whose count is drawn anew", () => {
-  it("is read as the values it answers, a blank as 0, as is one with a calculated count", () => {
+  it("is read by what ISREF says of it: a reference with its blanks, else the values it answers, a blank as 0", () => {
     const rows = [[""], [0], [1], [1]];
     assert.equal(spilledBeside("=HHI(TAKE(A1:A4,RANDBETWEEN(3,3)))", rows)[0]?.[0], 1);
 
@@ -451,5 +451,9 @@ describe("a slice whose count is drawn anew", () => {
       assert.equal(spilledBeside(`=HHI(${slice})`, table)[0]?.[0], 0, slice);
     });
     assert.deepEqual(spilledBeside("=ISREF(TAKE(A1:A4,2))", table)[0], [true]);
+    ["TAKE(A1:A4,1+1)", "DROP(A1:A4,-ABS(2))", "TAKE(A1:A4,B1)"].forEach((slice) => {
+      assert.deepEqual(spilledBeside(`=ISREF(${slice})`, table)[0], [true], slice);
+      assert.equal(spilledBeside(`=HHI(${slice})`, table)[0]?.[0], "#VALUE!", slice);
+    });
   });
 });
