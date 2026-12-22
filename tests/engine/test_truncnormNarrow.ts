@@ -1,0 +1,201 @@
+// truncnorm where Φ(b) − Φ(a) cancels: a narrow interval, a narrow part of a wide one, a far tail, an interval across 0
+// (#336). Checked against mpmath (tests/tools/generate_truncnorm_narrow_reference.py), and for order across every switch
+// of route.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { normalCdf } from "../../src/engine/functions/distribution-math.ts";
+import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { truncnorm } from "../../src/engine/functions/truncnorm-family.ts";
+import { cumulativeHazard, normalHazard, tailRatio, truncatedNormalTails } from "../../src/engine/functions/truncnorm-mass-math.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+
+const UNIT = 2 ** -52;
+// Measured worst against mpmath: a few units for the CDF and SF, one for the quantile (in units of y or of the width).
+const TAIL_UNITS = 8;
+const QUANTILE_UNITS = 2;
+// The density comes back through its log, whose own rounding is a unit of |ln pdf|.
+const DENSITY_UNITS = 8;
+const SWEEP = 200;
+const GRID = 400;
+const HALF = 0.5;
+// The hazard switches from φ/Q to the continued fraction here.
+const FRACTION_FROM = 3;
+
+interface Row {
+  y: number;
+  a: number;
+  b: number;
+  logMass: number;
+  pdf: number;
+  cdf: number;
+  sf: number;
+  ppf: [number, number][];
+}
+interface QuantileRow {
+  q: number;
+  a: number;
+  b: number;
+  ppf: number;
+}
+
+const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/truncnorm-narrow-reference.json", import.meta.url), "utf8"));
+const listOf = (key: string): unknown[] => {
+  const rows: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined;
+  return Array.isArray(rows) ? rows : [];
+};
+const hasNumbers = (value: unknown, keys: string[]): boolean =>
+  typeof value === "object" && value !== null && keys.every((key) => typeof Reflect.get(value, key) === "number");
+const isRow = (value: unknown): value is Row =>
+  typeof value === "object" && value !== null && hasNumbers(value, ["y", "a", "b", "pdf", "cdf", "sf"]) && Array.isArray(Reflect.get(value, "ppf"));
+const isQuantileRow = (value: unknown): value is QuantileRow => hasNumbers(value, ["q", "a", "b", "ppf"]);
+const EXAMPLES = listOf("examples").filter(isRow);
+const ROWS = [...EXAMPLES, ...listOf("drawn").filter(isRow)];
+const QUANTILES = listOf("quantiles").filter(isQuantileRow);
+
+const unitsOff = (found: number, expected: number): number => Math.abs(found - expected) / (Math.abs(expected) * UNIT);
+const label = ({ y, a, b }: Row): string => JSON.stringify([y, a, b]);
+
+/** DIST's truncnorm `kind` at x on [a, b], all given as cells so that no literal is cut to 15 digits. */
+const viaDist = (kind: string, x: number, a: number, b: number): unknown => spilledBeside(`=DIST("truncnorm",A1,A2:A3,"${kind}")`, [[x], [a], [b]]).flat()[0];
+
+/** `count` consecutive doubles up from x. */
+const doublesFrom = (x: number, count: number): number[] =>
+  Array.from({ length: count }).reduce<number[]>((list) => [...list, nextAfter(list.at(-1) ?? x, Number.POSITIVE_INFINITY)], [x]);
+
+/** The largest step against the direction, in units of the value stepped from. */
+const worstReversal = (values: number[], rising: boolean): number =>
+  values.reduce((worst, value, index) => {
+    const previous = values[index - 1] ?? value;
+    const back = rising ? previous - value : value - previous;
+    return back > 0 ? Math.max(worst, back / (Math.abs(previous) * UNIT)) : worst;
+  }, 0);
+/** Whether f never steps against the direction by more than its own rounding, TAIL_UNITS of a unit. */
+const isMonotone = (values: number[], rising: boolean): boolean => worstReversal(values, rising) <= TAIL_UNITS;
+
+/** The y in [a, b] where Q(y)/Q(a) crosses ½, the share's switch from the hazard integral to 1 − ratio, for a ≥ 0. */
+function ratioSwitch(a: number, b: number): number {
+  const state = { low: a, high: b };
+  Array.from({ length: SWEEP }).forEach(() => {
+    const middle = state.low + (state.high - state.low) / 2;
+    if (tailRatio(a, middle) > HALF) state.low = middle;
+    else state.high = middle;
+  });
+  return state.low;
+}
+
+describe("truncnorm on narrow and far intervals against mpmath (#336)", () => {
+  it("has the CDF and SF within a few units of mpmath at #336's examples and generated intervals", () => {
+    assert.ok(ROWS.length > 0);
+    ROWS.forEach((row) => {
+      const { cdf, sf } = truncatedNormalTails(row.y, row.a, row.b);
+      assert.ok(unitsOff(cdf, row.cdf) <= TAIL_UNITS, `cdf ${label(row)}: ${cdf} against ${row.cdf}`);
+      assert.ok(unitsOff(sf, row.sf) <= TAIL_UNITS, `sf ${label(row)}: ${sf} against ${row.sf}`);
+    });
+  });
+
+  it("has the density within its log's rounding of mpmath", () => {
+    ROWS.forEach((row) => {
+      const density = Math.exp(truncnorm.logDensity(row.y, [row.a, row.b]));
+      assert.ok(unitsOff(density, row.pdf) <= DENSITY_UNITS + Math.abs(Math.log(row.pdf)), `pdf ${label(row)}: ${density} against ${row.pdf}`);
+    });
+  });
+
+  it("has the quantile within a unit or two of y, or of the interval's width, of mpmath", () => {
+    ROWS.forEach((row) => {
+      row.ppf.forEach(([q, expected]) => {
+        const found = truncnorm.ppf(q, [row.a, row.b]);
+        const unit = Math.max(Math.abs(expected), row.b - row.a) * UNIT;
+        assert.ok(Math.abs(found - expected) <= QUANTILE_UNITS * unit, `ppf ${q} on ${label(row)}: ${found} against ${expected}`);
+      });
+    });
+  });
+
+  it("answers #336's examples through DIST as mpmath has them", () => {
+    EXAMPLES.forEach((row) => {
+      const [cdf, sf] = ["cdf", "sf"].map((kind) => viaDist(kind, row.y, row.a, row.b));
+      assert.ok(typeof cdf === "number" && unitsOff(cdf, row.cdf) <= TAIL_UNITS, `cdf ${label(row)}: ${String(cdf)}`);
+      assert.ok(typeof sf === "number" && unitsOff(sf, row.sf) <= TAIL_UNITS, `sf ${label(row)}: ${String(sf)}`);
+    });
+  });
+
+  it("answers the quantile at a support's end as mpmath does, the last q below 1 and a root within a unit of a", () => {
+    assert.ok(QUANTILES.length > 0);
+    QUANTILES.forEach(({ q, a, b, ppf }) => assert.equal(viaDist("ppf", q, a, b), ppf, JSON.stringify([q, a, b])));
+  });
+});
+
+describe("truncnorm's order across its routes (#336)", () => {
+  it("has a CDF that never falls and an SF that never rises over consecutive doubles at each example and around the share's switch", () => {
+    ROWS.forEach((row) => {
+      const starts = [row.y, ...(row.a >= 0 ? [ratioSwitch(row.a, row.b)] : [])];
+      starts
+        .map((start) => doublesFrom(start, SWEEP).filter((y) => y <= row.b))
+        .forEach((ys) => {
+          const tails = ys.map((y) => truncatedNormalTails(y, row.a, row.b));
+          assert.ok(
+            isMonotone(
+              tails.map(({ cdf }) => cdf),
+              true,
+            ),
+            `cdf ${label(row)}`,
+          );
+          assert.ok(
+            isMonotone(
+              tails.map(({ sf }) => sf),
+              false,
+            ),
+            `sf ${label(row)}`,
+          );
+        });
+    });
+  });
+
+  it("has a quantile that never falls over a grid of q, across 0 and at either side", () => {
+    ROWS.forEach((row) => {
+      const ys = Array.from({ length: GRID }, (_, index) => truncnorm.ppf((index + HALF) / GRID, [row.a, row.b]));
+      assert.ok(isMonotone(ys, true), `ppf ${label(row)}`);
+    });
+  });
+
+  it("has a CDF at a fixed y that never rises as a falls, nor as b rises, at the narrow examples", () => {
+    EXAMPLES.forEach((row) => {
+      const lowerEnds = doublesFrom(row.a, SWEEP)
+        .filter((a) => a < row.y)
+        .reverse();
+      const upperEnds = doublesFrom(row.b, SWEEP);
+      assert.ok(
+        isMonotone(
+          lowerEnds.map((a) => truncatedNormalTails(row.y, a, row.b).cdf),
+          true,
+        ),
+        `a ${label(row)}`,
+      );
+      assert.ok(
+        isMonotone(
+          upperEnds.map((b) => truncatedNormalTails(row.y, row.a, b).cdf),
+          false,
+        ),
+        `b ${label(row)}`,
+      );
+    });
+  });
+});
+
+describe("the hazard and its integral", () => {
+  it("never falls over consecutive doubles across the switch to the continued fraction", () => {
+    const start = Array.from({ length: SWEEP }).reduce<number>((x) => nextAfter(x, 0), FRACTION_FROM);
+    assert.ok(isMonotone(doublesFrom(start, 2 * SWEEP).map(normalHazard), true));
+  });
+
+  it("integrates to 0 on an empty interval, and to ln(Q(0)/Q(1)) on [0, 1]", () => {
+    assert.equal(cumulativeHazard(1, 1), 0);
+    assert.ok(unitsOff(cumulativeHazard(0, 1), Math.log(HALF / normalCdf(-1))) <= TAIL_UNITS);
+  });
+
+  it("answers 0 and 1 outside the interval", () => {
+    assert.deepEqual(truncatedNormalTails(-1, 0, 1), { cdf: 0, sf: 1 });
+    assert.deepEqual(truncatedNormalTails(2, 0, 1), { cdf: 1, sf: 0 });
+  });
+});
