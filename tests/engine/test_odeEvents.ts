@@ -97,6 +97,8 @@ describe("the event's arguments", () => {
     ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
     assert.equal(formulaValue("=ODE.SOLVE(LAMBDA(t, y, -y), {0, 1}, 1, , , , , LAMBDA(t, y, NA()))"), "#N/A");
     assert.equal(formulaValue("=ODE.SOLVE(LAMBDA(t, y, -y), {0, 1}, 1, , , , , LAMBDA(t, y, y), NA(), 1/0)"), "#N/A");
+    assert.equal(formulaValue("=ODE.SOLVE(LAMBDA(t, y, 1), {0, 1}, 0, , , , , LAMBDA(t, y, IF(t > 0, NA(), 1)))"), "#N/A");
+    assert.equal(formulaValue("=ODE.SOLVE(LAMBDA(t, y, 1), {0, 1}, 0, , , , , LAMBDA(t, y, IF(AND(t > 0.4, t < 0.6), 1/0, t - 0.5)))"), "#DIV/0!");
   });
 });
 

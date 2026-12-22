@@ -85,7 +85,7 @@ interface OdeProblem {
   options: OdeOptions;
 }
 
-/** The arguments in order, or the first that is an error; a span of other than two times is #VALUE!. */
+/** The first error in validation order: span, y0, the span's length (#VALUE!), the LAMBDA, then the options. */
 function problemArgs(args: string[], context: FunctionContext): Read<OdeProblem> {
   const span = numbersArg(args, context, SPAN_INDEX);
   if (isSpreadsheetErrorValue(span)) return span;
