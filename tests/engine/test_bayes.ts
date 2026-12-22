@@ -661,8 +661,9 @@ describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed $
   });
 });
 
-// Closed forms for all-success arms (tests/tools/generate_bayes_large_count_digits_reference.py): the interval's ends
-// and the expected loss shrink with the counts, so each is held relative to itself.
+// All-success arms (tests/tools/generate_bayes_large_count_digits_reference.py), in closed form or, under a prior β
+// below 1, by the gamma limit's numerical quantiles: the interval's ends and the expected loss shrink with the counts,
+// so each is held relative to itself.
 describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far below the tolerances' scale", () => {
   referenceCases("bayes-large-count-digits-reference.json", isReferenceCase).forEach(({ formula, expected }) => {
     it(formula, () => {
@@ -672,9 +673,9 @@ describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far
     });
   });
   // Identical arms too narrow to place: their quadrature can cross away from the quantile and leave the ends reversed.
-  ["1E40,2E40,1E40,2E40", "1E300,2E300,1E300,2E300"].forEach((arms) =>
+  ["1E40,2E40,1E40,2E40", "1E300,2E300,1E300,2E300"].forEach((arms) => {
     it(`answers #NUM!, not reversed ends, for identical unplaced arms ${arms}`, () => {
       assert.deepEqual(answers(`=BAYES.ABTEST(${arms},1,1,"lift_interval")`), ["#NUM!"]);
-    }),
-  );
+    });
+  });
 });
