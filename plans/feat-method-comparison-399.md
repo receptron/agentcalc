@@ -6,10 +6,10 @@ Method comparison as clinical laboratories do it: Bland-Altman agreement, and tw
 
 ## Design
 
-- `method-comparison-math.ts`: pure rules. Bland-Altman as BlandAltmanLeh's bland.altman.stats (1.96 sd limits, t intervals with sd/√n and sd·√(3/n)). Deming in closed form for δ = var(y errors)/var(x errors), the line scipy's odr fits; jackknife standard errors over leave-one-out fits. Passing-Bablok per the 1983 paper as mcr follows it: pairwise slopes without 0/0 and −1, vertical pairs ±∞, the median shifted by the count below −1, rank confidence bounds with half-even rounding as R's round.
+- `method-comparison-math.ts`: pure rules. Bland-Altman as BlandAltmanLeh's bland.altman.stats (1.96 sd limits, t intervals with sd/√n and sd·√(3/n)). `deming-math.ts`: Deming in closed form for δ = var(y errors)/var(x errors), the line scipy's odr fits, from exact BigInt sums (a left-out fit subtracts its pair exactly) and the root that does not cancel; jackknife standard errors over leave-one-out fits; a pair limit. Passing-Bablok per the 1983 paper (not mcr's defaults), a pair limit, halved steps on overflow: pairwise slopes without 0/0 and −1, vertical pairs ±∞, the median shifted by the count below −1, rank confidence bounds with half-even rounding as R's round.
 - `method-comparison.ts`: wrapper; two series through matrixArg (one row or column, one length), the option strictly in range; spills a header and named rows.
 
 ## Verification
 
-- `tests/tools/generate_method_comparison_reference.py`: the published formulas written out (R is not installed), the Deming line checked against scipy.odr; fixture → `test_methodComparisonReference.ts`.
-- `test_methodComparison.ts`: worked examples (exact lines, a hand-computed bias) and refusals.
+- `tests/tools/generate_method_comparison_reference.py`: the published formulas written out (R is not installed), both Deming coefficients and convergence checked against scipy.odr; fixture → `test_methodComparisonReference.ts`.
+- `test_methodComparison.ts`: worked examples (exact lines at extreme ratios and scales, a hand-computed jackknife, overflowing and tiny spreads), each default and exclusion pinned, refusals and argument order.

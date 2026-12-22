@@ -8,10 +8,11 @@ R is not installed, so R's packages are reproduced from their published formulas
 - BLANDALTMAN: BlandAltmanLeh's bland.altman.stats written out: bias = mean(a - b), limits bias -/+ 1.96 sd, the
   bias's interval bias + t * sd / sqrt(n) and each limit's limit + t * sd * sqrt(3 / n), t = scipy's t.ppf at
   (1 -/+ ci) / 2 with n - 1 degrees of freedom.
-- DEMING: the closed form for error variance ratio delta = var(y errors) / var(x errors), checked here against
-  scipy.odr's fit with sx = 1, sy = sqrt(delta) to 1e-6 (odr stops at its own tolerance); jackknife standard
-  errors over the leave-one-out fits.
-- PASSING.BABLOK: Passing and Bablok (1983), as R mcr's mcreg "PaBa" follows it: pairwise slopes without 0/0 and
+- DEMING: the closed form for error variance ratio delta = var(y errors) / var(x errors); both coefficients are
+  checked here against scipy.odr's fit with sx = 1, sy = sqrt(delta), started from the ordinary least-squares line
+  rather than this answer, to 1e-6 (odr stops at its own tolerance) with odr's convergence asserted; jackknife
+  standard errors over the leave-one-out fits.
+- PASSING.BABLOK: Passing and Bablok (1983) as the paper defines it (R mcr's defaults use angles and bootstrap): pairwise slopes without 0/0 and
   -1 (a vertical pair +/-inf), the median shifted by the count below -1, C = z * sqrt(n(n-1)(2n+5)/18) with
   M1 = round((N - C) / 2) (Python's round, half to even, as R's), intercept the median of y - b x.
 
@@ -52,11 +53,18 @@ def deming_line(x, y, delta):
     return my - slope * mx, slope
 
 
+def mx_of(x):
+    return float(np.abs(x).mean())
+
+
 def deming(x, y, delta):
     intercept, slope = deming_line(x, y, delta)
-    fit = odr.ODR(odr.RealData(x, y, sx=1.0, sy=math.sqrt(delta)), odr.unilinear, beta0=[slope, intercept],
+    start = np.polyfit(x, y, 1)
+    fit = odr.ODR(odr.RealData(x, y, sx=1.0, sy=math.sqrt(delta)), odr.unilinear, beta0=list(start),
                   maxit=500, sstol=1e-15, partol=1e-15).run()
+    assert 1 <= fit.info <= 3, fit.stopreason
     assert abs(fit.beta[0] - slope) <= 1e-6 * max(1, abs(slope)), (fit.beta, slope)
+    assert abs(fit.beta[1] - intercept) <= 1e-6 * max(1, abs(intercept), abs(slope * mx_of(x))), (fit.beta, intercept)
     n = len(x)
     fits = np.array([deming_line(np.delete(x, i), np.delete(y, i), delta) for i in range(n)])
     se = np.sqrt((n - 1) / n * ((fits - fits.mean(axis=0)) ** 2).sum(axis=0))

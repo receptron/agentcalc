@@ -1,14 +1,15 @@
 /**
  * BLANDALTMAN, DEMING and PASSING.BABLOK: not Excel functions; agreement between two measurement methods, as R's
- * BlandAltmanLeh and mcr compute it. Each series is one row or column of numbers (matrixArg's reading), the two of one
- * length, and arguments are read in order. The rules live in method-comparison-math.ts.
+ * BlandAltmanLeh computes it and as Passing and Bablok (1983) define their regression. Each series is one row or column of numbers (matrixArg's reading), the two of one
+ * length, and arguments are read in order. The rules live in method-comparison-math.ts and deming-math.ts.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { matrixArg } from "./matrix";
-import { blandAltman, DEFAULT_CONFIDENCE, deming, passingBablok, type Estimate } from "./method-comparison-math";
+import { deming } from "./deming-math";
+import { blandAltman, DEFAULT_CONFIDENCE, passingBablok, type Estimate } from "./method-comparison-math";
 import { optionalNumberArg, type Read } from "./table-args";
 
 const SECOND_AT = 1;
@@ -84,7 +85,7 @@ const passingBablokHandler: FunctionHandler = (args, context) => {
     name: "PASSING.BABLOK",
     handler: passingBablokHandler,
     description:
-      "Passing-Bablok regression of y on x, as R mcr's mcreg with method \"PaBa\": the shifted median of the pairwise slopes and the median intercept, with ci (default 0.95) confidence intervals from the slopes' ranks; spills a header and two rows (not an Excel function)",
+      "Passing-Bablok regression of y on x as Passing and Bablok (1983) define it: the shifted median of the pairwise slopes and the median intercept, with ci (default 0.95) confidence intervals from the slopes' ranks (rounded half to even); spills a header and two rows (not an Excel function)",
     examples: ["PASSING.BABLOK(B2:B51, C2:C51)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, minArgs: 2, maxArgs: 3, category: "Statistical", spills: true }));
