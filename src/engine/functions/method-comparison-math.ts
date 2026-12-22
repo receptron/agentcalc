@@ -10,7 +10,6 @@ import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet
 import { normalQuantile, studentDensity, studentUpperQuantile } from "./distribution-math";
 import { unitsValue } from "./exactMoments";
 import { nearestOf, nearestRootOf, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
-import { medianOf } from "./impute-math";
 import { roundHalfEven } from "./sample-math";
 
 // BlandAltmanLeh's `two`: limits of agreement this many standard deviations either side of the bias.
@@ -18,6 +17,7 @@ const LIMIT_SDS = 1.96;
 export const DEFAULT_CONFIDENCE = 0.95;
 // A limit of agreement's standard error is the differences' sd times √(3/n) (Bland and Altman 1999).
 const LIMIT_SE_FACTOR = 3n;
+const UNIT_SCALE = 1n << BigInt(UNIT_EXPONENT);
 // Passing and Bablok's confidence half-width C = z·√(n(n − 1)(2n + 5)/18).
 const RANK_VARIANCE_DIVISOR = 18;
 
@@ -27,7 +27,7 @@ export interface Estimate {
   upper: number;
 }
 
-// Below this confidence the quantile is confidence/(2·density at 0): the next term is under a unit in the last place.
+// Below this confidence the quantile is confidence/(2·density at 0): the next term is about a unit in the last place.
 const SMALL_CONFIDENCE = 2 ** -26;
 const NORMAL_DENSITY_AT_ZERO = 1 / Math.sqrt(2 * Math.PI);
 
@@ -36,12 +36,6 @@ const NORMAL_DENSITY_AT_ZERO = 1 / Math.sqrt(2 * Math.PI);
 function centralQuantile(confidence: number, upperQuantile: (tail: number) => number, densityAtZero: number): number {
   return confidence <= SMALL_CONFIDENCE ? confidence / (2 * densityAtZero) : upperQuantile((1 - confidence) / 2);
 }
-
-/** a + k·b, from halves when the whole product passes the largest number but the answer need not. */
-const plusProduct = (a: number, k: number, b: number): number => {
-  const direct = a + k * b;
-  return Number.isFinite(direct) ? direct : 2 * (a / 2 + k * (b / 2));
-};
 
 const bitLength = (value: bigint): number => (value < 0n ? -value : value).toString(2).length;
 
@@ -120,6 +114,16 @@ function medianSlope(sorted: readonly number[], shift: number): number {
   return count % 2 === 1 ? slopeAt(sorted, (count + 1) / 2 + shift) : midpoint(slopeAt(sorted, count / 2 + shift), slopeAt(sorted, count / 2 + shift + 1));
 }
 
+/** median(y − b·x) from the exact residuals, rounded once: no product rounds or overflows before y comes off. */
+function exactInterceptAt(x: readonly number[], y: readonly number[], slope: number): number {
+  const slopeUnits = unitsOf(slope);
+  const residuals = x.map((value, at) => unitsOf(y[at] ?? 0) * UNIT_SCALE - slopeUnits * unitsOf(value)).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const middle = Math.floor(residuals.length / 2);
+  const upper = residuals[middle] ?? 0n;
+  const twice = residuals.length % 2 === 1 ? 2n * upper : (residuals[middle - 1] ?? upper) + upper;
+  return unitsValue(ratio(twice, 2n * UNIT_SCALE));
+}
+
 /** The intercept's bounds from its values at the low and high slope. median(y − b·x) falls as b rises when every x
  *  is at least 0 and rises when every x is at most 0, so a bound whose slope is missing keeps its side; with x of
  *  both signs the two are ordered when both exist, and both are missing otherwise. */
@@ -145,7 +149,7 @@ export function passingBablok(x: readonly number[], y: readonly number[], confid
   const z = centralQuantile(confidence, (tail) => -normalQuantile(tail), NORMAL_DENSITY_AT_ZERO);
   const lowRank = lowerConfidenceRank(sorted.length, z * Math.sqrt((n * (n - 1) * (2 * n + 5)) / RANK_VARIANCE_DIVISOR));
   const [lowSlope, highSlope] = [slopeAt(sorted, lowRank + shift), slopeAt(sorted, sorted.length - lowRank + 1 + shift)];
-  const interceptAt = (slope: number): number => (Number.isFinite(slope) ? medianOf(x.map((value, at) => plusProduct(y[at] ?? 0, -slope, value))) : Number.NaN);
+  const interceptAt = (slope: number): number => (Number.isFinite(slope) ? exactInterceptAt(x, y, slope) : Number.NaN);
   const middle = medianSlope(sorted, shift);
   return [
     { estimate: interceptAt(middle), ...interceptBounds(x, interceptAt(lowSlope), interceptAt(highSlope)) },

@@ -68,17 +68,21 @@ function slopeOf([xx = 0n, yy = 0n, xy = 0n]: readonly bigint[], ratioUnits: big
   return spread >= 0n ? addedRoot(spread, xy, ratioUnits) : conjugateRoot(spread, xy, ratioUnits);
 }
 
-/** An intercept less `origin` and a slope from exact sums. Points on one line give Sxy/Sxx and their intercept
- *  exactly, each rounded once; otherwise the intercept ȳ − b·x̄ is exact for the rounded slope b. The origin is taken
- *  off before rounding, so left-out intercepts sharing a large offset keep their differences. */
-function fitOf(sums: UnitSums, ratioUnits: bigint, origin = 0): [number, number] {
+/** An intercept and a slope from exact sums, each less its `origin`. Points on one line give Sxy/Sxx and their
+ *  intercept exactly, each rounded once after the origin comes off; otherwise the intercept ȳ − b·x̄ is exact for the
+ *  rounded slope b. Taking the origins off before rounding keeps left-out fits that share a large offset apart. */
+function fitOf(sums: UnitSums, ratioUnits: bigint, [interceptOrigin, slopeOrigin]: readonly number[] = [0, 0]): [number, number] {
   const moments = coMoments(sums);
   const [xx = 0n, yy = 0n, xy = 0n] = moments;
-  const shifted = (numerator: bigint, denominator: bigint): number => unitsValue(rational(numerator - unitsOf(origin) * denominator, denominator));
-  if (xy !== 0n && xx * yy === xy * xy) return [shifted(sums.y * xx - xy * sums.x, sums.count * xx), nearestOf(over(rational(xy, 1n), rational(xx, 1n)), 0)];
+  const shifted = (numerator: bigint, denominator: bigint): number =>
+    unitsValue(rational(numerator - unitsOf(interceptOrigin ?? 0) * denominator, denominator));
+  if (xy !== 0n && xx * yy === xy * xy) {
+    const slope = rational(xy * UNIT_SCALE - unitsOf(slopeOrigin ?? 0) * xx, xx * UNIT_SCALE);
+    return [shifted(sums.y * xx - xy * sums.x, sums.count * xx), nearestOf(slope, 0)];
+  }
   const slope = slopeOf(moments, ratioUnits);
   if (!Number.isFinite(slope)) return [Number.NaN, slope];
-  return [shifted(sums.y * UNIT_SCALE - unitsOf(slope) * sums.x, sums.count * UNIT_SCALE), slope];
+  return [shifted(sums.y * UNIT_SCALE - unitsOf(slope) * sums.x, sums.count * UNIT_SCALE), slope - (slopeOrigin ?? 0)];
 }
 
 /** Each value less the first, from halves where a difference overflows, with the factor that undoes the halving. */
@@ -90,10 +94,10 @@ function offsets(values: readonly number[]): [number[], number] {
 
 /** √((n − 1)/n · Σ(v − v̄)²) for each coefficient: taken about the first value so a shared offset cancels exactly,
  *  then divided by the largest size so no square overflows or underflows. */
-function jackknifeSe(fits: readonly (readonly [number, number])[]): number[] {
-  const n = fits.length;
-  return [0, 1].map((at) => {
-    const [shifted, factor] = offsets(fits.map((fit) => fit[at] ?? 0));
+function jackknifeSe(columns: readonly (readonly number[])[]): number[] {
+  return columns.map((values) => {
+    const n = values.length;
+    const [shifted, factor] = offsets(values);
     const size = shifted.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
     if (size === 0 || !Number.isFinite(size)) return size === 0 ? 0 : Number.NaN;
     const units = shifted.map((value) => value / size);
@@ -101,6 +105,20 @@ function jackknifeSe(fits: readonly (readonly [number, number])[]): number[] {
     const normalised = Math.sqrt(((n - 1) / n) * units.reduce((sum, value) => sum + (value - centre) ** 2, 0));
     return factor * (size * normalised);
   });
+}
+
+/** The intercepts and the slopes of the fits leaving out each pair, each coefficient less the first fit's (taken off exactly where the fit is exact)
+ *  so fits sharing a large offset keep their differences; a coefficient whose differences overflow keeps its own
+ *  values. */
+function leftOutFits(units: readonly (readonly [bigint, bigint])[], sums: UnitSums, ratioUnits: bigint): number[][] {
+  const fitsFrom = (origin?: readonly number[]): [number, number][] => units.map(([ux, uy]) => fitOf(withPair(sums, ux, uy, -1n), ratioUnits, origin));
+  const [ux = 0n, uy = 0n] = units[0] ?? [];
+  const origin = fitOf(withPair(sums, ux, uy, -1n), ratioUnits).map((value) => (Number.isFinite(value) ? value : 0));
+  const shifted = fitsFrom(origin);
+  const column = (fits: readonly (readonly number[])[], at: number): number[] => fits.map((fit) => fit[at] ?? Number.NaN);
+  const finite = [0, 1].map((at) => column(shifted, at).every(Number.isFinite));
+  const plain = finite.every(Boolean) ? shifted : fitsFrom();
+  return [0, 1].map((at) => column(finite[at] ? shifted : plain, at));
 }
 
 /** Deming regression's intercept and slope, each with its jackknife standard error; #DIV/0! for fewer than three
@@ -114,8 +132,7 @@ export function deming(x: readonly number[], y: readonly number[], ratio: number
   if (coMoments(sums)[2] === 0n) return DIV_ZERO_ERROR;
   const ratioUnits = unitsOf(ratio);
   const [intercept, slope] = fitOf(sums, ratioUnits);
-  const origin = Number.isFinite(intercept) ? intercept : 0;
-  const [interceptSe = 0, slopeSe = 0] = jackknifeSe(units.map(([ux, uy]) => fitOf(withPair(sums, ux, uy, -1n), ratioUnits, origin)));
+  const [interceptSe = 0, slopeSe = 0] = jackknifeSe(leftOutFits(units, sums, ratioUnits));
   return [
     [intercept, interceptSe],
     [slope, slopeSe],

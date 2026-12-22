@@ -72,6 +72,12 @@ def deming(x, y, delta):
     return [[float(intercept), float(se[0])], [float(slope), float(se[1])]]
 
 
+def exact_median(values):
+    """The median of exact residuals, rounded once (so no product rounds before y comes off)."""
+    ordered, middle = sorted(values), len(values) // 2
+    return float(ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2)
+
+
 def passing_bablok(x, y, ci):
     n, slopes, below = len(x), [], 0
     for i in range(n):
@@ -95,7 +101,7 @@ def passing_bablok(x, y, ci):
     c = stats.norm.ppf((1 + ci) / 2) * math.sqrt(n * (n - 1) * (2 * n + 5) / 18)
     m1 = round((count - c) / 2)
     low, high = at(m1 + shift), at(count - m1 + 1 + shift)
-    intercept = lambda b: float(np.median(y - b * x)) if math.isfinite(b) else math.nan
+    intercept = lambda b: exact_median([Fraction(yi) - Fraction(b) * Fraction(xi) for xi, yi in zip(x, y)]) if math.isfinite(b) else math.nan
     at_low, at_high = intercept(low), intercept(high)
     # median(y - b x) falls with b when every x >= 0 and rises when every x <= 0; with mixed signs order both or drop both.
     if (x >= 0).all():

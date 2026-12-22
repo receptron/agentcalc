@@ -115,6 +115,10 @@ describe("DEMING's scale", () => {
   it("scales each left-out fit and its standard error on its own", () => {
     near(spilled("=DEMING({0;1;2}, {0;1;3} + 2^52)")[1]?.[2], 2 / 3, "an offset shared by the left-out intercepts cancels");
     near(spilled("=DEMING({0;1;5}, {0;4;16} + 2^54)")[1]?.[2], 2 / 3, "left-out intercepts kept apart before rounding");
+    ["1", "100"].forEach((ratio) =>
+      relativelyNear(spilled(`=DEMING({1;2;3}, {0;4;1E-20}, ${ratio})`)[1]?.[2], Math.sqrt(832 / 9), `left-out intercepts 12, 0, -4 at ${ratio}`),
+    );
+    relativelyNear(spilled("=DEMING({0;1;2}, {1;0;0} + {0;1;2} * 2^54)")[2]?.[2], Math.sqrt(1 / 3), "left-out slopes A, A - 1/2, A - 1");
     relativelyNear(spilled("=DEMING({-1;0;1}, {0;-6E307;8E307})")[2]?.[2], Math.sqrt(4 / 3) * 1e308, "an se near the largest number");
     assert.deepEqual(spilled("=DEMING({3;6;12;21} * 2^300, {2;4;8;14} * 2^300)").slice(1), [
       ["intercept", 0, 0],
@@ -136,6 +140,13 @@ describe("DEMING's scale", () => {
 
   it("refuses an exactly zero co-moment, and takes a horizontal deleted fit as slope 0", () => {
     expectAll([["=DEMING({1;2;5}, {8;1;6})", "#DIV/0!"]]);
+    assert.deepEqual(
+      spilled("=DEMING({1;1;2}, {1;2;3})")
+        .slice(1)
+        .map((row) => row[2]),
+      ["#NUM!", "#NUM!"],
+      "a vertical left-out fit",
+    );
     const rows = spilled("=DEMING({1;2;3}, {1;1;2})");
     near(rows[2]?.[1], 2 / (Math.hypot(2, 4 / 3) + 4 / 3), "slope");
     near(rows[1]?.[2], Math.sqrt(13 / 9), "intercept se over fits (-1, 1), (0.5, 0.5), (1, 0)");
@@ -171,6 +182,7 @@ describe("PASSING.BABLOK", () => {
     assert.equal(spilled("=PASSING.BABLOK({-1E308;0;1E308}, {-1E308;0;1E308})")[2]?.[1], 1);
     assert.equal(spilled("=PASSING.BABLOK({0;0.1;0.2;0.3}, {0;1E307;2E307;3E307})")[2]?.[1], 1e308);
     relativelyNear(spilled("=PASSING.BABLOK({1E308;1.1E308;1.2E308}, {1E308;1.2E308;1.4E308})")[1]?.[1], -1e308, "y − b·x past the largest product");
+    assert.equal(spilled("=PASSING.BABLOK(2^52 + {1;5;9}, 3 * 2^52 + {4;16;28})")[1]?.[1], 1, "y = 3x + 1 near 2^52");
   });
 
   it("decides a slope that rounds to -1 by its exact steps", () => {
@@ -229,6 +241,7 @@ describe("method comparison refusals", () => {
       ["=BLANDALTMAN({1;2;3}, {1;2;4}, 1)", "#NUM!"],
       ["=BLANDALTMAN(1, 2)", "#DIV/0!"],
       ["=DEMING({1;2;3}, {1;2;4}, 0)", "#NUM!"],
+      ["=DEMING({1;2;3}, {1;2;4}, -1)", "#NUM!"],
       ["=DEMING({1;2}, {1;2})", "#DIV/0!"],
       ["=DEMING({1;2;3}, {5;5;5})", "#DIV/0!"],
       ["=PASSING.BABLOK({1;1}, {2;2})", "#NUM!"],
