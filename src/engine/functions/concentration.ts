@@ -9,7 +9,7 @@ import { toScalarNumber } from "../numericCoercion";
 import type { SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
 import { blockFirstError } from "./cellBlock";
-import { writtenInPlace } from "./chosenArgument";
+import { alikeReferenceOf } from "./chosenArgument";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import {
   abcClasses,
@@ -70,7 +70,8 @@ const hhiHandler: FunctionHandler = (args, context) => {
 };
 
 /** THEIL.INDEX's parameter: 0 (T) or 1 (L). */
-function theilKindArg(args: string[], context: FunctionContext): Read<TheilKind> {
+function theilKindArg(written: string[], context: FunctionContext): Read<TheilKind> {
+  const args = inPlace(written, context, SECOND_AT);
   if ((sparseReference(args, context, SECOND_AT)?.size ?? 1) > 1) return VALUE_ERROR;
   const parameter = optionalNumberArg(args, context, SECOND_AT, 0);
   if (isSpreadsheetErrorValue(parameter)) return parameter;
@@ -91,8 +92,9 @@ function firstCoercedError(sparse: SparseGrid, context: FunctionContext): Spread
 }
 
 /** ABC.CLASS's cuts: shares rising strictly within (0, 1], at most one class short of Z. */
-function cutsArg(args: string[], context: FunctionContext): Read<readonly number[]> {
-  if (isLeftOut(args, SECOND_AT)) return DEFAULT_ABC_CUTS;
+function cutsArg(written: string[], context: FunctionContext): Read<readonly number[]> {
+  if (isLeftOut(written, SECOND_AT)) return DEFAULT_ABC_CUTS;
+  const args = inPlace(written, context, SECOND_AT);
   const sparse = sparseReference(args, context, SECOND_AT);
   if (sparse !== undefined && sparse.size >= LAST_CLASS_COUNT) return firstCoercedError(sparse, context) ?? NUM_ERROR;
   const cuts = numbersArg(args, context, SECOND_AT);
@@ -129,10 +131,13 @@ function numberSeries(args: string[], context: FunctionContext, at: number): Rea
   return sparseSeriesFailure(sparse) ?? seriesArg(written, context, at);
 }
 
-/** The arguments with the one at `at` written as the reference it names, so a TAKE or DROP slice of a range reads
- *  as that range, its blanks blank. */
-const inPlace = (args: string[], context: FunctionContext, at: number): string[] =>
-  isLeftOut(args, at) ? args : args.with(at, writtenInPlace(requiredArg(context, args, at).trim(), context));
+/** The arguments with the one at `at` written as the reference it names (a TAKE or DROP slice read as that range, its
+ *  blanks blank); as written when it names none or would answer differently if evaluated again. */
+function inPlace(args: string[], context: FunctionContext, at: number): string[] {
+  if (isLeftOut(args, at)) return args;
+  const written = requiredArg(context, args, at).trim();
+  return args.with(at, alikeReferenceOf(context)(written) ?? written);
+}
 
 /** A sparse block in reading order as pieces of one stored cell or a run of blank places. */
 function sparsePieces({ size, places, values }: SparseGrid): [CellValue, number][] {

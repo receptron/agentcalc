@@ -377,3 +377,49 @@ describe("concentration measures over a TAKE or DROP slice", () => {
     assert.equal(formulaValue("=ABC.CLASS({1,2}, {0.5,0.5})"), "#NUM!");
   });
 });
+
+describe("concentration measures over a choice that is not a stable reference", () => {
+  it("evaluate a computed array as written", () => {
+    assert.equal(formulaValue("=HHI(LET(x,,x+{1;2}))"), 5);
+    assert.deepEqual(spilledBeside("=RLE(LET(x,,x+{1;1}))", [[0]]), [[1, 2]]);
+  });
+
+  it("draw a volatile choice once", () => {
+    const choice = "IFERROR(IF(RAND()<0.5,1/0,2),3)";
+    ["HHI", "RLE", "GINI"].forEach((name) => {
+      const draws: string[] = [];
+      const context: FunctionContext = {
+        functionName: name,
+        getCellValue: () => 0,
+        getRangeValues: () => [],
+        evaluateFormula: (formula) => {
+          if (formula.includes("RAND")) draws.push(formula);
+          return 2;
+        },
+      };
+      functionRegistry.get(name)?.handler([choice], context);
+      assert.equal(draws.length, 1, name);
+    });
+  });
+
+  it("read a slice of a huge range for the cuts and the Theil parameter as the cell it names", () => {
+    const sheet: SheetData = { name: "S", data: [[{ v: 1 }]] };
+    const [abc, theilT, dropped] = valuesOn(
+      [sheet],
+      [
+        "=INDEX(ABC.CLASS({1;2},TAKE(S!A1:XFD262144,1,1)),1)",
+        "=THEIL.INDEX({1,2},TAKE(S!A1:XFD262144,1,1))",
+        "=THEIL.INDEX({1,2},DROP(S!A1:XFD262144,-262143,-16383))",
+      ],
+    );
+    assert.equal(abc, "A");
+    assert.ok(Math.abs(Number(theilT) - 0.05889151782819174) < 1e-15);
+    assert.equal(dropped, theilT);
+  });
+
+  it("read LORENZ and ABC.CLASS over a slice as over the range it names", () => {
+    const rows = [[""], [0], [1], [1]];
+    assert.equal(spilledBeside("=LORENZ(TAKE(A1:A4, 3))", rows)[0]?.[0], "#VALUE!");
+    assert.equal(spilledBeside("=ABC.CLASS(DROP(A1:A4, -1))", rows)[0]?.[0], "#VALUE!");
+  });
+});
