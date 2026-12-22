@@ -53,7 +53,7 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - Kept tests: the deep left-nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
   fails the test instead of hanging the run; `test_enclosingBracket.ts` checks `scannedEnclosing` against the plain
   scan back over generated token runs looked up in shuffled order, and pins a scan stopping at a sibling (counted
-  token reads); dropping the stop fails it.  counts, through the rewrite itself, the
+  token reads); dropping the stop fails it. `test_rangeOperandBrackets.ts` counts, through the rewrite itself, the
   reads of a token before many sibling chains: a memo per chain instead of per pass fails it. Bypassing the kind memo, or keying it one token off, fails the nested
   rewrite tests; keying it without `base` fails `test_rangeOperands.ts`'s two same-index groups of different kinds.
 
