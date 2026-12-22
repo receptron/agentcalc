@@ -3,21 +3,37 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import "../../src/engine/index.ts";
+import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { isFormulaError, propagatedError, type FormulaError } from "../../src/engine/formulaError.ts";
 import { answeredAheadOfMissingSheet, missingSheetBehindError } from "../../src/engine/missingSheetPrecedence.ts";
 import { readsArgumentWhenNeeded } from "../../src/engine/pieceByPieceCalls.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { NA_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { cellAt, rowAt } from "./cellAccess.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 const isMissing = (arg: string): boolean => arg.startsWith("Missing!");
 const naFailure = (): FormulaError => propagatedError("#N/A");
 
+const errorCodeOf = (answer: CellValue): string | null =>
+  isSpreadsheetErrorValue(answer) ? answer.code : typeof answer === "string" && answer.startsWith("#") ? answer : null;
+
+const DATA_SHEET: SheetData = { name: "D", data: [[{ v: 1 }, { v: "=NA()" }], [{ v: 2 }]] };
+
 /** Each formula's answer in a workbook whose only other sheet is D: A1 = 1, A2 = 2, B1 = #N/A. */
-const answers = (formulas: string[]): CellValue[] => valuesOn([{ name: "D", data: [[{ v: 1 }, { v: "=NA()" }], [{ v: 2 }]] }], formulas);
+const answers = (formulas: string[]): CellValue[] => valuesOn([DATA_SHEET], formulas);
+
+/** Each formula's answer, one per row of column A, and whether it is a table: one spilled across the row, or blocked. */
+function answersWithShape(formulas: string[]): { answer: CellValue; table: boolean }[] {
+  const sheet = new SpreadsheetEngine().calculateWorkbook([DATA_SHEET, { name: "F", data: formulas.map((v) => [{ v }]) }]).at(-1);
+  assert.ok(sheet, "the formula sheet is calculated");
+  return formulas.map((_, row) => {
+    const answer = cellAt(sheet.data, row, 0);
+    return { answer, table: errorCodeOf(answer) === "#SPILL!" || (rowAt(sheet.data, row)[1] ?? "") !== "" };
+  });
+}
 
 describe("missingSheetBehindError", () => {
   it("names the missing-sheet argument behind an error answer, at any place the call reads", () => {
@@ -167,24 +183,20 @@ function generatedCall(random: () => number): string {
   return readsArgumentWhenNeeded(name, place) ? generatedCall(random) : `${name}(${args.join(",")})`;
 }
 
-// A table answer spills into the one cell the formula stands in, its elements read in turn; a call malformed for its
-// function (an odd count of pairs) is refused before any argument is read.
-const ANSWERS_ALLOWED = new Set(["#REF!", "#SPILL!", "#ERROR!"]);
-
-const errorCodeOf = (answer: CellValue): string | null =>
-  isSpreadsheetErrorValue(answer) ? answer.code : typeof answer === "string" && answer.startsWith("#") ? answer : null;
+// A call malformed for its function (an odd count of pairs) is refused before any argument is read.
+const ANSWERS_ALLOWED = new Set(["#REF!", "#ERROR!"]);
 
 describe(`a call with a missing sheet where it reads every time answers no error but #REF! (seed ${baseSeed})`, () => {
   it("for generated functions and arguments, alone and read through SUM", () => {
     const random = seededRandom(baseSeed);
     const calls = Array.from({ length: GENERATED }, () => generatedCall(random));
-    const [alone, summed] = [answers(calls.map((call) => `=${call}`)), answers(calls.map((call) => `=SUM(${call})`))];
+    const [alone, summed] = [answersWithShape(calls.map((call) => `=${call}`)), answers(calls.map((call) => `=SUM(${call})`))];
     calls.forEach((call, index) => {
-      const [code, summedCode] = [errorCodeOf(alone[index] ?? ""), errorCodeOf(summed[index] ?? "")];
-      assert.ok(code === null || ANSWERS_ALLOWED.has(code), `seed ${baseSeed}: =${call} answered ${code}`);
-      // SUM reads a table's elements in turn, so only a call answering one value is held to the rule inside it.
-      const holds = code === "#SPILL!" || summedCode === null || ANSWERS_ALLOWED.has(summedCode);
-      assert.ok(holds, `seed ${baseSeed}: =SUM(${call}) answered ${summedCode}`);
+      // A table's elements are answered and read one by one, the order of #434; only one value is held to the rule.
+      const { answer, table } = alone[index] ?? { answer: "", table: false };
+      const [code, summedCode] = [errorCodeOf(answer), errorCodeOf(summed[index] ?? "")];
+      assert.ok(table || code === null || ANSWERS_ALLOWED.has(code), `seed ${baseSeed}: =${call} answered ${code}`);
+      assert.ok(table || summedCode === null || ANSWERS_ALLOWED.has(summedCode), `seed ${baseSeed}: =SUM(${call}) answered ${summedCode}`);
     });
   });
 });
