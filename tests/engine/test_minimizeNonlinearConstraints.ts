@@ -303,6 +303,13 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p-{1,1})),{0,0},,,,,,,,LAMBDA(p,(INDEX(p,1)-INDEX(p,2))^4))", [0, 0], 2);
   });
 
+  it("judges that rank over the coordinates the box leaves free, as scipy drops fixed ones, and not at all with none free", () => {
+    const hidden = "=MINIMIZE(LAMBDA(p,-INDEX(p,2)-INDEX(p,3)),{0,0,0,0},{0,-1,-1,-1},{0,1,1,1},,,,{1E-15,0,0,1E-16},0,,LAMBDA(p,(INDEX(p,2)-INDEX(p,3))^2))";
+    assert.deepEqual(spilled(hidden), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-1))"), [1, 1, 2]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-2))"), ["#N/A"]);
+  });
+
   it("is #NUM! where the step that settled was set by a column differenced behind at the point it left", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-1,1,,,,,,LAMBDA(p,SQRT(SQRT(1E-10-p))-0.5))"), ["#NUM!"]);
   });

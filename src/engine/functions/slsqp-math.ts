@@ -341,7 +341,7 @@ function advance(search: Search, state: State): Outcome {
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
-  if (lambdaRows && isEqualitySingular(at.linearised.equalityGradients)) return NUM_ERROR;
+  if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
   if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
@@ -399,6 +399,14 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
 /** With a constraint LAMBDA, whether the step leaves a linearised row unmet that the subproblem let pass. */
 const lambdaStepUnmet = (linearised: Linearised, d: number[], box: VariableBound[]): boolean =>
   rowOutOfReach(linearised, box) || stepMissesLinearisation(linearised, d, box);
+
+/** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
+ *  free is no test (scipy answers the one point without a subproblem). */
+function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean {
+  const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
+  if (!free.some(Boolean)) return false;
+  return isEqualitySingular(rows.map((row) => row.filter((_, k) => free[k])));
+}
 
 const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);
 
