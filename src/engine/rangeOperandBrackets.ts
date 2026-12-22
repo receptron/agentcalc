@@ -13,7 +13,7 @@
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 
-import { enclosingOpens } from "./bracketPartners";
+import { scannedEnclosing } from "./bracketPartners";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { endKind } from "./referenceRuns";
@@ -181,27 +181,6 @@ const isReadAsWritten = (tokens: readonly FormulaToken[], operands: readonly Ran
 
 const isOpening = (token: FormulaToken | undefined): boolean => isOther(token, "(") || isOther(token, ",");
 
-/** The index of the bracket opening the group or argument list that holds `at`, -1 at the top of the formula: from
- *  the pass's table once built, else by a scan back paid from `built.scanSteps`, else from the table built then. */
-function enclosingOpen(tokens: readonly FormulaToken[], at: number, built: PassContext["built"]): number {
-  const scanned = built.enclosing === undefined ? scannedEnclosing(tokens, at, built) : undefined;
-  return scanned ?? (built.enclosing ??= enclosingOpens(tokens))[at] ?? -1;
-}
-
-/** The enclosing `(` of `at` by a scan back; undefined once `built.scanSteps` run out. Scans and the table together
- *  then cost at most twice the pass's length, and a formula whose chains sit close to their brackets builds no table. */
-function scannedEnclosing(tokens: readonly FormulaToken[], at: number, built: PassContext["built"]): number | undefined {
-  const depth = { value: 0 };
-  for (let index = at - 1; index >= 0; index -= 1) {
-    if (built.scanSteps <= 0) return undefined;
-    built.scanSteps -= 1;
-    if (isOther(tokens[index], ")")) depth.value += 1;
-    if (isOther(tokens[index], "(")) depth.value -= 1;
-    if (depth.value < 0) return index;
-  }
-  return -1;
-}
-
 // The calls a permitted chain may stand in as a whole argument: each calculates the argument at once as a reference.
 // A choosing call or a catcher defers it, and a deferred chain is read without its range (`IFERROR((A2):CHOOSE(…),99)`).
 const READS_AT_ONCE: ReadonlySet<string> = new Set(["ROWS", "COLUMNS", "AREAS", "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX"]);
@@ -209,11 +188,11 @@ const READS_AT_ONCE: ReadonlySet<string> = new Set(["ROWS", "COLUMNS", "AREAS", 
 /** Whether the tokens `first`..`last` are a whole argument of a call from READS_AT_ONCE, or the whole formula, with no
  *  space in them: no intersection, group or sheet mark stands beside the chain (`CHOOSE(…):(B12) A11:A12`,
  *  `Sheet2!(A1):(B2)`). */
-function standsAlone(tokens: readonly FormulaToken[], first: number, last: number, built: PassContext["built"]): boolean {
+function standsAlone(tokens: readonly FormulaToken[], first: number, last: number, enclosing: Map<number, number>): boolean {
   if (tokens.slice(first, last + 1).some(isWhitespace)) return false;
   const [before, after] = [tokens[first - 1], tokens[last + 1]];
   if (!(before === undefined || isOpening(before)) || !(after === undefined || isOther(after, ")") || isOther(after, ","))) return false;
-  const open = enclosingOpen(tokens, first, built);
+  const open = scannedEnclosing(tokens, first, enclosing);
   if (open === -1) return before === undefined && after === undefined;
   const caller = tokens[open - 1];
   return caller?.kind === "word" && READS_AT_ONCE.has(caller.text.toUpperCase());
@@ -226,20 +205,20 @@ const carriesSheet = (operand: RangeOperand, asWritten: boolean): boolean => ope
 /** Whether a chain is read as written, the one shape permitted: two plain operands, one of them a call naming a sheet,
  *  as a whole argument with no space, in a formula binding no names. Any other chain keeps main's reading, safe ones
  *  included: a longer chain, a spaced call, an intersection, a group or a sheet mark beside it. */
-function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], { binds, built }: PassContext): boolean {
+function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], { binds, enclosing }: PassContext): boolean {
   if (binds || operands.length !== 2 || !operands.some((operand) => operand.kind === "call" && operand.namesSheet)) return false;
   const [first, last] = [operands[0]?.first ?? 0, operands[1]?.last ?? 0];
-  return isReadAsWritten(tokens, operands) && standsAlone(tokens, first, last, built);
+  return isReadAsWritten(tokens, operands) && standsAlone(tokens, first, last, enclosing);
 }
 
-/** What one pass reads once of the whole formula: whether it binds names, and the `(` holding each token
- *  (`enclosingOpens`), built only once scans back have spent the budget. */
+/** What one pass reads once of the whole formula: whether it binds names, and the `(` holding each token found so far
+ *  (`scannedEnclosing`'s memo). */
 interface PassContext {
   readonly binds: boolean;
-  readonly built: { enclosing?: readonly number[]; scanSteps: number };
+  readonly enclosing: Map<number, number>;
 }
 
-const passContext = (tokens: readonly FormulaToken[]): PassContext => ({ binds: bindsNames(tokens), built: { scanSteps: tokens.length } });
+const passContext = (tokens: readonly FormulaToken[]): PassContext => ({ binds: bindsNames(tokens), enclosing: new Map() });
 
 /** A chain's bracketed operands that go without their brackets, and whether the chain is read as written. */
 function chainDroppable(

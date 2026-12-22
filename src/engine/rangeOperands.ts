@@ -12,7 +12,7 @@ import { endKind, type EndKind } from "./referenceRuns";
 import { isOnExcelGrid } from "./excelGrid";
 import { sameSheetName, unquotedSheetName } from "./sheetNames";
 import { innermostGroup } from "./innermostGroup";
-import { bracketPartners } from "./bracketPartners";
+import { REMEMBERED_SPAN, scannedPartner } from "./bracketPartners";
 
 /** What an operand is: a `call` or a `name` is read when the formula is evaluated. */
 export type OperandKind = "reference" | "literal" | "error" | "calculation" | "call" | "name";
@@ -63,49 +63,24 @@ export const isQuotedSpan = (token: FormulaToken | undefined): boolean => token?
 const isEnd = (token: FormulaToken | undefined): boolean =>
   token !== undefined && (token.kind === "word" || token.kind === "number" || token.kind === "error" || token.kind === "text");
 
-/** One reading of a token array, which no step changes: each bracket's partner and each bracket group's kind, by index
- *  in that array, and `base`, where the tokens a step holds (the array or a slice of it) start in it. Kept for one
- *  call, so a group read again as part of an enclosing group's content is not read again. */
+/** One reading of a token array, which no step changes: the bracket partners found so far and each bracket group's
+ *  kind, by index in that array, and `base`, where the tokens a step holds (the array or a slice of it) start in it.
+ *  Kept for one call, so a group read again as part of an enclosing group's content is not read again. */
 interface Reading {
-  readonly whole: readonly FormulaToken[];
-  /** The partners of `whole`'s brackets, built once the scans for them have stepped over as many tokens as it holds. */
-  readonly built: { partners?: Int32Array; scanSteps: number };
+  readonly partners: Map<number, number>;
   readonly kinds: Map<number, OperandKind>;
   readonly base: number;
 }
 
-const readingOf = (tokens: readonly FormulaToken[]): Reading => ({ whole: tokens, built: { scanSteps: tokens.length }, kinds: new Map(), base: 0 });
-
-const partnerTable = (reading: Reading): Int32Array => (reading.built.partners ??= bracketPartners(reading.whole));
-
-/** The partner of the bracket at `from` by a scan counting only its own kind, paid from `built.scanSteps`: its index,
- *  -1 when the scan leaves `tokens` first, undefined once the steps run out. Scans and the table together then cost at
- *  most twice the array's length, and a formula whose brackets lie close builds no table. */
-function scannedPartner(tokens: readonly FormulaToken[], from: number, step: 1 | -1, closing: string, built: Reading["built"]): number | undefined {
-  const opening = tokens[from]?.text ?? "";
-  const depth = { value: 0 };
-  for (let index = from; built.scanSteps > 0; index += step) {
-    built.scanSteps -= 1;
-    if (index < 0 || index >= tokens.length) return -1;
-    if (isOther(tokens[index], opening)) depth.value += 1;
-    if (isOther(tokens[index], closing)) depth.value -= 1;
-    if (depth.value === 0) return index;
-  }
-  return undefined;
-}
+const readingOf = (): Reading => ({ partners: new Map(), kinds: new Map(), base: 0 });
 
 /** The reading of the slice of `reading`'s tokens starting at `offset`. */
 const sliceReading = (reading: Reading, offset: number): Reading => ({ ...reading, base: reading.base + offset });
 
 /** The index of the bracket pairing with the one at `from`, by `step` within `tokens`, or -1. */
 function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | -1, reading: Reading): number {
-  const closing = (step === 1 ? BRACKETS : CLOSERS)[tokens[from]?.text ?? ""];
-  if (tokens[from]?.kind !== "other" || closing === undefined) return -1;
-  const scanned = reading.built.partners === undefined ? scannedPartner(tokens, from, step, closing, reading.built) : undefined;
-  if (scanned !== undefined) return scanned;
-  const partner = partnerTable(reading)[reading.base + from] ?? -1;
-  const index = partner === -1 ? -1 : partner - reading.base;
-  return index >= 0 && index < tokens.length ? index : -1;
+  if (tokens[from]?.kind !== "other" || (step === 1 ? BRACKETS : CLOSERS)[tokens[from]?.text ?? ""] === undefined) return -1;
+  return scannedPartner(tokens, from, reading.partners, reading.base);
 }
 
 /** The first token from `at` on, by `step`, that is no space, or -1. */
@@ -208,11 +183,11 @@ function hasTopLevelValueOperator(tokens: readonly FormulaToken[]): boolean {
 /** What a bracket group's content is: the operand or chain it holds wholly, else a calculation when a value operator
  *  stands at its top, else a name (a union, an intersection: read when evaluated). */
 function bracketedKind(tokens: readonly FormulaToken[], group: Extent, reading: Reading): OperandKind {
-  const { first, last } = innermostGroup(tokens, group, (open) => pairedBracket(tokens, open, 1, reading));
+  const { first, last } = innermostGroup(tokens, group);
   const content = tokens.slice(first + 1, last);
   const kind = contentKind(content, wholeOperands(content, sliceReading(reading, first + 1)));
   // A group starts at a `(` and ends at its partner, so its first token names it.
-  reading.kinds.set(reading.base + group.first, kind);
+  if (group.last - group.first >= REMEMBERED_SPAN) reading.kinds.set(reading.base + group.first, kind);
   return kind;
 }
 
@@ -327,8 +302,7 @@ function operandRuns(tokens: readonly FormulaToken[], reading: Reading): RangeCh
 }
 
 /** Every range chain among `tokens`, left to right, each with its operands read. */
-export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] =>
-  operandRuns(tokens, readingOf(tokens)).filter((chain) => chain.operands.length > 1);
+export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] => operandRuns(tokens, readingOf()).filter((chain) => chain.operands.length > 1);
 
 /** Whether `run` is the whole of tokens `length` long. */
 const isWholeRun = (run: RangeChain, length: number): boolean => run.operands[0]?.first === 0 && run.operands.at(-1)?.last === length - 1;
@@ -349,7 +323,7 @@ function quotedSpanAt(tokens: readonly FormulaToken[], index: number, inRuns: Re
 /** Every span of sheets among `tokens` standing alone, not joined by `:` to another operand: its first and last token.
  *  A span joined to more is its chain's to answer (`chainSheet`). */
 export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
-  const runs = operandRuns(tokens, readingOf(tokens));
+  const runs = operandRuns(tokens, readingOf());
   const inRuns = new Set(runs.flatMap(({ operands }) => operands.map((operand) => operand.first)));
   const fromRuns = runs
     .filter(({ operands }) => isLoneSpan(tokens, operands))
@@ -376,21 +350,21 @@ function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): Range
 /** The operands of `tokens` when the whole of them is one reference: an operand (perhaps bracketed) or a chain of
  *  references; null otherwise. */
 export function wholeReference(tokens: readonly FormulaToken[]): RangeOperand[] | null {
-  const operands = wholeOperands(tokens, readingOf(tokens));
+  const operands = wholeOperands(tokens, readingOf());
   return operands !== null && operands.every((operand) => operand.kind === "reference") ? operands : null;
 }
 
 /** Whether the whole of `tokens` is one range chain with an operand that is no reference: one decided by a value or an
  *  error, or waiting on a call evaluated in turn. Such an argument is evaluated, never read as a table of cells. */
 export function isRangeWithNonReference(tokens: readonly FormulaToken[]): boolean {
-  const operands = wholeOperands(tokens, readingOf(tokens));
+  const operands = wholeOperands(tokens, readingOf());
   return operands !== null && operands.length > 1 && decidingOperand({ operands }) !== undefined;
 }
 
 /** Which token indices stand inside a call's argument list. */
 export function insideCalls(tokens: readonly FormulaToken[]): boolean[] {
   const inside: boolean[] = Array.from({ length: tokens.length }, () => false);
-  const reading = readingOf(tokens);
+  const reading = readingOf();
   tokens.forEach((token, index) => {
     if (token.kind !== "word" || !isOther(tokens[index + 1], "(")) return;
     const close = pairedBracket(tokens, index + 1, 1, reading);
@@ -443,7 +417,7 @@ function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): b
 function bracketedEnds(tokens: readonly FormulaToken[], operand: RangeOperand): SheetedEnd[] | null {
   const { first, last } = innermostGroup(tokens, operand);
   const content = tokens.slice(first + 1, last);
-  const operands = wholeOperands(content, readingOf(content));
+  const operands = wholeOperands(content, readingOf());
   const start = nextSolid(content, 0, 1);
   if (operands === null) return null;
   const read = sheetedEnds(content.slice(start), operands);

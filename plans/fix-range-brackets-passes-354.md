@@ -19,20 +19,20 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 
 ## Implementation
 
-- `bracketPartners.ts` (new, pure): each bracket's partner in one scan, round and curly brackets apart, as a scan from
-  the bracket counting only its own kind finds it; and `enclosingOpens`, the `(` holding each token.
+- `bracketPartners.ts` (new, pure apart from the memo maps it is handed): `scannedPartner`, a bracket's partner by
+  main's scan, remembered when the pair is far apart (`REMEMBERED_SPAN`), so a bracket looked up again answers at once;
+  `scannedEnclosing`, the `(` holding a token by main's scan back, which stops at a token whose answer is known with
+  every bracket between closed. A lookup never reads more tokens than main's scan; no table of the whole formula is
+  built.
 - `rangeOperands.ts`: one `Reading` a call (`rangeChains`, `wholeReference`, `isRangeWithNonReference`,
-  `loneSheetSpans`, `insideCalls`): the partners of the array read and each group's kind, keyed by the group's first
-  index in that array. A slice is read with `base`, where it starts in the array, so a bracket's partner is accepted
-  only inside the slice, as the scan on the slice found it. `bracketedKind` reads a group once and then answers from
-  the memo; `innermostGroup` takes the partners instead of pairing the group's brackets again.
-- `rangeOperandBrackets.ts`: the enclosing table once a pass, built only when a chain asks (`passContext`).
-- A bracket's partner, and a chain's enclosing bracket, are found by scans paid from a budget of as many steps as the
-  array holds; once it is spent the table is built and answers from then on. Scans and table together cost at most
-  twice the length, and a formula whose brackets lie close to their partners builds no table, as main built none.
-- The memo is checked by the caller (`unpairedOperand`) and `wholeRun` is read inline in `wholeOperands`, so a chain
-  nested in its operand recurses through no more frames a level than on main: a deep nest overflows the stack no
-  earlier than main's (bisected in fresh processes).
+  `loneSheetSpans`, `insideCalls`): the partners found and each large group's kind, keyed by index in the array read.
+  A slice is read with `base`, where it starts in the array, so a remembered partner is accepted only inside the slice,
+  as the scan on the slice finds it. The caller (`unpairedOperand`) answers a group's kind from the memo, else
+  `bracketedKind` reads it; `wholeRun` is read inline in `wholeOperands`, so a chain nested in its operand recurses
+  through no more frames a level than on main and a deep nest overflows the stack no earlier (bisected in fresh
+  processes). `innermostGroup` is main's.
+- `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`) in place of the backward scan per
+  chain.
 
 ## Verification
 
@@ -44,8 +44,8 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - #383's round-6 regression families (crossed brackets with arithmetic, nested calls, a long space prefix): the same
   answers as main, a stack overflow included where main overflows, in time no worse.
 - Kept tests: the deep nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
-  fails the test instead of hanging the run; `test_bracketPartners.ts` (both functions against a scan from each token, over generated token runs, and
-  pinned cases), and deep left- and right-nested chains with their rewrites asserted.
+  fails the test instead of hanging the run; `test_bracketPartners.ts` checks both functions against the plain scan,
+  over generated token runs looked up in shuffled order and through slices, so remembered answers are exercised.
 
 ## Left open
 
