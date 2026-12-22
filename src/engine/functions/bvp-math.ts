@@ -300,13 +300,12 @@ function intervalOf(x: readonly number[], point: number): number {
   return Math.min(Math.max(index, 0), x.length - 2);
 }
 
-/** The spline's value (order 0) or slope (order 1) at a point, summed by rising powers as PPoly sums them. */
+/** The spline's value (order 0) or slope (order 1) at a point, summed by rising powers of s as PPoly sums them. */
 function splineAt(mesh: Mesh, spline: number[][][], point: number, order: number): number[] {
   const j = intervalOf(mesh.x, point);
   const s = point - (mesh.x[j] ?? 0);
-  return (spline[j] ?? []).map(([c0 = 0, c1 = 0, c2 = 0, c3 = 0]) =>
-    order === 0 ? c3 + c2 * s + c1 * s * s + c0 * s * s * s : c2 + c1 * s * 2 + c0 * s * s * 3,
-  );
+  const [s2, s3] = [s * s, s * s * s];
+  return (spline[j] ?? []).map(([c0 = 0, c1 = 0, c2 = 0, c3 = 0]) => (order === 0 ? c3 + c2 * s + c1 * s2 + c0 * s3 : c2 + c1 * s * 2 + c0 * s2 * 3));
 }
 
 /** Σᵢ (rᵢ / (1 + |fᵢ|))² over the components. */

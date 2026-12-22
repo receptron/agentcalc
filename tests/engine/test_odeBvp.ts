@@ -132,6 +132,17 @@ describe("ODE.BVP's arguments", () => {
     assert.equal(one.length, 3);
   });
 
+  it("gives a single-number guess to every component, not only the first", () => {
+    const reversed = "=ODE.BVP(LAMBDA(x, y, HSTACK(-EXP(INDEX(y, 2)), INDEX(y, 1))), LAMBDA(ya, yb, HSTACK(INDEX(ya, 2), INDEX(yb, 2))), {0;0.25;0.5;0.75;1}";
+    assert.ok(Number(spilled(`${reversed}, 3)`)[2]?.[2]) > 4, "the upper branch");
+    assert.ok(Number(spilled(`${reversed}, {3, 0})`)[2]?.[2]) < 1, "the lower branch");
+  });
+
+  it("raises a tolerance of 0 to 100ε rather than refusing it or taking the default", () => {
+    const [, end] = spilled("=ODE.BVP(LAMBDA(x, y, 1E-8*x^4), LAMBDA(ya, yb, INDEX(ya, 1)), {0;1}, 0, 0)");
+    assert.ok(Math.abs(Number(end?.[1]) - 2e-9) < 1e-14, String(end));
+  });
+
   it("answers #VALUE! for LAMBDAs of another arity or answer, a guess of another shape, and non-numbers", () => {
     [
       `=ODE.BVP(LAMBDA(y, y), ${ends}, {0;1}, 0)`,
