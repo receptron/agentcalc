@@ -208,6 +208,7 @@ import "./vector-autoreg";
 import "./garch";
 import "./graph";
 import "./graph-communities";
+import "./graph-flows";
 import "./geometry";
 
 export { functionRegistry } from "../registry";
