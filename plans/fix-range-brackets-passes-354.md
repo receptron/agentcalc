@@ -2,7 +2,8 @@
 
 ## Problem
 
-`withRangeOperandBracketsDropped` drops one bracket pair a pass and reads every chain again each pass. Within one
+`withRangeOperandBracketsDropped` drops one bracket pair a pass (or, in one pass, every group of the chains that stand
+as written, `withStandingDropped`) and reads every chain again each pass. Within one
 pass, two pieces of work were repeated:
 
 - A bracket group's kind (`bracketedKind`) reads the group's content as a whole operand or chain, which reads every
@@ -14,26 +15,29 @@ pass, two pieces of work were repeated:
 
 ## Decision (Codex consult, recorded on the PR)
 
-Keep main's pass loop, its one-pair-a-pass order and its recursion shape; only cut the repeated reads inside a pass. No
+Keep main's pass loop, its order of drops (one pair a pass, the standing chains' groups at once) and its recursion
+shape; only cut the repeated reads inside a pass. No
 batching of drops (what #383 tried and did not converge on), no read-ahead, no bound on the formula's length.
 
 ## Implementation
 
 - `rangeOperands.ts`: a `Reading` threads through the reads that recurse (`operandRuns`, `unpairedOperand`,
-  `bracketedKind`, `wholeOperands`): `base`, where the tokens a read holds start in the array first read, and `kinds`,
-  the kind of each group spanning `REMEMBERED_SPAN` tokens or more read inside a group's content, by index in that
-  array. A group there is read again by every chain around it; the caller (`unpairedOperand`) answers it from the
-  memo, else `bracketedKind` reads it. The formula's own chains read each operand once, so a top-level read carries
-  no map (`TOP_READING`) and the map is made on entering the first group's content. Partner scans stay main's
+  `bracketedKind`, `wholeOperands`): `kinds`, the kind of each group spanning `REMEMBERED_SPAN` tokens or more read
+  inside one top-level group's content, and `base`, where the tokens a read holds start in that content. A group there
+  is read again by every chain around it; the caller (`unpairedOperand`) answers it from the memo, else `bracketedKind`
+  reads it. The formula's own chains read each operand once, so a top-level read carries no map (`TOP_READING`, no
+  allocation for slices); a map is made on entering a top-level group's content long enough to hold such a group, and
+  each top-level group has its own, so two top-level groups holding the same descendants read them apart. Partner scans stay main's
   (`pairedBracket` unchanged): only group kinds are shared, and only among nested reads; a near group or a pair a
   top-level probe and its run both scan is read again. `wholeRun` is read inline in `wholeOperands`, so a chain
-  nested in its operand recurses through no more frames a level than on main and a deep nest overflows the stack no
-  earlier (bisected in fresh processes). `innermostGroup` is main's.
+  nested in its operand recurses through no more frames a level than on main: in fresh, cold processes a deep nest
+  overflows no earlier than on main. After warm-up the depth reached depends on how V8 optimises these functions, and
+  is not ordered: see Left open. `innermostGroup` is main's.
 - `enclosingBracket.ts` (new, pure apart from the memo it is handed): `scannedEnclosing`, the `(` holding a token by
   main's scan back, which stops at a token whose answer is known with every bracket between closed, so it never reads
   more tokens than main's scan.
-- `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`) in place of the backward scan per
-  chain.
+- `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`, built only when the pass has a
+  chain) in place of the backward scan per chain.
 
 ## Verification
 
@@ -42,16 +46,22 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   insertions and deletions): `withRangeOperandBracketsDropped`, `withSheetedChainsWritten` (known and unknown sheet),
   `rangeChains`, `wholeReference`, `loneSheetSpans`, `isRangeWithNonReference`, `insideCalls`, `joinedOnSheets`. No
   difference. The comparison caught a memo keyed without the slice's base and an offset off by one.
-- #383's round-6 regression families (crossed brackets with arithmetic, nested calls, a long space prefix): the same
-  answers as main, a stack overflow included where main overflows, in time no worse.
-- Kept tests: the deep nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
+- #383's round-6 regression families (crossed brackets with arithmetic, nested calls, a long space prefix), Node 26 on
+  macOS, one process after the preceding cases: the same answers as main where both finish, in time no worse; some
+  deep crossed and sheet nests that overflow on main finish on this branch.
+- Kept tests: the deep left-nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
   fails the test instead of hanging the run; `test_enclosingBracket.ts` checks `scannedEnclosing` against the plain
   scan back over generated token runs looked up in shuffled order, and pins a scan stopping at a sibling (counted
   token reads); dropping the stop fails it. Bypassing the kind memo, or keying it one token off, fails the nested
-  rewrite tests.
+  rewrite tests; keying it without `base` fails `test_rangeOperands.ts`'s two same-index groups of different kinds.
 
 ## Left open
 
 - #354: a pass over a nested chain still reads each level's content (`hasTopLevelValueOperator`, the slices), so the
   rewrite is polynomial, not near linear, and a nested chain takes a pass per level.
 - #286: the flat families still take a pass per bracket pair, quadratic in their length.
+- Stack depth after warm-up: on main and on this branch, the deepest nest read after many shallow ones varies with V8's
+  optimisation of the recursive readers, by far more than the frames this change saves or adds (adding one unused
+  numeric parameter to main's four recursive readers moves it as much). Run
+  `node --import tsx <script>` with 1500 reads of depth 12 and then one deep read, a fresh process per depth, to
+  compare; the remedy is reading nested chains without recursion, outside this change.

@@ -80,21 +80,27 @@ function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | 
   return -1;
 }
 
-/** Where the tokens a read holds start in the array first read, and the kinds of the large groups read so far inside a
- *  group's content, by index in that array. A group there is read again by every chain around it, so its kind is
- *  remembered; the formula's own chains read each operand once and remember nothing (`kinds` undefined). */
+/** The kinds of the large groups read so far inside one top-level group's content, by index in that content, and
+ *  `base`, where the tokens a read holds start in it. A group there is read again by every chain around it, so its kind
+ *  is remembered; the formula's own chains read each operand once and remember nothing (`kinds` undefined). */
 interface Reading {
   readonly kinds: Map<number, OperandKind> | undefined;
   readonly base: number;
 }
 
+/** A reading without a map: `base` only keys the map, so one reading serves every slice. */
 const TOP_READING: Reading = { kinds: undefined, base: 0 };
 
 /** The reading of the slice of `reading`'s tokens starting at `offset`. */
-const sliceReading = ({ kinds, base }: Reading, offset: number): Reading => ({ kinds, base: base + offset });
+const sliceReading = (reading: Reading, offset: number): Reading =>
+  reading.kinds === undefined ? reading : { kinds: reading.kinds, base: reading.base + offset };
 
-/** The reading of a group's content, the slice of `reading`'s tokens starting at `offset`. */
-const contentReading = ({ kinds, base }: Reading, offset: number): Reading => ({ kinds: kinds ?? new Map(), base: base + offset });
+/** The reading of a group's content `length` tokens long, the slice of `reading`'s tokens starting at `offset`; content
+ *  too short to hold a group worth remembering starts no map. */
+function contentReading(reading: Reading, offset: number, length: number): Reading {
+  if (reading.kinds === undefined && length < REMEMBERED_SPAN) return reading;
+  return reading.kinds === undefined ? { kinds: new Map(), base: 0 } : { kinds: reading.kinds, base: reading.base + offset };
+}
 
 /** The first token from `at` on, by `step`, that is no space, or -1. */
 function nextSolid(tokens: readonly FormulaToken[], at: number, step: 1 | -1): number {
@@ -198,7 +204,7 @@ function hasTopLevelValueOperator(tokens: readonly FormulaToken[]): boolean {
 function bracketedKind(tokens: readonly FormulaToken[], group: Extent, reading: Reading): OperandKind {
   const { first, last } = innermostGroup(tokens, group);
   const content = tokens.slice(first + 1, last);
-  const kind = contentKind(content, wholeOperands(content, contentReading(reading, first + 1)));
+  const kind = contentKind(content, wholeOperands(content, contentReading(reading, first + 1, content.length)));
   // A group starts at a `(` and ends at its partner, so its first token names it.
   if (group.last - group.first >= REMEMBERED_SPAN) reading.kinds?.set(reading.base + group.first, kind);
   return kind;

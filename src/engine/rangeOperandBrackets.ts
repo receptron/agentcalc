@@ -273,8 +273,10 @@ function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[
 /** The tokens after one pass of `withAllDropped`: every chain read as written at once, else the first droppable
  *  operand's brackets; null when nothing goes. */
 function withOnceDropped(tokens: readonly FormulaToken[]): FormulaToken[] | null {
+  const read = rangeChains(tokens);
+  if (read.length === 0) return null;
   const pass = passContext(tokens);
-  const chains = rangeChains(tokens).map(({ operands }) => chainDroppable(tokens, operands, pass));
+  const chains = read.map(({ operands }) => chainDroppable(tokens, operands, pass));
   const standing = withStandingDropped(tokens, chains);
   if (standing !== null) return standing;
   const [next] = chains.flatMap((chain) => chain.droppable);
