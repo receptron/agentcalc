@@ -14,6 +14,7 @@ import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { scaledOnce } from "./scaled-once-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
@@ -34,8 +35,15 @@ export const normalDensity = (z: number): number => Math.exp(-0.5 * z * z) / SQR
 /** P(Z > z) for the standard normal, times `scale` (a power of 2) where an inverse asks for it. erfc(x) is
  *  Q(1/2, x²), so the upper tail is half of it. */
 export function normalUpperTail(z: number, scale = 1): number {
-  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  const half = halvedGammaTail(z, scale);
   return z >= 0 ? half : scale - half;
+}
+
+/** ½ · Q(½, z²/2) · scale; where that is subnormal and the scale is 2 or more, the ½ goes into the gamma's own scale
+ *  instead, so it is not halved after rounding. A normal answer is main's. */
+function halvedGammaTail(z: number, scale: number): number {
+  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  return half < SMALLEST_NORMAL && scale >= 2 ? regularizedGammaUpper(0.5, 0.5 * z * z, scale / 2) : half;
 }
 
 /** P(Z ≤ z) as main computed it for every z, through the incomplete gamma: tens of units off at ordinary z. */
@@ -158,6 +166,11 @@ export function studentTwoTail(t: number, df: number): number {
   if (df >= LARGE_DF) return 2 * largeDfUpperTail(t, df);
   return studentTailBeta(t, df, 1);
 }
+
+/** A two-sided p, 2·P(T > t) for t ≥ 0, as the callers had it wherever it is normal; below the normals the tail is
+ *  asked for doubled, so it is rounded once. */
+export const doubledStudentTail = (t: number, df: number): number => scaledOnce(TWO_SIDES, (scale) => studentUpperTail(t, df, scale));
+const TWO_SIDES = 2;
 
 /** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8: the normal tail at
  *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
@@ -313,4 +326,5 @@ export function welchT(first: SampleSummary, second: SampleSummary): TStatistic 
 }
 
 /** The p-value of a t statistic: one tail, or both. */
-export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number => tails * studentUpperTail(Math.abs(t), df);
+export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number =>
+  tails === 1 ? studentUpperTail(Math.abs(t), df) : doubledStudentTail(Math.abs(t), df);
