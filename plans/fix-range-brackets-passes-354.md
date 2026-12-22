@@ -35,7 +35,8 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   is not ordered: see Left open. `innermostGroup` is main's.
 - `enclosingBracket.ts` (new, pure apart from the memo it is handed): `scannedEnclosing`, the `(` holding a token by
   main's scan back, which stops at a token whose answer is known with every bracket between closed, so it never reads
-  more tokens than main's scan; it keeps the answered indices in order and walks a cursor down them, so it looks an
+  more tokens than main's scan; it keeps the answered indices in order (appended at once when a scan comes after them all, else
+  inserted by binary search) and walks a cursor down them, so it looks an
   answer up only at a token that has one.
 - `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`, built only when the pass has a
   chain) in place of the backward scan per chain.
@@ -43,7 +44,7 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 ## Verification
 
 - Old against new: main's three files copied aside, run beside the new ones over seeded generated formulas (chains,
-  nested chains with sheets, spaces and every operator beside them, crossed and unbalanced brackets, random
+  nested chains with sheets, spaces and several operators beside them, crossed and unbalanced brackets, random
   insertions and deletions): `withRangeOperandBracketsDropped`, `withSheetedChainsWritten` (known and unknown sheet),
   `rangeChains`, `wholeReference`, `loneSheetSpans`, `isRangeWithNonReference`, `insideCalls`, `joinedOnSheets`. No
   difference. The comparison caught a memo keyed without the slice's base and an offset off by one.
@@ -61,7 +62,9 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 
 - #354: a pass over a nested chain still reads each level's content (`hasTopLevelValueOperator`, the slices), so the
   rewrite is polynomial, not near linear, and a nested chain whose brackets go takes a pass per level.
-- #286: the flat families still take a pass per bracket pair, quadratic in their length.
+- #286: the flat families still take a pass per bracket pair, quadratic in their length. Within a pass the enclosing
+  memo costs a constant a chain when chains are scanned left to right, as they are; only a chain scanned out of order
+  pays a binary search.
 - Stack depth after warm-up: on main and on this branch, the deepest nest read after many shallow ones varies with V8's
   optimisation of the recursive readers, by far more than the frames this change saves or adds (adding one unused
   numeric parameter to main's four recursive readers moves it as much). Run

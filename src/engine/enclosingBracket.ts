@@ -37,8 +37,9 @@ export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, kn
   return remembered(known, at, -1);
 }
 
-/** How many of the ascending `positions` are at most `at`. */
+/** How many of the ascending `positions` are at most `at`; at once for a query past them all, as chains come in order. */
 function positionsAtMost(positions: readonly number[], at: number): number {
+  if ((positions.at(-1) ?? -1) <= at) return positions.length;
   let low = 0;
   let high = positions.length;
   while (low < high) {

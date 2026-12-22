@@ -98,7 +98,7 @@ const sliceReading = (reading: Reading, offset: number): Reading =>
 /** The reading of a group's content `length` tokens long, the slice of `reading`'s tokens starting at `offset`; content
  *  too short to hold a group worth remembering starts no map. */
 function contentReading(reading: Reading, offset: number, length: number): Reading {
-  if (reading.kinds === undefined && length < REMEMBERED_SPAN) return reading;
+  if (reading.kinds === undefined && length <= REMEMBERED_SPAN) return reading;
   return reading.kinds === undefined ? { kinds: new Map(), base: 0 } : { kinds: reading.kinds, base: reading.base + offset };
 }
 
