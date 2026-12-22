@@ -5,25 +5,12 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import type { CellCoordinates } from "../cellCoordinates";
+import { callsBefore } from "../randomCalls";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { hashKey, randomBetween, randomTable, uniformStream } from "./random-math";
 import { allRead, booleanArg, numberArg, optionalNumberArg } from "./table-args";
 import { snappedToWhole } from "../digitCount";
 import { secondFailureFirst } from "./engineeringArguments";
-
-// How many random calls each cell's formula has made in this calculation. A cell being calculated is
-// a fresh object each time, so the count starts again with every calculation.
-const callsMade = new WeakMap<CellCoordinates, number>();
-
-/** How many random calls the formula being calculated has made before this one. A formula calculated
- *  outside a cell has nowhere to keep a count, so each of its calls is the first: it never changes. */
-function callsBefore(cell: CellCoordinates | undefined): number {
-  if (!cell) return 0;
-  const made = callsMade.get(cell) ?? 0;
-  callsMade.set(cell, made + 1);
-  return made;
-}
 
 /** The stream for the next random call of the formula being calculated. */
 export function nextStream(context: FunctionContext): () => number {
