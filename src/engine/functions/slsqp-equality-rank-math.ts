@@ -8,6 +8,8 @@
  * Pure.
  */
 
+import { twoSum } from "./double-double-math";
+
 /** sqrt(x² + y²) without overflow, as LAPACK's dlapy2. */
 function hypotenuse(x: number, y: number): number {
   const larger = Math.max(Math.abs(x), Math.abs(y));
@@ -62,7 +64,26 @@ interface RqFactor {
   spanMoved: boolean[];
 }
 
-/** dgerq2's R for rows of at most as many entries as rows, from the last row up: each row as it stood when its own
+/** Whether a row's reflector is a signed swap: its diagonal entry 0 and one other entry, so v is ±1 there and τ is 1,
+ *  and the row's own diagonal is that entry's size, exactly. */
+function isSignedSwap(row: readonly number[], length: number): boolean {
+  const span = row.slice(0, length);
+  return span[length - 1] === 0 && span.filter((entry) => entry !== 0).length === 1;
+}
+
+/** Whether a signed swap moves a row above without rounding: the weight and the two entries it changes are exact sums
+ *  (the products are by ±1). */
+function isExactlySwapped(row: readonly number[], v: readonly number[], length: number): boolean {
+  const column = v.findIndex((entry) => entry !== 0);
+  const sign = v[column] ?? 0;
+  const moved = (row[column] ?? 0) * sign;
+  const pivot = row[length - 1] ?? 0;
+  const [weight, weightError] = twoSum(moved, pivot);
+  const exactSum = (p: number, q: number): boolean => Number.isFinite(p + q) && twoSum(p, q)[1] === 0;
+  return Number.isFinite(weight) && weightError === 0 && exactSum(row[column] ?? 0, -weight * sign) && exactSum(pivot, -weight);
+}
+
+/** dgerq2's R for rows of at least as many entries as rows, from the last row up: each row as it stood when its own
  *  reflector was taken (its entries right of the diagonal are R's), the diagonal, and which rows any rounding reached
  *  (a reflector of its own, or one from below that moved it), and which rows had their reflector's span moved; a row no
  *  arithmetic touched is R exactly. */
@@ -78,13 +99,16 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
     const { v, tau, diagonal: entry } = reflector(work[at] ?? [], length);
     diagonal.unshift(entry);
     if (tau === 0) return;
-    rounded[at] = true;
+    const swap = isSignedSwap(work[at] ?? [], length);
+    rounded[at] ||= !swap;
     work.slice(0, at).forEach((row, above) => {
       if (reflectorWeight(row, v) === 0) return;
+      const exact = swap && isExactlySwapped(row, v, length);
+      work[above] = reflected(row, v, tau, length);
+      if (exact) return;
       rounded[above] = true;
       const ownDiagonal = columns - work.length + above;
       spanMoved[above] ||= [...v, 1].some((entry, column) => entry !== 0 && column <= ownDiagonal);
-      work[above] = reflected(row, v, tau, length);
     });
   });
   return { reduced: work, diagonal, rounded, groups: rowGroups(rows), spanMoved };

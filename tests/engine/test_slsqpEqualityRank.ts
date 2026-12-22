@@ -56,6 +56,18 @@ const NONSINGULAR: number[][][] = [
     [0, 0, 0, 1, 192 * u],
     [0, 0, 0, 1, 0],
   ],
+  // A signed swap below that moves the rows above it without rounding carries no rounding into them (review rounds
+  // n24–n25).
+  [
+    [0, 0.5 * u, 0, 1.0000152587890625 * u],
+    [0, 1, 2 ** -37, 0],
+    [0, 1, 0, 0],
+  ],
+  [
+    [0, u, 0, 1.5 * u],
+    [0, 1, 192 * u, 0],
+    [0, 1, 0, 0],
+  ],
   // Rows that do not couple keep their own bands, whatever their sizes beside each other (review round n19).
   [
     [0, 1, 0, 0],

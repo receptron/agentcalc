@@ -378,8 +378,11 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
   });
 });
 
-// Reflectors from below that move only entries right of a small diagonal: a start and the equality rows.
+// Reflectors from below that move only entries right of a small diagonal, or swap columns without rounding: a start
+// and the equality rows.
 const UNMOVED_SPAN_CASES: [string, string][] = [
+  ["{0,0,0,0}", "(0.5*INDEX(p,2)+1.0000152587890625*INDEX(p,4))*2^(-52),INDEX(p,2)+2^(-37)*INDEX(p,3),INDEX(p,2)"],
+  ["{0,0,0,0}", "(INDEX(p,2)+1.5*INDEX(p,4))*2^(-52),INDEX(p,2)+192*2^(-52)*INDEX(p,3),INDEX(p,2)"],
   ["{0,0,0,0}", "(1.5*INDEX(p,2)+INDEX(p,3))*2^(-52),INDEX(p,3)+192*2^(-52)*INDEX(p,4),INDEX(p,3)"],
   ["{0,0,0,0,0}", "INDEX(p,2)+INDEX(p,3)+INDEX(p,4),1.5*2^(-52)*INDEX(p,3),INDEX(p,4)+192*2^(-52)*INDEX(p,5),INDEX(p,4)"],
 ];
@@ -410,7 +413,7 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
     );
   });
 
-  it("answers where the reflectors from below move only entries right of a small diagonal", () => {
+  it("answers where the reflectors from below move only entries right of a small diagonal, or swap without rounding", () => {
     UNMOVED_SPAN_CASES.forEach(([start, rows]) => {
       const found = spilled(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),${start},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`);
       assert.ok(isNumbers(found) && Math.abs((found[0] ?? 0) - 1) < LOCATION_TOLERANCE, JSON.stringify(found));
