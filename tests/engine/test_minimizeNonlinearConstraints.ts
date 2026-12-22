@@ -564,6 +564,12 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
     assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,HSTACK(0,1000,1),,,,,,LAMBDA(p,INDEX(p,2)/600-INDEX(p,1)))`), ["#NUM!"]);
   });
 
+  it("is #NUM! where the active lower side the step stops at carries a cancelling term, mirrored", () => {
+    const f = "LAMBDA(p,524288*INDEX(p,1)-524288*INDEX(p,2)-INDEX(p,3)/2048)";
+    const lower = 'HSTACK(-2^(-60),"-inf","-inf")';
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},${lower},HSTACK("inf",1000,1),,,,,,LAMBDA(p,INDEX(p,1)+INDEX(p,2)/600))`), ["#NUM!"]);
+  });
+
   it("counts only the free coordinates in the denominator's rounding", () => {
     const fixedBeyond = (count: number): string =>
       `=MINIMIZE(LAMBDA(p,-2^23*INDEX(p,2)),SEQUENCE(1,${count},0,0),IF(SEQUENCE(1,${count})>2,0,-1),IF(SEQUENCE(1,${count})>2,0,1),,,,,,LAMBDA(p,INDEX(p,2)+INDEX(p,2)^4))`;
@@ -573,6 +579,18 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
 
   it("stops where Kraft's tests do while the denominator is resolved", () => {
     assert.deepEqual(spilled(program(20)), [0, 0, 0, 6]);
+  });
+});
+
+describe("the search with LAMBDA constraints: scipy's least-squares rank test", () => {
+  it("is #NUM! where the curvature left by the equalities loses rank at √ε, as scipy's status 7", () => {
+    const f = "LAMBDA(p,MAX(-INDEX(p,1),-1E18+(INDEX(p,2)-2E16)^2/4.096E19))";
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,1E16,0},,,,,,,,,LAMBDA(p,INDEX(p,3)))`), ["#NUM!"]);
+  });
+
+  it("is #NUM! where a diagonal of the least-squares factor falls below ε with an inequality, as scipy's status 5", () => {
+    const f = "LAMBDA(p,MAX(-INDEX(p,1),-1E35+(INDEX(p,2)-2E33)^2/4.096E36))";
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,1E33,0},,,,,,,,LAMBDA(p,INDEX(p,3)))`), ["#NUM!"]);
   });
 });
 
