@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { agreesWithEngine, floatOf, numberTreeValue, powerParts, STEP_ERROR } from "../../src/engine/functions/symbolic-float.ts";
+import { agreesWithEngine, constantValue, floatOf, numberTreeValue, powerParts, STEP_ERROR } from "../../src/engine/functions/symbolic-float.ts";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { fraction } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
@@ -115,5 +115,43 @@ describe("agreesWithEngine", () => {
     assert.ok(!agreesWithEngine(fraction(1n), Number.NaN));
     assert.ok(!agreesWithEngine(fraction(1n), Number.POSITIVE_INFINITY));
     assert.ok(!agreesWithEngine(fraction(-1n), 1));
+  });
+});
+
+// Parts with x, and scales, that the identities are generated over; each is evaluated by the engine at POINTS.
+const VARYING = ["x", "x^2 + 1", "SIN(x)", "1/x", "x/10", "0.1*x", "(x + 0.1)", "EXP(x)*3"];
+const SCALES = ["2", "0.1", "(0.1+0.2)", "-3", "1E-300"];
+const POINTS = [-2.5, -0.5, 0.3, 1, 3, 1e10];
+
+/** An identity over a seeded part V and scale c, with the constant the engine has for it wherever it has a value. */
+function identityBody(random: Random): string {
+  const [v, c] = [pick(random, VARYING), pick(random, SCALES)];
+  const shapes = [`(${v}) - (${v})`, `${c}*(${v}) - ${c}*(${v})`, `${c}*(${v}) + -${c}*(${v})`, `0*(${v}) + ${c}`];
+  return pick(random, [...shapes, `(${v})/(${v})*${c}`, `(${v})^0 - ${c}`, `(${v}) + -(${v})`, `(${v})^1*${c} - ${c}*(${v})`]);
+}
+
+describe(`constantValue (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
+  it("is the engine's value of an identity over a part with x wherever the engine has one", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const body = identityBody(random);
+      const value = constantValue(parsed(body));
+      assert.ok(typeof value === "number", `seed ${SEED}: ${body}`);
+      POINTS.forEach((x) => {
+        const engine = formulaValue(`=LAMBDA(x, ${body})(${x})`);
+        assert.ok(typeof engine !== "number" || engine === value, `seed ${SEED}: ${body} at ${x}: ${String(engine)} vs ${value}`);
+      });
+    });
+  });
+
+  it("is null for a part with x that cancels only on paper, or through steps no identity covers", () => {
+    ["x+1-x", "x/10-0.1*x", "(x+1)*(x-1)-x^2", "2*x-x-x", "(0.1+0.2)*x-0.3*x", "x*(1/x)", "SIN(x)*0.3-SIN(x)*(0.1+0.2)", "1/(10*x)*3-3/(10*x)"].forEach(
+      (body) => assert.equal(constantValue(parsed(body)), null, body),
+    );
+  });
+
+  it("is the numbers-only value where there is no x, and an error where a step on constants is", () => {
+    assert.equal(constantValue(parsed("0.1+0.2")), 0.1 + 0.2);
+    assert.equal(constantValue(parsed("(x-x)^-1")), STEP_ERROR);
+    assert.equal(constantValue(parsed("0*x+7")), 7);
   });
 });

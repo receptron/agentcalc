@@ -1,36 +1,38 @@
-# fix: INTEG.TEXT reads a cancellation of x only where the engine makes it (#344)
+# fix: INTEG.TEXT reads a sum with x as a constant only where an identity shows it (#344)
 
 ## Problem
 
 The ratio reader behind INTEG.TEXT checks a part against the engine's own value only when the part is written from
-numbers alone. A part with x is read exactly, so terms that cancel on paper but not in floating point are read as
-cancelled: `x^(2+(0*x+0.1+0.2-0.3)*2^54)` integrates x² while the engine computes x³, and
-`(C*x - 99999999999999*x + 1)` integrates x + 1 while the engine, with C = 10^14 + 1, computes 2x + 1.
+numbers alone. A sum with x that reads as a constant skips the check, so `x^(2+(0*x+0.1+0.2-0.3)*2^54)` integrates x²
+while the engine computes x³.
 
-## Permitted rule (Codex consult: option S)
+## Permitted rule (Codex consults 1 and 2; review rounds 1 and 2)
 
-Every part is read twice: exactly, and in doubles by the engine's own steps (a product or quotient flushes a
-subnormal, a sum keeps one, a minus is the engine's, a constant power is the engine's `power`). A coefficient is
-*held* where its double is the one nearest its exact value and every input it came from is held.
+A sum or difference with x whose exact reading is a constant (0 over a divisor with x included) is read only where an
+identity each engine step keeps at every x where it has a value shows it constant (`constantValue` in
+symbolic-float.ts):
 
-- A constant written from numbers alone is written as a number only where it is held; otherwise the rules keep it as
-  written (`(0.1+0.2)*x` → `(0.1 + 0.2)*(1/2*x^2)`), so a text split term by term computes what the body does. As an
-  exponent or slope it is still read where the engine's value agrees up to rounding, as before.
-- A sum that cancels past rounding (opposite contributions, result far smaller) is read only where both contributions
-  and the result are held; otherwise the part *disagrees*, and INTEG.TEXT answers `#N/A` rather than integrating it
-  term by term, since each term's exact text would cancel the same way.
-- Over a shared bottom with x the engine adds two quotients, so a coefficient both sides give is not held.
-- A whole exponent must be held; doubles are cut to the exact reading's length.
+- `a - a`, `a + -a` of one interned node; `c·V ∓ ±c·V` for the same V and c from numbers alone (V^1 counts as V);
+- `0·f`, `0/f`, `a/a`, `f^0`;
+- steps between constants, evaluated as the engine evaluates them.
+
+The engine's value must then agree with the exact reading (as for a part from numbers alone), and a whole power needs
+the engine's exponent to be that whole number. Any other such sum makes the part _disagree_: every part containing it
+is `#N/A`, on both passes. A product or quotient read as a constant is not gated: it only rounds.
+
+Per-coefficient double shadows were tried in earlier rounds and dropped: they miss the rounding of unlike degrees
+added together (`x + 0.1 - x - 0.1`) and of `x/10` against `0.1*x`.
 
 ## Scope and limits
 
-- Coefficient by coefficient, not x by x: absorption at large |x| (`x + 1 - x` at 2^53) is the body's own rounding.
-- Strict: a held test can decline a body whose engine value is right by luck, and a constant from numbers alone that
-  is not held now stays as written in the text instead of as a fraction.
+- Conservative: `x + 1 - x`, `(x+1)*(x-1) - x^2` and `(1/x+1/x) - 2/x` are now `#N/A` (the first is 0 at large x in
+  the engine).
+- Not checked, left to a follow-up issue: a cancellation that leaves x in the result (`(0.1*x+0.2*x)*10 - 2.97*x`
+  repeated), and terms the rules integrate one by one (linearity across an unread sum, by-parts expansions).
 
 ## Verification
 
-- Old-vs-new over generated bodies (atoms with decimals, 10^14-scale constants and (0.1+0.2−0.3)·2^54, four levels
-  of + − * / ^): every changed text is checked by F' = f at several points; changes are new `#N/A` and constants kept
-  as written. Run `SEED=<n> N=<count> yarn tsx <harness>` from the PR comments.
-- Codex's round-1 bodies, both directions, in `tests/engine/test_symbolicIntegral.ts`.
+- Old-vs-new over generated bodies (decimals, 10^14-scale constants, (0.1+0.2−0.3)·2^54, x−x style cancellations):
+  no text changes; the only changes are new `#N/A`.
+- `constantValue` against the engine itself at several points, for generated identities, and null for non-identities.
+- Generated INTEG.TEXT suites over several seeds; the review's bodies both directions.

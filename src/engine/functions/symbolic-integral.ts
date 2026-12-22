@@ -44,7 +44,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { floatOf, powerParts } from "./symbolic-float";
-import { ratioConstant, ratioPolynomial, ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -89,8 +89,7 @@ interface Context {
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
-  readFactor: RatioReader;
-  // A part read as a ratio whose cancellation the engine does not make: any text built from its terms would cancel too.
+  // A part with x read as a constant that no identity the engine keeps shows to be one: no text may be built from it.
   disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
@@ -104,14 +103,26 @@ type Polynomial = RationalPolynomial;
 type Integrate = (node: Expr) => Expr | null;
 
 /** A node free of x read as one exact fraction below 10^15 in numerator and denominator, else null. */
-const exactConstant = (context: Context, node: Expr): Fraction | null => ratioConstant(context.readFactor(node));
+function exactConstant(context: Context, node: Expr): Fraction | null {
+  const ratio = context.read(node);
+  const [top = fraction(0n)] = ratio?.top ?? [];
+  const [bottom] = ratio?.bottom ?? [];
+  if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
+  return written(divide(top, bottom));
+}
 
 /** A polynomial in x read with exact coefficients, else null. */
-const exactPolynomial = (context: Context, node: Expr): Polynomial | null => ratioPolynomial(context.read(node));
+function exactPolynomial(context: Context, node: Expr): Polynomial | null {
+  const ratio = context.read(node);
+  const [divisor] = ratio?.bottom ?? [];
+  if (ratio === null || divisor === undefined || ratio.bottom.length !== 1) return null;
+  const polynomial = polyScale(ratio.top, divide(ONE, divisor));
+  return polynomial.every((c) => written(c) !== null) ? polynomial : null;
+}
 
 /** a in u = a·x + b, exactly, when u reads as a polynomial of degree 1; else null. */
 function slopeOf(context: Context, u: Expr): Fraction | null {
-  const polynomial = ratioPolynomial(context.readFactor(u));
+  const polynomial = exactPolynomial(context, u);
   return polynomial?.length === 2 ? (polynomial[1] ?? null) : null;
 }
 

@@ -65,9 +65,73 @@ export function numberTreeValue(node: Expr): NumberTreeValue {
   return step === undefined ? null : joined(numberTreeValue(node.left), numberTreeValue(node.right), step);
 }
 
-/** The engine's number for a node written from numbers alone; null for any other node, or where a step is an error. */
+/** A node V written as V^1 or POWER(V, 1), which the engine computes as V itself, read as V. */
+function withoutFirstPower(node: Expr): Expr {
+  const parts = powerParts(node);
+  return parts !== null && numberTreeValue(parts[1]) === 1 ? withoutFirstPower(parts[0]) : node;
+}
+
+/** A node as c·V for c written from numbers alone (1 where V stands alone): the engine rounds c·V and −c·V alike. */
+function scaledOperand(node: Expr): { scale: number; operand: Expr } | null {
+  const isProduct = node.kind === "arithmetic" && node.operator === "*";
+  const [left, right] = isProduct ? [numberTreeValue(node.left), numberTreeValue(node.right)] : [null, null];
+  if (isProduct && typeof left === "number" && right === null) return { scale: left, operand: withoutFirstPower(node.right) };
+  if (isProduct && typeof right === "number" && left === null) return { scale: right, operand: withoutFirstPower(node.left) };
+  return numberTreeValue(node) === null ? { scale: 1, operand: withoutFirstPower(node) } : null;
+}
+
+/** Whether a ± b is 0 wherever the engine has a value for it: a − a, a + (−a), or c·V ∓ ±c·V of one V. */
+function cancelsByIdentity(node: Arithmetic): boolean {
+  const { left, right, operator } = node;
+  if (operator === "-" && left === right) return true;
+  if (operator === "+" && ((right.kind === "negate" && right.operand === left) || (left.kind === "negate" && left.operand === right))) return true;
+  const [a, b] = [scaledOperand(left), scaledOperand(right)];
+  if (a === null || b === null || a.operand !== b.operand) return false;
+  return operator === "-" ? a.scale === b.scale : operator === "+" && a.scale === -b.scale;
+}
+
+type Arithmetic = Expr & { kind: "arithmetic" };
+
+/** a·b or a/b with a factor or numerator 0, and a/a: the value the engine has for it wherever it has one, else null. */
+function valueByIdentity(node: Arithmetic, left: NumberTreeValue, right: NumberTreeValue): number | null {
+  const { operator } = node;
+  if (operator === "*" && (left === 0 || right === 0)) return 0;
+  if (operator === "/" && left === 0) return 0;
+  if (operator === "/" && node.left === node.right) return 1;
+  return (operator === "+" || operator === "-") && cancelsByIdentity(node) ? 0 : null;
+}
+
+/** base^exponent of constants step by step, and V^0, which the engine has as 1 wherever it has a value. */
+function powerValue(base: Expr, exponent: Expr): NumberTreeValue {
+  const raised = constantValue(exponent);
+  const value = joined(constantValue(base), raised, powerStep);
+  return value === null && raised === 0 ? 1 : value;
+}
+
+/**
+ * The engine's value for a node that is one constant wherever it has a value: written from numbers alone, or shown
+ * constant by an identity each engine step keeps at every x (a − a, c·x − c·x, 0·f, a/a, f⁰), its constant parts
+ * evaluated step by step. Null where no such identity holds, though the node may still read as a constant on paper.
+ */
+export function constantValue(node: Expr): NumberTreeValue {
+  const own = numberTreeValue(node);
+  if (own !== null) return own;
+  if (node.kind === "negate") {
+    const operand = constantValue(node.operand);
+    return typeof operand === "number" ? unaryMinus(operand) : operand;
+  }
+  const parts = powerParts(node);
+  if (parts !== null) return powerValue(parts[0], parts[1]);
+  if (node.kind !== "arithmetic") return null;
+  const [left, right] = [constantValue(node.left), constantValue(node.right)];
+  const step = ARITHMETIC_STEPS[node.operator];
+  const both = step === undefined ? null : joined(left, right, step);
+  return both ?? valueByIdentity(node, left, right);
+}
+
+/** The engine's number for a node constant wherever it has a value (constantValue); null for any other, or an error. */
 export function floatOf(node: Expr): number | null {
-  const value = numberTreeValue(node);
+  const value = constantValue(node);
   return typeof value === "number" ? value : null;
 }
 
