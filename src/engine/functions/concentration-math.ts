@@ -2,7 +2,7 @@
  * The rules of GINI, LORENZ, HHI, THEIL.INDEX, ABC.CLASS and RLE: the Gini coefficient as the area between the
  * Lorenz curve and the diagonal (R ineq's Gini, reldist's gini with weights), the Lorenz curve (ineq's Lc), the
  * Herfindahl-Hirschman index as the sum of squared shares (the DOJ's definition), Theil's T and L (PySAL's Theil,
- * a zero adding nothing to T), ABC classes by cumulative share, and R's rle. Values are not negative.
+ * a zero adding its limit 0 to T, where PySAL puts the smallest normal double in its place), ABC classes by cumulative share, and R's rle. Values are not negative.
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -102,12 +102,18 @@ function addScaled(running: RunningSum, value: number): RunningSum {
   return { sum: next, carried: running.carried + dropped, exponent: running.exponent };
 }
 
+/** A running sum with its carried rounding added, both halved first where the plain total would overflow. */
+function correctedSum({ sum, carried, exponent }: RunningSum): ScaledNumber {
+  const corrected = sum + carried;
+  return Number.isFinite(corrected) ? factorAt(corrected, exponent) : factorAt(sum / 2 + carried / 2, exponent + 1);
+}
+
 function runningSums(values: readonly number[]): ScaledNumber[] {
   const sums: ScaledNumber[] = [];
   values.reduce(
     (running: RunningSum, value) => {
       const next = addScaled(running, value);
-      sums.push(factorAt(next.sum + next.carried, next.exponent));
+      sums.push(correctedSum(next));
       return next;
     },
     { sum: 0, carried: 0, exponent: 0 },
@@ -152,7 +158,7 @@ export function gini(values: readonly number[], weights: readonly number[]): num
   const above = inCommonFrame(
     sorted.slice(1).map((value, at) => product([factor(value - (sorted[at] ?? 0)), before[at] ?? factor(0), after[at + 1] ?? factor(0)])),
   );
-  return timesPowerOfTwo(total(above.parts) / below.mantissa, above.top - below.exponent);
+  return Math.min(1, timesPowerOfTwo(total(above.parts) / below.mantissa, above.top - below.exponent));
 }
 
 /** The Herfindahl-Hirschman index: the shares squared and summed, in whatever unit they are given, scaled apart

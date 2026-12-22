@@ -8,7 +8,8 @@
   (the Lorenz curve's steps) written out here, since no Python package carries it.
 - LORENZ: R ineq's Lc written out (p and L from 0, values smallest first).
 - HHI: the sum of squared shares, the DOJ's definition.
-- THEIL.INDEX: PySAL's Theil for T (a zero adds nothing); the mean log deviation ln(mu/x) written out for L.
+- THEIL.INDEX: PySAL's Theil for T (it puts the smallest normal double in place of a zero, which matches the
+  engine's limit 0·ln 0 = 0 here since no drawn value is near that size); the mean log deviation ln(mu/x) written out for L.
 - ABC.CLASS: the usual pandas recipe, sorted largest first (stable), cumulative share up to and including the
   value, the first class whose cut it does not pass.
 - RLE: itertools.groupby over the values (numbers and lower-case text, so case does not matter).

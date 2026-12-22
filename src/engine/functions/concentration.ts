@@ -9,7 +9,7 @@ import { toScalarNumber } from "../numericCoercion";
 import type { SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
 import { blockFirstError } from "./cellBlock";
-import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import {
   abcClasses,
   concentrationFailure,
@@ -81,12 +81,18 @@ const theilHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(read) ? read : theil(read[0].values, read[1]);
 };
 
+/** The first error among a sparse block's kept cells read as numbers, a blank cell skipped and a formula's empty text
+ *  read as text. */
+function firstCoercedError(sparse: SparseGrid, context: FunctionContext): SpreadsheetError | undefined {
+  const isBlank = (cell: CellValue, at: number): boolean => cell === "" && !sparse.emptyText?.has(sparse.places[at] ?? -1);
+  return sparse.values.map((cell, at) => (isBlank(cell, at) ? 0 : toScalarNumber(cell, context))).find(isSpreadsheetErrorValue);
+}
+
 /** ABC.CLASS's cuts: shares rising strictly within (0, 1], at most one class short of Z. */
 function cutsArg(args: string[], context: FunctionContext): Read<readonly number[]> {
   if (isLeftOut(args, SECOND_AT)) return DEFAULT_ABC_CUTS;
   const sparse = sparseReference(args, context, SECOND_AT);
-  if (sparse !== undefined && sparse.size >= LAST_CLASS_COUNT)
-    return sparse.values.map((cell) => toScalarNumber(cell, context)).find(isSpreadsheetErrorValue) ?? NUM_ERROR;
+  if (sparse !== undefined && sparse.size >= LAST_CLASS_COUNT) return firstCoercedError(sparse, context) ?? NUM_ERROR;
   const cuts = numbersArg(args, context, SECOND_AT);
   if (isSpreadsheetErrorValue(cuts)) return cuts;
   const rising = cuts.every((cut, at) => cut > (cuts[at - 1] ?? 0) && cut <= 1);
@@ -179,7 +185,7 @@ const rleHandler: FunctionHandler = (args, context) => {
     minArgs: 1,
     maxArgs: 2,
     description:
-      "Theil's index of values at or above 0: parameter 0 (the default) Theil's T, the mean of (x/μ)·ln(x/μ), a zero adding nothing, as PySAL's Theil; 1 the mean log deviation ln(μ/x), as R ineq's Theil with a parameter (not an Excel function)",
+      "Theil's index of values at or above 0: parameter 0 (the default) Theil's T, the mean of (x/μ)·ln(x/μ), a zero adding its limit 0 (PySAL puts the smallest normal double in its place); 1 the mean log deviation ln(μ/x), as R ineq's Theil with a parameter (not an Excel function)",
     examples: ["THEIL.INDEX(B2:B100)", "THEIL.INDEX(B2:B100, 1)"],
   },
   {

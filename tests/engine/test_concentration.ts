@@ -3,10 +3,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, SheetData } from "../../src/engine/types.ts";
 import { expectAll, formulaValue, spilledBeside, valuesOn } from "./formulaAnswers.ts";
 import { gini, sparseSeriesFailure, theil } from "../../src/engine/functions/concentration-math.ts";
 import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 
 describe("concentration measures", () => {
   it("answer the textbook extremes", () => {
@@ -249,5 +250,57 @@ describe("concentration measures' running sums and sparse series", () => {
     assert.equal(sparseSeriesFailure(sparse), NA_ERROR);
     assert.equal(sparseSeriesFailure({ ...sparse, values: [1, 2] }), VALUE_ERROR);
     assert.equal(sparseSeriesFailure({ size: 2, columns: 1, places: [0, 1], values: [1, 2] }), undefined);
+  });
+});
+
+describe("concentration measures' round-five cases", () => {
+  it("keep a corrected weight sum that would overflow, in either order", () => {
+    const [most, unit] = [Number.MAX_VALUE, 2 ** 969];
+    assert.ok(Math.abs(gini([0, 1, 1], [most, unit, unit]) - 1 / (1 + (2 * unit) / most)) < 1e-15);
+    [
+      [most, unit, unit, 1],
+      [unit, unit, most, 1],
+    ].forEach((weights) => assert.ok(Math.abs(gini([0, 0, 0, 1], weights) - 1) < 1e-15));
+  });
+
+  it("keep Gini within 1", () => {
+    const answer = Number(formulaValue("=GINI({0,2,39}, {1E30,1,2})"));
+    assert.ok(answer <= 1 && answer > 1 - 1e-12);
+  });
+
+  it("skip blank cells but not empty text among oversized sparse cuts", () => {
+    const cuts = (b1: { v: string }[]): SheetData => ({ name: "S", data: [[{ v: 0.5 }, ...b1], [{ v: "=NA()" }]] });
+    const answer = (b1: { v: string }[]): CellValue | undefined => valuesOn([cuts(b1)], ["=ABC.CLASS({1,2}, S!A1:B13)"])[0];
+    assert.equal(answer([]), "#N/A");
+    assert.equal(answer([{ v: "" }]), "#N/A");
+    assert.equal(valuesOn([{ name: "S", data: [[{ v: '=""' }]] }], ["=ABC.CLASS({1,2}, S!A1:B13)"])[0], "#VALUE!");
+    assert.equal(valuesOn([{ name: "S", data: [[{ v: "" }]] }], ["=ABC.CLASS({1,2}, S!A1:B13)"])[0], "#NUM!");
+  });
+
+  it("never lay out a sparse column with gaps", () => {
+    const dense = (): never => {
+      throw new Error("laid out a sparse reference");
+    };
+    const context: FunctionContext = {
+      functionName: "GINI",
+      getCellValue: () => 0,
+      getRangeValues: dense,
+      getRangeGrid: dense,
+      evaluateFormula: dense,
+      getSparseRangeValues: () => ({ size: 1048576, columns: 1, places: [0, 5], values: [1, 2] }),
+    };
+    ["GINI", "HHI", "THEIL.INDEX", "LORENZ", "ABC.CLASS"].forEach((name) =>
+      assert.equal(functionRegistry.get(name)?.handler(["S!A1:A1048576"], { ...context, functionName: name }), VALUE_ERROR, name),
+    );
+  });
+});
+
+describe("concentration measures of zeros", () => {
+  it("refuse all-zero values except HHI, whose shares of zeros are 0", () => {
+    expectAll([
+      ["=ABC.CLASS({0,0})", "#DIV/0!"],
+      ["=THEIL.INDEX({0,0})", "#DIV/0!"],
+      ["=HHI({0,0})", 0],
+    ]);
   });
 });
