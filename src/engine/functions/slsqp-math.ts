@@ -13,6 +13,7 @@ import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
+import { isEqualitySingular } from "./slsqp-equality-rank-math";
 
 const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
@@ -339,6 +340,8 @@ function advance(search: Search, state: State): Outcome {
   const lambdaRows = hasLambdaRows(search.problem);
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
+  // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
+  if (lambdaRows && isEqualitySingular(at.linearised.equalityGradients)) return NUM_ERROR;
   if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;

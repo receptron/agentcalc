@@ -54,6 +54,11 @@ differenced rows that are nearly dependent or nearly zero.
   read the slope wrong, both off the minimum (review rounds n7, n8; decided with two Codex consults). Earlier
   failures can still leave their mark in B and the penalty weights; that solver history is accepted, as scipy's own
   stops on a descent slope are. A step turned back by the box is scipy's own, not a failure.
+- With a constraint LAMBDA, scipy's own equality rank test (lsei in slsqp.c: an RQ diagonal of the linearised
+  equalities below machine epsilon, absolute, status 6) gives `#NUM!` (`slsqp-equality-rank-math.ts`, Gram–Schmidt
+  from the last row up), after the `#N/A` checks: a flat differenced equality otherwise stops at a false minimum where
+  scipy reports failure (review round n9; scipy 1.18.1 run: status 6 for the equality, status 0 at the same point for
+  the inequality, which stays parity).
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows

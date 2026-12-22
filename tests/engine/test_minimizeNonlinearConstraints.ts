@@ -298,6 +298,11 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
     assert.deepEqual(spilled(formula), ["#NUM!"]);
   });
 
+  it("is #NUM! where the linearised equalities are singular as scipy judges them (status 6); the inequality stops as scipy's (status 0)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p-{1,1})),{0,0},,,,,,,,,LAMBDA(p,(INDEX(p,1)-INDEX(p,2))^4))"), ["#NUM!"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p-{1,1})),{0,0},,,,,,,,LAMBDA(p,(INDEX(p,1)-INDEX(p,2))^4))", [0, 0], 2);
+  });
+
   it("is #NUM! where the step that settled was set by a column differenced behind at the point it left", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-1,1,,,,,,LAMBDA(p,SQRT(SQRT(1E-10-p))-0.5))"), ["#NUM!"]);
   });
