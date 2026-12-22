@@ -12,6 +12,7 @@ import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import { completionCandidates } from "./completion-candidates";
 import { isResolved, rotatedRoundings, shiftRounding } from "./rotationRounding";
 import { pairSupport, subnormalRounding, touchesSubnormals } from "./pairSupport";
+import { columnLength, type ColumnLength, lengthTimesPowerOfTwo, longerFirst } from "./columnLength";
 import { dot, euclidean, jacobiRotation, leadingSign, rotatePair, type Rotation, shiftedMatrix, timesSign, transpose, upperPairs } from "./linear-algebra-math";
 
 // Gram–Schmidt projects twice, enough to keep a completed vector orthogonal to working precision.
@@ -232,9 +233,13 @@ const unitAtOwnScale = (column: readonly number[]): number[] => {
   return scaled.map((value) => value / length);
 };
 
-/** Whether `unit` is as near orthogonal to each of `basis` as the sweeps leave two columns they stop rotating. */
+// Dividing each of two columns by its length rounds every entry by up to half an ε, which moves their dot by up to ε.
+const NORMALIZING_ROUNDING = 1;
+
+/** Whether `unit` is as near orthogonal to each of `basis` as the sweeps leave two columns they stop rotating, counted
+ *  on the rows either uses so a zero row does not move the bar, plus what normalising the two rounds. */
 const isOrthogonalTo = (unit: readonly number[], basis: readonly number[][]): boolean =>
-  basis.every((other) => Math.abs(dot(other, unit)) <= Number.EPSILON * unit.length);
+  basis.every((other) => Math.abs(dot(other, unit)) <= Number.EPSILON * (pairSupport(other, unit) + NORMALIZING_ROUNDING));
 
 /** wⱼ/σⱼ in σ's order where it is kept: σⱼ above σmax·ε, or below it, far longer than its rounding estimate and
  *  orthogonal to every vector kept before it (a direction the sweeps resolved, not rounding); null where it is to be
@@ -280,17 +285,26 @@ function sweptTall(matrix: Matrix, sweepWork: SweepWork): { sweeping: Sweeping; 
   return orthogonalize(sweeping, sweepWork) ? { sweeping, exponent } : null;
 }
 
+const ZERO_LENGTH: ColumnLength = { mantissa: 0, exponent: 0 };
+
+/** Each swept column's length, held apart from its scale and as the shifted number, and the columns longest first. */
+function measured(work: readonly number[][]): { lengths: ColumnLength[]; norms: number[]; order: number[] } {
+  const lengths = work.map(columnLength);
+  const norms = lengths.map((length) => lengthTimesPowerOfTwo(length, 0));
+  const order = lengths.map((_, index) => index).toSorted((left, right) => longerFirst(lengths[left] ?? ZERO_LENGTH, lengths[right] ?? ZERO_LENGTH));
+  return { lengths, norms, order };
+}
+
 /** The decomposition of an m×n matrix with m ≥ n; null when the sweeps do not settle. */
 function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
   const swept = sweptTall(matrix, sweepWork);
   if (swept === null) return null;
   const { sweeping, exponent } = swept;
-  const { work, vColumns } = sweeping;
-  const norms = work.map(euclidean);
-  const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
+  const { lengths, norms, order } = measured(sweeping.work);
   const uColumns = leftVectors(sweeping, norms, order);
+  const { vColumns } = sweeping;
   return {
-    values: order.map((index) => timesPowerOfTwo(norms[index] ?? 0, exponent)),
+    values: order.map((index) => lengthTimesPowerOfTwo(lengths[index] ?? ZERO_LENGTH, exponent)),
     u: transpose(uColumns),
     v: transpose(order.map((index) => vColumns[index] ?? [])),
   };
@@ -299,14 +313,19 @@ function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
 /** A tall matrix's right singular vectors V (columns in σ's descending order) with its singular values still shifted
  *  by 2^-exponent, from the same sweeps as singularValueDecomposition but building no left vector, so a value past
  *  the largest number or a rank-deficient matrix with many rows costs nothing more; null when the sweeps do not settle. */
-export function rightSingularVectors(matrix: Matrix): { shiftedValues: number[]; exponent: number; v: Matrix } | null {
+export function rightSingularVectors(matrix: Matrix): { shiftedValues: number[]; values: number[]; exponent: number; v: Matrix } | null {
   const swept = sweptTall(matrix, { sweeps: 0 });
   if (swept === null) return null;
   const { exponent } = swept;
   const { work, vColumns } = swept.sweeping;
-  const norms = work.map(euclidean);
-  const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
-  return { shiftedValues: order.map((index) => norms[index] ?? 0), exponent, v: transpose(order.map((index) => vColumns[index] ?? [])) };
+  const { lengths, norms, order } = measured(work);
+  const ordered = order.map((index) => lengths[index] ?? ZERO_LENGTH);
+  return {
+    shiftedValues: order.map((index) => norms[index] ?? 0),
+    values: ordered.map((length) => lengthTimesPowerOfTwo(length, exponent)),
+    exponent,
+    v: transpose(order.map((index) => vColumns[index] ?? [])),
+  };
 }
 
 /** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */
@@ -331,8 +350,7 @@ export function singularValues(matrix: Matrix): number[] | SpreadsheetError {
   const tall = matrix.length >= (matrix[0]?.length ?? 0);
   const right = rightSingularVectors(tall ? matrix : transpose(matrix));
   if (right === null) return NUM_ERROR;
-  const values = right.shiftedValues.map((value) => timesPowerOfTwo(value, right.exponent));
-  return values.every(Number.isFinite) ? values : NUM_ERROR;
+  return right.values.every(Number.isFinite) ? right.values : NUM_ERROR;
 }
 
 /** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as
@@ -343,12 +361,13 @@ export function tallKeptSvd(matrix: Matrix, cutoff: number, sweepWork: SweepWork
   if (swept === null) return NUM_ERROR;
   const { exponent } = swept;
   const { work, vColumns } = swept.sweeping;
-  const norms = work.map(euclidean);
+  const lengths = work.map(columnLength);
+  const norms = lengths.map((length) => lengthTimesPowerOfTwo(length, 0));
   const threshold = cutoff * Math.max(...norms);
   const kept = norms.map((norm, index) => ({ norm, index })).filter(({ norm }) => norm > threshold);
   return {
-    values: kept.map(({ norm }) => timesPowerOfTwo(norm, exponent)),
-    u: transpose(kept.map(({ norm, index }) => (work[index] ?? []).map((value) => value / norm))),
+    values: kept.map(({ index }) => lengthTimesPowerOfTwo(lengths[index] ?? ZERO_LENGTH, exponent)),
+    u: transpose(kept.map(({ index }) => unitAtOwnScale(work[index] ?? []))),
     v: transpose(kept.map(({ index }) => vColumns[index] ?? [])),
   };
 }

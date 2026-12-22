@@ -159,7 +159,8 @@ describe("a pair of normal entries at the allowance's edge", () => {
       [large, 1],
       [-large, -1],
     ]);
-    assert.ok((values[1] ?? 0) <= Number.EPSILON, `σ₂ = ${values[1]}`);
+    // Left unturned, σ₂ would be the second column's length, √2; turned, it is the residue's rounding, a few ε.
+    assert.ok((values[1] ?? 0) <= 4 * Number.EPSILON, `σ₂ = ${values[1]}`);
   });
 
   it("is judged as by the column length where every row counts: a cosine just past ε·rows is not turned", () => {

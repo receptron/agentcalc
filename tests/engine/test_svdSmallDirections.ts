@@ -5,7 +5,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { singularValueDecomposition, type Svd } from "../../src/engine/functions/svd-math.ts";
+import { singularValueDecomposition, singularValues, tallKeptSvd, type Svd } from "../../src/engine/functions/svd-math.ts";
+import { leastSquares } from "../../src/engine/functions/pseudo-inverse-math.ts";
 import { isResolved, rotatedRoundings, shiftRounding } from "../../src/engine/functions/rotationRounding.ts";
 import { nmfTable } from "../../src/engine/functions/nmf-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -19,6 +20,7 @@ const VALUE_TOLERANCE = 1e-12;
 const DIRECTION_TOLERANCE = 1e-10;
 const NMF_TOLERANCE = 1e-9;
 const NMF_ERROR_TOLERANCE = 1e-6;
+const SOLVE_TOLERANCE = 1e-12;
 const SMALLEST_SUBNORMAL = 2 ** -1074;
 
 interface SvdCase {
@@ -186,17 +188,35 @@ describe("columns too small for the sweeps to turn", () => {
     );
   });
 
-  it("keeps a direction near the subnormals at unit length", () => {
+  it("keeps a direction near the subnormals at unit length, with its own singular value", () => {
     const small = 2 ** -51;
-    const svd = svdOf([
+    const matrix = [
       [2 ** 1023, 0],
       [0, small],
       [0, small],
-    ]);
+    ];
+    const svd = svdOf(matrix);
+    const kept = tallKeptSvd(matrix, 0);
+    assert.ok(!isSpreadsheetErrorValue(kept));
+    [svd.values, singularValues(matrix), kept.values].forEach((values) => assert.deepEqual(values, [2 ** 1023, Math.hypot(small, small)]));
+    assert.deepEqual(columnOf(kept.u, 1), columnOf(svd.u, 1));
+    assert.ok(Math.abs(solvedSecond(matrix, [0, small, small]) - 1) <= SOLVE_TOLERANCE);
     expectOrthonormalColumns(svd.u, "u");
     expectOrthonormalColumns(svd.v, "v");
     const along = Math.abs(dotOf(columnOf(svd.u, 1), [0, Math.SQRT1_2, Math.SQRT1_2]));
     assert.ok(1 - along <= Number.EPSILON, `u1 is ${1 - along} off (0,1,1)/√2`);
+  });
+
+  it("resolves the same direction with a row of zeros below", () => {
+    const tiny = 2 ** -60;
+    const matrix = [
+      [1, 3 * tiny],
+      [1, (-3 + 22 * Number.EPSILON) * tiny],
+      [0, 3 * tiny],
+    ];
+    const padded = [...matrix, [0, 0]];
+    [matrix, padded].forEach((table) => assert.ok(Math.abs(solvedSecond(table, columnOf(table, 1)) - 1) <= SOLVE_TOLERANCE));
+    assert.deepEqual(columnOf(svdOf(padded).u, 1).slice(0, matrix.length), columnOf(svdOf(matrix).u, 1));
   });
 
   it("completes a direction off a kept vector that comes after it", () => {
@@ -210,6 +230,17 @@ describe("columns too small for the sweeps to turn", () => {
     assert.deepEqual(columnOf(svd.u, 2), [0, 0, 1, 0]);
   });
 });
+
+/** The second unknown of the least-squares solve of `matrix` against `column`, every singular value kept. */
+function solvedSecond(matrix: Matrix, column: readonly number[]): number {
+  const solved = leastSquares(
+    matrix,
+    column.map((value) => [value]),
+    0,
+  );
+  if (isSpreadsheetErrorValue(solved)) throw new Error(`MLSTSQ answered ${solved.code}`);
+  return solved.x[1]?.[0] ?? NaN;
+}
 
 function expectOrthonormalColumns(matrix: number[][], label: string): void {
   const columns = (matrix[0] ?? []).map((_, index) => columnOf(matrix, index));

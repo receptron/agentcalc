@@ -23,7 +23,7 @@ components `{0,0}`, as scikit-learn does, but followed by rows of zeros to row 1
 
 ## Scope
 
-- Every SVD consumer (MSVD, NMF's start, PCA, the pseudo-inverses, CCA, BayesianRidge's kept SVD) goes through these
+- Every SVD consumer (MSVD, NMF's start, the pseudo-inverses, CCA, BayesianRidge's kept SVD) goes through these
   two tests. A pair compared with no row 0 in both its columns, no entry or product below the normal range and a
   rotation whose sine is normal is judged exactly as before. A sine that rounds to 0 no longer counts as a turn, where
   the old test counted one. A sine below the normal range can arise from normal entries too (a column far smaller than
