@@ -1,0 +1,132 @@
+// POWER.ANOVA and POWER.CHISQ, which Excel and Google Sheets do not have. Checked against statsmodels
+// 0.15.0 (fixtures/power-anova-chisq-reference.json, from tests/tools/generate_power_anova_chisq_reference.py),
+// the noncentral F and chi-square tails against scipy, the argument rules both ways, and generated
+// designs round-tripped: the n or effect size solved for a power gives that power back. Generated cases
+// print their seed; rerun one with POWER_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { forTrials, pick } from "./seededRandom.ts";
+import { anovaPower, chiSquarePower } from "../../src/engine/functions/power-analysis-math.ts";
+import { noncentralChiSquareUpper, noncentralFUpper } from "../../src/engine/functions/noncentral-tails-math.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+// statsmodels' power is good to the last digits; its solved n and effect sizes stop at its root finder's tolerance.
+const POWER_TOLERANCE = 1e-12;
+const SOLVED_TOLERANCE = 2e-5;
+
+const one = (formula: string): CellValue => spilledBeside(formula, [[""]])[0]?.[0] ?? "";
+
+interface PowerCase {
+  formula: string;
+  expected: number;
+  solved: boolean;
+}
+
+const isPowerCase = (value: unknown): value is PowerCase =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "formula") === "string" &&
+  typeof Reflect.get(value, "expected") === "number" &&
+  typeof Reflect.get(value, "solved") === "boolean";
+
+const near = (actual: CellValue | number, expected: number, tolerance: number, label: string): void =>
+  assert.ok(
+    typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)),
+    `${label}: ${String(actual)} vs ${expected}`,
+  );
+
+describe("POWER.ANOVA and POWER.CHISQ against statsmodels", () => {
+  referenceCases("power-anova-chisq-reference.json", isPowerCase).forEach(({ formula, expected, solved }) => {
+    it(formula, () => near(one(formula), expected, solved ? SOLVED_TOLERANCE : POWER_TOLERANCE, formula));
+  });
+});
+
+describe("the noncentral F and chi-square upper tails", () => {
+  it("answer scipy's ncf.sf and ncx2.sf", () => {
+    // scipy 1.18.1.
+    near(noncentralFUpper(2.5, 3, 20, 5), 0.48364500074473366, POWER_TOLERANCE, "ncf");
+    near(noncentralFUpper(100, 5, 200, 400), 0.06745746941107639, POWER_TOLERANCE, "ncf far");
+    near(noncentralFUpper(1.5, 2.5, 7.5, 30.25), 0.999648581201647, POWER_TOLERANCE, "ncf fractional");
+    near(noncentralChiSquareUpper(2.5, 3, 5), 0.8876623697597634, POWER_TOLERANCE, "ncx2");
+    near(noncentralChiSquareUpper(10, 4, 100), 0.9999999999993395, POWER_TOLERANCE, "ncx2 near 1");
+    near(noncentralChiSquareUpper(3, 1, 1e-8), 0.08326451820535372, POWER_TOLERANCE, "ncx2 tiny λ");
+    near(noncentralChiSquareUpper(60, 9, 35.5), 0.11521006772742529, POWER_TOLERANCE, "ncx2 mid");
+  });
+
+  it("are the central tails at no noncentrality, never pass 1, and are NaN past the term budget", () => {
+    // scipy 1.18.1: f.sf(3.1, 1, 10) and chi2.sf(3.1, 1); scipy's own ncf.sf answers −0.89 at λ = 0.
+    near(noncentralFUpper(3.1, 1, 10, 0), 0.10878345933495648, POWER_TOLERANCE, "F λ 0");
+    near(noncentralChiSquareUpper(3.1, 1, 0), 0.07829229414640966, POWER_TOLERANCE, "χ² λ 0");
+    assert.ok(noncentralChiSquareUpper(100, 5, 400) <= 1);
+    assert.ok(Number.isNaN(noncentralChiSquareUpper(1e11, 3, 1e11)));
+    near(noncentralChiSquareUpper(1e6, 3, 1e6), 0.5003989422804151, POWER_TOLERANCE, "ncx2 large λ");
+    assert.equal(noncentralFUpper(0, 3, 4, 2), 1);
+  });
+});
+
+describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
+  it("answer statsmodels for known designs", () => {
+    // statsmodels 0.15.0: FTestAnovaPower().power(0.4, 40, 0.05, k_groups=4), GofChisquarePower().power(0.2, 300, 0.01, n_bins=5).
+    near(one("=POWER.ANOVA(0.4, 40, 0.05, , 4)"), 0.49888927755595913, POWER_TOLERANCE, "anova");
+    near(one("=POWER.CHISQ(0.2, 300, 0.01, , 5)"), 0.5979327761569092, POWER_TOLERANCE, "chisq");
+    near(one("=POWER.ANOVA(0.25, , 0.05, 0.8, 4)"), 178.39709722701812, SOLVED_TOLERANCE, "anova n");
+    near(one("=POWER.CHISQ(, 100, 0.05, 0.8, 4)"), 0.33019029730814886, SOLVED_TOLERANCE, "chisq effect");
+  });
+
+  it("take 2 groups or bins and alpha 0.05 when left out, and the effect's sign does not matter", () => {
+    assert.equal(one("=POWER.ANOVA(0.3, 50)"), one("=POWER.ANOVA(0.3, 50, 0.05, , 2)"));
+    assert.equal(one("=POWER.CHISQ(0.3, 50)"), one("=POWER.CHISQ(0.3, 50, 0.05, , 2)"));
+    assert.equal(one("=POWER.ANOVA(-0.3, 50, 0.05, , 3)"), one("=POWER.ANOVA(0.3, 50, 0.05, , 3)"));
+    near(one("=POWER.ANOVA(0, 50, 0.05, , 3)"), 0.05, POWER_TOLERANCE, "no effect");
+  });
+
+  it("refuse a count of groups or bins that is not a whole number of at least 2, and an n of k groups or fewer", () => {
+    ["1", "2.5", "0", "-3"].forEach((cells) => {
+      assert.equal(one(`=POWER.ANOVA(0.3, 50, 0.05, , ${cells})`), "#NUM!", cells);
+      assert.equal(one(`=POWER.CHISQ(0.3, 50, 0.05, , ${cells})`), "#NUM!", cells);
+    });
+    assert.equal(one('=POWER.ANOVA(0.3, 50, 0.05, , "a")'), "#VALUE!");
+    assert.equal(one("=POWER.ANOVA(0.3, 4, 0.05, , 4)"), "#NUM!");
+    assert.equal(one("=POWER.ANOVA(0.3, 50, 0.05, 0.8, 4)"), "#VALUE!");
+    assert.equal(one("=POWER.CHISQ(0.3, , 0.05, 1.2)"), "#NUM!");
+    assert.equal(one("=POWER.CHISQ(0, , 0.05, 0.8)"), "#NUM!");
+    assert.equal(one("=POWER.ANOVA(NA(), 50)"), "#N/A");
+    assert.equal(one("=POWER.ANOVA(0.3, 50, 0.05, , 3, 1)"), "#ERROR!");
+  });
+
+  it("search an ANOVA's n from 2 per group and a goodness-of-fit n from 2: a power those already have is #NUM!", () => {
+    assert.equal(one("=POWER.ANOVA(3, , 0.05, 0.5, 4)"), "#NUM!");
+    assert.ok(typeof one("=POWER.ANOVA(1, , 0.05, 0.5, 4)") === "number");
+    assert.equal(one("=POWER.CHISQ(3, , 0.05, 0.5, 4)"), "#NUM!");
+  });
+});
+
+const SEED = Number(process.env["POWER_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 60;
+const CELLS = [2, 3, 4, 6, 10];
+const ROUND_TRIP = 1e-9;
+const NOBS_SPAN = 2000;
+
+describe(`POWER.ANOVA and POWER.CHISQ over generated designs (seed ${SEED})`, () => {
+  it("give back the power asked for at the n solved for it, and rise with n and effect size", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const [cells, effect, power, alpha] = [pick(random, CELLS), 0.05 + random(), 0.2 + 0.75 * random(), pick(random, [0.01, 0.05, 0.1])];
+      const label = `${cells} ${effect} ${power} ${alpha}`;
+      (
+        [
+          ["POWER.ANOVA", anovaPower],
+          ["POWER.CHISQ", chiSquarePower],
+        ] as const
+      ).forEach(([name, powerOf]) => {
+        const nobs = one(`=${name}(${effect}, , ${alpha}, ${power}, ${cells})`);
+        if (typeof nobs !== "number") return;
+        near(powerOf(effect, nobs, alpha, cells), power, ROUND_TRIP, `${name} ${label}`);
+        const larger = nobs + 1 + random() * NOBS_SPAN;
+        assert.ok(powerOf(effect, larger, alpha, cells) >= powerOf(effect, nobs, alpha, cells), `${name} n ${label}`);
+        assert.ok(powerOf(effect * 1.5, nobs, alpha, cells) >= powerOf(effect, nobs, alpha, cells), `${name} effect ${label}`);
+      });
+    }));
+});

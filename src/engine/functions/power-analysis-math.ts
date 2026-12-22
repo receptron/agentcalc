@@ -7,6 +7,8 @@
 
 import { cappedStudentUpperQuantile, normalCdf, normalUpperQuantile, studentUpperTail } from "./distribution-math";
 import { noncentralTCdf } from "./noncentral-t-math";
+import { chiSquareUpperQuantile, fUpperQuantile } from "./distribution-families-math";
+import { noncentralChiSquareUpper, noncentralFUpper } from "./noncentral-tails-math";
 import { SMALLEST_NORMAL } from "../decimalText";
 
 export const ALTERNATIVES = ["two-sided", "larger", "smaller"] as const;
@@ -67,3 +69,16 @@ export const normalPower: PowerOf = (effect, nobs, design) => {
 
 /** proportion_effectsize: Cohen's h, 2 asin √p₁ − 2 asin √p₂. */
 export const proportionEffectSize = (p1: number, p2: number): number => 2 * Math.asin(Math.sqrt(p1)) - 2 * Math.asin(Math.sqrt(p2));
+
+/** FTestAnovaPower.power: the noncentral F's mass past the critical value, k − 1 and N − k degrees of freedom, λ = f² N; NaN for N ≤ k. */
+export function anovaPower(effect: number, nobs: number, alpha: number, groups: number): number {
+  const [numerator, denominator] = [groups - 1, nobs - groups];
+  if (!(denominator > 0)) return Number.NaN;
+  return noncentralFUpper(fUpperQuantile(alpha, numerator, denominator), numerator, denominator, effect * effect * nobs);
+}
+
+/** GofChisquarePower.power: the noncentral chi-square's mass past the critical value, bins − 1 degrees of freedom, λ = w² n. */
+export function chiSquarePower(effect: number, nobs: number, alpha: number, bins: number): number {
+  const df = bins - 1;
+  return noncentralChiSquareUpper(chiSquareUpperQuantile(alpha, df), df, effect * effect * nobs);
+}

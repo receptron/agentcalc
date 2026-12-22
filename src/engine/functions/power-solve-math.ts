@@ -59,11 +59,11 @@ function risingRoot(f: (x: number) => number, target: number, low: number): numb
 /** The side an effect must lie on for the alternative: −1 for "smaller", else +1. */
 const effectSide = ({ alternative }: TestDesign): number => (alternative === "smaller" ? -1 : 1);
 
-/** n for a power: #NUM! for no effect, an effect on the wrong side of a one-sided test, or a power 2 per group already has. */
-function solvedNobs(effect: number, power: number, design: TestDesign, powerOf: PowerOf): number | SpreadsheetError {
+/** n for a power: #NUM! for no effect, an effect on the wrong side of a one-sided test, or a power the smallest n already has. */
+function solvedNobs(effect: number, power: number, design: TestDesign, powerOf: PowerOf, smallestNobs: number): number | SpreadsheetError {
   const wrongSide = design.alternative !== "two-sided" && effect * effectSide(design) <= 0;
   if (effect === 0 || wrongSide) return NUM_ERROR;
-  return risingRoot((nobs) => powerOf(effect, nobs, design), power, SMALLEST_NOBS);
+  return risingRoot((nobs) => powerOf(effect, nobs, design), power, smallestNobs);
 }
 
 /** The effect size for a power at n, on the alternative's side (positive when two-sided). */
@@ -84,14 +84,14 @@ function questionProblem(question: PowerQuestion, design: TestDesign): Spreadshe
 }
 
 /** The value left out, the question already checked. */
-function answerTo({ effect, nobs, power }: PowerQuestion, design: TestDesign, powerOf: PowerOf): number | SpreadsheetError {
+function answerTo({ effect, nobs, power }: PowerQuestion, design: TestDesign, powerOf: PowerOf, smallestNobs: number): number | SpreadsheetError {
   if (power === null) return powerOf(effect ?? 0, nobs ?? 0, design);
-  if (nobs === null) return solvedNobs(effect ?? 0, power, design, powerOf);
+  if (nobs === null) return solvedNobs(effect ?? 0, power, design, powerOf, smallestNobs);
   return solvedEffect(nobs, power, design, powerOf);
 }
 
-/** POWER.TTEST and POWER.PROPORTIONS: the value left out; #NUM! where the power cannot be had or reached. */
-export function solvePower(question: PowerQuestion, design: TestDesign, powerOf: PowerOf): number | SpreadsheetError {
-  const answer = questionProblem(question, design) ?? answerTo(question, design, powerOf);
+/** The POWER functions: the value left out, n searched from `smallestNobs` up; #NUM! where the power cannot be had or reached. */
+export function solvePower(question: PowerQuestion, design: TestDesign, powerOf: PowerOf, smallestNobs = SMALLEST_NOBS): number | SpreadsheetError {
+  const answer = questionProblem(question, design) ?? answerTo(question, design, powerOf, smallestNobs);
   return typeof answer === "number" && !Number.isFinite(answer) ? NUM_ERROR : answer;
 }
