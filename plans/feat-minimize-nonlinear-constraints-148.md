@@ -41,10 +41,10 @@ differenced rows that are nearly dependent or nearly zero.
   - the linear-row cancellation limit with g_eq:
     `=MINIMIZE(LAMBDA(p,2^46*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,,,,LAMBDA(p,INDEX(p,1)-INDEX(p,2)))`.
     - the linear rows' limit where a subproblem's multipliers are not unique (review round n5), with a LAMBDA row
-    whose linearisation at the start is the redundant row of the linear example (pinned in the suite's documented
-    limits):
-    `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
-  A joint check (bounds propagated across rows) is the way to close the first; it is a leftover.
+      whose linearisation at the start is the redundant row of the linear example (pinned in the suite's documented
+      limits):
+      `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
+      A joint check (bounds propagated across rows) is the way to close the first; it is a leftover.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
