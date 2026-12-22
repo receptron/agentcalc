@@ -10,20 +10,8 @@ import { timesPowerOfTwo } from "./scaledNumber";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import { completionCandidates } from "./completion-candidates";
-import {
-  dot,
-  euclidean,
-  jacobiRotation,
-  needsRotation,
-  leadingSign,
-  rotatePair,
-  type Rotation,
-  roundingFloor,
-  shiftedMatrix,
-  timesSign,
-  transpose,
-  upperPairs,
-} from "./linear-algebra-math";
+import { isResolved, rotatedRoundings, shiftRounding } from "./rotationRounding";
+import { dot, euclidean, jacobiRotation, leadingSign, rotatePair, type Rotation, shiftedMatrix, timesSign, transpose, upperPairs } from "./linear-algebra-math";
 
 // Gram–Schmidt projects twice, enough to keep a completed vector orthogonal to working precision.
 const PROJECTIONS = 2;
@@ -37,22 +25,21 @@ export interface Svd {
   v: Matrix;
 }
 
-/** Rotates working columns i and j to orthogonality, and the same columns of V; false when already so. */
-function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor: number): boolean {
-  const [wi = [], wj = []] = [work[i], work[j]];
-  const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
-  // γ is a dot product of wi.length terms, so it rounds by up to that many ε of √(αβ): asking for less cycles forever.
-  if (!needsRotation(alpha, beta, gamma, floor, Number.EPSILON * wi.length)) return false;
-  const rotation = jacobiRotation(alpha, beta, gamma);
-  rotatePair(wi, wj, rotation);
-  rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
-  return true;
+/** The working columns of one sweep, the same columns of V, and each working column's rounding estimate. */
+interface Sweeping {
+  work: Matrix;
+  vColumns: Matrix;
+  roundings: number[];
 }
 
-/** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
- *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, n·ε times the two columns'
- *  lengths, and neither column has only subnormal entries. */
-export type RotationFloor = "matrix" | "pair";
+/** Turns columns i and j of the working matrix and of V by `rotation`, carrying their rounding estimates from their
+ *  `lengths` before it. */
+function turn({ work, vColumns, roundings }: Sweeping, [i, j]: [number, number], rotation: Rotation, lengths: [number, number]): void {
+  const [wi = [], wj = []] = [work[i], work[j]];
+  [roundings[i], roundings[j]] = rotatedRoundings([roundings[i] ?? 0, roundings[j] ?? 0], lengths, rotation, wi.length);
+  rotatePair(wi, wj, rotation);
+  rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
+}
 
 // Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
 const SUBNORMAL_RISK = 2 ** -900;
@@ -91,10 +78,12 @@ interface ColumnSize {
   length: number;
 }
 
+/** `column`'s length from its `squared` length, taken again without underflow where that is near the subnormals. */
+const lengthOf = (squared: number, column: readonly number[]): number => (squared >= SUBNORMAL_RISK ? Math.sqrt(squared) : euclidean(column));
+
 /** `column`'s size, its length taken without underflow. */
 function sizeOf(column: readonly number[]): ColumnSize {
-  const squared = dot(column, column);
-  return { largest: largestMagnitude(column), length: squared >= SUBNORMAL_RISK ? Math.sqrt(squared) : euclidean(column) };
+  return { largest: largestMagnitude(column), length: lengthOf(dot(column, column), column) };
 }
 
 /** Whether a column has nothing to rotate: its entries are all subnormal (or 0), too few digits for rotations to settle. */
@@ -111,11 +100,14 @@ function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
   return { cos, sin: tangent * cos };
 }
 
-/** rotate judged on the pair alone: the bar is the product of the two lengths, so a small length does not underflow to
- *  a zero bar, and the rotation is taken from α, β and γ, which stays right where β underflows beside α; a column
- *  of only subnormal entries, judged on its own `sizes`, has nothing to rotate. */
-function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, number], sizes: ColumnSize[]): boolean {
-  const [wi = [], wj = []] = [work[i], work[j]];
+/** Rotates working columns i and j to orthogonality, and the same columns of V; false when already so. Judged on the
+ *  pair's own cosine, with no floor from the rest of the matrix, so columns far below the largest are still turned to
+ *  orthogonal: a rotation is permitted when |γ| passes the rounding of the pair's dot product, n·ε times the two
+ *  lengths (not √α and √β, so a small length does not underflow to a zero bar). The rotation is taken from α, β and γ,
+ *  which stays right where β underflows beside α; a column of only subnormal entries, judged on its own `sizes`, has
+ *  nothing to rotate. */
+function rotateOnOwnCosine(sweeping: Sweeping, [i, j]: [number, number], sizes: ColumnSize[]): boolean {
+  const [wi = [], wj = []] = [sweeping.work[i], sweeping.work[j]];
   const [si, sj] = [sizes[i], sizes[j]];
   if (si === undefined || sj === undefined || isSpent(si) || isSpent(sj)) return false;
   const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
@@ -123,23 +115,17 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   const shifted = (length: number): number => length * shift[0] * shift[1];
   // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
   if (Math.abs(gamma) <= Number.EPSILON * wi.length * shifted(si.length) * shifted(sj.length)) return false;
-  const rotation = pairRotation(alpha, beta, gamma);
-  rotatePair(wi, wj, rotation);
-  rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
+  turn(sweeping, [i, j], pairRotation(alpha, beta, gamma), [si.length, sj.length]);
   sizes[i] = sizeOf(wi);
   sizes[j] = sizeOf(wj);
   return true;
 }
 
 /** Sweeps until one rotates nothing, or the limit; false when the limit is reached first. */
-function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork, floorKind: RotationFloor = "matrix"): boolean {
-  const pairs = upperPairs(work.length);
-  // The squared lengths are rotated, so their floor is the squared size of the matrix (unchanged by rotation).
-  const floor = roundingFloor(work.reduce((sum, column) => sum + dot(column, column), 0));
-  const sizes = floorKind === "pair" ? work.map((column) => sizeOf(column)) : [];
-  const rotateOne = (pair: [number, number]): boolean =>
-    floorKind === "pair" ? rotateOnOwnCosine(work, vColumns, pair, sizes) : rotate(work, vColumns, pair, floor);
-  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotateOne(pair) || rotated, false);
+function orthogonalize(sweeping: Sweeping, sweepWork: SweepWork): boolean {
+  const pairs = upperPairs(sweeping.work.length);
+  const sizes = sweeping.work.map((column) => sizeOf(column));
+  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotateOnOwnCosine(sweeping, pair, sizes) || rotated, false);
   return sweepUntilSettled(sweep, sweepWork);
 }
 
@@ -202,28 +188,60 @@ function completion(basis: readonly number[][], length: number): number[] {
   return best.vector.map((value) => value / best.size);
 }
 
-/** The left vectors uⱼ = wⱼ/σⱼ in σ's order; one whose σ is at or below σmax·ε is completed instead. */
-function leftVectors(work: Matrix, norms: number[], order: number[]): number[][] {
+/** Whether `unit` is as near orthogonal to each of `basis` as the sweeps leave two columns they stop rotating. */
+const isOrthogonalTo = (unit: readonly number[], basis: readonly number[][]): boolean =>
+  basis.every((other) => Math.abs(dot(other, unit)) <= Number.EPSILON * unit.length);
+
+/** wⱼ/σⱼ in σ's order where it is kept: σⱼ above σmax·ε, or below it, far longer than its rounding estimate and
+ *  orthogonal to every vector kept before it (a direction the sweeps resolved, not rounding); null where it is to be
+ *  completed. */
+function keptVectors({ work, roundings }: Sweeping, norms: number[], order: number[]): (number[] | null)[] {
   const floor = (norms[order[0] ?? 0] ?? 0) * Number.EPSILON;
-  return order.reduce<number[][]>((basis, index) => {
+  const kept: number[][] = [];
+  return order.map((index) => {
     const norm = norms[index] ?? 0;
-    const column = work[index] ?? [];
-    basis.push(norm > floor ? column.map((value) => value / norm) : completion(basis, column.length));
-    return basis;
-  }, []);
+    const unit = norm > 0 ? (work[index] ?? []).map((value) => value / norm) : null;
+    const resolved = (candidate: number[]): boolean => isResolved(norm, roundings[index] ?? Infinity) && isOrthogonalTo(candidate, kept);
+    if (unit === null || !(norm > floor || resolved(unit))) return null;
+    kept.push(unit);
+    return unit;
+  });
 }
 
-/** The decomposition of an m×n matrix with m ≥ n, worked on the matrix shifted by a power of two to bring
- *  its largest magnitude into [1, 2);
- *  null when the sweeps do not settle. */
-function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
+/** The left vectors uⱼ = wⱼ/σⱼ in σ's order; one not kept is completed off every kept vector and the completions
+ *  before it. */
+function leftVectors(sweeping: Sweeping, norms: number[], order: number[]): number[][] {
+  const vectors = keptVectors(sweeping, norms, order);
+  const basis = vectors.filter((vector): vector is number[] => vector !== null);
+  const length = sweeping.work[0]?.length ?? 0;
+  return vectors.map((vector) => {
+    if (vector !== null) return vector;
+    const completed = completion(basis, length);
+    basis.push(completed);
+    return completed;
+  });
+}
+
+/** A tall matrix's columns swept to orthogonality, worked on the matrix shifted by a power of two to bring its
+ *  largest magnitude into [1, 2), and that power; null when the sweeps do not settle. */
+function sweptTall(matrix: Matrix, sweepWork: SweepWork): { sweeping: Sweeping; exponent: number } | null {
   const exponent = scaleExponent(matrix.flat());
   const work = transpose(shiftedMatrix(matrix, -exponent));
-  const vColumns = identity(work.length);
-  if (!orthogonalize(work, vColumns, sweepWork)) return null;
+  const columns = transpose(matrix);
+  const roundings = work.map((column, index) => shiftRounding(columns[index] ?? [], column, exponent));
+  const sweeping = { work, vColumns: identity(work.length), roundings };
+  return orthogonalize(sweeping, sweepWork) ? { sweeping, exponent } : null;
+}
+
+/** The decomposition of an m×n matrix with m ≥ n; null when the sweeps do not settle. */
+function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
+  const swept = sweptTall(matrix, sweepWork);
+  if (swept === null) return null;
+  const { sweeping, exponent } = swept;
+  const { work, vColumns } = sweeping;
   const norms = work.map(euclidean);
   const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
-  const uColumns = leftVectors(work, norms, order);
+  const uColumns = leftVectors(sweeping, norms, order);
   return {
     values: order.map((index) => timesPowerOfTwo(norms[index] ?? 0, exponent)),
     u: transpose(uColumns),
@@ -235,10 +253,10 @@ function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
  *  by 2^-exponent, from the same sweeps as singularValueDecomposition but building no left vector, so a value past
  *  the largest number or a rank-deficient matrix with many rows costs nothing more; null when the sweeps do not settle. */
 export function rightSingularVectors(matrix: Matrix): { shiftedValues: number[]; exponent: number; v: Matrix } | null {
-  const exponent = scaleExponent(matrix.flat());
-  const work = transpose(shiftedMatrix(matrix, -exponent));
-  const vColumns = identity(work.length);
-  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return null;
+  const swept = sweptTall(matrix, { sweeps: 0 });
+  if (swept === null) return null;
+  const { exponent } = swept;
+  const { work, vColumns } = swept.sweeping;
   const norms = work.map(euclidean);
   const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
   return { shiftedValues: order.map((index) => norms[index] ?? 0), exponent, v: transpose(order.map((index) => vColumns[index] ?? [])) };
@@ -273,11 +291,11 @@ export function singularValues(matrix: Matrix): number[] | SpreadsheetError {
 /** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as
  *  singularValueDecomposition (unsigned); no left vector is completed for the rest, so a rank-deficient matrix with
  *  many rows costs nothing more. #NUM! when the sweeps do not settle. */
-export function tallKeptSvd(matrix: Matrix, cutoff: number, sweepWork: SweepWork = { sweeps: 0 }, floorKind: RotationFloor = "matrix"): Svd | SpreadsheetError {
-  const exponent = scaleExponent(matrix.flat());
-  const work = transpose(shiftedMatrix(matrix, -exponent));
-  const vColumns = identity(work.length);
-  if (!orthogonalize(work, vColumns, sweepWork, floorKind)) return NUM_ERROR;
+export function tallKeptSvd(matrix: Matrix, cutoff: number, sweepWork: SweepWork = { sweeps: 0 }): Svd | SpreadsheetError {
+  const swept = sweptTall(matrix, sweepWork);
+  if (swept === null) return NUM_ERROR;
+  const { exponent } = swept;
+  const { work, vColumns } = swept.sweeping;
   const norms = work.map(euclidean);
   const threshold = cutoff * Math.max(...norms);
   const kept = norms.map((norm, index) => ({ norm, index })).filter(({ norm }) => norm > threshold);
