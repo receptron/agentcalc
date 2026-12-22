@@ -14,7 +14,7 @@ import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-e
 // statsmodels' OLS takes the design's pseudo-inverse with pinv_extended's rcond: singular values at or below this
 // fraction of the largest are dropped, so a nearly dependent lag is left out as statsmodels leaves it out.
 const RANK_CUTOFF = 1e-15;
-// The fit's sweeps cost about rows·(p + 1)² steps; past this many the call is #NUM!, so a sheet cannot stall.
+// The fit's sweeps cost about rows·(p + 1)² steps; past this many the call is #NUM!, to bound the work per sweep.
 const HAMILTON_WORK_LIMIT = 4_000_000;
 
 export interface TrendCycle {
