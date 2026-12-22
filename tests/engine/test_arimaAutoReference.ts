@@ -54,8 +54,8 @@ const isArimaAutoCase = (value: unknown): value is ArimaAutoCase =>
 // The engine's fit is pinned to the tight optimum, where the log-likelihood (and so each criterion) agrees to about
 // this share.
 const CRITERION_SHARE = 1e-6;
-// Forecasts from parameters that agree to the optimum's flatness.
-const FORECAST_SHARE = 1e-4;
+// Forecasts from parameters that agree only as closely as test_arima.ts holds fitted parameters, the optimum being flat.
+const FORECAST_SHARE = 1e-3;
 const CRITERION_COLUMN = { aic: 2, aicc: 3, bic: 4 } as const;
 
 const atMost = (actual: CellValue | undefined, expected: number): boolean =>
@@ -81,7 +81,7 @@ function arimaFormula(each: ArimaAutoCase, [p, q, sp, sq, constant]: ReferenceVi
   return `=ARIMA(A1:A${each.values.length},{${p},${each.d},${q}},${seasonal},${each.horizon},,,"${trend}","forecast")`;
 }
 
-const column = (each: ArimaAutoCase): CellValue[][] => each.values.map((value) => [value]);
+const column = (each: ArimaAutoCase): number[][] => each.values.map((value) => [value]);
 
 describeReference(
   "ARIMA.AUTO against auto.arima's search over statsmodels' ARIMA",

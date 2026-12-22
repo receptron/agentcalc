@@ -23,7 +23,7 @@ const distance = (target: AutoOrders) => (candidate: AutoOrders) =>
 
 describe("ARIMA.AUTO's stepwise search", () => {
   it("starts from auto.arima's models, the constant-free null model last", () => {
-    assert.deepEqual(startModels({ seasonal: true, constantAllowed: true }).map(key), ["2211c", "0000c", "1010c", "0001c", "0000"]);
+    assert.deepEqual(startModels({ seasonal: true, constantAllowed: true }).map(key), ["2211c", "0000c", "1010c", "0101c", "0000"]);
     assert.deepEqual(startModels({ seasonal: false, constantAllowed: false }).map(key), ["2200", "0000", "1000", "0100"]);
   });
 
@@ -102,8 +102,7 @@ describe("ARIMA.AUTO's differencing", () => {
 
 const series = Array.from({ length: 40 }, (_, at) => 10 + Math.sin(at) + 0.1 * at);
 const column = (values: readonly (number | string)[]) => values.map((value) => [value]);
-const answer = (args: string, values: readonly (number | string)[] = series) =>
-  spilledBeside(`=ARIMA.AUTO(A1:A${values.length}${args})`, column(values));
+const answer = (args: string, values: readonly (number | string)[] = series) => spilledBeside(`=ARIMA.AUTO(A1:A${values.length}${args})`, column(values));
 
 describe("ARIMA.AUTO's arguments and parts", () => {
   it("refuses a missing point, a bad period, criterion or part", () => {
