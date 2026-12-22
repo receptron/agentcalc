@@ -115,8 +115,18 @@ describe("CONTROL.CHART's limits and flags", () => {
     assert.deepEqual(column(rows, 5), [false, false, false, false]);
   });
 
-  it("takes p and u limits in counts, so a count on a limit stays inside it", () => {
+  it("keeps a count on a limit inside it, and one past it outside", () => {
     const flags = (formula: string): CellValue[] => column(spilledBeside(formula, [[0]]), 5);
+    assert.deepEqual(flags('=CONTROL.CHART({0;9}, "p", {21,9})'), [false, true]);
+    assert.deepEqual(
+      flags('=CONTROL.CHART({0;7;7;7;7;7;7;7;7;7}, "np", 21)'),
+      Array.from({ length: 10 }, () => false),
+    );
+    assert.deepEqual(
+      flags('=CONTROL.CHART({10;4;4;2;2;2}, "u", 0.01)'),
+      Array.from({ length: 6 }, () => false),
+    );
+    assert.deepEqual(flags('=CONTROL.CHART({11;4;4;2;2;2}, "u", 0.01)'), [true, false, false, false, false, false]);
     assert.deepEqual(flags('=CONTROL.CHART({15;35}, "p", 45)'), [false, false]);
     assert.deepEqual(flags('=CONTROL.CHART({14;36}, "p", 45)'), [true, true]);
     assert.deepEqual(flags('=CONTROL.CHART({10;1;1}, "u", 3)'), [false, false, false]);
@@ -170,14 +180,46 @@ describe("CONTROL.CHART's scale", () => {
     const mean = Number(spilledBeside("=CAPABILITY(A1:B500, -1E13, 1E13)", far)[8]?.[1]);
     assert.ok(mean > 1e12 + 0.005);
   });
+});
 
+describe("CONTROL.CHART's extremes", () => {
   it("keeps a finite chart over values near the largest double", () => {
     const cusum = spilledBeside('=CONTROL.CHART({-1E308;1E308;0;0}, "cusum")', [[0]]);
     assert.ok(Number(cusum[2]?.[1]) > 0);
     assert.equal(spilledBeside('=CONTROL.CHART({1E308;1.1E308}, "i-mr")', [[0]])[1]?.[2], 1.05e308);
-    assert.ok(column(spilledBeside('=CONTROL.CHART({0;1E308}, "ewma")', [[0]]), 4).every((limit) => Number.isFinite(limit)));
+    const ewmaLimits = column(spilledBeside('=CONTROL.CHART({0;1E308}, "ewma")', [[0]]), 4);
+    assert.equal(ewmaLimits.filter((limit) => typeof limit === "number" && Number.isFinite(limit)).length, 2);
     const capability = spilledBeside("=CAPABILITY({0;0.5}, 0, 1E308)", [[0]]);
     assert.ok(Math.abs(Number(capability[2]?.[1]) / 7.52e307 - 1) < 1e-3);
+    const spread = spilledBeside(`=CONTROL.CHART({-1E308${";1E308".repeat(11)}}, "i-mr")`, [[0]]);
+    assert.ok(Math.abs(Number(spread[1]?.[2]) / (1e308 / 1.2) - 1) < 1e-12);
+    assert.ok(spread.slice(1).every((row) => Number.isFinite(row[4])));
+    assert.ok(Math.abs(Number(spilledBeside(`=CONTROL.CHART({1;2}, "u", {1E-200,1E200})`, [[0]])[1]?.[4]) - 3 * Math.sqrt(3)) < 1e-12);
+  });
+
+  it("keeps small values beside a huge one", () => {
+    assert.deepEqual(column(spilledBeside('=CONTROL.CHART({1E20;1;2}, "i-mr")', [[0]]), 1), [1e20, 1, 2]);
+    const withinSigma = (rows: number[][]): CellValue => spilledBeside("=CAPABILITY(A1:B2, 0, 1E21)", rows)[9]?.[1] ?? "";
+    [
+      [
+        [1e20, 1e20],
+        [1, 2],
+      ],
+      [
+        [1, 2],
+        [1e20, 1e20],
+      ],
+    ].forEach((rows) => assert.ok(Math.abs(Number(withinSigma(rows)) / (0.5 / D2_OF_TWO) - 1) < 1e-15));
+  });
+
+  it("takes capability indices where the mean or the gap would round away", () => {
+    const indices = (formula: string, rows: number[][]): CellValue[] =>
+      spilledBeside(formula, rows)
+        .slice(0, 8)
+        .map((row) => row[1] ?? "");
+    const unit = indices("=CAPABILITY({0;1}, 0, 1)", [[0]]);
+    assert.deepEqual(indices("=CAPABILITY(A1:A2, A1, A2)", [[1], [1 + 2 ** -52]]), unit);
+    assert.deepEqual(indices("=CAPABILITY({0;1E-323}, 0, 1E-323)", [[0]]), unit);
   });
 });
 
@@ -188,6 +230,9 @@ describe("CONTROL.CHART's arguments", () => {
       ['=CONTROL.CHART({1;2}, "p", 1, NA())', "#NUM!"],
       ["=CAPABILITY({1;2}, 3, 2, NA())", "#NUM!"],
       ["=CAPABILITY({1;2}, , , 0)", "#VALUE!"],
+      ['=CONTROL.CHART({1}, "i-mr", , NA())', "#DIV/0!"],
+      ['=CONTROL.CHART({1;1}, "u", 1E308, NA())', "#NUM!"],
+      ['=CONTROL.CHART({1;2}, "i-mr", 2, NA())', "#NUM!"],
       ['=CONTROL.CHART({#N/A;2}, "p", 0, "bad")', "#N/A"],
       ['=CONTROL.CHART({1;2}, "bad", NA())', "#VALUE!"],
       ['=CONTROL.CHART({1;2}, "p", NA(), "bad")', "#N/A"],

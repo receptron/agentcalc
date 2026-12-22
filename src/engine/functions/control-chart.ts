@@ -13,14 +13,18 @@ import {
   capabilityBasis,
   capabilityIndices,
   CHART_KINDS,
+  framedValue,
   isFinitePoint,
   isOutOfControl,
   LARGEST_RANGE_SIZE,
   measurementCharts,
+  unframed,
+  type Capability,
   type ChartKind,
   type ChartPoint,
 } from "./control-chart-math";
 import { matrixArg } from "./matrix";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -86,11 +90,11 @@ function measurementArgs(args: string[], context: FunctionContext, rows: Groups,
   if (isSpreadsheetErrorValue(size)) return size;
   const groups = subgroups(rows, size);
   if (isSpreadsheetErrorValue(groups)) return groups;
-  return fitsChart(groups, kind) ? groups : NUM_ERROR;
+  if (!fitsChart(groups, kind)) return NUM_ERROR;
+  return tooFew(groups) ? DIV_ZERO_ERROR : groups;
 }
 
 function measurementAnswer(groups: Groups, kind: ChartKind, part: "chart" | "dispersion"): CellValue[][] | CellValue {
-  if (tooFew(groups)) return DIV_ZERO_ERROR;
   const charts = measurementCharts(groups, kind);
   if (kind === "cusum" && charts.sigma === 0) return DIV_ZERO_ERROR;
   if (part === "chart" || charts.dispersion === undefined) return chartRows(charts.chart, 1, kind);
@@ -116,19 +120,20 @@ function countsOf(rows: Groups): Read<number[]> {
   return counts.every((count) => Number.isInteger(count) && count >= 0) ? counts : NUM_ERROR;
 }
 
-/** The counts and their sample sizes, a p or np count at most its sample's size. */
+/** The counts and their sample sizes, a p or np count at most its sample's size and both totals finite. */
 function attributeArgs(args: string[], context: FunctionContext, rows: Groups, kind: ChartKind): Read<{ counts: number[]; sizes: number[] }> {
   const counts = countsOf(rows);
   if (isSpreadsheetErrorValue(counts)) return counts;
   const sizes = sampleSizesArg(args, context, kind, counts.length);
   if (isSpreadsheetErrorValue(sizes)) return sizes;
   const isProportion = kind === "p" || kind === "np";
-  return counts.every((count, at) => !isProportion || count <= (sizes[at] ?? 0)) ? { counts, sizes } : NUM_ERROR;
+  const fits = counts.every((count, at) => !isProportion || count <= (sizes[at] ?? 0));
+  const totals = [counts, sizes].map((values) => values.reduce((sum, value) => sum + value, 0));
+  return fits && totals.every(Number.isFinite) ? { counts, sizes } : NUM_ERROR;
 }
 
 function attributeAnswer({ counts, sizes }: { counts: number[]; sizes: number[] }, kind: ChartKind): CellValue[][] | CellValue {
-  const totals = [counts, sizes].map((values) => values.reduce((sum, value) => sum + value, 0));
-  return totals.every(Number.isFinite) ? chartRows(attributeChart(counts, sizes, kind), 1, kind) : NUM_ERROR;
+  return chartRows(attributeChart(counts, sizes, kind), 1, kind);
 }
 
 /** CONTROL.CHART's part: "dispersion" only for a chart that has one. */
@@ -161,11 +166,21 @@ function indexValue(value: number | undefined, sigma: number): CellValue {
   return Number.isFinite(sigma) ? finiteOrNum(value) : NUM_ERROR;
 }
 
+/** The indices for one σ taken in the frame, where neither a mean nor a gap rounds away, and in the values' own
+ *  units where a limit lies so far out that its framed value passes the largest double. */
+function indicesFor(basis: Capability, sigma: number, lsl: number | undefined, usl: number | undefined): CellValue[] {
+  const { frame, mean } = basis;
+  const [lower, upper] = [lsl, usl].map((limit) => (limit === undefined ? undefined : framedValue(frame, limit)));
+  const inUnits = capabilityIndices(unframed(frame, mean), timesPowerOfTwo(sigma, -frame.shift), lsl, usl);
+  const inFrame = capabilityIndices(mean, sigma, lower, upper).map((value, at) => (value === undefined || Number.isFinite(value) ? value : inUnits[at]));
+  return inFrame.map((value) => indexValue(value, sigma));
+}
+
 function capabilityRows(groups: Groups, lsl: number | undefined, usl: number | undefined): CellValue[][] {
-  const { mean, sigmaWithin, sigmaOverall } = capabilityBasis(groups);
-  const within = capabilityIndices(mean, sigmaWithin, lsl, usl).map((value) => indexValue(value, sigmaWithin));
-  const overall = capabilityIndices(mean, sigmaOverall, lsl, usl).map((value) => indexValue(value, sigmaOverall));
-  const values = [...within, ...overall, ...[mean, sigmaWithin, sigmaOverall].map(finiteOrNum)];
+  const basis = capabilityBasis(groups);
+  const { frame, mean, sigmaWithin, sigmaOverall } = basis;
+  const shown = [unframed(frame, mean), ...[sigmaWithin, sigmaOverall].map((sigma) => timesPowerOfTwo(sigma, -frame.shift))];
+  const values = [...indicesFor(basis, sigmaWithin, lsl, usl), ...indicesFor(basis, sigmaOverall, lsl, usl), ...shown.map(finiteOrNum)];
   return CAPABILITY_NAMES.map((name, at) => [name, values[at] ?? NA_ERROR]);
 }
 

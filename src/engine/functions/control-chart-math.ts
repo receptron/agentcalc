@@ -8,6 +8,8 @@
 
 import { logGamma } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export const CHART_KINDS = ["i-mr", "xbar-r", "xbar-s", "p", "np", "c", "u", "ewma", "cusum"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
@@ -123,22 +125,38 @@ function spreadChart(groups: Groups): ChartPoint[] {
   return flatLimits(spreads, center, SIGMAS * center * (Math.sqrt(1 - factor * factor) / factor), 0);
 }
 
-/** Values as offsets from the first over a power of two near the largest magnitude: exact scaling keeps the sums of
- *  values far from 0 from drifting and of huge or tiny values within the doubles, and maps back without rounding. */
-interface Frame {
+/** Values as differences from an origin times a power of two: the origin is the first value when every value lies
+ *  within a factor of two of it, so each difference is exact (Sterbenz) and sums far from 0 do not drift, else 0;
+ *  the power of two brings the largest difference near 1, exactly, so sums of huge or tiny values stay finite. */
+export interface Frame {
   offset: number;
-  scale: number;
-  groups: number[][];
+  shift: number;
 }
 
-const [SMALLEST_EXPONENT, LARGEST_EXPONENT] = [-1022, 1023];
+const WITHIN_FACTOR = 2;
 
-function framed(groups: Groups): Frame {
-  const offset = groups[0]?.[0] ?? 0;
-  const largest = groups.flat().reduce((top, value) => Math.max(top, Math.abs(value)), 0);
-  const exponent = largest === 0 ? 0 : Math.min(LARGEST_EXPONENT, Math.max(SMALLEST_EXPONENT, Math.ceil(Math.log2(largest))));
-  const scale = 2 ** exponent;
-  return { offset, scale, groups: groups.map((row) => row.map((value) => value / scale - offset / scale)) };
+function exactOrigin(values: readonly number[]): number {
+  const first = values[0] ?? 0;
+  return values.every((value) => value / first >= 1 / WITHIN_FACTOR && value / first <= WITHIN_FACTOR) ? first : 0;
+}
+
+function framed(groups: Groups): Frame & { groups: number[][] } {
+  const offset = exactOrigin(groups.flat());
+  const shift = -scaleExponent(groups.flat().map((value) => value - offset));
+  return { offset, shift, groups: groups.map((row) => row.map((value) => timesPowerOfTwo(value - offset, shift))) };
+}
+
+/** A framed location in the values' own units: the origin added before scaling back when the scaled value alone
+ *  would pass the largest double. */
+export function unframed({ offset, shift }: Frame, value: number): number {
+  const spread = timesPowerOfTwo(value, -shift);
+  return Number.isFinite(spread) ? offset + spread : timesPowerOfTwo(timesPowerOfTwo(offset, shift) + value, -shift);
+}
+
+/** A location in the frame, such as a specification limit. */
+export function framedValue({ offset, shift }: Frame, value: number): number {
+  const difference = value - offset;
+  return Number.isFinite(difference) ? timesPowerOfTwo(difference, shift) : timesPowerOfTwo(value, shift) - timesPowerOfTwo(offset, shift);
 }
 
 const mappedPoint = (point: ChartPoint, map: (value: number) => number): ChartPoint => ({
@@ -158,10 +176,10 @@ export interface MeasurementCharts {
 export function measurementCharts(groups: Groups, kind: ChartKind): MeasurementCharts {
   const frame = framed(groups);
   const charts = framedCharts(frame.groups, kind);
-  const location = (point: ChartPoint): ChartPoint => mappedPoint(point, (value) => frame.offset + frame.scale * value);
-  const spread = (point: ChartPoint): ChartPoint => mappedPoint(point, (value) => frame.scale * value);
+  const location = (point: ChartPoint): ChartPoint => mappedPoint(point, (value) => unframed(frame, value));
+  const spread = (point: ChartPoint): ChartPoint => mappedPoint(point, (value) => timesPowerOfTwo(value, -frame.shift));
   const chart = kind === "cusum" ? charts.chart : charts.chart.map(location);
-  const sigma = frame.scale * charts.sigma;
+  const sigma = timesPowerOfTwo(charts.sigma, -frame.shift);
   return charts.dispersion === undefined ? { chart, sigma } : { chart, dispersion: charts.dispersion.map(spread), sigma };
 }
 
@@ -212,60 +230,58 @@ function cusumChart(groups: Groups, sigma: number): ChartPoint[] {
 
 const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
 
-/** n·Σcounts/Σsizes, the count a sample of `size` expects, multiplied first so a whole expectation stays whole. */
-function expectedCount(size: number, countTotal: number, sizeTotal: number): number {
-  const product = size * countTotal;
-  return Number.isFinite(product) ? product / sizeTotal : (size / sizeTotal) * countTotal;
-}
-
-/** The p, np, c and u charts over counts and each sample's size, their limits taken in counts and then divided by
- *  the size, as qcc's limits.p and limits.u, so a count exactly on a limit stays inside it. */
+/** The p, np, c and u charts over counts and each sample's size, as qcc's limits: the rate is the total count over
+ *  the total size, its standard deviation's root taken apart from the size's so a tiny or huge size neither
+ *  underflows nor overflows; np and c centre on the mean count. */
 export function attributeChart(counts: readonly number[], sizes: readonly number[], kind: ChartKind): ChartPoint[] {
   const [countTotal, sizeTotal] = [total(counts), total(sizes)];
   const rate = countTotal / sizeTotal;
-  const isProportion = kind === "p" || kind === "np";
+  const spread = Math.sqrt(kind === "p" || kind === "np" ? rate * (1 - rate) : rate);
+  const inCounts = kind === "np" || kind === "c";
   return counts.map((count, at) => {
     const size = sizes[at] ?? 1;
-    const expected = expectedCount(size, countTotal, sizeTotal);
-    const halfWidth = SIGMAS * Math.sqrt(isProportion ? expected * (1 - rate) : expected);
-    const per = kind === "np" || kind === "c" ? 1 : size;
-    const center = kind === "np" ? expected : rate;
-    const ceiling = isProportion ? size / per : Number.POSITIVE_INFINITY;
-    return { statistics: [count / per], center, lcl: Math.max(0, (expected - halfWidth) / per), ucl: Math.min(ceiling, (expected + halfWidth) / per) };
+    const center = inCounts ? countTotal / counts.length : rate;
+    const halfWidth = SIGMAS * (inCounts ? spread * Math.sqrt(size) : spread / Math.sqrt(size));
+    const ceiling = kind === "p" ? 1 : kind === "np" ? size : Number.POSITIVE_INFINITY;
+    return { statistics: [inCounts ? count : count / size], center, lcl: Math.max(0, center - halfWidth), ucl: Math.min(ceiling, center + halfWidth) };
   });
 }
 
-/** Whether every number of a point is finite. */
 export const isFinitePoint = (point: ChartPoint): boolean => [...point.statistics, point.center, point.lcl, point.ucl].every(Number.isFinite);
 
-/** Whether a point lies strictly outside its limits, as qcc's beyond.limits. */
-export const isOutOfControl = (point: ChartPoint): boolean => point.statistics.some((statistic) => statistic < point.lcl || statistic > point.ucl);
+// A statistic within this share of the limits' width of a limit lands on it, as MEDIAN.WEIGHTED judges a boundary:
+// limits from decimal data are rounded, so a value exactly on a limit in decimals would otherwise fall by rounding.
+const LIMIT_TOLERANCE = 1e-10;
 
+/** Whether a point lies strictly outside its limits, as qcc's beyond.limits, beyond the rounding of the limits. */
+export function isOutOfControl({ statistics, center, lcl, ucl }: ChartPoint): boolean {
+  const margin = LIMIT_TOLERANCE * Math.max(ucl - center, center - lcl);
+  return statistics.some((statistic) => statistic < lcl - margin || statistic > ucl + margin);
+}
+
+/** The frame of a process and, in it, its mean and the within and overall deviations capability indices are taken from. */
 export interface Capability {
+  frame: Frame;
   mean: number;
   sigmaWithin: number;
   sigmaOverall: number;
 }
 
-/** The mean and the within and overall deviations capability indices are taken from. */
 export function capabilityBasis(groups: Groups): Capability {
-  const frame = framed(groups);
-  const values = frame.groups;
-  const mean = frame.offset + frame.scale * grandMean(values);
-  return { mean, sigmaWithin: frame.scale * withinSigma(values), sigmaOverall: frame.scale * standardDeviation(values.flat()) };
+  const { offset, shift, groups: values } = framed(groups);
+  return { frame: { offset, shift }, mean: grandMean(values), sigmaWithin: withinSigma(values), sigmaOverall: standardDeviation(values.flat()) };
 }
 
 const SIDES = 2;
 
-/** C (or P) indices for one σ: the two-sided index, each side's, and the smaller side's of those given (as Minitab
- *  takes a one-sided Cpk; qcc answers NA there).
- *  Each gap is divided before σ, so a finite index survives a huge gap. */
 /** (high − low)/parts, divided first where the difference itself passes the largest double. */
 function shareOfGap(high: number, low: number, parts: number): number {
   const gap = high - low;
   return Number.isFinite(gap) ? gap / parts : high / parts - low / parts;
 }
 
+/** C (or P) indices for one σ, mean, σ and limits all in one frame: the two-sided index, each side's, and the smaller
+ *  side's of those given (as Minitab takes a one-sided Cpk; qcc answers NA there). */
 export function capabilityIndices(mean: number, sigma: number, lsl: number | undefined, usl: number | undefined): (number | undefined)[] {
   const lower = lsl === undefined ? undefined : shareOfGap(mean, lsl, SIGMAS) / sigma;
   const upper = usl === undefined ? undefined : shareOfGap(usl, mean, SIGMAS) / sigma;
