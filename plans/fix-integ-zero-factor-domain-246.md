@@ -2,26 +2,32 @@
 
 ## Problem
 
-A body with a written 0 factor, or a ratio that cancels to 0 over a divisor with x, integrates to `0`. The text then
-has a value where the body is an error: `0*LN(x)` at x ≤ 0, `0/x` at 0.
+A body with a written 0 factor, or a ratio that cancels to 0 in exact arithmetic, integrates to `0`. The text then has
+a value where the body is an error: `0*LN(x)` at x ≤ 0, `0/x` and `0/(1/x)` at 0, `0*x^0` at 0.
 
 ## Rule
 
-A part with x that is 0 wherever it has a value but not everywhere is its own antiderivative (its derivative is 0
-wherever it is defined, and it is an error exactly where the body is):
+A part with x integrated on its own that is 0 wherever it has a value is its own antiderivative (its derivative is 0
+wherever it is defined, and it is an error exactly where the body is), unless that is everywhere:
 
-- read as a ratio: 0 over a divisor with x;
-- not read: a written 0 among its factors (through a unary minus and a quotient's numerator).
+- read as a ratio that is 0 in exact arithmetic: written as itself unless the part is written as a polynomial (numbers,
+  variables, minus, +, −, * and powers by a whole number from 1), which has a value at every x, overflow aside. A
+  divisor or a power by 0 can be an error somewhere even where the ratio's own bottom is a constant (`0/(1/x)`);
+- not read as a ratio: written as itself where a written 0 is among its factors (through a unary minus and a
+  quotient's numerator).
 
-A ratio 0 over a constant (`0*x`, `(x-x)*x`) is 0 everywhere and still integrates to `0`. A 0 that is computed, not
-written (`(1-1)*LN(x)`), goes through the rules as before.
+`0*x` and `(x-x)*x` still integrate to `0`. A 0 that is computed, not written (`(1-1)*LN(x)`), goes through the rules
+as before. Past the product limit the zero part is no exception: the rules answer `#N/A` as for any product.
 
 ## Limits
 
-Removable singularities that are not 0 (`x/x`) are out of scope.
+A zero term inside a sum integrated as one ratio (`0/x + x`) loses its pole as removable singularities do (`x/x`):
+that is #405. Exact zero is exact arithmetic; where the engine rounds a part to a nonzero value
+(`((x+100000000000000)-100000000000000-x)/x`), the body and the text written as itself still agree.
 
 ## Verification
 
-- `hasZeroFactor` and `isZeroWhereDefined` both directions in `tests/engine/test_symbolicProductFactors.ts`.
+- `hasZeroFactor`, `isWrittenPolynomial` and `isZeroWhereDefined` both directions in
+  `tests/engine/test_symbolicProductFactors.ts`.
 - INTEG.TEXT: each zero body's text has a value exactly where the body does, at points including the poles.
 - Old-vs-new over generated bodies: every changed text is a zero body written as itself.

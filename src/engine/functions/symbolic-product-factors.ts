@@ -5,6 +5,7 @@
  */
 
 import type { Expr } from "./symbolic-expression";
+import { numberTreeValue } from "./symbolic-float";
 import type { Ratio } from "./symbolic-rational-reader";
 
 type Mentions = (node: Expr) => boolean;
@@ -56,9 +57,19 @@ export function hasZeroFactor(node: Expr): boolean {
   return node.operator === "/" && hasZeroFactor(node.left);
 }
 
+/** Whether a node is written as a polynomial, with no quotient, call or power but a whole one from 1: overflow aside, it has a value at every x. */
+export function isWrittenPolynomial(node: Expr): boolean {
+  if (node.kind === "number" || node.kind === "variable") return true;
+  if (node.kind === "negate") return isWrittenPolynomial(node.operand);
+  if (node.kind !== "arithmetic" || node.operator === "/") return false;
+  if (node.operator !== "^") return isWrittenPolynomial(node.left) && isWrittenPolynomial(node.right);
+  const exponent = numberTreeValue(node.right);
+  return isWrittenPolynomial(node.left) && typeof exponent === "number" && Number.isInteger(exponent) && exponent >= 1;
+}
+
 /**
- * Whether a part is 0 wherever it has a value but is not 0 everywhere: read as a ratio, 0 over a divisor with x; not
- * read, a written 0 among its factors.
+ * Whether a part is 0 wherever it has a value but may be an error somewhere: read as 0, unless written as a polynomial;
+ * not read as a ratio, a written 0 among its factors. A ratio can lose a divisor's zeros (0/(1/x) reads as 0 over 1).
  */
 export const isZeroWhereDefined = (node: Expr, ratio: Ratio | null): boolean =>
-  ratio === null ? hasZeroFactor(node) : ratio.top.length === 0 && ratio.bottom.length > 1;
+  ratio === null ? hasZeroFactor(node) : ratio.top.length === 0 && !isWrittenPolynomial(node);

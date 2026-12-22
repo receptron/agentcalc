@@ -125,6 +125,10 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
       ["x*0*1/(x-1)", "x*0*1/(x - 1)"],
       ["(x-x)/x", "(x - x)/x"],
       ["0*x/(x^2+1)", "0*x/(x^2 + 1)"],
+      ["0/(1/x)", "0/(1/x)"],
+      ["0*(1/x)^-1", "0*(1/x)^-1"],
+      ["0*x^0", "0*x^0"],
+      ["0*POWER(x,0)", "0*POWER(x, 0)"],
     ].forEach(([body = "", expected]) => {
       assert.equal(integralOf(body), expected, body);
       [-1, 0, 1, 2].forEach((x) => assert.equal(isNumberAt(String(expected), x), isNumberAt(body, x), `${body} at ${x}`));
@@ -136,6 +140,8 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
     assert.equal(integralOf("0"), "0");
     assert.equal(integralOf("(x-x)*x"), "0");
     assert.equal(integralOf("0*x"), "0");
+    // Past the product limit the zero part is no exception: the rules answer #N/A for it as for any product.
+    assert.equal(integralOf(`SIN(x)*(0${"*2".repeat(63)})*COS(x)`), "#N/A");
     assert.equal(integralOf("(1-1)*LN(x)"), "(1 - 1)*(x*LN(x) - x)");
   });
 });

@@ -774,7 +774,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     // F = 0 would drop the points where such a part is an error, so it is its own antiderivative.
-    if (isZeroWhereDefined(node, context.read(node))) return node;
+    if (isZeroWhereDefined(node, context.read(node)) && writtenFactorCount(mentions, factorsOf(mentions, node)) <= MAX_PRODUCT_FACTORS) return node;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;

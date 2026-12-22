@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   factorsOf,
   hasZeroFactor,
+  isWrittenPolynomial,
   isZeroWhereDefined,
   signedFactorsOf,
   writtenFactorCount,
@@ -127,14 +128,28 @@ describe("hasZeroFactor", () => {
 
 describe("isZeroWhereDefined", () => {
   const overX = { top: [], bottom: [fraction(0n), ONE] };
-  it("is true for a ratio read as 0 over a divisor with x, or a part not read with a written 0 factor", () => {
+  const overOne = { top: [], bottom: [ONE] };
+  it("is true for 0 not written as a polynomial, or a part not read with a written 0 factor", () => {
     assert.ok(isZeroWhereDefined(parsed("0/x"), overX));
+    assert.ok(isZeroWhereDefined(parsed("0/(1/x)"), overOne));
+    assert.ok(isZeroWhereDefined(parsed("0*x^0"), overOne));
     assert.ok(isZeroWhereDefined(parsed("0*LN(x)"), null));
   });
 
-  it("is false for 0 over a constant, a ratio that is not 0, and a part not read without a written 0 factor", () => {
-    assert.ok(!isZeroWhereDefined(parsed("0*x"), { top: [], bottom: [ONE] }));
+  it("is false for 0 written as a polynomial, a ratio that is not 0, and a part not read without a written 0 factor", () => {
+    assert.ok(!isZeroWhereDefined(parsed("0*x"), overOne));
+    assert.ok(!isZeroWhereDefined(parsed("(x-x)*x^2"), overOne));
     assert.ok(!isZeroWhereDefined(parsed("1/x"), { top: [ONE], bottom: [fraction(0n), ONE] }));
     assert.ok(!isZeroWhereDefined(parsed("(1-1)*LN(x)"), null));
+  });
+});
+
+describe("isWrittenPolynomial", () => {
+  it("takes numbers, variables, minus, +, −, * and a power by a whole number from 1", () => {
+    ["x", "2", "-x", "x+y", "x*(x-1)", "x^2", "(x+1)^(4/2)"].forEach((body) => assert.ok(isWrittenPolynomial(parsed(body)), body));
+  });
+
+  it("refuses a quotient, a call, and a power by 0, a negative, a fraction or a non-constant", () => {
+    ["x/2", "SIN(x)", "POWER(x,2)", "x^0", "x^-1", "x^0.5", "x^x"].forEach((body) => assert.ok(!isWrittenPolynomial(parsed(body)), body));
   });
 });
