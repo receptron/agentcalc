@@ -10,13 +10,14 @@ import { fitted, horizonArg, pointsArg } from "./arima";
 import { arimaSpecOf, enoughPoints, leastPoints, trendNames, withTrend, type Trend } from "./arima-args-math";
 import {
   differenced,
+  budgetedSearch,
   differencesNeeded,
   isConstant,
+  type Measured,
   nearUnitRoot,
   searchBounds,
   seasonalDifferencesNeeded,
   seasonalStrength,
-  stepwiseSearch,
   type AutoOrders,
   type Visit,
 } from "./arima-auto-math";
@@ -194,17 +195,17 @@ function autoOptions(args: string[], context: FunctionContext): Read<AutoOptions
 /** The search over the series: each candidate fitted once, and the models visited with the chosen one. */
 function searched(values: number[], options: AutoOptions, differencing: Differencing) {
   const fits = new Map<string, Fitted | null>();
-  const work = { total: 0 };
   const keyOf = (orders: AutoOrders): string => JSON.stringify(orders);
-  const criterionOf = (orders: AutoOrders): number | null => {
-    const fit = fitCandidate(values, orders, differencing, (spent) => (work.total += spent));
+  const measure = (orders: AutoOrders): Measured => {
+    const spent = { work: 0 };
+    const fit = fitCandidate(values, orders, differencing, (work) => (spent.work += work));
     fits.set(keyOf(orders), fit);
     const value = fit?.eligible ? fit.criteria[values.length <= AIC_ONLY_POINTS ? "aic" : options.criterion] : undefined;
-    return value !== undefined && Number.isFinite(value) ? value : null;
+    return { criterion: value !== undefined && Number.isFinite(value) ? value : null, work: spent.work };
   };
   const bounds = searchBounds(values.length, differencing.period, differencing.d + differencing.seasonalD <= 1);
-  const { visits, best, stopped } = stepwiseSearch(bounds, criterionOf, () => work.total > WORK_BUDGET);
-  return { visits, best, stopped: stopped || work.total > WORK_BUDGET, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
+  const { visits, best, stopped } = budgetedSearch(bounds, measure, WORK_BUDGET);
+  return { visits, best, stopped, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
 }
 
 // ARIMA.AUTO(values, [period], [horizon], [criterion], [part])

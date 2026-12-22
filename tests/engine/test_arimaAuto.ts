@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  budgetedSearch,
   differencesNeeded,
   isConstant,
   MAX_D,
@@ -62,7 +63,9 @@ describe("ARIMA.AUTO's stepwise search", () => {
     assert.equal(best && key(best.orders), key(target));
     assert.equal(new Set(visits.map((visit) => key(visit.orders))).size, visits.length);
   });
+});
 
+describe("ARIMA.AUTO's search budgets", () => {
   it("stops at the model budget", () => {
     const calls = { count: 0 };
     const { visits } = stepwiseSearch(yearly, () => -(calls.count += 1));
@@ -79,6 +82,23 @@ describe("ARIMA.AUTO's stepwise search", () => {
     );
     assert.equal(stopped, true);
     assert.equal(visits.length, 3);
+  });
+
+  it("fits nothing more once the work budget is spent, and stops a search whose last fit spends it", () => {
+    const starts = startModels(yearly).length;
+    const unit = 10;
+    const run = (budget: number) => {
+      const calls = { count: 0 };
+      const measure = () => {
+        calls.count += 1;
+        return { criterion: null, work: unit };
+      };
+      const search = budgetedSearch(yearly, measure, budget);
+      return { calls: calls.count, stopped: search.stopped };
+    };
+    assert.deepEqual(run(unit * starts), { calls: starts, stopped: false });
+    assert.deepEqual(run(unit * starts - 1), { calls: starts, stopped: true });
+    assert.deepEqual(run(unit * 2 + 1), { calls: 3, stopped: true });
   });
 
   it("screens out an AR or MA root within 1.01 of the unit circle, as myarima", () => {
@@ -133,6 +153,7 @@ describe("ARIMA.AUTO's differencing", () => {
     assert.ok(!isConstant([0.1, 0.1 + 1e-6, 0.1]));
     assert.ok(isConstant([0, 0, 0]));
     assert.ok(!isConstant([0, 1e-6, 0]));
+    assert.ok(!isConstant([1, 1, 1, 1, 1.00000005]));
   });
 
   it("stops at a constant series, and steps back where the test cannot be taken", () => {
@@ -229,6 +250,7 @@ describe("ARIMA.AUTO's arguments and parts", () => {
   it("refuses a series constant once differenced, where auto.arima fits a fixed deterministic model", () => {
     const ramp = Array.from({ length: 12 }, (_, at) => at + 1);
     const decimalRamp = Array.from({ length: 12 }, (_, at) => (at + 1) / 10);
+    assert.notDeepEqual(answer(',,,,"models"', [1, 1, 1, 1, 1.00000005]), [["#DIV/0!"]]);
     [ramp, decimalRamp].forEach((values) => ["", ',,,,"summary"', ',,,,"models"'].forEach((args) => assert.deepEqual(answer(args, values), [["#DIV/0!"]])));
     assert.deepEqual(answer("", [4, 4, 4, 4, 4, 4]), [["#DIV/0!"]]);
     assert.deepEqual(answer("", [1]), [["#DIV/0!"]]);
@@ -250,7 +272,10 @@ describe("ARIMA.AUTO's arguments and parts", () => {
     const shortSeries = [1, 0, 0.3, 0, 0];
     ['"bic"', '"aicc"'].forEach((criterion) => assert.equal(chosenLabel(criterion, shortSeries), lowestOfSearch(criterion, shortSeries)));
     assert.notEqual(chosenLabel('"bic"', shortSeries), chosenLabel('"aicc"', shortSeries));
-    assert.notEqual(chosenLabel('"bic"', shortSeries), chosenLabel('"aicc"', shortSeries));
+  });
+
+  it("tests KPSS with forecast's trunc(3√n/13) lags, so this series takes one difference", () => {
+    assert.match(String(answer(',,,,"models"', [1, 0, 1, 0, 1, 0, 3, 2, 3, 2, 3, 2])[1]?.[0]), /^ARIMA\(\d,1,\d\)/);
   });
 
   it("forecasts the horizon asked for", () => {

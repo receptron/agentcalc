@@ -120,7 +120,10 @@ def near_unit_root(fit):
 
 
 def is_constant(x):
-    gap, scale = np.mean(np.abs(x - x[0])), np.mean(np.abs(x))
+    differing = x[x != x[0]]
+    if len(differing) == 0:
+        return True
+    gap, scale = np.mean(np.abs(differing - x[0])), np.mean(np.abs(differing))
     return (gap / scale if scale > CONSTANT_TOLERANCE else gap) <= CONSTANT_TOLERANCE
 
 

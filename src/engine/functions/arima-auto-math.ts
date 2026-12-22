@@ -188,11 +188,33 @@ export const differenced = (values: readonly number[]): number[] => values.slice
 // R's all.equal tolerance, which forecast's is.constant compares against.
 const CONSTANT_TOLERANCE = Math.sqrt(Number.EPSILON);
 
+/** A candidate's criterion (null where it cannot be chosen) and the work its fit took. */
+export interface Measured {
+  criterion: number | null;
+  work: number;
+}
+
+/** stepwiseSearch under a work budget over all its fits: no fit starts once the budget is spent, and a search whose
+ *  fits spent it, by the last fit too, is stopped. */
+export function budgetedSearch(bounds: SearchBounds, measure: (orders: AutoOrders) => Measured, budget: number) {
+  const work = { total: 0 };
+  const criterionOf = (orders: AutoOrders): number | null => {
+    const measured = measure(orders);
+    work.total += measured.work;
+    return measured.criterion;
+  };
+  const search = stepwiseSearch(bounds, criterionOf, () => work.total > budget);
+  return { ...search, stopped: search.stopped || work.total > budget };
+}
+
 /** forecast's is.constant: R's all.equal of the series against its first value. */
 export function isConstant(values: readonly number[]): boolean {
   const first = values[0] ?? 0;
-  const gap = values.reduce((sum, value) => sum + Math.abs(value - first), 0) / values.length;
-  const scale = values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length;
+  // all.equal leaves out the points already equal (countEQ = FALSE) before taking either mean.
+  const differing = values.filter((value) => value !== first);
+  if (differing.length === 0) return true;
+  const gap = differing.reduce((sum, value) => sum + Math.abs(value - first), 0) / differing.length;
+  const scale = differing.reduce((sum, value) => sum + Math.abs(value), 0) / differing.length;
   return (scale > CONSTANT_TOLERANCE ? gap / scale : gap) <= CONSTANT_TOLERANCE;
 }
 
