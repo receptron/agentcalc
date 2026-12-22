@@ -8,7 +8,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { bivariateNormalCdf } from "./bivariate-normal-math";
 import { bivariateStudentCdf } from "./bivariate-student-math";
-import { normalCdf, normalDensity, studentCdf } from "./distribution-math";
+import { normalCdf, normalDensity, studentCdf, studentCdfFromBeta } from "./distribution-math";
 import { integrandNormalQuantile, integrandStudentQuantile } from "./integrand-quantile-math";
 import { symmetricPart } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
@@ -119,7 +119,7 @@ const studentIntegrand =
     return lower.reduce((product, row, i) => {
       if (product === 0) return 0;
       const stretch = Math.sqrt((df + i) / (df + state.squares));
-      const mass = studentCdf((((bounds[i] ?? 0) - partialDot(row, drawn, i)) / (row[i] ?? 1)) * stretch, df + i);
+      const mass = studentCdfFromBeta((((bounds[i] ?? 0) - partialDot(row, drawn, i)) / (row[i] ?? 1)) * stretch, df + i);
       if (i < lower.length - 1) {
         const t = Math.max(-LARGEST_DRAW, Math.min(LARGEST_DRAW, integrandStudentQuantile(share(w[i] ?? 0, mass), df + i) / stretch));
         drawn.push(t);
