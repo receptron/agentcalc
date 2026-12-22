@@ -8,8 +8,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { toScalarNumber } from "../numericCoercion";
 import type { SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
-import { blockFirstError, blockHeight } from "./cellBlock";
-import { isTooLargeToLayOut } from "./completeRows";
+import { blockFirstError } from "./cellBlock";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { abcClasses, concentrationFailure, DEFAULT_ABC_CUTS, gini, herfindahl, lorenzCurve, runLengths, theil, type TheilKind } from "./concentration-math";
 import { cellGrid, isGridReference, isLeftOut, numbersArg, optionalNumberArg, type Read } from "./table-args";
@@ -59,6 +58,7 @@ const hhiHandler: FunctionHandler = (args, context) => {
 
 /** THEIL.INDEX's parameter: 0 (T) or 1 (L). */
 function theilKindArg(args: string[], context: FunctionContext): Read<TheilKind> {
+  if ((sparseReference(args, context, SECOND_AT)?.size ?? 1) > 1) return VALUE_ERROR;
   const parameter = optionalNumberArg(args, context, SECOND_AT, 0);
   if (isSpreadsheetErrorValue(parameter)) return parameter;
   return parameter === 0 || parameter === 1 ? parameter : NUM_ERROR;
@@ -73,8 +73,9 @@ const theilHandler: FunctionHandler = (args, context) => {
 /** ABC.CLASS's cuts: shares rising strictly within (0, 1], at most one class short of Z. */
 function cutsArg(args: string[], context: FunctionContext): Read<readonly number[]> {
   if (isLeftOut(args, SECOND_AT)) return DEFAULT_ABC_CUTS;
-  const huge = hugeReference(args, context, SECOND_AT);
-  if (huge !== undefined) return huge.values.map((cell) => toScalarNumber(cell, context)).find(isSpreadsheetErrorValue) ?? NUM_ERROR;
+  const sparse = sparseReference(args, context, SECOND_AT);
+  if (sparse !== undefined && sparse.size >= LAST_CLASS_COUNT)
+    return sparse.values.map((cell) => toScalarNumber(cell, context)).find(isSpreadsheetErrorValue) ?? NUM_ERROR;
   const cuts = numbersArg(args, context, SECOND_AT);
   if (isSpreadsheetErrorValue(cuts)) return cuts;
   const rising = cuts.every((cut, at) => cut > (cuts[at - 1] ?? 0) && cut <= 1);
@@ -89,16 +90,21 @@ const abcHandler: FunctionHandler = (args, context) => {
   return alongSeries(series, abcClasses(series.values, cuts));
 };
 
-/** A reference too large to lay out, kept as its stored cells. */
-function hugeReference(args: string[], context: FunctionContext, at: number): SparseGrid | undefined {
+/** A reference read as its stored cells, as the sheet keeps one reaching past the cells written, so its blank places
+ *  are never laid out. */
+function sparseReference(args: string[], context: FunctionContext, at: number): SparseGrid | undefined {
+  if (isLeftOut(args, at)) return undefined;
   const arg = requiredArg(context, args, at).trim();
-  const sparse = isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null;
-  return sparse && isTooLargeToLayOut(blockHeight(sparse), sparse.columns) ? sparse : undefined;
+  return (isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null) ?? undefined;
 }
 
-/** A series of numbers; a reference too large to lay out is no row or column, #VALUE! as seriesArg answers it. */
-const numberSeries = (args: string[], context: FunctionContext, at: number): Read<Series> =>
-  hugeReference(args, context, at) === undefined ? seriesArg(args, context, at) : VALUE_ERROR;
+const isSeriesShape = ({ size, columns }: SparseGrid): boolean => columns === 1 || size === columns;
+
+/** A series of numbers; a stored-cell reference that is no row or column is #VALUE!, as seriesArg answers it. */
+function numberSeries(args: string[], context: FunctionContext, at: number): Read<Series> {
+  const sparse = sparseReference(args, context, at);
+  return sparse === undefined || isSeriesShape(sparse) ? seriesArg(args, context, at) : VALUE_ERROR;
+}
 
 /** A sparse block in reading order as pieces of one stored cell or a run of blank places. */
 function sparsePieces({ size, places, values }: SparseGrid): [CellValue, number][] {
@@ -114,8 +120,8 @@ function sparsePieces({ size, places, values }: SparseGrid): [CellValue, number]
 
 // RLE(values)
 const rleHandler: FunctionHandler = (args, context) => {
-  const huge = hugeReference(args, context, 0);
-  if (huge !== undefined) return blockFirstError(huge) ?? runLengths(sparsePieces(huge));
+  const sparse = sparseReference(args, context, 0);
+  if (sparse !== undefined) return blockFirstError(sparse) ?? runLengths(sparsePieces(sparse));
   const cells = cellGrid(args, context, 0).flat();
   const error = cells.find(isSpreadsheetErrorValue);
   return error ?? runLengths(cells.map((cell) => [cell, 1]));

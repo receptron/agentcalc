@@ -77,7 +77,7 @@ describe("concentration measures at either end of the doubles", () => {
     assert.ok(Math.abs(Number(formulaValue("=GINI({1E-200,2E-200,1E200}, {1,1,0})")) - 1 / 6) < 1e-15);
     assert.ok(Math.abs(Number(formulaValue("=GINI({1E-200,1E200}, {1E200,1E-200})")) - 0.5) < 1e-15);
     assert.equal(formulaValue("=GINI({1E308,1E308})"), 0);
-    assert.equal(formulaValue("=GINI({1,2}, {1E308,1E308})"), formulaValue("=GINI({1,2})"));
+    assert.ok(Math.abs(Number(formulaValue("=GINI({1,2}, {1E308,1E308})")) - 1 / 6) < 1e-15);
     assert.deepEqual(spilledBeside("=LORENZ({1E308,1E308})", [[0]])[1]?.slice(0, 2), [0.5, 0.5]);
   });
 
@@ -114,8 +114,15 @@ describe("concentration measures' arguments", () => {
       "=ROWS(RLE(S!A1:XFD262144))",
       "=INDEX(RLE(S!A1:XFD262144), 2, 2)",
       "=RLE(E!A1:XFD262144)",
+      "=THEIL.INDEX({1,2}, S!A1:XFD262144)",
+      "=ROWS(RLE(S!A1:XFD8192))",
+      "=INDEX(RLE(S!A1:XFD8192), 2, 2)",
+      "=GINI(S!A1:XFD8192)",
+      "=ABC.CLASS({1,2}, S!A1:XFD8192)",
+      "=INDEX(RLE(S!A1:A4), 2, 2)",
     ];
-    assert.deepEqual(valuesOn(sheets, formulas), ["#VALUE!", "#VALUE!", "#NUM!", "#N/A", 2, 2 ** 32 - 1, "#N/A"]);
+    const answers = ["#VALUE!", "#VALUE!", "#NUM!", "#N/A", 2, 2 ** 32 - 1, "#N/A", "#VALUE!", 2, 2 ** 27 - 1, "#VALUE!", "#NUM!", 3];
+    assert.deepEqual(valuesOn(sheets, formulas), answers);
   });
 
   it("read their arguments in order before refusing a value", () => {
@@ -127,6 +134,34 @@ describe("concentration measures' arguments", () => {
       ["=GINI({1,-1}, NA())", "#N/A"],
       ["=THEIL.INDEX({-1,2}, NA())", "#N/A"],
       ['=ABC.CLASS({0,0}, "x")', "#VALUE!"],
+      ["=ABC.CLASS(NA(), 1/0)", "#N/A"],
+      ["=ABC.CLASS(1/0, NA())", "#DIV/0!"],
+      ["=THEIL.INDEX({1,2,6}, 2)", "#NUM!"],
     ]);
+    assert.equal(formulaValue("=THEIL.INDEX({1,2,6}, 0)"), formulaValue("=THEIL.INDEX({1,2,6})"));
+    const cuts = (count: number): string => `=ABC.CLASS({1,2}, SEQUENCE(1, ${count}, 1, 1) / ${count})`;
+    assert.equal(spilledBeside(cuts(25), [[0]])[0]?.[0], "Y");
+    assert.equal(formulaValue(cuts(26)), "#NUM!");
+  });
+});
+
+describe("concentration measures near equality and the ends of the doubles", () => {
+  it("keep signs, small results and finite totals in either order", () => {
+    assert.equal(formulaValue("=GINI({0.1,0.1,0.1,0.1})"), 0);
+    const w = 1e-20;
+    assert.ok(Math.abs(Number(formulaValue("=GINI({1,2}, {1,1E-20})")) / (w / ((1 + w) * (1 + 2 * w))) - 1) < 1e-12);
+    assert.equal(formulaValue("=THEIL.INDEX({0.1,0.1,0.1})"), 0);
+    assert.ok(Number(formulaValue("=THEIL.INDEX({1,1.0000000001}, 1)")) > 0);
+    assert.ok(Number(formulaValue("=THEIL.INDEX({1,1.0000000001})")) > 0);
+    const [big, small] = [2 ** 512 * (1 - 2 ** -53), 0.9 * 2 ** 485];
+    const hhi = (column: number[]): CellValue =>
+      spilledBeside(
+        "=HHI(A1:A5)",
+        column.map((value) => [value]),
+      )[0]?.[0] ?? "";
+    assert.equal(hhi([big, small, small, small, small]), hhi([small, small, small, small, big]));
+    const shares = (above: number): CellValue[] => spilledBeside(`=ABC.CLASS({${0.8 + above},${0.2 - above}})`, [[0]])[0]?.slice(0, 1) ?? [];
+    assert.deepEqual(shares(5e-11), ["A"]);
+    assert.deepEqual(shares(2e-10), ["B"]);
   });
 });
