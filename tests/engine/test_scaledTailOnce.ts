@@ -1,12 +1,16 @@
 // A probability scaled by a power of 2 after its last rounding is rounded twice where it is subnormal (#178): a
 // two-sided t p, twice the smaller F tail, McNemar's exact p and the t mass between 0 and a subnormal t. Checked against
-// mpmath in units of the smallest double (tests/tools/generate_scaled_tail_once_reference.py), and the rule itself.
+// mpmath in units of the smallest double (tests/tools/generate_scaled_tail_once_reference.py), through each caller,
+// and the rule itself: a normal answer is the plain product, as it always was.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fTwoSided } from "../../src/engine/functions/distribution-families-math.ts";
-import { studentTwoTail, tTestProbability } from "../../src/engine/functions/distribution-math.ts";
+import { doubledStudentTail, studentUpperTail, tTestProbability } from "../../src/engine/functions/distribution-math.ts";
+import { dunnettTail, loadingsOf } from "../../src/engine/functions/dunnett-tail-math.ts";
+import { inference } from "../../src/engine/functions/ols-math.ts";
+import { valuesOf } from "./formulaColumns.ts";
 import { mcnemar } from "../../src/engine/functions/proportion-tests-math.ts";
 import { scaledOnce } from "../../src/engine/functions/scaled-once-math.ts";
 import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
@@ -18,6 +22,20 @@ const SMALLEST_NORMAL = 2.2250738585072014e-308;
 const P_COLUMN = 4;
 const TWICE = 2;
 const HALF = 0.5;
+const BRUNNER_MUNZEL_SIZE = 72;
+const CONOVER_SIZE = 148;
+// One sample n − 1 zeros and a 2, the other n − 1 threes and a 1: a p far into the subnormals.
+const ODD_FORMULAS = [
+  "=BRUNNERMUNZEL.TEST(A1:A72,B1:B72)",
+  "=INDEX(CONOVER.TEST(C1:C148,D1:D148),2,5)",
+  "=F.TEST(E1:E4,F1:F3)",
+  '=INDEX(GOLDFELDQUANDT.TEST(G1:G10,,,5,,"two-sided"),2,2)',
+];
+const F_TEST_FIRST = [-1e-105, 1e-105, 0, 0];
+const F_TEST_SECOND = [-1, 1, 0];
+const GOLDFELD_QUANDT_Y = [-1, 1, 0, 0, 0, -1e-106, 1e-106, 0, 0, 0];
+// A t whose two-sided p lies in [N, 2N), N the smallest normal double: half of it, the tail, is subnormal.
+const NORMAL_BINADE_T: [number, number] = [4.1e102, 3];
 
 type Row = Record<string, number>;
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && Object.values(value).every((entry) => typeof entry === "number");
@@ -42,13 +60,38 @@ const assertRoundedOnce = (answer: unknown, row: Row): void => {
 };
 
 describe("a scaled probability rounded once against mpmath (#178)", () => {
-  it("takes a two-sided t p whole: P(|T| > t), the t-test's and a coefficient table's", () => {
+  it("doubles a t tail before it is rounded: the t-test's, a coefficient table's, LINEST's inference and Dunnett's", () => {
     rowsOf("twoSidedT").forEach((row) => {
       const [t, df] = [field(row, "t"), field(row, "df")];
-      assertRoundedOnce(studentTwoTail(t, df), row);
+      assertRoundedOnce(doubledStudentTail(t, df), row);
       assertRoundedOnce(tTestProbability({ t, df }, TWICE), row);
       assertRoundedOnce(testedRow("x", t, 1, { df })[P_COLUMN], row);
+      assertRoundedOnce(inference(t, 1, df)[1], row);
+      assertRoundedOnce(dunnettTail(t, loadingsOf(1, [1]), df, "two-sided"), row);
     });
+  });
+
+  it("answers an odd count of the smallest double through each formula, which doubling a rounded tail never gives", () => {
+    const repeated = (count: number, value: number, last: number): number[] => [...Array.from({ length: count - 1 }, () => value), last];
+    const answers = valuesOf(ODD_FORMULAS, [
+      repeated(BRUNNER_MUNZEL_SIZE, 0, 2),
+      repeated(BRUNNER_MUNZEL_SIZE, 3, 1),
+      repeated(CONOVER_SIZE, 0, 2),
+      repeated(CONOVER_SIZE, 3, 1),
+      F_TEST_FIRST,
+      F_TEST_SECOND,
+      GOLDFELD_QUANDT_Y,
+    ]);
+    answers.forEach((answer, at) => {
+      assert.ok(typeof answer === "number" && answer < SMALLEST_NORMAL && (answer / Number.MIN_VALUE) % 2 === 1, `${ODD_FORMULAS[at]}: ${String(answer)}`);
+    });
+  });
+
+  it("keeps a normal doubled t tail as the plain product, in the first normal binade too", () => {
+    const [t, df] = NORMAL_BINADE_T;
+    const answer = doubledStudentTail(t, df);
+    assert.ok(answer >= SMALLEST_NORMAL && answer < TWICE * SMALLEST_NORMAL);
+    assert.equal(answer, TWICE * studentUpperTail(t, df));
   });
 
   it("doubles the smaller F tail before it is rounded", () => {
@@ -84,8 +127,14 @@ describe("scaledOnce", () => {
     assert.deepEqual(scales, [1]);
   });
 
-  it("asks for the scaled answer where the plain one is subnormal, or zero", () => {
-    [Number.MIN_VALUE, 0, SMALLEST_NORMAL / TWICE].forEach((plain) => {
+  it("takes a normal product as it stands, though the plain answer is subnormal", () => {
+    const { scales, compute } = recorder({ 1: SMALLEST_NORMAL / TWICE });
+    assert.equal(scaledOnce(TWICE, compute), SMALLEST_NORMAL);
+    assert.deepEqual(scales, [1]);
+  });
+
+  it("asks for the scaled answer where the product is subnormal, or zero", () => {
+    [Number.MIN_VALUE, 0, SMALLEST_NORMAL / 4].forEach((plain) => {
       const { scales, compute } = recorder({ 1: plain, 2: 3 * Number.MIN_VALUE });
       assert.equal(scaledOnce(TWICE, compute), 3 * Number.MIN_VALUE);
       assert.deepEqual(scales, [1, TWICE]);

@@ -14,6 +14,7 @@ import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { scaledOnce } from "./scaled-once-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
@@ -150,6 +151,11 @@ export function studentTwoTail(t: number, df: number): number {
   if (df >= LARGE_DF) return 2 * largeDfUpperTail(t, df);
   return studentTailBeta(t, df, 1);
 }
+
+/** A two-sided p, 2·P(T > t) for t ≥ 0, as the callers had it wherever it is normal; below the normals the tail is
+ *  asked for doubled, so it is rounded once. */
+export const doubledStudentTail = (t: number, df: number): number => scaledOnce(TWO_SIDES, (scale) => studentUpperTail(t, df, scale));
+const TWO_SIDES = 2;
 
 /** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8: the normal tail at
  *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
@@ -303,4 +309,4 @@ export function welchT(first: SampleSummary, second: SampleSummary): TStatistic 
 
 /** The p-value of a t statistic: one tail, or both. */
 export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number =>
-  tails === 1 ? studentUpperTail(Math.abs(t), df) : studentTwoTail(Math.abs(t), df);
+  tails === 1 ? studentUpperTail(Math.abs(t), df) : doubledStudentTail(Math.abs(t), df);

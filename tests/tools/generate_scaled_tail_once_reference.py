@@ -23,10 +23,18 @@ FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "scaled-
 SMALLEST = mpmath.mpf(2) ** -1074
 HALF = mpmath.mpf(1) / 2
 # (t, ν) for P(|T| > t), (x, d1, d2) for the F tails, (smaller count, discordant pairs) for McNemar, (t, ν) for the mass.
-TWO_SIDED_T = [(1.7568327369052262e100, 3.1270523611084635), (5.251566230824471e228, 1.367201345183894)]
-F_TAILS = [(1.3425322666294354e-49, 13, 29), (1.4491327847273302e-128, 5, 29), (6.7553418410918395e44, 29, 14)]
+TWO_SIDED_T = [(1.7568327369052262e100, 3.1270523611084635), (5.251566230824471e228, 1.367201345183894), (1e105, 3)]
+# The last pair is one ratio both ways round, where the unscaled lower front was taken as vanished before doubling.
+F_TAILS = [
+    (1.3425322666294354e-49, 13, 29),
+    (1.4491327847273302e-128, 5, 29),
+    (6.7553418410918395e44, 29, 14),
+    (8.666545378453628e-217, 3, 2),
+    (1 / 8.666545378453628e-217, 2, 3),
+]
 MCNEMAR = [(2, 1085), (3, 1091)]
-CENTRAL_MASS = [(8.1559192e-316, 0.24876370662673802), (1.61095650257e-313, 1.9666723738015859), (2.35060764653e-313, 9.185144686393603)]
+# The first is below the central-mass bound of ν, whose mass takes the other beta route.
+CENTRAL_MASS = [(1e-314, 0.01), (8.1559192e-316, 0.24876370662673802), (1.61095650257e-313, 1.9666723738015859), (2.35060764653e-313, 9.185144686393603)]
 
 
 def units(value):

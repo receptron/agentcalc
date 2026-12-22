@@ -8,23 +8,31 @@ subnormal answer twice: once onto the subnormal grid, then again (halving) or at
 ## Audit of `regularizedBetaFromLogs` callers
 
 - Scaled afterwards, fixed here: the t mass ½·I_x(½, ν/2) (`studentCentralMass`, both routes); twice the t tail in
-  `tTestProbability`, the coefficient tables (`testedRow`), Conover's post-hoc, Dunnett's single-comparison tail and
-  Brunner–Munzel; twice the smaller F tail in `F.TEST` and Goldfeld–Quandt; twice the binomial tail in McNemar's exact p.
+  `tTestProbability`, the coefficient tables (`testedRow`), LINEST's `inference` (`ols-math.ts`), Conover's post-hoc,
+  Dunnett's single-comparison tail and Brunner–Munzel; twice the smaller F tail in `F.TEST` and Goldfeld–Quandt; twice the binomial tail in McNemar's exact p.
 - Not scaled: the correlation p, the beta quadrature's tails, the binomial upper tail and the negative binomial CDF,
   `BETA`'s incomplete beta. Already scaled inside: the F tails' and the t tail's own `scale`.
-- Left as they are: the noncentral t sums Poisson-weighted betas (many roundings by construction); the normal
-  tails and `studentTwoTail` past `LARGE_DF` go through the incomplete gamma, whose `scale` handles only a factor above 1.
+- Left as they are: the noncentral t sums Poisson-weighted betas (many roundings by construction); `ANSARI.TEST`'s
+  exact p is a count ratio, not a beta; twice a normal tail (two-sided z, and the t past `LARGE_DF` in
+  `studentTwoTail`) is a separate change: the whole two-sided normal tail is the incomplete gamma at z²/2 without a
+  scale, while a halved one-sided normal tail would need the gamma's `scale` below 1.
 
 ## Approach
 
 - `scaled-once-math.ts` (pure): `scaledOnce(factor, compute)` returns factor · compute(1) as it stands wherever that
-  and compute(1) are normal (the product is exact there, so the answer is main's bit for bit), and compute(factor)
-  otherwise, the factor applied before the answer's own rounding.
-- The t sites take `studentTwoTail`, P(|T| > t) whole, measured equal to twice the tail wherever that is normal.
+  product is normal, so every normal answer is main's bit for bit, and compute(factor) otherwise, the factor applied
+  before the answer's own rounding.
+- The t sites take `doubledStudentTail(t, ν)` = `scaledOnce(2, scale => studentUpperTail(t, ν, scale))`.
+- The incomplete beta's lower side took a front as vanished by the unscaled bound; a scale above 1 now lifts that
+  bound by ln scale (`lowerScaleLift`), so a doubled tail of a unit or so, and an inverse's scaled target, is no
+  longer 0.
 - `fTwoSided` (distribution-families-math.ts) is twice the smaller F tail, shared by `F.TEST` and Goldfeld–Quandt.
 
 ## Tests
 
 - `tests/tools/generate_scaled_tail_once_reference.py` (mpmath; the binomial exact): inputs where the old doubling or
   halving landed a unit away, the answers in units of the smallest double.
-- `tests/engine/test_scaledTailOnce.ts`: each caller within half a unit of the reference; `scaledOnce` both ways.
+- `tests/engine/test_scaledTailOnce.ts`: each caller within half a unit of the reference; through the formulas
+  (`BRUNNERMUNZEL.TEST`, `CONOVER.TEST`, `F.TEST`, `GOLDFELDQUANDT.TEST`) an odd count of the smallest double, which
+  doubling a rounded tail never gives; a doubled t tail in the first normal binade as the plain product; `scaledOnce`
+  both ways.
