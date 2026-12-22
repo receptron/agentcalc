@@ -25,7 +25,7 @@ OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "ode-event-r
 SWAP = "HSTACK(INDEX(y, 2), -INDEX(y, 1))"
 CANNON = "HSTACK(INDEX(y, 2), -9.81)"
 TANK = "-0.5*SQRT(MAX(y, 0))"
-# A leaking tank: DOP853 integrates the plain tank's quadratic exactly, so its error norm is rounding noise.
+# A leaking tank: on the plain tank DOP853's early error norms are so small that roundoff moves its step sizes.
 LEAKY = "-0.5*SQRT(MAX(y, 0)) - 0.1*y"
 LOTKA = "HSTACK(1.5*INDEX(y, 1) - INDEX(y, 1)*INDEX(y, 2), -3*INDEX(y, 2) + INDEX(y, 1)*INDEX(y, 2))"
 

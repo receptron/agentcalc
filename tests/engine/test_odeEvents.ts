@@ -59,6 +59,11 @@ describe("closed forms", () => {
     assert.ok(close(t, 20 / 9.81, 1e-12) && close(height, 0, 1e-12) && close(speed, -10, 1e-12), String(rows.at(-1)));
   });
 
+  it("finds the event time to brentq's 4ε, not its default absolute tolerance", () => {
+    const rows = spilled("=ODE.SOLVE(LAMBDA(t, y, 1), {0, 1}, 0, , , , , LAMBDA(t, y, t^2 - 0.1))");
+    assert.ok(Math.abs(Number(rows.at(-1)?.[0]) - Math.sqrt(0.1)) < 1e-14, String(rows.at(-1)));
+  });
+
   it("records every zero of cos t over the span, or only the rising or falling ones", () => {
     const zeros = (direction: number): unknown[] =>
       spilled(
@@ -91,6 +96,7 @@ describe("the event's arguments", () => {
       '=ODE.SOLVE(LAMBDA(t, y, -y), {0, 1}, 1, , , , , LAMBDA(t, y, y), , "x")',
     ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
     assert.equal(formulaValue("=ODE.SOLVE(LAMBDA(t, y, -y), {0, 1}, 1, , , , , LAMBDA(t, y, NA()))"), "#N/A");
+    assert.equal(formulaValue("=ODE.SOLVE(LAMBDA(t, y, -y), {0, 1}, 1, , , , , LAMBDA(t, y, y), NA(), 1/0)"), "#N/A");
   });
 });
 
