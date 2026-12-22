@@ -132,8 +132,37 @@ export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonl
   const optimum = certifiedOptimum(problem, nearlyActive(rows, exactX));
   if (optimum === null) return ["no active set certifies an optimum"];
   const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum.x) : [];
-  const deficit = checks === "rows and objective, row deficit allowed" ? rowDeficitAllowance(rows, optimum, exactX) : ZERO;
-  return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objectiveFaults(problem, exactX, optimum.x, deficit)];
+  const objective =
+    checks === "rows and objective, row deficit allowed" ? deficitObjectiveFaults(problem, rows, optimum, exactX) : objectiveFaults(problem, exactX, optimum.x);
+  return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objective];
+}
+
+/** ½·dᵀQd for d = x − x*: the part of f(x) − f* the rows' misses do not account for, as a message when it exceeds
+ *  objectiveAllowance. */
+export function remainderFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], optimum: readonly Rational[]): string[] {
+  const d = exactX.map((value, i) => minus(value, optimum[i] ?? ZERO));
+  const remainder = times(
+    HALF,
+    d.reduce((sum, value, i) => plus(sum, times(value, exactDot(problem.q[i] ?? [], d))), ZERO),
+  );
+  const allowed = objectiveAllowance(problem, exactX);
+  return atMostRational(remainder, allowed) ? [] : [`quadratic remainder ${toDouble(remainder)}, allowed ${toDouble(allowed)}`];
+}
+
+/** objectiveFaults, where the row deficit may cover f below the optimum only when the quadratic remainder fits the
+ *  objective allowance: the deficit bounds every point below the optimum, so alone it would also pass a descent along
+ *  a direction no row constrains. */
+function deficitObjectiveFaults(
+  problem: QuadraticProgramSpec,
+  rows: readonly ConstraintRow[],
+  optimum: CertifiedOptimum,
+  exactX: readonly Rational[],
+): string[] {
+  const plain = objectiveFaults(problem, exactX, optimum.x);
+  if (plain.length === 0) return [];
+  const rescued = objectiveFaults(problem, exactX, optimum.x, rowDeficitAllowance(rows, optimum, exactX));
+  const remainder = remainderFaults(problem, exactX, optimum.x);
+  return rescued.length === 0 && remainder.length === 0 ? [] : [...plain, ...remainder];
 }
 
 /** Every way the answer x falls short of the program's exact optimum; empty when it is the optimum up to rounding. */

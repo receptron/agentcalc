@@ -26,6 +26,9 @@ allowance (`objectiveFaults`).
 - `tests/engine/quadraticProgramVerdict.ts`: `rowDeficitAllowance` is Σ|μᵢ| times the answer's actual miss of active
   row i. `objectiveFaults` adds it only where f(x) is below the optimum. Only the rescaled program's own verdict in
   `rescaledAnswerFaults` uses it. Ordinary verdicts, Q·x and feasibility checks are unchanged.
+- Where the deficit is needed to pass, the quadratic remainder ½dᵀQd (d = x − x*) must also fit the objective
+  allowance: the deficit bounds every point below the optimum, so alone it would pass a descent along a direction no
+  row constrains (review round 4).
 - `docs/functions.md` states the effect, under the QUADPROG correction bullet.
 
 ## Tests

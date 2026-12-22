@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { certifiedOptimum, constraintRows, isExactlyInfeasible } from "./quadraticProgramExact.ts";
-import { rationalOf } from "./exactRational.ts";
+import { rationalOf, times } from "./exactRational.ts";
 import { box, mappedAnswer, none, zero } from "./quadraticProgramFixtures.ts";
 import {
   answerFaults,
@@ -488,11 +488,52 @@ describe("the row deficit an objective verdict allows below the optimum", () => 
     const deficit = rowDeficitAllowance(rows, optimum, below);
     assert.notDeepEqual(objectiveFaults(oneSided, below, optimum.x), []);
     assert.deepEqual(objectiveFaults(oneSided, below, optimum.x, deficit), []);
-    assert.notDeepEqual(objectiveFaults(oneSided, below, optimum.x, rowDeficitAllowance(rows, optimum, [rationalOf(1 - 2 ** -32)])), []);
+    assert.notDeepEqual(objectiveFaults(oneSided, below, optimum.x, times(rationalOf(0.75), deficit)), []);
+  });
+
+  it("weighs an equality's miss by its multiplier's magnitude, whichever its sign", () => {
+    const pinned: QuadraticProgramSpec = { q: [[2]], c: [0], inequalities: none, equalities: { coefficients: [[1]], rhs: [1] }, bounds: box(-10, 10, 1) };
+    const pinnedOptimum = certifiedOptimum(pinned);
+    if (pinnedOptimum === null) assert.fail("no certified optimum");
+    assert.ok(pinnedOptimum.mu.every((value) => toDouble(value) < 0));
+    assert.equal(toDouble(rowDeficitAllowance(constraintRows(pinned), pinnedOptimum, below)), 2 * 2 ** -30);
   });
 
   it("does not cover f above the optimum", () => {
     if (optimum === null) assert.fail("no certified optimum");
     assert.notDeepEqual(objectiveFaults(oneSided, above, optimum.x, rationalOf(1)), []);
+  });
+});
+
+/** min x + z²/2 with x + y = 2, 4x + 5y = 9: the optimum (1, 1, 0); z is constrained by no row. */
+const freeDescent: QuadraticProgramSpec = {
+  q: [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 1],
+  ],
+  c: [1, 0, 0],
+  inequalities: none,
+  equalities: {
+    coefficients: [
+      [1, 1, 0],
+      [4, 5, 0],
+    ],
+    rhs: [2, 9],
+  },
+  bounds: [
+    { lower: 0, upper: 2 },
+    { lower: 0, upper: 2 },
+    { lower: -1, upper: 1 },
+  ],
+};
+
+describe("the row deficit beside a descent no row constrains", () => {
+  it("does not cover f below the optimum where the quadratic remainder exceeds the objective allowance", () => {
+    const e = 2 ** -46;
+    const answer = [1 - 8 * e, 1 + 7 * e, 2 ** -22];
+    const verdict = rescaledAnswerFaults(freeDescent, freeDescent, answer, [1, 1, 1]);
+    assert.equal(verdict.fallback, "none");
+    assert.ok(verdict.faults.some((fault) => fault.includes("quadratic remainder")));
   });
 });
