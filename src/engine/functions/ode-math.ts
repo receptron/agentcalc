@@ -4,10 +4,11 @@
  * steps are scipy's. Pure: a derivative function in, a row per time out (or the failure).
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
+import { brentRoot } from "./brent-math";
 import { nextAfter } from "./double-double-math";
-import { DOP853, RK45, rungeKuttaStep, type AcceptedStep, type Call, type Scheme } from "./runge-kutta-math";
+import { DOP853, RK45, rungeKuttaStep, type AcceptedStep, type Call, type Interpolant, type Scheme } from "./runge-kutta-math";
 import type { Read } from "./table-args";
 
 /** The derivatives at (t, y), one per component, or the error the function answers there. */
@@ -16,12 +17,24 @@ export type Derivatives = (t: number, y: readonly number[]) => Read<number[]>;
 export const ODE_METHODS = ["rk45", "dop853"] as const;
 export type OdeMethod = (typeof ODE_METHODS)[number];
 
+/** The event function g(t, y), whose zero is the event, or the error it answers there. */
+export type EventFunction = (t: number, y: readonly number[]) => Read<number>;
+
+export interface OdeEvent {
+  g: EventFunction;
+  /** Stop at the first event; otherwise every event over the span is answered instead of the solution. */
+  terminal: boolean;
+  /** Only rising (> 0) or falling (< 0) zeros count; 0 counts both. */
+  direction: number;
+}
+
 export interface OdeOptions {
   method: OdeMethod;
   rtol: number;
   atol: number;
   /** Times to answer at, ordered from t0 towards tf; left out, every step the solver takes is answered. */
   times?: readonly number[];
+  event?: OdeEvent;
 }
 
 export interface OdeRow {
@@ -46,6 +59,8 @@ const GUESS_GROWTH = 100;
 const FLAT_SHRINK = 1e-3;
 // scipy raises rtol to 100ε.
 const MIN_RTOL = 100 * Number.EPSILON;
+// solve_event_equation's brentq tolerance, 4ε.
+const EVENT_XTOL = 4 * Number.EPSILON;
 
 const SCHEMES: Readonly<Record<OdeMethod, Scheme>> = { rk45: RK45, dop853: DOP853 };
 
@@ -139,21 +154,50 @@ export function timesFit(times: readonly number[], t0: number, tf: number): bool
   return times.every((time, index) => time >= low && time <= high && (index === 0 || direction * (time - (times[index - 1] ?? time)) > 0));
 }
 
-/** The rows a step answers: the requested times it reaches, by its dense output, or else its own end. */
-function rowsOf(problem: Problem, step: AcceptedStep, times: readonly number[] | undefined): Read<OdeRow[]> {
+/** The step's dense output, built once and only when something asks for it. */
+function lazyInterpolant(problem: Problem, step: AcceptedStep): () => Read<Interpolant> {
+  const cache: { built?: Read<Interpolant> } = {};
+  return () => (cache.built ??= problem.scheme.dense(step, problem.call) ?? NUM_ERROR);
+}
+
+/** The rows a step answers up to `end`: the requested times it reaches, by its dense output, or else its own end. */
+function rowsOf(problem: Problem, step: AcceptedStep, end: number, times: readonly number[] | undefined, dense: () => Read<Interpolant>): Read<OdeRow[]> {
   if (!times) return [{ t: step.t, y: step.y }];
-  const reached = times.filter((time) => problem.direction * (time - step.t) <= 0);
+  const reached = times.filter((time) => problem.direction * (time - end) <= 0);
   if (reached.length === 0) return [];
-  const interpolant = problem.scheme.dense(step, problem.call);
-  if (interpolant === null) return NUM_ERROR;
+  const interpolant = dense();
   return isSpreadsheetErrorValue(interpolant) ? interpolant : reached.map((t) => ({ t, y: interpolant(t) }));
 }
 
+/** scipy's find_active_events: g reaches or crosses zero over the step, in the counted direction. */
+function crosses(g: number, gNew: number, direction: number): boolean {
+  const [up, down] = [g <= 0 && gNew >= 0, g >= 0 && gNew <= 0];
+  return direction > 0 ? up : direction < 0 ? down : up || down;
+}
+
+interface EventCheck {
+  g: number;
+  crossing: OdeRow | null;
+}
+
+/** g at the step's end, and where it crosses zero within the step: brentq on g over the dense output. */
+function eventCheck(event: OdeEvent, gOld: number, step: AcceptedStep, dense: () => Read<Interpolant>): Read<EventCheck> {
+  const g = event.g(step.t, step.y);
+  if (isSpreadsheetErrorValue(g)) return g;
+  if (!crosses(gOld, g, event.direction)) return { g, crossing: null };
+  const interpolant = dense();
+  if (isSpreadsheetErrorValue(interpolant)) return interpolant;
+  const root = brentRoot((t) => event.g(t, interpolant(t)), step.tOld, step.t, EVENT_XTOL);
+  return isSpreadsheetErrorValue(root) ? root : { g, crossing: { t: root, y: interpolant(root) } };
+}
+
 /** The solution of dy/dt = f(t, y), y(t0) = y0, from t0 to tf (backwards when tf < t0): a row at each requested
- *  time, or at each step; #NUM! for times outside the span or out of order, a step that underflows or a budget spent. */
+ *  time, or at each step, ending at a terminal event; or a row per event when the event is not terminal (#N/A
+ *  for none). #NUM! for times outside the span or out of order, a step that underflows or a budget spent. */
 export function solveOde(f: Derivatives, t0: number, tf: number, y0: readonly number[], options: OdeOptions, meter: WorkMeter = unmetered): Read<OdeRow[]> {
   if (options.times && !timesFit(options.times, t0, tf)) return NUM_ERROR;
-  if (t0 === tf) return (options.times ?? [t0]).map((t) => ({ t, y: [...y0] }));
+  const recordsEvents = options.event?.terminal === false;
+  if (t0 === tf) return recordsEvents ? NA_ERROR : (options.times ?? [t0]).map((t) => ({ t, y: [...y0] }));
   const problem: Problem = {
     scheme: SCHEMES[options.method],
     call: budgeted(f, meter),
@@ -167,20 +211,54 @@ export function solveOde(f: Derivatives, t0: number, tf: number, y0: readonly nu
   if (isSpreadsheetErrorValue(f0)) return f0;
   const hAbs = initialStep(problem, t0, y0, f0);
   if (isSpreadsheetErrorValue(hAbs)) return hAbs;
-  return rowsToEnd(problem, { t: t0, y: [...y0], f: f0, hAbs }, options.times, options.times ? [] : [{ t: t0, y: [...y0] }]);
+  const g = options.event ? options.event.g(t0, y0) : 0;
+  if (isSpreadsheetErrorValue(g)) return g;
+  const rows = options.times ? [] : [{ t: t0, y: [...y0] }];
+  const run = runToEnd(problem, { state: { t: t0, y: [...y0], f: f0, hAbs }, times: options.times, g, rows, crossings: [] }, options.event);
+  if (isSpreadsheetErrorValue(run)) return run;
+  if (!recordsEvents) return run.rows;
+  return run.crossings.length > 0 ? run.crossings : NA_ERROR;
 }
 
-/** Steps from `state` to tf, gathering the rows. */
-function rowsToEnd(problem: Problem, start: SolverState, times: readonly number[] | undefined, rows: OdeRow[]): Read<OdeRow[]> {
-  const run = { state: start, times };
+interface Run {
+  state: SolverState;
+  times: readonly number[] | undefined;
+  /** The event function at the state, 0 when there is no event. */
+  g: number;
+  rows: OdeRow[];
+  crossings: OdeRow[];
+}
+
+/** Steps from the run's state to tf, or to a terminal event, gathering the rows and the events. */
+function runToEnd(problem: Problem, run: Run, event: OdeEvent | undefined): Read<Run> {
   while (problem.direction * (run.state.t - problem.tf) < 0) {
     const accepted = acceptedStep(problem, run.state);
     if (isSpreadsheetErrorValue(accepted)) return accepted;
-    const found = rowsOf(problem, accepted.step, run.times);
-    if (isSpreadsheetErrorValue(found)) return found;
-    rows.push(...found);
-    run.times = run.times?.slice(found.length);
+    const stopped = recordStep(problem, run, accepted.step, event);
+    if (isSpreadsheetErrorValue(stopped)) return stopped;
+    if (stopped) return run;
     run.state = { t: accepted.step.t, y: accepted.step.y, f: accepted.step.f, hAbs: accepted.hAbs };
   }
-  return rows;
+  return run;
+}
+
+/** Adds one accepted step's rows and event to the run; true when a terminal event ends the integration there. */
+function recordStep(problem: Problem, run: Run, step: AcceptedStep, event: OdeEvent | undefined): Read<boolean> {
+  const dense = lazyInterpolant(problem, step);
+  const check = event ? eventCheck(event, run.g, step, dense) : { g: run.g, crossing: null };
+  if (isSpreadsheetErrorValue(check)) return check;
+  const stop = event?.terminal && check.crossing ? check.crossing : null;
+  const found = rowsOf(problem, step, stop?.t ?? step.t, run.times, dense);
+  if (isSpreadsheetErrorValue(found)) return found;
+  run.rows.push(...(stop ? endedAt(found, stop, run.times) : found));
+  run.times = run.times?.slice(found.length);
+  run.g = check.g;
+  if (check.crossing) run.crossings.push(check.crossing);
+  return stop !== null;
+}
+
+/** A terminal step's rows, ending on the event's own row. */
+function endedAt(found: OdeRow[], stop: OdeRow, times: readonly number[] | undefined): OdeRow[] {
+  if (!times) return [stop];
+  return found.at(-1)?.t === stop.t ? found : [...found, stop];
 }
