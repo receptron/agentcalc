@@ -421,3 +421,24 @@ describe("CONTROL.CHART's running totals", () => {
     });
   });
 });
+
+describe("CAPABILITY's negative indices", () => {
+  it("answers a side below 0 where the mean lies beyond its limit", () => {
+    const below = spilledBeside("=CAPABILITY({1;2}, 3, 4)", [[0]]).map((row) => row[1]);
+    [
+      [1, -0.5641895835477563],
+      [3, -0.5641895835477563],
+      [5, -0.7071067811865476],
+      [7, -0.7071067811865476],
+    ].forEach(([at = 0, expected = 0]) => assert.ok(Math.abs(Number(below[at]) / expected - 1) < 1e-12, String(at)));
+    const above = spilledBeside("=CAPABILITY({1;2}, -1, 0)", [[0]]).map((row) => row[1]);
+    [2, 3].forEach((at) => assert.ok(Math.abs(Number(above[at]) / -0.5641895835477563 - 1) < 1e-12, String(at)));
+    [6, 7].forEach((at) => assert.ok(Math.abs(Number(above[at]) / -0.7071067811865476 - 1) < 1e-12, String(at)));
+  });
+
+  it("keeps a CUSUM sum that passed the largest double at #NUM!", () => {
+    const rows = spilledBeside('=CONTROL.CHART({1,1;1,1;-1,-1;-1,-1;-4E-308,4E-308}, "cusum")', [[0]]);
+    assert.equal(rows[2]?.[1], "#NUM!");
+    assert.equal(rows[3]?.[1], "#NUM!");
+  });
+});

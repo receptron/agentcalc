@@ -173,7 +173,7 @@ function indexValue(value: number | undefined, sigma: number): CellValue {
   return Number.isFinite(sigma) ? finiteOrNum(value) : NUM_ERROR;
 }
 
-/** The indices for one σ taken in the frame, where neither a mean nor a gap rounds away, the two-sided one from the
+/** The indices for one σ taken in the frame, where within its resolution neither a mean nor a gap rounds away, the two-sided one from the
  *  limits' own width; in the values' own units where a framed value passes the largest double. */
 function indicesFor(basis: Capability, sigma: number, lsl: number | undefined, usl: number | undefined): CellValue[] {
   const { frame, mean } = basis;
