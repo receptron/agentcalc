@@ -82,6 +82,7 @@ const QUANTILES = listOf("quantiles").filter(isQuantileRow);
 const EXTREMES = listOf("extremes").filter(isExtremeRow);
 const FITS = listOf("fits").filter(isFitRow);
 const HELD_FITS = listOf("heldFits").filter((row): row is FitRow & { held: number } => isFitRow(row) && hasNumbers(row, ["held"]));
+const TAIL_PARTS = listOf("tailParts").filter((row): row is { x: number; y: number; value: number } => hasNumbers(row, ["x", "y", "value"]));
 
 const unitsOff = (found: number, expected: number): number => Math.abs(found - expected) / (Math.abs(expected) * UNIT);
 const label = ({ y, a, b }: Row): string => JSON.stringify([y, a, b]);
@@ -318,6 +319,14 @@ describe("truncnorm at the doubles' extremes", () => {
     EXTREMES.forEach((row) => {
       const found = viaDist(row.kind, row.x, row.a, row.b);
       assert.ok(isWithinUnits(found, row.value, unitsFor(row)), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
+    });
+  });
+
+  it("has a far part's mass over its interval's unit within a few units of mpmath, or a subnormal", () => {
+    assert.ok(TAIL_PARTS.length > 0);
+    TAIL_PARTS.forEach(({ x, y, value }) => {
+      const found = tailMassPer(x, y, Math.min(1, y - x));
+      assert.ok(isWithinUnits(found, value, TAIL_UNITS), `${JSON.stringify([x, y])}: ${found} against ${value}`);
     });
   });
 

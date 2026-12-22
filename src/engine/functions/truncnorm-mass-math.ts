@@ -172,7 +172,7 @@ export const massUnit = (a: number, b: number): number => Math.min(1, b - a);
 export const halfMassPer = (c: number, unit: number): number => (c < FLAT_WIDTH ? (c / unit) * INV_SQRT_2PI : (HALF * shareBetween(0, c)) / unit);
 
 /** (Q(x) − Q(y))/unit for 0 ≤ x ≤ y, the same way, `unit` being the massUnit of an interval holding [x, y]; φ(x),
- *  which may be subnormal, multiplies last, so a subnormal answer may be off by a subnormal unit. */
+ *  which may be subnormal, multiplies last: the answer is within a few units, or one subnormal where it is that small. */
 export function tailMassPer(x: number, y: number, unit: number): number {
   if (x === 0) return halfMassPer(y, unit);
   if (y - x < FLAT_WIDTH) return ((y - x) / unit) * normalDensityExact(x);

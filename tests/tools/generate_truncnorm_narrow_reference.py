@@ -166,6 +166,8 @@ FIT_HELD = [
 ]
 # Digits kept past a held loc's square in its mean square.
 HELD_DIGITS = 60
+# Parts far out whose mass over the containing interval's unit is subnormal or near it.
+TAIL_PARTS = [(37.617, 37.617 + 0.001), (38.0, 38.0 + 2**-47), (38.578, 38.578 + 2**-47)]
 DRAWS = 160
 # Where the interval sits, as log10 |a|, and its width as log10 of a share of max(1, |a|).
 PLACE_EXPONENTS = (-10, 2.5)
@@ -309,6 +311,7 @@ def main():
     extremes = [extreme_case(*row) for row in EXTREMES]
     fits = [fit_case(sample) for sample in FIT_SAMPLES]
     held = [held_case(sample, loc) for sample, loc in FIT_HELD]
+    tail_parts = [{"x": x, "y": y, "value": float(mass(x, y) / min(1, y - x))} for x, y in TAIL_PARTS]
     payload = {
         "mpmath": mpmath.__version__,
         "seed": SEED,
@@ -318,9 +321,10 @@ def main():
         "extremes": extremes,
         "fits": fits,
         "heldFits": held,
+        "tailParts": tail_parts,
     }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")
-    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held)
+    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held) + len(tail_parts)
     print(f"{count} cases -> {FIXTURE}")
 
 
