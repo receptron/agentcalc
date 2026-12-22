@@ -13,16 +13,16 @@ import { nearestOf, nearestRootOf, unitsOf, UNIT_EXPONENT } from "./exactRationa
 import { timesPowerOfTwo } from "./scaledNumber";
 
 /** integer · 2^power. */
-interface Dyadic {
+export interface Dyadic {
   readonly integer: bigint;
   readonly power: number;
 }
 
-const ZERO: Dyadic = { integer: 0n, power: 0 };
-const ONE: Dyadic = { integer: 1n, power: 0 };
+export const ZERO: Dyadic = { integer: 0n, power: 0 };
+export const ONE: Dyadic = { integer: 1n, power: 0 };
 
 /** numerator / denominator. */
-interface Quotient {
+export interface Quotient {
   readonly numerator: Dyadic;
   readonly denominator: Dyadic;
 }
@@ -30,17 +30,17 @@ interface Quotient {
 const bitLength = (value: bigint): number => (value === 0n ? 0 : (value < 0n ? -value : value).toString(2).length);
 
 /** A finite double with its trailing zero bits moved into the power, which keeps the products short. */
-function dyadicOf(value: number): Dyadic {
+export function dyadicOf(value: number): Dyadic {
   const units = unitsOf(value);
   if (units === 0n) return ZERO;
   const zeros = bitLength(units & -units) - 1;
   return { integer: units >> BigInt(zeros), power: zeros - UNIT_EXPONENT };
 }
 
-const whole = (value: number | bigint): Dyadic => ({ integer: BigInt(value), power: 0 });
-const times = (a: Dyadic, b: Dyadic): Dyadic => ({ integer: a.integer * b.integer, power: a.power + b.power });
+export const whole = (value: number | bigint): Dyadic => ({ integer: BigInt(value), power: 0 });
+export const times = (a: Dyadic, b: Dyadic): Dyadic => ({ integer: a.integer * b.integer, power: a.power + b.power });
 
-function plus(a: Dyadic, b: Dyadic): Dyadic {
+export function plus(a: Dyadic, b: Dyadic): Dyadic {
   if (a.integer === 0n) return b;
   if (b.integer === 0n) return a;
   const power = Math.min(a.power, b.power);
@@ -61,13 +61,13 @@ function built<T>(length: number, first: T, next: (done: readonly T[], k: number
 const last = <T>(done: readonly T[], fallback: T): T => done[done.length - 1] ?? fallback;
 
 /** 0!, 1!, …, (length − 1)!. */
-const factorialsUpTo = (length: number): bigint[] => built(length, 1n, (done, k) => last(done, 1n) * BigInt(k));
+export const factorialsUpTo = (length: number): bigint[] => built(length, 1n, (done, k) => last(done, 1n) * BigInt(k));
 
 /** base^0, base^1, …, base^(length − 1). */
-const powersOf = (base: Dyadic, length: number): Dyadic[] => built(length, ONE, (done) => times(last(done, ONE), base));
+export const powersOf = (base: Dyadic, length: number): Dyadic[] => built(length, ONE, (done) => times(last(done, ONE), base));
 
 /** The double nearest numerator / denominator. */
-function nearest(numerator: Dyadic, denominator: Dyadic): number {
+export function nearest(numerator: Dyadic, denominator: Dyadic): number {
   const sign = denominator.integer < 0n ? -1n : 1n;
   const [top, bottom, shift] = [sign * numerator.integer, sign * denominator.integer, numerator.power - denominator.power];
   if (shift >= 0) return nearestOf({ numerator: top << BigInt(shift), denominator: bottom }, 0);
@@ -151,7 +151,7 @@ function powerOfStart(start: Dyadic, a0: number, r: number): Quotient {
 }
 
 /** N_k = Σ_j (r·j + j − k)·a_j·((k−1)!/(k−j)!)·a_0^{j−1}·N_{k−j}, from N_0 = 1. */
-function numeratorsOf(terms: readonly Dyadic[], exponent: Dyadic, factorials: readonly bigint[], startPowers: readonly Dyadic[]): Dyadic[] {
+export function numeratorsOf(terms: readonly Dyadic[], exponent: Dyadic, factorials: readonly bigint[], startPowers: readonly Dyadic[]): Dyadic[] {
   const numeratorAt = (numerators: readonly Dyadic[], k: number): Dyadic =>
     Array.from({ length: k }, (_, i) => i + 1).reduce((total, j) => {
       const term = terms[j] ?? ZERO;

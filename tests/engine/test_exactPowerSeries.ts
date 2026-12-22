@@ -8,8 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { exactPowerSeries } from "../../src/engine/functions/exact-power-series-math.ts";
-import { roundedToDouble } from "./exactDyadic.ts";
-import { dividedBy, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { dividedBy, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["EXACT_POWER_SEED"] ?? Date.now() % 1_000_000);
@@ -19,23 +18,11 @@ const WHOLE_EXPONENTS = [-3, -2, -1, 1, 2, 3, 4];
 // Most near the ends of the doubles, where the plain recurrence overflows or underflows.
 const DECADES = [-320, -300, -150, -20, 0, 20, 150, 300, 307];
 const ZERO_SHARE = 0.25;
-// Bits of a quotient kept before rounding, past a double's own; a sticky bit stands for the rest.
-const QUOTIENT_BITS = 64;
 
 const ZERO = rationalOf(0);
 const ONE = rationalOf(1);
 const at = (series: readonly Rational[], k: number): Rational => series[k] ?? ZERO;
 const sumOf = (terms: readonly Rational[]): Rational => terms.reduce(plus, ZERO);
-const bitLength = (value: bigint): number => (value === 0n ? 0 : value.toString(2).length);
-
-/** The double nearest a fraction, rounded once. */
-function nearestDouble({ numerator, denominator }: Rational): number {
-  const magnitude = numerator < 0n ? -numerator : numerator;
-  const shift = Math.max(0, QUOTIENT_BITS + bitLength(denominator) - bitLength(magnitude));
-  const scaledUp = magnitude << BigInt(shift);
-  const integer = ((scaledUp / denominator) << 1n) | (scaledUp % denominator === 0n ? 0n : 1n);
-  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: -shift - 1 });
-}
 
 const wholePower = (base: Rational, n: number): Rational =>
   Array.from({ length: Math.abs(n) }).reduce<Rational>((power) => (n > 0 ? times(power, base) : dividedBy(power, base)), ONE);
@@ -56,7 +43,7 @@ function oracle(a: readonly number[], r: number): number[] {
     },
     [wholePower(at(terms, 0), r)],
   );
-  return coefficients.map(nearestDouble);
+  return coefficients.map((value) => nearestDouble(value));
 }
 
 const coefficient = (random: Random): number => (random() < ZERO_SHARE ? 0 : (random() < 1 / 2 ? -1 : 1) * (1 + random()) * 10 ** pick(random, DECADES));
