@@ -141,7 +141,8 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
  *  its own point, while over t a point's x is rounded beside its exact logarithms, so x is kept wherever it places A. */
 function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
   const interior = interiorBreaks(a, b, scale);
-  if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
+  // ½ breaks the pieces as t = 0 does over t: the expected loss is taken in halves split there.
+  if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1 / 2, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
   // A's logit spreads, and those of A weighted by x, Beta(α + 1, β), where the loss peaks: beside a huge β a tiny α
   // spreads A over thousands of units of t, far from that peak. Not B's, which the large route adds: they split the
   // pieces where the loss's difference form is least accurate, and the ordinary route's answers there are held.
@@ -188,8 +189,8 @@ export interface BetaQuadrature {
   conditionalLoss: (b: BetaShape) => (point: UnitPoint) => number;
   /** The most a finite expected loss of choosing B can be beside A. */
   lossCeiling: (a: BetaShape) => number;
-  /** Whether the expected loss is taken with both arms reflected, p → 1 − p, and swapped. */
-  reflectsLoss: (a: BetaShape, b: BetaShape) => boolean;
+  /** Whether the expected loss is taken in parts split at ½, each half in the orientation that keeps its points below ½. */
+  splitsLossAtHalf: boolean;
 }
 
 export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
@@ -205,7 +206,5 @@ export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
     };
   },
   lossCeiling: () => Number.POSITIVE_INFINITY,
-  // B's mean above ½: A's points above it sit near 1 beside it, where doubles are coarse, and A's mass there may be
-  // all the loss (a U-shaped A).
-  reflectsLoss: (_a, b) => b.alpha > b.beta,
+  splitsLossAtHalf: true,
 };

@@ -146,6 +146,5 @@ function conditionalLoss(b: BetaShape): (point: UnitPoint) => number {
 const lossCeiling = ({ alpha, beta }: BetaShape): number => betaMeanWithoutOverflow(alpha, beta);
 
 // The large route keeps its loss as it was: its ceiling and conditional loss are measured in the arms' own orientation.
-const reflectsLoss = (): boolean => false;
 
-export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss, lossCeiling, reflectsLoss };
+export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss, lossCeiling, splitsLossAtHalf: false };
