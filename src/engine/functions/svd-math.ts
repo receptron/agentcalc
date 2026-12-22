@@ -128,13 +128,15 @@ function pairCosine(wi: readonly number[], wj: readonly number[]): number {
 
 /** Whether `rotation` moves the pair towards orthogonal. A zero sine leaves it as it is; a sine below the normal range
  *  holds too few digits to be trusted (it can swap two entries back and forth for ever), so it is kept only where,
- *  tried on copies, it brings the pair's cosine down. */
+ *  tried on copies, it brings the pair's cosine down or leaves a column spent. */
 function makesProgress(wi: readonly number[], wj: readonly number[], rotation: Rotation): boolean {
   if (rotation.sin === 0) return false;
   if (Math.abs(rotation.sin) >= SMALLEST_NORMAL) return true;
   const [triedI, triedJ] = [[...wi], [...wj]];
   rotatePair(triedI, triedJ, rotation);
-  return pairCosine(triedI, triedJ) < pairCosine(wi, wj);
+  // A column turned to only subnormal entries is spent: it rotates no more, whatever cosine its residue keeps.
+  const spends = isSpent(sizeOf(triedI)) || isSpent(sizeOf(triedJ));
+  return spends || pairCosine(triedI, triedJ) < pairCosine(wi, wj);
 }
 
 /** How large γ must be, in the shifted products' scale, to be more than the rounding of the pair's own dot product. */
