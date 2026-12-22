@@ -121,7 +121,7 @@ def dm_case(rng):
     actual = seasonal_series(rng, n, 1, scale)
     first = [y + scale * rng.gauss(0, 1) for y in actual]
     second = [y + scale * rng.gauss(rng.uniform(-0.5, 0.5), rng.uniform(0.8, 1.6)) for y in actual]
-    horizon = rng.choice([1, 1, 2, 3, 5])
+    horizon = min(rng.choice([1, 1, 2, 3, 5]), n)
     loss = rng.choice(LOSSES)
     harvey = rng.random() < 0.5
     return {
@@ -160,7 +160,7 @@ FIXED_CASES = [
     fixed_dm_case([0.0] * 4, [0.0, 0.0, 1e154, 1e154], [0.0] * 4, "mae"),
     fixed_dm_case([0.0] * 4, [BIG - 1, BIG + 2, BIG - 1, BIG], [0.0] * 4, "mae"),
     fixed_dm_case([0.0] * 16384, [1.0 + (at % 2) * 2.0**-40 for at in range(16384)], [0.0] * 16384, "mae"),
-    fixed_dm_case([0.0] * 4, [1.0, 1.0, 1.0, 1.0 + 2.0**-52], [0.0] * 4, "mae", horizon=100),
+    fixed_dm_case([0.0] * 4, [1.0, 1.0, 1.0, 1.0 + 2.0**-52], [0.0] * 4, "mae", horizon=4),
     fixed_score_case([1e308, 1.0], [9e307, 2.0], [8e307, 0.0], [1e308, 3.0], [1.0, 2.0, 4.0, 7.0]),
     fixed_score_case([5e-324, 0.0], [0.0, 0.0], [0.0, 0.0], [1.0, 1.0], [1.0, 2.0, 4.0]),
     fixed_dm_case([0.0, 0.0, 0.0], [1e150, 1e-20, 2e-20], [1e150, 0.0, 0.0], "mse"),

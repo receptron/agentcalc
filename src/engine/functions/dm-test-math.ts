@@ -5,7 +5,7 @@
  * and Newbold's small-sample factor against Student's t with n − 1 degrees of freedom. Pure.
  */
 
-import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { normalUpperTail, studentTwoTail } from "./distribution-math";
 import { compensatedSum } from "./multivariate-sample-math";
 import { scaleExponent, scaledBy } from "./pairScale";
@@ -76,9 +76,8 @@ function meanOverStandardError(differential: readonly number[], lags: number): n
   return (mean / Math.sqrt(squares)) * values.length * Math.sqrt(lags + 1);
 }
 
-/** √((n − h)(n − h + 1)) / n, Harvey, Leybourne and Newbold's factor √((n + 1 − 2h + h(h − 1)/n) / n), with each
- *  factor rooted apart so a large h does not overflow. */
-const harveyFactor = (count: number, horizon: number): number => (Math.sqrt(Math.abs(count - horizon)) * Math.sqrt(Math.abs(count - horizon + 1))) / count;
+/** √((n − h)(n − h + 1)) / n, Harvey, Leybourne and Newbold's factor √((n + 1 − 2h + h(h − 1)/n) / n). */
+const harveyFactor = (count: number, horizon: number): number => Math.sqrt((count - horizon) * (count - horizon + 1)) / count;
 
 /** The differential's mean over its standard error; NaN for a differential that is the same at every row
  *  (statsmodels' infinite t). */
@@ -88,10 +87,12 @@ function studentized(differential: readonly number[], lags: number): number {
 }
 
 /** The statistic and its two-sided p-value; a differential of no spread (or one loss not finite, as mape's at
- *  an actual of 0) is #DIV/0!. */
+ *  an actual of 0) is #DIV/0!. A horizon past the pairs is #NUM!: no lag beyond the sample has an autocovariance, so
+ *  statsmodels' answer there is only the rounding of the mean, amplified by the horizon. */
 export function dieboldMariano(actual: number[], first: number[], second: number[], horizon: number, loss: DmLoss, harvey: boolean): Read<DmResult> {
   const differential = lossDifferential(actual, first, second, loss);
   const count = differential.length;
+  if (horizon > count) return NUM_ERROR;
   const lags = defaultLags(count, horizon);
   const plain = studentized(differential, lags);
   if (!Number.isFinite(plain)) return DIV_ZERO_ERROR;

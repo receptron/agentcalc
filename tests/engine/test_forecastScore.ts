@@ -47,7 +47,7 @@ describe("FORECAST.SCORE on a worked example", () => {
   });
 
   it("takes a fall below the interval first where the bounds cross, as utilsforecast", () => {
-    assert.equal(answer(`=FORECAST.SCORE(5,{7,3},"winkler",,,0.5)`), 4);
+    assert.equal(answer(`=FORECAST.SCORE(5,{8,3},"winkler",,,0.5)`), 3 - 8 + 4 * (8 - 5));
   });
 
   it("keeps a small point's digits beside a large one", () => {
@@ -212,10 +212,9 @@ describe("DM.TEST", () => {
     );
   });
 
-  it("is #DIV/0! for a constant differential however it rounds, and bounds its work for a large h", () => {
+  it("is #DIV/0! for a constant differential however it rounds", () => {
     const zeros: StoredCellValue[][] = Array.from({ length: 7 }, () => [0, 0.1, 0]);
     assert.deepEqual(dm(',1,"mae"', zeros), [["#DIV/0!"]]);
-    assert.equal(dm(",100000000")[2]?.[1], 99999999);
   });
 
   it("reads mad as mae, a pair with a blank cell left out", () => {
@@ -234,25 +233,19 @@ describe("DM.TEST", () => {
 // Linear work at n = h takes milliseconds; a pass over every lag pair would take minutes.
 const WORK_BUDGET_MS = 5000;
 
-describe("DM.TEST at a huge horizon and its flags", () => {
-  it("weights every lag by 1 − l/(L + 1) without rounding, and keeps Harvey's factor finite, for a huge h", () => {
+describe("DM.TEST at extreme scales and horizons, and its flags", () => {
+  it("answers the same differential at any power-of-two scale", () => {
     const rows: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error, 0]);
-    [1e15, 1e18].forEach((horizon) => {
-      const statistic = Number(dm(`,${horizon},"mae"`, rows)[0]?.[1]);
-      const exact = 3 * Math.sqrt(horizon);
-      assert.ok(Math.abs(statistic - exact) <= 1e-12 * exact, `${horizon}: ${statistic}`);
-    });
-    const tiny: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** -300, 0]);
-    const statistic = Number(dm(',1E160,"mae"', tiny)[0]?.[1]);
-    assert.ok(Math.abs(statistic - 3e80) <= 1e-12 * 3e80, String(statistic));
-    const huge: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** 513, 0]);
-    assert.ok(Math.abs(Number(dm(',1E308,"mae"', huge)[0]?.[1]) - 3e154) <= 1e-12 * 3e154);
     const unit = (scale: number): StoredCellValue[][] => [0, 0, 1].map((error) => [0, error * scale, 0]);
     [2 ** -1074, 1e308].forEach((scale) => assert.deepEqual(dm(',1,"mae"', unit(scale)), dm(',1,"mae"', unit(1)), String(scale)));
     const subnormal: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** -1074, 0]);
     assert.ok(Math.abs(Number(dm(',1,"mae"', subnormal)[0]?.[1]) - Number(dm(',1,"mae"', rows)[0]?.[1])) <= 1e-12);
-    const harvey = dm(',1E160,"mae",TRUE', rows);
-    assert.ok(Number.isFinite(harvey[0]?.[1]) && Number.isFinite(harvey[1]?.[1]), JSON.stringify(harvey));
+  });
+
+  it("refuses a horizon past the number of pairs, and takes one equal to it", () => {
+    const rows: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error, 0]);
+    ["4", "1E308"].forEach((horizon) => assert.deepEqual(dm(`,${horizon},"mae"`, rows), [["#NUM!"]], horizon));
+    assert.ok(Number.isFinite(dm(',3,"mae",TRUE', rows)[1]?.[1]));
   });
 
   it("takes time linear in n at h = n", () => {
