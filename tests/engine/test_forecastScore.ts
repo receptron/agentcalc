@@ -85,6 +85,7 @@ describe("FORECAST.SCORE's arguments", () => {
 
   it("refuses a season or a quantile out of range", () => {
     ["0", "1.5", "-1"].forEach((season) => assert.equal(score("mase", `,E1:E4,${season}`), "#NUM!"));
+    ["mase", "rmsse"].forEach((metric) => assert.equal(answer(`=FORECAST.SCORE(1,0,"${metric}",{2,2})`), "#DIV/0!", metric));
     ["-0.1", "1.1"].forEach((q) => assert.equal(score("pinball", `,,,${q}`), "#NUM!"));
     ["0", "1"].forEach((level) => assert.equal(interval("winkler", `,,,${level}`), "#NUM!"));
     assert.equal(score("pinball", ",,,0"), 0.25);
@@ -246,6 +247,8 @@ describe("DM.TEST at a huge horizon and its flags", () => {
     assert.ok(Math.abs(statistic - 3e80) <= 1e-12 * 3e80, String(statistic));
     const huge: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** 513, 0]);
     assert.ok(Math.abs(Number(dm(',1E308,"mae"', huge)[0]?.[1]) - 3e154) <= 1e-12 * 3e154);
+    const unit = (scale: number): StoredCellValue[][] => [0, 0, 1].map((error) => [0, error * scale, 0]);
+    [2 ** -1074, 1e308].forEach((scale) => assert.deepEqual(dm(',1,"mae"', unit(scale)), dm(',1,"mae"', unit(1)), String(scale)));
     const subnormal: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** -1074, 0]);
     assert.ok(Math.abs(Number(dm(',1,"mae"', subnormal)[0]?.[1]) - Number(dm(',1,"mae"', rows)[0]?.[1])) <= 1e-12);
     const harvey = dm(',1E160,"mae",TRUE', rows);

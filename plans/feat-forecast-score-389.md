@@ -20,8 +20,9 @@ is more accurate than another.
   pandas' own reduction order turns an overflowing sum into NaN rather than infinity, the error code can differ
   (accepted; it only arises once a sum has already left the number range).
 - DM's variance is the engine's own: the Bartlett sum over windows of L + 1 centred points (Σ Sₖ² / (L + 1)),
-  linear in n for any h, the mean summed with compensation, and the window sums and mean divided by one power of
-  two before squaring so they neither overflow nor underflow where statsmodels' lag products do not. Harvey's
+  linear in n for any h (windows holding every value counted, not listed), the mean summed with compensation,
+  and the differential divided by one power of two first, so the statistic is scale-free even where statsmodels'
+  own sums overflow or underflow. Harvey's
   factor is √((n − h)(n − h + 1)) / n.
 
 ## Files

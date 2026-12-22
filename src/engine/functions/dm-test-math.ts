@@ -9,7 +9,6 @@ import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { normalUpperTail, studentTwoTail } from "./distribution-math";
 import { compensatedSum } from "./multivariate-sample-math";
 import { scaleExponent, scaledBy } from "./pairScale";
-import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -41,9 +40,17 @@ function lossDifferential(actual: readonly number[], first: readonly number[], s
 /** statsmodels' default lags: ⌈n^⅓⌉ as numpy rounds n ** (1/3), but at least h − 1. */
 export const defaultLags = (count: number, horizon: number): number => Math.max(horizon - 1, Math.ceil(count ** CUBE_ROOT));
 
-/** Every window sum Sₖ of L + 1 consecutive centred values, windows cut by the ends included and those holding every
- *  value left out (they sum to 0), each named by its first or last value so a huge L costs nothing. */
-function windowSums(values: readonly number[], centre: number, lags: number): number[] {
+interface Windows {
+  /** The sums of the windows cut by an end, each named by its first or last value. */
+  cut: number[];
+  /** The sum of every centred value, rounding's remainder of 0, and how many windows hold every value. */
+  whole: number;
+  wholeCount: number;
+}
+
+/** Every window sum Sₖ of L + 1 consecutive centred values, the windows holding every value counted rather than
+ *  listed, so a huge L costs nothing. */
+function windowSums(values: readonly number[], centre: number, lags: number): Windows {
   const count = values.length;
   const prefix = values.reduce<number[]>(
     (sums, value) => {
@@ -54,19 +61,19 @@ function windowSums(values: readonly number[], centre: number, lags: number): nu
   );
   const leading = Array.from({ length: count }, (_, end) => (prefix[end + 1] ?? 0) - (prefix[Math.max(0, end - lags)] ?? 0));
   const trailing = Array.from({ length: Math.min(lags, count - 1) }, (_, at) => (prefix[count] ?? 0) - (prefix[count - 1 - at] ?? 0));
-  return [...leading, ...trailing];
+  return { cut: [...leading, ...trailing], whole: prefix[count] ?? 0, wholeCount: Math.max(0, lags - count + 1) };
 }
 
 /** The mean over its Newey-West standard error, √(Σ_{|l|≤L} (1 − |l|/(L + 1)) Σₜ uₜuₜ₋ₗ) / n, the Bartlett sum taken as
- *  Σₖ Sₖ² / (L + 1): the same sum, in time proportional to n. The mean is summed with compensation, so a nearly
- *  constant differential keeps its spread, and it and the sums are divided by one power of two before the squares,
- *  so neither overflows nor underflows where statsmodels' lag products do not. */
-function meanOverStandardError(values: readonly number[], lags: number): number {
+ *  Σₖ Sₖ² / (L + 1): the same sum, in time proportional to n. The values are divided by one power of two near their
+ *  largest first (the statistic does not see it), so no sum or square overflows or underflows where statsmodels'
+ *  lag products do not, and the mean is summed with compensation, so a nearly constant differential keeps its spread. */
+function meanOverStandardError(differential: readonly number[], lags: number): number {
+  const values = scaledBy(differential, scaleExponent(differential));
   const mean = compensatedSum(values) / values.length;
-  const sums = windowSums(values, mean, lags);
-  const exponent = scaleExponent(sums);
-  const root = Math.sqrt(scaledBy(sums, exponent).reduce((total, sum) => total + sum * sum, 0));
-  return (timesPowerOfTwo(mean, -exponent) / root) * values.length * Math.sqrt(lags + 1);
+  const windows = windowSums(values, mean, lags);
+  const squares = windows.cut.reduce((total, sum) => total + sum * sum, windows.wholeCount * windows.whole * windows.whole);
+  return (mean / Math.sqrt(squares)) * values.length * Math.sqrt(lags + 1);
 }
 
 /** √((n − h)(n − h + 1)) / n, Harvey, Leybourne and Newbold's factor √((n + 1 − 2h + h(h − 1)/n) / n), with each
