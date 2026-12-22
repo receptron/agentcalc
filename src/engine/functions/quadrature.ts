@@ -25,9 +25,13 @@ interface Estimate {
   gauss: number;
 }
 
+// Halved before they are added where the sum or difference of ends near the largest double would overflow.
+const midpointOf = (low: number, high: number): number => (Number.isFinite(low + high) ? (low + high) / 2 : low / 2 + high / 2);
+const halfWidthOf = (low: number, high: number): number => (Number.isFinite(high - low) ? (high - low) / 2 : high / 2 - low / 2);
+
 /** Both rules over [low, high]. */
 function rules(f: (x: number) => number, low: number, high: number): Estimate {
-  const [centre, half] = [(low + high) / 2, (high - low) / 2];
+  const [centre, half] = [midpointOf(low, high), halfWidthOf(low, high)];
   return KRONROD_NODES.reduce<Estimate>(
     (sum, node, index) => {
       const values = node === 0 ? f(centre) : f(centre - half * node) + f(centre + half * node);
@@ -59,7 +63,7 @@ function adaptive(f: (x: number) => number, start: Piece, tolerance: number, bud
   budget.intervals += 1;
   if (settled(start, tolerance, budget.roundoff) || budget.intervals >= MAX_INTERVALS || halvings >= MAX_HALVINGS) return start.kronrod;
   const { low, high } = start;
-  const middle = (low + high) / 2;
+  const middle = midpointOf(low, high);
   const halve = (from: number, to: number): number => adaptive(f, piece(f, from, to), tolerance / 2, budget, halvings + 1);
   return halve(low, middle) + halve(middle, high);
 }
