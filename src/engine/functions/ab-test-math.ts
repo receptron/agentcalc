@@ -106,16 +106,21 @@ function rootSign(f: (u: number) => number, root: number, tolerance: number): nu
   return atZero === 0 ? 0 : -Math.sign(atZero);
 }
 
+/** Whether the distribution crosses its target between 0 and the smallest double on the root's side. */
+const crossesBelowSmallest = (f: (u: number) => number, sign: number): boolean => Math.sign(f(sign * Number.MIN_VALUE)) !== Math.sign(f(0));
+
 /** `root`, found to `tolerance`, sought again relative to itself where that tolerance is coarse beside it (a tail of a
  *  shape below 1 holds the quantile far inside the spread): over ln|u| within the tolerance, where the distribution
- *  is smooth across the many decades it may span. The estimate stands where that finds no sign change. */
+ *  is smooth across the many decades it may span. A quantile below the smallest double is 0, within that double; the
+ *  estimate stands where no other sign change is found. */
 function refinedRoot(f: (u: number) => number, root: number, tolerance: number): number {
   if (tolerance <= ROOT_TOLERANCE * Math.abs(root)) return root;
   const sign = rootSign(f, root, tolerance);
   if (sign === 0) return 0;
   const low = Math.abs(root) > tolerance ? Math.log(Math.abs(root) - tolerance) : SMALLEST_LOG_MAGNITUDE;
   const found = brentRoot((s) => f(sign * Math.exp(s)), low, Math.log(Math.abs(root) + tolerance), ROOT_TOLERANCE);
-  return isSpreadsheetErrorValue(found) ? root : sign * Math.exp(found);
+  if (!isSpreadsheetErrorValue(found)) return sign * Math.exp(found);
+  return low === SMALLEST_LOG_MAGNITUDE && crossesBelowSmallest(f, sign) ? 0 : root;
 }
 
 /** The log ratio ln pB − ln pA's lower `tail` quantile. */

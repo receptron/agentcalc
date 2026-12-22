@@ -85,7 +85,7 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
   return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
 }
 
-/** The logit of x where e^u·x is a given ln y, or none past 1. */
+/** The logit of x where e^u·x = y, from ln y, or none past 1. */
 const logitBelowScaled = (logY: number, logScale: number): number[] => {
   const logX = logY - logScale;
   return logX < 0 ? [logX - Math.log(-Math.expm1(logX))] : [];
@@ -167,7 +167,8 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
     const density = logitDensity(point, a, normaliser);
     return density === 0 ? 0 : density * g(point);
   };
-  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
+  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks and its logit
+  // breaks scaled from u.
   const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], scaledLogits(b, logScale));
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
