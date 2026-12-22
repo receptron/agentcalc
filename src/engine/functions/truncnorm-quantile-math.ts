@@ -18,6 +18,7 @@ import {
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
 } from "./truncnorm-mass-math";
+import { twoSum } from "./double-double-math";
 
 const HALF = 0.5;
 // Each pair of steps at least halves the doubles between the bracket's ends, of which there are fewer than 2^64.
@@ -26,6 +27,9 @@ const MAX_STEPS = 400;
 const TAIL_SHARE = 0.25;
 // Between these a target is formed about ½, where q − ½ is exact; outside, from the nearer end.
 const [LOWER_QUARTER, UPPER_QUARTER] = [0.25, 0.75];
+// A flat interval lies within a small fraction of 0, so scaled by this its ends and steps are normal numbers, and its
+// quantile is rounded to a subnormal once, at the end.
+const FLAT_SCALE = 2 ** 600;
 
 /** A measure of y, increasing (1) or decreasing (−1), the value it must reach, the measure halfway between adjacent
  *  doubles, and its slope's ratio to the density. */
@@ -135,7 +139,8 @@ const orderMiddle = (low: number, high: number): number => doubleAt((ordinalOf(l
 
 const orderWidth = ({ low, high }: Bracket): bigint => ordinalOf(high) - ordinalOf(low);
 
-/** The bracket narrowed by y's side of the root; the measure at y on its target exactly ends the search at y. */
+/** The bracket narrowed by y's side of the root: a y whose measure is on the target becomes its low end, so equal
+ *  targets end at the same edge of the doubles whose measure is that target, from any start. */
 function narrowed(state: Bracket, measure: number, equation: Equation): Bracket {
   const excess = equation.direction * (measure - equation.target);
   return excess > 0 ? { ...state, high: state.y } : { ...state, low: state.y };
@@ -161,7 +166,6 @@ function searched(start: number, equation: Equation, a: number, b: number): numb
   const widths: bigint[] = [];
   for (let step = 0; step < MAX_STEPS && orderWidth(state) > 1n; step += 1) {
     const measure = equation.measure(state.y);
-    if (measure === equation.target) return state.y;
     Object.assign(state, narrowed(state, measure, equation));
     widths.push(orderWidth(state));
     const mustHalve = widths.length > 2 && orderWidth(state) * 2n > (widths.at(-3) ?? 0n);
@@ -170,15 +174,19 @@ function searched(start: number, equation: Equation, a: number, b: number): numb
   return nearerEnd(state, equation);
 }
 
-/** On a flat interval the quantile interpolates, from the nearer end or, about ½, from the middle, whose offset the
- *  width alone would round away. */
-const flatQuantile = (q: number, a: number, b: number): number =>
-  quarteredForms(
+/** On a flat interval the quantile interpolates, from the nearer end or, about ½, from the ends' sum, whose rounding is
+ *  carried and which is halved last, so that neither the offset from 0 nor a subnormal half-unit is lost. */
+function flatQuantile(q: number, a: number, b: number): number {
+  const [low, high] = [a * FLAT_SCALE, b * FLAT_SCALE];
+  const [sum, residual] = twoSum(low, high);
+  const scaled = quarteredForms(
     q,
-    (p) => a + p * (b - a),
-    (p) => b - (1 - p) * (b - a),
-    (p) => HALF * (a + b) + (p - HALF) * (b - a),
+    (p) => low + p * (high - low),
+    (p) => high - (1 - p) * (high - low),
+    (p) => HALF * (sum + ((2 * p - 1) * (high - low) + residual)),
   );
+  return scaled / FLAT_SCALE;
+}
 
 /** The y in [a, b] with P(Y ≤ y) = q for the normal cut to [a, b], from `start`; `start` itself at q of 0 or 1. */
 export function polishedTruncnormQuantile(start: number, q: number, a: number, b: number): number {

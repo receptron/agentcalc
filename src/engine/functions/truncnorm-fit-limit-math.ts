@@ -67,14 +67,14 @@ function tiltOfMean(mean: number): number {
 /** Whether truncnorm's likelihood on `values` (two or more distinct) peaks at a finite scale, with loc free or held. */
 export function hasFiniteTruncnormPeak(values: number[], held: number | null): boolean {
   const least = values.reduce((low, x) => Math.min(low, x), Infinity);
-  const width = values.reduce((high, x) => Math.max(high, x), -Infinity) - least;
+  const greatest = values.reduce((high, x) => Math.max(high, x), -Infinity);
+  const width = greatest - least;
   const placed = values.map((x) => (x - least) / width);
   if (held !== null) {
-    // mean (v − c)² below the uniform's, its c² cancelled out; mean v − ½ is summed from the middle, rounded once, as a
-    // far c multiplies its rounding.
+    // mean (v − c)² below the uniform's, its c² cancelled out; mean v − ½ is Σ(2x − least − greatest), rounded once,
+    // as a far c multiplies its rounding.
     const centre = (held - least) / width;
-    const middle = least + HALF * width;
-    const meanOffset = exactSum(values.map((x) => x - middle)) / width / values.length;
+    const meanOffset = exactSum(values.flatMap((x) => [x, x, -least, -greatest])) / (2 * width) / values.length;
     return numpyMean(placed.map((v) => v * v)) - 1 / 3 < 2 * centre * meanOffset;
   }
   return numpyMean(placed.map((v) => v * v)) < tiltedMoments(tiltOfMean(numpyMean(placed))).square;

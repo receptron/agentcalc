@@ -72,8 +72,10 @@ function pieceEnds(x: number, y: number): number[] {
   return ends;
 }
 
-/** H(x, y) = ln(Q(x)/Q(y)) = ∫ λ over [x, y] for 0 ≤ x ≤ y, finite. */
+/** H(x, y) = ln(Q(x)/Q(y)) = ∫ λ over [x, y] for 0 ≤ x ≤ y, finite; below FLAT_WIDTH it is (y − x)·λ(x), the width, which
+ *  may be subnormal, never halved. */
 export function cumulativeHazard(x: number, y: number): number {
+  if (y - x < FLAT_WIDTH) return (y - x) * normalHazard(x);
   const ends = pieceEnds(x, y);
   return ends.slice(1).reduce((sum, end, index) => sum + pieceIntegral(ends[index] ?? x, end), 0);
 }
@@ -172,13 +174,19 @@ export function tailMassPer(x: number, y: number, unit: number): number {
   return ((x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y)) / unit;
 }
 
+/** A part across 0 of width before + step/2, narrower than FLAT_WIDTH, over the true total: its density is φ(0), and its
+ *  width, which may be subnormal, is divided first; a wider part's share as given. */
+const narrowOr = (before: number, step: number, total: number, share: number): number =>
+  before + step < FLAT_WIDTH ? narrowShare(before, step, total, INV_SQRT_2PI) : share;
+
 /** CDF and SF at a ≤ y ≤ b on an interval across 0, its masses summed from 0. */
 function acrossZeroTails(y: number, a: number, b: number): Tails {
   const unit = massUnit(a, b);
   const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
   const lower = y <= 0 ? tailMassPer(-y, -a, unit) : below + halfMassPer(y, unit);
   const upper = y >= 0 ? tailMassPer(y, b, unit) : halfMassPer(-y, unit) + above;
-  return { cdf: lower / (below + above), sf: upper / (below + above) };
+  const total = (below + above) * unit;
+  return { cdf: narrowOr(y - a, 0, total, lower / (below + above)), sf: narrowOr(b - y, 0, total, upper / (below + above)) };
 }
 
 /** CDF and SF at a ≤ y ≤ b by where y falls in [a, b], before any route turns them to rounding's leftovers. */
@@ -213,7 +221,11 @@ function middleAcrossZeroTails(low: number, high: number, a: number, b: number):
   const half = middleUpperTails(low, high, 0, b);
   const unit = massUnit(a, b);
   const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
-  return { cdf: (below + above * half.cdf) / (below + above), sf: (above * half.sf) / (below + above) };
+  const [step, total] = [high - low, (below + above) * unit];
+  return {
+    cdf: narrowOr(low - a, step, total, (below + above * half.cdf) / (below + above)),
+    sf: narrowOr(b - high, step, total, (above * half.sf) / (below + above)),
+  };
 }
 
 /** Tails at the middle of adjacent doubles, by where they fall, a mirror below 0. */
@@ -240,6 +252,7 @@ export function truncatedNormalTailsAtMiddle(low: number, high: number, a: numbe
 /** (Φ − ½)/unit halfway between adjacent doubles low < high, signed. */
 export function halfMassAtMiddlePer(low: number, high: number, unit: number): number {
   if (low < 0) return -halfMassAtMiddlePer(-high, -low, unit);
-  const middle = high < FLAT_WIDTH ? narrowShare(low, high - low, unit, INV_SQRT_2PI) : (HALF * middleUpperTails(low, high, 0, Number.POSITIVE_INFINITY).cdf) / unit;
+  const middle =
+    high < FLAT_WIDTH ? narrowShare(low, high - low, unit, INV_SQRT_2PI) : (HALF * middleUpperTails(low, high, 0, Number.POSITIVE_INFINITY).cdf) / unit;
   return between(middle, halfMassPer(low, unit), halfMassPer(high, unit));
 }

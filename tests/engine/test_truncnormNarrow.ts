@@ -102,9 +102,14 @@ const worstReversal = (values: number[], rising: boolean): number =>
 /** Whether every value is finite and none steps against the direction by more than its own rounding, TAIL_UNITS of a unit. */
 const isMonotone = (values: number[], rising: boolean): boolean => values.every(Number.isFinite) && worstReversal(values, rising) <= TAIL_UNITS;
 
-const QUARTERS = [0.25, 0.75];
-/** Intervals across 0 whose quantile switches its target's form at the quarters, one with a root near 0, and a flat one. */
+/** The quarters where the target changes form, and a q inside one form where two q share a target. */
+const QUARTERS = [0.25, 0.75, 0.31];
+/** Intervals across 0 whose quantile switches its target's form at the quarters, some where adjacent q share a target,
+ *  one with a root near 0, and a flat one. */
 const QUARTER_INTERVALS = [
+  [-0.3, 1],
+  [-0.3, 1.5],
+  [-1.3, 0.1],
   [-0.1, 0.3],
   [-1, 2],
   [-3, 0.5],
@@ -214,10 +219,12 @@ describe("truncnorm's order at its switches and within a step (#336)", () => {
   it("has a quantile that never falls across adjacent q at its target's quarter switches, nor on a flat interval", () => {
     QUARTER_INTERVALS.forEach(([a, b]) =>
       QUARTERS.forEach((quarter) => {
-        const ys = [nextAfter(quarter, 0), quarter, nextAfter(quarter, 1)].map((q) => polishedTruncnormQuantile(Number.NaN, q, a, b));
-        assert.ok(
-          ys.every((y, index) => index === 0 || y >= (ys[index - 1] ?? y)),
-          `${JSON.stringify([quarter, a, b])}: ${ys.join(", ")}`,
+        const qs = [nextAfter(quarter, 0), quarter, nextAfter(quarter, 1)];
+        [qs.map((q) => polishedTruncnormQuantile(Number.NaN, q, a, b)), qs.map((q) => truncnorm.ppf(q, [a, b]))].forEach((ys) =>
+          assert.ok(
+            ys.every((y, index) => index === 0 || y >= (ys[index - 1] ?? y)),
+            `${JSON.stringify([quarter, a, b])}: ${ys.join(", ")}`,
+          ),
         );
       }),
     );
@@ -276,8 +283,9 @@ describe("the hazard and its integral", () => {
     assert.ok(isMonotone(doublesFrom(start, 2 * SWEEP).map(normalHazard), true));
   });
 
-  it("integrates to 0 on an empty interval, and to ln(Q(0)/Q(1)) on [0, 1]", () => {
+  it("integrates to 0 on an empty interval, to λ(0)·d on a subnormal d, and to ln(Q(0)/Q(1)) on [0, 1]", () => {
     assert.equal(cumulativeHazard(1, 1), 0);
+    assert.equal(cumulativeHazard(0, Number.MIN_VALUE), Number.MIN_VALUE);
     assert.ok(unitsOff(cumulativeHazard(0, 1), Math.log(HALF / normalCdf(-1))) <= TAIL_UNITS);
   });
 
@@ -299,7 +307,8 @@ const HUGE_END = 1e7;
 const FEW_UNITS = 8;
 const isWithinFewUnits = (x: number, end: number): boolean => Math.abs(x - end) <= FEW_UNITS * UNIT * Math.abs(end);
 const isPinned = ({ kind, a, b, value }: ExtremeRow): boolean =>
-  kind === "ppf" && ([a, b].some((end) => Math.abs(end) >= HUGE_END && isWithinFewUnits(value, end)) || isWithinFewUnits(a, b));
+  kind === "ppf" &&
+  ([a, b].some((end) => Math.abs(end) >= HUGE_END && isWithinFewUnits(value, end)) || isWithinFewUnits(a, b) || b - a <= FEW_UNITS * Number.MIN_VALUE);
 const extremeLabel = ({ kind, x, a, b }: ExtremeRow): string => JSON.stringify([kind, x, a, b]);
 
 describe("truncnorm at the doubles' extremes", () => {
