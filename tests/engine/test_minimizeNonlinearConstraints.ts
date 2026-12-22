@@ -6,10 +6,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { assertLandsOn, field, isNumbers, LOCATION_TOLERANCE, NO_ROWS, scale, spilled } from "./minimizeConstraintsShared.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { constraintAnswer } from "../../src/engine/functions/minimize-constraint-args.ts";
 import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
 const OBJECTIVE_SLACK = 1e-9;
@@ -374,6 +375,42 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
 
   it("is #NUM! where the step that settled was set by a column differenced behind at the point it left", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-1,1,,,,,,LAMBDA(p,SQRT(SQRT(1E-10-p))-0.5))"), ["#NUM!"]);
+  });
+});
+
+describe("the search with LAMBDA constraints: the rank test's rounding and the Jacobian's size", () => {
+  it("is #NUM! where two pivots below carry rounding into a row's diagonal near epsilon, and answers past it", () => {
+    const rows = (factor: string): string =>
+      `LAMBDA(p,HSTACK((INDEX(p,3)+${factor}*INDEX(p,5))*2^(-52),0.002*INDEX(p,3)-INDEX(p,4),4*INDEX(p,2)+0.0001*INDEX(p,4)+INDEX(p,5),4*INDEX(p,2)+INDEX(p,5)))`;
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0,0},-1,1,,,,,,,${rows("1.030776408")})`), ["#NUM!"]);
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0,0},-1,1,,,,,,,${rows("2")})`, [0.5, 0, 0, 0, 0], 0);
+  });
+
+  it("answers equalities of very different sizes that do not couple, in either order", () => {
+    ["INDEX(p,2),1E-10*INDEX(p,3),1E5*INDEX(p,4)", "1E-10*INDEX(p,3),INDEX(p,2),1E5*INDEX(p,4)"].forEach((rows) =>
+      assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`, [1, 0, 0, 0], 0),
+    );
+  });
+
+  it("is #NUM! where the constraints' Jacobian would outgrow a table, before differencing it", () => {
+    const calls = { g: 0 };
+    const free = { lower: -Infinity, upper: Infinity };
+    const found = constrainedMinimum({
+      start: [0, 0],
+      box: [free, free],
+      objective: () => 0,
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: () => {
+          calls.g += 1;
+          return Array<number>(MAX_TABLE_CELLS / 2 + 1).fill(-1);
+        },
+      },
+      evaluations: 100000,
+    });
+    assert.equal(found, NUM_ERROR);
+    assert.equal(calls.g, 1);
   });
 });
 

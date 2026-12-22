@@ -50,8 +50,9 @@ function reflected(row: readonly number[], v: readonly number[], tau: number, le
   return row.map((value, j) => (j < length ? value + w * (-tau * (full[j] ?? 0)) : value));
 }
 
-/** The diagonal of dgerq2's R for rows of at most as many entries as rows, from the last row up. */
-function rqDiagonal(rows: readonly (readonly number[])[]): number[] {
+/** dgerq2's R for rows of at most as many entries as rows, from the last row up: each row as it stood when its own
+ *  reflector was taken (its entries right of the diagonal are R's), and the diagonal. */
+function rqFactor(rows: readonly (readonly number[])[]): { reduced: number[][]; diagonal: number[] } {
   const columns = rows[0]?.length ?? 0;
   const work = rows.map((row) => [...row]);
   const diagonal: number[] = [];
@@ -62,32 +63,39 @@ function rqDiagonal(rows: readonly (readonly number[])[]): number[] {
     diagonal.unshift(entry);
     if (tau !== 0) work.slice(0, at).forEach((row, above) => (work[above] = reflected(row, v, tau, length)));
   });
-  return diagonal;
+  return { reduced: work, diagonal };
 }
 
-// A row's diagonal carries the rounding of the reflections that reduced it: a few ε of the row's own size for each
-// entry summed into it, since a long row's small squares can each round away. The reflections keep that size.
+// Each row's R is exact for the row moved by a few ε of its own size for each entry summed into it (a long row's small
+// squares can each round away); a row's diagonal also moves with the rows below in proportion to its weight on each.
 const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
 const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
-/** How far the rows below a row magnify rounding into its diagonal: their largest norm over their smallest diagonal,
- *  as a small pivot below turns the reflectors that reach the row by the rounding beside it. */
-function amplification(rows: readonly (readonly number[])[], diagonal: readonly number[], at: number): number {
-  const below = rows.slice(at + 1);
-  if (below.length === 0) return 1;
-  const largestNorm = below.reduce((most, row) => Math.max(most, norm(row)), 0);
-  const smallestPivot = diagonal.slice(at + 1).reduce((least, entry) => Math.min(least, Math.abs(entry)), Infinity);
-  return Math.max(1, largestNorm / smallestPivot);
+/** The weights of the rows below row `at` in its part along their diagonals: R's triangular system solved forward. */
+function weightsBelow(reduced: readonly (readonly number[])[], diagonal: readonly number[], at: number): number[] {
+  const offset = (reduced[0]?.length ?? 0) - reduced.length;
+  const weights: number[] = [];
+  diagonal.slice(at + 1).forEach((pivot, step) => {
+    const below = at + 1 + step;
+    const column = offset + below;
+    const carried = weights.reduce((sum, weight, k) => sum + weight * (reduced[at + 1 + k]?.[column] ?? 0), 0);
+    weights.push(((reduced[at]?.[column] ?? 0) - carried) / pivot);
+  });
+  return weights;
 }
 
-/** The size below which a row's diagonal counts as singular: epsilon, widened by the factor's rounding. */
-const singularBelow = (row: readonly number[], magnified: number): number =>
-  Number.EPSILON + (FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * row.length) * Math.max(norm(row), Number.EPSILON) * magnified;
+/** The size below which row `at`'s diagonal counts as singular: epsilon, widened by the rounding of the row and of
+ *  the rows below as weighted in it. */
+function singularBelow(rows: readonly (readonly number[])[], reduced: readonly (readonly number[])[], diagonal: readonly number[], at: number): number {
+  const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
+  const carried = weightsBelow(reduced, diagonal, at).reduce((sum, weight, k) => sum + Math.abs(weight) * norm(rows[at + 1 + k] ?? []), 0);
+  return Number.EPSILON + share * (Math.max(norm(rows[at] ?? []), Number.EPSILON) + carried);
+}
 
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
  *  machine epsilon, or within the factor's rounding of it, or is not a number (status 6). */
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
-  const diagonal = rqDiagonal(rows);
-  return diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows[at] ?? [], amplification(rows, diagonal, at))));
+  const { reduced, diagonal } = rqFactor(rows);
+  return diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, reduced, diagonal, at)));
 }

@@ -46,7 +46,7 @@ differenced rows that are nearly dependent or nearly zero.
   - the linear rows' limit where a subproblem's multipliers are not unique (review round n5), with a LAMBDA row whose
     linearisation at the start is the redundant row of the linear example (pinned in the suite's documented limits):
     `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
-- A LAMBDA's failure does not end the search (scipy stops there with status 5 or 6): a trial where it fails is
+- A LAMBDA's failure does not end the search (scipy can stop there with status 5 or 6; a failed trial does not always stop it, review round n19): a trial where it fails is
   rejected, and a difference where it fails ahead is taken behind. A convergence verdict is permitted only where no
   such failure shaped the last move: its search rejected no trial, no LAMBDA column was taken behind at the point it
   left or at the point it reached, and no search from that point since rejected one (B may start afresh there).
@@ -57,7 +57,7 @@ differenced rows that are nearly dependent or nearly zero.
 - With a constraint LAMBDA, scipy's own equality rank test (lsei in slsqp.c: an RQ diagonal of the linearised
   equalities below machine epsilon, absolute, status 6) gives `#NUM!` (`slsqp-equality-rank-math.ts`, LAPACK's
   dgerq2 Householder RQ, since Gram–Schmidt rounds to the other side of epsilon on nearly dependent rows (review
-  round n14); a diagonal within the factor's rounding of epsilon ((64 + its length)·ε of its row's norm, as a long row's small squares can each round away, review round n17; times the largest norm of the rows below over their smallest diagonal, as a small pivot below magnifies rounding into the row, review round n18) counts as singular too, since
+  round n14); a diagonal within the factor's rounding of epsilon ((64 + its length)·ε of its row's norm, as a long row's small squares can each round away, review round n17; plus the same share of each row below weighted by the row's coefficient on it in R, solved through R's triangle, as small pivots below magnify rounding into the row, review rounds n18–n19; rows that do not couple add nothing; constraint rows × coordinates above MAX_TABLE_CELLS are `#NUM!` before the Jacobian is built, review round n19) counts as singular too, since
   scipy's own verdict there turns on its BLAS's summation order (review rounds n15–n16 found pairs a summation order decides);
   consult 5: an equality LAMBDA whose differenced slope equals a linear
   equality's exactly is then `#NUM!`, though scipy may reach the minimum, and the reference case says so), over the free coordinates only, as scipy drops fixed ones; none free, no test), after the

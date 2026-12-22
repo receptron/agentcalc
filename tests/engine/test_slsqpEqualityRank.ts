@@ -28,6 +28,23 @@ const NONSINGULAR: number[][][] = [
   [[1.001 * Number.EPSILON, 0]],
   [[u * (1 + EDGE_STEP * u), 0]],
   [longRow(2, 1.05e-8, 320, 0)],
+  // Rows that do not couple keep their own bands, whatever their sizes beside each other (review round n19).
+  [
+    [0, 1, 0, 0],
+    [0, 0, 1e-10, 0],
+    [0, 0, 0, 1e5],
+  ],
+  [
+    [0, 0, 1e-10, 0],
+    [0, 1, 0, 0],
+    [0, 0, 0, 1e5],
+  ],
+  [
+    [0, 0, u, 0, 2 * u],
+    [0, 0, 0.002, -1, 0],
+    [0, 4, 0, 1e-4, 1],
+    [0, 4, 0, 0, 1],
+  ],
   // A small pivot below magnifies rounding into the row above, but this row is past even that band.
   [
     [0, 0, u, 2 * u],
@@ -61,6 +78,14 @@ const SINGULAR: number[][][] = [
     [0, 0, u, -1.0307764064 * u],
     [0, 4, 1e-4, 1],
     [0, 4, 0, 1],
+  ],
+  // Rounding carried through two pivots below, 0.002 and 1e-4 (review round n19, x86_64 scipy 1.18.1 dgerqf:
+  // |R₁₁|/ε 0.9999999971070526, status 6).
+  [
+    [0, 0, u, 0, 1.030776408 * u],
+    [0, 0, 0.002, -1, 0],
+    [0, 4, 0, 1e-4, 1],
+    [0, 4, 0, 0, 1],
   ],
   [[0.019 * u, 0.999819483706934 * u, 0]],
   [[0.002 * u, 0.999997999998 * u, 0]],

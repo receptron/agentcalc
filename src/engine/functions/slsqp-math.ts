@@ -14,6 +14,7 @@ import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 import { isEqualitySingular } from "./slsqp-equality-rank-math";
+import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
@@ -99,7 +100,7 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
-  // A constraint LAMBDA's failure shaped the move that reached at, or a search from at since (scipy stops at one): a
+  // A constraint LAMBDA's failure shaped the move that reached at, or a search from at since (scipy can stop at one): a
   // rejected trial shrank a step, or a column of the Jacobian at the point it left was taken behind.
   failureShaped: boolean;
 }
@@ -299,7 +300,7 @@ const totalMiss = (values: Values): number =>
 const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
 
 /** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
- *  this Jacobian, where scipy stops with an error and the tests can hold off the minimum. */
+ *  this Jacobian, where scipy can stop with an error and the tests can hold off the minimum. */
 const convergedAt = (state: State): boolean => !state.failureShaped && !state.at.probeFellBack;
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
@@ -428,6 +429,9 @@ function restored(search: Search, state: State): Outcome | null {
   return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, failureShaped: false } };
 }
 
+/** Whether the constraints' Jacobian, a row per constraint and a column per coordinate, outgrows a table. */
+const isJacobianTooLarge = (values: Values, x: number[]): boolean => (values.inequality.length + values.equality.length) * x.length > MAX_TABLE_CELLS;
+
 /** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a
  *  constraint LAMBDA answers anything but numbers. */
 function firstIterate(search: Search, x: number[]): Read<Iterate> {
@@ -435,6 +439,7 @@ function firstIterate(search: Search, x: number[]): Read<Iterate> {
   const values = valuesAt(search, x);
   if (search.malformed) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(values)) return values;
+  if (isJacobianTooLarge(values, x)) return NUM_ERROR;
   const first = iterateAt(search, x, value, values);
   return search.malformed ? VALUE_ERROR : first;
 }
