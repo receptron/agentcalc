@@ -94,6 +94,8 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   evaluate: (arg) => {
+    const known = values.get(keptKey(arg));
+    if (known !== undefined) return known;
     const read = context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
     const drawsBefore = randomCallsMade(context.currentCell);
     const value = readOutcome(arg, read);
