@@ -40,6 +40,8 @@ function rules(f: (x: number) => number, low: number, high: number): Estimate {
 
 interface Budget {
   intervals: number;
+  /** Two rules this close, relative to the piece, are taken to differ by the integrand's rounding alone. */
+  roundoff: number;
 }
 
 interface Piece extends Estimate {
@@ -49,13 +51,13 @@ interface Piece extends Estimate {
 
 const piece = (f: (x: number) => number, low: number, high: number): Piece => ({ low, high, ...rules(f, low, high) });
 
-const settled = ({ kronrod, gauss }: Piece, tolerance: number): boolean =>
-  Math.abs(kronrod - gauss) <= Math.max(tolerance, ROUNDOFF * Math.abs(kronrod)) || !Number.isFinite(kronrod);
+const settled = ({ kronrod, gauss }: Piece, tolerance: number, roundoff: number): boolean =>
+  Math.abs(kronrod - gauss) <= Math.max(tolerance, roundoff * Math.abs(kronrod)) || !Number.isFinite(kronrod);
 
 /** The integral over a piece to within `tolerance`, halving it where its two rules disagree. */
 function adaptive(f: (x: number) => number, start: Piece, tolerance: number, budget: Budget, halvings = 0): number {
   budget.intervals += 1;
-  if (settled(start, tolerance) || budget.intervals >= MAX_INTERVALS || halvings >= MAX_HALVINGS) return start.kronrod;
+  if (settled(start, tolerance, budget.roundoff) || budget.intervals >= MAX_INTERVALS || halvings >= MAX_HALVINGS) return start.kronrod;
   const { low, high } = start;
   const middle = (low + high) / 2;
   const halve = (from: number, to: number): number => adaptive(f, piece(f, from, to), tolerance / 2, budget, halvings + 1);
@@ -64,11 +66,13 @@ function adaptive(f: (x: number) => number, start: Piece, tolerance: number, bud
 
 /** ∫ f over the pieces between consecutive `breaks`, to a relative error near `relative` of the
  *  whole: the tolerance is set from a first estimate of every piece, so a piece holding next to
- *  nothing is not refined for its own sake. */
-export function integrate(f: (x: number) => number, breaks: readonly number[], relative: number): number {
+ *  nothing is not refined for its own sake. `roundoff` is the integrand's own rounding relative to
+ *  its value, past which halving cannot settle a piece: an integrand rounded more coarsely than
+ *  QUADPACK's default would otherwise spend the budget on its noise. */
+export function integrate(f: (x: number) => number, breaks: readonly number[], relative: number, roundoff = ROUNDOFF): number {
   const pieces = breaks.slice(1).map((high, index) => piece(f, breaks[index] ?? high, high));
   const first = pieces.reduce((sum, { kronrod }) => sum + Math.abs(kronrod), 0);
   const tolerance = (relative * first) / Math.max(1, pieces.length);
-  const budget: Budget = { intervals: 0 };
+  const budget: Budget = { intervals: 0, roundoff };
   return pieces.reduce((sum, start) => sum + adaptive(f, start, tolerance, budget), 0);
 }
