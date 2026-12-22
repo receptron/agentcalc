@@ -171,10 +171,11 @@ export const massUnit = (a: number, b: number): number => Math.min(1, b - a);
 /** (Φ(c) − ½)/unit for c ≥ 0: below FLAT_WIDTH it is c·φ(0) to below a unit, c divided by the unit first. */
 export const halfMassPer = (c: number, unit: number): number => (c < FLAT_WIDTH ? (c / unit) * INV_SQRT_2PI : (HALF * shareBetween(0, c)) / unit);
 
-/** (Q(x) − Q(y))/unit for 0 ≤ x ≤ y, the same way. */
+/** (Q(x) − Q(y))/unit for 0 ≤ x ≤ y, the same way; φ(x), which may be subnormal, multiplies last. */
 export function tailMassPer(x: number, y: number, unit: number): number {
   if (y - x < FLAT_WIDTH) return ((y - x) / unit) * normalDensityExact(x);
-  return ((x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y)) / unit;
+  const sharePer = shareBetween(x, y) / unit;
+  return x === 0 ? HALF * sharePer : normalDensityExact(x) * (millsAt(x) * sharePer);
 }
 
 /** A part of an interval across 0, before + step/2 wide from `end` and narrower than FLAT_WIDTH, over the true total: φ

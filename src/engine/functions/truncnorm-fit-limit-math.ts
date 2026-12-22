@@ -86,13 +86,20 @@ export function hasFiniteTruncnormPeak(values: number[], held: number | null): b
   );
 }
 
+/** held − least as reach × factor: halved first where the difference itself would overflow. */
+function reachOf(held: number, least: number): { reach: number; factor: number } {
+  const reach = held - least;
+  return Number.isFinite(reach) ? { reach, factor: 1 } : { reach: HALF * held - HALF * least, factor: 2 };
+}
+
 /** 2·c·m for c = (held − least)/width and the mean offset m: 0 where m is, and from logs where c alone overflows. */
 function centreTimesOffset(held: number, least: number, width: number, meanOffset: number): number {
   if (meanOffset === 0) return 0;
-  const product = ((held - least) / width) * (2 * meanOffset);
+  const { reach, factor } = reachOf(held, least);
+  const product = (reach / width) * (2 * factor * meanOffset);
   if (Number.isFinite(product)) return product;
-  const logMagnitude = Math.log(Math.abs(2 * meanOffset)) + Math.log(Math.abs(held - least)) - Math.log(width);
-  return Math.sign(meanOffset * (held - least)) * Math.exp(logMagnitude);
+  const logMagnitude = Math.log(Math.abs(2 * factor * meanOffset)) + Math.log(Math.abs(reach)) - Math.log(width);
+  return Math.sign(meanOffset * reach) * Math.exp(logMagnitude);
 }
 
 function hasPeakAtScale(values: number[], held: number | null): boolean {

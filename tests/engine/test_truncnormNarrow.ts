@@ -14,6 +14,7 @@ import {
   cumulativeHazard,
   halfMassAtMiddlePer,
   halfMassPer,
+  tailMassPer,
   normalHazard,
   tailRatio,
   truncatedNormalTails,
@@ -287,6 +288,7 @@ describe("the hazard and its integral", () => {
   it("integrates to 0 on an empty interval, to λ(0)·d on a subnormal d, and to ln(Q(0)/Q(1)) on [0, 1]", () => {
     assert.equal(cumulativeHazard(1, 1), 0);
     assert.equal(cumulativeHazard(0, Number.MIN_VALUE), Number.MIN_VALUE);
+    assert.ok(tailMassPer(38, 38 + 2 ** -47, 2 ** -47) > 0);
     assert.ok(unitsOff(cumulativeHazard(0, 1), Math.log(HALF / normalCdf(-1))) <= TAIL_UNITS);
   });
 

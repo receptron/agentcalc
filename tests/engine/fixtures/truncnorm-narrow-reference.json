@@ -3269,6 +3269,16 @@
       "sample": [-5e-324, 0, 0, 0, 0, 0, 5e-324],
       "held": 1e308,
       "finite": true
+    },
+    {
+      "sample": [-4e305, 0, 0, 4e304],
+      "held": 1.797e308,
+      "finite": true
+    },
+    {
+      "sample": [-2e305, 0, 0, 2e304],
+      "held": 8.985e307,
+      "finite": true
     }
   ]
 }
