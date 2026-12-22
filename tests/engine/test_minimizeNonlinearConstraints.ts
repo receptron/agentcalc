@@ -534,10 +534,12 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
   });
 
   it("is #NUM! where the start's denominator is lost, though a move from it would find a point Kraft's tests accept", () => {
-    // x86_64 scipy 1.18.1: status 4 at nit 1, at the start.
+    // x86_64 scipy 1.18.1: status 4 at nit 1, at the start, for each: a missed equality or row leaves its retry no relief.
     const weight = "((1-INDEX(p,1))^2*1023+1)/1024";
-    const f = `INDEX(p,1)^2/2-INDEX(p,1)+INDEX(p,3)*(INDEX(p,3)-2)/4096-2^30*INDEX(p,2)*${weight}`;
-    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,${f}),{0,0,0},,,,,,,,LAMBDA(p,INDEX(p,2)*${weight}))`), ["#NUM!"]);
+    const f = `LAMBDA(p,INDEX(p,1)^2/2-INDEX(p,1)+INDEX(p,3)*(INDEX(p,3)-2)/4096-2^30*INDEX(p,2)*${weight})`;
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,,,,,,,LAMBDA(p,INDEX(p,2)*${weight}))`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,,,,,,,LAMBDA(p,INDEX(p,2)*${weight}),LAMBDA(p,1-INDEX(p,1)))`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,,,,,,,LAMBDA(p,INDEX(p,2)*${weight}+1E-6))`), ["#NUM!"]);
   });
 
   it("counts only the free coordinates in the denominator's rounding", () => {

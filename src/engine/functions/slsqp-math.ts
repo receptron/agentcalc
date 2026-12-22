@@ -8,13 +8,13 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type Spreads
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./ldl-factor-math";
-import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
+import { subproblemStep, type Linearised, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 import { isEqualitySingular } from "./slsqp-equality-rank-math";
-import { isLeastDistanceUnresolved } from "./slsqp-least-distance-math";
+import { isDenominatorLost } from "./slsqp-least-distance-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
@@ -340,7 +340,7 @@ const afresh = (state: State): State => ({ ...state, curvature: identityFactor(s
  *  answer, as in scipy. */
 function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
-  const step = subproblemStep({ curvature: state.curvature, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  const step = subproblemStep(subproblemOf(search, state));
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : last ? { done: false } : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
@@ -349,7 +349,7 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (lambdaRows && feasible && isDenominatorLost(search, state, step)) return NUM_ERROR;
+  if (lambdaRows && isDenominatorLost(subproblemOf(search, state), step.d)) return NUM_ERROR;
   if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
@@ -409,27 +409,12 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
 const lambdaStepUnmet = (linearised: Linearised, d: number[], box: VariableBound[]): boolean =>
   rowOutOfReach(linearised, box) || stepMissesLinearisation(linearised, d, box);
 
-/** Where scipy can stop with status 4 at a point whose rows are met: its least-distance denominator is lost, and its
- *  retry can relax those rows only by their tolerance-sized misses. Fixed coordinates, which scipy drops, count no
- *  rounding. */
-function isDenominatorLost(search: Search, state: State, step: Step): boolean {
-  const { box } = search.problem;
-  const free = step.d.filter((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))).length;
-  return isLeastDistanceUnresolved(leastDistanceSquared(search, state, step), free);
-}
-
-/** ‖z‖² for scipy's least-distance problem: the step's distance, in B's metric, from the step the equalities alone
- *  give, fixed coordinates held. */
-function leastDistanceSquared(search: Search, state: State, step: Step): number {
-  const { at, curvature } = state;
-  const box = shiftedBox(search.problem.box, at.x).map((side) => (side.lower >= side.upper ? side : { lower: -Infinity, upper: Infinity }));
-  const equalitiesOnly = { ...at.linearised, inequalityValues: [], inequalityGradients: [] };
-  const free = subproblemStep({ curvature, gradient: at.gradient, box, ...equalitiesOnly });
-  // Where the equalities alone give no step, the distance cannot be measured, and the denominator is not shown resolved.
-  if (isSpreadsheetErrorValue(free) || free.relaxation > 0) return Number.NaN;
-  const apart = step.d.map((entry, k) => entry - (free.d[k] ?? 0));
-  return exactDot(apart, factorTimes(curvature, apart));
-}
+const subproblemOf = (search: Search, state: State): SubproblemInput => ({
+  curvature: state.curvature,
+  gradient: state.at.gradient,
+  box: shiftedBox(search.problem.box, state.at.x),
+  ...state.at.linearised,
+});
 
 /** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
  *  free is no test (scipy answers the one point without a subproblem). */
