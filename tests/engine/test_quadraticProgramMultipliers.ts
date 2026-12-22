@@ -309,6 +309,25 @@ describe("the active-set search's releases at one point", () => {
     );
     assert.deepEqual([found, asked.count], [NUM_ERROR, 1]);
   });
+
+  it("checks a working set for a vertex only once it has n rows, and once per x", () => {
+    const checked: number[][] = [];
+    const found = activeSetSearch(
+      {
+        q: IDENTITY_4,
+        scale: 1,
+        c: [0, -5, 0, 0],
+        constraints: CYCLING_ROWS,
+        isExactProgram: () => true,
+        isExactVertex: (working) => {
+          checked.push([...working].sort((a, b) => a - b));
+          return false;
+        },
+      },
+      { x: [0, 0, 0, 0], drift: [0, 0, 0, 0] },
+    );
+    assert.deepEqual([found, checked], [NUM_ERROR, [[0, 4, 9, 10]]]);
+  });
 });
 
 describe("QUADPROG's search where a release would be taken back short of an exact optimum", () => {

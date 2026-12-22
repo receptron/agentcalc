@@ -45,6 +45,8 @@ export interface ActiveSetProblem extends Curvature {
   /** Whether q, c and the constraints are the caller's program exactly, with q positive semidefinite exactly, so an
    *  exact KKT point is its minimum; asked at most once per search, where a release is rounding. Absent: never. */
   isExactProgram?: () => boolean;
+  /** Whether x is an exact KKT vertex with `working` held; absent: exact-kkt-math.ts's check on this problem. */
+  isExactVertex?: (working: readonly number[], x: readonly number[]) => boolean;
 }
 
 /** A point and, per entry, a bound on the rounding its moves have left in it. */
@@ -224,7 +226,9 @@ function isCertified(problem: ActiveSetProblem, state: SearchState, blocking: Bl
   if (problem.isExactProgram === undefined || state.exactProgram === false) return false;
   const working = [...state.working, blocking.index];
   if (working.length < state.x.length || isSameRowSet(working, state.failedVertex)) return false;
-  if (!isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x)) {
+  const isVertex =
+    problem.isExactVertex ?? ((rows: readonly number[], at: readonly number[]) => isExactKktVertex(problem.constraints, rows, problem.q, problem.c, at));
+  if (!isVertex(working, state.x)) {
     state.failedVertex = working;
     return false;
   }
