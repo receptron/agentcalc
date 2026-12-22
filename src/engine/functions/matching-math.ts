@@ -139,7 +139,10 @@ function keepBestEdges(state: State, blossom: Blossom): void {
     state.bestEdge.set(child, undefined);
   });
   blossom.bestEdges = [...bestTo.values()];
-  const best = blossom.bestEdges.reduce<Pair | undefined>((least, edge) => (least === undefined || slack(state, edge) < slack(state, least) ? edge : least), undefined);
+  const best = blossom.bestEdges.reduce<Pair | undefined>(
+    (least, edge) => (least === undefined || slack(state, edge) < slack(state, least) ? edge : least),
+    undefined,
+  );
   state.bestEdge.set(blossom, best);
 }
 
@@ -227,7 +230,7 @@ function augmentBlossom(state: State, blossom: Blossom, v: number): void {
   if (isBlossom(t)) augmentBlossom(state, t, v);
   const i = blossom.childs.indexOf(t);
   const step = (i & 1) === 0 ? -1 : 1;
-  for (let j = step === 1 ? i - blossom.childs.length : i; j !== 0; ) {
+  for (let j = step === 1 ? i - blossom.childs.length : i; j !== 0;) {
     j += step;
     const [w, x] = stepEdge(blossom, j, step);
     const first = childAt(blossom, j);
@@ -325,7 +328,8 @@ function dualStep(state: State): DualStep {
   });
   state.parent.forEach((parent, b) => {
     const edge = state.bestEdge.get(b);
-    if (parent === undefined && state.label.get(b) === S_LABEL && edge !== undefined && better(slack(state, edge) / 2)) step = { kind: BETWEEN_S, delta: slack(state, edge) / 2, edge };
+    if (parent === undefined && state.label.get(b) === S_LABEL && edge !== undefined && better(slack(state, edge) / 2))
+      step = { kind: BETWEEN_S, delta: slack(state, edge) / 2, edge };
   });
   state.blossomDual.forEach((dual, blossom) => {
     if (state.parent.get(blossom) === undefined && state.label.get(blossom) === T_LABEL && better(dual)) step = { kind: T_BLOSSOM, delta: dual, blossom };
@@ -384,7 +388,8 @@ function runStage(state: State): boolean {
 
 function expandEndedBlossoms(state: State): void {
   [...state.blossomDual.keys()].forEach((blossom) => {
-    if (state.blossomDual.get(blossom) === 0 && state.parent.get(blossom) === undefined && state.label.get(blossom) === S_LABEL) expandBlossom(state, blossom, true);
+    if (state.blossomDual.get(blossom) === 0 && state.parent.get(blossom) === undefined && state.label.get(blossom) === S_LABEL)
+      expandBlossom(state, blossom, true);
   });
 }
 
