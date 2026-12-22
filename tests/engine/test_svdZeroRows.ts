@@ -128,6 +128,14 @@ describe("a pair of normal entries at the allowance's edge", () => {
     return kept;
   };
 
+  it("still eliminates a dependent column whose sine is below the normal range", () => {
+    const { values } = unrotated([
+      [1.5, 2 ** -1022],
+      [-1.5, -(2 ** -1022)],
+    ]);
+    assert.equal(values.length, 1);
+  });
+
   it("is judged as by the column length where every row counts: a cosine just past ε·rows is not turned", () => {
     const { v } = unrotated([
       [1.01, 6.727951529228449e-16],
@@ -176,15 +184,31 @@ describe("a pair whose entries reach the subnormal range", () => {
     return [...NEAR_LEADING.map((x) => [x, -x, ...zeros]), small];
   };
 
+  // A cross product past the bar whose sine still rounds to 0: that turn changes nothing and must not count as one.
+  const ZERO_SINE_LEADING = [
+    1.99, 1.9899, 1.99, 1.9897, 1.9899, 1.9897, 1.9899, 1.989, 1.99, 1.9895, 1.9898, 1.9895, 1.9899, 1.9897, 1.9897, 1.9899, 1.9897, 1.9896, 1.9898, 1.99,
+    1.9894, 1.9899, 1.9899, 1.99, 1.99, 1.9898, 1.99, 1.99, 1.9892, 1.99, 1.9897, 1.9899, 1.9899, 1.9893, 1.99, 1.9895, 1.9894, 1.9899, 1.99, 1.99, 1.9898,
+    1.99, 1.9895, 1.9898, 1.99, 1.99, 1.99, 1.9891, 1.9899,
+  ];
+  const ZERO_SINE_OFFSET = 12 * Number.MIN_VALUE;
+  const zeroSineColumns = (extraZeros: number): Matrix => {
+    const zeros = Array.from({ length: ZERO_SINE_LEADING.length + extraZeros }, () => 0);
+    const small = [SMALLEST_NORMAL + ZERO_SINE_OFFSET, SMALLEST_NORMAL, -2 * SMALLEST_NORMAL - ZERO_SINE_OFFSET, ...zeros.slice(1)];
+    return [...ZERO_SINE_LEADING.map((x) => [x, -x, ...zeros]), small];
+  };
+
+  const expectFiniteFit = (columns: Matrix): void => {
+    const ys = [1, -1, ...Array.from({ length: (columns[0]?.length ?? 0) - 2 }, () => 0)];
+    const work = { sweeps: 0, updates: 0 };
+    const fit = bayesianRidge({ columns, ys }, work);
+    assert.ok(!isSpreadsheetErrorValue(fit), `answered ${JSON.stringify(fit)} after ${work.sweeps} sweeps`);
+    assert.ok(fit.coefficients.every(Number.isFinite));
+  };
+
   [0, 5].forEach((extraZeros) => {
-    it(`settles where the sine is below the normal range, with ${extraZeros} more rows of zeros`, () => {
-      const columns = nearSubnormalColumns(extraZeros);
-      const ys = [1, -1, ...Array.from({ length: (columns[0]?.length ?? 0) - 2 }, () => 0)];
-      const work = { sweeps: 0, updates: 0 };
-      const fit = bayesianRidge({ columns, ys }, work);
-      assert.ok(!isSpreadsheetErrorValue(fit), `answered ${JSON.stringify(fit)} after ${work.sweeps} sweeps`);
-      assert.ok(fit.coefficients.every(Number.isFinite));
-    });
+    it(`settles where the sine is below the normal range, with ${extraZeros} more rows of zeros`, () => expectFiniteFit(nearSubnormalColumns(extraZeros)));
+
+    it(`settles where the sine rounds to 0, with ${extraZeros} more rows of zeros`, () => expectFiniteFit(zeroSineColumns(extraZeros)));
 
     it(`settles, and BayesianRidge answers finite coefficients, with ${extraZeros} more rows of zeros`, () => {
       const columns = columnsWith(extraZeros);

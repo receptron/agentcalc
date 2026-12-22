@@ -15,15 +15,17 @@ components `{0,0}`, as scikit-learn does, but followed by rows of zeros to row 1
   `subnormalRounding`, the absolute rounding γ carries there. Without that absolute term a pair whose entries reach the
   subnormals can be rotated back and forth by rounding alone once fewer rows count (found in review).
 - `rotate` and `rotateOnOwnCosine` count `pairSupport` rows in place of the column length, multiplied in the same
-  order as before; `rotateOnOwnCosine` adds `subnormalRounding` only for a pair that `touchesSubnormals`, and does not
-  apply a rotation whose sine is below the normal range (it cannot turn the pair to its own rounding, and once swapped
-  two entries back and forth: found in review).
+  order as before; `rotateOnOwnCosine` adds `subnormalRounding` only for a pair that `touchesSubnormals`. A rotation is
+  applied only where it moves the pair (`makesProgress`): a sine that rounds to 0 is no rotation, and a sine below the
+  normal range, which can swap two entries back and forth for ever, is tried on copies and kept only where it brings
+  the pair's cosine down, so it still eliminates a dependent column exactly (found in review).
 
 ## Scope
 
 - Every SVD consumer (MSVD, NMF's start, PCA, the pseudo-inverses, CCA, BayesianRidge's kept SVD) goes through these
-  two tests. A pair compared with no row 0 in both its columns and no entry or product below the normal range is
-  judged exactly as before. Where the pair does reach the subnormals, a cosine within their absolute rounding is left
+  two tests. A pair compared with no row 0 in both its columns, no entry or product below the normal range and a
+  rotation whose sine is 0 or normal is judged exactly as before; a sine below the normal range can arise from normal
+  entries too (a column far smaller than its partner), and there a turn that does not lower the cosine is skipped. Where the pair does reach the subnormals, a cosine within their absolute rounding is left
   unturned (`{1, 3·2^-1074; 0, 2^-1022}` keeps a cosine of a few ε that the old test turned). The count is taken at
   each comparison, so the rotation test can still decide differently where the power-of-two shift (an entry far below
   the largest rounding to 0) or a rotation leaves two columns sharing an exact zero row; with two close singular values

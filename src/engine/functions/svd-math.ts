@@ -113,9 +113,34 @@ function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
   return { cos, sin: tangent * cos };
 }
 
-/** Whether a rotation's sine is below the normal range: it holds too few digits to turn the pair to its own rounding,
- *  and applying it can swap the pair's entries back and forth without end. */
-const isUnresolvable = ({ sin }: Rotation): boolean => sin !== 0 && Math.abs(sin) < SMALLEST_NORMAL;
+/** The pair's |cosine|, its products shifted clear of underflow; 0 where either column is 0. */
+function pairCosine(wi: readonly number[], wj: readonly number[]): number {
+  const [si, sj] = [sizeOf(wi), sizeOf(wj)];
+  if (si.length === 0 || sj.length === 0) return 0;
+  const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
+  const scale = shift[0] * shift[1];
+  return Math.abs(products[2]) / (si.length * scale * (sj.length * scale));
+}
+
+/** Whether `rotation` moves the pair towards orthogonal. A zero sine leaves it as it is; a sine below the normal range
+ *  holds too few digits to be trusted (it can swap two entries back and forth for ever), so it is kept only where,
+ *  tried on copies, it brings the pair's cosine down. */
+function makesProgress(wi: readonly number[], wj: readonly number[], rotation: Rotation): boolean {
+  if (rotation.sin === 0) return false;
+  if (Math.abs(rotation.sin) >= SMALLEST_NORMAL) return true;
+  const [triedI, triedJ] = [[...wi], [...wj]];
+  rotatePair(triedI, triedJ, rotation);
+  return pairCosine(triedI, triedJ) < pairCosine(wi, wj);
+}
+
+/** How large γ must be, in the shifted products' scale, to be more than the rounding of the pair's own dot product. */
+function crossBar(wi: readonly number[], wj: readonly number[], [si, sj]: [ColumnSize, ColumnSize], scale: number): number {
+  const support = pairSupport(wi, wj);
+  // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
+  const relative = Number.EPSILON * support * (si.length * scale) * (sj.length * scale);
+  // Entries or products below the normal range round by an absolute amount, which the relative bar can fall short of.
+  return touchesSubnormals(wi, wj) ? relative + subnormalRounding(support, Math.max(si.largest, sj.largest) * scale) : relative;
+}
 
 /** rotate judged on the pair alone: the bar is the product of the two lengths, so a small length does not underflow to
  *  a zero bar, and the rotation is taken from α, β and γ, which stays right where β underflows beside α; a column
@@ -126,15 +151,9 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   if (si === undefined || sj === undefined || isSpent(si) || isSpent(sj)) return false;
   const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
   const [alpha, beta, gamma] = products;
-  const shifted = (length: number): number => length * shift[0] * shift[1];
-  // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
-  const support = pairSupport(wi, wj);
-  const relative = Number.EPSILON * support * shifted(si.length) * shifted(sj.length);
-  // Entries or products below the normal range round by an absolute amount, which the relative bar can fall short of.
-  const absolute = touchesSubnormals(wi, wj) ? subnormalRounding(support, shifted(Math.max(si.largest, sj.largest))) : 0;
-  if (Math.abs(gamma) <= relative + absolute) return false;
+  if (Math.abs(gamma) <= crossBar(wi, wj, [si, sj], shift[0] * shift[1])) return false;
   const rotation = pairRotation(alpha, beta, gamma);
-  if (isUnresolvable(rotation)) return false;
+  if (!makesProgress(wi, wj, rotation)) return false;
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
   sizes[i] = sizeOf(wi);
