@@ -1,5 +1,5 @@
 // The stated limit of LINPROG and MILP for rows and costs far below 1 (docs/functions.md): the simplex's absolute
-// tolerance may read them as zero, and the same program scaled near 1 answers its optimum.
+// tolerance may read them as zero, and these programs scaled near 1 answer their optimum.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +22,13 @@ const LIMITS: { tiny: string; tinyAnswer: unknown[]; scaled: string; optimum: un
 describe("LINPROG and MILP with a row or c far below the simplex's tolerance (a stated limit)", () => {
   it("may read such a row or c as zero", () => {
     LIMITS.forEach(({ tiny, tinyAnswer }) => assert.deepEqual(spilled(tiny), tinyAnswer, tiny));
+  });
+
+  it("reads a reduced cost or a pivot of exactly 1E-9 as zero and one just above it as itself", () => {
+    assert.deepEqual(spilled("=LINPROG(-1E-9,,,,,{0,1})"), [0, 0]);
+    assert.deepEqual(spilled("=LINPROG(-1.01E-9,,,,,{0,1})"), [1, -1.01e-9]);
+    assert.deepEqual(spilled("=LINPROG(-1,1E-9,1E-9)"), ["#NUM!"]);
+    assert.deepEqual(spilled("=LINPROG(-1,1.01E-9,1.01E-9)"), [1, -1]);
   });
 
   it("answers the optimum once the row and its right side, or c, are scaled near 1", () => {
