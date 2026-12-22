@@ -120,10 +120,22 @@ describe("a reference call a choosing call answers, beside the range operator", 
       ["SUM(B2:CHOOSE(1,OFFSET(A1,9,0),OFFSET(A1,RAND(),0)))", 0],
       ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0))))", 0],
       ['SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT("A"&RANDBETWEEN(1,9))))))', 0],
+      ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0))))", 0],
+      ['SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT("A"&REDUCE(1,{9},RANDBETWEEN))))))', 0],
     ]);
     const [first, second, third] = draws();
     const rows = Math.trunc((second ?? 0) * 10) + 1;
     assert.equal(answer('=RAND()&"|"&ROWS(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0)))&"|"&RAND()'), `${first}|${rows}|${third}`);
+  });
+});
+
+describe("a chosen reference call handing a draw to a helper by name", () => {
+  it("leaves a call handing a draw to a helper by name to its written turn, so a RAND before it takes the first draw", () => {
+    const [first] = draws();
+    ["OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0)", 'INDIRECT("A"&REDUCE(1,{9},RANDBETWEEN))'].forEach((call) => {
+      const leading = String(answer(`=RAND()&"|"&ROWS(A1:IF(TRUE,${call}))`)).split(SEPARATOR)[0];
+      assert.equal(Number(leading), first, call);
+    });
   });
 });
 

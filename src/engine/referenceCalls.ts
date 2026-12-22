@@ -358,7 +358,7 @@ export function referenceCallAnswer(text: string, context: EvaluatorContext, ref
   const name = WHOLE_REFERENCE_CALL.exec(text)?.[1];
   const open = text.indexOf("(");
   if (name === undefined || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
-  if (!evaluatesAlike(text, (called) => functionRegistry.isBuiltIn(called))) return null;
+  if (!answersAlikeReadAhead(text, blankedLiterals(text))) return null;
   const reference = resolvedCall(name, text.slice(open + 1, -1), context, referenceOf);
   return namesMissingSheet(reference, context.sheetNames) ? REF_ERROR.code : reference;
 }
@@ -427,10 +427,12 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
  *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
  *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
 const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
-  !computesAnOffsetBase(blanked) &&
-  evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name)) &&
-  !handsAnewByName(blanked);
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
+
+/** Whether `text` (`blanked` its literal-blanked text) answers alike however often it is read: it calls nothing that
+ *  answers anew and hands no such function to a helper by name. */
+const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
+  evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && !handsAnewByName(blanked);
 
 /** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the
  *  clock, or a workbook's own function. Read by spelling alone, so a LET or LAMBDA name spelled as one counts too. */

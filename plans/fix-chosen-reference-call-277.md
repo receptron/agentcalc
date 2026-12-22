@@ -33,3 +33,7 @@ range was read from values: a blank cell became the time `12:00` beside B2, any 
 - IFERROR, IFNA and LET around an OFFSET or INDIRECT keep #308's permitted forms (plain references only).
 - An OFFSET or INDIRECT whose arguments draw (`OFFSET(A1,INT(RAND()*2)+9,0)`) keeps main's answer: reading it ahead
   would take its draw out of the formula's written order.
+  The same holds for one handing a draw to a helper by name (`REDUCE(1,{9},RANDBETWEEN)`).
+- A choosing call with an argument count its function refuses (`IF(TRUE,OFFSET(A2,0,0),B1,B2)`) is read as one with a
+  written reference already is on main (`A1:IF(TRUE,A2,B1,B2)` sums A1:A2); refusing such calls is a change for every
+  chosen argument, not only reference calls.
