@@ -16,6 +16,7 @@ import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./speci
 import { sampleMean } from "./sampleMean";
 import { scaledOnce } from "./scaled-once-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
+import { studentCdfAboveMedian } from "./student-cdf-pair-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -135,6 +136,13 @@ export function studentDensity(t: number, df: number): number {
  *  x = ν / (ν + t²) = r / (1 + r), r = ν / t². It goes through ln r, so t² never overflows and 1 − x keeps its digits
  *  for a small t. */
 export function studentUpperTail(t: number, df: number, scale = 1): number {
+  if (t < 0 && t > Number.NEGATIVE_INFINITY && !(df >= LARGE_DF) && !isCentralMassRoute(df)) return scale * studentCdfAboveMedian(-t, df);
+  return studentUpperTailFromBeta(t, df, scale);
+}
+
+/** `studentUpperTail` with 1 − tail for a t < 0 in place of the paired series: some units of the last place off, at a
+ *  small fraction of the cost, for an integrand evaluated at every node. */
+function studentUpperTailFromBeta(t: number, df: number, scale = 1): number {
   if (t === 0) return HALF_TAIL * scale;
   if (df >= LARGE_DF) return largeDfUpperTail(t, df, scale);
   if (t < 0 && isCentralMassRoute(df)) return scale * (HALF_TAIL + studentCentralMass(-t, df));
@@ -175,6 +183,9 @@ function largeDfUpperTail(t: number, df: number, scale = 1): number {
 
 /** P(T ≤ t). */
 export const studentCdf = (t: number, df: number): number => studentUpperTail(-t, df);
+
+/** P(T ≤ t) as `studentUpperTailFromBeta` gives it, for an integrand. */
+export const studentCdfFromBeta = (t: number, df: number): number => studentUpperTailFromBeta(-t, df);
 
 /** The equation a quantile solves: measure(t) = target, where the measure falls (the upper tail) or rises (the
  *  mass between 0 and t) as t grows. Both sides are `scale` times the probability they stand for; `rule` brackets t. */
