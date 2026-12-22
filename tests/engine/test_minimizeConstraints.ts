@@ -121,6 +121,9 @@ const isNear = (answer: readonly unknown[], expected: readonly number[]): boolea
 // Kraft's stopping tests are absolute, with scipy's default acc: a point whose f is this close to the minimum's is one
 // they cannot tell from it.
 const KRAFT_ACCURACY = 1e-6;
+// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still a few times
+// that above the minimum's, as scipy's do (the general limit); this many shares leaves room over the worst measured.
+const KRAFT_STOP_SHARES = 10;
 
 /** Where scipy does not reach the minimum, what its stopping could answer: the point it stops at, or one whose f is
  *  within Kraft's accuracy of that point's or of the minimum's. */
@@ -348,10 +351,6 @@ function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
   return { found, expected, objective };
 }
 
-// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still a few times
-// that above the projection's, as scipy's do (the general limit); this many shares leaves room over the worst measured.
-const KRAFT_STOP_SHARES = 10;
-
 /** The projection, or a point Kraft's absolute tests stop at, as scipy's do: f within KRAFT_STOP_SHARES of their accuracy. */
 const assertProjected = (target: number[], normal: number[], rhs: number): void => {
   const { found, expected, objective } = halfSpaceProjection(target, normal, rhs);
@@ -536,31 +535,44 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
   });
 
   it("lands on QUADPROG's optimum of a convex quadratic program, meeting its rows", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const program = randomProgram(random);
-      const objective = (x: number[]): number =>
-        0.5 *
-          dot(
-            x,
-            program.q.map((row) => dot(row, x)),
-          ) +
-        dot(program.c, x);
-      const exact = solveQuadraticProgram(program);
-      assert.ok(!isSpreadsheetErrorValue(exact), JSON.stringify(program));
-      const constraints: ConstraintSet = { linearInequalities: program.inequalities, linearEqualities: program.equalities };
-      const start = program.c.map(() => 0);
-      const found = constrainedMinimum({ objective, start, box: program.bounds, constraints, evaluations: EVALUATIONS });
-      assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify({ program, found }));
-      const tolerance = PROGRAM_TOLERANCE * scale(exact.fun);
-      // Kraft's absolute tests stop where f is within acc of the minimum's, as scipy's do (limit (1)).
-      assert.ok(Math.abs(found.value - exact.fun) < KRAFT_ACCURACY, JSON.stringify({ program, found, exact }));
-      assert.ok(
-        rowsMiss(program.inequalities, found.x, false) <= tolerance && rowsMiss(program.equalities, found.x, true) <= tolerance,
-        JSON.stringify({ program, found }),
-      );
-    });
+    assertLandsOnOptimum(baseSeed);
   });
 });
+
+// Seeds whose programs scipy's SLSQP also stops more than its accuracy above the minimum at its default ftol.
+const KRAFT_STOP_SEEDS = [32296, 546412, 929750];
+
+describe("generated programs at seeds where Kraft's tests stop short", () => {
+  it("lands within Kraft's stop of QUADPROG's optimum", () => {
+    KRAFT_STOP_SEEDS.forEach(assertLandsOnOptimum);
+  });
+});
+
+/** MINIMIZE on TRIALS convex quadratic programs from seed lands where QUADPROG's optimum is, or where Kraft's tests stop. */
+function assertLandsOnOptimum(seed: number): void {
+  forTrials(seed, TRIALS, (random) => {
+    const program = randomProgram(random);
+    const objective = (x: number[]): number =>
+      0.5 *
+        dot(
+          x,
+          program.q.map((row) => dot(row, x)),
+        ) +
+      dot(program.c, x);
+    const exact = solveQuadraticProgram(program);
+    assert.ok(!isSpreadsheetErrorValue(exact), JSON.stringify(program));
+    const constraints: ConstraintSet = { linearInequalities: program.inequalities, linearEqualities: program.equalities };
+    const start = program.c.map(() => 0);
+    const found = constrainedMinimum({ objective, start, box: program.bounds, constraints, evaluations: EVALUATIONS });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify({ program, found }));
+    const tolerance = PROGRAM_TOLERANCE * scale(exact.fun);
+    assert.ok(Math.abs(found.value - exact.fun) < KRAFT_STOP_SHARES * KRAFT_ACCURACY, JSON.stringify({ program, found, exact }));
+    assert.ok(
+      rowsMiss(program.inequalities, found.x, false) <= tolerance && rowsMiss(program.equalities, found.x, true) <= tolerance,
+      JSON.stringify({ program, found }),
+    );
+  });
+}
 
 describe(`generated programs with exact answers (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
   it("projects a point onto a half-space under a curved f: the point itself inside, t − (a·t − b)·a/‖a‖² outside", () => {
