@@ -6,8 +6,9 @@
  * double precision where qcc tabulates d2 to three decimals.
  */
 
-import { logGamma } from "./special-functions";
-import { sampleMean } from "./sampleMean";
+import { logBeta } from "./special-functions";
+import { meanSummedBy } from "./sampleMean";
+import { compensatedSum } from "./multivariate-sample-math";
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -15,6 +16,8 @@ export const CHART_KINDS = ["i-mr", "xbar-r", "xbar-s", "p", "np", "c", "u", "ew
 export type ChartKind = (typeof CHART_KINDS)[number];
 
 const SIGMAS = 3;
+// Sums carry what each addition rounds away, so a mean is not lost to cancellation, and a constant sample is its value.
+const sampleMean = meanSummedBy(compensatedSum);
 const EWMA_LAMBDA = 0.2;
 const CUSUM_SHIFT = 1;
 const CUSUM_INTERVAL = 5;
@@ -50,6 +53,8 @@ export interface ChartPoint {
   center: number;
   lcl: number;
   ucl: number;
+  /** Whether it lies outside, when judged before its values were mapped back to their own units. */
+  outside?: boolean;
 }
 
 type Groups = readonly (readonly number[])[];
@@ -61,8 +66,9 @@ export function rangeConstants(size: number): { d2: number; d3: number } | undef
   return d2 === undefined || d3 === undefined ? undefined : { d2, d3 };
 }
 
-/** c4(n), the mean of a sample standard deviation of n normal values over σ. */
-export const c4 = (size: number): number => Math.sqrt(2 / (size - 1)) * Math.exp(logGamma(size / 2) - logGamma((size - 1) / 2));
+/** c4(n) = √(2/(n − 1))·Γ(n/2)/Γ((n − 1)/2), through B(½, (n − 1)/2) = √π·Γ((n − 1)/2)/Γ(n/2), whose logarithm keeps its
+ *  digits for large n where the difference of two log-gammas cancels. */
+export const c4 = (size: number): number => Math.sqrt((2 * Math.PI) / (size - 1)) * Math.exp(-logBeta(1 / 2, (size - 1) / 2));
 
 const range = (values: readonly number[]): number => Math.max(...values) - Math.min(...values);
 
@@ -164,27 +170,33 @@ const mappedPoint = (point: ChartPoint, map: (value: number) => number): ChartPo
   center: map(point.center),
   lcl: map(point.lcl),
   ucl: map(point.ucl),
+  outside: isOutOfControl(point),
 });
 
 export interface MeasurementCharts {
   chart: ChartPoint[];
   dispersion?: ChartPoint[];
   sigma: number;
+  hasSpread: boolean;
 }
 
-/** The charts in the values' own units, as `framedCharts` answers them over the framed values. */
+/** The charts in the values' own units, as `framedCharts` answers them over the framed values, each point judged in
+ *  the frame, where no translation has rounded a limit onto a value; single values are shown as given. */
 export function measurementCharts(groups: Groups, kind: ChartKind): MeasurementCharts {
   const frame = framed(groups);
   const charts = framedCharts(frame.groups, kind);
-  const location = (point: ChartPoint): ChartPoint => mappedPoint(point, (value) => unframed(frame, value));
+  const location = (point: ChartPoint, at: number): ChartPoint => {
+    const shown = mappedPoint(point, (value) => unframed(frame, value));
+    return kind === "i-mr" ? { ...shown, statistics: [...(groups[at] ?? shown.statistics)] } : shown;
+  };
   const spread = (point: ChartPoint): ChartPoint => mappedPoint(point, (value) => timesPowerOfTwo(value, -frame.shift));
   const chart = kind === "cusum" ? charts.chart : charts.chart.map(location);
-  const sigma = timesPowerOfTwo(charts.sigma, -frame.shift);
-  return charts.dispersion === undefined ? { chart, sigma } : { chart, dispersion: charts.dispersion.map(spread), sigma };
+  const [sigma, hasSpread] = [timesPowerOfTwo(charts.sigma, -frame.shift), charts.sigma > 0];
+  return charts.dispersion === undefined ? { chart, sigma, hasSpread } : { chart, dispersion: charts.dispersion.map(spread), sigma, hasSpread };
 }
 
 /** The measurement charts' location chart, σ, and for i-mr, xbar-r and xbar-s their dispersion chart. */
-function framedCharts(groups: Groups, kind: ChartKind): MeasurementCharts {
+function framedCharts(groups: Groups, kind: ChartKind): Omit<MeasurementCharts, "hasSpread"> {
   const size = groups[0]?.length ?? 0;
   if (kind === "xbar-s") {
     const sigma = withinSigmaBySpread(groups);
@@ -228,19 +240,21 @@ function cusumChart(groups: Groups, sigma: number): ChartPoint[] {
   return sums.map((statistics) => ({ statistics, center: 0, lcl: -CUSUM_INTERVAL, ucl: CUSUM_INTERVAL }));
 }
 
-const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
+const total = compensatedSum;
 
 /** The p, np, c and u charts over counts and each sample's size, as qcc's limits: the rate is the total count over
  *  the total size, its standard deviation's root taken apart from the size's so a tiny or huge size neither
  *  underflows nor overflows; np and c centre on the mean count. */
 export function attributeChart(counts: readonly number[], sizes: readonly number[], kind: ChartKind): ChartPoint[] {
-  const [countTotal, sizeTotal] = [total(counts), total(sizes)];
-  const rate = countTotal / sizeTotal;
-  const spread = Math.sqrt(kind === "p" || kind === "np" ? rate * (1 - rate) : rate);
+  const sizeTotal = total(sizes);
+  const isConstant = [counts, sizes].every((values) => values.every((value) => value === values[0]));
+  const rate = isConstant ? (counts[0] ?? 0) / (sizes[0] ?? 1) : total(counts) / sizeTotal;
+  const failureRate = isConstant ? 1 - rate : total(sizes.map((size, at) => size - (counts[at] ?? 0))) / sizeTotal;
+  const spread = Math.sqrt(kind === "p" || kind === "np" ? rate * failureRate : rate);
   const inCounts = kind === "np" || kind === "c";
+  const center = inCounts ? sampleMean(counts) : rate;
   return counts.map((count, at) => {
     const size = sizes[at] ?? 1;
-    const center = inCounts ? countTotal / counts.length : rate;
     const halfWidth = SIGMAS * (inCounts ? spread * Math.sqrt(size) : spread / Math.sqrt(size));
     const ceiling = kind === "p" ? 1 : kind === "np" ? size : Number.POSITIVE_INFINITY;
     return { statistics: [inCounts ? count : count / size], center, lcl: Math.max(0, center - halfWidth), ucl: Math.min(ceiling, center + halfWidth) };

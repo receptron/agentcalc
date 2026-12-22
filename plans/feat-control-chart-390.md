@@ -16,3 +16,9 @@ Statistical process control as R's qcc computes it: the Shewhart charts (i-mr, x
 
 - `tests/tools/generate_control_chart_reference.py` reproduces qcc's formulas in numpy (R is not in the toolchain) and integrates d2 and d3 with scipy; `test_controlChartReference.ts` compares the engine and its constant table.
 - `test_controlChart.ts`: worked examples and refusals.
+
+## Precision contract
+
+- Values are resolved relative to the largest magnitude, as any double sum resolves them; single values are shown as given. Sums are compensated; constant samples are their value.
+- Measurement points are judged in the exact frame; attribute points against their limits as computed (qcc's arithmetic). c4 goes through log-beta for long subgroups.
+- A chart that would not fit on a sheet is #NUM! before it is built.

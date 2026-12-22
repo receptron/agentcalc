@@ -24,6 +24,8 @@ import {
   type ChartPoint,
 } from "./control-chart-math";
 import { matrixArg } from "./matrix";
+import { compensatedSum } from "./multivariate-sample-math";
+import { fitsInSheet } from "../cellArray";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
@@ -79,7 +81,7 @@ const chartRows = (points: readonly ChartPoint[], firstPoint: number, kind: Char
   kind === "cusum" ? CUSUM_HEADER : CHART_HEADER,
   ...points.map((point, at) => {
     const middle = kind === "cusum" ? [] : [point.center];
-    const flag = isFinitePoint(point) ? isOutOfControl(point) : NUM_ERROR;
+    const flag = isFinitePoint(point) ? (point.outside ?? isOutOfControl(point)) : NUM_ERROR;
     return [firstPoint + at, ...[...point.statistics, ...middle, point.lcl, point.ucl].map(finiteOrNum), flag];
   }),
 ];
@@ -91,12 +93,13 @@ function measurementArgs(args: string[], context: FunctionContext, rows: Groups,
   const groups = subgroups(rows, size);
   if (isSpreadsheetErrorValue(groups)) return groups;
   if (!fitsChart(groups, kind)) return NUM_ERROR;
+  if (!fitsInSheet(groups.length + 1, CHART_HEADER.length)) return NUM_ERROR;
   return tooFew(groups) ? DIV_ZERO_ERROR : groups;
 }
 
 function measurementAnswer(groups: Groups, kind: ChartKind, part: "chart" | "dispersion"): CellValue[][] | CellValue {
   const charts = measurementCharts(groups, kind);
-  if (kind === "cusum" && charts.sigma === 0) return DIV_ZERO_ERROR;
+  if (kind === "cusum" && !charts.hasSpread) return DIV_ZERO_ERROR;
   if (part === "chart" || charts.dispersion === undefined) return chartRows(charts.chart, 1, kind);
   return chartRows(charts.dispersion, groups[0]?.length === 1 ? 2 : 1, kind);
 }
@@ -124,12 +127,12 @@ function countsOf(rows: Groups): Read<number[]> {
 function attributeArgs(args: string[], context: FunctionContext, rows: Groups, kind: ChartKind): Read<{ counts: number[]; sizes: number[] }> {
   const counts = countsOf(rows);
   if (isSpreadsheetErrorValue(counts)) return counts;
+  if (!Number.isFinite(compensatedSum(counts)) || !fitsInSheet(counts.length + 1, CHART_HEADER.length)) return NUM_ERROR;
   const sizes = sampleSizesArg(args, context, kind, counts.length);
   if (isSpreadsheetErrorValue(sizes)) return sizes;
   const isProportion = kind === "p" || kind === "np";
   const fits = counts.every((count, at) => !isProportion || count <= (sizes[at] ?? 0));
-  const totals = [counts, sizes].map((values) => values.reduce((sum, value) => sum + value, 0));
-  return fits && totals.every(Number.isFinite) ? { counts, sizes } : NUM_ERROR;
+  return fits && Number.isFinite(compensatedSum(sizes)) ? { counts, sizes } : NUM_ERROR;
 }
 
 function attributeAnswer({ counts, sizes }: { counts: number[]; sizes: number[] }, kind: ChartKind): CellValue[][] | CellValue {
@@ -166,14 +169,15 @@ function indexValue(value: number | undefined, sigma: number): CellValue {
   return Number.isFinite(sigma) ? finiteOrNum(value) : NUM_ERROR;
 }
 
-/** The indices for one σ taken in the frame, where neither a mean nor a gap rounds away, and in the values' own
- *  units where a limit lies so far out that its framed value passes the largest double. */
+/** The indices for one σ taken in the frame, where neither a mean nor a gap rounds away, the two-sided one from the
+ *  limits' own width; in the values' own units where a framed value passes the largest double. */
 function indicesFor(basis: Capability, sigma: number, lsl: number | undefined, usl: number | undefined): CellValue[] {
   const { frame, mean } = basis;
   const [lower, upper] = [lsl, usl].map((limit) => (limit === undefined ? undefined : framedValue(frame, limit)));
   const inUnits = capabilityIndices(unframed(frame, mean), timesPowerOfTwo(sigma, -frame.shift), lsl, usl);
-  const inFrame = capabilityIndices(mean, sigma, lower, upper).map((value, at) => (value === undefined || Number.isFinite(value) ? value : inUnits[at]));
-  return inFrame.map((value) => indexValue(value, sigma));
+  const inFrame = capabilityIndices(mean, sigma, lower, upper);
+  if (lsl !== undefined && usl !== undefined) inFrame[0] = capabilityIndices(0, sigma, 0, timesPowerOfTwo(usl - lsl, frame.shift))[0];
+  return inFrame.map((value, at) => indexValue(value === undefined || Number.isFinite(value) ? value : inUnits[at], sigma));
 }
 
 function capabilityRows(groups: Groups, lsl: number | undefined, usl: number | undefined): CellValue[][] {
@@ -214,7 +218,7 @@ const capabilityHandler: FunctionHandler = (args, context) => {
     minArgs: 2,
     maxArgs: 4,
     description:
-      'A control chart as R\'s qcc draws it, chart one of "i-mr", "xbar-r", "xbar-s", "ewma" (λ 0.2) and "cusum" (k ½, h 5) over measurements (a table with a subgroup per row, or a series cut into subgroups of size subgroup), or "p", "np", "u" (counts, subgroup the sample sizes) and "c" over counts; spills a header and per point its value, centre line, lower and upper limits and whether it lies strictly outside them (CUSUM its upper and lower sums in place of value and centre); part "dispersion" the MR, R or S chart (not an Excel function)',
+      'A control chart as R\'s qcc draws it, chart one of "i-mr", "xbar-r", "xbar-s", "ewma" (λ 0.2) and "cusum" (k ½, h 5) over measurements (a table with a subgroup per row, or a series cut into subgroups of size subgroup), or "p", "np", "u" (counts, subgroup the sample sizes) and "c" over counts; spills a header and per point its value, centre line, lower and upper limits and whether it lies strictly outside them beyond a rounding tolerance (CUSUM its upper and lower sums in place of value and centre); part "dispersion" the MR, R or S chart (not an Excel function)',
     examples: ['CONTROL.CHART(B2:F26, "xbar-r")', 'CONTROL.CHART(B2:B30, "p", C2:C30)', 'CONTROL.CHART(B2:B50, "i-mr", , "dispersion")'],
   },
   {

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expectAll, spilledBeside, valuesOn } from "./formulaAnswers.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { c4, isOutOfControl } from "../../src/engine/functions/control-chart-math.ts";
 
 const SERIES = [[1], [2], [4], [3], [5], [2]];
 const TABLE = [
@@ -269,5 +270,55 @@ describe("CAPABILITY's scale", () => {
   it("reads a series cut into subgroups as the table of them", () => {
     const series = TABLE.flat().map((value) => [value]);
     assert.deepEqual(spilledBeside("=CAPABILITY(A1:A12, 0, 6, 3)", series), spilledBeside("=CAPABILITY(A1:C4, 0, 6)", TABLE));
+  });
+});
+
+describe("CONTROL.CHART's precision", () => {
+  it("judges a point before mapping it back, and shows single values as given", () => {
+    const flags = (shift: number): CellValue[] =>
+      column(
+        spilledBeside(
+          '=CONTROL.CHART(A1:A5, "i-mr")',
+          [[0], [0], [0], [0], [Number.EPSILON]].map(([value]) => [(value ?? 0) + shift]),
+        ),
+        5,
+      );
+    assert.deepEqual(flags(1), flags(0));
+    assert.equal(flags(0).at(-1), true);
+    assert.deepEqual(column(spilledBeside('=CONTROL.CHART({1E200;1E-200;2E-200}, "i-mr")', [[0]]), 1), [1e200, 1e-200, 2e-200]);
+  });
+
+  it("lands a statistic on a limit only within the tolerance of the half-width", () => {
+    const point = (statistic: number): boolean => isOutOfControl({ statistics: [statistic], center: 1, lcl: 0, ucl: 2 });
+    assert.equal(point(2 + 0.5e-10), false);
+    assert.equal(point(2 + 2e-10), true);
+    assert.equal(point(-0.5e-10), false);
+    assert.equal(point(-2e-10), true);
+  });
+
+  it("keeps sums, a CUSUM spread among the subnormals and c4 for long subgroups", () => {
+    assert.equal(spilledBeside("=CAPABILITY({1E16;1;-1E16}, 0, 1)", [[0]])[8]?.[1], 1 / 3);
+    assert.deepEqual(
+      column(
+        spilledBeside(
+          '=CONTROL.CHART(A1:A22, "c")',
+          Array.from({ length: 22 }, () => [1e32]),
+        ),
+        5,
+      ),
+      Array.from({ length: 22 }, () => false),
+    );
+    assert.notEqual(spilledBeside('=CONTROL.CHART({0;0;5E-324}, "cusum")', [[0]])[0]?.[0], "#DIV/0!");
+    assert.ok(Math.abs(c4(1e6) - 0.999999749999782) < 1e-14);
+    assert.ok(Math.abs(Number(spilledBeside("=CAPABILITY({1;2}, 0, 1E-17)", [[0]])[0]?.[1]) / 1.881e-18 - 1) < 1e-3);
+  });
+
+  it("refuses a chart past the sheet and maps back past the largest double", () => {
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174762), "c"))', [[0]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174761), "c"))', [[0]])[0]?.[0], 174762);
+    assert.equal(spilledBeside('=CONTROL.CHART({1E308;1E308}, "p", NA())', [[0]])[0]?.[0], "#NUM!");
+    const edge = spilledBeside('=CONTROL.CHART({9E307;1.79E308}, "i-mr")', [[0]])[1] ?? [];
+    assert.ok(Math.abs(Number(edge[3]) / -1.0212258909588631e308 - 1) < 1e-12);
+    assert.deepEqual(edge.slice(4), ["#NUM!", "#NUM!"]);
   });
 });
