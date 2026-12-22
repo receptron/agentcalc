@@ -51,17 +51,29 @@ export interface FitSummary {
   burn: number;
 }
 
-/** The log-likelihood and statsmodels' information criteria, with nobs_effective = points − burn. */
-function criteriaRows({ params, logLikelihood, points, burn }: FitSummary): CellValue[][] {
+/** statsmodels' information criteria, k the parameter count and nobs_effective = points − burn. */
+export function arimaCriteria({ params, logLikelihood, points, burn }: Pick<FitSummary, "params" | "logLikelihood" | "points" | "burn">) {
   const count = params.length;
   const effective = points - burn;
   const deviance = -2 * logLikelihood;
+  const aic = deviance + 2 * count;
+  return {
+    aic,
+    aicc: aic + (2 * count * (count + 1)) / (effective - count - 1),
+    bic: deviance + count * Math.log(effective),
+    hqic: deviance + 2 * count * Math.log(Math.log(effective)),
+  };
+}
+
+/** The log-likelihood and the information criteria. */
+function criteriaRows(summary: FitSummary): CellValue[][] {
+  const { aic, bic, hqic } = arimaCriteria(summary);
   return [
-    ["Log Likelihood", logLikelihood],
-    ["AIC", deviance + 2 * count],
-    ["BIC", deviance + count * Math.log(effective)],
-    ["HQIC", deviance + 2 * count * Math.log(Math.log(effective))],
-    ["No. Observations", points],
+    ["Log Likelihood", summary.logLikelihood],
+    ["AIC", aic],
+    ["BIC", bic],
+    ["HQIC", hqic],
+    ["No. Observations", summary.points],
   ];
 }
 
