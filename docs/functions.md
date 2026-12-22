@@ -348,6 +348,8 @@ VALUECOUNTS(values, [normalize]), DESCRIBE(range, [has_header], [include]), CORR
 
 `GINI`, `LORENZ`, `HHI`, `THEIL.INDEX`, `ABC.CLASS` and `RLE` are not Excel functions: concentration, inequality, ABC classes and run lengths; see [Concentration and runs](#concentration-and-runs).
 
+`HAMILTON.FILTER` is not an Excel function: it splits a series into trend and cycle by regression. See [Hamilton filter](#hamilton-filter).
+
 ### Financial
 
 `ACCRINT`, `ACCRINTM`, `AMORDEGRC`, `AMORLINC`, `BINOMIAL.OPTION`, `BLACKSCHOLES`, `CAGR`, `CAPM.BETA`, `COUPDAYBS`, `COUPDAYS`, `COUPDAYSNC`, `COUPNCD`, `COUPNUM`, `COUPPCD`, `CUMIPMT`, `CUMPRINC`, `CVAR`, `DB`, `DDB`, `DISC`, `DOLLARDE`, `DOLLARFR`, `DURATION`, `EFFECT`, `FV`, `FVSCHEDULE`, `IMPLIEDVOL`, `INTRATE`, `IPMT`, `IRR`, `ISPMT`, `MAXDRAWDOWN`, `MDURATION`, `MIRR`, `NOMINAL`, `NPER`, `NPV`, `ODDFPRICE`, `ODDFYIELD`, `ODDLPRICE`, `ODDLYIELD`, `PDURATION`, `PMT`, `PPMT`, `PRICE`, `PRICEDISC`, `PRICEMAT`, `PV`, `RATE`, `RECEIVED`, `RRI`, `SHARPE`, `SLN`, `SORTINO`, `SYD`, `TBILLEQ`, `TBILLPRICE`, `TBILLYIELD`, `VAR.HIST`, `VAR.PARAM`, `VDB`, `VOLATILITY`, `XIRR`, `XNPV`, `YIELD`, `YIELDDISC`, `YIELDMAT`
@@ -983,3 +985,12 @@ The default cutoff is SciPy’s, but rounding in the engine’s one-sided Jacobi
 `HHI(shares)` is the Herfindahl-Hirschman index, the sum of the squared shares as given: in percent, as the DOJ writes it, from 0 to 10,000 (`=HHI({30,30,20,20})` is 2600). A negative share is `#NUM!`, and so is a sum past the largest number; the shares are scaled as above and the sum scaled back in one rounding, so a total among the smallest doubles is kept; a total within rounding of the largest double may be `#NUM!`, since each square is rounded before the sum.
 
 `RLE(values)` spills the runs of equal consecutive values of a range or array in reading order, as R's `rle`: each run's first value and its length, `=RLE({1;1;2})` answering 1, 2 and 2, 1. Values are compared as `UNIQUE` compares them (text without regard to case); a blank cell is a value too, and an error cell is the answer. A reference reaching past the sheet is read from its stored cells, each consecutive gap of blank places counted as one run.
+
+## Hamilton filter
+
+`HAMILTON.FILTER(values, [h], [p])` is not an Excel function; it splits a series into trend and cycle as Hamilton (2018) proposes, as statsmodels' `tsa.filters.hamilton_filter`: `=HAMILTON.FILTER(B2:B200)`.
+
+- values are one row or one column of numbers (`#VALUE!` for a blank or text that is not a number), at least 2p + h of them; h (8 unless given) and p (4 unless given) are whole numbers, 1 or more (`#NUM!` otherwise). (values − h − p + 1) × (p + 1)² past 4,000,000 is `#NUM!`, a cap of this engine's that statsmodels does not have. Hamilton recommends h 8 and p 4 for quarterly data, 24 and 12 for monthly, 2 and 1 for annual.
+- The value h periods ahead is regressed by least squares on a constant and the p latest values, once over the whole series: y(t + h) = α₀ + α₁y(t) + … + αₚy(t − p + 1). The fitted value is the trend and the residual the cycle. As in statsmodels, the fit is through the design's pseudo-inverse: directions whose singular value is at most 1e-15 of the largest are dropped, so a lag nearly dependent on the constant is left out rather than fitted. The fitted values are the projection onto the kept directions, so no coefficient is formed that could overflow. A fitted value past the largest number by no more than the fit's rounding is the largest number. Accuracy is relative to the largest value and to how nearly dependent the kept lags are: a fitted value within that error of the largest number may come out as `#NUM!`.
+- It spills a header `trend`, `cycle` and a row per value; the first h + p − 1, which have no regression, are `#N/A`.
+- Reference values: `tests/tools/generate_hamilton_filter_reference.py` runs statsmodels 0.15.0's `hamilton_filter` over seeded random walks, nearly dependent lags (subnormal ones too), tiny nearly parallel lags, a trend near the largest number and the fewest values taken.
