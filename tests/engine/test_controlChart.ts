@@ -405,3 +405,19 @@ describe("CONTROL.CHART's round-eight cases", () => {
     assert.deepEqual(spilledBeside("=CONTROL.CHART({1;2;4},)", [[0]]), spilledBeside('=CONTROL.CHART({1;2;4}, "I-MR")', [[0]]));
   });
 });
+
+describe("CONTROL.CHART's running totals", () => {
+  it("refuses counts or sizes whose running sum overflows in one order only", () => {
+    const unit = 2 ** 971;
+    const [big, third] = [Number.MAX_VALUE - 8 * unit, 2.625 * unit];
+    [
+      [big, third, third, third],
+      [third, third, third, big],
+    ].forEach((cells, order) => {
+      const rows = cells.map((value) => [value]);
+      const expected = order === 0 ? "#NUM!" : 5;
+      assert.equal(spilledBeside('=ROWS(CONTROL.CHART(A1:A4, "c"))', rows)[0]?.[0], expected);
+      assert.equal(spilledBeside('=ROWS(CONTROL.CHART({0;0;0;0}, "u", A1:A4))', rows)[0]?.[0], expected);
+    });
+  });
+});
