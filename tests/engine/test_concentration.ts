@@ -423,3 +423,19 @@ describe("concentration measures over a choice that is not a stable reference", 
     assert.equal(spilledBeside("=ABC.CLASS(DROP(A1:A4, -1))", rows)[0]?.[0], "#VALUE!");
   });
 });
+
+describe("RLE keeps a number apart from its text spelling", () => {
+  it('does not merge 1 with "1"', () => {
+    assert.deepEqual(spilledBeside('=RLE({1;"1";"1"})', [[0]]), [
+      [1, 1],
+      ["1", 2],
+    ]);
+  });
+});
+
+describe("a slice whose count is drawn anew", () => {
+  it("is read as the values it answers, a blank as 0", () => {
+    const rows = [[""], [0], [1], [1]];
+    assert.equal(spilledBeside("=HHI(TAKE(A1:A4,RANDBETWEEN(3,3)))", rows)[0]?.[0], 1);
+  });
+});

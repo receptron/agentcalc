@@ -150,8 +150,8 @@ export const lorenzCurve = (values: readonly number[]): [number, number][] =>
 
 /** The Gini coefficient as the weighted mean difference over twice the mean: each gap between adjacent values,
  *  smallest first, times the weight below and the weight above it, over the total weight and the weighted mass. Each
- *  term is a product of scaled factors, so none is lost however far values and weights are from 1, and none is
- *  below 0; it equals twice the area between the diagonal and the Lorenz curve. */
+ *  term is a product of scaled factors, so none is lost however far values and weights are from 1 (up to the rounding
+ *  of each into one common scale), and none is below 0; it equals twice the area between the diagonal and the Lorenz curve. */
 export function gini(values: readonly number[], weights: readonly number[]): number {
   const order = ascendingOrder(values);
   const sorted = order.map((at) => values[at] ?? 0);
