@@ -22,7 +22,8 @@ describe("LTTB", () => {
   });
 
   it("answers every point when n reaches their number", () => {
-    assert.equal(spilledBeside(`=LTTB(${X}, ${Y}, 11)`, [[0]]).length, 10);
+    const everyPoint = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((x, at) => [x, [0, 1, 4, 2, 2, 4, 1, 0, 1, 4][at]]);
+    assert.deepEqual(spilledBeside(`=LTTB(${X}, ${Y}, 11)`, [[0]]), everyPoint);
   });
 
   it("refuses a count below 2 or not whole, x out of order, unequal lengths and text", () => {
@@ -32,6 +33,22 @@ describe("LTTB", () => {
       ["=LTTB({2;1;3}, {1;2;3}, 2)", "#NUM!"],
       ["=LTTB({1;2;3}, {1;2}, 2)", "#VALUE!"],
       ['=LTTB({1;"a";3}, {1;2;3}, 2)', "#VALUE!"],
+      ["=LTTB({1,2;3,4}, {1;2;3;4}, 2)", "#VALUE!"],
+      ['=LTTB({1;2;3}, {1;2;3}, "x")', "#VALUE!"],
+    ]);
+    assert.deepEqual(spilledBeside("=LTTB(A1:A3, {1;2;3}, 2)", [[1], [""], [3]]), [["#VALUE!"]]);
+  });
+
+  it("reads a row beside a column, and its arguments in order", () => {
+    assert.deepEqual(spilledBeside("=LTTB({0,1,2,3}, {1;3;2;5}, 3)", [[0]]), [
+      [0, 1],
+      [2, 2],
+      [3, 5],
+    ]);
+    expectAll([
+      ["=LTTB(NA(), 1/0, 2)", "#N/A"],
+      ["=LTTB({1;2;3}, {1;2}, NA())", "#VALUE!"],
+      ["=LTTB({3;2;1}, {1;2;3}, NA())", "#N/A"],
     ]);
   });
 });

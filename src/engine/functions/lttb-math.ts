@@ -19,26 +19,32 @@ function averageOf(points: readonly Point[], start: number, end: number): Point 
 /** Twice the area of the triangle `a`, `b`, `c`. */
 const doubledArea = (a: Point, b: Point, c: Point): number => Math.abs((a.x - c.x) * (b.y - a.y) - (a.x - b.x) * (c.y - a.y));
 
-/** The point of the bucket from `start` to `end` forming the largest triangle with `kept` and `next`; the first on a tie. */
+/** The point of the bucket from `start` to `end` forming the largest triangle with `kept` and `next`; the first on a
+ *  tie. An area that overflows to NaN never wins, as in DuckDB, so a later comparable one still can. */
 function largestFrom(points: readonly Point[], start: number, end: number, kept: Point, next: Point): Point {
   const candidates = points.slice(start, end);
-  const areas = candidates.map((point) => doubledArea(kept, point, next));
-  const best = areas.reduce((bestAt, area, at) => (area > (areas[bestAt] ?? Number.NEGATIVE_INFINITY) ? at : bestAt), 0);
-  return candidates[best] ?? kept;
+  const best = candidates.reduce(
+    (leader, point, at) => {
+      const area = doubledArea(kept, point, next);
+      return area > leader.area ? { at, area } : leader;
+    },
+    { at: 0, area: Number.NEGATIVE_INFINITY },
+  );
+  return candidates[best.at] ?? kept;
 }
 
 /** At most `count` (2 or more) of `points`, ordered by x, chosen by LTTB; every point when there are no more than that. */
 export function lttb(points: readonly Point[], count: number): Point[] {
   const [first, last] = [points[0], points.at(-1)];
   if (points.length <= count || first === undefined || last === undefined) return [...points];
+  // The bucket width is rounded to a double before it is multiplied, as DuckDB does, so its edges match DuckDB's.
   const every = (points.length - 2) / (count - 2);
   const edge = (bucket: number): number => Math.floor(bucket * every) + 1;
-  const middle = Array.from({ length: count - 2 }).reduce<Point[]>(
-    (kept, _, bucket) => {
-      const next = averageOf(points, edge(bucket + 1), Math.min(edge(bucket + 2), points.length));
-      return [...kept, largestFrom(points, edge(bucket), edge(bucket + 1), kept.at(-1) ?? first, next)];
-    },
-    [first],
-  );
-  return [...middle, last];
+  const kept: Point[] = [first];
+  Array.from({ length: count - 2 }).forEach((_, bucket) => {
+    const next = averageOf(points, edge(bucket + 1), Math.min(edge(bucket + 2), points.length));
+    kept.push(largestFrom(points, edge(bucket), edge(bucket + 1), kept.at(-1) ?? first, next));
+  });
+  kept.push(last);
+  return kept;
 }
