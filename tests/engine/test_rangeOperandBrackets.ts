@@ -29,6 +29,8 @@ const MANY_OPERANDS_BUDGET_MS = 4000;
 // per group, or a pass per level costing the depth's square, took tens of seconds.
 const NESTED_DEPTH = 1000;
 const NESTED_BUDGET_MS = 8000;
+// Deep enough that reading each group of a sum around a chain afresh overruns the budget.
+const ARITHMETIC_DEPTH = 16000;
 const NEIGHBOURING_COUNT = 2000;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
@@ -601,9 +603,9 @@ describe("a long formula of chains beside percent, spaces and groups", () => {
   it("reads a sum around a call holding a chain, percent terms, and sheeted terms spaced or grouped, without a pass per pair", () => {
     const sheeted = "(IF(1,A1,S!B1))";
     const unbracketed = (text: string): string => text.replaceAll(sheeted, "IF(1,A1,S!B1)").replace(/\((A1|B2|C3)\)/g, "$1");
-    const sums = `A1:(${"(".repeat(NESTED_DEPTH)}SUM(B2:C3)${"+1)".repeat(NESTED_DEPTH)})`;
+    const sums = (end: string): string => `A1:(${"(".repeat(ARITHMETIC_DEPTH)}SUM(B2:${end})${"+1)".repeat(ARITHMETIC_DEPTH)})`;
     const started_ms = performance.now();
-    assert.equal(withRangeOperandBracketsDropped(sums), sums);
+    [sums("C3"), sums("{C3")].forEach((formula) => assert.equal(withRangeOperandBracketsDropped(formula), formula));
     [
       `${Array(NESTED_DEPTH).fill(sheeted).join(":")}+A1:(B2)%`,
       Array(NESTED_DEPTH).fill("A1:(B2)%").join("+"),

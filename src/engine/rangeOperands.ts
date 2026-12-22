@@ -224,26 +224,34 @@ function kindsInside(tokens: readonly FormulaToken[], group: Extent, kinds: Grou
 
 /** The groups inside `group` whose kinds its own reads, innermost first. None where it holds no `:`: with every
  *  wrapping pair read from inside, its content is no lone group, and a call is a call whatever its arguments hold. Where
- *  brackets nest, those outside every call's arguments that a chain may read; where they cross, every one, since a run
- *  read across them reads inside calls too. */
+ *  brackets nest, those outside every call's arguments that a chain may read; where they cross, those a chain may read
+ *  through calls' arguments too, since a run read across crossed brackets reads inside calls. */
 function readAhead(tokens: readonly FormulaToken[], group: Extent, closing: ReadonlyMap<number, number>): Extent[] {
   const inside = tokens.slice(group.first, group.last + 1);
   if (!inside.some((token) => isOther(token, RANGE_OPERATOR))) return [];
-  if (isWellNested(inside)) return chainedGroups(tokens, group, outsideCalls(tokens, closing));
-  return [...closing].map(([first, last]) => ({ first, last })).toSorted((left, right) => left.last - right.last);
+  if (isWellNested(inside)) return chainedGroups(tokens, group, outsideCalls(tokens, closing), false);
+  return chainedGroups(
+    tokens,
+    group,
+    [...closing].map(([first, last]) => ({ first, last })),
+    true,
+  );
 }
 
 /** Of the nested `pairs`, innermost first, those reached from `group` through pairs each beside a `:` or alone in the
- *  pair holding it, spaces aside. A group reached otherwise (`((A1:B2)+1)`'s inner one) decides no chain `group` holds
- *  and is read where it is met, so a calculation around a chain is not read group by group. */
-function chainedGroups(tokens: readonly FormulaToken[], group: Extent, pairs: readonly Extent[]): Extent[] {
+ *  pair holding it, spaces aside, or with `throughCalls` a call's argument list. A group reached otherwise (`((A1:B2)+1)`'s
+ *  inner one) decides no chain `group` holds and is read where it is met, so a calculation is not read group by group. */
+function chainedGroups(tokens: readonly FormulaToken[], group: Extent, pairs: readonly Extent[], throughCalls: boolean): Extent[] {
   const open: { pair: Extent; reached: boolean }[] = [];
   const reached = pairs
     .toSorted((left, right) => left.first - right.first)
     .filter((pair) => {
       while (open.length > 0 && (open.at(-1)?.pair.last ?? Infinity) < pair.first) open.pop();
       const holder = open.at(-1);
-      const isReached = pair.first === group.first || (holder?.reached === true && (besideRangeOperator(tokens, pair) || aloneIn(tokens, pair, holder.pair)));
+      const isReached =
+        pair.first === group.first ||
+        (holder?.reached === true &&
+          (besideRangeOperator(tokens, pair) || aloneIn(tokens, pair, holder.pair) || (throughCalls && tokens[pair.first - 1]?.kind === "word")));
       open.push({ pair, reached: isReached });
       return isReached;
     });
