@@ -65,10 +65,10 @@ describe("ASSIGNMENT and GRAPH.MATCHING: worked examples", () => {
     assert.deepEqual(
       spilledColumnBeside("=ASSIGNMENT(A1:B3, TRUE)", [
         [1, 2],
-        [3, 4],
-        [5, 6],
+        [3, 5],
+        [6, 4],
       ]),
-      ["", 2, 1, 9],
+      ["", 2, 1, 11],
     );
     assert.deepEqual(spilledColumnBeside("=ASSIGNMENT(A1:C1)", [[3, 1, 2]]), [2, 1]);
     assert.deepEqual(
@@ -114,6 +114,90 @@ describe("ASSIGNMENT and GRAPH.MATCHING: worked examples", () => {
   });
 });
 
+// networkx's own test_matching.py cases that relabel and expand blossoms, edges in their original order.
+const BLOSSOM_BASE: [number, number, number][] = [
+  [1, 2, 45],
+  [1, 5, 45],
+  [2, 3, 50],
+  [3, 4, 45],
+  [4, 5, 50],
+  [1, 6, 30],
+  [3, 9, 35],
+];
+const NASTY_BLOSSOMS: { name: string; edges: [number, number, number][]; pairs: [number, number][] }[] = [
+  {
+    name: "nasty_blossom1",
+    edges: [...BLOSSOM_BASE, [4, 8, 35], [5, 7, 26], [9, 10, 5]],
+    pairs: [
+      [1, 6],
+      [2, 3],
+      [4, 8],
+      [5, 7],
+      [9, 10],
+    ],
+  },
+  {
+    name: "nasty_blossom2",
+    edges: [...BLOSSOM_BASE, [4, 8, 26], [5, 7, 40], [9, 10, 5]],
+    pairs: [
+      [1, 6],
+      [2, 3],
+      [4, 8],
+      [5, 7],
+      [9, 10],
+    ],
+  },
+  {
+    name: "nasty_blossom_least_slack",
+    edges: [...BLOSSOM_BASE, [4, 8, 28], [5, 7, 26], [9, 10, 5]],
+    pairs: [
+      [1, 6],
+      [2, 3],
+      [4, 8],
+      [5, 7],
+      [9, 10],
+    ],
+  },
+  {
+    name: "nasty_blossom_augmenting",
+    edges: [
+      [1, 2, 45],
+      [1, 7, 45],
+      [2, 3, 50],
+      [3, 4, 45],
+      [4, 5, 95],
+      [4, 6, 94],
+      [5, 6, 94],
+      [6, 7, 50],
+      [1, 8, 30],
+      [3, 11, 35],
+      [5, 9, 36],
+      [7, 10, 26],
+      [11, 12, 5],
+    ],
+    pairs: [
+      [1, 8],
+      [2, 3],
+      [4, 6],
+      [5, 9],
+      [7, 10],
+      [11, 12],
+    ],
+  },
+];
+
+describe("GRAPH.MATCHING on networkx's blossom cases", () => {
+  NASTY_BLOSSOMS.forEach(({ name, edges, pairs }) => {
+    it(`${name}: the pairs networkx's test expects`, () => {
+      const rows = spilledBeside(`=GRAPH.MATCHING(A1:C${edges.length})`, edges);
+      const found = rows
+        .map(([from, to]) => [Math.min(Number(from), Number(to)), Math.max(Number(from), Number(to))])
+        .sort((left, right) => (left[0] ?? 0) - (right[0] ?? 0));
+      assert.deepEqual(found, pairs);
+    });
+  });
+});
+
 describe("network flows: refusals", () => {
   it("refuses a negative capacity, source = sink, a missing node and a bad part", () => {
     const negative: StoredCellValue[][] = [
@@ -126,6 +210,7 @@ describe("network flows: refusals", () => {
     assert.deepEqual(spilledBeside('=GRAPH.MAXFLOW(A1:C5, "plant", "store", "cut")', PIPES), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside('=GRAPH.MINCUT(A1:C5, "plant", "store", "flows")', PIPES), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside('=GRAPH.MAXFLOW(A1:C5, NA(), "store")', PIPES), [["#N/A"]]);
+    ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => assert.deepEqual(spilledBeside(`=${name}(A1:C1, 1, 2, "bad")`, [[1, 2, "=1/0"]]), [["#DIV/0!"]], name));
   });
 
   it("refuses a cost that is no number or infinity word, and passes an error cell on", () => {

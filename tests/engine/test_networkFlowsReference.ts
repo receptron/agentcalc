@@ -74,16 +74,32 @@ const edgeRange = (edges: readonly (readonly Node[])[]): string => `A1:${edges[0
 const capacityOf = (edge: readonly Node[]): number => (typeof edge[2] === "number" ? edge[2] : 1);
 const numberAt = (row: readonly CellValue[] | undefined, at: number): number => (typeof row?.[at] === "number" ? row[at] : Number.NaN);
 
-/** Each spilled edge row's flow is within its pair's capacity, and every node but source and sink balances. */
+const arcKey = (from: CellValue | undefined, to: CellValue | undefined): string => `${String(from)}|${String(to)}`;
+
+/** The directed arcs as the functions read them: parallel capacities added, self-loops out, first-seen order. */
+function aggregatedArcs(edges: readonly (readonly Node[])[]): Map<string, [Node, Node, number]> {
+  const arcs = new Map<string, [Node, Node, number]>();
+  edges.forEach((edge) => {
+    const [from = "", to = ""] = edge;
+    if (from === to) return;
+    arcs.set(arcKey(from, to), [from, to, (arcs.get(arcKey(from, to))?.[2] ?? 0) + capacityOf(edge)]);
+  });
+  return arcs;
+}
+
+/** Flow rows are distinct arcs in first-seen order, within capacity, and every node but source and sink balances. */
 function checkFlows(entry: FlowCase, rows: CellValue[][]): void {
-  const capacity = new Map<string, number>();
-  entry.edges
-    .filter((edge) => edge[0] !== edge[1])
-    .forEach((edge) => capacity.set(`${edge[0]}|${edge[1]}`, (capacity.get(`${edge[0]}|${edge[1]}`) ?? 0) + capacityOf(edge)));
+  const arcs = aggregatedArcs(entry.edges);
+  const order = [...arcs.keys()];
+  const positions = rows.map((row) => order.indexOf(arcKey(row[0], row[1])));
+  assert.ok(
+    positions.every((position, at) => position >= 0 && (at === 0 || position > (positions[at - 1] ?? 0))),
+    "flow rows are distinct arcs in first-seen order",
+  );
   const balance = new Map<CellValue, number>();
   rows.forEach((row) => {
     const flow = numberAt(row, 2);
-    assert.ok(flow > 0 && flow <= (capacity.get(`${String(row[0])}|${String(row[1])}`) ?? 0) * (1 + AGREEMENT), `flow ${JSON.stringify(row)}`);
+    assert.ok(flow > 0 && flow <= (arcs.get(arcKey(row[0], row[1]))?.[2] ?? 0) * (1 + AGREEMENT), `flow ${JSON.stringify(row)}`);
     balance.set(row[0] ?? "", (balance.get(row[0] ?? "") ?? 0) - flow);
     balance.set(row[1] ?? "", (balance.get(row[1] ?? "") ?? 0) + flow);
   });
@@ -91,6 +107,12 @@ function checkFlows(entry: FlowCase, rows: CellValue[][]): void {
     if (node !== entry.source && node !== entry.sink) assert.ok(Math.abs(net) <= AGREEMENT * Math.max(1, entry.value), `conservation at ${String(node)}`);
   });
   assert.ok(close(balance.get(entry.sink) ?? 0, entry.value), "inflow at the sink");
+}
+
+/** The arcs crossing from networkx's source side, zero capacities included, as GRAPH.MINCUT spills them. */
+function expectedCut(entry: FlowCase): [Node, Node, number][] {
+  const side = new Set<Node>(entry.source_side);
+  return [...aggregatedArcs(entry.edges).values()].filter(([from, to]) => side.has(from) && !side.has(to));
 }
 
 function checkFlowCase(entry: FlowCase): void {
@@ -105,14 +127,20 @@ function checkFlowCase(entry: FlowCase): void {
     call(`GRAPH.MINCUT(${ends}, "side")`).map((row) => row[0]),
     entry.source_side,
   );
-  const cutTotal = call(`GRAPH.MINCUT(${ends})`).reduce((total, row) => total + (row.length === 3 ? numberAt(row, 2) : 0), 0);
-  assert.ok(close(cutTotal, entry.cut_value), `cut edges sum ${cutTotal}`);
+  assert.deepEqual(call(`GRAPH.MINCUT(${ends})`), expectedCut(entry));
 }
 
-function checkMatching(rows: CellValue[][], expected: MatchingAnswer): void {
+const pairKey = (from: CellValue | undefined, to: CellValue | undefined): string => [String(from), String(to)].sort().join("|");
+
+/** Each row is an input edge at its heaviest weight, no node twice, the total networkx's; the count too with max_cardinality. */
+function checkMatching(entry: MatchingCase, rows: CellValue[][], maxCardinality: boolean): void {
+  const heaviest = new Map<string, number>();
+  entry.edges.forEach((edge) => heaviest.set(pairKey(edge[0], edge[1]), Math.max(heaviest.get(pairKey(edge[0], edge[1])) ?? -Infinity, capacityOf(edge))));
+  rows.forEach((row) => assert.ok(row[0] !== row[1] && heaviest.get(pairKey(row[0], row[1])) === row[2], `pair ${JSON.stringify(row)}`));
   const nodes = rows.flatMap((row) => row.slice(0, 2));
   assert.equal(new Set(nodes).size, nodes.length, "no node matched twice");
-  assert.equal(rows.length, expected.pairs);
+  const expected = maxCardinality ? entry.max_cardinality : entry.plain;
+  if (maxCardinality) assert.equal(rows.length, expected.pairs);
   assert.ok(
     close(
       rows.reduce((total, row) => total + numberAt(row, 2), 0),
@@ -139,8 +167,8 @@ describe("network flows against networkx and scipy", () => {
     it(`case ${index}: ${entry.kind}`, () => {
       if (entry.kind === "flow") return checkFlowCase(entry);
       if (entry.kind === "matching") {
-        checkMatching(spilledBeside(`=GRAPH.MATCHING(${edgeRange(entry.edges)})`, entry.edges), entry.plain);
-        return checkMatching(spilledBeside(`=GRAPH.MATCHING(${edgeRange(entry.edges)}, TRUE)`, entry.edges), entry.max_cardinality);
+        checkMatching(entry, spilledBeside(`=GRAPH.MATCHING(${edgeRange(entry.edges)})`, entry.edges), false);
+        return checkMatching(entry, spilledBeside(`=GRAPH.MATCHING(${edgeRange(entry.edges)}, TRUE)`, entry.edges), true);
       }
       checkAssignment(entry, spilledColumnBeside(`=ASSIGNMENT(${assignmentRange(entry.costs)}, ${String(entry.maximize).toUpperCase()})`, entry.costs));
     });

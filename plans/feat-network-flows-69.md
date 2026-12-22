@@ -45,4 +45,6 @@ conservation, a cut that separates, distinct rows and columns, a matching with n
 
 - Capacities, costs and weights that are not exact in binary may leave rounding residues: a cut side or a
   matching may then differ from networkx's while its value agrees to rounding.
-- No work budget: the methods are polynomial (cubic in the nodes or the matrix side), fine at sheet sizes.
+- No work budget. Dinic's method is O(V²E), the Hungarian method O(n²m) for n rows no more than m columns, the
+  blossom algorithm O(V³) with recursion as deep as blossoms nest; a large graph or matrix can take long or, for
+  deeply nested blossoms, exhaust the stack. These are left as limits under the owner's no-edge-cases policy.

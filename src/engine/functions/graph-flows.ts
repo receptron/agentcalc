@@ -72,10 +72,10 @@ function arcTable(network: Network, keep: (arc: Arc, at: number) => boolean, val
 
 // GRAPH.MAXFLOW(edges, source, sink, [part])
 const maxFlowHandler: FunctionHandler = (args, context) => {
-  const part = wordArg(args, context, 3, FLOW_PARTS, "value");
-  if (isSpreadsheetErrorValue(part)) return part;
   const network = networkArgs(args, context);
   if (isSpreadsheetErrorValue(network)) return network;
+  const part = wordArg(args, context, 3, FLOW_PARTS, "value");
+  if (isSpreadsheetErrorValue(part)) return part;
   if (part === "value") return network.flow.value;
   return arcTable(
     network,
@@ -86,10 +86,10 @@ const maxFlowHandler: FunctionHandler = (args, context) => {
 
 // GRAPH.MINCUT(edges, source, sink, [part])
 const minCutHandler: FunctionHandler = (args, context) => {
-  const part = wordArg(args, context, 3, CUT_PARTS, "edges");
-  if (isSpreadsheetErrorValue(part)) return part;
   const network = networkArgs(args, context);
   if (isSpreadsheetErrorValue(network)) return network;
+  const part = wordArg(args, context, 3, CUT_PARTS, "edges");
+  if (isSpreadsheetErrorValue(part)) return part;
   const side = network.flow.sourceSide;
   if (part === "value") return network.flow.value;
   if (part === "edges")
