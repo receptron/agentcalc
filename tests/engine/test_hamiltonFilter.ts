@@ -67,6 +67,21 @@ describe("HAMILTON.FILTER near the largest number", () => {
     });
   });
 
+  it("keeps an exact fit at the largest number finite when the lags are not orthogonal to the constant", () => {
+    const alternating = Array.from({ length: 649 }, (_, at) => (at % 2 === 0 ? 1 : 0.9));
+    [
+      [...alternating, ...alternating.map(() => Number.MAX_VALUE)],
+      [...alternating, ...alternating.map((value) => value * Number.MAX_VALUE)],
+    ].forEach((values) => {
+      const rows = spilledBeside(`=HAMILTON.FILTER({${values.join(";")}}, 649, 1)`, [[0]]).slice(650);
+      assert.equal(rows.length, 649);
+      rows.forEach(([trend, cycle]) => {
+        assert.equal(typeof trend, "number");
+        assert.ok(Math.abs(Number(cycle)) <= Number.MAX_VALUE * 2 ** -40, String(cycle));
+      });
+    });
+  });
+
   it("keeps a finite cycle whose fitted value is past the largest number", () => {
     const half = Number.MAX_VALUE / 2;
     const middle = spilledBeside(`=HAMILTON.FILTER({3;4;5;${-half};${Number.MAX_VALUE};${-half}}, 3, 1)`, [[0]])[5] ?? [];

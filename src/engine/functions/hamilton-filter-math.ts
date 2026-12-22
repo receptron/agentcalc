@@ -31,6 +31,23 @@ const regressorsAt = (values: readonly number[], at: number, horizon: number, la
   ...Array.from({ length: lags }, (_, lag) => values[at - horizon - lag] ?? 0),
 ];
 
+/** `targets` projected onto the orthonormal columns of `u`. */
+const projected = (u: readonly number[][], targets: readonly number[]): number[] => {
+  const weights = transpose([...u]).map((direction) => compensatedDot(direction, targets));
+  return u.map((row) => dot(row, weights));
+};
+
+/** The projection of `targets`, refined once by projecting its residual: the kept columns are orthonormal only to
+ *  rounding, which near the largest number is enough to carry an exact fit past it. */
+function refinedProjection(u: readonly number[][], targets: readonly number[]): number[] {
+  const first = projected(u, targets);
+  const correction = projected(
+    u,
+    targets.map((value, at) => value - (first[at] ?? 0)),
+  );
+  return first.map((value, at) => value + (correction[at] ?? 0));
+}
+
 /** The trend and cycle of each value from the (h + p)-th on; the first h + p − 1 have none. Needs 2p + h values. */
 export function hamiltonFilter(values: readonly number[], horizon: number, lags: number): TrendCycle | SpreadsheetError {
   const first = horizon + lags - 1;
@@ -41,8 +58,7 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   if (isSpreadsheetErrorValue(svd)) return svd;
   const exponent = scaleExponent(targets);
   const scaledTargets = scaledBy(targets, exponent);
-  const weights = transpose(svd.u).map((direction) => compensatedDot(direction, scaledTargets));
-  const scaledTrend = svd.u.map((row) => dot(row, weights));
+  const scaledTrend = refinedProjection(svd.u, scaledTargets);
   // The cycle is formed before restoring: a fitted value past the largest number can leave a residual within it.
   const scaledCycle = scaledTargets.map((value, at) => value - (scaledTrend[at] ?? 0));
   return {
