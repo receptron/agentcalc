@@ -1,0 +1,84 @@
+// QUADPROG's last check: x must meet every stated row within the rounding of that row's own terms.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { meetsEveryRowAtScale } from "../../src/engine/functions/quadratic-row-miss-math.ts";
+import { spilled } from "./quadraticProgramChecks.ts";
+import { generatedProblem } from "./quadraticProgramGenerator.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+
+const SEED = Number(process.env["QUADPROG_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 200;
+const FREE = { lower: -Infinity, upper: Infinity };
+
+/** Two equalities, the second the first with its last coefficient moved by a relative 1E-6 … 1E-15, free variables. */
+function nearlyDependent(random: Random): QuadraticProgramSpec {
+  const n = 2 + Math.floor(random() * 3);
+  const first = Array.from({ length: n }, () => Math.floor(random() * 7) - 3 || 1);
+  const shift = 10 ** -(6 + Math.floor(random() * 10));
+  const second = first.map((value, k) => (k === n - 1 ? value * (1 + shift) + shift : value));
+  return {
+    q: first.map((_, i) => first.map((__, j) => (i === j ? 1 : 0))),
+    c: first.map(() => Math.floor(random() * 5) - 2),
+    inequalities: { coefficients: [], rhs: [] },
+    equalities: { coefficients: [first, second], rhs: [Math.floor(random() * 5) - 2, Math.floor(random() * 5) - 2] },
+    bounds: first.map(() => FREE),
+  };
+}
+
+const statedRows = (spec: QuadraticProgramSpec): { normal: number[]; rhs: number; equality: boolean }[] => [
+  ...spec.equalities.coefficients.map((normal, at) => ({ normal, rhs: spec.equalities.rhs[at] ?? 0, equality: true })),
+  ...spec.inequalities.coefficients.map((normal, at) => ({ normal, rhs: spec.inequalities.rhs[at] ?? 0, equality: false })),
+];
+
+const row = (normal: number[], rhs: number, equality: boolean): { normal: number[]; rhs: number; equality: boolean } => ({ normal, rhs, equality });
+
+describe("meetsEveryRowAtScale", () => {
+  it("accepts a point on its rows, inside an inequality, and a miss within the rounding of the row's terms", () => {
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true), row([1, -1], 5, false)], [0.25, 0.75]), true);
+    assert.equal(meetsEveryRowAtScale([row([1e10, 1], 1e10, true)], [1 + 1e-12, 0]), true);
+    assert.equal(meetsEveryRowAtScale([row([1e-300, 1e-300], 1e-300, true)], [0.5, 0.5]), true);
+  });
+
+  it("accepts no rows and a row of zeros it meets", () => {
+    assert.equal(meetsEveryRowAtScale([], [1, 2]), true);
+    assert.equal(meetsEveryRowAtScale([row([0, 0], 0, true)], [3, 4]), true);
+  });
+
+  it("rejects a miss past the rounding of the row's own terms, either side of an equality, the wrong side of an inequality", () => {
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true)], [0.50390625, 0.50390625]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true)], [0.49, 0.5]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 0], 1, false)], [1 + 1e-6, 0]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 0], 1, false)], [-1e6, 0]), true);
+  });
+
+  it("rejects a row of zeros it cannot meet, and NaN", () => {
+    assert.equal(meetsEveryRowAtScale([row([0, 0], 1, true)], [3, 4]), false);
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true)], [Number.NaN, 0]), false);
+  });
+});
+
+describe("QUADPROG answers no point that misses a stated row", () => {
+  it("is #NUM! for nearly dependent equalities with free variables, where the search's drift left x off both rows", () => {
+    assert.deepEqual(spilled('=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.00000000000004},{1;2},{"-inf","inf"})'), ["#NUM!"]);
+  });
+
+  it("still answers the point the rows meet where they are less nearly dependent, and #N/A boxed", () => {
+    const [x = Number.NaN, y = Number.NaN] = spilled('=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.000000000004},{1;2},{"-inf","inf"})').map(Number);
+    assert.ok(Math.abs(x + y - 1) <= 1e-10 * (Math.abs(x) + Math.abs(y) + 1), String([x, y]));
+    assert.deepEqual(spilled("=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.00000000000004},{1;2})"), ["#N/A"]);
+  });
+});
+
+describe(`QUADPROG's answers meet every stated row at x's scale (seed ${SEED}; rerun with QUADPROG_SEED=<seed>)`, () => {
+  it("holds over generated programs and nearly dependent equalities", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      [generatedProblem(random).problem, nearlyDependent(random)].forEach((spec) => {
+        const found = solveQuadraticProgram(spec, { certifyRoundingRelease: true });
+        if (!isSpreadsheetErrorValue(found)) assert.ok(meetsEveryRowAtScale(statedRows(spec), found.x), JSON.stringify({ spec, x: found.x }));
+      });
+    });
+  });
+});

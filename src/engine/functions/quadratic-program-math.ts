@@ -17,6 +17,7 @@ import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { feasibleStart, onEveryRow, scalesLosslessly, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
+import { meetsEveryRowAtScale } from "./quadratic-row-miss-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface QuadraticProgramSpec {
@@ -156,7 +157,10 @@ const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOp
  *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
 export function solveQuadraticProgram(spec: QuadraticProgramSpec, options: SolveOptions = {}): QuadraticOptimum | SpreadsheetError {
   const run = searched(spec, options);
-  return isSpreadsheetErrorValue(run) ? run : optimumSearched(spec, run);
+  if (isSpreadsheetErrorValue(run)) return run;
+  const optimum = optimumSearched(spec, run);
+  // The drift clause can pass a point that meets no row (nearly dependent equalities with free variables).
+  return isSpreadsheetErrorValue(optimum) || meetsEveryRowAtScale(run.rows, optimum.x) ? optimum : NUM_ERROR;
 }
 
 /** The optimum and each row's multiplier λ, Q·x + c + Σ λᵢ·aᵢ = 0 over the rows the search ends holding (0 elsewhere,
