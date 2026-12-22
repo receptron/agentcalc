@@ -121,11 +121,17 @@ describe("scannedEnclosing: what a scan reads of its memo", () => {
   it("reads a bounded number of remembered positions a scan when the scans come left to right", () => {
     const CALLS = 512;
     const READS_PER_SCAN = 4;
+    const EMPTY_GROUPS = 4000;
     const CHAIN = "A1:IF(1,A1,S!B1)";
     // Separate calls never pass an answer; nested calls pass every earlier one inside a group, searched past once.
     const cases: readonly (readonly [string, number])[] = [
       [Array.from({ length: CALLS }, () => `SUM(${CHAIN})`).join("+"), READS_PER_SCAN],
       [`${"SUM(".repeat(CALLS)}1${`,${CHAIN})`.repeat(CALLS)}`, READS_PER_SCAN + Math.ceil(Math.log2(CALLS))],
+      // Groups that pass no answer must not search again.
+      [
+        `${Array.from({ length: CALLS }, () => `SUM(${CHAIN})`).join("+")}+SUM(${"(1),".repeat(EMPTY_GROUPS)}SUM(${CHAIN}),${CHAIN})`,
+        READS_PER_SCAN + Math.ceil(Math.log2(CALLS)),
+      ],
     ];
     cases.forEach(([body, readsPerScan]) => {
       const tokens = tokensOf(body);
