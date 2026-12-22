@@ -8,8 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { exactPowerSeries } from "../../src/engine/functions/exact-power-series-math.ts";
-import { roundedToDouble } from "./exactDyadic.ts";
-import { dividedBy, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { dividedBy, nearestDouble, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["EXACT_POWER_SEED"] ?? Date.now() % 1_000_000);
@@ -19,23 +18,11 @@ const WHOLE_EXPONENTS = [-3, -2, -1, 1, 2, 3, 4];
 // Most near the ends of the doubles, where the plain recurrence overflows or underflows.
 const DECADES = [-320, -300, -150, -20, 0, 20, 150, 300, 307];
 const ZERO_SHARE = 0.25;
-// Bits of a quotient kept before rounding, past a double's own; a sticky bit stands for the rest.
-const QUOTIENT_BITS = 64;
 
 const ZERO = rationalOf(0);
 const ONE = rationalOf(1);
 const at = (series: readonly Rational[], k: number): Rational => series[k] ?? ZERO;
 const sumOf = (terms: readonly Rational[]): Rational => terms.reduce(plus, ZERO);
-const bitLength = (value: bigint): number => (value === 0n ? 0 : value.toString(2).length);
-
-/** The double nearest a fraction, rounded once. */
-function nearestDouble({ numerator, denominator }: Rational): number {
-  const magnitude = numerator < 0n ? -numerator : numerator;
-  const shift = Math.max(0, QUOTIENT_BITS + bitLength(denominator) - bitLength(magnitude));
-  const scaledUp = magnitude << BigInt(shift);
-  const integer = ((scaledUp / denominator) << 1n) | (scaledUp % denominator === 0n ? 0n : 1n);
-  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: -shift - 1 });
-}
 
 const wholePower = (base: Rational, n: number): Rational =>
   Array.from({ length: Math.abs(n) }).reduce<Rational>((power) => (n > 0 ? times(power, base) : dividedBy(power, base)), ONE);
@@ -56,12 +43,12 @@ function oracle(a: readonly number[], r: number): number[] {
     },
     [wholePower(at(terms, 0), r)],
   );
-  return coefficients.map(nearestDouble);
+  return coefficients.map((value) => nearestDouble(value));
 }
 
 const coefficient = (random: Random): number => (random() < ZERO_SHARE ? 0 : (random() < 1 / 2 ? -1 : 1) * (1 + random()) * 10 ** pick(random, DECADES));
 
-/** A series whose start is a moderate double, so its whole powers are normal ones. */
+/** A series whose start is a moderate double; its fourth power can still leave the doubles, which the oracle rounds too. */
 function drawSeries(random: Random): number[] {
   const length = 1 + Math.floor(random() * LONGEST);
   const start = (random() < 1 / 2 ? -1 : 1) * (1 + random()) * 10 ** pick(random, [-100, -10, 0, 10, 100]);
@@ -121,6 +108,10 @@ describe("the exact route of a power", () => {
     assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], 0.25), [1.157920892373162e77, 1.6102871923992833e-232, -0]);
     assert.deepEqual(exactPowerSeries([1 - 2 ** -53, 1e300], 1e18), [6.076124616751106e-49, 6.076124616751107e269]);
     assert.deepEqual(exactPowerSeries([1 + 2 ** -52, 1e300], -1e18), [3.691929035829014e-97, -3.691929035829014e221]);
+    // r·ln a_0 below the range ddExp's Taylor products keep.
+    assert.deepEqual(exactPowerSeries([2, 1, 1], 2 ** -600), [1, 1.204959932551442e-181, 9.037199494135815e-182]);
+    // x's coefficient is a tie without p_0's excess over 1, so this one loses it if e^t drops t.
+    assert.deepEqual(exactPowerSeries([2, 1 + 3 * 2 ** -52], 1.5 * 2 ** -600), [1, 1.8074398988271644e-181]);
   });
 
   it("keeps a negative start's sign past the whole powers formed exactly, and rounds a half power's tie to even", () => {
