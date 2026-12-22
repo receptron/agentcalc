@@ -16,6 +16,8 @@ import type { TestResult } from "./testResult";
 export const MAX_TABLES = 1_000_000;
 // The probability is a polynomial in π: sampled at this many steps, then each peak refined.
 const GRID_STEPS = 200;
+// Near 0 and 1 a peak can be narrower than a step: the grid also takes π = 2⁻ᵐ and 1 − 2⁻ᵐ down to this share of 1/N.
+const ENDPOINT_DEPTH = 8;
 const PEAK_TOLERANCE = 1e-12;
 // scipy counts a table as extreme as the observed one when its Fisher p-value is within this share of it.
 const RELATIVE_TIE = 1e-13;
@@ -72,9 +74,12 @@ function regionCoefficients({ first, second }: Columns, inRegion: (x1: number, x
   return terms.map(logSumExp);
 }
 
+/** The largest of `values`, −∞ for none; a reduction, since a spread of a long list passes the call's argument limit. */
+const largest = (values: readonly number[]): number => values.reduce((top, value) => Math.max(top, value), Number.NEGATIVE_INFINITY);
+
 /** ln Σ exp(t), shifted by the largest t; −∞ for no term, or none above probability 0. */
 function logSumExp(terms: readonly number[]): number {
-  const top = Math.max(Number.NEGATIVE_INFINITY, ...terms);
+  const top = largest(terms);
   if (top === Number.NEGATIVE_INFINITY) return top;
   return top + Math.log(terms.reduce((sum, term) => sum + Math.exp(term - top), 0));
 }
@@ -86,34 +91,47 @@ function logProbability(coefficients: readonly number[], pi: number): number {
   return logSumExp(coefficients.flatMap((c, s) => (c === Number.NEGATIVE_INFINITY ? [] : [c + power(pi, s) + power(1 - pi, last - s)])));
 }
 
-/** The largest probability over π in [0, 1]: the best of a grid, each grid peak refined by the bounded method. */
+/** The points π sampled: an even grid, and powers of two towards each end, finer as the tables are more. */
+function samplePoints(tableTotal: number): number[] {
+  const depth = Math.ceil(Math.log2(ENDPOINT_DEPTH * Math.max(1, tableTotal)));
+  const powers = Array.from({ length: depth }, (_, m) => 2 ** -(m + 1));
+  const even = Array.from({ length: GRID_STEPS + 1 }, (_, step) => step / GRID_STEPS);
+  return [...new Set([...even, ...powers, ...powers.map((power) => 1 - power)])].toSorted((a, b) => a - b);
+}
+
+/** The largest probability over π in [0, 1]: the best of the sampled points, each peak among them refined by the
+ *  bounded method between its neighbours. */
 function supremum(coefficients: readonly number[]): number {
   const at = (pi: number): number => logProbability(coefficients, pi);
-  const grid = Array.from({ length: GRID_STEPS + 1 }, (_, step) => step / GRID_STEPS);
+  const grid = samplePoints(coefficients.length - 1);
   const values = grid.map(at);
   const peaks = values.flatMap((value, step) => {
     const isPeak = value >= (values[step - 1] ?? Number.NEGATIVE_INFINITY) && value >= (values[step + 1] ?? Number.NEGATIVE_INFINITY);
     if (!isPeak) return [value];
-    const refined = boundedMinimum((pi) => -at(pi), grid[Math.max(0, step - 1)] ?? 0, grid[Math.min(GRID_STEPS, step + 1)] ?? 1, PEAK_TOLERANCE);
+    const refined = boundedMinimum((pi) => -at(pi), grid[step - 1] ?? 0, grid[step + 1] ?? 1, PEAK_TOLERANCE);
     return "value" in refined ? [value, -refined.value] : [value];
   });
-  return Math.min(1, Math.exp(Math.max(...peaks)));
+  return Math.min(1, Math.exp(largest(peaks)));
 }
 
-/** The p-value of the tables `inRegion` admits. */
-const regionPValue = (columns: Columns, inRegion: (x1: number, x2: number) => boolean): number => supremum(regionCoefficients(columns, inRegion));
+/** The p-value of the tables `inRegion` admits: 1 when it holds the table of no success or of all successes, the
+ *  only table at π = 0 or 1. */
+function regionPValue(columns: Columns, inRegion: (x1: number, x2: number) => boolean): number {
+  if (inRegion(0, 0) || inRegion(columns.first, columns.second)) return 1;
+  return supremum(regionCoefficients(columns, inRegion));
+}
 
 /** The column totals of [[a, b], [c, d]]. */
 const columnsOf = ([a = 0, b = 0, c = 0, d = 0]: readonly number[]): Columns => ({ first: a + c, second: b + d });
 
 const tooLarge = ({ first, second }: Columns): boolean => (first + 1) * (second + 1) > MAX_TABLES;
 
-/** BARNARD.TEST over the counts a, b, c, d: Wald's statistic at (a, b) and its exact p-value; a column of zeros
- *  leaves nothing to test (NaN and 1, as scipy). */
+/** BARNARD.TEST over the counts a, b, c, d: Wald's statistic at (a, b) and its exact p-value; null past the table
+ *  limit, and a column of zeros within it leaves nothing to test (NaN and 1, as scipy). */
 export function barnardExact(counts: readonly number[], alternative: FisherAlternative, pooled: boolean): TestResult | null {
   const columns = columnsOf(counts);
-  if (columns.first === 0 || columns.second === 0) return { statistic: Number.NaN, pvalue: 1 };
   if (tooLarge(columns)) return null;
+  if (columns.first === 0 || columns.second === 0) return { statistic: Number.NaN, pvalue: 1 };
   const rank = wald(columns, pooled);
   const observed = rank(counts[0] ?? 0, counts[1] ?? 0);
   const extreme = (x1: number, x2: number): boolean => {
@@ -135,8 +153,8 @@ function boschlooSide(counts: readonly number[], columns: Columns, side: "less" 
  *  zeros is #DIV/0! (scipy's NaN). */
 export function boschlooExact(counts: readonly number[], alternative: FisherAlternative): TestResult | SpreadsheetError | null {
   const columns = columnsOf(counts);
-  if (columns.first === 0 || columns.second === 0) return DIV_ZERO_ERROR;
   if (tooLarge(columns)) return null;
+  if (columns.first === 0 || columns.second === 0) return DIV_ZERO_ERROR;
   if (alternative !== "two-sided") return boschlooSide(counts, columns, alternative);
   const [less, greater] = [boschlooSide(counts, columns, "less"), boschlooSide(counts, columns, "greater")];
   const smaller = less.pvalue < greater.pvalue ? less : greater;

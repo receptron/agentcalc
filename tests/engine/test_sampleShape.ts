@@ -63,6 +63,33 @@ describe("LMOMENTS", () => {
     ]);
   });
 
+  it("answers a constant decimal sample's higher L-moments as 0, and their ratios #DIV/0!", () => {
+    assert.deepEqual(lmoments(Array.from({ length: 10 }, () => 0.1)), [
+      ["l1", 0.1],
+      ["l2", 0],
+      ["t3", "#DIV/0!"],
+      ["t4", "#DIV/0!"],
+    ]);
+  });
+
+  it("keeps the higher L-moments of a shifted sample through order 20, and scales with the sample", () => {
+    const higher = (values: readonly number[], rest: string): CellValue[][] => lmoments(values, rest).slice(1);
+    [Array.from({ length: 20 }, (_, k) => k), Array.from({ length: 20 }, (_, k) => k * k * (k % 3))].forEach((sample) =>
+      assert.deepEqual(
+        higher(
+          sample.map((x) => x + 1e6),
+          ",20,FALSE",
+        ),
+        higher(sample, ",20,FALSE"),
+      ),
+    );
+    const scaled = lmoments([1e307, 2e307, 3e307, 4e307], ",4,TRUE");
+    lmoments([1, 2, 3, 4], ",4,TRUE").forEach(([name, moment], at) => {
+      const expected = Number(moment) * (at < 2 ? 1e307 : 1);
+      assert.ok(Math.abs(Number(scaled[at]?.[1]) - expected) <= 1e-12 * Math.max(Math.abs(expected), at < 2 ? 1e307 : 1), String(name));
+    });
+  });
+
   it("refuses an order count outside 1 to 20", () => {
     ["0", "21", "2.5"].forEach((orders) => assert.deepEqual(lmoments([1, 2, 3], `,${orders}`), [["#NUM!"]], orders));
   });
@@ -81,8 +108,26 @@ describe("BARNARD.TEST and BOSCHLOO.TEST", () => {
     assert.equal(formulaValue("=BOSCHLOO.TEST({0,3;0,4})"), "#DIV/0!");
   });
 
-  it("refuse a table past the size limit, a table not 2×2 and an unknown alternative", () => {
+  it("answer 1 at once when the table of no success or of all successes is as extreme, up to the table limit", () => {
+    ["BARNARD", "BOSCHLOO"].forEach((test) => {
+      assert.equal(formulaValue(`=${test}.TEST({0,0;1,499999})`), 1, test);
+      assert.equal(formulaValue(`=${test}.TEST({0,0;1,50000})`), 1, test);
+    });
+  });
+
+  it("read the detail flag as the third argument, pooled given or not", () => {
+    const [statistic, pvalue] = [-2.01893213, 0.03407672];
+    const sum = (call: string): number => Number(formulaValue(`=SUM(${call})`));
+    assert.ok(Math.abs(sum('BARNARD.TEST({7,12;8,3},"less",TRUE,FALSE)') - statistic - pvalue) < 1e-6);
+    assert.ok(Math.abs(sum('BARNARD.TEST({7,12;8,3},"less",FALSE,FALSE)') - pvalue) < 1e-6);
+    assert.ok(
+      Math.abs(sum('BARNARD.TEST({7,12;8,3},"less",TRUE,TRUE)') - Number(formulaValue('=INDEX(BARNARD.TEST({7,12;8,3},"less",TRUE),1,2)')) - 0.03407) < 1e-4,
+    );
+  });
+
+  it("refuse a table past the size limit before a column of zeros, a table not 2×2 and an unknown alternative", () => {
     assert.equal(formulaValue("=BARNARD.TEST({1000,1000;1,1})"), "#NUM!");
+    ["BARNARD", "BOSCHLOO"].forEach((test) => assert.equal(formulaValue(`=${test}.TEST({0,1000000;0,1})`), "#NUM!", test));
     assert.equal(formulaValue("=BOSCHLOO.TEST({1,2,3;4,5,6})"), "#N/A");
     assert.equal(formulaValue('=BARNARD.TEST({1,2;3,4},"up")'), "#VALUE!");
   });

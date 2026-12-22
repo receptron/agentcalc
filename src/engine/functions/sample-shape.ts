@@ -15,7 +15,7 @@ import { readRanges } from "./hypothesis-tests";
 import { lMoments } from "./lmoments-math";
 import { rangeNumbers } from "./statistical";
 import { booleanArg, isLeftOut, numbersArg, optionalNumberArg, type Read } from "./table-args";
-import { DETAIL_SPILLS, testOptions } from "./testArgs";
+import { DETAIL_SPILLS, detailSpillsAt, testOptions } from "./testArgs";
 import { testAnswer, type TestOutcome } from "./testResult";
 
 const X_AT = 1;
@@ -26,6 +26,7 @@ const STANDARDIZE_AT = 2;
 const DEFAULT_ORDERS = 4;
 /** Higher orders cancel to rounding noise in double precision. */
 export const MAX_ORDERS = 20;
+const DETAIL_AT = 2;
 const POOLED_AT = 3;
 
 /** The numbers of the first argument; none is #DIV/0!. */
@@ -126,7 +127,7 @@ const boschlooHandler: FunctionHandler = (args, context) => {
   },
   {
     name: "BARNARD.TEST",
-    ...DETAIL_SPILLS,
+    ...detailSpillsAt(DETAIL_AT),
     handler: barnardHandler,
     minArgs: 1,
     maxArgs: 4,

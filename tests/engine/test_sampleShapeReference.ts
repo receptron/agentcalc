@@ -1,7 +1,8 @@
 // ECDF, LMOMENTS, BARNARD.TEST and BOSCHLOO.TEST against scipy.stats (and statsmodels' DKW band) over the samples
 // and tables tests/tools/generate_sample_shape_reference.py drew: each number within a relative 1e-10, the exact
 // tests' p-values within PVALUE_TOLERANCE (scipy maximises over the nuisance parameter with shgo, the engine with a
-// grid and the bounded method), and an error where scipy answers a number that is not finite.
+// grid and the bounded method), and an error where scipy answers a number that is not finite. L-moment cases marked
+// exact are scipy's formula in fractions, where its float sum loses the high orders' digits.
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -18,6 +19,7 @@ interface EcdfCase {
 
 interface LmomentCase {
   kind: "lmoment";
+  source: "scipy" | "exact";
   sample: number[];
   orders: number;
   standardize: boolean;
@@ -49,6 +51,7 @@ const isEcdfCase = (value: unknown): value is EcdfCase =>
 const isLmomentCase = (value: unknown): value is LmomentCase =>
   isRecord(value) &&
   value["kind"] === "lmoment" &&
+  (value["source"] === "scipy" || value["source"] === "exact") &&
   isNumberList(value["sample"]) &&
   typeof value["orders"] === "number" &&
   typeof value["standardize"] === "boolean" &&
@@ -66,6 +69,8 @@ const isTableCase = (value: unknown): value is TableCase =>
 
 const RELATIVE_TOLERANCE = 1e-10;
 const PVALUE_TOLERANCE = 1e-7;
+// Orders up to 20 against exact fractions: their weights grow with the order, and their rounding with them.
+const HIGH_ORDER_TOLERANCE = 1e-6;
 
 const close = (actual: CellValue | undefined, expected: number, tolerance: number): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(Math.abs(expected), 1e-300);
@@ -102,11 +107,13 @@ describeReference(
     const n = each.sample.length;
     const formula = `=LMOMENTS(A1:A${n},${each.orders},${each.standardize ? "TRUE" : "FALSE"})`;
     const values = spilledBeside(formula, column(each.sample)).map((row) => row[1]);
+    const spread = Math.max(1, each.standardize ? 1 : Math.abs(each.moments[1] ?? 1));
+    const agrees = (value: CellValue | undefined, moment: number): boolean =>
+      each.source === "exact"
+        ? Math.abs(Number(value) - moment) <= HIGH_ORDER_TOLERANCE * Math.max(spread, Math.abs(moment))
+        : close(value, moment, RELATIVE_TOLERANCE) || Math.abs(Number(value) - moment) < 1e-12;
     each.moments.forEach((moment, at) =>
-      assert.ok(
-        moment === null ? isError(values[at]) : close(values[at], moment, RELATIVE_TOLERANCE) || Math.abs(Number(values[at]) - moment) < 1e-12,
-        `${formula} ${at}: ${String(values[at])} vs ${moment}`,
-      ),
+      assert.ok(moment === null ? values[at] === "#DIV/0!" : agrees(values[at], moment), `${formula} ${at}: ${String(values[at])} vs ${moment}`),
     );
   },
 );
@@ -122,11 +129,12 @@ describeReference(
       [`=BOSCHLOO.TEST(${table},"${each.alternative}",TRUE)`, each.boschloo],
     ];
     checks.forEach(([formula, [statistic, pvalue]]) => {
-      const values = spilledBeside(formula, [[""]]).map((row) => row[1]);
+      const cells = spilledBeside(formula, [[""]]);
       if (pvalue === null || pvalue === undefined) {
-        assert.ok(isError(values[0]) || isError(values[1]), `${formula}: ${JSON.stringify(values)}`);
+        assert.deepEqual(cells, [["#DIV/0!"]], formula);
         return;
       }
+      const values = cells.map((row) => row[1]);
       assert.ok(
         statistic === null || statistic === undefined
           ? isError(values[0])
