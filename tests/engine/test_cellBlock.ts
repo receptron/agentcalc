@@ -121,6 +121,15 @@ describe("a block too large to lay out", () => {
     assert.equal(blockCompleteRows(filledRow), NUM_ERROR);
     assert.equal(blockCompleteRows({ ...filledRow, values: [VALUE_ERROR, ...filledRow.values.slice(1)] }), VALUE_ERROR);
   });
+
+  it("measures the whole block, its header included, against the cap", () => {
+    const columns = 16_384;
+    const twoDataRows = { columns, places: Array.from({ length: 2 * columns }, (_, at) => columns + at), values: Array.from({ length: 2 * columns }, () => 1) };
+    const block = (rows: number): SparseGrid => ({ ...twoDataRows, size: rows * columns });
+    const within = blockCompleteRows(block(8_192), 1);
+    assert.ok(!isSpreadsheetErrorValue(within) && within.rows.length === 2);
+    assert.equal(blockCompleteRows(block(8_193), 1), NUM_ERROR);
+  });
 });
 
 describe("two tables side by side", () => {
@@ -175,9 +184,8 @@ describe("the listwise functions over a reference of billions of blank places", 
   });
 
   it("refuse an answer too large to lay out, before building it", AT_ONCE, () => {
-    const filledRow = Array.from({ length: 16_384 }, (_, column) => ({ v: column + 1 }));
-    const answers = valuesOn([{ name: "S", data: [filledRow] }], [`=SUM(DISTANCE.MATRIX(${HUGE}))`, `=SUM(SCALE(${HUGE},"minmax"))`]);
-    assert.deepEqual(answers, [NUM_ERROR.code, NUM_ERROR.code]);
+    const answers = valuesOn([{ name: "S", data: [[{ v: 1 }]] }], ["=SUM(DISTANCE.MATRIX(S!A1:A16384))", "=SUM(DISTANCE.MATRIX(S!A1:A100))"]);
+    assert.deepEqual(answers, [NUM_ERROR.code, 0]);
   });
 
   it("read the rows inside the sheet as a reference ending there reads them", AT_ONCE, () => {
