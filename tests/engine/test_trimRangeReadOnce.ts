@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
-import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import type { CellValue, FormulaValue, StoredCellValue } from "../../src/engine/types.ts";
 import { formulaValue } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 /** How many times `counted`'s handler runs while `formula` is calculated alone in A1, and its answer. */
 function callsWhile(counted: string, formula: string): { calls: number; answer: CellValue } {
@@ -74,6 +75,44 @@ describe("a TRIMRANGE whose computed range fails answers as main did", () => {
   ];
   cases.forEach(([formula, expected]) => {
     it(formula, () => assert.equal(formulaValue(formula), expected));
+  });
+});
+
+/** A cell's answer, its spill's first column, the charts drawn and the errors reported, `formula` alone in A1 or
+ *  beside `rows` (the column after them). */
+function calculated(formula: string, rows: readonly (readonly StoredCellValue[])[] = []): unknown {
+  const data = rows.length === 0 ? [[{ v: formula }]] : rows.map((row, r) => [...row, ...(r === 0 ? [formula] : [])].map((v) => ({ v })));
+  const { data: cells, sparklines, errors } = new SpreadsheetEngine().calculate({ name: "S", data });
+  const column = rows.length === 0 ? 0 : (rows[0]?.length ?? 0);
+  return {
+    answers: cells.map((row) => row[column]).filter((cell) => cell !== undefined),
+    charts: sparklines?.map(({ chart }) => chart.values),
+    errors: errors.map(({ error }) => error),
+  };
+}
+
+// Recorded on main (2916334b): a range whose reading draws, hands a function by name, draws a chart, reads database
+// criteria, or fails beyond a formula error is read again by the call, as before.
+describe("a range the call reads again, as on main", () => {
+  const cases: readonly (readonly [string, readonly (readonly StoredCellValue[])[], unknown])[] = [
+    ["=TRIMRANGE(SAMPLE({1;2;3;4;5},2))", [], { answers: [5, 2], charts: undefined, errors: [] }],
+    ['=INDEX(TRIMRANGE(SAMPLE({1;2;3;4;5},2)),2)&"|"&RAND()', [], { answers: ["1|0.49131939932704"], charts: undefined, errors: [] }],
+    ["=TRIMRANGE(MAP({1;1},{100;100},RANDBETWEEN))", [], { answers: [18, 30], charts: undefined, errors: [] }],
+    ['=INDEX(TRIMRANGE(MAP({1;1},{100;100},RANDBETWEEN)),2)&"|"&RAND()', [], { answers: ["7|0.482150837546214"], charts: undefined, errors: [] }],
+    ["=TRIMRANGE(SPARKLINE({1,2}),LEN(SPARKLINE({3,4})))", [], { answers: [""], charts: [[1, 2]], errors: [] }],
+    ["=TRIMRANGE(ABS(1,2))", [], { answers: ["#ERROR!"], charts: undefined, errors: ["ABS accepts at most 1 argument"] }],
+    [
+      "=TRIMRANGE(DCOUNT(A1:A3,1,B1:B2))",
+      [
+        ["k", "x", ""],
+        [1, "=RAND()>0.5", ""],
+        [2, "", ""],
+      ],
+      { answers: [0], charts: undefined, errors: [] },
+    ],
+  ];
+  cases.forEach(([formula, rows, expected]) => {
+    it(formula, () => assert.deepEqual(calculated(formula, rows), expected));
   });
 });
 

@@ -40,6 +40,7 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
+import { readKeeping } from "./computedRangeReads";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -128,15 +129,14 @@ const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) =>
 /** How a range argument read ahead for its error is calculated: its value, a failure as the error it is. */
 export type RangeRead = (arg: string) => FormulaValue;
 
-/** A reading of TRIMRANGE's range for its error that keeps a value it reads without error, for the call to answer. */
+/** A reading of TRIMRANGE's range for its error that keeps a value the call may answer rather than read again
+ *  (`readKeeping`'s rule: no error, no draw, permitted names only). */
 export function keptRangeRead(context: EvaluatorContext): { read: RangeRead; kept: () => FormulaValue | undefined } {
   const kept: { value?: FormulaValue } = {};
-  const read: RangeRead = (arg) => {
-    const value = tableValueOf(arg, context);
-    if (!isSpreadsheetErrorValue(value)) kept.value = value;
-    return value;
+  const keep = (value: FormulaValue): void => {
+    kept.value = value;
   };
-  return { read, kept: () => kept.value };
+  return { read: (arg) => readKeeping(arg, (text) => tableValueOf(text, context), context.currentCell, keep), kept: () => kept.value };
 }
 
 /** The value of `arg`, a table kept whole, or the error it fails with. */

@@ -22,8 +22,11 @@ Instead the value read ahead is carried, within one call, to the readers after i
 - The handler keeps the value `trimmedReference` read for the range's error (`keptRangeRead`) and `arrayAnswered`
   answers it after checking the modes, so a handler called with a context that serves no kept value reads once too.
 
-Only a value that is not an error, read where the policy of #447 keeps values (answers alike, keepable names, nothing
-drawn), is carried. Nothing outlives one call.
+Both readings keep a value only under #447's rule (`readKeeping` in `computedRangeReads.ts`, shared now): not an
+error, no random call made while reading it, and every name a reference, a logical or a built-in call that answers
+alike, is not SPARKLINE and is not a database function. A SAMPLE, a function handed by name (`MAP(...,RANDBETWEEN)`), a
+chart or database criteria are read again by the call as on main. The resolution's reader throws a failure that is no
+formula error, as `tableValueOf` does, so the calculator still reports it. Nothing outlives one call.
 
 ## Verification
 
@@ -35,6 +38,10 @@ drawn), is carried. Nothing outlives one call.
   sheets, nested reference calls and draws): no answer differs.
 
 ## Left open
+
+An argument the evaluator rewrites before the call reads it (a unary `+`, a percent, a written TRUE:
+`TRIMRANGE(SEQUENCE(+3))`) is kept under its written text and not found by the call, so it is calculated twice, as
+#447 leaves such arguments.
 
 A TRIMRANGE inside another call (`SUM(TRIMRANGE(SEQUENCE(3)))`, `ROWS(...)`, `INDEX(...)`) still reads an alike range
 more than once: each enclosing evaluation resolves the formula's reference calls again, and readers such as
