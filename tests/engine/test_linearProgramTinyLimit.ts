@@ -1,0 +1,30 @@
+// The stated limit of LINPROG and MILP for rows and costs far below 1 (docs/functions.md): the simplex's absolute
+// tolerance may read them as zero, and the same program scaled near 1 answers its optimum.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+
+const spilled = (formula: string): unknown[] => spilledBeside(formula, [[""]]).flat();
+
+const LIMITS: { tiny: string; tinyAnswer: unknown[]; scaled: string; optimum: unknown[] }[] = [
+  { tiny: "=LINPROG(0,,,1E-10,1E-8)", tinyAnswer: ["#NUM!"], scaled: "=LINPROG(0,,,1,100)", optimum: [100, 0] },
+  { tiny: "=LINPROG(-1E-12,,,,,{0,1})", tinyAnswer: [0, 0], scaled: "=LINPROG(-1,,,,,{0,1})", optimum: [1, -1] },
+  { tiny: "=MILP({-1E-12,-2E-12},{1,1},{1.5},,,,{1,1})", tinyAnswer: [0, 0, 0], scaled: "=MILP({-1,-2},{1,1},{1.5},,,,{1,1})", optimum: [0, 1, -2] },
+  {
+    tiny: "=LINPROG({-1,-2},{1E-20,1E-20},{7.5E-20},,,{0,10})",
+    tinyAnswer: ["#NUM!"],
+    scaled: "=LINPROG({-1,-2},{1,1},{7.5},,,{0,10})",
+    optimum: [0, 7.5, -15],
+  },
+];
+
+describe("LINPROG and MILP with a row or c far below the simplex's tolerance (a stated limit)", () => {
+  it("may read such a row or c as zero", () => {
+    LIMITS.forEach(({ tiny, tinyAnswer }) => assert.deepEqual(spilled(tiny), tinyAnswer, tiny));
+  });
+
+  it("answers the optimum once the row and its right side, or c, are scaled near 1", () => {
+    LIMITS.forEach(({ scaled, optimum }) => assert.deepEqual(spilled(scaled), optimum, scaled));
+  });
+});
