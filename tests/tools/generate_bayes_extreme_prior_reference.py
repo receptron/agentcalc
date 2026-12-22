@@ -30,6 +30,8 @@ QUANTILE_BISECTIONS = 200
 SMALLEST_NORMAL = mp.mpf(2) ** -1022
 GAMMA_BREAK_STEP = 4
 DEFAULT_LEVEL = "0.95"
+# Beside shapes past 1E300 the log-betas of the equal-arm loss cancel past 300 digits.
+EQUAL_ARMS_DIGITS = 400
 
 
 def shapes(successes, trials, prior):
@@ -176,6 +178,14 @@ def equal_arms_half(arm_a, arm_b):
     return mp.mpf(1) / 2
 
 
+def equal_arms_loss(arm_a, arm_b):
+    # Independent arms alike: E[max(X - Y, 0)] = E|X - Y| / 2 = 2 B(2a, 2b) / ((a + b) B(a, b)^2).
+    with mp.workdps(EQUAL_ARMS_DIGITS):
+        a, b = mp.mpf(arm_a[0]), mp.mpf(arm_a[1])
+        log_beta = lambda p, q: mp.loggamma(p) + mp.loggamma(q) - mp.loggamma(p + q)
+        return mp.exp(mp.log(2) + log_beta(2 * a, 2 * b) - mp.log(a + b) - 2 * log_beta(a, b))
+
+
 def gamma_point(x, a, b):
     # Gamma limit beside a huge b: pB is G / b, so E[max(x - pB, 0)] = (y P(a, y) - a P(a + 1, y)) / b at y = x b.
     y = mp.mpf(x) * mp.mpf(b)
@@ -201,6 +211,7 @@ def main():
         formula_case((6, 10, 7, 10), (one, one), "expected_loss"),
         formula_case((0, 0, 0, 0), (1e308, 3), "prob_b_better", equal_arms_half),
         formula_case((0, 0, 0, 0), (one, 1e308), "prob_b_better", equal_arms_half),
+        formula_case((0, 4294967296, 0, 4294967296), (one, 1e308), "prob_b_better", equal_arms_half),
         formula_case((0, 0, 2, 2), (one, 1e308), "prob_b_better", gamma_probability),
         formula_case((2, 2, 0, 0), (one, 1e308), "prob_b_better", gamma_probability),
         formula_case((5, 6, 3, 3), (one, 1e-310), "expected_loss", tiny_beta_b_loss),
@@ -215,6 +226,16 @@ def main():
         formula_case((74, 88, 2, 2), (0.01278171750978006, 1.0900087300692756e154), "lift_interval", gamma_lift),
         formula_case((17, 18, 473, 673), (6.998068624357226e-280, 3.8033984948694374e106), "expected_loss", gamma_loss),
     ]
+    # Arms whose spread spans few doubles' spacings: a double places x only to a fraction of it.
+    narrow = [
+        formula_case((0, 0, 0, 0), (1e16, 1e16), "expected_loss", equal_arms_loss),
+        formula_case((0, 0, 0, 0), (1e12, 1e308), "expected_loss", equal_arms_loss),
+        formula_case((0, 0, 0, 0), (1e308, 1e12), "expected_loss", equal_arms_loss),
+        formula_case((0, 0, 0, 0), (1e18, 1e18), "prob_b_better", equal_arms_half),
+        formula_case((0, 0, 0, 0), (1e12, 1e308), "prob_b_better", equal_arms_half),
+    ]
+    for case in narrow:
+        case["narrow"] = True
     # Deep tails the difference form still loses digits on, beside a B whose mean is near 1.
     deep_tails = [
         formula_case((0, 89, 17999, 17999), (one, one), "expected_loss", beta_one_loss),
@@ -232,7 +253,7 @@ def main():
         point_case(1e-25, 1e-20, 1),
         gamma_point(9.5e-196, 100000, 1e200),
     ]
-    OUT.write_text(json.dumps({"cases": formulas + deep_tails + points}, indent=1) + "\n")
+    OUT.write_text(json.dumps({"cases": formulas + narrow + deep_tails + points}, indent=1) + "\n")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,9 @@ import { LIFT_BELOW, liftedIntegral, liftFor, ZERO_LIFT } from "../../src/engine
 const FORMULA_AGREEMENT = 1e-11;
 // Deep tails beside a B whose mean is near 1, where the loss's difference form still cancels: the suite's agreement.
 const DEEP_TAIL_AGREEMENT = 1e-9;
+// An arm whose spread spans few doubles' spacings, at least PLACED_SPACINGS: a double places x only to a fraction of
+// it, which bounds the agreement, as at large counts.
+const NARROW_AGREEMENT = 1e-6;
 // A subnormal answer is a count of the smallest double: it is held to within a few of them.
 const SUBNORMAL_UNITS = 4;
 // The series sums positive terms, each to a few roundings, beside a front e^E whose exponent carries ε·|E|.
@@ -27,6 +30,7 @@ interface FormulaCase {
   formula: string;
   expected: number[];
   deepTail?: boolean;
+  narrow?: boolean;
 }
 interface PointCase {
   kind: "point";
@@ -42,9 +46,9 @@ const isReferenceCase = (value: unknown): value is ReferenceCase => {
   if (!isObject(value)) return false;
   const kind = Reflect.get(value, "kind");
   const expected: unknown = Reflect.get(value, "expected");
-  const deepTail: unknown = Reflect.get(value, "deepTail");
   const isNumberList = Array.isArray(expected) && expected.every((v) => typeof v === "number");
-  if (kind === "formula") return typeof Reflect.get(value, "formula") === "string" && isNumberList && (deepTail === undefined || typeof deepTail === "boolean");
+  const flagsOk = ["deepTail", "narrow"].every((key) => [undefined, true, false].includes(Reflect.get(value, key)));
+  if (kind === "formula") return typeof Reflect.get(value, "formula") === "string" && isNumberList && flagsOk;
   return kind === "point" && numbersAt(value, ["x", "alpha", "beta", "expected"]);
 };
 const REFERENCES = referenceCases("bayes-extreme-prior-reference.json", isReferenceCase);
@@ -56,10 +60,10 @@ const relativelyClose = (found: unknown, expected: number, tolerance: number): b
   typeof found === "number" && Math.abs(found - expected) <= Math.max(tolerance * Math.abs(expected), SUBNORMAL_UNITS * Number.MIN_VALUE);
 
 describe("BAYES.ABTEST beside extreme priors against mpmath", () => {
-  REFERENCES.filter(isFormulaCase).forEach(({ formula, expected, deepTail }) => {
+  REFERENCES.filter(isFormulaCase).forEach(({ formula, expected, deepTail, narrow }) => {
     it(formula, () => {
       const found = answers(formula);
-      const agreement = deepTail === true ? DEEP_TAIL_AGREEMENT : FORMULA_AGREEMENT;
+      const agreement = narrow === true ? NARROW_AGREEMENT : deepTail === true ? DEEP_TAIL_AGREEMENT : FORMULA_AGREEMENT;
       assert.equal(found.length, expected.length);
       expected.forEach((value, index) => assert.ok(relativelyClose(found[index], value, agreement), `${index}: ${String(found[index])} vs ${value}`));
     });
@@ -68,9 +72,19 @@ describe("BAYES.ABTEST beside extreme priors against mpmath", () => {
 
 describe("BAYES.ABTEST where no double can place an arm", () => {
   // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, 1E308 arms
-  // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places:
-  // #NUM! rather than a wrong answer.
-  ["1,1,1,1,0.5,1E-310", "0,0,0,0,1E308,1E308", "1000,1000,0,1000,0.5,1E-310", "0,0,0,0,1E200,1E200", "0,0,0,0,1E20,1E20"].forEach((arms) => {
+  // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places, as
+  // do 1E18 or 1E16 beside 1E308, whose point is read through a logarithm hundreds of units from 0: #NUM! rather than
+  // a wrong answer.
+  [
+    "1,1,1,1,0.5,1E-310",
+    "0,0,0,0,1E308,1E308",
+    "1000,1000,0,1000,0.5,1E-310",
+    "0,0,0,0,1E200,1E200",
+    "0,0,0,0,1E20,1E20",
+    "0,0,0,0,1E18,1E308",
+    "0,0,0,0,1E16,1E308",
+    "0,0,0,0,1E308,1E16",
+  ].forEach((arms) => {
     ["prob_b_better", "expected_loss", "lift_interval"].forEach((part) => {
       it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
     });
