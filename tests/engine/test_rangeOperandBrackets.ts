@@ -2,6 +2,8 @@
 // `(A1:B2):C3` as the smallest range holding both. Rerun the generated part with RANGE_BRACKETS_SEED=<seed>.
 
 import { describe, it } from "node:test";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
@@ -25,7 +27,9 @@ const MANY_OPERANDS = 400;
 const MANY_OPERANDS_BUDGET_MS = 4000;
 // Levels enough that reading each level's chain again inside every level around it would take hours.
 const NESTED_DEPTH = 60;
-const NESTED_BUDGET_MS = 4000;
+// Far above the child's start and rewrite on a loaded machine, far below the hours the exponential reading takes.
+const NESTED_TIMEOUT_MS = 60_000;
+const NESTED_CHILD = fileURLToPath(new URL("./nestedChainChild.ts", import.meta.url));
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -540,11 +544,18 @@ describe("a chain nested in a bracketed operand", () => {
   const nested = (depth: number, wrap: (inner: string) => string, innermost: string): string =>
     Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), innermost);
 
+  // In a child stopped at a deadline: a synchronous rewrite holds the event loop, so no timer here could stop it.
+  const rewrittenInChild = (innermost: string): string => {
+    const child = spawnSync(process.execPath, ["--import", "tsx", NESTED_CHILD, String(NESTED_DEPTH), innermost], {
+      encoding: "utf8",
+      timeout: NESTED_TIMEOUT_MS,
+    });
+    assert.equal(child.error, undefined, `the rewrite did not finish within ${NESTED_TIMEOUT_MS} ms`);
+    return child.stdout;
+  };
+
   it("drops the brackets of a deep left-nested chain in time far below exponential", () => {
-    const started_ms = performance.now();
-    const left = withRangeOperandBracketsDropped(nested(NESTED_DEPTH, (inner) => `(${inner}):B2`, "A1"));
-    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
-    assert.equal(left, `A1${":B2".repeat(NESTED_DEPTH)}`);
+    assert.equal(rewrittenInChild("A1"), `A1${":B2".repeat(NESTED_DEPTH)}`);
   });
 
   it("drops the brackets of a deep right-nested chain", () => {
@@ -552,8 +563,10 @@ describe("a chain nested in a bracketed operand", () => {
   });
 
   it("keeps the brackets of a nested chain naming a sheet, at every level", () => {
-    const body = nested(NESTED_DEPTH, (inner) => `(${inner}):B2`, "Sheet2!A1");
-    assert.equal(withRangeOperandBracketsDropped(body), body);
+    assert.equal(
+      rewrittenInChild("Sheet2!A1"),
+      nested(NESTED_DEPTH, (inner) => `(${inner}):B2`, "Sheet2!A1"),
+    );
   });
 });
 

@@ -26,7 +26,12 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   index in that array. A slice is read with `base`, where it starts in the array, so a bracket's partner is accepted
   only inside the slice, as the scan on the slice found it. `bracketedKind` reads a group once and then answers from
   the memo; `innermostGroup` takes the partners instead of pairing the group's brackets again.
-- `rangeOperandBrackets.ts`: the enclosing table once a pass, read only when a chain asks (`passContext`).
+- `rangeOperandBrackets.ts`: the enclosing table once a pass, built only when a chain asks (`passContext`).
+- A bracket's partner, and a chain's enclosing bracket, are found by a short scan until a lookup reaches past it; only
+  then is the table built, and from then on it answers. A formula with few brackets builds none, as main did.
+- The memo is checked by the caller (`unpairedOperand`) and `wholeRun` is read inline in `wholeOperands`, so a chain
+  nested in its operand recurses through no more frames a level than on main: a deep nest overflows the stack no
+  earlier than main's (bisected in fresh processes).
 
 ## Verification
 
@@ -37,7 +42,8 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   difference. The comparison caught a memo keyed without the slice's base and an offset off by one.
 - #383's round-6 regression families (crossed brackets with arithmetic, nested calls, a long space prefix): the same
   answers as main, a stack overflow included where main overflows, in time no worse.
-- Kept tests: `test_bracketPartners.ts` (both functions against a scan from each token, over generated token runs, and
+- Kept tests: the deep nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
+  fails the test instead of hanging the run; `test_bracketPartners.ts` (both functions against a scan from each token, over generated token runs, and
   pinned cases), and deep left- and right-nested chains with their rewrites asserted.
 
 ## Left open
