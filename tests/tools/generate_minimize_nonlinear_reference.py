@@ -6,8 +6,9 @@
 
 Writes tests/engine/fixtures/minimize-nonlinear-reference.json, which tests/engine/test_minimizeNonlinearConstraints.ts
 compares the engine against, in the shape of minimize-constraints-reference.json:
-- "x_best"/"fun_best": scipy at the tightest ftol it succeeds at, where the engine's x must land within the tests'
-  tolerance; "x_default"/"fun_default" are scipy's answer at its default options. Where no tight run reports
+- "x_best"/"fun_best": scipy at the tightest ftol it succeeds at; "x_default"/"fun_default" are scipy's answer at its
+  default options. Each coordinate of the engine's x, and its f, must land within the default run's distance from the
+  tight run plus the tests' scaled slack. Where no tight run reports
   success, the default run's x stands for both; where the default run fails too (scipy stops on its line search at
   the minimum, status 8), a case must give the minimum known in closed form ("known") and the default is checked
   against it. Where a LAMBDA row repeats another up to its differences'

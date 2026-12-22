@@ -21,6 +21,10 @@ export function isLeastDistanceUnresolved(distanceSquared: number, coordinates: 
   return fac <= DENOMINATOR_ROUNDING_SHARE * (coordinates + 1) * Math.max(1, dualSpread);
 }
 
+// scipy's NNLS takes each least-distance column's norm unscaled by its own size; a column within this share of the
+// largest double can overflow it, or the reflector built on it.
+const COLUMN_HEADROOM = 2 ** -16 * Number.MAX_VALUE;
+
 const isFixed = (side: VariableBound | undefined): boolean => (side?.lower ?? -Infinity) >= (side?.upper ?? Infinity);
 
 /** The coordinates the box leaves free: scipy drops fixed ones. */
@@ -81,9 +85,29 @@ export function dualSpread(input: SubproblemInput, step: Step): number {
   return rows + sides;
 }
 
+/** g·E⁻¹ for E = D^½·Lᵀ: an inequality row in the least-distance coordinates, by forward substitution through L. */
+function throughFactor(curvature: LdlFactor, row: readonly number[]): number[] {
+  const solved = row.reduce<number[]>(
+    (done, entry, i) => [...done, entry - done.reduce((sum, value, j) => sum + (curvature.lower[i]?.[j] ?? 0) * value, 0)],
+    [],
+  );
+  return solved.map((value, i) => value / Math.sqrt(curvature.diagonal[i] ?? 0));
+}
+
+/** Whether some inequality row's least-distance column [g·E⁻¹, h] comes within COLUMN_HEADROOM of overflow, h its value
+ *  at the equality-only step: the full-space column, a stand-in for the one scipy forms after its equality reduction. */
+export function isColumnUnrepresentable(input: SubproblemInput, reference: readonly number[]): boolean {
+  return input.inequalityGradients.some((row, j) => {
+    const value = exactDot(row, reference) + (input.inequalityValues[j] ?? 0);
+    return !(Math.hypot(...throughFactor(input.curvature, row), value) <= COLUMN_HEADROOM);
+  });
+}
+
 /** Whether scipy's least-distance step loses its denominator here, on its first attempt (status 4, then its retry,
  *  which MINIMIZE does not follow). */
 export function isDenominatorLost(input: SubproblemInput, step: Step): boolean {
+  const reference = equalityOnlyStep(input, step.d.length);
+  if (reference && isColumnUnrepresentable(input, reference)) return true;
   const distanceSquared = leastDistanceSquared(input, step.d);
   const fac = 1 / (1 + Math.max(distanceSquared, 0));
   return isLeastDistanceUnresolved(distanceSquared, freeCount(input.box, step.d.length), fac * dualSpread(input, step));

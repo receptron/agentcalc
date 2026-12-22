@@ -595,6 +595,23 @@ describe("the search with LAMBDA constraints: the step scipy measures", () => {
   });
 });
 
+describe("the search with LAMBDA constraints: overflow in scipy's reductions", () => {
+  it("is #NUM! where an equality's reflector overflows, as scipy's status 5, and answers the same rows scaled down", () => {
+    const formula = (scale: string): string =>
+      `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-INDEX(p,2)-INDEX(p,3)),{0,0,0},-1,1,,,,,,,LAMBDA(p,${scale}*(INDEX(p,2)+INDEX(p,3))))`;
+    assert.deepEqual(spilled(formula("1E308")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("1.4E308")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("1E100")), [1, 0, 0, -1, 16]);
+  });
+
+  it("is #NUM! where a least-distance column overflows, as scipy's status 4, and answers the row scaled down", () => {
+    const formula = (scale: string): string => `=MINIMIZE(LAMBDA(p,INDEX(p,1)-INDEX(p,2)+INDEX(p,2)^2),{0,0},,,,,,,,LAMBDA(p,${scale}*INDEX(p,1)))`;
+    assert.deepEqual(spilled(formula("-1.4E308")), ["#NUM!"]);
+    assertLandsOn(formula("-1.4E300"), [0, 0.5], -0.25);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,INDEX(p,1)-INDEX(p,2)/2048),{0,0},,,,,,,,LAMBDA(p,-1.4E308*INDEX(p,1)))"), ["#NUM!"]);
+  });
+});
+
 describe("the search with LAMBDA constraints: scipy's least-squares rank test", () => {
   it("is #NUM! where the curvature left by the equalities loses rank at √ε, as scipy's status 7", () => {
     const f = "LAMBDA(p,MAX(-INDEX(p,1),-1E18+(INDEX(p,2)-2E16)^2/4.096E19))";

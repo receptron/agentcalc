@@ -278,6 +278,12 @@ const SINGULAR: number[][][] = [
 ];
 
 describe("isEqualitySingular", () => {
+  it("is singular where a reflector overflows: α − β past the largest double leaves no orthogonal reflector", () => {
+    assert.equal(isEqualitySingular([[0, 1e308, 1e308]]), true);
+    assert.equal(isEqualitySingular([[0, 1.4e308, 1.4e308]]), true);
+    assert.equal(isEqualitySingular([[0, 1e300, 1e300]]), false);
+  });
+
   it("passes no rows, independent rows, and rows small but past epsilon by more than the factor's rounding", () => {
     NONSINGULAR.forEach((rows) => assert.equal(isEqualitySingular(rows), false, JSON.stringify(rows)));
   });

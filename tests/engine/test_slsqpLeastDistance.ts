@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   dualSpread,
   freeCount,
+  isColumnUnrepresentable,
   isDenominatorLost,
   isLeastDistanceUnresolved,
   leastDistanceSquared,
@@ -54,6 +55,29 @@ const oneRow = (gradient: number[], row: number[], value: number, box = gradient
   inequalityGradients: [row],
   equalityValues: [],
   equalityGradients: [],
+});
+
+describe("isColumnUnrepresentable", () => {
+  it("is true where a row's least-distance column [g·E⁻¹, h] comes within the headroom of overflow", () => {
+    assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e308, 0], 0), [-1, 0]), true);
+    assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e300, 0], 0), [-1, 0]), false);
+    assert.equal(isColumnUnrepresentable(oneRow([1, 0], [1, 0], 1e308), [0, 0]), true);
+  });
+
+  it("reads the row through the factor: a small pivot magnifies it", () => {
+    const flat = {
+      ...oneRow([1, 0], [1e160, 0], 0),
+      curvature: {
+        lower: [
+          [1, 0],
+          [0, 1],
+        ],
+        diagonal: [1e-300, 1],
+      },
+    };
+    assert.equal(isColumnUnrepresentable(flat, [0, 0]), true);
+    assert.equal(isColumnUnrepresentable({ ...flat, curvature: identityFactor(2) }, [0, 0]), false);
+  });
 });
 
 describe("freeCount", () => {

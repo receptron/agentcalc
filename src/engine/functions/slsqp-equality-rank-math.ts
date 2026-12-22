@@ -34,14 +34,15 @@ function norm(values: readonly number[]): number {
 
 /** dlarfg on a row's first `length` entries, its last the diagonal: the reflector's tail v (its last entry 1 is
  *  implied), tau, and the diagonal it leaves. */
-function reflector(row: readonly number[], length: number): { v: number[]; tau: number; diagonal: number } {
+function reflector(row: readonly number[], length: number): { v: number[]; tau: number; diagonal: number; representable: boolean } {
   const alpha = row[length - 1] ?? 0;
   const tail = row.slice(0, length - 1);
   const tailNorm = norm(tail);
-  if (tailNorm === 0) return { v: tail.map(() => 0), tau: 0, diagonal: alpha };
+  if (tailNorm === 0) return { v: tail.map(() => 0), tau: 0, diagonal: alpha, representable: Number.isFinite(alpha) };
   const beta = -Math.sign(alpha || 1) * hypotenuse(alpha, tailNorm);
   const scale = 1 / (alpha - beta);
-  return { v: tail.map((value) => value * scale), tau: (beta - alpha) / beta, diagonal: beta };
+  // Past the largest double, α − β or β itself overflows: v rounds to 0 and τ to infinity, no orthogonal reflector.
+  return { v: tail.map((value) => value * scale), tau: (beta - alpha) / beta, diagonal: beta, representable: Number.isFinite(alpha - beta) };
 }
 
 /** The weight a row above takes in the reflector (v, 1): at 0 the reflector leaves it exactly as it was. */
@@ -65,6 +66,8 @@ interface RqFactor {
   // The columns a reflector from below may have written with rounding, and the last column any of them read.
   written: Set<number>[];
   activeEnd: number[];
+  // Whether every reflector was a finite orthogonal transformation.
+  representable: boolean;
 }
 
 /** Whether a row's reflector is a signed swap: its diagonal entry 0 and one other entry, so v is ±1 there and τ is 1,
@@ -99,10 +102,12 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
   const written = rows.map(() => new Set<number>());
   const activeEnd = rows.map((_, at) => columns - rows.length + at);
   const diagonal: number[] = [];
+  const health = { representable: true };
   work.forEach((_, fromEnd) => {
     const at = work.length - 1 - fromEnd;
     const length = columns - work.length + at + 1;
-    const { v, tau, diagonal: entry } = reflector(work[at] ?? [], length);
+    const { v, tau, diagonal: entry, representable } = reflector(work[at] ?? [], length);
+    health.representable &&= representable;
     diagonal.unshift(entry);
     if (tau === 0) return;
     const swap = isSignedSwap(work[at] ?? [], length, v, tau);
@@ -123,7 +128,7 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
       spanMoved[above] ||= reach.some((entry, column) => entry !== 0 && column <= ownDiagonal);
     });
   });
-  return { reduced: work, diagonal, rounded, groups: rowGroups(rows), spanMoved, written, activeEnd };
+  return { reduced: work, diagonal, rounded, groups: rowGroups(rows), spanMoved, written, activeEnd, representable: health.representable };
 }
 
 // Each row's R is exact for the row moved by a few ε of its own size for each entry summed into it (a long row's small
@@ -201,10 +206,12 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, i
 }
 
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
- *  machine epsilon, or within the factor's rounding of it, or is not a number (status 6). */
+ *  machine epsilon, or within the factor's rounding of it, or is not a number, or a reflector overflows (status 6;
+ *  scipy goes on with the overflowed reflector to a singular least-squares factor, status 5). */
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
   const factor = rqFactor(rows);
+  if (!factor.representable) return true;
   const inverse = triangleInverse(factor.reduced, factor.diagonal);
   return factor.diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, factor, inverse, at)));
 }
