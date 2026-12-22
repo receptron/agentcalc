@@ -946,7 +946,7 @@ The default cutoff is SciPy’s, but rounding in the engine’s one-sided Jacobi
 
 ## Conformal prediction
 
-`CONFORMAL.INTERVAL` and `CONFORMAL.SET` calibrate a model's predictions on held-out data the model was not fitted on, so that a new point's interval or set holds its true value with probability at least 1 − α when the calibration and new points are exchangeable. They compute what MAPIE 1.6's split methods compute with a model already fitted (`prefit=True`), and refuse what MAPIE refuses (below); the model itself stays outside the sheet.
+`CONFORMAL.INTERVAL` and `CONFORMAL.SET` calibrate a model's predictions on held-out data the model was not fitted on, so that a new point's interval or set holds its true value with probability at least 1 − α when the calibration and new points are exchangeable. They compute what MAPIE 1.6's split methods compute with a model already fitted (`prefit=True`), and refuse, as MAPIE does, too few calibration points for α and probabilities not summing to 1 (below); the model itself stays outside the sheet.
 
 - `CONFORMAL.INTERVAL(cal_actual, cal_pred, new_pred, [alpha], [method])`: cal_actual is the calibration values (one row or column), alpha the miscoverage α, 0.1 when left out and strictly between 0 and 1. It spills a row per new prediction: lower, upper.
   - method `"split"` (the default), as `SplitConformalRegressor`: cal_pred and new_pred are one column, one prediction per row (cal_pred a row per calibration value); each new prediction ± the ⌈(1 − α)(n + 1)⌉-th smallest calibration residual |actual − predicted|.

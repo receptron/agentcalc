@@ -35,6 +35,7 @@ describe("CONFORMAL.INTERVAL", () => {
       [`=CONFORMAL.INTERVAL(${actual}, ${bands}, {0,1}, 0.2, "cqr")`, "#NUM!"],
     ]);
     assert.deepEqual(spilled("=CONFORMAL.INTERVAL({1;2;3}, {0;0;0}, 0, 1/3)"), [[-3, 3]]);
+    assert.deepEqual(spilled("=CONFORMAL.INTERVAL({1;2;3;4;5;6}, {0;0;0;0;0;0}, 0, 1/6)"), [[-6, 6]]);
     assert.deepEqual(spilled(`=CONFORMAL.INTERVAL(${actual}, ${bands}, {0,1}, 0.2, "cqr-symmetric")`), [[-7, 8]]);
   });
 
@@ -65,6 +66,7 @@ describe("CONFORMAL.INTERVAL", () => {
       ["=CONFORMAL.INTERVAL({1,2;3,4}, {0;0;0;0}, 0, 0.5)", "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0)", "#NUM!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0.5, #N/A)", "#N/A"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0;0}, 0, 0, #N/A)", "#NUM!"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;2}, 0, 0.5, "bayes")', "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;#N/A}, {1;2}, 0, 2)", "#N/A"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;"a"}, 0)', "#VALUE!"],
@@ -106,6 +108,8 @@ describe("CONFORMAL.SET", () => {
       ["=CONFORMAL.SET({1;2;1}, {-0.000005,1;0.5,0.5;0.5,0.5}, {0.5,0.5}, 0.5)", "#NUM!"],
       [`=CONFORMAL.SET({1,2;1,2}, {0.5,0.5;0.5,0.5;0.5,0.5;0.5,0.5}, {0.5,0.5}, 0.5)`, "#VALUE!"],
       [`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.3,0.2}, 0)`, "#VALUE!"],
+      ["=CONFORMAL.SET({1;2}, {0.5,0.5;0.5,0.5}, {0.9,0.9,0.9}, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.SET({1;2}, {0.5,0.5;0.5,0.5}, {0.9,0.9}, #N/A)", "#NUM!"],
     ]);
     assert.deepEqual(spilled(`=CONFORMAL.SET({1;2;1}, ${halves}, {0.5,0.500009}, 0.5)`), [[true, true]]);
   });
