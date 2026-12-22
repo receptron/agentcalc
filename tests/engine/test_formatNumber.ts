@@ -7,10 +7,10 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { isWholeFormatNumberCall } from "../../src/engine/formatNumberCall.ts";
 import { newPreferredFormatRecord } from "../../src/engine/preferredFormats.ts";
 import { displayFormatOf, formatCellForDisplay } from "../../src/engine/cellFormatting.ts";
-import type { SpreadsheetCell, StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, SpreadsheetCell } from "../../src/engine/types.ts";
 
-const shown = (rows: SpreadsheetCell[][]): StoredCellValue[][] => new SpreadsheetEngine().calculate({ name: "S", data: rows }).data;
-const shownAlone = (formula: string, format?: string): StoredCellValue =>
+const shown = (rows: SpreadsheetCell[][]): CellValue[][] => new SpreadsheetEngine().calculate({ name: "S", data: rows }).data;
+const shownAlone = (formula: string, format?: string): CellValue =>
   shown([[format === undefined ? { v: formula } : { v: formula, f: format }]])[0]?.[0] ?? null;
 
 describe("isWholeFormatNumberCall", () => {
@@ -22,6 +22,7 @@ describe("isWholeFormatNumberCall", () => {
   it("is not a call something else is done to, or another function", () => {
     [
       '=FORMATNUMBER(A1,"0.00")+1',
+      '=FORMATNUMBER(LEN("\\"),"0.00")+SUM(1)',
       '=-FORMATNUMBER(A1,"0")',
       "=FORMATNUMBER(A1)*FORMATNUMBER(B1)",
       '=TEXT(A1,"0")',
@@ -40,8 +41,11 @@ describe("newPreferredFormatRecord", () => {
     record.attach({ row: 0, col: 0 }, "0.0");
     record.attach({ row: 0, col: 0 }, "0.00");
     record.attach({ row: 1, col: 2 }, "");
+    record.attach({ row: 2, col: 0 }, "0.00");
+    record.attach({ row: 2, col: 0 }, null);
     assert.equal(record.at(0, 0), "0.00");
     assert.equal(record.at(1, 2), "");
+    assert.equal(record.at(2, 0), null);
   });
   it("is null for a cell with none, and attaches nothing outside a cell", () => {
     const record = newPreferredFormatRecord();
@@ -112,10 +116,13 @@ describe("FORMATNUMBER", () => {
     assert.equal(shownAlone('=FORMATNUMBER(1,"0.00")+1'), 2);
     assert.equal(shownAlone('=-FORMATNUMBER(1,"0.00")'), -1);
     assert.equal(shownAlone('=ABS(FORMATNUMBER(1,"0.00"))'), 1);
+    assert.equal(shownAlone('=FORMATNUMBER(LEN("\\"),"0.00")+SUM(1)'), 2);
   });
 
-  it("shows the outermost call's format", () => {
+  it("shows the outermost call's format, and none when it leaves the format out", () => {
     assert.equal(shownAlone('=FORMATNUMBER(FORMATNUMBER(2,"0.0"),"0.000")'), "2.000");
+    assert.equal(shownAlone('=FORMATNUMBER(FORMATNUMBER(2,"0.0"))'), 2);
+    assert.equal(shownAlone('=FORMATNUMBER(FORMATNUMBER(2,"")+1)'), 3);
   });
 
   it("gives way to the cell's own format, but not to General", () => {

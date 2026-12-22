@@ -119,8 +119,8 @@ export interface FunctionContext {
   pivotTableAt?: ((ref: string) => PivotFound | null) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell (SPARKLINE). */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
-  /** Attach a preferred number format to the formula's cell, shown where the cell has none of its own (FORMATNUMBER). */
-  attachFormat?: ((format: string) => void) | undefined;
+  /** Attach a preferred number format to the formula's cell, shown where the cell has none of its own; null removes it (FORMATNUMBER). */
+  attachFormat?: ((format: string | null) => void) | undefined;
   /** Only for a call that is the cell's whole formula, of a function that `asksSpillRoom`: whether a
    *  table of this shape cannot spill from the cell, asked before building it (spillRefusal.ts). When
    *  it cannot, the cell answers #SPILL! whatever the call answers. */

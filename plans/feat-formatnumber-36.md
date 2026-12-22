@@ -9,7 +9,7 @@ Unlike TEXT, the answer is a number: `ISNUMBER` is TRUE and arithmetic uses it, 
 - A number answers unchanged; text, Booleans (and errors) answer unchanged, so a range spills one answer
   per cell (the function is elementwise, like TO_DOLLARS).
 - The preferred format shows only where the cell has no format of its own, or General.
-- An omitted format attaches none (`=FORMATNUMBER(A5)` shows the plain number); `""` shows nothing.
+- An omitted format removes the preferred format, an inner call's included (`=FORMATNUMBER(A5)` shows the plain number); `""` shows nothing.
 - `#VALUE!` for a format code TEXT refuses (`refusesFormatCode`, after `withoutFills`), so both read
   codes alike.
 - The format may come from a cell or any expression (`=FORMATNUMBER(B2,B3)`): it is the evaluated argument.
@@ -30,7 +30,7 @@ its chart (`sparklineCells.ts`):
 
 - The format does not carry through a reference or lookup (`=A5`, `INDEX`) or through TO_TEXT.
 - An error `value` answers the error.
-- A range of formats against a range of values shows the last format on every spilled cell.
+- A range of formats against a range of values shows, on every number spilled, the last format given beside a number.
 - No xlsx writing: the engine only answers values and display text.
 
 ## Tests

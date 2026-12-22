@@ -88,7 +88,7 @@ export interface EvaluatorContext {
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Attach a preferred number format to the formula's cell; see FunctionContext. */
-  attachFormat?: ((format: string) => void) | undefined;
+  attachFormat?: ((format: string | null) => void) | undefined;
   /** The defined names a formula sees, written in again wherever a part of it is evaluated: a named LAMBDA's call of
    *  itself is left as its name until then. */
   definedNames?: NameScope | undefined;

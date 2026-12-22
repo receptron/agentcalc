@@ -62,7 +62,7 @@ const formatNumberHandler: FunctionHandler = (args, context) => {
   const format = isLeftOut(args, 1) ? null : textArg(context, args, 1);
   if (format !== null && isUnreadableFormat(format)) return VALUE_ERROR;
   const attached = (value: number): number => {
-    if (format !== null) context.attachFormat?.(format);
+    context.attachFormat?.(format);
     return value;
   };
   return ifNumber(attached)(args, context);
