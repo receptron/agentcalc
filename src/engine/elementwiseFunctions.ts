@@ -203,6 +203,8 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "TO_PERCENT",
   "TO_PURE_NUMBER",
   "TO_TEXT",
+  // Excel's FORMATNUMBER, which spills a range of values one answer per cell.
+  "FORMATNUMBER",
   "EPOCHTODATE",
   "ISO.TODATE",
   "TZ.CONVERT",
