@@ -491,6 +491,20 @@ describe("the search with LAMBDA constraints: which reflectors reach a row's dia
   });
 });
 
+describe("the search with LAMBDA constraints: scipy's iteration limit", () => {
+  // x86_64 scipy 1.18.1: status 9 after 100 iterations near x = 100 for 108; status 0 at (10, 0.0248249579) for 8.
+  const program = (edge: number): string =>
+    `=MINIMIZE(LAMBDA(p,-INDEX(p,2)/2048),{0,0},-1,150,,,,,,,LAMBDA(p,EXP(MAX(0,${edge}-INDEX(p,1)))+1+MIN(0,${edge}-INDEX(p,1))))`;
+
+  it("is #NUM! where the equality is first met past scipy's 100 iterations", () => {
+    assert.deepEqual(spilled(program(108)), ["#NUM!"]);
+  });
+
+  it("stops where scipy does when the equality is met within them", () => {
+    assertLandsOn(program(8), [10, 0.0248249579], -0.0248249579 / 2048);
+  });
+});
+
 describe("the search with LAMBDA constraints: calls and linear rows", () => {
   it("counts the equality LAMBDA's calls with the inequality's", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,p-1),LAMBDA(p,p))"), [0, 0, 6]);

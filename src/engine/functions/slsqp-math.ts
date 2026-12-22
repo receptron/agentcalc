@@ -17,6 +17,8 @@ import { isEqualitySingular } from "./slsqp-equality-rank-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
+// scipy's default maxiter: with a constraint LAMBDA, a move past it is one scipy never takes (its mode 9).
+const SCIPY_MAX_ITERATIONS = 100;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
 // step with the multipliers' share, below it.
 const ACCURACY = 1e-6;
@@ -465,7 +467,8 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       failureShaped: false,
     },
   };
-  for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {
+  const iterations = hasLambdaRows(problem) ? SCIPY_MAX_ITERATIONS : MAX_ITERATIONS;
+  for (let iteration = 0; iteration < iterations && search.evaluations < problem.evaluations; iteration += 1) {
     const outcome = advance(search, state.current);
     if (search.malformed) return VALUE_ERROR;
     if (search.spent) return result(search, state.current.at, false);
