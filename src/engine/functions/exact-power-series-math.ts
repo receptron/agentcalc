@@ -6,9 +6,9 @@
  * pair's error of a tie. Pure.
  */
 
-import { ddAdd, ddMultiply, ddNegate, ddOf, type DoubleDouble } from "./double-double-math";
-import { ddExp, ddLog, ddTimesPowerOfTwo, LN2_PAIR } from "./double-double-log-math";
-import { nearestOf, unitsOf, UNIT_EXPONENT } from "./exactRational";
+import { ddAdd, ddDivide, ddDivideBy, ddMultiply, ddNegate, ddOf, type DoubleDouble } from "./double-double-math";
+import { ddExp, ddTimesPowerOfTwo, LN2_PAIR } from "./double-double-log-math";
+import { nearestOf, nearestRootOf, unitsOf, UNIT_EXPONENT } from "./exactRational";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 /** integer · 2^power. */
@@ -53,6 +53,12 @@ function built<T>(length: number, first: T, next: (done: readonly T[], k: number
 
 const last = <T>(done: readonly T[], fallback: T): T => done[done.length - 1] ?? fallback;
 
+/** 0!, 1!, …, (length − 1)!. */
+const factorialsUpTo = (length: number): bigint[] => built(length, 1n, (done, k) => last(done, 1n) * BigInt(k));
+
+/** base^0, base^1, …, base^(length − 1). */
+const powersOf = (base: Dyadic, length: number): Dyadic[] => built(length, ONE, (done) => times(last(done, ONE), base));
+
 /** The double nearest numerator / denominator. */
 function nearest(numerator: Dyadic, denominator: Dyadic): number {
   const sign = denominator.integer < 0n ? -1n : 1n;
@@ -61,16 +67,49 @@ function nearest(numerator: Dyadic, denominator: Dyadic): number {
   return nearestOf({ numerator: top, denominator: bottom }, -shift);
 }
 
+/** The double nearest sign(s)·√(s²·numerator / denominator), for a positive quotient. */
+export function nearestSignedRoot(s: Dyadic, { numerator, denominator }: Quotient): number {
+  const top = times(times(s, s), numerator);
+  const power = top.power - denominator.power;
+  const [integer, evenPower] = power % 2 === 0 ? [top.integer, power] : [2n * top.integer, power - 1];
+  const magnitude =
+    evenPower >= 0
+      ? nearestRootOf({ numerator: integer << BigInt(evenPower), denominator: denominator.integer }, 0)
+      : nearestRootOf({ numerator: integer, denominator: denominator.integer }, -evenPower / 2);
+  return s.integer < 0n ? -magnitude : magnitude;
+}
+
 // A whole power up to this is formed exactly: its integer then has at most this many times a double's digits.
 const WHOLE_POWER_LIMIT = 1024;
 
+const isWholeWithinLimit = (value: number): boolean => Number.isInteger(value) && Math.abs(value) <= WHOLE_POWER_LIMIT;
+
 const pairSum = (pair: DoubleDouble): Dyadic => plus(dyadicOf(pair.hi), dyadicOf(pair.lo));
 
-/** ln |x| as a pair: x = m·2^e with m in [1, 2), so ddLog sees only m. */
+// Terms of ln m = 2·Σ z^(2i+1)/(2i+1), z = (m − 1)/(m + 1), for m within a factor √2 of 1: z² is below 0.03, so the
+// first term left out is below the pair's last digit.
+const LOG_TERMS = 24;
+
+/** ln m as a pair for m within a factor √2 of 1, from m − 1, which is exact there, so a start near 1 keeps its digits:
+ *  ddLog's Newton step subtracts 1 at unit scale, which a huge r would then magnify. */
+function logNearOne(m: number): DoubleDouble {
+  const z = ddDivide(ddOf(m - 1), ddAdd(ddOf(m), ddOf(1)));
+  const zSquared = ddMultiply(z, z);
+  const odd = Array.from({ length: LOG_TERMS }, (_, i) => 2 * (LOG_TERMS - i) - 1);
+  return ddMultiply(
+    z,
+    odd.reduce((sum, n) => ddAdd(ddDivideBy(ddOf(2), n), ddMultiply(zSquared, sum)), ddOf(0)),
+  );
+}
+
+/** ln |x| as a pair: |x| = m·2^e with m within a factor √2 of 1, e read from x's bits, so e·ln 2 and ln m never cancel
+ *  by more than half. */
 function logPair(x: number): DoubleDouble {
-  const exponent = Math.floor(Math.log2(Math.abs(x)));
-  const mantissa = Math.abs(x) / 2 ** exponent;
-  return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), ddLog(ddOf(mantissa)));
+  const bits = dyadicOf(Math.abs(x));
+  const below = bitLength(bits.integer) - 1 + bits.power;
+  const mantissa = timesPowerOfTwo(Math.abs(x), -below);
+  const exponent = mantissa >= Math.SQRT2 ? below + 1 : below;
+  return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), logNearOne(timesPowerOfTwo(Math.abs(x), -exponent)));
 }
 
 /** e^t for a pair t, as e^(t − n·ln 2)·2^n: the reduced part is small, and 2^n moves only the power. */
@@ -91,17 +130,11 @@ function exponentPair(r: number, log: DoubleDouble): DoubleDouble {
   return ddTimesPowerOfTwo(product, rPower + logPower);
 }
 
-/** numerator / denominator. */
-interface Quotient {
-  readonly numerator: Dyadic;
-  readonly denominator: Dyadic;
-}
-
 const raised = (base: Dyadic, n: number): Dyadic => ({ integer: base.integer ** BigInt(n), power: base.power * n });
 
 /** a_0^r: exact for a whole r up to the limit, else e^(r·ln |a_0|) from pairs, with a whole r's sign. */
 function powerOfStart(start: Dyadic, a0: number, r: number): Quotient {
-  if (Number.isInteger(r) && Math.abs(r) <= WHOLE_POWER_LIMIT) {
+  if (isWholeWithinLimit(r)) {
     const power = raised(start, Math.abs(r));
     return r >= 0 ? { numerator: power, denominator: ONE } : { numerator: ONE, denominator: power };
   }
@@ -124,14 +157,21 @@ function numeratorsOf(terms: readonly Dyadic[], exponent: Dyadic, factorials: re
 }
 
 /** a^r's coefficients p_0 · N_k / (k!·a_0^k), for a_0 ≠ 0 with a finite, normal a_0^r, and every coefficient and r
- *  finite. */
+ *  finite. For a positive a_0 and r a whole number of halves, p_0·N_k/(k!·a_0^k) is rounded as the root of its square,
+ *  exactly, so a tie is one. */
 export function exactPowerSeries(a: readonly number[], r: number): number[] {
   const terms = a.map(dyadicOf);
   const start = terms[0] ?? ONE;
-  const factorials = built(a.length, 1n, (done, k) => last(done, 1n) * BigInt(k));
-  const startPowers = built(a.length, ONE, (done) => times(last(done, ONE), start));
+  const factorials = factorialsUpTo(a.length);
+  const startPowers = powersOf(start, a.length);
+  const numerators = numeratorsOf(terms, dyadicOf(r), factorials, startPowers);
+  const denominatorAt = (k: number): Dyadic => times(whole(factorials[k] ?? 1n), startPowers[k] ?? ONE);
+  if (!isWholeWithinLimit(r) && isWholeWithinLimit(2 * r) && start.integer > 0n) {
+    const square = powerOfStart(start, a[0] ?? 1, 2 * r);
+    return numerators.map((numerator, k) =>
+      nearestSignedRoot(numerator, { numerator: square.numerator, denominator: times(square.denominator, raised(denominatorAt(k), 2)) }),
+    );
+  }
   const first = powerOfStart(start, a[0] ?? 1, r);
-  return numeratorsOf(terms, dyadicOf(r), factorials, startPowers).map((numerator, k) =>
-    nearest(times(first.numerator, numerator), times(first.denominator, times(whole(factorials[k] ?? 1n), startPowers[k] ?? ONE))),
-  );
+  return numerators.map((numerator, k) => nearest(times(first.numerator, numerator), times(first.denominator, denominatorAt(k))));
 }

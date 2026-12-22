@@ -125,8 +125,9 @@ interface SizeWithError {
  *  of that keeps its precision it is the answer, bit for bit. Where one overflows, loses bits to a product rounded
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
- *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start
- *  whose power is not a normal number, or a term that is not finite, leaves the plain series. */
+ *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
+ *  power is not finite answers null; one whose power is 0 or subnormal, or a term that is not finite, leaves the plain
+ *  series. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;

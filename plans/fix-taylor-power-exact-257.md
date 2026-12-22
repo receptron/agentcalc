@@ -21,10 +21,13 @@ the loss can be wrong too, by rounding then cancellation (x⁴ of (1 + 1E20x + 1
 
 Where the plain recurrence loses precision (the same detection as before), the whole series is worked exactly:
 p_k = p₀·N_k/(k!·a₀^k), N_k a sum of products of the inputs as whole numbers times powers of two, rounded once.
-p₀ = a₀^r is exact for a whole r up to a limit, and otherwise e^(r·ln|a₀|) carried as a double-double, so each
-coefficient is correctly rounded but within that pair's error of a tie. Every order is replaced, not only those after
-the loss, because the earlier ones can be wrong as above. A series with no loss keeps the plain answer bit for bit; a
-start whose power is not a normal number, or a non-finite input, keeps the plain series, as before.
+p₀ = a₀^r is exact for a whole r up to a limit. For a positive a₀ and r a whole number of halves (SQRT among them),
+each coefficient is rounded as the root of its exact square, so ties are exact too. Otherwise p₀ is e^(r·ln|a₀|)
+carried as a double-double, ln taken from a₀ − 1 near 1 so a huge r does not magnify its error, and each coefficient
+is correctly rounded unless it lies within that pair's error of a tie. Every order is replaced, not only those after
+the loss, because the earlier ones can be wrong as above. A series with no loss keeps the plain answer bit for bit. A
+start whose power is not finite answers null as before; one whose power is 0 or subnormal, or a non-finite input,
+keeps the plain series.
 
 The scaled power route and the helpers only it used are deleted.
 

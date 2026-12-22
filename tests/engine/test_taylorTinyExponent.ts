@@ -183,7 +183,7 @@ describe("a coefficient below the normal numbers beside normal ones", () => {
     assert.deepEqual(powerSeries([2 ** 100, 2 ** -880, 2 ** 100], 3 * 2 ** -54), [1.0000000000000115, 1.6296927674613e-311, 1.665334536937754e-16]);
   });
 
-  it("answers the normal orders of a tiny power whose x⁴ and x⁵ are subnormal, each order judged alone", () => {
+  it("answers the normal orders of a tiny power whose x⁴ and x⁵ are subnormal", () => {
     const expected = [1, 1.1706366342512813e-302, -6.741680765817343e-305, 5.176699950366261e-307];
     const series = powerSeries([1.1617594790877775e-9, 1.3381114695221186e-11, 0, 0, 0, 0], 1.0163564376998694e-300);
     expected.forEach((value, k) => assertClose(series?.[k], value, `k = ${k}`));
@@ -195,7 +195,7 @@ describe("the weight check works where the plain products leave the normal numbe
     // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the distance it makes lies below the smallest double; mpmath.
     assertClose(powerSeries([1e-100, 1e-300], 1e-30)?.[1], 1e-230, "1E-30 power");
     assertClose(powerSeries([1e-100, 1e-310], 1e-17)?.[1], 9.999999999999947e-228, "a subnormal term");
-    // p_4 overflows, so step 6's sum is not a number; the plain prefix stands, x³ correctly rounded as on main.
+    // p_4 overflows, so step 6's sum is not a number and the whole series is worked exactly; its x³ agrees with main's.
     assert.equal(powerSeries([1, 0.2, 1.1, 0.1, 2.5e307, 0, 0], 2)?.[3], 0.6400000000000001);
     // The plain sum overflows at step 3; the steps before it are answered exactly too (main: …352e-130, …898e-82).
     const nearLargest = powerSeries([5.272054970264435e300, 4.164882980287075e142, 5.632128238677979e189, 1.3358519077301025e301], 0.1);

@@ -1,6 +1,7 @@
 /**
- * The exact route of a^r: for a whole r its start a_0^r is exact, so every coefficient must be the exact coefficient of
- * the doubles given, rounded once, which an oracle in BigInt fractions (sharing no code with the engine) gives. For any
+ * The exact route of a^r: for a whole r up to the route's limit its start a_0^r is exact, so every coefficient must be
+ * the exact coefficient of the doubles given, rounded once, which an oracle in BigInt fractions (sharing no code with
+ * the engine) gives. For any
  * other r, fixed cases from tests/tools/generate_taylor_power_reference.py (mpmath from the inputs as doubles).
  * Rerun with EXACT_POWER_SEED=<seed>.
  */
@@ -111,6 +112,19 @@ describe("the exact route of a power", () => {
         exactPowerSeries(a, r).forEach((value) => assert.ok(!Number.isNaN(value), label));
       }
     });
+  });
+
+  it("starts from a_0^r at either end of the doubles and next to 1, where a huge exponent magnifies its error", () => {
+    assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], 0.5), [1.3407807929942596e154, 3.7291703656001034e-155, -0]);
+    assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], -0.5), [7.458340731200207e-155, -0, 0]);
+    assert.deepEqual(exactPowerSeries([1 - 2 ** -53, 1e300], 1e18), [6.076124616751106e-49, 6.076124616751107e269]);
+    assert.deepEqual(exactPowerSeries([1 + 2 ** -52, 1e300], -1e18), [3.691929035829014e-97, -3.691929035829014e221]);
+  });
+
+  it("keeps a negative start's sign past the whole powers formed exactly, and rounds a half power's tie to even", () => {
+    assert.deepEqual(exactPowerSeries([-1, 1], -1025), [-1, -1025]);
+    // x's coefficient is 1.5 of the smallest subnormal, which an approximate start would round either way.
+    assert.deepEqual(exactPowerSeries([9, 9 * Number.MIN_VALUE], 0.5), [3, 2 * Number.MIN_VALUE]);
   });
 
   it("answers a power that is not whole, and a whole one past the exact start's limit, from mpmath's values", () => {
