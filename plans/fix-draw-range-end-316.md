@@ -15,7 +15,7 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
 - `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead and calls no SAMPLE, LHS or
   RANDOM.DRAW and hands no drawing or workbook function to a helper by name, a cell or logical handed alone being no
   function (`drawsUnseenAhead`: the shared list sees
-  neither yet), and names no missing sheet (its #REF! comes first), and none the call reads as one
+  neither yet), and none the call reads as one
   value before it is an error the call answers first. Only then is the draw the call's first, as Excel reads left to
   right.
 - `computedRangeError` evaluates such an argument once, at the call's pre-pass, and answers its error (#VALUE! when it
@@ -23,7 +23,8 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
 
 ## Left as it is
 
-- A call the engine evaluates twice (inside IFERROR around LET, or AGGREGATE) takes the draw twice, as ROWS and SUM
+- A call the engine evaluates twice (inside IFERROR around LET, AGGREGATE, or an XLOOKUP or ANCHORARRAY under IFERROR)
+  takes the draw twice, as ROWS and SUM
   over the same range do on main.
 - A range whose other operand is a choosing call, a bare LAMBDA, a signed or bracketed calculation (`A1:-RAND()`),
   OFFSET's own reference argument, and criteria draws skipped once a later range is known bad keep main's reading.
@@ -35,3 +36,5 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
   function nested in a built-in, as in `A1:SUM(MYFUNC())`) is an error by the same rule.
 - A call answering the range's error skips its later arguments, and their draws, as it does for a range that is bad
   without drawing (criteria, HAS, XMATCH's and XLOOKUP's modes).
+- An argument naming, anywhere, a sheet the workbook lacks, a span of sheets, or a sheet beside `:` keeps main's
+  reading (`namesOnlyKnownSheets`): its #REF! comes first and takes no draw.

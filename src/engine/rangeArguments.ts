@@ -13,7 +13,7 @@ import { isUnion, unionPieces } from "./referenceAreas";
 import { sheetNameMatching } from "./sheetNames";
 import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
-import { referenceOperandsOf } from "./valueCallRangeEnd";
+import { namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -146,7 +146,7 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
  *  (`endsAtValue`) that names no missing sheet, which the call answers first, where it is the call's first draw. */
 const drawsToItsError = (inner: string, reading: RangeReading, readsFirst: () => boolean): boolean =>
   reading.endsAtValue?.(inner) === true &&
-  referenceOperandsOf(inner).every((operand) => missingSheetError(operand, reading.sheetNames) === undefined) &&
+  namesOnlyKnownSheets(inner, (sheet) => reading.sheetNames === undefined || sheetNameMatching(reading.sheetNames, sheet) !== null) &&
   readsFirst();
 
 /** The error a range that is one whatever it draws answers: its value's, or #VALUE! for a range ending at a value. */

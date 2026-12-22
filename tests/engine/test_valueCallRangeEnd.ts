@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { drawsUnseenAhead, endsAtValueCall, referenceOperandsOf } from "../../src/engine/valueCallRangeEnd.ts";
+import { drawsUnseenAhead, endsAtValueCall, namesOnlyKnownSheets } from "../../src/engine/valueCallRangeEnd.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/functions/index.ts";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
@@ -66,14 +66,27 @@ describe("drawsUnseenAhead", () => {
   });
 });
 
-describe("referenceOperandsOf", () => {
-  it("gives each reference operand of a whole chain as written", () => {
-    assert.deepEqual(referenceOperandsOf("Absent!A1:RAND()"), ["Absent!A1"]);
-    assert.deepEqual(referenceOperandsOf("A1 : RAND():'My Sheet'!B2"), ["A1", "'My Sheet'!B2"]);
+describe("namesOnlyKnownSheets", () => {
+  const isSheet = (name: string): boolean => ["S", "Sheet2", "My Sheet"].includes(name);
+
+  it("accepts text naming known sheets, quoted or not, or none, and a sheet's name in a string", () => {
+    ["A1:RAND()", "Sheet2!A1:RAND()", "'My Sheet'!A1:RAND()", "A1:SUM(RAND(),S!A1)", '"Absent!A1"', "", "A1:RAND():#CALC!", "#REF!:RAND()"].forEach((text) =>
+      assert.equal(namesOnlyKnownSheets(text, isSheet), true, text),
+    );
   });
 
-  it("gives none for text that is no whole chain", () => {
-    ["A1", "SUM(A1:B2)", "", "A1:B2+1"].forEach((text) => assert.deepEqual(referenceOperandsOf(text), [], text));
+  it("refuses a missing sheet anywhere, a span of sheets, and a sheet beside ':'", () => {
+    [
+      "Absent!A:B:RAND()",
+      "Absent!1:2:RAND()",
+      "S:Absent!A1:RAND()",
+      "Absent:Sheet2!A1:RAND()",
+      "(Absent!foo+0):SQRT(-RAND())",
+      "A1:SUM(RAND(),Absent!A1)",
+      "'Absent Sheet'!A1:RAND()",
+      "A1:Sheet2!B2:RAND()",
+      "!A1",
+    ].forEach((text) => assert.equal(namesOnlyKnownSheets(text, isSheet), false, text));
   });
 });
 
@@ -116,9 +129,15 @@ describe("a range argument ending at a call that draws", () => {
       ["=COUNTIF((Absent!A1):RAND(),1)", "#REF!"],
       ["=COUNTBLANK((Absent!A1,B2):SQRT(-RAND()))", "#REF!"],
       ["=COUNTBLANK(Absent!foo:SQRT(-RAND()))", "#REF!"],
+      ["=COUNTBLANK(Absent!A:B:RAND())", "#REF!"],
+      ["=COUNTIF(Absent!1:2:RAND(),1)", "#REF!"],
+      ["=COUNTBLANK(S:Absent!A1:RAND())", "#REF!"],
+      ["=COUNTBLANK((Absent!foo+0):SQRT(-RAND()))", "#REF!"],
     ]);
     assert.equal(drawAfter("COUNTBLANK(Absent!A1:SQRT(-RAND()))"), FIRST_DRAW);
     assert.equal(drawAfter("COUNTBLANK((Absent!A1,B2):SQRT(-RAND()))"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK(Absent!A:B:RAND())"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK(A1:SUM(RAND(),Absent!A1))"), FIRST_DRAW);
   });
 
   it("leaves a range beside a union to the call, drawing as main does whatever the union's size", () => {

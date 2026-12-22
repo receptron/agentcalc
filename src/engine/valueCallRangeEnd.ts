@@ -63,18 +63,6 @@ function answersValue(tokens: readonly FormulaToken[], { first }: RangeOperand, 
   return isBuiltIn(name) && !MAY_ANSWER_REFERENCE.has(name);
 }
 
-/** The reference operands of the range chain the whole of `text` is, each as written; none for any other text. */
-export function referenceOperandsOf(text: string): string[] {
-  const whole = wholeChainOf(text);
-  if (whole === null) return [];
-  // The tokens are read from text with its literals blanked, of the same length, so their offsets hold in `text`.
-  const starts: number[] = [];
-  whole.tokens.reduce((at, token) => (starts.push(at), at + token.text.length), 0);
-  const endOf = (last: number): number => (starts[last] ?? 0) + (whole.tokens[last]?.text.length ?? 0);
-  const references = whole.chain.operands.filter(({ kind }) => kind === "reference");
-  return references.map(({ first, last }) => text.slice(starts[first] ?? 0, endOf(last)));
-}
-
 /** Whether `text` may draw where the shared read-ahead list does not see it: it calls SAMPLE, LHS or RANDOM.DRAW, or
  *  hands a helper by name a function that answers anew, draws so, or is the workbook's own (`isWorkbookFunction`). */
 export function drawsUnseenAhead(text: string, isWorkbookFunction: (name: string) => boolean): boolean {
@@ -82,4 +70,30 @@ export function drawsUnseenAhead(text: string, isWorkbookFunction: (name: string
   const handed = namesHandedAlone(blanked).map((name) => name.toUpperCase());
   const unseen = (name: string): boolean => DRAWS_FROM_STREAM.has(name) || answersAnew(name) || isWorkbookFunction(name);
   return calledNames(blanked).some((name) => DRAWS_FROM_STREAM.has(name.toUpperCase())) || handed.some(unseen);
+}
+
+const UNQUOTED_SHEET_END = /[\p{L}\p{N}_.]*$/u;
+
+/** The sheet written before the `!` at `bang` of `text`, unquoted; quoted when it closes a quote before it. */
+function sheetBefore(text: string, bang: number): { readonly sheet: string; readonly start: number } {
+  if (text[bang - 1] === "'") {
+    const opening = text.lastIndexOf("'", bang - 2);
+    const start = opening === -1 ? 0 : opening;
+    return { sheet: text.slice(start + 1, bang - 1).replaceAll("''", "'"), start };
+  }
+  const start = bang - (UNQUOTED_SHEET_END.exec(text.slice(0, bang))?.[0].length ?? 0);
+  return { sheet: text.slice(start, bang), start };
+}
+
+/** Whether every sheet `text` names, anywhere outside its literals, is one `isSheet` knows, and none is written as a
+ *  span of sheets or beside `:` (`S:Absent!A1`), which a missing sheet's #REF! could hide in. */
+export function namesOnlyKnownSheets(text: string, isSheet: (name: string) => boolean): boolean {
+  const blanked = blankedLiterals(text);
+  const bangs = blanked.split("").flatMap((character, at) => (character === "!" ? [at] : []));
+  return bangs.every((bang) => {
+    const { sheet, start } = sheetBefore(text, bang);
+    // An error literal (`#CALC!`, `#REF!`) ends in `!` too.
+    if (text[start - 1] === "#") return true;
+    return sheet !== "" && !sheet.includes(":") && text[start - 1] !== ":" && isSheet(sheet);
+  });
 }
