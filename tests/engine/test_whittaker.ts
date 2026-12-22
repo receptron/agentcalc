@@ -124,6 +124,9 @@ describe("WHITTAKER's overflow retries", () => {
   it("solves huge values unshifted first, so a normal tail is kept, in both directions", () => {
     relativelyNear(whittaker([1e308, 0, 0, 0], 1e-205, 1)[3], 1.0000000000000001e-307);
     relativelyNear(whittaker([0, 0, 0, 1e308], 1e-205, 1)[0], 1.0000000000000001e-307);
+    const plateau = [Number.MAX_VALUE, Number.MAX_VALUE, ...Array.from({ length: 41 }, () => 0)];
+    relativelyNear(whittaker(plateau, 1e-15, 1)[42], 1.797693134862174e-307);
+    relativelyNear(whittaker([...plateau].reverse(), 1e-15, 1)[0], 1.797693134862174e-307);
   });
 
   it("retries only the cells that overflowed, and keeps a genuine overflow", () => {
@@ -138,6 +141,18 @@ describe("WHITTAKER's overflow retries", () => {
   it("takes order 1's limit as the mean, however the values cancel", () => {
     whittaker([1e20, 1, -1e20], 1e17, 1).forEach((value) => relativelyNear(value, 1 / 3));
     whittaker([-1e20, 1, 1e20], 1e17, 1).forEach((value) => relativelyNear(value, 1 / 3));
+    relativelyNear(whittaker([1e20, 1, -1e20], 1e17, 2)[1], 1 / 3);
+    const max = Number.MAX_VALUE;
+    [
+      [max, max, -max, -max, 1e-306],
+      [max, -max, max, -max, 1e-306],
+    ].forEach((values) => whittaker(values, 1e17, 1).forEach((value) => relativelyNear(value, 2e-307)));
+    const long = whittaker(
+      Array.from({ length: 200_000 }, (_, at) => at),
+      1e17,
+      1,
+    );
+    long.forEach((value) => relativelyNear(value, 199_999 / 2));
     const balanced = [...Array.from({ length: 4 }, () => 1e20), ...Array.from({ length: 4 }, () => -1e20)];
     assert.deepEqual(
       whittaker(balanced, 1e17, 1),
