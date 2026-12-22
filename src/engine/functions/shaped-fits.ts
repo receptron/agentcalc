@@ -6,8 +6,8 @@
  * keeps the highest peak. Where the likelihood has
  * no maximum (genpareto's c below −1 or genextreme's above 1 let one density grow without bound), the
  * fit is #NUM!. truncnorm's a and b follow from loc and scale: the likelihood is highest with the cut at
- * the smallest and largest value, so only loc and scale are searched; as the scale grows it tends to the uniform's
- * on those values, and a fit that does not beat that limit is #NUM! too.
+ * the smallest and largest value, so only loc and scale are searched; where its peak is at an infinite scale
+ * (truncnorm-fit-limit-math) the fit is #NUM! too.
  */
 
 import { percentileInclusive } from "./analysis-math";
@@ -17,6 +17,7 @@ import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
 import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
+import { hasFiniteTruncnormPeak } from "./truncnorm-fit-limit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 
@@ -48,8 +49,8 @@ const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
 const GUMBEL_SCALE = Math.sqrt(6) / Math.PI;
 const EULER_GAMMA = 0.5772156649015329;
 const T_START_DFS = [1, 5, 30];
-/** A finite df (or truncnorm's finite scale) beats its limit only by more than this share of the limit's size and of
- *  one per value; rounding stays far below. */
+/** A finite df beats the normal limit only by more than this share of the limit's size and of one per value; rounding
+ *  stays far below. */
 const T_LIMIT_MARGIN = 1e-9;
 const EXTREME_START_SHAPES = [-0.5, 0, 0.5];
 const PARETO_START_SHAPES = [-0.5, 0, 0.5];
@@ -250,14 +251,6 @@ const genpareto: Search = {
   regular: ({ shapes: [c = Number.NaN] }) => c >= -UNBOUNDED_SHAPE,
 };
 
-/** As the scale grows, truncnorm cut at the smallest and largest value tends to the uniform on them, whose loglik is
- *  −n·ln(range): a peak answers only if it beats that limit, as t's must beat the normal's. */
-function isAboveUniformLimit(parameters: FamilyParameters, { values }: Standardised): boolean {
-  const loglik = numpySum(values.map((u) => logDensity("truncnorm", parameters, u)));
-  const limit = -values.length * Math.log(largest(values) - smallest(values));
-  return loglik > limit + T_LIMIT_MARGIN * (Math.abs(limit) + values.length);
-}
-
 /** truncnorm's a and b put at the smallest and largest value for the loc and scale searched. */
 const truncnorm: Search = {
   family: "truncnorm",
@@ -266,7 +259,7 @@ const truncnorm: Search = {
     return { shapes: [(smallest(values) - loc) / scale, (largest(values) - loc) / scale], loc, scale };
   },
   starts: locStarts(() => [[0, 0]]),
-  regular: isAboveUniformLimit,
+  regular: (_parameters, { values }, held) => hasFiniteTruncnormPeak(values, held),
 };
 
 /** pareto.fit(floc=loc): scale the smallest value less loc, b = n / Σ log((x − loc) / scale). */

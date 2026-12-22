@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 import { normalCdf } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { truncnorm } from "../../src/engine/functions/truncnorm-family.ts";
+import { polishedTruncnormQuantile } from "../../src/engine/functions/truncnorm-quantile-math.ts";
+import { hasFiniteTruncnormPeak } from "../../src/engine/functions/truncnorm-fit-limit-math.ts";
 import { cumulativeHazard, normalHazard, tailRatio, truncatedNormalTails } from "../../src/engine/functions/truncnorm-mass-math.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -33,6 +35,17 @@ interface Row {
   sf: number;
   ppf: [number, number][];
 }
+interface ExtremeRow {
+  kind: string;
+  x: number;
+  a: number;
+  b: number;
+  value: number;
+}
+interface FitRow {
+  sample: number[];
+  finite: boolean;
+}
 interface QuantileRow {
   q: number;
   a: number;
@@ -50,9 +63,15 @@ const hasNumbers = (value: unknown, keys: string[]): boolean =>
 const isRow = (value: unknown): value is Row =>
   typeof value === "object" && value !== null && hasNumbers(value, ["y", "a", "b", "pdf", "cdf", "sf"]) && Array.isArray(Reflect.get(value, "ppf"));
 const isQuantileRow = (value: unknown): value is QuantileRow => hasNumbers(value, ["q", "a", "b", "ppf"]);
+const isExtremeRow = (value: unknown): value is ExtremeRow =>
+  hasNumbers(value, ["x", "a", "b", "value"]) && typeof Reflect.get(Object(value), "kind") === "string";
+const isFitRow = (value: unknown): value is FitRow =>
+  typeof value === "object" && value !== null && Array.isArray(Reflect.get(value, "sample")) && typeof Reflect.get(value, "finite") === "boolean";
 const EXAMPLES = listOf("examples").filter(isRow);
 const ROWS = [...EXAMPLES, ...listOf("drawn").filter(isRow)];
 const QUANTILES = listOf("quantiles").filter(isQuantileRow);
+const EXTREMES = listOf("extremes").filter(isExtremeRow);
+const FITS = listOf("fits").filter(isFitRow);
 
 const unitsOff = (found: number, expected: number): number => Math.abs(found - expected) / (Math.abs(expected) * UNIT);
 const label = ({ y, a, b }: Row): string => JSON.stringify([y, a, b]);
@@ -71,8 +90,8 @@ const worstReversal = (values: number[], rising: boolean): number =>
     const back = rising ? previous - value : value - previous;
     return back > 0 ? Math.max(worst, back / (Math.abs(previous) * UNIT)) : worst;
   }, 0);
-/** Whether f never steps against the direction by more than its own rounding, TAIL_UNITS of a unit. */
-const isMonotone = (values: number[], rising: boolean): boolean => worstReversal(values, rising) <= TAIL_UNITS;
+/** Whether every value is finite and none steps against the direction by more than its own rounding, TAIL_UNITS of a unit. */
+const isMonotone = (values: number[], rising: boolean): boolean => values.every(Number.isFinite) && worstReversal(values, rising) <= TAIL_UNITS;
 
 /** The y in [a, b] where Q(y)/Q(a) crosses ½, the share's switch from the hazard integral to 1 − ratio, for a ≥ 0. */
 function ratioSwitch(a: number, b: number): number {
@@ -197,5 +216,86 @@ describe("the hazard and its integral", () => {
   it("answers 0 and 1 outside the interval", () => {
     assert.deepEqual(truncatedNormalTails(-1, 0, 1), { cdf: 0, sf: 1 });
     assert.deepEqual(truncatedNormalTails(2, 0, 1), { cdf: 1, sf: 0 });
+  });
+});
+
+/** Whether found is within `units` of expected, or a subnormal step of it where expected is that small. */
+const isWithinUnits = (found: unknown, expected: number, units: number): boolean =>
+  typeof found === "number" && Math.abs(found - expected) <= Math.max(units * UNIT * Math.abs(expected), Number.MIN_VALUE);
+const unitsFor = ({ kind, value }: ExtremeRow): number =>
+  kind === "ppf" ? QUANTILE_UNITS : kind === "pdf" ? DENSITY_UNITS + Math.abs(Math.log(value)) : TAIL_UNITS;
+// An end this far out has a unit wider than Newton's first step toward a root a few units past it.
+const HUGE_END = 1e8;
+const extremeLabel = ({ kind, x, a, b }: ExtremeRow): string => JSON.stringify([kind, x, a, b]);
+
+describe("truncnorm at the doubles' extremes", () => {
+  it("answers through DIST as mpmath does: roots beside huge ends, densities past exp's range, subnormal tails and widths", () => {
+    assert.ok(EXTREMES.length > 0);
+    EXTREMES.forEach((row) => {
+      const found = viaDist(row.kind, row.x, row.a, row.b);
+      assert.ok(isWithinUnits(found, row.value, unitsFor(row)), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
+    });
+  });
+
+  it("settles a root beside a huge end on the nearer double, where Newton's step from the end rounds away", () => {
+    const besideEnd = EXTREMES.filter(({ kind, a, b }) => kind === "ppf" && Math.min(Math.abs(a), Math.abs(b)) >= HUGE_END);
+    assert.ok(besideEnd.length > 0);
+    besideEnd.forEach((row) => assert.equal(viaDist("ppf", row.x, row.a, row.b), row.value, extremeLabel(row)));
+  });
+
+  it("settles there from the end itself, and from no start, halving the doubles between the ends in order", () => {
+    EXTREMES.filter(({ kind, a, b }) => kind === "ppf" && Math.min(Math.abs(a), Math.abs(b)) >= HUGE_END).forEach((row) => {
+      const end = row.a >= 0 ? row.a : row.b;
+      assert.equal(polishedTruncnormQuantile(end, row.x, row.a, row.b), row.value, `from the end: ${extremeLabel(row)}`);
+      assert.equal(polishedTruncnormQuantile(Number.NaN, row.x, row.a, row.b), row.value, `from no start: ${extremeLabel(row)}`);
+    });
+  });
+
+  it("answers the normal's quantile on an unbounded support, as on a vast finite one", () => {
+    const vast = EXTREMES.find(({ kind, x, b }) => kind === "ppf" && x === 0.1 && b === 1e200);
+    assert.ok(vast !== undefined);
+    const unbounded = truncnorm.ppf(0.1, [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]);
+    assert.ok(isWithinUnits(unbounded, vast.value, QUANTILE_UNITS), String(unbounded));
+    assert.ok(isWithinUnits(-truncnorm.ppf(0.9, [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]), unbounded, QUANTILE_UNITS));
+  });
+
+  it("keeps the CDF and SF within [0, 1] over consecutive doubles at either end of each interval", () => {
+    const intervals = [{ a: 0.219, b: 2.219 }, ...EXAMPLES];
+    intervals.forEach(({ a, b }) => {
+      const upperEnd = Array.from({ length: SWEEP }).reduce<number>((y) => nextAfter(y, a), b);
+      [...doublesFrom(a, SWEEP), ...doublesFrom(upperEnd, SWEEP).filter((y) => y <= b)].forEach((y) => {
+        const { cdf, sf } = truncatedNormalTails(y, a, b);
+        assert.ok(cdf >= 0 && cdf <= 1 && sf >= 0 && sf <= 1, `${JSON.stringify([y, a, b])}: ${cdf}, ${sf}`);
+      });
+    });
+  });
+});
+
+/** DIST.FIT's first answer for truncnorm on the sample: a's value, or the error. */
+const fitAnswer = (sample: number[]): unknown => {
+  const rows = spilledBeside(
+    '=DIST.FIT(A1:A20, "truncnorm")',
+    sample.map((x) => [x]),
+  );
+  return rows[0]?.length === 1 ? rows[0][0] : rows[0]?.[1];
+};
+
+describe("DIST.FIT's truncnorm peak at a finite scale", () => {
+  it("is found where mpmath fits the exponential family with η₂ below 0, and is #NUM! elsewhere", () => {
+    assert.ok(FITS.some(({ finite }) => finite) && FITS.some(({ finite }) => !finite));
+    FITS.forEach(({ sample, finite }) => assert.equal(hasFiniteTruncnormPeak(sample, null), finite, sample.join(",")));
+    FITS.filter(({ finite }) => !finite).forEach(({ sample }) => assert.equal(fitAnswer(sample), "#NUM!", sample.join(",")));
+  });
+
+  it("answers a fit whose gain over the uniform is far below its loglik's size, where the peak is finite", () => {
+    const [shallow] = FITS;
+    assert.ok(shallow !== undefined && shallow.finite);
+    assert.equal(typeof fitAnswer(shallow.sample), "number", shallow.sample.join(","));
+  });
+
+  it("with loc held at a symmetric sample's centre, has a peak exactly where the free fit has one", () => {
+    FITS.map(({ sample, finite }) => ({ sample, finite, centre: (Math.min(...sample) + Math.max(...sample)) / 2 }))
+      .filter(({ sample, centre }) => sample.every((x) => sample.includes(2 * centre - x)))
+      .forEach(({ sample, finite, centre }) => assert.equal(hasFiniteTruncnormPeak(sample, centre), finite, sample.join(",")));
   });
 });

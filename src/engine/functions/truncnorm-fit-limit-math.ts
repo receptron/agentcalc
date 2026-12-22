@@ -1,0 +1,77 @@
+/**
+ * Whether truncnorm's likelihood, cut at the smallest and largest value, has a peak at a finite scale. On those values
+ * truncnorm is the family e^(η₁x + η₂x²) with η₂ < 0; its edge η₂ = 0 holds the uniform and the tilted exponentials,
+ * which a growing scale reaches. The loglik is concave in (η₁, η₂), so a peak lies inside exactly where the slope in
+ * η₂ at the edge's best point is negative: where the data's mean square is below that best point's. With loc held the
+ * family is e^(η₂(x − loc)²) alone and its edge is the uniform. Pure.
+ */
+
+import { gaussRule, type GaussRule } from "./gauss-nodes-math";
+import { numpyMean } from "./numpy-sum";
+
+const HALF = 0.5;
+// Up to this tilt the moments come from the rule, which is exact to rounding there; past it the closed forms do not cancel.
+const RULE_TILT = 1;
+const NODES = 16;
+const MAX_HALVINGS = 2000;
+
+/** The n-point Gauss–Legendre rule on [−1, 1]. */
+function legendreRule(): GaussRule {
+  const rule = gaussRule("legendre", NODES, 0);
+  if (rule === null) throw new Error(`no ${NODES}-point Gauss–Legendre rule`);
+  return rule;
+}
+const RULE = legendreRule();
+
+/** E[v] and E[v²] for the density proportional to e^(s·v) on [0, 1]. */
+interface Moments {
+  mean: number;
+  square: number;
+}
+
+/** The moments by the rule, for |s| up to RULE_TILT. */
+function ruleMoments(s: number): Moments {
+  const points = RULE.nodes.map((node, index) => ({ v: HALF + HALF * node, w: (RULE.weights[index] ?? 0) * Math.exp(s * (HALF + HALF * node)) }));
+  const [mass, first, second] = points.reduce(([m, f, q], { v, w }) => [m + w, f + w * v, q + w * v * v], [0, 0, 0]);
+  return { mean: first / mass, square: second / mass };
+}
+
+/** The moments in closed form for s above RULE_TILT, e = e^(−s) and its terms each a share of the whole. */
+function closedMoments(s: number): Moments {
+  const e = Math.exp(-s);
+  const rest = 1 - e;
+  return { mean: 1 / rest - 1 / s, square: (1 - 2 / s + (2 / (s * s)) * rest) / rest };
+}
+
+/** The moments at tilt s; a negative tilt is the mirror v → 1 − v of the positive one. */
+function tiltedMoments(s: number): Moments {
+  if (Math.abs(s) <= RULE_TILT) return ruleMoments(s);
+  if (s > 0) return closedMoments(s);
+  const mirror = closedMoments(-s);
+  return { mean: 1 - mirror.mean, square: 1 - 2 * mirror.mean + mirror.square };
+}
+
+/** The tilt whose mean is `mean` in (0, 1), by halving: the mean rises with the tilt, past 1 − 1/s above 0. */
+function tiltOfMean(mean: number): number {
+  const bounds = { low: -1 / mean - 1, high: 1 / (1 - mean) + 1 };
+  for (let step = 0; step < MAX_HALVINGS; step += 1) {
+    const middle = bounds.low + (bounds.high - bounds.low) / 2;
+    if (middle <= bounds.low || middle >= bounds.high) break;
+    if (tiltedMoments(middle).mean < mean) bounds.low = middle;
+    else bounds.high = middle;
+  }
+  return bounds.low + (bounds.high - bounds.low) / 2;
+}
+
+/** Whether truncnorm's likelihood on `values` (two or more distinct) peaks at a finite scale, with loc free or held. */
+export function hasFiniteTruncnormPeak(values: number[], held: number | null): boolean {
+  const least = values.reduce((low, x) => Math.min(low, x), Infinity);
+  const width = values.reduce((high, x) => Math.max(high, x), -Infinity) - least;
+  const placed = values.map((x) => (x - least) / width);
+  if (held !== null) {
+    const centre = (held - least) / width;
+    const edgeSquare = ((1 - centre) ** 3 + centre ** 3) / 3;
+    return numpyMean(placed.map((v) => (v - centre) ** 2)) < edgeSquare;
+  }
+  return numpyMean(placed.map((v) => v * v)) < tiltedMoments(tiltOfMean(numpyMean(placed))).square;
+}

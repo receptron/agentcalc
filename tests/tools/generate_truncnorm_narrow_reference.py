@@ -42,6 +42,57 @@ EXAMPLES = [
 # Quantiles (q, a, b) at a support's end: the last q below 1 on a narrow interval, and a tiny q whose root is within a
 # unit of a.
 PPF_EXAMPLES = [(1 - 2**-53, -0.00390625, 0.001953125), (1e-20, 0.05859375, 10.0)]
+# DIST's truncnorm at extremes (kind, x, a, b): a root within half a unit of a huge end; roots a few units and most of
+# a unit past one, where Newton's first step from the end rounds away; a tiny quantile on a vast interval, densities
+# past exp's range, a representable subnormal tail, the median of a nearly symmetric interval, intervals a subnormal
+# or two wide, and each one's mirror.
+SMALLEST = 5e-324
+ROOT_MAX = 1.3407807929942596e154
+EXTREMES = [
+    ("ppf", 0.9, 1e9, 1e60),
+    ("ppf", 0.1, -1e60, -1e9),
+    ("ppf", 1 - 2**-53, 2e8, 1e60),
+    ("ppf", 2**-53, -1e60, -2e8),
+    ("ppf", 0.9846, 2e8, 1e60),
+    ("ppf", 0.0154, -1e60, -2e8),
+    ("ppf", 1e-20, 0.0, 1e100),
+    ("ppf", 0.1, -1e200, 1e200),
+    ("ppf", 0.09999999999999999, -1e200, 1e200),
+    ("ppf", 0.5, -9.0, 10.0),
+    ("ppf", 0.5, -10.0, 9.0),
+    ("ppf", 0.5, 0.0, 2 * SMALLEST),
+    ("sf", 1e155, -1.0, 2e155),
+    ("cdf", -1e155, -2e155, 1.0),
+    ("pdf", 1e308, 1e308, 1.5e308),
+    ("pdf", -1e308, -1.5e308, -1e308),
+    ("pdf", ROOT_MAX, ROOT_MAX, 2 * ROOT_MAX),
+    ("sf", 10000.074, 10000.0, 10001.0),
+    ("cdf", -10000.074, -10001.0, -10000.0),
+    ("cdf", SMALLEST, 0.0, 2 * SMALLEST),
+    ("sf", SMALLEST, 0.0, 2 * SMALLEST),
+    ("cdf", 0.0, -SMALLEST, SMALLEST),
+    ("sf", 0.0, -SMALLEST, SMALLEST),
+]
+# mpmath's erfc overflows a float past about 1e154; well before that Q's asymptotic series serves.
+ASYMPTOTIC_FROM = 10**6
+ASYMPTOTIC_TERMS = 60
+# Within this of 0 a difference of erfc's loses a subnormal-wide mass to the precision; one of erf's keeps it.
+NEAR_ZERO = 1e-100
+# Enough halvings to bring the widest interval above to past a double's digits at its root.
+EXTREME_BISECTIONS = 1500
+# Samples for DIST.FIT: truncnorm cut at their ends peaks at a finite scale exactly where the exponential family
+# e^(η₁v + η₂v²) on [0, 1] fits them with η₂ < 0, its moments matching the sample's.
+FIT_SAMPLES = [
+    [-1, -0.5773, 0, 0, 0, 0, 0.5773, 1],
+    [1, 2, 3, 3, 4, 5],
+    [1, 2, 2, 3, 3, 4],
+    [0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.6, 3],
+    [0, 0.05, 0.1, 0.1, 0.2, 0.4, 1],
+    [0, 0.5, 0.5, 0.5, 1],
+    [0, 0.3, 0.9, 1, 1, 1],
+    [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1],
+    [0, 0.6, 0.65, 0.7, 0.7, 0.72, 0.8, 0.85, 1],
+]
 DRAWS = 160
 # Where the interval sits, as log10 |a|, and its width as log10 of a share of max(1, |a|).
 PLACE_EXPONENTS = (-10, 2.5)
@@ -55,12 +106,26 @@ rng = random.Random(SEED)
 ROOT_HALF = 1 / mpmath.sqrt(2)
 
 
+def mills_series(x):
+    """Q(x)/φ(x) = (1/x)·Σ (−1)^k (2k − 1)!!/x^(2k); from ASYMPTOTIC_FROM the first term left out is far below 400 bits."""
+    terms = [mpmath.mpf(1)]
+    for k in range(1, ASYMPTOTIC_TERMS):
+        terms.append(-terms[-1] * (2 * k - 1) / (x * x))
+    return mpmath.fsum(terms) / x
+
+
 def upper(x):
-    return mpmath.erfc(mpmath.mpf(x) * ROOT_HALF) / 2
+    x = mpmath.mpf(x)
+    if abs(x) < ASYMPTOTIC_FROM:
+        return mpmath.erfc(x * ROOT_HALF) / 2
+    tail = mpmath.exp(-x * x / 2) / mpmath.sqrt(2 * mpmath.pi) * mills_series(abs(x))
+    return tail if x > 0 else 1 - tail
 
 
 def mass(lo, hi):
     """Φ(hi) − Φ(lo) without cancellation."""
+    if max(abs(lo), abs(hi)) < NEAR_ZERO:
+        return (mpmath.erf(mpmath.mpf(hi) * ROOT_HALF) - mpmath.erf(mpmath.mpf(lo) * ROOT_HALF)) / 2
     if lo >= 0:
         return upper(lo) - upper(hi)
     if hi <= 0:
@@ -68,10 +133,10 @@ def mass(lo, hi):
     return 1 - upper(-lo) - upper(hi)
 
 
-def quantile(q, a, b, total):
+def quantile(q, a, b, total, bisections=BISECTIONS):
     target = mpmath.mpf(q) * total
     low, high = mpmath.mpf(a), mpmath.mpf(b)
-    for _ in range(BISECTIONS):
+    for _ in range(bisections):
         middle = (low + high) / 2
         if mass(a, middle) < target:
             low = middle
@@ -93,6 +158,36 @@ def case(y, a, b):
         "sf": float(mass(y, b) / total),
         "ppf": [[q, float(quantile(q, a, b, total))] for q in QUANTILES],
     }
+
+
+def extreme_case(kind, x, a, b):
+    total = mass(a, b)
+    if kind == "ppf":
+        value = quantile(x, a, b, total, EXTREME_BISECTIONS)
+    elif kind == "pdf":
+        value = mpmath.exp(-mpmath.mpf(x) ** 2 / 2) / mpmath.sqrt(2 * mpmath.pi) / total
+    else:
+        value = (mass(a, x) if kind == "cdf" else mass(x, b)) / total
+    return {"kind": kind, "x": x, "a": a, "b": b, "value": float(value)}
+
+
+def tilted_moment(eta, power):
+    return mpmath.quad(lambda v: v**power * mpmath.exp(eta[0] * v + eta[1] * v * v), [0, 1])
+
+
+def fit_case(sample):
+    """η₂ of the exponential family's fit on the sample placed on [0, 1]: its mean and mean square matched."""
+    with mpmath.workdps(40):
+        least, width = min(sample), max(sample) - min(sample)
+        placed = [(mpmath.mpf(x) - least) / width for x in sample]
+        first, second = (mpmath.fsum(v**k for v in placed) / len(placed) for k in (1, 2))
+
+        def matched(e1, e2):
+            mass0 = tilted_moment((e1, e2), 0)
+            return [tilted_moment((e1, e2), 1) / mass0 - first, tilted_moment((e1, e2), 2) / mass0 - second]
+
+        eta = mpmath.findroot(matched, (mpmath.mpf(0), mpmath.mpf(0)))
+        return {"sample": sample, "eta2": float(eta[1]), "finite": bool(eta[1] < 0)}
 
 
 def drawn_interval():
@@ -123,9 +218,20 @@ def main():
         if found is not None:
             drawn.append(case(*found))
     quantiles = [{"q": q, "a": a, "b": b, "ppf": float(quantile(q, a, b, mass(a, b)))} for q, a, b in PPF_EXAMPLES]
-    payload = {"mpmath": mpmath.__version__, "seed": SEED, "examples": examples, "drawn": drawn, "quantiles": quantiles}
+    extremes = [extreme_case(*row) for row in EXTREMES]
+    fits = [fit_case(sample) for sample in FIT_SAMPLES]
+    payload = {
+        "mpmath": mpmath.__version__,
+        "seed": SEED,
+        "examples": examples,
+        "drawn": drawn,
+        "quantiles": quantiles,
+        "extremes": extremes,
+        "fits": fits,
+    }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")
-    print(f"{len(examples) + len(drawn) + len(quantiles)} cases -> {FIXTURE}")
+    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits)
+    print(f"{count} cases -> {FIXTURE}")
 
 
 if __name__ == "__main__":

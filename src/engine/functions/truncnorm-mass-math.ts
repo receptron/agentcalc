@@ -21,6 +21,12 @@ const FRACTION_TERMS_SCALE = 1024;
 const MIN_FRACTION_TERMS = 8;
 // λ's nearest complex singularity (a zero of erfc) is a few units from any piece, so this rule is exact to rounding.
 const NODES = 8;
+// Past this, e^(−x²/2) is below the smallest double, and x² would overflow the split twoProduct makes.
+const DENSITY_REACH = Math.sqrt(-2 * Math.log(Number.MIN_VALUE));
+// Above this, y² − x² of distinct y and x is past exp's range, and y's split in twoProduct could overflow.
+const SQUARE_SPLIT_BELOW = 2 ** 500;
+// On a narrower interval φ is flat to below a unit, so its tails are linear, and its masses may be subnormal.
+const FLAT_WIDTH = 2 ** -60;
 
 /** The n-point Gauss–Legendre rule on [−1, 1]. */
 function legendreRule(): GaussRule {
@@ -32,6 +38,7 @@ const RULE = legendreRule();
 
 /** φ(x), x² carried exactly and the constant outside the exponential, whose argument is then exact. */
 function normalDensityExact(x: number): number {
+  if (!(Math.abs(x) < DENSITY_REACH)) return 0;
   const [square, squareError] = twoProduct(x, x);
   return Math.exp(-HALF * square) * (1 - HALF * squareError) * INV_SQRT_2PI;
 }
@@ -70,9 +77,10 @@ export function cumulativeHazard(x: number, y: number): number {
   return ends.slice(1).reduce((sum, end, index) => sum + pieceIntegral(ends[index] ?? x, end), 0);
 }
 
-/** (y² − x²)/2 as a pair, from the squares' exact pairs; past their range from (y − x)(y + x). */
+/** (y² − x²)/2 as a pair for 0 ≤ x ≤ y, from the squares' exact pairs; past their range from (y − x)(y + x). */
 function halfSquareGap(x: number, y: number): DoubleDouble {
-  if (!Number.isFinite(y * y)) return { hi: HALF * (y - x) * (y + x), lo: 0 };
+  if (x === y) return { hi: 0, lo: 0 };
+  if (y > SQUARE_SPLIT_BELOW) return { hi: HALF * (y - x) * (y + x), lo: 0 };
   const [ySquare, yError] = twoProduct(y, y);
   const [xSquare, xError] = twoProduct(x, x);
   const gap = ddAdd({ hi: ySquare, lo: yError }, { hi: -xSquare, lo: -xError });
@@ -82,8 +90,9 @@ function halfSquareGap(x: number, y: number): DoubleDouble {
 /** e^(−e) for a pair e: the low part moves the exponential by a factor 1 − lo. */
 const negativeExp = (exponent: DoubleDouble): number => Math.exp(-exponent.hi) * (1 - exponent.lo);
 
-/** Q(y)/Q(x) for 0 ≤ x ≤ y. */
-export const tailRatio = (x: number, y: number): number => (y === Number.POSITIVE_INFINITY ? 0 : (negativeExp(halfSquareGap(x, y)) * millsAt(y)) / millsAt(x));
+/** Q(y)/Q(x) for 0 ≤ x ≤ y, times `by`: the exponential, which may be subnormal, multiplies last. */
+export const tailRatio = (x: number, y: number, by = 1): number =>
+  y === Number.POSITIVE_INFINITY ? 0 : negativeExp(halfSquareGap(x, y)) * ((millsAt(y) / millsAt(x)) * by);
 
 /** 1 − Q(y)/Q(x) = (Q(x) − Q(y))/Q(x) for 0 ≤ x ≤ y: from H where the ratio is above ½ and the difference would cancel. */
 function shareBetween(x: number, y: number): number {
@@ -99,13 +108,13 @@ export interface Tails {
 /** CDF and SF at lo ≤ y ≤ hi on an interval past 0, each a ratio to Q(lo). */
 function upperTails(y: number, lo: number, hi: number): Tails {
   const total = shareBetween(lo, hi);
-  return { cdf: shareBetween(lo, y) / total, sf: (tailRatio(lo, y) * shareBetween(y, hi)) / total };
+  return { cdf: shareBetween(lo, y) / total, sf: tailRatio(lo, y, shareBetween(y, hi) / total) };
 }
 
 /** Φ(c) − ½ for c ≥ 0. */
 export const halfNormalMass = (c: number): number => HALF * shareBetween(0, c);
 /** Q(x) − Q(y) for 0 ≤ x ≤ y. */
-const tailMass = (x: number, y: number): number => (x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y);
+export const tailMass = (x: number, y: number): number => (x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y);
 
 /** CDF and SF at a ≤ y ≤ b on an interval across 0, its masses summed from 0. */
 function acrossZeroTails(y: number, a: number, b: number): Tails {
@@ -115,17 +124,29 @@ function acrossZeroTails(y: number, a: number, b: number): Tails {
   return { cdf: below / total, sf: above / total };
 }
 
-/** The CDF and SF at y of the standard normal cut to [a, b], a < b; 0 and 1 outside it. */
-export function truncatedNormalTails(y: number, a: number, b: number): Tails {
-  const at = Math.min(Math.max(y, a), b);
+/** Whether [a, b] is narrow enough that the normal on it is uniform to below a unit. */
+export const isFlatInterval = (a: number, b: number): boolean => b - a < FLAT_WIDTH;
+
+/** CDF and SF at a ≤ y ≤ b by where y falls in [a, b], before any route turns them to rounding's leftovers. */
+function routedTails(at: number, a: number, b: number): Tails {
+  if (isFlatInterval(a, b)) return { cdf: (at - a) / (b - a), sf: (b - at) / (b - a) };
   if (a >= 0) return upperTails(at, a, b);
   if (b > 0) return acrossZeroTails(at, a, b);
   const mirror = upperTails(-at, -b, -a);
   return { cdf: mirror.sf, sf: mirror.cdf };
 }
 
+const unitClamped = (p: number): number => Math.min(1, Math.max(0, p));
+
+/** The CDF and SF at y of the standard normal cut to [a, b], a < b; 0 and 1 outside it, and never past them. */
+export function truncatedNormalTails(y: number, a: number, b: number): Tails {
+  const { cdf, sf } = routedTails(Math.min(Math.max(y, a), b), a, b);
+  return { cdf: unitClamped(cdf), sf: unitClamped(sf) };
+}
+
 /** ln of its density at y: on a half-line ln φ(y) − ln Q(lo) is −(y² − lo²)/2 + ln λ(lo), no large log formed. */
 export function truncatedNormalLogDensity(y: number, a: number, b: number): number {
+  if (isFlatInterval(a, b)) return -Math.log(b - a);
   if (a < 0 && b > 0) return -HALF * y * y - LOG_SQRT_2PI - Math.log(halfNormalMass(-a) + halfNormalMass(b));
   const [lo, hi, at] = a >= 0 ? [a, b, y] : [-b, -a, -y];
   const gap = halfSquareGap(lo, at);
