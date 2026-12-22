@@ -105,6 +105,24 @@ describe("the sparse elimination", () => {
     );
   });
 
+  it("pivots on the larger of two nonzero entries, so a tiny one does not cancel the answer", () => {
+    const lu = sparseLu(
+      [
+        new Map([
+          [0, 1e-20],
+          [1, 1],
+        ]),
+        new Map([
+          [0, 1],
+          [1, 1],
+        ]),
+      ],
+      () => 2,
+    );
+    assert.ok(lu !== null);
+    sparseSolve(lu, [2, 5]).forEach((value, c) => assert.ok(Math.abs(value - ([3, 2][c] ?? NaN)) < 1e-12, String(value)));
+  });
+
   it("agrees with the answer it was built from over generated banded systems", () => {
     forTrials(baseSeed, 40, (random) => {
       const size = 2 + Math.floor(random() * 8);
