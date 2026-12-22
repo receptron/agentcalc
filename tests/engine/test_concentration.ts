@@ -325,3 +325,31 @@ describe("concentration measures' round-six cases", () => {
     assert.ok(Math.abs(gini([0, 1, 1, 1], [unit, most, unit, unit]) / (unit / most) - 1) < 1e-12);
   });
 });
+
+describe("concentration measures' round-seven cases", () => {
+  it("keep a suffix whose carry alone overflows", () => {
+    const [most, unit] = [Number.MAX_VALUE, 2 ** 969];
+    assert.ok(Math.abs(gini([0, 1, 1, 1, 1], [unit, most, unit, unit, unit]) / (unit / most) - 1) < 1e-12);
+    assert.ok(Math.abs(gini([0, 1, 1, 1], [unit, unit, unit, most]) / (unit / most) - 1) < 1e-12);
+  });
+
+  it("answer the second argument's error before an infinite value", () => {
+    ["=GINI(A1:A2, NA())", "=THEIL.INDEX(A1:A2, NA())", "=ABC.CLASS(A1:A2, NA())"].forEach((formula) =>
+      assert.equal(spilledBeside(formula, [[Infinity], [1]])[0]?.[0], "#N/A", formula),
+    );
+  });
+
+  it("runs a table row by row, a blank cell a value of its own", () => {
+    assert.deepEqual(
+      spilledBeside("=RLE(A1:B2)", [
+        [1, ""],
+        ["", 2],
+      ]),
+      [
+        [1, 1],
+        ["", 2],
+        [2, 1],
+      ],
+    );
+  });
+});
