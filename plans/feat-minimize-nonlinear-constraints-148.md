@@ -60,6 +60,10 @@ differenced rows that are nearly dependent or nearly zero.
   `#N/A` checks: a flat differenced equality otherwise stops at a false minimum where
   scipy reports failure (review round n9; scipy 1.18.1 run: status 6 for the equality, status 0 at the same point for
   the inequality, which stays parity).
+- Accepted as a documented limit (review round n11, Codex consult 3): a LAMBDA row flat where it is met, whose
+  forward difference reads curvature or rounding as slope, can stop at a false minimum without an error, equality or
+  inequality alike, even where scipy, which differences the linear rows too, takes another step or stops with its rank
+  error. The engine keeps linear rows exact; the n9/n10 rank test stays on the Jacobian the search uses.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
