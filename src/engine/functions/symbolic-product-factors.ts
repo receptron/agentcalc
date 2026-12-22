@@ -42,3 +42,26 @@ export function signedFactorsOf(mentions: Mentions, node: Expr): SignedFactors {
   const factors = [...left.factors, ...right.factors];
   return { factors, signed: left.signed || right.signed, negated: left.negated !== right.negated };
 }
+
+/** A factor free of x applied to the integral, on the side the body writes it. */
+export interface ConstantStep {
+  constant: Expr;
+  side: "left" | "right";
+}
+
+/**
+ * The factors free of x of a product with x on both sides, in the order to apply them to the integral of the rest,
+ * innermost first: each where the body applies it to its side, and the right side's before the left's, so
+ * (a·x)·(b·(c·E)) gives c, b, then a. The signed reading looks through unary minuses as signedFactorsOf does.
+ */
+export function constantSteps(mentions: Mentions, node: Expr, throughMinus: boolean): ConstantStep[] {
+  if (throughMinus && node.kind === "negate") return constantSteps(mentions, node.operand, throughMinus);
+  if (node.kind !== "arithmetic" || node.operator !== "*" || !mentions(node)) return [];
+  if (!mentions(node.left)) return [...constantSteps(mentions, node.right, throughMinus), { constant: node.left, side: "left" }];
+  if (!mentions(node.right)) return [...constantSteps(mentions, node.left, throughMinus), { constant: node.right, side: "right" }];
+  return [...constantSteps(mentions, node.right, throughMinus), ...constantSteps(mentions, node.left, throughMinus)];
+}
+
+/** `integral` with each step's factor applied in turn on its side. */
+export const appliedConstants = (steps: readonly ConstantStep[], integral: Expr, multiply: (left: Expr, right: Expr) => Expr): Expr =>
+  steps.reduce((inner, { constant, side }) => (side === "left" ? multiply(constant, inner) : multiply(inner, constant)), integral);
