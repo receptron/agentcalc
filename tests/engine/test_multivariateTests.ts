@@ -3,6 +3,7 @@
 //
 // The examples, from scipy 1.18.1 and pingouin 0.7.0:
 //   stats.multivariate_normal.pdf([1,2],[0,0],[[1,.5],[.5,1]]); stats.multivariate_t.pdf(…, df=4)
+//   stats.multivariate_normal.cdf(…, abseps=1e-12, releps=0, maxpts=10**7); stats.multivariate_t.cdf(…, df=4, maxpts=10**7)
 //   X=[[1,2],[2,3.5],[3,3],[4,6],[5,4.5],[6,7]]; Y=[[2,2],[3,3],[3.5,5],[5,5],[7,6],[6.5,8],[8,8.5]]
 //   pg.multivariate_ttest(X); (X, Y); (X, Y[:6], paired=True); (X, [3,4])
 //   pg.sphericity({"A":[2.2,3.1,4.3,4.1,7.2],"B":[1.1,2.5,4.1,5.2,6.4],"C":[8.2,4.5,3.4,6.2,7.2]})
@@ -79,6 +80,15 @@ describe("the multivariate functions in a sheet", () => {
     assert.ok(typeof student === "number" && closeToPandas(student, 0.02297203730924134), String(student));
     assert.equal(spilledBeside("=MVNORM.DIST(A1:B6,{0,0},{1,0;0,1})", SHEET).length, X.length);
   });
+  it("answers the distribution functions with cumulative TRUE, and the densities with FALSE", () => {
+    const [[normal] = []] = spilledBeside("=MVNORM.DIST({1,2},{0,0},{1,0.5;0.5,1},TRUE)", SHEET);
+    assert.ok(typeof normal === "number" && closeToPandas(normal, 0.8318608311308805), String(normal));
+    const [[student] = []] = spilledBeside("=MVT.DIST({1;2},{0;0},{1,0.5;0.5,1},4,TRUE)", SHEET);
+    assert.ok(typeof student === "number" && closeToPandas(student, 0.7902851785284006), String(student));
+    assert.deepEqual(spilledBeside("=MVNORM.DIST({1,2},{0,0},{1,0.5;0.5,1},FALSE)", SHEET), spilledBeside("=MVNORM.DIST({1,2},{0,0},{1,0.5;0.5,1})", SHEET));
+    assert.deepEqual(spilledBeside("=MVT.DIST({1,2},{0,0},{1,0.5;0.5,1},4,0)", SHEET), spilledBeside("=MVT.DIST({1,2},{0,0},{1,0.5;0.5,1},4)", SHEET));
+    assert.equal(spilledBeside("=MVNORM.DIST(A1:B6,{0,0},{1,0;0,1},TRUE)", SHEET).length, X.length);
+  });
   it("answers the four forms of Hotelling's test", () => {
     assertValues(spilledBeside("=HOTELLING.TEST(A1:B6)", SHEET), HOTELLING_NAMES, [32.11716937354989, 12.846867749419957, 2, 4, 0.01814639296102314]);
     assertValues(spilledBeside("=HOTELLING.TEST(A1:B6,C1:D7)", SHEET), HOTELLING_NAMES, [2.28740184837746, 1.0397281128988454, 2, 10, 0.38883296619518676]);
@@ -106,6 +116,15 @@ describe("the multivariate functions at the edges", () => {
       ["=MVNORM.DIST({1,2,3},{0,0},{1,0;0,1})", "#VALUE!"],
       ['=MVNORM.DIST({1,"a"},{0,0},{1,0;0,1})', "#VALUE!"],
       ["=MVT.DIST({1,2},{0,0},{1,0;0,1},0)", "#NUM!"],
+      ["=MVNORM.DIST({1,2},{0,0},{1,2;2,1},TRUE)", "#NUM!"],
+      ["=MVNORM.DIST({1,2},{0,0},{1,0.5;0.4,1},TRUE)", "#VALUE!"],
+      ["=MVT.DIST({1,2},{0,0},{1,0;0,1},0,TRUE)", "#NUM!"],
+      ['=MVNORM.DIST({1,2},{0,0},{1,0;0,1},"x")', "#VALUE!"],
+      ["=MVNORM.DIST({1,2},{0,0},{1,0;0,1},NA())", "#N/A"],
+      ["=MVNORM.DIST({1,#N/A},{0,0},{1,0;0,1},1/0)", "#N/A"],
+      ['=MVT.DIST({1,2},{0,0},{1,0;0,1},"a",1/0)', "#VALUE!"],
+      ['=MVNORM.DIST({1,"a"},{0,0},{1,0;0,1},NA())', "#N/A"],
+      ['=MVT.DIST({1,"a"},{0,0},{1,0;0,1},4,NA())', "#N/A"],
       ["=HOTELLING.TEST(A1:B6,C1:C7)", "#N/A"],
       ["=HOTELLING.TEST(A1:B6,C1:D7,TRUE)", "#N/A"],
       ["=HOTELLING.TEST(A1:B2)", "#DIV/0!"],
