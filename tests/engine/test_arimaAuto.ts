@@ -68,6 +68,11 @@ describe("ARIMA.AUTO's stepwise search", () => {
 });
 
 describe("ARIMA.AUTO's search budgets", () => {
+  it("keeps the earlier model on a tie", () => {
+    const { visits, best } = stepwiseSearch(yearly, () => 1);
+    assert.equal(best, visits[0]);
+  });
+
   it("stops at the model budget", () => {
     const calls = { count: 0 };
     const { visits } = stepwiseSearch(yearly, () => -(calls.count += 1));
@@ -274,6 +279,11 @@ describe("ARIMA.AUTO's arguments and parts", () => {
     const shortSeries = [1, 0, 0.3, 0, 0];
     ['"bic"', '"aicc"'].forEach((criterion) => assert.equal(chosenLabel(criterion, shortSeries), lowestOfSearch(criterion, shortSeries)));
     assert.notEqual(chosenLabel('"bic"', shortSeries), chosenLabel('"aicc"', shortSeries));
+  });
+
+  it("measures the seasonal strength with mstl's window, so this series takes no seasonal difference (a window of 7 would take one)", () => {
+    const models = answer(',2,,,"models"', [-4, 4, 5, 5, 4, -3, -1, -4, 1, -2, -5, 1]);
+    assert.match(String(models[1]?.[0]), /\(\d,0,\d\)\[2\]/);
   });
 
   it("tests KPSS with forecast's trunc(3√n/13) lags, so this series takes one difference", () => {
