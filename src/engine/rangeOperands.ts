@@ -39,7 +39,24 @@ export interface RangeChain {
 
 /** Each bracket group's kind by its opening token, with its closing token and length to tell it from another group:
  *  a group nested in a chain is read again by every chain around it, at a cost exponential in the nesting. */
-export type GroupKinds = Map<FormulaToken, { readonly closing: FormulaToken | undefined; readonly length: number; readonly kind: OperandKind }>;
+export type GroupKinds = Map<FormulaToken, GroupKind>;
+
+interface GroupKind {
+  readonly closing: FormulaToken | undefined;
+  readonly length: number;
+  readonly kind: OperandKind;
+}
+
+/** Kinds never remembered: tokens sharing one object at two places would let one group's kind stand for another's. */
+class UnrememberedKinds extends Map<FormulaToken, GroupKind> {
+  override set(): this {
+    return this;
+  }
+}
+
+/** A memo of group kinds for `tokens` and the readings of them that only lose tokens; one remembering nothing when a
+ *  token object stands at two places. */
+export const groupKindsFor = (tokens: readonly FormulaToken[]): GroupKinds => (new Set(tokens).size === tokens.length ? new Map() : new UnrememberedKinds());
 
 export interface Extent {
   first: number;
@@ -344,13 +361,27 @@ function firstOutermostColon(tokens: readonly FormulaToken[]): number {
 /** Every range chain among `tokens`, left to right, each with its operands read. `kinds` may be shared by readings of
  *  tokens that only ever lose tokens, as dropping brackets leaves them: a group keeping its ends and length then holds
  *  what it held. */
-export const rangeChains = (tokens: readonly FormulaToken[], kinds: GroupKinds = new Map()): RangeChain[] =>
+export const rangeChains = (tokens: readonly FormulaToken[], kinds: GroupKinds = groupKindsFor(tokens)): RangeChain[] =>
   operandRuns(tokens, kinds).filter((chain) => chain.operands.length > 1);
 
-/** The run of operands that is the whole of `content`, if one is: the one from its first outermost `:`, since an
- *  operand starting the content holds no such `:` and a run inside brackets ends within them. Read alone, it leaves
- *  the runs nested in its operands unread, which every enclosing group would read again. */
+/** Whether every bracket and array among `tokens` closes, and closes inside the one around it. */
+export function isWellNested(tokens: readonly FormulaToken[]): boolean {
+  const open: string[] = [];
+  const closesInOrder = tokens.every((token) => {
+    if (token.kind !== "other") return true;
+    if (BRACKETS[token.text] !== undefined) open.push(token.text);
+    return CLOSERS[token.text] === undefined || open.pop() === CLOSERS[token.text];
+  });
+  return closesInOrder && open.length === 0;
+}
+
+/** The run of operands that is the whole of `content`, if one is. Where brackets nest, the one from its first
+ *  outermost `:`, since an operand starting the content holds no such `:` and a run inside brackets ends within them;
+ *  read alone, it leaves the runs nested in its operands unread, which every enclosing group would read again. Where
+ *  they cross, a run inside may reach past that `:` (`(SUM(A1:{):SUM(})):B2`), so every run is read in turn. */
 function wholeRun(content: readonly FormulaToken[], kinds: GroupKinds): RangeChain | undefined {
+  if (!isWellNested(content))
+    return operandRuns(content, kinds).find((run) => run.operands[0]?.first === 0 && run.operands.at(-1)?.last === content.length - 1);
   const colon = firstOutermostColon(content);
   const extents = colon === -1 ? undefined : chainExtents(content, colon);
   if (extents === undefined || extents[0]?.first !== 0 || extents.at(-1)?.last !== content.length - 1) return undefined;
@@ -373,7 +404,7 @@ function quotedSpanAt(tokens: readonly FormulaToken[], index: number, inRuns: Re
 /** Every span of sheets among `tokens` standing alone, not joined by `:` to another operand: its first and last token.
  *  A span joined to more is its chain's to answer (`chainSheet`). */
 export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
-  const runs = operandRuns(tokens, new Map());
+  const runs = operandRuns(tokens, groupKindsFor(tokens));
   const inRuns = new Set(runs.flatMap(({ operands }) => operands.map((operand) => operand.first)));
   const fromRuns = runs
     .filter(({ operands }) => isLoneSpan(tokens, operands))
@@ -398,14 +429,14 @@ function wholeOperands(tokens: readonly FormulaToken[], kinds: GroupKinds): Rang
 /** The operands of `tokens` when the whole of them is one reference: an operand (perhaps bracketed) or a chain of
  *  references; null otherwise. */
 export function wholeReference(tokens: readonly FormulaToken[]): RangeOperand[] | null {
-  const operands = wholeOperands(tokens, new Map());
+  const operands = wholeOperands(tokens, groupKindsFor(tokens));
   return operands !== null && operands.every((operand) => operand.kind === "reference") ? operands : null;
 }
 
 /** Whether the whole of `tokens` is one range chain with an operand that is no reference: one decided by a value or an
  *  error, or waiting on a call evaluated in turn. Such an argument is evaluated, never read as a table of cells. */
 export function isRangeWithNonReference(tokens: readonly FormulaToken[]): boolean {
-  const operands = wholeOperands(tokens, new Map());
+  const operands = wholeOperands(tokens, groupKindsFor(tokens));
   return operands !== null && operands.length > 1 && decidingOperand({ operands }) !== undefined;
 }
 
@@ -464,7 +495,7 @@ function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): b
 function bracketedEnds(tokens: readonly FormulaToken[], operand: RangeOperand): SheetedEnd[] | null {
   const { first, last } = innermostGroup(tokens, operand);
   const content = tokens.slice(first + 1, last);
-  const operands = wholeOperands(content, new Map());
+  const operands = wholeOperands(content, groupKindsFor(content));
   const start = nextSolid(content, 0, 1);
   if (operands === null) return null;
   const read = sheetedEnds(content.slice(start), operands);

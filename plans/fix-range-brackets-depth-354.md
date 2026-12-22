@@ -22,8 +22,13 @@ Behaviour-preserving: which brackets go is unchanged.
 - bracketDropBatch.ts (new, pure): which pairs go in one pass. Several go together only where the one-pair-a-pass order
   reaches the same: the first alone when any droppable operand has a neighbour other than a space, `:`, `,`, an
   operator or a bracket on its own side (`#(A1)`, `(A1)(B2)`, `B2!(B2)`); every droppable one in a formula naming no
-  sheet; otherwise the first chain's first droppable and its droppable calls, and the same for each chain no other
-  chain holds, meets or touches, with a separator or a call's bracket beside it.
+  sheet; otherwise, unless names are bound, every droppable one in a term naming no sheet (the formula or a call's
+  argument list parted at each comma and operator outside its groups), and the first chain's first droppable and its
+  droppable calls, and the same for each chain no other chain holds, meets or touches, with a separator or a call's
+  bracket beside it. Where brackets cross or stay open no term is read.
+- rangeOperands.ts: where a group's brackets cross (`(SUM(A1:{):SUM(})):B2`), its content is read run by run as on
+  main, since a run inside may reach past the outermost `:`. Tokens sharing one object at two places get a kind map
+  that remembers nothing.
 
 ## Verification
 
@@ -40,5 +45,8 @@ Behaviour-preserving: which brackets go is unchanged.
 
 ## Left as it is
 
-A chain nested in a right operand is read as a chain only once its brackets go, so it takes a pass per level: time
-quadratic in that depth, where it was cubic. Plain deep brackets elsewhere in the engine are not this change.
+- A chain nested in a right operand is read as a chain only once its brackets go, so it takes a pass per level: time
+  quadratic in that depth, where it was cubic.
+- One pass over a chain nested in a left operand still reads each group's content to find its outermost `:`, so a
+  single pass is quadratic in that depth; the rewrite as a whole no longer multiplies that by the depth.
+- Plain deep brackets elsewhere in the engine are not this change.

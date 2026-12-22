@@ -18,7 +18,7 @@ import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { endKind } from "./referenceRuns";
 import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
-import { chainSheet, rangeChains, wholeReference, writtenDecision, type GroupKinds, type RangeChain, type RangeOperand } from "./rangeOperands";
+import { chainSheet, groupKindsFor, rangeChains, wholeReference, writtenDecision, type GroupKinds, type RangeChain, type RangeOperand } from "./rangeOperands";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { isSpreadsheetError, SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -267,7 +267,7 @@ function withStandingDropped(
  *  a time, as many pairs a pass as `droppedTogether` finds dropping the first pair each pass would reach the same.
  *  `kinds` outlives a pass: a pass only leaves tokens out. */
 function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[] {
-  const kinds: GroupKinds = new Map();
+  const kinds = groupKindsFor(tokens);
   const reached: { tokens: readonly FormulaToken[]; next: readonly FormulaToken[] | null } = { tokens, next: withOnceDropped(tokens, kinds) };
   while (reached.next !== null) {
     reached.tokens = reached.next;

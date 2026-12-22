@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
+import { formulaTokens } from "../../src/engine/formulaTokens.ts";
+import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
 import { callChainFormula, chainFormula, neighbouringChainsFormula } from "./rangeChainFormulaGenerator.ts";
@@ -537,6 +539,18 @@ describe("several pairs dropped in one pass, as main drops them one pair a pass"
     assert.equal(withRangeOperandBracketsDropped(formula), "SUM(SUM(A1:B2):A1((1):(INDEX(A1:B2,1,1)):(IF(1,A1,Sheet2!B1)))");
   });
 
+  it("reads a chain whose brackets cross as main does: a run inside reaches past the outer `:`", () => {
+    assert.equal(withRangeOperandBracketsDropped("(SUM(A1:{):SUM(})):B2"), "(SUM(A1:{):SUM(})):B2");
+    assert.equal(withRangeOperandBracketsDropped("SUM((SUM(A1:{):SUM(})):B2)"), "SUM((SUM(A1:{):SUM(})):B2)");
+  });
+
+  it("reads tokens sharing one object at two places as it reads them apart", () => {
+    const body = "(A1):B2+(12):B2";
+    const shared = formulaTokens(body, SPREADSHEET_ERRORS);
+    [shared[6], shared[8]] = [shared[0], shared[2]];
+    assert.equal(withRangeOperandBracketsDropped(body, shared), "A1:B2+(12):B2");
+  });
+
   it("reads a LET left uncalled by a drop as main does", () => {
     assert.equal(withRangeOperandBracketsDropped("SUM((B2):IF(1,A1,Sheet2!B1))+LET (A1):B2"), "SUM(B2:IF(1,A1,Sheet2!B1))+LET A1:B2");
   });
@@ -553,12 +567,14 @@ describe("a long formula of chains", () => {
     assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
   });
 
-  it("reads chains nested deep in a left or a right operand in time far below cubic, without a stack as deep", () => {
+  it("reads chains nested deep in a left or a right operand, beside a sheet or not, in time far below cubic, without a stack as deep", () => {
     const left = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `(${inner}):B2`, "A1");
     const right = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `A1:(${inner})`, "B2");
     const started_ms = performance.now();
     assert.equal(withRangeOperandBracketsDropped(`ROWS(${left})`), `ROWS(A1${":B2".repeat(NESTED_DEPTH)})`);
     assert.equal(withRangeOperandBracketsDropped(`ROWS(${right})`), `ROWS(${"A1:".repeat(NESTED_DEPTH)}B2)`);
+    assert.equal(withRangeOperandBracketsDropped(`${left}+Sheet2!A1`), `A1${":B2".repeat(NESTED_DEPTH)}+Sheet2!A1`);
+    assert.equal(withRangeOperandBracketsDropped(`SUM(${left},Sheet2!A1)`), `SUM(A1${":B2".repeat(NESTED_DEPTH)},Sheet2!A1)`);
     assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
   });
 

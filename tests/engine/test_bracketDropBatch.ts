@@ -43,10 +43,25 @@ describe("droppedTogether", () => {
     assert.deepEqual(batched("(A1):B2+(C3):D4+Sheet2!A1"), ["(A1)", "(C3)"]);
   });
 
-  it("leaves out, where a sheet is named, a chain beside a group's bracket, inside another or binding names", () => {
-    assert.deepEqual(batched("(A1):B2+((C3):D4)+Sheet2!A1"), ["(A1)"]);
-    assert.deepEqual(batched("((A1):B2):C3+Sheet2!A1"), ["(A1)"]);
+  it("takes every droppable operand in a term naming no sheet, parted from one that does by an operator or comma", () => {
+    assert.deepEqual(batched("((A1):B2):(C3)+Sheet2!A1"), ["(A1)", "((A1):B2)", "(C3)"]);
+    assert.deepEqual(batched("SUM(((A1):B2):C3,Sheet2!A1)"), ["(A1)", "((A1):B2)"]);
+    assert.deepEqual(batched("Sheet2!A1 - (A1):(B2)"), ["(A1)", "(B2)"]);
+  });
+
+  it("leaves out, where a sheet is named, a chain whose term names it, in a group, a call or an operand", () => {
+    assert.deepEqual(batched("((A1):(B2)+Sheet2!A1)"), ["(A1)"]);
+    assert.deepEqual(batched("(A1):(B2):SUM(1,Sheet2!A1)"), ["(A1)"]);
+    assert.deepEqual(batched("(A1):(B2):(C3!D4)"), ["(A1)"]);
+  });
+
+  it("leaves out, where a sheet is named, a chain inside another beside a group's bracket, or binding names", () => {
+    assert.deepEqual(batched("(A1):B2+((C3):(D4)+Sheet2!A1)"), ["(A1)"]);
     assert.deepEqual(batched("(A1):B2+(C3):D4+Sheet2!A1", true), ["(A1)"]);
+  });
+
+  it("takes no term where brackets cross or stay open", () => {
+    assert.deepEqual(batched("((A1):(B2)}+Sheet2!A1"), ["(A1)"]);
   });
 
   it("takes nothing from chains with nothing to drop", () => {
