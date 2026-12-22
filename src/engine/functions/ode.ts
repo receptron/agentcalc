@@ -23,7 +23,7 @@ const SPAN_LENGTH = 2;
 const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
 
 /** What the LAMBDA answers: one number per component (any shape), its own error, or #VALUE! for anything else. */
-function derivativesAnswer(value: FormulaValue, count: number): Read<number[]> {
+export function derivativesAnswer(value: FormulaValue, count: number): Read<number[]> {
   if (isSpreadsheetErrorValue(value)) return value;
   const cells = isCellArray(value) ? value.flat() : [value];
   const error = cells.find(isSpreadsheetErrorValue);

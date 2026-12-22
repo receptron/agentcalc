@@ -188,6 +188,7 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "INTEG.TEXT",
   "TAYLOR",
   "ODE.SOLVE",
+  "ODE.BVP",
   "INTEGRATE",
   "INTEGRATE2",
   "ROOT",
