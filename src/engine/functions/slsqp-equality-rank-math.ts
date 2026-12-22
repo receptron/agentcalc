@@ -120,7 +120,11 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
       const carriesRounding = reach.some((entry, column) => entry !== 0 && written[above]?.has(column));
       const exact = swap && !carriesRounding && isExactlySwapped(row, v, length);
       activeEnd[above] = Math.max(activeEnd[above] ?? 0, length - 1);
-      if (reflectorWeight(row, v) !== 0) work[above] = reflected(row, v, tau, length);
+      const weight = reflectorWeight(row, v);
+      if (weight !== 0) work[above] = reflected(row, v, tau, length);
+      // dlarf scales the weight by τ before it updates the row: past the largest double that or an entry it writes
+      // overflows, and scipy's reduction is no longer finite.
+      health.representable &&= Number.isFinite(tau * weight) && (work[above] ?? []).every(Number.isFinite);
       if (exact) return;
       reach.forEach((entry, column) => entry !== 0 && written[above]?.add(column));
       rounded[above] = true;

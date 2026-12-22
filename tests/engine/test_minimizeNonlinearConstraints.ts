@@ -643,6 +643,14 @@ describe("the search with LAMBDA constraints: overflow in scipy's reductions", (
     assert.deepEqual(spilled(formula("1E100")), [1, 0, 0, -1, 16]);
   });
 
+  it("is #NUM! where a reflector's update of the row above overflows, as scipy's status 7 or 5, and stops where scipy does scaled down", () => {
+    const formula = (scale: string, box: string): string =>
+      `=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048+INDEX(p,1)^2/4096),{0,0,0,0},${box},,,,,,,LAMBDA(p,HSTACK(INDEX(p,2)+${scale}*INDEX(p,4),INDEX(p,3)+3*INDEX(p,4))))`;
+    assert.deepEqual(spilled(formula("1E308", ",")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("1E308", "-1,1")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("1E300", ",")), [0, 0, 0, 0, 0, 10]);
+  });
+
   it("is #NUM! where a least-distance column overflows, as scipy's status 4, and answers the row scaled down", () => {
     const formula = (scale: string): string => `=MINIMIZE(LAMBDA(p,INDEX(p,1)-INDEX(p,2)+INDEX(p,2)^2),{0,0},,,,,,,,LAMBDA(p,${scale}*INDEX(p,1)))`;
     assert.deepEqual(spilled(formula("-1.4E308")), ["#NUM!"]);

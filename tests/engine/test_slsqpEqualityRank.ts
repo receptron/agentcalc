@@ -284,6 +284,23 @@ describe("isEqualitySingular", () => {
     assert.equal(isEqualitySingular([[0, 1e300, 1e300]]), false);
   });
 
+  it("is singular where a reflector's update of a row above overflows, as dgerqf's τ times the weight does", () => {
+    assert.equal(
+      isEqualitySingular([
+        [0, 1, 0, 1e308],
+        [0, 0, 1, 3],
+      ]),
+      true,
+    );
+    assert.equal(
+      isEqualitySingular([
+        [0, 1, 0, 1e300],
+        [0, 0, 1, 3],
+      ]),
+      false,
+    );
+  });
+
   it("passes no rows, independent rows, and rows small but past epsilon by more than the factor's rounding", () => {
     NONSINGULAR.forEach((rows) => assert.equal(isEqualitySingular(rows), false, JSON.stringify(rows)));
   });
