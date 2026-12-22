@@ -7,14 +7,15 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
-import { completeRows, type CompleteRows } from "./completeRows";
+import type { CompleteRows } from "./completeRows";
+import { blockCompleteRows, blockHeight } from "./cellBlock";
 import { clusterColumn, dbscanColumn, distanceMatrix, KMEANS_PARTS, kMeansTable, linkageOf, mahalanobisColumn } from "./clustering-table-math";
 import { LINKAGE_METHODS } from "./linkage-math";
 import { metricArg } from "./metric-arg";
 import type { Matrix } from "./matrix-math";
 import { mersenneTwister } from "./mt19937";
 import { sampleSeed } from "./sample-math";
-import { cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
+import { cellBlock, completeRowsArg, isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 // scikit-learn's DBSCAN default min_samples.
@@ -22,7 +23,7 @@ const DEFAULT_MIN_SAMPLES = 5;
 // The seed k-means++ draws from when none is given, so a formula without one still answers the same each time.
 const DEFAULT_SEED = 0;
 
-const tableAt = (args: string[], context: FunctionContext, at: number): Read<CompleteRows> => completeRows(cellGrid(args, context, at));
+const tableAt = (args: string[], context: FunctionContext, at: number): Read<CompleteRows> => completeRowsArg(args, context, at);
 
 /** A whole number at `at` (truncated), `fallback` when left out. */
 function wholeArg(args: string[], context: FunctionContext, at: number, fallback?: number): Read<number> {
@@ -51,10 +52,10 @@ const mahalanobisHandler: FunctionHandler = (args, context) => {
 
 /** Starting centres given as a block: each cell a number, or #VALUE!. */
 function centresArg(args: string[], context: FunctionContext, at: number): Read<Matrix> {
-  const grid = cellGrid(args, context, at);
-  const read = completeRows(grid);
+  const block = cellBlock(args, context, at);
+  const read = blockCompleteRows(block);
   if (isSpreadsheetErrorValue(read)) return read;
-  return read.rows.length === grid.length ? read.rows : VALUE_ERROR;
+  return read.rows.length === blockHeight(block) ? read.rows : VALUE_ERROR;
 }
 
 /** KMEANS's start: the centres at 3, or else the stream the seed at 2 begins. */

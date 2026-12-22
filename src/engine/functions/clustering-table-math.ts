@@ -7,7 +7,7 @@
 
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { alignedRows, type CompleteRows } from "./completeRows";
+import { alignedRows, isTooLargeToLayOut, type CompleteRows } from "./completeRows";
 import { dbscanLabels } from "./dbscan-math";
 import { crossDistances, distanceOver, EUCLIDEAN, inverseCovariance, MAX_DISTANCE_PAIRS, type Metric } from "./distance-metrics-math";
 import { flatClusters } from "./flat-clusters-math";
@@ -20,15 +20,17 @@ import type { Matrix } from "./matrix-math";
 const distanceCell = (value: number): CellValue => (Number.isNaN(value) ? DIV_ZERO_ERROR : value);
 
 /** One answer column aligned with the table's rows. */
-const labelColumn = (labels: readonly number[], data: CompleteRows): CellArray =>
+const labelColumn = (labels: readonly number[], data: CompleteRows): CellArray | SpreadsheetError =>
   alignedRows(
     labels.map((label) => [label]),
     data,
     1,
   );
 
-/** The answer rows laid on the table's rows, then the columns on the other table's rows. */
-function alignedSquare(block: CellArray, rows: CompleteRows, columns: CompleteRows): CellArray {
+/** The answer rows laid on the table's rows, then the columns on the other table's rows; #NUM! when that is too
+ *  large to lay out. */
+function alignedSquare(block: CellArray, rows: CompleteRows, columns: CompleteRows): CellArray | SpreadsheetError {
+  if (isTooLargeToLayOut(rows.height, columns.height)) return NUM_ERROR;
   const across = new Map(columns.kept.map((row, index) => [row, index]));
   const widened = block.map((row) => Array.from({ length: columns.height }, (_, column): CellValue => row[across.get(column) ?? -1] ?? ""));
   return alignedRows(widened, rows, columns.height);

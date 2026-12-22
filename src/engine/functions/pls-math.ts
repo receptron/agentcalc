@@ -337,7 +337,7 @@ export interface PlsRequest {
 }
 
 /** Each kept row's scores, one per component, laid back onto the table's rows. */
-const alignedComponents = (fit: PlsFit, kind: "xScores" | "yScores", data: CompleteRows): CellArray =>
+const alignedComponents = (fit: PlsFit, kind: "xScores" | "yScores", data: CompleteRows): CellArray | SpreadsheetError =>
   alignedRows(asColumns(fit.components, kind), data, fit.components.length);
 
 /** One row: the Pearson correlation of each component's X and Y scores; a component's error is the answer. */

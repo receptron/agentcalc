@@ -123,5 +123,5 @@ export function pcaTable(request: PcaRequest): CellArray | SpreadsheetError {
   if (request.part === "summary") return summaryTable(fit.components.eigenvalues, fit.count);
   if (request.part === "loadings") return namedBlock(leadingColumns(fit.components.loadings, fit.count), names, request.names);
   const scores = alignedRows(scoreRows(fit.centred, fit.components.loadings, fit.count), request.data, fit.count);
-  return request.names ? [names, ...scores] : scores;
+  return request.names && !isSpreadsheetErrorValue(scores) ? [names, ...scores] : scores;
 }

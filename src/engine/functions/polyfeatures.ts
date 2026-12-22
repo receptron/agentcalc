@@ -5,15 +5,15 @@
 
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { alignedRows, completeRows } from "./completeRows";
+import { alignedRows } from "./completeRows";
 import { polynomialNames, polynomialRow, polynomialSettings } from "./polynomial-features-math";
-import { allRead, booleanArg, cellGrid, numberArg } from "./table-args";
+import { allRead, booleanArg, completeRowsArg, numberArg } from "./table-args";
 
 const [DEGREE_AT, INTERACTION_AT, BIAS_AT] = [1, 2, 3];
 
 // POLYFEATURES(data, degree, [interaction_only], [include_bias])
 const polyFeaturesHandler: FunctionHandler = (args, context) => {
-  const data = completeRows(cellGrid(args, context, 0));
+  const data = completeRowsArg(args, context, 0);
   if (isSpreadsheetErrorValue(data)) return data;
   const degree = numberArg(args, context, DEGREE_AT);
   if (isSpreadsheetErrorValue(degree)) return degree;
@@ -25,7 +25,8 @@ const polyFeaturesHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(settings)) return settings;
   const names = polynomialNames(data.width, settings);
   const rows = data.rows.map((row) => polynomialRow(row, settings).map(finiteOrNum));
-  return [names, ...alignedRows(rows, data, names.length)];
+  const aligned = alignedRows(rows, data, names.length);
+  return isSpreadsheetErrorValue(aligned) ? aligned : [names, ...aligned];
 };
 
 functionRegistry.register({
