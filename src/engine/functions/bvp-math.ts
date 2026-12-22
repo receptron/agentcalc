@@ -67,13 +67,13 @@ function meshOf(x: readonly number[]): Mesh {
 const at = (nodes: Nodes, j: number): number[] => nodes[j] ?? [];
 
 /** The two functions metered and budgeted: #NUM! once the budget is spent or for a value that is no finite number. */
-function budgeted(f: Derivatives, bc: BoundaryResiduals, meter: WorkMeter): Pick<Problem, "f" | "bc"> {
+function budgeted(f: Derivatives, bc: BoundaryResiduals, meter: WorkMeter, budget: number): Pick<Problem, "f" | "bc"> {
   const spent = { evaluations: 0 };
   const checked = (answer: Read<number[]>): Read<number[]> => (isSpreadsheetErrorValue(answer) || answer.every(Number.isFinite) ? answer : NUM_ERROR);
   const spend = (): boolean => {
     spent.evaluations += 1;
     meter(1);
-    return spent.evaluations <= MAX_BVP_EVALUATIONS;
+    return spent.evaluations <= budget;
   };
   return { f: (x, y) => (spend() ? checked(f(x, y)) : NUM_ERROR), bc: (ya, yb) => (spend() ? checked(bc(ya, yb)) : NUM_ERROR) };
 }
@@ -353,6 +353,12 @@ function refined(mesh: Mesh, rms: readonly number[], tol: number): number[] {
 /** Whether the mesh has two points or more, strictly increasing. */
 export const meshFits = (x: readonly number[]): boolean => x.length >= 2 && x.every((value, j) => j === 0 || value > (x[j - 1] ?? value));
 
+/** Who is told of each call, and how many calls the solution may spend. */
+export interface BvpLimits {
+  meter?: WorkMeter;
+  budget?: number;
+}
+
 interface Round {
   y: Nodes;
   spline: number[][][];
@@ -376,12 +382,16 @@ function refinementRound(problem: Problem, mesh: Mesh, guess: Nodes): Read<Round
 }
 
 /** The solution of y' = f(x, y), bc(y(a), y(b)) = 0 from the guess (a row per point of x), as solve_bvp finds it:
- *  the spline at each point of x, a row of components. #NUM! for a mesh of fewer than two points or not strictly
- *  increasing, a singular Jacobian, a mesh past 1000 nodes, boundary residuals left above tol after 10 rounds
- *  without refinement, or a budget spent. */
-export function solveBvp(f: Derivatives, bc: BoundaryResiduals, x: readonly number[], guess: Nodes, tol: number, meter: WorkMeter = unmetered): Read<Nodes> {
-  if (!meshFits(x)) return NUM_ERROR;
-  const problem: Problem = { ...budgeted(f, bc, meter), n: at(guess, 0).length, tol: Math.max(tol, MIN_TOL) };
+ *  the spline at each point of x, a row of components. #NUM! where solve_bvp fails (a singular Jacobian, a mesh
+ *  that would pass its node cap, boundary residuals above tol when the mesh settles on or after its last round),
+ *  for a mesh solve_bvp refuses, and when the calls of the two functions pass the budget, which scipy has not. */
+export function solveBvp(f: Derivatives, bc: BoundaryResiduals, x: readonly number[], guess: Nodes, tol: number, limits: BvpLimits = {}): Read<Nodes> {
+  if (!meshFits(x) || x.length > MAX_NODES) return NUM_ERROR;
+  const problem: Problem = {
+    ...budgeted(f, bc, limits.meter ?? unmetered, limits.budget ?? MAX_BVP_EVALUATIONS),
+    n: at(guess, 0).length,
+    tol: Math.max(tol, MIN_TOL),
+  };
   const run = { mesh: meshOf(x), y: guess, iteration: 0 };
   for (;;) {
     const round = refinementRound(problem, run.mesh, run.y);

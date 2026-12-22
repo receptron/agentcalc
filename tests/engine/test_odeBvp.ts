@@ -144,6 +144,10 @@ describe("ODE.BVP's arguments", () => {
       `=ODE.BVP(${swap}, LAMBDA(ya, yb, HSTACK(INDEX(ya, 1), INDEX(ya, 1))), {0;1}, 0)`,
     ].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
     assert.equal(formulaValue(`=ODE.BVP(${swap}, LAMBDA(ya, yb, NA()), {0;1}, 0)`), "#N/A");
+    assert.equal(formulaValue(`=ODE.BVP(LAMBDA(x, y, 1/x), ${ends}, {0;1}, 0)`), "#DIV/0!");
+    assert.equal(formulaValue(`=ODE.BVP(LAMBDA(x, y, 1/x), ${ends}, {0;1}, {0;0})`), "#DIV/0!");
+    assert.equal(formulaValue(`=ODE.BVP(LAMBDA(x, y, NA()), ${ends}, {0;1}, 0)`), "#N/A");
+    assert.equal(formulaValue(`=ODE.BVP(${swap}, LAMBDA(ya, ya), {0;1}, 0, -1)`), "#VALUE!");
     assert.equal(formulaValue(`=ODE.BVP(LAMBDA(x, y, HSTACK(INDEX(y, 2), 1/(x-0.5))), ${ends}, {0;1}, 0)`), "#DIV/0!");
   });
 
@@ -171,20 +175,24 @@ describe(`generated problems (seed ${baseSeed}; rerun with ODE_BVP_SEED=${baseSe
     });
   });
 
-  it("spends no more than the evaluation budget, every call told to the meter", () => {
-    const state = { calls: 0 };
-    const answer = solveBvp(
-      (_x, y) => [y[1] ?? 0, 400 * (y[0] ?? 0)],
-      (ya, yb) => [(ya[0] ?? 0) - 1, yb[0] ?? 0],
-      [0, 1],
-      [
-        [0, 0],
-        [0, 0],
-      ],
-      1e-12,
-      (calls) => void (state.calls += calls),
-    );
-    assert.ok(Array.isArray(answer) || answer === NUM_ERROR);
-    assert.ok(state.calls > 0 && state.calls <= MAX_BVP_EVALUATIONS + 1, String(state.calls));
+  it("stops with #NUM! once the calls pass the budget, having called the functions exactly that often", () => {
+    forTrials(baseSeed + 2, 10, (random) => {
+      const budget = 1 + Math.floor(random() * 200);
+      const state = { calls: 0, metered: 0 };
+      const answer = solveBvp(
+        (_x, y) => ((state.calls += 1), [y[1] ?? 0, 400 * (y[0] ?? 0)]),
+        (ya, yb) => ((state.calls += 1), [(ya[0] ?? 0) - 1, yb[0] ?? 0]),
+        [0, 1],
+        [
+          [0, 0],
+          [0, 0],
+        ],
+        1e-12,
+        { meter: (calls) => void (state.metered += calls), budget },
+      );
+      assert.equal(answer, NUM_ERROR);
+      assert.deepEqual([state.calls, state.metered], [budget, budget + 1]);
+    });
+    assert.ok(MAX_BVP_EVALUATIONS > 0);
   });
 });

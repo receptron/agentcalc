@@ -1,6 +1,7 @@
 /**
  * Gaussian elimination with partial pivoting over sparse rows, for systems whose nonzeros in a column all
- * lie above a known row: a collocation system, whose rows each touch two neighbouring blocks of unknowns.
+ * lie above a known row, fill-in included: a collocation system, whose interval rows each touch two neighbouring
+ * blocks of unknowns and whose boundary rows, placed first, touch the first and last.
  * Pure: rows in, a factorization that solves for any right-hand side out, or null when a pivot is exactly 0.
  */
 
@@ -20,9 +21,10 @@ export interface SparseLu {
   eliminations: Elimination[];
 }
 
-/** The rows not yet pivoted, below the window, with a nonzero in the column. */
+/** The rows not yet pivoted, below the window, with a nonzero in the column; pending runs in row order. */
 function candidates(rows: readonly SparseRow[], pending: readonly number[], column: number, window: number): number[] {
-  const below = pending.filter((row) => row < window);
+  const end = pending.findIndex((row) => row >= window);
+  const below = end === -1 ? pending : pending.slice(0, end);
   return below.filter((row) => (rows[row]?.get(column) ?? 0) !== 0);
 }
 
