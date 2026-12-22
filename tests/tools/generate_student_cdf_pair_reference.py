@@ -54,7 +54,7 @@ rng = random.Random(SEED)
 
 
 def mass_terms(x, b):
-    """About how many terms the mass series takes: it rises until n·(1 − x) passes (b + ½)·x."""
+    """A rough size of the mass series, past the peak its terms rise to while n·(1 − x) < (b + ½)·x − 3/2."""
     return float((b + HALF) * x / (1 - x)) + 1
 
 

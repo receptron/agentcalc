@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { valuesOf } from "./formulaColumns.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { studentCdf, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
+import { studentCdf, studentCdfFromBeta, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { logsOfRatioShare } from "../../src/engine/functions/ratio-share-math.ts";
 import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
@@ -27,6 +27,10 @@ const SWEEP_DFS = [CENTRAL_MASS_DF_BELOW, 0.3, 1, 7.5, 120, 4.4e4, nextAfter(LAR
 const SWEEP_STEPS = 400;
 const SWEEP_LOG_SPAN = 12;
 const NEIGHBOURS = 16;
+// Where each route's answer differs from its neighbour's in the last digits, so a moved bound shows.
+const ROUTE_XS = [0.15, 1, 2];
+// The incomplete beta's own error, which the integrand keeps for its speed.
+const INTEGRAND_UNITS = 64;
 const SCALE = 4;
 // Far out at a large ν: the tail is far below the last digit of 1.
 const FAR_OUT = { x: 40, df: 1e4 };
@@ -75,14 +79,17 @@ describe("Student's t CDF above ½ at an ordinary ν (#351)", () => {
     });
   });
 
-  it("never steps down as x rises, across x and between neighbouring doubles", () => {
+  it("never steps down as x rises, across x and between each of the next doubles", () => {
     SWEEP_DFS.forEach((df) => {
       const grid = Array.from({ length: SWEEP_STEPS }, (_, k) => Math.max(1, Math.sqrt(df)) * Math.exp(SWEEP_LOG_SPAN * (k / SWEEP_STEPS - HALF)));
       grid.reduce((previous, x) => {
         const answer = studentCdf(x, df);
         assert.ok(answer >= previous, `ν ${df}, x ${x}`);
-        const neighbours = Array.from({ length: NEIGHBOURS }).reduce<number>((t) => nextAfter(t, Number.POSITIVE_INFINITY), x);
-        assert.ok(studentCdf(neighbours, df) >= answer, `ν ${df}, x ${x} and ${NEIGHBOURS} doubles up`);
+        Array.from({ length: NEIGHBOURS }).reduce<number>((t) => {
+          const up = nextAfter(t, Number.POSITIVE_INFINITY);
+          assert.ok(studentCdf(up, df) >= studentCdf(t, df), `ν ${df}, x ${t} and the next double`);
+          return up;
+        }, x);
         return answer;
       }, HALF);
     });
@@ -91,9 +98,20 @@ describe("Student's t CDF above ½ at an ordinary ν (#351)", () => {
 
 describe("the CDF's route by ν", () => {
   it("takes the pair route from the central mass's bound up to LARGE_DF, and the central mass below it", () => {
-    [CENTRAL_MASS_DF_BELOW, 1, nextAfter(LARGE_DF, 0)].forEach((df) => assert.equal(studentCdf(2, df), studentCdfAboveMedian(2, df)));
     const below = nextAfter(CENTRAL_MASS_DF_BELOW, 0);
-    assert.equal(studentCdf(2, below), HALF + studentCentralMass(2, below));
+    ROUTE_XS.forEach((x) => {
+      [CENTRAL_MASS_DF_BELOW, 1, nextAfter(LARGE_DF, 0)].forEach((df) => assert.equal(studentCdf(x, df), studentCdfAboveMedian(x, df), `x ${x}, ν ${df}`));
+      assert.equal(studentCdf(x, below), HALF + studentCentralMass(x, below), `x ${x}`);
+      assert.equal(studentCdf(x, LARGE_DF), studentCdfFromBeta(x, LARGE_DF), `x ${x}`);
+    });
+  });
+
+  it("leaves an integrand's CDF on the incomplete beta, the pair route's answer within a few units of it", () => {
+    ROUTE_XS.forEach((x) => {
+      const { logX, logComplement } = logsOfRatioShare(Math.log(3) - 2 * Math.log(x));
+      assert.equal(studentCdfFromBeta(x, 3), 1 - regularizedBetaFromLogs(logX, logComplement, 3 / 2, HALF, HALF));
+      assert.ok(unitsApart(studentCdfFromBeta(x, 3), studentCdf(x, 3)) <= INTEGRAND_UNITS, `x ${x}`);
+    });
   });
 
   it("applies the caller's scale to the answer, and leaves the upper tail at x > 0 on its incomplete beta", () => {

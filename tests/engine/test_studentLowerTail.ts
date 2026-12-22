@@ -97,9 +97,10 @@ describe("isCentralMassRoute", () => {
     assert.equal(isCentralMassRoute(1), false);
   });
 
-  it("keeps 1 − tail for a NaN or infinite ν, so an error answer stays one", () => {
+  it("routes neither a NaN nor an infinite ν to the central mass, and a NaN ν answers NaN", () => {
     assert.equal(isCentralMassRoute(Number.NaN), false);
     assert.equal(isCentralMassRoute(Number.POSITIVE_INFINITY), false);
+    assert.ok(Number.isNaN(studentCdf(2, Number.NaN)));
   });
 
   it("sits at the measured bound, above the earlier one, so the ν #351 names take the mass", () => {

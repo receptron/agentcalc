@@ -13,13 +13,16 @@ A new pure module, `student-cdf-pair-math.ts`, takes the CDF in double-double an
 
 - x = r/(1 + r), y = 1 − x, r = x²/ν, read from `preciseLogSquareRatio` and ln(1 + r) as pairs.
 - Two series of positive terms, I_z(p, q) = z^p (1 − z)^q / (p B(p, q)) · Σ (p + q)ₙ/(p + 1)ₙ zⁿ: the tail ½·I_y(ν/2, ½)
-  and the mass ½·I_x(½, ν/2). The one with fewer terms (rise to the peak plus the fall to a pair's last digit) is summed.
+  and the mass ½·I_x(½, ν/2). The one in the smaller variable is summed: both share p + q, and the terms rise while
+  n(1 − z) < (p + q)z − (p + 1), then fall like zⁿ.
 - ln B(a, ½) = ½ ln π − (ln Γ(a + ½) − ln Γ(a)); the difference from its asymptotic series in 1/z (coefficients
   (2^(1−2k) − 2) B₂ₖ / (2k(2k − 1))) after moving a up to `ASYMPTOTIC_FROM` by Γ(z + 1) = z Γ(z), the products as pairs.
 - Where (ν/2)·ln(1 + r) passes −`NEGLIGIBLE_LOG` the tail is far below the last digit of 1, and the answer is 1.
 
 `studentUpperTail` takes it for t < 0 (the CDF at −t) at ν from the bound up to `LARGE_DF`. The upper tail at t > 0,
-the two-tailed tail and the quantile are unchanged.
+the two-tailed tail and the quantile are unchanged. The series costs many times the incomplete beta, so the conditional
+CDFs inside MVT.DIST's lattice and the bivariate t's quadrature take `studentCdfFromBeta`, main's arithmetic; their
+outer bounds and every scalar CDF take the series.
 
 ## Tests
 

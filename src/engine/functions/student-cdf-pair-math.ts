@@ -2,8 +2,8 @@
  * Student's t CDF P(T ≤ t) for t > 0 at an ordinary ν, carried in double-double pairs and rounded once. 1 − P(T > t)
  * keeps the incomplete beta's own error, its ln B and its continued fraction near the turn, which reaches many
  * units of the answer. Here the upper tail ½·I_y(ν/2, ½), or the mass ½·I_x(½, ν/2) between 0 and t, is a series of
- * positive terms, x^p (1 − x)^q / (p B(p, q)) · Σ (p + q)ₙ / (p + 1)ₙ xⁿ, whose front and terms are pairs; the shorter
- * of the two series is summed. x = t² / (ν + t²) = r / (1 + r) and y = 1 − x, both read from ln r. Pure.
+ * positive terms, x^p (1 − x)^q / (p B(p, q)) · Σ (p + q)ₙ / (p + 1)ₙ xⁿ, whose front and terms are pairs; the one
+ * in the smaller variable is summed. x = t² / (ν + t²) = r / (1 + r) and y = 1 − x, both read from ln r. Pure.
  */
 
 import { ddAdd, ddDivide, ddMultiply, ddNegate, ddOf, ddValue, twoSum, type DoubleDouble } from "./double-double-math";
@@ -112,13 +112,6 @@ function seriesBeta(side: SeriesSide): DoubleDouble | null {
   return ddMultiply(expPair(front), hypergeometricSum(side));
 }
 
-/** About how many terms the series takes: its terms rise until n·(1 − x) passes (p + q)·x, then fall like xⁿ. */
-function termsNeeded({ p, q, logX }: SeriesSide): number {
-  // An x that rounds to 1 (ln x lost in the pair's cancellation) never converges here.
-  if (!(logX.hi < 0)) return Number.POSITIVE_INFINITY;
-  return ((p + q) * Math.exp(logX.hi)) / -Math.expm1(logX.hi) + PAIR_DIGITS_LOG / -logX.hi;
-}
-
 /** P(T ≤ t) for finite t > 0 and an ordinary ν, rounded once. */
 export function studentCdfAboveMedian(t: number, df: number): number {
   const logRatio = preciseLogSquareRatio(t, df);
@@ -129,7 +122,8 @@ export function studentCdfAboveMedian(t: number, df: number): number {
   const logY = ddNegate(logOnePlus);
   const tail: SeriesSide = { p: df / 2, q: HALF, logX: logY, logComplement: logX };
   const mass: SeriesSide = { p: HALF, q: df / 2, logX, logComplement: logY };
-  if (termsNeeded(tail) <= termsNeeded(mass)) return complementOfHalf(seriesBeta(tail), 1);
+  // Both series share p + q, so the smaller variable converges sooner; an x that rounds to 1 never would.
+  if (logY.hi <= logX.hi) return complementOfHalf(seriesBeta(tail), 1);
   return complementOfHalf(seriesBeta(mass), -1);
 }
 
