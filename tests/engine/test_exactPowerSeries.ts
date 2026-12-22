@@ -117,6 +117,8 @@ describe("the exact route of a power", () => {
   it("starts from a_0^r at either end of the doubles and next to 1, where a huge exponent magnifies its error", () => {
     assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], 0.5), [1.3407807929942596e154, 3.7291703656001034e-155, -0]);
     assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], -0.5), [7.458340731200207e-155, -0, 0]);
+    // A quarter power takes the double-double start, its exponent read from the largest double's bits.
+    assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], 0.25), [1.157920892373162e77, 1.6102871923992833e-232, -0]);
     assert.deepEqual(exactPowerSeries([1 - 2 ** -53, 1e300], 1e18), [6.076124616751106e-49, 6.076124616751107e269]);
     assert.deepEqual(exactPowerSeries([1 + 2 ** -52, 1e300], -1e18), [3.691929035829014e-97, -3.691929035829014e221]);
   });
