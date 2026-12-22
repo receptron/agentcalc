@@ -32,7 +32,7 @@ export function sideOfCap(level: number, df: number, logCritical: number): numbe
   return sideOfDistance(farCriticalDistance(level, df));
 }
 
-/** The level, and whether the search's own measure, on its mass target level/2, puts its root past the cap. */
+/** The level, and whether the search's own measure, on its mass target level/2 where q is central (otherwise its tail), puts its root past the cap. */
 export interface PosteriorLevel {
   level: number;
   searchPastCap: () => boolean;

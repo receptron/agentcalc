@@ -3,20 +3,21 @@
 ## Problem
 
 Below the cap of its quantile search, `BAYES.NORMAL`'s t critical value solved the mass P(0 < T < t) = ½ − q with
-q = (1 − level)/2 rounded. Below a level of ½, 1 − level rounds, and the mass target is short by what it lost; at a
+q = (1 − level)/2 rounded. Below a level of ½, 1 − level rounds, in either direction, and the mass target is off by what it lost; at a
 tiny ν a small change in the mass is a large relative change in t, so the interval was off well past 1e-12 just below
 #317's log route. A level whose 1 − level rounds to 1 gave a target of 0 and a zero-width interval.
 
 ## Approach
 
 - `distribution-math.ts`: the quantile equation takes an optional mass target; `cappedStudentCritical(level, ν)` and
-  `studentCritical(level, ν)` solve with level/2 (exact, except where a subnormal level's half rounds), and `isCappedStudentCriticalPastCap(level, ν)` asks the same
+  `studentCritical(level, ν)` solve with level/2 (exact, except where halving rounds), and `isCappedStudentCriticalPastCap(level, ν)` asks the same
   equation at the cap. From a level of ½ up, 1 − level is exact and level/2 is the double ½ − q, so those answers keep
   their bits. The tail equation, used where q is below the central range, is unchanged.
 - `small-level-critical-math.ts`: where the mass P(0 < T < t) = f(0)·t·(1 − (ν + 1)/(6ν)·t² + …) is linear in t to a
-  double's digits, t = level / (2 f(0)) directly. That covers a level whose (1 − level)/2 rounds to ½ (the search
-  would start from 0) and a subnormal level whose half rounds. Left as it was: a root past the linear range with
-  (1 − level)/2 rounding to ½, which needs a ν far below any other case here.
+  double's digits, t = level / (2 f(0)) directly. That covers most levels whose (1 − level)/2 rounds to ½ and those where halving rounds. Past the linear range
+  with (1 − level)/2 rounding to ½ (ν far below 1), the search starts from the mass over f(0), a lower bound of the
+  root, and a Newton step lost in ln's rounding there counts as converged (main never searched at q = ½). At an
+  infinite ν f(0) is the normal's. Left for #423: a subnormal ν or a subnormal t, which need a scale carried through.
 - `conjugate-posterior-math.ts`: `posteriorReach` uses them; the rounded-tail predicate it replaced had no other caller.
 - Out of scope: from a level of ½ up at ν near 1e-3, the remaining error is the upper tail's own (a few units of the
   incomplete beta, magnified by 1/ν), #152's subject. The other callers of the capped quantile (POWER.TTEST, the

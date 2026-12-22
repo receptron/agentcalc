@@ -184,6 +184,7 @@ interface QuantileEquation {
   scale: number;
   rule: BracketRule;
   reachesTarget?: (t: number, df: number) => boolean;
+  stallIsConverged?: boolean;
 }
 
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
@@ -192,7 +193,15 @@ interface QuantileEquation {
 function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule, massTarget = 0.5 - q): QuantileEquation {
   if (isCentralProbability(q)) {
     const target = massTarget;
-    return { measure: studentCentralMass, target, falling: false, scale: 1, rule, reachesTarget: (t, df) => studentCentralMassReaches(t, df, target) };
+    return {
+      measure: studentCentralMass,
+      target,
+      falling: false,
+      scale: 1,
+      rule,
+      reachesTarget: (t, df) => studentCentralMassReaches(t, df, target),
+      stallIsConverged: q === HALF_TAIL,
+    };
   }
   return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule };
 }
@@ -218,7 +227,21 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
   if (isBelowRoot(equation, value)) bracket.low = t;
   else bracket.high = t;
   const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / (studentDensity(t, df) * equation.scale);
+  // At q = ½ the seed is the mass over f(0) and the root may be far below the midpoints; a step lost in ln's rounding
+  // there is converged.
+  if (next === t && equation.stallIsConverged === true) return t;
   return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : equation.rule.midpoint(bracket.low, bracket.high);
+}
+
+/** Student's t density at 0, the normal's at an infinite ν. */
+const studentDensityAtZero = (df: number): number => (df === Number.POSITIVE_INFINITY ? 1 / SQRT_2PI : studentDensity(0, df));
+
+/** The search's start: the normal quantile, or, where q rounded to ½ and leaves it nothing, the mass over f(0), a
+ *  lower bound of the root. */
+function seedOf(equation: QuantileEquation, q: number, scaledTarget: number, df: number): number {
+  if (q === HALF_TAIL && !equation.falling) return equation.target / studentDensityAtZero(df);
+  // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
+  return Math.max(normalUpperQuantile(scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q), 0);
 }
 
 /** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`; a central one as `massTarget`. */
@@ -227,9 +250,7 @@ function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale
   const equation = quantileEquation(q, scaledTarget, scale, rule, massTarget);
   const bracket = { low: 0, high: upperBracket(equation, df) };
   if (Number.isNaN(bracket.high)) return Number.NaN;
-  // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
-  const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
-  const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
+  const state = { t: Math.min(seedOf(equation, q, scaledTarget, df), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
     const next = newtonStep(state.t, equation, df, bracket);
     const converged = Math.abs(next - state.t) <= RELATIVE_STEP * Math.abs(next);
@@ -258,7 +279,7 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
  *  magnifies many times in t. From ½ up the two targets are the same double. Where the mass is linear in t to a
  *  double's digits, t is level / (2 f(0)) (small-level-critical-math). */
 function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
-  const linear = linearCritical(level, df, studentDensity(0, df));
+  const linear = linearCritical(level, df, studentDensityAtZero(df));
   return linear ?? studentUpperQuantileHalf((1 - level) / 2, df, (1 - level) / 2, 1, rule, level / 2);
 }
 

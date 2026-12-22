@@ -49,6 +49,13 @@ describe("the t critical value from the exact level (#318)", () => {
     });
   });
 
+  it("answers the normal's √(π/2)·level at a tiny level and an infinite ν, directly and through the posterior", () => {
+    const expected = Math.sqrt(Math.PI / 2) * TINY_LEVEL;
+    assert.ok(relativeError(cappedStudentCritical(TINY_LEVEL, Number.POSITIVE_INFINITY), expected) <= ISSUE_TOLERANCE);
+    const answer = normalPosterior([], { mean: 0, kappa: 1, alpha: Number.MAX_VALUE, beta: Number.MAX_VALUE }, TINY_LEVEL);
+    assert.ok(Array.isArray(answer) && relativeError(answer[REACH_COLUMN], expected) <= ISSUE_TOLERANCE, JSON.stringify(answer));
+  });
+
   it("answers mpmath's t at a level whose 1 − level rounds to 1, where the rounded tail gave 0", () => {
     assert.equal(cappedStudentUpperQuantile((1 - TINY_LEVEL) / 2, 1), 0);
     const tiny = cases.find(({ level, df }) => level === TINY_LEVEL && df === 1);

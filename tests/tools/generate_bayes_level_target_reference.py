@@ -13,13 +13,15 @@ Regenerate with:  MPLBACKEND=Agg uv run --with mpmath==1.3.0 python -I tests/too
 """
 
 import json
+import math
 import random
 from pathlib import Path
 
 import mpmath as mp
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-normal-level-target-reference.json"
-mp.mp.prec = 300
+PRECISION_BITS = 300
+mp.mp.prec = PRECISION_BITS
 HALF = mp.mpf(1) / 2
 CAP = mp.mpf(2) ** 1023
 SEED = 318
@@ -29,7 +31,18 @@ ORDINARY_DRAWS = 24
 BISECTION_STEPS = 400
 LOG_T_RANGE = (-800, 709.78)
 # Tiny levels (level, ν): ones whose (1 − level)/2 rounds to ½, and subnormal ones whose half rounds, at a ν where t is normal.
-EDGE_CASES = [(1e-300, 1.0), (1e-55, 1.0), (5e-324, 1e-40), (1.5e-323, 1e-40), (1e-20, 1e-12)]
+EDGE_CASES = [
+    (1e-300, 1.0),
+    (1e-55, 1.0),
+    (5e-324, 1e-40),
+    (1.5e-323, 1e-40),
+    (1e-20, 1e-12),
+    # Past the linear range with (1 − level)/2 rounding to ½, where the search starts from the mass over f(0).
+    (1e-200, 1e-200),
+    (1e-88, 1e-80),
+    # A ν whose inverse overflows.
+    (5e-324, 1e-310),
+]
 
 
 def mass(t, nu):
@@ -49,8 +62,14 @@ def critical(level, nu):
     return mp.exp((low + high) / 2)
 
 
+def extra_bits(level, nu):
+    """Bits the mass loses where it is ½ less a tail near ½: about those of the smaller of the level and ν, twice over."""
+    return 2 * max(0, int(-math.log2(min(level, nu))))
+
+
 def case(level, nu):
-    return {"level": level, "df": nu, "t": float(critical(level, mp.mpf(nu)))}
+    with mp.workprec(PRECISION_BITS + extra_bits(level, nu)):
+        return {"level": level, "df": nu, "t": float(critical(level, mp.mpf(nu)))}
 
 
 def tiny_df_cases():
