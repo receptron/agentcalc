@@ -21,12 +21,15 @@ Past 2^32 trials, answers far below the quadrature's absolute scale lose digits:
   `ROOT_TOLERANCE` times it. Shrinking the tolerance while keeping a unit bracket would cost more halvings than
   Brent's iteration cap, so the bracket shrinks with it.
 - A shape below 1 holds a quantile far inside the spread (its tail is a point mass near 1 with a thin tail), so a
-  root found below its own tolerance is sought again within that tolerance, relative to itself (`refinedRoot`), while
-  the tolerance still shrinks, with enough rounds to reach the smallest double; a round without a sign change keeps
-  the estimate it has.
+  root found below its own tolerance is sought again (`refinedRoot`) in one search over ln|u| within that tolerance,
+  down to the smallest double, its sign the estimate's or, where the tolerance holds 0, the side of 0 the distribution
+  puts it. The distribution is smooth over ln|u| across the many decades a β far below 1 spreads it, where a search
+  over u itself, round after round, ran out of iterations. Where that search finds no sign change the first estimate
+  stands.
 - Ends out of order (an arm too narrow to place can make its quadrature cross away from the quantile) are `#NUM!`.
 - The quadrature takes the lift's u itself (`logScale`) rather than e^u: the large-count logit route breaks at the
-  scaled B's end, −ln(expm1(u)), which 1/e^u near 1 would round away (unequal all-success arms).
+  scaled B's end, −ln(expm1(u)), and at B's logit spreads scaled the same way from u and ln y, which in x round to
+  the end together once u is small (unequal all-success arms).
 - The large-count `logitBreaks` extends its low and high bounds over B's placed spreads (`aroundLogit` of the shapes
   after A), so B's transition is inside the integration range.
 
