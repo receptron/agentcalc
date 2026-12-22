@@ -6,6 +6,8 @@
 
 import { dot, transpose } from "./linear-algebra-math";
 import { tallKeptSvd } from "./svd-math";
+import { scaledBy, scaleExponent } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 
 // statsmodels' OLS takes the design's pseudo-inverse with pinv_extended's rcond: singular values at or below this
@@ -33,9 +35,12 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   const first = horizon + lags - 1;
   const targets = values.slice(first);
   const design = targets.map((_, offset) => regressorsAt(values, first + offset, horizon, lags));
-  const svd = tallKeptSvd(design, RANK_CUTOFF);
+  // "pair": the matrix-wide rotation floor can leave two tiny, nearly parallel lag columns unrotated and both kept.
+  const svd = tallKeptSvd(design, RANK_CUTOFF, { sweeps: 0 }, "pair");
   if (isSpreadsheetErrorValue(svd)) return svd;
-  const weights = transpose(svd.u).map((direction) => dot(direction, targets));
-  const trend = svd.u.map((row) => dot(row, weights));
+  const exponent = scaleExponent(targets);
+  const scaledTargets = scaledBy(targets, exponent);
+  const weights = transpose(svd.u).map((direction) => dot(direction, scaledTargets));
+  const trend = svd.u.map((row) => timesPowerOfTwo(dot(row, weights), exponent));
   return { trend, cycle: targets.map((value, at) => value - (trend[at] ?? 0)) };
 }

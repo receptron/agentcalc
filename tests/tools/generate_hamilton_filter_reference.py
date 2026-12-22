@@ -21,10 +21,13 @@ CASES = 30
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "hamilton-filter-reference.json"
 SETTINGS = [(8, 4), (24, 12), (2, 1), (1, 1), (4, 2), (12, 3)]
 # (values, h, p): a lag nearly dependent on the constant, which statsmodels' pseudo-inverse drops (also with subnormal
-# values), and the fewest values the engine takes, 2p + h.
+# values), two tiny nearly parallel lags of which it keeps one, a trend near the largest number, and the fewest values
+# the engine takes, 2p + h.
 FIXED = [
     ([1e-20, 2e-20, 3e-20, 1.0], 1, 1),
     ([1e-310, 2e-310, 3e-310, 1.0], 1, 1),
+    ([1.192e-15, 1.192e-15, -1.192e-15, -4.6488e-16, -7.2712e-16, 1.192e-15, 0.0, 0.0, 0.0, 1.0], 4, 2),
+    ([0.0, 0.0, 0.0, 0.0, 1e308, 1e308, 1e308, 1e308], 4, 1),
     ([3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0, 5.0, 3.0, 5.0, 8.0, 9.0, 7.0, 9.0, 3.0], 8, 4),
 ]
 
