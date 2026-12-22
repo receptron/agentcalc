@@ -436,9 +436,28 @@ describe("CAPABILITY's negative indices", () => {
     [6, 7].forEach((at) => assert.ok(Math.abs(Number(above[at]) / -0.7071067811865476 - 1) < 1e-12, String(at)));
   });
 
-  it("keeps a CUSUM sum that passed the largest double at #NUM!", () => {
-    const rows = spilledBeside('=CONTROL.CHART({1,1;1,1;-1,-1;-1,-1;-4E-308,4E-308}, "cusum")', [[0]]);
-    assert.equal(rows[2]?.[1], "#NUM!");
-    assert.equal(rows[3]?.[1], "#NUM!");
+  it("keeps a CUSUM sum that passed the largest double at #NUM!, the other sum and the limits unaffected", () => {
+    const z = 9.973557010035816e307;
+    const upperFirst = spilledBeside('=CONTROL.CHART({1,1;1,1;-1,-1;-1,-1;-4E-308,4E-308}, "cusum")', [[0]]);
+    assert.deepEqual(upperFirst.slice(1, 4), [
+      [1, z, 0, -5, 5, true],
+      [2, "#NUM!", 0, -5, 5, "#NUM!"],
+      [3, "#NUM!", -z, -5, 5, "#NUM!"],
+    ]);
+    const lowerFirst = spilledBeside('=CONTROL.CHART({-1,-1;-1,-1;1,1;1,1;4E-308,-4E-308}, "cusum")', [[0]]);
+    assert.deepEqual(lowerFirst.slice(1, 4), [
+      [1, 0, -z, -5, 5, true],
+      [2, 0, "#NUM!", -5, 5, "#NUM!"],
+      [3, z, "#NUM!", -5, 5, "#NUM!"],
+    ]);
+  });
+
+  it("answers each capability index from its own σ and side", () => {
+    const third = 1 / Math.sqrt(3);
+    const rows = spilledBeside("=CAPABILITY({1,1;3,3},,4)", [[0]])
+      .slice(0, 8)
+      .map((row) => row[1]);
+    assert.deepEqual(rows.slice(0, 6), ["#N/A", "#N/A", "#DIV/0!", "#DIV/0!", "#N/A", "#N/A"]);
+    rows.slice(6).forEach((value) => assert.ok(Math.abs(Number(value) - third) < 1e-15));
   });
 });

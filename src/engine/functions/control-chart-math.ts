@@ -211,8 +211,8 @@ function framedCharts(groups: Groups, kind: ChartKind): Omit<MeasurementCharts, 
   return { chart: meansChart(groups, sigma), dispersion: rangeChart(ranges, Math.max(size, SMALLEST_RANGE_SIZE)), sigma };
 }
 
-/** qcc's EWMA, z moving λ of the way from the grand mean towards each subgroup mean (an unchanged mean leaves z
- *  exactly), its limits widening towards their asymptote. */
+/** qcc's EWMA, z starting at the grand mean and moving λ of the way from the previous z towards each subgroup mean
+ *  (unchanged where the two coincide), its limits widening towards their asymptote. */
 function ewmaChart(groups: Groups, sigma: number): ChartPoint[] {
   const center = grandMean(groups);
   const standardError = sigma / Math.sqrt(groups[0]?.length ?? 1);
