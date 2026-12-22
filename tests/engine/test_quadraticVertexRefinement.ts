@@ -1,0 +1,114 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { Constraint, Point } from "../../src/engine/functions/active-set-math.ts";
+import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { refinedAtVertex } from "../../src/engine/functions/quadratic-vertex-refinement-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { rescaledAnswerFaults } from "./quadraticProgramVerdict.ts";
+
+const FREE = { lower: -Infinity, upper: Infinity };
+const pointAt = (x: number[]): Point => ({ x, drift: x.map(() => 0) });
+const SUM_IS_TWO: Constraint = { normal: [1, 1], rhs: 2, equality: true };
+const X_AT_MOST_Y: Constraint = { normal: [1, -1], rhs: 0, equality: false };
+const X_AT_MOST_ONE: Constraint = { normal: [1], rhs: 1, equality: false };
+const X_BOX: Constraint = { normal: [1, 0], rhs: 1, equality: false, bound: { variable: 0, value: 1 } };
+
+describe("refinedAtVertex", () => {
+  it("puts a vertex back on its working rows, an inequality held as an equality", () => {
+    const refined = refinedAtVertex([SUM_IS_TWO, X_AT_MOST_Y], [SUM_IS_TWO, X_AT_MOST_Y], [0, 1], [FREE, FREE], pointAt([1 + 1e-9, 1 - 1e-9]));
+    assert.deepEqual(refined.x, [1, 1]);
+  });
+
+  it("leaves a point that is not a vertex, or whose working set holds only boxes, as it is", () => {
+    const point = pointAt([1 + 1e-9, 1 - 1e-9]);
+    assert.equal(refinedAtVertex([SUM_IS_TWO], [SUM_IS_TWO], [0], [FREE, FREE], point), point);
+    assert.equal(refinedAtVertex([], [X_BOX, X_BOX], [0, 1], [FREE, FREE], point), point);
+    const empty = pointAt([]);
+    assert.equal(refinedAtVertex([], [], [], [], empty), empty);
+  });
+
+  it("skips a working index past the constraints, and keeps the point where the refinement misses a stated row", () => {
+    const point = pointAt([1 + 1e-9, 1 - 1e-9]);
+    const [x = NaN, y = NaN] = refinedAtVertex([SUM_IS_TWO], [SUM_IS_TWO], [0, 7], [FREE, FREE], point).x;
+    assert.equal(x + y, 2);
+    const stricter: Constraint = { normal: [1], rhs: 0.5, equality: false };
+    const kept = pointAt([0.4]);
+    assert.equal(refinedAtVertex([X_AT_MOST_ONE, stricter], [X_AT_MOST_ONE], [0], [FREE], kept), kept);
+  });
+});
+
+// Seed 814020's trial 35 of the rescaled-program suite: a full-rank vertex whose last blocking move left its working rows
+// a residual their large multipliers turned into an objective error past the exact verdict's allowance.
+const SEED_814020_ORIGINAL: QuadraticProgramSpec = {
+  q: [
+    [58, 30, -7, -32, 7],
+    [30, 35, -9, -17, -7],
+    [-7, -9, 5, 0, 6],
+    [-32, -17, 0, 34, -27],
+    [7, -7, 6, -27, 42],
+  ],
+  c: [-1, 0, 0, 0, -3],
+  inequalities: {
+    coefficients: [
+      [4, -4, 5, -5, 5],
+      [5, -4, -3, 4, 0],
+      [-4, 0, 3, 5, 3],
+    ],
+    rhs: [-11, -22, -7],
+  },
+  equalities: {
+    coefficients: [
+      [4, 0, 2, 1, 1],
+      [3, 1, 1, 2, 4],
+    ],
+    rhs: [-8, -5],
+  },
+  bounds: [
+    { lower: -2, upper: -1 },
+    { lower: 2, upper: 3 },
+    { lower: -1, upper: 1 },
+    { lower: -3, upper: -1 },
+    { lower: 0, upper: 1 },
+  ],
+};
+const SEED_814020_SCALES = [1, 1, 1, 10, 0.1];
+const SEED_814020_RESCALED: QuadraticProgramSpec = {
+  q: [
+    [58000000, 30000000, -7000000, -320000000, 700000],
+    [30000000, 35000000, -9000000, -170000000, -700000],
+    [-7000000, -9000000, 5000000, 0, 600000],
+    [-320000000, -170000000, 0, 3400000000, -27000000],
+    [700000, -700000, 600000, -27000000, 420000.00000000006],
+  ],
+  c: [-1000000, 0, 0, 0, -300000],
+  inequalities: {
+    coefficients: [
+      [0.4, -0.4, 0.5, -5, 0.05000000000000001],
+      [0.0000049999999999999996, -0.000004, -0.000003, 0.000039999999999999996, 0],
+      [-0.4, 0, 0.30000000000000004, 5, 0.030000000000000006],
+    ],
+    rhs: [-1.1, -0.000022, -0.7000000000000001],
+  },
+  equalities: {
+    coefficients: [
+      [0.4, 0, 0.2, 1, 0.010000000000000002],
+      [300000, 100000, 100000, 2000000, 40000],
+    ],
+    rhs: [-0.8, -500000],
+  },
+  bounds: [
+    { lower: -2, upper: -1 },
+    { lower: 2, upper: 3 },
+    { lower: -1, upper: 1 },
+    { lower: -0.3, upper: -0.1 },
+    { lower: 0, upper: 10 },
+  ],
+};
+
+describe("QUADPROG at a full-rank vertex", () => {
+  it("answers a rescaled program at its exact optimum, not where the last blocking move's rounding left it", () => {
+    const answer = solveQuadraticProgram(SEED_814020_RESCALED);
+    if (isSpreadsheetErrorValue(answer)) assert.fail(answer.code);
+    assert.deepEqual(rescaledAnswerFaults(SEED_814020_ORIGINAL, SEED_814020_RESCALED, answer.x, SEED_814020_SCALES).faults, []);
+  });
+});

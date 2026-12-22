@@ -17,6 +17,7 @@ import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { feasibleStart, onEveryRow, scalesLosslessly, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
+import { refinedAtVertex } from "./quadratic-vertex-refinement-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface QuadraticProgramSpec {
@@ -93,12 +94,14 @@ function optimumOf(
   spec: QuadraticProgramSpec,
   rows: readonly Constraint[],
   held: readonly VariableBound[],
-  state: SearchState,
+  run: Pick<Searched, "problem" | "found">,
 ): QuadraticOptimum | SpreadsheetError {
+  const state = run.found;
   const inBox = state.x.map((value, at) => Math.min(held[at]?.upper ?? Infinity, Math.max(held[at]?.lower ?? -Infinity, value)));
   // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
   // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
-  const { x } = onEveryRow(rows, held, { x: inBox, drift: state.drift });
+  const onRows = onEveryRow(rows, held, { x: inBox, drift: state.drift });
+  const { x } = refinedAtVertex(rows, run.problem.constraints, state.working, held, onRows);
   const fun = state.certified === true ? exactObjective(spec.q, spec.c, x) : objectiveAt(curvature.q, spec.c, x);
   return [...x, fun].every(Number.isFinite) ? { x: x.map((value) => value + 0), fun: fun + 0 } : NUM_ERROR;
 }
@@ -150,7 +153,7 @@ function searched(spec: QuadraticProgramSpec, options: SolveOptions): Searched |
 }
 
 const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOptimum | SpreadsheetError =>
-  optimumOf(run.curvature, spec, run.rows, heldBoxes(spec.bounds, run.problem.constraints, run.found.working), run.found);
+  optimumOf(run.curvature, spec, run.rows, heldBoxes(spec.bounds, run.problem.constraints, run.found.working), run);
 
 /** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
  *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */

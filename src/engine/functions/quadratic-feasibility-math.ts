@@ -62,19 +62,21 @@ function meets(constraint: Constraint, point: Point): boolean {
   return constraint.equality ? Math.abs(excess) <= allowed : excess <= allowed;
 }
 
+/** Whether the point meets every row within its own allowance. */
+export const meetsEveryRow = (rows: readonly Constraint[], point: Point): boolean => rows.every((row) => meets(row, point));
+
 /** The point's correction that meets every row: zeroing every held row, else only those past their rounding (a row of
  *  small figures beside one that holds the miss within its rounding); undefined when neither does. */
 function meetingCorrection(rows: readonly Constraint[], bounds: readonly VariableBound[], point: Point): Point | undefined {
-  const meetsEvery = (candidate: Point): boolean => rows.every((row) => meets(row, candidate));
   const everyHeldRow = correctedPoint(rows, bounds, point);
-  if (meetsEvery(everyHeldRow)) return everyHeldRow;
+  if (meetsEveryRow(rows, everyHeldRow)) return everyHeldRow;
   const pastRounding = correctedPoint(rows, bounds, point, "rows past their rounding");
-  return meetsEvery(pastRounding) ? pastRounding : undefined;
+  return meetsEveryRow(rows, pastRounding) ? pastRounding : undefined;
 }
 
 /** The point if it meets every row within its own allowance; else its correction, if that does; else the point. */
 export function onEveryRow(rows: readonly Constraint[], bounds: readonly VariableBound[], point: Point): Point {
-  if (rows.every((row) => meets(row, point))) return point;
+  if (meetsEveryRow(rows, point)) return point;
   return meetingCorrection(rows, bounds, point) ?? point;
 }
 
