@@ -43,10 +43,13 @@ const square = (a: Series): Series => multiplySeries(a, a);
 
 const allFinite = (series: Series): boolean => series.every(Number.isFinite);
 
-/** The integral of a′·g(a) from f(a_0) in doubles, or null where g is not analytic or a step leaves the doubles. */
+/** The integral of a′·g(a) from f(a_0) in doubles, or null where g is not analytic or a step leaves the doubles. Each
+ *  step is checked, not only the result: the integral drops the product's last term, whose overflow can follow a
+ *  cancellation the result would hide. */
 function plainInverse(a: Series, walk: Walk, value: number, derivativeFactor: (a: Series, walk: Walk) => Series | null): Series | null {
   const factor = allFinite(square(a)) ? derivativeFactor(a, walk) : null;
-  const series = factor === null ? null : integratedSeries(value, multiplySeries(derivedSeries(a), factor));
+  const product = factor !== null && allFinite(factor) ? multiplySeries(derivedSeries(a), factor) : null;
+  const series = product !== null && allFinite(product) ? integratedSeries(value, product) : null;
   return series !== null && allFinite(series) ? series : null;
 }
 
