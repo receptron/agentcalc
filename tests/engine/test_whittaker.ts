@@ -139,6 +139,14 @@ describe("WHITTAKER's overflow retries", () => {
     const reversed = whittaker([0, 0, 0, 0, max, max], 4e-17, 2);
     expected.forEach((value, i) => relativelyNear(reversed[5 - i], value));
     assert.equal(Number.isFinite(whittaker([max, max, 0, 0, 0, 0], 1e-12, 2)[0]), false);
+    const top = 2 ** 1023 * (2 - 2 ** -39);
+    const line = whittaker(
+      Array.from({ length: 129 }, (_, at) => top * (1 - at / 64)),
+      1e12,
+      4,
+    );
+    relativelyNear(line[0], top);
+    relativelyNear(line[128], -top);
   });
 
   it("takes order 1's limit as the mean, however the values cancel", () => {

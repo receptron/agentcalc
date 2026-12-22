@@ -1,8 +1,8 @@
 /**
  * Whittaker-Henderson smoothing as scipy's `signal.whittaker_henderson` with a given λ: the x minimising
  * Σ (yᵢ − xᵢ)² + λ Σ (Δᵖ xᵢ)². Its normal equations (I + λDᵀD) x = y have condition 1 + λ·4ᵖ at most, and the solver is
- * chosen by it: near the identity (λ·4ᵖ ≤ 1) their band is factored by LDLᵀ as scipy does, accurate to each value's
- * own size; beyond that the least-squares form [I; √λ·D] x ≈ [y; 0] is reduced by Givens rotations, whose condition
+ * chosen by it: near the identity (λ·4ᵖ ≤ 1) their band is factored by LDLᵀ as scipy does, which keeps a tail far
+ * below the largest value; beyond that the least-squares form [I; √λ·D] x ≈ [y; 0] is reduced by Givens rotations, whose condition
  * is the square root. Where even that passes 2^32, or λ·ε passes 8 as in scipy, the answer is the limit, the
  * least-squares polynomial of degree p − 1 (scipy's fallback; past 2^32 the bound is this engine's choice). Pure.
  */
@@ -201,8 +201,8 @@ const quotient = ({ mantissa, exponent }: ScaledNumber, divisor: number): number
 /** The mean of the values from their exact sum, kept scaled until the division. */
 const exactMean = (values: readonly number[]): number => quotient(scaledSum(values.map((value) => [value, 0])), values.length);
 
-/** The least-squares line through the values at 0, 1, …, from exact sums: the mean, and the slope against indices
- *  centred on the middle (exact in binary), so values that cancel keep the rest. */
+/** The least-squares line through the values at 0, 1, …: the mean and the slope against indices centred on the middle
+ *  (exact in binary), each from an exact sum rounded before its division. */
 function exactLine(values: readonly number[]): number[] {
   const count = values.length;
   const centred = values.map((_, at) => at - (count - 1) / 2);
@@ -248,42 +248,70 @@ function solvedSmooth(values: readonly number[], lambda: number, order: number):
 const rangeOf = (values: readonly number[]): [number, number] =>
   values.reduce<[number, number]>(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
 
-/** value times 2^shift plus `centre`; past the largest number by no more than a solve's rounding, it is the largest. */
-function scaledBack(value: number, [centre, shift]: readonly [number, number]): number {
-  const scaled = timesPowerOfTwo(value, shift) + centre;
-  if (Number.isFinite(scaled) || !Number.isFinite(value)) return scaled;
-  const half = timesPowerOfTwo(value, shift - 1) + centre / 2;
-  return Math.abs(half) <= (Number.MAX_VALUE / 2) * (1 + OVERFLOW_ROUNDING) ? Math.sign(half) * Number.MAX_VALUE : scaled;
+/** A solve's frame: half of the centre taken off each value first (0, a constant, or a line, which every order from 2
+ *  smooths to itself), and the power of two the rest is divided by. Halves keep the difference finite near the largest
+ *  number. */
+interface Frame {
+  halfCentres: readonly number[];
+  shift: number;
 }
 
-/** The smooth of values less `centre`, times 2^−shift, scaled back and the centre restored; every solver commutes with
- *  both, since constants are smoothed to themselves. At order 1 every answer is an average of the values (the inverse
- *  is nonnegative with rows summing to 1), so rounding is kept within their range before scaling back. */
-function shiftedSmooth(values: readonly number[], lambda: number, order: number, [centre, shift]: readonly [number, number]): number[] {
-  const shifted = values.map((value) => timesPowerOfTwo(value - centre, -shift));
-  const [low, high] = rangeOf(shifted);
-  const smooth = solvedSmooth(shifted, lambda, order);
-  const kept = order === 1 ? smooth.map((value) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : value)) : smooth;
-  return kept.map((value) => scaledBack(value, [centre, shift]));
+const frameValue = (value: number, halfCentre: number, shift: number): number =>
+  halfCentre === 0 ? timesPowerOfTwo(value, -shift) : timesPowerOfTwo(value / 2 - halfCentre, 1 - shift);
+
+/** A solved cell restored to the values' scale; past the largest number by no more than a solve's rounding, it is the
+ *  largest. */
+function restored(cell: number, halfCentre: number, shift: number): number {
+  if (halfCentre === 0 && Number.isFinite(timesPowerOfTwo(cell, shift))) return timesPowerOfTwo(cell, shift);
+  const half = timesPowerOfTwo(cell, shift - 1) + halfCentre;
+  if (!Number.isFinite(half) || Math.abs(half) <= Number.MAX_VALUE / 2) return half * 2;
+  return Math.abs(half) <= (Number.MAX_VALUE / 2) * (1 + OVERFLOW_ROUNDING) ? Math.sign(half) * Number.MAX_VALUE : half * 2;
 }
 
-/** Each cell of `smooth` that overflowed, taken from `retry` instead; a finite cell is never touched by an overflow,
- *  since every solver only multiplies the values by finite coefficients and adds them. */
-const filled = (smooth: readonly number[], retry: () => number[]): number[] => {
-  if (smooth.every(Number.isFinite)) return [...smooth];
-  const again = retry();
-  return smooth.map((value, at) => (Number.isFinite(value) ? value : (again[at] ?? Number.NaN)));
-};
+/** The smooth of the values in a frame: `raw` as solved, `cells` restored. Every solver commutes with the frame, since
+ *  the centre is smoothed to itself. At order 1 every answer is an average of the values (the inverse is nonnegative
+ *  with rows summing to 1), so rounding is kept within their range. */
+function framedSmooth(values: readonly number[], lambda: number, order: number, { halfCentres, shift }: Frame): { raw: number[]; cells: number[] } {
+  const framed = values.map((value, at) => frameValue(value, halfCentres[at] ?? 0, shift));
+  const [low, high] = rangeOf(framed);
+  const smooth = solvedSmooth(framed, lambda, order);
+  const raw = order === 1 ? smooth.map((value) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : value)) : smooth;
+  return { raw, cells: raw.map((cell, at) => restored(cell, halfCentres[at] ?? 0, shift)) };
+}
+
+/** Each overflowed cell of `smooth` taken from `again`; a finite cell is never touched by an overflow, since every
+ *  solver only multiplies the values by finite coefficients and adds them. */
+const merged = (smooth: readonly number[], again: readonly number[]): number[] =>
+  smooth.map((value, at) => (Number.isFinite(value) ? value : (again[at] ?? Number.NaN)));
+
+/** `smooth` with its overflowed cells solved again at each shift in turn, stopping once a solve is finite before its
+ *  restoration, after which a larger shift only drops bits. */
+function downshifted(values: readonly number[], lambda: number, order: number, smooth: number[], shifts: readonly number[]): number[] {
+  const [shift, ...rest] = shifts;
+  if (shift === undefined || smooth.every(Number.isFinite)) return smooth;
+  const { raw, cells } = framedSmooth(values, lambda, order, { halfCentres: values.map(() => 0), shift });
+  const next = merged(smooth, cells);
+  return raw.every(Number.isFinite) ? next : downshifted(values, lambda, order, next, rest);
+}
+
+/** The frame about the values' own centre, half of it: their midpoint at order 1, their least-squares line beyond. */
+function centredFrame(values: readonly number[], order: number): Frame {
+  const [low, high] = rangeOf(values);
+  const halves = values.map((value) => value / 2);
+  const halfCentres = order === 1 ? values.map(() => low / 4 + high / 4) : exactLine(halves);
+  const largest = values.reduce((most, value, at) => Math.max(most, Math.abs(value / 2 - (halfCentres[at] ?? 0))), 0);
+  return { halfCentres, shift: largest === 0 ? 0 : Math.floor(Math.log2(largest)) + 1 };
+}
 
 /** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more; a constant
  *  series is its own. Tiny values are shifted up first. Cells that overflow are solved again with the values shifted
- *  down by 1, 2, 4, … 64 bits in turn, and those that still do about the values' midpoint, shifted to about 1. */
+ *  down by 1, 2, 4, … 64 bits in turn, and those that still do about the values' centre, shifted to about 1. */
 export function whittaker(values: readonly number[], lambda: number, order: number): number[] {
   if (lambda === 0 || values.every((value) => value === values[0])) return [...values];
   const [low, high] = rangeOf(values);
   const exponent = Math.floor(Math.log2(Math.max(-low, high)));
-  const centre = low / 2 + high / 2;
-  const retries: [number, number][] = [...DOWNSHIFTS.map((shift): [number, number] => [0, shift]), [centre, Math.floor(Math.log2(high / 2 - low / 2))]];
-  const direct = shiftedSmooth(values, lambda, order, [0, Math.min(0, exponent + SMALLEST_SAFE_EXPONENT)]);
-  return retries.reduce((smooth, shift) => filled(smooth, () => shiftedSmooth(values, lambda, order, shift)), direct);
+  const zeros = values.map(() => 0);
+  const direct = framedSmooth(values, lambda, order, { halfCentres: zeros, shift: Math.min(0, exponent + SMALLEST_SAFE_EXPONENT) }).cells;
+  const shifted = downshifted(values, lambda, order, direct, DOWNSHIFTS);
+  return shifted.every(Number.isFinite) ? shifted : merged(shifted, framedSmooth(values, lambda, order, centredFrame(values, order)).cells);
 }
