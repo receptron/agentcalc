@@ -3,9 +3,9 @@
  * A pair goes only where the same operator tree survives without it: around one literal or call, or around operators
  * that bind at least as tightly as those beside it (Excel's binary operators all group left to right, so the right
  * side's must bind more tightly). Anything else stays: a call's or reference's brackets, a pair beside a range,
- * whitespace, percent or spill, one holding a separator or whitespace at its top level, one opening with a sign where an operator stands before
- * it, and a reference or range alone. A formula holding an unresolved `[`, or one whose dropped brackets would
- * join their neighbours into another token, keeps every pair. Pure.
+ * whitespace, percent or spill, one holding a separator or whitespace at its own top level, one opening with a sign where an operator stands before
+ * it, and a reference or range alone. A formula holding an unresolved `[`, a number run into a name or
+ * nested braces, or one whose dropped brackets would join their neighbours into another token, keeps every pair. Pure.
  */
 
 import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
@@ -52,7 +52,8 @@ function pairsOf(tokens: readonly FormulaToken[]): Pairs | null {
   let brace = -1;
   for (const [at, token] of tokens.entries()) {
     const text = token.kind === "other" ? token.text : "";
-    if (text === "{" && brace === -1) brace = at;
+    if (text === "{" && brace !== -1) return null;
+    if (text === "{") brace = at;
     else if (text === "}" && brace !== -1) {
       pairs.braces.set(brace, at);
       brace = -1;
@@ -137,6 +138,11 @@ function droppedBinding(pass: Pass, open: number, close: number): number | null 
   return held > left && held >= right && !(opensWithSign && left >= 0) ? held : null;
 }
 
+/** Whether the pass may read `tokens` at all: no unresolved `[` (its text is masked, not syntax) and no number
+ *  run into a name (`1E-(B1*4)`), whose exponent is the operand that follows however it is spelled. */
+const normalizable = (tokens: readonly FormulaToken[]): boolean =>
+  tokens.every((token, at) => !(token.kind === "other" && token.text === "[") && !(token.kind === "word" && tokens[at - 1]?.kind === "number"));
+
 /** Whether `text` reads as the tokens `kept`: a dropped bracket can join its neighbours into one token, as
  *  `1E-(3*4)` would become the number `1E-3`. */
 function readsAsKept(text: string, kept: readonly FormulaToken[]): boolean {
@@ -146,7 +152,7 @@ function readsAsKept(text: string, kept: readonly FormulaToken[]): boolean {
 
 /** `text` (`tokens` its tokens) with each bracket pair that changes nothing dropped; `text` itself when none does. */
 export function withRedundantBracketsDropped(text: string, tokens: readonly FormulaToken[]): string {
-  if (tokens.some((token) => token.kind === "other" && token.text === "[")) return text;
+  if (!normalizable(tokens)) return text;
   const pairs = pairsOf(tokens);
   if (pairs === null || pairs.brackets.size === 0) return text;
   const pass: Pass = { tokens, pairs, dropped: new Map(), firsts: new Map() };

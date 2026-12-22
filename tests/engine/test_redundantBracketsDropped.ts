@@ -80,11 +80,14 @@ describe("withRedundantBracketsDropped", () => {
 
 describe("withRedundantBracketsDropped on text it leaves alone or reads apart", () => {
   it("keeps every pair where dropping one would join tokens, or beside an unresolved square bracket", () => {
-    ["1E-(3*4)", "1e+(2^3)", "T[X+(1)+Y]", "1+(T[Col]=2*3)", "(1+2)-T[a]"].forEach((written) => assert.equal(dropped(written), written, written));
+    ["1E-(3*4)", "1e+(2^3)", "1E-(B1*4)", "1E-((1+2)*4)", "(1+2)-1E-(SUM(3)*4)", "{{2},(3*4)+1}", "T[X+(1)+Y]", "1+(T[Col]=2*3)", "(1+2)-T[a]"].forEach(
+      (written) => assert.equal(dropped(written), written, written),
+    );
   });
 
   it("reads whitespace inside a call within a pair as the call's own", () => {
     assert.equal(dropped("1+(SUM(1, 2))+3"), "1+SUM(1, 2)+3");
+    assert.equal(dropped("(1+(2 * 3))-4"), "1+(2 * 3)-4");
   });
 
   it("leaves text that does not pair as written", () => {

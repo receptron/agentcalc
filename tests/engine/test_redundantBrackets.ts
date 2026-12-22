@@ -63,6 +63,9 @@ describe("redundant brackets around a failing group", () => {
   it("keeps a pair after a number's exponent, and every pair beside an unresolved column reference", () => {
     assert.equal(answerAt({ A2: "=1E-(3*4)" }, "A2"), 1e-12);
     assert.equal(answerAt({ A2: "=1E+(2^3)" }, "A2"), 100_000_000);
+    assert.equal(answerAt({ B1: 3, A2: "=1E-(B1*4)" }, "A2"), 1e-12);
+    assert.equal(answerAt({ B1: 3, A2: "=1E+(B1^2)" }, "A2"), 1_000_000_000);
+    assert.equal(answerAt({ A2: "=1E-((1+2)*4)" }, "A2"), 1e-12);
     assert.equal(answerAt({ A2: `=IF(TRUE,42,(T[1${">".repeat(20_000)}2]+1)+1)` }, "A2"), 42);
   });
 
