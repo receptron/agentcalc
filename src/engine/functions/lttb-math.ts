@@ -16,16 +16,17 @@ function averageOf(points: readonly Point[], start: number, end: number): Point 
   return { x: sum.x / bucket.length, y: sum.y / bucket.length };
 }
 
-/** Twice the area of the triangle `a`, `b`, `c`. */
-const doubledArea = (a: Point, b: Point, c: Point): number => Math.abs((a.x - c.x) * (b.y - a.y) - (a.x - b.x) * (c.y - a.y));
+/** The area of the triangle `a`, `b`, `c`, halved after the determinant as DuckDB does: near underflow the halving
+ *  can tie two areas the determinants kept apart. */
+const triangleArea = (a: Point, b: Point, c: Point): number => Math.abs((a.x - c.x) * (b.y - a.y) - (a.x - b.x) * (c.y - a.y)) / 2;
 
 /** The point of the bucket from `start` to `end` forming the largest triangle with `kept` and `next`; the first on a
- *  tie. An area that overflows to NaN never wins, as in DuckDB, so a later comparable one still can. */
+ *  tie. A NaN area never wins, as in DuckDB, so a later comparable one still can. */
 function largestFrom(points: readonly Point[], start: number, end: number, kept: Point, next: Point): Point {
   const candidates = points.slice(start, end);
   const best = candidates.reduce(
     (leader, point, at) => {
-      const area = doubledArea(kept, point, next);
+      const area = triangleArea(kept, point, next);
       return area > leader.area ? { at, area } : leader;
     },
     { at: 0, area: Number.NEGATIVE_INFINITY },
