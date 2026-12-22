@@ -22,16 +22,48 @@ const MISS_ROUNDING = 1024;
 const clippedStep = (d: number[], box: VariableBound[]): number[] =>
   d.map((entry, k) => Math.min(Math.max(entry, box[k]?.lower ?? -Infinity), box[k]?.upper ?? Infinity));
 
-/** g + J·d for one row beside the rounding its terms allow. */
+/** A finite product or value as a mantissa near 1 and a power of two, so no product of two small numbers underflows. */
+interface Split {
+  mantissa: number;
+  exponent: number;
+}
+
+const split = (value: number): Split => {
+  const exponent = scaleExponent([value]);
+  return { mantissa: timesPowerOfTwo(value, -exponent), exponent };
+};
+
+const product = (a: number, b: number): Split => {
+  const [left, right] = [split(a), split(b)];
+  return { mantissa: left.mantissa * right.mantissa, exponent: left.exponent + right.exponent };
+};
+
+/** The parts shifted by the one power of two that brings the largest near 1, and that power; undefined where every
+ *  part is 0. A part far below the largest rounds away, but none underflows against another. */
+function sharedShift(parts: readonly (Split | undefined)[]): { shifted: number[]; exponent: number } | undefined {
+  const largest = parts.reduce((most, part) => (part && part.exponent > most ? part.exponent : most), -Infinity);
+  if (largest === -Infinity) return undefined;
+  return { shifted: parts.map((part) => (part ? timesPowerOfTwo(part.mantissa, part.exponent - largest) : 0)), exponent: largest };
+}
+
+const splitNonzero = (value: number): Split | undefined => (value === 0 ? undefined : split(value));
+
+const productNonzero = (a: number, b: number): Split | undefined => (a === 0 || b === 0 ? undefined : product(a, b));
+
+/** g + J·d for one row beside the rounding its terms allow, both in units of the shared shift, so neither the sum of
+ *  the terms' sizes nor a product overflows or underflows; as computed where an input is not finite. */
 function rowAtStep(value: number, gradient: number[], d: number[]): { residual: number; rounding: number } {
   const terms = [value, ...gradient.map((entry, k) => entry * (d[k] ?? 0))];
-  const residual = terms.reduce((total, term) => total + term, 0);
+  const inputs = [value, ...gradient, ...d];
+  const shift = inputs.every(Number.isFinite) ? sharedShift([splitNonzero(value), ...gradient.map((entry, k) => productNonzero(entry, d[k] ?? 0))]) : undefined;
+  const [parts, floor] = shift ? [shift.shifted, timesPowerOfTwo(1, -shift.exponent)] : [terms, 1];
+  const residual = parts.reduce((total, term) => total + term, 0);
   const rounding =
     MISS_ROUNDING *
     Number.EPSILON *
     Math.max(
-      1,
-      terms.reduce((total, term) => total + Math.abs(term), 0),
+      floor,
+      parts.reduce((total, term) => total + Math.abs(term), 0),
     );
   return { residual, rounding };
 }
@@ -63,22 +95,6 @@ function provablyBeyond(value: number, terms: number[], sign: number): boolean {
   return sign * total > rounding;
 }
 
-/** A finite product or value as a mantissa near 1 and a power of two, so no product of two small numbers underflows. */
-interface Split {
-  mantissa: number;
-  exponent: number;
-}
-
-const split = (value: number): Split => {
-  const exponent = scaleExponent([value]);
-  return { mantissa: timesPowerOfTwo(value, -exponent), exponent };
-};
-
-const product = (a: number, b: number): Split => {
-  const [left, right] = [split(a), split(b)];
-  return { mantissa: left.mantissa * right.mantissa, exponent: left.exponent + right.exponent };
-};
-
 /** v and the row's terms at the box's extreme end, all shifted by the power of two that brings the largest near 1, the
  *  products formed on mantissas first: a term far below the largest rounds away within the sum's rounding, but none
  *  underflows against another. The terms as computed where one is infinite. */
@@ -87,14 +103,10 @@ function scaledExtremes(value: number, gradient: number[], box: VariableBound[],
   if (!terms.every(Number.isFinite)) return { value, terms };
   const parts = gradient.map((entry, k) => {
     const side = box[k] ?? { lower: -Infinity, upper: Infinity };
-    const bound = sign * entry > 0 ? side.lower : side.upper;
-    return entry === 0 || bound === 0 ? undefined : product(entry, bound);
+    return productNonzero(entry, sign * entry > 0 ? side.lower : side.upper);
   });
-  const all = [value === 0 ? undefined : split(value), ...parts];
-  const largest = all.reduce((most, part) => (part && part.exponent > most ? part.exponent : most), -Infinity);
-  if (largest === -Infinity) return { value, terms };
-  const shifted = all.map((part) => (part ? timesPowerOfTwo(part.mantissa, part.exponent - largest) : 0));
-  return { value: shifted[0] ?? 0, terms: shifted.slice(1) };
+  const shift = sharedShift([splitNonzero(value), ...parts]);
+  return shift ? { value: shift.shifted[0] ?? 0, terms: shift.shifted.slice(1) } : { value, terms };
 }
 
 /** Whether a linearised row cannot be met anywhere in the box, however small its miss: the subproblem may accept such a

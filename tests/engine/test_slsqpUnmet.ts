@@ -39,6 +39,13 @@ describe("isLinearisationUnmet", () => {
 });
 
 describe("stepMissesLinearisation", () => {
+  it("catches a miss whose terms' sizes would overflow when summed", () => {
+    assert.equal(stepMissesLinearisation(rows([1.5e308], [[-1e308]]), [1], [FREE]), true);
+    assert.equal(stepMissesLinearisation(rows([-1e308], [[-1.5e308]]), [-1], [FREE]), true);
+    assert.equal(stepMissesLinearisation(rows([], [], [1.5e308], [[-1e308]]), [1], [FREE]), true);
+    assert.equal(stepMissesLinearisation(rows([1e308], [[-1e308]]), [1], [FREE]), false);
+  });
+
   it("passes a step that meets every linearised row, to rounding, near 0 too", () => {
     assert.equal(stepMissesLinearisation(rows([1], [[-1]]), [1], [FREE]), false);
     assert.equal(stepMissesLinearisation(rows([0.1], [[-1]]), [0.1 + 1e-17], [FREE]), false);

@@ -180,6 +180,13 @@ describe("the search with LAMBDA constraints: rows the box keeps out of reach", 
     assert.deepEqual(spilled(missed("2")), ["#N/A"]);
   });
 
+  it("is #N/A where the clipped step misses a row whose terms' sizes overflow when summed", () => {
+    const missed = (factor: string): string =>
+      `=MINIMIZE(LAMBDA(p,-INDEX(p,3)/2048),{0,0,0},0,{999999.999999,2000000,1},,,,,,,LAMBDA(p,HSTACK(IF(INDEX(p,2)>500000,INDEX(p,1)-999999.999999,${factor}*(INDEX(p,1)-INDEX(p,2))),INDEX(p,2)-1000000)))`;
+    assert.deepEqual(spilled(missed("1E302")), ["#N/A"]);
+    assert.deepEqual(spilled(missed("1")), ["#N/A"]);
+  });
+
   it("answers a row a far bound leaves within reach", () => {
     const reached = (top: string): string =>
       `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-INDEX(p,2)-INDEX(p,3)),{0,0,0,0},0,HSTACK(0.4,0.4,0.4,${top}),,,,,,LAMBDA(p,(1-INDEX(p,1)-INDEX(p,2)-INDEX(p,3))*2^(-80)+INDEX(p,4)))`;
@@ -319,6 +326,11 @@ describe("the search with LAMBDA constraints: rejected trials", () => {
     });
     assert.ok(!isSpreadsheetErrorValue(found) && found.x[0] === 0 && !found.converged, JSON.stringify(found));
     assert.equal(rejected.length, 11, String(rejected));
+  });
+
+  it("carries a search whose trials all failed into a fresh start, still refusing its point", () => {
+    const g = "LAMBDA(p,IF(AND(p>1,p<>1+2^(-26)),1/0,p-1-0.375*p^4))";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-10*p+4.9996*p^2),0,,,,,,,,${g})`), ["#NUM!"]);
   });
 
   it("never takes a point where a constraint LAMBDA fails, and goes on to the minimum where it holds", () => {
