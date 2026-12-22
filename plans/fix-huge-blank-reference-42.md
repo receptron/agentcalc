@@ -35,7 +35,8 @@ reference there is still `#ERROR!`; their answers are often as large as the bloc
   its rows would carry its width into fits (covariance, distances) that the dense read never reached. A block within
   the cap reaches the same code with the same rows as before.
 - `completeRows.ts`: `alignedRows`, and DISTANCE.MATRIX's `alignedSquare`, answer `#NUM!` for an answer of more cells
-  than the cap, checked before anything is built. This is a project cap, not a reproduction of the old limit: it
+  than the cap, checked before the result is expanded onto the original rows (after the reads' own error checks and,
+  for DISTANCE.MATRIX, the metric). This is a project cap, not a reproduction of the old limit: it
   also refuses answers the old code built from a narrow reference (NEAREST with a large k over a whole column, a
   DISTANCE.MATRIX square of many thousands of rows), recorded as a limit.
 - The callers above read through these. Error order (X's errors, then Y's; the header's before has_header's own) and
