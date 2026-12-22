@@ -4,6 +4,7 @@
  */
 import { boundReferenceOf } from "./answeredReferences";
 import { keepsValue, keptKey } from "./computedRangeReads";
+import { randomCallsMade } from "./randomCalls";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
@@ -87,8 +88,10 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   evaluate: (arg) => {
     const read = context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
+    const drawsBefore = randomCallsMade(context.currentCell);
     const value = readOutcome(arg, read);
-    if (!isSpreadsheetErrorValue(value) && keepsValue(arg, (name) => functionRegistry.isBuiltIn(name))) values.set(keptKey(arg), value);
+    const drewNothing = randomCallsMade(context.currentCell) === drawsBefore;
+    if (!isSpreadsheetErrorValue(value) && drewNothing && keepsValue(arg, (name) => functionRegistry.isBuiltIn(name))) values.set(keptKey(arg), value);
     return value;
   },
   sheetNames: context.sheetNames,

@@ -38,7 +38,9 @@ argument whose written text the call rewrites before reading (`=COUNTBLANK(IF(TR
 calculated again. A value is kept only when every name written in the argument (outside literals) is a reference, a
 logical or a call of a built-in function that answers alike and is not SPARKLINE (`keepsValue`): a bare name may be
 a callback the call invokes (`MAP(x,RANDBETWEEN)`, `BYROW(x,SPARKLINE)`), and a chart is drawn by each calculation,
-the cell showing the last one drawn. A key ignores brackets around the whole argument, so
+the cell showing the last one drawn. A value is kept only when reading it ahead made no random call in the cell (`randomCalls.ts`, the
+counter RAND and its kin advance): a SAMPLE with no seed, or database criteria holding RAND, draw without a volatile name
+written in the argument. A key ignores brackets around the whole argument, so
 `(SEQUENCE(3)+0)` is found as `SEQUENCE(3)+0`.
 
 Steps 3 to 6 of the consult (TRIMRANGE, GLM/TREND scalars, AGGREGATE's reference form, the one-cell lifting fallback

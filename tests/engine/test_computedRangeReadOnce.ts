@@ -178,6 +178,10 @@ describe("a computed range that draws a chart", () => {
   });
 });
 
+// Answers recorded on main: a SAMPLE without a seed draws, and so does a criteria cell holding RAND.
+const MAIN_SAMPLE = [4, "4|0.537845424143597"];
+const MAIN_DCOUNT = 0;
+
 describe("a computed range that passes a function by name", () => {
   // Answers recorded on main.
   it("reads it again in the call, so draws and answers stay as before", () => {
@@ -185,6 +189,16 @@ describe("a computed range that passes a function by name", () => {
       54,
       "54|0.732648844597861",
     ]);
+  });
+
+  it("reads a calculation that drew again, so draws and answers stay as before", () => {
+    assert.deepEqual(["=INDEX(SAMPLE({1;2;3;4;5},2),1)", '=INDEX(SAMPLE({1;2;3;4;5},2),1)&"|"&RAND()'].map(formulaValue), MAIN_SAMPLE);
+    const data = [
+      [{ v: "k" }, { v: "x" }, { v: "" }, { v: "=INDEX(DCOUNT(A1:A3,1,B1:B2),1)" }],
+      [{ v: 1 }, { v: "=RAND()>0.5" }],
+      [{ v: 2 }, { v: "" }],
+    ];
+    assert.equal(new SpreadsheetEngine().calculate({ name: "S", data }).data[0]?.[3], MAIN_DCOUNT);
   });
 
   it("keeps a value whose quoted text only looks like a call", () => {
