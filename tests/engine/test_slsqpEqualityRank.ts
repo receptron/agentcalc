@@ -43,6 +43,19 @@ const NONSINGULAR: number[][][] = [
     [0, 0, 1, 192 * u],
     [0, 0, 1, 0],
   ],
+  // Reflectors from below that move only entries right of a row's diagonal leave that diagonal its own rounding
+  // (review round n23).
+  [
+    [0, 1.5 * u, u, 0],
+    [0, 0, 1, 192 * u],
+    [0, 0, 1, 0],
+  ],
+  [
+    [0, 1, 1, 1, 0],
+    [0, 0, 1.5 * u, 0, 0],
+    [0, 0, 0, 1, 192 * u],
+    [0, 0, 0, 1, 0],
+  ],
   // Rows that do not couple keep their own bands, whatever their sizes beside each other (review round n19).
   [
     [0, 1, 0, 0],

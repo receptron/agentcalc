@@ -378,6 +378,12 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
   });
 });
 
+// Reflectors from below that move only entries right of a small diagonal: a start and the equality rows.
+const UNMOVED_SPAN_CASES: [string, string][] = [
+  ["{0,0,0,0}", "(1.5*INDEX(p,2)+INDEX(p,3))*2^(-52),INDEX(p,3)+192*2^(-52)*INDEX(p,4),INDEX(p,3)"],
+  ["{0,0,0,0,0}", "INDEX(p,2)+INDEX(p,3)+INDEX(p,4),1.5*2^(-52)*INDEX(p,3),INDEX(p,4)+192*2^(-52)*INDEX(p,5),INDEX(p,4)"],
+];
+
 describe("the search with LAMBDA constraints: the rank test's rounding and the Jacobian's size", () => {
   it("is #NUM! where two pivots below carry rounding into a row's diagonal near epsilon, and answers past it", () => {
     const rows = (factor: string): string =>
@@ -402,6 +408,13 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
     ["3*2^(-46)*INDEX(p,4)+INDEX(p,3),INDEX(p,3)", "3*2^(-46)*INDEX(p,3)+INDEX(p,4),INDEX(p,4)"].forEach((rows) =>
       assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(1.5*2^(-52)*INDEX(p,2),${rows})))`, [1, 0, 0, 0], 0),
     );
+  });
+
+  it("answers where the reflectors from below move only entries right of a small diagonal", () => {
+    UNMOVED_SPAN_CASES.forEach(([start, rows]) => {
+      const found = spilled(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),${start},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`);
+      assert.ok(isNumbers(found) && Math.abs((found[0] ?? 0) - 1) < LOCATION_TOLERANCE, JSON.stringify(found));
+    });
   });
 
   it("answers equalities of very different sizes that do not couple, in either order", () => {
