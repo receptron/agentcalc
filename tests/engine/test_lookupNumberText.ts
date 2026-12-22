@@ -69,8 +69,31 @@ describe("matchCallOverArray", () => {
     assert.equal(matchCallOverArray(call({ name: "match", args: ["{1;2}", "D1:D3", "-3"] })), "match({1;2},D1:D3,-1)");
   });
 
-  it("leaves a call whose match type already reads as written", () => {
-    ["1", "0", "-1", "0.5"].forEach((matchType) => assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", matchType] })), null, matchType));
+  it("leaves a match type written as -1, 0 or 1 without calculating it", () => {
+    const refused = (): number => assert.fail("calculated");
+    [" 1", "0", "-1 "].forEach((matchType) =>
+      assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", matchType], evaluate: refused })), null, matchType),
+    );
+  });
+
+  it("writes any other match type as it reads, so it is calculated once", () => {
+    [
+      ["0.5", "0"],
+      ["-0.5", "0"],
+      ["1.4", "1"],
+      ["2.2", "1"],
+      ["-1.4", "-1"],
+      ["-2.2", "-1"],
+    ].forEach(([drawn, read]) => {
+      const reads: string[] = [];
+      const evaluate = (arg: string): number => (reads.push(arg), Number(drawn));
+      assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", "2.4*RAND()"], evaluate })), `MATCH(A1:A2,D1:D3,${read})`, drawn);
+      assert.deepEqual(reads, ["2.4*RAND()"], drawn);
+    });
+  });
+
+  it("leaves a match type that is not finite to the call", () => {
+    [Infinity, -Infinity, Number.NaN].forEach((drawn) => assert.equal(matchCallOverArray(call({ evaluate: () => drawn })), null, String(drawn)));
   });
 
   it("leaves a call with one lookup value, an array match type, or no match type", () => {
@@ -97,6 +120,28 @@ describe("MATCH's match type over an array of lookup values", () => {
 
   it("keeps #N/A for one lookup value", () => {
     assert.deepEqual(spilledBeside("=MATCH(25,A1:A3,2)", table), [["#N/A"]]);
+  });
+
+  // RAND draws the same numbers in the same cell, call by call, so `=RAND()&"|"&RAND()` shows the draws a
+  // formula there gets; a match type drawn once leaves the second draw to the RAND after it.
+  it("draws a calculated match type once, and answers by that draw", () => {
+    const [first, second] = String(formulaValue('=RAND()&"|"&RAND()')).split("|").map(Number);
+    [2.4, 4, -2.4, 0.9].forEach((scale) => {
+      const expected = formulaValue(`=MATCH({2},{1;3},${arrayLookupMatchType(scale * (first ?? 0))})`);
+      assert.deepEqual(formulaValue(`=MATCH({2},{1;3},${scale}*RAND())`), expected, `scale ${scale}`);
+      const trailing = formulaValue(`=MATCH({2},{1;3},${scale}*RAND())&"|"&RAND()`);
+      assert.equal(trailing, expected === "#N/A" ? expected : `${String(expected)}|${String(second)}`, `scale ${scale}`);
+    });
+  });
+
+  it("uses the one drawn match type for every lookup value", () => {
+    const first = Number(formulaValue("=RAND()"));
+    const expected = arrayLookupMatchType(2.4 * first) === 0 ? ["#N/A", 2] : [1, 2];
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: "=MATCH({2;3},{1;3},2.4*RAND())" }]] }]);
+    assert.deepEqual(
+      (sheet?.data ?? []).map((row) => row[0]),
+      expected,
+    );
   });
 });
 

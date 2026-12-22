@@ -2,13 +2,15 @@
  * MATCH given an array of lookup values reads a match type other than -1, 0 and 1 by its sign, as
  * Excel does: `MATCH(A1:A2,D1:D3,2)` searches each element as match type 1 would. With one lookup
  * value such a match type stays #N/A. The call is rewritten with the match type it is read as before
- * it is taken element by element, since an element's call can no longer tell it came from an array.
+ * it is taken element by element, since an element's call can no longer tell it came from an array,
+ * and so that a match type that draws (`2.4*RAND()`) is calculated once.
  */
 import type { FormulaValue } from "./types";
 
 const LOOKUP_VALUE_PLACE = 0;
 const MATCH_TYPE_PLACE = 2;
 const MATCH_ARGUMENT_COUNT = 3;
+const WRITTEN_AS_READ = new Set(["-1", "0", "1"]);
 
 /** The match type MATCH searches an array of lookup values with: truncated, then 1 or -1 past them. */
 export function arrayLookupMatchType(matchType: number): number {
@@ -27,13 +29,13 @@ export interface MatchCall {
 }
 
 /** The MATCH call with its match type written as `arrayLookupMatchType` reads it, when its lookup value
- *  is an array and its match type one number that reads otherwise; null to evaluate the call as written. */
+ *  is an array and its match type one finite number not written as -1, 0 or 1; null to evaluate the call
+ *  as written. */
 export function matchCallOverArray({ name, args, liftsAt, evaluate }: MatchCall): string | null {
-  const matchTypeText = args[MATCH_TYPE_PLACE] ?? "";
-  if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText.trim() === "") return null;
+  const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
+  if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
   if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
-  if (typeof matchType !== "number") return null;
-  const read = arrayLookupMatchType(matchType);
-  return read === Math.trunc(matchType) ? null : `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${read})`;
+  if (typeof matchType !== "number" || !Number.isFinite(matchType)) return null;
+  return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${arrayLookupMatchType(matchType)})`;
 }
