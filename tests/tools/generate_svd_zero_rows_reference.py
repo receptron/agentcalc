@@ -7,7 +7,7 @@
 Each case is a small table and how many all-zero rows follow it. numpy's svd(full_matrices=False) of the padded
 table, its signs turned by scikit-learn's svd_flip (u-based, as MSVD turns them): the singular values and V. And
 scikit-learn's NMF(n_components=1, init="nndsvd", solver="cd") on the padded table: components_, W's rows for the
-table (the zero rows' weights are 0) and reconstruction_err_. Rows of zeros change none of these.
+table (the zero rows' weights are 0) and reconstruction_err_. Rows of zeros below a tall table change none of these.
 
 Writes tests/engine/fixtures/svd-zero-rows-reference.json, which tests/engine/test_svdZeroRows.ts compares the engine
 against. Regenerate with:
@@ -26,7 +26,7 @@ OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "svd-zero-ro
 # How far each table is padded: the height of the issue's reference, A1:B16384.
 SHEET_ROWS = 16384
 TABLES = [
-    # Two columns whose normalised cross product sits below rows·ε once the table fills the sheet (#90).
+    # Two columns whose normalised cross product sits below rows·ε once the table reaches the reference height (#90).
     [[1.44e-12, 1.44e-24], [1.44e-24, 1.44e-12]],
     # Off-diagonal entries far below rows·ε of the diagonal, which rotations must still turn.
     [[2.0, 2.0**-44], [2.0**-44, 1.0], [0.0, 0.5]],

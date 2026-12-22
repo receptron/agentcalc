@@ -1,11 +1,12 @@
-// The SVD of a table followed by rows of zeros: those rows round nothing, so they change neither the Jacobi sweeps'
-// rotations nor the singular values and right vectors (a completed left vector can take a zero row's coordinate). Checked against numpy's svd and scikit-learn's NMF (fixtures/svd-zero-rows-reference.json,
+// The SVD of a tall table followed by rows of zeros: those rows round nothing, so they change neither the Jacobi sweeps'
+// rotations nor the singular values and unsigned right vectors (a completed left vector can take a zero row's coordinate,
+// and V's signs follow U's). Checked against numpy's svd and scikit-learn's NMF (fixtures/svd-zero-rows-reference.json,
 // from tests/tools/generate_svd_zero_rows_reference.py), then generated tables padded and not, which print their seed;
 // rerun them with SVD_ZERO_ROWS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { dotRounding, pairSupport } from "../../src/engine/functions/pairSupport.ts";
+import { pairSupport, subnormalRounding, touchesSubnormals } from "../../src/engine/functions/pairSupport.ts";
 import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
 import { singularValueDecomposition, tallKeptSvd, type Svd } from "../../src/engine/functions/svd-math.ts";
 import { nmfTable } from "../../src/engine/functions/nmf-math.ts";
@@ -98,16 +99,53 @@ describe("pairSupport", () => {
   });
 });
 
-describe("dotRounding", () => {
-  it("is ε of the two lengths per row above the normal range, and grows with the rows counted", () => {
-    const one = dotRounding(1, 2, 3, 2);
-    assert.ok(Math.abs(one - 6 * Number.EPSILON) <= Number.EPSILON * Number.EPSILON);
-    assert.equal(dotRounding(4, 2, 3, 2), 4 * one);
+describe("touchesSubnormals and subnormalRounding", () => {
+  const smallestNormal = 2 ** -1022;
+
+  it("finds an entry of either column, or a product of two, below the normal range", () => {
+    assert.ok(touchesSubnormals([Number.MIN_VALUE, 1], [0, 1]));
+    assert.ok(touchesSubnormals([1, 0], [1, -3 * Number.MIN_VALUE]));
+    assert.ok(touchesSubnormals([2 ** -600], [2 ** -600]));
+    assert.ok(touchesSubnormals([smallestNormal], [0.5]));
   });
 
-  it("is nothing over no rows, and a few subnormals per row where the lengths underflow", () => {
-    assert.equal(dotRounding(0, 1, 1, 1), 0);
-    assert.ok(dotRounding(3, 0, 0, 2) > 0 && dotRounding(3, 0, 0, 2) <= 9 * Number.MIN_VALUE);
+  it("finds none where every entry and product is normal or 0, or the columns are empty", () => {
+    assert.ok(!touchesSubnormals([1, 0, smallestNormal], [0, 2 ** -969, 1]));
+    assert.ok(!touchesSubnormals([0, 0], [0, -0]));
+    assert.ok(!touchesSubnormals([], []));
+  });
+
+  it("is a few subnormals per row counted, and nothing over no rows", () => {
+    assert.equal(subnormalRounding(0, 2), 0);
+    assert.equal(subnormalRounding(3, 2), 9 * Number.MIN_VALUE);
+  });
+});
+
+describe("a pair of normal entries at the allowance's edge", () => {
+  const unrotated = (matrix: Matrix): Svd => {
+    const kept = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
+    if (isSpreadsheetErrorValue(kept)) throw new Error(`answered ${kept.code}`);
+    return kept;
+  };
+
+  it("is judged as by the column length where every row counts: a cosine just past ε·rows is not turned", () => {
+    const { v } = unrotated([
+      [1.01, 6.727951529228449e-16],
+      [0, 1.01],
+      [0, 1e-30],
+    ]);
+    assert.deepEqual(v, [
+      [1, 0],
+      [0, 1],
+    ]);
+  });
+
+  it("turns a pair whose cross product passes the relative bar, though both lie near the subnormals", () => {
+    const { u } = unrotated([
+      [1, 2 ** -1020 + 4 * Number.MIN_VALUE],
+      [0, 2 ** -969],
+    ]);
+    assert.equal(u[0]?.[1], 0);
   });
 });
 

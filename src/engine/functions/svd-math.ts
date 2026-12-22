@@ -10,7 +10,7 @@ import { timesPowerOfTwo } from "./scaledNumber";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import { completionCandidates } from "./completion-candidates";
-import { dotRounding, pairSupport } from "./pairSupport";
+import { pairSupport, subnormalRounding, touchesSubnormals } from "./pairSupport";
 import {
   dot,
   euclidean,
@@ -51,8 +51,9 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
 }
 
 /** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
- *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product (dotRounding), and neither
- *  column has only subnormal entries. */
+ *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, pairSupport·ε times the two
+ *  columns' lengths (and the absolute rounding of entries and products below the normal range, where there are any),
+ *  and neither column has only subnormal entries. */
 export type RotationFloor = "matrix" | "pair";
 
 // Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
@@ -123,8 +124,11 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   const [alpha, beta, gamma] = products;
   const shifted = (length: number): number => length * shift[0] * shift[1];
   // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
-  const rounding = dotRounding(pairSupport(wi, wj), shifted(si.length), shifted(sj.length), shifted(Math.max(si.largest, sj.largest)));
-  if (Math.abs(gamma) <= rounding) return false;
+  const support = pairSupport(wi, wj);
+  const relative = Number.EPSILON * support * shifted(si.length) * shifted(sj.length);
+  // Entries or products below the normal range round by an absolute amount, which the relative bar can fall short of.
+  const absolute = touchesSubnormals(wi, wj) ? subnormalRounding(support, shifted(Math.max(si.largest, sj.largest))) : 0;
+  if (Math.abs(gamma) <= relative + absolute) return false;
   const rotation = pairRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
