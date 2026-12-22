@@ -6,9 +6,21 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
-import { isExactlyInfeasible } from "./quadraticProgramExact.ts";
+import { certifiedOptimum, constraintRows, isExactlyInfeasible } from "./quadraticProgramExact.ts";
+import { rationalOf, times } from "./exactRational.ts";
 import { box, mappedAnswer, none, zero } from "./quadraticProgramFixtures.ts";
-import { answerFaults, exactAnswerFaults, mappedBack, rescaledAnswerFaults, rescaledFallback } from "./quadraticProgramVerdict.ts";
+import {
+  answerFaults,
+  exactAnswerFaults,
+  exactFeasibilityFaults,
+  mappedBack,
+  objectiveFaults,
+  rescaledAnswerFaults,
+  rescaledFallback,
+  rowDeficitAllowance,
+  type RescaledVerdict,
+  toDouble,
+} from "./quadraticProgramVerdict.ts";
 
 describe("the rescaled programs whose correct answers the allowance-based checkers failed (#138)", () => {
   it("QUADPROG_SCALE_SEED=897814, trial 83: x₂ the rounding of 0 under a row scaled by 1e-10", () => {
@@ -365,5 +377,203 @@ describe("a rescaled program too ill-conditioned for Q·x (QUADPROG_SCALE_SEED=2
     const verdict = rescaledAnswerFaults(conditionedOriginal, conditionedScaled, off, conditionedScales);
     assert.equal(verdict.fallback, "none");
     assert.notDeepEqual(verdict.faults, []);
+  });
+});
+
+/** QUADPROG_SCALE_SEED=814020, trial 35: a full-rank vertex of large multipliers in the rescaled program. */
+const deficitOriginal: QuadraticProgramSpec = {
+  q: [
+    [58, 30, -7, -32, 7],
+    [30, 35, -9, -17, -7],
+    [-7, -9, 5, 0, 6],
+    [-32, -17, 0, 34, -27],
+    [7, -7, 6, -27, 42],
+  ],
+  c: [-1, 0, 0, 0, -3],
+  inequalities: {
+    coefficients: [
+      [4, -4, 5, -5, 5],
+      [5, -4, -3, 4, 0],
+      [-4, 0, 3, 5, 3],
+    ],
+    rhs: [-11, -22, -7],
+  },
+  equalities: {
+    coefficients: [
+      [4, 0, 2, 1, 1],
+      [3, 1, 1, 2, 4],
+    ],
+    rhs: [-8, -5],
+  },
+  bounds: [
+    { lower: -2, upper: -1 },
+    { lower: 2, upper: 3 },
+    { lower: -1, upper: 1 },
+    { lower: -3, upper: -1 },
+    { lower: 0, upper: 1 },
+  ],
+};
+const deficitScaled: QuadraticProgramSpec = {
+  q: [
+    [58000000, 30000000, -7000000, -320000000, 700000],
+    [30000000, 35000000, -9000000, -170000000, -700000],
+    [-7000000, -9000000, 5000000, 0, 600000],
+    [-320000000, -170000000, 0, 3400000000, -27000000],
+    [700000, -700000, 600000, -27000000, 420000.00000000006],
+  ],
+  c: [-1000000, 0, 0, 0, -300000],
+  inequalities: {
+    coefficients: [
+      [0.4, -0.4, 0.5, -5, 0.05000000000000001],
+      [0.0000049999999999999996, -0.000004, -0.000003, 0.000039999999999999996, 0],
+      [-0.4, 0, 0.30000000000000004, 5, 0.030000000000000006],
+    ],
+    rhs: [-1.1, -0.000022, -0.7000000000000001],
+  },
+  equalities: {
+    coefficients: [
+      [0.4, 0, 0.2, 1, 0.010000000000000002],
+      [300000, 100000, 100000, 2000000, 40000],
+    ],
+    rhs: [-0.8, -500000],
+  },
+  bounds: [
+    { lower: -2, upper: -1 },
+    { lower: 2, upper: 3 },
+    { lower: -1, upper: 1 },
+    { lower: -0.3, upper: -0.1 },
+    { lower: 0, upper: 10 },
+  ],
+};
+const deficitScales = [1, 1, 1, 10, 0.1];
+// QUADPROG's answer to deficitScaled: below the rescaled optimum by its row misses times multipliers near 1e15.
+const deficitAnswer = [-1.0000000000012257, 2.9999999999988276, -0.999999999998348, -0.19999999999983908, 0];
+
+describe("a rescaled vertex whose large multipliers turn row misses into an objective deficit (QUADPROG_SCALE_SEED=814020, trial 35)", () => {
+  it("meets the rows, fails the objective-only check in both programs, and passes once the row deficit is allowed", () => {
+    assert.deepEqual(exactFeasibilityFaults(constraintRows(deficitScaled), deficitAnswer.map(rationalOf)), []);
+    assert.ok(exactAnswerFaults(deficitScaled, deficitAnswer.map(rationalOf), "rows and objective").some((fault) => fault.startsWith("objective")));
+    assert.ok(
+      exactAnswerFaults(deficitOriginal, mappedBack(deficitAnswer, deficitScales), "rows and objective").some((fault) => fault.startsWith("objective")),
+    );
+    assert.deepEqual(rescaledAnswerFaults(deficitOriginal, deficitScaled, deficitAnswer, deficitScales), { faults: [], fallback: "none" });
+  });
+
+  it("accepts QUADPROG's own answer", () => {
+    assert.deepEqual(rescaledAnswerFaults(deficitOriginal, deficitScaled, mappedAnswer(deficitScaled), deficitScales), { faults: [], fallback: "none" });
+  });
+
+  it("still rejects an answer off the vertex", () => {
+    const off = deficitAnswer.map((value, j) => (j === 1 ? value + 2 ** -30 : value));
+    assert.notDeepEqual(rescaledAnswerFaults(deficitOriginal, deficitScaled, off, deficitScales).faults, []);
+  });
+});
+
+/** min x² with x ≥ 1: the optimum 1, f* = 1, the row's multiplier 2. */
+const oneSided: QuadraticProgramSpec = { q: [[2]], c: [0], inequalities: { coefficients: [[-1]], rhs: [-1] }, equalities: none, bounds: box(-10, 10, 1) };
+
+describe("the row deficit an objective verdict allows below the optimum", () => {
+  const optimum = certifiedOptimum(oneSided);
+  const rows = constraintRows(oneSided);
+  const below = [rationalOf(1 - 2 ** -30)];
+  const above = [rationalOf(1 + 2 ** -20)];
+
+  it("is the multiplier times the active row's actual miss, and 0 where x meets the row", () => {
+    if (optimum === null) assert.fail("no certified optimum");
+    assert.equal(toDouble(rowDeficitAllowance(rows, optimum, below)), 2 * 2 ** -30);
+    assert.equal(toDouble(rowDeficitAllowance(rows, optimum, above)), 0);
+  });
+
+  it("covers f below the optimum by that much, and no more", () => {
+    if (optimum === null) assert.fail("no certified optimum");
+    const deficit = rowDeficitAllowance(rows, optimum, below);
+    assert.notDeepEqual(objectiveFaults(oneSided, below, optimum.x), []);
+    assert.deepEqual(objectiveFaults(oneSided, below, optimum.x, deficit), []);
+    assert.notDeepEqual(objectiveFaults(oneSided, below, optimum.x, times(rationalOf(0.75), deficit)), []);
+  });
+
+  it("weighs an equality's miss by its multiplier's magnitude, whichever its sign", () => {
+    const pinned: QuadraticProgramSpec = { q: [[2]], c: [0], inequalities: none, equalities: { coefficients: [[1]], rhs: [1] }, bounds: box(-10, 10, 1) };
+    const pinnedOptimum = certifiedOptimum(pinned);
+    if (pinnedOptimum === null) assert.fail("no certified optimum");
+    assert.ok(pinnedOptimum.mu.every((value) => toDouble(value) < 0));
+    assert.equal(toDouble(rowDeficitAllowance(constraintRows(pinned), pinnedOptimum, below)), 2 * 2 ** -30);
+  });
+
+  it("does not cover f above the optimum", () => {
+    if (optimum === null) assert.fail("no certified optimum");
+    assert.notDeepEqual(objectiveFaults(oneSided, above, optimum.x, rationalOf(1)), []);
+  });
+});
+
+/** min x + z²/2 with x + y = 2, 4x + 5y = 9: the optimum (1, 1, 0); z is constrained by no row. */
+const freeDescent: QuadraticProgramSpec = {
+  q: [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 1],
+  ],
+  c: [1, 0, 0],
+  inequalities: none,
+  equalities: {
+    coefficients: [
+      [1, 1, 0],
+      [4, 5, 0],
+    ],
+    rhs: [2, 9],
+  },
+  bounds: [
+    { lower: 0, upper: 2 },
+    { lower: 0, upper: 2 },
+    { lower: -1, upper: 1 },
+  ],
+};
+
+/** freeDescent with a fourth variable w, held by the inequality −w ≤ 0, and f = x + z²/2 + w. */
+const mixedDescent: QuadraticProgramSpec = {
+  q: [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 0],
+  ],
+  c: [1, 0, 0, 1],
+  inequalities: { coefficients: [[0, 0, 0, -1]], rhs: [0] },
+  equalities: {
+    coefficients: [
+      [1, 1, 0, 0],
+      [4, 5, 0, 0],
+    ],
+    rhs: [2, 9],
+  },
+  bounds: [...box(0, 2, 2), ...box(-1, 1, 2)],
+};
+
+describe("the row deficit beside a descent no row constrains", () => {
+  it("does not cover f below the optimum where the quadratic remainder exceeds the objective allowance", () => {
+    const e = 2 ** -46;
+    const answer = [1 - 8 * e, 1 + 7 * e, 2 ** -22];
+    const verdict = rescaledAnswerFaults(freeDescent, freeDescent, answer, [1, 1, 1]);
+    assert.equal(verdict.fallback, "none");
+    assert.ok(verdict.faults.some((fault) => fault.includes("unexplained objective change")));
+  });
+
+  it("weighs the curvature and the slack cost together against one allowance, and never rescues f above the optimum", () => {
+    const e = 2 ** -46;
+    const verdictAt = (answer: number[]): RescaledVerdict => rescaledAnswerFaults(mixedDescent, mixedDescent, answer, [1, 1, 1, 1]);
+    const both = verdictAt([1 - 8 * e, 1 + 7 * e, 3 * 2 ** -24, 1.5 * e]);
+    assert.equal(both.fallback, "none");
+    assert.ok(both.faults.some((fault) => fault.includes("unexplained objective change")));
+    const above = verdictAt([1 + 8 * e, 1 - 7 * e, 0, 0]);
+    assert.equal(above.fallback, "none");
+    assert.ok(above.faults.some((fault) => fault.startsWith("rescaled: objective")));
+  });
+
+  it("does not cover it where x leaves an active bound slack for a linear descent", () => {
+    const linear: QuadraticProgramSpec = { ...freeDescent, q: freeDescent.q.map((row) => row.map(() => 0)), c: [1, 0, 1], bounds: box(0, 2, 3) };
+    const e = 2 ** -46;
+    const verdict = rescaledAnswerFaults(linear, linear, [1 - 8 * e, 1 + 7 * e, 4 * e], [1, 1, 1]);
+    assert.equal(verdict.fallback, "none");
+    assert.ok(verdict.faults.some((fault) => fault.includes("unexplained objective change")));
   });
 });
