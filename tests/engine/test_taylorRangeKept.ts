@@ -1,9 +1,8 @@
 /**
  * Series products, quotients, EXP and LN whose plain recurrence passes the largest double while a coefficient does
  * not, which once made TAYLOR answer #NUM!. A coefficient the plain recurrence keeps finite stands bit for bit; one it
- * does not is checked against the plain recurrence worked on inputs scaled into range by powers of two, which scale
- * the answer exactly, wherever that reference is a normal number: scaling the inputs leaves LN's coefficients where they
- * were, and EXP's reference still underflows.
+ * does not is checked against the same recurrence worked in exact rationals and rounded once, wherever that reference is
+ * a normal number; EXP's is e^{a_0}, approximated in doubles, times the exact exp(a − a_0).
  * Rerun with TAYLOR_RANGE_SEED=<seed>.
  */
 import { describe, it } from "node:test";
@@ -12,6 +11,8 @@ import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "
 import { boundedStep, exact, rounded, withinLimit, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { roundedToDouble } from "./exactDyadic.ts";
+import { dividedBy, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { at, sumOver } from "./truncatedSeries.ts";
 
@@ -20,10 +21,8 @@ const TRIALS = 3_000;
 const LONGEST = 7;
 // The decades a coefficient is drawn from: most near the largest double, where products overflow.
 const DECADES = [-100, 0, 100, 300, 305, 307, 308];
-// Inputs are scaled below 2^SCALED_POWER before the reference recurrence, so its products stay in range.
-const SCALED_POWER = 400;
-// The answer is vouched to 2^-40 of itself; the reference rounds every step and may lose a few digits more.
-const RELATIVE_TOLERANCE = 2 ** -30;
+// The answer is vouched to 2^-40 of itself; the reference adds its final rounding, and EXP's also e^{a_0}'s.
+const RELATIVE_TOLERANCE = 2 ** -39;
 // A single recovered coefficient is vouched for to this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
 // The exponents the bound helpers take in.
@@ -50,29 +49,84 @@ const plain = {
     built(a.length, (l, k) => (k === 0 ? Math.log(at(a, 0)) : (at(a, k) - sumOver(1, k - 1, (j) => j * at(l, j) * at(a, k - j)) / k) / at(a, 0))),
 };
 
-/** The power of two that brings the series' largest entry below 2^SCALED_POWER. */
-const shiftOf = (series: Series): number => Math.max(0, Math.ceil(Math.log2(Math.max(...series.map(Math.abs)))) - SCALED_POWER);
-const scaled = (series: Series, shift: number): number[] => series.map((value) => value * 2 ** -shift);
-/** value · 2^power in two exact steps, as 2^power alone can pass the number range. */
-const timesTwoTo = (value: number, power: number): number => value * 2 ** Math.trunc(power / 2) * 2 ** (power - Math.trunc(power / 2));
+const ZERO: Rational = rationalOf(0);
+const exactAt = (series: readonly Rational[], k: number): Rational => series[k] ?? ZERO;
+const exactSumOver = (from: number, to: number, term: (j: number) => Rational): Rational =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => term(from + i)).reduce(plus, ZERO);
+const exactBuilt = (length: number, next: (done: Rational[], k: number) => Rational): Rational[] =>
+  Array.from({ length }).reduce<Rational[]>((done, _, k) => [...done, next(done, k)], []);
+const whole = (k: number): Rational => rationalOf(k);
 
-/** Each operation's answer from inputs scaled into range: a·b scales by 2^(s+t), a/b by 2^(s−t), ln(a)'s coefficients
- *  past the first do not move, and exp(a) is e^{a_0} times exp(a − a_0). */
+// Bits of the quotient kept before rounding, past the double's own; a sticky bit stands for the rest.
+const REFERENCE_BITS = 64;
+const bitLength = (value: bigint): number => (value === 0n ? 0 : value.toString(2).length);
+
+/** The double nearest value · 2^power, rounded once: the quotient's discarded remainder is kept as a sticky bit, so
+ *  truncation cannot make a false tie. */
+function nearestDouble({ numerator, denominator }: Rational, power = 0): number {
+  const magnitude = numerator < 0n ? -numerator : numerator;
+  const shift = Math.max(0, REFERENCE_BITS + bitLength(denominator) - bitLength(magnitude));
+  const scaledUp = magnitude << BigInt(shift);
+  const sticky = scaledUp % denominator === 0n ? 0n : 1n;
+  const integer = ((scaledUp / denominator) << 1n) | sticky;
+  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: power - shift - 1 });
+}
+
+/** The recurrences worked in exact rationals, so no step overflows, underflows or rounds. */
+const exactRecurrence = {
+  multiply: (a: Rational[], b: Rational[]): Rational[] => a.map((_, k) => exactSumOver(0, k, (j) => times(exactAt(a, j), exactAt(b, k - j)))),
+  divide: (a: Rational[], b: Rational[]): Rational[] =>
+    exactBuilt(a.length, (q, k) =>
+      dividedBy(
+        minus(
+          exactAt(a, k),
+          exactSumOver(1, k, (j) => times(exactAt(b, j), exactAt(q, k - j))),
+        ),
+        exactAt(b, 0),
+      ),
+    ),
+  /** exp(a − a₀). */
+  expPastStart: (a: Rational[]): Rational[] =>
+    exactBuilt(a.length, (e, k) =>
+      k === 0
+        ? whole(1)
+        : dividedBy(
+            exactSumOver(1, k, (j) => times(times(whole(j), exactAt(a, j)), exactAt(e, k - j))),
+            whole(k),
+          ),
+    ),
+  /** ln(a)'s coefficients past the first, which are rational in a. */
+  lnPastStart: (a: Rational[]): Rational[] =>
+    exactBuilt(a.length, (l, k) =>
+      k === 0
+        ? ZERO
+        : dividedBy(
+            minus(
+              exactAt(a, k),
+              dividedBy(
+                exactSumOver(1, k - 1, (j) => times(times(whole(j), exactAt(l, j)), exactAt(a, k - j))),
+                whole(k),
+              ),
+            ),
+            exactAt(a, 0),
+          ),
+    ),
+};
+
+const exactly = (series: Series): Rational[] => series.map(rationalOf);
+const nearest = (series: readonly Rational[]): number[] => series.map((value) => nearestDouble(value));
+
+/** Each operation's answer from its exact recurrence, rounded once at the end; exp(a) is e^{a_0} times exp(a − a_0),
+ *  whose e^{a_0} alone is rounded. */
 const references = {
-  multiply: (a: Series, b: Series): number[] => {
-    const [s, t] = [shiftOf(a), shiftOf(b)];
-    return plain.multiply(scaled(a, s), scaled(b, t)).map((value) => timesTwoTo(value, s + t));
-  },
-  divide: (a: Series, b: Series): number[] => {
-    const [s, t] = [shiftOf(a), shiftOf(b)];
-    return plain.divide(scaled(a, s), scaled(b, t)).map((value) => timesTwoTo(value, s - t));
-  },
+  multiply: (a: Series, b: Series): number[] => nearest(exactRecurrence.multiply(exactly(a), exactly(b))),
+  divide: (a: Series, b: Series): number[] => nearest(exactRecurrence.divide(exactly(a), exactly(b))),
   exp: (a: Series): number[] => {
     const power = Math.round(at(a, 0) / Math.LN2);
-    const unit = Math.exp(at(a, 0) - power * Math.LN2);
-    return plain.exp([0, ...a.slice(1)]).map((value) => timesTwoTo(value * unit, power));
+    const unit = rationalOf(Math.exp(at(a, 0) - power * Math.LN2));
+    return exactRecurrence.expPastStart(exactly(a)).map((value) => nearestDouble(times(value, unit), power));
   },
-  ln: (a: Series): number[] => plain.ln(scaled(a, shiftOf(a))).map((value, k) => (k === 0 ? Math.log(at(a, 0)) : value)),
+  ln: (a: Series): number[] => nearest(exactRecurrence.lnPastStart(exactly(a))).map((value, k) => (k === 0 ? Math.log(at(a, 0)) : value)),
 };
 
 const coefficient = (random: Random): number => (random() < ZERO_SHARE ? 0 : (random() < 1 / 2 ? -1 : 1) * (1 / 2 + random()) * 10 ** pick(random, DECADES));
@@ -143,6 +197,25 @@ describe("a series operation whose plain steps leave the number range", () => {
       if (checkCase(drawCase(random))) recovered.count += 1;
     });
     assert.ok(recovered.count >= LEAST_RECOVERED_SHARE * TRIALS, `seed ${SEED}: only ${recovered.count} trials recovered a coefficient`);
+  });
+
+  // A reference worked on inputs scaled down by powers of two lost b₁·q₀ to underflow here, so it missed q₁ and
+  // disagreed with this quotient at x⁵.
+  it("recovers the quotient seed 997973 drew to the exact recurrence", () => {
+    const a = [0.6618277875240892, 0, 0, -0.7504122192040086, 9.22725114505738e304, 1.417709167348221e-100];
+    const b = [9.04454192146659e99, 1.4781434771139175e-100, -1.4860994599293918e300, 0, 1.1094553533475846e-100, 0];
+    const [label, answer, reference] = [`${JSON.stringify(a)} / ${JSON.stringify(b)}`, divideSeries(a, b), references.divide(a, b)];
+    assert.ok(checkCase({ label, answer, plain: plain.divide(a, b), reference }), label);
+    const [fifth, expected] = [at(answer ?? [], 5), at(reference, 5)];
+    assert.ok(Math.abs(fifth - expected) <= RELATIVE_TOLERANCE * Math.abs(expected), `${label} at k = 5: ${fifth}, reference ${expected}`);
+  });
+
+  it("rounds an exact reference once, where truncating it would make a false tie", () => {
+    const justPastHalf = plus(plus(rationalOf(1), rationalOf(2 ** -53)), rationalOf(2 ** -70));
+    assert.equal(nearestDouble(justPastHalf), 1 + Number.EPSILON);
+    const halfMinimum = dividedBy(rationalOf(Number.MIN_VALUE), rationalOf(2));
+    const justPastHalfMinimum = plus(halfMinimum, dividedBy(halfMinimum, rationalOf(2 ** 65)));
+    assert.equal(nearestDouble(minus(rationalOf(0), justPastHalfMinimum)), -Number.MIN_VALUE);
   });
 
   const formulas: [string, number[]][] = [
