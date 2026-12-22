@@ -1,0 +1,95 @@
+// A group that fails does not stop the references outside it from being read, so brackets that change nothing
+// leave the answer unchanged: a read is what finds a circular reference. Rerun a generated case with
+// REDUNDANT_BRACKETS_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { calculateSheet, type SheetData } from "../../src/engine/index.ts";
+import { referencesOutsideGroups } from "../../src/engine/referencesOutsideGroups.ts";
+import { DIV_ZERO_ERROR, REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { forTrials, pick } from "./seededRandom.ts";
+
+const SEED = Number(process.env["REDUNDANT_BRACKETS_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 300;
+const ROWS = 4;
+const COLUMNS = 4;
+
+type Cells = Record<string, string | number>;
+
+const sheetOf = (cells: Cells, iterativeCalculation?: unknown): SheetData => ({
+  name: "Sheet1",
+  data: Array.from({ length: ROWS }, (_, row) =>
+    Array.from({ length: COLUMNS }, (_, col) => ({ v: cells[`${String.fromCharCode(65 + col)}${row + 1}`] ?? "" })),
+  ),
+  ...(iterativeCalculation === undefined ? {} : { iterativeCalculation }),
+});
+
+const answerAt = (cells: Cells, address: string, iterativeCalculation?: unknown): unknown => {
+  const sheet = sheetOf(cells, iterativeCalculation);
+  const row = Number(address.slice(1)) - 1;
+  const col = address.charCodeAt(0) - 65;
+  return calculateSheet(sheet, [sheet], { skipFormatting: true }).data[row]?.[col];
+};
+
+describe("referencesOutsideGroups", () => {
+  it("keeps the references outside every group, left to right", () => {
+    assert.deepEqual(referencesOutsideGroups("(1/0)-B2", [{ open: 0, close: 4 }]), ["B2"]);
+    assert.deepEqual(referencesOutsideGroups("A1+(B2)-C3", [{ open: 3, close: 6 }]), ["A1", "C3"]);
+    assert.deepEqual(
+      referencesOutsideGroups("(A1)+(B2)", [
+        { open: 0, close: 3 },
+        { open: 5, close: 8 },
+      ]),
+      [],
+    );
+  });
+
+  it("names nothing for an expression without references", () => {
+    assert.deepEqual(referencesOutsideGroups("", []), []);
+    assert.deepEqual(referencesOutsideGroups("(1/0)-2", [{ open: 0, close: 4 }]), []);
+    assert.deepEqual(referencesOutsideGroups('(1/0)&"B2"', [{ open: 0, close: 4 }]), []);
+  });
+
+  it("names a sheet-qualified reference whole", () => {
+    assert.deepEqual(referencesOutsideGroups("(1/0)-'My Sheet'!C5", [{ open: 0, close: 4 }]), ["'My Sheet'!C5"]);
+  });
+});
+
+describe("a failing group beside a reference", () => {
+  it("answers a circular reference the same with and without the brackets", () => {
+    ["=(1/0)-B2", "=1/0-B2", "=(1/0)-A2:B3", "=1/0-A2:B3"].forEach((formula) => assert.deepEqual(answerAt({ B2: formula }, "B2"), REF_ERROR, formula));
+  });
+
+  it("finds a loop through another cell", () => {
+    assert.deepEqual(answerAt({ A1: "=(1/0)-B1", B1: "=A1" }, "A1"), REF_ERROR);
+    assert.deepEqual(answerAt({ A1: "=(1/0)-B1", B1: "=A1" }, "B1"), REF_ERROR);
+  });
+
+  it("keeps the group's own error when nothing loops", () => {
+    assert.deepEqual(answerAt({ B2: "=(1/0)-C2", C2: 5 }, "B2"), DIV_ZERO_ERROR);
+    assert.deepEqual(answerAt({ B2: "=(1/0)-C2", C2: "=NA()" }, "B2"), DIV_ZERO_ERROR);
+  });
+
+  it("iterates the loop it finds as the unbracketed formula does", () => {
+    ["=(1/0)-B2", "=1/0-B2"].forEach((formula) => assert.deepEqual(answerAt({ B2: formula }, "B2", { enabled: true }), DIV_ZERO_ERROR, formula));
+  });
+});
+
+const FAILING_LEADS = ["1/0", "NA()", '"x"+1', "SQRT(-1)", "1/0+C1"];
+const OPERATORS = ["-", "+", "*", "/", "^"];
+const TAILS = ["B2", "A1:B3", "C1", "D4", "C1:D2", "2"];
+const NEIGHBOURS: Cells = { C1: 3, D4: "=B2", C2: "=NA()", D2: "x" };
+
+describe("generated: redundant brackets around a failing lead", () => {
+  it(`answer as the bare formula (seed ${SEED})`, () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const lead = pick(random, FAILING_LEADS);
+      const operator = pick(random, OPERATORS);
+      const tail = pick(random, TAILS);
+      const bare = `=${lead}${operator}${tail}`;
+      const bracketed = `=(${lead})${operator}${tail}`;
+      const label = `${bracketed} vs ${bare} (seed ${SEED})`;
+      assert.deepEqual(answerAt({ ...NEIGHBOURS, B2: bracketed }, "B2"), answerAt({ ...NEIGHBOURS, B2: bare }, "B2"), label);
+    });
+  });
+});

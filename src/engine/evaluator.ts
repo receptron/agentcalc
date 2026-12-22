@@ -37,6 +37,7 @@ import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
+import { referencesOutsideGroups } from "./referencesOutsideGroups";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
 import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison } from "./translateFormula";
@@ -122,6 +123,18 @@ function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorCon
   return failureAt(expr, decided.rangeStart, propagatedError(code), context);
 }
 
+/** Reads each of `refs` for what reading does (a circular reference is found by its read), answering nothing; a read
+ *  that fails is the formula's own failure to decide elsewhere. */
+function readReferences(refs: readonly string[], context: EvaluatorContext): void {
+  refs.forEach((ref) => {
+    try {
+      context.getCellValue(ref);
+    } catch (failure) {
+      if (!isFormulaError(failure)) throw failure;
+    }
+  });
+}
+
 /** `expr` with each top-level bracketed part evaluated and written as its
  *  value. A part that is only a reference is left for the substitution, which knows a blank
  *  cell from a 0 (#127), and a range is left as written. */
@@ -137,7 +150,10 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
   const outcomes = groups.map(({ open, close }) => groupOutcome(expr, open, close, context));
   const failed = outcomes.findIndex(isFormulaError);
   const failure = outcomes[failed];
-  if (isFormulaError(failure)) throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
+  if (isFormulaError(failure)) {
+    readReferences(referencesOutsideGroups(expr, groups), context);
+    throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
+  }
   return groups.reduceRight((rewritten, { open, close }, index) => {
     const value = outcomes[index];
     return rewritten.slice(0, open) + renderOperand(isFormulaError(value) ? null : value) + rewritten.slice(close + 1);
