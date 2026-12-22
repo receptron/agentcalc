@@ -76,6 +76,10 @@ describe("INTEG.TEXT of a power whose exponent is whole exactly but not as the e
     assert.equal(integralOf("x^(1^(2+0.1+0.2-0.3)+1)"), "1/3*x^3");
   });
 
+  it("checks a power whose base or exponent mentions x though it reduces to a constant", () => {
+    ["(x-x-1)^(2+0.1+0.2-0.3)", "POWER(-2,2+0.1+0.2-0.3+(x-x))"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
   it("refuses the off exponent in a secant factor and in a substituted reciprocal power", () => {
     ["x*SEC(x)^(2+0.1+0.2-0.3)", "2*x*(x^2-4)^(-1+(0.1+0.2-0.3)*256)"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
