@@ -96,15 +96,26 @@ function isZeroTogether({ mentions, read, algebra }: ZeroReading, node: Expr, fa
   return whole !== null && whole !== node && isZeroWhereDefined(whole, read(whole));
 }
 
+/** The part a unary minus, a factor free of x or a divisor free of x wraps; null for any other node. */
+function constantWrapped(mentions: Mentions, node: Expr): Expr | null {
+  if (node.kind === "negate") return node.operand;
+  if (node.kind !== "arithmetic") return null;
+  if (node.operator === "/") return mentions(node.right) ? null : node.left;
+  if (node.operator !== "*") return null;
+  if (!mentions(node.left)) return node.right;
+  return mentions(node.right) ? null : node.left;
+}
+
 /**
  * Whether a part is 0 wherever it has a value but may be an error: by itself, its factors with x taken together as
- * written or with each unary minus taken out (the rules read a product both ways), or the numerator over a divisor
- * free of x.
+ * written or with each unary minus taken out (the rules read a product both ways), or the part a constant wraps (a
+ * minus, a factor or a divisor free of x).
  */
 export function isZeroPart(reading: ZeroReading, node: Expr, maxFactors: number): boolean {
   const { mentions, read } = reading;
   if (isZeroWhereDefined(node, read(node))) return true;
-  if (node.kind === "arithmetic" && node.operator === "/" && !mentions(node.right)) return isZeroPart(reading, node.left, maxFactors);
+  const wrapped = constantWrapped(mentions, node);
+  if (wrapped !== null) return isZeroPart(reading, wrapped, maxFactors);
   const asWritten = factorsOf(mentions, node);
   return isZeroTogether(reading, node, signedFactorsOf(mentions, node).factors, maxFactors) || isZeroTogether(reading, node, asWritten, maxFactors);
 }

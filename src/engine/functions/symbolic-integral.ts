@@ -774,7 +774,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
-    // a zero ratio not written as a polynomial is declined rather than integrated as 0.
+    // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.
     if (isZeroPart(context, node, MAX_PRODUCT_FACTORS)) return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);

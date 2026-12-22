@@ -50,11 +50,15 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
     // The limit counts a divisor free of x and a minus around a group, whichever way the product is read.
     const atLimit = `y*(x-x)*(1/x)${"*1".repeat(60)}`;
     assert.equal(String(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${atLimit}))`)).replace(/ /g, ""), atLimit);
-    [`${atLimit}*2`, `${atLimit}/2`, `y*(-((x-x)${"*x".repeat(63)}))*(1/x)`].forEach((body) =>
+    const nearLimit = `y*(x-x)*(1/x)${"*1".repeat(59)}`;
+    [`${atLimit}*2`, `${atLimit}/2`, `${nearLimit}/2*2`, `2*(${nearLimit}/2)`, `-(${nearLimit}/2)/2`, `y*(-((x-x)${"*x".repeat(63)}))*(1/x)`].forEach((body) =>
       assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body.slice(0, 20)),
     );
     const longest = `0*LN(x)${"*1".repeat(62)}`;
     assert.equal(integralOf(longest), longest);
     assert.equal(integralOf("(1-1)*LN(x)"), "(1 - 1)*(x*LN(x) - x)");
+    // A computed 0 times a ratio is declined where integrating it as 0 would drop a pole, and is 0 where there is none.
+    assert.equal(integralOf("(1-1)*(x^40*x^40)*(1/x)"), "#N/A");
+    assert.equal(integralOf("(1-1)*(x^40*x^40)*x"), "0");
   });
 });

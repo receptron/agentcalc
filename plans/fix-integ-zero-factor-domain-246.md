@@ -20,7 +20,8 @@ exactly where the body is, overflow included):
 `0*x` and `(x-x)*x` still integrate to `0`. A 0 that is computed, not written (`(1-1)*LN(x)`), goes through the rules
 as before. A product whose factors with x are such a part together is one too, written as the body groups it
 (`y*(x-x)*(1/x)`), however the rules read the product (with its minuses taken out or not, over a divisor free of x).
-Anywhere else, a ratio that is 0 but not written as a polynomial is declined rather than integrated as 0. Such a part
+Anywhere else, a ratio that is 0 but not written as a polynomial is declined when it would be integrated as a ratio,
+rather than integrated as 0; a computed 0 read as a coefficient of a rule (`(x-x)*x^0*EXP(x)`) is outside this rule. Such a part
 with more than the product limit of written factors, counted through its minuses and
 quotients, is `#N/A`.
 
