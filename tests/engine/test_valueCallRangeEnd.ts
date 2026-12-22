@@ -67,12 +67,21 @@ describe("drawsUnseenAhead", () => {
 });
 
 describe("namesOnlyKnownSheets", () => {
-  const isSheet = (name: string): boolean => ["S", "Sheet2", "My Sheet"].includes(name);
+  const isSheet = (name: string): boolean => ["S", "Sheet2", "My Sheet", "O'S"].includes(name);
 
   it("accepts text naming known sheets, quoted or not, or none, and a sheet's name in a string", () => {
-    ["A1:RAND()", "Sheet2!A1:RAND()", "'My Sheet'!A1:RAND()", "A1:SUM(RAND(),S!A1)", '"Absent!A1"', "", "A1:RAND():#CALC!", "#REF!:RAND()"].forEach((text) =>
-      assert.equal(namesOnlyKnownSheets(text, isSheet), true, text),
-    );
+    [
+      "A1:RAND()",
+      "Sheet2!A1:RAND()",
+      "'My Sheet'!A1:RAND()",
+      "A1:SUM(RAND(),S!A1)",
+      '"Absent!A1"',
+      "",
+      "A1:RAND():#CALC!",
+      "#REF!:RAND()",
+      "A1:RAND():#DIV/0!",
+      "'O''S'!A1:RAND()",
+    ].forEach((text) => assert.equal(namesOnlyKnownSheets(text, isSheet), true, text));
   });
 
   it("refuses a missing sheet anywhere, a span of sheets, and a sheet beside ':'", () => {
@@ -85,6 +94,8 @@ describe("namesOnlyKnownSheets", () => {
       "A1:SUM(RAND(),Absent!A1)",
       "'Absent Sheet'!A1:RAND()",
       "A1:Sheet2!B2:RAND()",
+      "'X''S'!A1:RAND()",
+      "'Absent:O''S'!A1:RAND()",
       "!A1",
     ].forEach((text) => assert.equal(namesOnlyKnownSheets(text, isSheet), false, text));
   });
@@ -98,6 +109,7 @@ describe("a range argument ending at a call that draws", () => {
       ["=COUNTBLANK(A1:RANDBETWEEN(1,2))", "#VALUE!"],
       ["=COUNTBLANK(A1:SQRT(-RAND()))", "#NUM!"],
       ["=COUNTBLANK(A1:RAND():#CALC!)", "#VALUE!"],
+      ["=COUNTBLANK(A1:RAND():#DIV/0!)", "#VALUE!"],
       ["=COUNTIF(A1:RAND(),1)", "#VALUE!"],
       ["=SUMIF(A1:NOW(),1)", "#VALUE!"],
       ["=COUNTIFS(A1:SUM(RAND(),NA()),1)", "#N/A"],
@@ -110,6 +122,7 @@ describe("a range argument ending at a call that draws", () => {
 
   it("takes its draw once, in the call's turn, as ROWS does", () => {
     assert.equal(drawAfter("COUNTBLANK(A1:RAND())"), SECOND_DRAW);
+    assert.equal(drawAfter("COUNTBLANK(A1:RAND():#DIV/0!)"), SECOND_DRAW);
     assert.equal(drawAfter("COUNTIF(A1:RANDBETWEEN(1,2),1)"), SECOND_DRAW);
     assert.equal(drawAfter("ROWS(A1:RAND())"), SECOND_DRAW);
   });
@@ -133,11 +146,13 @@ describe("a range argument ending at a call that draws", () => {
       ["=COUNTIF(Absent!1:2:RAND(),1)", "#REF!"],
       ["=COUNTBLANK(S:Absent!A1:RAND())", "#REF!"],
       ["=COUNTBLANK((Absent!foo+0):SQRT(-RAND()))", "#REF!"],
+      ["=COUNTBLANK('O''S'!A1:SQRT(-RAND()))", "#REF!"],
     ]);
     assert.equal(drawAfter("COUNTBLANK(Absent!A1:SQRT(-RAND()))"), FIRST_DRAW);
     assert.equal(drawAfter("COUNTBLANK((Absent!A1,B2):SQRT(-RAND()))"), FIRST_DRAW);
     assert.equal(drawAfter("COUNTBLANK(Absent!A:B:RAND())"), FIRST_DRAW);
     assert.equal(drawAfter("COUNTBLANK(A1:SUM(RAND(),Absent!A1))"), FIRST_DRAW);
+    assert.equal(drawAfter("COUNTBLANK(A1:SUM(RAND(),'O''S'!A1))"), FIRST_DRAW);
   });
 
   it("leaves a range beside a union to the call, drawing as main does whatever the union's size", () => {

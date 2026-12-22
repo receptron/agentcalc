@@ -74,10 +74,10 @@ export function drawsUnseenAhead(text: string, isWorkbookFunction: (name: string
 
 const UNQUOTED_SHEET_END = /[\p{L}\p{N}_.]*$/u;
 
-/** The sheet written before the `!` at `bang` of `text`, unquoted; quoted when it closes a quote before it. */
+/** The sheet written before the `!` at `bang` of `text`, unquoted. */
 function sheetBefore(text: string, bang: number): { readonly sheet: string; readonly start: number } {
   if (text[bang - 1] === "'") {
-    const opening = text.lastIndexOf("'", bang - 2);
+    const opening = openingQuote(text, bang - 2);
     const start = opening === -1 ? 0 : opening;
     return { sheet: text.slice(start + 1, bang - 1).replaceAll("''", "'"), start };
   }
@@ -91,9 +91,19 @@ export function namesOnlyKnownSheets(text: string, isSheet: (name: string) => bo
   const blanked = blankedLiterals(text);
   const bangs = blanked.split("").flatMap((character, at) => (character === "!" ? [at] : []));
   return bangs.every((bang) => {
+    if (endsErrorLiteral(text, bang)) return true;
     const { sheet, start } = sheetBefore(text, bang);
-    // An error literal (`#CALC!`, `#REF!`) ends in `!` too.
-    if (text[start - 1] === "#") return true;
     return sheet !== "" && !sheet.includes(":") && text[start - 1] !== ":" && isSheet(sheet);
   });
+}
+
+/** Whether the `!` at `bang` of `text` ends an error literal (`#CALC!`, `#DIV/0!`) rather than a sheet's name. */
+const endsErrorLiteral = (text: string, bang: number): boolean =>
+  SPREADSHEET_ERRORS.some((error) => error.endsWith("!") && text.slice(bang + 1 - error.length, bang + 1).toUpperCase() === error);
+
+/** Where the quote opening a quoted sheet name whose last character is at or before `from` stands: a doubled quote
+ *  inside the name (`'O''S'`) is skipped. -1 when none opens it. */
+function openingQuote(text: string, from: number): number {
+  const at = text.lastIndexOf("'", from);
+  return at > 0 && text[at - 1] === "'" ? openingQuote(text, at - 2) : at;
 }
