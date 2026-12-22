@@ -18,6 +18,7 @@ import {
   rescaledAnswerFaults,
   rescaledFallback,
   rowDeficitAllowance,
+  type RescaledVerdict,
   toDouble,
 } from "./quadraticProgramVerdict.ts";
 
@@ -528,6 +529,26 @@ const freeDescent: QuadraticProgramSpec = {
   ],
 };
 
+/** freeDescent with a fourth variable w, held by the inequality −w ≤ 0, and f = x + z²/2 + w. */
+const mixedDescent: QuadraticProgramSpec = {
+  q: [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 0],
+  ],
+  c: [1, 0, 0, 1],
+  inequalities: { coefficients: [[0, 0, 0, -1]], rhs: [0] },
+  equalities: {
+    coefficients: [
+      [1, 1, 0, 0],
+      [4, 5, 0, 0],
+    ],
+    rhs: [2, 9],
+  },
+  bounds: [...box(0, 2, 2), ...box(-1, 1, 2)],
+};
+
 describe("the row deficit beside a descent no row constrains", () => {
   it("does not cover f below the optimum where the quadratic remainder exceeds the objective allowance", () => {
     const e = 2 ** -46;
@@ -535,6 +556,17 @@ describe("the row deficit beside a descent no row constrains", () => {
     const verdict = rescaledAnswerFaults(freeDescent, freeDescent, answer, [1, 1, 1]);
     assert.equal(verdict.fallback, "none");
     assert.ok(verdict.faults.some((fault) => fault.includes("unexplained objective change")));
+  });
+
+  it("weighs the curvature and the slack cost together against one allowance, and never rescues f above the optimum", () => {
+    const e = 2 ** -46;
+    const verdictAt = (answer: number[]): RescaledVerdict => rescaledAnswerFaults(mixedDescent, mixedDescent, answer, [1, 1, 1, 1]);
+    const both = verdictAt([1 - 8 * e, 1 + 7 * e, 3 * 2 ** -24, 1.5 * e]);
+    assert.equal(both.fallback, "none");
+    assert.ok(both.faults.some((fault) => fault.includes("unexplained objective change")));
+    const above = verdictAt([1 + 8 * e, 1 - 7 * e, 0, 0]);
+    assert.equal(above.fallback, "none");
+    assert.ok(above.faults.some((fault) => fault.startsWith("rescaled: objective")));
   });
 
   it("does not cover it where x leaves an active bound slack for a linear descent", () => {
