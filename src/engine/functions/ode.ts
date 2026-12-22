@@ -25,7 +25,7 @@ const SPAN_LENGTH = 2;
 const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
 
 /** What the LAMBDA answers: one number per component (any shape), its own error, or #VALUE! for anything else. */
-function derivativesAnswer(value: FormulaValue, count: number): Read<number[]> {
+export function derivativesAnswer(value: FormulaValue, count: number): Read<number[]> {
   if (isSpreadsheetErrorValue(value)) return value;
   const cells = isCellArray(value) ? value.flat() : [value];
   const error = cells.find(isSpreadsheetErrorValue);
@@ -85,7 +85,7 @@ interface OdeProblem {
   options: OdeOptions;
 }
 
-/** The arguments in order, or the first that is an error; a span of other than two times is #VALUE!. */
+/** The first error in validation order: span, y0, the span's length (#VALUE!), the LAMBDA, then the options. */
 function problemArgs(args: string[], context: FunctionContext): Read<OdeProblem> {
   const span = numbersArg(args, context, SPAN_INDEX);
   if (isSpreadsheetErrorValue(span)) return span;
