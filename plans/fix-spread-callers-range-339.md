@@ -19,8 +19,12 @@ unchanged. A sample of finite values with any value outside it is worked exactly
 - VAR.PARAM, CVAR and MARGINOFERROR take the exact sample spread as a mantissa and a power of two, so the normal or
   t factor multiplies it before the power is restored. VAR.PARAM and CVAR keep main's shifted spread where a value
   is past the top of the plain scale, whose rounding there is already pinned.
-- A spread on its own (the table profile) uses the worksheet spread from #329; QUANTREG's bandwidth scales y and
-  the residuals by a power of two, which it scales with, and restores the power last.
+- A spread on its own (the table profile) uses the worksheet spread from #329.
+- QUANTREG's bandwidth takes σ of y and the residuals' quartile spread each at its own power of two (y by its
+  largest value, the residuals by the neighbours their quartiles interpolate between), compares them exactly, and
+  restores the smaller's power last.
+- SHARPE takes the exact path where the returns as written are outside the band, so an in-band sample keeps main's
+  answer whatever its excess over the level.
 
 ## Tests
 

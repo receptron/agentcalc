@@ -148,10 +148,12 @@ describe("QUANTREG's bandwidth, which scales with y", () => {
   });
 
   it("takes σ and the residuals' spread each at its own scale, so a tiny one is not erased by a huge one", () => {
-    const [huge, tiny] = [1e150, 1e-200];
-    const ys = [-huge, -tiny, -tiny, -tiny, 0, 0, tiny, tiny, tiny, huge];
-    const fit = fitQuantile(withConstantColumn(ys, [[0, 1, 2, 3, 4, 4, 3, 2, 1, 0]]), 0.5);
-    assert.equal(isSpreadsheetErrorValue(fit) ? fit : fit.bandwidth, 4.5264500855447466e-200);
+    const mixed = (huge: number, tiny: number): number | SpreadsheetError => {
+      const fit = fitQuantile(withConstantColumn([-huge, -tiny, -tiny, -tiny, 0, 0, tiny, tiny, tiny, huge], [[0, 1, 2, 3, 4, 4, 3, 2, 1, 0]]), 0.5);
+      return isSpreadsheetErrorValue(fit) ? fit : fit.bandwidth;
+    };
+    assert.equal(mixed(1e150, 1e-200), 4.5264500855447466e-200);
+    assert.equal(mixed(2 ** 1020, 2 ** -1060), 3.6641e-319);
   });
 
   it("answers a fit of many rows without spreading them into one call", () => {

@@ -87,10 +87,20 @@ function scaleExponentOf(values: readonly number[]): number {
   return needsExactWork(values) ? TOP_POWER - Math.floor(Math.log2(largestMagnitude(values))) : 0;
 }
 
-/** A spread worked on the values brought to the top of the range by a power of two, which it scales with, the power kept apart. */
-function scaledSpreadOf(values: number[], spreadOf: (scaled: number[]) => number): ScaledNumber {
-  const exponent = scaleExponentOf(values);
+/** A spread worked on the values brought by a power of two, which it scales with, to where `deciding` reach the top
+ *  of the range; the power kept apart. Values past it scale to infinities the spread does not read. */
+function scaledSpreadOf(values: number[], deciding: readonly number[], spreadOf: (scaled: number[]) => number): ScaledNumber {
+  const exponent = scaleExponentOf(deciding);
   return { mantissa: spreadOf(values.map((value) => timesPowerOfTwo(value, exponent))), exponent: -exponent };
+}
+
+/** The residuals percentileInclusive interpolates between at each quartile. */
+function quartileNeighbours(residuals: readonly number[]): number[] {
+  const sorted = residuals.toSorted((a, b) => a - b);
+  return QUARTILES.flatMap((share) => {
+    const position = share * (sorted.length - 1);
+    return [sorted[Math.floor(position)] ?? 0, sorted[Math.ceil(position)] ?? 0];
+  });
 }
 
 /** The smaller of two scaled spreads, as Math.min; not a number where either is. */
@@ -105,8 +115,8 @@ function bandwidth(ys: number[], residuals: number[], q: number): number {
   const z = normalQuantile(q);
   const shape = (HALL_SHEATHER_NUMERATOR * normalDensity(z) ** 2) / (2 * z * z + 1);
   const raw = ys.length ** -ONE_THIRD * normalQuantile(1 - BANDWIDTH_ALPHA / 2) ** TWO_THIRDS * shape ** ONE_THIRD;
-  const sigma = scaledSpreadOf(ys, (scaled) => numberOrNaN(worksheetPopulationStdev(scaled)));
-  const spread = smallerOf(sigma, scaledSpreadOf(residuals, interquartileSigma));
+  const sigma = scaledSpreadOf(ys, ys, (scaled) => numberOrNaN(worksheetPopulationStdev(scaled)));
+  const spread = smallerOf(sigma, scaledSpreadOf(residuals, quartileNeighbours(residuals), interquartileSigma));
   return timesPowerOfTwo(spread.mantissa * (quantileOrNaN(q + raw) - quantileOrNaN(q - raw)), spread.exponent);
 }
 

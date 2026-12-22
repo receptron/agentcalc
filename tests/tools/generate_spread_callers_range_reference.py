@@ -73,7 +73,10 @@ def settled(guess: float, value: Fraction) -> float | None:
         return settled(above, value) if math.isfinite(above) else None
     if lower == value:
         return even(below, guess)
-    return even(guess, above) if upper == value else guess
+    if upper == value:
+        # The tie past the largest double rounds to infinity, as IEEE's overflow threshold does.
+        return even(guess, above) if math.isfinite(above) else None
+    return guess
 
 
 def root_rounded(value: Fraction) -> float | None:
@@ -89,7 +92,7 @@ def root_rounded(value: Fraction) -> float | None:
 
 def signed_root(sign: Fraction, square: Fraction) -> float | None:
     magnitude = root_rounded(square)
-    return None if magnitude is None else math.copysign(magnitude, float(sign)) if sign != 0 else 0.0
+    return None if magnitude is None else -magnitude if sign < 0 else magnitude if sign > 0 else 0.0
 
 
 def moments(values: list[float]) -> tuple[Fraction, Fraction, int]:
@@ -171,7 +174,7 @@ HAND_PICKED_PAIRS = [([0.0, 3e-162], [0.0, 3e-162]), ([1e308, 1.7e308], [0.0, 1.
 # Where shifting to one scale, or rounding a mean, a variance or a product first, loses what the exact answer keeps.
 b = 1.9 * 2.0**700
 ADJACENT = [b + 2.0**648, b]
-WIDE = [[-1e-100, 1e-100, SMALLEST], [-1e100, 1e100, 1e-250], ADJACENT, [-1.5e308, 1.5e308], [-1e-200, 1e-220, 1e-200]]
+WIDE = [[-1e-100, 1e-100, SMALLEST], [-1e100, 1e100, 1e-250], ADJACENT, [-1.5e308, 1.5e308], [-1e-200, 1e-220, 1e-200], [0.0, 1.5e308]]
 CANCELLING = [list(order) for order in itertools.permutations([-1e200, 1.0, 1e200])]
 WIDE_PAIRS = [
     ([1e300, -1e300, 0.0, 1e-100], [0.0, 0.0, -1.25 * 2.0**-511, 1.25 * 2.0**-511]),
@@ -181,6 +184,10 @@ WIDE_PAIRS = [
     ([0.0, 1e-200], [1.0, 1.0]),
     (ADJACENT, [b, b]),
     ([-1e-100, 1e-100], [1e-310, 1e-310]),
+    ([1.5e308, 1.7e308], [-1.5e308, -1.7e308]),
+    # Unequal counts and spreads, where the pooled and the averaged variances differ.
+    ([0.0, 1e-200], [0.0, 0.0, 0.0]),
+    ([0.0, 1e-200, 4e-200], [3e-200, 1e-201]),
 ]
 
 

@@ -638,6 +638,70 @@
     },
     {
       "name": "SEM",
+      "values": [0.0, 1.5e308],
+      "expected": 7.5e307
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [0.0, 1.5e308],
+      "periods": 1.0,
+      "expected": 1.0606601717798214e308
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [0.0, 1.5e308],
+      "periods": 252.0,
+      "expected": null
+    },
+    {
+      "name": "VOLATILITY",
+      "values": [0.0, 1.5e308],
+      "periods": 1e300,
+      "expected": null
+    },
+    {
+      "name": "SHARPE",
+      "values": [0.0, 1.5e308],
+      "periods": 1.0,
+      "expected": 0.7071067811865476
+    },
+    {
+      "name": "SHARPE",
+      "values": [0.0, 1.5e308],
+      "periods": 252.0,
+      "expected": 11.224972160321824
+    },
+    {
+      "name": "SHARPE",
+      "values": [0.0, 1.5e308],
+      "periods": 1e300,
+      "expected": 7.071067811865476e149
+    },
+    {
+      "name": "VARIATION",
+      "values": [0.0, 1.5e308],
+      "expected": 1.0
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [0.0, 1.5e308],
+      "confidence": 0.95,
+      "varParam": -9.946307305150107e307,
+      "cvar": -1.4378373207432636e308,
+      "varParamScale": 1.7976931348623157e308,
+      "cvarScale": 1.7976931348623157e308
+    },
+    {
+      "name": "NORMAL.FIT",
+      "values": [0.0, 1.5e308],
+      "confidence": 0.99,
+      "varParam": -1.7174645356997802e308,
+      "cvar": null,
+      "varParamScale": 1.7976931348623157e308,
+      "cvarScale": 1.7976931348623157e308
+    },
+    {
+      "name": "SEM",
       "values": [-1e200, 1.0, 1e200],
       "expected": 5.773502691896257e199
     },
@@ -3814,6 +3878,61 @@
       "other": [1e-310, 1e-310],
       "paired": true,
       "expected": -9.99999999999997e-211
+    },
+    {
+      "name": "CAPM.BETA",
+      "values": [1.5e308, 1.7e308],
+      "other": [-1.5e308, -1.7e308],
+      "expected": -1.0
+    },
+    {
+      "name": "COHEN.D",
+      "values": [1.5e308, 1.7e308],
+      "other": [-1.5e308, -1.7e308],
+      "paired": false,
+      "expected": 22.62741699796953
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [1.5e308, 1.7e308],
+      "other": [-1.5e308, -1.7e308],
+      "paired": false,
+      "expected": 12.929952570268302
+    },
+    {
+      "name": "COHEN.D",
+      "values": [1.5e308, 1.7e308],
+      "other": [-1.5e308, -1.7e308],
+      "paired": true,
+      "expected": 22.62741699796953
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1e-200],
+      "other": [0.0, 0.0, 0.0],
+      "paired": false,
+      "expected": 1.224744871391589
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [0.0, 1e-200],
+      "other": [0.0, 0.0, 0.0],
+      "paired": false,
+      "expected": 0.8907235428302466
+    },
+    {
+      "name": "COHEN.D",
+      "values": [0.0, 1e-200, 4e-200],
+      "other": [3e-200, 1e-201],
+      "paired": false,
+      "expected": 0.0563235506161278
+    },
+    {
+      "name": "HEDGES.G",
+      "values": [0.0, 1e-200, 4e-200],
+      "other": [3e-200, 1e-201],
+      "paired": false,
+      "expected": 0.040962582266274764
     },
     {
       "name": "CAPM.BETA",
