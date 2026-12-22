@@ -123,7 +123,8 @@ def is_constant(x):
     differing = x[x != x[0]]
     if len(differing) == 0:
         return True
-    gap, scale = np.mean(np.abs(differing - x[0])), np.mean(np.abs(differing))
+    gap = np.sum(np.abs(differing - x[0]) / len(differing))
+    scale = np.sum(np.abs(differing) / len(differing))
     return (gap / scale if scale > CONSTANT_TOLERANCE else gap) <= CONSTANT_TOLERANCE
 
 

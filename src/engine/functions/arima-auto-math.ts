@@ -213,8 +213,10 @@ export function isConstant(values: readonly number[]): boolean {
   // all.equal leaves out the points already equal (countEQ = FALSE) before taking either mean.
   const differing = values.filter((value) => value !== first);
   if (differing.length === 0) return true;
-  const gap = differing.reduce((sum, value) => sum + Math.abs(value - first), 0) / differing.length;
-  const scale = differing.reduce((sum, value) => sum + Math.abs(value), 0) / differing.length;
+  // Each term is divided before summing, so magnitudes near the largest double do not overflow the mean.
+  const meanOf = (term: (value: number) => number): number => differing.reduce((sum, value) => sum + term(value) / differing.length, 0);
+  const gap = meanOf((value) => Math.abs(value - first));
+  const scale = meanOf(Math.abs);
   return (scale > CONSTANT_TOLERANCE ? gap / scale : gap) <= CONSTANT_TOLERANCE;
 }
 

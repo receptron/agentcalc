@@ -161,6 +161,7 @@ describe("ARIMA.AUTO's differencing", () => {
     assert.ok(isConstant([0, 0, 0]));
     assert.ok(!isConstant([0, 1e-6, 0]));
     assert.ok(!isConstant([1, 1, 1, 1, 1.00000005]));
+    assert.ok(!isConstant([1e308, 9e307, 9e307]));
   });
 
   it("stops at a constant series, and steps back where the test cannot be taken", () => {
@@ -302,6 +303,16 @@ describe("ARIMA.AUTO's refusals of a search", () => {
     });
   });
 
+  it("refuses more than 10,000 points before any work", () => {
+    assert.deepEqual(
+      answer(
+        "",
+        Array.from({ length: 10_001 }, () => 1),
+      ),
+      [["#NUM!"]],
+    );
+  });
+
   it("lists the failed fits but answers #NUM! where no model fits", () => {
     const longSeason = Array.from({ length: 192 }, (_, at) => 100 * Math.sin((at * Math.PI) / 32) + Math.sin(at));
     assert.deepEqual(answer(",64", longSeason), [["#NUM!"]]);
@@ -310,6 +321,12 @@ describe("ARIMA.AUTO's refusals of a search", () => {
     assert.deepEqual(models[0], ["model", "Log Likelihood", "AIC", "AICc", "BIC"]);
     assert.ok(models.length > 1);
     models.slice(1).forEach((row) => assert.deepEqual(row.slice(1), ["#NUM!", "#NUM!", "#NUM!", "#NUM!"]));
+  });
+
+  it("forecasts one point when the horizon is left out", () => {
+    const bare = answer("", [1, 3, 2]);
+    assert.deepEqual(bare, answer(',1,1,"aicc","forecast"', [1, 3, 2]));
+    assert.equal(bare.length, 2);
   });
 
   it("forecasts the horizon asked for", () => {
