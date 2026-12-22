@@ -43,9 +43,11 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
     );
     ["(x+1) + -(x+1)", "2*x + -(2*x)"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
     assert.equal(integralOf("(0.1*x+0.2*x)-(0.1*x+0.2*x)"), "0");
-    assert.equal(integralOf("(1/x+1/x)-(1/x+1/x)"), "0");
+    // 0 wherever it has a value but #DIV/0! at 0, so it is its own antiderivative rather than 0.
+    assert.equal(integralOf("(1/x+1/x)-(1/x+1/x)"), "1/x + 1/x - (1/x + 1/x)");
     assert.equal(integralOf("x/x"), "x");
-    assert.equal(integralOf("(0*x+7)/100-7/100"), "0");
+    // Read as 0 but not written as a polynomial, so kept as written: a ratio can lose a divisor's zeros.
+    assert.equal(integralOf("(0*x+7)/100-7/100"), "(0*x + 7)/100 - 7/100");
     assert.equal(integralOf("(0*x+0.9)^4-0.6561+x"), "1/2*x^2");
     assert.equal(integralOf("(x-x)^60^60^60^60"), "0");
     assert.equal(integralOf("x^(0*x+0.1+0.2+0.7)"), "1/2*x^2");
