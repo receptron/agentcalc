@@ -5,7 +5,9 @@
  * a zero adding nothing to T), ABC classes by cumulative share, and R's rle. Values are not negative.
  */
 
-import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { SparseGrid } from "../sparseCells";
+import { blockFirstError } from "./cellBlock";
 import type { CellValue } from "../types";
 import { cellIdentity } from "./array-functions-math";
 import { scaleExponent } from "./equilibration";
@@ -79,14 +81,38 @@ function factorAt(value: number, exponent: number): ScaledNumber {
   return { mantissa, exponent: own + exponent };
 }
 
-/** The weights summed before and after each place, and in all, scaled apart: plain while their plain total is finite,
- *  framed past that, so a tiny weight beside a huge one is kept until the sums would overflow. */
+/** The weights summed before and after each place, and in all, each sum over its own power of two. */
 function weightSums(weights: readonly number[]): { before: ScaledNumber[]; after: ScaledNumber[]; whole: ScaledNumber } {
-  const halvings = Number.isFinite(cumulative(weights).at(-1) ?? 0) ? 0 : Math.ceil(Math.log2(weights.length));
-  const scaled = weights.map((weight) => timesPowerOfTwo(weight, -halvings));
-  const asScaled = (sum: number): ScaledNumber => factorAt(sum, halvings);
-  const before = cumulative(scaled);
-  return { before: before.map(asScaled), after: cumulative(scaled.toReversed()).toReversed().map(asScaled), whole: asScaled(before.at(-1) ?? 0) };
+  const before = runningSums(weights);
+  return { before, after: runningSums(weights.toReversed()).toReversed(), whole: before.at(-1) ?? factor(0) };
+}
+
+interface RunningSum {
+  sum: number;
+  carried: number;
+  exponent: number;
+}
+
+/** Adds a value to a compensated sum kept over its own power of two, halved only when the plain sum would overflow. */
+function addScaled(running: RunningSum, value: number): RunningSum {
+  const scaled = timesPowerOfTwo(value, -running.exponent);
+  const next = running.sum + scaled;
+  if (!Number.isFinite(next)) return addScaled({ sum: running.sum / 2, carried: running.carried / 2, exponent: running.exponent + 1 }, value);
+  const dropped = Math.abs(running.sum) >= Math.abs(scaled) ? running.sum - next + scaled : scaled - next + running.sum;
+  return { sum: next, carried: running.carried + dropped, exponent: running.exponent };
+}
+
+function runningSums(values: readonly number[]): ScaledNumber[] {
+  const sums: ScaledNumber[] = [];
+  values.reduce(
+    (running: RunningSum, value) => {
+      const next = addScaled(running, value);
+      sums.push(factorAt(next.sum + next.carried, next.exponent));
+      return next;
+    },
+    { sum: 0, carried: 0, exponent: 0 },
+  );
+  return sums;
 }
 
 /** Why values cannot be measured: a negative one is #NUM!, all zero #DIV/0!. */
@@ -139,6 +165,8 @@ export function herfindahl(shares: readonly number[]): number {
 const SERIES_BELOW = 1e-2;
 // Past this |d|, 1 + d loses the digits of a value far below the mean, so the term is taken through x/μ itself.
 const THROUGH_RATIO_BEYOND = 0.5;
+// Sterbenz: a difference of two doubles within a factor of two of each other is exact.
+const WITHIN_FACTOR = 2;
 const SERIES_TERMS = 12;
 
 /** Σ (−1)^n·dⁿ/divisor(n) from n = 2, smallest terms first. */
@@ -163,16 +191,22 @@ export function theil(unscaled: readonly number[], kind: TheilKind): number | Sp
   if (kind === 1 && unscaled.some((value) => value === 0)) return NUM_ERROR;
   if (unscaled.every((value) => value === unscaled[0])) return 0;
   const { values, shift } = framed(unscaled);
-  const origin = values[0] ?? 0;
+  const origin = closeOrigin(values);
   const offsets = values.map((value) => value - origin);
   const meanOffset = total(offsets) / values.length;
-  const mean = origin + meanOffset;
+  const mean = origin === 0 ? meanOffset : origin + meanOffset;
   const terms = values.map((value, at) => {
     const d = ((offsets[at] ?? 0) - meanOffset) / mean;
     const logRatio = value < SMALLEST_NORMAL && (unscaled[at] ?? 0) > 0 ? -logOfMeanOver(mean, unscaled[at] ?? 0, shift) : Math.log(value / mean);
     return theilTerm(d, value / mean, logRatio, kind);
   });
   return total(terms) / values.length;
+}
+
+/** The first value when every value lies within a factor of two of it, so each offset from it is exact; 0 otherwise. */
+function closeOrigin(values: readonly number[]): number {
+  const first = values[0] ?? 0;
+  return values.every((value) => value <= first * WITHIN_FACTOR && value * WITHIN_FACTOR >= first) ? first : 0;
 }
 
 /** Each value's class, "A" for the first cut: largest first, the cumulative share up to and including the
@@ -200,4 +234,11 @@ export function runLengths(pieces: readonly (readonly [CellValue, number])[]): [
     else runs.push([cell, count]);
   });
   return runs;
+}
+
+/** A one-row or one-column sparse series with a blank place answers its first error, else #VALUE!, without being laid
+ *  out; undefined when every place holds a cell, so it is read whole. */
+export function sparseSeriesFailure(sparse: SparseGrid): SpreadsheetError | undefined {
+  if (sparse.places.length === sparse.size || sparse.fillers !== undefined) return undefined;
+  return blockFirstError(sparse) ?? VALUE_ERROR;
 }

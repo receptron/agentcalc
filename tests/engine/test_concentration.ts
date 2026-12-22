@@ -5,6 +5,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { expectAll, formulaValue, spilledBeside, valuesOn } from "./formulaAnswers.ts";
+import { gini, sparseSeriesFailure, theil } from "../../src/engine/functions/concentration-math.ts";
+import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 describe("concentration measures", () => {
   it("answer the textbook extremes", () => {
@@ -207,5 +209,45 @@ describe("concentration measures over wide ranges", () => {
       { name: "E", data: [[{ v: 1 }], [{ v: "" }], [{ v: "=NA()" }]] },
     ];
     assert.deepEqual(valuesOn(sheets, ["=GINI(S!A1:A1048576)", "=HHI(E!A1:A1048576)"]), ["#VALUE!", "#N/A"]);
+  });
+});
+
+describe("concentration measures' running sums and sparse series", () => {
+  it("keep the smallest weight beside two that overflow, in either order and either direction", () => {
+    [Number.MIN_VALUE, 3 * Number.MIN_VALUE].forEach((small) => {
+      assert.equal(gini([0, 0, 1], [1e308, 1e308, small]), 1);
+      assert.equal(gini([1, 0, 0], [small, 1e308, 1e308]), 1);
+    });
+    const unit = 2 ** 971;
+    const [third, big] = [0.55 * unit, Number.MAX_VALUE - 2 * unit];
+    const zeroShare = unit / 8 / (unit / 8 + 3 * third + big);
+    [
+      [unit / 8, third, third, third, big],
+      [unit / 8, big, third, third, third],
+    ].forEach((weights) => assert.ok(Math.abs(gini([0, 1, 1, 1, 1], weights) / zeroShare - 1) < 1e-12));
+  });
+
+  it("take Theil's indices of one value among many far below it, in either order", () => {
+    const many = 100000;
+    const tail = Array.from({ length: many - 1 }, () => 0);
+    [
+      [1, ...tail],
+      [...tail, 1],
+    ].forEach((values) => assert.ok(Math.abs(Number(theil(values, 0)) / Math.log(many) - 1) < 1e-12));
+    const small = Array.from({ length: many - 1 }, () => 1e-5);
+    const meanOfLogs = (Math.log(1) + (many - 1) * Math.log(1e-5)) / many;
+    const mld = Math.log((1 + (many - 1) * 1e-5) / many) - meanOfLogs;
+    [
+      [1, ...small],
+      [...small, 1],
+    ].forEach((values) => assert.ok(Math.abs(Number(theil(values, 1)) / mld - 1) < 1e-12));
+    assert.equal(formulaValue("=THEIL.INDEX({0,0}, 1)"), "#DIV/0!");
+  });
+
+  it("answer a sparse series with a blank from its stored cells alone", () => {
+    const sparse = { size: 1048576, columns: 1, places: [0, 5], values: [1, NA_ERROR] };
+    assert.equal(sparseSeriesFailure(sparse), NA_ERROR);
+    assert.equal(sparseSeriesFailure({ ...sparse, values: [1, 2] }), VALUE_ERROR);
+    assert.equal(sparseSeriesFailure({ size: 2, columns: 1, places: [0, 1], values: [1, 2] }), undefined);
   });
 });

@@ -10,7 +10,18 @@ import type { SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
 import { blockFirstError } from "./cellBlock";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import { abcClasses, concentrationFailure, DEFAULT_ABC_CUTS, gini, herfindahl, lorenzCurve, runLengths, theil, type TheilKind } from "./concentration-math";
+import {
+  abcClasses,
+  concentrationFailure,
+  DEFAULT_ABC_CUTS,
+  gini,
+  herfindahl,
+  lorenzCurve,
+  runLengths,
+  sparseSeriesFailure,
+  theil,
+  type TheilKind,
+} from "./concentration-math";
 import { cellGrid, isGridReference, isLeftOut, numbersArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 
@@ -106,7 +117,7 @@ function numberSeries(args: string[], context: FunctionContext, at: number): Rea
   const sparse = sparseReference(args, context, at);
   if (sparse === undefined) return seriesArg(args, context, at);
   if (!isSeriesShape(sparse)) return VALUE_ERROR;
-  return sparse.places.length < sparse.size ? (blockFirstError(sparse) ?? VALUE_ERROR) : seriesArg(args, context, at);
+  return sparseSeriesFailure(sparse) ?? seriesArg(args, context, at);
 }
 
 /** A sparse block in reading order as pieces of one stored cell or a run of blank places. */
