@@ -125,9 +125,10 @@ const POINTS = [-2.5, -0.5, 0.3, 1, 3, 1e10];
 
 /** An identity over a seeded part V and scale c, with the constant the engine has for it wherever it has a value. */
 function identityBody(random: Random): string {
-  const [v, c] = [pick(random, VARYING), pick(random, SCALES)];
+  const [v, c, d] = [pick(random, VARYING), pick(random, SCALES), pick(random, VARYING)];
   const shapes = [`(${v}) - (${v})`, `${c}*(${v}) - ${c}*(${v})`, `${c}*(${v}) + -${c}*(${v})`, `0*(${v}) + ${c}`];
-  return pick(random, [...shapes, `(${v})/(${v})*${c}`, `(${v})^0 - ${c}`, "x + -x", `x^1*${c} - ${c}*x`]);
+  const overDivisor = [`${c}*(${v})/(${d}) + -${c}*(${v})/(${d})`, `x/(${d})/(${v}) + -x/(${d})/(${v})`];
+  return pick(random, [...shapes, ...overDivisor, `(${v})/(${v})*${c}`, `(${v})^0 - ${c}`, "x + -x", `x^1*${c} - ${c}*x`]);
 }
 
 describe(`constantValue (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
@@ -148,9 +149,19 @@ describe(`constantValue (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
     [`${subnormalPart}-1*${subnormalPart}`, `${subnormalPart}-${subnormalPart}^1`, `${subnormalPart} + -${subnormalPart}`].forEach((body) =>
       assert.equal(constantValue(parsed(body)), null, body),
     );
-    ["x+1-x", "x/10-0.1*x", "(x+1)*(x-1)-x^2", "2*x-x-x", "(0.1+0.2)*x-0.3*x", "x*(1/x)", "SIN(x)*0.3-SIN(x)*(0.1+0.2)", "1/(10*x)*3-3/(10*x)"].forEach(
-      (body) => assert.equal(constantValue(parsed(body)), null, body),
-    );
+    [
+      "x+1-x",
+      "2*x/(x+1)+-2*x/(1+x)",
+
+      "(x+1)/x+-(x+1)/x",
+      "x/10-0.1*x",
+      "(x+1)*(x-1)-x^2",
+      "2*x-x-x",
+      "(0.1+0.2)*x-0.3*x",
+      "x*(1/x)",
+      "SIN(x)*0.3-SIN(x)*(0.1+0.2)",
+      "1/(10*x)*3-3/(10*x)",
+    ].forEach((body) => assert.equal(constantValue(parsed(body)), null, body));
   });
 
   it("is the numbers-only value where there is no x, and an error where a step on constants is", () => {
