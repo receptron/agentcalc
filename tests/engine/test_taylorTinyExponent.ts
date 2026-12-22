@@ -113,14 +113,14 @@ describe("where a weight is lost, every order is answered correctly rounded", ()
     assert.deepEqual(powerSeries([1e200, 0, 0, 0, 0, 0, 0, c, c], 0.00005916)?.slice(7), [2.2250738585074227e-308, 2.2250738585074227e-308]);
   });
   it("answers x⁷ and x⁸ of (1 + x³ + x⁵ + 0.875049009·x⁷ + 1.875·x⁸)^0.000049009 equal, as exact fractions do", () => {
-    // They differ by far less than an ulp, so both round to the same double.
+    // Exact fractions put both in the same double's rounding interval.
     const series = powerSeries([1, 0, 0, 1, 0, 1, 0, 0.875049009, 1.875], 0.000049009);
     assert.deepEqual(series?.slice(7), [4.2885276882081e-5, 4.2885276882081e-5]);
   });
 });
 
-describe("the plain recurrence answers wherever its weights keep their precision", () => {
-  it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
+describe("the plain recurrence answers wherever its weights keep their precision and its range and product checks pass", () => {
+  it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones and no step leaves the range", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
       powerSeries(
@@ -179,7 +179,7 @@ describe("a coefficient below the normal numbers beside normal ones", () => {
   });
 
   it("rounds a subnormal order once where a lost weight sends the series to the exact route", () => {
-    // Weight 2^-52 at x², lost in (r + 1)·2 − 2. Main answered 2.1729236899484E-311 at x and 2.2204460492503387E-16 at x².
+    // The weight 2r at x², lost in (r + 1)·2 − 2. Main answered 2.1729236899484E-311 at x and 2.2204460492503387E-16 at x².
     assert.deepEqual(powerSeries([2 ** 100, 2 ** -880, 2 ** 100], 3 * 2 ** -54), [1.0000000000000115, 1.6296927674613e-311, 1.665334536937754e-16]);
   });
 

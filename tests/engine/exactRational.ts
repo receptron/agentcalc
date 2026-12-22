@@ -1,7 +1,7 @@
 // An exact oracle for linear systems: doubles as BigInt fractions, and the solution of A·X = B by
 // Gauss-Jordan elimination with every step exact. It shares no code with the engine.
 
-import { dyadicOf } from "./exactDyadic.ts";
+import { dyadicOf, roundedToDouble } from "./exactDyadic.ts";
 
 export interface Rational {
   /** The value is numerator / denominator, denominator > 0, in lowest terms. */
@@ -37,6 +37,21 @@ export const plus = (left: Rational, right: Rational): Rational =>
 export const times = (left: Rational, right: Rational): Rational => reduced(left.numerator * right.numerator, left.denominator * right.denominator);
 
 export const dividedBy = (left: Rational, right: Rational): Rational => reduced(left.numerator * right.denominator, left.denominator * right.numerator);
+
+// Bits of a quotient kept before rounding, past a double's own; a sticky bit stands for the rest.
+const QUOTIENT_BITS = 64;
+const bitLength = (value: bigint): number => (value === 0n ? 0 : value.toString(2).length);
+
+/** The double nearest value · 2^power, rounded once: the quotient's discarded remainder is kept as a sticky bit, so
+ *  truncation cannot make a false tie. */
+export function nearestDouble({ numerator, denominator }: Rational, power = 0): number {
+  const size = magnitude(numerator);
+  const shift = Math.max(0, QUOTIENT_BITS + bitLength(denominator) - bitLength(size));
+  const scaledUp = size << BigInt(shift);
+  const sticky = scaledUp % denominator === 0n ? 0n : 1n;
+  const integer = ((scaledUp / denominator) << 1n) | sticky;
+  return roundedToDouble({ integer: numerator < 0n ? -integer : integer, power: power - shift - 1 });
+}
 
 export const absolute = (value: Rational): Rational => ({ numerator: magnitude(value.numerator), denominator: value.denominator });
 
