@@ -85,22 +85,35 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
   return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
 }
 
+/** The logit of x where e^u·x = y, from ln y, or none past 1. */
+const logitBelowScaled = (logY: number, logScale: number): number[] => {
+  const logX = logY - logScale;
+  return logX < 0 ? [logX - Math.log(-Math.expm1(logX))] : [];
+};
+
+/** For a lift, where B scaled by e^u ends and turns, as logits from u and B's logits themselves: B's x breaks and its
+ *  end, 1/e^u, round to 1 together once u is small, and the transition just below the end is lost with them. */
+const scaledLogits = (b: BetaShape, logScale: number): number[] =>
+  logScale === 0 ? [] : [0, ...aroundLogit(b).map((t) => pointAtLogit(t).logX)].flatMap((logY) => logitBelowScaled(logY, logScale));
+
 /** Breaks at a shape's logit spreads about its centre, which its x breaks lose once they round to 1. */
 const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
 
-/** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, 0, and doubling steps from
+/** Breaks over t: the interior breaks' logits, `logits` as they are, each of `placedShapes` at its logit spreads, 0, and doubling steps from
  *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
  *  its tail to be integrated). Over t the density falls as e^{αt} below 0 and e^{−βt} above it, so each bound is
- *  measured from 0 as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
-function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[]): number[] {
+ *  measured from 0 and from B's placed spreads as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
+function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[], logits: readonly number[]): number[] {
   const centre = logitCentreOf(a);
-  const low = Math.min(centre, 0) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
-  const high = Math.max(centre, 0) + TAIL_E_FOLDS / Math.min(a.beta, 1);
+  // B's transition, where g turns, can lie past A's own tails: the weighted integrand then lives beyond it.
+  const reach = placedShapes.slice(1).flatMap(aroundLogit).filter(Number.isFinite);
+  const low = Math.min(centre, 0, ...reach) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
+  const high = Math.max(centre, 0, ...reach) + TAIL_E_FOLDS / Math.min(a.beta, 1);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
   const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
-  const inside = [0, ...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
+  const inside = [0, ...interior.map((x) => Math.log(x / (1 - x))), ...logits, ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
   return sortedUnique([low, centre, ...inside, high]);
 }
 
@@ -133,15 +146,16 @@ const SMALLEST_NORMAL = 2 ** -1022;
 const keptSubnormal = (point: UnitPoint): UnitPoint => (point.x > 0 ? point : { ...point, x: Math.exp(point.logX) });
 
 /** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted. */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
-  const value = integratedOverBeta(a, b, g, scale);
+export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number {
+  const value = integratedOverBeta(a, b, g, logScale);
   if (!(Math.abs(value) < SMALLEST_NORMAL)) return value;
-  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, scale) / UNDERFLOW_LIFT;
+  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale) / UNDERFLOW_LIFT;
 }
 
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number): number {
+  const scale = Math.exp(logScale);
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
@@ -153,8 +167,9 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
     const density = logitDensity(point, a, normaliser);
     return density === 0 ? 0 : density * g(point);
   };
-  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
-  const breaks = logitBreaks(a, interior, scale === 1 ? [a, b] : [a]);
+  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks and its logit
+  // breaks scaled from u.
+  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], scaledLogits(b, logScale));
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
