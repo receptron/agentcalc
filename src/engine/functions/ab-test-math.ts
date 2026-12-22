@@ -24,8 +24,9 @@ const ROOT_TOLERANCE = 1e-13;
 const SMALLEST_TOLERANCE = 4 * Number.MIN_VALUE;
 const toleranceOn = (scale: number): number => Math.max(ROOT_TOLERANCE * scale, SMALLEST_TOLERANCE);
 // A root far below its first tolerance (a tail of a shape below 1 holds the quantile far inside the spread) is sought
-// again, to a tolerance relative to itself, at most this many times.
-const ROOT_REFINEMENTS = 3;
+// again, each round's tolerance ROOT_TOLERANCE of the last, until relative to itself: enough rounds to reach the
+// smallest double.
+const ROOT_REFINEMENTS = Math.ceil(Math.log(Number.MIN_VALUE) / Math.log(ROOT_TOLERANCE));
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
 function exactBBeatsA(a: BetaShape, b: BetaShape): number {
@@ -66,7 +67,6 @@ export function expectedLossOfB(a: BetaShape, b: BetaShape, quadrature: BetaQuad
 /** P(ln pB − ln pA ≤ u) − p: the log ratio's distribution function, less the target. */
 function logRatioBelow(a: BetaShape, b: BetaShape, p: number, quadrature: BetaQuadrature) {
   return (u: number): number => {
-    const scale = Math.exp(u);
     return (
       quadrature.overBeta(
         a,
@@ -75,7 +75,7 @@ function logRatioBelow(a: BetaShape, b: BetaShape, p: number, quadrature: BetaQu
           const scaled = quadrature.scaledPoint(point, u);
           return scaled ? quadrature.cdfAt(scaled, b) : 1;
         },
-        scale,
+        u,
       ) - p
     );
   };
@@ -85,14 +85,17 @@ function logRatioBelow(a: BetaShape, b: BetaShape, p: number, quadrature: BetaQu
  *  `first`; null when it never does. */
 function bracketed(f: (u: number) => number, centre: number, first: number): [number, number] | null {
   const doublings = BRACKET_DOUBLINGS + Math.ceil(-Math.log2(first));
-  const width = Array.from({ length: doublings }, (_, index) => first * 2 ** index).find((span) => Math.sign(f(centre - span)) !== Math.sign(f(centre + span)));
+  // From the log of `first`: 2 ** index alone overflows before the product does.
+  const width = Array.from({ length: doublings }, (_, index) => 2 ** (Math.log2(first) + index)).find(
+    (span) => Math.sign(f(centre - span)) !== Math.sign(f(centre + span)),
+  );
   return width === undefined ? null : [centre - width, centre + width];
 }
 
 /** About the spread of ln p for p ~ Beta(α, β): its variance ψ′(α) − ψ′(α + β) is near (1 − mean)/α for a large α,
- *  taken from β/(α + β) so it neither cancels nor rounds away beside a mean near 1, and rooted factor by factor so it
- *  does not underflow. */
-const logSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(beta / (alpha + beta)) / Math.sqrt(alpha);
+ *  taken from β/(α + β) so it neither cancels nor rounds away beside a mean near 1, and divided root by root so no
+ *  quotient underflows before the spread does. */
+const logSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(beta) / Math.sqrt(alpha + beta) / Math.sqrt(alpha);
 
 /** The scale the quantile is sought on: the log ratio's spread, up to 1, so an interval far narrower than 1 is
  *  bracketed and found to digits of its own width (never 0, so the bracket's doublings stay finite). */
@@ -103,6 +106,7 @@ const rootScale = (a: BetaShape, b: BetaShape): number => Math.max(Number.MIN_VA
 function refinedRoot(f: (u: number) => number, root: number, tolerance: number, rounds: number): number {
   if (rounds === 0 || tolerance <= ROOT_TOLERANCE * Math.abs(root)) return root;
   const finer = toleranceOn(Math.max(Math.abs(root), tolerance));
+  if (!(finer < tolerance)) return root;
   const refined = brentRoot(f, root - tolerance, root + tolerance, finer);
   return isSpreadsheetErrorValue(refined) ? root : refinedRoot(f, refined, finer, rounds - 1);
 }
@@ -128,6 +132,8 @@ export function liftInterval(a: BetaShape, b: BetaShape, level: number, quadratu
   if (isSpreadsheetErrorValue(lower)) return lower;
   const swappedLower = logRatioQuantile(b, a, tail, quadrature);
   if (isSpreadsheetErrorValue(swappedLower)) return swappedLower;
+  // An arm too narrow to place can make its quadrature cross away from the quantile; ends out of order are no answer.
+  if (lower > -swappedLower) return NUM_ERROR;
   const ends = allRead([liftOf(lower), liftOf(-swappedLower)]);
   return isSpreadsheetErrorValue(ends) ? ends : [ends[0] ?? 0, ends[1] ?? 0];
 }
