@@ -9,7 +9,7 @@
 import type { Fraction } from "./rational-math";
 import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
-import { agreesWithEngine, numberTreeValue, STEP_ERROR } from "./symbolic-float";
+import { agreesWithEngine, floatOf, keepsWhole, numberTreeValue, STEP_ERROR } from "./symbolic-float";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -83,6 +83,8 @@ function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
 /** base^exponent read, for ^ and POWER alike. */
 function powerOf(read: RatioReader, base: Expr, exponent: Expr): Ratio | null {
   const [left, right] = [read(base), read(exponent)];
+  const n = right === null ? null : wholeValue(right);
+  if (n !== null && !keepsWhole(fraction(n), floatOf(exponent))) return null;
   return left === null || right === null ? null : wholePower(left, right);
 }
 

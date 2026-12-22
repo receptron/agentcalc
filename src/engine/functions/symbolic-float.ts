@@ -71,6 +71,14 @@ export function floatOf(node: Expr): number | null {
   return typeof value === "number" ? value : null;
 }
 
+/** Whether an exponent that is exactly whole is that whole number as the engine computes it too, as its parity decides a
+ *  negative base's sign and a power that is not whole has no value there; one not written from numbers alone keeps. */
+export const keepsWhole = (exact: Fraction, engine: number | null): boolean =>
+  exact.denominator !== 1n || engine === null || engine === Number(exact.numerator);
+
+/** The exact exponent where keepsWhole holds for it, else null. */
+export const keptWhole = (exact: Fraction | null, engine: number | null): Fraction | null => (exact !== null && keepsWhole(exact, engine) ? exact : null);
+
 /** Whether the exact value q and the engine's value agree: both 0, or within AGREEMENT of each other, relative. */
 export function agreesWithEngine(q: Fraction, value: number): boolean {
   const exact = Number(q.numerator) / Number(q.denominator);
