@@ -1,7 +1,17 @@
 /**
  * Whittaker-Henderson smoothing as scipy's `signal.whittaker_henderson` with a given λ: the x minimising
  * Σ (yᵢ − xᵢ)² + λ Σ (Δᵖ xᵢ)², found from (I + λ DᵀD) x = y, a symmetric band p wide either side solved by LDLᵀ.
+ * Where λ swamps the identity or a pivot is lost, the answer is scipy's limit: the least-squares polynomial of degree
+ * p − 1. Pure.
  */
+
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { polynomialAt, polynomialFit } from "./polynomial-math";
+
+// The band costs about n·(p + 1)² steps; past this many the call is #NUM!, so a sheet cannot stall.
+export const WHITTAKER_WORK_LIMIT = 10_000_000;
+// scipy treats I + λDᵀD as λDᵀD once λ·ε passes this: the identity keeps fewer than about three bits.
+const SWAMPED_IDENTITY = 8;
 
 /** The coefficients of the p-th forward difference, (−1)^(p−m) C(p, m) for m from 0 to p. */
 export function differenceWeights(order: number): number[] {
@@ -69,8 +79,42 @@ function solved(factors: Factors, width: number, values: readonly number[]): num
   return backward;
 }
 
-/** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more. */
+/** Whether the smoothing of `count` values at `order` fits the work limit. */
+export const fitsWorkLimit = (count: number, order: number): boolean => count * (order + 1) ** 2 <= WHITTAKER_WORK_LIMIT;
+
+/** The least-squares polynomial of degree order − 1 through the values at 0, 1, …, mapped onto [−1, 1] as numpy's
+ *  Polynomial.fit does. */
+function polynomialLimit(values: readonly number[], order: number): number[] {
+  const scale = 2 / (values.length - 1);
+  const xs = values.map((_, at) => at * scale - 1);
+  const coefficients = polynomialFit({ xs, ys: values }, order - 1);
+  return isSpreadsheetErrorValue(coefficients) ? values.map(() => Number.NaN) : xs.map((x) => polynomialAt(coefficients, x));
+}
+
+/** The banded solve, or null where a pivot is not a positive finite number (scipy's LAPACK failure). */
+function bandedSolve(values: readonly number[], lambda: number, order: number): number[] | null {
+  const factors = factored(penalisedBand(values.length, lambda, differenceWeights(order)));
+  return factors.diagonal.every((pivot) => pivot > 0 && Number.isFinite(pivot)) ? solved(factors, order, values) : null;
+}
+
+const timesPowerOfTwo = (value: number, exponent: number): number => value * 2 ** Math.trunc(exponent / 2) * 2 ** (exponent - Math.trunc(exponent / 2));
+
+/** The smooth of values scaled near 1, which the linear solve and the polynomial both commute with. */
+function scaledSmooth(values: readonly number[], lambda: number, order: number): number[] {
+  if (lambda * Number.EPSILON > SWAMPED_IDENTITY) return polynomialLimit(values, order);
+  return bandedSolve(values, lambda, order) ?? polynomialLimit(values, order);
+}
+
+/** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more. The values
+ *  are scaled by a power of two near 1 first, so neither end of the double range is lost in the substitutions. */
 export function whittaker(values: readonly number[], lambda: number, order: number): number[] {
-  const band = penalisedBand(values.length, lambda, differenceWeights(order));
-  return solved(factored(band), order, values);
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (lambda === 0 || largest === 0) return [...values];
+  const exponent = Math.floor(Math.log2(largest));
+  const smooth = scaledSmooth(
+    values.map((value) => timesPowerOfTwo(value, -exponent)),
+    lambda,
+    order,
+  );
+  return smooth.map((value) => timesPowerOfTwo(value, exponent));
 }

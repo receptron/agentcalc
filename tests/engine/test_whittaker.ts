@@ -3,11 +3,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
-import { differenceWeights } from "../../src/engine/functions/whittaker-math.ts";
+import { differenceWeights, fitsWorkLimit } from "../../src/engine/functions/whittaker-math.ts";
 
 // A large λ only approaches its limit, and its band system loses digits on the way.
 const LIMIT_AGREEMENT = 1e-3;
+// Exact answers rounded through a few solver steps.
+const SOLVE_AGREEMENT = 1e-12;
 const near = (actual: unknown, expected: number): void => assert.ok(Math.abs(Number(actual) - expected) < LIMIT_AGREEMENT, `${String(actual)} vs ${expected}`);
+const relativelyNear = (actual: unknown, expected: number): void =>
+  assert.ok(Math.abs(Number(actual) - expected) <= SOLVE_AGREEMENT * Math.abs(expected), `${String(actual)} vs ${expected}`);
+const column = (formula: string): unknown[] => spilledBeside(formula, [[0]]).map((row) => row[0]);
 
 describe("WHITTAKER", () => {
   it("returns the values unchanged at λ 0 and a straight line through them as λ grows", () => {
@@ -24,6 +29,41 @@ describe("WHITTAKER", () => {
 
   it("smooths towards the mean at order 1", () => {
     spilledBeside("=WHITTAKER({1;5;1;5}, 1E12, 1)", [[0]]).forEach((row) => near(row[0], 3));
+  });
+
+  it("keeps a quadratic at order 3, and answers the polynomial limit where the band loses its pivots", () => {
+    column("=WHITTAKER({1;4;9;16}, 1, 3)").forEach((value, i) => relativelyNear(value, (i + 1) ** 2));
+    column("=WHITTAKER(SEQUENCE(40, 1, 1, 0), 1, 28)").forEach((value) => relativelyNear(value, 1));
+    column("=WHITTAKER({1;1;1;1}, 1E16)").forEach((value) => relativelyNear(value, 1));
+  });
+
+  it("keeps values at both ends of the number range", () => {
+    assert.deepEqual(column("=WHITTAKER({1.5E308;1.5E308}, 1, 1)"), [1.5e308, 1.5e308]);
+    assert.deepEqual(column("=WHITTAKER({5E-324;5E-324}, 1, 1)"), [5e-324, 5e-324]);
+    const [first, second] = column("=WHITTAKER({1E308;-1E308}, 1, 1)");
+    relativelyNear(first, 1e308 / 3);
+    relativelyNear(second, -1e308 / 3);
+  });
+
+  it("answers λ 0 at any order, and refuses work past its limit", () => {
+    assert.equal(fitsWorkLimit(1000, 99), true);
+    assert.equal(fitsWorkLimit(1001, 99), false);
+    assert.deepEqual(
+      column("=WHITTAKER(SEQUENCE(601), 0, 600)"),
+      Array.from({ length: 601 }, (_, at) => at + 1),
+    );
+    expectAll([["=WHITTAKER(SEQUENCE(1001), 1E-300, 99)", "#NUM!"]]);
+  });
+
+  it("reads its arguments in order", () => {
+    expectAll([
+      ["=WHITTAKER({1,2;3,4}, 1)", "#VALUE!"],
+      ["=WHITTAKER(NA(), 1/0, -1)", "#N/A"],
+      ["=WHITTAKER({1;2;3}, 1/0, NA())", "#DIV/0!"],
+      ["=WHITTAKER({1;2;3}, -1, NA())", "#N/A"],
+    ]);
+    assert.deepEqual(spilledBeside("=WHITTAKER(A1:A3, 1)", [[1], [""], [3]]), [["#VALUE!"]]);
+    assert.deepEqual(column("=WHITTAKER({1;2;3}, , 1)"), [1, 2, 3]);
   });
 
   it("refuses a negative λ, an order that is not whole or not below the count, and text", () => {

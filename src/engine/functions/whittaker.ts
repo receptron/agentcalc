@@ -7,7 +7,7 @@ import { functionRegistry, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { optionalNumberArg, numberArg } from "./table-args";
 import { alongSeries, seriesArg } from "./time-series";
-import { whittaker } from "./whittaker-math";
+import { fitsWorkLimit, whittaker } from "./whittaker-math";
 
 const LAMBDA_AT = 1;
 const ORDER_AT = 2;
@@ -21,7 +21,9 @@ const whittakerHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(lambda)) return lambda;
   const order = optionalNumberArg(args, context, ORDER_AT, DEFAULT_ORDER);
   if (isSpreadsheetErrorValue(order)) return order;
-  const fits = lambda >= 0 && Number.isFinite(lambda) && Number.isInteger(order) && order >= 1 && series.values.length > order;
+  const count = series.values.length;
+  const fits =
+    lambda >= 0 && Number.isFinite(lambda) && Number.isInteger(order) && order >= 1 && count > order && (lambda === 0 || fitsWorkLimit(count, order));
   return fits ? alongSeries(series, whittaker(series.values, lambda, order).map(finiteOrNum)) : NUM_ERROR;
 };
 
