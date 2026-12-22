@@ -122,18 +122,37 @@ function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorCon
   return failureAt(expr, decided.rangeStart, propagatedError(code), context);
 }
 
-/** Makes the reads substitution would make of `expr`, answering nothing (a circular reference is found by its read):
- *  a comparison's blank checks, then each reference right to left as substituteCellRefs reads it, ending at a read that
- *  throws. A reference a group already read is read again from its settled value. */
-function readAsSubstitutionWould(expr: string, context: EvaluatorContext): void {
+interface GroupSpan {
+  readonly open: number;
+  readonly close: number;
+}
+
+/** `expr` with each group written as its outcome, a failed one as `failed` writes it. */
+function withOutcomesWritten(
+  expr: string,
+  groups: readonly GroupSpan[],
+  outcomes: readonly (CellValue | FormulaError)[],
+  failed: (inner: string) => string = () => renderOperand(null),
+): string {
+  return groups.reduceRight((rewritten, { open, close }, index) => {
+    const value = outcomes[index];
+    const written = isFormulaError(value) ? failed(rewritten.slice(open + 1, close)) : renderOperand(value);
+    return rewritten.slice(0, open) + written + rewritten.slice(close + 1);
+  }, expr);
+}
+
+/** A failed group as the reads past it see it: the reference to a missing sheet it names, whose read throws there as
+ *  it would without the brackets, or else 0. */
+const failedGroupForReads =
+  (context: EvaluatorContext) =>
+  (inner: string): string =>
+    findCellRefs(inner).find(({ ref }) => namesMissingSheet(ref, context.sheetNames))?.ref ?? renderOperand(null);
+
+/** Evaluates `text` for the reads it makes and nothing else (a circular reference is found by its read): the same
+ *  path the formula without its failed group's brackets takes past the groups, its answer dropped. */
+function readThrough(text: string, context: EvaluatorContext): void {
   try {
-    blankComparisonSides(expr, context);
-    findCellRefs(expr)
-      .toReversed()
-      .forEach(({ ref, start }) => {
-        if (standsAloneInConcat(expr, start, start + ref.length) && context.isCellEmpty?.(ref)) return;
-        context.getCellValue(ref);
-      });
+    context.evaluateFormula(text);
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
   }
@@ -155,13 +174,10 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
   const failed = outcomes.findIndex(isFormulaError);
   const failure = outcomes[failed];
   if (isFormulaError(failure)) {
-    readAsSubstitutionWould(expr, context);
+    readThrough(withOutcomesWritten(expr, groups, outcomes, failedGroupForReads(context)), context);
     throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
   }
-  return groups.reduceRight((rewritten, { open, close }, index) => {
-    const value = outcomes[index];
-    return rewritten.slice(0, open) + renderOperand(isFormulaError(value) ? null : value) + rewritten.slice(close + 1);
-  }, expr);
+  return withOutcomesWritten(expr, groups, outcomes);
 }
 
 /**

@@ -63,6 +63,9 @@ describe("a failing group beside a reference", () => {
       const [bracketed, bare] = bothSpellings(spills, formula);
       assert.deepEqual(bracketed, bare, formula);
     });
+    const [bracketed, bare] = bothSpellings(spills, "=IFERROR((Absent!A1=A2),C2)", "=IFERROR(Absent!A1=A2,C2)");
+    assert.deepEqual(bracketed, bare);
+    assert.equal(bracketed[0]?.[0], 2);
   });
 
   // A1 itself keeps the group's error (left first); the bare spelling answers the missing sheet's #REF!, thrown while
@@ -73,6 +76,8 @@ describe("a failing group beside a reference", () => {
       ["=(1/0)+Absent!B1+B1", REF_ERROR],
       ["=(1/0)=Absent!A1=B1", 7],
       ["=(1/0)+B1+(Absent!A1*2)", 7, "=1/0+B1+Absent!A1*2"],
+      ["=(Absent!A1=B1+1)", 7, "=Absent!A1=B1+1"],
+      ["=(Absent!A1=B1)=1", 7, "=Absent!A1=B1=1"],
     ].forEach(([formula, b1, bareFormula]) => {
       const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)" }, String(formula), bareFormula === undefined ? undefined : String(bareFormula));
       assert.deepEqual(bracketed[0]?.[1], b1, String(formula));
@@ -100,7 +105,7 @@ describe("a failing group beside a reference", () => {
 });
 
 const FAILING_LEADS = ["1/0", "NA()", '"x"+1', "SQRT(-1)", "1/0+C1"];
-const OPERATORS = ["-", "+", "*", "/", "^"];
+const OPERATORS = ["-", "+", "*", "/", "^", "&", "=", "<"];
 const TAILS = ["B2", "A1:B3", "C1", "D4", "C1:D2", "2"];
 const NEIGHBOURS: Cells = { C1: 3, D4: "=B2", C2: "=NA()", D2: "x" };
 
