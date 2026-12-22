@@ -13,6 +13,7 @@
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 
+import { enclosingOpens } from "./bracketPartners";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { endKind } from "./referenceRuns";
@@ -180,17 +181,6 @@ const isReadAsWritten = (tokens: readonly FormulaToken[], operands: readonly Ran
 
 const isOpening = (token: FormulaToken | undefined): boolean => isOther(token, "(") || isOther(token, ",");
 
-/** The index of the bracket opening the group or argument list that holds `at`, or -1 at the top of the formula. */
-function enclosingOpen(tokens: readonly FormulaToken[], at: number): number {
-  let depth = 0;
-  for (let index = at - 1; index >= 0; index -= 1) {
-    if (isOther(tokens[index], ")")) depth += 1;
-    if (isOther(tokens[index], "(")) depth -= 1;
-    if (depth < 0) return index;
-  }
-  return -1;
-}
-
 // The calls a permitted chain may stand in as a whole argument: each calculates the argument at once as a reference.
 // A choosing call or a catcher defers it, and a deferred chain is read without its range (`IFERROR((A2):CHOOSE(…),99)`).
 const READS_AT_ONCE: ReadonlySet<string> = new Set(["ROWS", "COLUMNS", "AREAS", "SUM", "COUNT", "COUNTA", "AVERAGE", "MIN", "MAX"]);
@@ -198,11 +188,11 @@ const READS_AT_ONCE: ReadonlySet<string> = new Set(["ROWS", "COLUMNS", "AREAS", 
 /** Whether the tokens `first`..`last` are a whole argument of a call from READS_AT_ONCE, or the whole formula, with no
  *  space in them: no intersection, group or sheet mark stands beside the chain (`CHOOSE(…):(B12) A11:A12`,
  *  `Sheet2!(A1):(B2)`). */
-function standsAlone(tokens: readonly FormulaToken[], first: number, last: number): boolean {
+function standsAlone(tokens: readonly FormulaToken[], first: number, last: number, enclosing: () => readonly number[]): boolean {
   if (tokens.slice(first, last + 1).some(isWhitespace)) return false;
   const [before, after] = [tokens[first - 1], tokens[last + 1]];
   if (!(before === undefined || isOpening(before)) || !(after === undefined || isOther(after, ")") || isOther(after, ","))) return false;
-  const open = enclosingOpen(tokens, first);
+  const open = enclosing()[first] ?? -1;
   if (open === -1) return before === undefined && after === undefined;
   const caller = tokens[open - 1];
   return caller?.kind === "word" && READS_AT_ONCE.has(caller.text.toUpperCase());
@@ -215,15 +205,32 @@ const carriesSheet = (operand: RangeOperand, asWritten: boolean): boolean => ope
 /** Whether a chain is read as written, the one shape permitted: two plain operands, one of them a call naming a sheet,
  *  as a whole argument with no space, in a formula binding no names. Any other chain keeps main's reading, safe ones
  *  included: a longer chain, a spaced call, an intersection, a group or a sheet mark beside it. */
-function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], binds: boolean): boolean {
+function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], { binds, enclosing }: PassContext): boolean {
   if (binds || operands.length !== 2 || !operands.some((operand) => operand.kind === "call" && operand.namesSheet)) return false;
   const [first, last] = [operands[0]?.first ?? 0, operands[1]?.last ?? 0];
-  return isReadAsWritten(tokens, operands) && standsAlone(tokens, first, last);
+  return isReadAsWritten(tokens, operands) && standsAlone(tokens, first, last, enclosing);
+}
+
+/** What one pass reads once of the whole formula: whether it binds names, and the `(` holding each token
+ *  (`enclosingOpens`), read only when a chain asks. */
+interface PassContext {
+  readonly binds: boolean;
+  readonly enclosing: () => readonly number[];
+}
+
+/** The pass context of `tokens`. */
+function passContext(tokens: readonly FormulaToken[]): PassContext {
+  const read: { enclosing?: readonly number[] } = {};
+  return { binds: bindsNames(tokens), enclosing: () => (read.enclosing ??= enclosingOpens(tokens)) };
 }
 
 /** A chain's bracketed operands that go without their brackets, and whether the chain is read as written. */
-function chainDroppable(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], binds: boolean): { asWritten: boolean; droppable: RangeOperand[] } {
-  const asWritten = chainAsWritten(tokens, operands, binds);
+function chainDroppable(
+  tokens: readonly FormulaToken[],
+  operands: readonly RangeOperand[],
+  pass: PassContext,
+): { asWritten: boolean; droppable: RangeOperand[] } {
+  const asWritten = chainAsWritten(tokens, operands, pass);
   const namesSheet = operands.some((operand) => carriesSheet(operand, asWritten));
   return { asWritten, droppable: operands.filter((operand) => isDroppable(operand, namesSheet)) };
 }
@@ -270,8 +277,8 @@ function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[
 /** The tokens after one pass of `withAllDropped`: every chain read as written at once, else the first droppable
  *  operand's brackets; null when nothing goes. */
 function withOnceDropped(tokens: readonly FormulaToken[]): FormulaToken[] | null {
-  const binds = bindsNames(tokens);
-  const chains = rangeChains(tokens).map(({ operands }) => chainDroppable(tokens, operands, binds));
+  const pass = passContext(tokens);
+  const chains = rangeChains(tokens).map(({ operands }) => chainDroppable(tokens, operands, pass));
   const standing = withStandingDropped(tokens, chains);
   if (standing !== null) return standing;
   const [next] = chains.flatMap((chain) => chain.droppable);

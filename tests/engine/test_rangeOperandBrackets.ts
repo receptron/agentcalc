@@ -23,6 +23,9 @@ const MOST_DEPTH = 4;
 const MANY_OPERANDS = 400;
 // Far above the rewrite's time on a loaded machine, far below the cubic one it replaced.
 const MANY_OPERANDS_BUDGET_MS = 4000;
+// Levels enough that reading each level's chain again inside every level around it would take hours.
+const NESTED_DEPTH = 60;
+const NESTED_BUDGET_MS = 4000;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -530,6 +533,27 @@ describe("a long formula of chains", () => {
     assert.equal(twoSheetAnswer("=COLUMNS((A:B):CHOOSE(1,A2,Sheet2!C3))"), 2);
     assert.equal(twoSheetAnswer("=ROWS(IF(TRUE,A2,Sheet2!C3):(2:3))"), 2);
     assert.equal(twoSheetAnswer("=SUM((A1):CHOOSE(1,B2,Sheet2!C3):LAMBDA(y,y)(C3))"), "#VALUE!");
+  });
+});
+
+describe("a chain nested in a bracketed operand", () => {
+  const nested = (depth: number, wrap: (inner: string) => string, innermost: string): string =>
+    Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), innermost);
+
+  it("drops the brackets of a deep left-nested chain in time far below exponential", () => {
+    const started_ms = performance.now();
+    const left = withRangeOperandBracketsDropped(nested(NESTED_DEPTH, (inner) => `(${inner}):B2`, "A1"));
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
+    assert.equal(left, `A1${":B2".repeat(NESTED_DEPTH)}`);
+  });
+
+  it("drops the brackets of a deep right-nested chain", () => {
+    assert.equal(withRangeOperandBracketsDropped(nested(NESTED_DEPTH, (inner) => `A1:(${inner})`, "B2")), `${"A1:".repeat(NESTED_DEPTH)}B2`);
+  });
+
+  it("keeps the brackets of a nested chain naming a sheet, at every level", () => {
+    const body = nested(NESTED_DEPTH, (inner) => `(${inner}):B2`, "Sheet2!A1");
+    assert.equal(withRangeOperandBracketsDropped(body), body);
   });
 });
 
