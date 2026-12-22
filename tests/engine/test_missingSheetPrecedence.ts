@@ -25,9 +25,13 @@ const DATA_SHEET: SheetData = { name: "D", data: [[{ v: 1 }, { v: "=NA()" }], [{
 /** Each formula's answer in a workbook whose only other sheet is D: A1 = 1, A2 = 2, B1 = #N/A. */
 const answers = (formulas: string[]): CellValue[] => valuesOn([DATA_SHEET], formulas);
 
+// A value below the last formula, so a table it answers is blocked like every other.
+const SENTINEL = [{ v: 0 }];
+
 /** Each formula's answer, one per row of column A, and whether it is a table: one spilled across the row, or blocked. */
 function answersWithShape(formulas: string[]): { answer: CellValue; table: boolean }[] {
-  const sheet = new SpreadsheetEngine().calculateWorkbook([DATA_SHEET, { name: "F", data: formulas.map((v) => [{ v }]) }]).at(-1);
+  const rows = [...formulas.map((v) => [{ v }]), SENTINEL];
+  const sheet = new SpreadsheetEngine().calculateWorkbook([DATA_SHEET, { name: "F", data: rows }]).at(-1);
   assert.ok(sheet, "the formula sheet is calculated");
   return formulas.map((_, row) => {
     const answer = cellAt(sheet.data, row, 0);
