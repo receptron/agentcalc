@@ -310,6 +310,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           rowHiding: context.rowHiding,
           pivotTableAt: context.pivotTableAt,
           drawSparkline: context.drawSparkline,
+          attachFormat: context.attachFormat,
           refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
         }),
       );

@@ -17,6 +17,7 @@ import { rangeReaders } from "./rangeReading";
 import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
+import type { newPreferredFormatRecord } from "./preferredFormats";
 import type { SpilledCell } from "./sheetSpills";
 import type { NameScope } from "./definedNameExpansion";
 import type { PivotFound } from "./pivotLookup";
@@ -33,6 +34,7 @@ interface EvaluationSources {
   journal: ProbeJournal;
   cellsBeingCalculated: CellCoordinates[];
   sparklines: ReturnType<typeof newSparklineRecord>;
+  preferredFormats: ReturnType<typeof newPreferredFormatRecord>;
   resolveSheetData: (fullRef: string) => ResolvedSheetRef | null;
   sourceSheetOf: (ref: string) => SourceCell[][] | undefined;
   getCellValue: (ref: string) => CellValue;
@@ -63,6 +65,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     journal,
     cellsBeingCalculated,
     sparklines,
+    preferredFormats,
     resolveSheetData,
     sourceSheetOf,
     getCellValue,
@@ -141,6 +144,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     rowHiding,
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
+    attachFormat: (format) => preferredFormats.attach(cellsBeingCalculated.at(-1), format),
     definedNames: nameScope ?? undefined,
   });
 

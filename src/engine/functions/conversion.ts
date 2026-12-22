@@ -1,7 +1,8 @@
 /**
  * EPOCHTODATE and the TO_ functions, from Google Sheets. TO_DOLLARS, TO_PERCENT, TO_DATE and
  * EPOCHTODATE answer a number that shows in their format (impliedFormat.ts); TO_TEXT writes a number
- * as it shows; each answers anything that is not a number unchanged.
+ * as it shows; each answers anything that is not a number unchanged. Excel's FORMATNUMBER answers a
+ * number that shows in the format it is given (preferredFormats.ts).
  */
 
 import { functionRegistry, numberArgument, requiredArg, toString, type FunctionContext, type FunctionHandler } from "../registry";
@@ -10,6 +11,10 @@ import { shownFormatOf } from "../impliedFormat";
 import { formatNumber } from "../formatter";
 import { isLeftOut } from "./table-args";
 import { epochSerial } from "./conversion-math";
+import { textArg } from "./text";
+import { VALUE_ERROR } from "../spreadsheet-errors";
+import { refusesFormatCode } from "../formatCodeRefusal";
+import { withoutFills } from "../textFill";
 
 const CATEGORY = "Information";
 // EPOCHTODATE's unit when it is left out: seconds.
@@ -46,6 +51,23 @@ const epochToDateHandler: FunctionHandler = (args, context) => {
   return epochSerial(timestamp, unit);
 };
 
+/** Whether TEXT would refuse a format code, so FORMATNUMBER refuses it too: one Excel cannot read. */
+const isUnreadableFormat = (format: string): boolean => {
+  const code = withoutFills(format);
+  return code === null || refusesFormatCode(code);
+};
+
+// FORMATNUMBER(value, [number_format]): the number unchanged, the format attached to its cell; none when left out.
+const formatNumberHandler: FunctionHandler = (args, context) => {
+  const format = isLeftOut(args, 1) ? null : textArg(context, args, 1);
+  if (format !== null && isUnreadableFormat(format)) return VALUE_ERROR;
+  const attached = (value: number): number => {
+    if (format !== null) context.attachFormat?.(format);
+    return value;
+  };
+  return ifNumber(attached)(args, context);
+};
+
 const CONVERSIONS: readonly [string, FunctionHandler, string, string][] = [
   ["TO_DOLLARS", ifNumber(asItIs), "Shows a number as dollars, $#,##0.00; other values unchanged (Google Sheets)", "TO_DOLLARS(40826.43)"],
   ["TO_PERCENT", ifNumber(asItIs), "Shows a number as a percentage, 0.00%; other values unchanged (Google Sheets)", "TO_PERCENT(0.40826)"],
@@ -57,6 +79,16 @@ const CONVERSIONS: readonly [string, FunctionHandler, string, string][] = [
 CONVERSIONS.forEach(([name, handler, description, example]) =>
   functionRegistry.register({ name, handler, minArgs: 1, maxArgs: 1, description, examples: [example], category: CATEGORY }),
 );
+
+functionRegistry.register({
+  name: "FORMATNUMBER",
+  handler: formatNumberHandler,
+  minArgs: 1,
+  maxArgs: 2,
+  description: "Answers a number unchanged, shown in the format given where its cell has none of its own; other values unchanged (Excel)",
+  examples: ['FORMATNUMBER(1234.5, "$#,##0.00")', "FORMATNUMBER(B2, B3)"],
+  category: "Text",
+});
 
 functionRegistry.register({
   name: "EPOCHTODATE",
