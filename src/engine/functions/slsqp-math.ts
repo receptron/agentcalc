@@ -299,7 +299,9 @@ const totalMiss = (values: Values): number =>
 
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
-const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
+// After the last move only its own test remains, as scipy checks a step before its iteration limit.
+const kraftHolds = (state: State, step: Step, last: boolean): boolean =>
+  totalMiss(state.at.values) < ACCURACY && (state.settled || (!last && kraftStationary(state.at, step)));
 
 /** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
  *  this Jacobian, where scipy can stop with an error and the tests can hold off the minimum. */
@@ -335,18 +337,19 @@ const afresh = (state: State): State => ({ ...state, curvature: identityFactor(s
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
  *  toward missed constraints, a restoration step instead. Where Kraft's tests hold at a feasible point, it is the
  *  answer, as in scipy. */
-function advance(search: Search, state: State): Outcome {
+function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
   const step = subproblemStep({ curvature: state.curvature, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
-  if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
+  if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : last ? { done: false } : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
   const lambdaRows = hasLambdaRows(search.problem);
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
+  if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
+  if (last) return { done: false };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
 }
@@ -371,7 +374,7 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
  *  Otherwise B starts afresh; with B the identity, a feasible point is unconverged (#NUM!) and an infeasible one is
  *  restored. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
-  if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
+  if (feasible && kraftHolds(state, step, false)) return { done: convergedAt(state) };
   if (state.updates > 0) return { next: afresh(state) };
   return feasible ? { done: false } : restoredOrUnmet(search, state);
 }
@@ -470,13 +473,20 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
   const iterations = hasLambdaRows(problem) ? SCIPY_MAX_ITERATIONS : MAX_ITERATIONS;
   for (let iteration = 0; iteration < iterations && search.evaluations < problem.evaluations; iteration += 1) {
     const outcome = advance(search, state.current);
-    if (search.malformed) return VALUE_ERROR;
-    if (search.spent) return result(search, state.current.at, false);
-    if (isSpreadsheetErrorValue(outcome)) return outcome;
-    if ("done" in outcome) return result(search, state.current.at, outcome.done);
-    state.current = outcome.next;
+    const ended = endOf(search, state.current, outcome);
+    if (ended) return ended;
+    if ("next" in outcome) state.current = outcome.next;
   }
-  return result(search, state.current.at, false);
+  const outOfMoves = hasLambdaRows(problem) && search.evaluations < problem.evaluations;
+  return (outOfMoves && endOf(search, state.current, advance(search, state.current, true))) || result(search, state.current.at, false);
+}
+
+/** The answer an iteration's outcome settles, if any: a further state settles nothing. */
+function endOf(search: Search, current: State, outcome: Outcome): Read<ConstrainedResult> | undefined {
+  if (search.malformed) return VALUE_ERROR;
+  if (search.spent) return result(search, current.at, false);
+  if (isSpreadsheetErrorValue(outcome)) return outcome;
+  return "done" in outcome ? result(search, current.at, outcome.done) : undefined;
 }
 
 const result = (search: Search, at: Iterate, converged: boolean): ConstrainedResult => ({

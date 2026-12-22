@@ -503,6 +503,21 @@ describe("the search with LAMBDA constraints: scipy's iteration limit", () => {
   it("stops where scipy does when the equality is met within them", () => {
     assertLandsOn(program(8), [10, 0.0248249579], -0.0248249579 / 2048);
   });
+
+  it("checks the 100th move as scipy does, and is #NUM! where it misses the row", () => {
+    // x86_64 scipy 1.18.1: status 0 at 100 (nit 99) and at 101 (nit 100), status 9 for the edge at 100.
+    const flat = (edge: number): string => `=MINIMIZE(LAMBDA(p,0),0,-1,150,,,,,,,LAMBDA(p,EXP(MAX(0,${edge}-p))+1+MIN(0,${edge}-p)))`;
+    assert.deepEqual(spilled(flat(98)), [100, 0, 400]);
+    assert.deepEqual(spilled(flat(99)), [101, 0, 404]);
+    assert.deepEqual(spilled(flat(100)), ["#NUM!"]);
+  });
+
+  it("takes after the 100th move only its own test, not a stationary point's", () => {
+    // x86_64 scipy 1.18.1: status 0 at 100 (nit 100) for 98; status 9 at 101 for 99, where f still moved.
+    const sloped = (edge: number): string => `=MINIMIZE(LAMBDA(p,p/1000),0,-1,150,,,,,,,LAMBDA(p,EXP(MAX(0,${edge}-p))+1+MIN(0,${edge}-p)))`;
+    assert.deepEqual(spilled(sloped(98)), [100, 0.1, 400]);
+    assert.deepEqual(spilled(sloped(99)), ["#NUM!"]);
+  });
 });
 
 describe("the search with LAMBDA constraints: calls and linear rows", () => {
