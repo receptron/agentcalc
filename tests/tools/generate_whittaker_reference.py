@@ -5,8 +5,8 @@
 """Reference answers for WHITTAKER: scipy.signal.whittaker_henderson with a given lamb and order over series drawn
 from a fixed seed; and fixed ill-conditioned series. Those are answered by an 80-digit solve of (I + λDᵀD) x = y
 where the engine solves (scipy's own solve can be wrong there by more than the tolerance, and differs between builds),
-and by scipy's polynomial limit where the engine answers that limit: λ·ε past 8, or λ·4ᵖ past 2^64, where the
-generator checks scipy fell back too.
+and by scipy's polynomial limit where the engine answers that limit: λ·ε past 8 (scipy's cut), or λ·4ᵖ past 2^64 (the
+engine's; scipy is not bound to fall back there, so the generator checks that it did for each fixed series).
 
 Writes tests/engine/fixtures/whittaker-reference.json, which tests/engine/test_whittakerReference.ts compares the
 engine against.
@@ -40,7 +40,7 @@ FIXED = [
 ]
 # scipy answers the polynomial limit once λ·ε passes this.
 SWAMPED_IDENTITY = 8
-# Past this log₂(λ·4ᵖ) the normal equations' condition is far past 1/ε: scipy's Cholesky fails and it answers the limit.
+# Past this log₂(λ·4ᵖ) the engine answers the limit; for the fixed series here scipy's Cholesky fails there too.
 LOST_DIGITS_LOG2 = 64
 mp.mp.dps = 80
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "whittaker-reference.json"
@@ -93,7 +93,7 @@ def exact_smooth(values, lamb, order):
 
 
 def fixed_case(values, lamb, order):
-    limit = lamb * np.finfo(np.float64).eps > SWAMPED_IDENTITY or math.log2(lamb) + 2 * order > LOST_DIGITS_LOG2
+    limit = lamb * np.finfo(np.float64).eps > SWAMPED_IDENTITY or lamb > 2.0 ** (LOST_DIGITS_LOG2 - 2 * order)
     if not limit:
         return exact_smooth(values, lamb, order)
     with warnings.catch_warnings(record=True) as caught:

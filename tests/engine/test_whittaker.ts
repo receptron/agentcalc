@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
-import { differenceWeights, fitsWorkLimit, whittaker } from "../../src/engine/functions/whittaker-math.ts";
+import { differenceWeights, fitsWorkLimit, solverFor, whittaker } from "../../src/engine/functions/whittaker-math.ts";
 
 // A large λ only approaches its limit, and its band system loses digits on the way.
 const LIMIT_AGREEMENT = 1e-3;
@@ -11,6 +11,8 @@ const LIMIT_AGREEMENT = 1e-3;
 const LINE_AGREEMENT = 1e-7;
 // Exact answers rounded through a few solver steps.
 const SOLVE_AGREEMENT = 1e-12;
+// The polynomial limit by another basis than numpy's.
+const SCIPY_AGREEMENT = 1e-9;
 const near = (actual: unknown, expected: number): void => assert.ok(Math.abs(Number(actual) - expected) < LIMIT_AGREEMENT, `${String(actual)} vs ${expected}`);
 const relativelyNear = (actual: unknown, expected: number): void =>
   assert.ok(Math.abs(Number(actual) - expected) <= SOLVE_AGREEMENT * Math.abs(expected), `${String(actual)} vs ${expected}`);
@@ -78,6 +80,41 @@ describe("WHITTAKER's range and limits", () => {
     const [first, second] = column("=WHITTAKER({1E308;-1E308}, 1, 1)");
     relativelyNear(first, 1e308 / 3);
     relativelyNear(second, -1e308 / 3);
+  });
+});
+
+describe("WHITTAKER's solver choice", () => {
+  const nextAbove = (power: number): number => power + power * Number.EPSILON;
+  it("switches solver where λ itself crosses each power of two, and at scipy's λ·ε of 8", () => {
+    assert.equal(solverFor(2 ** -2, 1), "factored");
+    assert.equal(solverFor(nextAbove(2 ** -2), 1), "rotated");
+    assert.equal(solverFor(2 ** -32, 16), "factored");
+    assert.equal(solverFor(nextAbove(2 ** -32), 16), "rotated");
+    assert.equal(solverFor(2 ** 32, 16), "rotated");
+    assert.equal(solverFor(nextAbove(2 ** 32), 16), "polynomial");
+    assert.equal(solverFor(2 ** 55, 1), "rotated");
+    assert.equal(solverFor(nextAbove(2 ** 55), 1), "polynomial");
+    assert.equal(solverFor(5e-324, 600), "polynomial");
+  });
+
+  it("answers scipy's limit past either cut, and keeps that limit accurate at a high order", () => {
+    const impulse = (length: number, at: number): number[] => Array.from({ length }, (_, i) => (i === at ? 1 : 0));
+    assert.ok((whittaker(impulse(100, 50), 2 ** 32, 16)[50] ?? 0) > 0.15);
+    assert.ok(Math.abs((whittaker(impulse(100, 50), nextAbove(2 ** 32), 16)[50] ?? 0) - 0.09929314712573724) < SCIPY_AGREEMENT);
+    const cosine = Array.from({ length: 10_000 }, (_, i) => Math.cos((2 * Math.PI * i) / 9999));
+    assert.ok(Math.abs((whittaker(cosine, 1e17, 3)[0] ?? 0) - 1.5195059027477098) < SCIPY_AGREEMENT);
+    assert.ok(Math.abs((whittaker(impulse(61, 30), 1, 60)[30] ?? 0) - 0.8552344413446412) < SCIPY_AGREEMENT);
+  });
+
+  it("keeps order 1 within the values' range, and the tails below a huge plateau", () => {
+    const max = Number.MAX_VALUE;
+    [max, 1.7976931348623155e308, 1.7976931348623152e292].forEach((expected, i) => relativelyNear(whittaker([max, max, 0], 1e-16, 1)[i], expected));
+    const falling = [max, 1.797693134860518e308, 1.7976931348569225e296, 1.797693134855125e284];
+    falling.forEach((expected, i) => relativelyNear(whittaker([max, max, 0, 0], 1e-12, 1)[i], expected));
+    falling.forEach((expected, i) => relativelyNear(whittaker([0, 0, max, max], 1e-12, 1)[3 - i], expected));
+    const plateau = whittaker([...Array.from({ length: 64 }, () => max), 0], 1, 1);
+    assert.ok(plateau.every((value) => value >= 0 && value <= max));
+    [1.6355952460129648e308, 1.3733153523501121e308, 6.866576761750561e307].forEach((expected, i) => relativelyNear(plateau[62 + i], expected));
   });
 });
 

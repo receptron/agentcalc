@@ -3,21 +3,23 @@
  * Σ (yᵢ − xᵢ)² + λ Σ (Δᵖ xᵢ)². Its normal equations (I + λDᵀD) x = y have condition 1 + λ·4ᵖ at most, and the solver is
  * chosen by it: near the identity (λ·4ᵖ ≤ 1) their band is factored by LDLᵀ as scipy does, accurate to each value's
  * own size; beyond that the least-squares form [I; √λ·D] x ≈ [y; 0] is reduced by Givens rotations, whose condition
- * is the square root; and where even that passes 2^32 the answer is scipy's limit, the least-squares polynomial of
- * degree p − 1, which scipy switches to there too (its factorisation fails, or λ·ε passes 8). Pure.
+ * is the square root. Where even that passes 2^32, or λ·ε passes 8 as in scipy, the answer is the limit, the
+ * least-squares polynomial of degree p − 1 (scipy's fallback; past 2^32 the bound is this engine's choice). Pure.
  */
 
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { dot, euclidean, transpose } from "./linear-algebra-math";
-import { tallKeptSvd } from "./svd-math";
+import { dot, euclidean } from "./linear-algebra-math";
 
 // The factorisations, and the polynomial limit's sweeps, cost about n·(p + 1)² steps; past this many the call is
 // #NUM!, so a sheet cannot stall.
 export const WHITTAKER_WORK_LIMIT = 4_000_000;
 // log₂ of λ·4ᵖ past which the rotations' condition, its square root, passes 2^32 and half the digits are gone.
 const LOST_DIGITS_LOG2 = 64;
+// scipy answers the polynomial limit once λ·ε passes this: the identity is lost in λDᵀD.
+const SWAMPED_IDENTITY = 8;
 // Values whose largest is below 2^−this are shifted up to it, so rotations of subnormals keep their digits.
 const SMALLEST_SAFE_EXPONENT = 500;
+// Values whose largest passes 2^this are shifted down to it, leaving the solvers 2^64 of room to grow.
+const LARGEST_SAFE_EXPONENT = 959;
 
 /** The coefficients of the p-th forward difference, (−1)^(p−m) C(p, m) for m from 0 to p. */
 export function differenceWeights(order: number): number[] {
@@ -151,23 +153,51 @@ function solved(factors: Factors, width: number, values: readonly number[]): num
   return backward;
 }
 
-/** The least-squares polynomial of degree order − 1 through the values at 0, 1, …, as numpy's Polynomial.fit: x mapped
- *  onto [−1, 1], Vandermonde columns scaled to unit length, singular values at or below n·ε of the largest dropped. The
- *  fit is the projection onto the kept left singular vectors, so no left vector is completed for the rest. */
+/** The vector less its components along each of the orthonormal `basis`, one after another. */
+const orthogonalised = (vector: readonly number[], basis: readonly (readonly number[])[]): number[] =>
+  basis.reduce<number[]>(
+    (remaining, direction) => {
+      const along = dot(direction, remaining);
+      return remaining.map((value, i) => value - along * (direction[i] ?? 0));
+    },
+    [...vector],
+  );
+
+const normalised = (vector: readonly number[]): number[] => {
+  const length = euclidean(vector);
+  return vector.map((value) => value / length);
+};
+
+/** An orthonormal basis of the polynomials of degree below `size` at `points`, each new one t times the last made
+ *  orthogonal to all before it (Arnoldi), which stays accurate where the monomials t^k become nearly parallel. */
+function polynomialBasis(points: readonly number[], size: number): number[][] {
+  return Array.from({ length: size - 1 }).reduce<number[][]>(
+    (basis) => {
+      const last = basis.at(-1) ?? [];
+      return [
+        ...basis,
+        normalised(
+          orthogonalised(
+            points.map((t, i) => t * (last[i] ?? 0)),
+            basis,
+          ),
+        ),
+      ];
+    },
+    [normalised(points.map(() => 1))],
+  );
+}
+
+/** The least-squares polynomial of degree order − 1 through the values at 0, 1, … (numpy's Polynomial.fit where it
+ *  keeps full rank), as their projection onto an orthonormal polynomial basis over [−1, 1]. */
 function polynomialLimit(values: readonly number[], order: number): number[] {
   const step = 2 / (values.length - 1);
-  const powers = Array.from({ length: order - 1 }).reduce<number[][]>(
-    (columns) => [...columns, values.map((_, at) => (columns.at(-1)?.[at] ?? 1) * (at * step - 1))],
-    [],
+  const basis = polynomialBasis(
+    values.map((_, at) => at * step - 1),
+    order,
   );
-  const columns = [values.map(() => 1), ...powers].map((column) => {
-    const length = euclidean(column) || 1;
-    return column.map((value) => value / length);
-  });
-  const svd = tallKeptSvd(transpose(columns), values.length * Number.EPSILON);
-  if (isSpreadsheetErrorValue(svd)) return values.map(() => Number.NaN);
-  const weights = transpose(svd.u).map((direction) => dot(direction, values));
-  return svd.u.map((row) => dot(row, weights));
+  const weights = basis.map((direction) => dot(direction, values));
+  return values.map((_, i) => basis.reduce((sum, direction, k) => sum + (direction[i] ?? 0) * (weights[k] ?? 0), 0));
 }
 
 /** Whether the smoothing of `count` values at `order` fits the work limit. */
@@ -175,36 +205,47 @@ export const fitsWorkLimit = (count: number, order: number): boolean => count * 
 
 const timesPowerOfTwo = (value: number, exponent: number): number => value * 2 ** Math.trunc(exponent / 2) * 2 ** (exponent - Math.trunc(exponent / 2));
 
-/** log₂(λ·4ᵖ), the log of the normal equations' condition less 1. */
-const penaltyLog2 = (lambda: number, order: number): number => Math.log2(lambda) + 2 * order;
+export type WhittakerSolver = "factored" | "rotated" | "polynomial";
 
-/** The smooth by the solver the conditioning calls for (see the header). */
-function solvedSmooth(values: readonly number[], lambda: number, order: number): number[] {
-  const log2 = penaltyLog2(lambda, order);
-  if (log2 > LOST_DIGITS_LOG2) return polynomialLimit(values, order);
-  if (log2 <= 0) return solved(factored(penalisedBand(values.length, lambda, differenceWeights(order))), order, values);
-  return backSubstituted(reduced(values, lambda, order));
+/** The solver the conditioning calls for (see the header), comparing λ itself with the powers of two. */
+export function solverFor(lambda: number, order: number): WhittakerSolver {
+  if (lambda * Number.EPSILON > SWAMPED_IDENTITY || lambda > 2 ** (LOST_DIGITS_LOG2 - 2 * order)) return "polynomial";
+  return lambda <= 2 ** (-2 * order) ? "factored" : "rotated";
 }
 
-/** The smooth of values less `centre`, times 2^−shift, scaled back and the centre restored; every solver commutes with
- *  both, since constants are smoothed to themselves. */
-function shiftedSmooth(values: readonly number[], lambda: number, order: number, [centre, shift]: readonly [number, number]): number[] {
-  const shifted = values.map((value) => timesPowerOfTwo(value - centre, -shift));
-  return solvedSmooth(shifted, lambda, order).map((value) => timesPowerOfTwo(value, shift) + centre);
+function solvedSmooth(values: readonly number[], lambda: number, order: number): number[] {
+  const solver = solverFor(lambda, order);
+  if (solver === "polynomial") return polynomialLimit(values, order);
+  if (solver === "factored") return solved(factored(penalisedBand(values.length, lambda, differenceWeights(order))), order, values);
+  return backSubstituted(reduced(values, lambda, order));
 }
 
 /** The smallest and the largest value. */
 const rangeOf = (values: readonly number[]): [number, number] =>
   values.reduce<[number, number]>(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
 
+/** The smooth of values less `centre`, times 2^−shift, scaled back and the centre restored; every solver commutes with
+ *  both, since constants are smoothed to themselves. At order 1 every answer is an average of the values (the inverse
+ *  is nonnegative with rows summing to 1), so rounding is kept within their range before scaling back. */
+function shiftedSmooth(values: readonly number[], lambda: number, order: number, [centre, shift]: readonly [number, number]): number[] {
+  const shifted = values.map((value) => timesPowerOfTwo(value - centre, -shift));
+  const [low, high] = rangeOf(shifted);
+  const smooth = solvedSmooth(shifted, lambda, order);
+  const kept = order === 1 ? smooth.map((value) => Math.min(high, Math.max(low, value))) : smooth;
+  return kept.map((value) => timesPowerOfTwo(value, shift) + centre);
+}
+
+/** The power of two values whose largest has this exponent are divided by: tiny ones are scaled up, huge ones down. */
+const scaleShift = (exponent: number): number =>
+  exponent > LARGEST_SAFE_EXPONENT ? exponent - LARGEST_SAFE_EXPONENT : Math.min(0, exponent + SMALLEST_SAFE_EXPONENT);
+
 /** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more; a constant
- *  series is its own. Tiny values are shifted up first; where values near the largest number overflow on the way,
- *  they are solved again about their midpoint, shifted to about 1. */
+ *  series is its own. Tiny and huge values are scaled by a power of two first; where values near the largest number
+ *  still overflow, they are solved again about their midpoint, shifted to about 1. */
 export function whittaker(values: readonly number[], lambda: number, order: number): number[] {
   if (lambda === 0 || values.every((value) => value === values[0])) return [...values];
   const [low, high] = rangeOf(values);
-  const exponent = Math.floor(Math.log2(Math.max(-low, high)));
-  const direct = shiftedSmooth(values, lambda, order, [0, Math.min(0, exponent + SMALLEST_SAFE_EXPONENT)]);
+  const direct = shiftedSmooth(values, lambda, order, [0, scaleShift(Math.floor(Math.log2(Math.max(-low, high))))]);
   const centre = low / 2 + high / 2;
   return direct.every(Number.isFinite) ? direct : shiftedSmooth(values, lambda, order, [centre, Math.floor(Math.log2(high / 2 - low / 2))]);
 }
