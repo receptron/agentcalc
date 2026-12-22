@@ -9,7 +9,10 @@ positive in the body, while the written `-(y*(1/2*x^2))` negates a normal produc
 ## Rule
 
 `negatesExactly` (symbolic-exact-writer.ts, pure): the engine's minus negates a node at every value when it is a
-number outside that range, or a product, quotient or power, which the engine flushes from the subnormal range.
+number outside that range (`-1E-310` keeps its minus), a product or quotient, or a power with a number exponent the
+engine takes as its loop of multiplies (`takesMultiplyLoop`), each of which the engine flushes from the subnormal range,
+or the negation of one of these. Any other power keeps its minus: a fractional, written or huge exponent can leave a
+subnormal (`0.5^1029.5`).
 
 Two kinds of minus reach the writer, and it cannot tell them apart by node (nodes are interned):
 
@@ -33,9 +36,11 @@ keeps the body's sign.
 
 ## Verification
 
-- `negatesExactly` both directions; `multiplyFactor` / `divideByFactor` for each operand kind and for a minus on the
-  other side.
-- The issue's body, `(-y)*(-x)`, and `(x*(-y))*(x*x)` / `(x*x)*((-y)*x)` (the factors applied to a product with x on
-  both sides) at y = 1E-310, x from 1E10 to 2E10: the definite value has the body's sign.
+- `negatesExactly` both directions, powers included; `multiplyFactor` / `divideByFactor` for each operand kind and for
+  a minus on the other side.
+- End to end at y = 1E-310, through each place a body's factor is written (either side of a product, the factors
+  applied to a product with x on both sides, a numerator, a divisor, a term free of x) and a power the engine leaves
+  subnormal (`-(0.5^1029.5)*x`): the definite value has the body's sign. Reverting any one site, or accepting every
+  power, turns a case red.
 - Old-vs-new over generated bodies with minuses on parameters, sums, calls and products: equal values at an ordinary
   point, no answer changing between text and error.

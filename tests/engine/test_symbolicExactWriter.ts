@@ -29,7 +29,7 @@ function placed(factor: string, expr: string, side: "left" | "right" | "divisor"
 const negates = (body: string): boolean => negatesExactly(parsedIn(new ExprStore(), body));
 
 describe("negatesExactly", () => {
-  it("holds for a number outside the engine's zero test and for products, quotients and powers, which hold no subnormal", () => {
+  it("holds for a number outside the engine's zero test and for products, quotients and loop powers, which hold no subnormal", () => {
     [2, 0.5, 1e-300, BELOW_ZERO_TEST, 0].forEach((value) => assert.ok(negatesExactly(new ExprStore().number(value)), String(value)));
     ["x*y", "x/y", "x^2", "y*(1/y)", "-2", "-(x*y)", "--3"].forEach((body) => assert.ok(negates(body), body));
   });
@@ -37,6 +37,10 @@ describe("negatesExactly", () => {
   it("fails for a value the engine's minus can leave unchanged: a tiny number, a parameter, a sum or a call", () => {
     [TINY_POSITIVE, SMALLEST_SUBNORMAL].forEach((value) => assert.equal(negatesExactly(new ExprStore().number(value)), false, String(value)));
     ["y", "x+y", "x-y", "EXP(x)", "-y", "--y", "ABS(y)"].forEach((body) => assert.equal(negates(body), false, body));
+  });
+
+  it("fails for a power the engine takes outside its multiply loop, which can keep a subnormal", () => {
+    ["x^0.5", "x^y", "x^4294967295", "x^(1+1)", "-(x^0.5)"].forEach((body) => assert.equal(negates(body), false, body));
   });
 });
 
@@ -65,17 +69,20 @@ describe("ExactWriter's placing of a body's factor", () => {
 });
 
 describe("INTEG.TEXT with a minus on a tiny parameter", () => {
-  const definite = (body: string, y: number): unknown => {
+  const definite = (body: string, y: number, [a, b]: readonly [string, string] = ["1E10", "2E10"]): unknown => {
     const text = String(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`));
-    return formulaValue(`=LAMBDA(x, y, ${text})(2E10, ${y}) - LAMBDA(x, y, ${text})(1E10, ${y})`);
+    return formulaValue(`=LAMBDA(x, y, ${text})(${b}, ${y}) - LAMBDA(x, y, ${text})(${a}, ${y})`);
   };
-  // The engine's minus leaves y = 1E-310 positive, so these bodies have the sign of y*x, not of -y*x.
-  // The last two reach y through the factors applied to a product with x on both sides.
+  // The engine's minus leaves y = 1E-310 positive, so these bodies are positive. They reach y through each place a
+  // body's factor is written: either side of a product, the factors applied to a product with x on both sides, a
+  // numerator, a divisor and a term free of x; 0.5^1029.5 is a power the engine leaves subnormal.
   it("keeps the body's sign", () => {
-    ["(-y)*x", "x*(-y)", "(x*(-y))*(x*x)", "(x*x)*((-y)*x)"].forEach((body) => {
+    ["(-y)*x", "x*(-y)", "(x*(-y))*(x*x)", "(x*x)*((-y)*x)", "-y/(x/10000000000000)", "-y", "-(0.5^1029.5)*x"].forEach((body) => {
       const value = definite(body, TINY_POSITIVE);
       assert.ok(typeof value === "number" && value > 0, `${body}: ${String(value)}`);
     });
+    const divided = definite("x/-y", TINY_POSITIVE, ["0.001", "0.002"]);
+    assert.ok(typeof divided === "number" && divided > 0, String(divided));
     const both = definite("(-y)*(-x)", TINY_POSITIVE);
     assert.ok(typeof both === "number" && both < 0, String(both));
   });

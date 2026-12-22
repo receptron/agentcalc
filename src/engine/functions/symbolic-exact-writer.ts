@@ -4,18 +4,23 @@
  */
 
 import { testsAsZero } from "../subnormalFlush";
+import { takesMultiplyLoop } from "../subnormalPower";
 import type { Expr, ExprStore } from "./symbolic-expression";
 
 const isNumber = (node: Expr, value: number): boolean => node.kind === "number" && node.value === value;
 
-const FLUSHED_OPERATORS: ReadonlySet<string> = new Set(["*", "/", "^"]);
+const FLUSHED_OPERATORS: ReadonlySet<string> = new Set(["*", "/"]);
+
+// The engine flushes a power only when it takes it as a loop of multiplies (subnormalPower.ts).
+const isLoopPower = (node: Expr): boolean =>
+  node.kind === "arithmetic" && node.operator === "^" && node.right.kind === "number" && takesMultiplyLoop(node.right.value);
 
 /** Whether the engine's unary minus negates `node` at every value: it leaves one testing as zero unchanged (unaryMinus.ts). */
 export function negatesExactly(node: Expr): boolean {
   if (node.kind === "number") return node.value === 0 || !testsAsZero(node.value);
-  // Products, quotients and powers hold no subnormal (subnormalFlush.ts), nor does the negation of such a node.
+  // Products, quotients and loop powers hold no subnormal (subnormalFlush.ts), nor does the negation of such a node.
   if (node.kind === "negate") return negatesExactly(node.operand);
-  return node.kind === "arithmetic" && FLUSHED_OPERATORS.has(node.operator);
+  return isLoopPower(node) || (node.kind === "arithmetic" && FLUSHED_OPERATORS.has(node.operator));
 }
 
 // A body's minus on a value the engine's minus can leave unchanged must stay where the body writes it.
