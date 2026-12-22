@@ -406,6 +406,8 @@ describe("a name bound to a reference on another sheet beside the range operator
       "=LET(x,'Sheet2'!B3,SUM(x:B2))",
       "=LET(x,INDEX(Sheet2!A1:A5,2),SUM(x:B2))",
       "=LET(x,IF(TRUE,Sheet2!C3),ROWS(x:B2))",
+      "=SUM(MAP(Sheet2!A1:A2,LAMBDA(x,SUM(x:B2))))",
+      "=SUM(BYROW(Sheet2!A1:B2,LAMBDA(x,SUM(INDEX(x,1,1):B2))))",
     ].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
   });
 
@@ -413,6 +415,12 @@ describe("a name bound to a reference on another sheet beside the range operator
     assert.equal(twoSheetAnswer("=LET(x,Sheet2!A1,SUM(x:OFFSET(Sheet2!B2,0,0)))"), 1001 + 1002 + 1011 + 1012);
     assert.equal(twoSheetAnswer("=LET(x,S!A1,SUM(x:B2))"), 1 + 2 + 11 + 12);
     assert.equal(twoSheetAnswer("=LET(x,Sheet2!A1,SUM(x)+ROWS(x))"), 1001 + 1);
+  });
+
+  it("answers a name bound to a missing sheet's reference as its bracketed form does", () => {
+    ["ERROR.TYPE(x:B2)", "ERROR.TYPE(B2:x)"].forEach((use) =>
+      assert.equal(twoSheetAnswer(`=LET(x,Absent!A1,${use})`), twoSheetAnswer(`=${use.replace("x", "(Absent!A1)")}`), use),
+    );
   });
 });
 

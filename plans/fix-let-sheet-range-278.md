@@ -24,3 +24,6 @@ becomes the one range `Sheet2!A1:B2`. Written directly, `(Sheet2!A1):B2` already
 - A name read as a column beside another name or a sheeted cell (`x:y`, `x:Sheet2!B2`) answers as on main: whether
   such a pair is two names or a column range is a separate question.
 - Defined names are not part of this change.
+- A name bound to a reference on a sheet the workbook lacks answers beside `:` as its bracketed form
+  `(Absent!A1):B2` already does on main (#VALUE!, where main read the name as `Absent!A1:B2`, #REF!). Whether a
+  bracketed missing sheet should answer #REF! first is a question for the bracketed form itself.
