@@ -338,8 +338,9 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
       ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
       ["1E20,2E20,1E8,2E8", 0.5000000627214639],
       ['1E20,2E20,1E8,2E8,1,1,"expected_loss"', 0.000014104741269846782],
-      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
-      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
+      // The lift's roots are now found on the log ratio's own scale, which moves their last digits (nearer mpmath's).
+      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629767671],
+      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997171567],
     ];
     before.forEach(([arms, expected]) => assert.ok(matchesAcrossPlatforms(answers(`=BAYES.ABTEST(${arms})`)[0], expected), arms));
   });
@@ -656,6 +657,18 @@ describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed $
       const [found] = answers(`=BAYES.ABTEST(${successes},${trials},${successes},${trials})`);
       const tolerance = PLACEMENT_ERROR_PER_DEPTH / placedSpacingsInX(betaShapes(successes, trials, [1, 1])) + QUADRATURE_AGREEMENT;
       assert.ok(close(found, 0.5, tolerance), `BAYES_SEED=${baseSeed}: ${successes},${trials}: ${String(found)}`);
+    });
+  });
+});
+
+// Closed forms for all-success arms (tests/tools/generate_bayes_large_count_digits_reference.py): the interval's ends
+// and the expected loss shrink with the counts, so each is held relative to itself.
+describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far below the tolerances' scale", () => {
+  referenceCases("bayes-large-count-digits-reference.json", isReferenceCase).forEach(({ formula, expected }) => {
+    it(formula, () => {
+      const found = answers(formula);
+      assert.equal(found.length, expected.length);
+      expected.forEach((value, index) => assert.ok(close(found[index], value, QUADRATURE_AGREEMENT), `${index}: ${String(found[index])} vs ${value}`));
     });
   });
 });
