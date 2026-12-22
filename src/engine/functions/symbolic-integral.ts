@@ -44,7 +44,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { floatOf, powerParts } from "./symbolic-float";
-import { ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -89,6 +89,8 @@ interface Context {
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
+  // A part read as a ratio whose cancellation the engine does not make: any text built from its terms would cancel too.
+  disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
   failedDenominators: Set<string>;
@@ -756,7 +758,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     algebra,
     x: algebra.store.variable(name),
     mentions,
-    read: ratioReader(mentions),
+    ...ratioReading(mentions),
     rationals: new Map<string, Expr | null>(),
     failedDenominators: new Set<string>(),
   };
@@ -773,6 +775,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
+    if (context.disagrees(node)) return null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;

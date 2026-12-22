@@ -638,6 +638,23 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
     assert.equal(integralOf("(x+(1-(0.1+0.2-0.3)))^2"), "1/3*(x + (1 - (0.1 + 0.2 - 0.3)))^3");
     assert.equal(integralOf("x^(((0.1+0.2-0.3)-0.1)-0.2)"), "10/7*(x*x^(0.1 + 0.2 - 0.3 - 0.1 - 0.2))");
   });
+
+  it("answers #N/A for a part with x whose terms the engine does not cancel as the exact reading does", () => {
+    // 0·x + 0.1 + 0.2 − 0.3 is 2⁻⁵⁴ in the engine, so E is 3 there; C is 10¹⁴ + 1 there, so C·x − (10¹⁴ − 1)·x is 2x.
+    const e = "(2+(0*x+0.1+0.2-0.3)*2^30*2^24)";
+    const c = "(100000000000000+(0.1+0.2-0.3)*2^30*2^24)";
+    const cancelled = `(${c}*x-99999999999999*x+1)`;
+    [`x^${e}`, `${e}*x*EXP(x)`, `TAN(x)^${e}`, e, cancelled, `${cancelled}*EXP(x)`, `${cancelled}/(x^2+1)`, "(0.1+0.2)*x-0.3*x+1"].forEach((body) =>
+      assert.equal(integralOf(body), "#N/A", body),
+    );
+  });
+
+  it("still reads terms that cancel exactly in the engine too", () => {
+    assert.equal(integralOf("2*x^1 + -2*x + 1.5"), "3/2*x");
+    assert.equal(integralOf("x - x + 2"), "2*x");
+    assert.equal(integralOf("(x+1)*(x-1) - x^2"), "-x");
+    assert.equal(integralOf("0.5/(x-1) - 0.5/(x+1)"), "1/2*LN(ABS(x - 1)) - 1/2*LN(ABS(x + 1))");
+  });
 });
 
 // A unary minus on a factor, or a constant factor written after the ones with x: the same rules, read through the sign.
