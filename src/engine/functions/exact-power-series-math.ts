@@ -2,7 +2,8 @@
  * The coefficients of a^r worked exactly from the doubles given: p_k = p_0 · R_k with R_0 = 1 and
  * R_k = (1/(k·a_0)) Σ_{j=1}^{k} (r·j + j − k)·a_j·R_{k−j}. Every double is a whole number times a power of two, so
  * R_k = N_k / (k!·a_0^k) with N_k a sum of such products, and p_k is rounded once. p_0 = a_0^r is exact for a whole r
- * up to WHOLE_POWER_LIMIT, and otherwise carried as a double-double, so p_k is correctly rounded but within that
+ * up to WHOLE_POWER_LIMIT, and p_k is rounded as the exact root of its square for twice r such a whole number and a
+ * positive a_0. Otherwise p_0 is carried as a double-double, and p_k is correctly rounded unless it lies within that
  * pair's error of a tie. Pure.
  */
 
@@ -19,6 +20,12 @@ interface Dyadic {
 
 const ZERO: Dyadic = { integer: 0n, power: 0 };
 const ONE: Dyadic = { integer: 1n, power: 0 };
+
+/** numerator / denominator. */
+interface Quotient {
+  readonly numerator: Dyadic;
+  readonly denominator: Dyadic;
+}
 
 const bitLength = (value: bigint): number => (value === 0n ? 0 : (value < 0n ? -value : value).toString(2).length);
 
@@ -157,8 +164,8 @@ function numeratorsOf(terms: readonly Dyadic[], exponent: Dyadic, factorials: re
 }
 
 /** a^r's coefficients p_0 · N_k / (k!·a_0^k), for a_0 ≠ 0 with a finite, normal a_0^r, and every coefficient and r
- *  finite. For a positive a_0 and r a whole number of halves, p_0·N_k/(k!·a_0^k) is rounded as the root of its square,
- *  exactly, so a tie is one. */
+ *  finite. For a positive a_0 and 2r a whole number up to the limit, p_0·N_k/(k!·a_0^k) is rounded as the root of its
+ *  square, exactly, so a tie is one. */
 export function exactPowerSeries(a: readonly number[], r: number): number[] {
   const terms = a.map(dyadicOf);
   const start = terms[0] ?? ONE;
