@@ -44,4 +44,5 @@ range was read from values: a blank cell became the time `12:00` beside B2, any 
   This is decided on the text being evaluated: a nested piece the engine evaluates on its own (`SUM(A1:IF(TRUE,
 OFFSET(A2,0,0)))` in `…+RAND()`) is decided alone, as a written reference there already is.
 - A choosing call in an argument read only when needed (XLOOKUP's if_not_found, FILTER's if_empty, ISOMITTED) has no
-  reference call read ahead: the argument may never be read, and reading it could read the formula's own cell.
+  reference call read ahead, nor does one beside another reference call or INDEX held so: the argument may never be
+  read, and reading it could read the formula's own cell.

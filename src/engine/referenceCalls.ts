@@ -466,3 +466,11 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     return onSheets ?? before + replacement + after;
   }, formula);
 }
+
+/** Whether `blanked` holds an OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY or INDEX call outside `start`..`close` that an
+ *  argument read only when needed keeps for its piece: taking the choosing call there would let it be read ahead. */
+export function holdsHeldReferenceCall(blanked: string, start: number, close: number): boolean {
+  const held = heldBackPositions(blanked);
+  const calls = [...matchesStartingNames(blanked, REFERENCE_CALL), ...matchesStartingNames(blanked, INDEX_CALL)];
+  return calls.some(({ index = 0 }) => held[index] === true && (index < start || index > close));
+}

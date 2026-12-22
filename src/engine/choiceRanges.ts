@@ -9,7 +9,15 @@
 import { stripOuterParens } from "./outerParens";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
-import { answersAlikeAhead, closingBracket, indexCallReference, joinedAtRangeOperator, readsReferenceCallsAhead, referenceCallAnswer } from "./referenceCalls";
+import {
+  answersAlikeAhead,
+  closingBracket,
+  holdsHeldReferenceCall,
+  indexCallReference,
+  joinedAtRangeOperator,
+  readsReferenceCallsAhead,
+  referenceCallAnswer,
+} from "./referenceCalls";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
@@ -58,10 +66,11 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
 }
 
 /** Whether an OFFSET or INDIRECT the choosing call from `start` to `close` chooses may be read ahead: the call stands in
- *  no argument read only when needed, draws nothing, and the formula's other reference calls may be read ahead once it
+ *  no argument read only when needed, no other reference call does, it draws nothing, and the formula's other reference calls may be read ahead once it
  *  is gone, as the choosing call that kept them in their turn then is. */
 function readsChosenCallAhead(text: string, blanked: string, start: number, close: number): boolean {
-  if (heldBackPositions(blanked)[start] === true || !answersAlikeAhead(text.slice(start, close + 1))) return false;
+  if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
+  if (!answersAlikeAhead(text.slice(start, close + 1))) return false;
   return readsReferenceCallsAhead(`${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`);
 }
 

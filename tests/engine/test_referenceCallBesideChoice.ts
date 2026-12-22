@@ -153,6 +153,15 @@ describe("a chosen reference call in an argument read only when needed", () => {
       ["=XLOOKUP(99,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,1,0))))", 12],
     ]);
   });
+
+  it("reads nothing of another reference call in a fallback left unused, the choosing call taken or not", () => {
+    const chooser = "ROWS(A1:IF(TRUE,OFFSET(A1,0,0)))";
+    const fallbacks = ["SUM(OFFSET(A1,A13,0))", "SUM(A1:INDIRECT(A13))", "SUM(A1:INDEX(A1:A2,A13))", "SUM(TRIMRANGE(A1:A2,A13))"];
+    expectAnswers([
+      ...fallbacks.map((fallback): [string, number] => [`=XLOOKUP(${chooser},A1:A2,B1:B2,${fallback})`, 2]),
+      [`=SUM(FILTER(A1:A2,A1:A2>=${chooser},SUM(OFFSET(A1,A13,0))))`, 12],
+    ]);
+  });
 });
 
 describe("a chosen reference call beside other reference calls the choosing call kept in their turn", () => {
