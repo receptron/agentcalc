@@ -1,12 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  augmentedSubproblem,
-  freeCount,
-  isDenominatorLost,
-  isLeastDistanceUnresolved,
-  leastDistanceSquared,
-} from "../../src/engine/functions/slsqp-least-distance-math.ts";
+import { freeCount, isDenominatorLost, isLeastDistanceUnresolved, leastDistanceSquared } from "../../src/engine/functions/slsqp-least-distance-math.ts";
 import { identityFactor } from "../../src/engine/functions/ldl-factor-math.ts";
 import type { SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 
@@ -88,44 +82,18 @@ describe("leastDistanceSquared", () => {
   });
 });
 
-describe("augmentedSubproblem", () => {
-  it("adds δ in [0, 1], weighed by 100 squared, relaxing violated inequalities and every equality", () => {
-    const input: SubproblemInput = {
-      ...oneRow([1, 2], [3, 4], 5),
-      inequalityValues: [5, -6],
-      inequalityGradients: [
-        [3, 4],
-        [7, 8],
-      ],
-      equalityValues: [9],
-      equalityGradients: [[1, 1]],
-    };
-    const retry = augmentedSubproblem(input);
-    assert.deepEqual(retry.curvature.diagonal, [1, 1, 10000]);
-    assert.deepEqual(retry.curvature.lower[2], [0, 0, 1]);
-    assert.deepEqual(retry.gradient, [1, 2, 0]);
-    assert.deepEqual(retry.box[2], { lower: 0, upper: 1 });
-    assert.deepEqual(retry.inequalityGradients, [
-      [3, 4, -5],
-      [7, 8, -0],
-    ]);
-    assert.deepEqual(retry.equalityGradients, [[1, 1, -9]]);
-  });
-
-  it("fills a short box with free sides", () => {
-    assert.deepEqual(augmentedSubproblem(oneRow([1, 2], [3, 4], 0, [])).box, [FREE, FREE, { lower: 0, upper: 1 }]);
-  });
-});
-
 describe("isDenominatorLost", () => {
   it("is lost where a met row blocks a step of 2^30, which no retry can relax", () => {
     assert.equal(isDenominatorLost(oneRow([0, -(2 ** 30)], [0, 1], 0), [0, 0]), true);
     assert.equal(isDenominatorLost(oneRow([0, -(2 ** 30)], [0, 1], 1e-6), [0, -1e-6]), true);
   });
 
-  it("is resolved where the step is near the free one, or where relaxing a violated row brings it near", () => {
+  it("is resolved where the step is near the free one", () => {
     assert.equal(isDenominatorLost(oneRow([0, -(2 ** 20)], [0, 1], 0), [0, 0]), false);
-    // Only a step of 1E10 meets the row 1 + 1E-10·d ≤ 0; δ = 1 relaxes it away.
-    assert.equal(isDenominatorLost(oneRow([0], [1e-10], 1), [-1e10]), false);
+  });
+
+  it("is lost on the first attempt even where scipy's retry could relax the row", () => {
+    // Only a step of 1E10 meets the row 1 + 1E-10·d ≤ 0.
+    assert.equal(isDenominatorLost(oneRow([0], [1e-10], 1), [-1e10]), true);
   });
 });
