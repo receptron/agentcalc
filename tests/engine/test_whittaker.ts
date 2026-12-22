@@ -222,6 +222,8 @@ describe("WHITTAKER's cells near the largest number", () => {
     const [upper, lower] = [1.7976922776554292e308, -1.5e308];
     whittaker([upper, lower], 1e-40, 1).forEach((value) => assert.ok(value <= upper && value >= lower, String(value)));
     whittaker([-upper, -lower], 1e-40, 1).forEach((value) => assert.ok(value >= -upper && value <= -lower, String(value)));
+    whittaker([1, 1, 1, 1, 1, 1, 0], 0.001, 1).forEach((value) => assert.ok(value <= 1 && value >= 0, String(value)));
+    whittaker([-1, -1, -1, -1, -1, -1, 0], 0.001, 1).forEach((value) => assert.ok(value >= -1 && value <= 0, String(value)));
   });
 });
 

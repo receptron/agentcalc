@@ -311,6 +311,12 @@ function centredFrame(values: readonly number[], order: number): Frame {
 /** Whether a cell is finite and farther below the largest number than a solve's error, so no retry can move it past. */
 const settled = (cell: number): boolean => Number.isFinite(cell) && Math.abs(cell) <= Number.MAX_VALUE * (1 - NEAR_LARGEST);
 
+/** `smooth` with each cell that is not settled solved again about the values' centre. */
+function centredWhereUnsettled(values: readonly number[], lambda: number, order: number, smooth: readonly number[]): number[] {
+  const centred = framedSmooth(values, lambda, order, centredFrame(values, order)).cells;
+  return smooth.map((cell, at) => (settled(cell) ? cell : (centred[at] ?? Number.NaN)));
+}
+
 /** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more; a constant
  *  series is its own. Tiny values are shifted up first. Cells that overflow are solved again with the values shifted
  *  down by 1, 2, 4, … 64 bits in turn, and those that still do, or lie within a solve's error of the largest number,
@@ -322,9 +328,7 @@ export function whittaker(values: readonly number[], lambda: number, order: numb
   const zeros = values.map(() => 0);
   const direct = framedSmooth(values, lambda, order, { centres: zeros, unit: Math.min(0, exponent + SMALLEST_SAFE_EXPONENT), shift: 0 }).cells;
   const shifted = downshifted(values, lambda, order, direct, DOWNSHIFTS);
-  if (shifted.every(settled)) return shifted;
-  const centred = framedSmooth(values, lambda, order, centredFrame(values, order)).cells;
-  const kept = shifted.map((cell, at) => (settled(cell) ? cell : (centred[at] ?? Number.NaN)));
+  const kept = shifted.every(settled) ? shifted : centredWhereUnsettled(values, lambda, order, shifted);
   // At order 1 every answer is an average of the values (the inverse is nonnegative with rows summing to 1).
   return order === 1 ? kept.map((cell) => (Number.isFinite(cell) ? Math.min(high, Math.max(low, cell)) : cell)) : kept;
 }
