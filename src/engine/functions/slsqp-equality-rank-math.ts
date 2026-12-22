@@ -14,8 +14,16 @@ function hypotenuse(x: number, y: number): number {
   return smaller === 0 || larger > Number.MAX_VALUE ? larger : larger * Math.sqrt(1 + (smaller / larger) ** 2);
 }
 
-/** The Euclidean norm, scaled against overflow and underflow. */
+// Blue's thresholds in reference dnrm2: entries between them are squared and summed as they are, without scaling.
+const SMALLEST_UNSCALED = 2 ** -511;
+const LARGEST_UNSCALED = 2 ** 486;
+
+const isUnscaled = (value: number): boolean => value === 0 || (Math.abs(value) >= SMALLEST_UNSCALED && Math.abs(value) <= LARGEST_UNSCALED);
+
+/** The Euclidean norm as dnrm2 takes it: the plain sum of squares where every entry is of ordinary size, so its
+ *  rounding is LAPACK's; scaled by the largest entry against overflow and underflow otherwise. */
 function norm(values: readonly number[]): number {
+  if (values.every(isUnscaled)) return Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
   const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
   if (largest === 0 || !Number.isFinite(largest)) return largest;
   return largest * Math.sqrt(values.reduce((sum, value) => sum + (value / largest) ** 2, 0));

@@ -6,6 +6,13 @@ import { isEqualitySingular } from "../../src/engine/functions/slsqp-equality-ra
 
 const NONSINGULAR: number[][][] = [
   [],
+  // dnrm2's plain sum of squares leaves exactly epsilon (scipy 1.18.1: status 0); a scaled norm rounds below it.
+  [[0.002 * 2 ** -52, 0.999997999998 * 2 ** -52, 0]],
+  // Repeated rows whose RQ factor leaves exactly epsilon, as scipy's does.
+  [
+    [2, 1],
+    [2, 1],
+  ],
   // dgerq2's diagonal is at least epsilon where Gram–Schmidt's rounds below it (scipy 1.18.1: status 0).
   [
     [2.64 * 2 ** -52, 0, 0.73 * 2 ** -52],
@@ -24,6 +31,8 @@ const NONSINGULAR: number[][][] = [
 ];
 
 const SINGULAR: number[][][] = [
+  // dnrm2's plain sum of squares rounds below epsilon (scipy 1.18.1: status 6); a scaled norm leaves it at epsilon.
+  [[0.019 * 2 ** -52, 0.999819483706934 * 2 ** -52, 0]],
   // Repeated rows: dgerq2 leaves exactly 0 (scipy 1.18.1's dgerqf too), where Gram–Schmidt rounds past epsilon.
   [
     [1, 1],
