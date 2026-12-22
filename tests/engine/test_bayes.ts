@@ -338,8 +338,9 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
       ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
       ["1E20,2E20,1E8,2E8", 0.5000000627214639],
       ['1E20,2E20,1E8,2E8,1,1,"expected_loss"', 0.000014104741269846782],
-      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
-      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
+      // The lift's roots are now found on the log ratio's own scale, which moves their last digits (nearer mpmath's).
+      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629767671],
+      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997171567],
     ];
     before.forEach(([arms, expected]) => assert.ok(matchesAcrossPlatforms(answers(`=BAYES.ABTEST(${arms})`)[0], expected), arms));
   });
@@ -656,6 +657,34 @@ describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed $
       const [found] = answers(`=BAYES.ABTEST(${successes},${trials},${successes},${trials})`);
       const tolerance = PLACEMENT_ERROR_PER_DEPTH / placedSpacingsInX(betaShapes(successes, trials, [1, 1])) + QUADRATURE_AGREEMENT;
       assert.ok(close(found, 0.5, tolerance), `BAYES_SEED=${baseSeed}: ${successes},${trials}: ${String(found)}`);
+    });
+  });
+});
+
+// All-success arms (tests/tools/generate_bayes_large_count_digits_reference.py), in closed form or, under a prior β
+// below 1, by the gamma limit's numerical quantiles: the interval's ends and the expected loss shrink with the counts,
+// so each is held relative to itself.
+describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far below the tolerances' scale", () => {
+  referenceCases("bayes-large-count-digits-reference.json", isReferenceCase).forEach(({ formula, expected }) => {
+    it(formula, () => {
+      const found = answers(formula);
+      assert.equal(found.length, expected.length);
+      expected.forEach((value, index) => assert.ok(close(found[index], value, QUADRATURE_AGREEMENT), `${index}: ${String(found[index])} vs ${value}`));
+    });
+  });
+  // A prior β far below 1 can hold the quantile closer to 0 than the smallest double: each end is then 0, within it.
+  ["1E15,1E15,1E15,1E15,1,0.00001", "2.5E100,2.5E100,2.5E100,2.5E100,1,0.00005", "1E180,1E180,1E180,1E180,1,0.00005"].forEach((arms) => {
+    it(`answers ends below the smallest double as 0 for ${arms}`, () => {
+      const ends = answers(`=BAYES.ABTEST(${arms},"lift_interval")`);
+      assert.equal(ends.length, 2);
+      ends.forEach((end) => assert.ok(typeof end === "number" && Math.abs(end) <= Number.MIN_VALUE, String(end)));
+    });
+  });
+
+  // Identical arms too narrow to place: their quadrature can cross away from the quantile and leave the ends reversed.
+  ["1E40,2E40,1E40,2E40", "1E300,2E300,1E300,2E300"].forEach((arms) => {
+    it(`answers #NUM!, not reversed ends, for identical unplaced arms ${arms}`, () => {
+      assert.deepEqual(answers(`=BAYES.ABTEST(${arms},1,1,"lift_interval")`), ["#NUM!"]);
     });
   });
 });
