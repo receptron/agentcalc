@@ -32,6 +32,8 @@ describe("network flows: worked examples", () => {
     ]);
     assert.deepEqual(spilledBeside('=GRAPH.MINCUT(A1:C5, "plant", "store", "side")', PIPES), [["plant"], ["a"], ["b"]]);
     assert.deepEqual(spilledBeside('=GRAPH.MINCUT(A1:C5, "plant", "store", "value")', PIPES), [[5]]);
+    assert.deepEqual(spilledBeside('=GRAPH.MAXFLOW(A1:C5, "plant", "store", "value")', PIPES), [[5]]);
+    assert.deepEqual(spilledBeside('=GRAPH.MINCUT(A1:C5, "plant", "store", "edges")', PIPES), spilledBeside('=GRAPH.MINCUT(A1:C5, "plant", "store")', PIPES));
     const flows = spilledBeside('=GRAPH.MAXFLOW(A1:C5, "plant", "store", "flows")', PIPES);
     assert.equal(
       flows.filter((row) => row[1] === "store").reduce((total, row) => total + Number(row[2]), 0),
@@ -186,6 +188,14 @@ const NASTY_BLOSSOMS: { name: string; edges: [number, number, number][]; pairs: 
   },
 ];
 
+describe("ASSIGNMENT infinity words", () => {
+  it('forbids a pair written "+inf" or "-inf", in any case and spacing, either way round', () => {
+    [false, true].forEach((maximize) =>
+      assert.deepEqual(spilledColumnBeside(`=ASSIGNMENT(A1:C1, ${String(maximize)})`, [["+inf", 2, " -INF "]]), [2, 2], `maximize ${String(maximize)}`),
+    );
+  });
+});
+
 describe("GRAPH.MATCHING on networkx's blossom cases", () => {
   NASTY_BLOSSOMS.forEach(({ name, edges, pairs }) => {
     it(`${name}: the pairs networkx's test expects`, () => {
@@ -211,6 +221,10 @@ describe("network flows: refusals", () => {
     assert.deepEqual(spilledBeside('=GRAPH.MINCUT(A1:C5, "plant", "store", "flows")', PIPES), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside('=GRAPH.MAXFLOW(A1:C5, NA(), "store")', PIPES), [["#N/A"]]);
     ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => assert.deepEqual(spilledBeside(`=${name}(A1:C1, 1, 2, "bad")`, [[1, 2, "=1/0"]]), [["#DIV/0!"]], name));
+    ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => {
+      assert.deepEqual(spilledBeside(`=${name}(A1:C5, "plant", 1/0, "bad")`, PIPES), [["#DIV/0!"]], name);
+      assert.deepEqual(spilledBeside(`=${name}(A1:C5, 1/0, "shop")`, PIPES), [["#DIV/0!"]], name);
+    });
   });
 
   it("refuses a cost that is no number or infinity word, and passes an error cell on", () => {

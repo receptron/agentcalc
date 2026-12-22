@@ -74,7 +74,7 @@ const edgeRange = (edges: readonly (readonly Node[])[]): string => `A1:${edges[0
 const capacityOf = (edge: readonly Node[]): number => (typeof edge[2] === "number" ? edge[2] : 1);
 const numberAt = (row: readonly CellValue[] | undefined, at: number): number => (typeof row?.[at] === "number" ? row[at] : Number.NaN);
 
-const arcKey = (from: CellValue | undefined, to: CellValue | undefined): string => `${String(from)}|${String(to)}`;
+const arcKey = (from: CellValue | undefined, to: CellValue | undefined): string => JSON.stringify([from, to]);
 
 /** The directed arcs as the functions read them: parallel capacities added, self-loops out, first-seen order. */
 function aggregatedArcs(edges: readonly (readonly Node[])[]): Map<string, [Node, Node, number]> {
@@ -130,7 +130,7 @@ function checkFlowCase(entry: FlowCase): void {
   assert.deepEqual(call(`GRAPH.MINCUT(${ends})`), expectedCut(entry));
 }
 
-const pairKey = (from: CellValue | undefined, to: CellValue | undefined): string => [String(from), String(to)].sort().join("|");
+const pairKey = (from: CellValue | undefined, to: CellValue | undefined): string => JSON.stringify([from, to].map((node) => JSON.stringify(node)).sort());
 
 /** Each row is an input edge at its heaviest weight, no node twice, the total networkx's; the count too with max_cardinality. */
 function checkMatching(entry: MatchingCase, rows: CellValue[][], maxCardinality: boolean): void {
@@ -153,6 +153,10 @@ function checkAssignment(entry: AssignmentCase, spilled: CellValue[]): void {
   if (entry.cost === null) return assert.deepEqual(spilled, ["#N/A"]);
   assert.equal(spilled.length, entry.costs.length + 1);
   const columns = spilled.slice(0, -1);
+  assert.ok(
+    columns.every((column) => column === "" || typeof column === "number"),
+    "a row left out is blank",
+  );
   const chosen = columns.filter((column): column is number => typeof column === "number");
   assert.equal(new Set(chosen).size, chosen.length, "distinct columns");
   assert.equal(chosen.length, Math.min(entry.costs.length, entry.costs[0]?.length ?? 0));
