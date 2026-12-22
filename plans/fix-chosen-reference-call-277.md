@@ -39,3 +39,5 @@ range was read from values: a blank cell became the time `12:00` beside B2, any 
   chosen argument, not only reference calls.
 - A formula whose other reference calls draw or compute an OFFSET's reference keeps main's answer: taking its only
   choosing call would let the resolver read those calls ahead, out of turn, as it reads a formula naming none.
+- A choosing call that draws, in its condition or in a branch left unused, keeps main's answer: taking it would move
+  the draws of the calls beside it.

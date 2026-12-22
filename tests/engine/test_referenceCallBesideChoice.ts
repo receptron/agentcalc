@@ -8,6 +8,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { closingBracket, closingBrackets, referenceCallAnswer, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
+import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
 import { cellAt } from "./cellAccess.ts";
 import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -116,9 +117,11 @@ describe("a reference call a choosing call answers, beside the range operator", 
   });
 
   it("leaves a call that draws to its written turn, as on main, and takes no draw from a fallback left unused", () => {
-    expectAnswers([["=SUM(B2:IF(TRUE,OFFSET(A1,INT(RAND()*2)+9,0)))", "#VALUE!"]]);
+    expectAnswers([
+      ["=SUM(B2:IF(TRUE,OFFSET(A1,INT(RAND()*2)+9,0)))", "#VALUE!"],
+      ["=SUM(B2:CHOOSE(1,OFFSET(A1,9,0),OFFSET(A1,RAND(),0)))", "#VALUE!"],
+    ]);
     expectDrawsBefore([
-      ["SUM(B2:CHOOSE(1,OFFSET(A1,9,0),OFFSET(A1,RAND(),0)))", 0],
       ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0))))", 0],
       ['SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT("A"&RANDBETWEEN(1,9))))))', 0],
       ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0))))", 0],
@@ -152,6 +155,15 @@ describe("a chosen reference call beside other reference calls the choosing call
         (fallback) => [`XLOOKUP(${chosen},A1:A2,B1:B2,${fallback})`, 0] as const,
       ),
     );
+  });
+
+  it("leaves a choosing call that draws to its written turn, with the calls beside it", () => {
+    const context = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: (text: string) => (text.startsWith('"') ? text.slice(1, -1) : true) };
+    ["OFFSET(A2,0,0)", 'INDIRECT("A2")'].forEach((call) => {
+      const drawn = `SUM(ROWS(A1:IF(RAND()>0,${call},A3)))`;
+      assert.equal(resolveChoiceRanges(drawn, context), drawn, call);
+      assert.notEqual(resolveChoiceRanges(drawn.replace("RAND()>0", "TRUE"), context), drawn.replace("RAND()>0", "TRUE"), call);
+    });
   });
 
   it("leaves an outer OFFSET whose reference a call computes to answer its error", () => {

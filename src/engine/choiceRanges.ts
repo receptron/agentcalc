@@ -9,7 +9,7 @@
 import { stripOuterParens } from "./outerParens";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket, indexCallReference, joinedAtRangeOperator, readsReferenceCallsAhead, referenceCallAnswer } from "./referenceCalls";
+import { answersAlikeAhead, closingBracket, indexCallReference, joinedAtRangeOperator, readsReferenceCallsAhead, referenceCallAnswer } from "./referenceCalls";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
@@ -64,8 +64,8 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
- *  A cell an OFFSET or INDIRECT call names only where the formula's other reference calls may then be read ahead: the
- *  formula no longer names the choosing call that kept them in their turn. */
+ *  A cell an OFFSET or INDIRECT call names only where the choosing call draws nothing and the formula's other reference
+ *  calls may then be read ahead: the formula no longer names the choosing call that kept them in their turn. */
 function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
@@ -77,8 +77,10 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   const chosen = chosenCell(call, caughtEvaluate(context), context);
   if (chosen === null) return text;
   const rewritten = joinedAtRangeOperator(text.slice(0, start), chosen.cell, text.slice(close + 1), context.currentSheet);
-  return chosen.calledAhead && !readsReferenceCallsAhead(rewritten) ? text : rewritten;
+  if (!chosen.calledAhead) return rewritten;
+  return readsReferenceCallsAhead(rewritten) && answersAlikeAhead(call) ? rewritten : text;
 }
+
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;

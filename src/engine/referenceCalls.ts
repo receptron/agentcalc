@@ -435,6 +435,9 @@ const readsCallsAhead = (formula: string, blanked: string): boolean => !computes
  *  asks of a formula naming a choosing call: a formula that no longer names one is read with no such check. */
 export const readsReferenceCallsAhead = (formula: string): boolean => readsCallsAhead(formula, blankedLiterals(formula));
 
+/** Whether `text` answers alike however often it is read, drawing nothing itself or through a helper handed a name. */
+export const answersAlikeAhead = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
+
 /** Whether `text` (`blanked` its literal-blanked text) answers alike however often it is read: it calls nothing that
  *  answers anew and hands no such function to a helper by name. */
 const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
