@@ -38,6 +38,10 @@ describe("CONFORMAL.INTERVAL", () => {
     assert.deepEqual(spilled(`=CONFORMAL.INTERVAL(${actual}, ${bands}, {0,1}, 0.2, "cqr-symmetric")`), [[-7, 8]]);
   });
 
+  it("takes cal_actual as one row as well as one column", () => {
+    assert.deepEqual(spilled(`=CONFORMAL.INTERVAL({1,2,3,4,5,6,7,8,9,10}, ${ZEROS}, 0, 0.2)`), [[-9, 9]]);
+  });
+
   it("spills a bound past the largest double as #NUM! in its own cell", () => {
     assert.deepEqual(spilled("=CONFORMAL.INTERVAL({1E308;0}, {0;0}, {0;1E308}, 0.5)"), [
       [-1e308, 1e308],
@@ -57,6 +61,10 @@ describe("CONFORMAL.INTERVAL", () => {
       ["=CONFORMAL.INTERVAL({1;2;3}, {0,0,0}, {10,20}, 0.5)", "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0;0}, {10,20}, 0.5)", "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;2;3}, {0;0}, 0, 0)", "#VALUE!"],
+      ['=CONFORMAL.INTERVAL({1;2;3;4}, {1;2;3;4}, {2,3}, 0.5, "cqr")', "#VALUE!"],
+      ["=CONFORMAL.INTERVAL({1,2;3,4}, {0;0;0;0}, 0, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0)", "#NUM!"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0.5, #N/A)", "#N/A"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;2}, 0, 0.5, "bayes")', "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;#N/A}, {1;2}, 0, 2)", "#N/A"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;"a"}, 0)', "#VALUE!"],
@@ -94,7 +102,19 @@ describe("CONFORMAL.SET", () => {
       [`=CONFORMAL.SET({1;2;1}, ${probabilities}, {0.5,0.5}, 0.2)`, "#VALUE!"],
       [`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.5}, 0.1)`, "#NUM!"],
       ["=CONFORMAL.SET({0;2;1}, {0.5,0.5;0.5,0.5;0.5,0.5}, #N/A, 0.5)", "#NUM!"],
+      [`=CONFORMAL.SET({1;2;1}, ${halves}, {1.000005,0}, 0.5)`, "#NUM!"],
+      ["=CONFORMAL.SET({1;2;1}, {-0.000005,1;0.5,0.5;0.5,0.5}, {0.5,0.5}, 0.5)", "#NUM!"],
+      [`=CONFORMAL.SET({1,2;1,2}, {0.5,0.5;0.5,0.5;0.5,0.5;0.5,0.5}, {0.5,0.5}, 0.5)`, "#VALUE!"],
+      [`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.3,0.2}, 0)`, "#VALUE!"],
     ]);
     assert.deepEqual(spilled(`=CONFORMAL.SET({1;2;1}, ${halves}, {0.5,0.500009}, 0.5)`), [[true, true]]);
+  });
+
+  it("takes the labels as one row, and alpha 0.1 when left out", () => {
+    assert.deepEqual(spilled(`=CONFORMAL.SET({1,2,1,2,1}, ${probabilities}, {0.7,0.3}, 0.2)`), [[true, false]]);
+    const tenLabels = "{1;2;1;2;1;2;1;2;1;2}";
+    const tenRows = "{0.9,0.1;0.2,0.8;0.8,0.2;0.3,0.7;0.7,0.3;0.4,0.6;0.6,0.4;0.1,0.9;0.95,0.05;0.35,0.65}";
+    assert.deepEqual(spilled(`=CONFORMAL.SET(${tenLabels}, ${tenRows}, {0.6,0.4})`), [[true, false]]);
+    assert.deepEqual(spilled(`=CONFORMAL.SET(${tenLabels}, ${tenRows}, {0.6,0.4}, 0.5)`), [[false, false]]);
   });
 });
