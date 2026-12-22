@@ -37,6 +37,22 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 - `beta-loss-series-math.ts`: below B's mean the loss is a series of positive terms, taken only where its ratio bound
   settles it within `MAX_TERMS`; the difference form stands elsewhere.
 
+## Review round 1 (Codex consult 2, decision (a): port the placement machinery, keep each route's policies)
+
+- The large route's placement helpers (`takesX`, placed spacings, `keptSubnormal`, `logitBreaks` with B's logit
+  spreads) move into `beta-quadrature-math.ts`; both routes use them, the large route's answers unchanged. The ordinary
+  route's logit breaks are A's alone: B's would split the deep tails where the difference form is least accurate.
+- `interiorBreaks` is shared too, with the large route's break at the scaled B's end, 1/e^u, which a lift over t needs.
+- The ordinary route integrates over x only where `takesX` resolves A there, else over t, and answers NaN (#NUM!)
+  where A's logit spread covers fewer than `PLACED_SPACINGS` doubles (the large route keeps `asBefore` there).
+- The ordinary densities and the series' front take `betaFront` (exported from `special-functions.ts`), the
+  deviance form for large shapes.
+- A subnormal x is recovered before the conditional loss picks the series or the difference.
+- `expectedLossOfB` takes the loss with both arms reflected and swapped where the quadrature says so
+  (`reflectsLoss`: the ordinary route, both α > β), and in the arms' own orientation where the reflected arm cannot be
+  placed; the large route never reflects.
+- The exact sum is skipped where βA + βB overflows.
+
 ## Decisions
 
 - #NUM! for arms no double can place, over a symmetry shortcut for equal arms: the shortcut fixes the site, not the
@@ -53,4 +69,6 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
   lift's abnormal inputs.
 - The pins of main's ordinary-count answers (errors included) in `test_bayes.ts` are retired: their formulas now hold to references in the new fixture, two deep tails beside a B whose mean is near 1 only to the suite's agreement, as the difference form still cancels there. The cutoff test checks `isLargeCount` and equal arms on both sides, since the two routes now answer alike there.
 - Old (origin/main) and new answers compared over generated ordinary-count formulas (all three parts, priors from
-  1E-300 to 1E300): no finite answer lost; the moves past the quadrature tolerance checked against mpmath.
+  1E-300 to 1E300, with large counts mixed in): the finite answers lost are arms no double places, now #NUM! as
+  documented; the large-count answers do not move; the moves past the quadrature tolerance checked against mpmath
+  (exact beta integrals, or the gamma limit beside a huge β) are all toward it.
