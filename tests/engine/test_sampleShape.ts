@@ -120,6 +120,14 @@ describe("BARNARD.TEST and BOSCHLOO.TEST", () => {
     assert.ok(near(formulaValue('=INDEX(BOSCHLOO.TEST({74,31;43,32},"greater",TRUE),1,2)'), 0.0483, 1e-4));
   });
 
+  it("keep a two-sided tail far below the smallest normal number: 2^-999 for a separated table", () => {
+    const tail = 2 ** -999;
+    ["BARNARD.TEST", "BOSCHLOO.TEST"].forEach((test) => {
+      const pvalue = formulaValue(`=${test}({0,500;500,0})`);
+      assert.ok(typeof pvalue === "number" && Math.abs(pvalue / tail - 1) < 1e-9, `${test}: ${String(pvalue)}`);
+    });
+  });
+
   it("answer a column of zeros as scipy: Barnard's p 1, Boschloo's #DIV/0!", () => {
     assert.equal(formulaValue("=BARNARD.TEST({0,3;0,4})"), 1);
     assert.equal(formulaValue("=BOSCHLOO.TEST({0,3;0,4})"), "#DIV/0!");
