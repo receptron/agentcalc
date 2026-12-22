@@ -7,9 +7,9 @@
  * least-squares polynomial of degree p − 1 (scipy's fallback; past 2^32 the bound is this engine's choice). Pure.
  */
 
-import { exactDot } from "./exact-residual-math";
+import { exactDot, scaledSum, scaledSumOfProducts } from "./exact-residual-math";
 import { dot, euclidean } from "./linear-algebra-math";
-import { timesPowerOfTwo } from "./scaledNumber";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 // The factorisations, and the polynomial limit's sweeps, cost about n·(p + 1)² steps; past this many the call is
 // #NUM!, so a sheet cannot stall.
@@ -20,8 +20,9 @@ const LOST_DIGITS_LOG2 = 64;
 const SWAMPED_IDENTITY = 8;
 // Values whose largest is below 2^−this are shifted up to it, so rotations of subnormals keep their digits.
 const SMALLEST_SAFE_EXPONENT = 500;
-// Values whose largest passes 2^this are shifted down to it, leaving the solvers 2^64 of room to grow.
-const LARGEST_SAFE_EXPONENT = 959;
+// The powers of two overflowed cells are retried at, smallest first so a tail loses the fewest bits; the solvers
+// grow values by less than 2^64.
+const DOWNSHIFTS = [1, 2, 4, 8, 16, 32, 64];
 // A cell past the largest number by at most this fraction is taken as within it: a solve's rounding, not an overflow.
 const OVERFLOW_ROUNDING = 2 ** -46;
 
@@ -194,7 +195,28 @@ function polynomialBasis(points: readonly number[], size: number): number[][] {
 
 /** The least-squares polynomial of degree order − 1 through the values at 0, 1, … (numpy's Polynomial.fit where it
  *  keeps full rank), as their projection onto an orthonormal polynomial basis over [−1, 1]. */
+/** A scaled sum divided by `divisor`, rounded once more. */
+const quotient = ({ mantissa, exponent }: ScaledNumber, divisor: number): number => timesPowerOfTwo(mantissa / divisor, exponent);
+
+/** The mean of the values from their exact sum, kept scaled until the division. */
+const exactMean = (values: readonly number[]): number => quotient(scaledSum(values.map((value) => [value, 0])), values.length);
+
+/** The least-squares line through the values at 0, 1, …, from exact sums: the mean, and the slope against indices
+ *  centred on the middle (exact in binary), so values that cancel keep the rest. */
+function exactLine(values: readonly number[]): number[] {
+  const count = values.length;
+  const centred = values.map((_, at) => at - (count - 1) / 2);
+  const mean = exactMean(values);
+  const slope = quotient(scaledSumOfProducts(0, centred, values), (count * (count * count - 1)) / 12);
+  return centred.map((offset) => mean + slope * offset);
+}
+
 function polynomialLimit(values: readonly number[], order: number): number[] {
+  if (order === 1) {
+    const mean = exactMean(values);
+    return values.map(() => mean);
+  }
+  if (order === 2) return exactLine(values);
   const step = 2 / (values.length - 1);
   const basis = polynomialBasis(
     values.map((_, at) => at * step - 1),
@@ -254,18 +276,14 @@ const filled = (smooth: readonly number[], retry: () => number[]): number[] => {
 };
 
 /** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more; a constant
- *  series is its own. Tiny values are shifted up first. Cells that overflow are solved again with the values halved,
- *  then shifted down below 2^959, and those that still do about the values' midpoint, shifted to about 1. */
+ *  series is its own. Tiny values are shifted up first. Cells that overflow are solved again with the values shifted
+ *  down by 1, 2, 4, … 64 bits in turn, and those that still do about the values' midpoint, shifted to about 1. */
 export function whittaker(values: readonly number[], lambda: number, order: number): number[] {
   if (lambda === 0 || values.every((value) => value === values[0])) return [...values];
   const [low, high] = rangeOf(values);
   const exponent = Math.floor(Math.log2(Math.max(-low, high)));
   const centre = low / 2 + high / 2;
-  const retries: [number, number][] = [
-    [0, 1],
-    [0, Math.max(1, exponent - LARGEST_SAFE_EXPONENT)],
-    [centre, Math.floor(Math.log2(high / 2 - low / 2))],
-  ];
+  const retries: [number, number][] = [...DOWNSHIFTS.map((shift): [number, number] => [0, shift]), [centre, Math.floor(Math.log2(high / 2 - low / 2))]];
   const direct = shiftedSmooth(values, lambda, order, [0, Math.min(0, exponent + SMALLEST_SAFE_EXPONENT)]);
   return retries.reduce((smooth, shift) => filled(smooth, () => shiftedSmooth(values, lambda, order, shift)), direct);
 }

@@ -127,6 +127,9 @@ describe("WHITTAKER's overflow retries", () => {
     const plateau = [Number.MAX_VALUE, Number.MAX_VALUE, ...Array.from({ length: 41 }, () => 0)];
     relativelyNear(whittaker(plateau, 1e-15, 1)[42], 1.797693134862174e-307);
     relativelyNear(whittaker([...plateau].reverse(), 1e-15, 1)[0], 1.797693134862174e-307);
+    const rotatedPlateau = [...Array.from({ length: 2858 }, () => 0), ...Array.from({ length: 64 }, () => Number.MAX_VALUE)];
+    relativelyNear(whittaker(rotatedPlateau, 4, 1)[0], 8.654178244772477e-307);
+    relativelyNear(whittaker([...rotatedPlateau].reverse(), 4, 1)[2921], 8.654178244772477e-307);
   });
 
   it("retries only the cells that overflowed, and keeps a genuine overflow", () => {
@@ -142,6 +145,12 @@ describe("WHITTAKER's overflow retries", () => {
     whittaker([1e20, 1, -1e20], 1e17, 1).forEach((value) => relativelyNear(value, 1 / 3));
     whittaker([-1e20, 1, 1e20], 1e17, 1).forEach((value) => relativelyNear(value, 1 / 3));
     relativelyNear(whittaker([1e20, 1, -1e20], 1e17, 2)[1], 1 / 3);
+    relativelyNear(whittaker([1e20, 0, 1, 0, -1e20], 1e17, 2)[2], 0.2);
+    assert.deepEqual(whittaker([1e20, -2e20, 1e20, 0], 1e17, 2), [0, 0, 0, 0]);
+    assert.deepEqual(
+      whittaker([1, -1, 3 * Number.MIN_VALUE, 0, 0], 1e17, 1),
+      Array.from({ length: 5 }, () => Number.MIN_VALUE),
+    );
     const max = Number.MAX_VALUE;
     [
       [max, max, -max, -max, 1e-306],
