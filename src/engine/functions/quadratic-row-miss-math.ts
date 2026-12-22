@@ -6,7 +6,7 @@
 
 import type { Constraint } from "./active-set-math";
 import { scaleExponent } from "./equilibration";
-import { dot } from "./linear-algebra-math";
+import { sumOfProducts } from "./exact-residual-math";
 import { ROUNDING_SHARE } from "./quadratic-step-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -20,7 +20,7 @@ function meetsAtScale(row: Constraint, x: readonly number[], xShift: number): bo
   const rhs = timesPowerOfTwo(row.rhs, rowShift + xShift);
   // A right side past the doubles at x's scale dwarfs the row's terms: an equality misses, an inequality holds by its sign.
   if (!Number.isFinite(rhs)) return !row.equality && rhs > 0;
-  const excess = dot(normal, [...x]) - rhs;
+  const excess = sumOfProducts(-rhs, normal, x);
   const terms = normal.reduce((total, value) => total + Math.abs(value), 0) * largest(x) + Math.abs(rhs);
   const allowed = ROUNDING_SHARE * terms;
   return row.equality ? Math.abs(excess) <= allowed : excess <= allowed;
@@ -28,6 +28,8 @@ function meetsAtScale(row: Constraint, x: readonly number[], xShift: number): bo
 
 /** Whether x meets every row within the rounding of its terms at x's scale. */
 export function meetsEveryRowAtScale(rows: readonly Constraint[], x: readonly number[]): boolean {
+  // At x = 0 a row's only term is its right side, which a shift of the row alone could round away.
+  if (x.every((value) => value === 0)) return rows.every((row) => (row.equality ? row.rhs === 0 : row.rhs >= 0));
   const xShift = -scaleExponent(x);
   const shifted = x.map((value) => timesPowerOfTwo(value, xShift));
   return rows.every((row) => meetsAtScale(row, shifted, xShift));

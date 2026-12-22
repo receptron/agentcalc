@@ -59,6 +59,8 @@ describe("meetsEveryRowAtScale", () => {
   });
 
   it("draws the line at 1E-10 of the row's terms", () => {
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true)], [1, 2.5e-10]), true);
+    assert.equal(meetsEveryRowAtScale([row([1, 1], 1, true)], [1, 3.5e-10]), false);
     assert.equal(meetsEveryRowAtScale([row([1, 0], 0, true)], [9e-11, 1]), true);
     assert.equal(meetsEveryRowAtScale([row([1, 0], 0, true)], [1.1e-10, 1]), false);
   });
@@ -69,6 +71,9 @@ describe("meetsEveryRowAtScale", () => {
       assert.equal(meetsEveryRowAtScale([row([size, size], 0, true)], [0.25, 0]), false, String(size));
     });
     assert.equal(meetsEveryRowAtScale([row([1, 0], 1, true)], [1e-320, 0]), false);
+    assert.equal(meetsEveryRowAtScale([row([1e308], 1e-20, true)], [0]), false);
+    assert.equal(meetsEveryRowAtScale([row([1e308], -1e-20, false)], [0]), false);
+    assert.equal(meetsEveryRowAtScale([row([1e308], 1e-20, false)], [0]), true);
     assert.equal(meetsEveryRowAtScale([row([1, 0], 1, false)], [1e-320, 0]), true);
     assert.equal(meetsEveryRowAtScale([row([1, 0], -1, false)], [1e-320, 0]), false);
     assert.equal(meetsEveryRowAtScale([row([1, 1], 0, true)], [1.5e308, -1e308]), false);
@@ -97,6 +102,14 @@ describe("QUADPROG answers no point that misses a stated row", () => {
 describe("QUADPROG at the ends of the doubles", () => {
   it("answers the exact optimum at 0 of a row whose coefficients' sizes overflow when summed", () => {
     assert.deepEqual(spilled('=QUADPROG({1,0;0,1},{0,0},,,{1E308,1E308},0,{"-inf","inf"})'), [0, 0, 0]);
+  });
+
+  it("forms a row's miss rounded once, so a point within the allowance by a few units is answered", () => {
+    const formula = '=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,-47.75374488470413},,,{1,1,0;1,1.00000000000001,0},{1;1.00000001},{"-inf","inf"})';
+    assert.ok(
+      spilled(formula).every((value) => typeof value === "number"),
+      formula,
+    );
   });
 });
 
