@@ -83,6 +83,7 @@ describe("a reference call a choosing call answers, beside the range operator", 
       ["=SUM((B2):SWITCH(1,1,OFFSET(A11,0,0)))", B2_A11],
       ["=COUNTBLANK(A11:IFS(TRUE,OFFSET(A11,0,0,2,2)))", 4],
       ['=ROWS(B2:IF(FALSE,B1,INDIRECT("A11")))', 10],
+      ["=SUM(B2:IF(TRUE,OFFSET(INDEX(A1:A12,11),0,0)))", B2_A11],
     ]);
   });
 
@@ -90,6 +91,11 @@ describe("a reference call a choosing call answers, beside the range operator", 
     expectAnswers([
       ["=SUM(B2:CHOOSE(1,OFFSET(A1,-5,0),B1))", "#REF!"],
       ['=SUM(B2:IF(TRUE,INDIRECT("ZZ"),B1))', "#REF!"],
+      ["=SUM(A1:IF(TRUE,OFFSET(IF(TRUE,1/0),0,0)))", "#DIV/0!"],
+      ['=SUM(A1:IF(TRUE,OFFSET(INDIRECT("ZZ"),0,0)))', "#REF!"],
+      ['=SUM(A1:IF(TRUE,INDIRECT("Missing!A1")))', "#REF!"],
+      ['=SUM(IF(TRUE,INDIRECT("Missing!A1")):A1)', "#REF!"],
+      ['=SUM(IF(TRUE,INDIRECT("Sheet2!A1")):A1)', "#VALUE!"],
       ['=SUM(B2:IF(TRUE,INDIRECT("Sheet2!A1"),B1))', "#VALUE!"],
       ["=SUM(B2:CHOOSE(1,OFFSET(Sheet2!A1,0,0),B1))", "#VALUE!"],
       ["=SUM(B2:CHOOSE(1,OFFSET(A11,0,0)+0,B1))", "#VALUE!"],
@@ -101,16 +107,23 @@ describe("a reference call a choosing call answers, beside the range operator", 
     const context = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: valueOf };
     assert.equal(referenceCallAnswer("OFFSET(A1,1,0)", context), "A2");
     assert.equal(referenceCallAnswer('indirect("B3")', context), "B3");
+    assert.equal(referenceCallAnswer('INDIRECT("Missing!A1")', { ...context, sheetNames: ["S"] }), "#REF!");
+    assert.equal(referenceCallAnswer("OFFSET(A1,RAND(),0)", context), null);
     ["OFFSET(A1,1,0)+0", "OFFSET(A1,1,0):B2", "A1", "SUM(A1)", "INDEX(A1:A3,2)", "(OFFSET(A1,1,0))", "OFFSET(A1,1,0", ""].forEach((text) =>
       assert.equal(referenceCallAnswer(text, context), null, text),
     );
   });
 
-  it("takes the call's draws once", () => {
+  it("leaves a call that draws to its written turn, as on main, and takes no draw from a fallback left unused", () => {
+    expectAnswers([["=SUM(B2:IF(TRUE,OFFSET(A1,INT(RAND()*2)+9,0)))", "#VALUE!"]]);
     expectDrawsBefore([
-      ["SUM(B2:IF(TRUE,OFFSET(A1,INT(RAND()*2)+9,0)))", 1],
       ["SUM(B2:CHOOSE(1,OFFSET(A1,9,0),OFFSET(A1,RAND(),0)))", 0],
+      ["XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0))))", 0],
+      ['SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT("A"&RANDBETWEEN(1,9))))))', 0],
     ]);
+    const [first, second, third] = draws();
+    const rows = Math.trunc((second ?? 0) * 10) + 1;
+    assert.equal(answer('=RAND()&"|"&ROWS(A1:IF(TRUE,OFFSET(A1,INT(RAND()*10),0)))&"|"&RAND()'), `${first}|${rows}|${third}`);
   });
 });
 

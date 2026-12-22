@@ -31,7 +31,7 @@ import { indexPositions } from "./indexPositions";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
-import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
@@ -351,13 +351,16 @@ export function indexCallReference(text: string, context: EvaluatorContext, pick
 
 const WHOLE_REFERENCE_CALL = /^(OFFSET|INDIRECT)\s*\(/i;
 
-/** The reference an OFFSET or INDIRECT call `text`, whole, names, or the error code it answers; null for any other
- *  text. */
-export function referenceCallAnswer(text: string, context: EvaluatorContext): string | null {
+/** The reference an OFFSET or INDIRECT call `text`, whole, names, or the error code it answers (#REF! for a sheet the
+ *  workbook does not have); null for any other text, or one that answers anew, which is read in its written turn. A
+ *  reference OFFSET moves from may be a call's, read through `referenceOf`. */
+export function referenceCallAnswer(text: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string | null {
   const name = WHOLE_REFERENCE_CALL.exec(text)?.[1];
   const open = text.indexOf("(");
   if (name === undefined || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
-  return resolvedCall(name, text.slice(open + 1, -1), context);
+  if (!evaluatesAlike(text, (called) => functionRegistry.isBuiltIn(called))) return null;
+  const reference = resolvedCall(name, text.slice(open + 1, -1), context, referenceOf);
+  return namesMissingSheet(reference, context.sheetNames) ? REF_ERROR.code : reference;
 }
 
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;

@@ -15,6 +15,9 @@ range was read from values: a blank cell became the time `12:00` beside B2, any 
   names, or its error code, through the same `resolvedCall` the resolver ahead of evaluation uses; null for any other
   text.
 - choiceRanges.ts: `chosenCell` resolves the chosen argument through it after INDEX, so the range ends at the reference.
+  An OFFSET may move from a call's reference (`calledReferenceOf`, as the resolver after it reads one). Where the call
+  names no reference (an error, a sheet the workbook does not have) or draws, the rewrite declines and the call is
+  evaluated in its turn, as on main: its errors and its draws' order stay main's.
 
 ## Verification
 
@@ -28,3 +31,5 @@ range was read from values: a blank cell became the time `12:00` beside B2, any 
 ## Left as it is
 
 - IFERROR, IFNA and LET around an OFFSET or INDIRECT keep #308's permitted forms (plain references only).
+- An OFFSET or INDIRECT whose arguments draw (`OFFSET(A1,INT(RAND()*2)+9,0)`) keeps main's answer: reading it ahead
+  would take its draw out of the formula's written order.

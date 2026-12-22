@@ -18,7 +18,7 @@ import type { FormulaValue } from "./types";
 import type { Evaluate } from "./unionCalls";
 import { passedThrough, passesDirectly } from "./passedReference";
 import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
-import { passingReader } from "./answeredReferences";
+import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { insidePieceByPieceCall } from "./pieceByPieceCalls";
@@ -38,13 +38,20 @@ const caughtEvaluate =
     }
   };
 
-/** The one cell the call `text` chooses, written or as an INDEX call picks it, or the error code that
- *  INDEX answers; null when it chooses no single cell. */
+/** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
+ *  that INDEX answers; null when it chooses no single cell. */
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
   const answer = passedThrough(text, passingReader(context), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const cell = indexCallReference(chosen, context, "area") ?? referenceCallAnswer(chosen, context) ?? chosen;
+  const cell = indexCallReference(chosen, context, "area") ?? calledReferenceAhead(chosen, context) ?? chosen;
   return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
+}
+
+/** The reference a whole OFFSET or INDIRECT call chosen names; null where it names none, an error included, which the
+ *  call's own evaluation then answers as it reads its arguments. */
+function calledReferenceAhead(chosen: string, context: EvaluatorContext): string | null {
+  const called = referenceCallAnswer(chosen, context, calledReferenceOf(context));
+  return called !== null && isSoleReference(called) ? called : null;
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
