@@ -6,14 +6,13 @@
  */
 
 import { DIV_ZERO_ERROR } from "../spreadsheet-errors";
-import { studentCdf, studentUpperTail } from "./distribution-math";
+import { studentCdf, doubledStudentTail, studentUpperTail } from "./distribution-math";
 import type { FisherAlternative } from "./fisher-exact-math";
 import { midRanks } from "./hypothesis-tests-math";
 import { sampleMean } from "./sampleMean";
 import type { TestOutcome } from "./testResult";
 
 const MIN_VALUES = 2;
-const TWO_SIDES = 2;
 
 /** A sample's placement variance: its pooled ranks less its own ranks, about their mean, over n − 1. */
 function placementVariance(pooledRanks: readonly number[], ownRanks: readonly number[]): number {
@@ -26,7 +25,7 @@ function placementVariance(pooledRanks: readonly number[], ownRanks: readonly nu
 function brunnerMunzelP(statistic: number, df: number, alternative: FisherAlternative): number {
   if (alternative === "less") return studentCdf(-statistic, df);
   if (alternative === "greater") return studentUpperTail(-statistic, df);
-  return TWO_SIDES * studentUpperTail(Math.abs(statistic), df);
+  return doubledStudentTail(Math.abs(statistic), df);
 }
 
 /** BRUNNERMUNZEL.TEST: w = nₓn_y(R̄_y − R̄ₓ) / ((nₓ + n_y)√(nₓSₓ² + n_yS_y²)) against t. */
