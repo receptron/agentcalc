@@ -48,10 +48,14 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 - The ordinary densities and the series' front take `betaFront` (exported from `special-functions.ts`), the
   deviance form for large shapes.
 - A subnormal x is recovered before the conditional loss picks the series or the difference.
-- `expectedLossOfB` takes the loss with both arms reflected and swapped where the quadrature says so
-  (`reflectsLoss`: the ordinary route, B's α > β, whatever A's, since a U-shaped A's mass near 1 may be all the loss),
-  and in the arms' own orientation where the reflected arm cannot be
-  placed; the large route never reflects.
+- `expectedLossOfB` on the ordinary route (`splitsLossAtHalf`) takes the loss in three exact parts split at ½
+  (`lossSplitAtHalf`, Codex consult on round 5): both rates below ½ over A; both above it with the arms reflected,
+  p → 1 − p, and swapped; and across it, P(pA > ½)·E[max(½ − pB, 0)] + P(pB < ½)·E[max(pA − ½, 0)]. Every
+  conditional loss is read at a point below ½, so no difference of two numbers near 1 is formed, and mass near 1 (a
+  U-shaped A, a B near 1) enters through the two probabilities. Rules that chose one orientation (both α > β; B's
+  α > β; comparing the mass beyond ½) each failed a case in review. Where a reflected arm cannot be placed the loss
+  is taken whole in the arms' own orientation; the large route never splits. Over x the pieces break at ½, as over t
+  they break at 0.
 - The exact sum is skipped where βA + βB overflows.
 
 ## Review round 2
@@ -70,6 +74,9 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
   now ½. Taken as an exception to large-route compatibility, and pinned.
 - Over t the ordinary route also breaks at the logit spreads of A weighted by x, Beta(α + 1, β), where the loss peaks;
   beside a huge β a tiny α spreads A far from it (a prior of 1E-8 beside 1E308).
+- `integrate` takes each piece's midpoint and half-width halved before adding where the ends' sum or difference
+  overflows (finite logit bounds near the largest double); elsewhere they are computed as before, so other callers
+  are unchanged.
 
 ## Decisions
 
