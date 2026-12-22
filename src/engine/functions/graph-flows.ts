@@ -130,7 +130,7 @@ const matchingHandler: FunctionHandler = (args, context) => {
   });
 };
 
-/** A cost cell: a number, or Infinity for an infinity word ("inf", "-inf"), which forbids the pair. */
+/** A cost cell: a number, or Infinity for any infinity word infiniteWord reads, which forbids the pair. */
 function costOf(cell: CellValue): Read<number> {
   if (isSpreadsheetErrorValue(cell)) return cell;
   if (typeof cell === "number") return cell;

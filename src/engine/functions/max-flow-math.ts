@@ -18,7 +18,7 @@ export interface MaxFlow {
   sourceSide: boolean[];
 }
 
-/** Arc i is residual edge 2i and its reverse 2i + 1; `out` lists each node's residual edges. */
+/** Each arc beside its reverse, so an edge's partner is found by flipping the lowest bit of its index. */
 interface Residual {
   head: number[];
   room: number[];
@@ -134,7 +134,7 @@ function reachesSink(network: Residual, sink: number): boolean[] {
   return reaches;
 }
 
-/** The maximum flow from source to sink (different nodes) over arcs with capacities of 0 or more. */
+/** The maximum flow from source to sink (different nodes) over arcs with nonnegative capacities. */
 export function maxFlow(nodeCount: number, arcs: readonly Arc[], source: number, sink: number): MaxFlow {
   const network = residualOf(nodeCount, arcs);
   for (;;) {

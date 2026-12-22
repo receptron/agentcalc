@@ -207,7 +207,7 @@ function relabelRest(state: State, blossom: Blossom, from: number, step: number,
   }
 }
 
-/** Expands a blossom into its sub-blossoms; at a stage's end, recursively those whose dual is 0. */
+/** Expands a blossom into its sub-blossoms; at a stage's end, recursively those with a zero dual. */
 function expandBlossom(state: State, blossom: Blossom, endStage: boolean): void {
   blossom.childs.forEach((child) => {
     state.parent.set(child, undefined);
@@ -418,7 +418,7 @@ function initialState(nodeCount: number, edges: readonly WeightedEdge[], maxCard
   };
 }
 
-/** Each node's mate, NO_NODE (-1) for a node left unmatched; edges distinct, one per pair. */
+/** Each node's mate, NO_NODE for a node left unmatched; edges distinct, one per pair. */
 export function maxWeightMatching(nodeCount: number, edges: readonly WeightedEdge[], maxCardinality: boolean): number[] {
   const state = initialState(nodeCount, edges, maxCardinality);
   while (runStage(state)) expandEndedBlossoms(state);

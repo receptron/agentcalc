@@ -188,6 +188,29 @@ const NASTY_BLOSSOMS: { name: string; edges: [number, number, number][]; pairs: 
   },
 ];
 
+describe("network flows: blanks, negative weights and competing errors", () => {
+  it("refuses a blank cost or a row blank in its capacity", () => {
+    assert.deepEqual(spilledColumnBeside("=ASSIGNMENT(A1:B1)", [[1, ""]]), ["#VALUE!"]);
+    const blankCapacity: StoredCellValue[][] = [
+      ["s", "t", 1],
+      ["s", "u", ""],
+    ];
+    ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => assert.deepEqual(spilledBeside(`=${name}(A1:C2, "s", "t")`, blankCapacity), [["#VALUE!"]], name));
+  });
+
+  it("matches a negative edge only with max_cardinality", () => {
+    assert.deepEqual(spilledBeside("=GRAPH.MATCHING(A1:C1)", [[1, 2, -3]]), []);
+    assert.deepEqual(spilledBeside("=GRAPH.MATCHING(A1:C1, TRUE)", [[1, 2, -3]]), [[1, 2, -3]]);
+  });
+
+  it("answers the table's error before a later argument's", () => {
+    const failed: StoredCellValue[][] = [[1, 2, "=NA()"]];
+    ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => assert.deepEqual(spilledBeside(`=${name}(A1:C1, 1/0, 2)`, failed), [["#N/A"]], name));
+    assert.deepEqual(spilledBeside("=GRAPH.MATCHING(A1:C1, 1/0)", failed), [["#N/A"]]);
+    assert.deepEqual(spilledColumnBeside("=ASSIGNMENT(A1:C1, 1/0)", failed), ["#N/A"]);
+  });
+});
+
 describe("ASSIGNMENT infinity words", () => {
   it('forbids a pair written "+inf" or "-inf", in any case and spacing, either way round', () => {
     [false, true].forEach((maximize) =>

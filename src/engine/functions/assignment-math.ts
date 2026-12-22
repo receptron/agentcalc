@@ -12,7 +12,7 @@ interface Potentials {
   costs: readonly (readonly number[])[];
   row: number[];
   column: number[];
-  /** The row (1-based, 0 for none) each column (1-based; column 0 is the root) holds. */
+  /** The row each column holds, counted from one so that the root column and "no row" can share the zero slot the search starts from. */
   holder: number[];
 }
 

@@ -91,6 +91,10 @@ function aggregatedArcs(edges: readonly (readonly Node[])[]): Map<string, [Node,
 function checkFlows(entry: FlowCase, rows: CellValue[][]): void {
   const arcs = aggregatedArcs(entry.edges);
   const order = [...arcs.keys()];
+  assert.ok(
+    rows.every((row) => row.length === 3),
+    "flow rows are three cells wide",
+  );
   const positions = rows.map((row) => order.indexOf(arcKey(row[0], row[1])));
   assert.ok(
     positions.every((position, at) => position >= 0 && (at === 0 || position > (positions[at - 1] ?? 0))),
