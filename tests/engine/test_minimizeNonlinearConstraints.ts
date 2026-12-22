@@ -520,6 +520,23 @@ describe("the search with LAMBDA constraints: scipy's iteration limit", () => {
   });
 });
 
+describe("the search with LAMBDA constraints: scipy's least-distance denominator", () => {
+  // x86_64 scipy 1.18.1: status 4 from 2^26 up, where fac = 1/(1 + 2^2k) reaches ε, a row off by 1E-9 either way too.
+  const program = (power: number): string =>
+    `=MINIMIZE(LAMBDA(p,INDEX(p,1)*(INDEX(p,1)-2)/4096-2^${power}*INDEX(p,2)),{0,0},,,,,,,,LAMBDA(p,INDEX(p,2)+INDEX(p,2)^4))`;
+
+  it("is #NUM! where the active row's distance leaves scipy no denominator", () => {
+    assert.deepEqual(spilled(program(30)), ["#NUM!"]);
+    const offset = (shift: string): string => program(30).replace("INDEX(p,2)^4)", `INDEX(p,2)^4+${shift})`);
+    assert.deepEqual(spilled(offset("1E-9")), ["#NUM!"]);
+    assert.deepEqual(spilled(offset("-1E-9")), ["#NUM!"]);
+  });
+
+  it("stops where Kraft's tests do while the denominator is resolved", () => {
+    assert.deepEqual(spilled(program(20)), [0, 0, 0, 6]);
+  });
+});
+
 describe("the search with LAMBDA constraints: calls and linear rows", () => {
   it("counts the equality LAMBDA's calls with the inequality's", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,p-1),LAMBDA(p,p))"), [0, 0, 6]);

@@ -18,7 +18,8 @@ Each formula's LAMBDAs are the same functions as the Python ones beside them. Th
 "ineq" is fun(x) >= 0, so it is given -g_ub(x).
 Regenerate with:  uv run tests/tools/generate_minimize_nonlinear_reference.py
 on an x86_64 Python (under Rosetta on Apple Silicon): scipy's native arm64 build stops one of these cases on its line
-search (status 8) where the x86_64 build converges, and the fixture holds the x86_64 answers.
+search (status 8) where the x86_64 build converges, and the fixture holds the x86_64 answers. Then format the fixture,
+as format:check covers it:  yarn prettier --write tests/engine/fixtures/minimize-nonlinear-reference.json
 """
 
 import json

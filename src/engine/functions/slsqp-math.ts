@@ -14,6 +14,7 @@ import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 import { isEqualitySingular } from "./slsqp-equality-rank-math";
+import { isLeastDistanceUnresolved } from "./slsqp-least-distance-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
@@ -348,7 +349,7 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
+  if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) && !(lambdaRows && isDenominatorLost(search, state, step)) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
@@ -409,6 +410,24 @@ const lambdaStepUnmet = (linearised: Linearised, d: number[], box: VariableBound
 
 /** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
  *  free is no test (scipy answers the one point without a subproblem). */
+/** Where scipy, at a point Kraft's tests would accept, stops first with status 4: its least-distance denominator is
+ *  lost, and its retry, relaxing rows met to within tolerance, does not restore it. */
+const isDenominatorLost = (search: Search, state: State, step: Step): boolean =>
+  isLeastDistanceUnresolved(leastDistanceSquared(search, state, step), step.d.length);
+
+/** ‖z‖² for scipy's least-distance problem: the step's distance, in B's metric, from the step the equalities alone
+ *  give, fixed coordinates held. */
+function leastDistanceSquared(search: Search, state: State, step: Step): number {
+  const { at, curvature } = state;
+  const box = shiftedBox(search.problem.box, at.x).map((side) => (side.lower >= side.upper ? side : { lower: -Infinity, upper: Infinity }));
+  const equalitiesOnly = { ...at.linearised, inequalityValues: [], inequalityGradients: [] };
+  const free = subproblemStep({ curvature, gradient: at.gradient, box, ...equalitiesOnly });
+  // Where the equalities alone give no step, the distance cannot be measured, and the denominator is not shown resolved.
+  if (isSpreadsheetErrorValue(free) || free.relaxation > 0) return Number.NaN;
+  const apart = step.d.map((entry, k) => entry - (free.d[k] ?? 0));
+  return exactDot(apart, factorTimes(curvature, apart));
+}
+
 function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean {
   const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
   if (!free.some(Boolean)) return false;
