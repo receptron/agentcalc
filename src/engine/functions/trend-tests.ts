@@ -66,7 +66,10 @@ const mannKendallHandler: FunctionHandler = (args, context) => {
   const alpha = alphaArg(args, context);
   if (isSpreadsheetErrorValue(alpha)) return alpha;
   const period = periodArg(args, context, variant);
-  return isSpreadsheetErrorValue(period) ? period : mkTable(mannKendall(points.values, variant, alpha, period));
+  if (isSpreadsheetErrorValue(period)) return period;
+  // No season holds two points, so nothing is compared; checked before a list per season is made.
+  if (variant === "seasonal" && period >= points.values.length) return DIV_ZERO_ERROR;
+  return mkTable(mannKendall(points.values, variant, alpha, period));
 };
 
 /** The values and each one's group as its place among the labels in SORT's order; fewer than two groups is #NUM!. */

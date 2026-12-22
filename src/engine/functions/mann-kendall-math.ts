@@ -6,6 +6,7 @@
 
 import { averageRanks } from "./descriptive-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
+import { numpyMean } from "./numpy-sum";
 import { scipyMedian } from "./robust-slopes-math";
 
 export const MK_VARIANTS = ["original", "hamed_rao", "yue_wang", "seasonal"] as const;
@@ -64,19 +65,25 @@ function sensLine(values: readonly (number | null)[], slopes: readonly number[],
   return { slope, intercept: scipyMedian(present(values)) - (scipyMedian(presentPositions(values)) / period) * slope };
 }
 
-/** numpy-style autocorrelation of `values` at lags 0 … count − 1: Σ yₜyₜ₊ₖ / Σ yₜ², y about its mean. */
+/** numpy-style autocorrelation of `values` at lags 0 … count − 1: Σ yₜyₜ₊ₖ / Σ yₜ², y about numpy's (pairwise) mean. */
 function autocorrelations(values: readonly number[]): number[] {
-  const centre = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const centre = numpyMean(values);
   const centred = values.map((value) => value - centre);
   const lagged = (lag: number): number => centred.slice(lag).reduce((sum, value, at) => sum + value * (centred[at] ?? 0), 0) / values.length;
   const zero = lagged(0);
   return centred.map((_, lag) => lagged(lag) / zero);
 }
 
+/** scipy's norm.ppf(1 − α/2), as pymannkendall forms it: 1 − α/2 rounds to 1, an infinite cutoff, for a tiny α. */
+function criticalZ(alpha: number): number {
+  const upper = 1 - alpha / TWO_TAILS;
+  return upper === 1 ? Number.POSITIVE_INFINITY : normalUpperQuantile(1 - upper);
+}
+
 /** Hamed and Rao's factor: the significant autocorrelations of the detrended series' ranks, each weighted. */
 function hamedRaoFactor(detrended: readonly number[], alpha: number): number {
   const n = detrended.length;
-  const bound = normalUpperQuantile(alpha / TWO_TAILS) / Math.sqrt(n);
+  const bound = criticalZ(alpha) / Math.sqrt(n);
   const sum = autocorrelations(averageRanks(detrended))
     .slice(1)
     .reduce((total, acf, index) => {
@@ -97,7 +104,7 @@ function yueWangFactor(detrended: readonly number[]): number {
 
 /** The test's verdict at alpha from z: a two-sided p-value and whether |z| passes the normal's 1 − α/2 point. */
 function verdict(z: number, alpha: number): Pick<MkResult, "trend" | "h" | "p"> {
-  const h = Math.abs(z) > normalUpperQuantile(alpha / TWO_TAILS);
+  const h = Math.abs(z) > criticalZ(alpha);
   const trend = h && z < 0 ? "decreasing" : h && z > 0 ? "increasing" : "no trend";
   return { trend, h, p: TWO_TAILS * normalUpperTail(Math.abs(z)) };
 }

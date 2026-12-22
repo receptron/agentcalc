@@ -71,8 +71,8 @@ function pvalueOf(z: number, alternative: JtAlternative): number {
   return alternative === "smaller" ? normalUpperTail(-z) : TWO * normalUpperTail(Math.abs(z));
 }
 
-/** The test over values and their groups (0 to groupCount − 1, in the order of the alternative); a variance of
- *  0 (every value tied) is #DIV/0!. */
+/** The test over values and their groups (0 to groupCount − 1, in the order of the alternative); every value tied
+ *  (statsmodels' NaN tau, whatever rounding leaves of the variance) or a variance of 0 is #DIV/0!. */
 export function jonckheereTerpstra(
   values: readonly number[],
   groups: readonly number[],
@@ -81,6 +81,7 @@ export function jonckheereTerpstra(
 ): JtResult | SpreadsheetError {
   const sizes = Array.from({ length: groupCount }, (_, g) => groups.filter((group) => group === g).length);
   const blocks = tieBlocks(values, groups, groupCount);
+  if (blocks.length < TWO) return DIV_ZERO_ERROR;
   const statistic = statisticOf(blocks, groupCount);
   const between = laterOverEarlier(sizes, sizes);
   const n = values.length;

@@ -60,6 +60,21 @@ describe("MANNKENDALL.TEST's arguments", () => {
     assert.equal(formulaValue("=INDEX(MANNKENDALL.TEST(SEQUENCE(2000)),6,2)"), (2000 * 1999) / 2);
     assert.equal(formulaValue("=MANNKENDALL.TEST(SEQUENCE(2001))"), "#NUM!");
   });
+
+  it("takes period 12 when left out, and is #DIV/0! for a period no season can hold two points of", () => {
+    const series = Array.from({ length: 30 }, (_, t) => (t % 12) + t / 10);
+    assert.deepEqual(mk(series, ',"seasonal"'), mk(series, ',"seasonal",0.05,12'));
+    ["30", "1E10"].forEach((period) => assert.deepEqual(mk(series, `,"seasonal",0.05,${period}`), [["#DIV/0!"]], period));
+  });
+
+  it("finds no trend at an alpha so small that 1 − α/2 rounds to 1, as pymannkendall", () => {
+    const cells = mk(
+      Array.from({ length: 100 }, (_, t) => t + 1),
+      ",,1E-20",
+    );
+    assert.equal(valueOf(cells, "trend"), "no trend");
+    assert.equal(valueOf(cells, "h"), false);
+  });
 });
 
 const jt = (rows: readonly StoredCellValue[][], rest = ""): CellValue[][] =>
@@ -122,15 +137,30 @@ describe("JONCKHEERE.TEST's arguments", () => {
     );
   });
 
-  it("is #DIV/0! when every value ties", () => {
-    assert.deepEqual(
-      jt([
-        [1, "a"],
-        [1, "b"],
-        [1, "b"],
-      ]),
-      [["#DIV/0!"]],
-    );
+  it("is #DIV/0! when every value ties, whatever rounding leaves of the variance", () => {
+    const tied = (sizes: number[]): StoredCellValue[][] => sizes.flatMap((size, g) => Array.from({ length: size }, () => [1, g]));
+    [
+      [1, 2],
+      [1, 3],
+    ].forEach((sizes) => assert.deepEqual(jt(tied(sizes)), [["#DIV/0!"]], String(sizes)));
+  });
+
+  it("leaves out a pair with a blank on either side, answering as the pairs kept", () => {
+    const kept: StoredCellValue[][] = [
+      [3, 1],
+      [1, 1],
+      [4, 2],
+      [2, 2],
+      [5, 3],
+    ];
+    const withBlanks: StoredCellValue[][] = [["", 1], ...kept.slice(0, 2), [9, ""], ...kept.slice(2), ["", ""]];
+    assert.deepEqual(jt(withBlanks), jt(kept));
+  });
+
+  it("takes up to 2,000 values and refuses more", () => {
+    const answer = (count: number): CellValue => formulaValue(`=INDEX(JONCKHEERE.TEST(SEQUENCE(${count}),MOD(SEQUENCE(${count}),2)),1,2)`);
+    assert.equal(answer(2000), (999 * 1000) / 2);
+    assert.equal(answer(2001), "#NUM!");
   });
 });
 
