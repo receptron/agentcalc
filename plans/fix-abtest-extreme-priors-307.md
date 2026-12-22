@@ -49,7 +49,8 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
   deviance form for large shapes.
 - A subnormal x is recovered before the conditional loss picks the series or the difference.
 - `expectedLossOfB` takes the loss with both arms reflected and swapped where the quadrature says so
-  (`reflectsLoss`: the ordinary route, both α > β), and in the arms' own orientation where the reflected arm cannot be
+  (`reflectsLoss`: the ordinary route, B's α > β, whatever A's, since a U-shaped A's mass near 1 may be all the loss),
+  and in the arms' own orientation where the reflected arm cannot be
   placed; the large route never reflects.
 - The exact sum is skipped where βA + βB overflows.
 
@@ -73,7 +74,8 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 ## Decisions
 
 - #NUM! for arms no double can place, over a symmetry shortcut for equal arms: the shortcut fixes the site, not the
-  class, and the large route already answers #NUM! there. `(1000,1000,0,1000,0.5,1E-310)`, which main answered with a
+  class, and the large route already answers #NUM! where an arm's bounds or shape sum overflow (it keeps answering
+  arms too narrow to place). `(1000,1000,0,1000,0.5,1E-310)`, which main answered with a
   correct 0, becomes #NUM! too.
 - The loss as ∫ F_B(y)(1 − F_A(y)) dy would be cancellation-free but changes the integration variable for both routes;
   out of scope here.

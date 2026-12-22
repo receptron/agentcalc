@@ -1,7 +1,7 @@
 /**
  * Two arms' beta posteriors compared: the probability that B's rate is the higher, the expected loss of
  * choosing B, and the equal-tailed interval of the lift pB / pA − 1. The probability is the exact finite
- * sum when a shape is whole and small enough, else a quadrature; the loss and the lift's distribution are
+ * sum when an α is whole and small enough and the arms' βs have a finite sum, else a quadrature; the loss and the lift's distribution are
  * one-dimensional quadratures over A's density, by the `BetaQuadrature` the caller picks for the counts. Pure.
  */
 
@@ -44,7 +44,7 @@ export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQu
     ),
   );
 
-/** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS, else the quadrature. */
+/** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS and βA + βB is finite, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
   if (sumsBetas(a, b) && summable(b)) return exactBBeatsA(a, b);
   if (sumsBetas(a, b) && summable(a)) return 1 - exactBBeatsA(b, a);
