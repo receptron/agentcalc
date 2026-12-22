@@ -121,7 +121,7 @@ describe("forwardJacobian samples g where scipy's forward difference does", () =
     assert.equal(x + SCIPY_STEP - x, 2 * SCIPY_STEP);
     assert.deepEqual(
       forwardJacobian(([p = 0]) => [p], [x], [x], [OPEN]),
-      [[1]],
+      { rows: [[1]], fellBack: false },
     );
   });
 
@@ -132,8 +132,8 @@ describe("forwardJacobian samples g where scipy's forward difference does", () =
       [1 + scipyStep(1, OPEN), 2],
       [1, 2 + scipyStep(2, OPEN)],
     ]);
-    assert.ok(!isSpreadsheetErrorValue(jacobian));
-    [2, 1, 1, 3].forEach((expected, at) => assert.ok(Math.abs((jacobian.flat()[at] ?? Number.NaN) - expected) < 1e-6, String(jacobian)));
+    assert.ok(!isSpreadsheetErrorValue(jacobian) && !jacobian.fellBack);
+    [2, 1, 1, 3].forEach((expected, at) => assert.ok(Math.abs((jacobian.rows.flat()[at] ?? Number.NaN) - expected) < 1e-6, String(jacobian.rows)));
   });
 
   it("turns back at an upper bound, shortens to the wider side of a box narrower than the step, and leaves a fixed coordinate alone", () => {
@@ -146,15 +146,18 @@ describe("forwardJacobian samples g where scipy's forward difference does", () =
       [1, narrow.upper, 5],
     ]);
     const expected = [1, 2, 0];
-    assert.ok(!isSpreadsheetErrorValue(jacobian), String(jacobian));
-    expected.forEach((entry, at) => assert.ok(Math.abs((jacobian[0]?.[at] ?? Number.NaN) - entry) < 1e-6, String(jacobian)));
+    assert.ok(!isSpreadsheetErrorValue(jacobian), JSON.stringify(jacobian));
+    // A step turned back by the box is scipy's own, not a retry after g failed.
+    assert.equal(jacobian.fellBack, false);
+    expected.forEach((entry, at) => assert.ok(Math.abs((jacobian.rows[0]?.[at] ?? Number.NaN) - entry) < 1e-6, String(jacobian.rows)));
   });
 
   it("retries the step back where g fails ahead, and keeps g's error where it fails on both sides", () => {
     const ahead = traced(([a = 0]) => (a > 1 ? DIV_ZERO_ERROR : [a]));
     const retried = forwardJacobian(ahead.g, [1], [1], [OPEN]);
     assert.deepEqual(ahead.calls, [[1 + scipyStep(1, OPEN)], [1 - scipyStep(1, OPEN)]]);
-    assert.ok(!isSpreadsheetErrorValue(retried) && Math.abs((retried[0]?.[0] ?? Number.NaN) - 1) < 1e-6, String(retried));
+    assert.ok(!isSpreadsheetErrorValue(retried) && Math.abs((retried.rows[0]?.[0] ?? Number.NaN) - 1) < 1e-6, JSON.stringify(retried));
+    assert.equal(retried.fellBack, true);
     assert.equal(
       forwardJacobian(() => DIV_ZERO_ERROR, [1], [1], [OPEN]),
       DIV_ZERO_ERROR,

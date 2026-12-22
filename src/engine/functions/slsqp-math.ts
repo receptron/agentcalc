@@ -12,7 +12,7 @@ import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-m
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
-import { forwardGradient, forwardJacobian } from "./forward-difference-math";
+import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 
 const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
@@ -73,6 +73,8 @@ interface Iterate {
   values: Values;
   gradient: number[];
   linearised: Linearised;
+  // A constraint LAMBDA failed ahead of x on some coordinate, so its column was differenced behind (scipy stops there).
+  probeFellBack: boolean;
 }
 
 type LambdaKind = "inequalities" | "equalities";
@@ -96,6 +98,8 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
+  // The search that reached at rejected a trial where a constraint LAMBDA failed, which shrank the step (scipy stops).
+  rejectedTrial: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -137,8 +141,8 @@ function objectiveAt(search: Search, x: number[]): number {
 }
 
 /** A constraint LAMBDA's rows of the Jacobian, differenced as f's gradient is; linear rows are exact. */
-function lambdaRows(search: Search, kind: LambdaKind, x: number[], values: number[]): Read<number[][]> {
-  if (values.length === 0) return [];
+function lambdaRows(search: Search, kind: LambdaKind, x: number[], values: number[]): Read<ProbedJacobian> {
+  if (values.length === 0) return { rows: [], fellBack: false };
   return forwardJacobian((point) => lambdaAt(search, kind, point), x, values, search.problem.box);
 }
 
@@ -155,11 +159,11 @@ function iterateAt(search: Search, x: number[], value: number, values: Values): 
   if (isSpreadsheetErrorValue(equalityRows)) return equalityRows;
   const linearised = {
     inequalityValues: values.inequality,
-    inequalityGradients: [...constraints.linearInequalities.coefficients, ...inequalityRows],
+    inequalityGradients: [...constraints.linearInequalities.coefficients, ...inequalityRows.rows],
     equalityValues: values.equality,
-    equalityGradients: [...constraints.linearEqualities.coefficients, ...equalityRows],
+    equalityGradients: [...constraints.linearEqualities.coefficients, ...equalityRows.rows],
   };
-  return { x, value, values, gradient, linearised };
+  return { x, value, values, gradient, linearised, probeFellBack: inequalityRows.fellBack || equalityRows.fellBack };
 }
 
 const penalty = (values: Values, penalties: Values): number =>
@@ -215,6 +219,8 @@ interface Found {
   x: number[];
   value: number;
   values: Values;
+  // A trial before this point was rejected where a constraint LAMBDA failed.
+  rejectedTrial: boolean;
 }
 
 /** No point along d was taken: d is no descent direction for the penalty, or the budget ended the search. */
@@ -228,7 +234,7 @@ const MISSED: Missed = { missed: true };
  *  Kraft's search does, the minimum of the quadratic through both, and no less than SHRINK_FLOOR. */
 const nextShare = (expected: number, change: number): number => Math.max(expected / (2 * (expected - change)), SHRINK_FLOOR);
 
-interface Trial extends Found {
+interface Trial extends Omit<Found, "rejectedTrial"> {
   change: number;
 }
 
@@ -251,7 +257,7 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
   const { at } = state;
   const slope = dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties);
   if (!(slope < 0)) return MISSED;
-  const progress = { share: 1, s: step.d, expected: slope };
+  const progress = { share: 1, s: step.d, expected: slope, rejectedTrial: false };
   for (const index of KRAFT_TRIAL_INDICES) {
     if (!affordsTrial(search)) return MISSED;
     const share = progress.share;
@@ -262,7 +268,8 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
     // A rejected trial is never taken, not even as the last: it shrinks the step as an unbounded change would.
     if (trial === null && (last || search.malformed)) return MISSED;
     if (trial !== null && (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last))
-      return { x: trial.x, value: trial.value, values: trial.values };
+      return { x: trial.x, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial };
+    progress.rejectedTrial ||= trial === null;
     progress.share = trial === null ? SHRINK_FLOOR : nextShare(progress.expected, trial.change);
   }
   return MISSED;
@@ -285,6 +292,10 @@ const totalMiss = (values: Values): number =>
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
 const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
+
+/** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
+ *  this Jacobian, where scipy stops with an error and the tests can hold off the minimum. */
+const convergedAt = (state: State): boolean => !state.rejectedTrial && !state.at.probeFellBack;
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
@@ -325,7 +336,7 @@ function advance(search: Search, state: State): Outcome {
   const lambdaRows = hasLambdaRows(search.problem);
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
-  if (feasible && kraftHolds(state, step)) return { done: true };
+  if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
 }
@@ -341,14 +352,15 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, curvature: updatedCurvature(state.curvature, s, y), penalties, updates: state.updates + 1, settled } };
+  const curvature = updatedCurvature(state.curvature, s, y);
+  return { next: { at: next, curvature, penalties, updates: state.updates + 1, settled, rejectedTrial: found.rejectedTrial } };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
  *  Otherwise B starts afresh; with B the identity, a feasible point is unconverged (#NUM!) and an infeasible one is
  *  restored. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
-  if (feasible && kraftHolds(state, step)) return { done: true };
+  if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
   if (state.updates > 0) return { next: afresh(state) };
   return feasible ? { done: false } : restoredOrUnmet(search, state);
 }
@@ -397,7 +409,7 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, rejectedTrial: false } };
 }
 
 /** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a
@@ -429,6 +441,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
       updates: 0,
       settled: false,
+      rejectedTrial: false,
     },
   };
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {

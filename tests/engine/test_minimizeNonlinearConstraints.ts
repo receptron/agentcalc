@@ -96,7 +96,9 @@ describe("the LAMBDA constraint arguments", () => {
 
   it("is #VALUE! for text at a Jacobian probe, and treats an error there as the probe failing", () => {
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p,p^2),0,-1,1,,,,,,LAMBDA(p,IF(p>0,"bad",-1)))'), ["#VALUE!"]);
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,-1,1,,,,,,LAMBDA(p,IF(p>0,1/0,-1)))"), [0, 0, 5]);
+    // The probe back is taken, but a minimum found on it is not trusted as converged.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,-1,1,,,,,,LAMBDA(p,IF(p>0,1/0,-1)))"), ["#NUM!"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,p^2),0.5,-1,1,,,,,,LAMBDA(p,IF(p>0.75,1/0,-1)))", [0], 0);
   });
 
   it("reads a constraint LAMBDA's answer as its numbers in reading order", () => {
@@ -282,6 +284,18 @@ describe("the search with LAMBDA constraints: rejected trials", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,IF(p>0,1/0,-1)))"), ["#DIV/0!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),2,0,2,,,,,,LAMBDA(p,IF(p<2,1/0,-1)))"), ["#DIV/0!"]);
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,1},{0,-5},{0,5},,,,,,LAMBDA(p,IF(INDEX(p,1)<>0,1/0,INDEX(p,2)-3)))", [0, 0], 0);
+  });
+});
+
+describe("the search with LAMBDA constraints: no convergence that rests on a LAMBDA's failure", () => {
+  // scipy 1.18.1 stops with status 5 on the first and status 6 on the second; each point has descent along the row.
+  it("is #NUM! where Kraft's tests hold only after a search shrunk by rejected trials", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,-SUM(p)),{0,0},-1,1,,,,,,LAMBDA(p,SQRT(2E-7-INDEX(p,1))-1))"), ["#NUM!"]);
+  });
+
+  it("is #NUM! where Kraft's tests hold on a Jacobian column differenced behind because the LAMBDA failed ahead", () => {
+    const formula = "=MINIMIZE(LAMBDA(p,-INDEX(p,2)),{0,0},-1,1,,,,,,,LAMBDA(p,INDEX(p,2)+4096*INDEX(p,1)+SQRT(9/2^30-INDEX(p,1))-3/2^15))";
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
   });
 });
 
