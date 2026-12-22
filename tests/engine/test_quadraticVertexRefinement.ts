@@ -1,12 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { Constraint, Point } from "../../src/engine/functions/active-set-math.ts";
-import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { solveQuadraticProgram, solveQuadraticProgramWithMultipliers, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { refinedAtVertex } from "../../src/engine/functions/quadratic-vertex-refinement-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { spilled } from "./quadraticProgramChecks.ts";
 import { rescaledAnswerFaults } from "./quadraticProgramVerdict.ts";
 
 const FREE = { lower: -Infinity, upper: Infinity };
+const OPTIMAL = (): boolean => true;
 const pointAt = (x: number[]): Point => ({ x, drift: x.map(() => 0) });
 const SUM_IS_TWO: Constraint = { normal: [1, 1], rhs: 2, equality: true };
 const X_AT_MOST_Y: Constraint = { normal: [1, -1], rhs: 0, equality: false };
@@ -15,25 +17,33 @@ const X_BOX: Constraint = { normal: [1, 0], rhs: 1, equality: false, bound: { va
 
 describe("refinedAtVertex", () => {
   it("puts a vertex back on its working rows, an inequality held as an equality", () => {
-    const refined = refinedAtVertex([SUM_IS_TWO, X_AT_MOST_Y], [SUM_IS_TWO, X_AT_MOST_Y], [0, 1], [FREE, FREE], pointAt([1 + 1e-9, 1 - 1e-9]));
+    const refined = refinedAtVertex([SUM_IS_TWO, X_AT_MOST_Y], [SUM_IS_TWO, X_AT_MOST_Y], [0, 1], [FREE, FREE], pointAt([1 - 1e-9, 1 + 1e-9]), OPTIMAL);
     assert.deepEqual(refined.x, [1, 1]);
   });
 
   it("leaves a point that is not a vertex, or whose working set holds only boxes, as it is", () => {
     const point = pointAt([1 + 1e-9, 1 - 1e-9]);
-    assert.equal(refinedAtVertex([SUM_IS_TWO], [SUM_IS_TWO], [0], [FREE, FREE], point), point);
-    assert.equal(refinedAtVertex([], [X_BOX, X_BOX], [0, 1], [FREE, FREE], point), point);
+    assert.equal(refinedAtVertex([SUM_IS_TWO], [SUM_IS_TWO], [0], [FREE, FREE], point, OPTIMAL), point);
+    assert.equal(refinedAtVertex([], [X_BOX, X_BOX], [0, 1], [FREE, FREE], point, OPTIMAL), point);
     const empty = pointAt([]);
-    assert.equal(refinedAtVertex([], [], [], [], empty), empty);
+    assert.equal(refinedAtVertex([], [], [], [], empty, OPTIMAL), empty);
   });
 
   it("skips a working index past the constraints, and keeps the point where the refinement misses a stated row", () => {
     const point = pointAt([1 + 1e-9, 1 - 1e-9]);
-    const [x = NaN, y = NaN] = refinedAtVertex([SUM_IS_TWO], [SUM_IS_TWO], [0, 7], [FREE, FREE], point).x;
+    const [x = NaN, y = NaN] = refinedAtVertex([SUM_IS_TWO], [SUM_IS_TWO], [0, 7], [FREE, FREE], point, OPTIMAL).x;
     assert.equal(x + y, 2);
     const stricter: Constraint = { normal: [1], rhs: 0.5, equality: false };
     const kept = pointAt([0.4]);
-    assert.equal(refinedAtVertex([X_AT_MOST_ONE, stricter], [X_AT_MOST_ONE], [0], [FREE], kept), kept);
+    assert.equal(refinedAtVertex([X_AT_MOST_ONE, stricter], [X_AT_MOST_ONE], [0], [FREE], kept, OPTIMAL), kept);
+  });
+
+  it("keeps the point where the refined one is no longer optimal", () => {
+    const point = pointAt([1 - 1e-9, 1 + 1e-9]);
+    assert.equal(
+      refinedAtVertex([SUM_IS_TWO, X_AT_MOST_Y], [SUM_IS_TWO, X_AT_MOST_Y], [0, 1], [FREE, FREE], point, () => false),
+      point,
+    );
   });
 });
 
@@ -110,5 +120,29 @@ describe("QUADPROG at a full-rank vertex", () => {
     const answer = solveQuadraticProgram(SEED_814020_RESCALED);
     if (isSpreadsheetErrorValue(answer)) assert.fail(answer.code);
     assert.deepEqual(rescaledAnswerFaults(SEED_814020_ORIGINAL, SEED_814020_RESCALED, answer.x, SEED_814020_SCALES).faults, []);
+  });
+
+  it("does not force a working inequality the search counted as active within its allowance, but slack, onto its row", () => {
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,1E7},{0,0},{1,1},10000000.0015,{1,0},1E7,-1)"), [10000000, 0, 0]);
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,1E300},{0,0},{1,1},1000000000100000,{1,0},1E15,-1)"), [1e15, 0, 0]);
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,1},{0,0},{1,1;1,1},{10000000001;10000000000.25},{1,0},1E10)"), [1e10, 0, 0]);
+  });
+
+  it("fits SLSQP's subproblem multipliers where the refined answer is", () => {
+    const answer = solveQuadraticProgramWithMultipliers({
+      q: [
+        [1, 0],
+        [0, 1],
+      ],
+      c: [-1e10, -2],
+      inequalities: { coefficients: [[1, 1]], rhs: [10000000001] },
+      equalities: { coefficients: [[1, 0]], rhs: [1e10] },
+      bounds: [FREE, FREE],
+    });
+    if (isSpreadsheetErrorValue(answer)) assert.fail(answer.code);
+    const [x = NaN, y = NaN] = answer.x;
+    const [inequality = NaN] = answer.inequalityMultipliers;
+    const [equality = NaN] = answer.equalityMultipliers;
+    assert.deepEqual([x, y, equality, inequality], [1e10, 1, -1, 1]);
   });
 });
