@@ -1,0 +1,175 @@
+// Each computed argument at a lookup's table place is calculated once per call, and every range place answers as
+// it did before (answers recorded on main).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { rangeArgumentPlaces } from "../../src/engine/rangeArguments.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+
+describe("computed lookup tables", () => {
+  ["VLOOKUP", "HLOOKUP", "MATCH"].forEach((lookup) =>
+    ['CONCAT("a","b")', "SORT({2;1})", "SEQUENCE(2)"].forEach((table) => {
+      const formula = `=${lookup}(1,${table},1)`;
+      it(`calculates ${table} once in ${formula}`, () => {
+        const definition = functionRegistry.get(table.split("(")[0] ?? "");
+        assert.ok(definition);
+        const calls: string[] = [];
+        functionRegistry.register({
+          ...definition,
+          handler: (args, context) => {
+            calls.push(table);
+            return definition.handler(args, context);
+          },
+        });
+        try {
+          formulaValue(formula);
+          assert.deepEqual(calls, [table]);
+        } finally {
+          functionRegistry.register(definition);
+        }
+      });
+    }),
+  );
+});
+
+const pairs = "A1:A3,1,B1:B3,2";
+const summed = `B1:B3,${pairs}`;
+const calls: Record<string, string> = {
+  COUNTIF: "A1:A3,0",
+  SUMIF: "A1:A3,1,B1:B3",
+  AVERAGEIF: "A1:A3,1,B1:B3",
+  COUNTIFS: pairs,
+  SUMIFS: summed,
+  AVERAGEIFS: summed,
+  MAXIFS: summed,
+  MINIFS: summed,
+  VLOOKUP: "1,A1:B3,1,0",
+  HLOOKUP: "1,A1:B3,1,0",
+  MATCH: "1,A1:A3,0",
+  XMATCH: "1,A1:A3",
+  HAS: "A1:A3,0",
+  HASANY: "A1:A3,0",
+  HASALL: "A1:A3,0",
+  XLOOKUP: "1,A1:A3,B1:B3",
+  LOOKUP: "1,A1:A3,B1:B3",
+  INDEX: "A1:B3,1,1",
+  OFFSET: "A1,0,0",
+  TRIMRANGE: "A1:B3",
+  ANCHORARRAY: "A1",
+  ROWS: "A1:B3",
+  COLUMNS: "A1:B3",
+  ROW: "A1:B3",
+  COLUMN: "A1:B3",
+  COUNTBLANK: "A1:A3",
+};
+
+const inputs = ['CONCAT("a","b")', "SORT(A1:A3)", "SEQUENCE(1)", "SEQUENCE(3,2)", "EXPAND({1;2},3,1,)", "IF(TRUE,B1:B3)", "NA()", "1/0"];
+
+function formulas(name: string, written: string): string[] {
+  const args = written.split(",");
+  return rangeArgumentPlaces(name, args.length).flatMap((place) => {
+    const cases = inputs.map((input) => args.with(place, input));
+    if (place > 0) cases.push(args.with(0, "1/0").with(place, "NA()"));
+    return cases.map((values) => `=${name}(${values.join(",")})`);
+  });
+}
+
+function answer(formula: string) {
+  const rows = spilledBeside(formula, [
+    [1, 2],
+    ["", 4],
+    [3, 6],
+  ]);
+  return rows.length === 1 && rows[0]?.length === 1 ? rows[0][0] : rows;
+}
+
+// Recorded with the same formulas on origin/main (d90f713c), in place order and then input order.
+const err = "#VALUE!";
+const div = "#DIV/0!";
+const na = "#N/A";
+const expected: Record<string, unknown[]> = {
+  COUNTIF: [0, 0, 0, 0, 0, 0, na, div],
+  SUMIF: [0, 2, 2, 2, 2, 0, na, div, 0, 1, 1, 1, 1, 2, na, div, div],
+  AVERAGEIF: [div, 2, 2, 2, 2, div, na, div, div, 1, 1, 1, 1, 2, na, div, div],
+  COUNTIFS: [err, 1, err, err, 1, 0, na, div, err, 0, err, err, 0, 1, na, div, div],
+  SUMIFS: [err, 1, err, err, 1, 2, na, div, err, 2, err, err, 2, 0, na, div, div, err, 0, err, err, 0, 2, na, div, div],
+  AVERAGEIFS: [err, 1, err, err, 1, 2, na, div, err, 2, err, err, 2, div, na, div, div, err, div, err, err, div, 2, na, div, div],
+  MAXIFS: [err, 1, err, err, 1, 2, na, div, err, 2, err, err, 2, 0, na, div, div, err, 0, err, err, 0, 2, na, div, div],
+  MINIFS: [err, 1, err, err, 1, 2, na, div, err, 2, err, err, 2, 0, na, div, div, err, 0, err, err, 0, 2, na, div, div],
+  VLOOKUP: [err, 1, 1, 1, 1, na, na, div, div],
+  HLOOKUP: [err, 1, 1, 1, 1, na, na, div, div],
+  MATCH: [err, 1, 1, 1, 1, na, na, div, div],
+  XMATCH: [na, 1, 1, 1, 1, na, na, div, div],
+  HAS: [false, false, false, false, false, false, na, div],
+  HASANY: [false, false, false, false, false, false, na, div],
+  HASALL: [false, false, false, false, false, false, na, div],
+  XLOOKUP: [na, 2, 2, err, 2, na, na, div, div, err, 1, err, [[1, 2]], 1, 2, na, div, div],
+  LOOKUP: [na, 2, 2, 2, 2, na, na, div, div, "ab", 1, 1, 1, 1, 2, na, div, div],
+  INDEX: ["ab", 1, 1, 1, 1, 2, na, div],
+  OFFSET: [err, err, err, err, err, [[2], [4], [6]], na, div],
+  TRIMRANGE: [
+    "ab",
+    [[1], [3], [0]],
+    1,
+    [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ],
+    [[1], [2], [0]],
+    [[2], [4], [6]],
+    na,
+    div,
+  ],
+  ANCHORARRAY: [err, err, err, err, err, "#REF!", na, div],
+  ROWS: [1, 3, 1, 3, 3, 3, na, div],
+  COLUMNS: [1, 1, 1, 2, 1, 1, na, div],
+  ROW: [
+    err,
+    [[err], [err], [err]],
+    err,
+    [
+      [err, err],
+      [err, err],
+      [err, err],
+    ],
+    [[err], [err], [err]],
+    [[1], [2], [3]],
+    na,
+    div,
+  ],
+  COLUMN: [
+    err,
+    [[err], [err], [err]],
+    err,
+    [
+      [err, err],
+      [err, err],
+      [err, err],
+    ],
+    [[err], [err], [err]],
+    2,
+    na,
+    div,
+  ],
+  COUNTBLANK: [0, 0, 0, 0, 0, 0, na, div],
+};
+
+describe("computed range answers on main", () => {
+  it("covers every function with range places", () => {
+    const names = functionRegistry
+      .getAllFunctions()
+      .map(({ name }) => name)
+      .filter((name) => [4, 5].some((count) => rangeArgumentPlaces(name, count).length > 0));
+    assert.deepEqual(Object.keys(calls).sort(), names.sort());
+  });
+
+  Object.entries(calls).forEach(([name, written]) => {
+    it(name, () => {
+      const cases = formulas(name, written);
+      assert.equal(cases.length, expected[name]?.length);
+      cases.forEach((formula, index) => assert.deepEqual(answer(formula), expected[name]?.[index], formula));
+    });
+  });
+});

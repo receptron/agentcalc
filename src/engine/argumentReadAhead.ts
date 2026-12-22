@@ -3,9 +3,9 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { operandErrorCode, tableOutcomeOf } from "./operandOutcomes";
+import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry } from "./registry";
-import type { CellValue } from "./types";
+import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./toolpakLogicalRefusal";
@@ -81,10 +81,15 @@ const readAheadFirst =
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
-const rangeReadingOf = (context: EvaluatorContext): RangeReading => ({
+const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  evaluate: (arg) => tableOutcomeOf(arg, context),
+  evaluate: (arg) => {
+    const read = context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
+    const value = readOutcome(arg, read);
+    if (!isSpreadsheetErrorValue(value)) values.set(arg, value);
+    return value;
+  },
   sheetNames: context.sheetNames,
 });
 
