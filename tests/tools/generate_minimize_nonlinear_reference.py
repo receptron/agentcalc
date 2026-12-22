@@ -12,7 +12,7 @@ compares the engine against, in the shape of minimize-constraints-reference.json
   the minimum, status 8), a case must give the minimum known in closed form ("known") and the default is checked
   against it. Where a LAMBDA row repeats another up to its differences'
   rounding, scipy can stop on a false minimum; the engine is held to that same stop.
-- "infeasible": no point meets the constraints (shown by the least violation), and the engine must answer #N/A.
+- "infeasible": no point meets the constraints (proved beside each case below), and the engine must answer #N/A.
 - "engine_error"/"reason": the engine answers that error instead, for the reason given, scipy's answer kept beside it.
 Each formula's LAMBDAs are the same functions as the Python ones beside them. The engine reads g_ub(x) <= 0; scipy's
 "ineq" is fun(x) >= 0, so it is given -g_ub(x).
@@ -357,13 +357,16 @@ CASES = [
     ),
 ]
 
-# (formula, start, total violation): constraints no point meets, shown by the least total violation (Nelder-Mead).
+# (formula, start, total violation): constraints no point meets. The Nelder-Mead run of the least total violation is a
+# sanity check only; each case's proof is beside it.
 INFEASIBLE = [
+    # On the unit disc x + y ≤ √2 < 3, so SUMSQ(p) ≤ 1 and x + y ≥ 3 never hold together.
     (
         "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , , , , , LAMBDA(p, HSTACK(SUMSQ(p)-1, 3-INDEX(p,1)-INDEX(p,2))))",
         [0, 0],
         lambda p: max(p[0] ** 2 + p[1] ** 2 - 1, 0) + max(3 - p[0] - p[1], 0),
     ),
+    # SUMSQ(p) + 1 ≥ 1, so it is never 0.
     (
         "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, , , , , , , , , LAMBDA(p, SUMSQ(p)+1))",
         [1, 1],

@@ -2,20 +2,23 @@
 
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { exactDot } from "./exact-residual-math";
-import { factorTimes } from "./ldl-factor-math";
+import { factorTimes, type LdlFactor } from "./ldl-factor-math";
 import type { VariableBound } from "./linear-program-math";
-import { subproblemStep, type SubproblemInput } from "./slsqp-subproblem-math";
+import { subproblemStep, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
 
 // scipy's ldp divides by fac = 1 − hᵀy, exactly 1/(1 + ‖z‖²) for z the least-distance solution, and stops with mode 4
-// where (1 + fac) − 1 is not positive; its dot product and NNLS round hᵀy by a few ε for each coordinate.
+// where (1 + fac) − 1 is not positive; its dot product and NNLS round hᵀy by a few ε for each coordinate, of the
+// larger of 1 and the terms' absolute sum, which can cancel.
 const DENOMINATOR_ROUNDING_SHARE = 4 * Number.EPSILON;
 
 /** Whether fac for a least-distance solution of squared norm `distanceSquared`, over `coordinates`, lies within the
- *  rounding that can take scipy's computed fac to 0: scipy can then stop with mode 4 before any step. */
-export function isLeastDistanceUnresolved(distanceSquared: number, coordinates: number): boolean {
-  // A distance that is not a number cannot show the denominator resolved; a rounded negative one is 0.
-  if (Number.isNaN(distanceSquared)) return true;
-  return 1 / (1 + Math.max(distanceSquared, 0)) <= DENOMINATOR_ROUNDING_SHARE * (coordinates + 1);
+ *  rounding that can take scipy's computed fac to 0, with `dualSpread` the absolute sum of the terms of hᵀy: scipy can
+ *  then stop with mode 4 before any step. */
+export function isLeastDistanceUnresolved(distanceSquared: number, coordinates: number, dualSpread = 0): boolean {
+  // A distance or spread that is not a number cannot show the denominator resolved; a rounded negative distance is 0.
+  if (Number.isNaN(distanceSquared) || Number.isNaN(dualSpread)) return true;
+  const fac = 1 / (1 + Math.max(distanceSquared, 0));
+  return fac <= DENOMINATOR_ROUNDING_SHARE * (coordinates + 1) * Math.max(1, dualSpread);
 }
 
 const isFixed = (side: VariableBound | undefined): boolean => (side?.lower ?? -Infinity) >= (side?.upper ?? Infinity);
@@ -24,17 +27,60 @@ const isFixed = (side: VariableBound | undefined): boolean => (side?.lower ?? -I
 export const freeCount = (box: readonly VariableBound[], coordinates: number): number =>
   Array.from({ length: coordinates }, (_, k) => box[k]).filter((side) => !isFixed(side)).length;
 
-/** ‖z‖² for scipy's least-distance problem: step d's distance, in B's metric, from the step the equalities alone give,
- *  fixed coordinates held; not a number where the equalities alone give no step. */
-export function leastDistanceSquared(input: SubproblemInput, d: readonly number[]): number {
-  const box = d.map((_, k) => input.box[k]).map((side) => (side && isFixed(side) ? side : { lower: -Infinity, upper: Infinity }));
+/** aᵀ·B·a as Σ Dᵢ·(Lᵀa)ᵢ², each entry of Lᵀa a single rounding, so no product with B can cancel it away. */
+export function metricSquared(curvature: LdlFactor, a: readonly number[]): number {
+  const column = (i: number): number[] => a.map((_, j) => (j === i ? 1 : j > i ? (curvature.lower[j]?.[i] ?? 0) : 0));
+  return a.reduce((sum, _, i) => sum + (curvature.diagonal[i] ?? 0) * exactDot(column(i), a) ** 2, 0);
+}
+
+/** The step the equalities alone give, fixed coordinates held; undefined where they give none. */
+function equalityOnlyStep(input: SubproblemInput, coordinates: number): number[] | undefined {
+  const box = Array.from({ length: coordinates }, (_, k) => input.box[k]).map((side) => (side && isFixed(side) ? side : { lower: -Infinity, upper: Infinity }));
   const free = subproblemStep({ ...input, box, inequalityValues: [], inequalityGradients: [] });
-  if (isSpreadsheetErrorValue(free) || free.relaxation > 0) return Number.NaN;
-  const apart = d.map((entry, k) => entry - (free.d[k] ?? 0));
-  return exactDot(apart, factorTimes(input.curvature, apart));
+  return isSpreadsheetErrorValue(free) || free.relaxation > 0 ? undefined : free.d;
+}
+
+/** ‖z‖² for scipy's least-distance problem: step d's distance, in B's metric, from the step the equalities alone give;
+ *  not a number where the equalities alone give no step. */
+export function leastDistanceSquared(input: SubproblemInput, d: readonly number[]): number {
+  const reference = equalityOnlyStep(input, d.length);
+  return reference
+    ? metricSquared(
+        input.curvature,
+        d.map((entry, k) => entry - (reference[k] ?? 0)),
+      )
+    : Number.NaN;
+}
+
+/** Σ |hⱼ·λⱼ| over scipy's least-distance rows: hⱼ each row's value at the equality-only step, λⱼ its multiplier; the
+ *  box's multipliers are what stationarity leaves, B·d + ∇f + Jᵀλ + Eᵀμ, on the sides d rests on. */
+export function dualSpread(input: SubproblemInput, step: Step): number {
+  const reference = equalityOnlyStep(input, step.d.length);
+  if (!reference) return Number.NaN;
+  const rows = input.inequalityGradients.reduce(
+    (sum, row, j) => sum + Math.abs((exactDot(row, reference) + (input.inequalityValues[j] ?? 0)) * (step.inequalityMultipliers[j] ?? 0)),
+    0,
+  );
+  const residual = factorTimes(input.curvature, step.d).map(
+    (entry, k) =>
+      entry +
+      (input.gradient[k] ?? 0) +
+      input.inequalityGradients.reduce((sum, row, j) => sum + (row[k] ?? 0) * (step.inequalityMultipliers[j] ?? 0), 0) +
+      input.equalityGradients.reduce((sum, row, i) => sum + (row[k] ?? 0) * (step.equalityMultipliers[i] ?? 0), 0),
+  );
+  const sides = step.d.reduce((sum, entry, k) => {
+    const side = input.box[k];
+    if (!side || isFixed(side)) return sum;
+    const bound = entry <= side.lower ? side.lower : entry >= side.upper ? side.upper : undefined;
+    return bound === undefined ? sum : sum + Math.abs((bound - (reference[k] ?? 0)) * (residual[k] ?? 0));
+  }, 0);
+  return rows + sides;
 }
 
 /** Whether scipy's least-distance step loses its denominator here, on its first attempt (status 4, then its retry,
  *  which MINIMIZE does not follow). */
-export const isDenominatorLost = (input: SubproblemInput, d: readonly number[]): boolean =>
-  isLeastDistanceUnresolved(leastDistanceSquared(input, d), freeCount(input.box, d.length));
+export function isDenominatorLost(input: SubproblemInput, step: Step): boolean {
+  const distanceSquared = leastDistanceSquared(input, step.d);
+  const fac = 1 / (1 + Math.max(distanceSquared, 0));
+  return isLeastDistanceUnresolved(distanceSquared, freeCount(input.box, step.d.length), fac * dualSpread(input, step));
+}

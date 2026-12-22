@@ -1,8 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { freeCount, isDenominatorLost, isLeastDistanceUnresolved, leastDistanceSquared } from "../../src/engine/functions/slsqp-least-distance-math.ts";
+import {
+  dualSpread,
+  freeCount,
+  isDenominatorLost,
+  isLeastDistanceUnresolved,
+  leastDistanceSquared,
+  metricSquared,
+} from "../../src/engine/functions/slsqp-least-distance-math.ts";
 import { identityFactor } from "../../src/engine/functions/ldl-factor-math.ts";
-import type { SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
+import type { Step, SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 
 // The squared distance at which fac = 1/(1 + ‖z‖²) meets the rounding share for `coordinates`.
 const edge = (coordinates: number): number => 1 / (4 * Number.EPSILON * (coordinates + 1)) - 1;
@@ -35,6 +42,8 @@ describe("isLeastDistanceUnresolved", () => {
 });
 
 const FREE = { lower: -Infinity, upper: Infinity };
+
+const stepOf = (d: number[], inequalityMultipliers: number[]): Step => ({ d, relaxation: 0, inequalityMultipliers, equalityMultipliers: [] });
 
 /** One inequality row c + g·d ≤ 0 over identity curvature and f's gradient. */
 const oneRow = (gradient: number[], row: number[], value: number, box = gradient.map(() => FREE)): SubproblemInput => ({
@@ -84,16 +93,66 @@ describe("leastDistanceSquared", () => {
 
 describe("isDenominatorLost", () => {
   it("is lost where a met row blocks a step of 2^30, which no retry can relax", () => {
-    assert.equal(isDenominatorLost(oneRow([0, -(2 ** 30)], [0, 1], 0), [0, 0]), true);
-    assert.equal(isDenominatorLost(oneRow([0, -(2 ** 30)], [0, 1], 1e-6), [0, -1e-6]), true);
+    assert.equal(isDenominatorLost(oneRow([0, -(2 ** 30)], [0, 1], 0), stepOf([0, 0], [2 ** 30])), true);
+    assert.equal(isDenominatorLost(oneRow([0, -(2 ** 30)], [0, 1], 1e-6), stepOf([0, -1e-6], [2 ** 30])), true);
   });
 
   it("is resolved where the step is near the free one", () => {
-    assert.equal(isDenominatorLost(oneRow([0, -(2 ** 20)], [0, 1], 0), [0, 0]), false);
+    assert.equal(isDenominatorLost(oneRow([0, -(2 ** 20)], [0, 1], 0), stepOf([0, 0], [2 ** 20])), false);
   });
 
   it("is lost on the first attempt even where scipy's retry could relax the row", () => {
     // Only a step of 1E10 meets the row 1 + 1E-10·d ≤ 0.
-    assert.equal(isDenominatorLost(oneRow([0], [1e-10], 1), [-1e10]), true);
+    assert.equal(isDenominatorLost(oneRow([0], [1e-10], 1), stepOf([-1e10], [0])), true);
+  });
+});
+
+describe("metricSquared", () => {
+  it("is aᵀ·B·a for B = L·D·Lᵀ", () => {
+    assert.equal(metricSquared(identityFactor(2), [3, 4]), 25);
+    assert.equal(
+      metricSquared(
+        {
+          lower: [
+            [1, 0],
+            [2, 1],
+          ],
+          diagonal: [1, 3],
+        },
+        [1, 1],
+      ),
+      3 * 3 + 3 * 1,
+    );
+  });
+
+  it("keeps the distance a rounded product with B would cancel away", () => {
+    const t = 1.2 * 2 ** 82;
+    const curvature = {
+      lower: [
+        [1, 0],
+        [1.7, 1],
+      ],
+      diagonal: [1, 2 ** -124],
+    };
+    const d = [-1.7 * t, t];
+    assert.ok(metricSquared(curvature, d) > 6e17);
+    assert.ok(isLeastDistanceUnresolved(metricSquared(curvature, d), 2));
+  });
+});
+
+describe("dualSpread", () => {
+  it("sums |row value at the equality-only step × multiplier|", () => {
+    assert.equal(dualSpread(oneRow([0, -8], [0, 1], 0), stepOf([0, 0], [8])), 64);
+  });
+
+  it("adds the box sides the step rests on, with the multipliers stationarity leaves", () => {
+    const boxed = { ...oneRow([0, -8], [0, 0], -1), box: [FREE, { lower: -1, upper: 2 }] };
+    assert.equal(dualSpread(boxed, stepOf([0, 2], [0])), (8 - 2) * 6);
+  });
+
+  it("widens the rounding where the terms of hᵀy cancel", () => {
+    assert.equal(isLeastDistanceUnresolved(2 ** 41, 3), false);
+    assert.equal(isLeastDistanceUnresolved(2 ** 41, 3, 16384), true);
+    assert.equal(isLeastDistanceUnresolved(2 ** 41, 3, Number.NaN), true);
   });
 });

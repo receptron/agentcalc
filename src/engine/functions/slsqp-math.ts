@@ -349,7 +349,7 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (lambdaRows && isDenominatorLost(subproblemOf(search, state), step.d)) return NUM_ERROR;
+  if (lambdaRows && isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
   if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);

@@ -548,6 +548,14 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,2^31*INDEX(p,1)),{0,0},,,,,,,,LAMBDA(p,2^27-INDEX(p,2)),LAMBDA(p,INDEX(p,1)-8))"), ["#NUM!"]);
   });
 
+  it("is #NUM! where two active rows' terms of scipy's denominator cancel", () => {
+    // x86_64 scipy 1.18.1: status 4 at nit 1, at the start; fac ≈ 4.5E-13 against terms of hᵀy near ±8192.
+    const rows = "INDEX(p,1),INDEX(p,2)/16384-INDEX(p,1)+INDEX(p,2)^4";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,INDEX(p,3)*(INDEX(p,3)-2)/4096-2^20*(INDEX(p,1)+INDEX(p,2))),{0,0,0},,,,,,,,LAMBDA(p,HSTACK(${rows})))`), [
+      "#NUM!",
+    ]);
+  });
+
   it("counts only the free coordinates in the denominator's rounding", () => {
     const fixedBeyond = (count: number): string =>
       `=MINIMIZE(LAMBDA(p,-2^23*INDEX(p,2)),SEQUENCE(1,${count},0,0),IF(SEQUENCE(1,${count})>2,0,-1),IF(SEQUENCE(1,${count})>2,0,1),,,,,,LAMBDA(p,INDEX(p,2)+INDEX(p,2)^4))`;
