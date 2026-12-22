@@ -4,6 +4,7 @@
  * argument may be evaluated ahead of the call reading it, even where it draws. Pure.
  */
 
+import { calledNames } from "./answersAlike";
 import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
 import { rangeChains, type RangeOperand } from "./rangeOperands";
@@ -43,3 +44,9 @@ function answersValue(tokens: readonly FormulaToken[], { first }: RangeOperand, 
   const name = tokens[first]?.text.toUpperCase() ?? "";
   return isBuiltIn(name) && !MAY_ANSWER_REFERENCE.has(name);
 }
+
+// Draw from the cell's stream unless seeded, though the shared read-ahead list does not count them yet.
+const DRAWS_FROM_STREAM: ReadonlySet<string> = new Set(["SAMPLE", "LHS", "RANDOM.DRAW"]);
+
+/** Whether `text` calls a function that may draw from the cell's stream outside the shared read-ahead list. */
+export const callsStreamDraw = (text: string): boolean => calledNames(blankedLiterals(text)).some((name) => DRAWS_FROM_STREAM.has(name.toUpperCase()));

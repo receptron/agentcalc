@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { endsAtValueCall } from "../../src/engine/valueCallRangeEnd.ts";
+import { callsStreamDraw, endsAtValueCall } from "../../src/engine/valueCallRangeEnd.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/functions/index.ts";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
@@ -48,6 +48,16 @@ describe("endsAtValueCall", () => {
   });
 });
 
+describe("callsStreamDraw", () => {
+  it("finds SAMPLE, LHS and RANDOM.DRAW called anywhere, in any case", () => {
+    ["SUM(SAMPLE(A1:A5,1))", "lhs(2,1)", 'IF(1,RANDOM.DRAW("normal",{0,1},1))'].forEach((text) => assert.equal(callsStreamDraw(text), true, text));
+  });
+
+  it("finds none in other calls, in names not called, or in text", () => {
+    ["RAND()", "SAMPLES(1)", "SAMPLE", '"SAMPLE(1)"', "", "A1:B2"].forEach((text) => assert.equal(callsStreamDraw(text), false, text));
+  });
+});
+
 describe("a range argument ending at a call that draws", () => {
   it("answers as a range ending at any other value does, in COUNTBLANK, the criteria functions and XMATCH", () => {
     expectAnswers([
@@ -73,6 +83,8 @@ describe("a range argument ending at a call that draws", () => {
   it("leaves it to the call where an argument before it may draw or is an error the call answers first", () => {
     assert.equal(drawAfter("MATCH(NA(),A1:RAND(),0)"), FIRST_DRAW);
     assert.equal(answer("=MATCH(IF(RAND()<0.5,NA(),1),A1:RAND(),0)"), answer("=IF(RAND()<0.5,NA(),1)") === 1 ? "#VALUE!" : "#N/A");
+    assert.equal(answer("=MATCH(IF(SUM(SAMPLE(A1:A10,1))<90,NA(),1),A1:RAND(),0)"), "#VALUE!");
+    assert.equal(drawAfter("MATCH(SUM(SAMPLE(A1:A5,1)),A1:RAND(),0)"), drawAfterWritten("0*RAND()*RAND()"));
   });
 
   it("leaves a range a call may end at a reference to be read", () => {

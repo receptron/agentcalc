@@ -11,7 +11,8 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
 - `endsAtValueCall` (src/engine/valueCallRangeEnd.ts, pure): the whole argument is one range chain whose calls are all
   built-ins answering a value, never a reference (not IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, INDEX,
   OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, XLOOKUP, TAKE or DROP), read with every engine error literal.
-- `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead, and none the call reads as one
+- `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead and calls no SAMPLE, LHS or
+  RANDOM.DRAW (`callsStreamDraw`: they draw though the shared list does not count them yet), and none the call reads as one
   value before it is an error the call answers first. Only then is the draw the call's first, as Excel reads left to
   right.
 - `computedRangeError` evaluates such an argument once, at the call's pre-pass, and answers its error (#VALUE! when it
@@ -24,3 +25,8 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
 - A range whose other operand is a choosing call, a bare LAMBDA, a signed or bracketed calculation (`A1:-RAND()`),
   OFFSET's own reference argument, and criteria draws skipped once a later range is known bad keep main's reading.
 - Adding SAMPLE, LHS and RANDOM.DRAW to the shared list of calls answering anew is a separate change.
+- A chain whose choosing or reference call the engine resolves before reading the formula (`SQRT(RAND()-0.5):IF(RAND()<0.5,A1,A2)`)
+  takes that call's draw first, as main does; the value operand then takes the next draw, so the range is an error
+  with both draws taken, where Excel takes the left operand's draw first. Reordering the resolution is a separate change.
+- An endpoint main declined to read ahead for a reason other than a draw (an OFFSET of a calculation, a workbook
+  function nested in a built-in, as in `A1:SUM(MYFUNC())`) is an error by the same rule.
