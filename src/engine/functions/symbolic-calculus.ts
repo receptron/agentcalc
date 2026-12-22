@@ -84,11 +84,12 @@ function boundedText(node: Read<Expr>): Read<string> {
   return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
 }
 
-/** The derivative's formula text in one spelling: #NUM! past its node budget, #N/A where a parameter captures a call. */
+/** The derivative's formula text in one spelling: #NUM! past its budgets, #N/A where a parameter captures a call. */
 function spelledDerivative(parsed: Parsed, parameter: string, order: number, spelling: TanhSpelling): Read<string> {
   const node = repeatedDerivative(parsed, parameter, order, spelling);
-  if (isSpreadsheetErrorValue(node)) return node;
-  return shadowsCall(parsed.parameters, [node]) ? NA_ERROR : expressionText(node);
+  const text = boundedText(node);
+  if (isSpreadsheetErrorValue(node) || isSpreadsheetErrorValue(text)) return text;
+  return shadowsCall(parsed.parameters, [node]) ? NA_ERROR : text;
 }
 
 /** The derivative as formula text, TANH's through SECH where that fits Excel's longest formula; else as main wrote it,

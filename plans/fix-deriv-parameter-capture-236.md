@@ -15,7 +15,7 @@ keeping the two consistent. Renaming is impossible: a parameter's name is fixed 
 ## Rule
 
 - `shadowsCall` moves to its own pure file and is shared by both functions.
-- DERIV.TEXT is `#N/A` where the body calls a parameter's name (the body itself cannot be evaluated then).
+- DERIV.TEXT is `#N/A` where the body calls a parameter's name (every written call is checked, reached or not: where reached, the parameter captures it).
 - Each spelling of the derivative (TANH's through `SECH` or `COSH`) is offered only where no parameter captures one of
   its calls; where every spelling within the length limits is captured, the answer is `#N/A`, otherwise as before.
 

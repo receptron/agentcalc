@@ -48,3 +48,21 @@ describe("DERIV.TEXT with a parameter spelled like a function", () => {
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x,TANH(x)))"), "SECH(x)^2");
   });
 });
+
+describe("DERIV.TEXT's spellings beside a captured one", () => {
+  const nested = (depth: number): string => `${"TANH(".repeat(depth)}x${")".repeat(depth)}`;
+
+  it("falls back to SECH past the formula length where COSH is captured, and is #N/A where both are", () => {
+    const throughSech = String(formulaValue(`=DERIV.TEXT(LAMBDA(x,cosh,${nested(40)}))`));
+    assert.ok(throughSech.includes("SECH") && !throughSech.includes("COSH"), throughSech.slice(0, 40));
+    assert.ok(String(formulaValue(`=DERIV.TEXT(LAMBDA(x,y,${nested(40)}))`)).includes("COSH"));
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x,sech,cosh,TANH(x)))"), "#N/A");
+  });
+
+  it("stays #NUM! where no spelling fits, whatever a parameter is named, and checks only the final order", () => {
+    [`=DERIV.TEXT(LAMBDA(x,y,${nested(110)}))`, `=DERIV.TEXT(LAMBDA(x,cosh,${nested(110)}))`].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#NUM!", formula.slice(0, 30)),
+    );
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x,sign,ABS(x)*sign),,2)"), "0");
+  });
+});

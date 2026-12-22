@@ -1,6 +1,6 @@
 /**
- * Whether a LAMBDA parameter is spelled like a function called in an expression: the engine binds the name to the
- * parameter there, so a text that calls it cannot be evaluated under those parameters. Names compare case-insensitively.
+ * Whether a LAMBDA parameter is spelled like a function called anywhere in an expression: where such a call is reached,
+ * the engine binds the name to the parameter, so every written call is checked, reached or not. Names compare case-insensitively.
  * Pure.
  */
 
