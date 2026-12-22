@@ -4,10 +4,15 @@
  * time series functions read theirs; the rules live in concentration-math.ts.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { toScalarNumber } from "../numericCoercion";
+import type { SparseGrid } from "../sparseCells";
+import type { CellValue } from "../types";
+import { blockFirstError, blockHeight } from "./cellBlock";
+import { isTooLargeToLayOut } from "./completeRows";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { abcClasses, concentrationFailure, DEFAULT_ABC_CUTS, gini, herfindahl, lorenzCurve, runLengths, theil, type TheilKind } from "./concentration-math";
-import { cellGrid, isLeftOut, numbersArg, optionalNumberArg, type Read } from "./table-args";
+import { cellGrid, isGridReference, isLeftOut, numbersArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 
 const SECOND_AT = 1;
@@ -15,7 +20,7 @@ const LAST_CLASS_COUNT = 26;
 
 /** A series and its second argument, read in order, then the series refused when a value is negative or all are 0. */
 function measuredWith<T>(args: string[], context: FunctionContext, readSecond: (count: number) => Read<T>): Read<[Series, T]> {
-  const series = seriesArg(args, context, 0);
+  const series = numberSeries(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
   const second = readSecond(series.values.length);
   if (isSpreadsheetErrorValue(second)) return second;
@@ -25,7 +30,7 @@ function measuredWith<T>(args: string[], context: FunctionContext, readSecond: (
 /** Weights paired with `count` values, each 1 when left out; none negative. */
 function weightsArg(args: string[], context: FunctionContext, count: number): Read<number[]> {
   if (isLeftOut(args, SECOND_AT)) return Array.from({ length: count }, () => 1);
-  const weights = seriesArg(args, context, SECOND_AT);
+  const weights = numberSeries(args, context, SECOND_AT);
   if (isSpreadsheetErrorValue(weights)) return weights;
   if (weights.values.length !== count) return VALUE_ERROR;
   return weights.values.some((weight) => weight < 0) ? NUM_ERROR : weights.values;
@@ -47,7 +52,7 @@ const lorenzHandler: FunctionHandler = (args, context) => {
 
 // HHI(shares)
 const hhiHandler: FunctionHandler = (args, context) => {
-  const series = seriesArg(args, context, 0);
+  const series = numberSeries(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
   return series.values.some((share) => share < 0) ? NUM_ERROR : finiteOrNum(herfindahl(series.values));
 };
@@ -68,6 +73,8 @@ const theilHandler: FunctionHandler = (args, context) => {
 /** ABC.CLASS's cuts: shares rising strictly within (0, 1], at most one class short of Z. */
 function cutsArg(args: string[], context: FunctionContext): Read<readonly number[]> {
   if (isLeftOut(args, SECOND_AT)) return DEFAULT_ABC_CUTS;
+  const huge = hugeReference(args, context, SECOND_AT);
+  if (huge !== undefined) return huge.values.map((cell) => toScalarNumber(cell, context)).find(isSpreadsheetErrorValue) ?? NUM_ERROR;
   const cuts = numbersArg(args, context, SECOND_AT);
   if (isSpreadsheetErrorValue(cuts)) return cuts;
   const rising = cuts.every((cut, at) => cut > (cuts[at - 1] ?? 0) && cut <= 1);
@@ -82,11 +89,36 @@ const abcHandler: FunctionHandler = (args, context) => {
   return alongSeries(series, abcClasses(series.values, cuts));
 };
 
+/** A reference too large to lay out, kept as its stored cells. */
+function hugeReference(args: string[], context: FunctionContext, at: number): SparseGrid | undefined {
+  const arg = requiredArg(context, args, at).trim();
+  const sparse = isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  return sparse && isTooLargeToLayOut(blockHeight(sparse), sparse.columns) ? sparse : undefined;
+}
+
+/** A series of numbers; a reference too large to lay out is no row or column, #VALUE! as seriesArg answers it. */
+const numberSeries = (args: string[], context: FunctionContext, at: number): Read<Series> =>
+  hugeReference(args, context, at) === undefined ? seriesArg(args, context, at) : VALUE_ERROR;
+
+/** A sparse block in reading order as pieces of one stored cell or a run of blank places. */
+function sparsePieces({ size, places, values }: SparseGrid): [CellValue, number][] {
+  const pieces: [CellValue, number][] = [];
+  const end = places.reduce((next, place, at) => {
+    if (place > next) pieces.push(["", place - next]);
+    pieces.push([values[at] ?? "", 1]);
+    return place + 1;
+  }, 0);
+  if (end < size) pieces.push(["", size - end]);
+  return pieces;
+}
+
 // RLE(values)
 const rleHandler: FunctionHandler = (args, context) => {
+  const huge = hugeReference(args, context, 0);
+  if (huge !== undefined) return blockFirstError(huge) ?? runLengths(sparsePieces(huge));
   const cells = cellGrid(args, context, 0).flat();
   const error = cells.find(isSpreadsheetErrorValue);
-  return error ?? runLengths(cells);
+  return error ?? runLengths(cells.map((cell) => [cell, 1]));
 };
 
 [

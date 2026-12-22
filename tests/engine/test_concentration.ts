@@ -3,7 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { expectAll, formulaValue, spilledBeside, valuesOn } from "./formulaAnswers.ts";
 
 describe("concentration measures", () => {
   it("answer the textbook extremes", () => {
@@ -72,8 +73,57 @@ describe("concentration measures at either end of the doubles", () => {
     assert.equal(formulaValue("=HHI({1E200,1})"), "#NUM!");
   });
 
+  it("keep a weighted mass whose products are far from the values and weights alone", () => {
+    assert.ok(Math.abs(Number(formulaValue("=GINI({1E-200,2E-200,1E200}, {1,1,0})")) - 1 / 6) < 1e-15);
+    assert.ok(Math.abs(Number(formulaValue("=GINI({1E-200,1E200}, {1E200,1E-200})")) - 0.5) < 1e-15);
+    assert.equal(formulaValue("=GINI({1E308,1E308})"), 0);
+    assert.equal(formulaValue("=GINI({1,2}, {1E308,1E308})"), formulaValue("=GINI({1,2})"));
+    assert.deepEqual(spilledBeside("=LORENZ({1E308,1E308})", [[0]])[1]?.slice(0, 2), [0.5, 0.5]);
+  });
+
+  it("take Theil's L of values whose ratios leave the doubles, and refuse a zero there", () => {
+    const near = (formula: string, expected: number): void => assert.ok(Math.abs(Number(formulaValue(formula)) / expected - 1) < 1e-14, formula);
+    near("=THEIL.INDEX({1E-200,1E200}, 1)", 200 * Math.LN10 - Math.LN2);
+    near("=THEIL.INDEX({1E-155,1E155}, 1)", 155 * Math.LN10 - Math.LN2);
+    assert.equal(formulaValue("=THEIL.INDEX({0,1E200}, 1)"), "#NUM!");
+  });
+
+  it("keep exact cut ties at any scale, and HHI a total in the smallest doubles", () => {
+    const classes = (formula: string): CellValue[] => spilledBeside(formula, [[0]])[0]?.slice(0, 20) ?? [];
+    const expected = [...Array.from({ length: 16 }, () => "A"), "B", "B", "B", "C"];
+    assert.deepEqual(classes("=ABC.CLASS(SEQUENCE(1, 20, 0.7, 0))"), expected);
+    assert.deepEqual(classes("=ABC.CLASS(SEQUENCE(1, 20, 7, 0))"), expected);
+    assert.deepEqual(classes("=ABC.CLASS({8.0001,1.9999})").slice(0, 2), ["B", "C"]);
+    assert.deepEqual(classes("=ABC.CLASS({1E292,1E292,1E292,1E292,1.7976931348623153E308})").slice(0, 5), ["C", "C", "C", "C", "C"]);
+    assert.deepEqual(classes("=ABC.CLASS({1.7976931348623153E308,1E292,1E292,1E292,1E292})").slice(0, 5), ["C", "C", "C", "C", "C"]);
+    assert.equal(formulaValue("=HHI({1E-162,1E-162,1E-162,1E-162,1E-162})"), Number.MIN_VALUE);
+  });
+});
+
+describe("concentration measures' arguments", () => {
+  it("answer a reference past the sheet without laying it out", () => {
+    const sheets = [
+      { name: "S", data: [[{ v: 1 }]] },
+      { name: "E", data: [[{ v: 1 }, { v: "=NA()" }]] },
+    ];
+    const formulas = [
+      "=GINI(S!A1:XFD262144)",
+      "=GINI({1,2}, S!A1:XFD262144)",
+      "=ABC.CLASS({1,2}, S!A1:XFD262144)",
+      "=ABC.CLASS({1,2}, E!A1:XFD262144)",
+      "=ROWS(RLE(S!A1:XFD262144))",
+      "=INDEX(RLE(S!A1:XFD262144), 2, 2)",
+      "=RLE(E!A1:XFD262144)",
+    ];
+    assert.deepEqual(valuesOn(sheets, formulas), ["#VALUE!", "#VALUE!", "#NUM!", "#N/A", 2, 2 ** 32 - 1, "#N/A"]);
+  });
+
   it("read their arguments in order before refusing a value", () => {
     expectAll([
+      ["=GINI(NA(), 1/0)", "#N/A"],
+      ["=GINI({1,2}, 1/0)", "#DIV/0!"],
+      ["=THEIL.INDEX(NA(), 1/0)", "#N/A"],
+      ["=THEIL.INDEX(1/0, NA())", "#DIV/0!"],
       ["=GINI({1,-1}, NA())", "#N/A"],
       ["=THEIL.INDEX({-1,2}, NA())", "#N/A"],
       ['=ABC.CLASS({0,0}, "x")', "#VALUE!"],
