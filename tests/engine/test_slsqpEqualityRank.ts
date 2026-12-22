@@ -1,4 +1,4 @@
-// scipy's SLSQP equality rank test (status 6): an RQ diagonal of the linearised equalities below machine epsilon.
+// scipy's SLSQP equality rank test (status 6): a dgerq2 RQ diagonal of the linearised equalities below machine epsilon.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -6,6 +6,11 @@ import { isEqualitySingular } from "../../src/engine/functions/slsqp-equality-ra
 
 const NONSINGULAR: number[][][] = [
   [],
+  // dgerq2's diagonal is at least epsilon where Gram–Schmidt's rounds below it (scipy 1.18.1: status 0).
+  [
+    [2.64 * 2 ** -52, 0, 0.73 * 2 ** -52],
+    [4 * 2 ** -52, 0, 3 * 2 ** -52],
+  ],
   [
     [1, 0],
     [0, 1],
@@ -19,6 +24,20 @@ const NONSINGULAR: number[][][] = [
 ];
 
 const SINGULAR: number[][][] = [
+  // Repeated rows: dgerq2 leaves exactly 0 (scipy 1.18.1's dgerqf too), where Gram–Schmidt rounds past epsilon.
+  [
+    [1, 1],
+    [1, 1],
+  ],
+  [
+    [1, 1, 1],
+    [1, 1, 1],
+  ],
+  // dgerq2's diagonal is below epsilon where Gram–Schmidt's rounds to it (scipy 1.18.1: status 6).
+  [
+    [4.601 * 2 ** -52, 0, 2.20075 * 2 ** -52],
+    [4 * 2 ** -52, 0, 3 * 2 ** -52],
+  ],
   [[2 ** -78, 2 ** -78]],
   [[0, 0]],
   [

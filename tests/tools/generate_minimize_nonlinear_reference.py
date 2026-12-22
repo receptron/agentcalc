@@ -390,6 +390,11 @@ ENGINE_ERRORS = {
         "no point meets the equality and its linearisation stays meetable, so the search runs out unconverged; scipy "
         "stops with its own error (status 6)",
     ),
+    "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2,-1,0},{-5,-5,0},{5,5,0},,,,{1,1,1},1,,LAMBDA(p,SUM(p)-1))": (
+        "#NUM!",
+        "the exact linear equality and the differenced LAMBDA equality coincide on the free coordinates, so their RQ "
+        "diagonal is zero (scipy's status 6 test), though scipy reaches the minimum",
+    ),
 }
 
 

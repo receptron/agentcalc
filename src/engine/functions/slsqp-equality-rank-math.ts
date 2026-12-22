@@ -1,32 +1,64 @@
 /**
  * scipy's SLSQP stops with status 6 ("Singular matrix C in LSQ subproblem") where a diagonal entry of the linearised
- * equalities' RQ factor is below machine epsilon in absolute size (lsei in slsqp.c). The same test, by Gram–Schmidt
- * from the last row up, as RQ triangularises: each row's part orthogonal to the rows after it. More rows than variables
- * scipy stops before that test (status 2), since rounding can leave a further row a residual past epsilon. Pure.
+ * equalities' RQ factor is below machine epsilon in absolute size (lsei in slsqp.c), and with status 2 before that
+ * where there are more equality rows than variables. The RQ factor is LAPACK's dgerq2, reproduced step for step:
+ * from the last row up, a Householder reflector folds each row's leading entries into its diagonal and is applied to
+ * the rows above it. A nearby factorisation (Gram–Schmidt) rounds to the other side of epsilon where the rows are
+ * nearly dependent. Pure.
  */
 
-const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((total, value, at) => total + value * (b[at] ?? 0), 0);
+/** sqrt(x² + y²) without overflow, as LAPACK's dlapy2. */
+function hypotenuse(x: number, y: number): number {
+  const larger = Math.max(Math.abs(x), Math.abs(y));
+  const smaller = Math.min(Math.abs(x), Math.abs(y));
+  return smaller === 0 || larger > Number.MAX_VALUE ? larger : larger * Math.sqrt(1 + (smaller / larger) ** 2);
+}
 
-/** The row with its parts along each orthonormal row taken out. */
-const orthogonalPart = (row: readonly number[], basis: readonly number[][]): number[] =>
-  basis.reduce<number[]>(
-    (rest, unit) => {
-      const along = dot(rest, unit);
-      return rest.map((value, at) => value - along * (unit[at] ?? 0));
-    },
-    [...row],
-  );
+/** The Euclidean norm, scaled against overflow and underflow. */
+function norm(values: readonly number[]): number {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return largest;
+  return largest * Math.sqrt(values.reduce((sum, value) => sum + (value / largest) ** 2, 0));
+}
 
-/** Whether there are more rows than variables, or some equality row's part orthogonal to the rows after it has a norm
- *  below machine epsilon (or is not a number), where scipy's subproblem stops. */
+/** dlarfg on a row's first `length` entries, its last the diagonal: the reflector's tail v (its last entry 1 is
+ *  implied), tau, and the diagonal it leaves. */
+function reflector(row: readonly number[], length: number): { v: number[]; tau: number; diagonal: number } {
+  const alpha = row[length - 1] ?? 0;
+  const tail = row.slice(0, length - 1);
+  const tailNorm = norm(tail);
+  if (tailNorm === 0) return { v: tail.map(() => 0), tau: 0, diagonal: alpha };
+  const beta = -Math.sign(alpha || 1) * hypotenuse(alpha, tailNorm);
+  const scale = 1 / (alpha - beta);
+  return { v: tail.map((value) => value * scale), tau: (beta - alpha) / beta, diagonal: beta };
+}
+
+/** A row above, with the reflector (v, 1) applied from the right on its first `length` entries, as dlarf (dgemv,
+ *  then dger) does. */
+function reflected(row: readonly number[], v: readonly number[], tau: number, length: number): number[] {
+  const full = [...v, 1];
+  const w = full.reduce((sum, value, j) => sum + (row[j] ?? 0) * value, 0);
+  return row.map((value, j) => (j < length ? value + w * (-tau * (full[j] ?? 0)) : value));
+}
+
+/** The diagonal of dgerq2's R for rows of at most as many entries as rows, from the last row up. */
+function rqDiagonal(rows: readonly (readonly number[])[]): number[] {
+  const columns = rows[0]?.length ?? 0;
+  const work = rows.map((row) => [...row]);
+  const diagonal: number[] = [];
+  work.forEach((_, fromEnd) => {
+    const at = work.length - 1 - fromEnd;
+    const length = columns - work.length + at + 1;
+    const { v, tau, diagonal: entry } = reflector(work[at] ?? [], length);
+    diagonal.unshift(entry);
+    if (tau !== 0) work.slice(0, at).forEach((row, above) => (work[above] = reflected(row, v, tau, length)));
+  });
+  return diagonal;
+}
+
+/** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
+ *  machine epsilon in absolute size or is not a number (status 6), where scipy's subproblem stops. */
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
-  const basis: number[][] = [];
-  return [...rows].reverse().some((row) => {
-    const rest = orthogonalPart(row, basis);
-    const size = Math.sqrt(dot(rest, rest));
-    if (!(size >= Number.EPSILON)) return true;
-    basis.push(rest.map((value) => value / size));
-    return false;
-  });
+  return rqDiagonal(rows).some((entry) => !(Math.abs(entry) >= Number.EPSILON));
 }

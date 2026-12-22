@@ -131,9 +131,9 @@ describe("the LAMBDA constraint arguments", () => {
 });
 
 describe("the search with LAMBDA constraints: cases earlier rounds found", () => {
-  it("meets a LAMBDA equality that repeats a linear one exactly, from a feasible start or not", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
+  it("is #NUM! where a LAMBDA equality repeats a linear one exactly, as their RQ diagonal is 0 (scipy's status 6 test)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
   });
 
   it("answers #N/A where a LAMBDA equality contradicts a linear twin", () => {
@@ -308,6 +308,12 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
     assert.deepEqual(spilled(hidden), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-1))"), [1, 1, 2]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-2))"), ["#N/A"]);
+  });
+
+  it("judges the rank by scipy's Householder RQ factor, on either side of epsilon", () => {
+    const rows = (a: string, b: string): string => `LAMBDA(p,HSTACK((${a}*INDEX(p,1)+${b}*INDEX(p,3))*2^(-52),(4*INDEX(p,1)+3*INDEX(p,3))*2^(-52)))`;
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,2)/2048),{0,0,0},-1,1,,,,,,,${rows("4.601", "2.20075")})`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,INDEX(p,2)^2),{0,0,0},-1,1,,,,,,,${rows("2.64", "0.73")})`), [0, 0, 0, 0, 8]);
   });
 
   it("is #NUM! with more equalities than free variables, in either order, as scipy stops (status 2)", () => {
