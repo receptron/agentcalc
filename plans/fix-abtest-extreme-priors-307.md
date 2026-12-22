@@ -53,6 +53,19 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
   placed; the large route never reflects.
 - The exact sum is skipped where βA + βB overflows.
 
+## Review round 2
+
+- The ordinary route keeps main's x coordinate wherever a double places A's spread there (`placedInX`), and takes t
+  only where it does not: over x each node is its own point, while over t the point's x is rounded beside its exact
+  logarithms. A point is read through ln x, which carries ε·|ln x|, so a small mean's spacings count that much less;
+  arms such as a prior of 1E18 beside 1E308 are then #NUM!, as at large counts. The large route keeps its own `takesX`.
+- The ordinary conditional loss takes I_x(α + 1, β)'s recurrence where B's α + 1 rounds, which had dropped the
+  difference form's second term (equal arms of 1E16 lost half their loss).
+- Arms whose spread spans few doubles' spacings (at least `PLACED_SPACINGS`) hold to the placement bound the large
+  route's tests use, `NARROW_AGREEMENT`; the fixture marks them `narrow`.
+- The exact-sum guard sits before the route, so it moves one large-count answer: `(0,4294967296,0,4294967296,1,1E308)`
+  was `#NUM!` from the overflowing sum and is now ½. Taken as an exception to large-route compatibility, and pinned.
+
 ## Decisions
 
 - #NUM! for arms no double can place, over a symmetry shortcut for equal arms: the shortcut fixes the site, not the
@@ -70,5 +83,5 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 - The pins of main's ordinary-count answers (errors included) in `test_bayes.ts` are retired: their formulas now hold to references in the new fixture, two deep tails beside a B whose mean is near 1 only to the suite's agreement, as the difference form still cancels there. The cutoff test checks `isLargeCount` and equal arms on both sides, since the two routes now answer alike there.
 - Old (origin/main) and new answers compared over generated ordinary-count formulas (all three parts, priors from
   1E-300 to 1E300, with large counts mixed in): the finite answers lost are arms no double places, now #NUM! as
-  documented; the large-count answers do not move; the moves past the quadrature tolerance checked against mpmath
+  documented; the large-count answers do not move except where the exact sum overflowed (above); the moves past the quadrature tolerance checked against mpmath
   (exact beta integrals, or the gamma limit beside a huge β) are all toward it.
