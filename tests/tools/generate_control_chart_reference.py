@@ -5,7 +5,8 @@
 """Reference answers for CONTROL.CHART and CAPABILITY, written from R qcc's formulas (qcc 2.7: qcc, ewma, cusum,
 process.capability), which this reproduces in numpy since R is not part of the toolchain:
 
-- xbar / R / S: the grand mean, sigma "UWAVE-R" (mean range over d2(n)) for X-bar with R, "UWAVE-SD" (mean
+- xbar / R / S: the grand mean, sigma "UWAVE-R" (mean range over d2(n)) up to 25 values per subgroup and "RMSDF"
+  (pooled deviation over c4(degrees + 1)) above, for X-bar with R, EWMA, CUSUM and capability; "UWAVE-SD" (mean
   standard deviation over c4(n)) for X-bar with S, limits centre +- 3 sigma / sqrt(n); R limits R-bar +- 3 R-bar d3/d2
   and S limits s-bar +- 3 s-bar sqrt(1 - c4^2) / c4, both floored at 0.
 - individuals ("xbar.one"): sigma "MR", the mean moving range over d2(2); the MR chart is the R chart of the
@@ -39,6 +40,7 @@ SIGMAS = 3
 LAMBDA = 0.2
 SLACK = 0.5
 INTERVAL = 5
+POOLED_FROM = 25
 
 
 def d2(n):
@@ -73,43 +75,54 @@ def moving(values):
 
 
 def sigma_r(groups):
+    """qcc's default sigma for an X-bar object: MR, UWAVE-R up to 25 values per subgroup, RMSDF above."""
     n = len(groups[0])
     if n == 1:
         return np.mean(moving([g[0] for g in groups])) / D2[2]
-    return np.mean([max(g) - min(g) for g in groups]) / D2[n]
+    if n <= POOLED_FROM:
+        return np.mean([max(g) - min(g) for g in groups]) / D2[n]
+    degrees = len(groups) * (n - 1)
+    pooled = math.sqrt(sum((n - 1) * np.var(g, ddof=1) for g in groups) / degrees)
+    return pooled / c4(degrees + 1)
+
+
+def xbar_s(groups):
+    n = len(groups[0])
+    sds = [float(np.std(g, ddof=1)) for g in groups]
+    sbar = float(np.mean(sds))
+    disp = flat(sds, sbar, SIGMAS * sbar * math.sqrt(1 - c4(n) ** 2) / c4(n), 0)
+    return flat([float(np.mean(g)) for g in groups], float(np.mean(groups)), SIGMAS * sbar / c4(n) / math.sqrt(n), -math.inf), disp
+
+
+def ewma(groups, grand, se):
+    z, rows = grand, []
+    for i, g in enumerate(groups):
+        z = LAMBDA * float(np.mean(g)) + (1 - LAMBDA) * z
+        half = SIGMAS * se * math.sqrt(LAMBDA / (2 - LAMBDA) * (1 - (1 - LAMBDA) ** (2 * (i + 1))))
+        rows.append(row(i + 1, [z], grand, grand - half, grand + half))
+    return rows
+
+
+def cusum(groups, grand, se):
+    up, down, rows = 0.0, 0.0, []
+    for i, g in enumerate(groups):
+        z = (float(np.mean(g)) - grand) / se
+        up, down = max(0.0, up + z - SLACK), max(0.0, down - z - SLACK)
+        rows.append(row(i + 1, [up, -down], None, -INTERVAL, INTERVAL))
+    return rows
 
 
 def measurement(groups, kind):
-    n = len(groups[0])
-    grand = float(np.mean(groups))
-    means = [float(np.mean(g)) for g in groups]
     if kind == "xbar-s":
-        sds = [float(np.std(g, ddof=1)) for g in groups]
-        sbar = float(np.mean(sds))
-        sigma = sbar / c4(n)
-        disp = flat(sds, sbar, SIGMAS * sbar * math.sqrt(1 - c4(n) ** 2) / c4(n), 0)
-        return flat(means, grand, SIGMAS * sigma / math.sqrt(n), -math.inf), disp
-    sigma = sigma_r(groups)
-    se = sigma / math.sqrt(n)
-    if kind == "ewma":
-        z, rows = grand, []
-        for i, m in enumerate(means):
-            z = LAMBDA * m + (1 - LAMBDA) * z
-            half = SIGMAS * se * math.sqrt(LAMBDA / (2 - LAMBDA) * (1 - (1 - LAMBDA) ** (2 * (i + 1))))
-            rows.append(row(i + 1, [z], grand, grand - half, grand + half))
-        return rows, None
-    if kind == "cusum":
-        up, down, rows = 0.0, 0.0, []
-        for i, m in enumerate(means):
-            z = (m - grand) / se
-            up, down = max(0.0, up + z - SLACK), max(0.0, down - z - SLACK)
-            rows.append(row(i + 1, [up, -down], None, -INTERVAL, INTERVAL))
-        return rows, None
+        return xbar_s(groups)
+    n = len(groups[0])
+    grand, se = float(np.mean(groups)), sigma_r(groups) / math.sqrt(n)
+    if kind in ("ewma", "cusum"):
+        return (ewma if kind == "ewma" else cusum)(groups, grand, se), None
     ranges = moving([g[0] for g in groups]) if n == 1 else [max(g) - min(g) for g in groups]
-    size = max(n, 2)
-    rbar = float(np.mean(ranges))
+    size, rbar = max(n, 2), float(np.mean(ranges))
     disp = flat(ranges, rbar, SIGMAS * rbar * D3[size] / D2[size], 0, 2 if n == 1 else 1)
-    return flat(means, grand, SIGMAS * sigma / math.sqrt(n), -math.inf), disp
+    return flat([float(np.mean(g)) for g in groups], grand, SIGMAS * se, -math.inf), disp
 
 
 def attribute(counts, sizes, kind):
@@ -127,6 +140,7 @@ def attribute(counts, sizes, kind):
 
 
 def capability(groups, lsl, usl):
+    """process.capability's indices; a one-sided Cpk (and Ppk) is the side given, as Minitab, where qcc answers NA."""
     values = [v for g in groups for v in g]
     mean = float(np.mean(values))
     within, overall = float(sigma_r(groups)), float(np.std(values, ddof=1))
@@ -148,45 +162,46 @@ def measure(rng, count, size):
     return data
 
 
-def chart_cases(rng):
+MEASUREMENT_SIZES = {"i-mr": [1], "xbar-r": [2, 3, 4, 5, 7, 10, 25, 26, 40, 50], "xbar-s": [2, 3, 5, 10, 30], "ewma": [1, 2, 5, 25, 26], "cusum": [1, 2, 5, 25, 30]}
+
+
+def measurement_cases(rng):
     cases = []
-    for kind in ["i-mr", "xbar-r", "xbar-s", "ewma", "cusum"]:
-        for _ in range(12):
-            size = 1 if kind == "i-mr" else rng.choice([1, 2, 3, 5, 8] if kind in ("ewma", "cusum") else [2, 3, 4, 5, 7, 10])
-            groups = measure(rng, rng.randint(3, 25), size)
+    for kind, sizes in MEASUREMENT_SIZES.items():
+        for _ in range(14):
+            groups = measure(rng, rng.randint(3, 25), rng.choice(sizes))
             chart, disp = measurement(groups, kind)
             cases.append({"kind": "chart", "chart": kind, "values": groups, "sizes": None, "chart_rows": chart, "dispersion_rows": disp})
-    for kind in ["p", "np", "c", "u"]:
-        for _ in range(12):
-            count = rng.randint(3, 25)
-            fixed = rng.choice([20, 50, 100])
-            sizes = [fixed] * count if kind in ("np", "c") or rng.random() < 0.4 else [rng.randint(20, 120) for _ in range(count)]
-            sizes = [1] * count if kind == "c" else sizes
-            counts = [rng.randint(0, max(1, n // 5)) if kind != "c" else rng.randint(0, 15) for n in sizes]
-            spike = rng.randrange(count)
-            counts[spike] = sizes[spike] // 2 if kind in ("p", "np") else counts[0] + 10
-            written = None if kind == "c" else (sizes[0] if len(set(sizes)) == 1 else sizes)
-            cases.append({"kind": "chart", "chart": kind, "values": [[c] for c in counts], "sizes": written, "chart_rows": attribute(counts, sizes, kind), "dispersion_rows": None})
     return cases
 
 
-def capability_cases(rng):
-    cases = []
-    for _ in range(30):
-        size = rng.choice([1, 2, 4, 5])
-        groups = measure(rng, rng.randint(4, 20), size)
-        values = [v for g in groups for v in g]
-        lo, hi = min(values) - rng.random() * 3, max(values) + rng.random() * 3
-        lsl, usl = round(lo, 2), round(hi, 2)
-        side = rng.random()
-        lsl, usl = (None, usl) if side < 0.15 else ((lsl, None) if side < 0.3 else (lsl, usl))
-        cases.append({"kind": "capability", "values": groups, "lsl": lsl, "usl": usl, "answer": capability(groups, lsl, usl)})
-    return cases
+def attribute_case(rng, kind):
+    count = rng.randint(3, 25)
+    fixed = rng.choice([20, 50, 100])
+    sizes = [fixed] * count if kind in ("np", "c") or rng.random() < 0.4 else [rng.randint(20, 120) for _ in range(count)]
+    sizes = [1] * count if kind == "c" else sizes
+    counts = [rng.randint(0, max(1, n // 5)) if kind != "c" else rng.randint(0, 15) for n in sizes]
+    spike = rng.randrange(count)
+    counts[spike] = sizes[spike] if kind in ("p", "np") and rng.random() < 0.3 else (sizes[spike] // 2 if kind in ("p", "np") else counts[0] + 10)
+    written = None if kind == "c" else (sizes[0] if len(set(sizes)) == 1 else sizes)
+    return {"kind": "chart", "chart": kind, "values": [[c] for c in counts], "sizes": written, "chart_rows": attribute(counts, sizes, kind), "dispersion_rows": None}
+
+
+def capability_case(rng):
+    size = rng.choice([1, 2, 4, 5, 26])
+    groups = measure(rng, rng.randint(4, 20), size)
+    values = [v for g in groups for v in g]
+    lsl, usl = round(min(values) - rng.random() * 3, 2), round(max(values) + rng.random() * 3, 2)
+    side = rng.random()
+    lsl, usl = (None, usl) if side < 0.15 else ((lsl, None) if side < 0.3 else (lsl, usl))
+    as_series = size > 1 and rng.random() < 0.5
+    written = [[v] for v in values] if as_series else groups
+    return {"kind": "capability", "values": written, "subgroup": size if as_series else None, "lsl": lsl, "usl": usl, "answer": capability(groups, lsl, usl)}
 
 
 def main():
     rng = random.Random(SEED)
-    cases = chart_cases(rng) + capability_cases(rng)
+    cases = measurement_cases(rng) + [attribute_case(rng, kind) for kind in ["p", "np", "c", "u"] for _ in range(12)] + [capability_case(rng) for _ in range(40)]
     constants = {"d2": [D2[n] for n in range(2, LARGEST + 1)], "d3": [D3[n] for n in range(2, LARGEST + 1)]}
     OUT.write_text(json.dumps({"constants": constants, "cases": cases}, allow_nan=False) + "\n")
 

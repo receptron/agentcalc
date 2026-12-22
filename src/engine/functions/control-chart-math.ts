@@ -1,9 +1,9 @@
 /**
  * The rules of CONTROL.CHART and CAPABILITY, as R's qcc computes them: Shewhart limits three standard errors
- * from the centre line, the process deviation estimated within subgroups (the mean range over d2, the mean
- * standard deviation over c4, or the mean moving range over d2(2)), and qcc's EWMA and tabular CUSUM. d2 and
- * d3 are the mean and standard deviation of the range of n standard normal values, integrated to double
- * precision rather than read from qcc's three-decimal table.
+ * from the centre line, the process deviation estimated within subgroups as qcc's defaults (the mean moving range
+ * over d2(2), the mean range over d2(n) up to 25, the pooled deviation over c4 above), and qcc's EWMA and tabular
+ * CUSUM. d2 and d3 are the mean and standard deviation of the range of n standard normal values, integrated to
+ * double precision where qcc tabulates d2 to three decimals.
  */
 
 import { logGamma } from "./special-functions";
@@ -17,6 +17,8 @@ const EWMA_LAMBDA = 0.2;
 const CUSUM_SHIFT = 1;
 const CUSUM_INTERVAL = 5;
 const SMALLEST_RANGE_SIZE = 2;
+/** qcc pools the deviation rather than averaging ranges for subgroups larger than this. */
+const LARGEST_AVERAGED_RANGE_SIZE = 25;
 
 /** d2 and d3 for subgroups of 2 up to 50, as tests/tools/generate_control_chart_reference.py integrates them. */
 const D2: readonly number[] = [
@@ -48,6 +50,8 @@ export interface ChartPoint {
   ucl: number;
 }
 
+type Groups = readonly (readonly number[])[];
+
 /** d2(n) and d3(n), or undefined past the table. */
 export function rangeConstants(size: number): { d2: number; d3: number } | undefined {
   const d2 = D2[size - SMALLEST_RANGE_SIZE];
@@ -60,67 +64,95 @@ export const c4 = (size: number): number => Math.sqrt(2 / (size - 1)) * Math.exp
 
 const range = (values: readonly number[]): number => Math.max(...values) - Math.min(...values);
 
-function standardDeviation(values: readonly number[]): number {
-  const centre = sampleMean(values);
-  return Math.sqrt(values.reduce((sum, value) => sum + (value - centre) ** 2, 0) / (values.length - 1));
+/** √(Σ(x − centre)² / degrees), the deviations scaled by the largest first so their squares cannot overflow or vanish. */
+function rootMeanSquare(deviations: readonly number[], degrees: number): number {
+  const scale = deviations.reduce((largest, deviation) => Math.max(largest, Math.abs(deviation)), 0);
+  if (scale === 0 || !Number.isFinite(scale)) return scale;
+  return scale * Math.sqrt(deviations.reduce((sum, deviation) => sum + (deviation / scale) ** 2, 0) / degrees);
 }
+
+const deviationsFromMean = (values: readonly number[]): number[] => {
+  const centre = sampleMean(values);
+  return values.map((value) => value - centre);
+};
+
+const standardDeviation = (values: readonly number[]): number => rootMeanSquare(deviationsFromMean(values), values.length - 1);
+
+/** The grand mean as the mean of the subgroup means, so subgroups that are all alike sit on it exactly. */
+const grandMean = (groups: Groups): number => sampleMean(groups.map(sampleMean));
 
 export const movingRanges = (values: readonly number[]): number[] => values.slice(1).map((value, at) => Math.abs(value - (values[at] ?? value)));
 
 const d2Of = (size: number): number => rangeConstants(size)?.d2 ?? Number.NaN;
 
-/** σ within subgroups: the mean moving range over d2(2) for single values, else the mean range over d2(n). */
-export function withinSigmaByRange(groups: readonly (readonly number[])[]): number {
+/** σ within subgroups, as qcc's default for X̄: the mean moving range over d2(2) for single values, the mean range
+ *  over d2(n) up to 25 ("UWAVE-R"), and above that the pooled deviation over c4 of its degrees plus one ("RMSDF"). */
+export function withinSigma(groups: Groups): number {
   const size = groups[0]?.length ?? 0;
   if (size === 1) return sampleMean(movingRanges(groups.flat())) / d2Of(SMALLEST_RANGE_SIZE);
-  return sampleMean(groups.map(range)) / d2Of(size);
+  if (size <= LARGEST_AVERAGED_RANGE_SIZE) return sampleMean(groups.map(range)) / d2Of(size);
+  const degrees = groups.length * (size - 1);
+  return rootMeanSquare(groups.flatMap(deviationsFromMean), degrees) / c4(degrees + 1);
 }
 
-/** σ within subgroups as the mean standard deviation over c4(n). */
-const withinSigmaBySpread = (groups: readonly (readonly number[])[]): number => sampleMean(groups.map(standardDeviation)) / c4(groups[0]?.length ?? 0);
+/** σ within subgroups as the mean standard deviation over c4(n) (qcc's "UWAVE-SD"). */
+const withinSigmaBySpread = (groups: Groups): number => sampleMean(groups.map(standardDeviation)) / c4(groups[0]?.length ?? 0);
 
 const flatLimits = (statistics: readonly number[], center: number, halfWidth: number, floor: number): ChartPoint[] =>
   statistics.map((statistic) => ({ statistics: [statistic], center, lcl: Math.max(floor, center - halfWidth), ucl: center + halfWidth }));
 
 /** The X̄ (or individuals) chart: each subgroup's mean, the grand mean, σ/√n limits. */
-function meansChart(groups: readonly (readonly number[])[], sigma: number): ChartPoint[] {
-  const means = groups.map(sampleMean);
-  const halfWidth = (SIGMAS * sigma) / Math.sqrt(groups[0]?.length ?? 1);
-  return flatLimits(means, sampleMean(groups.flat()), halfWidth, Number.NEGATIVE_INFINITY);
+function meansChart(groups: Groups, sigma: number): ChartPoint[] {
+  const halfWidth = SIGMAS * (sigma / Math.sqrt(groups[0]?.length ?? 1));
+  return flatLimits(groups.map(sampleMean), grandMean(groups), halfWidth, Number.NEGATIVE_INFINITY);
 }
 
-/** The R chart of ranges of `size` values (moving ranges are ranges of two): R̄ ± 3·R̄·d3/d2, floored at 0. */
+/** The R chart of ranges of `size` values (moving ranges are ranges of two), floored at 0. */
 function rangeChart(ranges: readonly number[], size: number): ChartPoint[] {
   const center = sampleMean(ranges);
   const constants = rangeConstants(size);
-  const halfWidth = constants === undefined ? Number.NaN : (SIGMAS * center * constants.d3) / constants.d2;
+  const halfWidth = constants === undefined ? Number.NaN : SIGMAS * center * (constants.d3 / constants.d2);
   return flatLimits(ranges, center, halfWidth, 0);
 }
 
-/** The S chart: s̄ ± 3·s̄·√(1 − c4²)/c4, floored at 0. */
-function spreadChart(groups: readonly (readonly number[])[]): ChartPoint[] {
+/** The S chart, floored at 0. */
+function spreadChart(groups: Groups): ChartPoint[] {
   const spreads = groups.map(standardDeviation);
   const center = sampleMean(spreads);
   const factor = c4(groups[0]?.length ?? 0);
-  return flatLimits(spreads, center, (SIGMAS * center * Math.sqrt(1 - factor * factor)) / factor, 0);
+  return flatLimits(spreads, center, SIGMAS * center * (Math.sqrt(1 - factor * factor) / factor), 0);
 }
 
-/** The measurement charts' location chart and, for i-mr, xbar-r and xbar-s, their dispersion chart. */
-export function measurementCharts(groups: readonly (readonly number[])[], kind: ChartKind): { chart: ChartPoint[]; dispersion?: ChartPoint[] } {
+export interface MeasurementCharts {
+  chart: ChartPoint[];
+  dispersion?: ChartPoint[];
+  sigma: number;
+}
+
+/** The measurement charts' location chart, σ, and for i-mr, xbar-r and xbar-s their dispersion chart. */
+export function measurementCharts(groups: Groups, kind: ChartKind): MeasurementCharts {
   const size = groups[0]?.length ?? 0;
-  if (kind === "xbar-s") return { chart: meansChart(groups, withinSigmaBySpread(groups)), dispersion: spreadChart(groups) };
-  const sigma = withinSigmaByRange(groups);
-  if (kind === "ewma") return { chart: ewmaChart(groups, sigma) };
-  if (kind === "cusum") return { chart: cusumChart(groups, sigma) };
+  if (kind === "xbar-s") {
+    const sigma = withinSigmaBySpread(groups);
+    return { chart: meansChart(groups, sigma), dispersion: spreadChart(groups), sigma };
+  }
+  const sigma = withinSigma(groups);
+  if (kind === "ewma") return { chart: ewmaChart(groups, sigma), sigma };
+  if (kind === "cusum") return { chart: cusumChart(groups, sigma), sigma };
   const ranges = size === 1 ? movingRanges(groups.flat()) : groups.map(range);
-  return { chart: meansChart(groups, sigma), dispersion: rangeChart(ranges, Math.max(size, SMALLEST_RANGE_SIZE)) };
+  return { chart: meansChart(groups, sigma), dispersion: rangeChart(ranges, Math.max(size, SMALLEST_RANGE_SIZE)), sigma };
 }
 
-/** qcc's EWMA: z starts at the grand mean and moves λ towards each subgroup mean; its limits widen to their limit. */
-function ewmaChart(groups: readonly (readonly number[])[], sigma: number): ChartPoint[] {
-  const center = sampleMean(groups.flat());
+/** qcc's EWMA, z moving λ of the way from the grand mean towards each subgroup mean (an unchanged mean leaves z
+ *  exactly), its limits widening towards their asymptote. */
+function ewmaChart(groups: Groups, sigma: number): ChartPoint[] {
+  const center = grandMean(groups);
   const standardError = sigma / Math.sqrt(groups[0]?.length ?? 1);
-  const smoothed = groups.map(sampleMean).reduce<number[]>((path, mean) => [...path, EWMA_LAMBDA * mean + (1 - EWMA_LAMBDA) * (path.at(-1) ?? center)], []);
+  const smoothed: number[] = [];
+  groups.forEach((group, at) => {
+    const previous = smoothed[at - 1] ?? center;
+    smoothed.push(previous + EWMA_LAMBDA * (sampleMean(group) - previous));
+  });
   return smoothed.map((statistic, at) => {
     const spread = Math.sqrt((EWMA_LAMBDA / (2 - EWMA_LAMBDA)) * (1 - (1 - EWMA_LAMBDA) ** (2 * (at + 1))));
     const halfWidth = SIGMAS * standardError * spread;
@@ -128,22 +160,25 @@ function ewmaChart(groups: readonly (readonly number[])[], sigma: number): Chart
   });
 }
 
-/** qcc's tabular CUSUM of standardized subgroup means, slack half the shift, decision interval ±5. */
-function cusumChart(groups: readonly (readonly number[])[], sigma: number): ChartPoint[] {
-  const center = sampleMean(groups.flat());
+/** qcc's tabular CUSUM of standardized subgroup means: the upper sum less the slack, the lower plus it, against ±h. */
+function cusumChart(groups: Groups, sigma: number): ChartPoint[] {
+  const center = grandMean(groups);
   const standardError = sigma / Math.sqrt(groups[0]?.length ?? 1);
   const slack = CUSUM_SHIFT / 2;
-  const sums = groups.reduce<[number, number][]>((path, group) => {
+  const sums: [number, number][] = [];
+  groups.forEach((group, at) => {
     const z = (sampleMean(group) - center) / standardError;
-    const [upper, lower] = path.at(-1) ?? [0, 0];
-    return [...path, [Math.max(0, upper + z - slack), Math.min(0, lower + z + slack)]];
-  }, []);
+    const [upper, lower] = sums[at - 1] ?? [0, 0];
+    sums.push([Math.max(0, upper + z - slack), Math.min(0, lower + z + slack)]);
+  });
   return sums.map((statistics) => ({ statistics, center: 0, lcl: -CUSUM_INTERVAL, ucl: CUSUM_INTERVAL }));
 }
 
-/** The p, np, c and u charts over counts and each sample's size. */
+const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
+
+/** The p, np, c and u charts over counts and each sample's size: the rate is the total count over the total size. */
 export function attributeChart(counts: readonly number[], sizes: readonly number[], kind: ChartKind): ChartPoint[] {
-  const rate = counts.reduce((sum, count) => sum + count, 0) / sizes.reduce((sum, size) => sum + size, 0);
+  const rate = total(counts) / total(sizes);
   return counts.map((count, at) => {
     const size = sizes[at] ?? 1;
     if (kind === "np") return boundedPoint(count, size * rate, SIGMAS * Math.sqrt(size * rate * (1 - rate)), size);
@@ -159,6 +194,9 @@ const boundedPoint = (statistic: number, center: number, halfWidth: number, ceil
   ucl: Math.min(ceiling, center + halfWidth),
 });
 
+/** Whether every number of a point is finite. */
+export const isFinitePoint = (point: ChartPoint): boolean => [...point.statistics, point.center, point.lcl, point.ucl].every(Number.isFinite);
+
 /** Whether a point lies strictly outside its limits, as qcc's beyond.limits. */
 export const isOutOfControl = (point: ChartPoint): boolean => point.statistics.some((statistic) => statistic < point.lcl || statistic > point.ucl);
 
@@ -169,16 +207,20 @@ export interface Capability {
 }
 
 /** The mean and the within and overall deviations capability indices are taken from. */
-export function capabilityBasis(groups: readonly (readonly number[])[]): Capability {
-  const values = groups.flat();
-  return { mean: sampleMean(values), sigmaWithin: withinSigmaByRange(groups), sigmaOverall: standardDeviation(values) };
-}
+export const capabilityBasis = (groups: Groups): Capability => ({
+  mean: grandMean(groups),
+  sigmaWithin: withinSigma(groups),
+  sigmaOverall: standardDeviation(groups.flat()),
+});
 
-/** C (or P) indices for one σ: the two-sided index over 6σ, each side's over 3σ, and the smaller side's. */
+const SIDES = 2;
+
+/** C (or P) indices for one σ: the two-sided index, each side's, and the smaller side's of those given (as Minitab
+ *  takes a one-sided Cpk; qcc answers NA there). Each ratio is divided before scaling so 6σ cannot overflow. */
 export function capabilityIndices(mean: number, sigma: number, lsl: number | undefined, usl: number | undefined): (number | undefined)[] {
-  const lower = lsl === undefined ? undefined : (mean - lsl) / (SIGMAS * sigma);
-  const upper = usl === undefined ? undefined : (usl - mean) / (SIGMAS * sigma);
-  const both = lsl === undefined || usl === undefined ? undefined : (usl - lsl) / (2 * SIGMAS * sigma);
+  const lower = lsl === undefined ? undefined : (mean - lsl) / sigma / SIGMAS;
+  const upper = usl === undefined ? undefined : (usl - mean) / sigma / SIGMAS;
+  const both = lsl === undefined || usl === undefined ? undefined : (usl / SIDES - lsl / SIDES) / sigma / SIGMAS;
   const sides = [lower, upper].filter((side): side is number => side !== undefined);
   return [both, lower, upper, Math.min(...sides)];
 }
