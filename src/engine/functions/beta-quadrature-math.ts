@@ -82,21 +82,31 @@ const logitCentreOf = ({ alpha, beta }: BetaShape): number => Math.log(alpha) - 
 const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alpha + 1 / beta);
 
 /** Breaks at a shape's logit spreads about its centre, which its x breaks lose once they round to 1. */
-const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
+export const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
 
-/** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, 0, and doubling steps from
+/** Breaks a route adds over t: logits taken as they are, and shapes whose spreads widen the tails' bounds. */
+interface LogitExtras {
+  logits?: readonly number[];
+  reach?: readonly BetaShape[];
+}
+
+/** Breaks over t: the interior breaks' logits, `extra.logits` as they are, each of `placedShapes` at its logit spreads, 0, and doubling steps from
  *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
  *  its tail to be integrated). Over t the density falls as e^{αt} below 0 and e^{−βt} above it, so each bound is
- *  measured from 0 as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
-export function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[]): number[] {
+ *  measured from 0 and from `extra.reach`'s spreads as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
+export function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[], extra: LogitExtras = {}): number[] {
   const centre = logitCentreOf(a);
-  const low = Math.min(centre, 0) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
-  const high = Math.max(centre, 0) + TAIL_E_FOLDS / Math.min(a.beta, 1);
+  // B's transition, where g turns, can lie past A's own tails: the weighted integrand then lives beyond it.
+  const reach = (extra.reach ?? []).flatMap(aroundLogit).filter(Number.isFinite);
+  const low = Math.min(centre, 0, ...reach) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
+  const high = Math.max(centre, 0, ...reach) + TAIL_E_FOLDS / Math.min(a.beta, 1);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
   const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
-  const inside = [0, ...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
+  const inside = [0, ...interior.map((x) => Math.log(x / (1 - x))), ...(extra.logits ?? []), ...around, ...steps(low), ...steps(high)].filter(
+    (t) => t > low && t < high,
+  );
   return sortedUnique([low, centre, ...inside, high]);
 }
 
@@ -131,16 +141,16 @@ const summable = ({ alpha, beta }: BetaShape): boolean => Number.isFinite(alpha 
 
 /** ∫ A's density · g(point) over (0, 1), an answer far below 1 taken again lifted (`liftedIntegral`); NaN where an
  *  arm's shapes overflow their sum or A's tail lies past the largest double over t, which no point can hold. */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
+export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number {
   if (!summable(a) || !summable(b)) return Number.NaN;
-  return liftedIntegral((lift) => integratedOverBeta(a, b, lift === 1 ? g : (point) => g(point) * lift, scale));
+  return liftedIntegral((lift) => integratedOverBeta(a, b, lift === 1 ? g : (point) => g(point) * lift, logScale));
 }
 
 /** ∫ A's density · g(point) over (0, 1): over x where a double places A's spread there (`placedInX`), else over t;
  *  NaN where neither does (`PLACED_SPACINGS`), as no point between its doubles holds its mass. Over x each node is
  *  its own point, while over t a point's x is rounded beside its exact logarithms, so x is kept wherever it places A. */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
-  const interior = interiorBreaks(a, b, scale);
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number): number {
+  const interior = interiorBreaks(a, b, Math.exp(logScale));
   // ½ breaks the pieces as t = 0 does over t: the expected loss is taken in halves split there.
   if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1 / 2, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
   // A's logit spreads, and those of A weighted by x, Beta(α + 1, β), where the loss peaks: beside a huge β a tiny α
@@ -181,7 +191,8 @@ const raisesExactly = ({ alpha }: BetaShape): boolean => alpha + 1 - alpha === 1
 
 /** The reads the A/B comparisons take from a quadrature, so ordinary and large counts can each pick theirs. */
 export interface BetaQuadrature {
-  overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale?: number) => number;
+  /** ∫ A's density · g over (0, 1); `logScale` is u where g reads B at e^u·x, for the lift. */
+  overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale?: number) => number;
   cdfAt: (point: UnitPoint, shape: BetaShape) => number;
   upperTailAt: (point: UnitPoint, shape: BetaShape) => number;
   scaledPoint: (point: UnitPoint, u: number) => UnitPoint | null;

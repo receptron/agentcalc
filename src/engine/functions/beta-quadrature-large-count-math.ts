@@ -15,6 +15,7 @@ import { exactLambda } from "./exactLambda";
 import { isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
 import {
+  aroundLogit,
   interiorBreaks,
   keptSubnormal,
   logitBreaks,
@@ -73,21 +74,33 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
   return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
 }
 
+/** The logit of x where e^u·x = y, from ln y, or none past 1. */
+const logitBelowScaled = (logY: number, logScale: number): number[] => {
+  const logX = logY - logScale;
+  return logX < 0 ? [logX - Math.log(-Math.expm1(logX))] : [];
+};
+
+/** For a lift, where B scaled by e^u ends and turns, as logits from u and B's logits themselves: B's x breaks and its
+ *  end, 1/e^u, round to 1 together once u is small, and the transition just below the end is lost with them. */
+const scaledLogits = (b: BetaShape, logScale: number): number[] =>
+  logScale === 0 ? [] : [0, ...aroundLogit(b).map((t) => pointAtLogit(t).logX)].flatMap((logY) => logitBelowScaled(logY, logScale));
+
 // A result of 0 or below the smallest normal double may have lost its pieces to underflow, or its relative tolerance
 // with it; with g lifted by this they are kept. A true zero stays 0.
 const UNDERFLOW_LIFT = 2 ** 64;
 const SMALLEST_NORMAL = 2 ** -1022;
 
 /** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted. */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
-  const value = integratedOverBeta(a, b, g, scale);
+export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number {
+  const value = integratedOverBeta(a, b, g, logScale);
   if (!(Math.abs(value) < SMALLEST_NORMAL)) return value;
-  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, scale) / UNDERFLOW_LIFT;
+  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale) / UNDERFLOW_LIFT;
 }
 
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number): number {
+  const scale = Math.exp(logScale);
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
@@ -99,8 +112,9 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
     const density = logitDensity(point, a, normaliser);
     return density === 0 ? 0 : density * g(point);
   };
-  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
-  const breaks = logitBreaks(a, interior, scale === 1 ? [a, b] : [a]);
+  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks and its logit
+  // breaks scaled from u.
+  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], { logits: scaledLogits(b, logScale), reach: logScale === 0 ? [b] : [] });
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
