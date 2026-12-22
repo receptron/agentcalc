@@ -23,6 +23,10 @@ const LN2_LOW = 1.90821492927058770002e-10;
 // One bit above the normal threshold, so the low part of ln 2, applied after the exponential, cannot drop it below.
 const HEADROOM_BITS = 1;
 
+/** How far a scale above 1 lifts the lower answer above its front, in logarithms; one below 1 lifts nothing, so the
+ *  test of a vanished front is never tightened by it. */
+export const lowerScaleLift = (scale: number): number => (scale > 1 ? Math.log(scale) : 0);
+
 /** How far dividing by a lifts the lower answer above its front, in logarithms: −ln a for a below 1, else 0, so a
  *  shape of 1 or more never makes a front count as vanished sooner than before. */
 export const lowerFrontLift = (a: number): number => (a < 1 ? -Math.log(a) : 0);

@@ -13,6 +13,9 @@ import { isOnExcelGrid } from "./excelGrid";
 import { sameSheetName, unquotedSheetName } from "./sheetNames";
 import { innermostGroup } from "./innermostGroup";
 
+/** A group spanning fewer tokens than this is read again rather than remembered: reading it costs little more. */
+const REMEMBERED_SPAN = 16;
+
 /** What an operand is: a `call` or a `name` is read when the formula is evaluated. */
 export type OperandKind = "reference" | "literal" | "error" | "calculation" | "call" | "name";
 
@@ -75,6 +78,28 @@ function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | 
     if (depth === 0) return index;
   }
   return -1;
+}
+
+/** The kinds of the large groups read so far inside one top-level group's content, by index in that content, and
+ *  `base`, where the tokens a read holds start in it. A group there can be read again by the chains around it (by every
+ *  level of a left nest), so its kind is remembered; the formula's own chains read each operand once and remember nothing (`kinds` undefined). */
+interface Reading {
+  readonly kinds: Map<number, OperandKind> | undefined;
+  readonly base: number;
+}
+
+/** A reading without a map: `base` only keys the map, so one reading serves every slice. */
+const TOP_READING: Reading = { kinds: undefined, base: 0 };
+
+/** The reading of the slice of `reading`'s tokens starting at `offset`. */
+const sliceReading = (reading: Reading, offset: number): Reading =>
+  reading.kinds === undefined ? reading : { kinds: reading.kinds, base: reading.base + offset };
+
+/** The reading of a group's content `length` tokens long, the slice of `reading`'s tokens starting at `offset`; content
+ *  too short to hold a group worth remembering starts no map. */
+function contentReading(reading: Reading, offset: number, length: number): Reading {
+  if (reading.kinds === undefined && length <= REMEMBERED_SPAN) return reading;
+  return reading.kinds === undefined ? { kinds: new Map(), base: 0 } : { kinds: reading.kinds, base: reading.base + offset };
 }
 
 /** The first token from `at` on, by `step`, that is no space, or -1. */
@@ -176,10 +201,17 @@ function hasTopLevelValueOperator(tokens: readonly FormulaToken[]): boolean {
 
 /** What a bracket group's content is: the operand or chain it holds wholly, else a calculation when a value operator
  *  stands at its top, else a name (a union, an intersection: read when evaluated). */
-function bracketedKind(tokens: readonly FormulaToken[], group: Extent): OperandKind {
+function bracketedKind(tokens: readonly FormulaToken[], group: Extent, reading: Reading): OperandKind {
   const { first, last } = innermostGroup(tokens, group);
   const content = tokens.slice(first + 1, last);
-  const operands = wholeOperands(content);
+  const kind = contentKind(content, wholeOperands(content, contentReading(reading, first + 1, content.length)));
+  // A group starts at a `(` and ends at its partner, so its first token names it.
+  if (group.last - group.first >= REMEMBERED_SPAN) reading.kinds?.set(reading.base + group.first, kind);
+  return kind;
+}
+
+/** What a group's content is, from the operands it holds wholly (null for none). */
+function contentKind(content: readonly FormulaToken[], operands: readonly RangeOperand[] | null): OperandKind {
   if (operands === null) return hasTopLevelValueOperator(content) ? "calculation" : "name";
   const [only] = operands;
   return operands.length === 1 && only !== undefined ? only.kind : chainAsOperandKind({ operands });
@@ -194,13 +226,13 @@ function chainAsOperandKind(chain: RangeChain): OperandKind {
 }
 
 /** An operand's kind before rows and columns are paired: what a bracket group, array, signed value, call or end is. */
-function unpairedOperand(tokens: readonly FormulaToken[], extent: Extent): RangeOperand {
+function unpairedOperand(tokens: readonly FormulaToken[], extent: Extent, reading: Reading): RangeOperand {
   const token = tokens[extent.first];
   const qualified = isSheetQualified(tokens, extent);
   const spansSheets = qualified && isQuotedSpan(token);
   const sheet = qualified && !spansSheets ? (token?.text ?? null) : null;
   const base = { ...extent, namesSheet: namesSheetIn(tokens, extent), sheet, end: null, bracketed: false, spansSheets };
-  if (isOther(token, "(")) return { ...base, kind: bracketedKind(tokens, extent), bracketed: true };
+  if (isOther(token, "(")) return { ...base, kind: reading.kinds?.get(reading.base + extent.first) ?? bracketedKind(tokens, extent, reading), bracketed: true };
   if (isOther(token, "{")) return { ...base, kind: "literal" };
   if (token?.kind === "other") return { ...base, kind: signedKind(tokens, extent) };
   if (isOther(tokens[extent.first + 1], "(")) return { ...base, kind: "call" };
@@ -268,7 +300,7 @@ function paired(operands: readonly RangeOperand[]): RangeOperand[] {
 
 /** Each run of operands joined by `:` among `tokens`, left to right, with its operands read; a span of sheets read as
  *  one operand may leave a run of one. */
-function operandRuns(tokens: readonly FormulaToken[]): RangeChain[] {
+function operandRuns(tokens: readonly FormulaToken[], reading: Reading): RangeChain[] {
   const runs: RangeChain[] = [];
   let reached = -1;
   tokens.forEach((token, index) => {
@@ -280,7 +312,7 @@ function operandRuns(tokens: readonly FormulaToken[]): RangeChain[] {
       operands: paired(
         withSheetSpans(
           tokens,
-          extents.map((extent) => unpairedOperand(tokens, extent)),
+          extents.map((extent) => unpairedOperand(tokens, extent, reading)),
         ),
       ),
     });
@@ -289,11 +321,10 @@ function operandRuns(tokens: readonly FormulaToken[]): RangeChain[] {
 }
 
 /** Every range chain among `tokens`, left to right, each with its operands read. */
-export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] => operandRuns(tokens).filter((chain) => chain.operands.length > 1);
+export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] => operandRuns(tokens, TOP_READING).filter((chain) => chain.operands.length > 1);
 
-/** The run of operands that is the whole of `content`, if one is. */
-const wholeRun = (content: readonly FormulaToken[]): RangeChain | undefined =>
-  operandRuns(content).find((each) => each.operands[0]?.first === 0 && each.operands.at(-1)?.last === content.length - 1);
+/** Whether `run` is the whole of tokens `length` long. */
+const isWholeRun = (run: RangeChain, length: number): boolean => run.operands[0]?.first === 0 && run.operands.at(-1)?.last === length - 1;
 
 /** The first operand of `chain` that is no reference: it decides the range's answer. Undefined when all are references. */
 export const decidingOperand = (chain: RangeChain): RangeOperand | undefined => chain.operands.find((operand) => operand.kind !== "reference");
@@ -311,7 +342,7 @@ function quotedSpanAt(tokens: readonly FormulaToken[], index: number, inRuns: Re
 /** Every span of sheets among `tokens` standing alone, not joined by `:` to another operand: its first and last token.
  *  A span joined to more is its chain's to answer (`chainSheet`). */
 export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
-  const runs = operandRuns(tokens);
+  const runs = operandRuns(tokens, TOP_READING);
   const inRuns = new Set(runs.flatMap(({ operands }) => operands.map((operand) => operand.first)));
   const fromRuns = runs
     .filter(({ operands }) => isLoneSpan(tokens, operands))
@@ -322,28 +353,30 @@ export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
 
 /** The operands of `tokens` when the whole of them is one operand (perhaps bracketed) or one range chain, rows and
  *  columns paired; null otherwise. Spaces at either end are left out. */
-function wholeOperands(tokens: readonly FormulaToken[]): RangeOperand[] | null {
+function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): RangeOperand[] | null {
   const start = nextSolid(tokens, 0, 1);
   const end = nextSolid(tokens, tokens.length - 1, -1);
   if (start === -1) return null;
   const content = tokens.slice(start, end + 1);
+  const inner = sliceReading(reading, start);
   const alone = operandStartingAt(content, 0);
-  if (alone?.last === content.length - 1) return [settledKind(unpairedOperand(content, alone), false)];
-  const chain = wholeRun(content);
+  if (alone?.last === content.length - 1) return [settledKind(unpairedOperand(content, alone, inner), false)];
+  // Read here rather than in a helper: a chain nested in its operand recurses through this frame once per level.
+  const chain = operandRuns(content, inner).find((run) => isWholeRun(run, content.length));
   return chain === undefined ? null : [...chain.operands];
 }
 
 /** The operands of `tokens` when the whole of them is one reference: an operand (perhaps bracketed) or a chain of
  *  references; null otherwise. */
 export function wholeReference(tokens: readonly FormulaToken[]): RangeOperand[] | null {
-  const operands = wholeOperands(tokens);
+  const operands = wholeOperands(tokens, TOP_READING);
   return operands !== null && operands.every((operand) => operand.kind === "reference") ? operands : null;
 }
 
 /** Whether the whole of `tokens` is one range chain with an operand that is no reference: one decided by a value or an
  *  error, or waiting on a call evaluated in turn. Such an argument is evaluated, never read as a table of cells. */
 export function isRangeWithNonReference(tokens: readonly FormulaToken[]): boolean {
-  const operands = wholeOperands(tokens);
+  const operands = wholeOperands(tokens, TOP_READING);
   return operands !== null && operands.length > 1 && decidingOperand({ operands }) !== undefined;
 }
 
@@ -402,7 +435,7 @@ function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): b
 function bracketedEnds(tokens: readonly FormulaToken[], operand: RangeOperand): SheetedEnd[] | null {
   const { first, last } = innermostGroup(tokens, operand);
   const content = tokens.slice(first + 1, last);
-  const operands = wholeOperands(content);
+  const operands = wholeOperands(content, TOP_READING);
   const start = nextSolid(content, 0, 1);
   if (operands === null) return null;
   const read = sheetedEnds(content.slice(start), operands);
