@@ -55,6 +55,14 @@ describe("PADJUST's local FDR", () => {
     assert.deepEqual(answer('=PADJUST(A1:A2, "lfdr")', [[""], [""]]), [["#CALC!"]]);
   });
 
+  it("keeps its answers rising where they fall below the normal doubles", () => {
+    // statsmodels 0.15.0 answers [m, m, m] for the first: 0.675·m is not rounded to 0 before π₀ is applied.
+    const m = Number.MIN_VALUE;
+    assert.deepEqual(localFdr([0.18, 0.63, 0.63], m), [m, m, m]);
+    assert.deepEqual(localFdr([m, m], 0.6), [m, m]);
+    assert.deepEqual(localFdr([m], 0.6), [m]);
+  });
+
   it("is not a method the post-hoc tests adjust by", () => {
     const groups = [
       [1, 4],
@@ -83,6 +91,14 @@ const TIE_SHARE = 0.2;
 const ZERO_SHARE = 0.05;
 const DECADES = 12;
 const SHARES = [1, 0.9, 0.5, 0.1];
+const TINY_SHARES = [Number.MIN_VALUE, 1e-310, 2.2250738585072014e-308];
+const TINY_LIST_SHARE = 0.3;
+const TINY_STEPS = 8;
+const FAR_BELOW = 2 ** -40;
+
+/** A list of a few subnormal p-values, where rounding of the products is coarsest. */
+const tinyPValues = (random: Random): number[] =>
+  Array.from({ length: 1 + Math.floor(random() * TINY_STEPS) }, () => Number.MIN_VALUE * (1 + Math.floor(random() * TINY_STEPS)));
 
 /** A list of p-values with ties, zeros and values over many decades. */
 const generatedPValues = (random: Random): number[] =>
@@ -102,33 +118,32 @@ describe(`PADJUST's local FDR over generated p-values (seed ${SEED})`, () => {
       assertClose(localFdr(ps, share), wanted, `${share} ${JSON.stringify(ps)}`);
     }));
 
-  it("rises with the p-value, stays in [0, 1], and scales with π₀ below the cap", () =>
+  it("rises with the p-value, stays in [0, 1], and falls with π₀, at ordinary and subnormal p-values and shares", () =>
     forTrials(SEED, TRIALS, (random) => {
-      const ps = generatedPValues(random);
-      const [whole, part] = [localFdr(ps, 1), localFdr(ps, pick(random, SHARES))];
-      const label = JSON.stringify(ps);
+      const ps = random() < TINY_LIST_SHARE ? tinyPValues(random) : generatedPValues(random);
+      const share = pick(random, [...SHARES, ...TINY_SHARES]);
+      const [whole, part] = [localFdr(ps, 1), localFdr(ps, share)];
+      const label = `${share} ${JSON.stringify(ps)}`;
       assert.ok(
-        whole.every((value) => value >= 0 && value <= 1),
+        [...whole, ...part].every((value) => value >= 0 && value <= 1),
         label,
       );
-      ps.forEach((p, i) => ps.forEach((q, j) => assert.ok(!(p < q) || (whole[i] ?? 0) <= (whole[j] ?? 0), label)));
+      [whole, part].forEach((answers) => ps.forEach((p, i) => ps.forEach((q, j) => assert.ok(!(p < q) || (answers[i] ?? 0) <= (answers[j] ?? 0), label))));
       whole.forEach((value, i) => assert.ok((part[i] ?? 0) <= value, label));
     }));
 
-  it("answers a 0 as the limit from above: within n smallest doubles of the answer with the smallest positive double in its place", () =>
+  it("answers a 0 as the limit from above: 0, the others as with a value far below every positive p-value in its place", () =>
     forTrials(SEED, TRIALS, (random) => {
       const ps = generatedPValues(random);
+      const below = Math.min(1, ...ps.filter((p) => p > 0)) * FAR_BELOW;
       const [atZero, nearZero] = [
         localFdr(ps, 1),
         localFdr(
-          ps.map((p) => (p === 0 ? Number.MIN_VALUE : p)),
+          ps.map((p) => (p === 0 ? below : p)),
           1,
         ),
       ];
       const label = JSON.stringify(ps);
-      ps.forEach((p, index) => {
-        if (p > 0) assert.ok(close(atZero[index], nearZero[index] ?? 0), label);
-        else assert.ok(atZero[index] === 0 && (nearZero[index] ?? 1) <= ps.length * Number.MIN_VALUE, label);
-      });
+      ps.forEach((p, index) => assert.ok(p > 0 ? close(atZero[index], nearZero[index] ?? 0) : atZero[index] === 0, label));
     }));
 });

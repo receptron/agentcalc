@@ -10,7 +10,8 @@
 - `local-fdr-math.ts` (pure): the Grenander slope of each distinct positive p-value, by pooling adjacent stretches (count, width) until the slopes fall, as scipy's PAVA fits statsmodels' decreasing isotonic regression; lfdr = min(1, π₀ · n · width / count). Slopes are compared crosswise so a tiny width cannot overflow one.
 - Names `"lfdr"` and `"local_fdr"`, in any case. The tail FDR statsmodels also returns is not exposed.
 - The third argument is π₀ for this method: 1 when left out, `#NUM!` outside (0, 1]. min(1, π₀/f) cannot be recovered from the π₀ = 1 answer.
-- A p-value of 0 (statsmodels refuses it): answers 0, the limit from above; the others answer as statsmodels does with the smallest positive double in its place.
+- A p-value of 0 (statsmodels refuses it): answers 0, the limit from above, and counts in n; only positive p-values enter the fit.
+- lfdr is formed as (larger of π₀ and width) · n/count · (smaller), so only the last product can fall below the normal doubles and rounding there cannot make it fall as p rises (checked over generated subnormal lists and shares).
 - The post-hoc tests' adjustment names (`ADJUST_METHOD_NAMES`) do not take it: a local FDR is not an adjusted p-value.
 
 ## Verification

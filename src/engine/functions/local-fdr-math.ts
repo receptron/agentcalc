@@ -45,17 +45,22 @@ function majorantStretches(positive: readonly [number, number][]): Stretch[] {
   return initial.reduce<Stretch[]>(appendDecreasing, []);
 }
 
-/** Each distinct positive p-value with its local FDR: π₀ · n · width / count, capped at 1. */
+/** π₀ · width · n / count, n / count applied to the larger factor first so that only the last product can fall below the normal doubles. */
+function stretchLfdr(stretch: Stretch, tests: number, nullShare: number): number {
+  const perCount = tests / stretch.count;
+  const [larger, smaller] = nullShare >= stretch.width ? [nullShare, stretch.width] : [stretch.width, nullShare];
+  return Math.min(1, larger * perCount * smaller);
+}
+
+/** Each distinct positive p-value with its local FDR. */
 function lfdrByValue(positive: readonly [number, number][], tests: number, nullShare: number): Map<number, number> {
-  const perValue = majorantStretches(positive).flatMap((stretch) =>
-    Array.from({ length: stretch.members }, () => Math.min(1, (nullShare * tests * stretch.width) / stretch.count)),
-  );
+  const perValue = majorantStretches(positive).flatMap((stretch) => Array.from({ length: stretch.members }, () => stretchLfdr(stretch, tests, nullShare)));
   return new Map(positive.map(([p], index) => [p, perValue[index] ?? 1]));
 }
 
 /**
  * The local FDR of each p-value among `pValues` (all in [0, 1]), in their order. statsmodels refuses a
- * p-value of 0; here it gets its limit from above, 0, and the others are fitted as statsmodels fits them.
+ * p-value of 0; here it answers 0 and counts toward n, and only the positive p-values enter the fit.
  */
 export function localFdr(pValues: readonly number[], nullShare: number): number[] {
   const positive = tally(pValues.filter((p) => p > 0));
