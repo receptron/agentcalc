@@ -97,11 +97,20 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale) / UNDERFLOW_LIFT;
 }
 
+/** Breaks about where two near-normal arms' densities multiply to their peak, B's scaled by 1/scale: between two narrow
+ *  arms far apart that peak lies deep in both tails, inside one wide piece of either arm's own breaks. */
+function productPeakBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
+  const [varianceA, varianceB] = [spreadOf(a) ** 2, (spreadOf(b) / scale) ** 2];
+  const peak = (meanOf(a) * varianceB + (meanOf(b) / scale) * varianceA) / (varianceA + varianceB);
+  const spread = Math.sqrt((varianceA * varianceB) / (varianceA + varianceB));
+  return SPREADS.map((k) => peak + k * spread).filter((x) => x > 0 && x < 1);
+}
+
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
 function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number): number {
   const scale = Math.exp(logScale);
-  const interior = interiorBreaks(a, b, scale);
+  const interior = [...interiorBreaks(a, b, scale), ...productPeakBreaks(a, b, scale)];
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
