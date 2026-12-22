@@ -1,0 +1,121 @@
+# /// script
+# requires-python = ">=3.12,!=3.14.1"
+# dependencies = ["mapie==1.6.0", "numpy==2.5.5", "scikit-learn==1.10.0"]
+# ///
+"""Reference answers for CONFORMAL.INTERVAL and CONFORMAL.SET from MAPIE 1.6.0 itself, over predictions drawn from
+a fixed seed. The models are prefit stand-ins that answer the drawn predictions for row indices, so MAPIE sees
+exactly the calibration and new predictions the engine is given.
+
+- "split": SplitConformalRegressor(prefit=True), conformity score "absolute".
+- "cqr" / "cqr-symmetric": ConformalizedQuantileRegressor(prefit=True) with a lower, upper and median model,
+  predict_interval(symmetric_correction=False / True).
+- CONFORMAL.SET: SplitConformalClassifier(prefit=True), conformity score "lac", predict_set.
+
+Writes tests/engine/fixtures/conformal-reference.json, which tests/engine/test_conformalReference.ts compares the
+engine against.
+Regenerate with:  uv run tests/tools/generate_conformal_reference.py && yarn format
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+from mapie.classification import SplitConformalClassifier
+from mapie.regression import ConformalizedQuantileRegressor, SplitConformalRegressor
+from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin
+
+SEED = 394
+CASES = 24
+OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "conformal-reference.json"
+ALPHAS = [0.05, 0.1, 0.2, 0.3]
+CLASS_COUNTS = [2, 3, 4]
+
+
+class Lookup(RegressorMixin, BaseEstimator):
+    """A fitted regressor answering a stored prediction for each row index in X."""
+
+    def __init__(self, table=None):
+        self.table = table
+
+    def fit(self, X, y=None):
+        return self
+
+    def predict(self, X):
+        return np.asarray(self.table)[np.asarray(X, dtype=int).ravel()]
+
+
+class LookupClassifier(ClassifierMixin, BaseEstimator):
+    """A fitted classifier answering stored class probabilities for each row index in X."""
+
+    def __init__(self, table=None, classes=None):
+        self.table = table
+        self.classes = classes
+
+    def fit(self, X, y=None):
+        return self
+
+    @property
+    def classes_(self):
+        return np.asarray(self.classes)
+
+    def predict_proba(self, X):
+        return np.asarray(self.table)[np.asarray(X, dtype=int).ravel()]
+
+    def predict(self, X):
+        return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
+
+
+def rows(count):
+    return np.arange(count).reshape(-1, 1)
+
+
+def split_case(rng, n, m, alpha):
+    actual = rng.normal(10, 3, n)
+    predicted = actual + rng.normal(0, 1.5, n)
+    fresh = rng.normal(10, 3, m)
+    model = Lookup(np.concatenate([predicted, fresh]))
+    conformal = SplitConformalRegressor(model, confidence_level=1 - alpha, prefit=True)
+    conformal.conformalize(rows(n), actual)
+    _, bounds = conformal.predict_interval(np.arange(n, n + m).reshape(-1, 1))
+    return {"kind": "interval", "method": "split", "alpha": alpha, "actual": actual.tolist(), "calibration": predicted.tolist(),
+            "fresh": fresh.tolist(), "bounds": bounds[:, :, 0].tolist()}
+
+
+def quantile_case(rng, n, m, alpha, symmetric):
+    actual = rng.normal(10, 3, n)
+    centre = np.concatenate([actual + rng.normal(0, 1, n), rng.normal(10, 3, m)])
+    lower = centre - rng.uniform(0.5, 3, n + m)
+    upper = centre + rng.uniform(0.5, 3, n + m)
+    models = [Lookup(lower), Lookup(upper), Lookup(centre)]
+    conformal = ConformalizedQuantileRegressor(models, confidence_level=1 - alpha, prefit=True)
+    conformal.conformalize(rows(n), actual)
+    _, bounds = conformal.predict_interval(np.arange(n, n + m).reshape(-1, 1), symmetric_correction=symmetric)
+    pairs = np.column_stack([lower, upper])
+    return {"kind": "interval", "method": "cqr-symmetric" if symmetric else "cqr", "alpha": alpha, "actual": actual.tolist(),
+            "calibration": pairs[:n].tolist(), "fresh": pairs[n:].tolist(), "bounds": bounds[:, :, 0].tolist()}
+
+
+def set_case(rng, n, m, alpha, classes):
+    probabilities = rng.dirichlet(np.ones(classes), n + m)
+    labels = np.array([rng.choice(classes, p=row) for row in probabilities[:n]])
+    model = LookupClassifier(probabilities, list(range(classes)))
+    conformal = SplitConformalClassifier(model, confidence_level=1 - alpha, conformity_score="lac", prefit=True)
+    conformal.conformalize(rows(n), labels)
+    _, sets = conformal.predict_set(np.arange(n, n + m).reshape(-1, 1))
+    return {"kind": "set", "alpha": alpha, "labels": (labels + 1).tolist(), "calibration": probabilities[:n].tolist(),
+            "fresh": probabilities[n:].tolist(), "sets": sets[:, :, 0].astype(bool).tolist()}
+
+
+def main():
+    rng = np.random.default_rng(SEED)
+    intervals, sets = [], []
+    for index in range(CASES):
+        n, m, alpha = int(rng.integers(50, 150)), int(rng.integers(3, 12)), ALPHAS[index % len(ALPHAS)]
+        intervals.append(split_case(rng, n, m, alpha))
+        intervals.append(quantile_case(rng, n, m, alpha, symmetric=index % 2 == 1))
+        sets.append(set_case(rng, n, m, alpha, CLASS_COUNTS[index % len(CLASS_COUNTS)]))
+    OUT.write_text(json.dumps({"cases": intervals + sets}, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,70 @@
+/**
+ * The rules of CONFORMAL.INTERVAL and CONFORMAL.SET, split conformal prediction as MAPIE 1.6 computes it: the
+ * calibration scores' ⌈(1 − α)(n + 1)⌉-th smallest is the threshold, which covers a new point with probability at
+ * least 1 − α when the points are exchangeable. Scores are |y − ŷ| (SplitConformalRegressor), max(lo − y, y − hi)
+ * for conformalized quantile regression (ConformalizedQuantileRegressor), and 1 − p of the true class for sets
+ * (SplitConformalClassifier's "lac").
+ */
+
+export const DEFAULT_ALPHA = 0.1;
+/** MAPIE admits a class whose score passes the threshold by no more than its machine-precision allowance. */
+const SET_ALLOWANCE = 1e-8;
+
+/** The ⌈(1 − α)(n + 1)⌉-th smallest score, or undefined when that passes the n scores. */
+export function conformalThreshold(scores: readonly number[], alpha: number): number | undefined {
+  const rank = Math.ceil((1 - alpha) * (scores.length + 1));
+  return rank > scores.length ? undefined : scores.toSorted((left, right) => left - right)[rank - 1];
+}
+
+/** Each new prediction ± the threshold of the absolute residuals. */
+export function splitIntervals(
+  actual: readonly number[],
+  predicted: readonly number[],
+  fresh: readonly number[],
+  alpha: number,
+): [number, number][] | undefined {
+  const threshold = conformalThreshold(
+    actual.map((value, at) => Math.abs(value - (predicted[at] ?? 0))),
+    alpha,
+  );
+  return threshold === undefined ? undefined : fresh.map((prediction) => [prediction - threshold, prediction + threshold]);
+}
+
+/** Each new quantile band widened as ConformalizedQuantileRegressor widens it: by default each side by the threshold,
+ *  at α/2, of how far the calibration values fall below the lower band or above the upper one; symmetric, both by the
+ *  threshold at α of the larger of the two. */
+export function quantileIntervals(
+  actual: readonly number[],
+  bands: readonly (readonly number[])[],
+  fresh: readonly (readonly number[])[],
+  alpha: number,
+  symmetric: boolean,
+): [number, number][] | undefined {
+  const below = actual.map((value, at) => (bands[at]?.[0] ?? 0) - value);
+  const above = actual.map((value, at) => value - (bands[at]?.[1] ?? 0));
+  const [lower, upper] = symmetric
+    ? Array.from({ length: 2 }, () =>
+        conformalThreshold(
+          below.map((gap, at) => Math.max(gap, above[at] ?? gap)),
+          alpha,
+        ),
+      )
+    : [conformalThreshold(below, alpha / 2), conformalThreshold(above, alpha / 2)];
+  if (lower === undefined || upper === undefined) return undefined;
+  return fresh.map(([low = 0, high = 0]) => [low - lower, high + upper]);
+}
+
+/** For each new row of class probabilities, whether each class is in its set: 1 − p within the threshold of the
+ *  calibration scores 1 − p(true class), classes counted from 0. */
+export function predictionSets(
+  labels: readonly number[],
+  probabilities: readonly (readonly number[])[],
+  fresh: readonly (readonly number[])[],
+  alpha: number,
+): boolean[][] | undefined {
+  const threshold = conformalThreshold(
+    labels.map((label, at) => 1 - (probabilities[at]?.[label] ?? 0)),
+    alpha,
+  );
+  return threshold === undefined ? undefined : fresh.map((row) => row.map((probability) => 1 - probability - threshold <= SET_ALLOWANCE));
+}
