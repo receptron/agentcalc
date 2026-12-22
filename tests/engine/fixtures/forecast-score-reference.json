@@ -8381,6 +8381,146 @@
     {
       "kind": "score",
       "actual": [1e308, 1.0],
+      "forecast": [-1e308, 1.0],
+      "lo": [0.0, 0.0],
+      "hi": [1.0, 2.0],
+      "train": [1.0, 2.0, 4.0],
+      "season": 1,
+      "q": 0.5,
+      "level": 95,
+      "scores": {
+        "mase": "overflow",
+        "rmsse": "overflow",
+        "smape": 0.0,
+        "wape": "overflow",
+        "pinball": "overflow",
+        "coverage": 0.5,
+        "winkler": "overflow"
+      }
+    },
+    {
+      "kind": "score",
+      "actual": [0.0, 1.0],
+      "forecast": [0.0, 1.0],
+      "lo": [1e308, 0.0],
+      "hi": [-1e308, 1.0],
+      "train": [1.0, 2.0, 4.0],
+      "season": 1,
+      "q": 0.5,
+      "level": 95,
+      "scores": {
+        "mase": 0.0,
+        "rmsse": 0.0,
+        "smape": 0.0,
+        "wape": 0.0,
+        "pinball": 0.0,
+        "coverage": 0.5,
+        "winkler": 1.0
+      }
+    },
+    {
+      "kind": "score",
+      "actual": [1e308],
+      "forecast": [-1e308],
+      "lo": [0.0],
+      "hi": [1.0],
+      "train": [1.0, 2.0, 4.0],
+      "season": 1,
+      "q": 0.5,
+      "level": 95,
+      "scores": {
+        "mase": "overflow",
+        "rmsse": "overflow",
+        "smape": null,
+        "wape": "overflow",
+        "pinball": "overflow",
+        "coverage": 0.0,
+        "winkler": "overflow"
+      }
+    },
+    {
+      "kind": "score",
+      "actual": [1e308],
+      "forecast": [0.0],
+      "lo": [0.0],
+      "hi": [1.0],
+      "train": [0.0, 1e308],
+      "season": 1,
+      "q": 0.5,
+      "level": 95,
+      "scores": {
+        "mase": 1.0,
+        "rmsse": null,
+        "smape": 1.0,
+        "wape": 1.0,
+        "pinball": 5e307,
+        "coverage": 0.0,
+        "winkler": "overflow"
+      }
+    },
+    {
+      "kind": "score",
+      "actual": [-1e308, 1.0],
+      "forecast": [1e308, 0.0],
+      "lo": [0.0, 0.0],
+      "hi": [1.0, 2.0],
+      "train": [1.0, 2.0, 4.0],
+      "season": 1,
+      "q": 0.0,
+      "level": 95,
+      "scores": {
+        "mase": "overflow",
+        "rmsse": "overflow",
+        "smape": 1.0,
+        "wape": "overflow",
+        "pinball": "overflow",
+        "coverage": 0.5,
+        "winkler": "overflow"
+      }
+    },
+    {
+      "kind": "score",
+      "actual": [-1e308, 1.0],
+      "forecast": [1e308, 0.0],
+      "lo": [0.0, 0.0],
+      "hi": [1.0, 2.0],
+      "train": [1.0, 2.0, 4.0],
+      "season": 1,
+      "q": 1.0,
+      "level": 95,
+      "scores": {
+        "mase": "overflow",
+        "rmsse": "overflow",
+        "smape": 1.0,
+        "wape": "overflow",
+        "pinball": "overflow",
+        "coverage": 0.5,
+        "winkler": "overflow"
+      }
+    },
+    {
+      "kind": "dm",
+      "actual": [0.0, 0.0, 0.0, 0.0],
+      "first": [0.0, 0.0, 1e154, 1e154],
+      "second": [0.0, 0.0, 0.0, 0.0],
+      "horizon": 1,
+      "loss": "mae",
+      "harvey": false,
+      "answer": [2.0, 0.045500263896358396, 2]
+    },
+    {
+      "kind": "dm",
+      "actual": [0.0, 0.0, 0.0, 0.0],
+      "first": [9007199254740991.0, 9007199254740994.0, 9007199254740991.0, 9007199254740992.0],
+      "second": [0.0, 0.0, 0.0, 0.0],
+      "horizon": 1,
+      "loss": "mae",
+      "harvey": false,
+      "answer": [3.1201853486215856e16, 0.0, 2]
+    },
+    {
+      "kind": "score",
+      "actual": [1e308, 1.0],
       "forecast": [9e307, 2.0],
       "lo": [8e307, 0.0],
       "hi": [1e308, 3.0],

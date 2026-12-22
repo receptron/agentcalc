@@ -13,6 +13,7 @@ export const FORECAST_METRICS = ["mase", "rmsse", "smape", "wape", "pinball", "c
 export type ForecastMetric = (typeof FORECAST_METRICS)[number];
 const INTERVAL_METRICS: readonly ForecastMetric[] = ["coverage", "winkler"];
 const BOUNDS = 2;
+const PERCENT = 100;
 export const isIntervalMetric = (metric: ForecastMetric): boolean => INTERVAL_METRICS.includes(metric);
 
 /** The holdout's points: the actual values, and the point forecast or, for an interval metric, the bounds. */
@@ -75,7 +76,10 @@ export function trainingPoints(cells: readonly CellValue[]): Read<(number | null
   return points.every((point) => point === null || typeof point === "number") ? points : VALUE_ERROR;
 }
 
-const meanOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+/** pandas' skipna: a NaN row is left out of a sum, and a mean of no rows is NaN. */
+const present = (values: readonly number[]): number[] => values.filter((value) => !Number.isNaN(value));
+const sumOf = (values: readonly number[]): number => present(values).reduce((sum, value) => sum + value, 0);
+const meanOf = (values: readonly number[]): number => sumOf(values) / present(values).length;
 const errorsOf = ({ actual, forecast }: ForecastPoints): number[] => actual.map((value, at) => value - (forecast[at] ?? 0));
 
 /** The training series' seasonal differences y[t] − y[t − season], a pair with a missing point left out. */
@@ -87,7 +91,6 @@ function seasonalDifferences(train: readonly (number | null)[], season: number):
 }
 
 const squares = (values: readonly number[]): number[] => values.map((value) => value * value);
-const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
 
 /** mase: the holdout's mean |error| over the mean |seasonal difference| of train; rmsse: the root of the ratio of
  *  their mean squares. No difference, or a scale of 0, is #DIV/0!. */
@@ -111,7 +114,10 @@ function weightedAbsolutePercentage(points: ForecastPoints): Read<number> {
   return scale === 0 ? DIV_ZERO_ERROR : sumOf(errorsOf(points).map(Math.abs)) / scale;
 }
 
-const pinball = (points: ForecastPoints, q: number): number => meanOf(errorsOf(points).map((error) => Math.max(q * error, (q - 1) * error)));
+/** The larger of two, a NaN left out as pandas' max_horizontal leaves it (0 · ∞ at q of 0 or 1). */
+const largerPresent = (a: number, b: number): number => (Number.isNaN(a) ? b : Number.isNaN(b) ? a : Math.max(a, b));
+
+const pinball = (points: ForecastPoints, q: number): number => meanOf(errorsOf(points).map((error) => largerPresent(q * error, (q - 1) * error)));
 
 const covered = ({ actual, forecast, upper }: ForecastPoints): number[] =>
   actual.map((value, at) => (value >= (forecast[at] ?? 0) && value <= (upper[at] ?? 0) ? 1 : 0));
@@ -119,9 +125,9 @@ const covered = ({ actual, forecast, upper }: ForecastPoints): number[] =>
 /** How far y falls outside [low, high], a fall below taking precedence as utilsforecast's when/otherwise. */
 const miss = (value: number, low: number, high: number): number => (value < low ? low - value : value > high ? value - high : 0);
 
-/** The mean of the interval's width plus 2/α times the miss, α = 1 − level. */
+/** The mean of the interval's width plus 2/α times the miss, α = (100 − level %) / 100 as utilsforecast forms it. */
 function winkler({ actual, forecast, upper }: ForecastPoints, level: number): number {
-  const penalty = 2 / (1 - level);
+  const penalty = 2 / ((PERCENT - PERCENT * level) / PERCENT);
   return meanOf(
     actual.map((value, at) => {
       const low = forecast[at] ?? 0;
@@ -143,6 +149,10 @@ const METRICS: Readonly<Record<ForecastMetric, Metric>> = {
   winkler: (points, options) => winkler(points, options.q),
 };
 
-/** FORECAST.SCORE: the metric over the points, every step in floating point as utilsforecast takes it, so a value
- *  past the largest number there is one here; an infinite answer is left for the caller to make #NUM!. */
-export const forecastScore = (metric: ForecastMetric, points: ForecastPoints, options: ForecastOptions): Read<number> => METRICS[metric](points, options);
+/** FORECAST.SCORE: the metric over the points, every step in floating point as utilsforecast takes it, rows that are
+ *  NaN left out of means and sums as pandas leaves them; a NaN answer is #DIV/0!, an infinite one is left for the
+ *  caller to make #NUM!. */
+export function forecastScore(metric: ForecastMetric, points: ForecastPoints, options: ForecastOptions): Read<number> {
+  const score = METRICS[metric](points, options);
+  return typeof score === "number" && Number.isNaN(score) ? DIV_ZERO_ERROR : score;
+}

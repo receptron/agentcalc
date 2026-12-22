@@ -135,9 +135,9 @@ def dm_case(rng):
     }
 
 
-def fixed_score_case(actual, forecast, lo, hi, train):
-    fields = {"actual": actual, "forecast": forecast, "lo": lo, "hi": hi, "train": train, "season": 1, "q": 0.5, "level": 95}
-    return {"kind": "score", **fields, "scores": scores(actual, forecast, lo, hi, train, 1, 0.5, 95)}
+def fixed_score_case(actual, forecast, lo, hi, train, q=0.5):
+    fields = {"actual": actual, "forecast": forecast, "lo": lo, "hi": hi, "train": train, "season": 1, "q": q, "level": 95}
+    return {"kind": "score", **fields, "scores": scores(actual, forecast, lo, hi, train, 1, q, 95)}
 
 
 def fixed_dm_case(actual, first, second, loss):
@@ -146,8 +146,18 @@ def fixed_dm_case(actual, first, second, loss):
 
 
 # Values whose sums, squares or powers leave the float range or reach its subnormals, where the engine follows
-# the libraries' floating point; and identical forecasts, a differential of no spread.
+# the libraries' floating point (rows that come out NaN skipped as pandas skips them); identical forecasts, a
+# differential of no spread; and differentials whose window sums would overflow, or lose a centred digit.
+BIG = 2.0**53
 FIXED_CASES = [
+    fixed_score_case([1e308, 1.0], [-1e308, 1.0], [0.0, 0.0], [1.0, 2.0], [1.0, 2.0, 4.0]),
+    fixed_score_case([0.0, 1.0], [0.0, 1.0], [1e308, 0.0], [-1e308, 1.0], [1.0, 2.0, 4.0]),
+    fixed_score_case([1e308], [-1e308], [0.0], [1.0], [1.0, 2.0, 4.0]),
+    fixed_score_case([1e308], [0.0], [0.0], [1.0], [0.0, 1e308]),
+    fixed_score_case([-1e308, 1.0], [1e308, 0.0], [0.0, 0.0], [1.0, 2.0], [1.0, 2.0, 4.0], q=0.0),
+    fixed_score_case([-1e308, 1.0], [1e308, 0.0], [0.0, 0.0], [1.0, 2.0], [1.0, 2.0, 4.0], q=1.0),
+    fixed_dm_case([0.0] * 4, [0.0, 0.0, 1e154, 1e154], [0.0] * 4, "mae"),
+    fixed_dm_case([0.0] * 4, [BIG - 1, BIG + 2, BIG - 1, BIG], [0.0] * 4, "mae"),
     fixed_score_case([1e308, 1.0], [9e307, 2.0], [8e307, 0.0], [1e308, 3.0], [1.0, 2.0, 4.0, 7.0]),
     fixed_score_case([5e-324, 0.0], [0.0, 0.0], [0.0, 0.0], [1.0, 1.0], [1.0, 2.0, 4.0]),
     fixed_dm_case([0.0, 0.0, 0.0], [1e150, 1e-20, 2e-20], [1e150, 0.0, 0.0], "mse"),

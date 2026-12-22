@@ -7,6 +7,8 @@
 
 import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { normalUpperTail, studentTwoTail } from "./distribution-math";
+import { scaleExponent, scaledBy } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -38,26 +40,32 @@ function lossDifferential(actual: readonly number[], first: readonly number[], s
 /** statsmodels' default lags: ⌈n^⅓⌉ as numpy rounds n ** (1/3), but at least h − 1. */
 export const defaultLags = (count: number, horizon: number): number => Math.max(horizon - 1, Math.ceil(count ** CUBE_ROOT));
 
-/** The Newey-West long-run variance of the mean of `values`, (Σ_{|l|≤L} (1 − |l|/(L + 1)) Σₜ uₜuₜ₋ₗ) / n², taken as
- *  Σₖ Sₖ² / (L + 1) / n² over every window sum Sₖ of L + 1 consecutive centred values (windows cut by the ends
- *  included, those holding every value summing to 0), each named by its first or last value: the same sum, in time
- *  proportional to n whatever L is. */
-function meanVariance(values: readonly number[], lags: number): number {
+/** Every window sum Sₖ of L + 1 consecutive centred values, windows cut by the ends included and those holding every
+ *  value left out (they sum to 0), each named by its first or last value so a huge L costs nothing. */
+function windowSums(values: readonly number[], lags: number): number[] {
   const count = values.length;
   const centre = values.reduce((sum, value) => sum + value, 0) / count;
   const prefix = values.reduce<number[]>(
     (sums, value) => {
-      sums.push((sums[sums.length - 1] ?? 0) + value - centre);
+      sums.push((sums[sums.length - 1] ?? 0) + (value - centre));
       return sums;
     },
     [0],
   );
-  const leading = (end: number): number => ((prefix[end + 1] ?? 0) - (prefix[Math.max(0, end - lags)] ?? 0)) ** SQUARE;
-  const trailing = (start: number): number => ((prefix[count] ?? 0) - (prefix[start] ?? 0)) ** SQUARE;
-  const ends = Array.from({ length: count }, (_, at) => at);
-  const starts = Array.from({ length: Math.min(lags, count - 1) }, (_, at) => count - 1 - at);
-  const total = ends.reduce((sum, end) => sum + leading(end), 0) + starts.reduce((sum, start) => sum + trailing(start), 0);
-  return total / (lags + 1) / (count * count);
+  const leading = Array.from({ length: count }, (_, end) => (prefix[end + 1] ?? 0) - (prefix[Math.max(0, end - lags)] ?? 0));
+  const trailing = Array.from({ length: Math.min(lags, count - 1) }, (_, at) => (prefix[count] ?? 0) - (prefix[count - 1 - at] ?? 0));
+  return [...leading, ...trailing];
+}
+
+/** The mean over its Newey-West standard error, √(Σ_{|l|≤L} (1 − |l|/(L + 1)) Σₜ uₜuₜ₋ₗ) / n, the Bartlett sum taken as
+ *  Σₖ Sₖ² / (L + 1): the same sum, in time proportional to n. The sums are divided by a power of two near their
+ *  largest first, so their squares neither overflow nor underflow where statsmodels' lag products do not. */
+function meanOverStandardError(values: readonly number[], lags: number): number {
+  const sums = windowSums(values, lags);
+  const exponent = scaleExponent(sums);
+  const root = Math.sqrt(scaledBy(sums, exponent).reduce((total, sum) => total + sum * sum, 0));
+  const mean = values.reduce((total, value) => total + value, 0) / values.length;
+  return timesPowerOfTwo((mean / root) * values.length * Math.sqrt(lags + 1), -exponent);
 }
 
 /** √((n − h)(n − h + 1)) / n, Harvey, Leybourne and Newbold's factor √((n + 1 − 2h + h(h − 1)/n) / n), with each
@@ -68,7 +76,7 @@ const harveyFactor = (count: number, horizon: number): number => (Math.sqrt(Math
  *  (statsmodels' infinite t). */
 function studentized(differential: readonly number[], lags: number): number {
   if (differential.every((value) => value === differential[0])) return Number.NaN;
-  return differential.reduce((sum, value) => sum + value, 0) / differential.length / Math.sqrt(meanVariance(differential, lags));
+  return meanOverStandardError(differential, lags);
 }
 
 /** The statistic and its two-sided p-value; a differential of no spread (or one loss not finite, as mape's at

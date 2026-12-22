@@ -37,7 +37,7 @@ describe("FORECAST.SCORE on a worked example", () => {
 
   it("scores an interval's coverage and Winkler score", () => {
     assert.equal(interval("coverage"), 0.75);
-    assert.equal(interval("winkler"), (2 + 1 + 1 + 2 + (2 / (1 - 0.95)) * 0.5) / 4);
+    assert.equal(interval("winkler"), (2 + 1 + 1 + 2 + (2 / ((100 - 95) / 100)) * 0.5) / 4);
     assert.equal(interval("winkler", ",,,0.5"), (6 + 4 * 0.5) / 4);
   });
 
@@ -238,8 +238,19 @@ describe("DM.TEST at a huge horizon and its flags", () => {
       const exact = 3 * Math.sqrt(horizon);
       assert.ok(Math.abs(statistic - exact) <= 1e-12 * exact, `${horizon}: ${statistic}`);
     });
+    const tiny: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** -300, 0]);
+    const statistic = Number(dm(',1E160,"mae"', tiny)[0]?.[1]);
+    assert.ok(Math.abs(statistic - 3e80) <= 1e-12 * 3e80, String(statistic));
     const harvey = dm(',1E160,"mae",TRUE', rows);
     assert.ok(Number.isFinite(harvey[0]?.[1]) && Number.isFinite(harvey[1]?.[1]), JSON.stringify(harvey));
+  });
+
+  it("takes time linear in n at h = n", { timeout: 20000 }, () => {
+    const count = 100000;
+    const actual = Array.from({ length: count }, () => 0);
+    const first = Array.from({ length: count }, (_, at) => at % 7);
+    const result = dieboldMariano(actual, first, actual, count, "mae", false);
+    assert.ok("statistic" in result && Number.isFinite(result.statistic) && result.lags === count - 1);
   });
 
   it("refuses a fractional horizon and a harvey that is not a flag", () => {
