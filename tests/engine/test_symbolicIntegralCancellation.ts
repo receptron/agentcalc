@@ -23,6 +23,8 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
       ...["((0.1+0.2)*x/(x+1)+(-0.3)*x/(x+1))*2^54+x", "(1)*x/(x^2+1)+(-1)*x/(1+x^2)+x", "(x+1)/(x^2+1)+(-(x+1))/(x^2+1)+x"],
       // Three terms that cancel only on paper: at a subnormal-scale x the engine flushes some products and not others.
       ...["(1)*x^3/(x^4 + 3) + (1)*x^3/(x^4 + 3) + (-2)*x^3/(x^4 + 3)", "(-1)*x^3 + (-2)*x^3 + (3)*x^3", "(1)*x^0+(1)*x^2+(-1)*x^2"],
+      // Equal squares written differently: a constant sum with no identity behind it.
+      "(-2)*(1*x + 0.5)^2 + (2)*(-1*x + -0.5)^2",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 

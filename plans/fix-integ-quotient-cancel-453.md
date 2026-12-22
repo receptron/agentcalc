@@ -20,9 +20,11 @@ Left as before: a divisor written differently (`x^2+1` against `1+x^2`), numerat
 
 ## Generated bodies
 
-`generatedBody` (symbolicIntegralChecks.ts) redraws a body when some shape's coefficients sum to 0. Three such terms,
-as `(-1)*x^3 + (-2)*x^3 + (3)*x^3` (`INTEG_SEED=88225`) or three over one divisor (`INTEG_SEED=120`), cancel only on
-paper and are rightly declined; they are pinned as declines instead.
+`generatedBody` (symbolicIntegralChecks.ts) redraws a body when two or more of its terms add up to a constant at three
+sample points, as the engine evaluates them. Such a sum is read only through an identity, so three like terms
+(`(-1)*x^3 + (-2)*x^3 + (3)*x^3`, `INTEG_SEED=88225`; three over one divisor, `INTEG_SEED=120`) and equal squares written
+differently (`(-2)*(1*x + 0.5)^2 + (2)*(-1*x + -0.5)^2`, `INTEG_SEED=10750`) are rightly declined; they are pinned as
+declines instead. A pair the identities do read (`SIN(u) - SIN(u)`) is redrawn too; the identity suites cover it.
 
 ## Verification
 
