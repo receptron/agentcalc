@@ -129,7 +129,9 @@ describe("FORMATNUMBER", () => {
     assert.equal(shownAlone('=FORMATNUMBER(FORMATNUMBER(2,"0.0"))'), 2);
     assert.equal(shownAlone('=FORMATNUMBER(FORMATNUMBER(2,"")+1)'), 3);
   });
+});
 
+describe("FORMATNUMBER's format against the cell's, and its refusals", () => {
   it("gives way to the cell's own format, but not to General", () => {
     assert.equal(shownAlone('=FORMATNUMBER(5,"0.00")', "0%"), "500%");
     assert.equal(shownAlone('=FORMATNUMBER(5,"0.00")', "General"), "5.00");
