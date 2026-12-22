@@ -58,6 +58,13 @@ const oneRow = (gradient: number[], row: number[], value: number, box = gradient
 });
 
 describe("isColumnUnrepresentable", () => {
+  it("is true where h's terms' sizes overflow when summed, though each product is finite and h is 0", () => {
+    const t = 2 ** 26;
+    const terms = (size: number): boolean => isColumnUnrepresentable(oneRow([-t, -t, -t, -t], [size, size, -size, -size], 0), [t, t, t, t]);
+    assert.equal(terms(2 ** 997), true);
+    assert.equal(terms(2 ** 995), false);
+  });
+
   it("is true where a row's least-distance column [g·E⁻¹, h] comes within the headroom of overflow", () => {
     assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e308, 0], 0), [-1, 0]), true);
     assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e300, 0], 0), [-1, 0]), false);

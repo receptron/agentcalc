@@ -29,8 +29,11 @@ describe("the search with LAMBDA constraints: overflow in scipy's reductions", (
       `=MINIMIZE(LAMBDA(p,(INDEX(p,2)-2^26)^2/2+INDEX(p,3)*(INDEX(p,3)-2)/4096),{0,0,0},,,,,,,,LAMBDA(p,2^${power}*(INDEX(p,1)-INDEX(p,2))),LAMBDA(p,INDEX(p,1)-2^26))`;
     assert.deepEqual(spilled(free("998")), ["#NUM!"]);
     assert.deepEqual(spilled(held("998")), ["#NUM!"]);
-    // At 2^997 scipy converges (status 0) at x = y = 2^26 with z at 0, short of z = 1, and the engine stops there too.
-    [free("997"), held("997")].forEach((formula) => {
+    // At 2^997 scipy converges (status 0) at x = y = 2^26 with z at 0, short of z = 1; the bound on every order of h's
+    // terms refuses it (ledger 0h, one way). At 2^996 the engine stops where scipy does.
+    assert.deepEqual(spilled(free("997")), ["#NUM!"]);
+    assert.deepEqual(spilled(held("997")), ["#NUM!"]);
+    [free("996"), held("996")].forEach((formula) => {
       const [x = Number.NaN, y = Number.NaN, z = Number.NaN] = spilled(formula).map(Number);
       assert.ok(Math.abs(x - 2 ** 26) <= 1e-6 && Math.abs(y - 2 ** 26) <= 1e-6 && Math.abs(z) < 1e-3, formula);
     });
@@ -49,5 +52,14 @@ describe("the search with LAMBDA constraints: overflow in scipy's reductions", (
     assert.deepEqual(spilled(formula("-1.4E308")), ["#NUM!"]);
     assertLandsOn(formula("-1.4E300"), [0, 0.5], -0.25);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,INDEX(p,1)-INDEX(p,2)/2048),{0,0},,,,,,,,LAMBDA(p,-1.4E308*INDEX(p,1)))"), ["#NUM!"]);
+  });
+
+  it("is #NUM! where h's terms' sizes overflow when summed in any order, as scipy's status 4 at 2^997; one way at 2^996", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,((INDEX(p,2)-2^26)^2+(INDEX(p,4)-2^26)^2)/2+INDEX(p,5)*(INDEX(p,5)-2)/4096),{0,0,0,0,0},,,,,,,,LAMBDA(p,-2^${power}*(INDEX(p,1)-INDEX(p,2)+INDEX(p,3)-INDEX(p,4))),LAMBDA(p,HSTACK(INDEX(p,1)-2^26,INDEX(p,3)-2^26)))`;
+    assert.deepEqual(spilled(formula("997")), ["#NUM!"]);
+    // scipy answers at 2^996 (status 0); the bound on every order refuses it, the documented one-way limit.
+    assert.deepEqual(spilled(formula("996")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("995")), [67108864, 67108864, 67108864, 67108864, 0, 0, 36]);
   });
 });
