@@ -121,9 +121,6 @@ const isNear = (answer: readonly unknown[], expected: readonly number[]): boolea
 // Kraft's stopping tests are absolute, with scipy's default acc: a point whose f is this close to the minimum's is one
 // they cannot tell from it.
 const KRAFT_ACCURACY = 1e-6;
-// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still a few times
-// that above the minimum's, as scipy's do (the general limit); this many shares leaves room over the worst measured.
-const KRAFT_STOP_SHARES = 10;
 
 /** Where scipy does not reach the minimum, what its stopping could answer: the point it stops at, or one whose f is
  *  within Kraft's accuracy of that point's or of the minimum's. */
@@ -351,6 +348,10 @@ function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
   return { found, expected, objective };
 }
 
+// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still a few times
+// that above the projection's, as scipy's do (the general limit); this many shares leaves room over the worst measured.
+const KRAFT_STOP_SHARES = 10;
+
 /** The projection, or a point Kraft's absolute tests stop at, as scipy's do: f within KRAFT_STOP_SHARES of their accuracy. */
 const assertProjected = (target: number[], normal: number[], rhs: number): void => {
   const { found, expected, objective } = halfSpaceProjection(target, normal, rhs);
@@ -515,6 +516,11 @@ function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): bool
   });
 }
 
+// Kraft's first-order test can stop where the step's predicted change is below their accuracy while f is still a few
+// times that above the minimum's, as scipy's does; this many shares covers the worst measured and still rejects the
+// iterate before such a stop.
+const QP_STOP_SHARES = 4;
+
 describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
   it("on scaled, ill-conditioned programs answers QUADPROG's optimum, a point Kraft's tests cannot tell from it, or #NUM!", () => {
     const placed: number[] = [];
@@ -566,7 +572,8 @@ function assertLandsOnOptimum(seed: number): void {
     const found = constrainedMinimum({ objective, start, box: program.bounds, constraints, evaluations: EVALUATIONS });
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify({ program, found }));
     const tolerance = PROGRAM_TOLERANCE * scale(exact.fun);
-    assert.ok(Math.abs(found.value - exact.fun) < KRAFT_STOP_SHARES * KRAFT_ACCURACY, JSON.stringify({ program, found, exact }));
+    const context = JSON.stringify({ program, found, exact });
+    assert.ok(found.value - exact.fun < QP_STOP_SHARES * KRAFT_ACCURACY && exact.fun - found.value < KRAFT_ACCURACY, context);
     assert.ok(
       rowsMiss(program.inequalities, found.x, false) <= tolerance && rowsMiss(program.equalities, found.x, true) <= tolerance,
       JSON.stringify({ program, found }),
