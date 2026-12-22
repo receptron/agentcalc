@@ -33,6 +33,11 @@ F_TAILS = [
     (1 / 8.666545378453628e-217, 2, 3),
 ]
 MCNEMAR = [(2, 1085), (3, 1091)]
+# Shapes large enough for the beta's expansion about its mean: (x, d1, d2) with even d's, and McNemar's counts.
+LARGE_SHAPE_F = [(0.9701083697497525, 16000000, 4000000), (1 / 0.9701083697497525, 4000000, 16000000)]
+LARGE_SHAPE_MCNEMAR = [(972816, 972816 + 1027185)]
+# Binomial terms past this share of the sum are dropped.
+SUM_RELATIVE = mpmath.mpf(2) ** -200
 # The first is below the central-mass bound of ν, whose mass takes the other beta route.
 CENTRAL_MASS = [(1e-314, 0.01), (8.1559192e-316, 0.24876370662673802), (1.61095650257e-313, 1.9666723738015859), (2.35060764653e-313, 9.185144686393603)]
 
@@ -59,6 +64,30 @@ def mcnemar(smaller, discordant):
     return {"smaller": smaller, "discordant": discordant, "units": float(2 * tail * 2**1074)}
 
 
+def binomial_tail_from(n, k, p, step):
+    """Σ C(n, i) p^i (1 − p)^(n − i) from i = k in direction `step` (−1 down, +1 up), where the terms fall that way."""
+    log_term = mpmath.loggamma(n + 1) - mpmath.loggamma(k + 1) - mpmath.loggamma(n - k + 1) + k * mpmath.log(p) + (n - k) * mpmath.log(1 - p)
+    term, total, i = mpmath.exp(log_term), mpmath.mpf(0), k
+    while term > SUM_RELATIVE * total or total == 0:
+        total += term
+        ratio = (i * (1 - p)) / ((n - i + 1) * p) if step < 0 else ((n - i) * p) / ((i + 1) * (1 - p))
+        term, i = term * ratio, i + step
+    return total
+
+
+def large_shape_f(x, d1, d2):
+    """Twice the smaller F tail with even d's: I_s(a, b) = P(Bin(a + b − 1, s) ≥ a), s = d1·x/(d1·x + d2)."""
+    a, b, x = d1 // 2, d2 // 2, mpmath.mpf(x)
+    n, share = a + b - 1, d1 * x / (d1 * x + d2)
+    smaller = binomial_tail_from(n, a, share, 1) if a > n * share else binomial_tail_from(n, a - 1, share, -1)
+    return {"x": float(x), "d1": d1, "d2": d2, "units": units(2 * smaller)}
+
+
+def large_shape_mcnemar(smaller, discordant):
+    tail = binomial_tail_from(discordant, smaller, HALF, -1)
+    return {"smaller": smaller, "discordant": discordant, "units": units(2 * tail)}
+
+
 def central_mass(t, df):
     t, df = mpmath.mpf(t), mpmath.mpf(df)
     return {"t": float(t), "df": float(df), "units": units(HALF * mpmath.betainc(HALF, df / 2, 0, t * t / (df + t * t), regularized=True))}
@@ -68,8 +97,8 @@ def main():
     mpmath.mp.prec = PRECISION_BITS
     payload = {
         "twoSidedT": [two_sided_t(*row) for row in TWO_SIDED_T],
-        "fTails": [f_tails(*row) for row in F_TAILS],
-        "mcnemar": [mcnemar(*row) for row in MCNEMAR],
+        "fTails": [f_tails(*row) for row in F_TAILS] + [large_shape_f(*row) for row in LARGE_SHAPE_F],
+        "mcnemar": [mcnemar(*row) for row in MCNEMAR] + [large_shape_mcnemar(*row) for row in LARGE_SHAPE_MCNEMAR],
         "centralMass": [central_mass(*row) for row in CENTRAL_MASS],
     }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")

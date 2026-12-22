@@ -13,8 +13,7 @@ subnormal answer twice: once onto the subnormal grid, then again (halving) or at
 - Not scaled: the correlation p, the beta quadrature's tails, the binomial upper tail and the negative binomial CDF,
   `BETA`'s incomplete beta. Already scaled inside: the F tails' and the t tail's own `scale`.
 - Left as they are: the noncentral t sums Poisson-weighted betas (many roundings by construction); `ANSARI.TEST`'s
-  exact p is a count ratio, not a beta; twice a normal tail (two-sided z, and the t past `LARGE_DF` in
-  `studentTwoTail`) is a separate change: the whole two-sided normal tail is the incomplete gamma at z²/2 without a
+  exact p is a count ratio, not a beta; twice a normal tail (two-sided z, and `studentTwoTail`'s own branch past `LARGE_DF`) is a separate change: the whole two-sided normal tail is the incomplete gamma at z²/2 without a
   scale, while a halved one-sided normal tail would need the gamma's `scale` below 1.
 
 ## Approach
@@ -22,7 +21,13 @@ subnormal answer twice: once onto the subnormal grid, then again (halving) or at
 - `scaled-once-math.ts` (pure): `scaledOnce(factor, compute)` returns factor · compute(1) as it stands wherever that
   product is normal, so every normal answer is main's bit for bit, and compute(factor) otherwise, the factor applied
   before the answer's own rounding.
-- The t sites take `doubledStudentTail(t, ν)` = `scaledOnce(2, scale => studentUpperTail(t, ν, scale))`.
+- The t sites take `doubledStudentTail(t, ν)` = `scaledOnce(2, scale => studentUpperTail(t, ν, scale))`; past
+  `LARGE_DF` that passes the scale to the incomplete gamma, which takes a factor above 1.
+- `largeShapeBeta.ts`'s expansion about the mean multiplied a subnormal exponential by its factors, rounding on the
+  subnormal grid at each product; below a threshold it now works raised by a power of 2 and lowers once. A normal
+  exponential is raised exactly, so every normal answer keeps its bits.
+- A p that is normal is main's; a quantity computed downstream from a subnormal p (an adjusted p in `CONOVER.TEST`,
+  Dunnett's Bonferroni bound) starts from the once-rounded p and can move in its last unit, normal or not.
 - The incomplete beta's lower side took a front as vanished by the unscaled bound; a scale above 1 now lifts that
   bound by ln scale (`lowerScaleLift`), so a doubled tail of a unit or so, and an inverse's scaled target, is no
   longer 0.

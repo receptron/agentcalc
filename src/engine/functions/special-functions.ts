@@ -192,7 +192,7 @@ function betaFront(logX: number, logComplement: number, x: number, complement: n
  *  of 2, so it is exact: ½ or 1 for a t tail, or a subnormal target's scale above 1. Every route whose answer can be
  *  subnormal applies it before that answer is rounded, so a caller's ½ does not round it twice and a target's scale
  *  keeps the digits below the subnormal grid; the routes whose answer is near 1 multiply their rounded answer. The
- *  vanishing tests are not scaled: an answer they send to 0 is below half the smallest double, under any target.
+ *  lower side's vanishing test is lifted by a scale above 1, so a doubled tail of about a unit is not sent to 0.
  *  `logComplementLow`, what ln(1 − x) left out where the caller keeps it, is read only by the small-shape route. */
 export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1, logComplementLow?: number): number {
   if (logX === -Infinity) return 0;
