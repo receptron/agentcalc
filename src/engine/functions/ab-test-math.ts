@@ -13,11 +13,19 @@ import { allRead, type Read } from "./table-args";
 
 // The exact sum runs over the whole shape's terms; past this many, the quadrature is used instead.
 export const EXACT_TERMS = 10000;
-// The lift's search runs over u = ln(1 + lift); the bracket's half-width doubles from the first until it holds
-// the root, the last past where e^u overflows, so a heavy-tailed posterior's quantile is still bracketed.
+// The lift's search runs over u = ln(1 + lift); the bracket's half-width doubles from the first (on the log ratio's
+// scale) until it holds the root, the last past where e^u overflows, so a heavy-tailed posterior's quantile is still bracketed.
 const FIRST_HALF_WIDTH = 1;
 const BRACKET_DOUBLINGS = 11;
+// The quantile's tolerance, relative to the log ratio's spread where that spread is below 1.
 const ROOT_TOLERANCE = 1e-13;
+// Brent stops once half its bracket is below half its tolerance; below a few of the smallest double that half rounds
+// to 0 and the search runs out of iterations instead.
+const SMALLEST_TOLERANCE = 4 * Number.MIN_VALUE;
+const toleranceOn = (scale: number): number => Math.max(ROOT_TOLERANCE * scale, SMALLEST_TOLERANCE);
+// A root far below its first tolerance (a tail of a shape below 1 holds the quantile far inside the spread) is sought
+// again, to a tolerance relative to itself, at most this many times.
+const ROOT_REFINEMENTS = 3;
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
 function exactBBeatsA(a: BetaShape, b: BetaShape): number {
@@ -73,19 +81,41 @@ function logRatioBelow(a: BetaShape, b: BetaShape, p: number, quadrature: BetaQu
   };
 }
 
-/** The bracket [lower, upper] about ln(E[pB] / E[pA]) where `f` changes sign, its half-width doubled each time; null when it never does. */
-function bracketed(f: (u: number) => number, centre: number): [number, number] | null {
-  const width = Array.from({ length: BRACKET_DOUBLINGS }, (_, index) => FIRST_HALF_WIDTH * 2 ** index).find(
-    (span) => Math.sign(f(centre - span)) !== Math.sign(f(centre + span)),
-  );
+/** The bracket [lower, upper] about ln(E[pB] / E[pA]) where `f` changes sign, its half-width doubled each time from
+ *  `first`; null when it never does. */
+function bracketed(f: (u: number) => number, centre: number, first: number): [number, number] | null {
+  const doublings = BRACKET_DOUBLINGS + Math.ceil(-Math.log2(first));
+  const width = Array.from({ length: doublings }, (_, index) => first * 2 ** index).find((span) => Math.sign(f(centre - span)) !== Math.sign(f(centre + span)));
   return width === undefined ? null : [centre - width, centre + width];
+}
+
+/** About the spread of ln p for p ~ Beta(α, β): its variance ψ′(α) − ψ′(α + β) is near (1 − mean)/α for a large α,
+ *  taken from β/(α + β) so it neither cancels nor rounds away beside a mean near 1, and rooted factor by factor so it
+ *  does not underflow. */
+const logSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(beta / (alpha + beta)) / Math.sqrt(alpha);
+
+/** The scale the quantile is sought on: the log ratio's spread, up to 1, so an interval far narrower than 1 is
+ *  bracketed and found to digits of its own width (never 0, so the bracket's doublings stay finite). */
+const rootScale = (a: BetaShape, b: BetaShape): number => Math.max(Number.MIN_VALUE, Math.min(1, Math.hypot(logSpreadOf(a), logSpreadOf(b))));
+
+/** `root`, found to `tolerance`, sought again within that tolerance until it is found relative to itself; the last
+ *  estimate stands where a round finds no sign change about it. */
+function refinedRoot(f: (u: number) => number, root: number, tolerance: number, rounds: number): number {
+  if (rounds === 0 || tolerance <= ROOT_TOLERANCE * Math.abs(root)) return root;
+  const finer = toleranceOn(Math.max(Math.abs(root), tolerance));
+  const refined = brentRoot(f, root - tolerance, root + tolerance, finer);
+  return isSpreadsheetErrorValue(refined) ? root : refinedRoot(f, refined, finer, rounds - 1);
 }
 
 /** The log ratio ln pB − ln pA's lower `tail` quantile. */
 function logRatioQuantile(a: BetaShape, b: BetaShape, tail: number, quadrature: BetaQuadrature): Read<number> {
   const f = logRatioBelow(a, b, tail, quadrature);
-  const bracket = bracketed(f, Math.log(meanOf(b) / meanOf(a)));
-  return bracket ? brentRoot(f, bracket[0], bracket[1], ROOT_TOLERANCE) : NUM_ERROR;
+  const scale = rootScale(a, b);
+  const bracket = bracketed(f, Math.log(meanOf(b) / meanOf(a)), FIRST_HALF_WIDTH * scale);
+  if (!bracket) return NUM_ERROR;
+  const tolerance = toleranceOn(scale);
+  const root = brentRoot(f, bracket[0], bracket[1], tolerance);
+  return isSpreadsheetErrorValue(root) ? root : refinedRoot(f, root, tolerance, ROOT_REFINEMENTS);
 }
 
 const liftOf = (u: number): Read<number> => (Number.isFinite(Math.expm1(u)) ? Math.expm1(u) : NUM_ERROR);

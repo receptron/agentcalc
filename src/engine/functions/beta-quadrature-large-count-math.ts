@@ -91,11 +91,13 @@ const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCent
 /** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, 0, and doubling steps from
  *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
  *  its tail to be integrated). Over t the density falls as e^{αt} below 0 and e^{−βt} above it, so each bound is
- *  measured from 0 as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
+ *  measured from 0 and from B's placed spreads as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
 function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[]): number[] {
   const centre = logitCentreOf(a);
-  const low = Math.min(centre, 0) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
-  const high = Math.max(centre, 0) + TAIL_E_FOLDS / Math.min(a.beta, 1);
+  // B's transition, where g turns, can lie past A's own tails: the weighted integrand then lives beyond it.
+  const reach = placedShapes.slice(1).flatMap(aroundLogit).filter(Number.isFinite);
+  const low = Math.min(centre, 0, ...reach) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
+  const high = Math.max(centre, 0, ...reach) + TAIL_E_FOLDS / Math.min(a.beta, 1);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
   const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
