@@ -364,6 +364,20 @@ export function indexCallReference(text: string, context: EvaluatorContext, pick
   return reference === null || typeof reference === "string" ? reference : reference.code;
 }
 
+const WHOLE_REFERENCE_CALL = /^(OFFSET|INDIRECT)\s*\(/i;
+
+/** The reference an OFFSET or INDIRECT call `text`, whole, names, or the error code it answers (#REF! for a sheet the
+ *  workbook does not have); null for any other text, or one that answers anew, which is read in its written turn. A
+ *  reference OFFSET moves from may be a call's, read through `referenceOf`. */
+export function referenceCallAnswer(text: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string | null {
+  const name = WHOLE_REFERENCE_CALL.exec(text)?.[1];
+  const open = text.indexOf("(");
+  if (name === undefined || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
+  if (!answersAlikeReadAhead(text, blankedLiterals(text))) return null;
+  const reference = resolvedCall(name, text.slice(open + 1, -1), context, referenceOf);
+  return namesMissingSheet(reference, context.sheetNames) ? REF_ERROR.code : reference;
+}
+
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
 
 /** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference
@@ -428,10 +442,21 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
  *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
  *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
 const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
-  !computesAnOffsetBase(blanked) &&
-  evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name)) &&
-  !handsAnewByName(blanked);
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && readsCallsAhead(formula, blanked);
+
+const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
+
+/** Whether `formula`'s reference calls read ahead answer as each would in its written turn, as readsAheadBesideChoice
+ *  asks of a formula naming a choosing call: a formula that no longer names one is read with no such check. */
+export const readsReferenceCallsAhead = (formula: string): boolean => readsCallsAhead(formula, blankedLiterals(formula));
+
+/** Whether `text` answers alike however often it is read, drawing nothing itself or through a helper handed a name. */
+export const answersAlikeAhead = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
+
+/** Whether `text` (`blanked` its literal-blanked text) answers alike however often it is read: it calls nothing that
+ *  answers anew and hands no such function to a helper by name. */
+const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
+  evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && !handsAnewByName(blanked);
 
 /** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the
  *  clock, or a workbook's own function. Read by spelling alone, so a LET or LAMBDA name spelled as one counts too. */
@@ -455,4 +480,12 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;
   }, formula);
+}
+
+/** Whether `blanked` holds an OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY or INDEX call outside `start`..`close` that an
+ *  argument read only when needed keeps for its piece: taking the choosing call there would let it be read ahead. */
+export function holdsHeldReferenceCall(blanked: string, start: number, close: number): boolean {
+  const held = heldBackPositions(blanked);
+  const calls = [...matchesStartingNames(blanked, REFERENCE_CALL), ...matchesStartingNames(blanked, INDEX_CALL)];
+  return calls.some(({ index = 0 }) => held[index] === true && (index < start || index > close));
 }
