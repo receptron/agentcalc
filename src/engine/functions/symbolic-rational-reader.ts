@@ -2,17 +2,34 @@
  * A LAMBDA body read as a ratio of two polynomials in x with exact rational coefficients, for INTEG.TEXT's
  * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
  * as the decimal it is written as, so no coefficient moves. Anything else, or a degree past
- * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null, and so is a part
- * written from numbers alone whose exact value disagrees with the value the engine computes for it. A part with x is
- * also read in doubles by the engine's own steps, coefficient by coefficient, and one whose exact coefficients disagree
- * with those is reported as disagreeing: its terms do not cancel in the engine as they do on paper. Pure.
+ * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null.
+ *
+ * Each part is also read in doubles by the engine's own steps, and a coefficient is held where that double is the one
+ * nearest its exact value. A part written from numbers alone that the engine does not hold is no usable ratio: the
+ * rules keep it as written, so their text computes what the body does. A sum that cancels past rounding is read only
+ * where its contributions and result are held; any other is reported as disagreeing, and no rule integrates it. Pure.
  */
 
 import type { Fraction } from "./rational-math";
-import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
+import { power } from "../math-ops";
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { add, divide, fraction, multiply, ONE, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
 import { agreesWithEngine, numberTreeValue, STEP_ERROR } from "./symbolic-float";
-import { coefficientsAgree, floatAdd, floatMultiply, floatNegate, floatPower, floatSubtract, type FloatPolynomial } from "./symbolic-float-polynomial";
+import {
+  cancelsPastRounding,
+  fitted,
+  floatAdd,
+  floatDivide,
+  floatMultiply,
+  floatNegate,
+  floatPower,
+  floatSubtract,
+  heldCoefficients,
+  nearestDouble,
+  productInputsHeld,
+  type FloatPolynomial,
+} from "./symbolic-float-polynomial";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -50,96 +67,171 @@ const bounded = (ratio: Ratio): Ratio | null =>
 const sameCoefficients = (a: RationalPolynomial, b: RationalPolynomial): boolean =>
   a.length === b.length && a.every((q, k) => q.numerator === b[k]?.numerator && q.denominator === b[k]?.denominator);
 
-interface FloatRatio {
-  top: FloatPolynomial;
-  bottom: FloatPolynomial;
-}
+const sameDoubles = (a: FloatPolynomial, b: FloatPolynomial): boolean => a.length === b.length && a.every((c, k) => c === b[k]);
 
-/** A part's exact ratio beside the one the engine's own steps reach, coefficient by coefficient. */
+/** A ratio over a constant is kept over 1, so its top is the polynomial the engine's quotients compute. */
+const isConstant = (p: RationalPolynomial): boolean => p.length <= 1;
+
+/** Which coefficients of a bottom are the doubles nearest their exact values. */
+const bottomHeld = (r: Reading): boolean[] => r.exact.bottom.map((q, k) => r.float.bottom[k] === nearestDouble(q));
+
+/**
+ * How a reading may be used: written exactly into a text, or only as a factor such as an exponent or a slope, whose
+ * rounding the text multiplies rather than cancels (a constant from numbers alone the engine computes up to rounding),
+ * or not at all.
+ */
+type Use = "written" | "factor" | "none";
+
+const USE_ORDER: readonly Use[] = ["none", "factor", "written"];
+
+const weaker = (a: Use, b: Use): Use => (USE_ORDER.indexOf(a) <= USE_ORDER.indexOf(b) ? a : b);
+
+/** A part's exact ratio beside its doubles from the engine's own steps, which top coefficients are held, and whether it may be written. */
 interface Reading {
   exact: Ratio;
-  float: FloatRatio;
+  float: { top: FloatPolynomial; bottom: FloatPolynomial };
+  held: readonly boolean[];
+  use: Use;
 }
 
-/** A part with x whose exact ratio the engine's own steps do not reach: no rule may integrate it, whole or term by term. */
+/** A part with x read as a sum that cancels past rounding where the engine's doubles do not: no rule may integrate it. */
 const DISAGREES = "disagrees";
 
 /** A part's reading, null where it is no ratio, or DISAGREES. */
 type Read = Reading | null | typeof DISAGREES;
 
-/** Turns a combined exact ratio and its double counterpart into a reading. */
-type Keep = (exact: Ratio | null, float: FloatRatio) => Read;
+/** Whether a cancellation is checked: off inside a part written from numbers alone, which is checked once as a whole. */
+type Mode = "checked" | "unchecked";
 
-/** Keeps a reading only where every exact coefficient agrees with the engine's, so no cancellation is read that it does not make. */
-function agreed(exact: Ratio | null, float: FloatRatio): Read {
-  if (exact === null) return null;
-  return coefficientsAgree(exact.top, float.top) && coefficientsAgree(exact.bottom, float.bottom) ? { exact, float } : DISAGREES;
+/** A reading from an exact ratio (null past the bounds) and its doubles, cut to the exact ratio's length. */
+function reading(exact: Ratio | null, float: Reading["float"], inputsHeld: (k: number) => boolean, use: Use): Reading | null {
+  const ratio = exact === null ? null : bounded(exact);
+  if (ratio === null) return null;
+  const top = fitted(float.top, ratio.top.length);
+  return { exact: ratio, float: { top, bottom: fitted(float.bottom, ratio.bottom.length) }, held: heldCoefficients(ratio.top, top, inputsHeld), use };
 }
 
-/** Keeps any reading: for the steps inside a part written from numbers alone, which is checked once as a whole. */
-const unchecked: Keep = (exact, float) => (exact === null ? null : { exact, float });
+const constant = (q: Fraction, value: number, inputsHeld: boolean, use: Use): Reading | null =>
+  reading({ top: trim([q]), bottom: [ONE] }, { top: [value], bottom: [1] }, () => inputsHeld, use);
 
-type FloatStep = (a: FloatPolynomial, b: FloatPolynomial) => number[];
+const negated = (a: Reading): Reading | null =>
+  reading(
+    { top: polyScale(a.exact.top, MINUS_ONE), bottom: a.exact.bottom },
+    { top: floatNegate(a.float.top), bottom: a.float.bottom },
+    (k) => a.held[k] === true,
+    a.use,
+  );
 
-/** a/b ± c/d, over b alone when b and d are the same; `negate` says whether the second part is subtracted. */
-function sum(keep: Keep, a: Reading, b: Reading, negate: boolean): Read {
-  const second = negate ? negated(b.exact) : b.exact;
-  const step: FloatStep = negate ? floatSubtract : floatAdd;
-  if (sameCoefficients(a.exact.bottom, b.exact.bottom)) {
-    return keep(bounded({ top: polyAdd(a.exact.top, second.top), bottom: a.exact.bottom }), { top: step(a.float.top, b.float.top), bottom: a.float.bottom });
+/** a·b, as polynomials over their bottoms. */
+function product(a: Reading, b: Reading): Reading | null {
+  const top = polyMultiply(a.exact.top, b.exact.top);
+  const float = { top: floatMultiply(a.float.top, b.float.top), bottom: floatMultiply(a.float.bottom, b.float.bottom) };
+  return reading(
+    { top, bottom: polyMultiply(a.exact.bottom, b.exact.bottom) },
+    float,
+    productInputsHeld(a.exact.top, a.held, b.exact.top, b.held),
+    weaker(a.use, b.use),
+  );
+}
+
+/** a / b, dividing each coefficient by a constant b as the engine divides, else over b; null when b is 0. */
+function quotient(a: Reading, b: Reading): Reading | null {
+  if (b.exact.top.length === 0) return null;
+  const use = weaker(a.use, b.use);
+  const [divisor] = b.exact.top;
+  if (isConstant(b.exact.top) && isConstant(b.exact.bottom) && divisor !== undefined) {
+    const top = polyScale(a.exact.top, divide(ONE, divisor));
+    const float = { top: floatDivide(a.float.top, b.float.top[0] ?? 1), bottom: a.float.bottom };
+    return reading({ top, bottom: a.exact.bottom }, float, (k) => a.held[k] === true && b.held[0] === true, use);
   }
-  const exact = {
-    top: polyAdd(polyMultiply(a.exact.top, b.exact.bottom), polyMultiply(second.top, a.exact.bottom)),
-    bottom: polyMultiply(a.exact.bottom, b.exact.bottom),
-  };
-  const float = {
-    top: step(floatMultiply(a.float.top, b.float.bottom), floatMultiply(b.float.top, a.float.bottom)),
-    bottom: floatMultiply(a.float.bottom, b.float.bottom),
-  };
-  return keep(bounded(exact), float);
+  const float = { top: floatMultiply(a.float.top, b.float.bottom), bottom: floatMultiply(a.float.bottom, b.float.top) };
+  const exact = { top: polyMultiply(a.exact.top, b.exact.bottom), bottom: polyMultiply(a.exact.bottom, b.exact.top) };
+  return reading(exact, float, productInputsHeld(a.exact.top, a.held, b.exact.bottom, bottomHeld(b)), use);
 }
 
-const negated = (a: Ratio): Ratio => ({ top: polyScale(a.top, MINUS_ONE), bottom: a.bottom });
+/** One side of a sum over the other's bottom: its top, the top's doubles and which of them are held. */
+interface Term {
+  top: RationalPolynomial;
+  float: FloatPolynomial;
+  held: (k: number) => boolean;
+}
 
-const negatedReading = (a: Reading): Reading => ({ exact: negated(a.exact), float: { top: floatNegate(a.float.top), bottom: a.float.bottom } });
+/** The side's top as it is, when both sides share a bottom. */
+const asIs = (a: Reading): Term => ({ top: a.exact.top, float: a.float.top, held: (k) => a.held[k] ?? true });
 
-/** a/b × c/d. */
-const product = (keep: Keep, a: Reading, b: Reading): Read =>
-  keep(bounded({ top: polyMultiply(a.exact.top, b.exact.top), bottom: polyMultiply(a.exact.bottom, b.exact.bottom) }), {
-    top: floatMultiply(a.float.top, b.float.top),
-    bottom: floatMultiply(a.float.bottom, b.float.bottom),
+/** The side's top multiplied by the other side's bottom. */
+const across = (a: Reading, b: Reading): Term => ({
+  top: polyMultiply(a.exact.top, b.exact.bottom),
+  float: floatMultiply(a.float.top, b.float.bottom),
+  held: productInputsHeld(a.exact.top, a.held, b.exact.bottom, bottomHeld(b)),
+});
+
+/** Whether a sum over the shared bottom adds what the engine adds: tops over 1, or the same bottom in doubles too. */
+const sharesBottom = (a: Reading, b: Reading): boolean => sameCoefficients(a.exact.bottom, b.exact.bottom) && sameDoubles(a.float.bottom, b.float.bottom);
+
+/** Whether the sum cancels past rounding at a degree where a contribution, or the result, is not held. */
+function cancelsUnheld(left: Term, right: Term, top: RationalPolynomial, float: FloatPolynomial): boolean {
+  const zero = fraction(0n);
+  return Array.from({ length: Math.max(left.top.length, right.top.length) }).some((_, k) => {
+    const [a = zero, b = zero, sum = zero] = [left.top[k], right.top[k], top[k]];
+    return cancelsPastRounding(a, b, sum) && !(left.held(k) && right.held(k) && float[k] === nearestDouble(sum));
   });
-
-/** a/b ÷ c/d, null when c/d is 0. */
-const quotient = (keep: Keep, a: Reading, b: Reading): Read =>
-  b.exact.top.length === 0
-    ? null
-    : keep(bounded({ top: polyMultiply(a.exact.top, b.exact.bottom), bottom: polyMultiply(a.exact.bottom, b.exact.top) }), {
-        top: floatMultiply(a.float.top, b.float.bottom),
-        bottom: floatMultiply(a.float.bottom, b.float.top),
-      });
-
-/** The whole number a constant ratio exactly is, else null. */
-function wholeValue(ratio: Ratio): bigint | null {
-  const [top = fraction(0n)] = ratio.top;
-  const [bottom] = ratio.bottom;
-  if (ratio.top.length > 1 || ratio.bottom.length !== 1 || bottom === undefined) return null;
-  const value = divide(top, bottom);
-  return value.denominator === 1n ? value.numerator : null;
 }
 
-/** (a/b)ⁿ for a whole n with |n| ≤ MAX_DEGREE, null for 0⁰ and a negative power of 0, which the engine answers #NUM! or #DIV/0!. */
-function wholePower(keep: Keep, base: Reading, exponent: Ratio): Read {
-  const n = wholeValue(exponent);
-  if (n === null || n > MAX_POWER || n < -MAX_POWER || (n === 0n && base.exact.top.length === 0)) return null;
-  const magnitude = Number(n < 0n ? -n : n);
+/** a ± b: over the shared bottom, else across; DISAGREES where it cancels past rounding unheld and `mode` checks. */
+function sum(mode: Mode, a: Reading, b: Reading, subtract: boolean): Read {
+  const shared = sharesBottom(a, b);
+  const [left, signed] = shared ? [asIs(a), asIs(b)] : [across(a, b), across(b, a)];
+  const right = subtract ? { ...signed, top: polyScale(signed.top, MINUS_ONE) } : signed;
+  const top = trim(
+    Array.from({ length: Math.max(left.top.length, right.top.length) }, (_, k) => add(left.top[k] ?? fraction(0n), right.top[k] ?? fraction(0n))),
+  );
+  const float = (subtract ? floatSubtract : floatAdd)(left.float, signed.float);
+  if (mode === "checked" && cancelsUnheld(left, right, top, float)) return DISAGREES;
+  const bottom = shared ? a.exact.bottom : polyMultiply(a.exact.bottom, b.exact.bottom);
+  const floatBottom = shared ? a.float.bottom : floatMultiply(a.float.bottom, b.float.bottom);
+  // Over a shared bottom with x the engine adds two quotients, not two tops, so a coefficient both give is not held.
+  const bothGive = (k: number): boolean => !isConstant(bottom) && (left.top[k]?.numerator ?? 0n) !== 0n && (right.top[k]?.numerator ?? 0n) !== 0n;
+  return reading({ top, bottom }, { top: float, bottom: floatBottom }, (k) => left.held(k) && right.held(k) && !bothGive(k), weaker(a.use, b.use));
+}
+
+/** The whole number a held constant reading is, else null. */
+function wholeValue(exponent: Reading): bigint | null {
+  const { top, bottom } = exponent.exact;
+  const [value = fraction(0n)] = top;
+  if (exponent.use === "none" || top.length > 1 || !isConstant(bottom) || exponent.held.some((held) => !held)) return null;
+  const whole = divide(value, bottom[0] ?? ONE);
+  return whole.denominator === 1n ? whole.numerator : null;
+}
+
+/** cⁿ of a constant c, its double by the engine's own power; null where the engine's is an error. */
+function constantPower(base: Reading, n: number): Reading | null {
+  const [q = fraction(0n)] = base.exact.top;
+  const value = power(base.float.top[0] ?? 0, n);
+  if (isSpreadsheetErrorValue(value) || !Number.isFinite(value)) return null;
+  const raised = Array.from({ length: Math.abs(n) }).reduce<Fraction>((product) => multiply(product, q), ONE);
+  const exact = n < 0 ? divide(ONE, raised) : raised;
+  return constant(exact, value, base.held.every(Boolean), base.use);
+}
+
+/** (a/b)ⁿ of a polynomial ratio with x, |n| ≤ MAX_DEGREE; a negative n swaps top and bottom. */
+function polynomialPower(base: Reading, n: number): Reading | null {
+  const magnitude = Math.abs(n);
   const degreeAfter = (p: RationalPolynomial): number => Math.max(p.length - 1, 0) * magnitude;
   if (degreeAfter(base.exact.top) > MAX_DEGREE || degreeAfter(base.exact.bottom) > MAX_DEGREE) return null;
-  const raised = { top: polyPower(base.exact.top, magnitude), bottom: polyPower(base.exact.bottom, magnitude) };
-  const floatRaised = { top: floatPower(base.float.top, magnitude), bottom: floatPower(base.float.bottom, magnitude) };
-  if (n >= 0n) return keep(bounded(raised), floatRaised);
-  if (base.exact.top.length === 0) return null;
-  return keep(bounded({ top: raised.bottom, bottom: raised.top }), { top: floatRaised.bottom, bottom: floatRaised.top });
+  const top = { exact: polyPower(base.exact.top, magnitude), float: floatPower(base.float.top, magnitude) };
+  const bottom = { exact: polyPower(base.exact.bottom, magnitude), float: floatPower(base.float.bottom, magnitude) };
+  const [over, under] = n >= 0 ? [top, bottom] : [bottom, top];
+  const allHeld = base.held.every(Boolean) && bottomHeld(base).every(Boolean);
+  return reading({ top: over.exact, bottom: under.exact }, { top: over.float, bottom: under.float }, () => allHeld, base.use);
+}
+
+/** baseⁿ for a whole n with |n| ≤ MAX_DEGREE; null for 0⁰ and a negative power of 0, which the engine answers #NUM! or #DIV/0!. */
+function wholePower(base: Reading, exponent: Reading): Reading | null {
+  const n = wholeValue(exponent);
+  if (n === null || n > MAX_POWER || n < -MAX_POWER || (n <= 0n && base.exact.top.length === 0)) return null;
+  const isConstantBase = isConstant(base.exact.top) && isConstant(base.exact.bottom);
+  return isConstantBase ? constantPower(base, Number(n)) : polynomialPower(base, Number(n));
 }
 
 type ReadingReader = (node: Expr) => Read;
@@ -152,59 +244,57 @@ function bothRead(read: ReadingReader, left: Expr, right: Expr, combine: (a: Rea
 }
 
 /** base^exponent read, for ^ and POWER alike. */
-const powerOf = (read: ReadingReader, keep: Keep, base: Expr, exponent: Expr): Read =>
-  bothRead(read, base, exponent, (left, right) => wholePower(keep, left, right.exact));
+const powerOf = (read: ReadingReader, base: Expr, exponent: Expr): Read => bothRead(read, base, exponent, wholePower);
 
 /** Both sides of a binary node read and combined. */
-function combined(read: ReadingReader, keep: Keep, node: Arithmetic): Read {
+function combined(read: ReadingReader, mode: Mode, node: Arithmetic): Read {
   const { operator } = node;
-  if (operator === "^") return powerOf(read, keep, node.left, node.right);
+  if (operator === "^") return powerOf(read, node.left, node.right);
   return bothRead(read, node.left, node.right, (left, right) => {
-    if (operator === "+" || operator === "-") return sum(keep, left, right, operator === "-");
-    return operator === "*" ? product(keep, left, right) : quotient(keep, left, right);
+    if (operator === "+" || operator === "-") return sum(mode, left, right, operator === "-");
+    return operator === "*" ? product(left, right) : quotient(left, right);
   });
 }
 
 /** POWER(base, exponent) read as base^exponent; any other call is no ratio. */
-function callReading(read: ReadingReader, keep: Keep, node: Expr & { kind: "call" }): Read {
+function callReading(read: ReadingReader, node: Expr & { kind: "call" }): Read {
   const [base, exponent] = node.args;
   const isPower = node.name.toUpperCase() === "POWER" && node.args.length === 2;
-  return isPower && base !== undefined && exponent !== undefined ? powerOf(read, keep, base, exponent) : null;
+  return isPower && base !== undefined && exponent !== undefined ? powerOf(read, base, exponent) : null;
 }
 
-/**
- * The exact reading of a part written from numbers alone, or null where the engine's own steps do not reach it:
- * (0.1 + 0.2 − 0.3)·2⁵⁴ reads exactly as 0 but the engine computes 1, and integrating 0 would answer for another body.
- */
-function agreedConstant(reading: Read, value: number): Reading | null {
-  const ratio = reading === null || reading === DISAGREES ? null : reading.exact;
-  const [top = fraction(0n)] = ratio?.top ?? [];
-  const [bottom] = ratio?.bottom ?? [];
-  if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
-  if (!agreesWithEngine(divide(top, bottom), value)) return null;
-  // The double ratio keeps the exact one's divisor, so the two stay coefficient for coefficient alike.
-  const divisor = Number(bottom.numerator) / Number(bottom.denominator);
-  return { exact: ratio, float: { top: [value * divisor], bottom: [divisor] } };
+/** A number as written: its decimal, and the double it is, which is always the one nearest that decimal. */
+function numberReading(value: number): Reading | null {
+  const q = decimalFraction(value);
+  return q === null ? null : constant(q, value, true, "written");
 }
 
-/** One step of reading a node, its parts read by `read` and each combination kept or not by `keep`. */
+/** One step of reading a node, its parts read by `read`. */
 const readStep =
-  (isX: (node: Expr) => boolean, read: ReadingReader, keep: Keep): ReadingReader =>
+  (isX: (node: Expr) => boolean, read: ReadingReader, mode: Mode): ReadingReader =>
   (node) => {
-    if (node.kind === "number") {
-      const value = decimalFraction(node.value);
-      return value === null ? null : keep(bounded({ top: trim([value]), bottom: [ONE] }), { top: [node.value], bottom: [1] });
-    }
-    if (node.kind === "variable") return isX(node) ? { exact: { top: X, bottom: [ONE] }, float: { top: [0, 1], bottom: [1] } } : null;
+    if (node.kind === "number") return numberReading(node.value);
+    if (node.kind === "variable") return isX(node) ? reading({ top: X, bottom: [ONE] }, { top: [0, 1], bottom: [1] }, () => true, "written") : null;
     if (node.kind === "negate") {
       const operand = read(node.operand);
-      if (operand === null || operand === DISAGREES) return operand;
-      const negative = negatedReading(operand);
-      return keep(negative.exact, negative.float);
+      return operand === null || operand === DISAGREES ? operand : negated(operand);
     }
-    if (node.kind === "call") return callReading(read, keep, node);
-    return node.kind === "arithmetic" ? combined(read, keep, node) : null;
+    if (node.kind === "call") return callReading(read, node);
+    return node.kind === "arithmetic" ? combined(read, mode, node) : null;
   };
+
+/**
+ * A part written from numbers alone, read exactly as a whole beside the value the engine computes for it: usable only
+ * where that value is the double nearest the exact one, so (0.1 + 0.2)·x is written with 0.1 + 0.2 as the body has it.
+ */
+function wholeConstant(whole: Read, value: number): Reading | null {
+  const ratio = whole === null || whole === DISAGREES ? null : whole.exact;
+  const [top = fraction(0n)] = ratio?.top ?? [];
+  if (ratio === null || !isConstant(ratio.top) || !isConstant(ratio.bottom)) return null;
+  const q = divide(top, ratio.bottom[0] ?? ONE);
+  if (value === nearestDouble(q)) return constant(q, value, true, "written");
+  return constant(q, value, true, agreesWithEngine(q, value) ? "factor" : "none");
+}
 
 // Nodes are interned, so each is read once however often the rules ask for it.
 function memoised(readOnce: ReadingReader): ReadingReader {
@@ -212,37 +302,57 @@ function memoised(readOnce: ReadingReader): ReadingReader {
   return (node) => {
     const known = memo.get(node);
     if (known !== undefined) return known;
-    const reading = readOnce(node);
-    memo.set(node, reading);
-    return reading;
+    const result = readOnce(node);
+    memo.set(node, result);
+    return result;
   };
 }
 
-/** The ratio reader, and which parts with x it reads as a ratio the engine's own steps do not reach. */
+/** The ratio reader, and which parts with x it reads as a sum that cancels where the engine's doubles do not. */
 export interface RatioReading {
   read: RatioReader;
+  /** The reader for an exponent or a slope, which also takes a constant from numbers alone the engine computes up to rounding. */
+  readFactor: RatioReader;
   disagrees: (node: Expr) => boolean;
 }
 
 /**
  * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part written from numbers alone is
  * read exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as
- * long as the part as a whole agrees; such a part that disagrees is no ratio, and is kept as written. A part with x is
- * checked at every step, coefficient by coefficient, and one that disagrees is reported as such. A part the engine
- * answers an error for is read as nothing.
+ * long as the part as a whole is held. A part the engine answers an error for is read as nothing.
  */
 export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
-  const exact: ReadingReader = memoised((node) => readStep(isX, exact, unchecked)(node));
+  const exact: ReadingReader = memoised((node) => readStep(isX, exact, "unchecked")(node));
   const read: ReadingReader = memoised((node) => {
     const value = node.kind === "number" ? null : numberTreeValue(node);
     if (value === STEP_ERROR) return null;
-    return value === null ? readStep(isX, read, agreed)(node) : agreedConstant(exact(node), value);
+    return value === null ? readStep(isX, read, "checked")(node) : wholeConstant(exact(node), value);
   });
-  return {
-    read: (node) => {
-      const reading = read(node);
-      return reading === null || reading === DISAGREES ? null : reading.exact;
-    },
-    disagrees: (node) => read(node) === DISAGREES,
-  };
+  const readAs =
+    (least: Use): RatioReader =>
+    (node) => {
+      const result = read(node);
+      if (result === null || result === DISAGREES || weaker(result.use, least) !== least) return null;
+      // x cancelled from a constant: no whole-part check reaches it, so it is read only where its double is held.
+      const isCheckedConstant = numberTreeValue(node) !== null || !isConstant(result.exact.top) || !isConstant(result.exact.bottom);
+      return isCheckedConstant || result.held.every(Boolean) ? result.exact : null;
+    };
+  return { read: readAs("written"), readFactor: readAs("factor"), disagrees: (node) => read(node) === DISAGREES };
+}
+
+/** A constant ratio as one fraction below 10^15 in numerator and denominator, else null. */
+export function ratioConstant(ratio: Ratio | null): Fraction | null {
+  const [top = fraction(0n)] = ratio?.top ?? [];
+  const [bottom] = ratio?.bottom ?? [];
+  if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
+  const value = divide(top, bottom);
+  return isWritten(value) ? value : null;
+}
+
+/** A ratio over a constant as a polynomial whose coefficients are each below 10^15 in numerator and denominator, else null. */
+export function ratioPolynomial(ratio: Ratio | null): RationalPolynomial | null {
+  const [divisor] = ratio?.bottom ?? [];
+  if (ratio === null || divisor === undefined || ratio.bottom.length !== 1) return null;
+  const polynomial = polyScale(ratio.top, divide(ONE, divisor));
+  return polynomial.every(isWritten) ? polynomial : null;
 }

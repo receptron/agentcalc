@@ -630,7 +630,8 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
   });
 
   it("still reads a constant the engine reaches up to rounding exactly", () => {
-    assert.equal(integralOf("(0.1+0.2)*x"), "3/20*x^2");
+    // As a coefficient it would be written 3/10 where the engine computes the next double up, so it stays as written.
+    assert.equal(integralOf("(0.1+0.2)*x"), "(0.1 + 0.2)*(1/2*x^2)");
     assert.equal(integralOf("x^(4/2)"), "1/3*x^3");
     assert.equal(integralOf("x^(0.1+0.2)"), "10/13*(x*x^(0.1 + 0.2))");
     assert.equal(integralOf("(x+1)^3*0.1"), "1/40*x^4 + 1/10*x^3 + 3/20*x^2 + 1/10*x");
@@ -638,22 +639,40 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
     assert.equal(integralOf("(x+(1-(0.1+0.2-0.3)))^2"), "1/3*(x + (1 - (0.1 + 0.2 - 0.3)))^3");
     assert.equal(integralOf("x^(((0.1+0.2-0.3)-0.1)-0.2)"), "10/7*(x*x^(0.1 + 0.2 - 0.3 - 0.1 - 0.2))");
   });
+});
 
-  it("answers #N/A for a part with x whose terms the engine does not cancel as the exact reading does", () => {
-    // 0·x + 0.1 + 0.2 − 0.3 is 2⁻⁵⁴ in the engine, so E is 3 there; C is 10¹⁴ + 1 there, so C·x − (10¹⁴ − 1)·x is 2x.
-    const e = "(2+(0*x+0.1+0.2-0.3)*2^30*2^24)";
-    const c = "(100000000000000+(0.1+0.2-0.3)*2^30*2^24)";
-    const cancelled = `(${c}*x-99999999999999*x+1)`;
-    [`x^${e}`, `${e}*x*EXP(x)`, `TAN(x)^${e}`, e, cancelled, `${cancelled}*EXP(x)`, `${cancelled}/(x^2+1)`, "(0.1+0.2)*x-0.3*x+1"].forEach((body) =>
-      assert.equal(integralOf(body), "#N/A", body),
-    );
+// The engine computes C as 10^14 + 1, which reads exactly as 10^14; E's 0·x + 0.1 + 0.2 − 0.3 is 2⁻⁵⁴ there, so E is 3.
+const C_PLUS_ONE = "(100000000000000+(0.1+0.2-0.3)*2^30*2^24)";
+const E_THREE = "(2+(0*x+0.1+0.2-0.3)*2^30*2^24)";
+
+describe("INTEG.TEXT reads a sum that cancels only where the engine's doubles cancel it too", () => {
+  it("answers #N/A for a sum whose terms the engine does not cancel as the exact reading does", () => {
+    const cancelled = `(${C_PLUS_ONE}*x-99999999999999*x+1)`;
+    [
+      ...[`x^${E_THREE}`, `${E_THREE}*x*EXP(x)`, `TAN(x)^${E_THREE}`, E_THREE, cancelled, `${cancelled}*EXP(x)`, `${cancelled}/(x^2+1)`],
+      ...["(0.1+0.2)*x-0.3*x+1", "0.1*x^2+0.2*x^2-0.3*x^2", "((0*x+1)/10*3-0.3)*2^54", "((0*x+10)^-1*3-0.3)*2^54"],
+      ...["(x/(0.1+0.2)-x/0.3)*2^54", "((0*x+0.3)^3-0.027)*2^58", "((0*x+2)^(2+(0.1+0.2-0.3)*16)-4)*2^48", "(1/(10*x)+2/(10*x)-3/(10*x))*2^54"],
+      "(x+1)^(0*x+(-1+1/2^46-(0.1+0.2-0.3)*256))",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 
-  it("still reads terms that cancel exactly in the engine too", () => {
+  it("writes a constant the engine computes otherwise as written, so a text split term by term cancels as the body does", () => {
+    const c = "(100000000000000 + (0.1 + 0.2 - 0.3)*2^30*2^24)";
+    assert.equal(integralOf(`${C_PLUS_ONE}*x*10-100000000000000*x*10`), `${c}*(1/2*x^2)*10 - 50000000000000*x^2*10`);
+    assert.equal(integralOf(`(${C_PLUS_ONE}*x+SIN(x))-100000000000000*x`), `${c}*(1/2*x^2) - COS(x) - 50000000000000*x^2`);
+    const body = `${C_PLUS_ONE}*x*10-100000000000000*x*10`;
+    [1, 2].forEach((x) => assert.ok(derivativeMatches(body, String(integralOf(body)), x), `${body} at ${x}`));
+  });
+
+  it("still reads terms that cancel exactly in the engine's doubles too", () => {
     assert.equal(integralOf("2*x^1 + -2*x + 1.5"), "3/2*x");
     assert.equal(integralOf("x - x + 2"), "2*x");
     assert.equal(integralOf("(x+1)*(x-1) - x^2"), "-x");
+    assert.equal(integralOf("100000000000001*x-99999999999999*x"), "x^2");
+    assert.equal(integralOf("(0*x+7)/100-7/100"), "0");
+    assert.equal(integralOf("(0*x+0.9)^4-0.6561+x"), "1/2*x^2");
     assert.equal(integralOf("0.5/(x-1) - 0.5/(x+1)"), "1/2*LN(ABS(x - 1)) - 1/2*LN(ABS(x + 1))");
+    assert.equal(integralOf("(x-x)^60^60^60^60"), "0");
   });
 });
 
