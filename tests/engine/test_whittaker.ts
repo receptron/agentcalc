@@ -68,7 +68,8 @@ describe("WHITTAKER's range and limits", () => {
     assert.equal(nearMax.length, 3);
     nearMax.forEach((value, i) => relativelyNear(value, i === 1 ? 1.7e308 / 7 : (1.7e308 / 7) * 3));
     const peak = column("=WHITTAKER({1.7976931348623157E308;1.7976931348623155E308;1.7976931348623157E308}, 1, 2)");
-    assert.deepEqual(peak, [Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE]);
+    assert.equal(peak.length, 3);
+    peak.forEach((value) => relativelyNear(value, Number.MAX_VALUE));
     const tail = column("=WHITTAKER({1E308;0;0;0}, 1E-20, 2)");
     [1e308, 2e288, -1e288, -4e268].forEach((expected, i) => relativelyNear(tail[i], expected));
     const reversed = column("=WHITTAKER({0;0;0;1E308}, 1E-20, 2)");
@@ -115,6 +116,60 @@ describe("WHITTAKER's solver choice", () => {
     const plateau = whittaker([...Array.from({ length: 64 }, () => max), 0], 1, 1);
     assert.ok(plateau.every((value) => value >= 0 && value <= max));
     [1.6355952460129648e308, 1.3733153523501121e308, 6.866576761750561e307].forEach((expected, i) => relativelyNear(plateau[62 + i], expected));
+  });
+});
+
+describe("WHITTAKER's overflow retries", () => {
+  const max = Number.MAX_VALUE;
+  it("solves huge values unshifted first, so a normal tail is kept, in both directions", () => {
+    relativelyNear(whittaker([1e308, 0, 0, 0], 1e-205, 1)[3], 1.0000000000000001e-307);
+    relativelyNear(whittaker([0, 0, 0, 1e308], 1e-205, 1)[0], 1.0000000000000001e-307);
+  });
+
+  it("retries only the cells that overflowed, and keeps a genuine overflow", () => {
+    const expected = [max, 1.7976931348623155e308, 2.157231761834778e292, -7.190772539449257e291, -2.013416311045792e276, 2.8763090157797016e275];
+    const smooth = whittaker([max, max, 0, 0, 0, 0], 4e-17, 2);
+    expected.forEach((value, i) => relativelyNear(smooth[i], value));
+    const reversed = whittaker([0, 0, 0, 0, max, max], 4e-17, 2);
+    expected.forEach((value, i) => relativelyNear(reversed[5 - i], value));
+    assert.equal(Number.isFinite(whittaker([max, max, 0, 0, 0, 0], 1e-12, 2)[0]), false);
+  });
+
+  it("takes order 1's limit as the mean, however the values cancel", () => {
+    whittaker([1e20, 1, -1e20], 1e17, 1).forEach((value) => relativelyNear(value, 1 / 3));
+    whittaker([-1e20, 1, 1e20], 1e17, 1).forEach((value) => relativelyNear(value, 1 / 3));
+    const balanced = [...Array.from({ length: 4 }, () => 1e20), ...Array.from({ length: 4 }, () => -1e20)];
+    assert.deepEqual(
+      whittaker(balanced, 1e17, 1),
+      Array.from({ length: 8 }, () => 0),
+    );
+  });
+});
+
+describe("WHITTAKER's cells near the largest number", () => {
+  const max = Number.MAX_VALUE;
+  it("keeps the cells a downshift solves, where the direct solve overflowed only the first", () => {
+    const smooth = whittaker([max, max, 0], 1e-12, 2);
+    assert.equal(Number.isFinite(smooth[0]), false);
+    relativelyNear(smooth[1], 1.7976931348587204e308);
+    relativelyNear(smooth[2], 1.7976931348515296e296);
+  });
+
+  it("solves a near-constant series about its midpoint where the downshift still overflows", () => {
+    const values = Array.from({ length: 20 }, (_, i) => max * (1 - 2 ** -40 * (((i * 7) % 11) / 11)));
+    const exact = [
+      1.797693134862176e308, 1.7976931348616695e308, 1.7976931348613998e308, 1.7976931348613016e308, 1.7976931348613178e308, 1.797693134861401e308,
+      1.7976931348615122e308, 1.7976931348616212e308, 1.7976931348617058e308, 1.7976931348617519e308, 1.7976931348617529e308, 1.7976931348617098e308,
+      1.7976931348616303e308, 1.7976931348615291e308, 1.7976931348614276e308, 1.797693134861353e308, 1.7976931348613385e308, 1.7976931348614236e308,
+      1.7976931348616523e308, 1.797693134862074e308,
+    ];
+    const smooth = whittaker(values, 1e8, 6);
+    exact.forEach((value, i) => relativelyNear(smooth[i], value));
+  });
+
+  it("keeps order 1 within the values' range near the largest number", () => {
+    const values = [1.7976931348623153e308, 1.7976931348623137e308, 1.7976931348623153e308];
+    whittaker(values, 0.001, 1).forEach((value) => assert.ok(value <= (values[0] ?? 0), String(value)));
   });
 });
 

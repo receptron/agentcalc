@@ -7,7 +7,9 @@
  * least-squares polynomial of degree p − 1 (scipy's fallback; past 2^32 the bound is this engine's choice). Pure.
  */
 
+import { exactSum } from "./exact-residual-math";
 import { dot, euclidean } from "./linear-algebra-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 // The factorisations, and the polynomial limit's sweeps, cost about n·(p + 1)² steps; past this many the call is
 // #NUM!, so a sheet cannot stall.
@@ -20,6 +22,8 @@ const SWAMPED_IDENTITY = 8;
 const SMALLEST_SAFE_EXPONENT = 500;
 // Values whose largest passes 2^this are shifted down to it, leaving the solvers 2^64 of room to grow.
 const LARGEST_SAFE_EXPONENT = 959;
+// A cell past the largest number by at most this fraction is taken as within it: a solve's rounding, not an overflow.
+const OVERFLOW_ROUNDING = 2 ** -46;
 
 /** The coefficients of the p-th forward difference, (−1)^(p−m) C(p, m) for m from 0 to p. */
 export function differenceWeights(order: number): number[] {
@@ -191,6 +195,7 @@ function polynomialBasis(points: readonly number[], size: number): number[][] {
 /** The least-squares polynomial of degree order − 1 through the values at 0, 1, … (numpy's Polynomial.fit where it
  *  keeps full rank), as their projection onto an orthonormal polynomial basis over [−1, 1]. */
 function polynomialLimit(values: readonly number[], order: number): number[] {
+  if (order === 1) return values.map(() => exactSum(values) / values.length);
   const step = 2 / (values.length - 1);
   const basis = polynomialBasis(
     values.map((_, at) => at * step - 1),
@@ -202,8 +207,6 @@ function polynomialLimit(values: readonly number[], order: number): number[] {
 
 /** Whether the smoothing of `count` values at `order` fits the work limit. */
 export const fitsWorkLimit = (count: number, order: number): boolean => count * (order + 1) ** 2 <= WHITTAKER_WORK_LIMIT;
-
-const timesPowerOfTwo = (value: number, exponent: number): number => value * 2 ** Math.trunc(exponent / 2) * 2 ** (exponent - Math.trunc(exponent / 2));
 
 export type WhittakerSolver = "factored" | "rotated" | "polynomial";
 
@@ -224,6 +227,14 @@ function solvedSmooth(values: readonly number[], lambda: number, order: number):
 const rangeOf = (values: readonly number[]): [number, number] =>
   values.reduce<[number, number]>(([low, high], value) => [Math.min(low, value), Math.max(high, value)], [Infinity, -Infinity]);
 
+/** value times 2^shift plus `centre`; past the largest number by no more than a solve's rounding, it is the largest. */
+function scaledBack(value: number, [centre, shift]: readonly [number, number]): number {
+  const scaled = timesPowerOfTwo(value, shift) + centre;
+  if (Number.isFinite(scaled) || !Number.isFinite(value)) return scaled;
+  const half = timesPowerOfTwo(value, shift - 1) + centre / 2;
+  return Math.abs(half) <= (Number.MAX_VALUE / 2) * (1 + OVERFLOW_ROUNDING) ? Math.sign(half) * Number.MAX_VALUE : scaled;
+}
+
 /** The smooth of values less `centre`, times 2^−shift, scaled back and the centre restored; every solver commutes with
  *  both, since constants are smoothed to themselves. At order 1 every answer is an average of the values (the inverse
  *  is nonnegative with rows summing to 1), so rounding is kept within their range before scaling back. */
@@ -231,21 +242,27 @@ function shiftedSmooth(values: readonly number[], lambda: number, order: number,
   const shifted = values.map((value) => timesPowerOfTwo(value - centre, -shift));
   const [low, high] = rangeOf(shifted);
   const smooth = solvedSmooth(shifted, lambda, order);
-  const kept = order === 1 ? smooth.map((value) => Math.min(high, Math.max(low, value))) : smooth;
-  return kept.map((value) => timesPowerOfTwo(value, shift) + centre);
+  const kept = order === 1 ? smooth.map((value) => (Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : value)) : smooth;
+  return kept.map((value) => scaledBack(value, [centre, shift]));
 }
 
-/** The power of two values whose largest has this exponent are divided by: tiny ones are scaled up, huge ones down. */
-const scaleShift = (exponent: number): number =>
-  exponent > LARGEST_SAFE_EXPONENT ? exponent - LARGEST_SAFE_EXPONENT : Math.min(0, exponent + SMALLEST_SAFE_EXPONENT);
+/** Each cell of `smooth` that overflowed, taken from `retry` instead; a finite cell is never touched by an overflow,
+ *  since every solver only multiplies the values by finite coefficients and adds them. */
+const filled = (smooth: readonly number[], retry: () => number[]): number[] => {
+  if (smooth.every(Number.isFinite)) return [...smooth];
+  const again = retry();
+  return smooth.map((value, at) => (Number.isFinite(value) ? value : (again[at] ?? Number.NaN)));
+};
 
 /** The Whittaker-Henderson smooth of `values` (more than `order` of them) with penalty `lambda`, 0 or more; a constant
- *  series is its own. Tiny and huge values are scaled by a power of two first; where values near the largest number
- *  still overflow, they are solved again about their midpoint, shifted to about 1. */
+ *  series is its own. Tiny values are shifted up first. Cells that overflow are solved again with the values shifted
+ *  down below 2^959, and those that still do about the values' midpoint, shifted to about 1. */
 export function whittaker(values: readonly number[], lambda: number, order: number): number[] {
   if (lambda === 0 || values.every((value) => value === values[0])) return [...values];
   const [low, high] = rangeOf(values);
-  const direct = shiftedSmooth(values, lambda, order, [0, scaleShift(Math.floor(Math.log2(Math.max(-low, high))))]);
+  const exponent = Math.floor(Math.log2(Math.max(-low, high)));
+  const direct = shiftedSmooth(values, lambda, order, [0, Math.min(0, exponent + SMALLEST_SAFE_EXPONENT)]);
+  const downshifted = filled(direct, () => shiftedSmooth(values, lambda, order, [0, Math.max(0, exponent - LARGEST_SAFE_EXPONENT)]));
   const centre = low / 2 + high / 2;
-  return direct.every(Number.isFinite) ? direct : shiftedSmooth(values, lambda, order, [centre, Math.floor(Math.log2(high / 2 - low / 2))]);
+  return filled(downshifted, () => shiftedSmooth(values, lambda, order, [centre, Math.floor(Math.log2(high / 2 - low / 2))]));
 }
