@@ -58,13 +58,17 @@ ln(1 − x) as ln(−expm1(ln x)), which rounds a tiny x away, so B's tail besid
 - The ordinary route keeps main's x coordinate wherever a double places A's spread there (`placedInX`), and takes t
   only where it does not: over x each node is its own point, while over t the point's x is rounded beside its exact
   logarithms. A point is read through ln x, which carries ε·|ln x|, so a small mean's spacings count that much less;
-  arms such as a prior of 1E18 beside 1E308 are then #NUM!, as at large counts. The large route keeps its own `takesX`.
+  arms such as a prior of 1E18 beside 1E308 are then #NUM! at ordinary counts. The large route keeps its own `takesX`
+  and still answers them.
 - The ordinary conditional loss takes I_x(α + 1, β)'s recurrence where B's α + 1 rounds, which had dropped the
   difference form's second term (equal arms of 1E16 lost half their loss).
 - Arms whose spread spans few doubles' spacings (at least `PLACED_SPACINGS`) hold to the placement bound the large
   route's tests use, `NARROW_AGREEMENT`; the fixture marks them `narrow`.
-- The exact-sum guard sits before the route, so it moves one large-count answer: `(0,4294967296,0,4294967296,1,1E308)`
-  was `#NUM!` from the overflowing sum and is now ½. Taken as an exception to large-route compatibility, and pinned.
+- The exact-sum guard sits before the route, so it moves large-count answers too: any summable α beside two βs whose
+  sum overflows was `#NUM!` from that sum and now takes the quadrature, such as `(0,4294967296,0,4294967296,1,1E308)`,
+  now ½. Taken as an exception to large-route compatibility, and pinned.
+- Over t the ordinary route also breaks at the logit spreads of A weighted by x, Beta(α + 1, β), where the loss peaks;
+  beside a huge β a tiny α spreads A far from it (a prior of 1E-8 beside 1E308).
 
 ## Decisions
 
