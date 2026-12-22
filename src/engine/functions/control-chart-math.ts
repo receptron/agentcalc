@@ -1,0 +1,184 @@
+/**
+ * The rules of CONTROL.CHART and CAPABILITY, as R's qcc computes them: Shewhart limits three standard errors
+ * from the centre line, the process deviation estimated within subgroups (the mean range over d2, the mean
+ * standard deviation over c4, or the mean moving range over d2(2)), and qcc's EWMA and tabular CUSUM. d2 and
+ * d3 are the mean and standard deviation of the range of n standard normal values, integrated to double
+ * precision rather than read from qcc's three-decimal table.
+ */
+
+import { logGamma } from "./special-functions";
+import { sampleMean } from "./sampleMean";
+
+export const CHART_KINDS = ["i-mr", "xbar-r", "xbar-s", "p", "np", "c", "u", "ewma", "cusum"] as const;
+export type ChartKind = (typeof CHART_KINDS)[number];
+
+const SIGMAS = 3;
+const EWMA_LAMBDA = 0.2;
+const CUSUM_SHIFT = 1;
+const CUSUM_INTERVAL = 5;
+const SMALLEST_RANGE_SIZE = 2;
+
+/** d2 and d3 for subgroups of 2 up to 50, as tests/tools/generate_control_chart_reference.py integrates them. */
+const D2: readonly number[] = [
+  1.1283791670955128, 1.6925687506432685, 2.0587507460079286, 2.3259289472810387, 2.534412721222942, 2.704356751213809, 2.847200612090555, 2.970026324418474,
+  3.077505461670346, 3.1728727038159996, 3.258455279743826, 3.3359803540982544, 3.4067631081999528, 3.4718268898820748, 3.531982786109576, 3.5878839617653826,
+  3.6400637579374444, 3.6889630232076493, 3.7349501195966406, 3.7783358298426206, 3.819384643362834, 3.8583234232850065, 3.8953481484513555, 3.9306292195071135,
+  3.964315679522624, 3.996538604013156, 4.027413848246532, 4.057044292095186, 4.085521688343021, 4.112928195276388, 4.139337655857814, 4.1648166719402715,
+  4.189425511536969, 4.213218879207904, 4.2362465735129815, 4.2585540507464446, 4.280182910470408, 4.301171315457524, 4.321554356350039, 4.341364369506936,
+  4.360631215038835, 4.37938252084268, 4.397643897484961, 4.415439127996887, 4.432790336001004, 4.449718135058962, 4.4662417616916, 4.48237919415841,
+  4.4981472587797,
+];
+const D3: readonly number[] = [
+  0.852502466427421, 0.8883680040452051, 0.8798082028249816, 0.8640819410995042, 0.8480396861174966, 0.8332053356222918, 0.8198314897919453, 0.8078342745533207,
+  0.7970506735194074, 0.7873146205503282, 0.778478341203384, 0.7704162020637553, 0.7630230956247891, 0.7562114297279429, 0.749908089409913, 0.7440517839607241,
+  0.7385908533781727, 0.7334814955188649, 0.7286863457073021, 0.7241733407174982, 0.7199148084342114, 0.7158867354918117, 0.712068175147939, 0.7084407658886476,
+  0.7049883378034814, 0.7016965888637151, 0.6985528171693537, 0.6955456982561627, 0.6926650988834255, 0.6899019205211759, 0.687247967147921, 0.6846958330532746,
+  0.682238807187213, 0.6798707912632175, 0.6775862293482423, 0.6753800470900881, 0.67324759906624, 0.6711846230049076, 0.6691871998451722, 0.66725171877746,
+  0.6653748465472329, 0.6635535004215033, 0.6617848243129878, 0.6600661676346654, 0.658395066523683, 0.6567692271266863, 0.6551865106842601, 0.6536449201898281,
+  0.6521425884299521,
+];
+
+export const LARGEST_RANGE_SIZE = SMALLEST_RANGE_SIZE + D2.length - 1;
+
+/** One point of a chart: its statistic (CUSUM's upper and lower sums), the centre line and the limits. */
+export interface ChartPoint {
+  statistics: number[];
+  center: number;
+  lcl: number;
+  ucl: number;
+}
+
+/** d2(n) and d3(n), or undefined past the table. */
+export function rangeConstants(size: number): { d2: number; d3: number } | undefined {
+  const d2 = D2[size - SMALLEST_RANGE_SIZE];
+  const d3 = D3[size - SMALLEST_RANGE_SIZE];
+  return d2 === undefined || d3 === undefined ? undefined : { d2, d3 };
+}
+
+/** c4(n), the mean of a sample standard deviation of n normal values over σ. */
+export const c4 = (size: number): number => Math.sqrt(2 / (size - 1)) * Math.exp(logGamma(size / 2) - logGamma((size - 1) / 2));
+
+const range = (values: readonly number[]): number => Math.max(...values) - Math.min(...values);
+
+function standardDeviation(values: readonly number[]): number {
+  const centre = sampleMean(values);
+  return Math.sqrt(values.reduce((sum, value) => sum + (value - centre) ** 2, 0) / (values.length - 1));
+}
+
+export const movingRanges = (values: readonly number[]): number[] => values.slice(1).map((value, at) => Math.abs(value - (values[at] ?? value)));
+
+const d2Of = (size: number): number => rangeConstants(size)?.d2 ?? Number.NaN;
+
+/** σ within subgroups: the mean moving range over d2(2) for single values, else the mean range over d2(n). */
+export function withinSigmaByRange(groups: readonly (readonly number[])[]): number {
+  const size = groups[0]?.length ?? 0;
+  if (size === 1) return sampleMean(movingRanges(groups.flat())) / d2Of(SMALLEST_RANGE_SIZE);
+  return sampleMean(groups.map(range)) / d2Of(size);
+}
+
+/** σ within subgroups as the mean standard deviation over c4(n). */
+const withinSigmaBySpread = (groups: readonly (readonly number[])[]): number => sampleMean(groups.map(standardDeviation)) / c4(groups[0]?.length ?? 0);
+
+const flatLimits = (statistics: readonly number[], center: number, halfWidth: number, floor: number): ChartPoint[] =>
+  statistics.map((statistic) => ({ statistics: [statistic], center, lcl: Math.max(floor, center - halfWidth), ucl: center + halfWidth }));
+
+/** The X̄ (or individuals) chart: each subgroup's mean, the grand mean, σ/√n limits. */
+function meansChart(groups: readonly (readonly number[])[], sigma: number): ChartPoint[] {
+  const means = groups.map(sampleMean);
+  const halfWidth = (SIGMAS * sigma) / Math.sqrt(groups[0]?.length ?? 1);
+  return flatLimits(means, sampleMean(groups.flat()), halfWidth, Number.NEGATIVE_INFINITY);
+}
+
+/** The R chart of ranges of `size` values (moving ranges are ranges of two): R̄ ± 3·R̄·d3/d2, floored at 0. */
+function rangeChart(ranges: readonly number[], size: number): ChartPoint[] {
+  const center = sampleMean(ranges);
+  const constants = rangeConstants(size);
+  const halfWidth = constants === undefined ? Number.NaN : (SIGMAS * center * constants.d3) / constants.d2;
+  return flatLimits(ranges, center, halfWidth, 0);
+}
+
+/** The S chart: s̄ ± 3·s̄·√(1 − c4²)/c4, floored at 0. */
+function spreadChart(groups: readonly (readonly number[])[]): ChartPoint[] {
+  const spreads = groups.map(standardDeviation);
+  const center = sampleMean(spreads);
+  const factor = c4(groups[0]?.length ?? 0);
+  return flatLimits(spreads, center, (SIGMAS * center * Math.sqrt(1 - factor * factor)) / factor, 0);
+}
+
+/** The measurement charts' location chart and, for i-mr, xbar-r and xbar-s, their dispersion chart. */
+export function measurementCharts(groups: readonly (readonly number[])[], kind: ChartKind): { chart: ChartPoint[]; dispersion?: ChartPoint[] } {
+  const size = groups[0]?.length ?? 0;
+  if (kind === "xbar-s") return { chart: meansChart(groups, withinSigmaBySpread(groups)), dispersion: spreadChart(groups) };
+  const sigma = withinSigmaByRange(groups);
+  if (kind === "ewma") return { chart: ewmaChart(groups, sigma) };
+  if (kind === "cusum") return { chart: cusumChart(groups, sigma) };
+  const ranges = size === 1 ? movingRanges(groups.flat()) : groups.map(range);
+  return { chart: meansChart(groups, sigma), dispersion: rangeChart(ranges, Math.max(size, SMALLEST_RANGE_SIZE)) };
+}
+
+/** qcc's EWMA: z starts at the grand mean and moves λ towards each subgroup mean; its limits widen to their limit. */
+function ewmaChart(groups: readonly (readonly number[])[], sigma: number): ChartPoint[] {
+  const center = sampleMean(groups.flat());
+  const standardError = sigma / Math.sqrt(groups[0]?.length ?? 1);
+  const smoothed = groups.map(sampleMean).reduce<number[]>((path, mean) => [...path, EWMA_LAMBDA * mean + (1 - EWMA_LAMBDA) * (path.at(-1) ?? center)], []);
+  return smoothed.map((statistic, at) => {
+    const spread = Math.sqrt((EWMA_LAMBDA / (2 - EWMA_LAMBDA)) * (1 - (1 - EWMA_LAMBDA) ** (2 * (at + 1))));
+    const halfWidth = SIGMAS * standardError * spread;
+    return { statistics: [statistic], center, lcl: center - halfWidth, ucl: center + halfWidth };
+  });
+}
+
+/** qcc's tabular CUSUM of standardized subgroup means, slack half the shift, decision interval ±5. */
+function cusumChart(groups: readonly (readonly number[])[], sigma: number): ChartPoint[] {
+  const center = sampleMean(groups.flat());
+  const standardError = sigma / Math.sqrt(groups[0]?.length ?? 1);
+  const slack = CUSUM_SHIFT / 2;
+  const sums = groups.reduce<[number, number][]>((path, group) => {
+    const z = (sampleMean(group) - center) / standardError;
+    const [upper, lower] = path.at(-1) ?? [0, 0];
+    return [...path, [Math.max(0, upper + z - slack), Math.min(0, lower + z + slack)]];
+  }, []);
+  return sums.map((statistics) => ({ statistics, center: 0, lcl: -CUSUM_INTERVAL, ucl: CUSUM_INTERVAL }));
+}
+
+/** The p, np, c and u charts over counts and each sample's size. */
+export function attributeChart(counts: readonly number[], sizes: readonly number[], kind: ChartKind): ChartPoint[] {
+  const rate = counts.reduce((sum, count) => sum + count, 0) / sizes.reduce((sum, size) => sum + size, 0);
+  return counts.map((count, at) => {
+    const size = sizes[at] ?? 1;
+    if (kind === "np") return boundedPoint(count, size * rate, SIGMAS * Math.sqrt(size * rate * (1 - rate)), size);
+    if (kind === "p") return boundedPoint(count / size, rate, SIGMAS * Math.sqrt((rate * (1 - rate)) / size), 1);
+    return boundedPoint(count / size, rate, SIGMAS * Math.sqrt(rate / size), Number.POSITIVE_INFINITY);
+  });
+}
+
+const boundedPoint = (statistic: number, center: number, halfWidth: number, ceiling: number): ChartPoint => ({
+  statistics: [statistic],
+  center,
+  lcl: Math.max(0, center - halfWidth),
+  ucl: Math.min(ceiling, center + halfWidth),
+});
+
+/** Whether a point lies strictly outside its limits, as qcc's beyond.limits. */
+export const isOutOfControl = (point: ChartPoint): boolean => point.statistics.some((statistic) => statistic < point.lcl || statistic > point.ucl);
+
+export interface Capability {
+  mean: number;
+  sigmaWithin: number;
+  sigmaOverall: number;
+}
+
+/** The mean and the within and overall deviations capability indices are taken from. */
+export function capabilityBasis(groups: readonly (readonly number[])[]): Capability {
+  const values = groups.flat();
+  return { mean: sampleMean(values), sigmaWithin: withinSigmaByRange(groups), sigmaOverall: standardDeviation(values) };
+}
+
+/** C (or P) indices for one σ: the two-sided index over 6σ, each side's over 3σ, and the smaller side's. */
+export function capabilityIndices(mean: number, sigma: number, lsl: number | undefined, usl: number | undefined): (number | undefined)[] {
+  const lower = lsl === undefined ? undefined : (mean - lsl) / (SIGMAS * sigma);
+  const upper = usl === undefined ? undefined : (usl - mean) / (SIGMAS * sigma);
+  const both = lsl === undefined || usl === undefined ? undefined : (usl - lsl) / (2 * SIGMAS * sigma);
+  const sides = [lower, upper].filter((side): side is number => side !== undefined);
+  return [both, lower, upper, Math.min(...sides)];
+}
