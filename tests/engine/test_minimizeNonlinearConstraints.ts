@@ -297,6 +297,10 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
     const formula = "=MINIMIZE(LAMBDA(p,-INDEX(p,2)),{0,0},-1,1,,,,,,,LAMBDA(p,INDEX(p,2)+4096*INDEX(p,1)+SQRT(9/2^30-INDEX(p,1))-3/2^15))";
     assert.deepEqual(spilled(formula), ["#NUM!"]);
   });
+
+  it("is #NUM! where the step that settled was set by a column differenced behind at the point it left", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-1,1,,,,,,LAMBDA(p,SQRT(SQRT(1E-10-p))-0.5))"), ["#NUM!"]);
+  });
 });
 
 describe("the search with LAMBDA constraints: calls and linear rows", () => {

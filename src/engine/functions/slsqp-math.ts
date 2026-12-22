@@ -98,8 +98,9 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
-  // The search that reached at rejected a trial where a constraint LAMBDA failed, which shrank the step (scipy stops).
-  rejectedTrial: boolean;
+  // A constraint LAMBDA's failure shaped the move that reached at, or a search from at since (scipy stops at one): a
+  // rejected trial shrank a step, or a column of the Jacobian at the point it left was taken behind.
+  failureShaped: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -223,12 +224,14 @@ interface Found {
   rejectedTrial: boolean;
 }
 
-/** No point along d was taken: d is no descent direction for the penalty, or the budget ended the search. */
+/** No point along d was taken: d is no descent direction for the penalty, or the budget ended the search; and whether
+ *  a trial was rejected where a constraint LAMBDA failed. */
 interface Missed {
   missed: true;
+  rejectedTrial: boolean;
 }
 
-const MISSED: Missed = { missed: true };
+const MISSED: Missed = { missed: true, rejectedTrial: false };
 
 /** The next relative share after a trial whose first-order change was `expected` changed the penalty by `change`: as
  *  Kraft's search does, the minimum of the quadratic through both, and no less than SHRINK_FLOOR. */
@@ -259,14 +262,14 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
   if (!(slope < 0)) return MISSED;
   const progress = { share: 1, s: step.d, expected: slope, rejectedTrial: false };
   for (const index of KRAFT_TRIAL_INDICES) {
-    if (!affordsTrial(search)) return MISSED;
+    if (!affordsTrial(search)) return { missed: true, rejectedTrial: progress.rejectedTrial };
     const share = progress.share;
     progress.expected = share * progress.expected;
     progress.s = progress.s.map((entry) => share * entry);
     const trial = trialAt(search, at, progress.s, penalties);
     const last = index === KRAFT_TRIALS - 1;
     // A rejected trial is never taken, not even as the last: it shrinks the step as an unbounded change would.
-    if (trial === null && (last || search.malformed)) return MISSED;
+    if (trial === null && (last || search.malformed)) return { missed: true, rejectedTrial: true };
     if (trial !== null && (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last))
       return { x: trial.x, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial };
     progress.rejectedTrial ||= trial === null;
@@ -295,7 +298,7 @@ const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.val
 
 /** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
  *  this Jacobian, where scipy stops with an error and the tests can hold off the minimum. */
-const convergedAt = (state: State): boolean => !state.rejectedTrial && !state.at.probeFellBack;
+const convergedAt = (state: State): boolean => !state.failureShaped && !state.at.probeFellBack;
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
@@ -338,7 +341,7 @@ function advance(search: Search, state: State): Outcome {
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   if (feasible && kraftHolds(state, step)) return { done: convergedAt(state) };
   const outcome = moved(search, state, step);
-  return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
+  return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
 }
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
@@ -353,7 +356,8 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
   const curvature = updatedCurvature(state.curvature, s, y);
-  return { next: { at: next, curvature, penalties, updates: state.updates + 1, settled, rejectedTrial: found.rejectedTrial } };
+  const failureShaped = found.rejectedTrial || at.probeFellBack;
+  return { next: { at: next, curvature, penalties, updates: state.updates + 1, settled, failureShaped } };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
@@ -409,7 +413,7 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, rejectedTrial: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, failureShaped: false } };
 }
 
 /** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a
@@ -441,7 +445,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
       updates: 0,
       settled: false,
-      rejectedTrial: false,
+      failureShaped: false,
     },
   };
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {

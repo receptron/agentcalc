@@ -47,11 +47,13 @@ differenced rows that are nearly dependent or nearly zero.
     linearisation at the start is the redundant row of the linear example (pinned in the suite's documented limits):
     `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
 - A LAMBDA's failure does not end the search (scipy stops there with status 5 or 6): a trial where it fails is
-  rejected, and a difference where it fails ahead is taken behind. Where Kraft's tests would then accept a point, the
-  answer is unconverged (`#NUM!`) if the search that reached it rejected a trial, or any of its LAMBDA columns was
-  taken behind: shrunken steps settle the absolute tests, and a column behind can read the slope wrong, both off the
-  minimum (review round n7; decided with a Codex consult: only the move just before the verdict, any such column).
-  Trials rejected on earlier moves leave a later convergence alone; a step turned back by the box is scipy's own.
+  rejected, and a difference where it fails ahead is taken behind. A convergence verdict is permitted only where no
+  such failure shaped the last move: its search rejected no trial, no LAMBDA column was taken behind at the point it
+  left or at the point it reached, and no search from that point since rejected one (B may start afresh there).
+  Otherwise the answer is unconverged (`#NUM!`): shrunken steps settle the absolute tests, and a column behind can
+  read the slope wrong, both off the minimum (review rounds n7, n8; decided with two Codex consults). Earlier
+  failures can still leave their mark in B and the penalty weights; that solver history is accepted, as scipy's own
+  stops on a descent slope are. A step turned back by the box is scipy's own, not a failure.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
