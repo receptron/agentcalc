@@ -25,7 +25,7 @@ export type LinearResult =
   { kind: "optimal"; x: number[]; value: number; prices?: LinearPrices } | { kind: "infeasible" } | { kind: "unbounded" } | { kind: "limit" };
 
 /** How close to zero counts as zero in a pivot, a reduced cost or a phase-one total. */
-const SIMPLEX_TOLERANCE = 1e-9;
+export const SIMPLEX_TOLERANCE = 1e-9;
 /** At most this many pivots in each phase. */
 const SIMPLEX_PIVOTS = 5_000;
 

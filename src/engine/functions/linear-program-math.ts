@@ -7,6 +7,7 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
+import { scaledUpProgram, unscaledPrices, type ScaledProgram } from "./linear-program-scaling-math";
 import { solveLinear, type LinearResult, type LinearRow } from "./simplex-math";
 import { meetsStatedProgram } from "./stated-program-math";
 
@@ -142,10 +143,11 @@ type OptimalResult = Extract<LinearResult, { kind: "optimal" }>;
 const pointOf = (variables: VariableColumns[], result: OptimalResult): number[] =>
   variables.map((variable) => variable.offset + variable.columns.reduce((total, { index, sign }) => total + sign * (result.x[index] ?? 0), 0));
 
-/** The optimum over variables from the program's: x from the columns (whole ones rounded), c·x, and the marginals. */
-function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result: OptimalResult): LinearOptimum {
+/** The optimum over variables from the program's: x from the columns (whole ones rounded), c·x, and the marginals in
+ *  the given program's units. */
+function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result: OptimalResult, scaled: ScaledProgram): LinearOptimum {
   const x = pointOf(variables, result).map((value, at) => unsigned(spec.whole[at] === true ? Math.round(value) : value));
-  const marginals = (result.prices?.rows ?? []).map((price) => unsigned(-price));
+  const marginals = unscaledPrices(result.prices?.rows ?? [], scaled).map((price) => unsigned(-price));
   const inequalityCount = spec.inequalities.coefficients.length;
   const ineqlin = spec.whole.some(Boolean) ? [] : marginals.slice(0, inequalityCount);
   const eqlin = spec.whole.some(Boolean) ? [] : marginals.slice(inequalityCount, inequalityCount + spec.equalities.coefficients.length);
@@ -160,12 +162,13 @@ export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = u
   if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NUM_ERROR;
   const variables = variableColumns(bounds);
   const rows = programRows(spec, bounds, variables);
-  const program = { objective: overColumns(spec.c, variables).map((weight) => -weight), rows };
+  const scaled = scaledUpProgram({ objective: overColumns(spec.c, variables).map((weight) => -weight), rows });
+  const { program } = scaled;
   const stopped = budgetStop((rows.length + 1) * (columnCount(variables) + 2 * rows.length + 1), meter);
   const wholes = wholeExpressions(spec, variables);
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
   if (result.kind !== "optimal") return NUM_ERROR;
-  const optimum = optimumOf(spec, variables, result);
+  const optimum = optimumOf(spec, variables, result, scaled);
   const meets = (x: number[]): boolean => meetsStatedProgram(spec, x, STATED_TOLERANCE);
   const point = pointOf(variables, result);
   const rounded = optimum.x.some((value, at) => value !== point[at]);
