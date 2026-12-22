@@ -126,6 +126,8 @@ describe("the issue's cases (#339)", () => {
   it("keeps main's SHARPE for returns inside the band, whatever the excess over the level", () => {
     const b = 2 ** -400;
     assert.equal(sharpeRatio([b, 1.5 * b], b, 1), 0.7071067811865475);
+    // The band's top is inside it: the exact path would round this one the other way.
+    assert.equal(sharpeRatio([0, 2 ** 400], 0, 1), 0.7071067811865475);
   });
 
   it("answers MARGINOFERROR as t·s/√n with the spread worked exactly", () => {
