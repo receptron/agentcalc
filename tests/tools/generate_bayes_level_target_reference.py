@@ -1,0 +1,69 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mpmath==1.3.0"]
+# ///
+"""BAYES.NORMAL's t critical value below the search's cap, from the exact level (#318).
+
+Writes tests/engine/fixtures/bayes-normal-level-target-reference.json for tests/engine/test_bayesLevelTarget.ts. Each case
+is a level and a doubled degrees of freedom ν with the t ≥ 0 where P(|T| > t) = 1 − level, found at 300 bits by bisecting
+ln t on the mass ½·I_x(½, ν/2) = level/2. The cases: at tiny ν, levels a fraction of the one whose t is the cap (where
+the rounded tail (1 − level)/2 lost the most); at ordinary ν, levels whose 1 − level rounds (tiny ones, and ones below ½).
+Regenerate with:  uv run tests/tools/generate_bayes_level_target_reference.py
+"""
+
+import json
+import random
+from pathlib import Path
+
+import mpmath as mp
+
+OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-normal-level-target-reference.json"
+mp.mp.prec = 300
+HALF = mp.mpf(1) / 2
+CAP = mp.mpf(2) ** 1023
+SEED = 318
+TINY_DFS = [1e-4, 1e-5, 1e-6, 1e-8, 1e-10, 1e-13]
+SWITCH_FRACTIONS = [0.7, 0.2]
+ORDINARY_DRAWS = 24
+BISECTION_STEPS = 400
+LOG_T_RANGE = (-60, 709.78)
+
+
+def mass(t, nu):
+    """P(0 < T < t) at ν: ½·I_x(½, ν/2), x = t²/(ν + t²), through the tail where x passes ½."""
+    y = nu / (nu + t * t)
+    if y < HALF:
+        return HALF - HALF * mp.betainc(nu / 2, HALF, 0, y, regularized=True)
+    return HALF * mp.betainc(HALF, nu / 2, 0, t * t / (nu + t * t), regularized=True)
+
+
+def critical(level, nu):
+    low, high = mp.mpf(LOG_T_RANGE[0]), mp.mpf(LOG_T_RANGE[1])
+    target = mp.mpf(level) / 2
+    for _ in range(BISECTION_STEPS):
+        middle = (low + high) / 2
+        low, high = (middle, high) if mass(mp.exp(middle), nu) < target else (low, middle)
+    return mp.exp((low + high) / 2)
+
+
+def case(level, nu):
+    return {"level": level, "df": nu, "t": float(critical(level, mp.mpf(nu)))}
+
+
+def tiny_df_cases():
+    return [case(float(2 * mass(CAP, mp.mpf(nu)) * mp.mpf(f)), nu) for nu in TINY_DFS for f in SWITCH_FRACTIONS]
+
+
+def ordinary_cases(rng):
+    draws = [(10 ** rng.uniform(-17, -1), 10 ** rng.uniform(-2, 6)) for _ in range(ORDINARY_DRAWS // 2)]
+    draws += [(rng.uniform(0, 0.5), 10 ** rng.uniform(-2, 6)) for _ in range(ORDINARY_DRAWS // 2)]
+    return [case(level, nu) for level, nu in draws]
+
+
+def main():
+    cases = tiny_df_cases() + ordinary_cases(random.Random(SEED))
+    OUT.write_text(json.dumps({"cases": cases}, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
