@@ -12,7 +12,7 @@ import { correlationCoefficient, type CorrelationMethod } from "./correlation-te
 import type { NumericPairs } from "./numericPairs";
 import { finiteCell } from "./series-transforms-math";
 import { populationCovariance, sampleCovariance } from "./regression-math";
-import { sampleStdev } from "./statistical-math";
+import { worksheetSampleStdev } from "./worksheet-spread-math";
 
 export const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined =>
   cells.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
@@ -47,7 +47,7 @@ export function columnSummary(cells: readonly CellValue[]): CellValue[] {
   const numbers = cells.filter((cell): cell is number => typeof cell === "number");
   const average = numbers.length === 0 ? DIV_ZERO_ERROR : mean(numbers);
   const quantiles = QUANTILES.map((q) => finiteCell(percentileInclusive(numbers, q)));
-  return [numbers.length, finiteCell(average), sampleStdev(numbers), ...quantiles];
+  return [numbers.length, finiteCell(average), worksheetSampleStdev(numbers), ...quantiles];
 }
 
 /** A label column, then one column per input column; the headers on top when given. */

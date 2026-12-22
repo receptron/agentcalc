@@ -114,11 +114,16 @@ function parameterOf(node: Expr): Expr | null {
 // The engine's unary minus leaves a tiny positive value positive, so a + (−a) is 0 only for a parameter (see asParameter).
 const isNegatedParameter = (a: Expr, b: Expr): boolean => b.kind === "negate" && parameterOf(a) !== null && parameterOf(a) === parameterOf(b.operand);
 
-/** Whether a ± b is 0 wherever the engine has a value for it: a − a, x + (−x), or c·V ∓ ±c·V of one V. */
-function cancelsByIdentity(node: Arithmetic): boolean {
-  const { left, right, operator } = node;
+const isQuotient = (node: Expr): node is Arithmetic => node.kind === "arithmetic" && node.operator === "/";
+
+/**
+ * Whether a ± b is 0 wherever the engine has a value for it at a zero or normal x: a − a, x + (−x), c·V ∓ ±c·V of one V, or such numerators
+ * over one divisor, as the engine divides a value and its negation to a result and its negation.
+ */
+function cancelsByIdentity(left: Expr, right: Expr, operator: string): boolean {
   if (operator === "-" && left === right) return true;
   if (operator === "+" && (isNegatedParameter(left, right) || isNegatedParameter(right, left))) return true;
+  if (isQuotient(left) && isQuotient(right) && left.right === right.right) return cancelsByIdentity(left.left, right.left, operator);
   const [a, b] = [scaledOperand(left), scaledOperand(right)];
   if (a === null || b === null || a.operand !== b.operand) return false;
   return operator === "-" ? a.scale === b.scale : operator === "+" && a.scale === -b.scale;
@@ -132,7 +137,7 @@ function valueByIdentity(node: Arithmetic, left: NumberTreeValue, right: NumberT
   if (operator === "*" && (left === 0 || right === 0)) return 0;
   if (operator === "/" && left === 0) return 0;
   if (operator === "/" && node.left === node.right) return 1;
-  return (operator === "+" || operator === "-") && cancelsByIdentity(node) ? 0 : null;
+  return (operator === "+" || operator === "-") && cancelsByIdentity(node.left, node.right, operator) ? 0 : null;
 }
 
 /** base^exponent of constants step by step, and V^0, which the engine has as 1 wherever it has a value. */
