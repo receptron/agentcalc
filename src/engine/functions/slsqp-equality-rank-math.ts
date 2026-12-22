@@ -57,6 +57,7 @@ interface RqFactor {
   reduced: number[][];
   diagonal: number[];
   rounded: boolean[];
+  groups: number[];
 }
 
 /** dgerq2's R for rows of at most as many entries as rows, from the last row up: each row as it stood when its own
@@ -80,7 +81,7 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
       work[above] = reflected(row, v, tau, length);
     });
   });
-  return { reduced: work, diagonal, rounded };
+  return { reduced: work, diagonal, rounded, groups: rowGroups(rows) };
 }
 
 // Each row's R is exact for the row moved by a few ε of its own size for each entry summed into it (a long row's small
@@ -106,14 +107,30 @@ function triangleInverse(reduced: readonly (readonly number[])[], diagonal: read
   return diagonal.map((_, row) => columns.map((column) => column[row] ?? 0));
 }
 
+/** Each row's group: rows that share a nonzero column, directly or through other rows. Only rows of one group can mix
+ *  in the factor, so rounding in one group never reaches another's diagonals. */
+function rowGroups(rows: readonly (readonly number[])[]): number[] {
+  const groups = rows.map((_, index) => index);
+  const shares = (a: readonly number[], b: readonly number[]): boolean => a.some((value, column) => value !== 0 && (b[column] ?? 0) !== 0);
+  const merge = (from: number, to: number): void => groups.forEach((group, index) => (groups[index] = group === from ? to : group));
+  rows.forEach((row, at) =>
+    rows.slice(at + 1).forEach((other, step) => {
+      const from = groups[at + 1 + step] ?? 0;
+      const to = groups[at] ?? 0;
+      if (from !== to && shares(row, other)) merge(from, to);
+    }),
+  );
+  return groups;
+}
+
 /** The size below which row `at`'s diagonal counts as singular: epsilon, widened by the rounding of the row and of
  *  the rows below as weighted in it, and by the turn of their span. */
 function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, inverse: readonly (readonly number[])[], at: number): number {
-  const { reduced, diagonal, rounded } = factor;
+  const { reduced, diagonal, rounded, groups } = factor;
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
-  const roundedBelow = below.filter((j) => rounded[j]);
+  const roundedBelow = below.filter((j) => rounded[j] && groups[j] === groups[at]);
   const weight = (j: number): number => below.reduce((sum, k) => sum + (reduced[at]?.[offset + k] ?? 0) * (inverse[k]?.[j] ?? 0), 0);
   const columnNorm = (j: number): number => norm(below.map((k) => inverse[k]?.[j] ?? 0));
   const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);

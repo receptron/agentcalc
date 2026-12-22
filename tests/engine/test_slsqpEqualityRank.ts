@@ -37,6 +37,12 @@ const NONSINGULAR: number[][][] = [
     [0, 0, 5e-14, 1],
     [0, 0, 0, 1],
   ],
+  // A group of rows sharing no column with the row above is rotated only within its own columns (review round n22).
+  [
+    [0, 1.5 * u, 0, 0],
+    [0, 0, 1, 192 * u],
+    [0, 0, 1, 0],
+  ],
   // Rows that do not couple keep their own bands, whatever their sizes beside each other (review round n19).
   [
     [0, 1, 0, 0],

@@ -398,6 +398,12 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
     assertLandsOn(formula, [1, 0, 0, 0], 0);
   });
 
+  it("answers where the rows below share no column with a small diagonal above them, though their reflector turns", () => {
+    ["3*2^(-46)*INDEX(p,4)+INDEX(p,3),INDEX(p,3)", "3*2^(-46)*INDEX(p,3)+INDEX(p,4),INDEX(p,4)"].forEach((rows) =>
+      assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(1.5*2^(-52)*INDEX(p,2),${rows})))`, [1, 0, 0, 0], 0),
+    );
+  });
+
   it("answers equalities of very different sizes that do not couple, in either order", () => {
     ["INDEX(p,2),1E-10*INDEX(p,3),1E5*INDEX(p,4)", "1E-10*INDEX(p,3),INDEX(p,2),1E5*INDEX(p,4)"].forEach((rows) =>
       assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`, [1, 0, 0, 0], 0),
