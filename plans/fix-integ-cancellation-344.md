@@ -28,7 +28,7 @@ added together (`x + 0.1 - x - 0.1`) and of `x/10` against `0.1*x`.
 
 - Conservative: `x + 1 - x`, `(x+1)*(x-1) - x^2` and `(1/x+1/x) - 2/x` are now `#N/A` (the first is 0 at large x in
   the engine).
-- A subnormal argument x: the engine flushes x^1 and c·x there but not x, and its unary minus leaves a tiny positive
+- A subnormal argument x: the engine flushes a subnormal result of x^1 or c·x there but not x itself, and its unary minus leaves a tiny positive
   value positive, so the parameter identities hold only where x is 0 or normal (as absorption at a large x is outside).
 - Not checked, left to #404: a cancellation that leaves x in the result (`(0.1*x+0.2*x)*10 - 2.97*x`
   repeated), and terms the rules integrate one by one (linearity across an unread sum, by-parts expansions).

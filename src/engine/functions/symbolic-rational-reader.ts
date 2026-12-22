@@ -148,11 +148,12 @@ function agreesAsConstant(ratio: Ratio, value: number): boolean {
 }
 
 /**
- * A part the engine has one constant for wherever it has a value: its exact reading where that agrees; else null for a
- * part written from numbers alone, which the rules keep as written, and DISAGREES for a part with x, which they do not.
+ * A part the engine has one constant for wherever it has a value: its exact reading where that is a constant that
+ * agrees; else null for a part written from numbers alone, which the rules keep as written, and DISAGREES for a part
+ * with x read otherwise (a ratio with x too), which they do not.
  */
 function agreedConstant(ratio: Read, value: number, hasX: boolean): Read {
-  if (ratio === null || ratio === DISAGREES || constantOf(ratio) === null) return ratio === DISAGREES ? DISAGREES : null;
+  if (ratio === null || ratio === DISAGREES) return ratio;
   if (agreesAsConstant(ratio, value)) return ratio;
   return hasX ? DISAGREES : null;
 }

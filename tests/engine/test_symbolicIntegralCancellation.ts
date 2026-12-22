@@ -29,6 +29,9 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
       assert.equal(integralOf(`${part}${amplified}`), "#N/A", part),
     );
     assert.equal(integralOf("x*EXP(x^2+0*(x+1-x))"), "#N/A");
+    // Scales that round to one double, exactly unequal: the engine has 0, the exact reading is not constant.
+    const differences = "((100020370075/10000037)*x^2-(100020380077/10000038)*x^2)-((100000370001/10000037)*x^2-(100000380001/10000038)*x^2)";
+    assert.equal(integralOf(`(${differences})*1E14`), "#N/A");
   });
 
   it("reads a - a, c·x - c·x, 0·f, 0/f and a/a, and a constant the engine computes up to rounding", () => {

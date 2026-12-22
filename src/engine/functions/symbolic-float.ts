@@ -51,8 +51,18 @@ function joined(left: NumberTreeValue, right: NumberTreeValue, step: Step): Numb
   return left === STEP_ERROR || right === STEP_ERROR ? STEP_ERROR : step(left, right);
 }
 
+// Nodes are interned and never change, so each node's value is worked out once however often the rules ask for it.
+function cachedPerNode(compute: (node: Expr) => NumberTreeValue): (node: Expr) => NumberTreeValue {
+  const cache = new WeakMap<Expr, NumberTreeValue>();
+  return (node) => {
+    if (cache.has(node)) return cache.get(node) ?? null;
+    const value = compute(node);
+    cache.set(node, value);
+    return value;
+  };
+}
 /** A node written from numbers alone, evaluated step by step as the engine does; null for any other node. */
-export function numberTreeValue(node: Expr): NumberTreeValue {
+function numberTreeValueOnce(node: Expr): NumberTreeValue {
   if (node.kind === "number") return finiteStep(node.value);
   if (node.kind === "negate") {
     const operand = numberTreeValue(node.operand);
@@ -66,7 +76,7 @@ export function numberTreeValue(node: Expr): NumberTreeValue {
 }
 
 /**
- * A parameter written x or x^1 as x. The engine flushes x^1, and c·x, at a subnormal x, but not x alone; such an
+ * A parameter written x or x^1 as x. The engine flushes a subnormal result of x^1 or c·x, but leaves x alone as it is; such an
  * argument is outside the identities, as absorption at a large x is. Any other part is kept as written.
  */
 function asParameter(node: Expr): Expr {
@@ -121,7 +131,7 @@ function powerValue(base: Expr, exponent: Expr): NumberTreeValue {
  * constant by an identity each engine step keeps at every x (a − a, c·V − c·V, 0·f, a/a, f⁰), its constant parts
  * evaluated step by step. Null where no such identity holds, though the node may still read as a constant on paper.
  */
-export function constantValue(node: Expr): NumberTreeValue {
+function constantValueOnce(node: Expr): NumberTreeValue {
   const own = numberTreeValue(node);
   if (own !== null) return own;
   if (node.kind === "negate") {
@@ -149,3 +159,9 @@ export function agreesWithEngine(q: Fraction, value: number): boolean {
   if (exact === 0 || value === 0) return exact === value;
   return Number.isFinite(value) && Math.abs(value - exact) <= AGREEMENT * Math.abs(exact);
 }
+
+/** A node written from numbers alone, evaluated step by step as the engine does; null for any other node. */
+export const numberTreeValue = cachedPerNode(numberTreeValueOnce);
+
+/** The engine's value for a node that is one constant wherever it has a value (constantValueOnce), else null. */
+export const constantValue = cachedPerNode(constantValueOnce);
