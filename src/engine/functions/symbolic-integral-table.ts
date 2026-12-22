@@ -16,6 +16,19 @@ export const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_WRITTEN
 /** q, or null when its numerator or denominator reaches 10^15. */
 export const written = (q: Fraction): Fraction | null => (fits(q.numerator) && fits(q.denominator) ? q : null);
 
+/** √n for a perfect square n ≥ 0, else null. */
+function integerRoot(n: bigint): bigint | null {
+  if (!fits(n)) return null;
+  const guess = BigInt(Math.round(Math.sqrt(Number(n))));
+  return [guess - 1n, guess, guess + 1n].find((root) => root >= 0n && root * root === n) ?? null;
+}
+
+/** √q as a fraction when q is the square of one, else null. */
+export function rootFraction(q: Fraction): Fraction | null {
+  const [top, bottom] = [integerRoot(q.numerator), integerRoot(q.denominator)];
+  return top === null || bottom === null ? null : fraction(top, bottom);
+}
+
 /** A fraction as an expression, n or the quotient n/d; null past 10^15. */
 export function fractionExpr(algebra: ExactWriter, q: Fraction): Expr | null {
   if (!fits(q.numerator) || !fits(q.denominator)) return null;

@@ -65,9 +65,9 @@ import {
   CYCLES,
   evaluatedRaise,
   exponentialOver,
-  fits,
   fractionExpr,
   powerIntegral,
+  rootFraction,
   scaled,
   threeHalvesPower,
   timesPower,
@@ -167,19 +167,6 @@ function linearTerm(context: Context, term: PartialFraction): Expr | null {
 }
 
 const magnitude = (q: Fraction): Fraction => (q.numerator < 0n ? negate(q) : q);
-
-/** √n for a perfect square n ≥ 0, else null. */
-function integerRoot(n: bigint): bigint | null {
-  if (!fits(n)) return null;
-  const guess = BigInt(Math.round(Math.sqrt(Number(n))));
-  return [guess - 1n, guess, guess + 1n].find((root) => root >= 0n && root * root === n) ?? null;
-}
-
-/** √q as a fraction when q is the square of one, else null. */
-function rootFraction(q: Fraction): Fraction | null {
-  const [top, bottom] = [integerRoot(q.numerator), integerRoot(q.denominator)];
-  return top === null || bottom === null ? null : fraction(top, bottom);
-}
 
 /** ∫ 1/q with √|D| = r a fraction, in u = q′/r: (2/r)·ATAN(u) when D < 0, (1/r)·LN|(u − 1)/(u + 1)| when D > 0. */
 function rationalRootQuadratic(context: Context, base: Polynomial, discriminant: Fraction, r: Fraction): Expr | null {
