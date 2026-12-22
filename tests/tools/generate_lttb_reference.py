@@ -4,7 +4,7 @@
 # ///
 """Reference answers for LTTB: DuckDB's lttb aggregate over series drawn from a fixed seed, some with repeated x
 values, for counts drawn from 2 to two past the series' length; and fixed series for n = 2, n past the length, areas or
-averages that overflow, and areas that tie only once halved.
+averages that overflow, areas that tie only once halved, and a rounded last edge.
 
 Writes tests/engine/fixtures/lttb-reference.json, which tests/engine/test_lttbReference.ts compares the engine
 against.
@@ -19,14 +19,18 @@ import numpy as np
 
 SEED = 402
 CASES = 40
-# (x, y, n): the two ends only, every point, a NaN area or next-bucket average that must not win, and areas that tie
-# only once halved.
+# (x, y, n): the two ends only, every point, a NaN area or next-bucket average that must not win, a bucket of NaN areas,
+# an infinite area beating a finite one, areas that tie only once halved, and a last bucket whose rounded edge
+# brings the point before the end into its lookahead.
 FIXED = [
     ([0, 1, 2, 3], [1, 3, 2, 5], 2),
     ([0, 1, 2, 3], [1, 3, 2, 5], 6),
     ([-1e308, 0, 1, 1e308], [0, 0, 1, 0], 3),
     ([0, 0, 0.2, 0.3, 0.4, 0.5], [0, 1, 0, 1e308, 1e308, 0], 4),
     ([0, 2e-161, 5e-161, 1e-160], [0, 0, 5e-164, 0], 3),
+    ([-1e308, 0, 1, 1e308], [0, 0, 0, 0], 3),
+    ([0, 1, 2, 3], [0, 1, 1e308, 0], 3),
+    (list(range(32)), [0] * 28 + [1, 0, 100, 0], 13),
 ]
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "lttb-reference.json"
 
