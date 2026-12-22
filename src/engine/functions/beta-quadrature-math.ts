@@ -205,6 +205,7 @@ export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
     };
   },
   lossCeiling: () => Number.POSITIVE_INFINITY,
-  // Both means above ½: the conditional loss's points and B's mean sit near 1, where doubles are coarse.
-  reflectsLoss: (a, b) => a.alpha > a.beta && b.alpha > b.beta,
+  // B's mean above ½: A's points above it sit near 1 beside it, where doubles are coarse, and A's mass there may be
+  // all the loss (a U-shaped A).
+  reflectsLoss: (_a, b) => b.alpha > b.beta,
 };
