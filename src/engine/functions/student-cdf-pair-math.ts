@@ -17,7 +17,7 @@ const HALF_LOG_PI: DoubleDouble = { hi: 0.5723649429247001, lo: 5.13297558135391
 const ASYMPTOTIC_FROM = 40;
 // (2^(1−2k) − 2) B₂ₖ / (2k(2k − 1)) for k = 2, 3, …, the coefficients of z^−(2k−1) in ln Γ(z + ½) − ln Γ(z) − ½ ln z.
 // Each a numerator and denominator, both exact doubles, so the coefficient is formed as a pair.
-const HALF_RISE_TERMS: ReadonlyArray<readonly [number, number]> = [
+const HALF_RISE_TERMS: readonly (readonly [number, number])[] = [
   [1, 192],
   [-1, 640],
   [17, 14336],
