@@ -2,7 +2,7 @@
 
 ## Goal
 
-Split conformal prediction in the sheet: calibrate any model's predictions on held-out data and spill intervals (regression) or class sets (classification) with a 1 − α coverage guarantee when the calibration rows were held out from fitting and are exchangeable with the new ones, as MAPIE 1.6 computes them for a prefit model.
+Split conformal prediction in the sheet: calibrate any model's predictions on held-out data and spill intervals (regression) or class sets (classification) with a 1 − α coverage guarantee (in exact arithmetic) when the calibration rows were held out from fitting and are exchangeable with the new ones, as MAPIE 1.6 computes them for a prefit model.
 
 ## Design
 

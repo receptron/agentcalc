@@ -8695,6 +8695,8 @@
       "fresh": [1000000000.0],
       "bounds": [[999999999.7, 1000000000.3]]
     },
+    { "kind": "interval", "method": "split", "alpha": 0.5, "actual": [0.0, 1e-8], "calibration": [0.0, 1e17], "fresh": [0.0], "bounds": [[-1e17, 1e17]] },
+    { "kind": "interval", "method": "split", "alpha": 0.5, "actual": [0.0, 1.1e-8], "calibration": [0.0, 1e17], "fresh": [0.0], "refused": true },
     {
       "kind": "interval",
       "method": "cqr",

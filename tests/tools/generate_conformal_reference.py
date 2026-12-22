@@ -184,7 +184,8 @@ def cancellation_cases():
     """Residuals that round away against huge predictions: MAPIE's consistency check refuses split there, and CQR
     takes the rounded corrections as they are."""
     split = [fixed_split_case(np.array(actual), np.array(predicted), np.array([predicted[0]]), 0.5)
-             for actual, predicted in [([-1.0, -1.0], [1e17, 1e17]), ([1e9 + 0.1, 1e9 + 0.3], [1e9, 1e9])]]
+             for actual, predicted in [([-1.0, -1.0], [1e17, 1e17]), ([1e9 + 0.1, 1e9 + 0.3], [1e9, 1e9]),
+                                       ([0.0, 1e-8], [0.0, 1e17]), ([0.0, 1.1e-8], [0.0, 1e17])]]
     bands = np.array([[1e17, 2e17]] * 5)
     return split + [fixed_quantile_case(np.full(4, -1.0), bands, 0.5, symmetric) for symmetric in (False, True)]
 

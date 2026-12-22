@@ -1,7 +1,7 @@
 /**
  * The rules of CONFORMAL.INTERVAL and CONFORMAL.SET, split conformal prediction as MAPIE 1.6 computes it: the
  * calibration scores' ⌈(1 − α)(n + 1)⌉-th smallest is the threshold, which covers a new point with probability at
- * least 1 − α when the points are exchangeable. Scores are |y − ŷ| (SplitConformalRegressor); for conformalized
+ * least 1 − α, in exact arithmetic, when the points are exchangeable. Scores are |y − ŷ| (SplitConformalRegressor); for conformalized
  * quantile regression (ConformalizedQuantileRegressor) lo − y and y − hi, each side at α/2, or with the symmetric
  * correction their max at α; and 1 − p of the true class for sets (SplitConformalClassifier's "lac").
  */
