@@ -211,5 +211,6 @@ import "./graph";
 import "./graph-communities";
 import "./graph-flows";
 import "./geometry";
+import "./anomaly";
 
 export { functionRegistry } from "../registry";
