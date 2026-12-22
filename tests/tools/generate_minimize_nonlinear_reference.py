@@ -393,7 +393,7 @@ ENGINE_ERRORS = {
     "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2,-1,0},{-5,-5,0},{5,5,0},,,,{1,1,1},1,,LAMBDA(p,SUM(p)-1))": (
         "#NUM!",
         "the exact linear equality and the differenced LAMBDA equality coincide on the free coordinates, so their RQ "
-        "diagonal is zero (scipy's status 6 test), though scipy reaches the minimum",
+        "diagonal is within its rounding band (scipy's status 6 test, widened), though scipy reaches the minimum",
     ),
 }
 

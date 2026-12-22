@@ -11,6 +11,9 @@ const u = 2 ** -52;
 const longRow = (first: number, small: number, count: number, last: number): number[] =>
   [first, ...Array<number>(count).fill(small), last, 0].map((entry) => entry * u);
 
+// 1/√17: the row (0, −1, 0, 4) scaled to norm 1.
+const ROTATION_SCALE = 0.24253562503657553;
+
 // The band's edge for a row of two: ε + (64 + 2)·ε of the row's norm, met exactly at 66.
 const EDGE_STEP = 66;
 
@@ -45,6 +48,11 @@ const NONSINGULAR: number[][][] = [
     [0, 4, 0, 1e-4, 1],
     [0, 4, 0, 0, 1],
   ],
+  [
+    [0, -2 * ROTATION_SCALE * u, 0, 8 * ROTATION_SCALE * u],
+    [0, 4, 1e-10, 1],
+    [0, 4, 0, 1],
+  ],
   // A small pivot below magnifies rounding into the row above, but this row is past even that band.
   [
     [0, 0, u, 2 * u],
@@ -77,6 +85,13 @@ const SINGULAR: number[][][] = [
   [
     [0, 0, u, -1.0307764064 * u],
     [0, 4, 1e-4, 1],
+    [0, 4, 0, 1],
+  ],
+  // The row's weight on the rows below is 0, but the pivot 1e-10 lets their span turn by the rounding beside it
+  // (review round n20: x86_64 dgerqf leaves a residual −8.9e-16 there, which takes |R₁₁| below ε).
+  [
+    [0, -ROTATION_SCALE * u, 0, 4 * ROTATION_SCALE * u],
+    [0, 4, 1e-10, 1],
     [0, 4, 0, 1],
   ],
   // Rounding carried through two pivots below, 0.002 and 1e-4 (review round n19, x86_64 scipy 1.18.1 dgerqf:

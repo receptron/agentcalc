@@ -73,7 +73,7 @@
       "x_default": [0.4999999999999998, 0.5000000000000002, 0.0],
       "fun_default": 0.5,
       "engine_error": "#NUM!",
-      "reason": "the exact linear equality and the differenced LAMBDA equality coincide on the free coordinates, so their RQ diagonal is zero (scipy's status 6 test), though scipy reaches the minimum"
+      "reason": "the exact linear equality and the differenced LAMBDA equality coincide on the free coordinates, so their RQ diagonal is within its rounding band (scipy's status 6 test, widened), though scipy reaches the minimum"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,LAMBDA(p,(1-SUM(p))*(1+INDEX(p,1)^2)))",

@@ -67,29 +67,46 @@ function rqFactor(rows: readonly (readonly number[])[]): { reduced: number[][]; 
 }
 
 // Each row's R is exact for the row moved by a few ε of its own size for each entry summed into it (a long row's small
-// squares can each round away); a row's diagonal also moves with the rows below in proportion to its weight on each.
+// squares can each round away). A row's diagonal moves with the rows below to first order by its weight on each, and
+// to second order as their span turns, by as much as their moves divided through R's triangle.
 const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
 const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
-/** The weights of the rows below row `at` in its part along their diagonals: R's triangular system solved forward. */
-function weightsBelow(reduced: readonly (readonly number[])[], diagonal: readonly number[], at: number): number[] {
+/** R's square triangle, a row per equality and a column per diagonal, inverted by back substitution. */
+function triangleInverse(reduced: readonly (readonly number[])[], diagonal: readonly number[]): number[][] {
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
-  const weights: number[] = [];
-  diagonal.slice(at + 1).forEach((pivot, step) => {
-    const below = at + 1 + step;
-    const column = offset + below;
-    const carried = weights.reduce((sum, weight, k) => sum + weight * (reduced[at + 1 + k]?.[column] ?? 0), 0);
-    weights.push(((reduced[at]?.[column] ?? 0) - carried) / pivot);
-  });
-  return weights;
+  const entry = (row: number, column: number): number => (row === column ? (diagonal[row] ?? 0) : (reduced[row]?.[offset + column] ?? 0));
+  const solveColumn = (unit: number): number[] => {
+    const solved = diagonal.map(() => 0);
+    diagonal.forEach((_, fromEnd) => {
+      const row = diagonal.length - 1 - fromEnd;
+      const carried = solved.reduce((sum, value, column) => (column > row ? sum + entry(row, column) * value : sum), 0);
+      solved[row] = ((row === unit ? 1 : 0) - carried) / (diagonal[row] ?? 0);
+    });
+    return solved;
+  };
+  const columns = diagonal.map((_, unit) => solveColumn(unit));
+  return diagonal.map((_, row) => columns.map((column) => column[row] ?? 0));
 }
 
 /** The size below which row `at`'s diagonal counts as singular: epsilon, widened by the rounding of the row and of
- *  the rows below as weighted in it. */
-function singularBelow(rows: readonly (readonly number[])[], reduced: readonly (readonly number[])[], diagonal: readonly number[], at: number): number {
+ *  the rows below as weighted in it, and by the turn of their span. */
+function singularBelow(
+  rows: readonly (readonly number[])[],
+  reduced: readonly (readonly number[])[],
+  diagonal: readonly number[],
+  inverse: readonly (readonly number[])[],
+  at: number,
+): number {
+  const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
-  const carried = weightsBelow(reduced, diagonal, at).reduce((sum, weight, k) => sum + Math.abs(weight) * norm(rows[at + 1 + k] ?? []), 0);
-  return Number.EPSILON + share * (Math.max(norm(rows[at] ?? []), Number.EPSILON) + carried);
+  const below = diagonal.map((_, index) => index).filter((index) => index > at);
+  const weight = (j: number): number => below.reduce((sum, k) => sum + (reduced[at]?.[offset + k] ?? 0) * (inverse[k]?.[j] ?? 0), 0);
+  const columnNorm = (j: number): number => norm(below.map((k) => inverse[k]?.[j] ?? 0));
+  const carried = below.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);
+  const turn = Math.min(1, share * below.reduce((sum, j) => sum + columnNorm(j) * norm(rows[j] ?? []), 0));
+  const firstOrder = share * (Math.max(norm(rows[at] ?? []), Number.EPSILON) + carried) * (1 + turn);
+  return Number.EPSILON + firstOrder + Math.abs(diagonal[at] ?? 0) * turn * turn;
 }
 
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
@@ -97,5 +114,6 @@ function singularBelow(rows: readonly (readonly number[])[], reduced: readonly (
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
   const { reduced, diagonal } = rqFactor(rows);
-  return diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, reduced, diagonal, at)));
+  const inverse = triangleInverse(reduced, diagonal);
+  return diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, reduced, diagonal, inverse, at)));
 }

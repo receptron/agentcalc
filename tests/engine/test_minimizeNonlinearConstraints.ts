@@ -132,7 +132,7 @@ describe("the LAMBDA constraint arguments", () => {
 });
 
 describe("the search with LAMBDA constraints: cases earlier rounds found", () => {
-  it("is #NUM! where a LAMBDA equality repeats a linear one exactly, as their RQ diagonal is 0 (scipy's status 6 test)", () => {
+  it("is #NUM! where a LAMBDA equality repeats a linear one exactly, as their RQ diagonal is within its rounding band (scipy's status 6 test, widened)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
   });
@@ -386,6 +386,13 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
     assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0,0},-1,1,,,,,,,${rows("2")})`, [0.5, 0, 0, 0, 0], 0);
   });
 
+  it("is #NUM! where the rows below can turn by rounding past a row's diagonal near epsilon, and answers past it", () => {
+    const rows = (scale: string): string =>
+      `LAMBDA(p,HSTACK((4*INDEX(p,4)-INDEX(p,2))*${scale}*2^(-52),4*INDEX(p,2)+1E-10*INDEX(p,3)+INDEX(p,4),4*INDEX(p,2)+INDEX(p,4)))`;
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0},-1,1,,,,,,,${rows("0.24253562503657553")})`), ["#NUM!"]);
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${rows("0.4850712500731511")})`, [0.5, 0, 0, 0], 0);
+  });
+
   it("answers equalities of very different sizes that do not couple, in either order", () => {
     ["INDEX(p,2),1E-10*INDEX(p,3),1E5*INDEX(p,4)", "1E-10*INDEX(p,3),INDEX(p,2),1E5*INDEX(p,4)"].forEach((rows) =>
       assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`, [1, 0, 0, 0], 0),
@@ -411,6 +418,11 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
     });
     assert.equal(found, NUM_ERROR);
     assert.equal(calls.g, 1);
+  });
+
+  it("keeps linear rows alone however many cells their Jacobian has", () => {
+    const formula = "=MINIMIZE(LAMBDA(p,0),SEQUENCE(1,32,0,0),,,,SEQUENCE(32768,32,0,0),SEQUENCE(32768,1,1,0),SEQUENCE(1,32,0,0),0)";
+    assert.deepEqual(spilled(formula), [...Array<number>(33).fill(0), 33]);
   });
 });
 

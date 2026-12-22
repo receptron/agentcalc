@@ -429,7 +429,7 @@ function restored(search: Search, state: State): Outcome | null {
   return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, failureShaped: false } };
 }
 
-/** Whether the constraints' Jacobian, a row per constraint and a column per coordinate, outgrows a table. */
+/** Whether the constraints' Jacobian, differenced where a constraint LAMBDA is given, outgrows a table. */
 const isJacobianTooLarge = (values: Values, x: number[]): boolean => (values.inequality.length + values.equality.length) * x.length > MAX_TABLE_CELLS;
 
 /** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a
@@ -439,7 +439,7 @@ function firstIterate(search: Search, x: number[]): Read<Iterate> {
   const values = valuesAt(search, x);
   if (search.malformed) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(values)) return values;
-  if (isJacobianTooLarge(values, x)) return NUM_ERROR;
+  if (hasLambdaRows(search.problem) && isJacobianTooLarge(values, x)) return NUM_ERROR;
   const first = iterateAt(search, x, value, values);
   return search.malformed ? VALUE_ERROR : first;
 }
