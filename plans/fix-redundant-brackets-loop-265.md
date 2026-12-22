@@ -28,8 +28,9 @@ A pair is dropped only where the same operator tree survives without it (`redund
 
 Everything else stays: a pair with no operator beside it (around a whole formula Excel does not snap a cancellation,
 `=(0.5-0.4-0.1)`, so that pair is not redundant; a pair around a whole argument is kept too, not having been checked against Excel), a call's or LAMBDA
-invocation's brackets, a pair beside a sign, percent, spill, range operator or space, one holding a separator or a
-space, one opening with a sign after an operator, a reference or range alone (`(A1)`, which the range-operand rewrite
+invocation's brackets, a pair beside a sign, percent, spill, range operator or whitespace, one holding a separator or
+whitespace (a line break or tab included: `1+(1\n=2*3)` keeps its pair; `=(1/0) - A1` therefore still answers the
+group's error, unlike `=1/0 - A1`), one opening with a sign after an operator, a reference or range alone (`(A1)`, which the range-operand rewrite
 handles), anything inside an array literal, and text whose brackets do not pair.
 
 ## Implementation

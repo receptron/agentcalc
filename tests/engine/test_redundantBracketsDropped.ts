@@ -50,9 +50,24 @@ describe("withRedundantBracketsDropped", () => {
   });
 
   it("keeps a pair beside a sign, percent, spill, range or space, and one holding more than an operand chain", () => {
-    ["(-2)^2", "-(2^2)", "2^(-1)", "-(1+2)", "(1)%", "(1+2)%", "(A1:B2)#", "(A1:B2)", "(A1,B1)", "( 1+2 )-3", "(A1)", "A1:(B2+1)"].forEach((written) =>
-      assert.equal(dropped(written), written, written),
-    );
+    [
+      "1+(1\n=2*3)",
+      "1+(1\t=2*3)",
+      "1+(\n1*2)-3",
+      "(1/0) - A1",
+      "(-2)^2",
+      "-(2^2)",
+      "2^(-1)",
+      "-(1+2)",
+      "(1)%",
+      "(1+2)%",
+      "(A1:B2)#",
+      "(A1:B2)",
+      "(A1,B1)",
+      "( 1+2 )-3",
+      "(A1)",
+      "A1:(B2+1)",
+    ].forEach((written) => assert.equal(dropped(written), written, written));
   });
 
   // Around a whole formula a pair is not redundant in Excel, which then does not snap a cancellation to 0.
@@ -61,7 +76,9 @@ describe("withRedundantBracketsDropped", () => {
       assert.equal(dropped(written), written, written),
     );
   });
+});
 
+describe("withRedundantBracketsDropped on malformed text", () => {
   it("leaves text that does not pair as written", () => {
     ["", "(", ")", "(1+2", "1+2)", ")(", '"(1)"&(2'].forEach((written) => assert.equal(dropped(written), written, written));
   });

@@ -56,6 +56,10 @@ describe("redundant brackets around a failing group", () => {
     assert.deepEqual(answerAt({ A1: "=B1+(1/0)", B1: "=NA()" }, "A1"), NA_ERROR);
   });
 
+  it("keeps a pair whose comparison follows a line break", () => {
+    assert.equal(answerAt({ A2: "=1+(1\n=2*3)" }, "A2"), 1);
+  });
+
   it("settles competing spills alike", () => {
     const spills = { C1: "=SEQUENCE(2)", A2: "=SEQUENCE(1,3)" };
     ["=IFERROR((1/0)+A2+C1,C2)", "=IFERROR((1/0)+C1+A2,C2)", "=IFERROR((1/0)+A2,C2)", "=IFERROR((1/0)=C2=A2,C2)"].forEach((formula) => {
@@ -87,8 +91,6 @@ describe("redundant brackets around a failing group", () => {
 });
 
 describe("redundant brackets beside a missing sheet", () => {
-  // A1 itself keeps the group's error (left first); the bare spelling answers the missing sheet's #REF!, thrown while
-  // substituting. Only what the reads find is compared here.
   it("finds the same loops", () => {
     [
       ["=(1/0)+B1+Absent!B1", 7],
@@ -100,8 +102,8 @@ describe("redundant brackets beside a missing sheet", () => {
       ["=IFERROR((Absent!A1*2)=B1,1)", REF_ERROR, "=IFERROR(Absent!A1*2=B1,1)"],
     ].forEach(([formula, b1, bareFormula]) => {
       const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)" }, String(formula), bareFormula === undefined ? undefined : String(bareFormula));
+      assert.deepEqual(bracketed, bare, String(formula));
       assert.deepEqual(bracketed[0]?.[1], b1, String(formula));
-      assert.deepEqual(bare[0]?.[1], b1, String(formula));
     });
   });
 
