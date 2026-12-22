@@ -36,6 +36,7 @@ import "./robust-slopes";
 import "./power-transforms";
 import "./findpeaks";
 import "./lowess";
+import "./hamilton-filter";
 import "./savgol";
 import "./append";
 import "./time-series-diagnostics";
