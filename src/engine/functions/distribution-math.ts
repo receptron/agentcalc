@@ -302,4 +302,5 @@ export function welchT(first: SampleSummary, second: SampleSummary): TStatistic 
 }
 
 /** The p-value of a t statistic: one tail, or both. */
-export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number => tails * studentUpperTail(Math.abs(t), df);
+export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number =>
+  tails === 1 ? studentUpperTail(Math.abs(t), df) : studentTwoTail(Math.abs(t), df);

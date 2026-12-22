@@ -6,7 +6,7 @@
  * where scipy uses randomised quasi-Monte Carlo. Pure.
  */
 
-import { normalDensity, normalUpperTail, studentTwoTailQuantile, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { normalDensity, normalUpperTail, studentTwoTail, studentTwoTailQuantile, studentUpperQuantile, studentUpperTail } from "./distribution-math";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { brentRoot } from "./brent-math";
 import { integrate } from "./quadrature";
@@ -90,7 +90,7 @@ function tailGiven(bound: number, loadings: readonly Loading[], side: DunnettSid
 
 /** One comparison's tail at c: each Tⱼ alone is Student's t on df degrees of freedom. */
 const singleTail = (c: number, df: number, side: DunnettSide): number =>
-  side === "two-sided" ? Math.min(1, 2 * studentUpperTail(Math.abs(c), df)) : studentUpperTail(c, df);
+  side === "two-sided" ? Math.min(1, studentTwoTail(Math.abs(c), df)) : studentUpperTail(c, df);
 
 /** P(some Tⱼ passes c): max |Tⱼ| > c two-sided, max Tⱼ > c greater. It is held between one comparison's
  *  tail and the sum of all of theirs (Bonferroni), bounds that hold whatever the integral's error; where

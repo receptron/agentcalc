@@ -7,7 +7,7 @@
 
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { normalUpperTail, studentUpperTail } from "./distribution-math";
+import { normalUpperTail, studentTwoTail } from "./distribution-math";
 import { midRanks } from "./hypothesis-tests-math";
 import { adjustedPValues, type AdjustMethod } from "./padjust-math";
 import { pairsOf } from "./tukey-hsd-math";
@@ -134,7 +134,7 @@ export function conover(samples: number[][], method: AdjustMethod | null): CellV
   return pairTable(
     CONOVER_HEADER,
     statistics,
-    statistics.map(({ statistic }) => 2 * studentUpperTail(Math.abs(statistic), ranked.n - ranked.k)),
+    statistics.map(({ statistic }) => studentTwoTail(Math.abs(statistic), ranked.n - ranked.k)),
     method,
   );
 }
