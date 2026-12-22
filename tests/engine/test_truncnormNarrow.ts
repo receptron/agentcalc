@@ -102,8 +102,8 @@ const worstReversal = (values: number[], rising: boolean): number =>
 /** Whether every value is finite and none steps against the direction by more than its own rounding, TAIL_UNITS of a unit. */
 const isMonotone = (values: number[], rising: boolean): boolean => values.every(Number.isFinite) && worstReversal(values, rising) <= TAIL_UNITS;
 
-/** The quarters where the target changes form, and a q inside one form where two q share a target. */
-const QUARTERS = [0.25, 0.75, 0.31];
+/** The quarters where the target changes form, and q inside one form where adjacent q share a target or nearly do. */
+const QUARTERS = [0.25, 0.75, 0.31, 0.765, 0.81];
 /** Intervals across 0 whose quantile switches its target's form at the quarters, some where adjacent q share a target,
  *  one with a root near 0, and a flat one. */
 const QUARTER_INTERVALS = [
@@ -126,6 +126,7 @@ const MIDDLE_STEPS = [
   [Number.MIN_VALUE, 0, 2 ** -60],
   [0, -(2 ** -60), Number.MIN_VALUE],
   [0, 0, 2 * Number.MIN_VALUE],
+  [-(2 ** -8), -(2 ** -8), 1],
   [1e9, 1e9, 1e60],
 ];
 
@@ -300,15 +301,12 @@ const isWithinUnits = (found: unknown, expected: number, units: number): boolean
   typeof found === "number" && Math.abs(found - expected) <= Math.max(units * UNIT * Math.abs(expected), Number.MIN_VALUE);
 const unitsFor = ({ kind, value }: ExtremeRow): number =>
   kind === "ppf" ? QUANTILE_UNITS : kind === "pdf" ? DENSITY_UNITS + Math.abs(Math.log(value)) : TAIL_UNITS;
-// An end this far out has a unit wider than Newton's first step toward a root a few units past it.
-const HUGE_END = 1e7;
 // Within this many units of an end, or on an interval this few units wide, the doubles decide the root, not the
 // measure's last digits: the measure moves by orders from one double to the next.
 const FEW_UNITS = 8;
 const isWithinFewUnits = (x: number, end: number): boolean => Math.abs(x - end) <= FEW_UNITS * UNIT * Math.abs(end);
 const isPinned = ({ kind, a, b, value }: ExtremeRow): boolean =>
-  kind === "ppf" &&
-  ([a, b].some((end) => Math.abs(end) >= HUGE_END && isWithinFewUnits(value, end)) || isWithinFewUnits(a, b) || b - a <= FEW_UNITS * Number.MIN_VALUE);
+  kind === "ppf" && ([a, b].some((end) => end !== 0 && isWithinFewUnits(value, end)) || isWithinFewUnits(a, b) || b - a <= FEW_UNITS * Number.MIN_VALUE);
 const extremeLabel = ({ kind, x, a, b }: ExtremeRow): string => JSON.stringify([kind, x, a, b]);
 
 describe("truncnorm at the doubles' extremes", () => {

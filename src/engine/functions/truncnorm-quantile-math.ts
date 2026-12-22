@@ -2,9 +2,8 @@
  * truncnorm's quantile: the double nearest the root of a measure of y whose target is formed without cancelling its
  * digits. The measure is the CDF at q where y is in the lower part of the interval, the SF at 1 − q in the upper part,
  * and, on an interval across 0 with y near 0, the mass from 0 to y, signed. All come from truncnorm-mass-math, so a
- * narrow or far interval's quantile keeps the digits Φ's inverse loses there. From a start, Newton's method shrinks a
- * bracket of [a, b] around the root; where it leaves the bracket or the bracket fails to halve in the doubles' order
- * over two steps, the bracket is halved in that order, so the search ends within a bounded count of steps.
+ * narrow or far interval's quantile keeps the digits Φ's inverse loses there. The search halves [a, b] in the doubles' order, so it
+ * ends in a bounded count of steps, and its answer never falls as the target rises.
  * The search ends with the root between two adjacent doubles, and answers the one on its side of their middle. Pure.
  */
 
@@ -14,15 +13,14 @@ import {
   isFlatInterval,
   massUnit,
   tailMassPer,
-  truncatedNormalLogDensity,
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
 } from "./truncnorm-mass-math";
 import { twoSum } from "./double-double-math";
 
 const HALF = 0.5;
-// Each pair of steps at least halves the doubles between the bracket's ends, of which there are fewer than 2^64.
-const MAX_STEPS = 400;
+// Each step halves the doubles between the bracket's ends, of which there are fewer than 2^64; this cap is a margin.
+const MAX_STEPS = 128;
 // Where the target's share of a half's mass is below this, the root's tail is solved, else its mass from 0.
 const TAIL_SHARE = 0.25;
 // Between these a target is formed about ½, where q − ½ is exact; outside, from the nearer end.
@@ -32,13 +30,12 @@ const [LOWER_QUARTER, UPPER_QUARTER] = [0.25, 0.75];
 const FLAT_SCALE = 2 ** 600;
 
 /** A measure of y, increasing (1) or decreasing (−1), the value it must reach, the measure halfway between adjacent
- *  doubles, and its slope's ratio to the density. */
+ *  doubles, and whether it is the mass from 0. */
 interface Equation {
   measure: (y: number) => number;
   atMiddle: (low: number, high: number) => number;
   direction: number;
   target: number;
-  slopeScale: number;
   fromZero: boolean;
 }
 
@@ -88,7 +85,6 @@ const fromZeroEquation = (q: number, halves: Halves): Equation => ({
   atMiddle: (low, high) => halfMassAtMiddlePer(low, high, halves.unit),
   direction: 1,
   target: massTarget(q, halves),
-  slopeScale: halves.below + halves.above,
   fromZero: true,
 });
 
@@ -100,7 +96,6 @@ function tailEquation(q: number, a: number, b: number, isLower: boolean): Equati
     atMiddle: (low, high) => side(truncatedNormalTailsAtMiddle(low, high, a, b)),
     direction: isLower ? 1 : -1,
     target: isLower ? q : 1 - q,
-    slopeScale: 1,
     fromZero: false,
   };
 }
@@ -114,10 +109,6 @@ function equationOf(q: number, a: number, b: number): Equation {
   if ((1 - q) * total <= TAIL_SHARE * halves.above) return tailEquation(q, a, b, false);
   return fromZeroEquation(q, halves);
 }
-
-/** The slope of the equation's measure at y. */
-const slopeAt = (y: number, equation: Equation, a: number, b: number): number =>
-  equation.direction * Math.exp(truncatedNormalLogDensity(y, a, b)) * equation.slopeScale;
 
 /** A double's place in the doubles' order, so that halving places halves the doubles between two ends. */
 function ordinalOf(x: number): bigint {
@@ -139,19 +130,10 @@ const orderMiddle = (low: number, high: number): number => doubleAt((ordinalOf(l
 
 const orderWidth = ({ low, high }: Bracket): bigint => ordinalOf(high) - ordinalOf(low);
 
-/** The bracket narrowed by y's side of the root: a y whose measure is on the target becomes its low end, so equal
- *  targets end at the same edge of the doubles whose measure is that target, from any start. */
+/** The bracket narrowed by y's side of the root: a y whose measure is on the target becomes its low end. */
 function narrowed(state: Bracket, measure: number, equation: Equation): Bracket {
   const excess = equation.direction * (measure - equation.target);
   return excess > 0 ? { ...state, high: state.y } : { ...state, low: state.y };
-}
-
-/** The next y in the narrowed bracket: Newton's, or the bracket's middle in order where Newton leaves it or the bracket
- *  has not halved in two steps. */
-function nextY(bracket: Bracket, measure: number, equation: Equation, mustHalve: boolean, a: number, b: number): number {
-  const newton = bracket.y - (measure - equation.target) / slopeAt(bracket.y, equation, a, b);
-  const inside = newton > bracket.low && newton < bracket.high;
-  return inside && !mustHalve ? newton : orderMiddle(bracket.low, bracket.high);
 }
 
 /** Of adjacent low < high around the root, the one on the root's side of their middle; an infinite end is never it. */
@@ -160,16 +142,13 @@ function nearerEnd({ low, high }: Bracket, equation: Equation): number {
   return equation.direction * (equation.atMiddle(low, high) - equation.target) >= 0 ? low : high;
 }
 
-/** The search from `start` where it is in [a, b], else from the middle of [a, b] in order. */
-function searched(start: number, equation: Equation, a: number, b: number): number {
-  const state: Bracket = { y: start >= a && start <= b ? start : orderMiddle(a, b), low: a, high: b };
-  const widths: bigint[] = [];
+/** The search by halving [a, b] in the doubles' order: its path depends on the target alone, so equal targets take the
+ *  same path and a larger one never ends below a smaller, even where rounding leaves the measure not monotone. */
+function searched(equation: Equation, a: number, b: number): number {
+  const state: Bracket = { y: orderMiddle(a, b), low: a, high: b };
   for (let step = 0; step < MAX_STEPS && orderWidth(state) > 1n; step += 1) {
-    const measure = equation.measure(state.y);
-    Object.assign(state, narrowed(state, measure, equation));
-    widths.push(orderWidth(state));
-    const mustHalve = widths.length > 2 && orderWidth(state) * 2n > (widths.at(-3) ?? 0n);
-    state.y = nextY(state, measure, equation, mustHalve, a, b);
+    Object.assign(state, narrowed(state, equation.measure(state.y), equation));
+    state.y = orderMiddle(state.low, state.high);
   }
   return nearerEnd(state, equation);
 }
@@ -188,12 +167,13 @@ function flatQuantile(q: number, a: number, b: number): number {
   return scaled / FLAT_SCALE;
 }
 
-/** The y in [a, b] with P(Y ≤ y) = q for the normal cut to [a, b], from `start`; `start` itself at q of 0 or 1. */
+/** The y in [a, b] with P(Y ≤ y) = q for the normal cut to [a, b]; `start`, the caller's estimate, is answered at q of 0
+ *  or 1. */
 export function polishedTruncnormQuantile(start: number, q: number, a: number, b: number): number {
   if (!(q > 0 && q < 1 && a < b)) return start;
   if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
   const equation = equationOf(q, a, b);
   // The mass from 0 is 0 only at 0, which Newton nears by a factor of its rounding per step and need not reach.
   if (equation.fromZero && equation.target === 0) return 0;
-  return searched(start, equation, a, b);
+  return searched(equation, a, b);
 }

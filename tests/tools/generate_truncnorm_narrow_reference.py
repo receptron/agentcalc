@@ -110,6 +110,10 @@ EXTREMES = [
     ("ppf", 0.25, -SMALLEST, 0.0),
     ("cdf", SMALLEST, -SMALLEST, 1.0),
     ("sf", -SMALLEST, -1.0, SMALLEST),
+    # A narrow part at an end away from 0 on an interval across it, and the quantile there.
+    ("cdf", -(2**-8) + 2**-61, -(2**-8), 1.0),
+    ("sf", 2**-8 - 2**-61, -1.0, 2**-8),
+    ("ppf", 2.52277e-19, -(2**-8), 1.0),
 ]
 # mpmath's erfc overflows a float past about 1e154; well before that Q's asymptotic series serves.
 ASYMPTOTIC_FROM = 10**6
@@ -130,6 +134,7 @@ FIT_SAMPLES = [
     [0, 0.3, 0.9, 1, 1, 1],
     [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1],
     [0, 0.6, 0.65, 0.7, 0.7, 0.72, 0.8, 0.85, 1],
+    [-1e308, 0, 0, 0, 0, 0, 1e308],
 ]
 # Samples with loc held: the family is e^(η(x − loc)²) alone, whose loglik is concave in η, so a peak at a finite scale
 # exists exactly where the sample's mean (v − c)² is below the uniform's on [0, 1].
@@ -145,6 +150,7 @@ FIT_HELD = [
     ([3, 2, 2, 1.5, 1.5, 1, 1, 0], -2e14),
     ([0, 2, 2, 2, 3, 3, 3, 5], -100),
     ([x + 2**52 for x in [0, 2, 2, 2, 3, 3, 3, 5]], -100 + 2**52),
+    ([1e308, 1.1e308, 1.1e308, 1.1e308, 1.1e308, 1.1e308, 1.2e308], 1.1e308),
 ]
 DRAWS = 160
 # Where the interval sits, as log10 |a|, and its width as log10 of a share of max(1, |a|).
@@ -230,7 +236,8 @@ def tilted_moment(eta, power):
 
 def held_case(sample, held):
     with mpmath.workdps(60):
-        least, width = min(sample), max(sample) - min(sample)
+        least = mpmath.mpf(min(sample))
+        width = mpmath.mpf(max(sample)) - least
         placed = [(mpmath.mpf(x) - least) / width for x in sample]
         centre = (mpmath.mpf(held) - least) / width
         spread = mpmath.fsum((v - centre) ** 2 for v in placed) / len(placed)
@@ -241,7 +248,8 @@ def held_case(sample, held):
 def fit_case(sample):
     """η₂ of the exponential family's fit on the sample placed on [0, 1]: its mean and mean square matched."""
     with mpmath.workdps(40):
-        least, width = min(sample), max(sample) - min(sample)
+        least = mpmath.mpf(min(sample))
+        width = mpmath.mpf(max(sample)) - least
         placed = [(mpmath.mpf(x) - least) / width for x in sample]
         first, second = (mpmath.fsum(v**k for v in placed) / len(placed) for k in (1, 2))
 

@@ -174,10 +174,10 @@ export function tailMassPer(x: number, y: number, unit: number): number {
   return ((x === 0 ? HALF : normalDensityExact(x) * millsAt(x)) * shareBetween(x, y)) / unit;
 }
 
-/** A part across 0 of width before + step/2, narrower than FLAT_WIDTH, over the true total: its density is φ(0), and its
- *  width, which may be subnormal, is divided first; a wider part's share as given. */
-const narrowOr = (before: number, step: number, total: number, share: number): number =>
-  before + step < FLAT_WIDTH ? narrowShare(before, step, total, INV_SQRT_2PI) : share;
+/** A part of an interval across 0, before + step/2 wide from `end` and narrower than FLAT_WIDTH, over the true total: φ
+ *  is flat on it at φ(end), and its width, which may be subnormal, is divided first; a wider part's share as given. */
+const narrowOr = (before: number, step: number, total: number, end: number, share: number): number =>
+  before + step < FLAT_WIDTH ? narrowShare(before, step, total, normalDensityExact(end)) : share;
 
 /** CDF and SF at a ≤ y ≤ b on an interval across 0, its masses summed from 0. */
 function acrossZeroTails(y: number, a: number, b: number): Tails {
@@ -186,7 +186,7 @@ function acrossZeroTails(y: number, a: number, b: number): Tails {
   const lower = y <= 0 ? tailMassPer(-y, -a, unit) : below + halfMassPer(y, unit);
   const upper = y >= 0 ? tailMassPer(y, b, unit) : halfMassPer(-y, unit) + above;
   const total = (below + above) * unit;
-  return { cdf: narrowOr(y - a, 0, total, lower / (below + above)), sf: narrowOr(b - y, 0, total, upper / (below + above)) };
+  return { cdf: narrowOr(y - a, 0, total, a, lower / (below + above)), sf: narrowOr(b - y, 0, total, b, upper / (below + above)) };
 }
 
 /** CDF and SF at a ≤ y ≤ b by where y falls in [a, b], before any route turns them to rounding's leftovers. */
@@ -223,8 +223,8 @@ function middleAcrossZeroTails(low: number, high: number, a: number, b: number):
   const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
   const [step, total] = [high - low, (below + above) * unit];
   return {
-    cdf: narrowOr(low - a, step, total, (below + above * half.cdf) / (below + above)),
-    sf: narrowOr(b - high, step, total, (above * half.sf) / (below + above)),
+    cdf: narrowOr(low - a, step, total, a, (below + above * half.cdf) / (below + above)),
+    sf: narrowOr(b - high, step, total, b, (above * half.sf) / (below + above)),
   };
 }
 

@@ -64,8 +64,21 @@ function tiltOfMean(mean: number): number {
   return bounds.low + (bounds.high - bounds.low) / 2;
 }
 
+// From this magnitude up the width, or the sum of a value twice and the ends, could overflow; a power of two scales it
+// back exactly, and the rule does not depend on the data's scale.
+const [OVERFLOW_FROM, DOWN_SCALE] = [2 ** 1020, 2 ** -4];
+
 /** Whether truncnorm's likelihood on `values` (two or more distinct) peaks at a finite scale, with loc free or held. */
 export function hasFiniteTruncnormPeak(values: number[], held: number | null): boolean {
+  const isHuge = [...values, held ?? 0].some((x) => Math.abs(x) >= OVERFLOW_FROM);
+  if (!isHuge) return hasPeakAtScale(values, held);
+  return hasPeakAtScale(
+    values.map((x) => x * DOWN_SCALE),
+    held === null ? null : held * DOWN_SCALE,
+  );
+}
+
+function hasPeakAtScale(values: number[], held: number | null): boolean {
   const least = values.reduce((low, x) => Math.min(low, x), Infinity);
   const greatest = values.reduce((high, x) => Math.max(high, x), -Infinity);
   const width = greatest - least;
