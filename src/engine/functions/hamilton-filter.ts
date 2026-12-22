@@ -6,7 +6,7 @@
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { hamiltonFilter, type TrendCycle } from "./hamilton-filter-math";
+import { fitsWorkLimit, hamiltonFilter, type TrendCycle } from "./hamilton-filter-math";
 import { optionalNumberArg } from "./table-args";
 import { seriesArg } from "./time-series";
 
@@ -34,6 +34,7 @@ const hamiltonHandler: FunctionHandler = (args, context) => {
   const lags = optionalNumberArg(args, context, LAGS_AT, DEFAULT_LAGS);
   if (isSpreadsheetErrorValue(lags)) return lags;
   if (!isCount(horizon) || !isCount(lags) || series.values.length < 2 * lags + horizon) return NUM_ERROR;
+  if (!fitsWorkLimit(series.values.length, horizon, lags)) return NUM_ERROR;
   const split = hamiltonFilter(series.values, horizon, lags);
   return isSpreadsheetErrorValue(split) ? split : trendCycleRows(split, series.values.length);
 };

@@ -3,6 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
+import { fitsWorkLimit } from "../../src/engine/functions/hamilton-filter-math.ts";
 
 describe("HAMILTON.FILTER", () => {
   it("leaves a straight line as all trend, no cycle", () => {
@@ -13,6 +14,25 @@ describe("HAMILTON.FILTER", () => {
       assert.ok(Math.abs(Number(row[0]) - (i + 2)) < 1e-12);
       assert.ok(Math.abs(Number(row[1])) < 1e-12);
     });
+  });
+
+  it("spills a header and one row per value, the fewest values 2p + h included", () => {
+    const rows = spilledBeside("=HAMILTON.FILTER({1,2,3}, 1, 1)", [[0]]);
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows.slice(0, 2), [
+      ["trend", "cycle"],
+      ["#N/A", "#N/A"],
+    ]);
+    rows.slice(2).forEach((row, i) => {
+      assert.ok(Math.abs(Number(row[0]) - (i + 2)) < 1e-12);
+      assert.ok(Math.abs(Number(row[1])) < 1e-12);
+    });
+  });
+
+  it("refuses a fit past its work limit", () => {
+    assert.equal(fitsWorkLimit(499, 1, 99), true);
+    assert.equal(fitsWorkLimit(500, 1, 99), false);
+    expectAll([["=HAMILTON.FILTER(SEQUENCE(40001), 1, 20000)", "#NUM!"]]);
   });
 
   it("uses h 8 and p 4 by default", () => {

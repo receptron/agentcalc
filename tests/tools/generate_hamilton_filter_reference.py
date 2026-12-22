@@ -20,12 +20,23 @@ SEED = 4023
 CASES = 30
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "hamilton-filter-reference.json"
 SETTINGS = [(8, 4), (24, 12), (2, 1), (1, 1), (4, 2), (12, 3)]
+# (values, h, p): a lag nearly dependent on the constant, which statsmodels' pseudo-inverse drops (also with subnormal
+# values), and the fewest values the engine takes, 2p + h.
+FIXED = [
+    ([1e-20, 2e-20, 3e-20, 1.0], 1, 1),
+    ([1e-310, 2e-310, 3e-310, 1.0], 1, 1),
+    ([3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0, 5.0, 3.0, 5.0, 8.0, 9.0, 7.0, 9.0, 3.0], 8, 4),
+]
 
 
 def case(rng):
     h, p = SETTINGS[int(rng.integers(0, len(SETTINGS)))]
     length = int(rng.integers(2 * p + h, 2 * p + h + 200))
-    values = np.round(100 + np.cumsum(rng.normal(0.3, 2, length)), 2)
+    return filtered(np.round(100 + np.cumsum(rng.normal(0.3, 2, length)), 2), h, p)
+
+
+def filtered(values, h, p):
+    values = np.asarray(values, dtype=float)
     result = hamilton_filter(values, h=h, p=p)
     first = p + h - 1
     return {"values": values.tolist(), "h": h, "p": p, "trend": result.trend[first:].tolist(), "cycle": result.cycle[first:].tolist()}
@@ -33,7 +44,8 @@ def case(rng):
 
 def main():
     rng = np.random.default_rng(SEED)
-    OUT.write_text(json.dumps({"cases": [case(rng) for _ in range(CASES)]}, allow_nan=False) + "\n")
+    cases = [case(rng) for _ in range(CASES)] + [filtered(*fixed) for fixed in FIXED]
+    OUT.write_text(json.dumps({"cases": cases}, allow_nan=False) + "\n")
 
 
 if __name__ == "__main__":

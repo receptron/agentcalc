@@ -29,6 +29,7 @@ describe("HAMILTON.FILTER against statsmodels' hamilton_filter", () => {
     it(`case ${at}: ${testCase.values.length} values, h ${testCase.h}, p ${testCase.p}`, () => {
       const rows = spilledBeside(`=HAMILTON.FILTER({${testCase.values.join(";")}}, ${testCase.h}, ${testCase.p})`, [[0]]).slice(1);
       const missing = testCase.h + testCase.p - 1;
+      assert.equal(rows.length, testCase.values.length);
       assert.deepEqual(
         rows.slice(0, missing),
         Array.from({ length: missing }, () => ["#N/A", "#N/A"]),

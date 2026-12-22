@@ -1,15 +1,26 @@
 /**
  * Hamilton's (2018) regression filter as statsmodels' `tsa.filters.hamilton_filter`: y at t + h regressed by least
  * squares on a constant and y at t, t − 1, …, t − p + 1; the fitted values are the trend, the residuals the cycle.
+ * The fit is the projection onto the design's kept left singular vectors, so no coefficient is formed to overflow.
  */
 
-import { leastSquaresSolution } from "./least-squares-solve-math";
+import { dot, transpose } from "./linear-algebra-math";
+import { tallKeptSvd } from "./svd-math";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+
+// statsmodels' OLS takes the design's pseudo-inverse with pinv_extended's rcond: singular values at or below this
+// fraction of the largest are dropped, so a nearly dependent lag is left out as statsmodels leaves it out.
+const RANK_CUTOFF = 1e-15;
+// The fit's sweeps cost about rows·(p + 1)² steps; past this many the call is #NUM!, so a sheet cannot stall.
+const HAMILTON_WORK_LIMIT = 4_000_000;
 
 export interface TrendCycle {
   trend: number[];
   cycle: number[];
 }
+
+/** Whether the fit of `count` values at horizon h and p lags fits the work limit. */
+export const fitsWorkLimit = (count: number, horizon: number, lags: number): boolean => (count - horizon - lags + 1) * (lags + 1) ** 2 <= HAMILTON_WORK_LIMIT;
 
 /** The regressors for the value at `at`: 1 and the p values from h back. */
 const regressorsAt = (values: readonly number[], at: number, horizon: number, lags: number): number[] => [
@@ -22,8 +33,9 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   const first = horizon + lags - 1;
   const targets = values.slice(first);
   const design = targets.map((_, offset) => regressorsAt(values, first + offset, horizon, lags));
-  const coefficients = leastSquaresSolution(design, targets);
-  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const trend = design.map((row) => row.reduce((sum, regressor, at) => sum + regressor * (coefficients[at] ?? 0), 0));
+  const svd = tallKeptSvd(design, RANK_CUTOFF);
+  if (isSpreadsheetErrorValue(svd)) return svd;
+  const weights = transpose(svd.u).map((direction) => dot(direction, targets));
+  const trend = svd.u.map((row) => dot(row, weights));
   return { trend, cycle: targets.map((value, at) => value - (trend[at] ?? 0)) };
 }
