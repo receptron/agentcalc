@@ -122,15 +122,18 @@ function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorCon
   return failureAt(expr, decided.rangeStart, propagatedError(code), context);
 }
 
-/** Makes the reads substitution would make of `expr` (a circular reference is found by its read), answering nothing:
- *  the blank checks of a comparison's sides, then every reference right to left, ending at a read that throws. A
- *  reference a group already read is read again from its settled value. */
+/** Makes the reads substitution would make of `expr`, answering nothing (a circular reference is found by its read):
+ *  a comparison's blank checks, then each reference right to left as substituteCellRefs reads it, ending at a read that
+ *  throws. A reference a group already read is read again from its settled value. */
 function readAsSubstitutionWould(expr: string, context: EvaluatorContext): void {
   try {
     blankComparisonSides(expr, context);
     findCellRefs(expr)
       .toReversed()
-      .forEach(({ ref }) => context.getCellValue(ref));
+      .forEach(({ ref, start }) => {
+        if (standsAloneInConcat(expr, start, start + ref.length) && context.isCellEmpty?.(ref)) return;
+        context.getCellValue(ref);
+      });
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
   }
