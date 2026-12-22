@@ -6,7 +6,7 @@ import { boundReferenceOf } from "./answeredReferences";
 import { keepsValue, keptKey } from "./computedRangeReads";
 import { randomCallsMade } from "./randomCalls";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry } from "./registry";
+import { categoryOf, functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
@@ -83,6 +83,13 @@ const readAheadFirst =
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
+/** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database
+ *  function's computed criteria do (a criteria cell may draw a chart). */
+const keptCall = (name: string): boolean => {
+  const definition = functionRegistry.isBuiltIn(name) ? functionRegistry.get(name) : undefined;
+  return definition !== undefined && categoryOf(definition) !== "Database";
+};
+
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
@@ -91,7 +98,7 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
     const drawsBefore = randomCallsMade(context.currentCell);
     const value = readOutcome(arg, read);
     const drewNothing = randomCallsMade(context.currentCell) === drawsBefore;
-    if (!isSpreadsheetErrorValue(value) && drewNothing && keepsValue(arg, (name) => functionRegistry.isBuiltIn(name))) values.set(keptKey(arg), value);
+    if (!isSpreadsheetErrorValue(value) && drewNothing && keepsValue(arg, keptCall)) values.set(keptKey(arg), value);
     return value;
   },
   sheetNames: context.sheetNames,

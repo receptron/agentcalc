@@ -11,13 +11,13 @@ import type { CellArray, FormulaValue } from "./types";
 const DRAWS_A_CHART = "SPARKLINE";
 
 /** Whether an argument's value read ahead may stand for the call's own reading of it: every name written in it
- *  (outside literals) is a reference, a logical or a call of a built-in function that answers alike and draws no
+ *  (outside literals) is a reference, a logical or a call `keptCall` permits that answers alike and draws no
  *  chart. A bare name may be a callback the call invokes (`MAP(x,RANDBETWEEN)`), so its value is read again. */
-export const keepsValue = (text: string, isBuiltIn: (name: string) => boolean): boolean =>
+export const keepsValue = (text: string, keptCall: (name: string) => boolean): boolean =>
   writtenNames(text).every((written) => {
     const name = written.name.toUpperCase();
     if (isBareName(written)) return false;
-    return written.callOpen === -1 || (isBuiltIn(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
+    return written.callOpen === -1 || (keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
   });
 
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */

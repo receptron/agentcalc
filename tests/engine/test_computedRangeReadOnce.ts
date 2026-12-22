@@ -201,6 +201,16 @@ describe("a computed range that passes a function by name", () => {
     assert.equal(new SpreadsheetEngine().calculate({ name: "S", data }).data[0]?.[3], MAIN_DCOUNT);
   });
 
+  it("reads database criteria again, so a chart they draw stays the one drawn last", () => {
+    const data = [
+      [{ v: "k" }, { v: "x" }, { v: "" }, { v: '=VLOOKUP(SPARKLINE({1,2}),HSTACK(IF(DCOUNT(A1:A3,1,B1:B2)>=0,""),""),2,0)' }],
+      [{ v: 1 }, { v: "=LEN(SPARKLINE({3,4}))>=0" }],
+      [{ v: 2 }, { v: "" }],
+    ];
+    const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data });
+    assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4]);
+  });
+
   it("keeps a value whose quoted text only looks like a call", () => {
     const definition = functionRegistry.get("CONCAT");
     assert.ok(definition);
