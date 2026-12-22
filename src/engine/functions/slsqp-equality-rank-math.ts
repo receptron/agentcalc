@@ -62,6 +62,9 @@ interface RqFactor {
   groups: number[];
   // Whether a reflector from below moved an entry the row's own reflector reads (at or left of its diagonal).
   spanMoved: boolean[];
+  // The columns a reflector from below may have written with rounding, and the last column any of them read.
+  written: Set<number>[];
+  activeEnd: number[];
 }
 
 /** Whether a row's reflector is a signed swap: its diagonal entry 0 and one other entry, so v is ±1 there and τ is 1,
@@ -93,6 +96,8 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
   const work = rows.map((row) => [...row]);
   const rounded = rows.map(() => false);
   const spanMoved = rows.map(() => false);
+  const written = rows.map(() => new Set<number>());
+  const activeEnd = rows.map((_, at) => columns - rows.length + at);
   const diagonal: number[] = [];
   work.forEach((_, fromEnd) => {
     const at = work.length - 1 - fromEnd;
@@ -102,9 +107,14 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
     if (tau === 0) return;
     const swap = isSignedSwap(work[at] ?? [], length, v, tau);
     rounded[at] ||= !swap;
+    const reach = [...v, 1];
     work.slice(0, at).forEach((row, above) => {
-      if (reflectorWeight(row, v) === 0) return;
+      if (!row.some((entry, column) => entry !== 0 && (reach[column] ?? 0) !== 0)) return;
+      // A weight that cancels to 0 here can round otherwise in a BLAS: the entries it would write are not exact.
       const exact = swap && isExactlySwapped(row, v, length);
+      if (!exact) reach.forEach((entry, column) => entry !== 0 && written[above]?.add(column));
+      activeEnd[above] = Math.max(activeEnd[above] ?? 0, length - 1);
+      if (reflectorWeight(row, v) === 0) return;
       work[above] = reflected(row, v, tau, length);
       if (exact) return;
       rounded[above] = true;
@@ -112,7 +122,7 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
       spanMoved[above] ||= [...v, 1].some((entry, column) => entry !== 0 && column <= ownDiagonal);
     });
   });
-  return { reduced: work, diagonal, rounded, groups: rowGroups(rows), spanMoved };
+  return { reduced: work, diagonal, rounded, groups: rowGroups(rows), spanMoved, written, activeEnd };
 }
 
 // Each row's R is exact for the row moved by a few ε of its own size for each entry summed into it (a long row's small
@@ -163,14 +173,21 @@ function rowGroups(rows: readonly (readonly number[])[]): number[] {
 
 /** The size below which row `at`'s diagonal counts as singular: epsilon, widened by the rounding of the row and of
  *  the rows below as weighted in it, and by the turn of their span. */
+// Entries of the prefix no reflector wrote with rounding are exact, and the diagonal is at least their size.
+function isExactlyLarge(prefix: readonly number[], written: ReadonlySet<number> | undefined, share: number): boolean {
+  return norm(prefix.filter((_, column) => !written?.has(column))) * (1 - share) >= Number.EPSILON;
+}
+
 function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, inverse: readonly (readonly number[])[], at: number): number {
-  const { reduced, diagonal, rounded, groups, spanMoved } = factor;
+  const { reduced, diagonal, rounded, groups, spanMoved, written, activeEnd } = factor;
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
   // The row's reflector reads only entries no reflector from below moved, those at or left of its diagonal: its
   // diagonal is their own rounding alone.
-  if (!spanMoved[at]) return Number.EPSILON + share * Math.max(norm((rows[at] ?? []).slice(0, offset + at + 1)), Number.EPSILON);
-  const own = share * Math.max(norm(rows[at] ?? []), Number.EPSILON);
+  const prefix = (reduced[at] ?? []).slice(0, offset + at + 1);
+  if (!spanMoved[at]) return Number.EPSILON + share * Math.max(norm(prefix), Number.EPSILON);
+  if (isExactlyLarge(prefix, written[at], share)) return 0;
+  const own = share * Math.max(norm((rows[at] ?? []).slice(0, (activeEnd[at] ?? 0) + 1)), Number.EPSILON);
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
   const roundedBelow = below.filter((j) => rounded[j] && groups[j] === groups[at]);
   const weight = (j: number): number => below.reduce((sum, k) => sum + (reduced[at]?.[offset + k] ?? 0) * (inverse[k]?.[j] ?? 0), 0);

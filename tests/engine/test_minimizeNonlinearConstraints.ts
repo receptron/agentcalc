@@ -467,6 +467,14 @@ describe("the search with LAMBDA constraints: which reflectors reach a row's dia
     assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0},,,,,,,,,LAMBDA(p,HSTACK(INDEX(p,2)+2^46*INDEX(p,3),2^46*INDEX(p,3))))", [1, 0, 0], 0);
   });
 
+  it("answers where exact swaps leave a unit pivot, or untouched entries make one, beside entries of 2^46", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0},,,,,,,,,LAMBDA(p,HSTACK(2^46*INDEX(p,2)+INDEX(p,3),2^46*INDEX(p,2))))", [1, 0, 0], 0);
+    const rows = "INDEX(p,2)+2^46*INDEX(p,4),0.5*INDEX(p,2)+INDEX(p,3),2^46*INDEX(p,4)";
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${rows})))`, [1, 0, 0, 0], 0);
+    const linked = "INDEX(p,2)+2^43*(3*INDEX(p,3)+4*INDEX(p,4)),2^43*(3*INDEX(p,3)+4*INDEX(p,4))";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(${linked})))`), [0, 0, 0, 0, 0, 10]);
+  });
+
   it("is #NUM! where a reflector's own diagonal column links a row near epsilon to rows that turn", () => {
     const rows = "1.0000026*2^(-52)*INDEX(p,5),3*INDEX(p,2)+4*INDEX(p,3)+1.6E-13*INDEX(p,4),3*INDEX(p,2)+4*INDEX(p,3)";
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0,0},-1,1,,,,,,,LAMBDA(p,HSTACK(${rows})))`), ["#NUM!"]);

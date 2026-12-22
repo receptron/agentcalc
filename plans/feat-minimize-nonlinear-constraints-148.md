@@ -46,8 +46,9 @@ differenced rows that are nearly dependent or nearly zero.
   - the linear rows' limit where a subproblem's multipliers are not unique (review round n5), with a LAMBDA row whose
     linearisation at the start is the redundant row of the linear example (pinned in the suite's documented limits):
     `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
-- A LAMBDA's failure does not end the search (scipy can stop there with status 5 or 6; a failed trial does not always stop it, review round n19): a trial where it fails is
-  rejected, and a difference where it fails ahead is taken behind. A convergence verdict is permitted only where no
+- A LAMBDA's failure at a trial or a difference ahead does not end the search (scipy can stop there with status 5 or 6; a failed trial does not always stop it, review round n19): a trial where it fails is
+  rejected, and a difference where it fails ahead is taken behind. Where it fails at the start, or both ahead and
+  behind (or ahead where the box leaves no room behind), its error is the answer (review round n28). A convergence verdict is permitted only where no
   such failure shaped the last move: its search rejected no trial, no LAMBDA column was taken behind at the point it
   left or at the point it reached, and no search from that point since rejected one (B may start afresh there).
   Otherwise the answer is unconverged (`#NUM!`): shrunken steps settle the absolute tests, and a column behind can

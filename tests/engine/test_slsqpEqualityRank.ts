@@ -19,6 +19,20 @@ const EDGE_STEP = 66;
 
 const NONSINGULAR: number[][][] = [
   [],
+  // A prefix exact swaps leave, and a prefix holding exact entries no rounded reflector wrote, are as large as those.
+  [
+    [0, 2 ** 46, 1],
+    [0, 2 ** 46, 0],
+  ],
+  [
+    [0, 1, 3 * 2 ** 43, 4 * 2 ** 43],
+    [0, 0, 3 * 2 ** 43, 4 * 2 ** 43],
+  ],
+  [
+    [0, 1, 0, 2 ** 46],
+    [0, 0.5, 1, 0],
+    [0, 0, 0, 2 ** 46],
+  ],
   [
     [1, 0],
     [0, 1],
