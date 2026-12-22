@@ -66,9 +66,10 @@ interface RqFactor {
 
 /** Whether a row's reflector is a signed swap: its diagonal entry 0 and one other entry, so v is ±1 there and τ is 1,
  *  and the row's own diagonal is that entry's size, exactly. */
-function isSignedSwap(row: readonly number[], length: number): boolean {
+function isSignedSwap(row: readonly number[], length: number, v: readonly number[], tau: number): boolean {
   const span = row.slice(0, length);
-  return span[length - 1] === 0 && span.filter((entry) => entry !== 0).length === 1;
+  const exactlyUnit = v.every((entry) => entry === 0 || Math.abs(entry) === 1);
+  return span[length - 1] === 0 && span.filter((entry) => entry !== 0).length === 1 && tau === 1 && exactlyUnit;
 }
 
 /** Whether a signed swap moves a row above without rounding: the weight and the two entries it changes are exact sums
@@ -99,7 +100,7 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
     const { v, tau, diagonal: entry } = reflector(work[at] ?? [], length);
     diagonal.unshift(entry);
     if (tau === 0) return;
-    const swap = isSignedSwap(work[at] ?? [], length);
+    const swap = isSignedSwap(work[at] ?? [], length, v, tau);
     rounded[at] ||= !swap;
     work.slice(0, at).forEach((row, above) => {
       if (reflectorWeight(row, v) === 0) return;
@@ -118,6 +119,9 @@ function rqFactor(rows: readonly (readonly number[])[]): RqFactor {
 // squares can each round away). A row's diagonal moves with the rounded rows below to first order by its weight on
 // each, and to second order as their span turns, by as much as their moves divided through R's triangle.
 const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
+// θ overstates the span's actual turn by the share's margin over a reflector's rounding, so below this the turn's
+// square moves a diagonal by less than a millionth of itself, and is left out.
+const TURN_COUNTED = 0.01;
 const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
 /** R's square triangle, a row per equality and a column per diagonal, inverted by back substitution. */
@@ -169,7 +173,8 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, i
   const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);
   const turn = Math.min(1, share * roundedBelow.reduce((sum, j) => sum + columnNorm(j) * norm(rows[j] ?? []), 0));
   const firstOrder = (own + share * carried) * (1 + turn);
-  return Number.EPSILON + firstOrder + Math.abs(diagonal[at] ?? 0) * turn * turn;
+  const turned = turn >= TURN_COUNTED ? Math.abs(diagonal[at] ?? 0) * turn * turn : 0;
+  return Number.EPSILON + firstOrder + turned;
 }
 
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below

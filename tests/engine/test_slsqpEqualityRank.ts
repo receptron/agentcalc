@@ -87,8 +87,20 @@ const NONSINGULAR: number[][][] = [
   ],
   [
     [0, -2 * ROTATION_SCALE * u, 0, 8 * ROTATION_SCALE * u],
+    [0, 4, 1e-12, 1],
+    [0, 4, 0, 1],
+  ],
+  // With the pivot 1e-10 the turn (θ < 0.01) moves the diagonal by less than a millionth of ε: within the documented
+  // rank limit (review round n20; consults 6–7), so it is not counted (review round n26).
+  [
+    [0, -ROTATION_SCALE * u, 0, 4 * ROTATION_SCALE * u],
     [0, 4, 1e-10, 1],
     [0, 4, 0, 1],
+  ],
+  [
+    [0, -3 * u * 0.200002, 0, 4 * u * 0.200002],
+    [0, 4, 2 ** -35, 3],
+    [0, 4, 0, 3],
   ],
   // A small pivot below magnifies rounding into the row above, but this row is past even that band.
   [
@@ -124,11 +136,11 @@ const SINGULAR: number[][][] = [
     [0, 4, 1e-4, 1],
     [0, 4, 0, 1],
   ],
-  // The row's weight on the rows below is 0, but the pivot 1e-10 lets their span turn by the rounding beside it
-  // (review round n20: x86_64 dgerqf leaves a residual −8.9e-16 there, which takes |R₁₁| below ε).
+  // The row's weight on the rows below is 0, but the pivot 1e-12 lets their span turn by the rounding beside it far
+  // enough (θ ≥ 0.01) to count.
   [
     [0, -ROTATION_SCALE * u, 0, 4 * ROTATION_SCALE * u],
-    [0, 4, 1e-10, 1],
+    [0, 4, 1e-12, 1],
     [0, 4, 0, 1],
   ],
   // Rounding carried through two pivots below, 0.002 and 1e-4 (review round n19, x86_64 scipy 1.18.1 dgerqf:

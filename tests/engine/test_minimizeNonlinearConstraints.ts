@@ -378,6 +378,14 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
   });
 });
 
+// A row near ε whose weight on the rows below is 0, above rows that turn by rounding beside a small pivot.
+const turningRows = (scale: string, pivot: string): string =>
+  `LAMBDA(p,HSTACK((4*INDEX(p,4)-INDEX(p,2))*${scale}*2^(-52),4*INDEX(p,2)+${pivot}*INDEX(p,3)+INDEX(p,4),4*INDEX(p,2)+INDEX(p,4)))`;
+
+// A row orthogonal to the rows below it, its diagonal 1.00001ε, above a block whose turn is too small to count.
+const ORTHOGONAL_ABOVE_TURN =
+  "LAMBDA(p,HSTACK((4*INDEX(p,4)-3*INDEX(p,2))*0.200002*2^(-52),4*INDEX(p,2)+2^(-35)*INDEX(p,3)+3*INDEX(p,4),4*INDEX(p,2)+3*INDEX(p,4)))";
+
 // Reflectors from below that move only entries right of a small diagonal, or swap columns without rounding: a start
 // and the equality rows.
 const UNMOVED_SPAN_CASES: [string, string][] = [
@@ -396,10 +404,11 @@ describe("the search with LAMBDA constraints: the rank test's rounding and the J
   });
 
   it("is #NUM! where the rows below can turn by rounding past a row's diagonal near epsilon, and answers past it", () => {
-    const rows = (scale: string): string =>
-      `LAMBDA(p,HSTACK((4*INDEX(p,4)-INDEX(p,2))*${scale}*2^(-52),4*INDEX(p,2)+1E-10*INDEX(p,3)+INDEX(p,4),4*INDEX(p,2)+INDEX(p,4)))`;
-    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0},-1,1,,,,,,,${rows("0.24253562503657553")})`), ["#NUM!"]);
-    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${rows("0.4850712500731511")})`, [0.5, 0, 0, 0], 0);
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0},-1,1,,,,,,,${turningRows("0.24253562503657553", "1E-12")})`), ["#NUM!"]);
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${turningRows("0.4850712500731511", "1E-12")})`, [0.5, 0, 0, 0], 0);
+    // A turn too small to count: the diagonal stays within a millionth of ε of where rounding could take it.
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${turningRows("0.24253562503657553", "1E-10")})`, [0.5, 0, 0, 0], 0);
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${ORTHOGONAL_ABOVE_TURN})`, [0.5, 0, 0, 0], 0);
   });
 
   it("answers where the rows below are already triangular, so no rounding reaches a small diagonal above them", () => {
