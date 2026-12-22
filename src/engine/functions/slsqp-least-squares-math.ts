@@ -36,7 +36,7 @@ function factorColumns(curvature: LdlFactor, free: readonly number[]): Matrix | 
   return diagonal.map((pivot, i) => free.map((j) => Math.sqrt(pivot) * (j === i ? 1 : j > i ? (lower[j]?.[i] ?? 0) : 0)));
 }
 
-const frobenius = (matrix: Matrix): number => Math.hypot(...matrix.flat());
+const frobenius = (matrix: Matrix): number => matrix.reduce((sum, row) => Math.hypot(sum, Math.hypot(...row)), 0);
 
 const times = (a: Matrix, b: Matrix): Matrix => a.map((row) => (b[0] ?? []).map((_, c) => row.reduce((sum, entry, k) => sum + entry * (b[k]?.[c] ?? 0), 0)));
 

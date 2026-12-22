@@ -582,6 +582,19 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
   });
 });
 
+describe("the search with LAMBDA constraints: the step scipy measures", () => {
+  it("tests and learns from the step itself where x + s rounds part of it away, as scipy reaches z ≈ 1", () => {
+    const f =
+      "LAMBDA(p,-16*INDEX(p,2)+10000000*INDEX(p,2)^2+((INDEX(p,1)-34359738368)/65536)^2-0.000003*(INDEX(p,1)-34359738368)-4000000*INDEX(p,2)*INDEX(p,3)+INDEX(p,3)^2)";
+    assertLandsOn(
+      `=MINIMIZE(${f},{34359738368,0,0},,,,,,,,,LAMBDA(p,INDEX(p,2)-0.0000005))`,
+      [34359738406.738174, 5e-7, 1.000055446717467],
+      -1.0001213620525657,
+      1e-6,
+    );
+  });
+});
+
 describe("the search with LAMBDA constraints: scipy's least-squares rank test", () => {
   it("is #NUM! where the curvature left by the equalities loses rank at √ε, as scipy's status 7", () => {
     const f = "LAMBDA(p,MAX(-INDEX(p,1),-1E18+(INDEX(p,2)-2E16)^2/4.096E19))";

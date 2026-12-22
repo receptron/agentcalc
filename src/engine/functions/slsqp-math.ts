@@ -225,6 +225,8 @@ const updatedPenalties = (penalties: Values, step: Step): Values => ({
 
 interface Found {
   x: number[];
+  /** The step as the search scaled it, before x + s rounds. */
+  s: number[];
   value: number;
   values: Values;
   // A trial before this point was rejected where a constraint LAMBDA failed.
@@ -244,7 +246,7 @@ const MISSED: Missed = { missed: true, rejectedTrial: false };
  *  Kraft's search does, the minimum of the quadratic through both, and no less than SHRINK_FLOOR. */
 const nextShare = (expected: number, change: number): number => Math.max(expected / (2 * (expected - change)), SHRINK_FLOOR);
 
-interface Trial extends Omit<Found, "rejectedTrial"> {
+interface Trial extends Omit<Found, "rejectedTrial" | "s"> {
   change: number;
 }
 
@@ -278,7 +280,7 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
     // A rejected trial is never taken, not even as the last: it shrinks the step as an unbounded change would.
     if (trial === null && (last || search.malformed)) return { missed: true, rejectedTrial: true };
     if (trial !== null && (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last))
-      return { x: trial.x, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial };
+      return { x: trial.x, s: progress.s, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial };
     progress.rejectedTrial ||= trial === null;
     progress.share = trial === null ? SHRINK_FLOOR : nextShare(progress.expected, trial.change);
   }
@@ -366,7 +368,8 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   if (isMissed(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
-  const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
+  // With a constraint LAMBDA, scipy's test and update read the step itself, which x + s can round away beside a large x.
+  const s = hasLambdaRows(search.problem) ? found.s : next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
   const curvature = updatedCurvature(state.curvature, s, y);

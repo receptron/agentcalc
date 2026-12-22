@@ -103,6 +103,18 @@ describe("isLeastSquaresSingular over the free coordinates and the equalities' d
     assert.equal(isLeastSquaresSingular(diagonal([0, 0], { box: [FIXED, FIXED] })), false);
   });
 
+  it("measures a factor of 400 free coordinates without spreading its entries into one call", () => {
+    assert.equal(
+      isLeastSquaresSingular(
+        diagonal(
+          Array.from({ length: 400 }, () => 1),
+          { inequalityGradients: [Array.from({ length: 400 }, () => 0)] },
+        ),
+      ),
+      false,
+    );
+  });
+
   it("is singular for a negative or unmeasurable pivot", () => {
     assert.equal(isLeastSquaresSingular(diagonal([1, -1])), true);
     assert.equal(isLeastSquaresSingular(diagonal([1, Number.NaN])), true);
