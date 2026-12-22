@@ -230,6 +230,9 @@ describe("DM.TEST", () => {
   });
 });
 
+// Linear work at n = h takes milliseconds; a pass over every lag pair would take minutes.
+const WORK_BUDGET_MS = 5000;
+
 describe("DM.TEST at a huge horizon and its flags", () => {
   it("weights every lag by 1 − l/(L + 1) without rounding, and keeps Harvey's factor finite, for a huge h", () => {
     const rows: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error, 0]);
@@ -241,15 +244,21 @@ describe("DM.TEST at a huge horizon and its flags", () => {
     const tiny: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** -300, 0]);
     const statistic = Number(dm(',1E160,"mae"', tiny)[0]?.[1]);
     assert.ok(Math.abs(statistic - 3e80) <= 1e-12 * 3e80, String(statistic));
+    const huge: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** 513, 0]);
+    assert.ok(Math.abs(Number(dm(',1E308,"mae"', huge)[0]?.[1]) - 3e154) <= 1e-12 * 3e154);
+    const subnormal: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error * 2 ** -1074, 0]);
+    assert.ok(Math.abs(Number(dm(',1,"mae"', subnormal)[0]?.[1]) - Number(dm(',1,"mae"', rows)[0]?.[1])) <= 1e-12);
     const harvey = dm(',1E160,"mae",TRUE', rows);
     assert.ok(Number.isFinite(harvey[0]?.[1]) && Number.isFinite(harvey[1]?.[1]), JSON.stringify(harvey));
   });
 
-  it("takes time linear in n at h = n", { timeout: 20000 }, () => {
+  it("takes time linear in n at h = n", () => {
     const count = 100000;
     const actual = Array.from({ length: count }, () => 0);
     const first = Array.from({ length: count }, (_, at) => at % 7);
+    const started = performance.now();
     const result = dieboldMariano(actual, first, actual, count, "mae", false);
+    assert.ok(performance.now() - started < WORK_BUDGET_MS, "a pass over every lag pair would take far longer");
     assert.ok("statistic" in result && Number.isFinite(result.statistic) && result.lags === count - 1);
   });
 

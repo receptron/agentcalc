@@ -7,6 +7,7 @@
 
 import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { normalUpperTail, studentTwoTail } from "./distribution-math";
+import { compensatedSum } from "./multivariate-sample-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -42,9 +43,8 @@ export const defaultLags = (count: number, horizon: number): number => Math.max(
 
 /** Every window sum Sₖ of L + 1 consecutive centred values, windows cut by the ends included and those holding every
  *  value left out (they sum to 0), each named by its first or last value so a huge L costs nothing. */
-function windowSums(values: readonly number[], lags: number): number[] {
+function windowSums(values: readonly number[], centre: number, lags: number): number[] {
   const count = values.length;
-  const centre = values.reduce((sum, value) => sum + value, 0) / count;
   const prefix = values.reduce<number[]>(
     (sums, value) => {
       sums.push((sums[sums.length - 1] ?? 0) + (value - centre));
@@ -58,14 +58,15 @@ function windowSums(values: readonly number[], lags: number): number[] {
 }
 
 /** The mean over its Newey-West standard error, √(Σ_{|l|≤L} (1 − |l|/(L + 1)) Σₜ uₜuₜ₋ₗ) / n, the Bartlett sum taken as
- *  Σₖ Sₖ² / (L + 1): the same sum, in time proportional to n. The sums are divided by a power of two near their
- *  largest first, so their squares neither overflow nor underflow where statsmodels' lag products do not. */
+ *  Σₖ Sₖ² / (L + 1): the same sum, in time proportional to n. The mean is summed with compensation, so a nearly
+ *  constant differential keeps its spread, and it and the sums are divided by one power of two before the squares,
+ *  so neither overflows nor underflows where statsmodels' lag products do not. */
 function meanOverStandardError(values: readonly number[], lags: number): number {
-  const sums = windowSums(values, lags);
+  const mean = compensatedSum(values) / values.length;
+  const sums = windowSums(values, mean, lags);
   const exponent = scaleExponent(sums);
   const root = Math.sqrt(scaledBy(sums, exponent).reduce((total, sum) => total + sum * sum, 0));
-  const mean = values.reduce((total, value) => total + value, 0) / values.length;
-  return timesPowerOfTwo((mean / root) * values.length * Math.sqrt(lags + 1), -exponent);
+  return (timesPowerOfTwo(mean, -exponent) / root) * values.length * Math.sqrt(lags + 1);
 }
 
 /** √((n − h)(n − h + 1)) / n, Harvey, Leybourne and Newbold's factor √((n + 1 − 2h + h(h − 1)/n) / n), with each

@@ -147,7 +147,8 @@ def fixed_dm_case(actual, first, second, loss):
 
 # Values whose sums, squares or powers leave the float range or reach its subnormals, where the engine follows
 # the libraries' floating point (rows that come out NaN skipped as pandas skips them); identical forecasts, a
-# differential of no spread; and differentials whose window sums would overflow, or lose a centred digit.
+# differential of no spread; and differentials whose window sums would overflow, or lose a centred digit or the
+# centre itself.
 BIG = 2.0**53
 FIXED_CASES = [
     fixed_score_case([1e308, 1.0], [-1e308, 1.0], [0.0, 0.0], [1.0, 2.0], [1.0, 2.0, 4.0]),
@@ -158,6 +159,7 @@ FIXED_CASES = [
     fixed_score_case([-1e308, 1.0], [1e308, 0.0], [0.0, 0.0], [1.0, 2.0], [1.0, 2.0, 4.0], q=1.0),
     fixed_dm_case([0.0] * 4, [0.0, 0.0, 1e154, 1e154], [0.0] * 4, "mae"),
     fixed_dm_case([0.0] * 4, [BIG - 1, BIG + 2, BIG - 1, BIG], [0.0] * 4, "mae"),
+    fixed_dm_case([0.0] * 16384, [1.0 + (at % 2) * 2.0**-40 for at in range(16384)], [0.0] * 16384, "mae"),
     fixed_score_case([1e308, 1.0], [9e307, 2.0], [8e307, 0.0], [1e308, 3.0], [1.0, 2.0, 4.0, 7.0]),
     fixed_score_case([5e-324, 0.0], [0.0, 0.0], [0.0, 0.0], [1.0, 1.0], [1.0, 2.0, 4.0]),
     fixed_dm_case([0.0, 0.0, 0.0], [1e150, 1e-20, 2e-20], [1e150, 0.0, 0.0], "mse"),

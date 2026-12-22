@@ -13,11 +13,16 @@ is more accurate than another.
 - `DM.TEST(actual, forecast1, forecast2, [h], [loss], [harvey])`, statsmodels 0.15 `diebold_mariano_test` with
   its default lags; harvey is `harvey_adj`. Spills statistic, pvalue and lags beside their names.
 - Pairing as REGRESSION.SCORE: by position, a pair with a blank cell left out. A blank training point is a missing
-  point (pandas NaN). NaN / infinite references map to #DIV/0!.
-- Floating point as the libraries take it: no rescaling, so the engine leaves the number range where they do (an
-  infinite score is #NUM!, a NaN #DIV/0!). Earlier rescaling attempts each moved the edge rather than removing it.
-- DM's Bartlett sum is taken over windows of L + 1 centred points (Σ Sₖ² / (L + 1)), linear in n for any h, and
-  Harvey's factor as √((n − h)(n − h + 1)) / n.
+  point (pandas NaN).
+- Scores and DM losses are formed in floating point as the libraries form them, with no rescaling: the engine
+  leaves the number range where they do. A NaN score is #DIV/0!, an infinite one #NUM!; a DM loss that is not
+  finite is #DIV/0!. NaN rows are skipped in means and sums, as pandas' skipna. Sums are plain running sums: where
+  pandas' own reduction order turns an overflowing sum into NaN rather than infinity, the error code can differ
+  (accepted; it only arises once a sum has already left the number range).
+- DM's variance is the engine's own: the Bartlett sum over windows of L + 1 centred points (Σ Sₖ² / (L + 1)),
+  linear in n for any h, the mean summed with compensation, and the window sums and mean divided by one power of
+  two before squaring so they neither overflow nor underflow where statsmodels' lag products do not. Harvey's
+  factor is √((n − h)(n − h + 1)) / n.
 
 ## Files
 
