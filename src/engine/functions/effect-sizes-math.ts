@@ -5,7 +5,9 @@
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { computeAverage, sampleVariance } from "./statistical-math";
+import { scaleExponent } from "./equilibration";
+import { computeAverage, sampleSquaredDeviations, sampleVariance } from "./statistical-math";
+import { atUnitScale, squaresLeaveRange } from "./unit-scale-math";
 
 const MIN_GROUP = 2;
 // Hedges and Olkin's approximation of the gamma-function factor: 1 − 3 / (4N − 9).
@@ -41,8 +43,21 @@ const pooledSpread = (first: GroupSummary, second: GroupSummary): number =>
 /** The root of the two variances' average, pingouin's spread for paired samples (d_av). */
 const averagedSpread = (first: GroupSummary, second: GroupSummary): number => Math.sqrt(HALF * (first.variance + second.variance));
 
-/** Cohen's d of two groups, paired or independent. */
+/** Cohen's d of two groups, paired or independent. d does not change when both groups are shifted by one power of
+ *  two, so where a group's squares or the plain d leave the double range it is worked on both shifted to unit scale. */
 export function cohenD(first: readonly number[], second: readonly number[], paired: boolean): number | SpreadsheetError {
+  const plain = plainCohenD(first, second, paired);
+  if (!effectLeavesRange(first, second, plain)) return plain;
+  const exponent = scaleExponent([...first, ...second]);
+  return plainCohenD(atUnitScale(first, exponent), atUnitScale(second, exponent), paired);
+}
+
+const leavesRange = (values: readonly number[]): boolean => squaresLeaveRange(values, sampleSquaredDeviations(values));
+
+const effectLeavesRange = (first: readonly number[], second: readonly number[], plain: number | SpreadsheetError): boolean =>
+  [...first, ...second].every(Number.isFinite) && (leavesRange(first) || leavesRange(second) || (typeof plain === "number" && !Number.isFinite(plain)));
+
+function plainCohenD(first: readonly number[], second: readonly number[], paired: boolean): number | SpreadsheetError {
   const [one, two] = [summary(first), summary(second)];
   if (isSpreadsheetErrorValue(one)) return one;
   if (isSpreadsheetErrorValue(two)) return two;

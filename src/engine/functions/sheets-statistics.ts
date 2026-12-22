@@ -25,7 +25,7 @@ import { namesMissingSheet } from "../rangeArguments";
 import { allRead, isLeftOut, tableArg, type Read } from "./table-args";
 import { soleErrorOf } from "./soleError";
 import { collectNumbersOrError } from "./statistical";
-import { sampleStdev } from "./statistical-math";
+import { worksheetSampleStdev } from "./worksheet-spread-math";
 import { confidenceT } from "./distributions";
 import { PAIRED_PLACES } from "../requiredPlace";
 
@@ -101,7 +101,7 @@ const marginOfErrorHandler: FunctionHandler = (args, context) => {
   const values = collectNumbersOrError([requiredArg(context, args, 0)], context);
   if (isSpreadsheetErrorValue(values)) return values;
   const confidence = numberArgument(requiredArg(context, args, 1), context);
-  const spread = sampleStdev(values);
+  const spread = worksheetSampleStdev(values);
   return isSpreadsheetErrorValue(spread) ? spread : confidenceT([1 - confidence, spread, values.length]);
 };
 

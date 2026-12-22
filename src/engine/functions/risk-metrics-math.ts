@@ -4,7 +4,7 @@
  * shortfall and market beta over returns. The spreadsheet arguments are read in risk-metrics.ts.
  */
 
-import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
+import { correctedSumOfProducts, correctedSumOfSquares, deviationsFromMean } from "./centredDeviations";
 import { sumOfProducts } from "./exact-residual-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { lossTail, type LossTail } from "./loss-tail-math";
@@ -17,7 +17,9 @@ import { sampleMean } from "./sampleMean";
 import { downsideSquares, sortinoFromSquares } from "./sortino-ratio-math";
 import { scaledSampleStdev } from "./scaled-spread-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { sampleStdev, sampleVariance } from "./statistical-math";
+import { sampleSquaredDeviations, sampleStdev, sampleVariance } from "./statistical-math";
+import { atUnitScale, squaresLeaveRange } from "./unit-scale-math";
+import { scaleExponent } from "./equilibration";
 import { equivalentRate } from "../moreFinancialMath";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
@@ -55,7 +57,11 @@ const annualised = (value: Answer, periodsPerYear: number): Answer =>
   periodsPerYear <= 0 ? NUM_ERROR : typeof value === "number" ? finiteOrNum(value * Math.sqrt(periodsPerYear)) : value;
 
 /** `r.std(ddof=1) * sqrt(periods)`. */
-export const volatility = (returns: readonly number[], periodsPerYear: number): Answer => annualised(sampleStdev([...returns]), periodsPerYear);
+export function volatility(returns: readonly number[], periodsPerYear: number): Answer {
+  const spread = scaledSampleStdev(returns);
+  if (isSpreadsheetErrorValue(spread) || spread.exponent === 0) return annualised(isSpreadsheetErrorValue(spread) ? spread : spread.mantissa, periodsPerYear);
+  return periodsPerYear <= 0 ? NUM_ERROR : finiteOrNum(timesPowerOfTwo(spread.mantissa * Math.sqrt(periodsPerYear), spread.exponent));
+}
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
@@ -164,9 +170,30 @@ export function conditionalVar(returns: readonly number[], confidence: number, m
   return sampleMean(returns.filter((value) => value <= threshold));
 }
 
-/** `cov(r, b, ddof=1) / var(b, ddof=1)`; series of different lengths #N/A, a benchmark without spread #DIV/0!. */
+/** `cov(r, b, ddof=1) / var(b, ddof=1)`; series of different lengths #N/A, a benchmark without spread #DIV/0!. Where
+ *  the benchmark's squares or the plain answer leave the double range, each series is shifted to unit scale on its own,
+ *  and β, which scales as the returns over the benchmark, is shifted back by the difference of the powers. */
 export function marketBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
   if (returns.length !== benchmark.length) return NA_ERROR;
+  const plain = plainBeta(returns, benchmark);
+  if (!betaLeavesRange(returns, benchmark, plain)) return plain;
+  const [returnsExponent, benchmarkExponent] = [scaleExponent(returns), scaleExponent(benchmark)];
+  const shifted = centredBeta(atUnitScale(returns, returnsExponent), atUnitScale(benchmark, benchmarkExponent));
+  return typeof shifted === "number" ? finiteOrNum(timesPowerOfTwo(shifted, returnsExponent - benchmarkExponent)) : shifted;
+}
+
+const betaLeavesRange = (returns: readonly number[], benchmark: readonly number[], plain: Answer): boolean =>
+  [...returns, ...benchmark].every(Number.isFinite) && (squaresLeaveRange(benchmark, sampleSquaredDeviations(benchmark)) || plain === NUM_ERROR);
+
+/** Σ(r − r̄)(b − b̄) / Σ(b − b̄)², both sums over the same deviations, so a series against itself is exactly 1. */
+function centredBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
+  const benchmarkDeviations = deviationsFromMean(benchmark);
+  const spread = correctedSumOfSquares(benchmarkDeviations);
+  if (returns.length < MIN_SAMPLE) return DIV_ZERO_ERROR;
+  return spread === 0 ? DIV_ZERO_ERROR : correctedSumOfProducts(deviationsFromMean(returns), benchmarkDeviations) / spread;
+}
+
+function plainBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
   const variance = sampleVariance([...benchmark]);
   if (typeof variance !== "number") return variance;
   if (variance === 0) return DIV_ZERO_ERROR;

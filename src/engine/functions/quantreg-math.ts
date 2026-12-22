@@ -11,7 +11,8 @@
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { percentileInclusive, populationStdev } from "./analysis-math";
+import { percentileInclusive } from "./analysis-math";
+import { worksheetPopulationStdev } from "./worksheet-spread-math";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { endsAround, studentReach, twoTailCritical } from "./student-reach-math";
 import { normalInverse, quadraticForm, residualsAt, weightedCoefficients, type DesignData } from "./irls-math";
@@ -80,7 +81,7 @@ function bandwidth(ys: number[], residuals: number[], q: number): number {
   const shape = (HALL_SHEATHER_NUMERATOR * normalDensity(z) ** 2) / (2 * z * z + 1);
   const raw = ys.length ** -ONE_THIRD * normalQuantile(1 - BANDWIDTH_ALPHA / 2) ** TWO_THIRDS * shape ** ONE_THIRD;
   const [lower, upper] = QUARTILES.map((share) => numberOrNaN(percentileInclusive(residuals, share)));
-  const spread = Math.min(numberOrNaN(populationStdev(ys)), ((upper ?? 0) - (lower ?? 0)) / IQR_TO_SIGMA);
+  const spread = Math.min(numberOrNaN(worksheetPopulationStdev(ys)), ((upper ?? 0) - (lower ?? 0)) / IQR_TO_SIGMA);
   return spread * (quantileOrNaN(q + raw) - quantileOrNaN(q - raw));
 }
 
