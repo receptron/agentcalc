@@ -110,6 +110,8 @@ describe("a missing sheet behind an earlier error, in the engine", () => {
       "=SUM(D!A1:INDEX(D!A1:A2,NA(),Missing!B1))",
       "=IFNA(ROW(INDEX(D!A1:A2,NA(),Missing!B1)),42)",
       "=QCUT(,Missing!B1)",
+      "=IFNA(ROW(XLOOKUP(1,D!A1,D!A1,99,NA(),Missing!B1)),42)",
+      "=IFNA(SUM(XLOOKUP(1,D!A1,D!A1,99,NA(),Missing!B1)),42)",
     ];
     assert.deepEqual(
       answers(formulas),
@@ -138,7 +140,7 @@ describe("a missing sheet behind an earlier error, in the engine", () => {
 const POOL = ["", "NA()", "1", "D!A1", "D!A1:A2", "D!B1", '"x"', "1/0", "TRUE", "-1", "{1,2}"];
 const MISSING = ["Missing!B1", "Missing!B1:B2", "'No pe'!A:A"];
 const GENERATED = 400;
-const MOST_ARGUMENTS = 3;
+const MOST_ARGUMENTS = 6;
 const baseSeed = Number(process.env["MISSING_SHEET_ORDER_SEED"] ?? Date.now() % 1_000_000);
 // SINGLE picks its cell by where the formula stands, before it reads the reference.
 const CALLED = functionRegistry
@@ -158,20 +160,27 @@ function generatedCall(random: () => number): string {
   const count = least + Math.floor(random() * (most - least + 1));
   const place = Math.floor(random() * count);
   const args = Array.from({ length: count }, (_, at) => (at === place ? pick(random, MISSING) : pick(random, POOL)));
-  return readsArgumentWhenNeeded(name, place) ? generatedCall(random) : `=${name}(${args.join(",")})`;
+  return readsArgumentWhenNeeded(name, place) ? generatedCall(random) : `${name}(${args.join(",")})`;
 }
 
 // A table answer spills into the one cell the formula stands in, its elements read in turn; a call malformed for its
 // function (an odd count of pairs) is refused before any argument is read.
 const ANSWERS_ALLOWED = new Set(["#REF!", "#SPILL!", "#ERROR!"]);
 
+const errorCodeOf = (answer: CellValue): string | null =>
+  isSpreadsheetErrorValue(answer) ? answer.code : typeof answer === "string" && answer.startsWith("#") ? answer : null;
+
 describe(`a call with a missing sheet where it reads every time answers no error but #REF! (seed ${baseSeed})`, () => {
-  it("for generated functions and arguments", () => {
+  it("for generated functions and arguments, alone and read through SUM", () => {
     const random = seededRandom(baseSeed);
     const calls = Array.from({ length: GENERATED }, () => generatedCall(random));
-    answers(calls).forEach((answer, index) => {
-      const code = isSpreadsheetErrorValue(answer) ? answer.code : typeof answer === "string" && answer.startsWith("#") ? answer : null;
-      assert.ok(code === null || ANSWERS_ALLOWED.has(code), `seed ${baseSeed}: ${calls[index]} answered ${JSON.stringify(answer)}`);
+    const [alone, summed] = [answers(calls.map((call) => `=${call}`)), answers(calls.map((call) => `=SUM(${call})`))];
+    calls.forEach((call, index) => {
+      const [code, summedCode] = [errorCodeOf(alone[index] ?? ""), errorCodeOf(summed[index] ?? "")];
+      assert.ok(code === null || ANSWERS_ALLOWED.has(code), `seed ${baseSeed}: =${call} answered ${code}`);
+      // SUM reads a table's elements in turn, so only a call answering one value is held to the rule inside it.
+      const holds = code === "#SPILL!" || summedCode === null || ANSWERS_ALLOWED.has(summedCode);
+      assert.ok(holds, `seed ${baseSeed}: =SUM(${call}) answered ${summedCode}`);
     });
   });
 });

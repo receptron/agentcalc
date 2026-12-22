@@ -11,6 +11,8 @@ import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
+import { refuseMissingSheetBehind } from "../missingSheetPrecedence";
+import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
@@ -114,11 +116,13 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
   if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
-  return pick(parseFunctionArgs(call.slice(open + 1, -1)), {
-    ...context,
-    functionName: name,
-    isBlankReference: context.isBlankReference ?? namesBlankCell(context),
-  });
+  const args = parseFunctionArgs(call.slice(open + 1, -1));
+  try {
+    return pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  } catch (failure) {
+    if (isFormulaError(failure)) refuseMissingSheetBehind(name, args, spreadsheetError(failure.display), (text) => namesMissingSheet(text, context.sheetNames));
+    throw failure;
+  }
 }
 
 /** Whether an argument is a reference to one blank cell, for a context that does not say (one built
