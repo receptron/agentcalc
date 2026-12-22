@@ -16,6 +16,8 @@ import { annualisedScaledRatio } from "./scaled-ratio-math";
 import { sampleMean } from "./sampleMean";
 import { downsideSquares, sortinoFromSquares } from "./sortino-ratio-math";
 import { scaledSampleStdev } from "./scaled-spread-math";
+import { exactBeta, exactSampleStdev, exactSharpe, exactVolatility, needsExactWork, staysUnderPlainTop } from "./exact-sample-statistics-math";
+import { exactMean } from "./exactMoments";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { sampleStdev, sampleVariance } from "./statistical-math";
 import { equivalentRate } from "../moreFinancialMath";
@@ -54,8 +56,19 @@ export function compoundGrowth(prices: readonly number[], periodsPerYear: number
 const annualised = (value: Answer, periodsPerYear: number): Answer =>
   periodsPerYear <= 0 ? NUM_ERROR : typeof value === "number" ? finiteOrNum(value * Math.sqrt(periodsPerYear)) : value;
 
+/** Whether a sample is worked exactly: two or more values, one past the plain scale, all finite. */
+const worksExactly = (values: readonly number[]): boolean => values.length >= MIN_SAMPLE && needsExactWork(values);
+
+/** An exact answer, #DIV/0! where it had no spread to divide by. */
+const finiteOrNoSpread = (value: number | null): Answer => (value === null ? DIV_ZERO_ERROR : finiteOrNum(value));
+
+const isPeriods = (periodsPerYear: number): boolean => Number.isFinite(periodsPerYear) && periodsPerYear > 0;
+
 /** `r.std(ddof=1) * sqrt(periods)`. */
-export const volatility = (returns: readonly number[], periodsPerYear: number): Answer => annualised(sampleStdev([...returns]), periodsPerYear);
+export const volatility = (returns: readonly number[], periodsPerYear: number): Answer =>
+  worksExactly(returns) && isPeriods(periodsPerYear)
+    ? finiteOrNum(exactVolatility(returns, periodsPerYear))
+    : annualised(sampleStdev([...returns]), periodsPerYear);
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
@@ -83,7 +96,9 @@ function plainSortino(over: readonly number[], periodsPerYear: number): Answer {
   return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);
 }
 
-function rescuedSharpe(over: readonly number[], periodsPerYear: number): Answer {
+// The returns as written decide the exact path, so an in-band sample keeps main's answer whatever its excess.
+function rescuedSharpe(returns: readonly number[], over: readonly number[], periodsPerYear: number): Answer {
+  if (worksExactly(returns)) return finiteOrNoSpread(exactSharpe(over, periodsPerYear));
   const spread = scaledSampleStdev(over);
   if (isSpreadsheetErrorValue(spread)) return spread;
   return spread.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, spread, periodsPerYear);
@@ -100,7 +115,7 @@ function rescuedSortino(over: readonly number[], periodsPerYear: number): Answer
 export function sharpeRatio(returns: readonly number[], riskFree: number, periodsPerYear: number): Answer {
   const over = excess(returns, riskFree);
   const rescue = mayRescue({ excess: over, level: riskFree, periodsPerYear });
-  return rescue ? rescuedSharpe(over, periodsPerYear) : plainSharpe(over, periodsPerYear);
+  return rescue ? rescuedSharpe(returns, over, periodsPerYear) : plainSharpe(over, periodsPerYear);
 }
 
 /** `mean(r - t) / sqrt(mean(min(r - t, 0)²)) * sqrt(periods)`; no return below the target is #DIV/0!. */
@@ -125,10 +140,12 @@ interface NormalFit {
 /** The normal fit's mean and sample standard deviation, and its z at 1 − confidence. */
 function normalFit(returns: readonly number[], confidence: number): NormalFit | SpreadsheetError {
   if (!isConfidence(confidence)) return NUM_ERROR;
-  const spread = scaledSampleStdev(returns);
+  const exactly = worksExactly(returns);
+  // Past the top main's spread shifted by a power of two holds, and the fit's rounding there is pinned to it.
+  const spread = exactly && staysUnderPlainTop(returns) ? exactSampleStdev(returns) : scaledSampleStdev(returns);
   if (isSpreadsheetErrorValue(spread)) return spread;
   if (spread.mantissa === 0) return DIV_ZERO_ERROR;
-  return { mean: overflowFreeMean(returns), spread, loss: lossTail(confidence) };
+  return { mean: exactly ? exactMean(returns) : overflowFreeMean(returns), spread, loss: lossTail(confidence) };
 }
 
 /** mean + spread · z; a fit over a non-finite return keeps the plain sum, as its rounding is not this rule's. */
@@ -167,6 +184,7 @@ export function conditionalVar(returns: readonly number[], confidence: number, m
 /** `cov(r, b, ddof=1) / var(b, ddof=1)`; series of different lengths #N/A, a benchmark without spread #DIV/0!. */
 export function marketBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
   if (returns.length !== benchmark.length) return NA_ERROR;
+  if (worksExactly([...returns, ...benchmark]) && benchmark.length >= MIN_SAMPLE) return finiteOrNoSpread(exactBeta(returns, benchmark));
   const variance = sampleVariance([...benchmark]);
   if (typeof variance !== "number") return variance;
   if (variance === 0) return DIV_ZERO_ERROR;
