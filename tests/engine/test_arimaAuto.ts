@@ -14,6 +14,8 @@ import {
   stepwiseSearch,
   type AutoOrders,
 } from "../../src/engine/functions/arima-auto-math.ts";
+import { arimaAutoOf, type AutoOptions } from "../../src/engine/functions/arima-auto.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { arimaCriteria } from "../../src/engine/functions/arima-table-math.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -276,6 +278,28 @@ describe("ARIMA.AUTO's arguments and parts", () => {
 
   it("tests KPSS with forecast's trunc(3√n/13) lags, so this series takes one difference", () => {
     assert.match(String(answer(',,,,"models"', [1, 0, 1, 0, 1, 0, 3, 2, 3, 2, 3, 2])[1]?.[0]), /^ARIMA\(\d,1,\d\)/);
+  });
+});
+
+describe("ARIMA.AUTO's refusals of a search", () => {
+  it("answers #NUM! for every part once the fits spend the work budget", () => {
+    const short = [1, 3, 2, 5, 4, 6, 5, 8, 7, 9, 8, 11];
+    const parts: AutoOptions["part"][] = ["forecast", "summary", "models"];
+    parts.forEach((part) => {
+      const options: AutoOptions = { period: 1, horizon: 1, criterion: "aicc", part };
+      assert.notEqual(arimaAutoOf(short, options), NUM_ERROR);
+      assert.equal(arimaAutoOf(short, options, 0), NUM_ERROR);
+    });
+  });
+
+  it("lists the failed fits but answers #NUM! where no model fits", () => {
+    const longSeason = Array.from({ length: 192 }, (_, at) => 100 * Math.sin((at * Math.PI) / 32) + Math.sin(at));
+    assert.deepEqual(answer(",64", longSeason), [["#NUM!"]]);
+    assert.deepEqual(answer(',64,,,"summary"', longSeason), [["#NUM!"]]);
+    const models = answer(',64,,,"models"', longSeason);
+    assert.deepEqual(models[0], ["model", "Log Likelihood", "AIC", "AICc", "BIC"]);
+    assert.ok(models.length > 1);
+    models.slice(1).forEach((row) => assert.deepEqual(row.slice(1), ["#NUM!", "#NUM!", "#NUM!", "#NUM!"]));
   });
 
   it("forecasts the horizon asked for", () => {

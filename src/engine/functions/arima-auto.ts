@@ -174,7 +174,7 @@ function completeSeries(args: string[], context: FunctionContext): Read<number[]
   return enoughPoints(values, 1) ?? values;
 }
 
-interface AutoOptions {
+export interface AutoOptions {
   period: number;
   horizon: number;
   criterion: Criterion;
@@ -193,7 +193,7 @@ function autoOptions(args: string[], context: FunctionContext): Read<AutoOptions
 }
 
 /** The search over the series: each candidate fitted once, and the models visited with the chosen one. */
-function searched(values: number[], options: AutoOptions, differencing: Differencing) {
+function searched(values: number[], options: AutoOptions, differencing: Differencing, budget: number) {
   const fits = new Map<string, Fitted | null>();
   const keyOf = (orders: AutoOrders): string => JSON.stringify(orders);
   const measure = (orders: AutoOrders): Measured => {
@@ -204,8 +204,20 @@ function searched(values: number[], options: AutoOptions, differencing: Differen
     return { criterion: value !== undefined && Number.isFinite(value) ? value : null, work: spent.work };
   };
   const bounds = searchBounds(values.length, differencing.period, differencing.d + differencing.seasonalD <= 1);
-  const { visits, best, stopped } = budgetedSearch(bounds, measure, WORK_BUDGET);
+  const { visits, best, stopped } = budgetedSearch(bounds, measure, budget);
   return { visits, best, stopped, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
+}
+
+/** ARIMA.AUTO's answer for a complete series and read options, its search held to budget units of work. */
+export function arimaAutoOf(values: number[], options: AutoOptions, budget = WORK_BUDGET) {
+  const differencing = differencingOf(values, options.period);
+  if (deterministic(values, differencing)) return DIV_ZERO_ERROR;
+  const { visits, best, stopped, fitOf } = searched(values, options, differencing, budget);
+  if (stopped) return NUM_ERROR;
+  if (options.part === "models") return fitted([MODELS_HEADER, ...visits.map((visit) => modelRow(visit, fitOf(visit.orders), differencing))]);
+  const chosen = best === undefined ? null : fitOf(best.orders);
+  if (best === undefined || chosen === null) return NUM_ERROR;
+  return autoAnswer(values, chosen, modelLabel(best.orders, differencing), options.part, options.horizon);
 }
 
 // ARIMA.AUTO(values, [period], [horizon], [criterion], [part])
@@ -213,15 +225,7 @@ const arimaAutoHandler: FunctionHandler = (args, context) => {
   const values = completeSeries(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
   const options = autoOptions(args, context);
-  if (isSpreadsheetErrorValue(options)) return options;
-  const differencing = differencingOf(values, options.period);
-  if (deterministic(values, differencing)) return DIV_ZERO_ERROR;
-  const { visits, best, stopped, fitOf } = searched(values, options, differencing);
-  if (stopped) return NUM_ERROR;
-  if (options.part === "models") return fitted([MODELS_HEADER, ...visits.map((visit) => modelRow(visit, fitOf(visit.orders), differencing))]);
-  const chosen = best === undefined ? null : fitOf(best.orders);
-  if (best === undefined || chosen === null) return NUM_ERROR;
-  return autoAnswer(values, chosen, modelLabel(best.orders, differencing), options.part, options.horizon);
+  return isSpreadsheetErrorValue(options) ? options : arimaAutoOf(values, options);
 };
 
 functionRegistry.register({
