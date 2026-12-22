@@ -415,6 +415,8 @@ describe("concentration measures over a choice that is not a stable reference", 
     assert.equal(abc, "A");
     assert.ok(Math.abs(Number(theilT) - 0.05889151782819174) < 1e-15);
     assert.equal(dropped, theilT);
+    const [notAvailable, empty] = valuesOn([sheet], ["=HHI(TAKE(S!A1:XFD262144,NA()))", "=HHI(DROP(S!A1:XFD262144,262144))"]);
+    assert.deepEqual([notAvailable, empty], ["#ERROR!", "#ERROR!"]);
   });
 
   it("read LORENZ and ABC.CLASS over a slice as over the range it names", () => {
@@ -434,8 +436,20 @@ describe("RLE keeps a number apart from its text spelling", () => {
 });
 
 describe("a slice whose count is drawn anew", () => {
-  it("is read as the values it answers, a blank as 0", () => {
+  it("is read as the values it answers, a blank as 0, as is one with a calculated count", () => {
     const rows = [[""], [0], [1], [1]];
     assert.equal(spilledBeside("=HHI(TAKE(A1:A4,RANDBETWEEN(3,3)))", rows)[0]?.[0], 1);
+
+    const table = [
+      ["", 2],
+      [0, 1],
+      [1, ""],
+      [1, ""],
+    ];
+    ["TAKE(A1:A4,INDEX(B1:B2,1))", "DROP(A1:A4,-LET(n,2,n))"].forEach((slice) => {
+      assert.deepEqual(spilledBeside(`=ISREF(${slice})`, table)[0], [false], slice);
+      assert.equal(spilledBeside(`=HHI(${slice})`, table)[0]?.[0], 0, slice);
+    });
+    assert.deepEqual(spilledBeside("=ISREF(TAKE(A1:A4,2))", table)[0], [true]);
   });
 });

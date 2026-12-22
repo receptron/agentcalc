@@ -45,14 +45,14 @@ function framed(values: readonly number[]): { values: number[]; shift: number } 
   return { values: values.map((value) => timesPowerOfTwo(value, shift)), shift };
 }
 
-/** Each weight × value over a power of two near the largest product, each factor scaled apart first so a product
- *  of a huge and a tiny number is neither lost nor infinite. */
 /** A number as a mantissa in [1, 2) and its power of two. */
 function factor(value: number): ScaledNumber {
   const exponent = scaleExponent([value]);
   return { mantissa: timesPowerOfTwo(value, -exponent), exponent };
 }
 
+/** Each weight × value over a power of two near the largest product, each factor scaled apart first so a product of
+ *  a huge and a tiny number is neither lost nor infinite before it is put in that common scale. */
 function relativeProducts(values: readonly number[], weights: readonly number[]): { parts: number[]; top: number } {
   return inCommonFrame(values.map((value, at) => product([factor(value), factor(weights[at] ?? 0)])));
 }
