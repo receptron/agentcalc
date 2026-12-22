@@ -7,11 +7,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { studentCdf, studentQuantile, studentTwoTailQuantile, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
+import { studentCdf, studentQuantile, studentTwoTailQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { logsOfRatioShare, logsOfRatioSharePair } from "../../src/engine/functions/ratio-share-math.ts";
 import { farHalfShapePair } from "../../src/engine/functions/small-shape-past-turn-math.ts";
 import { logSquareRatio, preciseLogSquareRatio } from "../../src/engine/functions/square-ratio-log-math.ts";
+import { studentCdfAboveMedian } from "../../src/engine/functions/student-cdf-pair-math.ts";
 import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
 import { CENTRAL_MASS_DF_BELOW, isCentralMassRoute } from "../../src/engine/functions/student-lower-tail-route-math.ts";
 
@@ -111,11 +112,11 @@ describe("isCentralMassRoute", () => {
 });
 
 describe("studentCdf's route through the rule", () => {
-  it("answers ½ + mass below the bound and 1 − tail from it up", () => {
+  it("answers ½ + mass below the bound and the paired series from it up", () => {
     const below = nextAfter(CENTRAL_MASS_DF_BELOW, 0);
     [10, 1e300].forEach((x) => {
       assert.equal(studentCdf(x, below), HALF + studentCentralMass(x, below));
-      assert.equal(studentCdf(x, CENTRAL_MASS_DF_BELOW), 1 - studentUpperTail(x, CENTRAL_MASS_DF_BELOW));
+      assert.equal(studentCdf(x, CENTRAL_MASS_DF_BELOW), studentCdfAboveMedian(x, CENTRAL_MASS_DF_BELOW));
     });
   });
 
