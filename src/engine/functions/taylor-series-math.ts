@@ -7,8 +7,9 @@
  */
 
 import { twoProduct, twoSum } from "./double-double-math";
+import { exactPowerSeries } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
-import { plainValue, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
@@ -107,76 +108,51 @@ export function lnSeries(a: Series): Series | null {
   );
 }
 
-// Below this a^r's start has left the normal numbers, and the scaled route is not taken.
+// Below this a^r's start has left the normal numbers and carries few of its digits, and the exact route is not taken.
 const SMALLEST_NORMAL = 2.2250738585072014e-308;
-// The scaled route answers only when each coefficient it forms has an error bound below this fraction of itself.
+// A plain weight may move its step by at most this fraction of the step's size.
 const SCALED_ERROR_LIMIT = 2 ** -40;
 const ROUNDING = Number.EPSILON;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 
-/** A coefficient of a^r with a bound on its absolute error, both scaled apart from their exponents, and whether the
- *  plain recurrence formed it. */
-interface PowerTerm {
-  readonly value: ScaledNumber;
-  readonly uncertainty: ScaledNumber;
-  readonly plain: boolean;
-}
-
-/** A weight of the recurrence with a bound on its absolute error. */
-interface Weight {
+/** A size with a bound on its absolute error. */
+interface SizeWithError {
   readonly value: ScaledNumber;
   readonly uncertainty: ScaledNumber;
 }
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
- *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
- *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
- *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where every one of its terms passes its error
- *  bound, each order taking the scaled value where it is a normal number or 0 and the plain answer where it is not;
- *  where a term fails its bound the plain answers stand. Where a weight was lost and the scaled route, every step
- *  scaled, passes its bounds, each order keeps main's answer where it lies within that route's bound and takes the
- *  scaled one, as above, where it does not. */
+ *  of that keeps its precision it is the answer, bit for bit. Where one overflows, loses bits to a product rounded
+ *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
+ *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
+ *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start
+ *  whose power is not a normal number, or a term that is not finite, leaves the plain series. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
-  if (!plain.reachesLoss && !plain.weightLost) return plain.series;
-  const mainAnswer = plain.reachesLoss ? eachVouchedOr(scaledPower(a, r, p0, true), plain.series) : plain.series;
-  const corrected = plain.weightLost ? vouchedTerms(a, r, p0, false) : null;
-  if (corrected === null) return mainAnswer;
-  return mainAnswer.map((value, k) => {
-    const term = corrected.terms[k];
-    return term !== undefined && !withinBound(value, term) ? (corrected.answers[k] ?? value) : value;
-  });
+  if (!plain.lost) return plain.series;
+  const exactlyWorkable = isNormal(p0) && Number.isFinite(r) && a.every(Number.isFinite);
+  return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
 }
 
-/** Whether a double lies within a scaled coefficient's error bound, with room for the coefficient's own rounding to a
- *  double; false for a value that is not finite. Where main's answer lies inside the bound it is as good as the scaled
- *  route can vouch for, and stays. */
-function withinBound(value: number, term: PowerTerm): boolean {
-  const answer = plainValue(term.value);
-  return Math.abs(value - answer) <= plainValue(term.uncertainty) + ROUNDING * Math.abs(answer);
-}
-
-/** The plain recurrence; whether a step of it left the range or lost bits to a product below the normal numbers; and
- *  whether a step before that lost a weight. A quotient by k·a_0 that loses bits does not by itself send the series to
- *  the scaled route; once a product does, the scaled route checks every quotient too. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; reachesLoss: boolean; weightLost: boolean } {
+/** The plain recurrence, and whether a step of it left the range, lost bits to a product below the normal numbers or
+ *  lost a weight. A quotient by k·a_0 that loses bits does not by itself count. */
+function plainPower(a: Series, r: number, p0: number): { series: Series; lost: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
     const inRange = Number.isFinite(plainSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
     return inRange && !lostBitsBelowNormal(a, steps, k, r);
   };
-  const firstLoss = orders.findIndex((k) => !keeps(k));
-  // Steps from the first that loses precision another way are not judged: their sums may not be numbers.
-  const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
-  return { series: steps, reachesLoss: firstLoss !== -1, weightLost: judged.some((k) => !weightsKeepPrecision(a, steps, k, r)) };
+  // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
+  if (!orders.every(keeps)) return { series: steps, lost: true };
+  return { series: steps, lost: orders.some((k) => !weightsKeepPrecision(a, steps, k, r)) };
 }
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
- *  any loss, however small, takes the scaled route, which vouches for what it answers. */
+ *  any loss, however small, takes the exact route. */
 function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
   return indices(k).some((i) => {
     const j = i + 1;
@@ -305,153 +281,15 @@ function weightsKeepPrecision(a: Series, p: readonly number[], k: number, r: num
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => shiftedWeight(r, j, k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
 
-/** The series with every step from the first whose products or quotient do not all keep their precision taken in
- *  scaled arithmetic, or null where that route is not sound: a
- *  start whose power is not a normal number, a term that is not finite, or a coefficient it cannot bound. */
-function vouchedTerms(a: Series, r: number, p0: number, plainFirst: boolean): { terms: PowerTerm[]; answers: Vouched } | null {
-  if (Math.abs(p0) < SMALLEST_NORMAL || !a.every(Number.isFinite)) return null;
-  const first: PowerTerm = { value: scaledOf(p0), uncertainty: scaledOf(2 * ROUNDING * Math.abs(p0)), plain: true };
-  const terms = indices(a.length - 1).reduce<PowerTerm[] | null>(
-    (built, i) => {
-      const next = built === null ? null : powerCoefficient(a, built, i + 1, r, plainFirst);
-      return built === null || next === null ? null : [...built, next];
-    },
-    [first],
-  );
-  return terms === null || !terms.every(withinLimit) ? null : { terms, answers: vouchedAnswers(terms) };
-}
-
-/** Each coefficient the scaled route vouches for, as a double; null for one it does not. */
-type Vouched = (number | null)[];
-
-/** The coefficients the scaled route vouches for, as doubles. */
-const scaledPower = (a: Series, r: number, p0: number, plainFirst: boolean): Vouched | null => vouchedTerms(a, r, p0, plainFirst)?.answers ?? null;
-
-/** Each coefficient as a double, or null where a nonzero one is not a normal number: rounded a second time below them
- *  it would keep few digits or none, and past them it is not an answer. A coefficient is judged alone, so one that
- *  leaves the normal numbers does not take the others' answers with it. */
-const vouchedAnswers = (terms: readonly PowerTerm[]): Vouched =>
-  terms.map((term) => {
-    const answer = plainValue(term.value);
-    return term.value.mantissa === 0 || isNormal(answer) ? answer : null;
-  });
-
-/** Each vouched coefficient, and `fallback`'s where none is vouched for or the route answered nothing. */
-const eachVouchedOr = (vouched: Vouched | null, fallback: Series): Series => fallback.map((value, k) => vouched?.[k] ?? value);
-
-/** p_k by the plain formula, where `plainFirst` allows it, while every step so far stayed in range and kept its
- *  precision, so it keeps its rounding; by the scaled one after, or null where the scaled one's error bound is not
- *  below the limit. */
-function powerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number, plainFirst: boolean): PowerTerm | null {
-  const values = built.map((term) => plainValue(term.value));
-  const plain = plainSum(a, values, k, r);
-  const denominator = k * at(a, 0);
-  const inRange = Number.isFinite(plain) && Number.isFinite(denominator);
-  if (plainFirst && built.every((term) => term.plain) && inRange && plainStepKeepsPrecision(a, values, k, r)) {
-    const term = bounded(a, built, k, finiteScaledOf(plain / denominator), (j) => plainWeight(r, j, k), (3 + k) * ROUNDING);
-    return { ...term, plain: true };
-  }
-  const term = scaledPowerCoefficient(a, built, k, r);
-  return withinLimit(term) ? term : null;
-}
-
-/** Whether every rounding of the plain step for p_k kept its relative error, which the bound assumes: each product,
- *  and the quotient by k·a_0, is 0 only where a factor is 0 and otherwise a normal number. A sum needs no check: one
- *  that lands below the normal numbers is exact. */
-function plainStepKeepsPrecision(a: Series, p: readonly number[], k: number, r: number): boolean {
-  const products = indices(k).map((i) => {
-    const [weight, term, earlier] = [shiftedWeight(r, i + 1, k), at(a, i + 1), at(p, k - i - 1)];
-    return { weighted: weight * term, factors: [weight, term], earlier };
-  });
-  const kept = products.every(({ weighted, factors, earlier }) => keptProduct(factors, weighted) && keptProduct([weighted, earlier], weighted * earlier));
-  const total = plainSum(a, p, k, r);
-  return kept && keptProduct([total, k * at(a, 0)], total / (k * at(a, 0)));
-}
-
 const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
-const keptProduct = (operands: readonly number[], result: number): boolean => (result === 0 ? operands.includes(0) : isNormal(result));
-
-const finiteScaledOf = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });
-
-/** The plain weight (r+1)·j − k, whose error is its distance from r·j + (j − k) as rounded once. */
-function plainWeight(r: number, j: number, k: number): Weight {
-  const exact = powerWeight(r, j, k);
-  const distance = scaledSum([
-    [shiftedWeight(r, j, k), 0],
-    [-exact.mantissa, exact.exponent],
-  ]);
-  return {
-    value: finiteScaledOf(shiftedWeight(r, j, k)),
-    uncertainty: scaledSum([
-      [Math.abs(distance.mantissa), distance.exponent],
-      [ROUNDING * Math.abs(exact.mantissa), exact.exponent],
-    ]),
-  };
-}
-
-/** p_k = Σ_{j=1}^{k} (r·j + j − k) · a_j · p_{k−j} / (k·a_0), every product exact and the sum rounded once, so a
- *  weight or a sum that is exactly 0 for the represented factors stays 0. a^1 copies a. */
-function scaledPowerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): PowerTerm {
-  if (r === 1) return { value: scaledOf(at(a, k)), uncertainty: ZERO, plain: false };
-  const weightOf = (j: number): Weight => {
-    const value = powerWeight(r, j, k);
-    return { value, uncertainty: { mantissa: ROUNDING * Math.abs(value.mantissa), exponent: value.exponent } };
-  };
-  const pieces = indices(k).flatMap((i) => {
-    const j = i + 1;
-    const weighted = productPieces(weightOf(j).value, scaledOf(at(a, j)));
-    return weighted.flatMap(([value, power]) => productPieces(scaledOf(value, power), built[k - j]?.value ?? ZERO));
-  });
-  return bounded(a, built, k, overStart(scaledSum(pieces), a, k), weightOf, 2 * ROUNDING);
-}
-
-/** r·j + (j − k) rounded once: never (r+1)·j − k, which overflows for a large r and loses a small one. */
-const powerWeight = (r: number, j: number, k: number): ScaledNumber => scaledSum([...productPieces(scaledOf(r), scaledOf(j)), [j - k, 0]]);
-
-/** `numerator` / (k·a_0). */
-function overStart(numerator: ScaledNumber, a: Series, k: number): ScaledNumber {
-  const start = scaledOf(at(a, 0));
-  return scaledOf(numerator.mantissa / (k * start.mantissa), numerator.exponent - start.exponent);
-}
-
-/** p_k with a bound on its error: Σ_j |a_j|·(Δw_j·|p_{k−j}| + |w_j|·Δp_{k−j}) over |k·a_0|, plus `rounding` of each
- *  term's size and of p_k. An uncertain zero, in a weight or an earlier coefficient, still counts. */
-function bounded(a: Series, built: readonly PowerTerm[], k: number, value: ScaledNumber, weightOf: (j: number) => Weight, rounding: number): PowerTerm {
-  const pieces = indices(k).flatMap((i) => {
-    const j = i + 1;
-    const weight = weightOf(j);
-    const earlier = built[k - j] ?? { value: ZERO, uncertainty: ZERO, plain: true };
-    const term = scaledOf(Math.abs(at(a, j)));
-    return [
-      timesAll([term, weight.uncertainty, absolute(earlier.value)]),
-      timesAll([term, absolute(weight.value), earlier.uncertainty]),
-      timesAll([term, weight.uncertainty, earlier.uncertainty]),
-      timesAll([term, absolute(weight.value), absolute(earlier.value)], rounding),
-    ];
-  });
-  const spread = absolute(overStart(scaledSum(pieces), a, k));
-  const own = { mantissa: 2 * ROUNDING * Math.abs(value.mantissa), exponent: value.exponent };
-  return {
-    plain: false,
-    value,
-    uncertainty: absolute(
-      scaledSum([
-        [spread.mantissa, spread.exponent],
-        [own.mantissa, own.exponent],
-      ]),
-    ),
-  };
-}
-
-const absolute = (scaled: ScaledNumber): ScaledNumber => ({ mantissa: Math.abs(scaled.mantissa), exponent: scaled.exponent });
 
 /** The product of scaled factors times `by`, as a piece. */
 function timesAll(factors: readonly ScaledNumber[], by = 1): [number, number] {
   return factors.reduce<[number, number]>(([mantissa, exponent], factor) => [mantissa * factor.mantissa, exponent + factor.exponent], [by, 0]);
 }
 
-/** Whether a coefficient's error bound is finite and below the limit times its size; an exact 0 passes. */
-function withinLimit(term: Weight): boolean {
+/** Whether an error bound is finite and below the limit times the size it bounds; an exact 0 passes. */
+function withinLimit(term: SizeWithError): boolean {
   const { value, uncertainty } = term;
   if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
   if (uncertainty.mantissa === 0) return true;
