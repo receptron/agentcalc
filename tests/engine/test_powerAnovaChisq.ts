@@ -10,12 +10,16 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { anovaPower, chiSquarePower } from "../../src/engine/functions/power-analysis-math.ts";
-import { noncentralChiSquareUpper, noncentralFUpper } from "../../src/engine/functions/noncentral-tails-math.ts";
+import { MAX_MIXTURE_TERMS, noncentralChiSquareTail, noncentralFTail, poissonMixture } from "../../src/engine/functions/noncentral-tails-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // statsmodels' power is good to the last digits; its solved n and effect sizes stop at its root finder's tolerance.
 const POWER_TOLERANCE = 1e-12;
 const SOLVED_TOLERANCE = 2e-5;
+// A lower tail of 2^-53 summed in doubles, checked against scipy's root of its own sum.
+const LOWER_TAIL_TOLERANCE = 1e-9;
+// The engine bisects to neighbouring doubles; these references are brentq roots of statsmodels' power at a 1e-15 tolerance.
+const TIGHT_TOLERANCE = 1e-9;
 
 const one = (formula: string): CellValue => spilledBeside(formula, [[""]])[0]?.[0] ?? "";
 
@@ -47,23 +51,49 @@ describe("POWER.ANOVA and POWER.CHISQ against statsmodels", () => {
 describe("the noncentral F and chi-square upper tails", () => {
   it("answer scipy's ncf.sf and ncx2.sf", () => {
     // scipy 1.18.1.
-    near(noncentralFUpper(2.5, 3, 20, 5), 0.48364500074473366, POWER_TOLERANCE, "ncf");
-    near(noncentralFUpper(100, 5, 200, 400), 0.06745746941107639, POWER_TOLERANCE, "ncf far");
-    near(noncentralFUpper(1.5, 2.5, 7.5, 30.25), 0.999648581201647, POWER_TOLERANCE, "ncf fractional");
-    near(noncentralChiSquareUpper(2.5, 3, 5), 0.8876623697597634, POWER_TOLERANCE, "ncx2");
-    near(noncentralChiSquareUpper(10, 4, 100), 0.9999999999993395, POWER_TOLERANCE, "ncx2 near 1");
-    near(noncentralChiSquareUpper(3, 1, 1e-8), 0.08326451820535372, POWER_TOLERANCE, "ncx2 tiny λ");
-    near(noncentralChiSquareUpper(60, 9, 35.5), 0.11521006772742529, POWER_TOLERANCE, "ncx2 mid");
+    near(noncentralFTail(2.5, 3, 20, 5), 0.48364500074473366, POWER_TOLERANCE, "ncf");
+    near(noncentralFTail(100, 5, 200, 400), 0.06745746941107639, POWER_TOLERANCE, "ncf far");
+    near(noncentralFTail(1.5, 2.5, 7.5, 30.25), 0.999648581201647, POWER_TOLERANCE, "ncf fractional");
+    near(noncentralChiSquareTail(2.5, 3, 5), 0.8876623697597634, POWER_TOLERANCE, "ncx2");
+    near(noncentralChiSquareTail(10, 4, 100), 0.9999999999993395, POWER_TOLERANCE, "ncx2 near 1");
+    near(noncentralChiSquareTail(3, 1, 1e-8), 0.08326451820535372, POWER_TOLERANCE, "ncx2 tiny λ");
+    near(noncentralChiSquareTail(60, 9, 35.5), 0.11521006772742529, POWER_TOLERANCE, "ncx2 mid");
   });
 
   it("are the central tails at no noncentrality, never pass 1, and are NaN past the term budget", () => {
     // scipy 1.18.1: f.sf(3.1, 1, 10) and chi2.sf(3.1, 1); scipy's own ncf.sf answers −0.89 at λ = 0.
-    near(noncentralFUpper(3.1, 1, 10, 0), 0.10878345933495648, POWER_TOLERANCE, "F λ 0");
-    near(noncentralChiSquareUpper(3.1, 1, 0), 0.07829229414640966, POWER_TOLERANCE, "χ² λ 0");
-    assert.ok(noncentralChiSquareUpper(100, 5, 400) <= 1);
-    assert.ok(Number.isNaN(noncentralChiSquareUpper(1e11, 3, 1e11)));
-    near(noncentralChiSquareUpper(1e6, 3, 1e6), 0.5003989422804151, POWER_TOLERANCE, "ncx2 large λ");
-    assert.equal(noncentralFUpper(0, 3, 4, 2), 1);
+    near(noncentralFTail(3.1, 1, 10, 0), 0.10878345933495648, POWER_TOLERANCE, "F λ 0");
+    near(noncentralChiSquareTail(3.1, 1, 0), 0.07829229414640966, POWER_TOLERANCE, "χ² λ 0");
+    assert.ok(noncentralChiSquareTail(100, 5, 400) <= 1);
+    assert.ok(Number.isNaN(noncentralChiSquareTail(1e11, 3, 1e11)));
+    near(noncentralChiSquareTail(1e6, 3, 1e6), 0.5003989422804151, POWER_TOLERANCE, "ncx2 large λ");
+    assert.equal(noncentralFTail(0, 3, 4, 2), 1);
+    assert.ok(Number.isNaN(noncentralFTail(Number.NaN, 3, 4, 2)));
+  });
+
+  it("sum the lower tails directly, to their last digits where the upper tail rounds to 1", () => {
+    // scipy 1.18.1: ncx2.cdf(chi2.isf(0.05, 1), 1, λ) and ncf.cdf(f.isf(0.05, 1, 18), 1, 18, λ) at the λ where each is 2^-53.
+    near(noncentralChiSquareTail(3.8414588206941285, 1, 20 * 2.273969360160563 ** 2, true), 2 ** -53, LOWER_TAIL_TOLERANCE, "ncx2 cdf");
+    near(noncentralFTail(4.413873419170566, 1, 18, 20 * 2.4222404164140725 ** 2, true), 2 ** -53, LOWER_TAIL_TOLERANCE, "ncf cdf");
+    [0.3, 4, 40].forEach((noncentrality) => {
+      near(noncentralChiSquareTail(5, 3, noncentrality, true) + noncentralChiSquareTail(5, 3, noncentrality), 1, POWER_TOLERANCE, `χ² ${noncentrality}`);
+      near(noncentralFTail(2, 3, 9, noncentrality, true) + noncentralFTail(2, 3, 9, noncentrality), 1, POWER_TOLERANCE, `F ${noncentrality}`);
+    });
+  });
+
+  it("take at most their budget of terms, are NaN when one fewer does not settle the sum, and stop at the first NaN term", () => {
+    const counted = { calls: 0 };
+    const tail = { at: (j: number): number => (counted.calls++, 1 - 1 / (j + 2)), rising: true };
+    const sum = poissonMixture(tail, 4000);
+    assert.ok(Number.isFinite(sum) && counted.calls <= MAX_MIXTURE_TERMS);
+    const needed = counted.calls;
+    counted.calls = 0;
+    assert.ok(Number.isFinite(poissonMixture(tail, 4000, needed)));
+    assert.equal(counted.calls, needed);
+    assert.ok(Number.isNaN(poissonMixture(tail, 4000, needed - 1)));
+    counted.calls = 0;
+    assert.ok(Number.isNaN(poissonMixture({ at: () => (counted.calls++, Number.NaN), rising: true }, 4000)));
+    assert.equal(counted.calls, 1);
   });
 });
 
@@ -80,7 +110,6 @@ describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
     assert.equal(one("=POWER.ANOVA(0.3, 50)"), one("=POWER.ANOVA(0.3, 50, 0.05, , 2)"));
     assert.equal(one("=POWER.CHISQ(0.3, 50)"), one("=POWER.CHISQ(0.3, 50, 0.05, , 2)"));
     assert.equal(one("=POWER.ANOVA(-0.3, 50, 0.05, , 3)"), one("=POWER.ANOVA(0.3, 50, 0.05, , 3)"));
-    near(one("=POWER.ANOVA(0, 50, 0.05, , 3)"), 0.05, POWER_TOLERANCE, "no effect");
   });
 
   it("refuse a count of groups or bins that is not a whole number of at least 2, and an n of k groups or fewer", () => {
@@ -95,6 +124,32 @@ describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
     assert.equal(one("=POWER.CHISQ(0, , 0.05, 0.8)"), "#NUM!");
     assert.equal(one("=POWER.ANOVA(NA(), 50)"), "#N/A");
     assert.equal(one("=POWER.ANOVA(0.3, 50, 0.05, , 3, 1)"), "#ERROR!");
+  });
+
+  it("solve an effect size at any n, above 1 for an ANOVA, and next to a power of 1", () => {
+    // brentq over statsmodels 0.15.0's FTestAnovaPower().power and GofChisquarePower().power.
+    near(one("=POWER.ANOVA(, 100000000, , 0.8)"), 0.00028015818139189827, TIGHT_TOLERANCE, "anova large n");
+    near(one("=POWER.CHISQ(, 100000000, , 0.8)"), 0.000280158178701358, TIGHT_TOLERANCE, "chisq large n");
+    near(one("=POWER.ANOVA(, 4, , 0.8)"), 2.826744633098565, TIGHT_TOLERANCE, "anova above 1");
+    // scipy's root of ncx2.cdf and ncf.cdf at the critical value for 2^-53, at n 20.
+    near(one("=POWER.CHISQ(, 20, , 1 - 2^-53)"), 2.273969360160563, TIGHT_TOLERANCE, "chisq near 1");
+    near(one("=POWER.ANOVA(, 20, , 1 - 2^-53)"), 2.4222404164140725, TIGHT_TOLERANCE, "anova near 1");
+  });
+
+  it("answer alpha with no effect, and #NUM! for a power at or below alpha, which every n and effect size already has", () => {
+    assert.equal(one("=POWER.ANOVA(0, 50, 0.05, , 3)"), 0.05);
+    assert.equal(one("=POWER.CHISQ(0, 50, 0.05, , 3)"), 0.05);
+    // The F tail at the computed critical value is a few units past 0.001 here.
+    assert.equal(one("=POWER.ANOVA(0, 50, 0.001, , 6)"), 0.001);
+    ["POWER.ANOVA", "POWER.CHISQ"].forEach((name) => {
+      assert.equal(one(`=${name}(1e-10, , 0.05, 0.05, 5)`), "#NUM!", name);
+      assert.equal(one(`=${name}(, 20, 0.05, 0.05, 5)`), "#NUM!", name);
+      assert.equal(one(`=${name}(, 20, 0.05, 0.04, 5)`), "#NUM!", name);
+    });
+  });
+
+  it("answer #NUM! at once where the F critical value cannot be had", () => {
+    assert.equal(one("=POWER.ANOVA(0.3, 2.001)"), "#NUM!");
   });
 
   it("search an ANOVA's n from 2 per group and a goodness-of-fit n from 2: a power those already have is #NUM!", () => {
@@ -122,7 +177,9 @@ describe(`POWER.ANOVA and POWER.CHISQ over generated designs (seed ${SEED})`, ()
         ] as const
       ).forEach(([name, powerOf]) => {
         const nobs = one(`=${name}(${effect}, , ${alpha}, ${power}, ${cells})`);
-        if (typeof nobs !== "number") return;
+        const smallest = name === "POWER.ANOVA" ? 2 * cells : 2;
+        if (powerOf(effect, smallest, alpha, cells) >= power) return assert.equal(nobs, "#NUM!", `${name} ${label}`);
+        assert.ok(typeof nobs === "number", `${name} ${label}: ${String(nobs)}`);
         near(powerOf(effect, nobs, alpha, cells), power, ROUND_TRIP, `${name} ${label}`);
         const larger = nobs + 1 + random() * NOBS_SPAN;
         assert.ok(powerOf(effect, larger, alpha, cells) >= powerOf(effect, nobs, alpha, cells), `${name} n ${label}`);

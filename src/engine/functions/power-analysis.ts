@@ -8,7 +8,17 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { ALTERNATIVES, SMALLEST_NOBS, anovaPower, chiSquarePower, normalPower, proportionEffectSize, tTestPower, type TestDesign } from "./power-analysis-math";
+import {
+  ALTERNATIVES,
+  SMALLEST_NOBS,
+  anovaPowerAt,
+  chiSquarePowerAt,
+  normalPower,
+  proportionEffectSize,
+  tTestPower,
+  type PowerOf,
+  type TestDesign,
+} from "./power-analysis-math";
 import { solvePower, type PowerQuestion } from "./power-solve-math";
 import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
@@ -93,8 +103,23 @@ function cellsArg(args: string[], context: FunctionContext): Read<number> {
   return Number.isInteger(cells) && cells >= DEFAULT_CELLS ? cells : NUM_ERROR;
 }
 
-/** A power function of effect size, total n, level and the count of groups or bins. */
-type CellsPower = (effect: number, nobs: number, alpha: number, cells: number) => number;
+/** A power (1 − power when `miss`) at a noncentrality, total n, level and count of groups or bins. */
+type CellsPower = (noncentrality: number, nobs: number, alpha: number, cells: number, miss: boolean) => number;
+
+/** The question solved: the power depends on effect size and n only through λ = effect² n, so an effect size is solved as λ and answered as √(λ / n), which keeps a large n from starting the search at a huge λ. */
+function cellsAnswer(question: PowerQuestion, design: TestDesign, powerOf: CellsPower, cells: number, smallestNobs: number): number | SpreadsheetError {
+  const byEffect =
+    (miss: boolean): PowerOf =>
+    (effect, nobs, { alpha }) =>
+      powerOf(effect * effect * nobs, nobs, alpha, cells, miss);
+  if (question.effect !== null) return solvePower(question, design, byEffect(false), { smallestNobs, missOf: byEffect(true) });
+  const byNoncentrality =
+    (miss: boolean): PowerOf =>
+    (noncentrality, nobs, { alpha }) =>
+      powerOf(noncentrality, nobs, alpha, cells, miss);
+  const noncentrality = solvePower(question, design, byNoncentrality(false), { smallestNobs, missOf: byNoncentrality(true) });
+  return typeof noncentrality === "number" ? Math.sqrt(noncentrality / (question.nobs ?? Number.NaN)) : noncentrality;
+}
 
 /** POWER.ANOVA and POWER.CHISQ: (effect_size, [nobs], [alpha], [power], [k_groups or n_bins]), n searched from `smallestNobs(cells)` up. */
 const cellsHandler =
@@ -107,8 +132,7 @@ const cellsHandler =
     const cells = cellsArg(args, context);
     if (isSpreadsheetErrorValue(cells)) return cells;
     const design: TestDesign = { alpha: read.alpha, ratio: DEFAULT_RATIO, alternative: "two-sided" };
-    const question = { effect, nobs: read.nobs, power: read.power };
-    return solvePower(question, design, (size, nobs, { alpha }) => powerOf(size, nobs, alpha, cells), smallestNobs(cells));
+    return cellsAnswer({ effect, nobs: read.nobs, power: read.power }, design, powerOf, cells, smallestNobs(cells));
   };
 
 // statsmodels searches an ANOVA's total n from 2 per group up, and a goodness-of-fit n from 2 up.
@@ -137,7 +161,7 @@ const chiSquareSmallestNobs = (): number => SMALLEST_NOBS;
   },
   {
     name: "POWER.ANOVA",
-    handler: cellsHandler(anovaPower, anovaSmallestNobs),
+    handler: cellsHandler(anovaPowerAt, anovaSmallestNobs),
     minArgs: 1,
     maxArgs: 5,
     description:
@@ -146,7 +170,7 @@ const chiSquareSmallestNobs = (): number => SMALLEST_NOBS;
   },
   {
     name: "POWER.CHISQ",
-    handler: cellsHandler(chiSquarePower, chiSquareSmallestNobs),
+    handler: cellsHandler(chiSquarePowerAt, chiSquareSmallestNobs),
     minArgs: 1,
     maxArgs: 5,
     description:
