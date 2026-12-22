@@ -62,4 +62,11 @@ describe("the search with LAMBDA constraints: overflow in scipy's reductions", (
     assert.deepEqual(spilled(formula("996")), ["#NUM!"]);
     assert.deepEqual(spilled(formula("995")), [67108864, 67108864, 67108864, 67108864, 0, 0, 36]);
   });
+
+  it("stops where scipy stops (status 0) where its equality reduction rotates a large row onto the equality's solution", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,(INDEX(p,2)-2^26)^2/2+INDEX(p,3)*(INDEX(p,3)-2)/4096),{0,0,0},,,,,,,,LAMBDA(p,2^${power}*INDEX(p,1)),LAMBDA(p,INDEX(p,1)+INDEX(p,2)-2^26))`;
+    assert.deepEqual(spilled(formula("1001")), [0, 67108864, 0, 0, 24]);
+    assert.deepEqual(spilled(formula("995")), [0, 67108864, 0, 0, 24]);
+  });
 });
