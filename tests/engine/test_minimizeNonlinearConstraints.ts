@@ -170,6 +170,11 @@ describe("the search with LAMBDA constraints: documented limits", () => {
 });
 
 describe("the search with LAMBDA constraints: #N/A where the linearised rows cannot be met", () => {
+  it("is #N/A for a row the box proves out of reach before any solve, however small its miss", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,1,,,,,,LAMBDA(p,1E-320))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,1,,,,,,,LAMBDA(p,1E-320))"), ["#N/A"]);
+  });
+
   it("answers #N/A rather than stop at a point a relaxed step reached short of the minimum, a row within tolerance too", () => {
     [
       "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))",

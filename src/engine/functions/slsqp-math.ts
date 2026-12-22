@@ -338,22 +338,33 @@ type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
 const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
 
+/** With a constraint LAMBDA, the error for a step scipy's subproblem would not take: a linearised row the step leaves
+ *  unmet (#N/A), or one of scipy's failure statuses (#NUM!); undefined where the step stands. */
+function lambdaStepRefused(search: Search, state: State, step: Step): SpreadsheetError | undefined {
+  const { at } = state;
+  if (stepMissesLinearisation(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
+  // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
+  if (isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
+  if (isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
+  if (isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
+  return undefined;
+}
+
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
  *  toward missed constraints, a restoration step instead. Where Kraft's tests hold at a feasible point, it is the
  *  answer, as in scipy. */
 function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
+  const lambdaRows = hasLambdaRows(search.problem);
+  // A row the box proves out of reach is #N/A whatever the solve would make of it, even at the edge of the double range.
+  if (lambdaRows && rowOutOfReach(at.linearised, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   const step = subproblemStep(subproblemOf(search, state));
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : last ? { done: false } : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
-  const lambdaRows = hasLambdaRows(search.problem);
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
-  if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
-  // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
-  if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (lambdaRows && isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
-  if (lambdaRows && isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
+  const refused = lambdaRows ? lambdaStepRefused(search, state, step) : undefined;
+  if (refused) return refused;
   if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
@@ -409,10 +420,6 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
   }
   return misses.fell ? NUM_ERROR : null;
 }
-
-/** With a constraint LAMBDA, whether the step leaves a linearised row unmet that the subproblem let pass. */
-const lambdaStepUnmet = (linearised: Linearised, d: number[], box: VariableBound[]): boolean =>
-  rowOutOfReach(linearised, box) || stepMissesLinearisation(linearised, d, box);
 
 const subproblemOf = (search: Search, state: State): SubproblemInput => ({
   curvature: state.curvature,
