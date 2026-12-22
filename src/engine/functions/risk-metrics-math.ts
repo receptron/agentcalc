@@ -96,8 +96,9 @@ function plainSortino(over: readonly number[], periodsPerYear: number): Answer {
   return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);
 }
 
-function rescuedSharpe(over: readonly number[], periodsPerYear: number): Answer {
-  if (worksExactly(over)) return finiteOrNoSpread(exactSharpe(over, periodsPerYear));
+// The returns as written decide the exact path, so an in-band sample keeps main's answer whatever its excess.
+function rescuedSharpe(returns: readonly number[], over: readonly number[], periodsPerYear: number): Answer {
+  if (worksExactly(returns)) return finiteOrNoSpread(exactSharpe(over, periodsPerYear));
   const spread = scaledSampleStdev(over);
   if (isSpreadsheetErrorValue(spread)) return spread;
   return spread.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, spread, periodsPerYear);
@@ -114,7 +115,7 @@ function rescuedSortino(over: readonly number[], periodsPerYear: number): Answer
 export function sharpeRatio(returns: readonly number[], riskFree: number, periodsPerYear: number): Answer {
   const over = excess(returns, riskFree);
   const rescue = mayRescue({ excess: over, level: riskFree, periodsPerYear });
-  return rescue ? rescuedSharpe(over, periodsPerYear) : plainSharpe(over, periodsPerYear);
+  return rescue ? rescuedSharpe(returns, over, periodsPerYear) : plainSharpe(over, periodsPerYear);
 }
 
 /** `mean(r - t) / sqrt(mean(min(r - t, 0)²)) * sqrt(periods)`; no return below the target is #DIV/0!. */

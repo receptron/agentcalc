@@ -560,8 +560,8 @@
       "confidence": 0.95,
       "varParam": null,
       "cvar": null,
-      "varParamScale": null,
-      "cvarScale": null
+      "varParamScale": 1.7976931348623157e308,
+      "cvarScale": 1.7976931348623157e308
     },
     {
       "name": "NORMAL.FIT",
@@ -569,8 +569,8 @@
       "confidence": 0.99,
       "varParam": null,
       "cvar": null,
-      "varParamScale": null,
-      "cvarScale": null
+      "varParamScale": 1.7976931348623157e308,
+      "cvarScale": 1.7976931348623157e308
     },
     {
       "name": "SEM",

@@ -119,8 +119,15 @@ def normal_fit(values: list[float], mean: Fraction, variance: Fraction, confiden
     var_param = centre + spread * z
     cvar = centre - spread * mpmath.npdf(z) / alpha
     # The size of the terms the answer is the sum of: a double mean and spread are each a unit of it from exact.
-    scale = {"varParamScale": as_double(abs(centre) + abs(spread * z)), "cvarScale": as_double(abs(centre) + abs(spread * mpmath.npdf(z) / alpha))}
+    terms = (abs(centre) + abs(spread * z), abs(centre) + abs(spread * mpmath.npdf(z) / alpha))
+    scale = {"varParamScale": capped(terms[0]), "cvarScale": capped(terms[1])}
     return {"name": "NORMAL.FIT", "values": values, "confidence": confidence, "varParam": as_double(var_param), "cvar": as_double(cvar), **scale}
+
+
+def capped(value) -> float:
+    """A terms' size past the largest double is held at it: the answer can be finite though its terms are not."""
+    rounded_value = as_double(value)
+    return LARGEST if rounded_value is None else min(rounded_value, LARGEST)
 
 
 def as_double(value) -> float | None:

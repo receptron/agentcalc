@@ -41,6 +41,8 @@ const CASES = referenceCases("spread-callers-range-reference.json", isReferenceC
 // subnormals rounds to their spacing.
 const TERM_UNITS = 4;
 const UNIT = Number.EPSILON;
+// Past the engine's argument limit for a spread call.
+const MANY_ROWS = 80_002;
 
 const RULES: Record<string, (reference: ReferenceCase) => Answer> = {
   SEM: ({ values }) => standardError([...values]),
@@ -61,13 +63,12 @@ function assertRoundedOnce(answer: Answer, expected: number | null | undefined, 
 }
 
 // The fit answers a value past the largest double as an infinity, which the worksheet shows as #NUM!.
-const isPastLargest = (answer: Answer): boolean => isNumError(answer) || (typeof answer === "number" && !Number.isFinite(answer));
+const isPastLargest = (answer: Answer): boolean => isNumError(answer) || answer === Number.POSITIVE_INFINITY || answer === Number.NEGATIVE_INFINITY;
 
 function assertWithinTerms(answer: Answer, expected: number | null | undefined, scale: number | null | undefined, label: string): void {
-  if (expected === null || expected === undefined || scale === null || scale === undefined)
-    return assert.ok(isPastLargest(answer), `${label}: ${String(answer)}`);
-  assert.ok(typeof answer === "number", `${label}: ${JSON.stringify(answer)}`);
-  const allowed = Math.max(TERM_UNITS * UNIT * scale, Number.MIN_VALUE);
+  if (expected === null || expected === undefined) return assert.ok(isPastLargest(answer), `${label}: ${String(answer)}`);
+  assert.ok(typeof answer === "number" && Number.isFinite(answer), `${label}: ${JSON.stringify(answer)}`);
+  const allowed = Math.max(TERM_UNITS * UNIT * (scale ?? Number.NaN), Number.MIN_VALUE);
   assert.ok(Math.abs(answer - expected) <= allowed, `${label}: ${answer} against ${expected} at terms of ${scale}`);
 }
 
@@ -115,6 +116,11 @@ describe("the issue's cases (#339)", () => {
     assert.equal(parametricVar([-1e-200, 1e-220, 1e-200], 0.5), 1e-220 / 3);
   });
 
+  it("keeps main's SHARPE for returns inside the band, whatever the excess over the level", () => {
+    const b = 2 ** -400;
+    assert.equal(sharpeRatio([b, 1.5 * b], b, 1), 0.7071067811865475);
+  });
+
   it("answers MARGINOFERROR as t·s/√n with the spread worked exactly", () => {
     assert.equal(formulaValue("=MARGINOFERROR({0,5E-324},0.95)"), 6 * Number.MIN_VALUE);
     const huge = formulaValue("=MARGINOFERROR({-1.5E308,1.5E308},0.25)");
@@ -139,6 +145,19 @@ describe("QUANTREG's bandwidth, which scales with y", () => {
     assert.ok(atOne !== null);
     [-1000, -600, 600, 1000].forEach((power) => assert.equal(bandwidthAt(2 ** power), atOne * 2 ** power, String(power)));
     assert.equal(bandwidthAt(Number.MIN_VALUE), 2 * Number.MIN_VALUE);
+  });
+
+  it("takes σ and the residuals' spread each at its own scale, so a tiny one is not erased by a huge one", () => {
+    const [huge, tiny] = [1e150, 1e-200];
+    const ys = [-huge, -tiny, -tiny, -tiny, 0, 0, tiny, tiny, tiny, huge];
+    const fit = fitQuantile(withConstantColumn(ys, [[0, 1, 2, 3, 4, 4, 3, 2, 1, 0]]), 0.5);
+    assert.equal(isSpreadsheetErrorValue(fit) ? fit : fit.bandwidth, 4.5264500855447466e-200);
+  });
+
+  it("answers a fit of many rows without spreading them into one call", () => {
+    const ys = Array.from({ length: MANY_ROWS }, (_, at) => (at < 2 ? 0 : at % 4 < 2 ? 1e-150 : -1e-150));
+    const fit = fitQuantile(withConstantColumn(ys, [ys.map((_, at) => at % 2)]), 0.5);
+    assert.ok(!isSpreadsheetErrorValue(fit) && fit.bandwidth > 0 && Number.isFinite(fit.bandwidth));
   });
 });
 

@@ -14,7 +14,7 @@ import type { CellValue } from "../types";
 import { percentileInclusive } from "./analysis-math";
 import { worksheetPopulationStdev } from "./worksheet-spread-math";
 import { needsExactWork } from "./exact-sample-statistics-math";
-import { timesPowerOfTwo } from "./scaledNumber";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { endsAround, studentReach, twoTailCritical } from "./student-reach-math";
 import { normalInverse, quadraticForm, residualsAt, weightedCoefficients, type DesignData } from "./irls-math";
@@ -77,27 +77,42 @@ const numberOrNaN = (value: number | SpreadsheetError): number => (typeof value 
 /** Φ⁻¹, or not a number outside (0, 1). */
 const quantileOrNaN = (p: number): number => (p > 0 && p < 1 ? normalQuantile(p) : Number.NaN);
 
-/** The power of two that brings the largest magnitude to about 1, where any value is past the plain scale; else 0. */
+const largestMagnitude = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+
+// The largest value is brought just below the top of the double range, so the smallest keep the most bits.
+const TOP_POWER = 1000;
+
+/** The power of two that brings the largest magnitude to about 2^TOP_POWER, where any value is past the plain scale; else 0. */
 function scaleExponentOf(values: readonly number[]): number {
-  if (!needsExactWork(values)) return 0;
-  return -Math.floor(Math.log2(Math.max(...values.map(Math.abs))));
+  return needsExactWork(values) ? TOP_POWER - Math.floor(Math.log2(largestMagnitude(values))) : 0;
 }
 
-/** The bandwidth worked with y and the residuals scaled by a power of two, which it scales with, the power restored last. */
+/** A spread worked on the values brought to the top of the range by a power of two, which it scales with, the power kept apart. */
+function scaledSpreadOf(values: number[], spreadOf: (scaled: number[]) => number): ScaledNumber {
+  const exponent = scaleExponentOf(values);
+  return { mantissa: spreadOf(values.map((value) => timesPowerOfTwo(value, exponent))), exponent: -exponent };
+}
+
+/** The smaller of two scaled spreads, as Math.min; not a number where either is. */
+function smallerOf(a: ScaledNumber, b: ScaledNumber): ScaledNumber {
+  if (Number.isNaN(a.mantissa) || Number.isNaN(b.mantissa)) return { mantissa: Number.NaN, exponent: 0 };
+  return timesPowerOfTwo(a.mantissa, a.exponent - b.exponent) < b.mantissa ? a : b;
+}
+
+/** statsmodels' `hall_sheather(n, q)` through Φ⁻¹, times min(σ of y, IQR of the residuals / 1.34), each spread at its
+ *  own scale so neither underflows, the power restored last. */
 function bandwidth(ys: number[], residuals: number[], q: number): number {
-  const exponent = scaleExponentOf([...ys, ...residuals]);
-  const scaled = (values: number[]): number[] => values.map((value) => timesPowerOfTwo(value, exponent));
-  return timesPowerOfTwo(plainBandwidth(scaled(ys), scaled(residuals), q), -exponent);
-}
-
-/** statsmodels' `hall_sheather(n, q)`, scaled by min(σ of y, IQR of the residuals / 1.34) through Φ⁻¹. */
-function plainBandwidth(ys: number[], residuals: number[], q: number): number {
   const z = normalQuantile(q);
   const shape = (HALL_SHEATHER_NUMERATOR * normalDensity(z) ** 2) / (2 * z * z + 1);
   const raw = ys.length ** -ONE_THIRD * normalQuantile(1 - BANDWIDTH_ALPHA / 2) ** TWO_THIRDS * shape ** ONE_THIRD;
+  const sigma = scaledSpreadOf(ys, (scaled) => numberOrNaN(worksheetPopulationStdev(scaled)));
+  const spread = smallerOf(sigma, scaledSpreadOf(residuals, interquartileSigma));
+  return timesPowerOfTwo(spread.mantissa * (quantileOrNaN(q + raw) - quantileOrNaN(q - raw)), spread.exponent);
+}
+
+function interquartileSigma(residuals: number[]): number {
   const [lower, upper] = QUARTILES.map((share) => numberOrNaN(percentileInclusive(residuals, share)));
-  const spread = Math.min(numberOrNaN(worksheetPopulationStdev(ys)), ((upper ?? 0) - (lower ?? 0)) / IQR_TO_SIGMA);
-  return spread * (quantileOrNaN(q + raw) - quantileOrNaN(q - raw));
+  return ((upper ?? 0) - (lower ?? 0)) / IQR_TO_SIGMA;
 }
 
 const epanechnikov = (u: number): number => (Math.abs(u) <= 1 ? EPANECHNIKOV * (1 - u * u) : 0);
