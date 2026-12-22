@@ -37,7 +37,6 @@ import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
-import { referencesOutsideGroups } from "./referencesOutsideGroups";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
 import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison } from "./translateFormula";
@@ -123,11 +122,15 @@ function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorCon
   return failureAt(expr, decided.rangeStart, propagatedError(code), context);
 }
 
-/** Reads `refs` for what reading does (a circular reference is found by its read), answering nothing, in the order and
- *  as far as substitution would read them: right to left, ending at a read that throws. */
-function readReferences(refs: readonly string[], context: EvaluatorContext): void {
+/** Makes the reads substitution would make of `expr` (a circular reference is found by its read), answering nothing:
+ *  the blank checks of a comparison's sides, then every reference right to left, ending at a read that throws. A
+ *  reference a group already read is read again from its settled value. */
+function readAsSubstitutionWould(expr: string, context: EvaluatorContext): void {
   try {
-    refs.toReversed().forEach((ref) => context.getCellValue(ref));
+    blankComparisonSides(expr, context);
+    findCellRefs(expr)
+      .toReversed()
+      .forEach(({ ref }) => context.getCellValue(ref));
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
   }
@@ -149,7 +152,7 @@ function withGroupsEvaluated(expr: string, context: EvaluatorContext): string {
   const failed = outcomes.findIndex(isFormulaError);
   const failure = outcomes[failed];
   if (isFormulaError(failure)) {
-    readReferences(referencesOutsideGroups(expr, groups), context);
+    readAsSubstitutionWould(expr, context);
     throw failureAt(expr, groups[failed]?.open ?? 0, failure, context);
   }
   return groups.reduceRight((rewritten, { open, close }, index) => {

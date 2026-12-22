@@ -5,7 +5,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculateSheet, type SheetData } from "../../src/engine/index.ts";
-import { referencesOutsideGroups } from "../../src/engine/referencesOutsideGroups.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 
@@ -32,35 +31,11 @@ const gridOf = (cells: Cells, iterativeCalculation?: unknown): unknown[][] => {
 const answerAt = (cells: Cells, address: string, iterativeCalculation?: unknown): unknown =>
   gridOf(cells, iterativeCalculation)[Number(address.slice(1)) - 1]?.[address.charCodeAt(0) - 65];
 
-/** The sheet with `formula` in A1, written once with its first group's brackets and once without. */
-const bothSpellings = (cells: Cells, bracketed: string): [unknown[][], unknown[][]] => [
+/** The sheet with a formula in A1, written with its redundant brackets and without them (by default, those of `(1/0)`). */
+const bothSpellings = (cells: Cells, bracketed: string, bare = bracketed.replace("(1/0)", "1/0")): [unknown[][], unknown[][]] => [
   gridOf({ ...cells, A1: bracketed }),
-  gridOf({ ...cells, A1: bracketed.replace("(1/0)", "1/0") }),
+  gridOf({ ...cells, A1: bare }),
 ];
-
-describe("referencesOutsideGroups", () => {
-  it("keeps the references outside every group, left to right", () => {
-    assert.deepEqual(referencesOutsideGroups("(1/0)-B2", [{ open: 0, close: 4 }]), ["B2"]);
-    assert.deepEqual(referencesOutsideGroups("A1+(B2)-C3", [{ open: 3, close: 6 }]), ["A1", "C3"]);
-    assert.deepEqual(
-      referencesOutsideGroups("(A1)+(B2)", [
-        { open: 0, close: 3 },
-        { open: 5, close: 8 },
-      ]),
-      [],
-    );
-  });
-
-  it("names nothing for an expression without references", () => {
-    assert.deepEqual(referencesOutsideGroups("", []), []);
-    assert.deepEqual(referencesOutsideGroups("(1/0)-2", [{ open: 0, close: 4 }]), []);
-    assert.deepEqual(referencesOutsideGroups('(1/0)&"B2"', [{ open: 0, close: 4 }]), []);
-  });
-
-  it("names a sheet-qualified reference whole", () => {
-    assert.deepEqual(referencesOutsideGroups("(1/0)-'My Sheet'!C5", [{ open: 0, close: 4 }]), ["'My Sheet'!C5"]);
-  });
-});
 
 describe("a failing group beside a reference", () => {
   it("answers a circular reference the same with and without the brackets", () => {
@@ -84,7 +59,7 @@ describe("a failing group beside a reference", () => {
 
   it("reads the references as substitution does, right to left, so competing spills settle alike", () => {
     const spills = { C1: "=SEQUENCE(2)", A2: "=SEQUENCE(1,3)" };
-    ["=IFERROR((1/0)+A2+C1,C2)", "=IFERROR((1/0)+C1+A2,C2)", "=IFERROR((1/0)+A2,C2)"].forEach((formula) => {
+    ["=IFERROR((1/0)+A2+C1,C2)", "=IFERROR((1/0)+C1+A2,C2)", "=IFERROR((1/0)+A2,C2)", "=IFERROR((1/0)=C2=A2,C2)"].forEach((formula) => {
       const [bracketed, bare] = bothSpellings(spills, formula);
       assert.deepEqual(bracketed, bare, formula);
     });
@@ -96,11 +71,27 @@ describe("a failing group beside a reference", () => {
     [
       ["=(1/0)+B1+Absent!B1", 7],
       ["=(1/0)+Absent!B1+B1", REF_ERROR],
-    ].forEach(([formula, b1]) => {
-      const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)" }, String(formula));
+      ["=(1/0)=Absent!A1=B1", 7],
+      ["=(1/0)+B1+(Absent!A1*2)", 7, "=1/0+B1+Absent!A1*2"],
+    ].forEach(([formula, b1, bareFormula]) => {
+      const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)" }, String(formula), bareFormula === undefined ? undefined : String(bareFormula));
       assert.deepEqual(bracketed[0]?.[1], b1, String(formula));
       assert.deepEqual(bare[0]?.[1], b1, String(formula));
     });
+  });
+
+  it("reads on past a reference answering an error", () => {
+    const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)", C1: "=NA()" }, "=(1/0)+B1+C1");
+    assert.deepEqual(bracketed[0]?.[1], REF_ERROR);
+    assert.deepEqual(bare[0]?.[1], REF_ERROR);
+  });
+
+  it("lets one iteration pass read through the loop it finds", () => {
+    const cells = { B1: "=C1", C1: "=IFERROR(A1,7)" };
+    const once = { enabled: true, maxIterations: 1 };
+    const [bracketed, bare] = [gridOf({ ...cells, A1: "=(1/0)+B1" }, once), gridOf({ ...cells, A1: "=1/0+B1" }, once)];
+    assert.deepEqual(bracketed, bare);
+    assert.notDeepEqual(bracketed[0]?.[1], 7);
   });
 
   it("iterates the loop it finds as the unbracketed formula does", () => {
