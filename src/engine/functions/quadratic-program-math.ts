@@ -118,13 +118,7 @@ interface Searched {
 const isExactProgram = (spec: QuadraticProgramSpec, q: Matrix, rows: readonly Constraint[]): boolean =>
   spec.q.every((row, i) => row.every((value, j) => value === q[i]?.[j])) && rows.every(scalesLosslessly) && isExactlySemidefinite(q);
 
-/** The answer of `compute`, worked out on the first call only. */
-function once(compute: () => boolean): () => boolean {
-  const memo: { value?: boolean } = {};
-  return () => (memo.value ??= compute());
-}
-
-/** How a solve may end. certifyRoundingRelease: a release the search's next step undoes may be answered where x is an
+/** How a solve may end. certifyRoundingRelease: a release that a later step at the same x undoes may be answered where x is an
  *  exact KKT point of this program exactly as given (active-set-math.ts); for a caller's own program, not for one a
  *  caller built from another, whose minimum is not the answer it reports. */
 export interface SolveOptions {
@@ -142,7 +136,7 @@ function searched(spec: QuadraticProgramSpec, options: SolveOptions): Searched |
   const scaled = rows.map(unitScaled);
   const constraints = [...scaled.filter((row) => row.equality), ...boxes, ...scaled.filter((row) => !row.equality)];
   const problem: ActiveSetProblem = { ...curvature, c: spec.c, constraints };
-  if (options.certifyRoundingRelease === true) problem.isExactProgram = once(() => isExactProgram(spec, curvature.q, rows));
+  if (options.certifyRoundingRelease === true) problem.isExactProgram = () => isExactProgram(spec, curvature.q, rows);
   const found = activeSetSearch(problem, start);
   if (found === "unbounded") return NUM_ERROR;
   if (isSpreadsheetErrorValue(found)) return found;

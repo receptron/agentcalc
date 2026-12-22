@@ -212,5 +212,6 @@ import "./graph-communities";
 import "./graph-flows";
 import "./geometry";
 import "./concentration";
+import "./control-chart";
 
 export { functionRegistry } from "../registry";

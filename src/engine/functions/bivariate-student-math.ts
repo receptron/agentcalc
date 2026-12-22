@@ -4,7 +4,7 @@
  * otherwise by adaptive quadrature of Y's conditional chance over X's probability scale. Pure.
  */
 
-import { studentCdf } from "./distribution-math";
+import { studentCdf, studentCdfFromBeta } from "./distribution-math";
 import { integrandStudentQuantile } from "./integrand-quantile-math";
 import { integrate } from "./quadrature";
 
@@ -101,7 +101,7 @@ function quadratureCdf(h: number, k: number, r: number, df: number): number {
   const conditional = (u: number): number => {
     const drawn = integrandStudentQuantile(Math.min(LARGEST_SHARE, Math.max(SMALLEST_SHARE, u)), df);
     const s = Math.max(-LARGEST_DRAW, Math.min(LARGEST_DRAW, drawn));
-    return studentCdf(((k - r * s) / spread) * Math.sqrt((df + 1) / (df + s * s)), df + 1);
+    return studentCdfFromBeta(((k - r * s) / spread) * Math.sqrt((df + 1) / (df + s * s)), df + 1);
   };
   return integrate(conditional, [0, studentCdf(h, df)], QUADRATURE_RELATIVE);
 }
