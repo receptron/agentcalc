@@ -29,7 +29,7 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
     // A product whose factors with x are such a part together is written as the body groups it, so it overflows alike.
     const withY = (body: string): unknown => formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`);
     const at = (text: string): unknown => formulaValue(`=LAMBDA(x, y, ${text})(1E200, 1E-200)`);
-    ["y*(x-x)*(1/x)", "-y*(x-x)*x^0", "y*x*x*(x-x)*(1/x)", "y*(x-x)*(x*x)*(1/x)", "y*x^40*-(x^40*(x-x))*(1/x)"].forEach((body) => {
+    ["y*(x-x)*(1/x)", "-y*(x-x)*x^0", "-(y*(x-x))*(1/x)", "y*x*x*(x-x)*(1/x)", "y*(x-x)*(x*x)*(1/x)", "y*x^40*-(x^40*(x-x))*(1/x)"].forEach((body) => {
       const text = String(withY(body));
       assert.equal(text.replace(/ /g, ""), body, body);
       assert.equal(at(text), at(body), body);
