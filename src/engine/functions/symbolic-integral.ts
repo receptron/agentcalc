@@ -684,7 +684,7 @@ function factorProduct(context: Context, integrate: Integrate, factors: Expr[], 
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
   if (steps.length === 0) return integral;
-  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiply)) ?? varyingProduct(context, integrate, factors);
+  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiplyFactor)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */

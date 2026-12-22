@@ -55,7 +55,7 @@ describe("ExactWriter's placing of a body's factor", () => {
     assert.equal(placed("-EXP(y)", "x", "left"), "-EXP(y)*x");
   });
 
-  it("still moves out a minus the rule wrote on the other side, and takes ×0 and ×1", () => {
+  it("still moves out a minus the rule wrote on the other side, and takes Ã—0 and Ã—1", () => {
     assert.equal(placed("-y", "-COS(x)", "left"), "-(-y*COS(x))");
     assert.equal(placed("-y", "-COS(x)", "divisor"), "-(COS(x)/-y)");
     assert.equal(placed("-y", "-1", "left"), "-y*-1");
@@ -70,8 +70,9 @@ describe("INTEG.TEXT with a minus on a tiny parameter", () => {
     return formulaValue(`=LAMBDA(x, y, ${text})(2E10, ${y}) - LAMBDA(x, y, ${text})(1E10, ${y})`);
   };
   // The engine's minus leaves y = 1E-310 positive, so these bodies have the sign of y*x, not of -y*x.
+  // The last two reach y through the factors applied to a product with x on both sides.
   it("keeps the body's sign", () => {
-    ["(-y)*x", "x*(-y)"].forEach((body) => {
+    ["(-y)*x", "x*(-y)", "(x*(-y))*(x*x)", "(x*x)*((-y)*x)"].forEach((body) => {
       const value = definite(body, TINY_POSITIVE);
       assert.ok(typeof value === "number" && value > 0, `${body}: ${String(value)}`);
     });

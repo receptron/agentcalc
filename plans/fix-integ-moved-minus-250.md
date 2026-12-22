@@ -19,8 +19,9 @@ Two kinds of minus reach the writer, and it cannot tell them apart by node (node
 So the distinction is made where a body's factor is placed: `multiplyFactor` and `divideByFactor` keep a body
 factor's minus on it unless `negatesExactly` holds for its operand, and still move out a minus the rule wrote on the
 other side (the product it lands on is a true negation). `multiply` and `divide` keep moving every minus, as they did.
-The call sites that place a body's factor (the product rule's sides, the quotient rule's divisor and numerator, and
-a term free of x as c·x) use the new methods.
+The call sites that place a body's factor (the product rule's sides, the quotient rule's divisor and numerator, a
+term free of x as c·x, and the factors free of x applied to a product with x on both sides, `appliedConstants`) use
+the new methods.
 
 Moving every minus only off a negatable operand was tried first and rejected: it also kept a rule's own minus on a
 parameter (`-x*COS(x)`), which is the wrong reading of a mathematical negation where x is tiny and the other factor
@@ -34,6 +35,7 @@ keeps the body's sign.
 
 - `negatesExactly` both directions; `multiplyFactor` / `divideByFactor` for each operand kind and for a minus on the
   other side.
-- The issue's body and `(-y)*(-x)` at y = 1E-310, x from 1E10 to 2E10: the definite value has the body's sign.
+- The issue's body, `(-y)*(-x)`, and `(x*(-y))*(x*x)` / `(x*x)*((-y)*x)` (the factors applied to a product with x on
+  both sides) at y = 1E-310, x from 1E10 to 2E10: the definite value has the body's sign.
 - Old-vs-new over generated bodies with minuses on parameters, sums, calls and products: equal values at an ordinary
   point, no answer changing between text and error.

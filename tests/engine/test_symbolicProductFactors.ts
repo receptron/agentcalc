@@ -168,12 +168,13 @@ describe("appliedConstants", () => {
       assert.ok(node !== null, body);
       return node;
     };
-    const multiply = (left: Expr, right: Expr): Expr => store.arithmetic("*", left, right);
+    const place = (factor: Expr, expr: Expr, side: "left" | "right"): Expr =>
+      side === "left" ? store.arithmetic("*", factor, expr) : store.arithmetic("*", expr, factor);
     const steps: ConstantStep[] = [
       { constant: nodeOf("2"), side: "left" },
       { constant: nodeOf("y"), side: "right" },
     ];
-    assert.equal(expressionText(appliedConstants(steps, nodeOf("EXP(x)"), multiply)), "2*EXP(x)*y");
-    assert.equal(appliedConstants([], nodeOf("x"), multiply), nodeOf("x"));
+    assert.equal(expressionText(appliedConstants(steps, nodeOf("EXP(x)"), place)), "2*EXP(x)*y");
+    assert.equal(appliedConstants([], nodeOf("x"), place), nodeOf("x"));
   });
 });
