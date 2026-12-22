@@ -11,8 +11,10 @@ differenced rows that are nearly dependent or nearly zero.
 - Readers (`minimize-constraint-args.ts`): restored from the #143 branch history — a LAMBDA's numbers in reading order,
   its own error, or "not numbers" (`#VALUE!`); the count fixed at the start.
 - Search (`slsqp-math.ts`): LAMBDA values follow the linear rows; their Jacobian is scipy's forward differences
-  (`forwardJacobian`, the same step as f's gradient). f's error at the start comes first; a constraint's error at the
-  start is the answer, later it rejects the point (never taken, not even as Kraft's last trial). Every LAMBDA call
+  (`forwardJacobian`, the same step as f's gradient). A budget without room for the start's values and their first
+  differences is `#NUM!` before any call, as for f alone; otherwise f's error at the start comes first, a
+  constraint's error at the start is the answer, later it rejects the point (never taken, not even as Kraft's last
+  trial). Every LAMBDA call
   counts against the budget. Each row goes through the ordinary SLSQP subproblem, as scipy's does.
 - One rule for what the search cannot do (`slsqp-unmet-math.ts`, pure): the linearised rows count as unmeetable
   where the relaxed subproblem's δ is near 1 at a point that misses a row (linear rows alone, as before) or, with a
@@ -33,18 +35,17 @@ differenced rows that are nearly dependent or nearly zero.
   rows scaled within the tolerance everywhere.
 - Accepted as documented limits (review round n4; scipy reaches the minimum in each, the engine stops elsewhere
   without an error):
-  - rows that each reach 0 in the box but miss jointly by a tolerance-sized amount:
+  - rows that each reach 0 in the box but miss jointly by a tolerance-sized amount (a joint check, bounds propagated
+    across rows, is the way to close this; it is a leftover):
     `=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,1)-0.5)^2+INDEX(p,2)^2),{0,0},{0,-1},1,,,,,,LAMBDA(p,(1.0000000001-INDEX(p,1)-INDEX(p,1)^4)/1024+INDEX(p,2)),LAMBDA(p,INDEX(p,2)))`
     and `=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,1)-0.5)^2+INDEX(p,2)^2),{0,0},0,2,,,,,,LAMBDA(p,HSTACK(1.0000000000004-INDEX(p,1)-INDEX(p,1)^4,SUM(p)-1)))`;
   - the linear-row rounding limit with g_ub:
     `=MINIMIZE(LAMBDA(p,0.12*INDEX(p,1)+0.25*INDEX(p,2)^2),{0,64},,,,,,,,LAMBDA(p,6400-INDEX(p,1)+(INDEX(p,1)*(INDEX(p,1)-6400)/1E6)^4))`;
   - the linear-row cancellation limit with g_eq:
-    `=MINIMIZE(LAMBDA(p,2^46*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,,,,LAMBDA(p,INDEX(p,1)-INDEX(p,2)))`.
-    - the linear rows' limit where a subproblem's multipliers are not unique (review round n5), with a LAMBDA row
-      whose linearisation at the start is the redundant row of the linear example (pinned in the suite's documented
-      limits):
-      `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
-      A joint check (bounds propagated across rows) is the way to close the first; it is a leftover.
+    `=MINIMIZE(LAMBDA(p,2^46*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,,,,LAMBDA(p,INDEX(p,1)-INDEX(p,2)))`;
+  - the linear rows' limit where a subproblem's multipliers are not unique (review round n5), with a LAMBDA row whose
+    linearisation at the start is the redundant row of the linear example (pinned in the suite's documented limits):
+    `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2),{2,0},,,,{1,0;0,1},{1;1},,,LAMBDA(p,SUM(p)-2-INDEX(p,2)^5))`.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows

@@ -74,6 +74,12 @@ describe("MINIMIZE with LAMBDA constraints agrees with scipy's SLSQP", () => {
 describe("the LAMBDA constraint arguments", () => {
   const objective = "LAMBDA(p, SUMSQ(p))";
 
+  it("is #NUM! before any call where the budget has no room for the start's values and their first differences", () => {
+    // f and g_ub at the start, then two probes per coordinate for each: the default budget fits one coordinate fewer.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0),SEQUENCE(1,10000),,,,,,,,LAMBDA(p,1/0))"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0),SEQUENCE(1,9999),,,,,,,,LAMBDA(p,1/0))"), ["#DIV/0!"]);
+  });
+
   it("answers a constraint LAMBDA's own error at the start, f's first, and #VALUE! for one that answers no number", () => {
     assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , LAMBDA(p, 1/0))`), ["#DIV/0!"]);
     assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , , LAMBDA(p, "one"))`), ["#VALUE!"]);
