@@ -6,13 +6,13 @@ Whittaker-Henderson smoothing (the Hodrick-Prescott filter at order 2), as scipy
 
 ## Design
 
-- `whittaker-math.ts`: the least-squares problem [I; √λ·D]x ≈ [y; 0] reduced by Givens rotations into a banded R (rows added by first column, each travelling at most about p + 1 rows), then back substitution: conditioned as the square root of scipy's normal equations, so no pivot check, drift heuristic or polynomial switch is needed (the solve approaches scipy's polynomial limit past λ·ε > 8). Tiny values shifted up by a power of two, a retry shifted to about 1 when values near the largest number overflow, order-1 answers kept within the values' range; λ = 0 and a constant series return the values; a work limit of 4,000,000 on values × (order + 1)².
+- `whittaker-math.ts`: the solver follows the normal equations' condition 1 + λ·4ᵖ. For λ·4ᵖ ≤ 1, LDLᵀ of the band of I + λDᵀD, as scipy, which keeps each value's own digits. Beyond that, [I; √λ·D]x ≈ [y; 0] by Givens rotations into a banded R, whose condition is the square root; each row travels at most about p + 1 rows. Past λ·4ᵖ > 2^64, the least-squares polynomial of degree p − 1 (numpy `Polynomial.fit` on [−1, 1], as the projection onto tallKeptSvd's kept left vectors), where scipy falls back too. Tiny values are shifted up by a power of two, and an overflowing solve is retried about the midpoint, shifted to about 1. λ = 0 and a constant series return the values. The work limit is 4,000,000 on values × (order + 1)².
 - `whittaker.ts`: wrapper; values through `seriesArg`, λ ≥ 0, order a whole number ≥ 1 below the count, the work limit for λ > 0, else `#NUM!`; spills along the series. A huge blank reference answers `#ERROR!` through the shared `seriesArg` (#444).
 - Not offered: scipy's REML choice of λ and case weights. Both can follow if asked.
 
 ## Verification
 
-- `tests/tools/generate_whittaker_reference.py`: scipy 1.18.1 over seeded series, orders 1-4, λ from 0 to 1e5; fixed ill-conditioned series against an 80-digit solve (scipy itself is off there), and scipy's polynomial limit past the cut-over → `test_whittakerReference.ts`.
-- `test_whittaker.ts`: λ 0 identity at any order, a quadratic kept at order 3 at small and huge λ, a line at a large λ, both ends of the number range (exact subnormal answers, values near the largest number), the work limit, the argument order, refusals.
+- `tests/tools/generate_whittaker_reference.py`: scipy 1.18.1 over seeded series, orders 1-4, λ from 0 to 1e5. Fixed ill-conditioned series use an 80-digit solve where the engine solves, since scipy itself is off there. Where the engine answers the polynomial limit they use scipy's limit, after checking that scipy fell back → `test_whittakerReference.ts`.
+- `test_whittaker.ts`: λ 0 identity at any order, a quadratic kept at order 3 at small and huge λ, a line at a large λ, both ends of the number range (exact subnormal answers, values near the largest number, a tiny λ's tail in both directions), lines at orders where the limit answers, a long order-1 series, the work limit, the argument order, refusals.
 
 This PR covers only the WHITTAKER bullet of #402.

@@ -4,8 +4,9 @@
 # ///
 """Reference answers for WHITTAKER: scipy.signal.whittaker_henderson with a given lamb and order over series drawn
 from a fixed seed; and fixed ill-conditioned series. Those are answered by an 80-digit solve of (I + λDᵀD) x = y
-where λ·ε ≤ 8 (scipy's own solve, or its fallback after a failed Cholesky, can be wrong there by more than the
-tolerance, and differs between builds), and by scipy's polynomial limit past that cut-over.
+where the engine solves (scipy's own solve can be wrong there by more than the tolerance, and differs between builds),
+and by scipy's polynomial limit where the engine answers that limit: λ·ε past 8, or λ·4ᵖ past 2^64, where the
+generator checks scipy fell back too.
 
 Writes tests/engine/fixtures/whittaker-reference.json, which tests/engine/test_whittakerReference.ts compares the
 engine against.
@@ -25,7 +26,8 @@ from scipy.signal import whittaker_henderson
 SEED = 4022
 CASES = 40
 # (values, λ, order): a constant whose band loses pivots, scipy's Cholesky failing on a nonconstant series, its solve
-# losing digits at high order and at a large λ, λ past scipy's 8/ε cut-over, and a large λ that is well solved.
+# losing digits at high order and at a large λ, λ past scipy's 8/ε cut-over, a large λ that is well solved, and a
+# nonpolynomial series at an order where λ·4ᵖ passes 2^64.
 FIXED = [
     (np.ones(40), 1.0, 28),
     (1.0 + np.arange(80) % 2, 2.3e15, 2),
@@ -34,9 +36,12 @@ FIXED = [
     (np.sin(np.arange(30.0)) * 10, 1e17, 2),
     (np.sin(np.arange(60.0)) * 10 + np.arange(60.0), 1e26, 2),
     (np.sin(np.arange(60.0)) * 10 + np.arange(60.0), 1e6, 2),
+    (np.sin(np.arange(100.0)) + np.arange(100.0) / 10, 1e10, 16),
 ]
 # scipy answers the polynomial limit once λ·ε passes this.
 SWAMPED_IDENTITY = 8
+# Past this log₂(λ·4ᵖ) the normal equations' condition is far past 1/ε: scipy's Cholesky fails and it answers the limit.
+LOST_DIGITS_LOG2 = 64
 mp.mp.dps = 80
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "whittaker-reference.json"
 
@@ -88,8 +93,15 @@ def exact_smooth(values, lamb, order):
 
 
 def fixed_case(values, lamb, order):
+    limit = lamb * np.finfo(np.float64).eps > SWAMPED_IDENTITY or math.log2(lamb) + 2 * order > LOST_DIGITS_LOG2
+    if not limit:
+        return exact_smooth(values, lamb, order)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UserWarning)
+        smooth = whittaker_henderson(values, lamb=lamb, order=order).x
     swamped = lamb * np.finfo(np.float64).eps > SWAMPED_IDENTITY
-    return smoothed(values, lamb, order) if swamped else exact_smooth(values, lamb, order)
+    assert swamped or caught, f"scipy solved lamb={lamb}, order={order} where the limit was expected"
+    return {"values": values.tolist(), "lambda": lamb, "order": order, "smooth": smooth.tolist()}
 
 
 def main():
