@@ -96,7 +96,17 @@ def passing_bablok(x, y, ci):
     m1 = round((count - c) / 2)
     low, high = at(m1 + shift), at(count - m1 + 1 + shift)
     intercept = lambda b: float(np.median(y - b * x))
-    return [[intercept(middle), intercept(high), intercept(low)], [float(middle), float(low), float(high)]]
+    at_low, at_high = intercept(low), intercept(high)
+    # median(y - b x) falls with b when every x >= 0 and rises when every x <= 0; with mixed signs order both or drop both.
+    if (x >= 0).all():
+        bounds = [at_high, at_low]
+    elif (x <= 0).all():
+        bounds = [at_low, at_high]
+    elif math.isnan(at_low) or math.isnan(at_high):
+        bounds = [math.nan, math.nan]
+    else:
+        bounds = sorted([at_low, at_high])
+    return [[intercept(middle), *bounds], [float(middle), float(low), float(high)]]
 
 
 def case(rng):

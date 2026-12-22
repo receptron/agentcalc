@@ -8,8 +8,7 @@
 import { MAX_TABLE_CELLS } from "../cellArray";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { normalQuantile, studentDensity, studentUpperQuantile } from "./distribution-math";
-import { unitsRoot, unitsValue } from "./exactMoments";
-import { ratio, unitsOf } from "./exactRational";
+import { nearestOf, nearestRootOf, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
 import { medianOf } from "./impute-math";
 import { roundHalfEven } from "./sample-math";
 
@@ -43,20 +42,36 @@ const plusProduct = (a: number, k: number, b: number): number => {
   return Number.isFinite(direct) ? direct : 2 * (a / 2 + k * (b / 2));
 };
 
-/** The bias (mean of a − b) and the lower and upper limits of agreement, each with its confidence interval. */
+const bitLength = (value: bigint): number => (value < 0n ? -value : value).toString(2).length;
+
+/** value × 2^power, in two steps so neither factor leaves the doubles. */
+const timesPowerOfTwo = (value: number, power: number): number => value * 2 ** Math.trunc(power / 2) * 2 ** (power - Math.trunc(power / 2));
+
+/** The power of two near the larger of the bias and the sd, in units of 2^−1074, from the exact sums. */
+const commonScale = (sum: bigint, spread: bigint, n: bigint): number =>
+  Math.max(bitLength(sum) - bitLength(n), Math.ceil((bitLength(spread) - bitLength(n * (n - 1n))) / 2));
+
+/** The bias (mean of a − b) and the lower and upper limits of agreement, each with its confidence interval. Every
+ *  answer is formed at a common power-of-two scale from the exact moments and scaled back once, so a finite one
+ *  survives beside one that overflows, and a tiny spread is not rounded away before t multiplies it. */
 export function blandAltman(a: readonly number[], b: readonly number[], confidence: number): Estimate[] | SpreadsheetError {
   const n = BigInt(a.length);
   if (n < 2n) return DIV_ZERO_ERROR;
   const differences = a.map((value, at) => unitsOf(value) - unitsOf(b[at] ?? 0));
   const sum = differences.reduce((total, unit) => total + unit, 0n);
   const spread = n * differences.reduce((total, unit) => total + unit * unit, 0n) - sum * sum;
-  const [bias, sd] = [unitsValue(ratio(sum, n)), unitsRoot(ratio(spread, n * (n - 1n)))];
+  const scale = commonScale(sum, spread, n);
+  const [bias, sd] = [nearestOf(ratio(sum, n), scale), nearestRootOf(ratio(spread, n * (n - 1n)), scale)];
+  const [biasSe, limitSe] = [1n, LIMIT_SE_FACTOR].map((factor) => nearestRootOf(ratio(factor * spread, n * n * (n - 1n)), scale));
   const df = a.length - 1;
   const t = centralQuantile(confidence, (tail) => studentUpperQuantile(tail, df), studentDensity(0, df));
-  const around = (estimate: number, se: number): Estimate => ({ estimate, lower: plusProduct(estimate, -t, se), upper: plusProduct(estimate, t, se) });
-  const limitSe = unitsRoot(ratio(LIMIT_SE_FACTOR * spread, n * n * (n - 1n)));
-  const biasSe = unitsRoot(ratio(spread, n * n * (n - 1n)));
-  return [around(bias, biasSe), around(plusProduct(bias, -LIMIT_SDS, sd), limitSe), around(plusProduct(bias, LIMIT_SDS, sd), limitSe)];
+  const restored = (value: number): number => timesPowerOfTwo(value, scale - UNIT_EXPONENT);
+  const around = (estimate: number, se = 0): Estimate => ({
+    estimate: restored(estimate),
+    lower: restored(estimate - t * se),
+    upper: restored(estimate + t * se),
+  });
+  return [around(bias, biasSe), around(bias - LIMIT_SDS * sd, limitSe), around(bias + LIMIT_SDS * sd, limitSe)];
 }
 
 /** The slope between two points, from halved steps when a whole step passes the largest number. */
@@ -103,6 +118,16 @@ function medianSlope(sorted: readonly number[], shift: number): number {
   return count % 2 === 1 ? slopeAt(sorted, (count + 1) / 2 + shift) : midpoint(slopeAt(sorted, count / 2 + shift), slopeAt(sorted, count / 2 + shift + 1));
 }
 
+/** The intercept's bounds from its values at the low and high slope. median(y − b·x) falls as b rises when every x
+ *  is at least 0 and rises when every x is at most 0, so a bound whose slope is missing keeps its side; with x of
+ *  both signs the two are ordered when both exist, and both are missing otherwise. */
+function interceptBounds(x: readonly number[], atLow: number, atHigh: number): { lower: number; upper: number } {
+  if (x.every((value) => value >= 0)) return { lower: atHigh, upper: atLow };
+  if (x.every((value) => value <= 0)) return { lower: atLow, upper: atHigh };
+  if (Number.isNaN(atLow) || Number.isNaN(atHigh)) return { lower: Number.NaN, upper: Number.NaN };
+  return { lower: Math.min(atLow, atHigh), upper: Math.max(atLow, atHigh) };
+}
+
 /** Passing and Bablok's lower confidence rank M1 = (N − C)/2, rounded half to even. */
 export const lowerConfidenceRank = (count: number, halfWidth: number): number => roundHalfEven((count - halfWidth) / 2);
 
@@ -119,9 +144,9 @@ export function passingBablok(x: readonly number[], y: readonly number[], confid
   const lowRank = lowerConfidenceRank(sorted.length, z * Math.sqrt((n * (n - 1) * (2 * n + 5)) / RANK_VARIANCE_DIVISOR));
   const [lowSlope, highSlope] = [slopeAt(sorted, lowRank + shift), slopeAt(sorted, sorted.length - lowRank + 1 + shift)];
   const interceptAt = (slope: number): number => medianOf(x.map((value, at) => plusProduct(y[at] ?? 0, -slope, value)));
-  const [middle, first, second] = [medianSlope(sorted, shift), interceptAt(highSlope), interceptAt(lowSlope)];
+  const middle = medianSlope(sorted, shift);
   return [
-    { estimate: interceptAt(middle), lower: first > second ? second : first, upper: first > second ? first : second },
+    { estimate: interceptAt(middle), ...interceptBounds(x, interceptAt(lowSlope), interceptAt(highSlope)) },
     { estimate: middle, lower: lowSlope, upper: highSlope },
   ];
 }

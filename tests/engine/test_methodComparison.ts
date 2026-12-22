@@ -35,6 +35,11 @@ describe("BLANDALTMAN", () => {
     const edge = spilled("=BLANDALTMAN({0;1.5E308}, {0;0})");
     relativelyNear(edge[2]?.[1], (0.75 - (1.96 * 1.5) / Math.SQRT2) * 1e308, "a finite limit beside an overflowing one");
     assert.equal(edge[3]?.[1], "#NUM!");
+    const wide = spilled("=BLANDALTMAN({-1E308;1E308}, {0;0}, 0.5)");
+    relativelyNear(wide[2]?.[3], -(1.96 * Math.SQRT2 - Math.sqrt(3)) * 1e308, "inner bound of an overflowing limit");
+    relativelyNear(wide[3]?.[2], (1.96 * Math.SQRT2 - Math.sqrt(3)) * 1e308, "inner bound of the other");
+    const least = spilled("=BLANDALTMAN({0;5E-324}, {0;0}, 1-2^-53)")[1];
+    assert.ok(Number(least?.[3]) > 1e-308, `a spread of one subnormal step keeps its bounds: ${String(least?.[3])}`);
   });
 
   it("answers finite intervals for a confidence just below 1, and takes 0.95 when left out", () => {
@@ -83,11 +88,27 @@ describe("DEMING", () => {
     assert.equal(spilled("=DEMING({-1;1;0;0;0}, {0;1E-20;-1;1;1E-9})")[2]?.[1], 80.01249804708519);
     assert.equal(spilled("=DEMING({3;6;12;21}, {7;9;13;19}, 0.3)")[2]?.[1], 2 / 3);
     relativelyNear(spilled("=DEMING({0;1;2}, {0;1E-200;3E-200}, 1E300)")[2]?.[1], 1.5e-200, "Sxy/Sxx at a large ratio");
+    const subnormal = spilled("=DEMING({0;1E308;1.5E308}, {0;0;0.3})");
+    relativelyNear(subnormal[2]?.[1], 0.3 / 1.75e308, "a subnormal slope past an overflowing denominator");
+    relativelyNear(subnormal[1]?.[1], -0.3 / 7, "its intercept");
+  });
+
+  it("fits a falling line as the mirror of a rising one", () => {
+    const [rising, falling] = ["", "-"].map((sign) => spilled(`=DEMING({1;2;3;4;5}, ${sign}{1.5;1.8;3.6;3.9;5.4})`));
+    [1, 2].forEach((row) => {
+      relativelyNear(falling[row]?.[1], -Number(rising[row]?.[1]), `coefficient ${row}`);
+      relativelyNear(falling[row]?.[2], Number(rising[row]?.[2]), `se ${row}`);
+    });
   });
 });
 
 describe("DEMING's scale", () => {
   it("scales each left-out fit and its standard error on its own", () => {
+    near(spilled("=DEMING({0;1;2}, {0;1;3} + 2^52)")[1]?.[2], 2 / 3, "an offset shared by the left-out intercepts cancels");
+    assert.deepEqual(spilled("=DEMING({3;6;12;21} * 2^300, {2;4;8;14} * 2^300)").slice(1), [
+      ["intercept", 0, 0],
+      ["slope", 2 / 3, 0],
+    ]);
     relativelyNear(spilled("=DEMING({0;1;1E200}, {0;2;1E200})")[2]?.[2], 2 / 3, "slopes 1, 1, 2");
     assert.deepEqual(
       spilled("=DEMING({1;2;1E200}, {1;2;1E200})")
@@ -146,6 +167,11 @@ describe("PASSING.BABLOK", () => {
     const nearMinusOne = (y: string): unknown[] | undefined => spilled(`=PASSING.BABLOK({0;1E17;-1;10;11;12;13;14}, {0;-1E17;${y};10;11;12;13;14})`)[2];
     assert.deepEqual(nearMinusOne("-2"), ["slope", 1, 1, 2]);
     assert.deepEqual(nearMinusOne("2"), ["slope", 1, 1, "#NUM!"]);
+  });
+
+  it("keeps the side of an intercept bound whose slope is missing, by the sign of x", () => {
+    assert.deepEqual(spilled("=PASSING.BABLOK({-4;-3;-2;-1}, {1;4;2;6}, 0.8)")[1], ["intercept", 9.333333333333334, 4.25, "#NUM!"]);
+    assert.deepEqual(spilled("=PASSING.BABLOK({4;3;2;1}, {-1;-4;-2;-6}, 0.8)")[1], ["intercept", -9.333333333333334, "#NUM!", -4.25]);
   });
 
   it("rounds a confidence rank that lands on a half to even", () => {

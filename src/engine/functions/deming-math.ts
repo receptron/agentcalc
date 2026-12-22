@@ -40,44 +40,66 @@ const coMoments = (sums: UnitSums): [bigint, bigint, bigint] => [
 ];
 
 const UNIT_SCALE = 1n << BigInt(UNIT_EXPONENT);
+// Enough to bring any denominator of a representable slope, down to 2^−1074, back inside the doubles.
+const SHRINK = 64;
 
-/** The root of Sxy·b² − (Syy − λSxx)·b − λSxy = 0 with the sign of Sxy, from the exact co-moments and λ in units:
- *  q = (Syy − λSxx)/(2Sxy) and b = q ± √(q² + λ), taken as λ over the other root where adding would cancel. */
-function slopeOf([sxx, syy, sxy]: readonly bigint[], ratioUnits: bigint): number {
-  const [xx, yy, xy] = [sxx ?? 0n, syy ?? 0n, sxy ?? 1n];
-  const spread = yy * UNIT_SCALE - ratioUnits * xx;
-  if (xy === 0n) return spread < 0n ? 0 : Number.NaN;
-  if (xx * yy === xy * xy) return nearestOf(over(rational(xy, 1n), rational(xx, 1n)), 0);
-  const sign = xy > 0n ? 1 : -1;
-  if (spread >= 0n) {
-    const q = over(rational(spread, 1n), rational(2n * UNIT_SCALE * xy, 1n));
-    return (
-      nearestOf(q, 0) + sign * nearestRootOf(rational(q.numerator ** 2n * UNIT_SCALE + ratioUnits * q.denominator ** 2n, q.denominator ** 2n * UNIT_SCALE), 0)
-    );
-  }
-  const scaled = over(rational(spread, 1n), rational(2n * ratioUnits * xy, 1n));
-  const root = nearestRootOf(rational(scaled.numerator ** 2n * ratioUnits + UNIT_SCALE * scaled.denominator ** 2n, scaled.denominator ** 2n * ratioUnits), 0);
-  return 1 / (sign * root - nearestOf(scaled, 0));
+/** q + sign·√(q² + λ) for q = (Syy − λSxx)/(2Sxy) ≥ 0 in Sxy's direction: the two parts add without cancelling. */
+function addedRoot(spread: bigint, xy: bigint, ratioUnits: bigint): number {
+  const q = over(rational(spread, 1n), rational(2n * UNIT_SCALE * xy, 1n));
+  const squared = rational(q.numerator ** 2n * UNIT_SCALE + ratioUnits * q.denominator ** 2n, q.denominator ** 2n * UNIT_SCALE);
+  return nearestOf(q, 0) + (xy > 0n ? 1 : -1) * nearestRootOf(squared, 0);
 }
 
-/** An intercept and slope from exact sums, the intercept ȳ − b·x̄ exact for the rounded slope b and rounded once. */
+/** λ over the other root, 1/(sign·√(q′² + 1/λ) − q′) with q′ = q/λ, the denominator shrunk by 2^SHRINK where it
+ *  overflows. */
+function conjugateRoot(spread: bigint, xy: bigint, ratioUnits: bigint): number {
+  const scaled = over(rational(spread, 1n), rational(2n * ratioUnits * xy, 1n));
+  const squared = rational(scaled.numerator ** 2n * ratioUnits + UNIT_SCALE * scaled.denominator ** 2n, scaled.denominator ** 2n * ratioUnits);
+  const sign = xy > 0n ? 1 : -1;
+  const whole = sign * nearestRootOf(squared, 0) - nearestOf(scaled, 0);
+  return Number.isFinite(whole) ? 1 / whole : 2 ** -SHRINK / (sign * nearestRootOf(squared, SHRINK) - nearestOf(scaled, SHRINK));
+}
+
+/** The root of Sxy·b² − (Syy − λSxx)·b − λSxy = 0 with the sign of Sxy, from the exact co-moments and λ in units. A
+ *  fit with no co-moment is horizontal when x spreads more than y in λ's units, else NaN. */
+function slopeOf([xx = 0n, yy = 0n, xy = 0n]: readonly bigint[], ratioUnits: bigint): number {
+  const spread = yy * UNIT_SCALE - ratioUnits * xx;
+  if (xy === 0n) return spread < 0n ? 0 : Number.NaN;
+  return spread >= 0n === xy > 0n || spread === 0n ? addedRoot(spread, xy, ratioUnits) : conjugateRoot(spread, xy, ratioUnits);
+}
+
+/** An intercept and slope from exact sums. Points on one line give Sxy/Sxx and its intercept exactly, rounded once;
+ *  otherwise the intercept ȳ − b·x̄ is exact for the rounded slope b and rounded once. */
 function fitOf(sums: UnitSums, ratioUnits: bigint): [number, number] {
-  const slope = slopeOf(coMoments(sums), ratioUnits);
+  const moments = coMoments(sums);
+  const [xx = 0n, yy = 0n, xy = 0n] = moments;
+  if (xy !== 0n && xx * yy === xy * xy) {
+    const intercept = rational(sums.y * xx - xy * sums.x, sums.count * xx);
+    return [unitsValue(intercept), nearestOf(over(rational(xy, 1n), rational(xx, 1n)), 0)];
+  }
+  const slope = slopeOf(moments, ratioUnits);
   if (!Number.isFinite(slope)) return [Number.NaN, slope];
   return [unitsValue(rational(sums.y * UNIT_SCALE - unitsOf(slope) * sums.x, sums.count * UNIT_SCALE)), slope];
 }
 
-/** √((n − 1)/n · Σ(v − v̄)²) for each coefficient, the values divided by their largest size first so no square
- *  overflows or underflows. */
+/** Each value less the first, from halves where a difference overflows, with the factor that undoes the halving. */
+function offsets(values: readonly number[]): [number[], number] {
+  const reference = values[0] ?? 0;
+  const whole = values.map((value) => value - reference);
+  return whole.every(Number.isFinite) ? [whole, 1] : [values.map((value) => value / 2 - reference / 2), 2];
+}
+
+/** √((n − 1)/n · Σ(v − v̄)²) for each coefficient: taken about the first value so a shared offset cancels exactly,
+ *  then divided by the largest size so no square overflows or underflows. */
 function jackknifeSe(fits: readonly (readonly [number, number])[]): number[] {
   const n = fits.length;
   return [0, 1].map((at) => {
-    const values = fits.map((fit) => fit[at] ?? 0);
-    const size = values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+    const [shifted, factor] = offsets(fits.map((fit) => fit[at] ?? 0));
+    const size = shifted.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
     if (size === 0 || !Number.isFinite(size)) return size === 0 ? 0 : Number.NaN;
-    const units = values.map((value) => value / size);
+    const units = shifted.map((value) => value / size);
     const centre = units.reduce((sum, value) => sum + value, 0) / n;
-    return size * Math.sqrt(((n - 1) / n) * units.reduce((sum, value) => sum + (value - centre) ** 2, 0));
+    return factor * size * Math.sqrt(((n - 1) / n) * units.reduce((sum, value) => sum + (value - centre) ** 2, 0));
   });
 }
 
