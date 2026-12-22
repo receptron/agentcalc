@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { rangeArgumentPlaces } from "../../src/engine/rangeArguments.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 describe("computed lookup tables", () => {
   [
@@ -162,6 +163,19 @@ const expected: Record<string, unknown[]> = {
   ],
   COUNTBLANK: [0, 0, 0, 0, 0, 0, na, div],
 };
+
+describe("a computed range that draws a chart", () => {
+  it("draws it again in the call, so the cell shows the chart it showed before", () => {
+    [
+      '=VLOOKUP(SPARKLINE({1,2}),HSTACK(SPARKLINE({3,4}),""),2,0)',
+      '=HLOOKUP(SPARKLINE({1,2}),VSTACK(SPARKLINE({3,4}),""),2,0)',
+      "=LOOKUP((1+LEN(SPARKLINE({1,2}))),1,SPARKLINE({3,4}))",
+    ].forEach((formula) => {
+      const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
+      assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4], formula);
+    });
+  });
+});
 
 describe("computed range answers on main", () => {
   it("covers every function with range places", () => {

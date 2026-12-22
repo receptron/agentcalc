@@ -32,8 +32,11 @@ decides anything, and the two agree on that.
 
 ## Left open
 
-XLOOKUP still calculates a computed lookup array more than once: its own handler reads it for the shape check, the
-search and the answer (one read fewer than on main). A key ignores brackets around the whole argument, so
+XLOOKUP's shape check, search and answer read its lookup array through the readers that serve the kept value; with
+only blank cells beside the formula it still calculates it more than once, through a reader left on its path. An
+argument whose written text the call rewrites before reading (`=COUNTBLANK(IF(TRUE,SEQUENCE(3)))`) is not found and is
+calculated again. An argument holding a SPARKLINE call is not kept: each calculation draws the chart and the cell shows
+the last one drawn. A key ignores brackets around the whole argument, so
 `(SEQUENCE(3)+0)` is found as `SEQUENCE(3)+0`.
 
 Steps 3 to 6 of the consult (TRIMRANGE, GLM/TREND scalars, AGGREGATE's reference form, the one-cell lifting fallback
