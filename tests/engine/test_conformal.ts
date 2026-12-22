@@ -70,6 +70,10 @@ describe("CONFORMAL.INTERVAL's arguments", () => {
       ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0.5, #N/A)", "#N/A"],
       ["=CONFORMAL.INTERVAL({1;2}, {0;0}, 0, 0, #N/A)", "#NUM!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0;0}, 0, #N/A)", "#N/A"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0;0}, 0, 1, #N/A)", "#NUM!"],
+      ['=CONFORMAL.INTERVAL({1;2;3;4}, {0,1;0,1;0,1;0,1}, {0,1}, 1.2, "cqr")', "#NUM!"],
+      ["=CONFORMAL.INTERVAL({1,2;3,4}, #N/A, 0, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.INTERVAL({-1;-1}, {1E17;1E17}, 1E17, 0.5)", "#NUM!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0;0}, #N/A, 0)", "#N/A"],
       ["=CONFORMAL.INTERVAL({1;#REF!}, {0;#N/A}, 0, 0.5)", "#REF!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0;#N/A}, #REF!, 0.5)", "#N/A"],
@@ -125,6 +129,8 @@ describe("CONFORMAL.SET", () => {
       ["=CONFORMAL.SET({1;#REF!}, {0,1;0,#N/A}, {0,1}, 0.5)", "#REF!"],
       ["=CONFORMAL.SET({1;2}, {0,1;0,#N/A}, #REF!, 0.5)", "#N/A"],
       ["=CONFORMAL.SET({1;2}, {0,1;0,1}, #N/A, 0)", "#N/A"],
+      ["=CONFORMAL.SET({1;2}, {0,1;1,0}, 1, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.SET({1,2;1,2}, #N/A, 1, 0.5)", "#VALUE!"],
     ]);
     assert.deepEqual(spilled(`=CONFORMAL.SET({1;2;1}, ${halves}, {0.5,0.500009}, 0.5)`), [[true, true]]);
   });

@@ -151,6 +151,44 @@ def fixed_set_case(calibration, labels, fresh, alpha):
     return answered(case, "sets", sets)
 
 
+def fixed_split_case(actual, predicted, fresh, alpha):
+    model = Lookup(np.concatenate([predicted, fresh]))
+    n, m = len(actual), len(fresh)
+
+    def bounds():
+        conformal = SplitConformalRegressor(model, confidence_level=1 - alpha, prefit=True)
+        conformal.conformalize(rows(n), actual)
+        return conformal.predict_interval(np.arange(n, n + m).reshape(-1, 1))[1][:, :, 0].tolist()
+
+    case = {"kind": "interval", "method": "split", "alpha": alpha, "actual": actual.tolist(), "calibration": predicted.tolist(),
+            "fresh": fresh.tolist()}
+    return answered(case, "bounds", bounds)
+
+
+def fixed_quantile_case(actual, pairs, alpha, symmetric):
+    models = [Lookup(pairs[:, 0]), Lookup(pairs[:, 1]), Lookup(pairs.mean(axis=1))]
+    n = len(actual)
+
+    def bounds():
+        conformal = ConformalizedQuantileRegressor(models, confidence_level=1 - alpha, prefit=True)
+        conformal.conformalize(rows(n), actual)
+        fresh_rows = np.arange(n, len(pairs)).reshape(-1, 1)
+        return conformal.predict_interval(fresh_rows, symmetric_correction=symmetric)[1][:, :, 0].tolist()
+
+    case = {"kind": "interval", "method": "cqr-symmetric" if symmetric else "cqr", "alpha": alpha, "actual": actual.tolist(),
+            "calibration": pairs[:n].tolist(), "fresh": pairs[n:].tolist()}
+    return answered(case, "bounds", bounds)
+
+
+def cancellation_cases():
+    """Residuals that round away against huge predictions: MAPIE's consistency check refuses split there, and CQR
+    takes the rounded corrections as they are."""
+    split = [fixed_split_case(np.array(actual), np.array(predicted), np.array([predicted[0]]), 0.5)
+             for actual, predicted in [([-1.0, -1.0], [1e17, 1e17]), ([1e9 + 0.1, 1e9 + 0.3], [1e9, 1e9])]]
+    bands = np.array([[1e17, 2e17]] * 5)
+    return split + [fixed_quantile_case(np.full(4, -1.0), bands, 0.5, symmetric) for symmetric in (False, True)]
+
+
 def pairwise_sum_cases():
     calibration = np.full((20, 10), 0.1)
     labels = [at % 10 for at in range(20)]
@@ -164,7 +202,7 @@ def edge_cases():
         for alpha in EDGE_ALPHAS:
             cases += [split_case(rng, n, 2, alpha), quantile_case(rng, n, 2, alpha, symmetric=False),
                       quantile_case(rng, n, 2, alpha, symmetric=True), set_case(rng, n, 2, alpha, 3)]
-    return cases + [set_case(rng, 20, 2, 0.2, 3, offset) for offset in SUM_OFFSETS] + pairwise_sum_cases()
+    return cases + [set_case(rng, 20, 2, 0.2, 3, offset) for offset in SUM_OFFSETS] + pairwise_sum_cases() + cancellation_cases()
 
 
 def main():

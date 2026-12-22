@@ -9,8 +9,9 @@
 import { numpySum } from "./numpy-sum";
 
 export const DEFAULT_ALPHA = 0.1;
-/** MAPIE admits a class whose score passes the threshold by no more than its machine-precision allowance. */
-const SET_ALLOWANCE = 1e-8;
+/** MAPIE's machine-precision allowance (EPSILON): how far a class's score may pass the threshold and still be in the
+ *  set, and how far a residual added back to its prediction may miss the value it came from. */
+const MAPIE_EPSILON = 1e-8;
 /** MAPIE's relative tolerance on a row of class probabilities summing to 1 (check_proba_normalized). */
 const SUM_TOLERANCE = 1e-5;
 
@@ -28,13 +29,22 @@ export function conformalThreshold(scores: readonly number[], alpha: number): nu
   return rank > scores.length ? undefined : scores.toSorted((left, right) => left - right)[rank - 1];
 }
 
-/** Each new prediction ± the threshold of the absolute residuals. */
+/** Whether each residual y − ŷ, added back to ŷ, gives y within MAPIE's allowance (its consistency check): a residual
+ *  rounded away, as of −1 from 1E17, would shrink the interval below its coverage, so MAPIE refuses. */
+const residualsAreExact = (actual: readonly number[], predicted: readonly number[]): boolean =>
+  actual.every((value, at) => {
+    const prediction = predicted[at] ?? 0;
+    return Math.abs(prediction + (value - prediction) - value) <= MAPIE_EPSILON;
+  });
+
+/** Each new prediction ± the threshold of the absolute residuals; undefined where MAPIE refuses. */
 export function splitIntervals(
   actual: readonly number[],
   predicted: readonly number[],
   fresh: readonly number[],
   alpha: number,
 ): [number, number][] | undefined {
+  if (!residualsAreExact(actual, predicted)) return undefined;
   const threshold = conformalThreshold(
     actual.map((value, at) => Math.abs(value - (predicted[at] ?? 0))),
     alpha,
@@ -81,5 +91,5 @@ export function predictionSets(
     labels.map((label, at) => 1 - (probabilities[at]?.[label] ?? 0)),
     alpha,
   );
-  return threshold === undefined ? undefined : fresh.map((row) => row.map((probability) => 1 - probability - threshold <= SET_ALLOWANCE));
+  return threshold === undefined ? undefined : fresh.map((row) => row.map((probability) => 1 - probability - threshold <= MAPIE_EPSILON));
 }

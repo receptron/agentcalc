@@ -8684,6 +8684,44 @@
       ],
       "fresh": [[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.100009]],
       "sets": [[true, true, true, true, true, true, true, true, true, true]]
+    },
+    { "kind": "interval", "method": "split", "alpha": 0.5, "actual": [-1.0, -1.0], "calibration": [1e17, 1e17], "fresh": [1e17], "refused": true },
+    {
+      "kind": "interval",
+      "method": "split",
+      "alpha": 0.5,
+      "actual": [1000000000.1, 1000000000.3],
+      "calibration": [1000000000.0, 1000000000.0],
+      "fresh": [1000000000.0],
+      "bounds": [[999999999.7, 1000000000.3]]
+    },
+    {
+      "kind": "interval",
+      "method": "cqr",
+      "alpha": 0.5,
+      "actual": [-1.0, -1.0, -1.0, -1.0],
+      "calibration": [
+        [1e17, 2e17],
+        [1e17, 2e17],
+        [1e17, 2e17],
+        [1e17, 2e17]
+      ],
+      "fresh": [[1e17, 2e17]],
+      "bounds": [[0.0, 0.0]]
+    },
+    {
+      "kind": "interval",
+      "method": "cqr-symmetric",
+      "alpha": 0.5,
+      "actual": [-1.0, -1.0, -1.0, -1.0],
+      "calibration": [
+        [1e17, 2e17],
+        [1e17, 2e17],
+        [1e17, 2e17],
+        [1e17, 2e17]
+      ],
+      "fresh": [[1e17, 2e17]],
+      "bounds": [[0.0, 3e17]]
     }
   ]
 }
