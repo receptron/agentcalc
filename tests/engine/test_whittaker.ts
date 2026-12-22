@@ -40,14 +40,19 @@ describe("WHITTAKER", () => {
   it("keeps values at both ends of the number range", () => {
     assert.deepEqual(column("=WHITTAKER({1.5E308;1.5E308}, 1, 1)"), [1.5e308, 1.5e308]);
     assert.deepEqual(column("=WHITTAKER({5E-324;5E-324}, 1, 1)"), [5e-324, 5e-324]);
+    assert.deepEqual(
+      column("=WHITTAKER(SEQUENCE(4, 1, 1.7976931348623157E308, 0), 2)"),
+      Array.from({ length: 4 }, () => Number.MAX_VALUE),
+    );
+    relativelyNear(column("=WHITTAKER({1E308;0;0}, 1E-200, 1)")[2], 1e-92);
     const [first, second] = column("=WHITTAKER({1E308;-1E308}, 1, 1)");
     relativelyNear(first, 1e308 / 3);
     relativelyNear(second, -1e308 / 3);
   });
 
   it("answers λ 0 at any order, and refuses work past its limit", () => {
-    assert.equal(fitsWorkLimit(1000, 99), true);
-    assert.equal(fitsWorkLimit(1001, 99), false);
+    assert.equal(fitsWorkLimit(400, 99), true);
+    assert.equal(fitsWorkLimit(401, 99), false);
     assert.deepEqual(
       column("=WHITTAKER(SEQUENCE(601), 0, 600)"),
       Array.from({ length: 601 }, (_, at) => at + 1),
