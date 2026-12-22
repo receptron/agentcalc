@@ -85,15 +85,26 @@ export function writtenProductSize(node: Expr): number {
 export interface ZeroReading {
   mentions: Mentions;
   read: (node: Expr) => Ratio | null;
-  multiply: (left: Expr, right: Expr) => Expr;
-  /** Past this many factors the product is not rebuilt: the rules decline it as they do any such product. */
-  maxFactors: number;
+  algebra: { multiply: (left: Expr, right: Expr) => Expr };
 }
 
-/** Whether a part is 0 wherever it has a value but may be an error: by itself, or its factors with x taken together. */
-export function isZeroPart({ mentions, read, multiply, maxFactors }: ZeroReading, node: Expr): boolean {
-  if (isZeroWhereDefined(node, read(node))) return true;
-  const varying = signedFactorsOf(mentions, node).factors.filter(mentions);
-  const whole = varying.length === 0 || varying.length > maxFactors ? null : varying.reduce(multiply);
+/** Whether the factors with x among `factors`, taken together, are 0 wherever they have a value. */
+// Past `maxFactors` the product is not rebuilt: the rules decline it as they do any such product.
+function isZeroTogether({ mentions, read, algebra }: ZeroReading, node: Expr, factors: Expr[], maxFactors: number): boolean {
+  const varying = factors.filter(mentions);
+  const whole = varying.length === 0 || varying.length > maxFactors ? null : varying.reduce(algebra.multiply);
   return whole !== null && whole !== node && isZeroWhereDefined(whole, read(whole));
+}
+
+/**
+ * Whether a part is 0 wherever it has a value but may be an error: by itself, its factors with x taken together as
+ * written or with each unary minus taken out (the rules read a product both ways), or the numerator over a divisor
+ * free of x.
+ */
+export function isZeroPart(reading: ZeroReading, node: Expr, maxFactors: number): boolean {
+  const { mentions, read } = reading;
+  if (isZeroWhereDefined(node, read(node))) return true;
+  if (node.kind === "arithmetic" && node.operator === "/" && !mentions(node.right)) return isZeroPart(reading, node.left, maxFactors);
+  const asWritten = factorsOf(mentions, node);
+  return isZeroTogether(reading, node, signedFactorsOf(mentions, node).factors, maxFactors) || isZeroTogether(reading, node, asWritten, maxFactors);
 }

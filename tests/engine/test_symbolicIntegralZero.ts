@@ -29,7 +29,7 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
     // A product whose factors with x are such a part together is written as the body groups it, so it overflows alike.
     const withY = (body: string): unknown => formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`);
     const at = (text: string): unknown => formulaValue(`=LAMBDA(x, y, ${text})(1E200, 1E-200)`);
-    ["y*(x-x)*(1/x)", "-y*(x-x)*x^0", "y*x*x*(x-x)*(1/x)", "y*(x-x)*(x*x)*(1/x)"].forEach((body) => {
+    ["y*(x-x)*(1/x)", "-y*(x-x)*x^0", "y*x*x*(x-x)*(1/x)", "y*(x-x)*(x*x)*(1/x)", "y*x^40*-(x^40*(x-x))*(1/x)"].forEach((body) => {
       const text = String(withY(body));
       assert.equal(text.replace(/ /g, ""), body, body);
       assert.equal(at(text), at(body), body);
@@ -47,6 +47,12 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
     );
     const longQuotient = `y*(x-x)*((x${"*1".repeat(63)})/x)`;
     [longQuotient, `-(${longQuotient})`].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
+    // The limit counts a divisor free of x and a minus around a group, whichever way the product is read.
+    const atLimit = `y*(x-x)*(1/x)${"*1".repeat(60)}`;
+    assert.equal(String(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${atLimit}))`)).replace(/ /g, ""), atLimit);
+    [`${atLimit}*2`, `${atLimit}/2`, `y*(-((x-x)${"*x".repeat(63)}))*(1/x)`].forEach((body) =>
+      assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body.slice(0, 20)),
+    );
     const longest = `0*LN(x)${"*1".repeat(62)}`;
     assert.equal(integralOf(longest), longest);
     assert.equal(integralOf("(1-1)*LN(x)"), "(1 - 1)*(x*LN(x) - x)");

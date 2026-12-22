@@ -19,7 +19,9 @@ exactly where the body is, overflow included):
 
 `0*x` and `(x-x)*x` still integrate to `0`. A 0 that is computed, not written (`(1-1)*LN(x)`), goes through the rules
 as before. A product whose factors with x are such a part together is one too, written as the body groups it
-(`y*(x-x)*(1/x)`). Such a part with more than the product limit of written factors, counted through its minuses and
+(`y*(x-x)*(1/x)`), however the rules read the product (with its minuses taken out or not, over a divisor free of x).
+Anywhere else, a ratio that is 0 but not written as a polynomial is declined rather than integrated as 0. Such a part
+with more than the product limit of written factors, counted through its minuses and
 quotients, is `#N/A`.
 
 ## Limits
@@ -33,4 +35,5 @@ that is #405. Exact zero is exact arithmetic; where the engine rounds a part to 
 - `hasZeroFactor`, `isWrittenPolynomial` and `isZeroWhereDefined` both directions in
   `tests/engine/test_symbolicProductFactors.ts`.
 - INTEG.TEXT: each zero body's text has a value exactly where the body does, at points including the poles.
-- Old-vs-new over generated bodies: every changed text is a zero body written as itself.
+- Old-vs-new over generated bodies: every changed answer keeps a zero part as the body writes it, inside a larger
+  answer too, or is `#N/A`.
