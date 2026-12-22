@@ -15,18 +15,25 @@ Past 2^32 trials, answers far below the quadrature's absolute scale lose digits:
 
 - `logRatioQuantile` works on the log ratio's own scale, `rootScale(a, b)` = min(1, spread), the spread of
   ln pB − ln pA from ψ′ ≈ (1 − mean)/α per arm, with 1 − mean taken as β/(α + β) so it neither cancels nor rounds
-  away. The bracket's half-width starts at that scale (its doublings extended so the last still passes where e^u
-  overflows), and Brent's absolute tolerance is `ROOT_TOLERANCE` times it: an absolute tolerance alone left the
-  bisection more halvings than Brent's iteration cap, so such intervals were `#NUM!` once the tolerance shrank.
+  away, divided root by root. It is a large-α approximation, floored at the smallest double. The bracket's half-width
+  starts at that scale (its doublings extended so the last still passes where e^u overflows, each span taken from
+  the log of the first so it does not overflow before the product), and Brent's absolute tolerance is
+  `ROOT_TOLERANCE` times it. Shrinking the tolerance while keeping a unit bracket would cost more halvings than
+  Brent's iteration cap, so the bracket shrinks with it.
 - A shape below 1 holds a quantile far inside the spread (its tail is a point mass near 1 with a thin tail), so a
-  root found below its own tolerance is sought again within that tolerance, relative to itself (`refinedRoot`, a few
-  rounds at most); a round without a sign change keeps the estimate it has.
+  root found below its own tolerance is sought again within that tolerance, relative to itself (`refinedRoot`), while
+  the tolerance still shrinks, with enough rounds to reach the smallest double; a round without a sign change keeps
+  the estimate it has.
+- Ends out of order (an arm too narrow to place can make its quadrature cross away from the quantile) are `#NUM!`.
+- The quadrature takes the lift's u itself (`logScale`) rather than e^u: the large-count logit route breaks at the
+  scaled B's end, −ln(expm1(u)), which 1/e^u near 1 would round away (unequal all-success arms).
 - The large-count `logitBreaks` extends its low and high bounds over B's placed spreads (`aroundLogit` of the shapes
   after A), so B's transition is inside the integration range.
 
 ## Verification
 
-- Closed forms for all-success arms (Laplace log ratio; y^b(1 − y) for a flat A) in
+- Closed forms for all-success arms (Laplace and asymmetric Laplace log ratios; y^b(1 − y) for a flat A; the gamma
+  limit under a prior β below 1, its quantile searched on its log magnitude) in
   `tests/tools/generate_bayes_large_count_digits_reference.py` → `bayes-large-count-digits-reference.json`, held to
   the suite's quadrature agreement relative to each answer.
 - Old vs new over generated formulas mixing ordinary and large counts (all three parts): run the differential script
