@@ -1,4 +1,4 @@
-# Dropping brackets beside `:`: remember large nested groups and enclosing brackets (part of #354, part of #286)
+# Dropping brackets beside `:`: remember nested groups' kinds and enclosing brackets (part of #354, part of #286)
 
 ## Problem
 
@@ -19,23 +19,19 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 
 ## Implementation
 
-- `bracketPartners.ts` (new, pure apart from the memo maps it is handed): `partnerScan`, main's scan for a bracket's
-  partner; `scannedPartner`, the same answer remembered when the pair is far apart (`REMEMBERED_SPAN`), so a bracket
-  looked up again answers at once;
-  `scannedEnclosing`, the `(` holding a token by main's scan back, which stops at a token whose answer is known with
-  every bracket between closed. A lookup never reads more tokens than main's scan; no table of the whole formula is
-  built.
-- `rangeOperands.ts`: one `Reading` a call (`rangeChains`, `wholeReference`, `isRangeWithNonReference`,
-  `loneSheetSpans`, `insideCalls`): far partners and large groups' kinds, keyed by index in the array read. Only a read
-  inside a group's content (`nested`) uses the memo: a group there is read again by every chain around it, while the
-  formula's own chains read each operand once, so at the top the plain scan runs and nothing is written. A group
-  inside another can still be read again when it is below `REMEMBERED_SPAN`, and a chain's enclosing scan still starts
-  each pass.
-  A slice is read with `base`, where it starts in the array, so a remembered partner is accepted only inside the slice,
-  as the scan on the slice finds it. The caller (`unpairedOperand`) answers a group's kind from the memo, else
-  `bracketedKind` reads it; `wholeRun` is read inline in `wholeOperands`, so a chain nested in its operand recurses
-  through no more frames a level than on main and a deep nest overflows the stack no earlier (bisected in fresh
-  processes). `innermostGroup` is main's.
+- `rangeOperands.ts`: a `Reading` threads through the reads that recurse (`operandRuns`, `unpairedOperand`,
+  `bracketedKind`, `wholeOperands`): `base`, where the tokens a read holds start in the array first read, and `kinds`,
+  the kind of each group spanning `REMEMBERED_SPAN` tokens or more read inside a group's content, by index in that
+  array. A group there is read again by every chain around it; the caller (`unpairedOperand`) answers it from the
+  memo, else `bracketedKind` reads it. The formula's own chains read each operand once, so a top-level read carries
+  no map (`TOP_READING`) and the map is made on entering the first group's content. Partner scans stay main's
+  (`pairedBracket` unchanged): only group kinds are shared, and only among nested reads; a near group or a pair a
+  top-level probe and its run both scan is read again. `wholeRun` is read inline in `wholeOperands`, so a chain
+  nested in its operand recurses through no more frames a level than on main and a deep nest overflows the stack no
+  earlier (bisected in fresh processes). `innermostGroup` is main's.
+- `enclosingBracket.ts` (new, pure apart from the memo it is handed): `scannedEnclosing`, the `(` holding a token by
+  main's scan back, which stops at a token whose answer is known with every bracket between closed, so it never reads
+  more tokens than main's scan.
 - `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`) in place of the backward scan per
   chain.
 
@@ -49,10 +45,10 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - #383's round-6 regression families (crossed brackets with arithmetic, nested calls, a long space prefix): the same
   answers as main, a stack overflow included where main overflows, in time no worse.
 - Kept tests: the deep nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
-  fails the test instead of hanging the run; `test_bracketPartners.ts` checks both functions against the plain scan,
-  over generated token runs looked up in shuffled order and through slices, so remembered answers are exercised, and
-  pins a remembered partner outside a slice on either side and a scan back stopping at a sibling (counted token
-  reads); dropping either slice bound or the stop fails it.
+  fails the test instead of hanging the run; `test_enclosingBracket.ts` checks `scannedEnclosing` against the plain
+  scan back over generated token runs looked up in shuffled order, and pins a scan stopping at a sibling (counted
+  token reads); dropping the stop fails it. Bypassing the kind memo, or keying it one token off, fails the nested
+  rewrite tests.
 
 ## Left open
 

@@ -13,7 +13,7 @@
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 
-import { scannedEnclosing } from "./bracketPartners";
+import { scannedEnclosing } from "./enclosingBracket";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { endKind } from "./referenceRuns";
