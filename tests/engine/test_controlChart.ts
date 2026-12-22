@@ -315,6 +315,11 @@ describe("CONTROL.CHART's precision", () => {
     assert.ok(Math.abs(Number(spilledBeside("=CAPABILITY({1;2}, 0, 1E-17)", [[0]])[0]?.[1]) / 1.881e-18 - 1) < 1e-3);
   });
 
+  it("takes a constant rate from one sample only when both counts and sizes are constant", () => {
+    assert.deepEqual(column(spilledBeside('=CONTROL.CHART({1;1}, "u", {1,3})', [[0]]), 2), [0.5, 0.5]);
+    assert.deepEqual(column(spilledBeside('=CONTROL.CHART({1E34;1E34;1E34}, "u", 3)', [[0]]), 5), [false, false, false]);
+  });
+
   it("refuses a chart past the sheet and maps back past the largest double", () => {
     assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174762), "c"))', [[0]])[0]?.[0], "#NUM!");
     assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174761), "c"))', [[0]])[0]?.[0], 174762);
