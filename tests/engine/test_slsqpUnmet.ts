@@ -77,6 +77,19 @@ describe("rowOutOfReach", () => {
     assert.equal(rowOutOfReach(rows([], [], [1e-323], [[-1e-160, -1e-160]]), box), true);
   });
 
+  it("keeps a miss and a reach beside a far bound, the products formed on mantissas", () => {
+    const far = (top: number): { lower: number; upper: number }[] => [
+      { lower: 0, upper: 1 },
+      { lower: 0, upper: top },
+    ];
+    assert.equal(rowOutOfReach(rows([1.0000000001 * 2 ** -10], [[-(2 ** -10), 2 ** 60]]), far(2 ** 1004)), true);
+    assert.equal(rowOutOfReach(rows([1.0000000001 * 2 ** -10], [[-(2 ** -10), 2 ** 60]]), far(2)), true);
+    const reach = [0.4, 0.4, 0.4].map((upper) => ({ lower: 0, upper }));
+    const gradient = [-(2 ** -80), -(2 ** -80), -(2 ** -80), 1];
+    assert.equal(rowOutOfReach(rows([2 ** -80], [gradient]), [...reach, { lower: 0, upper: 2 ** 994 }]), false);
+    assert.equal(rowOutOfReach(rows([2 ** -80], [gradient]), [...reach, { lower: 0, upper: 1 }]), false);
+  });
+
   it("catches a row the box keeps from 0 by more than its sum's rounding, however small", () => {
     assert.equal(rowOutOfReach(rows([1.0000000001 / 1024], [[-1 / 1024]]), unit), true);
     assert.equal(rowOutOfReach(rows([1.0000000000004], [[-1]]), unit), true);

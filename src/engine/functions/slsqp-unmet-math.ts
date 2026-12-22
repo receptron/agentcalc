@@ -63,32 +63,46 @@ function provablyBeyond(value: number, terms: number[], sign: number): boolean {
   return sign * total > rounding;
 }
 
-interface ScaledRow {
-  value: number;
-  gradient: number[];
-  box: VariableBound[];
+/** A finite product or value as a mantissa near 1 and a power of two, so no product of two small numbers underflows. */
+interface Split {
+  mantissa: number;
+  exponent: number;
 }
 
-/** The row with its gradient and the box each shifted by a power of two to a largest entry near 1, and its value by
- *  both, so no product Jₖ·dₖ underflows; the row as given where a shifted value would leave the doubles. */
-function scaledRow(value: number, gradient: number[], box: VariableBound[]): ScaledRow {
-  const sides = box.flatMap((side) => [side.lower, side.upper].filter(Number.isFinite));
-  const [a, b] = [-scaleExponent(gradient), -scaleExponent(sides)];
-  const shifted = timesPowerOfTwo(value, a + b);
-  if (!Number.isFinite(shifted) || (shifted === 0 && value !== 0)) return { value, gradient, box };
-  return {
-    value: shifted,
-    gradient: gradient.map((entry) => timesPowerOfTwo(entry, a)),
-    box: box.map((side) => ({ lower: timesPowerOfTwo(side.lower, b), upper: timesPowerOfTwo(side.upper, b) })),
-  };
+const split = (value: number): Split => {
+  const exponent = scaleExponent([value]);
+  return { mantissa: timesPowerOfTwo(value, -exponent), exponent };
+};
+
+const product = (a: number, b: number): Split => {
+  const [left, right] = [split(a), split(b)];
+  return { mantissa: left.mantissa * right.mantissa, exponent: left.exponent + right.exponent };
+};
+
+/** v and the row's terms at the box's extreme end, all shifted by the power of two that brings the largest near 1, the
+ *  products formed on mantissas first: a term far below the largest rounds away within the sum's rounding, but none
+ *  underflows against another. The terms as computed where one is infinite. */
+function scaledExtremes(value: number, gradient: number[], box: VariableBound[], sign: number): { value: number; terms: number[] } {
+  const terms = extremeTerms(gradient, box, sign);
+  if (!terms.every(Number.isFinite)) return { value, terms };
+  const parts = gradient.map((entry, k) => {
+    const side = box[k] ?? { lower: -Infinity, upper: Infinity };
+    const bound = sign * entry > 0 ? side.lower : side.upper;
+    return entry === 0 || bound === 0 ? undefined : product(entry, bound);
+  });
+  const all = [value === 0 ? undefined : split(value), ...parts];
+  const largest = all.reduce((most, part) => (part && part.exponent > most ? part.exponent : most), -Infinity);
+  if (largest === -Infinity) return { value, terms };
+  const shifted = all.map((part) => (part ? timesPowerOfTwo(part.mantissa, part.exponent - largest) : 0));
+  return { value: shifted[0] ?? 0, terms: shifted.slice(1) };
 }
 
 /** Whether a linearised row cannot be met anywhere in the box, however small its miss: the subproblem may accept such a
  *  miss within its own tolerance. */
 export function rowOutOfReach(linearised: Linearised, box: VariableBound[]): boolean {
   const beyond = (value: number, gradient: number[], sign: number): boolean => {
-    const row = scaledRow(value, gradient, box);
-    return provablyBeyond(row.value, extremeTerms(row.gradient, row.box, sign), sign);
+    const row = scaledExtremes(value, gradient, box, sign);
+    return provablyBeyond(row.value, row.terms, sign);
   };
   const below = (value: number, gradient: number[]): boolean => beyond(value, gradient, 1);
   const above = (value: number, gradient: number[]): boolean => beyond(value, gradient, -1);

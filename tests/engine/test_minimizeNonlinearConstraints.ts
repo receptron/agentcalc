@@ -169,13 +169,26 @@ describe("the search with LAMBDA constraints: documented limits", () => {
   });
 });
 
-describe("the search with LAMBDA constraints: #N/A where the linearised rows cannot be met", () => {
+describe("the search with LAMBDA constraints: rows the box keeps out of reach", () => {
   it("is #N/A for a row the box proves out of reach before any solve, however small its miss", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,1,,,,,,LAMBDA(p,1E-320))"), ["#N/A"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,1,,,,,,,LAMBDA(p,1E-320))"), ["#N/A"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0),{0,0},-1,2.6E-164,,,,,,LAMBDA(p,1E-323-1E-160*SUM(p)))"), ["#N/A"]);
+    const missed = (top: string): string =>
+      `=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,1)-0.5)^2),{0,0},0,HSTACK(1,${top}),,,,,,LAMBDA(p,(1.0000000001-INDEX(p,1)-INDEX(p,1)^4)*2^(-10)+2^60*INDEX(p,2)))`;
+    assert.deepEqual(spilled(missed("2^1004")), ["#N/A"]);
+    assert.deepEqual(spilled(missed("2")), ["#N/A"]);
   });
 
+  it("answers a row a far bound leaves within reach", () => {
+    const reached = (top: string): string =>
+      `=MINIMIZE(LAMBDA(p,-INDEX(p,1)-INDEX(p,2)-INDEX(p,3)),{0,0,0,0},0,HSTACK(0.4,0.4,0.4,${top}),,,,,,LAMBDA(p,(1-INDEX(p,1)-INDEX(p,2)-INDEX(p,3))*2^(-80)+INDEX(p,4)))`;
+    assertLandsOn(reached("2^994"), [0.4, 0.4, 0.4, 0], -1.2);
+    assertLandsOn(reached("1"), [0.4, 0.4, 0.4, 0], -1.2);
+  });
+});
+
+describe("the search with LAMBDA constraints: #N/A where the linearised rows cannot be met", () => {
   it("answers #N/A rather than stop at a point a relaxed step reached short of the minimum, a row within tolerance too", () => {
     [
       "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))",
