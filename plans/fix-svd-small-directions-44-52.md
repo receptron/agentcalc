@@ -16,7 +16,7 @@ their own cosine.
 
 ## Change
 
-- `svd-math.ts`: every SVD uses the pairwise test (`rotateOnOwnCosine`, which IMPUTE's BayesianRidge already used):
+- `svd-math.ts`: every SVD uses the pairwise test (`rotateOnOwnCosine`, which IMPUTE's BayesianRidge already used, with #90's `crossBar` and `makesProgress`):
   |γ| against the rounding of the pair's own dot product, with no floor from the rest of the matrix. The matrix-floor
   `rotate` and the `RotationFloor` option are removed.
 - `rotationRounding.ts` (new, pure): an estimate of each work column's rounding, carried through every rotation from the
@@ -36,10 +36,13 @@ their own cosine.
 
 ## Verification
 
-- Old and new side by side over generated small matrices: dense and zero-column ones unchanged; duplicate-column and
-  outer-product ones keep completing their rounding directions; the directions that change (exact structure, column
-  scales far apart, entries near ε) were compared with mpmath's 120-digit SVD and are never further from it than before.
-  No generated matrix failed to settle (`#NUM!`) before or after.
+- Old (#90's `svd-math.ts`) and new side by side over generated small matrices (dense, repeated or scaled column, zero
+  column, outer product, column scales far apart, exact structure, entries near ε): dense, zero-column and near-ε ones
+  answer digit for digit as before. Where answers differ, U and V are never further from orthonormal and A is never
+  reconstructed worse than before; an outer product's U is unchanged and only its rounding-level values and its
+  null-space V move, as the sweeps now keep turning those columns. No generated matrix failed to settle (`#NUM!`).
+- Before #90 the changed directions (exact structure, column scales far apart) were compared with mpmath's 120-digit
+  SVD and were never further from it than main's.
 - `tests/tools/generate_svd_small_directions_reference.py` → `tests/engine/fixtures/svd-small-directions-reference.json`
   (mpmath SVD, scikit-learn NMF, scipy orth / null_space, numpy cond); `tests/engine/test_svdSmallDirections.ts`.
 - `tests/engine/test_svdCompletion.ts`: a completed vector is now one that is not the matrix's own direction A·v/σ, and
