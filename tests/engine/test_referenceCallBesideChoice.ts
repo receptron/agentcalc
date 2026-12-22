@@ -143,6 +143,18 @@ describe("a chosen reference call handing a draw to a helper by name", () => {
   });
 });
 
+describe("a chosen reference call in an argument read only when needed", () => {
+  it("reads nothing of a fallback left unused, the formula's own cell included, and resolves one that is used", () => {
+    expectAnswers([
+      ['=XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,INDIRECT("A13"),0))))', 2],
+      ["=XLOOKUP(1,A1:A2,B1:B2,SUM(A1:IF(RAND()>0,INDIRECT(A13),A2)))", 2],
+      ["=SUM(FILTER(A1:A2,A1:A2>0,SUM(A1:IF(TRUE,INDIRECT(A13)))))", 12],
+      ["=ISOMITTED(ROWS(A1:IF(TRUE,INDIRECT(A13))))", false],
+      ["=XLOOKUP(99,A1:A2,B1:B2,SUM(A1:IF(TRUE,OFFSET(A1,1,0))))", 12],
+    ]);
+  });
+});
+
 describe("a chosen reference call beside other reference calls the choosing call kept in their turn", () => {
   const chosen = "ROWS(A1:IF(TRUE,OFFSET(A1,0,0)))";
 

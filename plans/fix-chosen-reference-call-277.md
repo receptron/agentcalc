@@ -37,7 +37,11 @@ range was read from values: a blank cell became the time `12:00` beside B2, any 
 - A choosing call with an argument count its function refuses (`IF(TRUE,OFFSET(A2,0,0),B1,B2)`) is read as one with a
   written reference already is on main (`A1:IF(TRUE,A2,B1,B2)` sums A1:A2); refusing such calls is a change for every
   chosen argument, not only reference calls.
-- A formula whose other reference calls draw or compute an OFFSET's reference keeps main's answer: taking its only
+- Text whose other reference calls draw or compute an OFFSET's reference keeps main's answer: taking its only
   choosing call would let the resolver read those calls ahead, out of turn, as it reads a formula naming none.
 - A choosing call that draws, in its condition or in a branch left unused, keeps main's answer: taking it would move
   the draws of the calls beside it.
+  This is decided on the text being evaluated: a nested piece the engine evaluates on its own (`SUM(A1:IF(TRUE,
+OFFSET(A2,0,0)))` in `…+RAND()`) is decided alone, as a written reference there already is.
+- A choosing call in an argument read only when needed (XLOOKUP's if_not_found, FILTER's if_empty, ISOMITTED) has no
+  reference call read ahead: the argument may never be read, and reading it could read the formula's own cell.

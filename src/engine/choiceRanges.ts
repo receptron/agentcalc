@@ -21,9 +21,11 @@ import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
-import { insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
+// A cell written where the choosing call stood, to read the formula around it.
+const PLACE_HELD = "A1";
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
@@ -38,21 +40,14 @@ const caughtEvaluate =
     }
   };
 
-/** The cell a choosing call chooses, and whether an OFFSET or INDIRECT call chosen was read ahead to name it. */
-interface ChosenCell {
-  readonly cell: string;
-  readonly calledAhead: boolean;
-}
-
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
- *  that INDEX answers; null when it chooses no single cell. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): ChosenCell | null {
+ *  that INDEX answers; null when it chooses no single cell. An OFFSET or INDIRECT is read only `whereCallsReadAhead`. */
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, whereCallsReadAhead: boolean): string | null {
   const answer = passedThrough(text, passingReader(context), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const indexed = indexCallReference(chosen, context, "area");
-  const called = indexed === null ? calledReferenceAhead(chosen, context) : null;
-  const cell = indexed ?? called ?? chosen;
-  return isSpreadsheetError(cell) || isSoleReference(cell) ? { cell, calledAhead: called !== null } : null;
+  const called = whereCallsReadAhead ? calledReferenceAhead(chosen, context) : null;
+  const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
+  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
 }
 
 /** The reference a whole OFFSET or INDIRECT call chosen names; null where it names none, an error included, which the
@@ -62,10 +57,16 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
   return called !== null && isSoleReference(called) ? called : null;
 }
 
+/** Whether an OFFSET or INDIRECT the choosing call from `start` to `close` chooses may be read ahead: the call stands in
+ *  no argument read only when needed, draws nothing, and the formula's other reference calls may be read ahead once it
+ *  is gone, as the choosing call that kept them in their turn then is. */
+function readsChosenCallAhead(text: string, blanked: string, start: number, close: number): boolean {
+  if (heldBackPositions(blanked)[start] === true || !answersAlikeAhead(text.slice(start, close + 1))) return false;
+  return readsReferenceCallsAhead(`${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`);
+}
+
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
- *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
- *  A cell an OFFSET or INDIRECT call names only where the choosing call draws nothing and the formula's other reference
- *  calls may then be read ahead: the formula no longer names the choosing call that kept them in their turn. */
+ *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand. */
 function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
@@ -74,11 +75,8 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const chosen = chosenCell(call, caughtEvaluate(context), context);
-  if (chosen === null) return text;
-  const rewritten = joinedAtRangeOperator(text.slice(0, start), chosen.cell, text.slice(close + 1), context.currentSheet);
-  if (!chosen.calledAhead) return rewritten;
-  return readsReferenceCallsAhead(rewritten) && answersAlikeAhead(call) ? rewritten : text;
+  const cell = chosenCell(call, caughtEvaluate(context), context, readsChosenCallAhead(text, blanked, start, close));
+  return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
