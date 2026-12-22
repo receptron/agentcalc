@@ -16,7 +16,7 @@ bound; review found wrong finite answers and cancellations it could not see. Thi
   coefficients are a power's, g_m = g₀·N_m/(m!·R₀^m), with N_m from the power module's recurrence; the integral's
   k-th coefficient is g₀·S_k/(k!·R₀^(k−1)), S_k exact. For ATAN and ATANH g₀ = 1/R₀ and the quotient is rounded once;
   for the roots g₀ = R₀^(−1/2) and the coefficient is rounded as the exact root of its exact square. ACOS negates.
-- `taylor-rules.ts`: `inverse` keeps the plain integral wherever a², the factor and the result stay finite, so those
+- `taylor-rules.ts`: `inverse` keeps the plain integral wherever a², the factor, the full product a′·g (its last term included, which the integral drops) and the result stay finite, so those
   answers do not change; otherwise, with every input finite, it takes the exact route. The start stays the worksheet
   function's own value, so its errors (ACOSH of a number whose square overflows) are unchanged.
 - The dyadic primitives of `exact-power-series-math.ts` are exported for it.

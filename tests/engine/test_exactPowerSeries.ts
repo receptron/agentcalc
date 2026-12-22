@@ -110,6 +110,8 @@ describe("the exact route of a power", () => {
     assert.deepEqual(exactPowerSeries([1 + 2 ** -52, 1e300], -1e18), [3.691929035829014e-97, -3.691929035829014e221]);
     // r·ln a_0 below the range ddExp's Taylor products keep.
     assert.deepEqual(exactPowerSeries([2, 1, 1], 2 ** -600), [1, 1.204959932551442e-181, 9.037199494135815e-182]);
+    // x's coefficient is a tie without p_0's excess over 1, so this one loses it if e^t drops t.
+    assert.deepEqual(exactPowerSeries([2, 1 + 3 * 2 ** -52], 1.5 * 2 ** -600), [1, 1.8074398988271644e-181]);
   });
 
   it("keeps a negative start's sign past the whole powers formed exactly, and rounds a half power's tie to even", () => {

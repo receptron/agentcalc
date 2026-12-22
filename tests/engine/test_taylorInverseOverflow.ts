@@ -68,6 +68,8 @@ describe("an inverse function whose steps in doubles leave the range", () => {
       ["ATAN", [5 * 2 ** 520, 5 * 3 * 2 ** 620, 5 * 9 * 2 ** 720], [2.2159148682685765e-127, 0]],
       // The factor's last term overflows though the integral drops it; the rounded x² cancelled to 0.
       ["ATANH", [0.9999999999, 1e140, -4.99999958579818e289], [4.99999958654818e149, 1.2500000876431404e289]],
+      // The square and factor stay finite, but the product's x² is NaN, which the integral would drop.
+      ["ATAN", [2, 1e110, 4e219], [2e109, -6.564347691428639e202]],
       // A start off 0 brings the radicand's sign into x².
       ["ASIN", [0.5, 0, 1e308], [0, 1.1547005383792515e308]],
       ["ACOS", [0.5, 0, 1e308], [0, -1.1547005383792515e308]],
