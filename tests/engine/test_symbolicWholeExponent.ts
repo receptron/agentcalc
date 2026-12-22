@@ -1,6 +1,6 @@
 // INTEG.TEXT reads an exponent as a whole power only where the engine computes that whole number too (#419): one that
-// is exactly whole but not as the engine has it leaves the body without a value at a negative base, so a text with one
-// there would answer for another body. Rerun the generated check with INTEG_SEED=<seed>.
+// is exactly whole but not as the engine has it can leave the body without a value at a negative base, so a text with
+// one there would answer for another body. Rerun the generated check with INTEG_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -42,20 +42,20 @@ function answersForTheBody(body: string, text: string): boolean {
 }
 
 describe("keepsWhole", () => {
-  it("keeps an exponent that is not whole, one whole to the engine too, and one not written from numbers alone", () => {
+  it("keeps an exponent that is not whole, and one whole to the engine too", () => {
     assert.ok(keepsWhole(fraction(5n, 2n), 2.5));
     assert.ok(keepsWhole(fraction(2n), 2));
     assert.ok(keepsWhole(fraction(-3n), -3));
     assert.ok(keepsWhole(fraction(0n), 0));
-    assert.ok(keepsWhole(fraction(2n), null));
     assert.ok(keepsWhole(fraction(1n, 3n), 1 / 3));
   });
 
-  it("refuses a whole exponent the engine computes off the whole number, or as another one", () => {
+  it("refuses a whole exponent the engine computes off the whole number, as another one, or not at all", () => {
     assert.ok(!keepsWhole(fraction(2n), 2.0000000000000004));
     assert.ok(!keepsWhole(fraction(1n), 0.9999999999999999));
     assert.ok(!keepsWhole(fraction(2n), 3));
     assert.ok(!keepsWhole(fraction(-1n), Number.NaN));
+    assert.ok(!keepsWhole(fraction(2n), null));
   });
 
   it("keptWhole passes the exponent where it keeps, and null where it does not or none was read", () => {
@@ -67,6 +67,19 @@ describe("keepsWhole", () => {
 });
 
 describe("INTEG.TEXT of a power whose exponent is whole exactly but not as the engine computes it (#419)", () => {
+  it("answers no text where x cancels from the exponent, so the engine's value is not known", () => {
+    const cancelling = "(2+0.1+0.2-0.3+(x-x))";
+    [`x^${cancelling}`, `POWER(x,${cancelling})*SIN(x)`, `SIN(x)^${cancelling}`].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
+  it("keeps an outer exponent the engine has whole though a constant power inside it is not", () => {
+    assert.equal(integralOf("x^(1^(2+0.1+0.2-0.3)+1)"), "1/3*x^3");
+  });
+
+  it("refuses the off exponent in a secant factor and in a substituted reciprocal power", () => {
+    ["x*SEC(x)^(2+0.1+0.2-0.3)", "2*x*(x^2-4)^(-1+(0.1+0.2-0.3)*256)"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
   it("answers no text for the issue's bodies, by ^ and by POWER", () => {
     SHAPES.forEach((shape) => assert.equal(integralOf(shape(OFF_TWO)), "#N/A", shape(OFF_TWO)));
     [(e: string) => `x^${e}`, (e: string) => `POWER(x,${e})*SIN(x)`].forEach((shape) => assert.equal(integralOf(shape(OFF_ONE)), "#N/A", shape(OFF_ONE)));

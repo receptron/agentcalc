@@ -80,12 +80,15 @@ function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
   return base.top.length === 0 ? null : bounded({ top: raised.bottom, bottom: raised.top });
 }
 
-/** base^exponent read, for ^ and POWER alike. */
+const isConstant = (ratio: Ratio): boolean => ratio.top.length <= 1 && ratio.bottom.length === 1;
+
+/** base^exponent read, for ^ and POWER alike; a power of x only where its whole exponent is whole to the engine too. */
 function powerOf(read: RatioReader, base: Expr, exponent: Expr): Ratio | null {
   const [left, right] = [read(base), read(exponent)];
-  const n = right === null ? null : wholeValue(right);
-  if (n !== null && !keepsWhole(fraction(n), floatOf(exponent))) return null;
-  return left === null || right === null ? null : wholePower(left, right);
+  if (left === null || right === null) return null;
+  // A constant power belongs to a numeric part, which is checked against the engine as a whole where it is read.
+  const n = isConstant(left) ? null : wholeValue(right);
+  return n !== null && !keepsWhole(fraction(n), floatOf(exponent)) ? null : wholePower(left, right);
 }
 
 /** Both sides of a binary node read and combined. */
