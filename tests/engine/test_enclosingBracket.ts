@@ -37,6 +37,17 @@ const shuffled = (random: Random, length: number): number[] =>
     .toSorted((left, right) => left.key - right.key)
     .map(({ index }) => index);
 
+/** `answers`, counting each `get` in `lookups`. */
+function countingGets(answers: Map<number, number>, lookups: { count: number }): Map<number, number> {
+  return new Proxy(answers, {
+    get: (target, key) => {
+      if (key === "get") lookups.count += 1;
+      const member: unknown = Reflect.get(target, key, target);
+      return typeof member === "function" ? member.bind(target) : member;
+    },
+  });
+}
+
 describe("scannedEnclosing", () => {
   it("gives the `(` holding each token, -1 at the top", () => {
     const enclosingOf = (body: string): number[] => {
@@ -70,6 +81,19 @@ describe("scannedEnclosing", () => {
     assert.equal(scannedEnclosing(counted, first, warmed), 1);
     const warm = readsFor(warmed);
     assert.ok(warm * 8 < cold, `${warm} tokens read after the sibling, ${cold} before`);
+  });
+
+  it("looks an answer up only at a token that has one", () => {
+    const CHAIN = "A1:IF(1,A1,S!B1)";
+    const bodies = [`SUM(${CHAIN})+SUM(${"1+".repeat(64)}1,${CHAIN})`, `SUM(${"1+".repeat(64)}1,${`SUM(${CHAIN}),`.repeat(8)}${CHAIN})`];
+    bodies.forEach((body) => {
+      const tokens = tokensOf(body);
+      const chainStarts = tokens.flatMap((token, index) => (token.text === "A1" && isOther(tokens[index + 1], ":") ? [index] : []));
+      const lookups = { count: 0 };
+      const known: EnclosingMemo = { answers: countingGets(new Map(), lookups), positions: [] };
+      chainStarts.forEach((at) => assert.equal(scannedEnclosing(tokens, at, known), plainEnclosing(tokens, at), `${body} at ${at}`));
+      assert.ok(lookups.count <= chainStarts.length, `${lookups.count} lookups for ${chainStarts.length} scans of ${body}`);
+    });
   });
 
   it(`gives the \`(\` the plain scan back finds, whatever was looked up before (ENCLOSING_BRACKET_SEED=${SEED})`, () => {

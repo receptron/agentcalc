@@ -6,20 +6,29 @@
 
 import { isOther, type FormulaToken } from "./formulaTokens";
 
-/** Answers found so far, by token index, and the highest index answered: a scan above it has nothing to look up. */
+/** Answers found so far, by token index, and those indices in ascending order: a scan walks a cursor down them, so it
+ *  looks an answer up only at a token that has one. */
 export interface EnclosingMemo {
   readonly answers: Map<number, number>;
-  highest: number;
+  readonly positions: number[];
 }
 
-export const enclosingMemo = (): EnclosingMemo => ({ answers: new Map(), highest: -1 });
+export const enclosingMemo = (): EnclosingMemo => ({ answers: new Map(), positions: [] });
 
 /** The index of the nearest `(` before `at` that no `)` between closes, or -1 at the top. `known` holds the answers
  *  found before and takes this one. */
 export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, known: EnclosingMemo): number {
+  const { positions } = known;
   let depth = 0;
+  let cursor = positionsAtMost(positions, at) - 1;
+  // The nearest answered index at or below the next lookup's, -1 when none is left; read only while the cursor is in range.
+  let answered = cursor >= 0 ? (positions[cursor] ?? -1) : -1;
   for (let index = at - 1; index >= 0; index -= 1) {
-    const reached = depth === 0 && index < known.highest ? known.answers.get(index + 1) : undefined;
+    while (answered > index + 1) {
+      cursor--;
+      answered = cursor >= 0 ? (positions[cursor] ?? -1) : -1;
+    }
+    const reached = depth === 0 && answered === index + 1 ? known.answers.get(answered) : undefined;
     if (reached !== undefined) return remembered(known, at, reached);
     if (isOther(tokens[index], ")")) depth++;
     if (isOther(tokens[index], "(")) depth--;
@@ -28,8 +37,20 @@ export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, kn
   return remembered(known, at, -1);
 }
 
+/** How many of the ascending `positions` are at most `at`. */
+function positionsAtMost(positions: readonly number[], at: number): number {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((positions[middle] ?? 0) <= at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 function remembered(known: EnclosingMemo, at: number, enclosing: number): number {
+  if (!known.answers.has(at)) known.positions.splice(positionsAtMost(known.positions, at), 0, at);
   known.answers.set(at, enclosing);
-  known.highest = Math.max(known.highest, at);
   return enclosing;
 }

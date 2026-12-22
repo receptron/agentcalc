@@ -35,8 +35,8 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   is not ordered: see Left open. `innermostGroup` is main's.
 - `enclosingBracket.ts` (new, pure apart from the memo it is handed): `scannedEnclosing`, the `(` holding a token by
   main's scan back, which stops at a token whose answer is known with every bracket between closed, so it never reads
-  more tokens than main's scan; it looks the memo up only below the highest index answered, so a scan above every
-  earlier answer reads as main's does.
+  more tokens than main's scan; it keeps the answered indices in order and walks a cursor down them, so it looks an
+  answer up only at a token that has one.
 - `rangeOperandBrackets.ts`: `scannedEnclosing` with a memo per pass (`passContext`, built only when the pass has a
   chain) in place of the backward scan per chain.
 
@@ -53,14 +53,14 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
 - Kept tests: the deep left-nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
   fails the test instead of hanging the run; `test_enclosingBracket.ts` checks `scannedEnclosing` against the plain
   scan back over generated token runs looked up in shuffled order, and pins a scan stopping at a sibling (counted
-  token reads); dropping the stop fails it. `test_rangeOperandBrackets.ts` counts, through the rewrite itself, the
+  token reads) and counts its memo lookups (one at most a scan); dropping the stop, or looking up at every token, fails it. `test_rangeOperandBrackets.ts` counts, through the rewrite itself, the
   reads of a token before many sibling chains: a memo per chain instead of per pass fails it. Bypassing the kind memo, or keying it one token off, fails the nested
   rewrite tests; keying it without `base` fails `test_rangeOperands.ts`'s two same-index groups of different kinds.
 
 ## Left open
 
 - #354: a pass over a nested chain still reads each level's content (`hasTopLevelValueOperator`, the slices), so the
-  rewrite is polynomial, not near linear, and a nested chain takes a pass per level.
+  rewrite is polynomial, not near linear, and a nested chain whose brackets go takes a pass per level.
 - #286: the flat families still take a pass per bracket pair, quadratic in their length.
 - Stack depth after warm-up: on main and on this branch, the deepest nest read after many shallow ones varies with V8's
   optimisation of the recursive readers, by far more than the frames this change saves or adds (adding one unused
