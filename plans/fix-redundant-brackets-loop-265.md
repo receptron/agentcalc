@@ -19,8 +19,10 @@ answers), static loop detection (changes lazy branches), special-casing self-ref
 ## Implementation
 
 - `src/engine/referencesOutsideGroups.ts`: the references an expression names outside a set of groups. Pure.
-- `withGroupsEvaluated` (evaluator.ts): on a failed group, read those references with `context.getCellValue`,
-  swallowing formula errors only, then throw the group's failure.
+- `withGroupsEvaluated` (evaluator.ts): on a failed group, read those references with `context.getCellValue` in
+  substitution's order (right to left), stopping at a read that throws a formula error as substitution does, then
+  throw the group's failure through `failureAt`. Reading in another order, or past a throw, settled competing spills
+  and loops differently from the bare spelling (review round 1).
 
 ## Verification
 
@@ -29,6 +31,13 @@ answers), static loop detection (changes lazy branches), special-casing self-ref
   (REDUNDANT_BRACKETS_SEED). Without the evaluator change the issue rows and the generated check fail.
 
 ## Left open
+
+- The reads make the bracketed spelling as deep as the bare one: a chain `=(1/0)+A2` copied down a thousand rows now
+  meets the engine's existing recursion limit where `=1/0+A2` and `=A2` chains already do. An explicit work stack for
+  dependency reads would lift it for every spelling; that is a separate engine change.
+- `=(1/0)+B1+Absent!B1` answers #DIV/0! (left first, `failureAt`) where the bare spelling answers the missing sheet's
+  #REF!, thrown while substituting. The reads and the loops they find match; which error wins is the ordinary
+  precedence question below.
 
 - The plugin rows added to #265 later (`(FALSE-'My Sheet'!C5)-F5:F6`, `ROWS(($A2):CHOOSE(...))`, the `IF(...)`
   row) are about ordinary error precedence and range chains, not reads; per the consult they go in a separate PR.

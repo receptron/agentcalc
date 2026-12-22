@@ -123,16 +123,14 @@ function rangeFailure(expr: string, decided: DecidedRange, context: EvaluatorCon
   return failureAt(expr, decided.rangeStart, propagatedError(code), context);
 }
 
-/** Reads each of `refs` for what reading does (a circular reference is found by its read), answering nothing; a read
- *  that fails is the formula's own failure to decide elsewhere. */
+/** Reads `refs` for what reading does (a circular reference is found by its read), answering nothing, in the order and
+ *  as far as substitution would read them: right to left, ending at a read that throws. */
 function readReferences(refs: readonly string[], context: EvaluatorContext): void {
-  refs.forEach((ref) => {
-    try {
-      context.getCellValue(ref);
-    } catch (failure) {
-      if (!isFormulaError(failure)) throw failure;
-    }
-  });
+  try {
+    refs.toReversed().forEach((ref) => context.getCellValue(ref));
+  } catch (failure) {
+    if (!isFormulaError(failure)) throw failure;
+  }
 }
 
 /** `expr` with each top-level bracketed part evaluated and written as its
