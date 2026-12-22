@@ -19,32 +19,35 @@ detection (changes lazy branches), special-casing self-reference (indirect loops
 What is permitted, stated once (review rounds 1-3 each found a read the earlier hand-made traversals did differently
 from the bare path): the rest of the formula is read by the evaluator's own path, not by a copy of it. The text it
 reads is the formula with each group written as its value, a failed group as 0, except a failed group naming a
-reference to a missing sheet, written as that reference, so its read throws where it would without the brackets and
-ends the reads there. Groups are still evaluated first and read their own references first, and `failureAt` may still
+reference to a missing sheet (`failedGroupForReads`), whose read throws and ends the reads: that reference is written
+alone where the bare spelling has it as a lone comparison side (its blank check throws before any value is read) and
+inside an operand otherwise (its read throws when substitution reaches it, right to left). Groups are still evaluated first and read their own references first, and `failureAt` may still
 read left operands after; neither is changed. So the bracketed spelling reads what the bare one reads only up to
 that group-first order: `=IFERROR((1/0+A2)+C1,C2)` reads A2 inside the group before C1, and with B1
 `=IFERROR(A1,7)`, `=(1/0+B1)+Absent!A1` reads B1 where `=1/0+B1+Absent!A1` stops at the missing sheet first.
 
 ## Implementation
 
-- `withGroupsEvaluated` (evaluator.ts): on a failed group, `readThrough` evaluates
-  `withOutcomesWritten(expr, groups, outcomes, failedGroupForReads(context))` with `context.evaluateFormula`, drops
-  its answer and any formula error, then throws the group's failure through `failureAt`. The success path writes the
-  groups with the same `withOutcomesWritten`. The text left after the groups holds no calls (they are replaced by their
-  values before), so the read-through draws nothing.
+- `src/engine/failedGroupForReads.ts` (pure): how a failed group is written for those reads.
+- `withGroupsEvaluated` (evaluator.ts): on a failed group, `readThrough` evaluates the text `withOutcomesWritten`
+  builds with `context.evaluateFormula`, drops its answer and any formula error, then throws the group's failure
+  through `failureAt`. The success path writes the groups with the same `withOutcomesWritten`. The user's calls are
+  replaced by their values before this, so none is replayed; an internal marker left in the text (EXPAND's blank,
+  `ARRAY.BLANK`) is evaluated again, and a precedent newly reached by the reads is calculated and may draw.
 
 ## Verification
 
+- `tests/engine/test_failedGroupForReads.ts`: the writer's cases both ways.
 - `tests/engine/test_redundantBracketReads.ts`: the issue's rows, loops through another cell and through a range,
   the non-circular cases keeping the group's error, an error left of the group winning, competing spills and
   comparisons settling as in the bare spelling, a missing sheet ending the reads (beside the group, inside another
-  group, inside a whole-formula group and a grouped comparison), reading on past a read answering an error, one
+  group, inside a whole-formula group, a grouped comparison and an arithmetic comparison side), reading on past a read answering an error, one
   iteration pass, iteration on, and a generated comparison of `(lead) op tail` against `lead op tail` over arithmetic,
   concatenation and comparison (REDUNDANT_BRACKETS_SEED). On main's evaluator all but the non-circular, precedence
   and iteration-on checks fail.
 - Differential, main's evaluator against this one, on generated loop-free formulas with nested groups over values,
-  errors, blanks, text, a spill and a missing sheet: a throwaway harness (not kept; the generated suite above holds its
-  property), identical grids on the seeds tried.
+  errors, blanks, text, a spill and a missing sheet: a throwaway harness, not kept, identical grids on the seeds tried. The generated
+  suite above compares the two spellings at this head; it does not compare against main.
 
 ## Left open
 

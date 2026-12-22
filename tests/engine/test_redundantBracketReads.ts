@@ -78,11 +78,16 @@ describe("a failing group beside a reference", () => {
       ["=(1/0)+B1+(Absent!A1*2)", 7, "=1/0+B1+Absent!A1*2"],
       ["=(Absent!A1=B1+1)", 7, "=Absent!A1=B1+1"],
       ["=(Absent!A1=B1)=1", 7, "=Absent!A1=B1=1"],
+      ["=IFERROR((Absent!A1*2)=B1,1)", REF_ERROR, "=IFERROR(Absent!A1*2=B1,1)"],
     ].forEach(([formula, b1, bareFormula]) => {
       const [bracketed, bare] = bothSpellings({ B1: "=IFERROR(A1,7)" }, String(formula), bareFormula === undefined ? undefined : String(bareFormula));
       assert.deepEqual(bracketed[0]?.[1], b1, String(formula));
       assert.deepEqual(bare[0]?.[1], b1, String(formula));
     });
+  });
+
+  it("finds a loop behind a missing sheet inside a comparison side", () => {
+    ["=IFERROR((Absent!A1*2)=A1,7)", "=IFERROR(Absent!A1*2=A1,7)"].forEach((formula) => assert.deepEqual(answerAt({ A1: formula }, "A1"), REF_ERROR, formula));
   });
 
   it("reads on past a reference answering an error", () => {
