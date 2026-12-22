@@ -23,10 +23,8 @@ const ROOT_TOLERANCE = 1e-13;
 // to 0 and the search runs out of iterations instead.
 const SMALLEST_TOLERANCE = 4 * Number.MIN_VALUE;
 const toleranceOn = (scale: number): number => Math.max(ROOT_TOLERANCE * scale, SMALLEST_TOLERANCE);
-// A root far below its first tolerance (a tail of a shape below 1 holds the quantile far inside the spread) is sought
-// again, each round's tolerance ROOT_TOLERANCE of the last, until relative to itself: enough rounds to reach the
-// smallest double.
-const ROOT_REFINEMENTS = Math.ceil(Math.log(Number.MIN_VALUE) / Math.log(ROOT_TOLERANCE));
+// The least magnitude a root is sought down to on its log scale.
+const SMALLEST_LOG_MAGNITUDE = Math.log(Number.MIN_VALUE);
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
 function exactBBeatsA(a: BetaShape, b: BetaShape): number {
@@ -101,14 +99,23 @@ const logSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(beta) / Ma
  *  bracketed and found to digits of its own width (never 0, so the bracket's doublings stay finite). */
 const rootScale = (a: BetaShape, b: BetaShape): number => Math.max(Number.MIN_VALUE, Math.min(1, Math.hypot(logSpreadOf(a), logSpreadOf(b))));
 
-/** `root`, found to `tolerance`, sought again within that tolerance until it is found relative to itself; the last
- *  estimate stands where a round finds no sign change about it. */
-function refinedRoot(f: (u: number) => number, root: number, tolerance: number, rounds: number): number {
-  if (rounds === 0 || tolerance <= ROOT_TOLERANCE * Math.abs(root)) return root;
-  const finer = toleranceOn(Math.max(Math.abs(root), tolerance));
-  if (!(finer < tolerance)) return root;
-  const refined = brentRoot(f, root - tolerance, root + tolerance, finer);
-  return isSpreadsheetErrorValue(refined) ? root : refinedRoot(f, refined, finer, rounds - 1);
+/** The root's sign: its estimate's where that is past its tolerance, else the side of 0 the distribution puts it. */
+function rootSign(f: (u: number) => number, root: number, tolerance: number): number {
+  if (Math.abs(root) > tolerance) return Math.sign(root);
+  const atZero = f(0);
+  return atZero === 0 ? 0 : -Math.sign(atZero);
+}
+
+/** `root`, found to `tolerance`, sought again relative to itself where that tolerance is coarse beside it (a tail of a
+ *  shape below 1 holds the quantile far inside the spread): over ln|u| within the tolerance, where the distribution
+ *  is smooth across the many decades it may span. The estimate stands where that finds no sign change. */
+function refinedRoot(f: (u: number) => number, root: number, tolerance: number): number {
+  if (tolerance <= ROOT_TOLERANCE * Math.abs(root)) return root;
+  const sign = rootSign(f, root, tolerance);
+  if (sign === 0) return 0;
+  const low = Math.abs(root) > tolerance ? Math.log(Math.abs(root) - tolerance) : SMALLEST_LOG_MAGNITUDE;
+  const found = brentRoot((s) => f(sign * Math.exp(s)), low, Math.log(Math.abs(root) + tolerance), ROOT_TOLERANCE);
+  return isSpreadsheetErrorValue(found) ? root : sign * Math.exp(found);
 }
 
 /** The log ratio ln pB − ln pA's lower `tail` quantile. */
@@ -119,7 +126,7 @@ function logRatioQuantile(a: BetaShape, b: BetaShape, tail: number, quadrature: 
   if (!bracket) return NUM_ERROR;
   const tolerance = toleranceOn(scale);
   const root = brentRoot(f, bracket[0], bracket[1], tolerance);
-  return isSpreadsheetErrorValue(root) ? root : refinedRoot(f, root, tolerance, ROOT_REFINEMENTS);
+  return isSpreadsheetErrorValue(root) ? root : refinedRoot(f, root, tolerance);
 }
 
 const liftOf = (u: number): Read<number> => (Number.isFinite(Math.expm1(u)) ? Math.expm1(u) : NUM_ERROR);

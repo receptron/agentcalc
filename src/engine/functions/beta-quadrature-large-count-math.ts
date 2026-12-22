@@ -85,8 +85,16 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
   return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
 }
 
-/** The logit of 1/e^u, where a B scaled by e^u ends, from u itself: 1/e^u near 1 would round the end's place away. */
-const scaledEndLogit = (logScale: number): number[] => (logScale > 0 ? [-Math.log(Math.expm1(logScale))] : []);
+/** The logit of x where e^u·x is a given ln y, or none past 1. */
+const logitBelowScaled = (logY: number, logScale: number): number[] => {
+  const logX = logY - logScale;
+  return logX < 0 ? [logX - Math.log(-Math.expm1(logX))] : [];
+};
+
+/** For a lift, where B scaled by e^u ends and turns, as logits from u and B's logits themselves: B's x breaks and its
+ *  end, 1/e^u, round to 1 together once u is small, and the transition just below the end is lost with them. */
+const scaledLogits = (b: BetaShape, logScale: number): number[] =>
+  logScale === 0 ? [] : [0, ...aroundLogit(b).map((t) => pointAtLogit(t).logX)].flatMap((logY) => logitBelowScaled(logY, logScale));
 
 /** Breaks at a shape's logit spreads about its centre, which its x breaks lose once they round to 1. */
 const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
@@ -160,7 +168,7 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
     return density === 0 ? 0 : density * g(point);
   };
   // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
-  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], scaledEndLogit(logScale));
+  const breaks = logitBreaks(a, interior, logScale === 0 ? [a, b] : [a], scaledLogits(b, logScale));
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
   if (breaks.length === 0) return Number.NaN;
