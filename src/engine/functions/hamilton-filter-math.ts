@@ -5,6 +5,7 @@
  */
 
 import { dot, transpose } from "./linear-algebra-math";
+import { compensatedDot } from "./compensatedDot";
 import { tallKeptSvd } from "./svd-math";
 import { scaledBy, scaleExponent } from "./pairScale";
 import { saturatedPowerOfTwo } from "./overflowSaturation";
@@ -40,7 +41,12 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   if (isSpreadsheetErrorValue(svd)) return svd;
   const exponent = scaleExponent(targets);
   const scaledTargets = scaledBy(targets, exponent);
-  const weights = transpose(svd.u).map((direction) => dot(direction, scaledTargets));
-  const trend = svd.u.map((row) => saturatedPowerOfTwo(dot(row, weights), exponent));
-  return { trend, cycle: targets.map((value, at) => value - (trend[at] ?? 0)) };
+  const weights = transpose(svd.u).map((direction) => compensatedDot(direction, scaledTargets));
+  const scaledTrend = svd.u.map((row) => dot(row, weights));
+  // The cycle is formed before restoring: a fitted value past the largest number can leave a residual within it.
+  const scaledCycle = scaledTargets.map((value, at) => value - (scaledTrend[at] ?? 0));
+  return {
+    trend: scaledTrend.map((value) => saturatedPowerOfTwo(value, exponent)),
+    cycle: scaledCycle.map((value) => saturatedPowerOfTwo(value, exponent)),
+  };
 }
