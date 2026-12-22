@@ -127,7 +127,7 @@ const POINTS = [-2.5, -0.5, 0.3, 1, 3, 1e10];
 function identityBody(random: Random): string {
   const [v, c, d] = [pick(random, VARYING), pick(random, SCALES), pick(random, VARYING)];
   const shapes = [`(${v}) - (${v})`, `${c}*(${v}) - ${c}*(${v})`, `${c}*(${v}) + -${c}*(${v})`, `0*(${v}) + ${c}`];
-  const overDivisor = [`${c}*(${v})/(${d}) + -${c}*(${v})/(${d})`, `x/(${d})/(${v}) + -x/(${d})/(${v})`];
+  const overDivisor = [`${c}*(${v})/(${d}) + -${c}*(${v})/(${d})`, `${c}*(${v})/(${d}) - (${v})*${c}/(${d})`, `x/(${d})/(${v}) + -x/(${d})/(${v})`];
   return pick(random, [...shapes, ...overDivisor, `(${v})/(${v})*${c}`, `(${v})^0 - ${c}`, "x + -x", `x^1*${c} - ${c}*x`]);
 }
 
@@ -152,7 +152,6 @@ describe(`constantValue (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
     [
       "x+1-x",
       "2*x/(x+1)+-2*x/(1+x)",
-
       "(x+1)/x+-(x+1)/x",
       "x/10-0.1*x",
       "(x+1)*(x-1)-x^2",

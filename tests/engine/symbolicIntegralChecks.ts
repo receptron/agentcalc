@@ -29,9 +29,23 @@ export const FUNCTIONS = ["EXP", "SIN", "COS", "SINH", "COSH"];
 
 export const coefficient = (random: Random): string => `(${pick(random, SMALL)})`;
 
-/** A sum of one to three terms, each a coefficient times a shape. */
-export const generatedBody = (random: Random, shapes: readonly ((random: Random) => string)[]): string =>
-  Array.from({ length: 1 + Math.floor(random() * 3) }, () => `${coefficient(random)}*${pick(random, shapes)(random)}`).join(" + ");
+interface Term {
+  scale: number;
+  shape: string;
+}
+
+/** Whether some shape's coefficients sum to 0 (none is 0 alone): the engine takes such a sum as 0 only through its identities. */
+function cancelsOnPaper(terms: readonly Term[]): boolean {
+  const sums = new Map<string, number>();
+  terms.forEach(({ scale, shape }) => sums.set(shape, (sums.get(shape) ?? 0) + scale));
+  return [...sums.values()].includes(0);
+}
+
+/** A sum of one to three terms, each a coefficient times a shape, redrawn while its terms cancel on paper. */
+export function generatedBody(random: Random, shapes: readonly ((random: Random) => string)[]): string {
+  const terms = Array.from({ length: 1 + Math.floor(random() * 3) }, () => ({ scale: pick(random, SMALL), shape: pick(random, shapes)(random) }));
+  return cancelsOnPaper(terms) ? generatedBody(random, shapes) : terms.map(({ scale, shape }) => `(${scale})*${shape}`).join(" + ");
+}
 
 /** F' against f at a point, both through the engine; true where f has no value there. */
 export function derivativeMatches(body: string, text: string, point: number): boolean {

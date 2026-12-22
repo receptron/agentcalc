@@ -117,7 +117,7 @@ const isNegatedParameter = (a: Expr, b: Expr): boolean => b.kind === "negate" &&
 const isQuotient = (node: Expr): node is Arithmetic => node.kind === "arithmetic" && node.operator === "/";
 
 /**
- * Whether a ± b is 0 wherever the engine has a value for it: a − a, x + (−x), c·V ∓ ±c·V of one V, or such numerators
+ * Whether a ± b is 0 wherever the engine has a value for it at a zero or normal x: a − a, x + (−x), c·V ∓ ±c·V of one V, or such numerators
  * over one divisor, as the engine divides a value and its negation to a result and its negation.
  */
 function cancelsByIdentity(left: Expr, right: Expr, operator: string): boolean {

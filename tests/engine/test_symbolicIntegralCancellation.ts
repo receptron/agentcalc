@@ -21,6 +21,8 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
       ...["((0*x+2)^(2+(0.1+0.2-0.3)*16)-4)*2^48", "(x+1)^(0*x+(-1+1/2^46-(0.1+0.2-0.3)*256))", "x^(0*x-1+1/100000000000000)"],
       // Over one divisor only where the numerators cancel by an identity, the divisor written alike.
       ...["((0.1+0.2)*x/(x+1)+(-0.3)*x/(x+1))*2^54+x", "(1)*x/(x^2+1)+(-1)*x/(1+x^2)+x", "(x+1)/(x^2+1)+(-(x+1))/(x^2+1)+x"],
+      // Three terms that cancel only on paper: at a subnormal-scale x the engine flushes some products and not others.
+      ...["(1)*x^3/(x^4 + 3) + (1)*x^3/(x^4 + 3) + (-2)*x^3/(x^4 + 3)", "(-1)*x^3 + (-2)*x^3 + (3)*x^3", "(1)*x^0+(1)*x^2+(-1)*x^2"],
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 
@@ -57,6 +59,7 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
     assert.equal(integralOf("(1)*x^3/(x^4 + 2) + (-1)*x^3/(x^4 + 2) + (1)*x^3/(x^4 + 5)"), "1/4*LN(ABS(x^4 + 5))");
     assert.equal(integralOf("((3*x)/(x+5))/(x^2+1) + (((-3)*x)/(x+5))/(x^2+1) + x"), "1/2*x^2");
     assert.equal(integralOf("x/(x^2+1) + (-x)/(x^2+1) + x"), "1/2*x^2");
+    assert.equal(integralOf("2*x/(x+1)-x*2/(x+1) + x"), "1/2*x^2");
   });
 
   it("still reads parts with x that do not read as a constant, as before", () => {
