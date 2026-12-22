@@ -8,7 +8,7 @@ import { forTrials, type Random } from "./seededRandom.ts";
 import { linearSumAssignment, assignmentCost } from "../../src/engine/functions/assignment-math.ts";
 import { maxWeightMatching, type WeightedEdge } from "../../src/engine/functions/matching-math.ts";
 import { maxFlow, type Arc } from "../../src/engine/functions/max-flow-math.ts";
-import type { StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const NETWORK_FLOWS_SEED = 20261222;
 const TRIALS = 300;
@@ -208,6 +208,23 @@ describe("network flows: blanks, negative weights and competing errors", () => {
     ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => assert.deepEqual(spilledBeside(`=${name}(A1:C1, 1/0, 2)`, failed), [["#N/A"]], name));
     assert.deepEqual(spilledBeside("=GRAPH.MATCHING(A1:C1, 1/0)", failed), [["#N/A"]]);
     assert.deepEqual(spilledColumnBeside("=ASSIGNMENT(A1:C1, 1/0)", failed), ["#N/A"]);
+  });
+});
+
+describe("network flows: later argument errors and empty answers", () => {
+  const ONE_EDGE: StoredCellValue[][] = [[1, 2, 3]];
+
+  it("passes on a part's or flag's own error", () => {
+    ["GRAPH.MAXFLOW", "GRAPH.MINCUT"].forEach((name) => assert.deepEqual(spilledBeside(`=${name}(A1:C1, 1, 2, NA())`, ONE_EDGE), [["#N/A"]], name));
+    assert.deepEqual(spilledBeside("=GRAPH.MATCHING(A1:C1, NA())", ONE_EDGE), [["#N/A"]]);
+    assert.deepEqual(spilledColumnBeside("=ASSIGNMENT(A1:C1, NA())", ONE_EDGE), ["#N/A"]);
+  });
+
+  it("answers one blank cell for no flow, no cut edge and no matched pair", () => {
+    const shape = (call: string): CellValue[][] => spilledBeside(`=ROWS(${call})&"x"&COLUMNS(${call})`, ONE_EDGE);
+    assert.deepEqual(shape('GRAPH.MAXFLOW(A1:C1, 2, 1, "flows")'), [["1x1"]]);
+    assert.deepEqual(shape("GRAPH.MINCUT(A1:C1, 2, 1)"), [["1x1"]]);
+    assert.deepEqual(shape("GRAPH.MATCHING({1,1,4})"), [["1x1"]]);
   });
 });
 

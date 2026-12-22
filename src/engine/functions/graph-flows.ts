@@ -159,7 +159,7 @@ const EDGES = "edges is a two-column (source, target) or three-column (source, t
     handler: maxFlowHandler,
     minArgs: 3,
     maxArgs: 4,
-    description: `Returns the maximum flow from source to sink over directed edges whose third column is the capacity (every capacity 1 with two columns; parallel edges add their capacities), as networkx's maximum_flow; part "flows" spills source, target and flow of each edge carrying flow; #NUM! for a negative capacity or source = sink; ${EDGES} (not an Excel function)`,
+    description: `Returns the maximum flow from source to sink over directed edges whose third column is the capacity (every capacity 1 with two columns; parallel edges add their capacities), as networkx's maximum_flow (part "value", the default); part "flows" spills source, target and flow of each edge carrying flow; #NUM! for a negative capacity or source = sink; ${EDGES} (not an Excel function)`,
     examples: ['GRAPH.MAXFLOW(A2:C40, "plant", "store")', 'GRAPH.MAXFLOW(A2:C40, "plant", "store", "flows")'],
   },
   {
@@ -167,7 +167,7 @@ const EDGES = "edges is a two-column (source, target) or three-column (source, t
     handler: minCutHandler,
     minArgs: 3,
     maxArgs: 4,
-    description: `Returns the edges of the minimum cut separating source from sink as source, target and capacity, as networkx's minimum_cut (edges and capacities read as GRAPH.MAXFLOW reads them); part "value" answers the cut's capacity, "side" spills the nodes on the source's side; ${EDGES} (not an Excel function)`,
+    description: `Returns the edges of the minimum cut separating source from sink as source, target and capacity, as networkx's minimum_cut (edges and capacities read as GRAPH.MAXFLOW reads them; part "edges", the default); part "value" answers the cut's capacity, "side" spills the nodes on the source's side; ${EDGES} (not an Excel function)`,
     examples: ['GRAPH.MINCUT(A2:C40, "plant", "store")', 'GRAPH.MINCUT(A2:C40, "plant", "store", "value")'],
   },
   {
