@@ -731,10 +731,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ======================================================================
 
 This package also includes code ported from statsforecast (https://github.com/Nixtla/statsforecast), version 2.1.1,
-Copyright Nixtla, licensed under the Apache License 2.0 (its text is given above, under Formulon):
+Copyright 2022 Nixtla, licensed under the Apache License 2.0 (its text is given above, under Formulon):
 
 - src/engine/functions/croston-math.ts, from python/statsforecast/models.py (_croston_classic, _croston_sba,
   _croston_optimized, _tsb, _adida, _intervals) and src/ses.cpp (ses_forecast, ses_sse, golden_section_ses,
   chunk_forecast)
+- tests/tools/generate_croston_reference.py, a Python transcription of the same src/ses.cpp functions and of
+  _intervals, _croston_optimized and _adida, used to generate test references
 
-The ported code was translated from C++ and Python to TypeScript and adapted to this engine.
+The ported code was translated from C++ and Python to TypeScript (and from C++ to Python for the generator) and
+adapted to this engine.

@@ -23,6 +23,13 @@ describe("CROSTON on a worked example", () => {
     assert.deepEqual(croston(',"classic",3'), [[sizes / interval], [sizes / interval], [sizes / interval]]);
   });
 
+  it("smooths the sizes and the intervals each by its own alpha", () => {
+    const sizes = 0.3 * 4 + 0.7 * (0.3 * 5 + 0.7 * 3);
+    const intervals = 0.2 * 2 + 0.8 * (0.2 * 3 + 0.8 * 2);
+    const classic = Number(croston(',"classic",1,{0.3,0.2}')[0]?.[0]);
+    assert.ok(Math.abs(classic - sizes / intervals) <= 1e-12 * (sizes / intervals), String(classic));
+  });
+
   it("scales SBA by 1 − α/2 of the intervals' smoothing", () => {
     const classic = Number(croston(',"classic",1,{0.3,0.2}')[0]?.[0]);
     assert.equal(croston(',"sba",1,{0.3,0.2}')[0]?.[0], classic * 0.9);
