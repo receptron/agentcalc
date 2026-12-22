@@ -63,13 +63,18 @@ const EXACT_SHARE = 1e-12;
 const atMost = (actual: CellValue | undefined, expected: number): boolean =>
   typeof actual === "number" && actual <= expected + CRITERION_SHARE * Math.max(1, Math.abs(expected));
 
+// auto.arima ranks by AIC for this few points whatever criterion is asked for.
+const AIC_ONLY_POINTS = 3;
+const effectiveCriterion = (each: ArimaAutoCase): ArimaAutoCase["criterion"] => (each.values.length <= AIC_ONLY_POINTS ? "aic" : each.criterion);
+
 const near = (actual: CellValue | undefined, expected: number, share: number): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= share * Math.max(1, Math.abs(expected));
 
-/** auto.arima's label for a visit's orders under the case's differencing. */
+/** forecast's arima.string for a visit's orders under the case's differencing. */
 function labelOf(each: ArimaAutoCase, [p, q, sp, sq, constant]: ReferenceVisit["orders"]): string {
-  const seasonal = each.period > 1 ? `(${sp},${each.seasonalD},${sq})[${each.period}]` : "";
-  const suffix = !constant ? "" : each.d + each.seasonalD === 0 ? " with non-zero mean" : " with drift";
+  const seasonal = each.period > 1 && sp + each.seasonalD + sq > 0 ? `(${sp},${each.seasonalD},${sq})[${each.period}]` : "";
+  const undifferenced = each.d + each.seasonalD === 0;
+  const suffix = constant ? (undifferenced ? " with non-zero mean" : " with drift") : undifferenced ? " with zero mean" : "";
   return `ARIMA(${p},${each.d},${q})${seasonal}${suffix}`;
 }
 
@@ -105,28 +110,31 @@ function assertCriteria(each: ArimaAutoCase, rows: CellValue[][]): void {
   });
 }
 
-/** The chosen row holds the least criterion, first among equals, and the summary names it. */
+/** The chosen row holds the least criterion, first among equals, and the summary names it, then is ARIMA's. */
 function assertChosen(each: ArimaAutoCase, cells: CellValue[], chosenAt: number): void {
   const scores = cells.map((cell) => (typeof cell === "number" ? cell : Number.POSITIVE_INFINITY));
   assert.equal(scores.indexOf(Math.min(...scores)), chosenAt);
+  if (each.best === null) return;
   const summary = spilledBeside(formula(each, "summary"), column(each));
-  assert.deepEqual(summary[0]?.slice(0, 2), ["model", each.best === null ? undefined : labelOf(each, each.best)]);
+  assert.deepEqual(summary[0]?.slice(0, 2), ["model", labelOf(each, each.best)]);
+  assert.deepEqual(summary.slice(1), spilledBeside(arimaFormula(each, each.best, "summary"), column(each)));
 }
 
 const logLikelihoodOf = (table: CellValue[][]): CellValue | undefined => table.find((row) => row[0] === "Log Likelihood")?.[1];
 
-/** A criterion at statsmodels' optimum or below; where above, the model is not chosen, scores above the chosen one,
- *  and its log-likelihood is ARIMA's own for those orders, a genuine fit at another optimum. */
+/** A criterion at statsmodels' optimum or below. One that differs is ARIMA's own fit for those orders, at another
+ *  optimum; where above, the model is also not chosen and scores above the chosen one. */
 function assertReached(each: ArimaAutoCase, rows: CellValue[][], chosenAt: number): void {
-  const cells = rows.map((row) => row[CRITERION_COLUMN[each.criterion]]);
+  const cells = rows.map((row) => row[CRITERION_COLUMN[effectiveCriterion(each)]]);
   const chosen = cells[chosenAt];
   each.visits.forEach((visit, at) => {
     const [cell, label] = [cells[at], labelOf(each, visit.orders)];
     if (visit.criterion === null) return assert.equal(cell, "#NUM!", label);
-    if (atMost(cell, visit.criterion)) return;
-    assert.ok(at !== chosenAt && typeof cell === "number" && typeof chosen === "number" && cell > chosen, `${label}: ${String(cell)} vs ${visit.criterion}`);
+    if (near(cell, visit.criterion, CRITERION_SHARE)) return;
     const own = logLikelihoodOf(spilledBeside(arimaFormula(each, visit.orders, "summary"), column(each)));
     assert.equal(rows[at]?.[1], own, `${label}: ARIMA's own fit`);
+    if (atMost(cell, visit.criterion)) return;
+    assert.ok(at !== chosenAt && typeof cell === "number" && typeof chosen === "number" && cell > chosen, `${label}: ${String(cell)} vs ${visit.criterion}`);
   });
 }
 
@@ -155,7 +163,7 @@ describeReference(
     assertCriteria(each, rows);
     assertReached(each, rows, chosenAt);
     if (each.best === null) return;
-    const cells = rows.map((row) => row[CRITERION_COLUMN[each.criterion]]);
+    const cells = rows.map((row) => row[CRITERION_COLUMN[effectiveCriterion(each)]]);
     assertChosen(each, cells, chosenAt);
     assertForecast(each, cells[chosenAt], chosenAt);
   },

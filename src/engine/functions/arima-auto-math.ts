@@ -6,6 +6,9 @@
  * forecast's `nsdiffs(test = "seas")`. The fits and tests are injected. Pure.
  */
 
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { polynomialRoots } from "./polynomial-math";
+
 /** A candidate's free orders: p, q, P, Q, and whether it carries a constant (a mean, or a drift once differenced). */
 export interface AutoOrders {
   p: number;
@@ -128,15 +131,42 @@ export function neighbours(best: AutoOrders, bounds: SearchBounds): AutoOrders[]
   return [...seasonal, ...plain, orders(p, q, sp, sq, !c)].filter((candidate) => withinBounds(candidate, bounds));
 }
 
+// myarima's screen: a model with an AR or MA root this close to the unit circle is not chosen.
+const LEAST_ROOT_MODULUS = 1.01;
+// myarima drops trailing lag coefficients this small before taking the roots.
+const NEGLIGIBLE_COEFFICIENT = 1e-8;
+
+/** The smallest root modulus of 1 + Σ cᵢzⁱ, trailing negligible terms dropped; null where the roots cannot be taken. */
+function leastRootModulus(lags: readonly number[]): number | null {
+  const last = lags.findLastIndex((value) => Math.abs(value) > NEGLIGIBLE_COEFFICIENT);
+  if (last < 0) return Number.POSITIVE_INFINITY;
+  const roots = polynomialRoots([1, ...lags.slice(0, last + 1)]);
+  return isSpreadsheetErrorValue(roots) ? null : Math.min(...roots.map(({ re, im }) => Math.hypot(re, im)));
+}
+
+/** forecast's myarima: whether a fit's multiplied-out AR polynomial 1 − Σ rᵢzⁱ or MA polynomial 1 + Σ mᵢzⁱ has a
+ *  root within LEAST_ROOT_MODULUS of the origin, or roots that cannot be taken; such a model is never chosen. */
+export function nearUnitRoot(ar: readonly number[], ma: readonly number[]): boolean {
+  const moduli = [leastRootModulus(ar.map((value) => -value)), leastRootModulus(ma)];
+  return moduli.some((modulus) => modulus === null || modulus < LEAST_ROOT_MODULUS);
+}
+
 const better = (visit: Visit, best: Visit | undefined): boolean =>
   visit.criterion !== null && (best?.criterion === null || best === undefined || visit.criterion < best.criterion);
 
-/** The stepwise search: every model fitted, in order, and the best (undefined when no fit succeeded). */
-export function stepwiseSearch(bounds: SearchBounds, criterionOf: (orders: AutoOrders) => number | null): { visits: Visit[]; best: Visit | undefined } {
+/** The stepwise search: every model fitted, in order, the best (undefined when no fit succeeded), and whether it
+ *  stopped because `exhausted` said the work allowed was spent, before fitting a model. */
+export function stepwiseSearch(
+  bounds: SearchBounds,
+  criterionOf: (orders: AutoOrders) => number | null,
+  exhausted: () => boolean = () => false,
+): { visits: Visit[]; best: Visit | undefined; stopped: boolean } {
   const visits: Visit[] = [];
-  const state: { best: Visit | undefined } = { best: undefined };
+  const state: { best: Visit | undefined; stopped: boolean } = { best: undefined, stopped: false };
   const tryModel = (candidate: AutoOrders): boolean => {
-    if (visits.length >= MAX_MODELS || visits.some((visit) => sameOrders(visit.orders, candidate))) return false;
+    if (state.stopped || visits.length >= MAX_MODELS || visits.some((visit) => sameOrders(visit.orders, candidate))) return false;
+    state.stopped = exhausted();
+    if (state.stopped) return false;
     const visit = { orders: candidate, criterion: criterionOf(candidate) };
     visits.push(visit);
     if (!better(visit, state.best)) return false;
@@ -149,7 +179,7 @@ export function stepwiseSearch(bounds: SearchBounds, criterionOf: (orders: AutoO
     if (visits.length < MAX_MODELS && moved()) search();
   };
   search();
-  return { visits, best: state.best };
+  return { visits, best: state.best, stopped: state.stopped };
 }
 
 /** The series differenced once: each point less the one before. */

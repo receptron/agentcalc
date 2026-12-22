@@ -4,13 +4,23 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { fitted, horizonArg, pointsArg } from "./arima";
 import { arimaSpecOf, enoughPoints, leastPoints, trendNames, withTrend, type Trend } from "./arima-args-math";
-import { differencesNeeded, searchBounds, seasonalDifferencesNeeded, seasonalStrength, stepwiseSearch, type AutoOrders, type Visit } from "./arima-auto-math";
+import {
+  differenced,
+  differencesNeeded,
+  nearUnitRoot,
+  searchBounds,
+  seasonalDifferencesNeeded,
+  seasonalStrength,
+  stepwiseSearch,
+  type AutoOrders,
+  type Visit,
+} from "./arima-auto-math";
 import { arimaForecasts, fitArima, type ArimaFit } from "./arima-fit-math";
-import { differencingStates, type ArimaSpec } from "./arima-model-math";
+import { armaStates, differencingStates, reducedAr, reducedMa, splitParams, type ArimaSpec } from "./arima-model-math";
 import { arimaCriteria, arimaNames, forecastTable, summaryTable } from "./arima-table-math";
 import { kpssTest } from "./kpss-math";
 import type { Matrix } from "./matrix-math";
@@ -29,6 +39,8 @@ const KPSS_LAG_SCALE = 3 / 13;
 const STRENGTH_STL = { seasonal: 11, innerIter: 2, outerIter: 0 };
 // auto.arima falls back to AIC for this few points.
 const AIC_ONLY_POINTS = 3;
+// The most filter work (optimiser steps × points × states²) one search may spend over all its candidates.
+const WORK_BUDGET = 5e8;
 
 /** The differencing the search keeps fixed, and the season. */
 interface Differencing {
@@ -45,6 +57,8 @@ interface Fitted {
   fit: ArimaFit;
   criteria: ReturnType<typeof arimaCriteria>;
   logLikelihood: number;
+  /** Whether myarima's root screen lets the model be chosen. */
+  eligible: boolean;
 }
 
 /** ARIMA.AUTO's period: left out or 1 for no season, else a whole number from 2; #NUM! otherwise. */
@@ -71,18 +85,29 @@ function strengthOf(period: number): (series: readonly number[]) => number {
   };
 }
 
+const seasonallyDifferenced = (values: readonly number[], period: number): number[] => values.slice(period).map((value, at) => value - (values[at] ?? 0));
+
 /** D, then d over the seasonally differenced series. */
 function differencingOf(values: readonly number[], period: number): Differencing {
   const seasonalD = seasonalDifferencesNeeded(values, period, strengthOf(period));
-  const deseasoned = seasonalD === 0 ? values : values.slice(period).map((value, at) => value - (values[at] ?? 0));
+  const deseasoned = seasonalD === 0 ? [...values] : seasonallyDifferenced(values, period);
   return { d: differencesNeeded(deseasoned, kpssPValue), seasonalD, period };
+}
+
+/** Whether the series is constant once differenced as chosen: auto.arima then fits a fixed deterministic model, which
+ *  a likelihood with no innovation variance cannot. */
+function deterministic(values: readonly number[], { d, seasonalD, period }: Differencing): boolean {
+  const deseasoned = seasonalD === 0 ? [...values] : seasonallyDifferenced(values, period);
+  const series = Array.from({ length: d }).reduce<number[]>((current) => differenced(current), deseasoned);
+  return series.every((value) => value === series[0]);
 }
 
 /** The trend a candidate's constant stands for: a mean without differencing, a drift with one difference. */
 const trendOf = (orders: AutoOrders, differencing: Differencing): Trend => (!orders.constant ? "n" : differencing.d + differencing.seasonalD === 0 ? "c" : "t");
 
-/** A candidate fitted as ARIMA fits it; null where the series is too short for it or the fit fails. */
-function fitCandidate(values: number[], orders: AutoOrders, differencing: Differencing): Fitted | null {
+/** A candidate fitted as ARIMA fits it, its work told to `meter` in units of points × states²; null where the series
+ *  is too short for it or the fit fails. */
+function fitCandidate(values: number[], orders: AutoOrders, differencing: Differencing, meter: (work: number) => void): Fitted | null {
   const trend = trendOf(orders, differencing);
   const regressors = withTrend(
     trend,
@@ -93,27 +118,32 @@ function fitCandidate(values: number[], orders: AutoOrders, differencing: Differ
   const seasonal = period > 1 ? [orders.seasonalP, seasonalD, orders.seasonalQ, period] : [0, 0, 0, 0];
   const spec = arimaSpecOf([orders.p, d, orders.q], seasonal, regressors[0]?.length ?? 0);
   if (isSpreadsheetErrorValue(spec) || enoughPoints(values, leastPoints(spec)) !== null) return null;
-  const fit = fitArima(spec, { observations: values, regressors });
+  const states = differencingStates(spec) + armaStates(spec);
+  const fit = fitArima(spec, { observations: values, regressors }, (steps) => meter(steps * values.length * states * states));
   if (isSpreadsheetErrorValue(fit)) return null;
   const logLikelihood = fit.filtered.logLikelihood;
   const criteria = arimaCriteria({ params: fit.params, logLikelihood, points: values.length, burn: differencingStates(spec) });
-  return { spec, trend, regressors, fit, criteria, logLikelihood };
+  const params = splitParams(spec, fit.params);
+  return { spec, trend, regressors, fit, criteria, logLikelihood, eligible: !nearUnitRoot(reducedAr(spec, params), reducedMa(spec, params)) };
 }
 
-/** forecast's model label: ARIMA(p,d,q)(P,D,Q)[s], with a non-zero mean or a drift. */
+/** forecast's arima.string: ARIMA(p,d,q), then (P,D,Q)[s] where any of those is not 0, then with a non-zero mean, a
+ *  drift, or, undifferenced without a constant, a zero mean. */
 function modelLabel(orders: AutoOrders, differencing: Differencing): string {
   const { d, seasonalD, period } = differencing;
-  const seasonal = period > 1 ? `(${orders.seasonalP},${seasonalD},${orders.seasonalQ})[${period}]` : "";
-  const constant = !orders.constant ? "" : d + seasonalD === 0 ? " with non-zero mean" : " with drift";
+  const seasonalOrders = [orders.seasonalP, seasonalD, orders.seasonalQ];
+  const seasonal = period > 1 && seasonalOrders.some((order) => order > 0) ? `(${seasonalOrders.join(",")})[${period}]` : "";
+  const undifferenced = d + seasonalD === 0;
+  const constant = orders.constant ? (undifferenced ? " with non-zero mean" : " with drift") : undifferenced ? " with zero mean" : "";
   return `ARIMA(${orders.p},${d},${orders.q})${seasonal}${constant}`;
 }
 
 const finiteOrNum = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
 
-/** A model row: its label, log-likelihood and criteria (#NUM! where the fit failed). */
+/** A model row: its label, log-likelihood and criteria (#NUM! where the fit failed or the root screen excludes it). */
 function modelRow(visit: Visit, fit: Fitted | null, differencing: Differencing): CellValue[] {
   const label = modelLabel(visit.orders, differencing);
-  if (fit === null) return [label, NUM_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR];
+  if (fit === null || !fit.eligible) return [label, NUM_ERROR, NUM_ERROR, NUM_ERROR, NUM_ERROR];
   return [label, ...[fit.logLikelihood, fit.criteria.aic, fit.criteria.aicc, fit.criteria.bic].map(finiteOrNum)];
 }
 
@@ -163,16 +193,17 @@ function autoOptions(args: string[], context: FunctionContext): Read<AutoOptions
 /** The search over the series: each candidate fitted once, and the models visited with the chosen one. */
 function searched(values: number[], options: AutoOptions, differencing: Differencing) {
   const fits = new Map<string, Fitted | null>();
+  const work = { total: 0 };
   const keyOf = (orders: AutoOrders): string => JSON.stringify(orders);
   const criterionOf = (orders: AutoOrders): number | null => {
-    const fit = fitCandidate(values, orders, differencing);
+    const fit = fitCandidate(values, orders, differencing, (spent) => (work.total += spent));
     fits.set(keyOf(orders), fit);
-    const value = fit?.criteria[values.length <= AIC_ONLY_POINTS ? "aic" : options.criterion];
+    const value = fit?.eligible ? fit.criteria[values.length <= AIC_ONLY_POINTS ? "aic" : options.criterion] : undefined;
     return value !== undefined && Number.isFinite(value) ? value : null;
   };
   const bounds = searchBounds(values.length, differencing.period, differencing.d + differencing.seasonalD <= 1);
-  const { visits, best } = stepwiseSearch(bounds, criterionOf);
-  return { visits, best, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
+  const { visits, best, stopped } = stepwiseSearch(bounds, criterionOf, () => work.total > WORK_BUDGET);
+  return { visits, best, stopped, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
 }
 
 // ARIMA.AUTO(values, [period], [horizon], [criterion], [part])
@@ -182,7 +213,9 @@ const arimaAutoHandler: FunctionHandler = (args, context) => {
   const options = autoOptions(args, context);
   if (isSpreadsheetErrorValue(options)) return options;
   const differencing = differencingOf(values, options.period);
-  const { visits, best, fitOf } = searched(values, options, differencing);
+  if (deterministic(values, differencing)) return DIV_ZERO_ERROR;
+  const { visits, best, stopped, fitOf } = searched(values, options, differencing);
+  if (stopped) return NUM_ERROR;
   if (options.part === "models") return fitted([MODELS_HEADER, ...visits.map((visit) => modelRow(visit, fitOf(visit.orders), differencing))]);
   const chosen = best === undefined ? null : fitOf(best.orders);
   if (best === undefined || chosen === null) return NUM_ERROR;

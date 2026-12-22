@@ -10,7 +10,9 @@ non-robust passes; 1 - var(remainder) / var(season + remainder)) exceeds 0.64, t
 and is not constant; d is forecast's ndiffs over the seasonally differenced series (KPSS, level, lags
 trunc(3 sqrt(n) / 13), statsmodels' kpss p-value below 0.05, at most twice). The orders are bounded as auto.arima
 bounds them (a third of the points, of the seasons for P and Q, p and q below the period where P and Q may be tried),
-the first start model is (1,1)(0,0) below ten points, and AIC is used for three points or fewer. Each candidate is statsmodels'
+the first start model is (1,1)(0,0) below ten points, and AIC is used for three points or fewer. As forecast's myarima,
+a fit with an AR or MA root of modulus below 1.01 (statsmodels' arroots and maroots, of the multiplied-out
+polynomials) is never chosen: its criterion is recorded as null. Each candidate is statsmodels'
 ARIMA(y, order, seasonal_order, trend).fit(), refitted from its optimum to a tight tolerance (the optimum the engine's
 ARIMA is pinned to), with a constant as trend "c" without differencing and "t" (a drift) with one difference. The
 criterion of each model visited is recorded in order, with the chosen model's forecast.
@@ -35,6 +37,8 @@ TIGHT = {"maxiter": 5000, "pgtol": 1e-12, "factr": 10.0}
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "arima-auto-reference.json"
 MAX_P, MAX_Q, MAX_SP, MAX_SQ, MAX_MODELS, MAX_D = 5, 5, 2, 2, 94, 2
 STRENGTH_LIMIT, KPSS_ALPHA = 0.64, 0.05
+# forecast's myarima: a fit with an AR or MA root this close to the unit circle is never chosen.
+LEAST_ROOT_MODULUS = 1.01
 STEPS = [(-1, 0), (0, -1), (1, 0), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
 
@@ -89,7 +93,14 @@ def fit_model(y, orders, d, sd, period, criterion):
         except (ValueError, IndexError, ZeroDivisionError, np.linalg.LinAlgError):
             return None, None
     value = float(getattr(tight, criterion))
+    if near_unit_root(tight):
+        return None, tight
     return (value if math.isfinite(value) else None), tight
+
+
+def near_unit_root(fit):
+    roots = [np.abs(fit.arroots), np.abs(fit.maroots)]
+    return any(len(moduli) and moduli.min() < LEAST_ROOT_MODULUS for moduli in roots)
 
 
 def bounds(n, period):
@@ -180,14 +191,19 @@ CASES = [
     ("twice", 70, 1, "aicc"),
     ("seasonal", 48, 4, "aicc"),
     ("seasonal", 72, 12, "aicc"),
-    ("ar1", 8, 1, "aicc"),
+    ("ar1", 8, 1, "aicc,aic"),
     ("noise", 6, 1, "aicc"),
     ("seasonal", 30, 2, "aicc"),
 ]
 
 
-def case(rng, kind, n, period, criterion, horizon=4):
-    y = series(rng, kind, n, period)
+# A short series whose AIC and AICc choose different models, each criterion's own winner.
+FIXED_CASES = [
+    ("split", [10.17, 8.98, 10.49, 11.59, 10.59, 9.44, 9.28, 10.24, 10.17, 9.19, 9.68, 11.6], 1, "aicc,aic"),
+]
+
+
+def case(y, kind, period, criterion, horizon=4):
     d, sd, visits, best, fits = search(y, period, criterion)
     forecast = None
     if best is not None:
@@ -209,7 +225,12 @@ def case(rng, kind, n, period, criterion, horizon=4):
 
 def main():
     rng = np.random.default_rng(SEED)
-    cases = [case(rng, *spec) for spec in CASES]
+    cases = []
+    for kind, n, period, criteria in CASES:
+        y = series(rng, kind, n, period)
+        cases += [case(y, kind, period, criterion) for criterion in criteria.split(",")]
+    for kind, values, period, criteria in FIXED_CASES:
+        cases += [case(np.array(values), kind, period, criterion) for criterion in criteria.split(",")]
     OUT.write_text(json.dumps({"seed": SEED, "cases": cases}, indent=2, allow_nan=False) + "\n")
 
 

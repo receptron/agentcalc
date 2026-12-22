@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   differencesNeeded,
   MAX_D,
+  nearUnitRoot,
   neighbours,
   searchBounds,
   seasonalDifferencesNeeded,
@@ -66,6 +67,26 @@ describe("ARIMA.AUTO's stepwise search", () => {
     const { visits } = stepwiseSearch(yearly, () => -(calls.count += 1));
     assert.equal(visits.length, BUDGET);
     assert.equal(calls.count, BUDGET);
+  });
+
+  it("stops before the next fit once the work allowed is spent", () => {
+    const calls = { count: 0 };
+    const { visits, stopped } = stepwiseSearch(
+      yearly,
+      () => -(calls.count += 1),
+      () => calls.count >= 3,
+    );
+    assert.equal(stopped, true);
+    assert.equal(visits.length, 3);
+  });
+
+  it("screens out an AR or MA root within 1.01 of the unit circle, as myarima", () => {
+    assert.equal(nearUnitRoot([0.5], [0.4]), false);
+    assert.equal(nearUnitRoot([1 / 1.005], []), true);
+    assert.equal(nearUnitRoot([], [-1 / 1.005]), true);
+    assert.equal(nearUnitRoot([1 / 1.02], [-1 / 1.02]), false);
+    assert.equal(nearUnitRoot([0, 0, 0, 1 / 1.005 ** 4], []), true);
+    assert.equal(nearUnitRoot([1e-9], [0, 1e-9]), false);
   });
 
   it("has no best when no fit succeeds, and tries no neighbour", () => {
@@ -149,11 +170,17 @@ describe("ARIMA.AUTO's arguments and parts", () => {
   it("refuses a missing point, a bad period, horizon, criterion or part", () => {
     assert.deepEqual(answer("", [...series.slice(0, 10), "x", ...series.slice(11)]), [["#VALUE!"]]);
     assert.deepEqual(answer("", [...series.slice(0, 10), "", ...series.slice(11)]), [["#VALUE!"]]);
+    assert.deepEqual(answer("", [...series.slice(0, 10), "=NA()", ...series.slice(11)]), [["#VALUE!"]]);
     assert.deepEqual(answer(",,0"), [["#NUM!"]]);
     assert.deepEqual(answer(",1.5"), [["#NUM!"]]);
     assert.deepEqual(answer(",0"), [["#NUM!"]]);
     assert.deepEqual(answer(',,,"hqic"'), [["#VALUE!"]]);
     assert.deepEqual(answer(',,,,"fit"'), [["#VALUE!"]]);
+  });
+
+  it("labels as forecast does: a zero mean where undifferenced without a constant", () => {
+    const split = [10.17, 8.98, 10.49, 11.59, 10.59, 9.44, 9.28, 10.24, 10.17, 9.19, 9.68, 11.6];
+    assert.ok(answer(',,,,"models"', split).some((row) => row[0] === "ARIMA(0,0,0) with zero mean"));
   });
 
   it("labels the chosen model in its summary and lists every model tried", () => {
@@ -163,6 +190,26 @@ describe("ARIMA.AUTO's arguments and parts", () => {
     const models = answer(',,,"bic","models"');
     assert.deepEqual(models[0], ["model", "Log Likelihood", "AIC", "AICc", "BIC"]);
     assert.ok(models.slice(1).some((row) => row[0] === summary[0]?.[1]));
+  });
+
+  it("refuses a series constant once differenced, where auto.arima fits a fixed deterministic model", () => {
+    const ramp = Array.from({ length: 12 }, (_, at) => at + 1);
+    ["", ',,,,"summary"', ',,,,"models"'].forEach((args) => assert.deepEqual(answer(args, ramp), [["#DIV/0!"]]));
+    assert.deepEqual(answer("", [4, 4, 4, 4, 4, 4]), [["#DIV/0!"]]);
+    assert.deepEqual(answer("", [1]), [["#DIV/0!"]]);
+  });
+
+  it("ranks three points by AIC whatever is asked, so a model with no AICc can win", () => {
+    const models = answer(',,,"aicc","models"', [1, 3, 2]);
+    const summary = answer(',,,"aicc","summary"', [1, 3, 2]);
+    const chosen = models.find((row) => row[0] === summary[0]?.[1]);
+    assert.equal(chosen?.[3], "#NUM!");
+    const aics = models.slice(1).map((row) => (typeof row[2] === "number" ? row[2] : Number.POSITIVE_INFINITY));
+    assert.equal(chosen?.[2], Math.min(...aics));
+  });
+
+  it("chooses by AICc when the criterion is left out", () => {
+    assert.deepEqual(answer(',,,,"summary"'), answer(',,,"aicc","summary"'));
   });
 
   it("forecasts the horizon asked for", () => {
