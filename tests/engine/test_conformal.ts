@@ -49,7 +49,9 @@ describe("CONFORMAL.INTERVAL", () => {
       [0, "#NUM!"],
     ]);
   });
+});
 
+describe("CONFORMAL.INTERVAL's arguments", () => {
   it("refuses a bad α, mismatched shapes and an unknown method, the earliest argument first", () => {
     expectAll([
       [`=CONFORMAL.INTERVAL(${RESIDUALS}, ${ZEROS}, 0, 0.05)`, "#NUM!"],
@@ -67,6 +69,8 @@ describe("CONFORMAL.INTERVAL", () => {
       ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0)", "#NUM!"],
       ["=CONFORMAL.INTERVAL({1;2}, {0,0;0,0}, 0, 0.5, #N/A)", "#N/A"],
       ["=CONFORMAL.INTERVAL({1;2}, {0;0}, 0, 0, #N/A)", "#NUM!"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0;0}, 0, #N/A)", "#N/A"],
+      ["=CONFORMAL.INTERVAL({1;2}, {0;0}, #N/A, 0)", "#N/A"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;2}, 0, 0.5, "bayes")', "#VALUE!"],
       ["=CONFORMAL.INTERVAL({1;#N/A}, {1;2}, 0, 2)", "#N/A"],
       ['=CONFORMAL.INTERVAL({1;2}, {1;"a"}, 0)', "#VALUE!"],
@@ -110,6 +114,9 @@ describe("CONFORMAL.SET", () => {
       [`=CONFORMAL.SET(${labels}, ${probabilities}, {0.5,0.3,0.2}, 0)`, "#VALUE!"],
       ["=CONFORMAL.SET({1;2}, {0.5,0.5;0.5,0.5}, {0.9,0.9,0.9}, 0.5)", "#VALUE!"],
       ["=CONFORMAL.SET({1;2}, {0.5,0.5;0.5,0.5}, {0.9,0.9}, #N/A)", "#NUM!"],
+      ["=CONFORMAL.SET({1;2}, {0.5,0.5;0.5,0.5}, {0.5,0.5}, #N/A)", "#N/A"],
+      ["=CONFORMAL.SET({3;2}, {0.5,0.5}, {0.5,0.5}, 0.5)", "#VALUE!"],
+      ["=CONFORMAL.SET({1;2}, {0.9,0.9;0.5,0.5}, #N/A, 0.5)", "#NUM!"],
     ]);
     assert.deepEqual(spilled(`=CONFORMAL.SET({1;2;1}, ${halves}, {0.5,0.500009}, 0.5)`), [[true, true]]);
   });
