@@ -7,7 +7,7 @@
 import { averageRanks } from "./descriptive-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { numpyMean } from "./numpy-sum";
-import { scipyMedian } from "./robust-slopes-math";
+import { numpyMedian } from "./scale-math";
 
 export const MK_VARIANTS = ["original", "hamed_rao", "yue_wang", "seasonal"] as const;
 export type MkVariant = (typeof MK_VARIANTS)[number];
@@ -59,10 +59,13 @@ function pairSlopes(values: readonly (number | null)[]): number[] {
 /** The positions of the points that are present. */
 const presentPositions = (values: readonly (number | null)[]): number[] => values.flatMap((value, at) => (value === null ? [] : [at]));
 
+/** np.nanmedian, as pymannkendall takes its medians: the middle pair summed and halved, so it overflows where numpy's does. */
+const nanMedian = (values: readonly number[]): number => numpyMedian(values.toSorted((a, b) => a - b));
+
 /** Sen's slope and the intercept median(x) − median(position)/period · slope. */
 function sensLine(values: readonly (number | null)[], slopes: readonly number[], period: number): { slope: number; intercept: number } {
-  const slope = scipyMedian(slopes);
-  return { slope, intercept: scipyMedian(present(values)) - (scipyMedian(presentPositions(values)) / period) * slope };
+  const slope = nanMedian(slopes);
+  return { slope, intercept: nanMedian(present(values)) - (nanMedian(presentPositions(values)) / period) * slope };
 }
 
 /** numpy-style autocorrelation of `values` at lags 0 … count − 1: Σ yₜyₜ₊ₖ / Σ yₜ², y about numpy's (pairwise) mean. */

@@ -75,6 +75,11 @@ describe("MANNKENDALL.TEST's arguments", () => {
     assert.equal(valueOf(cells, "trend"), "no trend");
     assert.equal(valueOf(cells, "h"), false);
   });
+
+  it("takes alpha 0.05 when left out", () => {
+    assert.equal(valueOf(mk([1, 2, 3, 4]), "h"), false);
+    assert.equal(valueOf(mk([1, 2, 3, 4], ',"original",0.1'), "h"), true);
+  });
 });
 
 const jt = (rows: readonly StoredCellValue[][], rest = ""): CellValue[][] =>
@@ -136,7 +141,9 @@ describe("JONCKHEERE.TEST's arguments", () => {
       [["#VALUE!"]],
     );
   });
+});
 
+describe("JONCKHEERE.TEST's edges", () => {
   it("is #DIV/0! when every value ties, whatever rounding leaves of the variance", () => {
     const tied = (sizes: number[]): StoredCellValue[][] => sizes.flatMap((size, g) => Array.from({ length: size }, () => [1, g]));
     [
@@ -155,6 +162,15 @@ describe("JONCKHEERE.TEST's arguments", () => {
     ];
     const withBlanks: StoredCellValue[][] = [["", 1], ...kept.slice(0, 2), [9, ""], ...kept.slice(2), ["", ""]];
     assert.deepEqual(jt(withBlanks), jt(kept));
+  });
+
+  it("answers two single values, one per group", () => {
+    const cells = jt([
+      [1, 1],
+      [2, 2],
+    ]);
+    assert.equal(valueOf(cells, "statistic"), 1);
+    assert.equal(valueOf(cells, "var_null"), 0.25);
   });
 
   it("takes up to 2,000 values and refuses more", () => {

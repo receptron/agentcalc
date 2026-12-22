@@ -106,9 +106,14 @@ def jt_case_of(samples):
 def main():
     rng = random.Random(SEED)
     cases = [mk_case(rng) for _ in range(MK_CASES)] + [jt_case(rng) for _ in range(JT_CASES)]
-    # Fixed edges: a decimal constant whose mean numpy sums pairwise, an alpha so small that 1 - alpha/2 rounds to 1,
-    # and values that all tie across a 1-3 split of groups.
+    # Fixed edges: medians of values near the largest double, an alternating series at an alpha so small that
+    # 1 - alpha/2 rounds to 1, two single-value groups, a decimal constant whose mean numpy sums pairwise, a line at
+    # that alpha, and values that all tie across a 1-3 split of groups.
     cases += [
+        mk_case_of("fixed", rng, values=[-1e308, 1e308, 0.0], alpha=0.05, period=1),
+        mk_case_of("fixed", rng, values=[1e308, 1e308], alpha=0.05, period=1),
+        mk_case_of("fixed", rng, values=[float(t % 2) for t in range(100)], alpha=1e-20, period=2),
+        jt_case_of([[1.0], [2.0]]),
         mk_case_of("fixed", rng, values=[0.1] * 8, alpha=0.05, period=4),
         mk_case_of("fixed", rng, values=[float(v) for v in range(1, 101)], alpha=1e-20, period=4),
         jt_case_of([[1.0], [1.0, 1.0, 1.0]]),
