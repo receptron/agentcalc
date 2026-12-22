@@ -8,7 +8,7 @@ import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
-import { callChainFormula, chainFormula } from "./rangeChainFormulaGenerator.ts";
+import { callChainFormula, chainFormula, neighbouringChainsFormula } from "./rangeChainFormulaGenerator.ts";
 import { forTrials, pick, seededRandom, type Random } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
@@ -23,6 +23,11 @@ const MOST_DEPTH = 4;
 const MANY_OPERANDS = 400;
 // Far above the rewrite's time on a loaded machine, far below the cubic one it replaced.
 const MANY_OPERANDS_BUDGET_MS = 4000;
+// Nesting deep enough that reading each group again for every chain around it never ended, and that a level of stack
+// per group, or a pass per level costing the depth's square, took tens of seconds.
+const NESTED_DEPTH = 1000;
+const NESTED_BUDGET_MS = 8000;
+const NEIGHBOURING_COUNT = 2000;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -487,6 +492,56 @@ describe(`rangeOperandBrackets: generated mixed formulas (RANGE_BRACKETS_SEED=${
   });
 });
 
+describe(`rangeOperandBrackets: generated neighbouring chains (RANGE_BRACKETS_SEED=${SEED})`, () => {
+  const random = seededRandom(SEED);
+  const formulas = Array.from({ length: NEIGHBOURING_COUNT }, () => neighbouringChainsFormula(random));
+
+  it("leaves out only brackets and the spaces inside them", () => {
+    formulas.forEach((formula) =>
+      assert.ok(onlyBracketsLeftOut(formula, withRangeOperandBracketsDropped(formula)), `${formula} (RANGE_BRACKETS_SEED=${SEED})`),
+    );
+  });
+
+  it("leaves no bracket it would drop", () => {
+    formulas.forEach((formula) => {
+      const once = withRangeOperandBracketsDropped(formula);
+      assert.equal(withRangeOperandBracketsDropped(once), once, `${formula} (RANGE_BRACKETS_SEED=${SEED})`);
+    });
+  });
+});
+
+describe("several pairs dropped in one pass, as main drops them one pair a pass", () => {
+  it("drops one pair where it touches another bracket: `A1(B2)` is a call", () => {
+    [
+      ["ROWS((x):SUM((A1):B2):(A1)(B2):A:A)", "ROWS((x):SUM((A1):B2):A1(B2):A:A)"],
+      ["SUM((A1)(B2):(A1)(A :(INDEX(A1:B2,1,1)),1)", "SUM((A1)B2:A1(A :(INDEX(A1:B2,1,1)),1)"],
+      ["(( B2 ):SUM((A1):B2) (x))LAMBDA:( B2 ):( B2 )(SUM((A1):B2))", "(B2:SUM((A1):B2) (x))LAMBDA:B2:B2(SUM((A1):B2))"],
+    ].forEach(([formula, dropped]) => assert.equal(withRangeOperandBracketsDropped(formula ?? ""), dropped, formula));
+  });
+
+  it("drains a chain inside another before the outer one takes its operands, where a sheet is named", () => {
+    const formula = "( (( (C2 ) )):IF(TRUE,(B4))) :( ( SUM(LET!B1,A2,'Jan:Mar'!$C2)) )";
+    assert.equal(withRangeOperandBracketsDropped(formula), "C2:IF(TRUE,(B4)) :SUM(LET!B1,A2,'Jan:Mar'!$C2)");
+  });
+
+  it("drops one pair where an error mark stands before it: `#A1` is no cell", () => {
+    assert.equal(withRangeOperandBracketsDropped("#(A1):(B2)"), "#A1:(B2)");
+  });
+
+  it("keeps a neighbour's brackets once a dropped pair leaves a reference naming a sheet", () => {
+    assert.equal(withRangeOperandBracketsDropped("ROWS(B2!( B2 ) :(A1))"), "ROWS(B2!B2 :(A1))");
+  });
+
+  it("leaves a chain in brackets that a drop before them makes a call's arguments", () => {
+    const formula = "SUM(SUM((A1):B2):(A1)((1):(INDEX(A1:B2,1,1)):(IF(1,A1,Sheet2!B1)))";
+    assert.equal(withRangeOperandBracketsDropped(formula), "SUM(SUM(A1:B2):A1((1):(INDEX(A1:B2,1,1)):(IF(1,A1,Sheet2!B1)))");
+  });
+
+  it("reads a LET left uncalled by a drop as main does", () => {
+    assert.equal(withRangeOperandBracketsDropped("SUM((B2):IF(1,A1,Sheet2!B1))+LET (A1):B2"), "SUM(B2:IF(1,A1,Sheet2!B1))+LET A1:B2");
+  });
+});
+
 describe("a long formula of chains", () => {
   it("reads a long chain of bracketed calls naming a sheet, and many bracketed terms, in time far below cubic", () => {
     const calls = `SUM(${Array.from({ length: MANY_OPERANDS }, () => "(IF(1,A1,Sheet2!B1))").join(":")})`;
@@ -496,6 +551,15 @@ describe("a long formula of chains", () => {
     assert.equal(withRangeOperandBracketsDropped(terms), terms.replaceAll("(A1)", "A1"));
     // A timeout cannot fire while the rewrite holds the event loop, so the time is asserted after it returns.
     assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
+  });
+
+  it("reads chains nested deep in a left or a right operand in time far below cubic, without a stack as deep", () => {
+    const left = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `(${inner}):B2`, "A1");
+    const right = Array.from({ length: NESTED_DEPTH }).reduce<string>((inner) => `A1:(${inner})`, "B2");
+    const started_ms = performance.now();
+    assert.equal(withRangeOperandBracketsDropped(`ROWS(${left})`), `ROWS(A1${":B2".repeat(NESTED_DEPTH)})`);
+    assert.equal(withRangeOperandBracketsDropped(`ROWS(${right})`), `ROWS(${"A1:".repeat(NESTED_DEPTH)}B2)`);
+    assert.ok(performance.now() - started_ms < NESTED_BUDGET_MS);
   });
 
   it("drops every bracket around a deeply grouped cell at once", () => {
