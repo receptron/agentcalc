@@ -38,5 +38,6 @@ that were `#NUM!` from an overflowing intermediate. The new suite fails on the o
 
 ## Out of scope
 
-Other callers of the plain spreads (CORREL, SLOPE and the regressions, VIF, R² metrics, the naive Bayes and RLM
-variances, ARIMA's start and the scale tests) are a follow-up issue.
+CORREL, PEARSON, RSQ, SLOPE and STEYX were probed at both ends of the range and already answer through their own
+range-safe sums. The variances inside model fits (naive Bayes, RLM, the ARIMA start, the scale tests) are not
+changed here.
