@@ -29,6 +29,16 @@ describe("HAMILTON.FILTER", () => {
     });
   });
 
+  it("keeps a fitted mean of the largest number finite", () => {
+    const values = [...Array.from({ length: 10 }, () => 0), ...Array.from({ length: 10 }, () => Number.MAX_VALUE)];
+    const rows = spilledBeside(`=HAMILTON.FILTER({${values.join(";")}}, 10, 1)`, [[0]]).slice(11);
+    assert.equal(rows.length, 10);
+    rows.forEach(([trend, cycle]) => {
+      assert.equal(trend, Number.MAX_VALUE);
+      assert.ok(Math.abs(Number(cycle)) <= Number.MAX_VALUE * 2 ** -40);
+    });
+  });
+
   it("refuses a fit past its work limit", () => {
     assert.equal(fitsWorkLimit(499, 1, 99), true);
     assert.equal(fitsWorkLimit(500, 1, 99), false);

@@ -7,7 +7,7 @@
 import { dot, transpose } from "./linear-algebra-math";
 import { tallKeptSvd } from "./svd-math";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { timesPowerOfTwo } from "./scaledNumber";
+import { saturatedPowerOfTwo } from "./overflowSaturation";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 
 // statsmodels' OLS takes the design's pseudo-inverse with pinv_extended's rcond: singular values at or below this
@@ -41,6 +41,6 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   const exponent = scaleExponent(targets);
   const scaledTargets = scaledBy(targets, exponent);
   const weights = transpose(svd.u).map((direction) => dot(direction, scaledTargets));
-  const trend = svd.u.map((row) => timesPowerOfTwo(dot(row, weights), exponent));
+  const trend = svd.u.map((row) => saturatedPowerOfTwo(dot(row, weights), exponent));
   return { trend, cycle: targets.map((value, at) => value - (trend[at] ?? 0)) };
 }
