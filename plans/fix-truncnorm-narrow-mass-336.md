@@ -23,22 +23,26 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
   - At the doubles' extremes: φ is 0 once its exponent is past the smallest double, before x² is split; equal ends have
     a zero square gap; the exponential, which may be subnormal, multiplies last. An interval narrower than φ's
     curvature can show is uniform, its tails linear and its density 1/width, so a subnormal width keeps its digits.
-    The CDF and SF are kept within [0, 1].
+    The CDF and SF are kept within [0, 1]. A part of an interval narrower than that is its width over the total, times
+    λ, so a subnormal part is divided before it is scaled. Above 3 the hazard is the continued fraction itself, never
+    the reciprocal of a Mills ratio that may be subnormal.
 - `truncnorm-quantile-math.ts`: from scipy's log-Φ start, Newton's method on a measure whose target does not cancel:
   - the CDF at q in the lower part, or the SF at 1 − q in the upper part;
-  - on an interval across 0 with the root near 0, the signed mass from 0. Its target is (q − ½)·total plus half the
-    mass between the two halves' reaches, so a nearly symmetric interval's median keeps its small offset; exactly 0
-    where that target is 0.
-    Steps stay in a shrinking bracket, halved in the doubles' order where Newton leaves it, so any root is reached from
-    any start, an infinite end included. A Newton step that rounds to y puts the root beside y: the search moves to
-    y's neighbour toward the root until the target is crossed, then answers whichever of the two Newton puts nearer.
-    Newton's distance is taken on the log of a far tail (the SF above 0, the CDF below), which is near linear across
-    a unit where the tail falls by orders. An interval too narrow for φ to curve answers a + q·(b − a).
+  - on an interval across 0 with the root near 0, the signed mass from 0. Its target keeps q's digits: q·total − below
+    for small q, above − (1 − q)·total for q near 1, and between them (q − ½)·total plus half the mass between the
+    two halves' reaches, so a nearly symmetric interval's median keeps its small offset; exactly 0 where that is 0.
+    Steps stay in a bracket of [a, b] that holds the root. Where Newton leaves it, or it has not halved in the doubles'
+    order over two steps, it is halved in that order, so the search ends in a bounded count of steps from any start,
+    an infinite end included. It ends with the root between two adjacent doubles and answers the one on the root's side
+    of their middle, the measure there taken from the mass math's tails at that middle: across one double the hazard
+    is constant to rounding, so H to the middle is H to the lower double plus half the hazard times their gap. No
+    estimate of distance is used, so the nearer double is found where the tail falls by orders across one double,
+    and adjacent q keep their order. An interval too narrow for φ to curve interpolates from its nearer end.
 - `truncnorm-fit-limit-math.ts`, used by `shaped-fits.ts`: truncnorm cut at the extremes is the exponential family
   e^(η₁x + η₂x²) with η₂ < 0, and its edge η₂ = 0 (the uniform and the tilted exponentials) is what a growing scale
   reaches. The loglik is concave, so a peak at a finite scale exists exactly where the slope in η₂ at the edge's best
   point is negative: the data's mean square below that tilted exponential's, its tilt matched to the data's mean. With
-  loc held the edge is the uniform alone. A fit answers only where that holds. Without the cancelling mass, the
+  loc held the edge is the uniform alone, compared with c² cancelled out so a far loc keeps the digits. A fit answers only where that holds. Without the cancelling mass, the
   likelihood on 1,2,3,3,4,5 rises smoothly to the edge, and Nelder–Mead settled on a plateau flat to rounding; a
   comparison of logliks against the uniform's could not tell a shallow real peak from that plateau, and missed the
   exponential edge.
@@ -61,12 +65,14 @@ One mass with no cancellation anywhere, so nothing switches between an accurate 
 - `test_distFit.ts`: main's wrong numbers on a two-unit interval are dropped; the fixture holds mpmath's.
   `test_quantileInSupport.ts`: the last q below 1 answers mpmath's root, three units below the upper end, where it
   answered the end.
-  - Extremes through DIST against mpmath; roots beside a huge end exactly, from the seed, from the end and from no
-    start; the unbounded support against a vast one; the CDF and SF within [0, 1] at both ends of each interval;
+  - Extremes through DIST against mpmath; roots beside a huge end or on an interval a few units wide exactly; the
+    same quantile from the seed, from either end and from no start; the unbounded support against a vast one; the CDF and SF within [0, 1] at both ends of each interval;
     order checks that fail on a NaN.
   - The finite-peak rule against mpmath's η₂ in both directions, `#NUM!` where it fails, a shallow real peak answered,
-    and a held loc at a symmetric sample's centre agreeing with the free fit.
+    a held loc, near or far, against mpmath's sign of the mean square about it less the uniform's, and a held loc at
+    a symmetric sample's centre agreeing with the free fit.
 - Mutation checks: undo the integral, the continued fraction's term count, the finite-peak rule, the exact 0, the
-  nearest-end choice, the exact exponent, the pair square gap, the density's reach, the equal-ends gap, the
-  exponential last, the clamp, the flat interval, the halves' gap, the move beside the root, the choice between y and
-  its neighbour, the settle after a move, the far tail's log, or the halving in order, and a suite fails.
+  exact exponent, the pair square gap, the density's reach, the equal-ends gap, the exponential last, the clamp, the
+  flat interval, the halves' gap, the choice by the middle (or by interpolating the ends), the halving when the
+  bracket stalls, the target from the nearer end, the flat interval's nearer end, the share over the total, the
+  hazard as the fraction, or the held loc without cubes, and a suite fails.

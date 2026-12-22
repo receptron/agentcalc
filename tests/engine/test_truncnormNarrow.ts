@@ -72,6 +72,7 @@ const ROWS = [...EXAMPLES, ...listOf("drawn").filter(isRow)];
 const QUANTILES = listOf("quantiles").filter(isQuantileRow);
 const EXTREMES = listOf("extremes").filter(isExtremeRow);
 const FITS = listOf("fits").filter(isFitRow);
+const HELD_FITS = listOf("heldFits").filter((row): row is FitRow & { held: number } => isFitRow(row) && hasNumbers(row, ["held"]));
 
 const unitsOff = (found: number, expected: number): number => Math.abs(found - expected) / (Math.abs(expected) * UNIT);
 const label = ({ y, a, b }: Row): string => JSON.stringify([y, a, b]);
@@ -225,7 +226,13 @@ const isWithinUnits = (found: unknown, expected: number, units: number): boolean
 const unitsFor = ({ kind, value }: ExtremeRow): number =>
   kind === "ppf" ? QUANTILE_UNITS : kind === "pdf" ? DENSITY_UNITS + Math.abs(Math.log(value)) : TAIL_UNITS;
 // An end this far out has a unit wider than Newton's first step toward a root a few units past it.
-const HUGE_END = 1e8;
+const HUGE_END = 1e7;
+// Within this many units of an end, or on an interval this few units wide, the doubles decide the root, not the
+// measure's last digits: the measure moves by orders from one double to the next.
+const FEW_UNITS = 8;
+const isWithinFewUnits = (x: number, end: number): boolean => Math.abs(x - end) <= FEW_UNITS * UNIT * Math.abs(end);
+const isPinned = ({ kind, a, b, value }: ExtremeRow): boolean =>
+  kind === "ppf" && ([a, b].some((end) => Math.abs(end) >= HUGE_END && isWithinFewUnits(value, end)) || isWithinFewUnits(a, b));
 const extremeLabel = ({ kind, x, a, b }: ExtremeRow): string => JSON.stringify([kind, x, a, b]);
 
 describe("truncnorm at the doubles' extremes", () => {
@@ -237,17 +244,18 @@ describe("truncnorm at the doubles' extremes", () => {
     });
   });
 
-  it("settles a root beside a huge end on the nearer double, where Newton's step from the end rounds away", () => {
-    const besideEnd = EXTREMES.filter(({ kind, a, b }) => kind === "ppf" && Math.min(Math.abs(a), Math.abs(b)) >= HUGE_END);
-    assert.ok(besideEnd.length > 0);
-    besideEnd.forEach((row) => assert.equal(viaDist("ppf", row.x, row.a, row.b), row.value, extremeLabel(row)));
+  it("answers the double nearer the root where the doubles decide it: beside a huge end, or a few units wide", () => {
+    const pinned = EXTREMES.filter(isPinned);
+    assert.ok(pinned.length > 0);
+    pinned.forEach((row) => assert.equal(viaDist("ppf", row.x, row.a, row.b), row.value, extremeLabel(row)));
   });
 
-  it("settles there from the end itself, and from no start, halving the doubles between the ends in order", () => {
-    EXTREMES.filter(({ kind, a, b }) => kind === "ppf" && Math.min(Math.abs(a), Math.abs(b)) >= HUGE_END).forEach((row) => {
-      const end = row.a >= 0 ? row.a : row.b;
-      assert.equal(polishedTruncnormQuantile(end, row.x, row.a, row.b), row.value, `from the end: ${extremeLabel(row)}`);
-      assert.equal(polishedTruncnormQuantile(Number.NaN, row.x, row.a, row.b), row.value, `from no start: ${extremeLabel(row)}`);
+  it("answers the same quantile from an end, from no start, and from DIST's seed", () => {
+    EXTREMES.filter(({ kind }) => kind === "ppf").forEach((row) => {
+      const seeded = viaDist("ppf", row.x, row.a, row.b);
+      [row.a, row.b, Number.NaN].forEach((start) =>
+        assert.equal(polishedTruncnormQuantile(start, row.x, row.a, row.b), seeded, `from ${start}: ${extremeLabel(row)}`),
+      );
     });
   });
 
@@ -291,6 +299,18 @@ describe("DIST.FIT's truncnorm peak at a finite scale", () => {
     const [shallow] = FITS;
     assert.ok(shallow !== undefined && shallow.finite);
     assert.equal(typeof fitAnswer(shallow.sample), "number", shallow.sample.join(","));
+  });
+
+  it("with loc held, near or far, is found where mpmath has the mean square about loc below the uniform's", () => {
+    assert.ok(HELD_FITS.some(({ finite }) => finite) && HELD_FITS.some(({ finite }) => !finite));
+    HELD_FITS.forEach(({ sample, held, finite }) => {
+      assert.equal(hasFiniteTruncnormPeak(sample, held), finite, `${sample.join(",")} about ${held}`);
+      const fit = spilledBeside(
+        `=DIST.FIT(A1:A20, "truncnorm", ${held})`,
+        sample.map((x) => [x]),
+      );
+      if (!finite) assert.equal(fit.flat()[0], "#NUM!", `${sample.join(",")} about ${held}`);
+    });
   });
 
   it("with loc held at a symmetric sample's centre, has a peak exactly where the free fit has one", () => {

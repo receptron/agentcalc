@@ -69,9 +69,9 @@ export function hasFiniteTruncnormPeak(values: number[], held: number | null): b
   const width = values.reduce((high, x) => Math.max(high, x), -Infinity) - least;
   const placed = values.map((x) => (x - least) / width);
   if (held !== null) {
+    // mean (v − c)² below the uniform's, its c² cancelled out so a far c does not cancel the comparison's digits.
     const centre = (held - least) / width;
-    const edgeSquare = ((1 - centre) ** 3 + centre ** 3) / 3;
-    return numpyMean(placed.map((v) => (v - centre) ** 2)) < edgeSquare;
+    return numpyMean(placed.map((v) => v * v)) - 1 / 3 < 2 * centre * (numpyMean(placed) - HALF);
   }
   return numpyMean(placed.map((v) => v * v)) < tiltedMoments(tiltOfMean(numpyMean(placed))).square;
 }

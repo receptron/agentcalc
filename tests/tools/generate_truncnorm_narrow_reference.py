@@ -48,6 +48,8 @@ PPF_EXAMPLES = [(1 - 2**-53, -0.00390625, 0.001953125), (1e-20, 0.05859375, 10.0
 # or two wide, and each one's mirror.
 SMALLEST = 5e-324
 ROOT_MAX = 1.3407807929942596e154
+MAX_DOUBLE = 1.7976931348623157e308
+NEXT_BELOW_MAX = 1.7976931348623155e308
 EXTREMES = [
     ("ppf", 0.9, 1e9, 1e60),
     ("ppf", 0.1, -1e60, -1e9),
@@ -72,6 +74,28 @@ EXTREMES = [
     ("sf", SMALLEST, 0.0, 2 * SMALLEST),
     ("cdf", 0.0, -SMALLEST, SMALLEST),
     ("sf", 0.0, -SMALLEST, SMALLEST),
+    # Adjacent q whose roots are the same double several units from a huge end, and their mirrors.
+    ("ppf", 0.000074, -1e60, -1.1e8),
+    ("ppf", 0.000075, -1e60, -1.1e8),
+    ("ppf", 0.999926, 1.1e8, 1e60),
+    ("ppf", 0.999925, 1.1e8, 1e60),
+    # A tiny q whose root is past 0 on a support that barely reaches below it.
+    ("ppf", 1e-17, -1e-20, 10.0),
+    # A root at an end whose far tail is 0 there, one whose neighbour's tail underflows, and a steep median.
+    ("ppf", 0.99, 1.0, 1 + 2**-52),
+    ("ppf", 0.01, -1 - 2**-52, -1.0),
+    ("ppf", 1e-300, -1e60, -1.9e9),
+    ("ppf", 0.5, 8e7, 1e60),
+    ("ppf", 0.5, -1e60, -8e7),
+    # A far quantile the search must reach from any start, and one near the upper end of a flat interval.
+    ("ppf", 1e-300, -1e60, -1.0),
+    ("ppf", 1 - 2**-53, -1e-20, 0.0),
+    # A subnormal part of an interval just wider than flat, and just narrower; densities at the largest doubles.
+    ("cdf", SMALLEST, 0.0, 2**-60),
+    ("sf", -SMALLEST, -(2**-60), 0.0),
+    ("cdf", SMALLEST, 0.0, 2**-61),
+    ("pdf", NEXT_BELOW_MAX, NEXT_BELOW_MAX, MAX_DOUBLE),
+    ("pdf", -NEXT_BELOW_MAX, -MAX_DOUBLE, -NEXT_BELOW_MAX),
 ]
 # mpmath's erfc overflows a float past about 1e154; well before that Q's asymptotic series serves.
 ASYMPTOTIC_FROM = 10**6
@@ -92,6 +116,16 @@ FIT_SAMPLES = [
     [0, 0.3, 0.9, 1, 1, 1],
     [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1],
     [0, 0.6, 0.65, 0.7, 0.7, 0.72, 0.8, 0.85, 1],
+]
+# Samples with loc held: the family is e^(η(x − loc)²) alone, whose loglik is concave in η, so a peak at a finite scale
+# exists exactly where the sample's mean (v − c)² is below the uniform's on [0, 1].
+FIT_HELD = [
+    ([0, 1], 1e6),
+    ([0, 1], 0.5),
+    ([-1, -0.5773, 0, 0, 0, 0, 0.5773, 1], 0.0),
+    ([0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1], 0.4),
+    ([0, 0.01, 0.02, 0.05, 1], -1e6),
+    ([0, 0.95, 0.97, 0.99, 1], 1e6),
 ]
 DRAWS = 160
 # Where the interval sits, as log10 |a|, and its width as log10 of a share of max(1, |a|).
@@ -175,6 +209,16 @@ def tilted_moment(eta, power):
     return mpmath.quad(lambda v: v**power * mpmath.exp(eta[0] * v + eta[1] * v * v), [0, 1])
 
 
+def held_case(sample, held):
+    with mpmath.workdps(60):
+        least, width = min(sample), max(sample) - min(sample)
+        placed = [(mpmath.mpf(x) - least) / width for x in sample]
+        centre = (mpmath.mpf(held) - least) / width
+        spread = mpmath.fsum((v - centre) ** 2 for v in placed) / len(placed)
+        edge = mpmath.quad(lambda v: (v - centre) ** 2, [0, 1])
+        return {"sample": sample, "held": held, "finite": bool(spread < edge)}
+
+
 def fit_case(sample):
     """η₂ of the exponential family's fit on the sample placed on [0, 1]: its mean and mean square matched."""
     with mpmath.workdps(40):
@@ -220,6 +264,7 @@ def main():
     quantiles = [{"q": q, "a": a, "b": b, "ppf": float(quantile(q, a, b, mass(a, b)))} for q, a, b in PPF_EXAMPLES]
     extremes = [extreme_case(*row) for row in EXTREMES]
     fits = [fit_case(sample) for sample in FIT_SAMPLES]
+    held = [held_case(sample, loc) for sample, loc in FIT_HELD]
     payload = {
         "mpmath": mpmath.__version__,
         "seed": SEED,
@@ -228,9 +273,10 @@ def main():
         "quantiles": quantiles,
         "extremes": extremes,
         "fits": fits,
+        "heldFits": held,
     }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")
-    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits)
+    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held)
     print(f"{count} cases -> {FIXTURE}")
 
 
