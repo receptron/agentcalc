@@ -5,15 +5,15 @@
 
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { alignedRows, completeRows } from "./completeRows";
+import { alignedRows } from "./completeRows";
 import { splineCount, splineRows, splineSettingsFit } from "./spline-features-math";
-import { cellGrid, numberArg } from "./table-args";
+import { completeRowsArg, numberArg } from "./table-args";
 
 const [KNOTS_AT, DEGREE_AT] = [1, 2];
 
 // SPLINEFEATURES(x, n_knots, degree)
 const splineFeaturesHandler: FunctionHandler = (args, context) => {
-  const data = completeRows(cellGrid(args, context, 0));
+  const data = completeRowsArg(args, context, 0);
   if (isSpreadsheetErrorValue(data)) return data;
   const knotCount = numberArg(args, context, KNOTS_AT);
   if (isSpreadsheetErrorValue(knotCount)) return knotCount;

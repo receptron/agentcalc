@@ -7,11 +7,12 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
+import type { CompleteRows } from "./completeRows";
+import { blockCompleteRows, blockFirstError, blockRow } from "./cellBlock";
 import { FACTOR_PARTS, factorTable } from "./factor-table-math";
 import { ROTATIONS } from "./factor-rotation-math";
 import { PCA_PARTS, pcaTable } from "./pca-math";
-import { booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
+import { booleanArg, cellBlock, isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 interface Table {
@@ -22,14 +23,15 @@ interface Table {
 /** The table at 0, its first row the columns' names when has_header (at `headerAt`) is TRUE; an error cell
  *  in it, the header included, is the answer before has_header's own error. */
 function tableArg(args: string[], context: FunctionContext, headerAt: number): Read<Table> {
-  const grid = cellGrid(args, context, 0);
-  const failed = firstErrorCell(grid);
+  const block = cellBlock(args, context, 0);
+  const failed = blockFirstError(block);
   if (failed) return failed;
   const hasHeader = booleanArg(args, context, headerAt, false);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const data = completeRows(hasHeader ? grid.slice(1) : grid);
+  const data = blockCompleteRows(block, hasHeader ? 1 : 0);
   if (isSpreadsheetErrorValue(data)) return data;
-  return { data, names: hasHeader ? Array.from({ length: data.width }, (_, column) => grid[0]?.[column] ?? "") : undefined };
+  const header = hasHeader ? blockRow(block, 0) : [];
+  return { data, names: hasHeader ? Array.from({ length: data.width }, (_, column) => header[column] ?? "") : undefined };
 }
 
 /** A count, truncated, #NUM! below 1 whatever the data; undefined when it may be left out and is. */

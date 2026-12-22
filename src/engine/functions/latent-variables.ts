@@ -6,13 +6,13 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../spreadsheet-errors";
-import type { CellArray, CellValue } from "../types";
-import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
+import { sideBySide, type CompleteRows } from "./completeRows";
+import { blockCompleteRows, blockFirstError, blockHeight } from "./cellBlock";
 import { classicalScaling } from "./mds-math";
 import { NMF_PARTS, nmfTable } from "./nmf-math";
 import { matrixArg } from "./matrix";
 import { CCA_METHOD, CCA_PARTS, PLS_METHOD, PLS_PARTS, plsTable, type CcaPart, type NipalsMethod } from "./pls-math";
-import { cellGrid, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { cellBlock, completeRowsArg, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const DEFAULT_DIMENSIONS = 2;
@@ -22,27 +22,19 @@ interface Blocks {
   xWidth: number;
 }
 
-const widthOf = (grid: CellArray): number => grid.reduce((widest, row) => Math.max(widest, row.length), 0);
-
-/** X and Y side by side, row by row, X padded to its width so Y's columns line up; an error cell in X, then
- *  in Y, is the answer, and blocks of different heights are #N/A. */
+/** X and Y side by side, row by row: an error cell in X, then in Y, is the answer, and blocks of different heights
+ *  are #N/A. */
 function blocksArg(args: string[], context: FunctionContext): Read<Blocks> {
-  const x = cellGrid(args, context, 0);
-  const xFailed = firstErrorCell(x);
+  const x = cellBlock(args, context, 0);
+  const xFailed = blockFirstError(x);
   if (xFailed) return xFailed;
-  const y = cellGrid(args, context, 1);
-  const yFailed = firstErrorCell(y);
+  const y = cellBlock(args, context, 1);
+  const yFailed = blockFirstError(y);
   if (yFailed) return yFailed;
-  if (x.length !== y.length) return NA_ERROR;
-  const xWidth = widthOf(x);
-  const padded = x.map((row, index): CellValue[] =>
-    row.concat(
-      Array.from({ length: xWidth - row.length }, (): CellValue => ""),
-      y[index] ?? [],
-    ),
-  );
-  const data = completeRows(padded);
-  return isSpreadsheetErrorValue(data) ? data : { data, xWidth };
+  if (blockHeight(x) !== blockHeight(y)) return NA_ERROR;
+  const [xRows, yRows] = [blockCompleteRows(x), blockCompleteRows(y)];
+  if (isSpreadsheetErrorValue(xRows)) return xRows;
+  return isSpreadsheetErrorValue(yRows) ? yRows : { data: sideBySide(xRows, yRows), xWidth: xRows.width };
 }
 
 /** A count, truncated: #NUM! below 1 whatever the data. */
@@ -65,7 +57,7 @@ const nipalsHandler =
 
 // NMF(data, n_components, [part])
 const nmfHandler: FunctionHandler = (args, context) => {
-  const data = completeRows(cellGrid(args, context, 0));
+  const data = completeRowsArg(args, context, 0);
   if (isSpreadsheetErrorValue(data)) return data;
   const count = countOf(numberArg(args, context, 1));
   if (isSpreadsheetErrorValue(count)) return count;

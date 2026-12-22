@@ -10,6 +10,8 @@ import { isObj } from "./guards";
 import type { CellPosition, OpenSheet, OpenSheets } from "./openSheetTypes";
 import { errorPositionsOf } from "./errorPositions";
 import type { newSparklineRecord } from "./sparklineCells";
+import type { newPreferredFormatRecord } from "./preferredFormats";
+import { isWholeFormatNumberCall } from "./formatNumberCall";
 import { formatCodeAt } from "./sheetCellReads";
 import type { SpilledCell } from "./sheetSpills";
 
@@ -28,6 +30,7 @@ interface FinishSources {
   opened: OpenSheets;
   self: OpenSheet;
   sparklines: ReturnType<typeof newSparklineRecord>;
+  preferredFormats: ReturnType<typeof newPreferredFormatRecord>;
   showsDateFor: DateDecision;
 }
 
@@ -47,8 +50,13 @@ export function sheetFinish(sources: FinishSources) {
     opened,
     self,
     sparklines,
+    preferredFormats,
     showsDateFor,
   } = sources;
+
+  /** The format FORMATNUMBER attached to the formula at a cell, where that formula is the one call; else null. */
+  const preferredFormatAt = (formula: string, row: number, col: number): string | null =>
+    isWholeFormatNumberCall(formula) ? preferredFormats.at(row, col) : null;
 
   // Compute one cell into its calculated row. A cell not in {v, f} format is
   // left as-is (it is already a plain value).
@@ -98,7 +106,7 @@ export function sheetFinish(sources: FinishSources) {
     const formula = formulaAt(anchor.row, anchor.col) ?? "";
     const format = formatCodeAt(data[row]?.[col]) || formatCodeAt(data[anchor.row]?.[anchor.col]);
     const showsDate = showsDateAt(formula, sheetName);
-    cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate);
+    cells[col] = formatCellForDisplay({ v: formula, f: format }, cells[col], preferDDMMYYYY, showsDate, preferredFormatAt(formula, anchor.row, anchor.col));
   };
 
   /** The deferred tables of every other sheet opened, until settling one defers no more. */
@@ -121,11 +129,11 @@ export function sheetFinish(sources: FinishSources) {
     const shownSparklines = skipFormatting ? [] : sparklines.shown(calculated);
     const spills = spillAreasOf(spilledCells.values());
     if (!skipFormatting) {
-      forEachCell((originalCell, { cells, col }) => {
+      forEachCell((originalCell, { cells, row, col }) => {
         const source = isObj(originalCell) && typeof originalCell.v === "string" ? originalCell.v : "";
         const isFormula = source.startsWith("=");
         const showsDate = isFormula && showsDateFor(source, sheetName);
-        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate);
+        cells[col] = formatCellForDisplay(originalCell, cells[col], preferDDMMYYYY, showsDate, isFormula ? preferredFormatAt(source, row, col) : null);
       });
       spilledCells.forEach((spilled) => formatSpilledCell(spilled, showsDateFor));
     }

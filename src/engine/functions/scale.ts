@@ -6,9 +6,9 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import { alignedRows, completeRows, firstErrorCell } from "./completeRows";
+import { alignedRows, firstErrorCell } from "./completeRows";
 import { columnScaler, SCALE_METHODS, scaledRows, type ScaleMethod, type ScaleRange } from "./scale-math";
-import { cellGrid, cellGridKeepingBlanks, isLeftOut, type Read } from "./table-args";
+import { cellGridKeepingBlanks, completeRowsArg, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const METHOD_AT = 1;
@@ -31,7 +31,7 @@ const methodArg = (args: string[], context: FunctionContext): Read<ScaleMethod> 
 
 // SCALE(data, method, [range])
 const scaleHandler: FunctionHandler = (args, context) => {
-  const data = completeRows(cellGrid(args, context, 0));
+  const data = completeRowsArg(args, context, 0);
   if (isSpreadsheetErrorValue(data)) return data;
   const method = methodArg(args, context);
   if (isSpreadsheetErrorValue(method)) return method;

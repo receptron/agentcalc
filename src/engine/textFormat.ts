@@ -1,6 +1,7 @@
 /**
  * Excel number-format patterns for the TEXT function, and for the cell display
- * (`formatter.formatNumber`): Excel writes a number code the same way in both.
+ * (`formatter.formatNumber`): Excel writes a number code the same way in both, except the minus of a negative
+ * written as zeros only, which the display keeps and TEXT drops (roundedZeroMinus.ts).
  */
 
 import {
@@ -20,8 +21,8 @@ import { readFractionLayout, writeFraction } from "./fractionLayout";
 import { textLetterRun } from "./formatCodeLetters";
 import { digitByDigit, generalDigits, generalNumerals } from "./doubleByteNumerals";
 import { sectionNumerals, type SectionNumerals } from "./sectionNumerals";
+import { numberMinus, type RoundedZeroSign } from "./roundedZeroMinus";
 
-const NONZERO_DIGIT = /[1-9]/;
 // A bracket no reader took (an elapsed `[h]`) leaves a General section unread, as it leaves a number section.
 const UNREAD_BRACKET = /\[/;
 // What a section without placeholders may hold besides letters to be text: a placeholder, `@`, a
@@ -77,13 +78,18 @@ const generalSection = (masked: string, section: ChosenSection, reading: Section
   return masked.replace(GENERAL_NAME, `${sign}${generalText(magnitude, reading)}`);
 };
 
-/** The minus a section's written number takes. It follows the value, not the rounded digits: -0.4 under "0"
- *  reads "-0", as Excel shows it; only a subnormal one, which has no digits to write, drops it where its digits are
- *  plain. It stands in front of everything the section writes, currency included (-$1,234.50). */
-const numberSign = (section: ChosenSection, text: string, signsZeroDigits: boolean): string => {
-  const hasDigits = NONZERO_DIGIT.test(text) || !writesNoDigits(Math.abs(section.value));
-  return section.showsSign && section.value < 0 && (hasDigits || signsZeroDigits) ? "-" : "";
-};
+/** The minus a section's written number takes (roundedZeroMinus.ts). It stands in front of everything the section
+ *  writes, currency included (-$1,234.50). */
+const numberSign = (section: ChosenSection, written: WrittenNumber & { text: string }, roundedZero: RoundedZeroSign): string =>
+  numberMinus(
+    {
+      showsMinus: section.showsSign && section.value < 0,
+      writtenDigits: written.text,
+      signsZeroDigits: written.signsZeroDigits,
+      hasNoDigits: writesNoDigits(Math.abs(section.value)),
+    },
+    roundedZero,
+  );
 
 /** Written digits in the section's numerals (sectionNumerals.ts). */
 const inSectionNumerals = (written: string, reading: SectionNumerals | null): string => (reading === null ? written : digitByDigit(written, reading.numerals));
@@ -94,9 +100,10 @@ const inSectionNumerals = (written: string, reading: SectionNumerals | null): st
  * `General`, and the positive;negative;zero sections (a text section is skipped).
  *
  * Returns `null` for a format code it does not render, so the caller can keep
- * its own fallback rather than inventing a plausible wrong string.
+ * its own fallback rather than inventing a plausible wrong string. `roundedZero` says whether a negative whose
+ * digits round to zero keeps its minus: the cell display's "kept", TEXT's "dropped".
  */
-export const formatWithPattern = (value: number, pattern: string): string | null => {
+export const formatWithPattern = (value: number, pattern: string, roundedZero: RoundedZeroSign = "kept"): string | null => {
   if (!Number.isFinite(value)) return null;
   const allSections = splitFormatSections(pattern);
   const { numberSections: sections } = splitTextSection(allSections);
@@ -112,6 +119,6 @@ export const formatWithPattern = (value: number, pattern: string): string | null
   if (GENERAL_NAME.test(masked)) return UNREAD_BRACKET.test(masked) ? null : restoreLiterals(generalSection(masked, section, reading), literals);
   const written = writtenNumber(masked, Math.abs(section.value));
   if (written === null || written.text === null) return null;
-  const sign = numberSign(section, written.text, written.signsZeroDigits);
+  const sign = numberSign(section, { ...written, text: written.text }, roundedZero);
   return restoreLiterals(`${sign}${inSectionNumerals(written.text, reading)}`, literals);
 };

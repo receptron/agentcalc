@@ -39,7 +39,7 @@ export function isDateFormat(format: string): boolean {
 
 const hasConditions = (format: string): boolean => splitFormatSections(format).some((section) => sectionCondition(section) !== undefined);
 
-/** `value` under an Excel code (see EXCEL_CODE_CHARS) as TEXT writes it; null for a plain code, or
+/** `value` under an Excel code (see EXCEL_CODE_CHARS) as TEXT writes it, a negative written as zeros keeping its minus; null for a plain code, or
  *  one TEXT's reader declines (a condition, a fraction), which keeps the display's own reading. */
 function excelCodeDisplay(value: number, format: string): string | null {
   if (!EXCEL_CODE_CHARS.test(format) && !FRACTION_CODE.test(format)) return null;
@@ -161,7 +161,8 @@ export function formatNumber(value: number, writtenFormat: string): string {
 }
 
 /** A code with no sections, colours or literal text: a date as the date reader writes it, any other
- *  code as TEXT writes it (`0%` is 50%, as in Excel); one TEXT's reader declines as the number's own digits. */
+ *  code as TEXT writes it (`0%` is 50%, as in Excel), a negative written as zeros keeping its minus; one TEXT's reader
+ *  declines as the number's own digits. */
 function ownReading(value: number, format: string): string {
   if (isDateFormat(format)) return formatExcelDate(value, format);
   return formatWithPattern(value, format) ?? value.toString();

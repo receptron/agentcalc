@@ -14,6 +14,8 @@ import { soleErrorOf } from "./soleError";
 import { referenceBlanksMarked } from "./boundBlank";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
+import { blockCompleteRows, type CellBlock } from "./cellBlock";
+import type { CompleteRows } from "./completeRows";
 
 export type Read<T> = T | SpreadsheetError;
 
@@ -70,6 +72,18 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
   return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
 }
 
+/** A table argument as `cellGrid` reads it, except that a reference reaching past the sheet is kept as its stored
+ *  cells rather than laid out: a block of billions of blank places would not fit in an array. */
+export function cellBlock(args: string[], context: FunctionContext, index: number): CellBlock {
+  const arg = requiredArg(context, args, index).trim();
+  const sparse = isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  return sparse ?? cellGrid(args, context, index);
+}
+
+/** The complete numeric rows (completeRows.ts) of the table argument at `index`, read as `cellBlock` reads it. */
+export const completeRowsArg = (args: string[], context: FunctionContext, index: number): Read<CompleteRows> =>
+  blockCompleteRows(cellBlock(args, context, index));
+
 /** `cellGrid`, except that an argument other than a reference answering one error answers that error. */
 export function cellGridOrError(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
   const grid = cellGrid(args, context, index);
@@ -120,7 +134,7 @@ export const optionalNumbersArg = (args: string[], context: FunctionContext, ind
   isLeftOut(args, index) ? [fallback] : numbersArg(args, context, index);
 
 /** Numbers: one value, or each cell of a range or array in reading order; the first that is no number is the answer. */
-const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
+export const numbersArg = (args: string[], context: FunctionContext, index: number): Read<number[]> => allRead(numberCellsArg(args, context, index).flat());
 
 /** Each cell read as a number, row by row: one value as a 1×1 table, or each cell of a range or array. */
 export function numberCellsArg(args: string[], context: FunctionContext, index: number): Read<number>[][] {

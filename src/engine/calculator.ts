@@ -44,6 +44,7 @@ import { cellKey, newReadTrace, noteRead, tracedLoops, untracedCalculation, type
 import { newCalculationInProgress, type CalculationInProgress, type ReadArea } from "./spillProbe";
 import { reachOfAnswer, type TableReach } from "./tableReach";
 import { newSparklineRecord } from "./sparklineCells";
+import { newPreferredFormatRecord } from "./preferredFormats";
 import { calculatedWithLoops, MAX_LOOP_CALCULATIONS, MAX_REACH_CALCULATIONS, settledReach, type ReachedSheet } from "./settledCalculation";
 import { sheetSpills } from "./sheetSpills";
 import { arrayFormulaRanges } from "./arrayFormulaRanges";
@@ -233,6 +234,7 @@ function openSheet(
   // it in between, so `ROW()` answers for whichever is on top.
   const cellsBeingCalculated: CellCoordinates[] = [];
   const sparklines = newSparklineRecord();
+  const preferredFormats = newPreferredFormatRecord();
   // What an early calculation of a table changes, on any sheet, so it can be undone (spillProbe.ts).
   const { journal, loopReads } = inProgress;
   // A cell's key across every sheet of the calculation.
@@ -516,6 +518,7 @@ function openSheet(
     journal,
     cellsBeingCalculated,
     sparklines,
+    preferredFormats,
     resolveSheetData,
     sourceSheetOf,
     getCellValue,
@@ -563,6 +566,7 @@ function openSheet(
     opened,
     self,
     sparklines,
+    preferredFormats,
     showsDateFor,
   });
 

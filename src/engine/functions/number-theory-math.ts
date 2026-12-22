@@ -54,7 +54,7 @@ const SIEVE_PRIME_LIMIT = 65_536;
 const SIEVE_LIMIT_SQUARE = BigInt(SIEVE_PRIME_LIMIT) ** TWO;
 
 /** The primes up to `limit`, by Eratosthenes' sieve. */
-function sievingPrimes(limit: number): number[] {
+export function sievingPrimes(limit: number): number[] {
   const composite = new Uint8Array(limit + 1);
   const primes: number[] = [];
   Array.from({ length: limit - 1 }, (_, k) => k + 2).forEach((n) => {

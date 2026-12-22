@@ -7,18 +7,18 @@
 
 import { functionRegistry, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { completeRows, type CompleteRows } from "./completeRows";
+import type { CompleteRows } from "./completeRows";
 import type { Point } from "./delaunay-math";
 import { containmentColumn, DISTANCE_UNITS, EARTH_MODELS, geoDistance, hullTable, NEAREST_METRICS, nearestTable, polygonOf } from "./geometry-table-math";
 import { polygonArea, polygonCentroid } from "./plane-geometry-math";
-import { allRead, booleanArg, cellGrid, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { allRead, booleanArg, completeRowsArg, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const COORDINATE_PLACES = [0, 1, 2, 3];
 const UNIT_AT = 4;
 const MODEL_AT = 5;
 
-const tableAt = (args: string[], context: FunctionContext, at: number): Read<CompleteRows> => completeRows(cellGrid(args, context, at));
+const tableAt = (args: string[], context: FunctionContext, at: number): Read<CompleteRows> => completeRowsArg(args, context, at);
 
 function polygonArg(args: string[], context: FunctionContext): Read<Point[]> {
   const table = tableAt(args, context, 0);

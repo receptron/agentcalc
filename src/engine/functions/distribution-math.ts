@@ -55,7 +55,7 @@ const SERIES_FROM = 1e-5;
 const polynomial = (coefficients: number[], x: number): number => coefficients.reduce((sum, coefficient) => sum * x + coefficient, 0);
 
 /** Acklam's starting point for the z with P(Z ≤ z) = p, for 0 < p ≤ 1/2. */
-function acklamLowerQuantile(p: number): number {
+export function acklamLowerQuantile(p: number): number {
   if (p < ACKLAM_LOW) {
     const q = Math.sqrt(-2 * Math.log(p));
     return polynomial(ACKLAM_C, q) / (polynomial(ACKLAM_D, q) * q + 1);
@@ -66,7 +66,7 @@ function acklamLowerQuantile(p: number): number {
 }
 
 /** One Halley step towards the z with P(Z ≤ z) = p, given `excess`, the start's Φ(z) − p. */
-function halleyStep(z: number, excess: number): number {
+export function halleyStep(z: number, excess: number): number {
   const u = excess / normalDensity(z);
   return z - u / (1 + (z * u) / 2);
 }
