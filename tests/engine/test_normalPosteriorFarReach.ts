@@ -97,7 +97,7 @@ const close = (found: unknown, expected: number, tolerance: number): boolean =>
   typeof found === "number" && Math.abs(found - expected) <= tolerance * Math.abs(expected);
 const dfOf = ({ prior }: PlacedCase): number => 2 * prior[2];
 
-/** What the search's own path answers: its capped critical value times #304's reach, as main computed it. */
+/** What the search's own path answers: its capped critical value from the level, times #304's reach. */
 function searchAnswer(reference: AnswerCase): unknown[] {
   const [mean, kappa, alpha, beta] = reference.prior;
   const reach = normalPosteriorReach(cappedStudentCritical(reference.level, dfOf(reference)), { alpha, kappa, beta });
@@ -115,7 +115,7 @@ const sameBits = (found: unknown[], expected: unknown[]): boolean =>
   found.length === expected.length && found.every((value, index) => Object.is(value, expected[index]));
 const routesDiffer = (reference: AnswerCase): boolean => !sameBits(logAnswer(reference), searchAnswer(reference));
 
-/** The root of the search's own equation on its rounded tail, found by the uncapped search: NaN past the largest double. */
+/** The root of the level-based equation, the mass P(0 < T < t) = level/2, by the uncapped search: NaN past the largest double. */
 const uncappedRoot = (reference: PlacedCase): number => studentCritical(reference.level, dfOf(reference));
 const isRootPastCap = (root: number): boolean => !(root <= BRACKET_CAP);
 const isAmbiguousRoot = (root: number): boolean => Math.abs(root / BRACKET_CAP - 1) < AMBIGUOUS_ROOT;
@@ -337,7 +337,7 @@ describe("isCappedStudentCriticalPastCap", () => {
   });
 });
 
-describe("BAYES.NORMAL's pins at main's values", () => {
+describe("BAYES.NORMAL's pins", () => {
   it("keeps the search at infinite doubled degrees of freedom", () => {
     const answer = answers('=INDEX(BAYES.NORMAL({"x"},0,1,1E308,1E308,0.1),1,6)', [[""]]);
     assert.deepEqual(answer, [normalPosteriorReach(cappedStudentCritical(0.1, Number.POSITIVE_INFINITY), { alpha: 1e308, kappa: 1, beta: 1e308 })]);

@@ -14,6 +14,7 @@ import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { linearCritical } from "./small-level-critical-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
@@ -186,7 +187,7 @@ interface QuantileEquation {
 }
 
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
- *  P(0 < T < t) = ½ − q instead, which is exact there. A tail target is `scaledTarget` / `scale`, a subnormal
+ *  P(0 < T < t) = `massTarget` instead, ½ − q unless the caller has it exactly, which ½ − q is from q = ¼ up. A tail target is `scaledTarget` / `scale`, a subnormal
  *  one compared at its scale. */
 function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule, massTarget = 0.5 - q): QuantileEquation {
   if (isCentralProbability(q)) {
@@ -220,7 +221,7 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
   return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : equation.rule.midpoint(bracket.low, bracket.high);
 }
 
-/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`. */
+/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`; a central one as `massTarget`. */
 function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
   if (massTarget === 0) return 0;
   const equation = quantileEquation(q, scaledTarget, scale, rule, massTarget);
@@ -254,9 +255,12 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
 
 /** The t ≥ 0 with P(|T| > t) = 1 − level for 0 < level < 1. In the body the mass P(0 < T < t) = level/2 is solved
  *  from the level itself: below a level of ½, ½ − (1 − level)/2 loses what 1 − level rounded away, which a tiny ν
- *  magnifies many times in t. From ½ up the two targets are the same double. */
-const criticalOfLevel = (level: number, df: number, rule: BracketRule): number =>
-  studentUpperQuantileHalf((1 - level) / 2, df, (1 - level) / 2, 1, rule, level / 2);
+ *  magnifies many times in t. From ½ up the two targets are the same double. Where the mass is linear in t to a
+ *  double's digits, t is level / (2 f(0)) (small-level-critical-math). */
+function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
+  const linear = linearCritical(level, df, studentDensity(0, df));
+  return linear ?? studentUpperQuantileHalf((1 - level) / 2, df, (1 - level) / 2, 1, rule, level / 2);
+}
 
 export const studentCritical = (level: number, df: number): number => criticalOfLevel(level, df, TO_LARGEST_DOUBLE);
 

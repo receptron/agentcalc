@@ -49,8 +49,9 @@ describe("the t critical value from the exact level (#318)", () => {
     });
   });
 
-  it("answers a positive t at a level whose 1 − level rounds to 1, where the rounded tail gave 0", () => {
+  it("answers mpmath's t at a level whose 1 − level rounds to 1, where the rounded tail gave 0", () => {
     assert.equal(cappedStudentUpperQuantile((1 - TINY_LEVEL) / 2, 1), 0);
-    assert.ok(cappedStudentCritical(TINY_LEVEL, 1) > 0);
+    const tiny = cases.find(({ level, df }) => level === TINY_LEVEL && df === 1);
+    assert.ok(tiny !== undefined && relativeError(cappedStudentCritical(TINY_LEVEL, 1), tiny.t) <= ISSUE_TOLERANCE);
   });
 });

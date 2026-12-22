@@ -10,9 +10,13 @@ tiny ν a small change in the mass is a large relative change in t, so the inter
 ## Approach
 
 - `distribution-math.ts`: the quantile equation takes an optional mass target; `cappedStudentCritical(level, ν)` and
-  `studentCritical(level, ν)` solve with level/2, exact, and `isCappedStudentCriticalPastCap(level, ν)` asks the same
+  `studentCritical(level, ν)` solve with level/2 (exact, except where a subnormal level's half rounds), and `isCappedStudentCriticalPastCap(level, ν)` asks the same
   equation at the cap. From a level of ½ up, 1 − level is exact and level/2 is the double ½ − q, so those answers keep
   their bits. The tail equation, used where q is below the central range, is unchanged.
+- `small-level-critical-math.ts`: where the mass P(0 < T < t) = f(0)·t·(1 − (ν + 1)/(6ν)·t² + …) is linear in t to a
+  double's digits, t = level / (2 f(0)) directly. That covers a level whose (1 − level)/2 rounds to ½ (the search
+  would start from 0) and a subnormal level whose half rounds. Left as it was: a root past the linear range with
+  (1 − level)/2 rounding to ½, which needs a ν far below any other case here.
 - `conjugate-posterior-math.ts`: `posteriorReach` uses them; the rounded-tail predicate it replaced had no other caller.
 - Out of scope: from a level of ½ up at ν near 1e-3, the remaining error is the upper tail's own (a few units of the
   incomplete beta, magnified by 1/ν), #152's subject. The other callers of the capped quantile (POWER.TTEST, the

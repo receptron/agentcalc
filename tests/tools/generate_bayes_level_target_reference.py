@@ -7,8 +7,9 @@
 Writes tests/engine/fixtures/bayes-normal-level-target-reference.json for tests/engine/test_bayesLevelTarget.ts. Each case
 is a level and a doubled degrees of freedom ν with the t ≥ 0 where P(|T| > t) = 1 − level, found at 300 bits by bisecting
 ln t on the mass ½·I_x(½, ν/2) = level/2. The cases: at tiny ν, levels a fraction of the one whose t is the cap (where
-the rounded tail (1 − level)/2 lost the most); at ordinary ν, levels whose 1 − level rounds (tiny ones, and ones below ½).
-Regenerate with:  uv run tests/tools/generate_bayes_level_target_reference.py
+the rounded tail (1 − level)/2 lost the most); at ordinary ν, levels whose 1 − level rounds (tiny ones, and ones below ½);
+and EDGE_CASES.
+Regenerate with:  MPLBACKEND=Agg uv run --with mpmath==1.3.0 python -I tests/tools/generate_bayes_level_target_reference.py
 """
 
 import json
@@ -26,7 +27,9 @@ TINY_DFS = [1e-4, 1e-5, 1e-6, 1e-8, 1e-10, 1e-13]
 SWITCH_FRACTIONS = [0.7, 0.2]
 ORDINARY_DRAWS = 24
 BISECTION_STEPS = 400
-LOG_T_RANGE = (-60, 709.78)
+LOG_T_RANGE = (-800, 709.78)
+# Tiny levels (level, ν): ones whose (1 − level)/2 rounds to ½, and subnormal ones whose half rounds, at a ν where t is normal.
+EDGE_CASES = [(1e-300, 1.0), (1e-55, 1.0), (5e-324, 1e-40), (1.5e-323, 1e-40), (1e-20, 1e-12)]
 
 
 def mass(t, nu):
@@ -61,7 +64,7 @@ def ordinary_cases(rng):
 
 
 def main():
-    cases = tiny_df_cases() + ordinary_cases(random.Random(SEED))
+    cases = tiny_df_cases() + ordinary_cases(random.Random(SEED)) + [case(level, nu) for level, nu in EDGE_CASES]
     OUT.write_text(json.dumps({"cases": cases}, indent=2) + "\n")
 
 
