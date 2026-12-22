@@ -30,12 +30,17 @@ function split(p: number): [number, number] {
   return [high, p - high];
 }
 
+/** The rounding error of p·q, given its double `product`, exactly (Dekker's TwoProduct, without the pair). */
+export function productError(p: number, q: number, product: number): number {
+  const [ph, pl] = split(p);
+  const [qh, ql] = split(q);
+  return ph * qh - product + ph * ql + pl * qh + pl * ql;
+}
+
 /** p·q as its double and the rounding error, exactly (Dekker's TwoProduct). */
 export function twoProduct(p: number, q: number): [number, number] {
   const product = p * q;
-  const [ph, pl] = split(p);
-  const [qh, ql] = split(q);
-  return [product, ph * qh - product + ph * ql + pl * qh + pl * ql];
+  return [product, productError(p, q, product)];
 }
 
 /** hi + lo renormalised, for |hi| ≥ |lo|. */

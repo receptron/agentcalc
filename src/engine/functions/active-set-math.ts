@@ -2,8 +2,8 @@
  * A primal active-set search (Nocedal and Wright, Algorithm 16.3) for minimising ½·xᵀ·Q·x + c·x, Q positive
  * semidefinite, over rows normal·x ≤ rhs (or = rhs), from a point that meets them. QUADPROG runs it twice: once on
  * the feasibility program that finds such a point, once on the program itself. Ties go to the lowest-numbered
- * constraint (Bland's rule) against cycling on degenerate steps; a cycle through several rows at one point can still
- * run to the move budget. Pure.
+ * constraint (Bland's rule) against cycling on degenerate steps; a cycle through several rows at one point that is no
+ * exact KKT point can still run to the move budget. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -29,7 +29,7 @@ import {
   type SubspaceStep,
 } from "./quadratic-step-math";
 import { isExactKktVertex } from "./exact-kkt-math";
-import { isRoundingRelease, type BlockingShare } from "./rounding-release-math";
+import { isRoundingRelease, isSameRowSet, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
 export interface Constraint {
@@ -43,8 +43,10 @@ export interface ActiveSetProblem extends Curvature {
   c: number[];
   constraints: Constraint[];
   /** Whether q, c and the constraints are the caller's program exactly, with q positive semidefinite exactly, so an
-   *  exact KKT point is its minimum; asked only where a release is rounding. Absent: never. */
+   *  exact KKT point is its minimum; asked at most once per search, where a release is rounding. Absent: never. */
   isExactProgram?: () => boolean;
+  /** Whether x is an exact KKT vertex with `working` held; absent: exact-kkt-math.ts's check on this problem. */
+  isExactVertex?: (working: readonly number[], x: readonly number[]) => boolean;
 }
 
 /** A point and, per entry, a bound on the rounding its moves have left in it. */
@@ -54,12 +56,16 @@ export interface Point {
 }
 
 /** Where the search is: the point, the constraints held at equality, and whether x minimises over them; the
- *  constraint the last move released; and whether x was answered as an exact KKT point (see stepAfterRelease). */
+ *  constraints released since x last moved; and whether x was answered as an exact KKT point (see stepAfterRelease). */
 export interface SearchState extends Point {
   working: number[];
   atMinimum: boolean;
-  released?: number;
+  released: number[];
   certified?: boolean;
+  /** problem.isExactProgram's answer, once asked. */
+  exactProgram?: boolean;
+  /** The working set last found no exact KKT vertex at this x, not tried again until x moves. */
+  failedVertex: number[];
 }
 
 // Moves the search may make per constraint and variable before it is #NUM!: an active-set search takes a few per
@@ -168,6 +174,8 @@ function heldAtBounds(problem: ActiveSetProblem, state: SearchState): number[] {
   }, state.x);
 }
 
+const addedOnce = (indices: readonly number[], index: number): number[] => (indices.includes(index) ? [...indices] : [...indices, index]);
+
 /** At a subspace minimum: drop a constraint, or step on if x has drifted off stationary; "optimal" when neither. */
 function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "optimal" | SpreadsheetError {
   const normals = normalsOf(problem, state.working);
@@ -180,41 +188,53 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   const leaving = leavingConstraint(problem, state);
   if (isSpreadsheetErrorValue(leaving)) return leaving;
   if (leaving === undefined) return "optimal";
-  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: leaving });
+  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: addedOnce(state.released, leaving) });
   return "moved";
 }
 
-/** The step to where `blocking` stops it, or in full; "unbounded" for a ray none stops. */
+/** The step to where `blocking` stops it, or in full; "unbounded" for a ray none stops. A step that moves x forgets
+ *  the releases made before it. */
 function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceStep, blocking: BlockingShare | undefined): "moved" | "unbounded" {
+  const before = state.x;
   if (blocking === undefined || (!step.ray && blocking.length >= 1)) {
     if (step.ray) return "unbounded";
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
-    return "moved";
+  } else {
+    Object.assign(state, { ...moved(state, step.direction, blocking.length, blocking.lengthNoise), working: [...state.working, blocking.index] });
+    state.x = heldAtBounds(problem, state);
   }
-  Object.assign(state, { ...moved(state, step.direction, blocking.length, blocking.lengthNoise), working: [...state.working, blocking.index] });
-  state.x = heldAtBounds(problem, state);
+  if (state.x.some((value, at) => value !== before[at])) Object.assign(state, { released: [], failedVertex: [] });
   return "moved";
 }
 
-/** The step after a release, or x itself where the release was rounding (see rounding-release-math.ts) and, with the
- *  row held again, x is an exact KKT point (see exact-kkt-math.ts): then x is the minimum, whatever the rounded
- *  multipliers say. Anything short of that certificate takes main's step. */
+/** The step after a release, or x itself where a release was rounding (see rounding-release-math.ts) and, with the
+ *  row it blocks on held again, x is an exact KKT point (see exact-kkt-math.ts): then x is the minimum, whatever the
+ *  rounded multipliers say. Anything short of that certificate takes main's step. */
 function stepAfterRelease(
   problem: ActiveSetProblem,
   state: SearchState,
   step: SubspaceStep,
   blocking: BlockingShare | undefined,
 ): "moved" | "optimal" | "unbounded" {
-  const released = state.released;
-  state.released = undefined;
-  if (problem.isExactProgram !== undefined && released !== undefined && isRoundingRelease(released, blocking, step.ray)) {
-    const working = [...state.working, released];
-    if (isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x) && problem.isExactProgram?.() === true) {
-      Object.assign(state, { working, certified: true });
-      return "optimal";
-    }
-  }
+  if (blocking !== undefined && isRoundingRelease(state.released, blocking, step.ray) && isCertified(problem, state, blocking)) return "optimal";
   return stepTo(problem, state, step, blocking);
+}
+
+/** Whether, with `blocking` held again, x is an exact KKT vertex of an exact program; the program is asked once, and a
+ *  working set too small for a vertex or already failed at this x is not checked. */
+function isCertified(problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare): boolean {
+  if (problem.isExactProgram === undefined || state.exactProgram === false) return false;
+  const working = [...state.working, blocking.index];
+  if (working.length < state.x.length || isSameRowSet(working, state.failedVertex)) return false;
+  const isVertex =
+    problem.isExactVertex ?? ((rows: readonly number[], at: readonly number[]) => isExactKktVertex(problem.constraints, rows, problem.q, problem.c, at));
+  if (!isVertex(working, state.x)) {
+    state.failedVertex = working;
+    return false;
+  }
+  state.exactProgram = problem.isExactProgram();
+  if (state.exactProgram) Object.assign(state, { working, certified: true });
+  return state.exactProgram;
 }
 
 /** One move: at a subspace minimum see atMinimum, else step until a constraint blocks; "unbounded" for a ray none stops. */
@@ -231,7 +251,7 @@ function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "opti
 /** The search from `start`, a point meeting every constraint: x and the constraints held there; "unbounded" when a ray
  *  lowers the objective without end; #NUM! past the move budget. */
 export function activeSetSearch(problem: ActiveSetProblem, start: Point): SearchState | "unbounded" | SpreadsheetError {
-  const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false };
+  const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false, released: [], failedVertex: [] };
   state.x = heldAtBounds(problem, state);
   const moves = moveBudget(start.x.length, problem.constraints.length);
   for (let move = 0; move < moves; move += 1) {
