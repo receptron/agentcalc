@@ -26,11 +26,14 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
       [-1, 0, 1, 2].forEach((x) => assert.equal(isNumberAt(String(expected), x), isNumberAt(body, x), `${body} at ${x}`));
     });
     assert.equal(integralOf("0*LN(x) + x"), "0*LN(x) + 1/2*x^2");
-    // The factors with x left after one free of x is taken out are such a part too.
-    [
-      ["y*(x-x)*(1/x)", "y*((x - x)*(1/x))"],
-      ["y*(x-x)*x^0", "y*((x - x)*x^0)"],
-    ].forEach(([body = "", expected]) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), expected, body));
+    // A product whose factors with x are such a part together is written as the body groups it, so it overflows alike.
+    const withY = (body: string): unknown => formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`);
+    const at = (text: string): unknown => formulaValue(`=LAMBDA(x, y, ${text})(1E200, 1E-200)`);
+    ["y*(x-x)*(1/x)", "-y*(x-x)*x^0", "y*x*x*(x-x)*(1/x)", "y*(x-x)*(x*x)*(1/x)"].forEach((body) => {
+      const text = String(withY(body));
+      assert.equal(text.replace(/ /g, ""), body, body);
+      assert.equal(at(text), at(body), body);
+    });
   });
 
   it("still writes 0 or the rules' text where the body is 0 everywhere or its zero is not a written factor", () => {
@@ -42,6 +45,10 @@ describe("INTEG.TEXT of a body that is 0 wherever it has a value", () => {
     [capped, `-(${capped})`, `(${capped})/2`, `x*(0${"*1".repeat(62)})*(1/x)`, `LN(x)${"*1".repeat(63)}*0`].forEach((body) =>
       assert.equal(integralOf(body), "#N/A", body),
     );
+    const longQuotient = `y*(x-x)*((x${"*1".repeat(63)})/x)`;
+    [longQuotient, `-(${longQuotient})`].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
+    const longest = `0*LN(x)${"*1".repeat(62)}`;
+    assert.equal(integralOf(longest), longest);
     assert.equal(integralOf("(1-1)*LN(x)"), "(1 - 1)*(x*LN(x) - x)");
   });
 });

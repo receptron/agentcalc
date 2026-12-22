@@ -81,3 +81,19 @@ export function writtenProductSize(node: Expr): number {
   if (node.operator === "/") return writtenProductSize(node.left) + 1;
   return node.operator === "*" ? writtenProductSize(node.left) + writtenProductSize(node.right) : 1;
 }
+
+export interface ZeroReading {
+  mentions: Mentions;
+  read: (node: Expr) => Ratio | null;
+  multiply: (left: Expr, right: Expr) => Expr;
+  /** Past this many factors the product is not rebuilt: the rules decline it as they do any such product. */
+  maxFactors: number;
+}
+
+/** Whether a part is 0 wherever it has a value but may be an error: by itself, or its factors with x taken together. */
+export function isZeroPart({ mentions, read, multiply, maxFactors }: ZeroReading, node: Expr): boolean {
+  if (isZeroWhereDefined(node, read(node))) return true;
+  const varying = signedFactorsOf(mentions, node).factors.filter(mentions);
+  const whole = varying.length === 0 || varying.length > maxFactors ? null : varying.reduce(multiply);
+  return whole !== null && whole !== node && isZeroWhereDefined(whole, read(whole));
+}

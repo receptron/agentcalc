@@ -7,8 +7,9 @@ a value where the body is an error: `0*LN(x)` at x ≤ 0, `0/x` and `0/(1/x)` at
 
 ## Rule
 
-A part with x integrated on its own that is 0 wherever it has a value is its own antiderivative (its derivative is 0
-wherever it is defined, and it is an error exactly where the body is), unless that is everywhere:
+A part with x integrated on its own that is 0 wherever it has a value but may be an error somewhere is its own
+antiderivative, written exactly as the body writes it (its derivative is 0 wherever it is defined, and it is an error
+exactly where the body is, overflow included):
 
 - read as a ratio that is 0 in exact arithmetic: written as itself unless the part is written as a polynomial (numbers,
   variables, minus, +, −, * and powers by a whole number from 1), which has a value at every x, overflow aside. A
@@ -17,7 +18,9 @@ wherever it is defined, and it is an error exactly where the body is), unless th
   quotient's numerator).
 
 `0*x` and `(x-x)*x` still integrate to `0`. A 0 that is computed, not written (`(1-1)*LN(x)`), goes through the rules
-as before. Such a part with more than the product limit of written factors (counted through its minuses and quotients) is `#N/A`. The same holds for the factors with x left once those free of x are taken out (`y*(x-x)*(1/x)`).
+as before. A product whose factors with x are such a part together is one too, written as the body groups it
+(`y*(x-x)*(1/x)`). Such a part with more than the product limit of written factors, counted through its minuses and
+quotients, is `#N/A`.
 
 ## Limits
 
