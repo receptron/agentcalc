@@ -112,6 +112,8 @@ def main():
     cases += [
         mk_case_of("fixed", rng, values=[-1e308, 1e308, 0.0], alpha=0.05, period=1),
         mk_case_of("fixed", rng, values=[1e308, 1e308], alpha=0.05, period=1),
+        mk_case_of("fixed", rng, values=[0.0, 1e308], alpha=0.05, period=1),
+        mk_case_of("fixed", rng, values=[1e308, 1e308, 1e308], alpha=0.05, period=1),
         mk_case_of("fixed", rng, values=[float(t % 2) for t in range(100)], alpha=1e-20, period=2),
         jt_case_of([[1.0], [2.0]]),
         mk_case_of("fixed", rng, values=[0.1] * 8, alpha=0.05, period=4),

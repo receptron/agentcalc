@@ -7,7 +7,6 @@
 import { averageRanks } from "./descriptive-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { numpyMean } from "./numpy-sum";
-import { numpyMedian } from "./scale-math";
 
 export const MK_VARIANTS = ["original", "hamed_rao", "yue_wang", "seasonal"] as const;
 export type MkVariant = (typeof MK_VARIANTS)[number];
@@ -59,8 +58,14 @@ function pairSlopes(values: readonly (number | null)[]): number[] {
 /** The positions of the points that are present. */
 const presentPositions = (values: readonly (number | null)[]): number[] => values.flatMap((value, at) => (value === null ? [] : [at]));
 
-/** np.nanmedian, as pymannkendall takes its medians: the middle pair summed and halved, so it overflows where numpy's does. */
-const nanMedian = (values: readonly number[]): number => numpyMedian(values.toSorted((a, b) => a - b));
+/** np.nanmedian of a flat array, as pymannkendall takes its medians: the middle value, or the middle pair summed and
+ *  halved, so it overflows where numpy's does. */
+function nanMedian(values: readonly number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  const half = Math.floor(sorted.length / 2);
+  const upper = sorted[half] ?? Number.NaN;
+  return sorted.length % 2 === 0 ? ((sorted[half - 1] ?? Number.NaN) + upper) / 2 : upper;
+}
 
 /** Sen's slope and the intercept median(x) − median(position)/period · slope. */
 function sensLine(values: readonly (number | null)[], slopes: readonly number[], period: number): { slope: number; intercept: number } {

@@ -47,7 +47,7 @@ const maxAbsScaler: ColumnScaler = (column) => {
 
 /** np.nanmedian of rising values: the middle pair summed and halved, the middle one too when it is a
  *  pair of one (under NANMEDIAN_SMALL_ROWS rows), as numpy's masked median takes it. */
-export function numpyMedian(sorted: readonly number[]): number {
+function numpyMedian(sorted: readonly number[]): number {
   const half = Math.floor(sorted.length / 2);
   const upper = sorted[half] ?? Number.NaN;
   if (sorted.length % 2 === 0) return ((sorted[half - 1] ?? Number.NaN) + upper) / 2;

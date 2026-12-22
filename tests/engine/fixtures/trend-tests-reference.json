@@ -6025,6 +6025,32 @@
     {
       "kind": "mk",
       "shape": "fixed",
+      "values": [0.0, 1e308],
+      "alpha": 0.05,
+      "period": 1,
+      "answers": {
+        "original": ["no trend", false, 1.0, 0.0, 1.0, 1.0, 1.0, 1e308, 0.0],
+        "hamed_rao": null,
+        "yue_wang": ["no trend", false, null, null, 1.0, 1.0, null, 1e308, 0.0],
+        "seasonal": ["no trend", false, 1.0, 0.0, 1.0, 1.0, 1.0, 1e308, 0.0]
+      }
+    },
+    {
+      "kind": "mk",
+      "shape": "fixed",
+      "values": [1e308, 1e308, 1e308],
+      "alpha": 0.05,
+      "period": 1,
+      "answers": {
+        "original": ["no trend", false, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e308],
+        "hamed_rao": ["no trend", false, 1.0, 0.0, 0.0, 0.0, null, 0.0, 1e308],
+        "yue_wang": ["no trend", false, 1.0, 0.0, 0.0, 0.0, null, 0.0, 1e308],
+        "seasonal": ["no trend", false, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e308]
+      }
+    },
+    {
+      "kind": "mk",
+      "shape": "fixed",
       "values": [
         0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0,
         0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0,
