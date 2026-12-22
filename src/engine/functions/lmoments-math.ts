@@ -8,7 +8,7 @@
  * over the sample centred and scaled to [−1, 1], so that a shift or a scale of the sample cannot overflow or cancel.
  */
 
-import { numpyMean } from "./numpy-sum";
+import { numpyMean, numpySum } from "./numpy-sum";
 
 /** Q₀ … Q_{count−1} at j = 0 … last (Hahn polynomials with α = β = 0, Q₀ = 1, Q₁ = 1 − 2j/last). */
 function hahnRows(last: number, count: number): number[][] {
@@ -25,23 +25,33 @@ function hahnRows(last: number, count: number): number[][] {
   return rows;
 }
 
-/** The L-moments of a sorted sample that is not constant: its centre and half range, and the scaled sums. */
-function spreadMoments(sorted: readonly number[], count: number): number[] {
+/** The L-moments of a sorted sample that is not constant, in units of its half range (λ₁ as the sample's own mean
+ *  where its sum is finite), and that half range. */
+function scaledMoments(sorted: readonly number[], count: number): { scaled: number[]; halfRange: number; mean: number } {
   const [first = 0, last = 0] = [sorted[0], sorted[sorted.length - 1]];
   const centre = first / 2 + last / 2;
   const halfRange = last / 2 - first / 2;
   const scaled = sorted.map((value) => (value - centre) / halfRange);
-  return hahnRows(sorted.length - 1, count).map((weights, k) =>
-    k === 0 ? centre + halfRange * numpyMean(scaled) : halfRange * (-1) ** k * numpyMean(scaled.map((z, j) => z * (weights[j] ?? 0))),
-  );
+  const moments = hahnRows(sorted.length - 1, count).map((weights, k) => (-1) ** k * numpyMean(scaled.map((z, j) => z * (weights[j] ?? 0))));
+  const sum = numpySum(sorted);
+  return { scaled: moments, halfRange, mean: Number.isFinite(sum) ? sum / sorted.length : centre + halfRange * (moments[0] ?? 0) };
+}
+
+/** A sample's first `count` L-moments, ratios over λ₂ taken in scaled units so that the scale cannot overflow them. */
+function momentsOf(sorted: readonly number[], count: number, standardize: boolean): number[] {
+  const [first = 0, last = 0] = [sorted[0], sorted[sorted.length - 1]];
+  if (first === last) return [first, ...Array.from({ length: count - 1 }, (_, k) => (standardize && k >= 1 ? Number.NaN : 0))];
+  const { scaled, halfRange, mean } = scaledMoments(sorted, count);
+  return scaled.map((moment, k) => {
+    if (k === 0) return mean;
+    return standardize && k >= 2 ? moment / (scaled[1] ?? 0) : halfRange * moment;
+  });
 }
 
 /** The first `count` L-moments (ratios from the third when `standardize`); an order past the sample's size is NaN, as
  *  scipy answers it, and a constant sample's higher L-moments are 0 (their ratios 0/0, NaN). */
 export function lMoments(values: readonly number[], count: number, standardize: boolean): number[] {
   const sorted = values.toSorted((a, b) => a - b);
-  const [first = 0, last = 0] = [sorted[0], sorted[sorted.length - 1]];
-  const moments = first === last ? [first, ...Array.from({ length: count - 1 }, () => 0)] : spreadMoments(sorted, count);
-  const ratios = moments.map((moment, k) => (standardize && k >= 2 ? moment / (moments[1] ?? 0) : moment));
-  return Array.from({ length: count }, (_, k) => (k < sorted.length ? (ratios[k] ?? Number.NaN) : Number.NaN));
+  const moments = momentsOf(sorted, count, standardize);
+  return Array.from({ length: count }, (_, k) => (k < sorted.length ? (moments[k] ?? Number.NaN) : Number.NaN));
 }

@@ -18,6 +18,8 @@ export const MAX_TABLES = 1_000_000;
 const GRID_STEPS = 200;
 // Near 0 and 1 a peak can be narrower than a step: the grid also takes π = 2⁻ᵐ and 1 − 2⁻ᵐ down to this share of 1/N.
 const ENDPOINT_DEPTH = 8;
+// exp of a term this far below the largest is under the smallest double's share of it.
+const NEGLIGIBLE_LOG = 800;
 const PEAK_TOLERANCE = 1e-12;
 // scipy counts a table as extreme as the observed one when its Fisher p-value is within this share of it.
 const RELATIVE_TIE = 1e-13;
@@ -66,29 +68,90 @@ function fisherRanking({ first, second }: Columns, side: "less" | "greater"): Ra
   return (x1, x2) => below[x1 + x2]?.[(side === "less" ? x1 : x2) - lowest(x1 + x2)] ?? 1;
 }
 
-/** ln Σ over the tables `inRegion` admits of C(n₁, x₁) C(n₂, x₂), for each s = x₁ + x₂ (−∞ where none). */
+/** ln(eˣ + eʸ), −∞ standing for no term. */
+function logAddExp(x: number, y: number): number {
+  const [high, low] = x > y ? [x, y] : [y, x];
+  return low === Number.NEGATIVE_INFINITY ? high : high + Math.log1p(Math.exp(low - high));
+}
+
+/** ln Σ over the tables `inRegion` admits of C(n₁, x₁) C(n₂, x₂), for each s = x₁ + x₂ (−∞ where none), each sum
+ *  carried as one running ln so that no list is kept per s. */
 function regionCoefficients({ first, second }: Columns, inRegion: (x1: number, x2: number) => boolean): number[] {
   const [logFirst, logSecond] = [logCombinations(first), logCombinations(second)];
-  const terms: number[][] = Array.from({ length: first + second + 1 }, () => []);
-  logFirst.forEach((a, x1) => logSecond.forEach((b, x2) => (inRegion(x1, x2) ? terms[x1 + x2]?.push(a + b) : undefined)));
-  return terms.map(logSumExp);
+  const sums = Array.from({ length: first + second + 1 }, () => Number.NEGATIVE_INFINITY);
+  logFirst.forEach((a, x1) =>
+    logSecond.forEach((b, x2) => {
+      if (inRegion(x1, x2)) sums[x1 + x2] = logAddExp(sums[x1 + x2] ?? Number.NEGATIVE_INFINITY, a + b);
+    }),
+  );
+  return sums;
 }
 
 /** The largest of `values`, −∞ for none; a reduction, since a spread of a long list passes the call's argument limit. */
 const largest = (values: readonly number[]): number => values.reduce((top, value) => Math.max(top, value), Number.NEGATIVE_INFINITY);
 
-/** ln Σ exp(t), shifted by the largest t; −∞ for no term, or none above probability 0. */
-function logSumExp(terms: readonly number[]): number {
-  const top = largest(terms);
-  if (top === Number.NEGATIVE_INFINITY) return top;
-  return top + Math.log(terms.reduce((sum, term) => sum + Math.exp(term - top), 0));
+/** The region's polynomial: for each s with a table, ln cₛ, s and ln C(N, s) (cₛ's bound: every table of s), and N. */
+interface RegionPolynomial {
+  logCoefficients: number[];
+  successes: number[];
+  logChooses: number[];
+  tableTotal: number;
 }
 
-/** ln P(region | π) = ln Σₛ cₛ πˢ (1 − π)^(N − s), with 0⁰ = 1. */
-function logProbability(coefficients: readonly number[], pi: number): number {
-  const last = coefficients.length - 1;
-  const power = (base: number, exponent: number): number => (exponent === 0 ? 0 : exponent * Math.log(base));
-  return logSumExp(coefficients.flatMap((c, s) => (c === Number.NEGATIVE_INFINITY ? [] : [c + power(pi, s) + power(1 - pi, last - s)])));
+function regionPolynomial(coefficients: readonly number[]): RegionPolynomial {
+  const tableTotal = coefficients.length - 1;
+  const successes = coefficients.flatMap((c, s) => (c === Number.NEGATIVE_INFINITY ? [] : [s]));
+  const logChoose = logCombinations(tableTotal);
+  const at = (list: readonly number[]) => (s: number) => list[s] ?? Number.NEGATIVE_INFINITY;
+  return { logCoefficients: successes.map(at(coefficients)), successes, logChooses: successes.map(at(logChoose)), tableTotal };
+}
+
+/** At π: each term's ln, and its bound ln C(N, s) πˢ (1 − π)^(N − s), the binomial weight, with 0⁰ = 1. */
+function termsAt({ logCoefficients, successes, logChooses, tableTotal }: RegionPolynomial, pi: number) {
+  const [logPi, logRest] = [Math.log(pi), Math.log1p(-pi)];
+  const weight = (s: number): number => (s === 0 ? 0 : s * logPi) + (s === tableTotal ? 0 : (tableTotal - s) * logRest);
+  const lowest = Number.NEGATIVE_INFINITY;
+  return {
+    term: (at: number): number => (logCoefficients[at] ?? lowest) + weight(successes[at] ?? 0),
+    bound: (at: number): number => (logChooses[at] ?? lowest) + weight(successes[at] ?? 0),
+  };
+}
+
+/** The first place whose s is at least Nπ: the binomial weight falls away from it on both sides. */
+function peakPlace(successes: readonly number[], centre: number): number {
+  const search = { low: 0, high: successes.length };
+  while (search.low < search.high) {
+    const middle = Math.floor((search.low + search.high) / 2);
+    if ((successes[middle] ?? 0) < centre) search.low = middle + 1;
+    else search.high = middle;
+  }
+  return search.low;
+}
+
+type Terms = ReturnType<typeof termsAt>;
+
+/** Walks from `start` by `step` while the bound stays above `floor(best)`, folding each term into `fold`. */
+function walk(terms: Terms, count: number, start: number, step: number, visit: (at: number) => boolean): void {
+  const place = { at: start };
+  while (place.at >= 0 && place.at < count && visit(place.at)) place.at += step;
+}
+
+/** ln P(region | π) = ln Σₛ cₛ πˢ (1 − π)^(N − s). Each term is at most its binomial bound, which falls away from
+ *  s = Nπ: the largest term is sought outwards until no bound can pass it, and the sum keeps the terms whose bound is
+ *  within NEGLIGIBLE_LOG of it (a term further down is lost to rounding). */
+function logProbability(polynomial: RegionPolynomial, pi: number): number {
+  const terms = termsAt(polynomial, pi);
+  const count = polynomial.successes.length;
+  const start = peakPlace(polynomial.successes, polynomial.tableTotal * pi);
+  const largest = { value: Number.NEGATIVE_INFINITY };
+  const seek = (at: number): boolean => terms.bound(at) > largest.value && ((largest.value = Math.max(largest.value, terms.term(at))), true);
+  [1, -1].forEach((step) => walk(terms, count, step > 0 ? start : start - 1, step, seek));
+  const top = largest.value;
+  if (top === Number.NEGATIVE_INFINITY) return top;
+  const total = { sum: 0 };
+  const add = (at: number): boolean => terms.bound(at) >= top - NEGLIGIBLE_LOG && ((total.sum += Math.exp(terms.term(at) - top)), true);
+  [1, -1].forEach((step) => walk(terms, count, step > 0 ? start : start - 1, step, add));
+  return top + Math.log(total.sum);
 }
 
 /** The points π sampled: an even grid, and powers of two towards each end, finer as the tables are more. */
@@ -102,8 +165,9 @@ function samplePoints(tableTotal: number): number[] {
 /** The largest probability over π in [0, 1]: the best of the sampled points, each peak among them refined by the
  *  bounded method between its neighbours. */
 function supremum(coefficients: readonly number[]): number {
-  const at = (pi: number): number => logProbability(coefficients, pi);
-  const grid = samplePoints(coefficients.length - 1);
+  const polynomial = regionPolynomial(coefficients);
+  const at = (pi: number): number => logProbability(polynomial, pi);
+  const grid = samplePoints(polynomial.tableTotal);
   const values = grid.map(at);
   const peaks = values.flatMap((value, step) => {
     const isPeak = value >= (values[step - 1] ?? Number.NEGATIVE_INFINITY) && value >= (values[step + 1] ?? Number.NEGATIVE_INFINITY);

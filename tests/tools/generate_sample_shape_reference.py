@@ -9,9 +9,9 @@ band of statsmodels' empirical_distribution._conf_set (alpha = 1 - confidence), 
 (sample, order=[1..n], standardize). BARNARD.TEST and BOSCHLOO.TEST: scipy.stats.barnard_exact(table,
 alternative, pooled) and boschloo_exact(table, alternative), statistic and p-value. Samples and tables are drawn
 from a fixed seed: ties, small and large tables, and columns far from even. Fixed cases follow: a constant decimal
-sample, and high orders and extreme scales whose L-moments are taken exactly (scipy's formula in fractions, its
-float sum losing their digits), and tables with a narrow peak near the end of the success probability or a column
-of zeros.
+sample, and high orders, extreme scales and a cancelling sum whose L-moments are taken exactly (scipy's formula in fractions, its
+float sum losing their digits), and tables with a narrow peak near the end of the success probability, a column
+of zeros, or a region of many success counts.
 
 Writes tests/engine/fixtures/sample-shape-reference.json, which tests/engine/test_sampleShapeReference.ts compares
 the engine against. Regenerate with:
@@ -106,6 +106,9 @@ def fixed_lmoment_cases(rng):
         exact_lmoment_case([x + 1e6 for x in uneven], 20, False),
         exact_lmoment_case([1e307, 2e307, 3e307, 4e307], 4, False),
         exact_lmoment_case([1e307, 2e307, 3e307, 4e307], 4, True),
+        exact_lmoment_case([0.0] * 10 + [1.0] * 10, 20, True),
+        exact_lmoment_case([0.0] * 10 + [1e307] * 10, 20, True),
+        exact_lmoment_case([-1e16, 2.0, 1e16], 1, True),
     ]
 
 
@@ -137,6 +140,7 @@ def main():
         table_case_of([[1, 12], [9, 49987]], "greater", True),
         table_case_of([[12, 1], [49987, 9]], "less", True),
         table_case_of([[0, 3], [0, 4]], "two-sided", True),
+        table_case_of([[1, 159999], [0, 160000]], "greater", True),
     ]
     OUT.write_text(json.dumps({"seed": SEED, "cases": cases}, indent=2, allow_nan=False) + "\n")
 

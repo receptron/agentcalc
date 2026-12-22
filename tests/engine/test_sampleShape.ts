@@ -108,6 +108,16 @@ describe("BARNARD.TEST and BOSCHLOO.TEST", () => {
     assert.equal(formulaValue("=BOSCHLOO.TEST({0,3;0,4})"), "#DIV/0!");
   });
 
+  it("tell Barnard's statistic for a column of zeros from an infinite one", () => {
+    assert.deepEqual(spilledBeside("=BARNARD.TEST({0,3;0,4},,TRUE)", [[""]]), [
+      ["statistic", "#DIV/0!"],
+      ["pvalue", 1],
+    ]);
+    const separated = spilledBeside('=BARNARD.TEST({0,3;4,0},"less",TRUE,FALSE)', [[""]]);
+    assert.deepEqual(separated[0], ["statistic", "#NUM!"]);
+    assert.ok(near(separated[1]?.[1], 0.008393, 1e-6));
+  });
+
   it("answer 1 at once when the table of no success or of all successes is as extreme, up to the table limit", () => {
     ["BARNARD", "BOSCHLOO"].forEach((test) => {
       assert.equal(formulaValue(`=${test}.TEST({0,0;1,499999})`), 1, test);
