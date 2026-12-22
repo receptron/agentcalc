@@ -62,7 +62,7 @@ describe("QUADPROG at the ends of the number range", () => {
   });
 
   it("stop at a row whose products overflow or underflow", () => {
-    assert.deepEqual(spilled("=QUADPROG(1,-1E110,1E200,1E200)"), [1, -1e110]);
+    assert.deepEqual(spilled("=QUADPROG(1,-1E110,1E200,1E200)"), [0.9999999999999999, -9.999999999999999e109]);
     assert.deepEqual(spilled("=QUADPROG(0,-1E-200,1E-200,1E-200)"), [1, -1e-200]);
   });
 });

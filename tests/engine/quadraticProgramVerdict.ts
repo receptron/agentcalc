@@ -7,7 +7,15 @@ import { CLOSE_SHARE } from "./quadraticProgramChecks.ts";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isPositiveSemidefinite } from "./exactSemidefinite.ts";
 import { absolute, atMostRational, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
-import { constraintRows, exactDot, exactObjective, exactOptimum, isExactlyInfeasible, type ConstraintRow } from "./quadraticProgramExact.ts";
+import {
+  certifiedOptimum,
+  constraintRows,
+  exactDot,
+  exactObjective,
+  isExactlyInfeasible,
+  type CertifiedOptimum,
+  type ConstraintRow,
+} from "./quadraticProgramExact.ts";
 
 // Rows within this share of their size at x are tried first as the optimum's active set: a search, not a verdict.
 const NEARLY_ACTIVE_SHARE = 1e-6;
@@ -81,10 +89,26 @@ const nearlyActive = (rows: readonly ConstraintRow[], exactX: readonly Rational[
   });
 };
 
-/** Whether f(x) is within objectiveAllowance of the exact optimal value; a message when not. */
-export function objectiveFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], optimum: readonly Rational[]): string[] {
-  const gap = absolute(minus(exactObjective(problem, exactX), exactObjective(problem, optimum)));
-  const allowed = objectiveAllowance(problem, exactX);
+/** How far below the optimal value x's actual row misses can carry f: Σ|μ_i| × x's miss of active row i (|a·x − b|
+ *  for an equality, the excess past b for an inequality). For a convex program f(x) − f* = −Σ μ_i·(a_i·x − b_i) +
+ *  ½(x − x*)ᵀQ(x − x*), so a large multiplier turns a row miss within its allowance into a deficit the entry-error
+ *  allowance does not cover. */
+export function rowDeficitAllowance(rows: readonly ConstraintRow[], optimum: CertifiedOptimum, exactX: readonly Rational[]): Rational {
+  return optimum.active.reduce((sum, rowAt, at) => {
+    const row = rows[rowAt];
+    if (row === undefined) return sum;
+    const miss = exactMiss(row, exactX);
+    return atMostRational(miss, ZERO) ? sum : plus(sum, times(absolute(optimum.mu[at] ?? ZERO), miss));
+  }, ZERO);
+}
+
+/** Whether f(x) is within objectiveAllowance of the exact optimal value, plus `deficit` where f(x) is below it; a
+ *  message when not. */
+export function objectiveFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], optimum: readonly Rational[], deficit: Rational = ZERO): string[] {
+  const difference = minus(exactObjective(problem, exactX), exactObjective(problem, optimum));
+  const gap = absolute(difference);
+  const isBelow = !atMostRational(ZERO, difference);
+  const allowed = isBelow ? plus(objectiveAllowance(problem, exactX), deficit) : objectiveAllowance(problem, exactX);
   return atMostRational(gap, allowed)
     ? []
     : [`objective ${toDouble(gap)} from the optimum ${toDouble(exactObjective(problem, optimum))}, allowed ${toDouble(allowed)}`];
@@ -97,17 +121,19 @@ export function toDouble(value: Rational): number {
   return Number(value.numerator >> shift) / Number(value.denominator >> shift);
 }
 
-/** Which checks a verdict makes: every one, or rows and objective alone where Q·x, a forward error, is out of reach. */
-export type VerdictChecks = "rows, Q·x and objective" | "rows and objective";
+/** Which checks a verdict makes: every one, or rows and objective alone where Q·x, a forward error, is out of reach;
+ *  the latter with the row deficit (rowDeficitAllowance) allowed below the optimum, for a rescaled program. */
+export type VerdictChecks = "rows, Q·x and objective" | "rows and objective" | "rows and objective, row deficit allowed";
 
 /** Every way the exact x falls short of the program's exact optimum under `checks`; empty when it is the optimum up
  *  to rounding. */
 export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], checks: VerdictChecks = "rows, Q·x and objective"): string[] {
   const rows = constraintRows(problem);
-  const optimum = exactOptimum(problem, nearlyActive(rows, exactX));
+  const optimum = certifiedOptimum(problem, nearlyActive(rows, exactX));
   if (optimum === null) return ["no active set certifies an optimum"];
-  const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum) : [];
-  return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objectiveFaults(problem, exactX, optimum)];
+  const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum.x) : [];
+  const deficit = checks === "rows and objective, row deficit allowed" ? rowDeficitAllowance(rows, optimum, exactX) : ZERO;
+  return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objectiveFaults(problem, exactX, optimum.x, deficit)];
 }
 
 /** Every way the answer x falls short of the program's exact optimum; empty when it is the optimum up to rounding. */
@@ -142,6 +168,9 @@ export const mappedBack = (y: readonly number[], variableScales: readonly number
 // Rescaling by up to 1e±12 can leave the KKT system so ill-conditioned that a backward-stable answer's forward error
 // exceeds Q·x's allowance (QUADPROG_SCALE_SEED=214008), so a rescaled answer is held to rows and objective.
 const RESCALED_CHECKS: VerdictChecks = "rows and objective";
+// At a vertex of large multipliers, the rescaled program's actual row misses, within their allowance, carry f below
+// its optimum past the entry-error allowance (QUADPROG_SCALE_SEED=814020).
+const RESCALED_OWN_CHECKS: VerdictChecks = "rows and objective, row deficit allowed";
 
 /** QUADPROG's answer y to `scaled`, accepted when its rows and objective match `scaled`'s exact optimum or x = s·y's
  *  match `original`'s: rounded factors move the optimum where rows chain (then only the first holds) or meet at a degenerate
@@ -156,7 +185,7 @@ export function rescaledAnswerFaults(
   const fallback = rescaledFallback(scaled);
   const x = mappedBack(y, variableScales);
   if (fallback !== "none") return { faults: exactFeasibilityFaults(constraintRows(original), x), fallback };
-  const rescaledFaults = exactAnswerFaults(scaled, y.map(rationalOf), RESCALED_CHECKS);
+  const rescaledFaults = exactAnswerFaults(scaled, y.map(rationalOf), RESCALED_OWN_CHECKS);
   if (rescaledFaults.length === 0) return { faults: [], fallback };
   const originalFaults = exactAnswerFaults(original, x, RESCALED_CHECKS);
   if (originalFaults.length === 0) return { faults: [], fallback };

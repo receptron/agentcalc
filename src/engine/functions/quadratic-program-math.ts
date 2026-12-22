@@ -5,7 +5,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Constraint, type Point, type SearchState } from "./active-set-math";
+import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Constraint, type SearchState } from "./active-set-math";
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
 import { exactDot } from "./exact-residual-math";
@@ -17,7 +17,6 @@ import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { feasibleStart, onEveryRow, scalesLosslessly, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
-import { refinedAtVertex } from "./quadratic-vertex-refinement-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface QuadraticProgramSpec {
@@ -89,28 +88,18 @@ function heldBoxes(bounds: readonly VariableBound[], constraints: readonly Const
 
 /** x set exactly on each box side the working set holds, the rest kept in their boxes against rounding, then put
  *  back on any row it misses beyond its allowance with those variables kept where they are; and the objective there. */
-function optimumOf(spec: QuadraticProgramSpec, run: Searched): QuadraticOptimum | SpreadsheetError {
-  const state = run.found;
-  const held = heldBoxes(spec.bounds, run.problem.constraints, state.working);
+function optimumOf(
+  curvature: Curvature,
+  spec: QuadraticProgramSpec,
+  rows: readonly Constraint[],
+  held: readonly VariableBound[],
+  state: SearchState,
+): QuadraticOptimum | SpreadsheetError {
   const inBox = state.x.map((value, at) => Math.min(held[at]?.upper ?? Infinity, Math.max(held[at]?.lower ?? -Infinity, value)));
   // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
   // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
-  const onRows = onEveryRow(run.rows, held, { x: inBox, drift: state.drift });
-  const isOptimum = (refined: Point): boolean => !isSpreadsheetErrorValue(answerAt(spec, run, refined.x)) && hasKktMultipliers(spec, run, refined.x);
-  return answerAt(spec, run, refinedAtVertex(run.rows, run.problem.constraints, state.working, held, onRows, isOptimum).x);
-}
-
-/** Whether the multipliers fitted at x are finite on every row as given and not negative on any inequality or box. */
-function hasKktMultipliers(spec: QuadraticProgramSpec, run: Searched, x: number[]): boolean {
-  const given = givenMultipliers(spec, { ...run, found: { ...run.found, x } });
-  if (isSpreadsheetErrorValue(given)) return false;
-  const rows = givenRows(run);
-  return given.every((multiplier, at) => Number.isFinite(multiplier) && (rows[at]?.equality === true || multiplier >= 0));
-}
-
-/** x and the objective there; #NUM! where either is not finite. */
-function answerAt(spec: QuadraticProgramSpec, run: Searched, x: readonly number[]): QuadraticOptimum | SpreadsheetError {
-  const fun = run.found.certified === true ? exactObjective(spec.q, spec.c, x) : objectiveAt(run.curvature.q, spec.c, x);
+  const { x } = onEveryRow(rows, held, { x: inBox, drift: state.drift });
+  const fun = state.certified === true ? exactObjective(spec.q, spec.c, x) : objectiveAt(curvature.q, spec.c, x);
   return [...x, fun].every(Number.isFinite) ? { x: x.map((value) => value + 0), fun: fun + 0 } : NUM_ERROR;
 }
 
@@ -160,11 +149,14 @@ function searched(spec: QuadraticProgramSpec, options: SolveOptions): Searched |
   return { curvature, rows, boxes, problem, found };
 }
 
+const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOptimum | SpreadsheetError =>
+  optimumOf(run.curvature, spec, run.rows, heldBoxes(spec.bounds, run.problem.constraints, run.found.working), run.found);
+
 /** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
  *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
 export function solveQuadraticProgram(spec: QuadraticProgramSpec, options: SolveOptions = {}): QuadraticOptimum | SpreadsheetError {
   const run = searched(spec, options);
-  return isSpreadsheetErrorValue(run) ? run : optimumOf(spec, run);
+  return isSpreadsheetErrorValue(run) ? run : optimumSearched(spec, run);
 }
 
 /** The optimum and each row's multiplier λ, Q·x + c + Σ λᵢ·aᵢ = 0 over the rows the search ends holding (0 elsewhere,
@@ -181,10 +173,9 @@ export function solveQuadraticProgramWithMultipliers(
 ): QuadraticOptimumWithMultipliers | SpreadsheetError {
   const run = searched(spec, options);
   if (isSpreadsheetErrorValue(run)) return run;
-  const optimum = optimumOf(spec, run);
+  const optimum = optimumSearched(spec, run);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
-  // Fitted where the answer is, which a vertex's refinement may have moved from where the search ended.
-  const given = givenMultipliers(spec, { ...run, found: { ...run.found, x: optimum.x } });
+  const given = givenMultipliers(spec, run);
   if (isSpreadsheetErrorValue(given)) return given;
   const equalities = spec.equalities.coefficients.length;
   const inequalitiesFrom = equalities + run.boxes.length;
