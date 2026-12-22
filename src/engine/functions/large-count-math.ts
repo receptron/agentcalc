@@ -1,6 +1,6 @@
 /**
  * Whether beta posteriors from these trial counts take the large-count routes: failures counted before the prior, and
- * `beta-quadrature-large-count-math.ts`. Fewer trials are answered as they were before those routes existed. Pure.
+ * `beta-quadrature-large-count-math.ts`. Fewer trials take the ordinary routes. Pure.
  */
 
 import { PLACED_SPACINGS } from "./beta-quadrature-math";

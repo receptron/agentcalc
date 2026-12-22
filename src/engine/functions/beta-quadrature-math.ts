@@ -2,8 +2,8 @@
  * ∫ f_A(x)·g(x) dx over a beta density A, for the A/B comparisons. A shape below SMOOTH_SHAPE is
  * integrated over t = logit(x): there the density, x^α (1 − x)^β / B(α, β), has neither the singularity
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
- * integrated over x, where the density is smooth and computed without the cancellation its logit form
- * suffers when both shapes are large. g is handed the point with ln x and ln(1 − x) both kept exactly,
+ * integrated over x where a double places their spread there, else over t, and not at all (NaN) where
+ * neither does. g is handed the point with ln x and ln(1 − x) both kept exactly,
  * since a shape below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
@@ -30,7 +30,7 @@ export const RELATIVE_TOLERANCE = 1e-12;
 // agree to the answer's own relative tolerance is settled, rather than halved on that noise until the budget runs out.
 const DENSITY_ROUNDOFF = RELATIVE_TOLERANCE;
 export const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
-// At or above this, (1 − x)^(β−1) and x^(α−1) are twice differentiable at the ends and the integral is taken over x.
+// At or above this, (1 − x)^(β−1) and x^(α−1) are twice differentiable at the ends and the integral can be taken over x.
 export const SMOOTH_SHAPE = 3;
 // Over t, the density falls as e^(αt) below and e^(−βt) above: this many e-folds of the smaller shape below 1 bound the tails.
 export const TAIL_E_FOLDS = 45;
@@ -113,7 +113,12 @@ export const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape)
 /** How many doubles' spacings a shape's spread spans in x about its mean: x is placed to ε·x. */
 const placedSpacingsInX = (shape: BetaShape): number => spreadOf(shape) / (meanOf(shape) * Number.EPSILON);
 
-/** Whether A is integrated over x: a smooth shape whose spread in x is resolved, or spans more doubles than over t and
+/** Whether a smooth shape's spread in x spans enough doubles' spacings to be placed there. g reads a point through
+ *  its logarithms, which carry ε·|ln x|, so a small mean places its spread by that factor less. */
+const placedInX = (a: BetaShape): boolean =>
+  Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) > 0 && placedSpacingsInX(a) / Math.max(1, Math.abs(Math.log(meanOf(a)))) >= PLACED_SPACINGS;
+
+/** Whether A is integrated over x on the large-count route: a smooth shape whose spread in x is resolved, or spans more doubles than over t and
  *  enough to be placed, which a small mean's does by about |ln mean|. */
 export function takesX(a: BetaShape): boolean {
   if (Math.min(a.alpha, a.beta) < SMOOTH_SHAPE || !(spreadOf(a) > 0)) return false;
@@ -131,11 +136,12 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   return liftedIntegral((lift) => integratedOverBeta(a, b, lift === 1 ? g : (point) => g(point) * lift, scale));
 }
 
-/** ∫ A's density · g(point) over (0, 1): over x where A's spread is resolved there (`takesX`), else over t; NaN
- *  where neither places it (`PLACED_SPACINGS`), as no point between its doubles holds its mass. */
+/** ∫ A's density · g(point) over (0, 1): over x where a double places A's spread there (`placedInX`), else over t;
+ *  NaN where neither does (`PLACED_SPACINGS`), as no point between its doubles holds its mass. Over x each node is
+ *  its own point, while over t a point's x is rounded beside its exact logarithms, so x is kept wherever it places A. */
 function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
   const interior = interiorBreaks(a, b, scale);
-  if (takesX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
+  if (placedInX(a)) return integrate((x) => densityTimes(x, a, g), sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE, DENSITY_ROUNDOFF);
   // Only A's logit spreads: B's own, which the large route adds, split the pieces where the loss's difference form is
   // least accurate, and the ordinary route's answers there are held as they were.
   const breaks = logitBreaks(a, interior, [a]);
@@ -162,6 +168,15 @@ export function lossByDifference(cdf: (point: UnitPoint, shape: BetaShape) => nu
   return (point) => point.x * cdf(point, b) - meanOf(b) * cdf(point, raised);
 }
 
+/** E[max(x − pB, 0)] as (x − E[pB])·F_B(x) + x^α (1 − x)^β / ((α + β) B(α, β)), by I_x(α + 1, β)'s recurrence, for
+ *  a B whose α + 1 rounds: B⁺ would read as B and the difference lose its second term. */
+function lossByRecurrence(b: BetaShape): (point: UnitPoint) => number {
+  const mean = meanOf(b);
+  return (point) => (point.x - mean) * cdfAt(point, b) + Math.exp(logFrontAt(point, b)) / (b.alpha + b.beta);
+}
+
+const raisesExactly = ({ alpha }: BetaShape): boolean => alpha + 1 - alpha === 1;
+
 /** The reads the A/B comparisons take from a quadrature, so ordinary and large counts can each pick theirs. */
 export interface BetaQuadrature {
   overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale?: number) => number;
@@ -182,7 +197,7 @@ export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
   upperTailAt,
   scaledPoint,
   conditionalLoss: (b) => {
-    const difference = lossByDifference(cdfAt, b);
+    const difference = raisesExactly(b) ? lossByDifference(cdfAt, b) : lossByRecurrence(b);
     return (point) => {
       const kept = keptSubnormal(point);
       return lossBelowMean(kept, b) ?? difference(kept);
