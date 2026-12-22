@@ -150,6 +150,17 @@ describe("dualSpread", () => {
     assert.equal(dualSpread(boxed, stepOf([0, 2], [0])), (8 - 2) * 6);
   });
 
+  it("counts a side the solve held though d stops a rounding inside it, and no side it did not hold", () => {
+    const boxed = { ...oneRow([0, -8], [0, 0], -1), box: [FREE, { lower: -1, upper: 2 }] };
+    const inside = stepOf([0, 2 - 2 ** -51], [0]);
+    assert.equal(dualSpread(boxed, { ...inside, heldSides: [undefined, "upper"] }), (8 - 2) * (8 - (2 - 2 ** -51)));
+    assert.equal(dualSpread(boxed, { ...inside, heldSides: [undefined, undefined] }), 0);
+    assert.equal(dualSpread(boxed, inside), 0);
+    const aboveLower = stepOf([0, -1 + 2 ** -52], [0]);
+    assert.equal(dualSpread(boxed, { ...aboveLower, heldSides: [undefined, "lower"] }), 9 * Math.abs(-1 + 2 ** -52 - 8));
+    assert.equal(dualSpread(boxed, aboveLower), 0);
+  });
+
   it("widens the rounding where the terms of hᵀy cancel", () => {
     assert.equal(isLeastDistanceUnresolved(2 ** 41, 3), false);
     assert.equal(isLeastDistanceUnresolved(2 ** 41, 3, 16384), true);

@@ -93,6 +93,8 @@ describe("the LAMBDA constraint arguments", () => {
     const steady = "LAMBDA(p, TAKE({1,1}*(INDEX(p,1)-5), 1, 2))";
     assertLandsOn(`=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2), {0}, , , , , , , , ${steady})`, [3], 0);
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p,(INDEX(p,1)-3)^2),{0},,,,,,,,LAMBDA(p,IF(INDEX(p,1)>4,"bad",-1)))'), ["#VALUE!"]);
+    // An answer holding an error fails its point before its count is read.
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(p-1)^2),0,,,,,,,,LAMBDA(p,IF(p>0.6,HSTACK(1/0,1),p*p-0.25)))", [0.5], 0.25);
   });
 
   it("is #VALUE! for text at a Jacobian probe, and treats an error there as the probe failing", () => {
@@ -554,6 +556,12 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,INDEX(p,3)*(INDEX(p,3)-2)/4096-2^20*(INDEX(p,1)+INDEX(p,2))),{0,0,0},,,,,,,,LAMBDA(p,HSTACK(${rows})))`), [
       "#NUM!",
     ]);
+  });
+
+  it("is #NUM! where the active upper side the step stops one double inside carries a cancelling term", () => {
+    const f = "LAMBDA(p,-524288*(INDEX(p,1)+INDEX(p,2))-INDEX(p,3)/2048)";
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,HSTACK(2^(-60),1000,1),,,,,,LAMBDA(p,INDEX(p,2)/600-INDEX(p,1)))`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(${f},{0,0,0},,HSTACK(0,1000,1),,,,,,LAMBDA(p,INDEX(p,2)/600-INDEX(p,1)))`), ["#NUM!"]);
   });
 
   it("counts only the free coordinates in the denominator's rounding", () => {

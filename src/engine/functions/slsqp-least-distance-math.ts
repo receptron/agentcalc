@@ -4,7 +4,7 @@ import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { exactDot } from "./exact-residual-math";
 import { factorTimes, type LdlFactor } from "./ldl-factor-math";
 import type { VariableBound } from "./linear-program-math";
-import { subproblemStep, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
+import { subproblemStep, type HeldSide, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
 
 // scipy's ldp divides by fac = 1 − hᵀy, exactly 1/(1 + ‖z‖²) for z the least-distance solution, and stops with mode 4
 // where (1 + fac) − 1 is not positive; its dot product and NNLS round hᵀy by a few ε for each coordinate, of the
@@ -52,8 +52,12 @@ export function leastDistanceSquared(input: SubproblemInput, d: readonly number[
     : Number.NaN;
 }
 
+/** The side d rests on, or the side the solve held where d stops a rounding inside it. */
+const restingSide = (side: VariableBound, entry: number, held: HeldSide): number | undefined =>
+  entry <= side.lower || held === "lower" ? side.lower : entry >= side.upper || held === "upper" ? side.upper : undefined;
+
 /** Σ |hⱼ·λⱼ| over scipy's least-distance rows: hⱼ each row's value at the equality-only step, λⱼ its multiplier; the
- *  box's multipliers are what stationarity leaves, B·d + ∇f + Jᵀλ + Eᵀμ, on the sides d rests on. */
+ *  box's multipliers are what stationarity leaves, B·d + ∇f + Jᵀλ + Eᵀμ, on the sides d rests on or the solve held. */
 export function dualSpread(input: SubproblemInput, step: Step): number {
   const reference = equalityOnlyStep(input, step.d.length);
   if (!reference) return Number.NaN;
@@ -71,7 +75,7 @@ export function dualSpread(input: SubproblemInput, step: Step): number {
   const sides = step.d.reduce((sum, entry, k) => {
     const side = input.box[k];
     if (!side || isFixed(side)) return sum;
-    const bound = entry <= side.lower ? side.lower : entry >= side.upper ? side.upper : undefined;
+    const bound = restingSide(side, entry, step.heldSides?.[k]);
     return bound === undefined ? sum : sum + Math.abs((bound - (reference[k] ?? 0)) * (residual[k] ?? 0));
   }, 0);
   return rows + sides;
