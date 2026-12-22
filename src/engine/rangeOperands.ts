@@ -12,7 +12,7 @@ import { endKind, type EndKind } from "./referenceRuns";
 import { isOnExcelGrid } from "./excelGrid";
 import { sameSheetName, unquotedSheetName } from "./sheetNames";
 import { innermostGroup } from "./innermostGroup";
-import { REMEMBERED_SPAN, scannedPartner } from "./bracketPartners";
+import { partnerScan, REMEMBERED_SPAN, scannedPartner } from "./bracketPartners";
 
 /** What an operand is: a `call` or a `name` is read when the formula is evaluated. */
 export type OperandKind = "reference" | "literal" | "error" | "calculation" | "call" | "name";
@@ -63,24 +63,29 @@ export const isQuotedSpan = (token: FormulaToken | undefined): boolean => token?
 const isEnd = (token: FormulaToken | undefined): boolean =>
   token !== undefined && (token.kind === "word" || token.kind === "number" || token.kind === "error" || token.kind === "text");
 
-/** One reading of a token array, which no step changes: the bracket partners found so far and each bracket group's
- *  kind, by index in that array, and `base`, where the tokens a step holds (the array or a slice of it) start in it.
- *  Kept for one call, so a group read again as part of an enclosing group's content is not read again. */
+/** One reading of a token array, which no step changes: the far bracket partners and large groups' kinds found so far,
+ *  by index in that array, and `base`, where the tokens a step holds (the array or a slice of it) start in it. Kept for
+ *  one call. Only a read inside a group's content (`nested`) remembers: the formula's own chains read each operand
+ *  once, while a group inside another is read again by every chain around it. */
 interface Reading {
   readonly partners: Map<number, number>;
   readonly kinds: Map<number, OperandKind>;
   readonly base: number;
+  readonly nested: boolean;
 }
 
-const readingOf = (): Reading => ({ partners: new Map(), kinds: new Map(), base: 0 });
+const readingOf = (): Reading => ({ partners: new Map(), kinds: new Map(), base: 0, nested: false });
 
 /** The reading of the slice of `reading`'s tokens starting at `offset`. */
-const sliceReading = (reading: Reading, offset: number): Reading => ({ ...reading, base: reading.base + offset });
+const sliceReading = ({ partners, kinds, base, nested }: Reading, offset: number): Reading => ({ partners, kinds, base: base + offset, nested });
+
+/** The reading of a group's content, the slice of `reading`'s tokens starting at `offset`. */
+const contentReading = ({ partners, kinds, base }: Reading, offset: number): Reading => ({ partners, kinds, base: base + offset, nested: true });
 
 /** The index of the bracket pairing with the one at `from`, by `step` within `tokens`, or -1. */
 function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | -1, reading: Reading): number {
   if (tokens[from]?.kind !== "other" || (step === 1 ? BRACKETS : CLOSERS)[tokens[from]?.text ?? ""] === undefined) return -1;
-  return scannedPartner(tokens, from, reading.partners, reading.base);
+  return reading.nested ? scannedPartner(tokens, from, reading.partners, reading.base) : partnerScan(tokens, from);
 }
 
 /** The first token from `at` on, by `step`, that is no space, or -1. */
@@ -185,9 +190,9 @@ function hasTopLevelValueOperator(tokens: readonly FormulaToken[]): boolean {
 function bracketedKind(tokens: readonly FormulaToken[], group: Extent, reading: Reading): OperandKind {
   const { first, last } = innermostGroup(tokens, group);
   const content = tokens.slice(first + 1, last);
-  const kind = contentKind(content, wholeOperands(content, sliceReading(reading, first + 1)));
+  const kind = contentKind(content, wholeOperands(content, contentReading(reading, first + 1)));
   // A group starts at a `(` and ends at its partner, so its first token names it.
-  if (group.last - group.first >= REMEMBERED_SPAN) reading.kinds.set(reading.base + group.first, kind);
+  if (reading.nested && group.last - group.first >= REMEMBERED_SPAN) reading.kinds.set(reading.base + group.first, kind);
   return kind;
 }
 
@@ -213,7 +218,12 @@ function unpairedOperand(tokens: readonly FormulaToken[], extent: Extent, readin
   const spansSheets = qualified && isQuotedSpan(token);
   const sheet = qualified && !spansSheets ? (token?.text ?? null) : null;
   const base = { ...extent, namesSheet: namesSheetIn(tokens, extent), sheet, end: null, bracketed: false, spansSheets };
-  if (isOther(token, "(")) return { ...base, kind: reading.kinds.get(reading.base + extent.first) ?? bracketedKind(tokens, extent, reading), bracketed: true };
+  if (isOther(token, "("))
+    return {
+      ...base,
+      kind: (reading.nested ? reading.kinds.get(reading.base + extent.first) : undefined) ?? bracketedKind(tokens, extent, reading),
+      bracketed: true,
+    };
   if (isOther(token, "{")) return { ...base, kind: "literal" };
   if (token?.kind === "other") return { ...base, kind: signedKind(tokens, extent) };
   if (isOther(tokens[extent.first + 1], "(")) return { ...base, kind: "call" };

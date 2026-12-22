@@ -1,4 +1,4 @@
-# Dropping brackets beside `:`: read each group once a pass (part of #354, part of #286)
+# Dropping brackets beside `:`: remember large nested groups and enclosing brackets (part of #354, part of #286)
 
 ## Problem
 
@@ -14,18 +14,23 @@ pass, two pieces of work were repeated:
 
 ## Decision (Codex consult, recorded on the PR)
 
-Keep main's pass loop, its one-pair-a-pass order and its recursion shape; only stop repeating work inside a pass. No
+Keep main's pass loop, its one-pair-a-pass order and its recursion shape; only cut the repeated reads inside a pass. No
 batching of drops (what #383 tried and did not converge on), no read-ahead, no bound on the formula's length.
 
 ## Implementation
 
-- `bracketPartners.ts` (new, pure apart from the memo maps it is handed): `scannedPartner`, a bracket's partner by
-  main's scan, remembered when the pair is far apart (`REMEMBERED_SPAN`), so a bracket looked up again answers at once;
+- `bracketPartners.ts` (new, pure apart from the memo maps it is handed): `partnerScan`, main's scan for a bracket's
+  partner; `scannedPartner`, the same answer remembered when the pair is far apart (`REMEMBERED_SPAN`), so a bracket
+  looked up again answers at once;
   `scannedEnclosing`, the `(` holding a token by main's scan back, which stops at a token whose answer is known with
   every bracket between closed. A lookup never reads more tokens than main's scan; no table of the whole formula is
   built.
 - `rangeOperands.ts`: one `Reading` a call (`rangeChains`, `wholeReference`, `isRangeWithNonReference`,
-  `loneSheetSpans`, `insideCalls`): the partners found and each large group's kind, keyed by index in the array read.
+  `loneSheetSpans`, `insideCalls`): far partners and large groups' kinds, keyed by index in the array read. Only a read
+  inside a group's content (`nested`) uses the memo: a group there is read again by every chain around it, while the
+  formula's own chains read each operand once, so at the top the plain scan runs and nothing is written. A group
+  inside another can still be read again when it is below `REMEMBERED_SPAN`, and a chain's enclosing scan still starts
+  each pass.
   A slice is read with `base`, where it starts in the array, so a remembered partner is accepted only inside the slice,
   as the scan on the slice finds it. The caller (`unpairedOperand`) answers a group's kind from the memo, else
   `bracketedKind` reads it; `wholeRun` is read inline in `wholeOperands`, so a chain nested in its operand recurses
@@ -45,7 +50,9 @@ batching of drops (what #383 tried and did not converge on), no read-ahead, no b
   answers as main, a stack overflow included where main overflows, in time no worse.
 - Kept tests: the deep nested rewrites run in a child process stopped at a deadline, so a rewrite gone exponential
   fails the test instead of hanging the run; `test_bracketPartners.ts` checks both functions against the plain scan,
-  over generated token runs looked up in shuffled order and through slices, so remembered answers are exercised.
+  over generated token runs looked up in shuffled order and through slices, so remembered answers are exercised, and
+  pins a remembered partner outside a slice on either side and a scan back stopping at a sibling (counted token
+  reads); dropping either slice bound or the stop fails it.
 
 ## Left open
 

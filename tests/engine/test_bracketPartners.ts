@@ -1,10 +1,10 @@
-// Each bracket's partner and each token's enclosing `(`, found by scans that step over what earlier scans read, against
-// the plain scan from the bracket or token itself.
+// Each bracket's partner and each token's enclosing `(`, answered from a memo of earlier scans, against the plain scan
+// from the bracket or token itself; and how far a scan reads once the memo holds an answer.
 // Rerun the generated part with BRACKET_PARTNERS_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { scannedEnclosing, scannedPartner } from "../../src/engine/bracketPartners.ts";
+import { partnerScan, REMEMBERED_SPAN, scannedEnclosing, scannedPartner } from "../../src/engine/bracketPartners.ts";
 import { formulaTokens, isOther, type FormulaToken } from "../../src/engine/formulaTokens.ts";
 import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -79,12 +79,21 @@ describe("scannedPartner", () => {
     assert.deepEqual(partnersOf('"("&")"'), [-1, -1, -1]);
   });
 
-  it("answers -1 for a partner a slice leaves out, though an earlier lookup found it", () => {
-    const tokens = tokensOf("((A1))");
+  it("remembers a far pair both ways and answers -1 for a remembered partner a slice leaves out", () => {
+    const tokens = tokensOf(`(${Array.from({ length: REMEMBERED_SPAN }, () => "A1").join("+")})`);
+    const close = tokens.length - 1;
     const known = new Map<number, number>();
-    assert.equal(scannedPartner(tokens, 0, known, 0), 4);
-    assert.equal(scannedPartner(tokens.slice(0, 4), 0, known, 0), -1);
-    assert.equal(scannedPartner(tokens.slice(1, 4), 0, known, 1), 2);
+    assert.equal(scannedPartner(tokens, 0, known, 0), close);
+    assert.deepEqual([known.get(0), known.get(close)], [close, 0]);
+    assert.equal(scannedPartner(tokens.slice(0, close), 0, known, 0), -1);
+    const cut = 2;
+    assert.equal(scannedPartner(tokens.slice(cut), close - cut, known, cut), -1);
+  });
+
+  it("leaves a near pair out of the memo", () => {
+    const known = new Map<number, number>();
+    assert.equal(scannedPartner(tokensOf("((A1))"), 0, known, 0), 4);
+    assert.equal(known.size, 0);
   });
 
   it(`gives the partner the plain scan finds, whatever was looked up before (BRACKET_PARTNERS_SEED=${SEED})`, () => {
@@ -94,7 +103,9 @@ describe("scannedPartner", () => {
       shuffled(random, tokens.length * 2).forEach(() => {
         const { slice, base } = sliceOf(random, tokens);
         const at = Math.floor(random() * slice.length);
-        assert.equal(scannedPartner(slice, at, known, base), plainPartner(slice, at), `${textOf(slice)} at ${at} (base ${base}) of ${textOf(tokens)}`);
+        const where = `${textOf(slice)} at ${at} (base ${base}) of ${textOf(tokens)}`;
+        assert.equal(scannedPartner(slice, at, known, base), plainPartner(slice, at), where);
+        assert.equal(partnerScan(slice, at), plainPartner(slice, at), where);
       });
     });
   });
@@ -110,6 +121,29 @@ describe("scannedEnclosing", () => {
     assert.deepEqual(enclosingOf("SUM((A1),B2)"), [-1, -1, 1, 2, 2, 1, 1, 1]);
     assert.deepEqual(enclosingOf(")A1"), [-1, -1]);
     assert.deepEqual(enclosingOf(""), []);
+  });
+
+  it("stops a scan back at a sibling whose `(` an earlier scan found", () => {
+    const tokens = tokensOf(`SUM(${"1+".repeat(REMEMBERED_SPAN * 4)}(A1):B2,(A1):B2)`);
+    const second = tokens.length - 6;
+    const first = second - 6;
+    const reads = { count: 0 };
+    const counted = new Proxy(tokens, {
+      get: (target, key, receiver) => {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads.count += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const readsFor = (known: Map<number, number>): number => {
+      reads.count = 0;
+      assert.equal(scannedEnclosing(counted, second, known), 1);
+      return reads.count;
+    };
+    const cold = readsFor(new Map());
+    const warmed = new Map<number, number>();
+    assert.equal(scannedEnclosing(counted, first, warmed), 1);
+    const warm = readsFor(warmed);
+    assert.ok(warm * REMEMBERED_SPAN < cold, `${warm} tokens read after the sibling, ${cold} before`);
   });
 
   it(`gives the \`(\` the plain scan back finds, whatever was looked up before (BRACKET_PARTNERS_SEED=${SEED})`, () => {
