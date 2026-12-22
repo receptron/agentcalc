@@ -6,6 +6,10 @@ Since #344, a sum with x that reads as a constant is read only where an identity
 (`cancelsByIdentity`, symbolic-float.ts). `(1)*x^3/(x^4 + 2)` parses as the quotient `((1)*x^3)/(x^4 + 2)`, which the
 c·V reading does not see, so `(1)*x^3/(x^4 + 2) + (-1)*x^3/(x^4 + 2)` is declined and the generated substitution test
 fails for the seeds that draw it (`INTEG_SEED=755652`).
+#451 is the same cause: `(-1)*x^3/(x^4 + 5) + (1)*x^3/(x^4 + 5) + …` at `INTEG_SEED=157825`.
+
+Since #246, a pair read as 0 that is an error somewhere (here, where x^3 and x^4 overflow) is kept as written, as
+its own antiderivative, rather than dropped; the expected texts follow that.
 
 ## Rule
 

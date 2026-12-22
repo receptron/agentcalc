@@ -60,7 +60,12 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
     assert.equal(integralOf("x^(0*x+0.1+0.2)"), "10/13*(x*x^(0*x + 0.1 + 0.2))");
     assert.equal(integralOf("x/(1+0/(3/(x^2+1)))"), "1/2*x^2");
     // c·V ∓ ±c·V over one divisor, nested too: the engine divides a value and its negation to a result and its negation.
-    assert.equal(integralOf("(1)*x^3/(x^4 + 2) + (-1)*x^3/(x^4 + 2) + (1)*x^3/(x^4 + 5)"), "1/4*LN(ABS(x^4 + 5))");
+    // The pair is 0 wherever it has a value but #NUM! where x^3 and x^4 overflow, so it is its own antiderivative.
+    assert.equal(integralOf("(1)*x^3/(x^4 + 2) + (-1)*x^3/(x^4 + 2) + (1)*x^3/(x^4 + 5)"), "1*x^3/(x^4 + 2) + -1*x^3/(x^4 + 2) + 1/4*LN(ABS(x^4 + 5))");
+    assert.equal(
+      integralOf("(-1)*x^3/(x^4 + 5) + (1)*x^3/(x^4 + 5) + (-2)*(2*x + 0)*0.5^(1*x^2 + 0*x + -2)"),
+      "-1*x^3/(x^4 + 5) + 1*x^3/(x^4 + 5) - 2*(0.5^(1*x^2 + 0*x + -2)/LN(0.5))",
+    );
     assert.equal(integralOf("((3*x)/(x+5))/(x^2+1) + (((-3)*x)/(x+5))/(x^2+1) + x"), "1/2*x^2");
     assert.equal(integralOf("x/(x^2+1) + (-x)/(x^2+1) + x"), "1/2*x^2");
     assert.equal(integralOf("2*x/(x+1)-x*2/(x+1) + x"), "1/2*x^2");
