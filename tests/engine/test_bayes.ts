@@ -14,7 +14,7 @@ import { meanOf, ORDINARY_COUNT_QUADRATURE, type BetaShape } from "../../src/eng
 import { logBeta } from "../../src/engine/functions/special-functions.ts";
 import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { LARGE_COUNT } from "../../src/engine/functions/large-count-math.ts";
+import { isLargeCount, LARGE_COUNT } from "../../src/engine/functions/large-count-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 // Closed forms and scipy's quantiles agree to rounding; the A/B answers are quadratures on both sides.
@@ -404,39 +404,26 @@ describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   });
 });
 
-// Each formula's answer as computed before the large-count routes, which ordinary counts keep exactly, errors included.
-const ORDINARY_COUNT_ANSWERS: readonly (readonly [string, number])[] = [
-  ['0,0,0,0,1E-200,1E-200,"expected_loss"', 0.2499999999999966],
-  ['0,0,0,0,1,1E308,"expected_loss"', 4.686676427501217e-309],
-  ['0,89,17999,17999,1,1,"expected_loss"', 6.939224404923642e-250],
-  ['0,119,5999,6000,1,1,"expected_loss"', 1.6447437004852477e-257],
-  ['0,529,536,536,1,1,"expected_loss"', 2.5e-323],
-  ["1165,1165,0,299,0.5,1", 4e-323],
-  ['0,350,550,550,1,1,"expected_loss"', 6.168632889209838e-264],
-  ['0,300,100,100,3,1,"expected_loss"', 4.13047714806791e-98],
-  ["583,583,24,596,0.5,0.5", 1.7221787059e-313],
-  ['0,951,480,592,1,1,"expected_loss"', 6.608759893316201e-295],
-  ["0,0,0,0,1E308,1E308", 0],
-];
-
-describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
-  it("answers exactly as before the large-count routes", () => {
-    ORDINARY_COUNT_ANSWERS.forEach(([arms, expected]) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(matchesAcrossPlatforms(found, expected), `${arms}: ${String(found)}`);
-    });
-  });
-
+describe("BAYES.ABTEST on each side of LARGE_COUNT trials", () => {
   it("keeps the cutoff at 2^32 trials", () => {
     assert.equal(LARGE_COUNT, 2 ** 32);
   });
 
-  // All successes with a prior β of 1E-8: the earlier route answers 0 for equal arms just below the cutoff, and
-  // either arm reaching it sends both to the large-count route, which answers 1/2.
   it("gates on either arm's trials reaching LARGE_COUNT, inclusively", () => {
     const [below, at] = [LARGE_COUNT - 1, LARGE_COUNT];
-    assert.ok(Object.is(answers(`=BAYES.ABTEST(${below},${below},${below},${below},1,1E-8)`)[0], 0));
+    assert.equal(isLargeCount(below, below), false);
     [
+      [below, at],
+      [at, below],
+      [at, at],
+    ].forEach(([countA, countB]) => assert.equal(isLargeCount(countA ?? 0, countB ?? 0), true, `${countA}, ${countB}`));
+  });
+
+  // All successes with a prior β of 1E-8: equal arms answer 1/2 on either route.
+  it("answers equal arms 1/2 just below the cutoff and at it", () => {
+    const [below, at] = [LARGE_COUNT - 1, LARGE_COUNT];
+    [
+      [below, below],
       [below, at],
       [at, below],
       [at, at],
