@@ -35,8 +35,10 @@ decides anything, and the two agree on that.
 XLOOKUP's shape check, search and answer read its lookup array through the readers that serve the kept value; with
 only blank cells beside the formula it still calculates it more than once, through a reader left on its path. An
 argument whose written text the call rewrites before reading (`=COUNTBLANK(IF(TRUE,SEQUENCE(3)))`) is not found and is
-calculated again. An argument holding a SPARKLINE call is not kept: each calculation draws the chart and the cell shows
-the last one drawn. A key ignores brackets around the whole argument, so
+calculated again. A value is kept only when every name written in the argument (outside literals) is a reference, a
+logical or a call of a built-in function that answers alike and is not SPARKLINE (`keepsValue`): a bare name may be
+a callback the call invokes (`MAP(x,RANDBETWEEN)`, `BYROW(x,SPARKLINE)`), and a chart is drawn by each calculation,
+the cell showing the last one drawn. A key ignores brackets around the whole argument, so
 `(SEQUENCE(3)+0)` is found as `SEQUENCE(3)+0`.
 
 Steps 3 to 6 of the consult (TRIMRANGE, GLM/TREND scalars, AGGREGATE's reference form, the one-cell lifting fallback

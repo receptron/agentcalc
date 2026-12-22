@@ -3,8 +3,22 @@ import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { stripOuterParens } from "./outerParens";
+import { isBareName, writtenNames } from "./calledText";
+import { answersAnew } from "./answersAlike";
 import { answersTable } from "./registry";
 import type { CellArray, FormulaValue } from "./types";
+
+const DRAWS_A_CHART = "SPARKLINE";
+
+/** Whether an argument's value read ahead may stand for the call's own reading of it: every name written in it
+ *  (outside literals) is a reference, a logical or a call of a built-in function that answers alike and draws no
+ *  chart. A bare name may be a callback the call invokes (`MAP(x,RANDBETWEEN)`), so its value is read again. */
+export const keepsValue = (text: string, isBuiltIn: (name: string) => boolean): boolean =>
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    if (isBareName(written)) return false;
+    return written.callOpen === -1 || (isBuiltIn(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
+  });
 
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */
 export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();

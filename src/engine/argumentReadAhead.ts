@@ -3,7 +3,7 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { keptKey } from "./computedRangeReads";
+import { keepsValue, keptKey } from "./computedRangeReads";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
@@ -82,17 +82,13 @@ const readAheadFirst =
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
-/** A SPARKLINE call draws its chart each time it is calculated, and the cell shows the last one drawn, so an
- *  argument holding one is calculated again by the call, as it always was. */
-const DRAWS_A_CHART = /\bSPARKLINE\s*\(/i;
-
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   evaluate: (arg) => {
     const read = context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
     const value = readOutcome(arg, read);
-    if (!isSpreadsheetErrorValue(value) && !DRAWS_A_CHART.test(arg)) values.set(keptKey(arg), value);
+    if (!isSpreadsheetErrorValue(value) && keepsValue(arg, (name) => functionRegistry.isBuiltIn(name))) values.set(keptKey(arg), value);
     return value;
   },
   sheetNames: context.sheetNames,

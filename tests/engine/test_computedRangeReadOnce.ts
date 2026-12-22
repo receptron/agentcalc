@@ -170,10 +170,34 @@ describe("a computed range that draws a chart", () => {
       '=VLOOKUP(SPARKLINE({1,2}),HSTACK(SPARKLINE({3,4}),""),2,0)',
       '=HLOOKUP(SPARKLINE({1,2}),VSTACK(SPARKLINE({3,4}),""),2,0)',
       "=LOOKUP((1+LEN(SPARKLINE({1,2}))),1,SPARKLINE({3,4}))",
+      "=LOOKUP((1+LEN(SPARKLINE({1,2}))),1,BYROW({3,4},SPARKLINE))",
     ].forEach((formula) => {
       const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
       assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4], formula);
     });
+  });
+});
+
+describe("a computed range that passes a function by name", () => {
+  // Answers recorded on main.
+  it("reads it again in the call, so draws and answers stay as before", () => {
+    assert.deepEqual(["=INDEX(MAP({1;1},{100;100},RANDBETWEEN),1)", '=INDEX(MAP({1;1},{100;100},RANDBETWEEN),1)&"|"&RAND()'].map(formulaValue), [
+      54,
+      "54|0.732648844597861",
+    ]);
+  });
+
+  it("keeps a value whose quoted text only looks like a call", () => {
+    const definition = functionRegistry.get("CONCAT");
+    assert.ok(definition);
+    const calls: string[] = [];
+    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push("CONCAT"), definition.handler(args, context)) });
+    try {
+      formulaValue('=ROWS(CONCAT("SPARKLINE(","x"))');
+      assert.deepEqual(calls, ["CONCAT"]);
+    } finally {
+      functionRegistry.register(definition);
+    }
   });
 });
 
