@@ -534,6 +534,14 @@ describe("the row deficit beside a descent no row constrains", () => {
     const answer = [1 - 8 * e, 1 + 7 * e, 2 ** -22];
     const verdict = rescaledAnswerFaults(freeDescent, freeDescent, answer, [1, 1, 1]);
     assert.equal(verdict.fallback, "none");
-    assert.ok(verdict.faults.some((fault) => fault.includes("quadratic remainder")));
+    assert.ok(verdict.faults.some((fault) => fault.includes("unexplained objective change")));
+  });
+
+  it("does not cover it where x leaves an active bound slack for a linear descent", () => {
+    const linear: QuadraticProgramSpec = { ...freeDescent, q: freeDescent.q.map((row) => row.map(() => 0)), c: [1, 0, 1], bounds: box(0, 2, 3) };
+    const e = 2 ** -46;
+    const verdict = rescaledAnswerFaults(linear, linear, [1 - 8 * e, 1 + 7 * e, 4 * e], [1, 1, 1]);
+    assert.equal(verdict.fallback, "none");
+    assert.ok(verdict.faults.some((fault) => fault.includes("unexplained objective change")));
   });
 });

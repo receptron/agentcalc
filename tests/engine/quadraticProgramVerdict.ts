@@ -137,19 +137,36 @@ export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonl
   return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objective];
 }
 
-/** ½·dᵀQd for d = x − x*: the part of f(x) − f* the rows' misses do not account for, as a message when it exceeds
- *  objectiveAllowance. */
-export function remainderFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], optimum: readonly Rational[]): string[] {
-  const d = exactX.map((value, i) => minus(value, optimum[i] ?? ZERO));
+/** Σ μᵢ·(bᵢ − aᵢ·x) over the certified active inequalities (bounds included) x leaves slack: f's rise from leaving
+ *  them, which a descent along a direction no row constrains can offset. */
+function activeSlackCost(rows: readonly ConstraintRow[], optimum: CertifiedOptimum, exactX: readonly Rational[]): Rational {
+  return optimum.active.reduce((sum, rowAt, at) => {
+    const row = rows[rowAt];
+    if (row === undefined || row.isEquality) return sum;
+    const slack = minus(rationalOf(row.rhs), exactDot(row.normal, exactX));
+    return atMostRational(slack, ZERO) ? sum : plus(sum, times(optimum.mu[at] ?? ZERO, slack));
+  }, ZERO);
+}
+
+/** The part of f(x) − f* the rows' misses do not account for: ½·dᵀQd for d = x − x*, plus the active slack cost; as a
+ *  message when it exceeds objectiveAllowance. For a convex program f(x) − f* = −Σ μᵢ(aᵢ·x − bᵢ) + ½·dᵀQd. */
+export function unexplainedFaults(
+  problem: QuadraticProgramSpec,
+  rows: readonly ConstraintRow[],
+  optimum: CertifiedOptimum,
+  exactX: readonly Rational[],
+): string[] {
+  const d = exactX.map((value, i) => minus(value, optimum.x[i] ?? ZERO));
   const remainder = times(
     HALF,
     d.reduce((sum, value, i) => plus(sum, times(value, exactDot(problem.q[i] ?? [], d))), ZERO),
   );
+  const unexplained = plus(remainder, activeSlackCost(rows, optimum, exactX));
   const allowed = objectiveAllowance(problem, exactX);
-  return atMostRational(remainder, allowed) ? [] : [`quadratic remainder ${toDouble(remainder)}, allowed ${toDouble(allowed)}`];
+  return atMostRational(unexplained, allowed) ? [] : [`unexplained objective change ${toDouble(unexplained)}, allowed ${toDouble(allowed)}`];
 }
 
-/** objectiveFaults, where the row deficit may cover f below the optimum only when the quadratic remainder fits the
+/** objectiveFaults, where the row deficit may cover f below the optimum only when the unexplained change fits the
  *  objective allowance: the deficit bounds every point below the optimum, so alone it would also pass a descent along
  *  a direction no row constrains. */
 function deficitObjectiveFaults(
@@ -161,8 +178,8 @@ function deficitObjectiveFaults(
   const plain = objectiveFaults(problem, exactX, optimum.x);
   if (plain.length === 0) return [];
   const rescued = objectiveFaults(problem, exactX, optimum.x, rowDeficitAllowance(rows, optimum, exactX));
-  const remainder = remainderFaults(problem, exactX, optimum.x);
-  return rescued.length === 0 && remainder.length === 0 ? [] : [...plain, ...remainder];
+  const unexplained = unexplainedFaults(problem, rows, optimum, exactX);
+  return rescued.length === 0 && unexplained.length === 0 ? [] : [...plain, ...unexplained];
 }
 
 /** Every way the answer x falls short of the program's exact optimum; empty when it is the optimum up to rounding. */
