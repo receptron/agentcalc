@@ -10,7 +10,8 @@ import { isObject } from "./referenceTableCase.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const AGREEMENT = 1e-12;
-/** A case MAPIE raises for (too few calibration points for α, probabilities not summing to 1) is #NUM!. */
+/** A case MAPIE raises for (too few calibration points for α, probabilities not summing to 1, a split residual that
+ *  misses its value when added back) is #NUM!. */
 const REFUSED = [["#NUM!"]];
 
 interface IntervalCase {

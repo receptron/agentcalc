@@ -104,6 +104,11 @@ describe("CONFORMAL.SET", () => {
   it("admits a class past the threshold by MAPIE's 1E-8 allowance and no further", () => {
     assert.deepEqual(spilled(`=CONFORMAL.SET(${labels}, ${probabilities}, {0.599999995,0.400000005}, 0.2)`), [[true, false]]);
     assert.deepEqual(spilled(`=CONFORMAL.SET(${labels}, ${probabilities}, {0.59999998,0.40000002}, 0.2)`), [[false, false]]);
+    const nearCut = "{0.00999999,0.99000001;0.0099999900000001,0.9900000099999999}";
+    assert.deepEqual(spilled(`=CONFORMAL.SET({1;2}, {0.01,0.99;0.99,0.01}, ${nearCut}, 0.5)`), [
+      [false, true],
+      [true, true],
+    ]);
   });
 
   it("refuses a label outside the classes, a probability outside [0, 1] or a row not summing to 1, and mismatched widths", () => {

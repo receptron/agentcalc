@@ -139,7 +139,7 @@ const setHandler: FunctionHandler = (args, context) => {
     minArgs: 3,
     maxArgs: 4,
     description:
-      "Split conformal prediction sets, as MAPIE's SplitConformalClassifier with the \"lac\" score: cal_labels are each calibration row's class as a column number of cal_probs; spills, per row of new_probs, TRUE for each class whose 1 − p is within the ⌈(1 − α)(n + 1)⌉-th smallest calibration 1 − p(true class), covering the true class with probability at least 1 − α for held-out, exchangeable rows (alpha 0.1 by default); each row of probabilities sums to 1 within 1E-5 (not an Excel function)",
+      "Split conformal prediction sets, as MAPIE's SplitConformalClassifier with the \"lac\" score: cal_labels are each calibration row's class as a column number of cal_probs; spills, per row of new_probs, TRUE for each class whose 1 − p passes the ⌈(1 − α)(n + 1)⌉-th smallest calibration 1 − p(true class) by no more than MAPIE's 1E-8, covering the true class with probability at least 1 − α, in exact arithmetic, for held-out, exchangeable rows (alpha 0.1 by default); each row of probabilities sums to 1 within 1E-5 (not an Excel function)",
     examples: ["CONFORMAL.SET(B2:B201, C2:E201, C202:E250)", "CONFORMAL.SET(B2:B201, C2:E201, C202:E250, 0.05)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
