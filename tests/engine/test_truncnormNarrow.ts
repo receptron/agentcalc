@@ -361,6 +361,10 @@ describe("truncnorm at the doubles' extremes", () => {
   });
 });
 
+/** The sample taken alternately from its first and last values, so that its extremes interleave. */
+const fromBothEnds = (sample: number[]): number[] =>
+  sample.map((_, index) => sample[index % 2 === 0 ? index / 2 : sample.length - 1 - (index - 1) / 2] ?? Number.NaN);
+
 /** DIST.FIT's first answer for truncnorm on the sample: a's value, or the error. */
 const fitAnswer = (sample: number[]): unknown => {
   const rows = spilledBeside(
@@ -386,7 +390,9 @@ describe("DIST.FIT's truncnorm peak at a finite scale", () => {
   it("with loc held, near or far, is found where mpmath has the mean square about loc below the uniform's", () => {
     assert.ok(HELD_FITS.some(({ finite }) => finite) && HELD_FITS.some(({ finite }) => !finite));
     HELD_FITS.forEach(({ sample, held, finite }) => {
-      assert.equal(hasFiniteTruncnormPeak(sample, held), finite, `${sample.join(",")} about ${held}`);
+      [sample, [...sample].reverse(), fromBothEnds(sample)].forEach((order) =>
+        assert.equal(hasFiniteTruncnormPeak(order, held), finite, `${order.join(",")} about ${held}`),
+      );
       const fit = spilledBeside(
         `=DIST.FIT(A1:A20, "truncnorm", ${held})`,
         sample.map((x) => [x]),

@@ -64,18 +64,35 @@ function tiltOfMean(mean: number): number {
   return bounds.low + (bounds.high - bounds.low) / 2;
 }
 
-// From this magnitude up the width, or the sum of a value twice and the ends, could overflow; a power of two scales it
-// back exactly, and the rule does not depend on the data's scale.
-const [OVERFLOW_FROM, DOWN_SCALE] = [2 ** 1020, 2 ** -4];
+// Sums of up to four terms per value stay this far below the largest double, so their running totals cannot overflow.
+const SUM_HEADROOM_EXPONENT = 1020;
+const TERMS_PER_VALUE = 4;
+
+/** The power of two that brings the data and held loc down far enough that a sum of four terms per value stays
+ *  finite; 1 for data of modest size. Scaling by it is exact, and the rule does not depend on the data's scale. */
+function downScale(values: number[], held: number | null): number {
+  const largest = [...values, held ?? 0].reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  const exponent = Math.ceil(Math.log2(TERMS_PER_VALUE * values.length)) + Math.ceil(Math.log2(largest));
+  return 2 ** -Math.max(0, exponent - SUM_HEADROOM_EXPONENT);
+}
 
 /** Whether truncnorm's likelihood on `values` (two or more distinct) peaks at a finite scale, with loc free or held. */
 export function hasFiniteTruncnormPeak(values: number[], held: number | null): boolean {
-  const isHuge = [...values, held ?? 0].some((x) => Math.abs(x) >= OVERFLOW_FROM);
-  if (!isHuge) return hasPeakAtScale(values, held);
+  const scale = downScale(values, held);
+  if (scale === 1) return hasPeakAtScale(values, held);
   return hasPeakAtScale(
-    values.map((x) => x * DOWN_SCALE),
-    held === null ? null : held * DOWN_SCALE,
+    values.map((x) => x * scale),
+    held === null ? null : held * scale,
   );
+}
+
+/** 2·c·m for c = (held − least)/width and the mean offset m: 0 where m is, and from logs where c alone overflows. */
+function centreTimesOffset(held: number, least: number, width: number, meanOffset: number): number {
+  if (meanOffset === 0) return 0;
+  const centre = (held - least) / width;
+  if (Number.isFinite(centre)) return 2 * centre * meanOffset;
+  const logMagnitude = Math.log(Math.abs(2 * meanOffset)) + Math.log(Math.abs(held - least)) - Math.log(width);
+  return Math.sign(meanOffset * (held - least)) * Math.exp(logMagnitude);
 }
 
 function hasPeakAtScale(values: number[], held: number | null): boolean {
@@ -86,9 +103,8 @@ function hasPeakAtScale(values: number[], held: number | null): boolean {
   if (held !== null) {
     // mean (v − c)² below the uniform's, its c² cancelled out; mean v − ½ is Σ(2x − least − greatest), rounded once,
     // as a far c multiplies its rounding.
-    const centre = (held - least) / width;
     const meanOffset = exactSum(values.flatMap((x) => [x, x, -least, -greatest])) / (2 * width) / values.length;
-    return numpyMean(placed.map((v) => v * v)) - 1 / 3 < 2 * centre * meanOffset;
+    return numpyMean(placed.map((v) => v * v)) - 1 / 3 < centreTimesOffset(held, least, width, meanOffset);
   }
   return numpyMean(placed.map((v) => v * v)) < tiltedMoments(tiltOfMean(numpyMean(placed))).square;
 }

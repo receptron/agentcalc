@@ -151,7 +151,13 @@ FIT_HELD = [
     ([0, 2, 2, 2, 3, 3, 3, 5], -100),
     ([x + 2**52 for x in [0, 2, 2, 2, 3, 3, 3, 5]], -100 + 2**52),
     ([1e308, 1.1e308, 1.1e308, 1.1e308, 1.1e308, 1.1e308, 1.2e308], 1.1e308),
+    ([-1, 0.25, 0.25, 0.25, -0.25, -0.25, -0.25000000000000044, 1], 5e14),
+    ([-1e308] * 20 + [0] * 100 + [1e308] * 20, 0.0),
+    ([0, 0.5, 0.5, 0.5, 0.5, 0.5, 1], 1e308),
+    ([0, 0.25, 0.25, 0.25, 0.25, 0.25, 0.5], 1e308),
 ]
+# Digits kept past a held loc's square in its mean square.
+HELD_DIGITS = 60
 DRAWS = 160
 # Where the interval sits, as log10 |a|, and its width as log10 of a share of max(1, |a|).
 PLACE_EXPONENTS = (-10, 2.5)
@@ -236,6 +242,9 @@ def tilted_moment(eta, power):
 
 def held_case(sample, held):
     with mpmath.workdps(60):
+        reach = abs((mpmath.mpf(held) - min(sample)) / (mpmath.mpf(max(sample)) - min(sample))) + 1
+    # (v − c)² carries c², so the digits beyond it must hold the sample's offset from the uniform.
+    with mpmath.workdps(HELD_DIGITS + 2 * int(mpmath.log10(reach))):
         least = mpmath.mpf(min(sample))
         width = mpmath.mpf(max(sample)) - least
         placed = [(mpmath.mpf(x) - least) / width for x in sample]
