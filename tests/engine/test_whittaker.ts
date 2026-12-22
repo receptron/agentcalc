@@ -31,12 +31,18 @@ describe("WHITTAKER", () => {
     spilledBeside("=WHITTAKER({1;5;1;5}, 1E12, 1)", [[0]]).forEach((row) => near(row[0], 3));
   });
 
-  it("keeps a quadratic at order 3, and answers the polynomial limit where the band loses its pivots", () => {
+  it("keeps a quadratic at order 3, a line at a large λ, and the polynomial limit where λ swamps the identity", () => {
     column("=WHITTAKER({1;4;9;16}, 1, 3)").forEach((value, i) => relativelyNear(value, (i + 1) ** 2));
     column("=WHITTAKER(SEQUENCE(40, 1, 1, 0), 1, 28)").forEach((value) => relativelyNear(value, 1));
     column("=WHITTAKER({1;1;1;1}, 1E16)").forEach((value) => relativelyNear(value, 1));
+    const squares = column("=WHITTAKER({1;4;9;16}, 1E20, 3)");
+    assert.equal(squares.length, 4);
+    squares.forEach((value, i) => relativelyNear(value, (i + 1) ** 2));
+    column("=WHITTAKER({-1;2;5}, 2E15)").forEach((value, i) => relativelyNear(value, 3 * i - 1));
   });
+});
 
+describe("WHITTAKER's range and limits", () => {
   it("keeps values at both ends of the number range", () => {
     assert.deepEqual(column("=WHITTAKER({1.5E308;1.5E308}, 1, 1)"), [1.5e308, 1.5e308]);
     assert.deepEqual(column("=WHITTAKER({5E-324;5E-324}, 1, 1)"), [5e-324, 5e-324]);
@@ -45,6 +51,12 @@ describe("WHITTAKER", () => {
       Array.from({ length: 4 }, () => Number.MAX_VALUE),
     );
     relativelyNear(column("=WHITTAKER({1E308;0;0}, 1E-200, 1)")[2], 1e-92);
+    relativelyNear(column("=WHITTAKER({1E308;0;0;0}, 1E-200, 1)")[3], 1e-292);
+    column("=WHITTAKER({1.7E308;-1.7E308;1.7E308}, 1, 2)").forEach((value, i) => relativelyNear(value, i === 1 ? 1.7e308 / 7 : (1.7e308 * 3) / 7));
+    assert.deepEqual(column("=WHITTAKER({3E-320;1E-320;0;2E-320}, 0.7, 2)"), [2.504e-320, 1.3206e-320, 8.46e-321, 1.329e-320]);
+    const [high, low] = column("=WHITTAKER({1.7976931348623157E308;1.7976931348623155E308}, 4, 1)");
+    relativelyNear(high, Number.MAX_VALUE);
+    relativelyNear(low, Number.MAX_VALUE);
     const [first, second] = column("=WHITTAKER({1E308;-1E308}, 1, 1)");
     relativelyNear(first, 1e308 / 3);
     relativelyNear(second, -1e308 / 3);

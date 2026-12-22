@@ -1,35 +1,43 @@
 # /// script
 # requires-python = ">=3.12,!=3.14.1"
-# dependencies = ["numpy==2.5.5", "scipy==1.18.1"]
+# dependencies = ["mpmath==1.3.0", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """Reference answers for WHITTAKER: scipy.signal.whittaker_henderson with a given lamb and order over series drawn
-from a fixed seed, and over fixed series where scipy answers its polynomial limit or λ is large.
+from a fixed seed; and fixed ill-conditioned series. Those are answered by an 80-digit solve of (I + λDᵀD) x = y
+where λ·ε ≤ 8 (scipy's own solve, or its fallback after a failed Cholesky, can be wrong there by more than the
+tolerance, and differs between builds), and by scipy's polynomial limit past that cut-over.
 
 Writes tests/engine/fixtures/whittaker-reference.json, which tests/engine/test_whittakerReference.ts compares the
 engine against.
 Regenerate with:  uv run tests/tools/generate_whittaker_reference.py && yarn format
 """
 
+import itertools
 import json
+import math
 import warnings
 from pathlib import Path
 
+import mpmath as mp
 import numpy as np
 from scipy.signal import whittaker_henderson
 
 SEED = 4022
 CASES = 40
-# (values, λ, order, solved): pivots lost to rounding, one lost without a negative pivot (scipy's Cholesky fails where
-# the engine's LDLᵀ keeps positive pivots), λ past scipy's 8/ε cut-over, and a large λ the band still solves; for
-# that one the generator checks scipy did not fall back.
+# (values, λ, order): a constant whose band loses pivots, scipy's Cholesky failing on a nonconstant series, its solve
+# losing digits at high order and at a large λ, λ past scipy's 8/ε cut-over, and a large λ that is well solved.
 FIXED = [
-    (np.ones(40), 1.0, 28, False),
-    (np.ones(4), 1e16, 2, False),
-    (1.0 + np.arange(80) % 2, 2.3e15, 2, False),
-    (np.sin(np.arange(30.0)) * 10, 1e17, 2, False),
-    (np.sin(np.arange(60.0)) * 10 + np.arange(60.0), 1e26, 2, False),
-    (np.sin(np.arange(60.0)) * 10 + np.arange(60.0), 1e6, 2, True),
+    (np.ones(40), 1.0, 28),
+    (1.0 + np.arange(80) % 2, 2.3e15, 2),
+    ((np.arange(40.0) ** 2) / 100 + np.sin(np.arange(40.0)), 1.0, 20),
+    (1 + np.cos(2 * np.pi * np.arange(1000) / 1000), 1e11, 4),
+    (np.sin(np.arange(30.0)) * 10, 1e17, 2),
+    (np.sin(np.arange(60.0)) * 10 + np.arange(60.0), 1e26, 2),
+    (np.sin(np.arange(60.0)) * 10 + np.arange(60.0), 1e6, 2),
 ]
+# scipy answers the polynomial limit once λ·ε passes this.
+SWAMPED_IDENTITY = 8
+mp.mp.dps = 80
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "whittaker-reference.json"
 
 
@@ -41,18 +49,52 @@ def case(rng):
     return smoothed(values, lamb, order)
 
 
-def smoothed(values, lamb, order, solved=False):
-    # scipy warns where it falls back to the polynomial limit; that limit is the reference unless a solve is expected.
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", UserWarning)
+def smoothed(values, lamb, order):
+    with warnings.catch_warnings():
+        # scipy warns where it falls back to the polynomial limit; past the cut-over that limit is the reference.
+        warnings.simplefilter("ignore", UserWarning)
         smooth = whittaker_henderson(values, lamb=lamb, order=order).x
-    assert not (solved and caught), f"scipy fell back at lamb={lamb}, order={order}"
     return {"values": values.tolist(), "lambda": lamb, "order": order, "smooth": smooth.tolist()}
+
+
+def band_entries(n, lamb, order):
+    weights = [(-1) ** (order - m) * math.comb(order, m) for m in range(order + 1)]
+    entries = {(i, i): mp.mpf(1) for i in range(n)}
+    for r in range(n - order):
+        for a, b in itertools.product(range(order + 1), repeat=2):
+            entries[(r + a, r + b)] = entries.get((r + a, r + b), mp.mpf(0)) + mp.mpf(lamb) * weights[a] * weights[b]
+    return entries
+
+
+def exact_smooth(values, lamb, order):
+    """(I + λDᵀD) x = y by banded LDLᵀ at 80 digits."""
+    n = len(values)
+    entries = band_entries(n, lamb, order)
+    lower, diagonal = {}, []
+    for i in range(n):
+        for j in range(max(0, i - order), i + 1):
+            carried = sum(lower[(i, k)] * lower[(j, k)] * diagonal[k] for k in range(max(0, i - order), j))
+            if i == j:
+                diagonal.append(entries[(i, i)] - carried)
+            else:
+                lower[(i, j)] = (entries.get((i, j), mp.mpf(0)) - carried) / diagonal[j]
+    forward = []
+    for i in range(n):
+        forward.append(mp.mpf(values[i]) - sum(lower[(i, k)] * forward[k] for k in range(max(0, i - order), i)))
+    x = [mp.mpf(0)] * n
+    for i in reversed(range(n)):
+        x[i] = forward[i] / diagonal[i] - sum(lower[(k, i)] * x[k] for k in range(i + 1, min(n, i + order + 1)))
+    return {"values": values.tolist(), "lambda": lamb, "order": order, "smooth": [float(v) for v in x]}
+
+
+def fixed_case(values, lamb, order):
+    swamped = lamb * np.finfo(np.float64).eps > SWAMPED_IDENTITY
+    return smoothed(values, lamb, order) if swamped else exact_smooth(values, lamb, order)
 
 
 def main():
     rng = np.random.default_rng(SEED)
-    cases = [case(rng) for _ in range(CASES)] + [smoothed(*fixed) for fixed in FIXED]
+    cases = [case(rng) for _ in range(CASES)] + [fixed_case(*fixed) for fixed in FIXED]
     OUT.write_text(json.dumps({"cases": cases}, allow_nan=False) + "\n")
 
 
