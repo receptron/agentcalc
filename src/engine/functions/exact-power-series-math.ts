@@ -119,11 +119,15 @@ function logPair(x: number): DoubleDouble {
   return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), logNearOne(timesPowerOfTwo(Math.abs(x), -exponent)));
 }
 
+// Below this ddExp's Taylor products leave the pairs' range, and e^t is 1 + t far below the pair's last digit.
+const TINY_EXPONENT = 2 ** -495;
+
 /** e^t for a pair t, as e^(t − n·ln 2)·2^n: the reduced part is small, and 2^n moves only the power. */
 function expPair(t: DoubleDouble): Dyadic {
   const turns = Math.round(t.hi / Math.LN2);
   const reduced = ddAdd(t, ddNegate(ddMultiply(ddOf(turns), LN2_PAIR)));
-  const unit = ddMultiply(ddExp(reduced.hi), ddAdd(ddOf(1), ddOf(reduced.lo)));
+  const tiny = Math.abs(reduced.hi) < TINY_EXPONENT;
+  const unit = tiny ? ddAdd(ddOf(1), reduced) : ddMultiply(ddExp(reduced.hi), ddAdd(ddOf(1), ddOf(reduced.lo)));
   const scaled = pairSum(unit);
   return { integer: scaled.integer, power: scaled.power + turns };
 }

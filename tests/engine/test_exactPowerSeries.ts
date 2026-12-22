@@ -48,7 +48,7 @@ function oracle(a: readonly number[], r: number): number[] {
 
 const coefficient = (random: Random): number => (random() < ZERO_SHARE ? 0 : (random() < 1 / 2 ? -1 : 1) * (1 + random()) * 10 ** pick(random, DECADES));
 
-/** A series whose start is a moderate double, so its whole powers are normal ones. */
+/** A series whose start is a moderate double; its fourth power can still leave the doubles, which the oracle rounds too. */
 function drawSeries(random: Random): number[] {
   const length = 1 + Math.floor(random() * LONGEST);
   const start = (random() < 1 / 2 ? -1 : 1) * (1 + random()) * 10 ** pick(random, [-100, -10, 0, 10, 100]);
@@ -108,6 +108,8 @@ describe("the exact route of a power", () => {
     assert.deepEqual(exactPowerSeries([Number.MAX_VALUE, 1, 0], 0.25), [1.157920892373162e77, 1.6102871923992833e-232, -0]);
     assert.deepEqual(exactPowerSeries([1 - 2 ** -53, 1e300], 1e18), [6.076124616751106e-49, 6.076124616751107e269]);
     assert.deepEqual(exactPowerSeries([1 + 2 ** -52, 1e300], -1e18), [3.691929035829014e-97, -3.691929035829014e221]);
+    // r·ln a_0 below the range ddExp's Taylor products keep.
+    assert.deepEqual(exactPowerSeries([2, 1, 1], 2 ** -600), [1, 1.204959932551442e-181, 9.037199494135815e-182]);
   });
 
   it("keeps a negative start's sign past the whole powers formed exactly, and rounds a half power's tie to even", () => {
