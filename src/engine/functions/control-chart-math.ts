@@ -140,6 +140,7 @@ export interface Frame {
 }
 
 const WITHIN_FACTOR = 2;
+const SMALLEST_NORMAL = 2 ** -1022;
 
 function exactOrigin(values: readonly number[]): number {
   const first = values[0] ?? 0;
@@ -153,10 +154,11 @@ function framed(groups: Groups): Frame & { groups: number[][] } {
 }
 
 /** A framed location in the values' own units: the origin added before scaling back when the scaled value alone
- *  would pass the largest double. */
+ *  would pass the largest double or fall below the normal doubles, so it is rounded once. */
 export function unframed({ offset, shift }: Frame, value: number): number {
   const spread = timesPowerOfTwo(value, -shift);
-  return Number.isFinite(spread) ? offset + spread : timesPowerOfTwo(timesPowerOfTwo(offset, shift) + value, -shift);
+  const roundsOnce = Number.isFinite(spread) && (value === 0 || Math.abs(spread) >= SMALLEST_NORMAL);
+  return roundsOnce ? offset + spread : timesPowerOfTwo(timesPowerOfTwo(offset, shift) + value, -shift);
 }
 
 /** A location in the frame, such as a specification limit. */

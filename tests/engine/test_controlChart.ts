@@ -383,3 +383,13 @@ describe("CONTROL.CHART's round-six cases", () => {
     });
   });
 });
+
+describe("CONTROL.CHART's subnormal means", () => {
+  it("rounds a subnormal mean once, in either order", () => {
+    ["{5E-324;1E-323}", "{1E-323;5E-324}"].forEach((values) => {
+      const point = spilledBeside(`=CONTROL.CHART(${values}, "xbar-r", 2)`, [[0]])[1] ?? [];
+      assert.deepEqual(point.slice(1, 3), [2 * Number.MIN_VALUE, 2 * Number.MIN_VALUE]);
+      assert.equal(spilledBeside(`=CAPABILITY(${values}, 0, 1E-323)`, [[0]])[8]?.[1], 2 * Number.MIN_VALUE);
+    });
+  });
+});

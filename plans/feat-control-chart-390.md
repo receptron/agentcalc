@@ -21,4 +21,4 @@ Statistical process control as R's qcc computes it: the Shewhart charts (i-mr, x
 
 - Values are resolved relative to the largest magnitude, as any double sum resolves them; single values are shown as given. Sums are compensated; constant samples are their value.
 - Measurement points are judged in the exact frame; attribute points against their limits as computed (qcc's arithmetic). c4 goes through log-beta for long subgroups.
-- A chart that would not fit on a sheet is #NUM! before it is built.
+- A chart that would not fit on a sheet is #NUM! before its spill is built: a header and every group are checked early for every chart but i-mr, whose moving-range part has one row fewer and is checked on the part asked for.
