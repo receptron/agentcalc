@@ -8,8 +8,11 @@ whole power. The body has no value for a negative base, but the text had one ove
 ## Rule
 
 `keepsWhole(exact, engineValue)` in `symbolic-float.ts`, pure: an exponent read exactly as a whole number is kept
-only where the engine's value is that same number; a non-whole exponent, or one not written from numbers alone,
-keeps. `keptWhole` passes the exact exponent through it.
+only where the engine's value is that same number; a non-whole exponent keeps. An exponent whose engine value is
+unknown, as where x cancels from it (`2+0.1+0.2-0.3+(x-x)`), is not trusted. `keptWhole` passes the exact exponent
+through it. In the reader the check is on powers of x only: a constant power is part of a numeric subtree, which is
+checked against the engine as a whole, so `x^(1^(2+0.1+0.2-0.3)+1)`, whose exponent the engine has as 2, keeps its
+text.
 
 Applied at every place an exponent is read exactly, not only the reader the issue names:
 
