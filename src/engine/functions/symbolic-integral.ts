@@ -652,8 +652,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 
 /**
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
- * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
- * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
+ * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x are
+ * applied in turn in front, in the body's order, to the rest integrated together, else (a coefficient past 10^15 on the way) all
  * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
  * unary minus among the factors is taken out as one sign.
  */
@@ -676,13 +676,12 @@ function signedProduct(context: Context, integrate: Integrate, node: Arithmetic)
 function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
   const { algebra, mentions } = context;
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
-  const constant = productOf(
-    algebra,
-    factors.filter((factor) => !mentions(factor)),
-  );
+  const constants = factors.filter((factor) => !mentions(factor));
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  if (constant === null) return integral;
-  return outside(integral, (inner) => algebra.multiply(constant, inner)) ?? varyingProduct(context, integrate, factors);
+  if (constants.length === 0) return integral;
+  // Each constant applied in turn, as the body applies it: multiplied together first they could underflow or overflow.
+  const applied = outside(integral, (inner) => constants.reduceRight((product, constant) => algebra.multiply(constant, product), inner));
+  return applied ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
