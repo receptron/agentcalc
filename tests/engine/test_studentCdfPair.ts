@@ -8,7 +8,9 @@ import { readFileSync } from "node:fs";
 import { valuesOf } from "./formulaColumns.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { studentCdf, studentCdfFromBeta, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
+import { bivariateStudentCdf } from "../../src/engine/functions/bivariate-student-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { studentCdfs } from "../../src/engine/functions/multivariate-cdf-math.ts";
 import { logsOfRatioShare } from "../../src/engine/functions/ratio-share-math.ts";
 import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
 import { halfRiseLogGamma, studentCdfAboveMedian } from "../../src/engine/functions/student-cdf-pair-math.ts";
@@ -27,6 +29,20 @@ const SWEEP_DFS = [CENTRAL_MASS_DF_BELOW, 0.3, 1, 7.5, 120, 4.4e4, nextAfter(LAR
 const SWEEP_STEPS = 400;
 const SWEEP_LOG_SPAN = 12;
 const NEIGHBOURS = 16;
+const BELOW_ONE = nextAfter(1, 0);
+const LARGE_DF_BOUND = 1e8;
+// main's answers, which the integrands keep bit for bit: the pair route's CDF moves each in its last digits.
+const BIVARIATE_PIN = { h: 1, k: 0.7, r: 0.5, df: 2.5, cdf: 0.6410831662261165 };
+const LATTICE_PIN = {
+  point: [3, 3, 3],
+  shape: [
+    [1, 0.3, 0.2],
+    [0.3, 1, 0.1],
+    [0.2, 0.1, 1],
+  ],
+  df: 10,
+  cdf: 0.981359242534562,
+};
 // Where each route's answer differs from its neighbour's in the last digits, so a moved bound shows.
 const ROUTE_XS = [0.15, 1, 2];
 // The incomplete beta's own error, which the integrand keeps for its speed.
@@ -62,7 +78,8 @@ function halfRiseCases(): HalfRiseCase[] {
   return rows.filter(isCase);
 }
 
-const unitOf = (value: number): number => 2 ** (Math.floor(Math.log2(Math.abs(value))) - MANTISSA_BITS);
+// A CDF of 1 is the top of [½, 1), whose doubles are a half-unit of 1 apart.
+const unitOf = (value: number): number => 2 ** (Math.floor(Math.log2(Math.min(Math.abs(value), BELOW_ONE))) - MANTISSA_BITS);
 const unitsApart = (answer: number, expected: number): number => Math.abs(answer - expected) / unitOf(expected);
 
 describe("Student's t CDF above ½ at an ordinary ν (#351)", () => {
@@ -75,6 +92,7 @@ describe("Student's t CDF above ½ at an ordinary ν (#351)", () => {
   it("is within a unit of mpmath at generated x and ν", () => {
     cases.forEach(({ x, df, cdf }) => {
       const answer = studentCdf(x, df);
+      assert.ok(answer >= HALF && answer <= 1, `x ${x}, ν ${df}: ${answer}`);
       assert.ok(unitsApart(answer, cdf) <= CDF_UNITS, `x ${x}, ν ${df}: ${answer} against ${cdf}`);
     });
   });
@@ -104,6 +122,17 @@ describe("the CDF's route by ν", () => {
       assert.equal(studentCdf(x, below), HALF + studentCentralMass(x, below), `x ${x}`);
       assert.equal(studentCdf(x, LARGE_DF), studentCdfFromBeta(x, LARGE_DF), `x ${x}`);
     });
+  });
+
+  it("switches at the measured bounds", () => {
+    assert.equal(LARGE_DF, LARGE_DF_BOUND);
+  });
+
+  it("keeps the bivariate t's quadrature and MVT.DIST's lattice on the incomplete beta's CDF, main's answers", () => {
+    const { h, k, r, df, cdf } = BIVARIATE_PIN;
+    assert.equal(bivariateStudentCdf(h, k, r, df), cdf);
+    const { point, shape, df: latticeDf, cdf: latticeCdf } = LATTICE_PIN;
+    assert.deepEqual(studentCdfs([point], [0, 0, 0], shape, latticeDf), [latticeCdf]);
   });
 
   it("leaves an integrand's CDF on the incomplete beta, the pair route's answer within a few units of it", () => {

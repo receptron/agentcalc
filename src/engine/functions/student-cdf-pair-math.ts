@@ -23,7 +23,7 @@ const FIRST_HALF_RISE_TERM = -0.125;
 const PAIR_EPSILON = 2 ** -110;
 // ln of PAIR_EPSILON's inverse: a series whose ratio tends to ρ needs about this over −ln ρ terms past its peak.
 const PAIR_DIGITS_LOG = 110 * Math.LN2;
-// A bound on the terms either series is summed to; the cheaper one, chosen below, stays far under it.
+// A bound on the terms either series is summed to; the one chosen below stays far under it.
 const MAX_SERIES_TERMS = 2000;
 // Below this, e^front is far past the answer's last digit: the tail leaves 1, the mass leaves ½.
 const NEGLIGIBLE_LOG = -80;
@@ -122,7 +122,7 @@ export function studentCdfAboveMedian(t: number, df: number): number {
   const logY = ddNegate(logOnePlus);
   const tail: SeriesSide = { p: df / 2, q: HALF, logX: logY, logComplement: logX };
   const mass: SeriesSide = { p: HALF, q: df / 2, logX, logComplement: logY };
-  // Both series share p + q, so the smaller variable converges sooner; an x that rounds to 1 never would.
+  // Both series share p + q, so the smaller variable keeps the terms' limiting ratio at most ½; an x that rounds to 1 never converges.
   if (logY.hi <= logX.hi) return complementOfHalf(seriesBeta(tail), 1);
   return complementOfHalf(seriesBeta(mass), -1);
 }
