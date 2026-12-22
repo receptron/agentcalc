@@ -37,3 +37,10 @@ QUADPROG only, as #305: MINIMIZE's subproblems and the feasibility phase never s
 - `test_quadraticProgramMultipliers.ts`: the issue's formula answers 0.
 - Old (origin/main) against new over generated QUADPROG programs (`quadraticProgramGenerator.ts`, with
   `certifyRoundingRelease`): counts in the PR.
+
+## Review follow-ups
+
+- The list holds each row once: only membership is read.
+- A search asks whether the program is exact at most once and, after a no, tries no further certificate, so a cycle in
+  a program that fails that check costs no more than main's.
+- Tests pin that a move, by a share or by snapping to a bound, empties the list, and that the question is asked once.

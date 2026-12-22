@@ -260,6 +260,13 @@ describe("QUADPROG's search where a release is rounding", () => {
     assert.ok((found.x[2] ?? 0) < 0, JSON.stringify(found));
   });
 
+  it("still releases a row whose multiplier is negative while a large gradient entry is held", () => {
+    near(spilled("=QUADPROG({1,0;0,1},{-1,-2E16},{-9,2;0,7},{0;0},,,{-2,2;-2,2})"), [1, 0, -0.5]);
+    near(spilled("=MINIMIZE(LAMBDA(p,-INDEX(p,1)-2E16*INDEX(p,2)),{0,0},-1,1,,{-9,2;0,7},{0;0})"), [1, 0, -1]);
+  });
+});
+
+describe("the active-set search's releases at one point", () => {
   it("forgets the releases made at a point once a step moves x, by a share or by snapping to a bound", () => {
     // ½x² − 2x over 0 ≤ x ≤ u from 0: the minimum 2 inside, else the upper bound; the smallest u's share underflows.
     const cases: [number, number][] = [
@@ -301,11 +308,6 @@ describe("QUADPROG's search where a release is rounding", () => {
       { x: [0, 0, 0, 0], drift: [0, 0, 0, 0] },
     );
     assert.deepEqual([found, asked.count], [NUM_ERROR, 1]);
-  });
-
-  it("still releases a row whose multiplier is negative while a large gradient entry is held", () => {
-    near(spilled("=QUADPROG({1,0;0,1},{-1,-2E16},{-9,2;0,7},{0;0},,,{-2,2;-2,2})"), [1, 0, -0.5]);
-    near(spilled("=MINIMIZE(LAMBDA(p,-INDEX(p,1)-2E16*INDEX(p,2)),{0,0},-1,1,,{-9,2;0,7},{0;0})"), [1, 0, -1]);
   });
 });
 
