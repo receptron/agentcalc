@@ -7,12 +7,12 @@
 The search of R forecast's auto.arima (stepwise, Hyndman and Khandakar), run here with statsmodels: D is 1 when the
 seasonal strength of STL(y, period, seasonal=11).fit(inner_iter=2, outer_iter=0) (mstl's first window and stl's
 non-robust passes; 1 - var(remainder) / var(season + remainder)) exceeds 0.64, the series holds more than two periods
-and is not constant; d is forecast's ndiffs over the seasonally differenced series (KPSS, level, lags
+and is not constant (forecast's is.constant, R's all.equal tolerance); d is forecast's ndiffs over the seasonally differenced series (KPSS, level, lags
 trunc(3 sqrt(n) / 13), statsmodels' kpss p-value below 0.05, at most twice). The orders are bounded as auto.arima
 bounds them (a third of the points, of the seasons for P and Q, p and q below the period where P and Q may be tried),
 the first start model is (1,1)(0,0) below ten points, and AIC is used for three points or fewer. As forecast's myarima,
-a fit with an AR or MA root of modulus below 1.01 (statsmodels' arroots and maroots, of the multiplied-out
-polynomials) is never chosen: its criterion is recorded as null. Each candidate is statsmodels'
+a fit with an AR or MA root of modulus below 1.01 (the roots of statsmodels' multiplied-out polynomial_reduced_ar
+and polynomial_reduced_ma, trailing coefficients of 1e-8 or less dropped; roots that cannot be taken screen it too) is never chosen: its criterion is recorded as null. Each candidate is statsmodels'
 ARIMA(y, order, seasonal_order, trend).fit(), refitted from its optimum to a tight tolerance (the optimum the engine's
 ARIMA is pinned to), with a constant as trend "c" without differencing and "t" (a drift) with one difference. The
 criterion of each model visited is recorded in order, with the chosen model's forecast.
@@ -39,6 +39,10 @@ MAX_P, MAX_Q, MAX_SP, MAX_SQ, MAX_MODELS, MAX_D = 5, 5, 2, 2, 94, 2
 STRENGTH_LIMIT, KPSS_ALPHA = 0.64, 0.05
 # forecast's myarima: a fit with an AR or MA root this close to the unit circle is never chosen.
 LEAST_ROOT_MODULUS = 1.01
+# myarima drops trailing lag coefficients this small before taking the roots.
+NEGLIGIBLE_COEFFICIENT = 1e-8
+# R's all.equal tolerance, which forecast's is.constant uses.
+CONSTANT_TOLERANCE = math.sqrt(np.finfo(float).eps)
 STEPS = [(-1, 0), (0, -1), (1, 0), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 
 
@@ -53,7 +57,7 @@ def kpss_pvalue(x):
 
 
 def ndiffs(x):
-    if np.all(x == x[0]):
+    if is_constant(x):
         return 0
     pvalue = kpss_pvalue(x)
     if pvalue is None or math.isnan(pvalue):
@@ -62,7 +66,7 @@ def ndiffs(x):
     while pvalue < KPSS_ALPHA and d < MAX_D:
         d += 1
         x = np.diff(x)
-        if np.all(x == x[0]):
+        if is_constant(x):
             return d
         pvalue = kpss_pvalue(x)
         if pvalue is None or math.isnan(pvalue):
@@ -71,7 +75,7 @@ def ndiffs(x):
 
 
 def seasonal_diffs(y, period):
-    if period < 2 or len(y) <= 2 * period or np.all(y == y[0]):
+    if period < 2 or len(y) <= 2 * period or is_constant(y):
         return 0
     fit = STL(y, period=period, seasonal=11).fit(inner_iter=2, outer_iter=0)
     remainder, season = np.asarray(fit.resid), np.asarray(fit.seasonal)
@@ -98,9 +102,26 @@ def fit_model(y, orders, d, sd, period, criterion):
     return (value if math.isfinite(value) else None), tight
 
 
+def least_root(polynomial):
+    coefficients = list(polynomial)
+    while len(coefficients) > 1 and abs(coefficients[-1]) <= NEGLIGIBLE_COEFFICIENT:
+        coefficients.pop()
+    if len(coefficients) == 1:
+        return math.inf
+    try:
+        return float(np.abs(np.polynomial.polynomial.polyroots(coefficients)).min())
+    except np.linalg.LinAlgError:
+        return None
+
+
 def near_unit_root(fit):
-    roots = [np.abs(fit.arroots), np.abs(fit.maroots)]
-    return any(len(moduli) and moduli.min() < LEAST_ROOT_MODULUS for moduli in roots)
+    moduli = [least_root(fit.polynomial_reduced_ar), least_root(fit.polynomial_reduced_ma)]
+    return any(modulus is None or modulus < LEAST_ROOT_MODULUS for modulus in moduli)
+
+
+def is_constant(x):
+    gap, scale = np.mean(np.abs(x - x[0])), np.mean(np.abs(x))
+    return (gap / scale if scale > CONSTANT_TOLERANCE else gap) <= CONSTANT_TOLERANCE
 
 
 def bounds(n, period):

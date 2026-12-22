@@ -185,7 +185,16 @@ export function stepwiseSearch(
 /** The series differenced once: each point less the one before. */
 export const differenced = (values: readonly number[]): number[] => values.slice(1).map((value, at) => value - (values[at] ?? 0));
 
-const isConstant = (values: readonly number[]): boolean => values.every((value) => value === values[0]);
+// R's all.equal tolerance, which forecast's is.constant compares against.
+const CONSTANT_TOLERANCE = Math.sqrt(Number.EPSILON);
+
+/** forecast's is.constant: R's all.equal of the series against its first value. */
+export function isConstant(values: readonly number[]): boolean {
+  const first = values[0] ?? 0;
+  const gap = values.reduce((sum, value) => sum + Math.abs(value - first), 0) / values.length;
+  const scale = values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length;
+  return (scale > CONSTANT_TOLERANCE ? gap / scale : gap) <= CONSTANT_TOLERANCE;
+}
 
 /** forecast's `ndiffs`: difference while a KPSS test rejects level stationarity at KPSS_ALPHA, at most MAX_D times;
  *  a constant series needs no more, and a test that cannot be taken stops the count (one back when it is not the

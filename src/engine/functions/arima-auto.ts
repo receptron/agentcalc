@@ -11,6 +11,7 @@ import { arimaSpecOf, enoughPoints, leastPoints, trendNames, withTrend, type Tre
 import {
   differenced,
   differencesNeeded,
+  isConstant,
   nearUnitRoot,
   searchBounds,
   seasonalDifferencesNeeded,
@@ -99,7 +100,7 @@ function differencingOf(values: readonly number[], period: number): Differencing
 function deterministic(values: readonly number[], { d, seasonalD, period }: Differencing): boolean {
   const deseasoned = seasonalD === 0 ? [...values] : seasonallyDifferenced(values, period);
   const series = Array.from({ length: d }).reduce<number[]>((current) => differenced(current), deseasoned);
-  return series.every((value) => value === series[0]);
+  return isConstant(series);
 }
 
 /** The trend a candidate's constant stands for: a mean without differencing, a drift with one difference. */
@@ -203,7 +204,7 @@ function searched(values: number[], options: AutoOptions, differencing: Differen
   };
   const bounds = searchBounds(values.length, differencing.period, differencing.d + differencing.seasonalD <= 1);
   const { visits, best, stopped } = stepwiseSearch(bounds, criterionOf, () => work.total > WORK_BUDGET);
-  return { visits, best, stopped, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
+  return { visits, best, stopped: stopped || work.total > WORK_BUDGET, fitOf: (orders: AutoOrders): Fitted | null => fits.get(keyOf(orders)) ?? null };
 }
 
 // ARIMA.AUTO(values, [period], [horizon], [criterion], [part])

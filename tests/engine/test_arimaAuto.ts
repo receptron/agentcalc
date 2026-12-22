@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   differencesNeeded,
+  isConstant,
   MAX_D,
   nearUnitRoot,
   neighbours,
@@ -111,6 +112,29 @@ describe("ARIMA.AUTO's differencing", () => {
     );
   });
 
+  it("rejects below the 5% level only, and differences at most twice", () => {
+    assert.equal(
+      differencesNeeded(ramp, () => 0.0499),
+      2,
+    );
+    assert.equal(
+      differencesNeeded(ramp, () => 0.05),
+      0,
+    );
+    const cubic = Array.from({ length: 30 }, (_, at) => at ** 3);
+    assert.equal(
+      differencesNeeded(cubic, () => 0.01),
+      2,
+    );
+  });
+
+  it("treats a series within R's all.equal tolerance of constant as constant", () => {
+    assert.ok(isConstant([0.1, 0.1 + 1e-12, 0.1]));
+    assert.ok(!isConstant([0.1, 0.1 + 1e-6, 0.1]));
+    assert.ok(isConstant([0, 0, 0]));
+    assert.ok(!isConstant([0, 1e-6, 0]));
+  });
+
   it("stops at a constant series, and steps back where the test cannot be taken", () => {
     assert.equal(
       differencesNeeded([3, 3, 3, 3], () => 0.01),
@@ -130,7 +154,9 @@ describe("ARIMA.AUTO's differencing", () => {
       0,
     );
   });
+});
 
+describe("ARIMA.AUTO's seasonal differencing", () => {
   it("takes a seasonal difference only past a strength of 0.64, over more than two periods of a varying series", () => {
     const nine = [1, 4, 2, 3, 1, 4, 2, 3, 1];
     assert.equal(
@@ -165,6 +191,14 @@ describe("ARIMA.AUTO's differencing", () => {
 const series = Array.from({ length: 40 }, (_, at) => 10 + Math.sin(at) + 0.1 * at);
 const column = (values: readonly (number | string)[]) => values.map((value) => [value]);
 const answer = (args: string, values: readonly (number | string)[] = series) => spilledBeside(`=ARIMA.AUTO(A1:A${values.length}${args})`, column(values));
+const CRITERION_COLUMN: Readonly<Record<string, number>> = { '"aic"': 2, "": 3, '"aicc"': 3, '"bic"': 4 };
+const chosenLabel = (criterion: string, values: readonly number[]) => answer(`,,,${criterion},"summary"`, values)[0]?.[1];
+const lowestOfSearch = (criterion: string, values: readonly number[]) => {
+  const column = CRITERION_COLUMN[criterion] ?? 0;
+  const rows = answer(`,,,${criterion},"models"`, values).slice(1);
+  const scores = rows.map((row) => (typeof row[column] === "number" ? row[column] : Number.POSITIVE_INFINITY));
+  return rows[scores.indexOf(Math.min(...scores))]?.[0];
+};
 
 describe("ARIMA.AUTO's arguments and parts", () => {
   it("refuses a missing point, a bad period, horizon, criterion or part", () => {
@@ -194,7 +228,8 @@ describe("ARIMA.AUTO's arguments and parts", () => {
 
   it("refuses a series constant once differenced, where auto.arima fits a fixed deterministic model", () => {
     const ramp = Array.from({ length: 12 }, (_, at) => at + 1);
-    ["", ',,,,"summary"', ',,,,"models"'].forEach((args) => assert.deepEqual(answer(args, ramp), [["#DIV/0!"]]));
+    const decimalRamp = Array.from({ length: 12 }, (_, at) => (at + 1) / 10);
+    [ramp, decimalRamp].forEach((values) => ["", ',,,,"summary"', ',,,,"models"'].forEach((args) => assert.deepEqual(answer(args, values), [["#DIV/0!"]])));
     assert.deepEqual(answer("", [4, 4, 4, 4, 4, 4]), [["#DIV/0!"]]);
     assert.deepEqual(answer("", [1]), [["#DIV/0!"]]);
   });
@@ -208,8 +243,14 @@ describe("ARIMA.AUTO's arguments and parts", () => {
     assert.equal(chosen?.[2], Math.min(...aics));
   });
 
-  it("chooses by AICc when the criterion is left out", () => {
-    assert.deepEqual(answer(',,,,"summary"'), answer(',,,"aicc","summary"'));
+  it("chooses the first lowest of the criterion asked for, AICc when it is left out", () => {
+    const split = [10.17, 8.98, 10.49, 11.59, 10.59, 9.44, 9.28, 10.24, 10.17, 9.19, 9.68, 11.6];
+    ["", '"aic"'].forEach((criterion) => assert.equal(chosenLabel(criterion, split), lowestOfSearch(criterion, split)));
+    assert.notEqual(chosenLabel('"aic"', split), chosenLabel("", split));
+    const shortSeries = [1, 0, 0.3, 0, 0];
+    ['"bic"', '"aicc"'].forEach((criterion) => assert.equal(chosenLabel(criterion, shortSeries), lowestOfSearch(criterion, shortSeries)));
+    assert.notEqual(chosenLabel('"bic"', shortSeries), chosenLabel('"aicc"', shortSeries));
+    assert.notEqual(chosenLabel('"bic"', shortSeries), chosenLabel('"aicc"', shortSeries));
   });
 
   it("forecasts the horizon asked for", () => {
