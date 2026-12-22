@@ -61,13 +61,20 @@ export const isExactlyFeasible = (rows: readonly ConstraintRow[], x: readonly Ra
     return row.isEquality ? atMostRational(value, bound) && atMostRational(bound, value) : atMostRational(value, bound);
   });
 
+/** A certified optimum: its x, the rows (indices into constraintRows) its active set holds, and their multipliers. */
+export interface CertifiedOptimum {
+  x: Rational[];
+  active: number[];
+  mu: Rational[];
+}
+
 /** The active set's KKT point when it is a certified optimum: exactly feasible, every inequality's multiplier ≥ 0. A
  *  convex program's KKT point is a global minimiser. */
-function certifiedPoint(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], active: readonly number[]): Rational[] | null {
+function certifiedPoint(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], active: number[]): CertifiedOptimum | null {
   const point = activeSetPoint(problem, rows, active);
   if (point === null || !isExactlyFeasible(rows, point.x)) return null;
   const signed = point.mu.every((value, at) => rows[active[at] ?? 0]?.isEquality === true || atMostRational(ZERO, value));
-  return signed ? point.x : null;
+  return signed ? { x: point.x, active, mu: point.mu } : null;
 }
 
 /** Every subset of `items` with at most `largest` members, smaller ones first. */
@@ -79,10 +86,10 @@ export function subsetsUpTo<T>(items: readonly T[], largest: number): T[][] {
 
 /** A certified optimum among the active sets drawn from `candidates`, larger sets first, as an optimum of few curved
  *  directions needs many rows to fix it. */
-function optimumAmong(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], candidates: readonly number[]): Rational[] | null {
+function optimumAmong(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], candidates: readonly number[]): CertifiedOptimum | null {
   return subsetsUpTo(candidates, problem.c.length)
     .reverse()
-    .reduce<Rational[] | null>((point, active) => point ?? certifiedPoint(problem, rows, active), null);
+    .reduce<CertifiedOptimum | null>((point, active) => point ?? certifiedPoint(problem, rows, active), null);
 }
 
 /** Whether phase 1 proves that no point meets every row exactly; false when some variable has no finite lower bound
@@ -96,9 +103,13 @@ export function isExactlyInfeasible(problem: QuadraticProgramSpec): boolean {
  *  Equalities are drawn like the rest, so a dependent one can stay out; every point is checked against all of them.
  *  The sets of `nearlyActive` (rows QUADPROG's answer nearly meets) are tried first, then every set; null only when
  *  no set certifies, which a feasible program whose optimal set has a vertex cannot give. */
-export function exactOptimum(problem: QuadraticProgramSpec, nearlyActive: readonly number[] = []): Rational[] | null {
+export function certifiedOptimum(problem: QuadraticProgramSpec, nearlyActive: readonly number[] = []): CertifiedOptimum | null {
   const rows = constraintRows(problem);
   const everyRow = rows.map((_, at) => at);
   if (isExactlyInfeasible(problem)) return null;
   return optimumAmong(problem, rows, nearlyActive) ?? optimumAmong(problem, rows, everyRow);
 }
+
+/** certifiedOptimum's x. */
+export const exactOptimum = (problem: QuadraticProgramSpec, nearlyActive: readonly number[] = []): Rational[] | null =>
+  certifiedOptimum(problem, nearlyActive)?.x ?? null;

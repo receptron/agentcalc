@@ -10,7 +10,7 @@ import { SMALLEST_NORMAL } from "../decimalText";
 import { coefficientsFor } from "./beta-fraction-coefficients-math";
 import { betaFractionHugeFirstShape } from "./beta-fraction-huge-shape-math";
 import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
-import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
+import { ROUND_UP_ROOM, lowerAnswerLift, lowerScaleLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { takesPowerSeries } from "./beta-series-route-math";
 import { inversePowerRiseOverB, smallShapePastTurn, takesSmallShapePastTurn } from "./small-shape-past-turn-math";
 import { type BetaFront, stirlingLogFront, takesStirlingFront } from "./beta-front-math";
@@ -192,7 +192,7 @@ function betaFront(logX: number, logComplement: number, x: number, complement: n
  *  of 2, so it is exact: ½ or 1 for a t tail, or a subnormal target's scale above 1. Every route whose answer can be
  *  subnormal applies it before that answer is rounded, so a caller's ½ does not round it twice and a target's scale
  *  keeps the digits below the subnormal grid; the routes whose answer is near 1 multiply their rounded answer. The
- *  vanishing tests are not scaled: an answer they send to 0 is below half the smallest double, under any target.
+ *  lower side's vanishing test is lifted by a scale above 1, so a doubled tail of about a unit is not sent to 0.
  *  `logComplementLow`, what ln(1 − x) left out where the caller keeps it, is read only by the small-shape route. */
 export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1, logComplementLow?: number): number {
   if (logX === -Infinity) return 0;
@@ -214,7 +214,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (nearMean !== null) return nearMean;
   const front = betaFront(logX, logComplement, x, complement, a, b);
   if (bySeries) return scale * (1 - betaPowerSeries(complement, front.log, b, a));
-  const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM : 0;
+  const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM + lowerScaleLift(scale) : 0;
   if (frontVanishes(front, lift) || stirlingFrontVanishes(front.log, x, complement, a, b)) return belowTurn ? 0 : scale;
   if (belowTurn) {
     const lower = lowerTailFromFront(front.log, betaContinuedFraction(x, complement, a, b), a, scale);
