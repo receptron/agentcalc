@@ -192,6 +192,14 @@ describe("QUADPROG's search where a release is rounding", () => {
     assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-3,0},{9,0,3.000001},0,{9,4,3},0,{-1,1;-1,0;-1,1})"), [0, 0, 0, 0]);
   });
 
+  it("stops at the minimum where two rows released at one point take turns coming back", () => {
+    // Both inequalities weigh 0 solved as tiny negatives: each is released, the zero-length steps re-add them in turn.
+    assert.deepEqual(
+      spilled("=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,1},{0,-5,0,0},{4,4,2,-4;-2,0,0,-2},{0;0},{1,-1,-4,1},0,{-2,2;-2,0;-2,2;-2,2})"),
+      [0, 0, 0, 0, 0],
+    );
+  });
+
   it("does not answer 0 where a row joining at 0 turns another multiplier negative", () => {
     // From 0, w ≥ 0 gives way to w ≤ z at length 0, after which z ≥ 0 weighs −1, so 0 is no minimum (the minimum is at
     // (1/3, 0, 1/3, 1/3)); the search cannot settle these, so an error as on main, never the false optimum 0.
