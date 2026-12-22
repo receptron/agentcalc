@@ -73,3 +73,11 @@ export function isWrittenPolynomial(node: Expr): boolean {
  */
 export const isZeroWhereDefined = (node: Expr, ratio: Ratio | null): boolean =>
   ratio === null ? hasZeroFactor(node) : ratio.top.length === 0 && !isWrittenPolynomial(node);
+
+/** How many factors a product has as written, through the unary minuses and quotients hasZeroFactor looks through. */
+export function writtenProductSize(node: Expr): number {
+  if (node.kind === "negate") return writtenProductSize(node.operand);
+  if (node.kind !== "arithmetic") return 1;
+  if (node.operator === "/") return writtenProductSize(node.left) + 1;
+  return node.operator === "*" ? writtenProductSize(node.left) + writtenProductSize(node.right) : 1;
+}

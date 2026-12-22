@@ -57,7 +57,7 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, isZeroWhereDefined, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { factorsOf, isZeroWhereDefined, signedFactorsOf, writtenFactorCount, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import {
   CYCLES,
@@ -634,6 +634,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
+  // The factors with x integrated together are such a part too where they are 0 wherever they have a value.
+  if (whole !== null && ratio !== null && isZeroWhereDefined(whole, ratio)) return whole;
   if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutedProduct(context, varying);
   const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
   if (pair !== null) return pair;
@@ -773,8 +775,8 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
-    // F = 0 would drop the points where such a part is an error, so it is its own antiderivative.
-    if (isZeroWhereDefined(node, context.read(node)) && writtenFactorCount(mentions, factorsOf(mentions, node)) <= MAX_PRODUCT_FACTORS) return node;
+    // F = 0 would drop the points where such a part is an error, so it is its own antiderivative; past the product limit, none.
+    if (isZeroWhereDefined(node, context.read(node))) return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;

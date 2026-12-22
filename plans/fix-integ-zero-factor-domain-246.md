@@ -17,7 +17,7 @@ wherever it is defined, and it is an error exactly where the body is), unless th
   quotient's numerator).
 
 `0*x` and `(x-x)*x` still integrate to `0`. A 0 that is computed, not written (`(1-1)*LN(x)`), goes through the rules
-as before. Past the product limit the zero part is no exception: the rules answer `#N/A` as for any product.
+as before. Such a part with more than the product limit of written factors (counted through its minuses and quotients) is `#N/A`. The same holds for the factors with x left once those free of x are taken out (`y*(x-x)*(1/x)`).
 
 ## Limits
 

@@ -8,6 +8,7 @@ import {
   factorsOf,
   hasZeroFactor,
   isWrittenPolynomial,
+  writtenProductSize,
   isZeroWhereDefined,
   signedFactorsOf,
   writtenFactorCount,
@@ -151,5 +152,20 @@ describe("isWrittenPolynomial", () => {
 
   it("refuses a quotient, a call, and a power by 0, a negative, a fraction or a non-constant", () => {
     ["x/2", "SIN(x)", "POWER(x,2)", "x^0", "x^-1", "x^0.5", "x^x"].forEach((body) => assert.ok(!isWrittenPolynomial(parsed(body)), body));
+  });
+});
+
+describe("writtenProductSize", () => {
+  it("counts each written factor through unary minuses and a quotient's numerator, the divisor as one", () => {
+    [
+      ["SIN(x)*0*2*COS(x)", 4],
+      ["-(SIN(x)*0*2)", 3],
+      ["(x*0*2)/(x*3)", 4],
+      ["-(-x*y)/2/3", 4],
+    ].forEach(([body = "", size]) => assert.equal(writtenProductSize(parsed(String(body))), size, String(body)));
+  });
+
+  it("counts anything else as one factor", () => {
+    ["x", "0", "x+0*2*3", "SIN(x*2*3)", "(x*2)^3"].forEach((body) => assert.equal(writtenProductSize(parsed(body)), 1, body));
   });
 });
