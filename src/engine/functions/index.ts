@@ -36,6 +36,7 @@ import "./robust-slopes";
 import "./power-transforms";
 import "./findpeaks";
 import "./lowess";
+import "./whittaker";
 import "./savgol";
 import "./append";
 import "./time-series-diagnostics";
@@ -212,6 +213,7 @@ import "./graph";
 import "./graph-communities";
 import "./graph-flows";
 import "./geometry";
+import "./concentration";
 import "./control-chart";
 
 export { functionRegistry } from "../registry";
