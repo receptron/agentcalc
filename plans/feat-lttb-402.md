@@ -1,0 +1,17 @@
+# feat: LTTB (#402, first bullet)
+
+## Goal
+
+Downsample a long series for charting while keeping its visual shape, as DuckDB's `lttb` aggregate does.
+
+## Design
+
+- `lttb-math.ts`: pure LTTB over points ordered by x: first and last kept; n − 2 buckets with floor edges as the reference implementation; per bucket the largest triangle with the previous kept point and the next bucket's average, first on a tie.
+- `lttb.ts`: wrapper; x and y through `seriesArg`, one length; x ascending, n a whole number ≥ 2 (DuckDB refuses n below 2 and a non-integer n), else `#NUM!`; spills x, y rows.
+
+## Verification
+
+- `tests/tools/generate_lttb_reference.py`: DuckDB 2.0.1 `lttb(x, y, n ORDER BY x, i)` over seeded series with repeated x and counts from 2 past the length → `test_lttbReference.ts`.
+- `test_lttb.ts`: worked example and refusals.
+
+This PR covers only the LTTB bullet of #402; the other bullets are separate PRs.
