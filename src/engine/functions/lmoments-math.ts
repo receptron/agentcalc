@@ -9,7 +9,7 @@
  * of the sample cannot overflow or cancel.
  */
 
-import { compensatedSum } from "./multivariate-sample-math";
+import { exactMean } from "./exactMoments";
 import { numpyMean, numpySum } from "./numpy-sum";
 
 /** Q₀ … Q_{count−1} at j = 0 … last (Hahn polynomials with α = β = 0, Q₀ = 1, Q₁ = 1 − 2j/last). */
@@ -34,12 +34,10 @@ function frameOf(first: number, last: number): { origin: number; unit: number } 
   return Number.isFinite(range) ? { origin: first, unit: range } : { origin: first / 2 + last / 2, unit: last / 2 - first / 2 };
 }
 
-/** λ₁: the sample's own mean (scipy's b₀) where its sum is finite, else the frame's origin plus the compensated mean
- *  of the offsets from it. */
-function meanOf(sorted: readonly number[], origin: number): number {
-  const n = sorted.length;
+/** λ₁: the sample's own mean (scipy's b₀) where its sum is finite, else the exact mean rounded once. */
+function meanOf(sorted: readonly number[]): number {
   const sum = numpySum(sorted);
-  return Number.isFinite(sum) ? sum / n : origin + compensatedSum(sorted.map((value) => (value - origin) / n));
+  return Number.isFinite(sum) ? sum / sorted.length : exactMean(sorted);
 }
 
 /** The L-moments of a sorted sample that is not constant, in the frame's units, with the unit and λ₁. */
@@ -47,7 +45,7 @@ function scaledMoments(sorted: readonly number[], count: number): { scaled: numb
   const { origin, unit } = frameOf(sorted[0] ?? 0, sorted[sorted.length - 1] ?? 0);
   const scaled = sorted.map((value) => (value - origin) / unit);
   const moments = hahnRows(sorted.length - 1, count).map((weights, k) => (-1) ** k * numpyMean(scaled.map((z, j) => z * (weights[j] ?? 0))));
-  return { scaled: moments, unit, mean: meanOf(sorted, origin) };
+  return { scaled: moments, unit, mean: meanOf(sorted) };
 }
 
 /** A sample's first `count` L-moments, ratios over λ₂ taken in scaled units so that the scale cannot overflow them. */
