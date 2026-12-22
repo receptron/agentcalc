@@ -349,6 +349,17 @@ export function indexCallReference(text: string, context: EvaluatorContext, pick
   return reference === null || typeof reference === "string" ? reference : reference.code;
 }
 
+const WHOLE_REFERENCE_CALL = /^(OFFSET|INDIRECT)\s*\(/i;
+
+/** The reference an OFFSET or INDIRECT call `text`, whole, names, or the error code it answers; null for any other
+ *  text. */
+export function referenceCallAnswer(text: string, context: EvaluatorContext): string | null {
+  const name = WHOLE_REFERENCE_CALL.exec(text)?.[1];
+  const open = text.indexOf("(");
+  if (name === undefined || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
+  return resolvedCall(name, text.slice(open + 1, -1), context);
+}
+
 const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
 
 /** `before`, `reference` and `after` joined, the spaces beside a range operator next to the reference

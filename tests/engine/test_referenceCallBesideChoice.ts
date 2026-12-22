@@ -6,10 +6,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closingBracket, closingBrackets, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { closingBracket, closingBrackets, referenceCallAnswer, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { cellAt } from "./cellAccess.ts";
-import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
@@ -67,6 +67,49 @@ describe("a reference call whose arguments hold a choosing call, beside the rang
       ["=IF(TRUE,ROWS(A1:OFFSET(A1,IF(TRUE,11),0)),0)", 12],
       ["=IF(FALSE,ROWS(A1:OFFSET(A1,1/0,0)),5)", 5],
       ['=IF(FALSE,INDIRECT("Z"&1/0),1)', 1],
+    ]);
+  });
+});
+
+describe("a reference call a choosing call answers, beside the range operator", () => {
+  it("answers the reference the call names, a blank cell included, as the cell written in its place", () => {
+    expectAnswers([
+      ["=SUM(B2:CHOOSE(1,OFFSET(A11,0,0),B1))", B2_A11],
+      ['=SUM(B2:IF(TRUE,INDIRECT("A11"),B1))', B2_A11],
+      ["=SUM(B2:CHOOSE(1,OFFSET(A10,0,0),B1))", B2_A11],
+      ['=SUM(B2:IF(TRUE,INDIRECT("A10"),B1))', B2_A11],
+      ["=SUM(CHOOSE(2,B1,OFFSET(A11,0,0)):B2)", B2_A11],
+      ["=SUM(B2:IF(TRUE,IF(TRUE,offset(a11,0,0))))", B2_A11],
+      ["=SUM((B2):SWITCH(1,1,OFFSET(A11,0,0)))", B2_A11],
+      ["=COUNTBLANK(A11:IFS(TRUE,OFFSET(A11,0,0,2,2)))", 4],
+      ['=ROWS(B2:IF(FALSE,B1,INDIRECT("A11")))', 10],
+    ]);
+  });
+
+  it("answers the error the call answers, and #VALUE! for a reference on another sheet", () => {
+    expectAnswers([
+      ["=SUM(B2:CHOOSE(1,OFFSET(A1,-5,0),B1))", "#REF!"],
+      ['=SUM(B2:IF(TRUE,INDIRECT("ZZ"),B1))', "#REF!"],
+      ['=SUM(B2:IF(TRUE,INDIRECT("Sheet2!A1"),B1))', "#VALUE!"],
+      ["=SUM(B2:CHOOSE(1,OFFSET(Sheet2!A1,0,0),B1))", "#VALUE!"],
+      ["=SUM(B2:CHOOSE(1,OFFSET(A11,0,0)+0,B1))", "#VALUE!"],
+    ]);
+  });
+
+  it("reads only a whole OFFSET or INDIRECT call as one naming a reference", () => {
+    const valueOf = (text: string): number | string => (text.startsWith('"') ? text.slice(1, -1) : Number(text));
+    const context = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: valueOf };
+    assert.equal(referenceCallAnswer("OFFSET(A1,1,0)", context), "A2");
+    assert.equal(referenceCallAnswer('indirect("B3")', context), "B3");
+    ["OFFSET(A1,1,0)+0", "OFFSET(A1,1,0):B2", "A1", "SUM(A1)", "INDEX(A1:A3,2)", "(OFFSET(A1,1,0))", "OFFSET(A1,1,0", ""].forEach((text) =>
+      assert.equal(referenceCallAnswer(text, context), null, text),
+    );
+  });
+
+  it("takes the call's draws once", () => {
+    expectDrawsBefore([
+      ["SUM(B2:IF(TRUE,OFFSET(A1,INT(RAND()*2)+9,0)))", 1],
+      ["SUM(B2:CHOOSE(1,OFFSET(A1,9,0),OFFSET(A1,RAND(),0)))", 0],
     ]);
   });
 });

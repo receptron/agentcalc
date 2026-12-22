@@ -9,7 +9,7 @@
 import { stripOuterParens } from "./outerParens";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket, indexCallReference, joinedAtRangeOperator } from "./referenceCalls";
+import { closingBracket, indexCallReference, joinedAtRangeOperator, referenceCallAnswer } from "./referenceCalls";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
@@ -43,7 +43,7 @@ const caughtEvaluate =
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
   const answer = passedThrough(text, passingReader(context), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const cell = indexCallReference(chosen, context, "area") ?? chosen;
+  const cell = indexCallReference(chosen, context, "area") ?? referenceCallAnswer(chosen, context) ?? chosen;
   return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
 }
 
