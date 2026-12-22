@@ -3,7 +3,7 @@
  * Excel does: `MATCH(A1:A2,D1:D3,2)` searches each element as match type 1 would. With one lookup
  * value such a match type stays #N/A. The call is rewritten with the match type it is read as before
  * it is taken element by element, since an element's call can no longer tell it came from an array,
- * and so that a match type that draws (`2.4*RAND()`) is calculated once.
+ * and so that a numeric match type that draws (`2.4*RAND()`) is calculated once per MATCH call.
  */
 import type { FormulaValue } from "./types";
 

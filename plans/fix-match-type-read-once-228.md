@@ -1,4 +1,4 @@
-# fix: MATCH over an array of lookup values calculates its match type once (#228, part 1)
+# fix: MATCH over an array of lookup values calculates a numeric match type once per call (#228, part 1)
 
 ## Problem
 
@@ -13,12 +13,15 @@ The first of the consult's six steps for #228: a match type written as -1, 0 or 
 any other one that calculates to a finite number is rewritten as the number it is read as (`arrayLookupMatchType`), so
 the lookup reads a literal. The literal guard ends the rewrite, which the evaluator runs again on the rewritten call.
 
-A match type that is not a number, or not finite, is still left to the call, as before (the consult's step 6). The
+A match type that is not a number, or not finite, is still left to the call, as before. Still read more than once,
+left to the consult's step 6: a LET-bound match type (`LET(x,RAND(),2.4*x)` is not rewritten), MATCH inside IFERROR
+(the one-cell lifting probe falls back to the written call), and non-numeric match types. The
 computed table arguments, TRIMRANGE, GLM/TREND and AGGREGATE parts of #228, #226 and #196 are later steps.
 
 ## Verification
 
 - `tests/engine/test_lookupNumberText.ts`: canonical literals are never calculated; other match types are calculated
   once and rewritten (both signs, below and above 1); non-finite numbers left; end to end, the answer follows the
-  first draw and a trailing RAND gets the second draw, for one and for several lookup values. The new tests fail on
-  main.
+  first draw (with cases the second draw would answer otherwise, both ways), a RAND after a lookup that finds its
+  value whatever the type gets the second draw, and a spill of two lookup values uses one draw for both and leaves
+  the second to a RAND after it. The new tests fail on main.
