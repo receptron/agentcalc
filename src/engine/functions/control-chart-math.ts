@@ -76,7 +76,7 @@ const range = (values: readonly number[]): number => Math.max(...values) - Math.
 function rootMeanSquare(deviations: readonly number[], degrees: number): number {
   const scale = deviations.reduce((largest, deviation) => Math.max(largest, Math.abs(deviation)), 0);
   if (scale === 0 || !Number.isFinite(scale)) return scale;
-  return scale * Math.sqrt(deviations.reduce((sum, deviation) => sum + (deviation / scale) ** 2, 0) / degrees);
+  return scale * Math.sqrt(compensatedSum(deviations.map((deviation) => (deviation / scale) ** 2)) / degrees);
 }
 
 const deviationsFromMean = (values: readonly number[]): number[] => {
@@ -263,7 +263,7 @@ export function attributeChart(counts: readonly number[], sizes: readonly number
 
 export const isFinitePoint = (point: ChartPoint): boolean => [...point.statistics, point.center, point.lcl, point.ucl].every(Number.isFinite);
 
-// A statistic within this share of the limits' width of a limit lands on it, as MEDIAN.WEIGHTED judges a boundary:
+// A statistic within this share of the limits' half-width of a limit lands on it, as MEDIAN.WEIGHTED judges a boundary:
 // limits from decimal data are rounded, so a value exactly on a limit in decimals would otherwise fall by rounding.
 const LIMIT_TOLERANCE = 1e-10;
 

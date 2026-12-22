@@ -97,7 +97,7 @@ function measurementArgs(args: string[], context: FunctionContext, rows: Groups,
   const groups = subgroups(rows, size);
   if (isSpreadsheetErrorValue(groups)) return groups;
   if (!fitsChart(groups, kind)) return NUM_ERROR;
-  if (!fitsInSheet(groups.length, CHART_HEADER.length)) return NUM_ERROR;
+  if (!fitsInSheet(groups.length + (kind === "i-mr" ? 0 : 1), CHART_HEADER.length)) return NUM_ERROR;
   return tooFew(groups) ? DIV_ZERO_ERROR : groups;
 }
 

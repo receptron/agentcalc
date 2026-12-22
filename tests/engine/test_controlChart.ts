@@ -345,3 +345,41 @@ describe("CONTROL.CHART's round-five cases", () => {
     assert.deepEqual(cusum("{0;0;5E-324}"), cusum("{0;0;1}"));
   });
 });
+
+describe("CONTROL.CHART's round-six cases", () => {
+  it("refuses a chart of a header and every group past the sheet before its part or spread", () => {
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174762,1,1,0), "cusum"))', [[0]])[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=ROWS(CONTROL.CHART(SEQUENCE(174762), "ewma", , NA()))', [[0]])[0]?.[0], "#NUM!");
+  });
+
+  it("pins Cp and Pp past the largest double, and refuses a row by its centre alone", () => {
+    const rows = spilledBeside("=CAPABILITY({-1.5E308;1.5E308}, -1.5E308, 1.5E308)", [[0]]);
+    assert.ok(Math.abs(Number(rows[0]?.[1]) / (1.1283791670955126 / 6) - 1) < 1e-12);
+    assert.ok(Math.abs(Number(rows[4]?.[1]) / (Math.SQRT2 / 6) - 1) < 1e-12);
+    assert.deepEqual(spilledBeside('=CONTROL.CHART({0;20}, "u", 5E-308)', [[0]])[1]?.slice(1), ["#NUM!", "#NUM!", "#NUM!", "#NUM!", "#NUM!"]);
+  });
+
+  it("reads a row of values as the column of them", () => {
+    [
+      ['"xbar-r", 2', "CONTROL.CHART"],
+      ['"c"', "CONTROL.CHART"],
+      ["0, 10, 2", "CAPABILITY"],
+    ].forEach(([rest, name]) => assert.deepEqual(spilledBeside(`=${name}({1,2,3,4}, ${rest})`, [[0]]), spilledBeside(`=${name}({1;2;3;4}, ${rest})`, [[0]])));
+  });
+
+  it("sums squared deviations with their carried rounding", () => {
+    const big = [1, -1, 1, -1, 1, -1, 1, -1];
+    const small = Array.from({ length: 100000 }, (_, at) => (at % 2 === 0 ? 2e-8 : -2e-8));
+    const expected = Math.sqrt((8 + 4e-11) / 100007);
+    [
+      [...big, ...small],
+      [...small, ...big],
+    ].forEach((values) => {
+      const overall = spilledBeside(
+        `=CAPABILITY(A1:A${values.length}, -1, 1)`,
+        values.map((value) => [value]),
+      )[10]?.[1];
+      assert.ok(Math.abs(Number(overall) / expected - 1) < 1e-13);
+    });
+  });
+});
