@@ -82,6 +82,11 @@ describe("HAMILTON.FILTER near the largest number", () => {
     });
   });
 
+  it("keeps a small target's cycle beside a large one", () => {
+    const last = spilledBeside("=HAMILTON.FILTER({1e200;0;1e308;1e-20}, 2, 1)", [[0]])[4] ?? [];
+    assert.deepEqual(last, [0, 1e-20]);
+  });
+
   it("keeps a finite cycle whose fitted value is past the largest number", () => {
     const half = Number.MAX_VALUE / 2;
     const middle = spilledBeside(`=HAMILTON.FILTER({3;4;5;${-half};${Number.MAX_VALUE};${-half}}, 3, 1)`, [[0]])[5] ?? [];

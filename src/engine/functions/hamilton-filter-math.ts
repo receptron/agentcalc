@@ -48,6 +48,13 @@ function refinedProjection(u: readonly number[][], targets: readonly number[]): 
   return first.map((value, at) => value + (correction[at] ?? 0));
 }
 
+/** A target less its fitted value: at the targets' own scale, where a small target keeps its digits, unless that
+ *  overflows; then in the scaled space, since a fitted value past the largest number can leave a residual within it. */
+function residual(target: number, trend: number, scaledTarget: number, scaledTrend: number, exponent: number): number {
+  const direct = target - trend;
+  return Number.isFinite(direct) ? direct : saturatedPowerOfTwo(scaledTarget - scaledTrend, exponent);
+}
+
 /** The trend and cycle of each value from the (h + p)-th on; the first h + p − 1 have none. Needs 2p + h values. */
 export function hamiltonFilter(values: readonly number[], horizon: number, lags: number): TrendCycle | SpreadsheetError {
   const first = horizon + lags - 1;
@@ -59,10 +66,6 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   const exponent = scaleExponent(targets);
   const scaledTargets = scaledBy(targets, exponent);
   const scaledTrend = refinedProjection(svd.u, scaledTargets);
-  // The cycle is formed before restoring: a fitted value past the largest number can leave a residual within it.
-  const scaledCycle = scaledTargets.map((value, at) => value - (scaledTrend[at] ?? 0));
-  return {
-    trend: scaledTrend.map((value) => saturatedPowerOfTwo(value, exponent)),
-    cycle: scaledCycle.map((value) => saturatedPowerOfTwo(value, exponent)),
-  };
+  const trend = scaledTrend.map((value) => saturatedPowerOfTwo(value, exponent));
+  return { trend, cycle: targets.map((value, at) => residual(value, trend[at] ?? 0, scaledTargets[at] ?? 0, scaledTrend[at] ?? 0, exponent)) };
 }
