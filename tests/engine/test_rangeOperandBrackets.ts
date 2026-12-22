@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
+import { formulaTokens } from "../../src/engine/formulaTokens.ts";
+import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
 import { callChainFormula, chainFormula } from "./rangeChainFormulaGenerator.ts";
@@ -503,6 +505,25 @@ describe("a long formula of chains", () => {
     assert.equal(withRangeOperandBracketsDropped(terms), terms.replaceAll("(A1)", "A1"));
     // A timeout cannot fire while the rewrite holds the event loop, so the time is asserted after it returns.
     assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
+  });
+
+  it("scans back from sibling chains naming a sheet no further than the chain before, whatever their number", () => {
+    // Token 2 stands before every chain, so only a scan back past the chain before it reads it.
+    const PREFIX_TOKEN = 2;
+    const readsOfPrefix = (chainCount: number): number => {
+      const body = `SUM(${"1+".repeat(64)}1,${Array.from({ length: chainCount }, () => "A1:IF(1,A1,S!B1)").join(",")})`;
+      const reads = { count: 0 };
+      const counted = new Proxy(formulaTokens(body, SPREADSHEET_ERRORS), {
+        get: (target, key, receiver) => {
+          if (key === String(PREFIX_TOKEN)) reads.count += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      assert.equal(withRangeOperandBracketsDropped(body, counted), body);
+      return reads.count;
+    };
+    const one = readsOfPrefix(1);
+    assert.ok(readsOfPrefix(32) <= one * 2, `${readsOfPrefix(32)} reads of the prefix for 32 chains, ${one} for one`);
   });
 
   it("drops every bracket around a deeply grouped cell at once", () => {

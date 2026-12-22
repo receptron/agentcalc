@@ -6,12 +6,20 @@
 
 import { isOther, type FormulaToken } from "./formulaTokens";
 
+/** Answers found so far, by token index, and the highest index answered: a scan above it has nothing to look up. */
+export interface EnclosingMemo {
+  readonly answers: Map<number, number>;
+  highest: number;
+}
+
+export const enclosingMemo = (): EnclosingMemo => ({ answers: new Map(), highest: -1 });
+
 /** The index of the nearest `(` before `at` that no `)` between closes, or -1 at the top. `known` holds the answers
- *  found before, by index, and takes this one. */
-export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, known: Map<number, number>): number {
+ *  found before and takes this one. */
+export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, known: EnclosingMemo): number {
   let depth = 0;
   for (let index = at - 1; index >= 0; index -= 1) {
-    const reached = depth === 0 ? known.get(index + 1) : undefined;
+    const reached = depth === 0 && index < known.highest ? known.answers.get(index + 1) : undefined;
     if (reached !== undefined) return remembered(known, at, reached);
     if (isOther(tokens[index], ")")) depth++;
     if (isOther(tokens[index], "(")) depth--;
@@ -20,7 +28,8 @@ export function scannedEnclosing(tokens: readonly FormulaToken[], at: number, kn
   return remembered(known, at, -1);
 }
 
-const remembered = (known: Map<number, number>, at: number, enclosing: number): number => {
-  known.set(at, enclosing);
+function remembered(known: EnclosingMemo, at: number, enclosing: number): number {
+  known.answers.set(at, enclosing);
+  known.highest = Math.max(known.highest, at);
   return enclosing;
-};
+}

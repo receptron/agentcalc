@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { scannedEnclosing } from "../../src/engine/enclosingBracket.ts";
+import { enclosingMemo, scannedEnclosing, type EnclosingMemo } from "../../src/engine/enclosingBracket.ts";
 import { formulaTokens, isOther, type FormulaToken } from "../../src/engine/formulaTokens.ts";
 import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -41,7 +41,7 @@ describe("scannedEnclosing", () => {
   it("gives the `(` holding each token, -1 at the top", () => {
     const enclosingOf = (body: string): number[] => {
       const tokens = tokensOf(body);
-      const known = new Map<number, number>();
+      const known = enclosingMemo();
       return tokens.map((_, index) => scannedEnclosing(tokens, index, known));
     };
     assert.deepEqual(enclosingOf("SUM((A1),B2)"), [-1, -1, 1, 2, 2, 1, 1, 1]);
@@ -60,13 +60,13 @@ describe("scannedEnclosing", () => {
         return Reflect.get(target, key, receiver);
       },
     });
-    const readsFor = (known: Map<number, number>): number => {
+    const readsFor = (known: EnclosingMemo): number => {
       reads.count = 0;
       assert.equal(scannedEnclosing(counted, second, known), 1);
       return reads.count;
     };
-    const cold = readsFor(new Map());
-    const warmed = new Map<number, number>();
+    const cold = readsFor(enclosingMemo());
+    const warmed = enclosingMemo();
     assert.equal(scannedEnclosing(counted, first, warmed), 1);
     const warm = readsFor(warmed);
     assert.ok(warm * 8 < cold, `${warm} tokens read after the sibling, ${cold} before`);
@@ -75,7 +75,7 @@ describe("scannedEnclosing", () => {
   it(`gives the \`(\` the plain scan back finds, whatever was looked up before (ENCLOSING_BRACKET_SEED=${SEED})`, () => {
     forTrials(SEED, TRIALS, (random) => {
       const tokens = tokensOf(generatedBody(random));
-      const known = new Map<number, number>();
+      const known = enclosingMemo();
       shuffled(random, tokens.length).forEach((index) =>
         assert.equal(scannedEnclosing(tokens, index, known), plainEnclosing(tokens, index), `${textOf(tokens)} at ${index}`),
       );

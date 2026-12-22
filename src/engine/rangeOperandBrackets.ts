@@ -13,7 +13,7 @@
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 
-import { scannedEnclosing } from "./enclosingBracket";
+import { enclosingMemo, scannedEnclosing, type EnclosingMemo } from "./enclosingBracket";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { endKind } from "./referenceRuns";
@@ -188,7 +188,7 @@ const READS_AT_ONCE: ReadonlySet<string> = new Set(["ROWS", "COLUMNS", "AREAS", 
 /** Whether the tokens `first`..`last` are a whole argument of a call from READS_AT_ONCE, or the whole formula, with no
  *  space in them: no intersection, group or sheet mark stands beside the chain (`CHOOSE(…):(B12) A11:A12`,
  *  `Sheet2!(A1):(B2)`). */
-function standsAlone(tokens: readonly FormulaToken[], first: number, last: number, enclosing: Map<number, number>): boolean {
+function standsAlone(tokens: readonly FormulaToken[], first: number, last: number, enclosing: EnclosingMemo): boolean {
   if (tokens.slice(first, last + 1).some(isWhitespace)) return false;
   const [before, after] = [tokens[first - 1], tokens[last + 1]];
   if (!(before === undefined || isOpening(before)) || !(after === undefined || isOther(after, ")") || isOther(after, ","))) return false;
@@ -215,10 +215,10 @@ function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly Rang
  *  (`scannedEnclosing`'s memo). */
 interface PassContext {
   readonly binds: boolean;
-  readonly enclosing: Map<number, number>;
+  readonly enclosing: EnclosingMemo;
 }
 
-const passContext = (tokens: readonly FormulaToken[]): PassContext => ({ binds: bindsNames(tokens), enclosing: new Map() });
+const passContext = (tokens: readonly FormulaToken[]): PassContext => ({ binds: bindsNames(tokens), enclosing: enclosingMemo() });
 
 /** A chain's bracketed operands that go without their brackets, and whether the chain is read as written. */
 function chainDroppable(
