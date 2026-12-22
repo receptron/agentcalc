@@ -79,13 +79,16 @@ function logRatioBelow(a: BetaShape, b: BetaShape, p: number, quadrature: BetaQu
   };
 }
 
+/** Whether two samples of the distribution lie on either side of its target; a NaN or infinite one is no evidence. */
+const changesSign = (low: number, high: number): boolean => Number.isFinite(low) && Number.isFinite(high) && Math.sign(low) !== Math.sign(high);
+
 /** The bracket [lower, upper] about ln(E[pB] / E[pA]) where `f` changes sign, its half-width doubled each time from
  *  `first`; null when it never does. */
 function bracketed(f: (u: number) => number, centre: number, first: number): [number, number] | null {
   const doublings = BRACKET_DOUBLINGS + Math.ceil(-Math.log2(first));
   // From the log of `first`: 2 ** index alone overflows before the product does.
-  const width = Array.from({ length: doublings }, (_, index) => 2 ** (Math.log2(first) + index)).find(
-    (span) => Math.sign(f(centre - span)) !== Math.sign(f(centre + span)),
+  const width = Array.from({ length: doublings }, (_, index) => 2 ** (Math.log2(first) + index)).find((span) =>
+    changesSign(f(centre - span), f(centre + span)),
   );
   return width === undefined ? null : [centre - width, centre + width];
 }
@@ -99,15 +102,23 @@ const logSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(beta) / Ma
  *  bracketed and found to digits of its own width (never 0, so the bracket's doublings stay finite). */
 const rootScale = (a: BetaShape, b: BetaShape): number => Math.max(Number.MIN_VALUE, Math.min(1, Math.hypot(logSpreadOf(a), logSpreadOf(b))));
 
-/** The root's sign: its estimate's where that is past its tolerance, else the side of 0 the distribution puts it. */
-function rootSign(f: (u: number) => number, root: number, tolerance: number): number {
-  if (Math.abs(root) > tolerance) return Math.sign(root);
+/** The side of 0 the increasing distribution puts its root on: 0 for a root at 0, NaN where f(0) is no number. */
+function sideOfZero(f: (u: number) => number): number {
   const atZero = f(0);
+  if (!Number.isFinite(atZero)) return Number.NaN;
   return atZero === 0 ? 0 : -Math.sign(atZero);
 }
 
 /** Whether the distribution crosses its target between 0 and the smallest double on the root's side. */
-const crossesBelowSmallest = (f: (u: number) => number, sign: number): boolean => Math.sign(f(sign * Number.MIN_VALUE)) !== Math.sign(f(0));
+const crossesBelowSmallest = (f: (u: number) => number, sign: number): boolean => changesSign(f(sign * Number.MIN_VALUE), f(0));
+
+/** The root on `sign`'s side, searched over ln|u| from `lowLog` up to ln of `magnitude`: 0 where it lies closer to 0
+ *  than the smallest double, `#NUM!` where neither finds it. */
+function rootOnLogMagnitude(f: (u: number) => number, sign: number, lowLog: number, magnitude: number): Read<number> {
+  const found = brentRoot((s) => f(sign * Math.exp(s)), lowLog, Math.log(magnitude), ROOT_TOLERANCE);
+  if (!isSpreadsheetErrorValue(found)) return sign * Math.exp(found);
+  return lowLog === SMALLEST_LOG_MAGNITUDE && crossesBelowSmallest(f, sign) ? 0 : NUM_ERROR;
+}
 
 /** `root`, found to `tolerance`, sought again relative to itself where that tolerance is coarse beside it (a tail of a
  *  shape below 1 holds the quantile far inside the spread): over ln|u| within the tolerance, where the distribution
@@ -115,12 +126,19 @@ const crossesBelowSmallest = (f: (u: number) => number, sign: number): boolean =
  *  estimate stands where no other sign change is found. */
 function refinedRoot(f: (u: number) => number, root: number, tolerance: number): number {
   if (tolerance <= ROOT_TOLERANCE * Math.abs(root)) return root;
-  const sign = rootSign(f, root, tolerance);
+  const sign = Math.abs(root) > tolerance ? Math.sign(root) : sideOfZero(f);
   if (sign === 0) return 0;
+  if (Number.isNaN(sign)) return root;
   const low = Math.abs(root) > tolerance ? Math.log(Math.abs(root) - tolerance) : SMALLEST_LOG_MAGNITUDE;
-  const found = brentRoot((s) => f(sign * Math.exp(s)), low, Math.log(Math.abs(root) + tolerance), ROOT_TOLERANCE);
-  if (!isSpreadsheetErrorValue(found)) return sign * Math.exp(found);
-  return low === SMALLEST_LOG_MAGNITUDE && crossesBelowSmallest(f, sign) ? 0 : root;
+  const found = rootOnLogMagnitude(f, sign, low, Math.abs(root) + tolerance);
+  return isSpreadsheetErrorValue(found) ? root : found;
+}
+
+/** A root the search over u could not settle in a bracket about 0: sought over ln|u| on the side f(0) puts it. */
+function rootAcrossZero(f: (u: number) => number, [lower, upper]: [number, number]): Read<number> {
+  const sign = lower < 0 && upper > 0 ? sideOfZero(f) : Number.NaN;
+  if (sign === 0) return 0;
+  return Number.isNaN(sign) ? NUM_ERROR : rootOnLogMagnitude(f, sign, SMALLEST_LOG_MAGNITUDE, sign < 0 ? -lower : upper);
 }
 
 /** The log ratio ln pB − ln pA's lower `tail` quantile. */
@@ -131,7 +149,7 @@ function logRatioQuantile(a: BetaShape, b: BetaShape, tail: number, quadrature: 
   if (!bracket) return NUM_ERROR;
   const tolerance = toleranceOn(scale);
   const root = brentRoot(f, bracket[0], bracket[1], tolerance);
-  return isSpreadsheetErrorValue(root) ? root : refinedRoot(f, root, tolerance);
+  return isSpreadsheetErrorValue(root) ? rootAcrossZero(f, bracket) : refinedRoot(f, root, tolerance);
 }
 
 const liftOf = (u: number): Read<number> => (Number.isFinite(Math.expm1(u)) ? Math.expm1(u) : NUM_ERROR);
