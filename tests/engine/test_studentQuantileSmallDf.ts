@@ -4,9 +4,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cappedStudentUpperQuantile, studentQuantile, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
+import {
+  cappedStudentUpperQuantile,
+  isCappedStudentCriticalPastCap,
+  studentCritical,
+  studentQuantile,
+  studentUpperQuantile,
+} from "../../src/engine/functions/distribution-math.ts";
+import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
-import { logRateInLogT, measureExcess, POLISH_BELOW_DF, polishedStudentRoot } from "../../src/engine/functions/student-quantile-polish-math.ts";
+import { logRateInLogT, measureExcess, pairRootShare, POLISH_BELOW_DF, polishedStudentRoot } from "../../src/engine/functions/student-quantile-polish-math.ts";
 import { studentCdfAboveMedianPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
 
 // The step is rounded once more than the root, so an answer is the reference or a neighbour.
@@ -16,6 +23,12 @@ const SMALL_DF = 0.001;
 const ROOT_SAMPLE = 0.7;
 // main's capped answer where the root is past the cap, the search's last point below it.
 const MAIN_CAP_ANSWER = 8.988465674311572e307;
+// A ν whose rate at a far t is as small as itself: the residual's error over it reaches t's digits.
+const TINY_DF = 1e-16;
+const FAR_T = 1e300;
+// A BAYES.NORMAL case from bayes-normal-far-critical-reference.json whose root mpmath puts just below the cap, where
+// the rounded tail at the cap reads it as past.
+const NEAR_CAP = { level: 0.816398795920913, df: 2 * 0.00118896134692327 };
 
 interface QuantileRow {
   df: number;
@@ -63,9 +76,26 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
   it("leaves 0, an infinite or a NaN root as it is", () => {
     [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.ok(Object.is(polishedStudentRoot(t, SMALL_DF, 0.3, true), t)));
   });
+
+  it("keeps the search's root where ν is so small that the residual cannot place the root within half a unit", () => {
+    assert.equal(pairRootShare(FAR_T, TINY_DF, 0.3, true), undefined);
+    assert.equal(polishedStudentRoot(FAR_T, TINY_DF, 0.3, true), FAR_T);
+    assert.equal(typeof pairRootShare(FAR_T, SMALL_DF, 0.3, true), "number");
+  });
+
+  it("reads the side of the cap as the polished root does, below it where mpmath has the root", () => {
+    assert.ok(studentCritical(NEAR_CAP.level, NEAR_CAP.df) < BRACKET_CAP);
+    assert.equal(isCappedStudentCriticalPastCap(NEAR_CAP.level, NEAR_CAP.df), false);
+    assert.equal(isCappedStudentCriticalPastCap(0.95, 0.004), true);
+  });
 });
 
 describe("the polishing step's parts", () => {
+  it("has no share from a ν of 1 up, or at 0, an infinite or a NaN t", () => {
+    [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(pairRootShare(ROOT_SAMPLE, df, 0.3, true), undefined));
+    [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.equal(pairRootShare(t, SMALL_DF, 0.3, true), undefined));
+  });
+
   it("takes the excess of the tail or of the mass over its target from the pair", () => {
     const cdf = { hi: 0.75, lo: 2 ** -60 };
     assert.equal(measureExcess(cdf, 0.25, true), -(2 ** -60));

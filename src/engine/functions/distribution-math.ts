@@ -17,7 +17,7 @@ import { sampleMean } from "./sampleMean";
 import { linearCritical, tinyFreedomCritical } from "./small-level-critical-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
-import { polishedStudentRoot } from "./student-quantile-polish-math";
+import { pairRootShare, polishedStudentRoot } from "./student-quantile-polish-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -273,12 +273,14 @@ export const studentCritical = (level: number, df: number): number => criticalOf
 /** `studentCritical` with its bracket stopped below the largest double, as `cappedStudentUpperQuantile`'s. */
 export const cappedStudentCritical = (level: number, df: number): number => criticalOfLevel(level, df, CAPPED_BELOW_LARGEST);
 
-/** Whether `cappedStudentCritical(level, df)`'s root, for 0 < level < 1, is past its cap by its own measure, so that it
- *  answers the cap. */
+/** Whether `cappedStudentCritical(level, df)`'s root, for 0 < level < 1, is past its cap, so that it answers the cap.
+ *  The side is read as the polished root reads it, from the pair residual where that is trusted: the rounded measure's
+ *  own error at a fractional ν can pass the root's distance from the cap. */
 export function isCappedStudentCriticalPastCap(level: number, df: number): boolean {
   const tail = (1 - level) / 2;
   const equation = quantileEquation(tail, tail, 1, CAPPED_BELOW_LARGEST, level / 2);
-  return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
+  const share = pairRootShare(BRACKET_CAP, df, equation.target, equation.falling);
+  return share === undefined ? isBelowRoot(equation, equation.measure(BRACKET_CAP, df)) : share > 0;
 }
 
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it

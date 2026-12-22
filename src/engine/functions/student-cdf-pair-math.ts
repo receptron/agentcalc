@@ -13,10 +13,21 @@ import { preciseLogSquareRatio } from "./square-ratio-log-math";
 const HALF = 0.5;
 // ½ ln π as a pair.
 const HALF_LOG_PI: DoubleDouble = { hi: 0.5723649429247001, lo: 5.132975581353913e-18 };
-// From here up the asymptotic series below gives ln Γ(z + ½) − ln Γ(z) to far past a double's digits.
-const ASYMPTOTIC_FROM = 20;
+// From here up the first term the series below leaves out is far under a pair's last digit; from a lower z it is not.
+const ASYMPTOTIC_FROM = 40;
 // (2^(1−2k) − 2) B₂ₖ / (2k(2k − 1)) for k = 2, 3, …, the coefficients of z^−(2k−1) in ln Γ(z + ½) − ln Γ(z) − ½ ln z.
-const HALF_RISE_TERMS = [1 / 192, -1 / 640, 17 / 14336, -31 / 18432, 691 / 180224, -5461 / 425984, 929569 / 15728640, -3202291 / 8912896, 221930581 / 79691776];
+// Each a numerator and denominator, both exact doubles, so the coefficient is formed as a pair.
+const HALF_RISE_TERMS: ReadonlyArray<readonly [number, number]> = [
+  [1, 192],
+  [-1, 640],
+  [17, 14336],
+  [-31, 18432],
+  [691, 180224],
+  [-5461, 425984],
+  [929569, 15728640],
+  [-3202291, 8912896],
+  [221930581, 79691776],
+];
 // The k = 1 coefficient, −1/8, whose term is taken as a pair.
 const FIRST_HALF_RISE_TERM = -0.125;
 // A term below this share of the sum is past a pair's last digit.
@@ -42,13 +53,21 @@ function shiftLog(a: number, count: number): DoubleDouble {
   return ddLog(ddDivide(product(HALF), product(0)));
 }
 
+/** The k ≥ 2 terms of the series as a pair: at a tiny ν the mass is a cancelled 1 − I, which keeps their rounding whole. */
+function halfRiseRest(z: DoubleDouble): DoubleDouble {
+  const inverse = ddDivide(ddOf(1), z);
+  const inverseSquare = ddMultiply(inverse, inverse);
+  const coefficient = ([numerator, denominator]: readonly [number, number]): DoubleDouble => ddDivide(ddOf(numerator), ddOf(denominator));
+  const sum = HALF_RISE_TERMS.reduceRight<DoubleDouble>((partial, term) => ddAdd(ddMultiply(partial, inverseSquare), coefficient(term)), ddOf(0));
+  return ddMultiply(sum, ddMultiply(inverseSquare, inverse));
+}
+
 /** ln Γ(z + ½) − ln Γ(z) for z ≥ ASYMPTOTIC_FROM, from its asymptotic series. */
 function asymptoticHalfRise(z: DoubleDouble): DoubleDouble {
-  const inverseSquare = 1 / (z.hi * z.hi);
-  const rest = HALF_RISE_TERMS.reduceRight((sum, term) => sum * inverseSquare + term, 0) * (inverseSquare / z.hi);
+  const rest = halfRiseRest(z);
   const first = ddDivide(ddOf(FIRST_HALF_RISE_TERM), z);
   const halfLog = ddLog(z);
-  return ddAdd(ddAdd({ hi: HALF * halfLog.hi, lo: HALF * halfLog.lo }, first), ddOf(rest));
+  return ddAdd(ddAdd({ hi: HALF * halfLog.hi, lo: HALF * halfLog.lo }, first), rest);
 }
 
 /** ln Γ(a + ½) − ln Γ(a) as a pair, for a > 0: a moved up to the asymptotic series. */
