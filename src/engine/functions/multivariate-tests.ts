@@ -17,7 +17,9 @@ import { densityPoints, densityColumn, groupedRows, hotellingTable, chiSquareTab
 import { normalCdfs, studentCdfs } from "./multivariate-cdf-math";
 import { normalDensities, studentDensities } from "./multivariate-density-math";
 import { boxM, hotellingOneSample, hotellingPaired, hotellingTwoSample, mauchly } from "./multivariate-tests-math";
-import { allRead, booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
+import { blockFirstError } from "./cellBlock";
+import { laidOutRows, oversizedLineOf } from "./oversizedBlock";
+import { allRead, booleanArg, cellGrid, cellGridUnlessOversized, isLeftOut, numberArg, type Read } from "./table-args";
 
 // Each argument is read once and its cells reused, so that a volatile expression cannot answer one way when
 // its form is checked and another when its numbers are read.
@@ -127,28 +129,34 @@ function hotellingTest(xCells: CellArray, yCells: CellArray | undefined, paired:
 
 // HOTELLING.TEST(X, [Y or mu], [paired])
 const hotellingHandler: FunctionHandler = (args, context) => {
-  const xCells = cellGrid(args, context, 0);
-  const xFailed = firstErrorCell(xCells);
+  const xBlock = cellGridUnlessOversized(args, context, 0);
+  const xFailed = blockFirstError(xBlock);
   if (xFailed) return xFailed;
-  const yCells = isLeftOut(args, 1) ? undefined : cellGrid(args, context, 1);
-  const yFailed = yCells ? firstErrorCell(yCells) : undefined;
+  const yBlock = isLeftOut(args, 1) ? undefined : cellGridUnlessOversized(args, context, 1);
+  const yFailed = yBlock ? blockFirstError(yBlock) : undefined;
   if (yFailed) return yFailed;
   const paired = booleanArg(args, context, 2);
-  return hotellingTable(isSpreadsheetErrorValue(paired) ? paired : hotellingTest(xCells, yCells, paired));
+  if (isSpreadsheetErrorValue(paired)) return hotellingTable(paired);
+  const [xCells, yCells] = [laidOutRows(xBlock), yBlock && laidOutRows(yBlock)];
+  if (isSpreadsheetErrorValue(xCells)) return xCells;
+  if (isSpreadsheetErrorValue(yCells)) return yCells;
+  return hotellingTable(hotellingTest(xCells, yCells, paired));
 };
 
 // BOXM.TEST(data, groups, [has_header]): read as MANOVA reads its arguments, errors in header rows included.
 const boxMHandler: FunctionHandler = (args, context) => {
-  const cells = cellGrid(args, context, 0);
-  const dataFailed = firstErrorCell(cells);
+  const dataBlock = cellGridUnlessOversized(args, context, 0);
+  const dataFailed = blockFirstError(dataBlock);
   if (dataFailed) return dataFailed;
-  const groupCells = cellGrid(args, context, 1);
-  const groupsFailed = firstErrorCell(groupCells);
+  const groupBlock = cellGridUnlessOversized(args, context, 1);
+  const groupsFailed = blockFirstError(groupBlock);
   if (groupsFailed) return groupsFailed;
   const hasHeader = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const groups = lineOf(groupCells);
+  const groups = oversizedLineOf(groupBlock, lineOf);
   if (isSpreadsheetErrorValue(groups)) return groups;
+  const cells = laidOutRows(dataBlock);
+  if (isSpreadsheetErrorValue(cells)) return cells;
   const data = hasHeader ? longData(cells.slice(1), [groups.slice(1)]) : longData(cells, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
@@ -157,12 +165,13 @@ const boxMHandler: FunctionHandler = (args, context) => {
 
 // MAUCHLY.TEST(data, [has_header]): as ANOVA.RM, an error cell in the header row is the answer too.
 const mauchlyHandler: FunctionHandler = (args, context) => {
-  const cells = cellGrid(args, context, 0);
-  const failed = firstErrorCell(cells);
+  const block = cellGridUnlessOversized(args, context, 0);
+  const failed = blockFirstError(block);
   if (failed) return failed;
   const hasHeader = booleanArg(args, context, 1);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const rows = observationsOf(cells, hasHeader);
+  const cells = laidOutRows(block);
+  const rows = isSpreadsheetErrorValue(cells) ? cells : observationsOf(cells, hasHeader);
   return isSpreadsheetErrorValue(rows) ? rows : chiSquareTable(mauchly(rows));
 };
 
