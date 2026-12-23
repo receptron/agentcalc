@@ -294,7 +294,9 @@ describe("TREE and TREE.PREDICT as formulas", () => {
       ["x1", 0],
     ]);
   });
+});
 
+describe("TREE's and TREE.PREDICT's refusals", () => {
   it("refuses arguments outside their ranges", () => {
     const refusals: [string, string][] = [
       ['=TREE(A1:B6,C1:C6,,,"gin")', "#VALUE!"],
