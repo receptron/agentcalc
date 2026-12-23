@@ -137,6 +137,9 @@ describe("on a sheet of one row", () => {
     ["=(LAMBDA)(XLOOKUP,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))(SUM)", [1, 2, 3, 4], 15],
     ['=(ABS)(XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
     ['=(IF)(TRUE,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)),9)&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
+    // Every character the evaluator reads as a line break keeps main's reading.
+    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2028RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
+    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2029RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1,2,3),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:XFD1048576,B1,OFFSET(B1,RAND(),0))", [1, 2, 3, 4], "#VALUE!"],
@@ -343,17 +346,6 @@ describe("writtenLookupOf holding numbers", () => {
     assert.ok(counted.reads < 10);
   });
 
-  it("past its bound still finds a late match and refuses a late formula, holding nothing", () => {
-    const { counted, counting } = countedReads();
-    const late = writtenLookupOf([[counting(1), counting(2), counting(3), counting(4), counting(9)]], 2);
-    assert.equal(late.finds(9, "A1:E1"), true);
-    const firstScan = counted.reads;
-    assert.equal(late.finds(9, "A1:E1"), true);
-    assert.ok(counted.reads > firstScan);
-    const refused = writtenLookupOf([[{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }, { v: "=9" }]], 2);
-    assert.equal(refused.finds(1, "A1:E1"), false);
-  });
-
   it("scans each reference once while held, a rejected one too", () => {
     const { counted, counting } = countedReads();
     const once = writtenLookupOf([[counting(1), counting(2), counting("=1")]]);
@@ -365,18 +357,29 @@ describe("writtenLookupOf holding numbers", () => {
     assert.equal(counted.reads, firstScan);
   });
 
-  it("holds numbers within its bound, letting the oldest go and keeping a shared range", () => {
+  it("decides nothing past its budget of cells, keeping the ranges it scanned", () => {
     const { counted, counting } = countedReads();
-    const bounded = writtenLookupOf([[counting(1), counting(2), counting(3)]], 4);
-    const readsFor = (reference: string): number => {
-      const before = counted.reads;
-      bounded.finds(1, reference);
-      return counted.reads - before;
-    };
-    assert.ok(readsFor("A1:C1") > 0);
-    assert.equal(readsFor("A1:C1"), 0);
-    assert.ok(readsFor("A1:B1") > 0);
-    assert.ok(readsFor("A1:C1") > 0);
-    assert.equal(readsFor("A1:C1"), 0);
+    const budgeted = writtenLookupOf([[counting(1), counting(2), counting(3)]], 5);
+    assert.equal(budgeted.finds(1, "A1:C1"), true);
+    assert.equal(budgeted.finds(1, "A1:B1"), true);
+    const spent = counted.reads;
+    assert.equal(budgeted.finds(1, "A1:A1"), false);
+    assert.equal(budgeted.finds(3, "A1:C1"), true);
+    assert.equal(counted.reads, spent);
+    assert.equal(writtenLookupOf([[{ v: 1 }]], 0).finds(1, "A1"), false);
+  });
+
+  it("reads no row past the first cell that rejects a column", () => {
+    const rows: { v: number | string }[][] = Array.from({ length: 100000 }, () => [{ v: 1 }]);
+    rows[0] = [{ v: "=1" }];
+    const reads = { rows: 0 };
+    const counting = new Proxy(rows, {
+      get: (target, key, receiver): unknown => {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads.rows += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    assert.equal(writtenLookupOf(counting).finds(1, "A1:A100000"), false);
+    assert.ok(reads.rows < 10);
   });
 });

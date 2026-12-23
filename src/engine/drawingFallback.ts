@@ -30,7 +30,7 @@ const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
 const GROUP_OPENERS = new Set([..."(+-*/^&=<>,;"]);
 const CALL_THROUGH_A_VALUE = /\)\s*\(/;
 // The evaluator dispatches some calls by patterns that stop at a line break, so a formula holding one keeps its path.
-const LINE_BREAK = /[\r\n]/;
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
 // What ends a call's name: an operator, a separator, a bracket or a space; any other character belongs to the name.
 const NAME_DELIMITERS = new Set([..." \t\r\n()+-*/^&=<>,;:{}%"]);
 
