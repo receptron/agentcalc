@@ -138,17 +138,12 @@ function observationsOf(method: Method, part: Part, data: TreatmentData, design:
   });
 }
 
-/** IPW's POMs: each arm's IPW-weighted mean of y. */
+/** IPW's POMs: each arm's IPW-weighted mean of y, both sums compensated so that small outcomes after large ones count. */
 function ipwMeans(observations: readonly Observation[]): number[] {
   return [false, true].map((treated) => {
     const inArm = observations.filter((o) => o.treated === treated);
     const weights = inArm.map((o) => o.inverseWeight[0]);
-    return (
-      dot(
-        weights,
-        inArm.map((o) => o.y),
-      ) / weights.reduce((sum, weight) => sum + weight, 0)
-    );
+    return compensatedSum(inArm.map((o, i) => (weights[i] ?? 0) * o.y)) / compensatedSum(weights);
   });
 }
 

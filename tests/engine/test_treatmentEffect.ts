@@ -488,6 +488,19 @@ describe("TREATMENT.EFFECT averaging far predictions", () => {
     });
   });
 
+  it("keeps IPW's small outcomes that come after many large ones, in either order", () => {
+    const half = 2 ** 15;
+    const small = 2 ** -40;
+    const control = Array.from({ length: half }, (_, i) => ({ x: i % 2, y: i === 0 ? 0 : i < half / 2 ? 1 : small }));
+    const exact = (half / 2 - 1 + (half / 2) * small) / half;
+    [control, [control[0], control[1], ...control.slice(2).reverse()]].forEach((treated) => {
+      const rows = [...control.map((row) => ({ ...row, t: 0 })), ...treated.map((row) => ({ x: row?.x ?? 0, y: row?.y ?? 0, t: 1 }))];
+      const data = { ys: rows.map((row) => row.y), ts: rows.map((row) => row.t), columns: [rows.map((row) => row.x)] };
+      const [estimates] = valuesOf(treatmentEffect(data, "ipw", "ate"));
+      assert.deepEqual(estimates, [0, exact, exact]);
+    });
+  });
+
   it("keeps a far population's small mean in the error", () => {
     const [, errors] = valuesOf(treatmentEffect({ ys: [1, -2, 1, 2, 2, 2], ts: [0, 0, 0, 1, 1, 1], columns: [[-1, 0, 1, -far, 1, far]] }, "ra", "ate"));
     assert.ok(close(errors[0], Math.sqrt(2 / 3 + 1 / 72)), JSON.stringify(errors));
