@@ -56,7 +56,7 @@ function recoveredAnswer(root: Expr, point: TaylorPoint, evaluate: (node: Expr) 
   const args = allSeries(root.args, evaluate);
   if (isSpreadsheetErrorValue(args)) return null;
   const plain = calledSeries(root.name, args, length);
-  if (!isSeries(plain) || plain.every(Number.isFinite)) return null;
+  if (isSeries(plain) && plain.every(Number.isFinite)) return null;
   const recovered = rule(args, { length });
   return isSeries(recovered) && recovered.every(Number.isFinite) ? recovered : null;
 }

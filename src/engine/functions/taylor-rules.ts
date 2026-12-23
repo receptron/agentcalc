@@ -25,7 +25,8 @@ import {
   tanhSeries,
 } from "./taylor-series-math";
 import { exactInverseTail, type InverseShape } from "./exact-inverse-series-math";
-import { arcCosine, arcSine, inverseHyperbolicCosine, inverseHyperbolicTangent, isCircularArgument } from "./trigonometry-math";
+import { companionSeries, riccatiSeries, roundedStart, roundedTail } from "./exact-tangent-series-math";
+import { arcCosine, arcSine, cosecant, cotangent, inverseHyperbolicCosine, inverseHyperbolicTangent, isCircularArgument, secant } from "./trigonometry-math";
 
 export type Outcome = Series | SpreadsheetError;
 export const isSeries = (outcome: Outcome): outcome is Series => Array.isArray(outcome);
@@ -98,6 +99,55 @@ const trigonometricBy =
 const trigonometric = trigonometricBy(sineCosine);
 const recoveredTrigonometric = trigonometricBy(recoveredSineCosine);
 
+/** A quotient of sine and cosine, from both series in full: where either has a coefficient past the doubles, even one
+ *  the quotient drops (SEC reads no sine), a finite quotient of the rest can be a wrong one. */
+const reciprocalTrigonometric = (pick: (sine: Series, cosine: Series, start: number) => Series | null): SeriesRule =>
+  trigonometric((sine, cosine, start) => (allFinite(sine) && allFinite(cosine) ? pick(sine, cosine, start) : null));
+
+const TAN_RULE = reciprocalTrigonometric((sine, cosine, start) => startingAt(divideSeries(sine, cosine), Math.tan(start)));
+const COT_RULE = reciprocalTrigonometric((sine, cosine, start) => startingAt(divideSeries(cosine, sine), 1 / Math.tan(start)));
+const SEC_RULE = reciprocalTrigonometric((_sine, cosine) => divideSeries(constantSeries(1, cosine.length), cosine));
+const CSC_RULE = reciprocalTrigonometric((sine) => divideSeries(constantSeries(1, sine.length), sine));
+
+// Math.tan, Math.sin and Math.cos are within an ulp or two; a reciprocal of one rounds once more.
+const START_ROUNDING = 4 * Number.EPSILON;
+const RECIPROCAL_ROUNDING = 8 * Number.EPSILON;
+
+/** TAN or COT: the plain rule, else, where its steps left the doubles, the exact Riccati series from the worksheet's own start. */
+const exactTangent =
+  (plain: SeriesRule, start: (a0: number) => number | SpreadsheetError, rounding: number, sign: 1 | -1): SeriesRule =>
+  (args, walk) => {
+    const answer = plain(args, walk);
+    const [a] = args;
+    const g0 = a === undefined ? NUM_ERROR : start(a[0] ?? 0);
+    if (isSeries(answer) || a === undefined || isSpreadsheetErrorValue(g0) || !allFinite(a)) return answer;
+    const tail = roundedTail(riccatiSeries(a, roundedStart(g0, rounding), sign));
+    return tail === null ? answer : [g0, ...tail];
+  };
+
+/** SEC or CSC: the plain rule, else the exact series of h′ = σ·a′·h·g over TAN's or COT's g. */
+const exactSecant =
+  (plain: SeriesRule, tangent: TangentStart, start: (a0: number) => number | SpreadsheetError): SeriesRule =>
+  (args, walk) => {
+    const answer = plain(args, walk);
+    const [a] = args;
+    const [g0, h0] = a === undefined ? [NUM_ERROR, NUM_ERROR] : [tangent.start(a[0] ?? 0), start(a[0] ?? 0)];
+    if (isSeries(answer) || a === undefined || isSpreadsheetErrorValue(g0) || isSpreadsheetErrorValue(h0) || !allFinite(a)) return answer;
+    const g = riccatiSeries(a, roundedStart(g0, tangent.rounding), tangent.sign);
+    const tail = roundedTail(companionSeries(a, g, roundedStart(h0, RECIPROCAL_ROUNDING), tangent.sign));
+    return tail === null ? answer : [h0, ...tail];
+  };
+
+interface TangentStart {
+  start: (a0: number) => number | SpreadsheetError;
+  rounding: number;
+  sign: 1 | -1;
+}
+
+const circularTangent = (a0: number): number | SpreadsheetError => (isCircularArgument(a0) ? Math.tan(a0) : NUM_ERROR);
+const TAN_START: TangentStart = { start: circularTangent, rounding: START_ROUNDING, sign: 1 };
+const COT_START: TangentStart = { start: cotangent, rounding: RECIPROCAL_ROUNDING, sign: -1 };
+
 /** The sign of a series' start, or null at 0 where ABS and SIGN are not analytic. */
 const startSign = (a: Series): number | null => (a[0] === undefined || a[0] === 0 ? null : Math.sign(a[0]));
 
@@ -110,10 +160,10 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   POWER: ([base, exponent]) => (base === undefined || exponent === undefined ? VALUE_ERROR : power(base, exponent)),
   SIN: trigonometric((sine) => sine),
   COS: trigonometric((_sine, cosine) => cosine),
-  TAN: trigonometric((sine, cosine, start) => startingAt(divideSeries(sine, cosine), Math.tan(start))),
-  COT: trigonometric((sine, cosine, start) => startingAt(divideSeries(cosine, sine), 1 / Math.tan(start))),
-  SEC: trigonometric((_sine, cosine) => divideSeries(constantSeries(1, cosine.length), cosine)),
-  CSC: trigonometric((sine) => divideSeries(constantSeries(1, sine.length), sine)),
+  TAN: TAN_RULE,
+  COT: COT_RULE,
+  SEC: SEC_RULE,
+  CSC: CSC_RULE,
   SINH: trigonometric((sine) => sine, true),
   COSH: trigonometric((_sine, cosine) => cosine, true),
   TANH: ([a]) => (a === undefined ? VALUE_ERROR : tanhSeries(a)),
@@ -158,14 +208,19 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   PI: (_args, walk) => constantSeries(Math.PI, walk.length),
 };
 
-/** SIN, COS, SINH and COSH with the coefficients their recurrence took past the largest double recovered, for the call
- *  that is TAYLOR's whole answer and nothing else: a recovered coefficient carries an error of up to the limit of
- *  itself, and any rule that reads it, a quotient such as TAN or a difference, can turn that into a wrong answer. */
+/** SIN, COS, SINH and COSH with the coefficients their recurrence took past the largest double recovered, and TAN, COT,
+ *  SEC and CSC worked exactly where theirs left the doubles, for the call that is TAYLOR's whole answer and nothing else:
+ *  a recovered coefficient carries an error of up to the limit of itself, and any rule that reads it, a quotient or a
+ *  difference, can turn that into a wrong answer. */
 export const RECOVERED_AS_ANSWER: Readonly<Record<string, SeriesRule>> = {
   SIN: recoveredTrigonometric((sine) => sine),
   COS: recoveredTrigonometric((_sine, cosine) => cosine),
   SINH: recoveredTrigonometric((sine) => sine, true),
   COSH: recoveredTrigonometric((_sine, cosine) => cosine, true),
+  TAN: exactTangent(TAN_RULE, TAN_START.start, TAN_START.rounding, TAN_START.sign),
+  COT: exactTangent(COT_RULE, COT_START.start, COT_START.rounding, COT_START.sign),
+  SEC: exactSecant(SEC_RULE, TAN_START, secant),
+  CSC: exactSecant(CSC_RULE, COT_START, cosecant),
 };
 
 /** LN(a)/LN(base). */
