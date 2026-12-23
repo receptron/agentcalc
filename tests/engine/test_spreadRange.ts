@@ -195,9 +195,9 @@ describe("the spread where its plain arithmetic holds", () => {
     ].forEach((values) => REFERENCE_KEYS.forEach((key) => assert.equal(SPREADS[key]([...values]), LIBRARY[key]([...values]), `${key} of ${values.join(",")}`)));
   });
 
-  it("is main's answer, bit for bit, where the plain squares and their sum are normal doubles", () => {
-    assert.equal(formulaValue("=STDEV.S(1E146,2E146,8E146)"), 3.7859388972001818e146);
-    assert.equal(formulaValue("=STDEV.S(1E-146,2E-146,1.5E-145)"), 7.810249675906655e-146);
+  it("is the compensated sum's answer, correctly rounded here, where the plain squares and their sum are normal doubles", () => {
+    assert.equal(formulaValue("=STDEV.S(1E146,2E146,8E146)"), 3.785938897200182e146);
+    assert.equal(formulaValue("=STDEV.S(1E-146,2E-146,1.5E-145)"), 7.810249675906654e-146);
   });
 });
 
