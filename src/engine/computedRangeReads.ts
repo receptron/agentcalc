@@ -1,0 +1,61 @@
+import { blankElementsAsZero } from "./blankElement";
+import { cellsOf, isCellArray, scalarOf } from "./cellArray";
+import type { EvaluatorContext } from "./evaluatorContext";
+import { calledCriteriaCells } from "./lookupBlankCells";
+import { stripOuterParens } from "./outerParens";
+import { isBareName, writtenNames } from "./calledText";
+import { answersAnew } from "./answersAlike";
+import { answersTable } from "./registry";
+import type { CellArray, FormulaValue } from "./types";
+
+const DRAWS_A_CHART = "SPARKLINE";
+
+/** Whether an argument's value read ahead may stand for the call's own reading of it: every name written in it
+ *  (outside literals) is a reference, a logical or a call `keptCall` permits that answers alike and draws no
+ *  chart. A bare name may be a callback the call invokes (`MAP(x,RANDBETWEEN)`), so its value is read again. */
+export const keepsValue = (text: string, keptCall: (name: string) => boolean): boolean =>
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    if (isBareName(written)) return false;
+    return written.callOpen === -1 || (keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
+  });
+
+/** The key an argument's kept value is found by: brackets around the whole argument read the same. */
+export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();
+
+const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
+const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
+
+type Reader<T> = (text: string) => T;
+
+function fromValues(values: ReadonlyMap<string, FormulaValue> | undefined) {
+  return <T>(read: Reader<T> | undefined, project: (value: FormulaValue) => T, calledOnly = false) => {
+    if (!values || !read) return read;
+    return (text: string): T => {
+      const value = values.get(keptKey(text));
+      return value === undefined || (calledOnly && !answersTable(text)) ? read(text) : project(value);
+    };
+  };
+}
+
+// Only calls that answer tables go through evaluation in the flat range and criteria readers.
+// The one-cell table readers need shape information the ordinary evaluation already collapsed.
+export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>): EvaluatorContext {
+  if (!values.size) return context;
+  const whole = fromValues(context.evaluateValue && values);
+  const kept = fromValues(context.evaluateValue && context.evaluateKeepingBlanks && values);
+  return {
+    ...context,
+    evaluateFormula: (text) => {
+      const value = values.get(keptKey(text));
+      return value === undefined ? context.evaluateFormula(text) : scalarOf(blankElementsAsZero(value));
+    },
+    evaluateValue: whole(context.evaluateValue, blankElementsAsZero),
+    evaluateKeepingBlanks: kept(context.evaluateKeepingBlanks, (value) => value),
+    getCalledTableKeepingBlanks: kept(context.getCalledTableKeepingBlanks, grid),
+    getRangeGrid: whole(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
+    getRangeValuesRaw: whole(context.getRangeValuesRaw, rawCells, true),
+    getRangeValuesKeepingBlanks: whole(context.getRangeValuesKeepingBlanks, rawCells, true),
+    getCriteriaRangeCells: kept(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
+  };
+}
