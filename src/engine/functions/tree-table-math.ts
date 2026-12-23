@@ -93,8 +93,6 @@ function importanceTable(tree: FittedTree): Read<CellArray> {
   return [IMPORTANCE_HEADER, ...featureImportances(tree.nodes, tree.features).map((importance, feature) => [featureName(feature), importance])];
 }
 
-const sized = (table: Read<CellArray>): Read<CellArray> => (Array.isArray(table) && !fitsInSheet(table.length, table[0]?.length ?? 0) ? NUM_ERROR : table);
-
 /** TREE's spill for `part`. */
 export function treeTable(tree: FittedTree, part: TreePart): Read<CellArray> {
   if (part === "nodes") return nodesTable(tree);
@@ -118,12 +116,19 @@ function leafPredictions(tree: FittedTree, leaves: readonly number[]): CellValue
   });
 }
 
-/** TREE.PREDICT's spill at float32 points; "proba" is #VALUE! for a regression tree. */
+/** The spill's rows and columns, known from the points before the tree is walked. */
+function predictionShape(tree: FittedTree, count: number, output: TreeOutput, byRows: boolean): [number, number] {
+  if (output === "proba") return [count + 1, tree.classes?.length ?? 0];
+  return byRows ? [1, count] : [count, 1];
+}
+
+/** TREE.PREDICT's spill at float32 points; "proba" is #VALUE! for a regression tree, and a spill past the sheet #NUM!. */
 export function treePrediction(tree: FittedTree, points: readonly (readonly number[])[], output: TreeOutput, byRows: boolean): Read<CellArray> {
+  if (output === "proba" && !tree.classes) return VALUE_ERROR;
+  if (!fitsInSheet(...predictionShape(tree, points.length, output, byRows))) return NUM_ERROR;
   const leaves = points.map((point) => leafOf(tree.nodes, point));
-  if (output === "leaf") return sized(laidOut(leaves, byRows));
-  if (output === "predict") return sized(laidOut(leafPredictions(tree, leaves), byRows));
-  if (!tree.classes) return VALUE_ERROR;
+  if (output === "leaf") return laidOut(leaves, byRows);
+  if (output === "predict" || !tree.classes) return laidOut(leafPredictions(tree, leaves), byRows);
   const reached = leaves.map((leaf) => tree.nodes[leaf]).filter((node): node is TreeNode => node !== undefined);
-  return sized([tree.classes, ...reached.map((node) => node.value)]);
+  return [tree.classes, ...reached.map((node) => node.value)];
 }

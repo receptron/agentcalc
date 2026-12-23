@@ -15,6 +15,7 @@ import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
 import { treePrediction, treeTable, type FittedTree } from "../../src/engine/functions/tree-table-math.ts";
 import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { MAX_TEXT_LENGTH } from "../../src/engine/textLengthCap.ts";
+import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 
 type Label = number | string;
 
@@ -458,11 +459,22 @@ describe("TREE's limits", () => {
 describe("TREE.PREDICT's work per leaf", () => {
   it("scans each leaf's shares once however many points reach it, in any order", () => {
     const reads = [0, 0];
+    const leafValueReads = [0, 0];
+    const countedShares = (at: number, shares: number[]): number[] => {
+      const counted = [...shares];
+      Object.defineProperty(counted, 1, {
+        get: (): number => {
+          reads[at - 1] = (reads[at - 1] ?? 0) + 1;
+          return shares[1] ?? 0;
+        },
+      });
+      return counted;
+    };
     const countedLeaf = (at: number, shares: number[]): TreeNode => ({
       ...{ depth: 1, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, samples: 1, impurity: 0 },
       get value(): number[] {
-        reads[at - 1] = (reads[at - 1] ?? 0) + 1;
-        return shares;
+        leafValueReads[at - 1] = (leafValueReads[at - 1] ?? 0) + 1;
+        return countedShares(at, shares);
       },
     });
     const root: TreeNode = { depth: 0, left: 1, right: 2, feature: 0, threshold: 0.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
@@ -474,6 +486,25 @@ describe("TREE.PREDICT's work per leaf", () => {
       points.map(([x]) => [x]),
     );
     assert.deepEqual(reads, [1, 1]);
+    assert.deepEqual(leafValueReads, [1, 1]);
+  });
+});
+
+describe("TREE.PREDICT's spill limits", () => {
+  it("refuses a spill past the sheet before walking the tree", () => {
+    const unwalked: TreeNode = {
+      ...{ depth: 0, left: LEAF, right: LEAF, threshold: Number.NaN, samples: 1, impurity: 0, value: [1, 0] },
+      get feature(): number {
+        throw new Error("the tree walked for a refused spill");
+      },
+    };
+    const points = (count: number): number[][] => Array.from({ length: count }, () => [0]);
+    const classifier = { nodes: [unwalked], classes: [0, 1], features: 1 };
+    assert.equal(treePrediction(classifier, points(MAX_TABLE_CELLS / 2), "proba", false), NUM_ERROR);
+    assert.equal(treePrediction({ ...classifier, classes: null }, points(1), "proba", false), VALUE_ERROR);
+    assert.equal(treePrediction(classifier, points(MAX_TABLE_COLUMNS + 1), "predict", true), NUM_ERROR);
+    assert.equal(treePrediction(classifier, points(MAX_TABLE_COLUMNS + 1), "leaf", true), NUM_ERROR);
+    assert.equal(treePrediction(classifier, points(MAX_TABLE_ROWS + 1), "leaf", false), NUM_ERROR);
   });
 
   it("answers #NUM! for a probability spill past the sheet's cells, its header row counted", () => {
