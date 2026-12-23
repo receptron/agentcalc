@@ -39,7 +39,7 @@ const REFERENCE: [string, number[]][] = [
 ];
 
 // Each is #NUM! on purpose, as before. For the first four quotients a recovered sine and cosine, each within the limit
-// of itself, cancel in the quotient into a wrong answer; the rest are refused by the rule, whatever a recovery would
+// of itself, cancel in the quotient into a wrong answer (test_taylorTangentOverflow.ts holds the quotients' own route); the rest are refused by the rule, whatever a recovery would
 // have given. SINH's x² coefficient, MAX_VALUE·cosh(1.2E-8), lies past the largest double by more than half an ulp.
 // In Codex's three arguments a rounded sum or product lost the slope, which would have read as exact. In the two SINs
 // after them the recurrence cancels a finite coefficient, or overflows one, beside a recoverable one. A parameter
@@ -49,7 +49,6 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,COT(1+1.3E154*x+1.0851365209290188E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,SEC(0.5+1E154*x-1.4615463507000164E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,CSC(1+1E154*x+1.420796478261782E308*x^2)),0,2)",
-  "=TAYLOR(LAMBDA(x,TAN(1E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,0.5*SIN(1E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,SIN(1E308*x^2)),1E-160,2)",
   "=TAYLOR(LAMBDA(x,SINH(1.2E-8+1.7976931348623157E308*x^2)),0,2)",
