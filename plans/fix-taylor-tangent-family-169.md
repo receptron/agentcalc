@@ -4,7 +4,8 @@
 
 TAN, COT, SEC and CSC are quotients of the sine and cosine series. Where j·a_j or a product of that recurrence passes
 the largest double, the quotient is `#NUM!` though its coefficient is finite, and where only the partner the quotient
-drops overflows (SEC reads no sine), the quotient can be finite and wrong.
+drops overflows (SEC reads no sine), the quotient can be finite and wrong. Refusing those also refuses some that were
+right, such as `1+SEC(0.5+1E154*x-8.9E307*x^2)` outside the exact route; the consult accepted that cost.
 
 ## Decision (Codex consult, recorded in the PR)
 
@@ -12,7 +13,7 @@ drops overflows (SEC reads no sine), the quotient can be finite and wrong.
 - Exact route, inside the boundary #299 set for SIN and COS (`RECOVERED_AS_ANSWER`: the whole LAMBDA, at 0, an exact
   polynomial argument): g = TAN or COT solves g′ = σ·a′·(1 + g²) and h = SEC or CSC solves h′ = σ·a′·h·g, worked k!-scaled
   in dyadic BigInts from the worksheet's start values (`exact-tangent-series-math.ts`, pure).
-- Each coefficient carries a bound on the error the start's rounding leaves (4ε for TAN, 8ε for a reciprocal), carried
+- Each coefficient carries a bound on the error the start's rounding leaves (4ε for TAN's start, 8ε for COT's, SEC's and CSC's, each a reciprocal), carried
   exactly through the products. A coefficient is answered only where the bound is within 2^-40 of itself and neither it
   nor its bound overflows; a rounded start can cancel into a wrong coefficient however exactly the rest is worked.
 

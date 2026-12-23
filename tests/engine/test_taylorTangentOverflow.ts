@@ -7,7 +7,14 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { companionSeries, riccatiSeries, roundedStart, roundedTail } from "../../src/engine/functions/exact-tangent-series-math.ts";
+import {
+  companionSeries,
+  exactSecantTail,
+  exactTangentTail,
+  riccatiSeries,
+  roundedStart,
+  roundedTail,
+} from "../../src/engine/functions/exact-tangent-series-math.ts";
 import { exactFraction, type Fraction } from "../../src/engine/functions/rational-math.ts";
 import { add, fraction, multiply } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { nearestDouble } from "./exactRational.ts";
@@ -32,14 +39,16 @@ const REFERENCE: [string, number[]][] = [
 ];
 
 // #NUM! on purpose. The first four cancel: the rounded start's error, carried exactly, is no longer small beside the
-// coefficient. The SEC after them had a sine past the doubles that the quotient dropped, and answered a wrong 0. Then
-// true overflows, a series another rule reads, a point other than 0, and an argument past the circular limit.
+// coefficient. The SEC after them had a partner past the doubles that the quotient dropped, and answered a wrong finite
+// x²; the CSC after it, nested, one whose cosine overflows, refused though its old answer was right. Then true
+// overflows, a series another rule reads, a point other than 0, and an argument past the circular limit.
 const REFUSED = [
   "=TAYLOR(LAMBDA(x,TAN(0.5+1.4E154*x-1.0707528800938292E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,COT(1+1.3E154*x+1.0851365209290188E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,SEC(0.5+1E154*x-1.4615463507000164E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,CSC(1+1E154*x+1.420796478261782E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,SEC(0.5+7.745966692414834E153*x-8.769278104200098E307*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,1+CSC(1+1E154*x+8.9E307*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,TAN(1E200*x)),0,3)",
   "=TAYLOR(LAMBDA(x,SEC(1E308*x^2)),0,4)",
   "=TAYLOR(LAMBDA(x,0.5*TAN(1E308*x^2)),0,2)",
@@ -102,6 +111,21 @@ function oracleSeries(a: readonly number[], g0: number, h0: number, sign: bigint
 }
 
 const DECADES = [-3, -1, 0, 1, 3];
+const WIDE_DECADES = [-324, -300, -20, 0, 20, 154, 300, 308];
+const drawnWide = (random: Random): number => (random() * 2 - 1) * 10 ** pick(random, WIDE_DECADES);
+// The worksheet's start roundings for TAN, and for COT and the reciprocals.
+const START_ROUNDING = 4 * Number.EPSILON;
+const RECIPROCAL_ROUNDING = 8 * Number.EPSILON;
+// Far above the exact route's work at the largest order, far below the seconds it took reworking each product.
+const BOUNDED_MS = 3000;
+const denseTiny = Array.from({ length: 49 }, (_, k) => `1E-300*x^${String(k + 1)}`).join("+");
+const BOUNDED_FORMULAS: [string, number][] = [
+  ["=TAYLOR(LAMBDA(x,SEC(1E-300+1E-300*x+1E308*x^50)),0,50)", 51],
+  [`=TAYLOR(LAMBDA(x,SEC(1E-300+${denseTiny}+1E308*x^50)),0,50)`, 51],
+];
+// Far above refusing at the first coefficient past the doubles, far below working the whole series past it.
+const REFUSED_PROMPTLY_MS = 500;
+const REFUSED_EARLY = "=TAYLOR(LAMBDA(x,SEC(1E-300+1E-300*x+1E308*x^2)),0,50)";
 const drawn = (random: Random): number => (random() < 0.25 ? 0 : (random() * 2 - 1) * 10 ** pick(random, DECADES));
 
 describe(`the exact tangent series against a fraction oracle (seed ${SEED}; rerun with TAYLOR_TANGENT_SEED=${SEED})`, () => {
@@ -131,5 +155,27 @@ describe(`the exact tangent series against a fraction oracle (seed ${SEED}; reru
     assert.deepEqual(roundedTail([roundedStart(1, 0), { value: { integer: 1n, power: 0 }, error: { integer: 1n, power: -41 } }]), [1]);
     assert.deepEqual(roundedTail([roundedStart(1, 0), roundedStart(0, Number.EPSILON)]), [0]);
     assert.equal(roundedTail([roundedStart(1, 0), { value: { integer: 0n, power: 0 }, error: { integer: 1n, power: -60 } }]), null);
+    assert.equal(roundedTail([roundedStart(1, 0), roundedStart(Number.MAX_VALUE, Number.EPSILON)]), null);
+  });
+
+  it("works a tail only while each coefficient is answered, to the same answer as the whole series", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const a = Array.from({ length: 2 + Math.floor(random() * 8) }, () => (random() < 0.3 ? 0 : drawnWide(random)));
+      const sign = random() < 0.5 ? 1 : -1;
+      const [g0, h0] = [roundedStart(drawnWide(random), START_ROUNDING), roundedStart(drawnWide(random), RECIPROCAL_ROUNDING)];
+      const g = riccatiSeries(a, g0, sign);
+      assert.deepEqual(exactTangentTail(a, g0, sign), roundedTail(g), `g of ${JSON.stringify(a)}`);
+      assert.deepEqual(exactSecantTail(a, g0, h0, sign), roundedTail(companionSeries(a, g, h0, sign)), `h of ${JSON.stringify(a)}`);
+    });
+  });
+
+  it("works each product once, and stops at the first coefficient it cannot answer", () => {
+    const within = (formula: string, length: number, bound_ms: number): void => {
+      const started_ms = performance.now();
+      assert.equal(spilledColumnBeside(formula, [[0]]).length, length, formula);
+      assert.ok(performance.now() - started_ms < bound_ms, formula);
+    };
+    BOUNDED_FORMULAS.forEach(([formula, length]) => within(formula, length, BOUNDED_MS));
+    within(REFUSED_EARLY, 1, REFUSED_PROMPTLY_MS);
   });
 });

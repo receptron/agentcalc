@@ -25,7 +25,7 @@ import {
   tanhSeries,
 } from "./taylor-series-math";
 import { exactInverseTail, type InverseShape } from "./exact-inverse-series-math";
-import { companionSeries, riccatiSeries, roundedStart, roundedTail } from "./exact-tangent-series-math";
+import { exactSecantTail, exactTangentTail, roundedStart } from "./exact-tangent-series-math";
 import { arcCosine, arcSine, cosecant, cotangent, inverseHyperbolicCosine, inverseHyperbolicTangent, isCircularArgument, secant } from "./trigonometry-math";
 
 export type Outcome = Series | SpreadsheetError;
@@ -121,7 +121,7 @@ const exactTangent =
     const [a] = args;
     const g0 = a === undefined ? NUM_ERROR : start(a[0] ?? 0);
     if (isSeries(answer) || a === undefined || isSpreadsheetErrorValue(g0) || !allFinite(a)) return answer;
-    const tail = roundedTail(riccatiSeries(a, roundedStart(g0, rounding), sign));
+    const tail = exactTangentTail(a, roundedStart(g0, rounding), sign);
     return tail === null ? answer : [g0, ...tail];
   };
 
@@ -133,8 +133,7 @@ const exactSecant =
     const [a] = args;
     const [g0, h0] = a === undefined ? [NUM_ERROR, NUM_ERROR] : [tangent.start(a[0] ?? 0), start(a[0] ?? 0)];
     if (isSeries(answer) || a === undefined || isSpreadsheetErrorValue(g0) || isSpreadsheetErrorValue(h0) || !allFinite(a)) return answer;
-    const g = riccatiSeries(a, roundedStart(g0, tangent.rounding), tangent.sign);
-    const tail = roundedTail(companionSeries(a, g, roundedStart(h0, RECIPROCAL_ROUNDING), tangent.sign));
+    const tail = exactSecantTail(a, roundedStart(g0, tangent.rounding), roundedStart(h0, RECIPROCAL_ROUNDING), tangent.sign);
     return tail === null ? answer : [h0, ...tail];
   };
 
