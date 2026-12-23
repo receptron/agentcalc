@@ -47,7 +47,7 @@ describe("OUTLIERS", () => {
 
   it("refuses a negative threshold and a method that is not one, and passes errors on", () => {
     assert.equal(formulaValue("=OUTLIERS({1,2,3},,-1)"), "#NUM!");
-    assert.equal(formulaValue('=OUTLIERS({1,2,3},"mad")'), "#VALUE!");
+    assert.equal(formulaValue('=OUTLIERS({1,2,3},"grubbs")'), "#VALUE!");
     assert.equal(formulaValue("=OUTLIERS({1,2,3},NA())"), "#N/A");
     assert.equal(spilledBeside("=OUTLIERS(A1:A2)", [[1], ["=1/0"]])[0]?.[0], "#DIV/0!");
   });
