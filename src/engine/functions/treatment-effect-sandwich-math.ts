@@ -13,6 +13,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { exponentOf, normalisedScaled } from "./treatment-effect-scale-math";
 import type { Method, Propensity, Weighted } from "./treatment-effect-weights-math";
 
 /** One observation: its logit design row and each arm regression's (the constant first), outcome (in its arm's
@@ -169,15 +170,28 @@ function influences(moments: readonly number[][], jacobian: Matrix): number[][] 
 
 const largestOf = (values: readonly number[]): number => values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
 
+/** The power of two each POM's influences reach, in y's units; null for a POM the contrast leaves out or whose
+ *  influences are all 0. */
+const reaches = (influence: readonly number[][], contrast: readonly number[], exponents: readonly number[]): (number | null)[] =>
+  contrast.map((c, arm) => {
+    const column = influence.map((row) => row[arm] ?? 0);
+    return c === 0 || largestOf(column) === 0 ? null : (exponents[arm] ?? 0) + exponentOf(column);
+  });
+
 /** The standard error of Σ cⱼ·POMⱼ, each POM's influences in its arm's units: √(Σᵢ IFᵢ²) / n in the units of the
- *  larger arm that takes part, each IFᵢ divided by the largest before squaring so that small ones are not lost. */
+ *  POM whose influences reach furthest, each IFᵢ divided by the largest before squaring so that small ones are not
+ *  lost. */
 function errorOf(influence: readonly number[][], contrast: readonly number[], exponents: readonly number[]): ScaledNumber {
-  const exponent = Math.max(...exponents.filter((_, arm) => contrast[arm] !== 0));
-  const inUnits = contrast.map((c, arm) => timesPowerOfTwo(c, (exponents[arm] ?? 0) - exponent));
+  const reached = reaches(influence, contrast, exponents);
+  const present = reached.filter((reach): reach is number => reach !== null);
+  if (present.length === 0) return { mantissa: 0, exponent: 0 };
+  const exponent = Math.max(...present);
+  const inUnits = contrast.map((c, arm) => (reached[arm] === null ? 0 : timesPowerOfTwo(c, (exponents[arm] ?? 0) - exponent)));
   const each = influence.map((row) => dot(inUnits, row));
   const largest = largestOf(each);
   if (largest === 0) return { mantissa: 0, exponent };
-  return { mantissa: (largest * Math.sqrt(each.reduce((sum, value) => sum + (value / largest) ** 2, 0))) / influence.length, exponent };
+  const norm = largest * Math.sqrt(each.reduce((sum, value) => sum + (value / largest) ** 2, 0));
+  return normalisedScaled({ mantissa: norm / influence.length, exponent });
 }
 
 /** The standard errors of the effect (POM1 − POM0), POM0 and POM1, the arms' outcomes in units 2^exponents; #NUM!

@@ -51,7 +51,7 @@ const byRows = (columns: readonly number[][], rows: number): number[][] => Array
 function designOf(columns: readonly number[][], ts: readonly number[]): Design {
   const prepared = columns.map(preparedColumn);
   const design = [ts.map(() => 1), ...prepared];
-  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(prepared, ts, arm), ts.length));
+  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(columns, ts, arm), ts.length));
   return { design, rows: byRows(design, ts.length), armRows: [control ?? [], treated ?? []] };
 }
 

@@ -22,9 +22,11 @@ function tested(estimate: ScaledNumber, error: ScaledNumber): CellValue[] {
   return [z, 2 * normalUpperTail(Math.abs(z))];
 }
 
-/** The interval's ends, each #NUM! past the largest double. */
+/** The interval's ends, each #NUM! past the largest double, in the units of the larger of estimate and error (a 0
+ *  takes no part, so that it cannot round the other away). */
 function interval(estimate: ScaledNumber, error: ScaledNumber): CellValue[] {
-  const unit = Math.max(estimate.exponent, error.exponent);
+  const present = [estimate, error].filter((each) => each.mantissa !== 0).map((each) => each.exponent);
+  const unit = present.length > 0 ? Math.max(...present) : 0;
   const centre = timesPowerOfTwo(estimate.mantissa, estimate.exponent - unit);
   const reach = normalUpperQuantile(INTERVAL_TAIL) * timesPowerOfTwo(error.mantissa, error.exponent - unit);
   return [centre - reach, centre + reach].map((end) => orError(timesPowerOfTwo(end, unit)));

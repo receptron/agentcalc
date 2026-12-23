@@ -244,6 +244,16 @@ describe("TREATMENT.EFFECT's offsets and units", () => {
       assert.ok(close(answer[1]?.[2], expected), JSON.stringify(answer[1]));
     });
   });
+
+  it("builds each arm's basis from the covariate as given, not after the pooled centre has merged close values", () => {
+    const spread = 2 ** -53;
+    const xs = [-spread, 0, spread, 1, 2, 3];
+    const expected = Math.sqrt(2 / 3 + 1 / (2 * spread * spread));
+    [xs, xs.map((x) => 3 * x)].forEach((covariate) => {
+      const answer = spilledBeside(formulaFor("ra"), sixRows([1, -2, 1, 2e16, 2e16, 2e16], covariate));
+      assert.ok(close(answer[2]?.[1], 0) && close(answer[1]?.[2], expected), JSON.stringify(answer));
+    });
+  });
 });
 
 describe("TREATMENT.EFFECT at the ends of the doubles", () => {
@@ -255,7 +265,22 @@ describe("TREATMENT.EFFECT at the ends of the doubles", () => {
       const apart = spilledBeside(formulaFor(method), sixRows([1e200, 1e200, 1e200, small, 3 * small, 2 * small], [1, 2, 3, 1, 2, 3]))[3];
       assert.ok(close(Number(apart?.[1]) / small, plain?.[1]) && close(Number(apart?.[2]) / small, plain?.[2]), `${method} ${JSON.stringify(apart)}`);
       assert.ok(close(apart?.[3], plain?.[3]) && close(apart?.[4], plain?.[4]), method);
+      const effect = spilledBeside(formulaFor(method), sixRows([1e200, 1e200, 1e200, small, 3 * small, 2 * small], [1, 2, 3, 1, 2, 3]))[1];
+      assert.ok(close(Number(effect?.[2]) / small, plain?.[2]), `${method} effect ${JSON.stringify(effect)}`);
     });
+  });
+
+  it("keeps z and p when the controls are all 0 and the treated subnormal", () => {
+    methods.forEach((method) => {
+      const [plain, tiny] = [1, 1e-310].map((unit) => spilledBeside(formulaFor(method), sixRows([0, 0, 0, unit, 3 * unit, 2 * unit], [1, 2, 3, 1, 2, 3]))[1]);
+      assert.ok(close(tiny?.[3], plain?.[3]) && close(tiny?.[4], plain?.[4]), `${method} ${JSON.stringify(tiny)}`);
+    });
+  });
+
+  it("rounds an interval about a 0 estimate once, from the error's own units", () => {
+    const b = Number.MIN_VALUE;
+    const answer = spilledBeside(formulaFor("ipw"), sixRows([0, b, -b, 0, b, -b], [1, 2, 3, 1, 2, 3]));
+    [1, 2, 3].forEach((r) => assert.deepEqual(answer[r]?.slice(5), [-b, b], JSON.stringify(answer[r])));
   });
 
   it("forms z, p and the interval before rounding into y's units", () => {

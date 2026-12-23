@@ -39,11 +39,12 @@ export function preparedColumn(column: readonly number[]): number[] {
 
 const rowsIn = (ts: readonly number[], arm: number): number[] => ts.flatMap((t, row) => (t === arm ? [row] : []));
 
-/** One arm's regression columns at every row: the constant, then each covariate centred on the arm's rows and brought
- *  near 1 by the arm's rows. */
+/** One arm's regression columns at every row: the constant, then each covariate as given brought near 1, centred on
+ *  the arm's rows (not the pooled mean first, whose rounding can merge the arm's close values) and brought near 1 by
+ *  the arm's rows. */
 export function armColumns(columns: readonly number[][], ts: readonly number[], arm: number): number[][] {
   const rows = rowsIn(ts, arm);
-  const centred = columns.map((column) => {
+  const centred = columns.map(nearOne).map((column) => {
     const centre = mean(rows.map((row) => column[row] ?? 0));
     return column.map((x) => x - centre);
   });
@@ -68,13 +69,19 @@ export function armOutcomes(ys: readonly number[], ts: readonly number[]): ArmOu
   return { origins: [control?.origin ?? 0, treated?.origin ?? 0], exponents: [control?.exponent ?? 0, treated?.exponent ?? 0], deviations };
 }
 
-const scaled = (value: number): ScaledNumber => ({ mantissa: timesPowerOfTwo(value, -exponentOf([value])), exponent: exponentOf([value]) });
+/** A scaled number with its mantissa in [1, 2) (or 0), so that quotients and sums of mantissas cannot overflow. */
+export function normalisedScaled({ mantissa, exponent }: ScaledNumber): ScaledNumber {
+  const shift = exponentOf([mantissa]);
+  return { mantissa: timesPowerOfTwo(mantissa, -shift), exponent: exponent + shift };
+}
+
+const scaled = (value: number): ScaledNumber => normalisedScaled({ mantissa: value, exponent: 0 });
 
 /** The sum of scaled numbers, added in order in the units of the largest exponent among them. */
 function sumOf(terms: readonly ScaledNumber[]): ScaledNumber {
   const exponents = terms.filter((term) => term.mantissa !== 0).map((term) => term.exponent);
   const exponent = exponents.length > 0 ? Math.max(...exponents) : 0;
-  return { mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term.mantissa, term.exponent - exponent), 0), exponent };
+  return normalisedScaled({ mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term.mantissa, term.exponent - exponent), 0), exponent });
 }
 
 /** The effect, POM0 and POM1 from the POMs about each arm's origin: each POM its origin plus its own, the effect the
