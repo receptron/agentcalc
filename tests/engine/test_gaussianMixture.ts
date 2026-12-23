@@ -181,7 +181,9 @@ describe("GAUSSIAN.MIXTURE's arguments", () => {
     assert.deepEqual(answer(""), answer(", 0"));
     assert.deepEqual(answer(", 0.9"), answer(", 0"));
   });
+});
 
+describe("GAUSSIAN.MIXTURE's refusals", () => {
   it("refuses what scikit-learn refuses, and words it does not know", () => {
     const answer = (args: string, p: Cells = BLOBS): CellValue => valueOf(`=GAUSSIAN.MIXTURE(${args})`, p);
     assert.equal(answer("P!A1:B6, 0"), "#NUM!");

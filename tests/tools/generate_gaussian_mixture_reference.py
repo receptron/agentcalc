@@ -4,7 +4,7 @@
 # ///
 """GAUSSIAN.MIXTURE against scikit-learn 1.10.0: writes tests/engine/fixtures/gaussian-mixture-reference.json.
 
-Run: uv run tests/tools/generate_gaussian_mixture_reference.py
+Run: uv run tests/tools/generate_gaussian_mixture_reference.py, then npx prettier --write tests/engine/fixtures/gaussian-mixture-reference.json
 
 Each case is a table of rows, k, a covariance type and a seed, fitted as GaussianMixture(n_components=k, covariance_type,
 init_params="kmeans", random_state=seed) with the other settings at their defaults, on one thread. It records predict,
