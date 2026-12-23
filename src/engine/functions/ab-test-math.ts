@@ -1,12 +1,12 @@
 /**
  * Two arms' beta posteriors compared: the probability that B's rate is the higher, the expected loss of
  * choosing B, and the equal-tailed interval of the lift pB / pA − 1. The probability is the exact finite
- * sum when a shape is whole and small enough, else a quadrature; the loss and the lift's distribution are
+ * sum when an α is whole and small enough and the arms' βs have a finite sum, else a quadrature; the loss and the lift's distribution are
  * one-dimensional quadratures over A's density, by the `BetaQuadrature` the caller picks for the counts. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { meanOf, type BetaQuadrature, type BetaShape } from "./beta-quadrature-math";
+import { meanOf, pointAtX, type BetaQuadrature, type BetaShape } from "./beta-quadrature-math";
 import { brentRoot } from "./brent-math";
 import { logBeta } from "./special-functions";
 import { allRead, type Read } from "./table-args";
@@ -38,6 +38,8 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 }
 
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
+// Each term's ln B(αA + i, βA + βB) needs the two βs' sum, which can pass the largest double.
+const sumsBetas = (a: BetaShape, b: BetaShape): boolean => Number.isFinite(a.beta + b.beta);
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is. */
 export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
@@ -49,17 +51,47 @@ export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQu
     ),
   );
 
-/** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS, else the quadrature. */
+/** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS and βA + βB is finite, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
-  if (summable(b)) return exactBBeatsA(a, b);
-  if (summable(a)) return 1 - exactBBeatsA(b, a);
+  if (sumsBetas(a, b) && summable(b)) return exactBBeatsA(a, b);
+  if (sumsBetas(a, b) && summable(a)) return 1 - exactBBeatsA(b, a);
   return quadratureBBeatsA(a, b, quadrature);
 }
 
+/** A loss kept within [0, the most it can be beside A]; NaN stays NaN. */
+function boundedLoss(loss: number, a: BetaShape, quadrature: BetaQuadrature): number {
+  return Number.isFinite(loss) ? Math.min(Math.max(0, loss), quadrature.lossCeiling(a)) : loss;
+}
+
 /** E[max(pA − pB, 0)], the rate expected to be lost by choosing B: ∫ f_A(x) E[max(x − pB, 0)] dx. */
+const lossOfB = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
+  boundedLoss(quadrature.overBeta(a, b, quadrature.conditionalLoss(b)), a, quadrature);
+
+const mirrored = ({ alpha, beta }: BetaShape): BetaShape => ({ alpha: beta, beta: alpha });
+
+const HALF_POINT = pointAtX(1 / 2);
+
+/** E[max(pA − pB, 0); pA ≤ ½]: ∫ f_A(x) E[max(x − pB, 0)] dx over (0, ½]. */
+function lossBelowHalf(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
+  const conditional = quadrature.conditionalLoss(b);
+  return quadrature.overBeta(a, b, (point) => (point.x <= HALF_POINT.x ? conditional(point) : 0));
+}
+
+/** The loss over pB < pA in three parts: both below ½; both above it, reflected (p → 1 − p) and swapped; and across
+ *  it, as pA − pB = (pA − ½) + (½ − pB). Each conditional loss is read at points below ½, so none subtracts two
+ *  numbers near 1, and the arms' mass near 1 enters through P(pA > ½) and P(pB < ½) wherever it lies. */
+export function lossSplitAtHalf(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
+  const crossing =
+    quadrature.upperTailAt(HALF_POINT, a) * quadrature.conditionalLoss(b)(HALF_POINT) +
+    quadrature.cdfAt(HALF_POINT, b) * quadrature.conditionalLoss(mirrored(a))(HALF_POINT);
+  return lossBelowHalf(a, b, quadrature) + lossBelowHalf(mirrored(b), mirrored(a), quadrature) + crossing;
+}
+
+/** E[max(pA − pB, 0)]: split at ½ where the quadrature says so (`splitsLossAtHalf`), unless a reflected arm cannot be
+ *  placed, and else whole in the arms' own orientation. */
 export function expectedLossOfB(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
-  const loss = Math.max(0, quadrature.overBeta(a, b, quadrature.conditionalLoss(b)));
-  return Number.isFinite(loss) ? Math.min(loss, quadrature.lossCeiling(a)) : loss;
+  const split = quadrature.splitsLossAtHalf ? boundedLoss(lossSplitAtHalf(a, b, quadrature), a, quadrature) : Number.NaN;
+  return Number.isNaN(split) ? lossOfB(a, b, quadrature) : split;
 }
 
 /** P(ln pB − ln pA ≤ u) − p: the log ratio's distribution function, less the target. */
