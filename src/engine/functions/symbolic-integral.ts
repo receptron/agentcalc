@@ -46,6 +46,7 @@ import {
 } from "./rational-polynomial-math";
 import { floatOf, keptWhole, powerParts } from "./symbolic-float";
 import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { splitsSum } from "./symbolic-ratio-restriction";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -757,7 +758,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     algebra,
     x: algebra.store.variable(name),
     mentions,
-    ...ratioReading(mentions),
+    ...ratioReading(mentions, MAX_FRACTION_DEGREE),
     rationals: new Map<string, Expr | null>(),
     failedDenominators: new Set<string>(),
   };
@@ -786,6 +787,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
     const ratio = context.read(node);
     const rational = ratio === null ? null : rationalIntegral(context, ratio);
     if (rational !== null) return rational;
+    if (!splitsSum(context, node, MAX_FRACTION_DEGREE)) return null;
     if (node.kind === "negate") return outside(integrate(node.operand), algebra.negate);
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;

@@ -13,14 +13,30 @@ function sameDefinedness(body: string, text: string, points: readonly number[]):
   points.forEach((x) => assert.equal(isNumberAt(text, x), isNumberAt(body, x), `${body} → ${text} at ${x}`));
 }
 
+// Far above the few milliseconds the divisor's reading takes, far below working out its zeros at the reader's limit.
+const BOUNDED_WORK_MS = 5000;
+const DIVISOR_DEGREE = 60;
+
+/** A divisor of DIVISOR_DEGREE with coefficients near 10^13, which no rule integrates. */
+const wideDivisor = (): string =>
+  Array.from({ length: DIVISOR_DEGREE }, (_, k) => `${String(Math.floor(1e13 * (1.2 + Math.sin(k))))}*x^${String(k + 1)}`).join("+");
+
 describe("INTEG.TEXT at a removable singularity of the body", () => {
+  it("declines a divisor past the degree a rule integrates before working out its zeros", () => {
+    const started_ms = performance.now();
+    assert.equal(integralOf(`1/(${wideDivisor()}+1)`), "#N/A");
+    assert.ok(performance.now() - started_ms < BOUNDED_WORK_MS);
+  });
+
   it("declines a reading that cancels a divisor's zero or reads a zero power as 1", () => {
     [
       ["x/x", "x^2/x", "x/x*x", "(x/x)^3", "x*x^-1", "(x^2-1)/(x-1)"],
       ["1/(1/x)", "(1/x)^-1", "POWER(1/x,-1)", "(x^2+1)/(x^2+1)", "(x^2-2)/(x^2-2)"],
       ["x^0", "POWER(x,0)", "(x+1)^0", "x^(x^0)", "x^0*EXP(x)", "(x^0+x)*EXP(x)", "(x^0+x)*LN(x+1)"],
       ["(x^0+x)*SQRT(x+1)", "SIN(x+x^0)*COS(x)", "x*x^0*EXP(x^2)", "x*EXP(x^2+x^0)"],
-      ["x/(x^2)^0", "x/(x^2)^(-1)", "x/POWER(x^2,-61)"],
+      ["x/(x^2)^0", "x/(x^2)^(-1)", "x/POWER(x^2,-61)", "x*POWER(x,-1)"],
+      // A sum whose terms cancel the divisor: term by term the small terms would be lost and the divisor written again.
+      ["1/x+x-1/x", "1/(x+1-1)+x-1/(x+1-1)", "1/(x+0.1+0.2-0.3)+x-1/(x+0.1+0.2-0.3)", "0/x+(1/x+x-1/x)", "0/x+1/(x+1)+(x-1/(x+1))"],
       // Exactly (x − 1)² + 1E-14, with no real zero, but the engine computes 0 at 1.
       ["((x-1)^2+1000*x+1E-14-1000*x)/((x-1)^2+1000*x+1E-14-1000*x)"],
     ]

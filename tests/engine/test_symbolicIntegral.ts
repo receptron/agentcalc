@@ -48,7 +48,7 @@ const isIntegralCase = (value: unknown): value is IntegralCase =>
 
 const cases = referenceCases("symbolic-integral-reference.json", isIntegralCase);
 
-// A ratio whose top shares a factor with its divisor is declined, though the factor has no real zero (#405).
+// A ratio whose reduced divisor loses a distinct zero is declined, though the zero is not real (#405).
 const CANCELLED_FACTOR = new Set(["(x^2 + 1)/(x^4 - 1)"]);
 
 describe("INTEG.TEXT agrees with sympy's integrate on every interval", () => {
@@ -485,7 +485,7 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
   });
 
   // A top sharing a factor with the divisor cancels a point where the body is an error, so that ratio is declined (#405).
-  it("ratios of polynomials: integrated unless the top shares a factor with the divisor, with F' = f away from the poles", () => {
+  it("ratios of polynomials: integrated unless the reduced divisor loses a distinct zero, with F' = f away from the poles", () => {
     forTrials(baseSeed + 1, 40, (random) => {
       const { body, cancels } = rationalBody(random);
       const text = integralOf(body);
