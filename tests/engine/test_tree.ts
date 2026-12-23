@@ -5,6 +5,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { referenceCases } from "./referenceFixture.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { featureImportances, fitTree, leafOf, LEAF, toFloat32, type TreeNode } from "../../src/engine/functions/tree-math.ts";
 import { TREE_CRITERIA, type TreeCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
@@ -123,7 +126,193 @@ describe("scikit-learn's simultaneous sort", () => {
     const values = Array.from({ length: 200 }, (_, at) => (at * 37) % 11);
     const indices = values.map((_, at) => at);
     simultaneousSort(values, indices, 0, values.length);
-    assert.deepEqual(values, [...values].sort((a, b) => a - b));
+    assert.deepEqual(
+      values,
+      [...values].sort((a, b) => a - b),
+    );
     assert.ok(indices.every((index, at) => (index * 37) % 11 === values[at]));
+  });
+});
+
+const A_CODE = 65;
+const column = (index: number): string => String.fromCodePoint(A_CODE + index);
+
+/** The case's data on a sheet (x, then y, then new x, each from row 1) and the spill of `call(x, y, new_x)` beside it. */
+function spillOf(testCase: TreeCase, call: (x: string, y: string, newX: string) => string): CellValue[][] {
+  const width = testCase.x[0]?.length ?? 0;
+  const height = Math.max(testCase.x.length, testCase.newX.length);
+  const formulaColumn = 2 * width + 2;
+  const data = Array.from({ length: height }, (_, row): { v: StoredCellValue }[] => {
+    const cells: StoredCellValue[] = [
+      ...(testCase.x[row] ?? new Array<string>(width).fill("")),
+      testCase.y[row] ?? "",
+      ...(testCase.newX[row] ?? new Array<string>(width).fill("")),
+    ];
+    return [
+      ...cells,
+      "",
+      row === 0 ? call(range(0, width, testCase.x.length), range(width, 1, testCase.x.length), range(width + 1, width, testCase.newX.length)) : "",
+    ].map((v) => ({ v }));
+  });
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return (sheet?.data ?? []).map((row) => row.slice(formulaColumn)).filter((row) => row.some((cell) => cell !== ""));
+}
+
+const range = (from: number, width: number, rows: number): string => `${column(from)}1:${column(from + width - 1)}${rows}`;
+
+/** The settings arguments of a case after the data: max_depth, min_leaf, criterion. */
+const settingsOf = (testCase: TreeCase): string =>
+  [testCase.maxDepth === null ? "" : String(testCase.maxDepth), String(testCase.minLeaf), `"${testCase.criterion}"`].join(",");
+
+const treeFormula = (testCase: TreeCase, part: string) => (x: string, y: string) => `=TREE(${x},${y},${settingsOf(testCase)},"${part}",${testCase.seed})`;
+const predictFormula = (testCase: TreeCase, output: string) => (x: string, y: string, newX: string) =>
+  `=TREE.PREDICT(${x},${y},${newX},${settingsOf(testCase)},"${output}",${testCase.seed})`;
+
+/** The fixture's prediction at each node: the first class of largest share, or the mean. */
+function nodePrediction(testCase: TreeCase, node: number): Label {
+  const value = testCase.tree.value[node] ?? [];
+  if (testCase.proba === null) return value[0] ?? Number.NaN;
+  const best = value.reduce((top, share, at) => (share > (value[top] ?? -Infinity) ? at : top), 0);
+  return classesOf(testCase.y)[best] ?? Number.NaN;
+}
+
+/** Each leaf's rule from the fixture's arrays, walked from the root. */
+function expectedRules(testCase: TreeCase): Map<number, string> {
+  const tree = testCase.tree;
+  const paths = new Map<number, string[]>([[0, []]]);
+  const rules = new Map<number, string>();
+  tree.left.forEach((left, node) => {
+    const path = paths.get(node) ?? [];
+    const name = `x${(tree.feature[node] ?? 0) + 1}`;
+    if (left === LEAF) rules.set(node, path.length === 0 ? "TRUE" : path.join(" AND "));
+    else {
+      paths.set(left, [...path, `${name} <= ${String(tree.threshold[node])}`]);
+      paths.set(tree.right[node] ?? 0, [...path, `${name} > ${String(tree.threshold[node])}`]);
+    }
+  });
+  return rules;
+}
+
+describe("TREE's parts against scikit-learn 1.10", () => {
+  CASES.forEach((testCase) => {
+    it(testCase.name, () => {
+      const tree = testCase.tree;
+      const nodes = spillOf(testCase, treeFormula(testCase, "nodes"));
+      assert.deepEqual(nodes[0], ["node", "depth", "feature", "threshold", "left", "right", "samples", "impurity", "prediction"]);
+      assert.deepEqual(
+        nodes.slice(1),
+        tree.left.map((left, at) => {
+          const split = left === LEAF ? ["", ""] : [`x${(tree.feature[at] ?? 0) + 1}`, tree.threshold[at]];
+          return [at, tree.depth[at], ...split, left, tree.right[at], tree.samples[at], tree.impurity[at], nodePrediction(testCase, at)];
+        }),
+      );
+      const rules = expectedRules(testCase);
+      assert.deepEqual(
+        spillOf(testCase, treeFormula(testCase, "rules")).slice(1),
+        [...rules].map(([leaf, rule]) => [leaf, rule, tree.samples[leaf], tree.impurity[leaf], nodePrediction(testCase, leaf)]),
+      );
+      assert.deepEqual(
+        spillOf(testCase, treeFormula(testCase, "importance")).slice(1),
+        testCase.importances.map((importance, at) => [`x${at + 1}`, importance]),
+      );
+    });
+  });
+});
+
+describe("TREE.PREDICT against scikit-learn 1.10", () => {
+  CASES.forEach((testCase) => {
+    it(testCase.name, () => {
+      assert.deepEqual(
+        spillOf(testCase, predictFormula(testCase, "predict")).map((row) => row[0]),
+        testCase.predict,
+      );
+      assert.deepEqual(
+        spillOf(testCase, predictFormula(testCase, "leaf")).map((row) => row[0]),
+        testCase.apply,
+      );
+      const proba = spillOf(testCase, predictFormula(testCase, "proba"));
+      if (testCase.proba === null) assert.deepEqual(proba, [["#VALUE!"]]);
+      else assert.deepEqual(proba, [classesOf(testCase.y), ...testCase.proba]);
+    });
+  });
+});
+
+const TRAINING: StoredCellValue[][] = [
+  [1, 5, "a"],
+  [2, 4, "a"],
+  [3, 3, "b"],
+  [4, 2, "b"],
+  [5, "", "a"],
+  [6, 1, "b"],
+];
+const answer = (formula: string, rows: StoredCellValue[][] = TRAINING): CellValue[][] => spilledBeside(formula, rows);
+
+describe("TREE and TREE.PREDICT as formulas", () => {
+  // scikit-learn's DecisionTreeClassifier(random_state=0) on the same five rows splits on the second column at 3.5: both
+  // columns separate the classes, and its seeded draw examines the second first, and a later feature replaces it only when strictly better.
+  it("leaves out a row with a blank cell and predicts at the known x when new_x is left out", () => {
+    assert.deepEqual(answer("=TREE.PREDICT(A1:B6,C1:C6)"), [["a"], ["a"], ["b"], ["b"], ["b"]]);
+    assert.deepEqual(answer("=TREE(A1:B6,C1:C6)"), [
+      ["leaf", "rule", "samples", "impurity", "prediction"],
+      [1, "x2 <= 3.5", 3, 0, "b"],
+      [2, "x2 > 3.5", 2, 0, "a"],
+    ]);
+  });
+
+  it("spills a row when known_y is a row, with new_x a column per point", () => {
+    const rows: StoredCellValue[][] = [
+      [1, 2, 3, 4],
+      [0, 0, 1, 1],
+      [1.2, 3.8, "", ""],
+    ];
+    assert.deepEqual(answer("=TREE.PREDICT(A1:D1,A2:D2,A3:B3)", rows), [[0, 1]]);
+  });
+
+  it("answers a one-node tree for one class, with probability 1", () => {
+    const rows: StoredCellValue[][] = [
+      [1, "z"],
+      [2, "z"],
+    ];
+    assert.deepEqual(answer("=TREE(A1:A2,B1:B2)", rows), [
+      ["leaf", "rule", "samples", "impurity", "prediction"],
+      [0, "TRUE", 2, 0, "z"],
+    ]);
+    assert.deepEqual(answer('=TREE.PREDICT(A1:A2,B1:B2,,,,,"proba")', rows), [["z"], [1], [1]]);
+    assert.deepEqual(answer('=TREE(A1:A2,B1:B2,,,,"importance")', rows), [
+      ["feature", "importance"],
+      ["x1", 0],
+    ]);
+  });
+
+  it("refuses arguments outside their ranges", () => {
+    const refusals: [string, string][] = [
+      ['=TREE(A1:B6,C1:C6,,,"gin")', "#VALUE!"],
+      ['=TREE(A1:B6,C1:C6,,,,"leaves")', "#VALUE!"],
+      ["=TREE(A1:B6,C1:C6,0)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,1.5)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,0)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,1.5)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,,,,-1)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,,,,4294967296)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,,,,0.5)", "#NUM!"],
+      ['=TREE(A1:B6,C1:C6,,,"squared_error")', "#VALUE!"],
+      ['=TREE.PREDICT(A1:B6,A1:A6,,,,"squared_error","proba")', "#VALUE!"],
+      ["=TREE.PREDICT(A1:B6,C1:C6,A1:A2)", "#REF!"],
+      ["=TREE(A1:B6,C1:C3)", "#REF!"],
+      ["=TREE({1;1E+39},{1;2})", "#NUM!"],
+      ["=TREE.PREDICT({1;2},{1;2},{1E+39})", "#NUM!"],
+      ['=TREE({"";""},{1;2})', "#NUM!"],
+    ];
+    refusals.forEach(([formula, error]) => assert.deepEqual(answer(formula), [[error]], formula));
+  });
+
+  it("reads a share below 1 as min_leaf of the rows, rounded up, and takes a seed up to 2^32 − 1", () => {
+    assert.deepEqual(answer("=TREE(A1:B6,C1:C6,,0.4)"), answer("=TREE(A1:B6,C1:C6,,2)"));
+    assert.deepEqual(answer("=TREE(A1:B6,C1:C6,,,,,4294967295)").length, 3);
+  });
+
+  it("reads friedman_mse as squared_error and log_loss as entropy", () => {
+    assert.deepEqual(answer('=TREE(A1:A6,B1:B6,,,"friedman_mse","nodes")'), answer('=TREE(A1:A6,B1:B6,,,"squared_error","nodes")'));
+    assert.deepEqual(answer('=TREE(A1:B6,C1:C6,,,"log_loss","nodes")'), answer('=TREE(A1:B6,C1:C6,,,"ENTROPY","nodes")'));
   });
 });

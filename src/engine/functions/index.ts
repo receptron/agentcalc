@@ -164,6 +164,7 @@ import "./linear-programming";
 import "./bounded-least-squares";
 import "./quadratic-programming";
 import "./classifiers";
+import "./tree";
 import "./bayes";
 import "./date";
 import "./date-text";

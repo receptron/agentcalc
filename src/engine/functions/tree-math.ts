@@ -62,11 +62,31 @@ function splitterFor(data: TreeData, options: TreeOptions): SplitterState {
   const features = data.x[0]?.length ?? 0;
   const criterion: CriterionState = {
     ...{ criterion: options.criterion, y: data.y, width: data.width, samples: Array.from({ length: rows }, (_, row) => row), rows },
-    ...{ start: 0, end: rows, pos: 0, total: [], left: [], right: [], squaresTotal: 0, countNode: 0, countLeft: 0, countRight: 0, logs: new Map<number, number>() },
+    ...{
+      start: 0,
+      end: rows,
+      pos: 0,
+      total: [],
+      left: [],
+      right: [],
+      squaresTotal: 0,
+      countNode: 0,
+      countLeft: 0,
+      countRight: 0,
+      logs: new Map<number, number>(),
+    },
   };
   const features0 = Array.from({ length: features }, (_, at) => at);
   const random = { state: boundedIndex(mersenneTwister(options.seed), RAND_SEED_MAX) };
-  return { x: data.x, criterion, features: features0, constants: new Array<number>(features).fill(0), values: new Array<number>(rows).fill(0), minLeaf: options.minLeaf, random };
+  return {
+    x: data.x,
+    criterion,
+    features: features0,
+    constants: new Array<number>(features).fill(0),
+    values: new Array<number>(rows).fill(0),
+    minLeaf: options.minLeaf,
+    random,
+  };
 }
 
 /** Whether a node is a leaf before any split is tried: too deep, too few rows, or pure. */

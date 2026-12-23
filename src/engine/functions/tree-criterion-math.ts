@@ -71,7 +71,10 @@ export function updateCriterion(state: CriterionState, newPos: number): void {
     state.countLeft += newPos - state.pos;
   } else {
     reverseResetCriterion(state);
-    state.samples.slice(newPos, state.end).reverse().forEach((row) => move(state, state.left, row, -1));
+    state.samples
+      .slice(newPos, state.end)
+      .reverse()
+      .forEach((row) => move(state, state.left, row, -1));
     state.countLeft -= state.end - newPos;
   }
   state.countRight = state.countNode - state.countLeft;

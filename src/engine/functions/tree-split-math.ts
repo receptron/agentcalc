@@ -155,7 +155,12 @@ function finishSplit(state: SplitterState, best: Best, range: { start: number; e
 }
 
 /** The best split of samples[start, end), or null; and how many features are now known constant there. */
-export function nodeSplit(state: SplitterState, range: { start: number; end: number }, impurity: number, knownConstants: number): { split: Split | null; constants: number } {
+export function nodeSplit(
+  state: SplitterState,
+  range: { start: number; end: number },
+  impurity: number,
+  knownConstants: number,
+): { split: Split | null; constants: number } {
   const featureCount = state.features.length;
   const draw: Draw = { remaining: featureCount, visited: 0, foundConstants: 0, drawnConstants: 0, knownConstants, totalConstants: knownConstants };
   const best: Best = { proxy: -Infinity, feature: 0, pos: range.end, threshold: 0 };
