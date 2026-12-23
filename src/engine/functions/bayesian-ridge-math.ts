@@ -92,8 +92,7 @@ function spectrumOf(columns: Matrix, ys: number[], sweepWork: SweepWork): Spectr
   const rows = transpose(columns);
   const tall = ys.length > columns.length;
   // The decomposition of xᵀ when x is wide: its right vectors are x's left ones.
-  // Each pair is judged on its own lengths: columns of very different sizes are each kept to their own precision.
-  const svd = tallKeptSvd(tall ? rows : columns, 0, sweepWork, "pair");
+  const svd = tallKeptSvd(tall ? rows : columns, 0, sweepWork);
   if (isSpreadsheetErrorValue(svd)) return svd;
   const target = tall ? columns.map((column) => dot(column, ys)) : ys;
   const projected = transpose(svd.v).map((vector) => dot(vector, target));
