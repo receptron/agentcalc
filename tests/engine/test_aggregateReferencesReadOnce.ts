@@ -77,6 +77,11 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
     assert.deepEqual(callOf(["9", "6", "A1:A4", DRAW], draws), { answer: 10, draws: ["value"] });
   });
 
+  it("a zero drawn is summed from that one draw", () => {
+    assert.deepEqual(callOf(["9", "6", "A1:A4", DRAW], [0, 1]), { answer: 10, draws: ["value"] });
+    assert.deepEqual(callOf(["9", "4", "A1:A4", DRAW], [0, 1]), { answer: 10, draws: ["value"] });
+  });
+
   it("a table drawn with errors left out is summed from that one draw", () => {
     const draws = [[[1, DIV_ZERO_ERROR, 2]], [[100]]];
     assert.deepEqual(callOf(["9", "6", "A1:A4", DRAWN_TABLE], draws), { answer: 13, draws: ["value"] });
