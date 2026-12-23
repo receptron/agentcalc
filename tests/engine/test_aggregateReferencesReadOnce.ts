@@ -7,7 +7,7 @@ import { keepsReading, readsAsOneValue, writtenValue } from "../../src/engine/ag
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { shownChart, valueBelow } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const COLUMN = [1, 2, 3, 4];
@@ -85,14 +85,21 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
   it("draws a chart again, so the cell shows the chart drawn last", () => {
     const direct = [1, 4, 6].map((option) => `=IF(AGGREGATE(3,${option},SPARKLINE({1,2}),SPARKLINE({3,4})),"","")`);
     const chosen = [2, 3, 6, 7].map((option) => `=IF(AGGREGATE(3,${option},IF(TRUE,SPARKLINE({1,2}),0),SPARKLINE({3,4})),"","")`);
-    [...direct, ...chosen].forEach((formula) => {
-      const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
-      assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4], formula);
-    });
+    [...direct, ...chosen].forEach((formula) => assert.deepEqual(shownChart(formula), [3, 4], formula));
   });
 
   it("sums a drawn table with errors left out from its one draw on a sheet", () => {
     assert.equal(beside(`=AGGREGATE(9,6,A1,${DRAWN_TABLE})`), beside("=3+RAND()"));
+  });
+
+  it("calculates an argument that raises an error again, with main's diagnostic", () => {
+    const sheet = { name: "S", data: [[{ v: 1 }, { v: "=AGGREGATE(9,6,A1,RAND()+ABS())" }]] };
+    const { data, errors } = new SpreadsheetEngine().calculate(sheet);
+    assert.equal(String(data[0]?.[1]), "#ERROR!");
+    assert.deepEqual(
+      errors.map((error) => [error.type, error.error]),
+      [["unknown", "ABS requires at least 1 argument"]],
+    );
   });
 
   it("decides a choice again, so a table it picks answers as on main", () => {
@@ -106,6 +113,7 @@ describe("AGGREGATE's reference form answers as on main where a value is no fait
     ['=AGGREGATE(9,4,A1,IF(TRUE,"3",0))', 4],
     ['=AGGREGATE(2,4,A1,HSTACK("3"))', 1],
     ["=AGGREGATE(9,4,A1,HSTACK(TRUE))", 1],
+    ["=AGGREGATE(9,6,A1,HSTACK(TRUE))", 1],
     ["=AGGREGATE(1,6,A1,EXPAND(A1,3,1,))", 0.5],
     ["=AGGREGATE(2,4,A1,EXPAND(A1,3,1,))", 2],
     ["=AGGREGATE(9,4,A1,IFERROR(NA(),(A1,A3)))", "#VALUE!"],

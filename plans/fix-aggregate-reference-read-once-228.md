@@ -31,8 +31,9 @@ Carry the value already calculated into what the function is handed, only where 
   each, repeated and omitted arguments, AVERAGE / COUNT / COUNTA, a drawn error and a drawn table; answers recorded on
   main where a value is no faithful stand-in (`IF(TRUE,"3",0)`, `HSTACK("3")`, `EXPAND`, a catcher's union, …); both
   directions of `readsAsOneValue`, `keepsReading` and `writtenValue`; a drawn multi-cell table (`HSTACK(RAND(),A3,2)`
-  with an error in A3, also against `=3+RAND()` in the same cell), a choice picking a table answering as on main
-  summed from its one reading, and the chart a cell shows, direct with options 1, 4 and 6 and behind a choice with
+  with an error in A3) summed from its one reading, also against `=3+RAND()` in the same cell; a choice picking a table
+  decided again as on main; a collapsed logical table (`HSTACK(TRUE)`) with errors kept and left out; an argument
+  raising an error answering main's diagnostic; and the chart a cell shows, direct with options 1, 4 and 6 and behind a choice with
   options 2, 3, 6 and 7.
 - Old-vs-new differential over generated AGGREGATE formulas (functions 1–13, options 0–7, arguments at the third,
   fourth and fifth places, repeated and omitted, over a column holding numbers, numeric text, text, TRUE, a blank,

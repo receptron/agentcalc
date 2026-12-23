@@ -3,11 +3,16 @@
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import type { SparklineCell } from "../../src/engine/sparklineCells.ts";
 import { cellAt } from "./cellAccess.ts";
 
 /** What `formula` answers alone in A1. */
 export const formulaValue = (formula: string): CellValue =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] } satisfies SheetData).data, 0, 0);
+
+/** The chart a sheet shows for `formula`, alone in its first cell. */
+export const shownChart = (formula: string): SparklineCell["chart"]["values"] | undefined =>
+  new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] }).sparklines?.[0]?.chart.values;
 
 /** What TEXT answers for `value`, a number or a text, and `code`. */
 export const textOf = (value: number | string, code: string): CellValue => {
