@@ -11,7 +11,7 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { featureImportances, fitTree, leafOf, LEAF, toFloat32, type TreeNode } from "../../src/engine/functions/tree-math.ts";
 import { TREE_CRITERIA, type TreeCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
-import { treePrediction } from "../../src/engine/functions/tree-table-math.ts";
+import { treePrediction, treeTable } from "../../src/engine/functions/tree-table-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 type Label = number | string;
@@ -266,6 +266,10 @@ const CHAIN_ROWS = 2500;
 const MANY_CLASSES = 3000;
 // A side whose square is the sheet's cell limit.
 const SHEET_SIDE = 1024;
+// The fewest leaves, nodes and features whose tables, header included, pass the sheet's cells.
+const RULE_LEAVES_PAST_SHEET = 209_715;
+const NODES_PAST_SHEET = 116_509;
+const FEATURES_PAST_SHEET = 524_288;
 const answer = (formula: string, rows: StoredCellValue[][] = TRAINING): CellValue[][] => spilledBeside(formula, rows);
 
 describe("TREE and TREE.PREDICT as formulas", () => {
@@ -287,6 +291,12 @@ describe("TREE and TREE.PREDICT as formulas", () => {
       [1.2, 3.8, "", ""],
     ];
     assert.deepEqual(answer("=TREE.PREDICT(A1:D1,A2:D2,A3:B3)", rows), [[0, 1]]);
+    assert.deepEqual(answer('=TREE.PREDICT(A1:D1,A2:D2,A3:B3,,,,"leaf")', rows), [[1, 2]]);
+    assert.deepEqual(answer('=TREE.PREDICT(A1:D1,A2:D2,A3:B3,,,,"proba")', rows), [
+      [0, 1],
+      [1, 0],
+      [0, 1],
+    ]);
   });
 
   it("fits a classifier over numeric labels when the criterion is left out, so an even node predicts its first class", () => {
@@ -296,6 +306,19 @@ describe("TREE and TREE.PREDICT as formulas", () => {
     ];
     assert.deepEqual(answer("=TREE.PREDICT(A1:A2,B1:B2)", rows), [[0], [0]]);
     assert.deepEqual(answer('=TREE.PREDICT(A1:A2,B1:B2,,,,"squared_error")', rows), [[0.5], [0.5]]);
+  });
+
+  it("names classes as SORT does: text matched without case, numbers before text", () => {
+    const rows: StoredCellValue[][] = [
+      [1, "b"],
+      [1, "A"],
+      [1, "a"],
+      [1, 2],
+    ];
+    assert.deepEqual(answer('=TREE.PREDICT(A1:A4,B1:B4,A1,,,,"proba")', rows), [
+      [2, "a", "b"],
+      [0.25, 0.5, 0.25],
+    ]);
   });
 
   it("answers a one-node tree for one class, with probability 1", () => {
@@ -363,12 +386,27 @@ describe("TREE's limits", () => {
 
   it("answers #NUM! when the classes' shares at the most nodes the settings allow would pass what a fit holds", () => {
     const rows: StoredCellValue[][] = Array.from({ length: MANY_CLASSES }, (_, row) => [0, row]);
-    const formula = (depth: string): string => `=TREE(A1:A${MANY_CLASSES},B1:B${MANY_CLASSES},${depth},,,"importance")`;
-    assert.deepEqual(answer(formula(""), rows), [["#NUM!"]]);
-    assert.deepEqual(answer(formula("1"), rows), [
+    const formulaWith = (settings: string): string => `=TREE(A1:A${MANY_CLASSES},B1:B${MANY_CLASSES},${settings},,"importance")`;
+    const oneNode = [
       ["feature", "importance"],
       ["x1", 0],
-    ]);
+    ];
+    assert.deepEqual(answer(formulaWith(","), rows), [["#NUM!"]]);
+    assert.deepEqual(answer(formulaWith("1,"), rows), oneNode);
+    assert.deepEqual(answer(formulaWith(",2"), rows), oneNode);
+  });
+
+  it("answers #NUM! for a table past the sheet's cells, its header row counted, before reading a node's rows", () => {
+    const unread: TreeNode = {
+      ...{ depth: 0, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, impurity: 0, value: [0] },
+      get samples(): number {
+        throw new Error("a node read before the size check");
+      },
+    };
+    const treeOf = (nodes: number, features: number) => ({ nodes: new Array<TreeNode>(nodes).fill(unread), classes: null, features });
+    assert.equal(treeTable(treeOf(RULE_LEAVES_PAST_SHEET, 1), "rules"), NUM_ERROR);
+    assert.equal(treeTable(treeOf(NODES_PAST_SHEET, 1), "nodes"), NUM_ERROR);
+    assert.equal(treeTable(treeOf(1, FEATURES_PAST_SHEET), "importance"), NUM_ERROR);
   });
 
   it("answers #NUM! for a probability spill past the sheet's cells, its header row counted", () => {
