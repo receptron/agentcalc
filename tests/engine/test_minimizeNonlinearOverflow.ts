@@ -105,7 +105,9 @@ describe("the search with LAMBDA constraints: overflow in scipy's equality reduc
     // where the engine's exact multiplier of 1 leads to this stop.
     assert.deepEqual(spilled(formula("940")), [536870912, 17592253153280, 0, -4.951760157141521e27, 24]);
   });
+});
 
+describe("the search with LAMBDA constraints: overflow in the rank tests and the curvature update", () => {
   it("answers the origin at both scales where the equality rank test's weights and inverse pass the doubles unscaled", () => {
     const large = (power: string): string =>
       `=MINIMIZE(LAMBDA(p,0),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(2^${power}*INDEX(p,2),3*INDEX(p,2)+4*INDEX(p,3)+64*INDEX(p,4),INDEX(p,4))))`;
@@ -133,5 +135,12 @@ describe("the search with LAMBDA constraints: overflow in scipy's equality reduc
     // One way under 0lsq: the learned factor's size widens the rank test's rounding allowance past the restricted
     // curvature, where scipy answers (status 0).
     assert.deepEqual(spilled(formula("100")), ["#NUM!"]);
+  });
+
+  it("measures the equalities' condition on the rows shifted near 1, as scipy answers both scales (status 0)", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,IF(INDEX(p,1)<0.5,-INDEX(p,1),2^54*(INDEX(p,1)-1)-1)),{0,0,0},,,,,,,,,LAMBDA(p,HSTACK(IF(INDEX(p,1)<0.5,INDEX(p,3),2^${power}*(1.5*(INDEX(p,1)-1+INDEX(p,3)))),1-INDEX(p,1))))`;
+    assert.deepEqual(spilled(formula("1023")), [1, 0, 0, -1, 16]);
+    assert.deepEqual(spilled(formula("1022")), [1, 0, 0, -1, 16]);
   });
 });

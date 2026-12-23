@@ -71,6 +71,25 @@ describe("isColumnUnrepresentable", () => {
     assert.equal(rotated(2 ** 995), false);
   });
 
+  it("is true where the plain row times the step overflows, though the pair through the learned factor stays finite", () => {
+    const plain = (size: number): boolean =>
+      isColumnUnrepresentable(
+        {
+          ...oneRow([0, 0], [size, 0], 0),
+          curvature: {
+            lower: [
+              [1, 0],
+              [0, 1],
+            ],
+            diagonal: [2 ** 80, 2 ** -80],
+          },
+        },
+        [0, 2 ** 30],
+      );
+    assert.equal(plain(2 ** 1000), true);
+    assert.equal(plain(2 ** 990), false);
+  });
+
   it("is true where the row through E⁻¹ times the step through E overflows, though the plain pair stays finite", () => {
     const learned = (size: number): boolean =>
       isColumnUnrepresentable(
@@ -89,7 +108,9 @@ describe("isColumnUnrepresentable", () => {
     assert.equal(learned(2 ** 979), true);
     assert.equal(learned(2 ** 950), false);
   });
+});
 
+describe("isColumnUnrepresentable: the column's headroom", () => {
   it("is true where a row's least-distance column [g·E⁻¹, h] comes within the headroom of overflow", () => {
     assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e308, 0], 0), [-1, 0]), true);
     assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e300, 0], 0), [-1, 0]), false);

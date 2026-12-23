@@ -79,5 +79,5 @@ export function isLeastSquaresSingular(input: LeastSquaresInput): boolean {
   // Each row is shifted near 1 first: the null space is the same, and the basis's reflectors cannot overflow.
   const shifted = equalities.map((row) => row.map((value) => timesPowerOfTwo(value, -scaleExponent(row))));
   const restricted = singularValues(times(factor, nullSpace(shifted, free.length)));
-  return !clears(restricted, rounding * (1 + equalityCondition(equalities)), bounded);
+  return !clears(restricted, rounding * (1 + equalityCondition(shifted)), bounded);
 }
