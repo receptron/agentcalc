@@ -393,6 +393,8 @@ describe("TREE's and TREE.PREDICT's refusals", () => {
       ["=TREE(A1:B6,C1:C6,,1/0,,,-1)", "#DIV/0!"],
       ['=TREE({1;1E+39},{"a";"b"},,,"squared_error")', "#NUM!"],
       ['=TREE.PREDICT(A1:B6,A1:A6,A1:A2,,,"squared_error","proba")', "#REF!"],
+      ["=TREE({1;1E+39},{1;2},,,,,1/0)", "#DIV/0!"],
+      ['=TREE.PREDICT({1;2},{1;2;3},,,,"gini","nodes")', "#VALUE!"],
       ["=TREE.PREDICT(A1:B6,C1:C6,A1:A2)", "#REF!"],
       ["=TREE(A1:B6,C1:C3)", "#REF!"],
       ["=TREE({1;1E+39},{1;2})", "#NUM!"],
@@ -450,6 +452,23 @@ describe("TREE's limits", () => {
     assert.equal(treeTable(treeOf(RULE_LEAVES_PAST_SHEET, 1), "rules"), NUM_ERROR);
     assert.equal(treeTable(treeOf(NODES_PAST_SHEET, 1), "nodes"), NUM_ERROR);
     assert.equal(treeTable(treeOf(1, FEATURES_PAST_SHEET), "importance"), NUM_ERROR);
+  });
+});
+
+describe("TREE.PREDICT's work per leaf", () => {
+  it("scans a leaf's shares once however many points reach it", () => {
+    const reads = { count: 0 };
+    const leaf: TreeNode = {
+      ...{ depth: 0, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, samples: 2, impurity: 0.5 },
+      get value(): number[] {
+        reads.count += 1;
+        return [0.5, 0.5];
+      },
+    };
+    const points = Array.from({ length: SHEET_SIDE }, () => [0]);
+    const predicted = treePrediction({ nodes: [leaf], classes: ["a", "b"], features: 1 }, points, "predict", false);
+    assert.ok(Array.isArray(predicted) && predicted.length === SHEET_SIDE && predicted.every((row) => row[0] === "a"));
+    assert.equal(reads.count, 1);
   });
 
   it("answers #NUM! for a probability spill past the sheet's cells, its header row counted", () => {

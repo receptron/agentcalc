@@ -105,18 +105,25 @@ export function treeTable(tree: FittedTree, part: TreePart): Read<CellArray> {
 /** One answer per point laid out as known_y: a column, or a row when known_y is a row. */
 const laidOut = (values: CellValue[], byRows: boolean): CellArray => (byRows ? [values] : values.map((value) => [value]));
 
+/** Each leaf's prediction, found once per leaf reached: a share scan per point would cost points × classes. */
+function leafPredictions(tree: FittedTree, leaves: readonly number[]): CellValue[] {
+  const byLeaf = new Map<number, CellValue>();
+  return leaves.map((leaf) => {
+    const known = byLeaf.get(leaf);
+    if (known !== undefined) return known;
+    const node = tree.nodes[leaf];
+    const prediction = node ? predictionOf(tree, node) : NUM_ERROR;
+    byLeaf.set(leaf, prediction);
+    return prediction;
+  });
+}
+
 /** TREE.PREDICT's spill at float32 points; "proba" is #VALUE! for a regression tree. */
 export function treePrediction(tree: FittedTree, points: readonly (readonly number[])[], output: TreeOutput, byRows: boolean): Read<CellArray> {
   const leaves = points.map((point) => leafOf(tree.nodes, point));
   if (output === "leaf") return sized(laidOut(leaves, byRows));
   const reached = leaves.map((leaf) => tree.nodes[leaf]).filter((node): node is TreeNode => node !== undefined);
-  if (output === "predict")
-    return sized(
-      laidOut(
-        reached.map((node) => predictionOf(tree, node)),
-        byRows,
-      ),
-    );
+  if (output === "predict") return sized(laidOut(leafPredictions(tree, leaves), byRows));
   if (!tree.classes) return VALUE_ERROR;
   return sized([tree.classes, ...reached.map((node) => node.value)]);
 }
