@@ -19,13 +19,19 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
       ...["((0*x+1)/10*3-0.3)*2^54", "(x/(0.1+0.2)-x/0.3)*2^54", "((0*x+0.3)^3-0.027)*2^58", "((0.3*x)^3-0.027*x^3)*2^58"],
       ...["(1/(10*x)*3-3/(10*x))*2^54", "(1/(10/x)*3-0.3*x)*2^54", "(1/(10*x)+2/(10*x)-3/(10*x))*2^54"],
       ...["((0*x+2)^(2+(0.1+0.2-0.3)*16)-4)*2^48", "(x+1)^(0*x+(-1+1/2^46-(0.1+0.2-0.3)*256))", "x^(0*x-1+1/100000000000000)"],
+      // Over one divisor only where the numerators cancel by an identity, the divisor written alike.
+      ...["((0.1+0.2)*x/(x+1)+(-0.3)*x/(x+1))*2^54+x", "(1)*x/(x^2+1)+(-1)*x/(1+x^2)+x", "(x+1)/(x^2+1)+(-(x+1))/(x^2+1)+x"],
+      // Three terms that cancel only on paper: at a subnormal-scale x the engine flushes some products and not others.
+      ...["(1)*x^3/(x^4 + 3) + (1)*x^3/(x^4 + 3) + (-2)*x^3/(x^4 + 3)", "(-1)*x^3 + (-2)*x^3 + (3)*x^3", "(1)*x^0+(1)*x^2+(-1)*x^2"],
+      // Equal squares written differently: a constant sum with no identity behind it.
+      "(-2)*(1*x + 0.5)^2 + (2)*(-1*x + -0.5)^2",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 
   it("declines c·V against V, V^1 against V, and a + -a for a part V that can be subnormal, where the engine flushes one side", () => {
     const amplified = "*1E14".repeat(AMPLIFYING_STEPS);
     const [v, w] = ["(x^60-0.999*x^60)", "(x^60-0.9999*x^60)"];
-    [`(${v}-1*${v})`, `(${v}-${v}^1)`, `(${w} + -${w})`, `(1000*${w}^1-1000*${w})`].forEach((part) =>
+    [`(${v}-1*${v})`, `(${v}-${v}^1)`, `(${w} + -${w})`, `(1000*${w}^1-1000*${w})`, `(${v}/(x+2)-1*${v}/(x+2))`].forEach((part) =>
       assert.equal(integralOf(`${part}${amplified}`), "#N/A", part),
     );
     assert.equal(integralOf("x*EXP(x^2+0*(x+1-x))"), "#N/A");
@@ -53,6 +59,16 @@ describe("INTEG.TEXT reads a part with x as a constant only where an identity th
     assert.equal(integralOf("x^(0*x+0.1+0.2+0.7)"), "1/2*x^2");
     assert.equal(integralOf("x^(0*x+0.1+0.2)"), "10/13*(x*x^(0*x + 0.1 + 0.2))");
     assert.equal(integralOf("x/(1+0/(3/(x^2+1)))"), "1/2*x^2");
+    // c·V ∓ ±c·V over one divisor, nested too: the engine divides a value and its negation to a result and its negation.
+    // The pair is 0 wherever it has a value but #NUM! where x^3 and x^4 overflow, so it is its own antiderivative.
+    assert.equal(integralOf("(1)*x^3/(x^4 + 2) + (-1)*x^3/(x^4 + 2) + (1)*x^3/(x^4 + 5)"), "1*x^3/(x^4 + 2) + -1*x^3/(x^4 + 2) + 1/4*LN(ABS(x^4 + 5))");
+    assert.equal(
+      integralOf("(-1)*x^3/(x^4 + 5) + (1)*x^3/(x^4 + 5) + (-2)*(2*x + 0)*0.5^(1*x^2 + 0*x + -2)"),
+      "-1*x^3/(x^4 + 5) + 1*x^3/(x^4 + 5) - 2*(0.5^(1*x^2 + 0*x + -2)/LN(0.5))",
+    );
+    assert.equal(integralOf("((3*x)/(x+5))/(x^2+1) + (((-3)*x)/(x+5))/(x^2+1) + x"), "1/2*x^2");
+    assert.equal(integralOf("x/(x^2+1) + (-x)/(x^2+1) + x"), "1/2*x^2");
+    assert.equal(integralOf("2*x/(x+1)-x*2/(x+1) + x"), "1/2*x^2");
   });
 
   it("still reads parts with x that do not read as a constant, as before", () => {
