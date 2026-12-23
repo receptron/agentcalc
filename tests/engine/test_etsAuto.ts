@@ -36,14 +36,39 @@ describe("ETS.AUTO's models", () => {
   it("ranks by the criterion, least first", () => {
     ["aicc", "aic", "bic"].forEach((criterion) => {
       const table = auto(positive, `,${SEASON},,"${criterion}","models"`);
+      assert.deepEqual(table[0], ["model", "Log Likelihood", "AIC", "AICc", "BIC"]);
+      assert.equal(table.length, 16, criterion);
       const at = table[0]?.findIndex((name) => String(name).toLowerCase() === criterion) ?? -1;
-      const column = table.slice(1).map((row) => Number(row[at]));
+      const scores = table.slice(1).map((row) => row[at]);
+      assert.ok(
+        scores.every((score) => typeof score === "number" && Number.isFinite(score)),
+        criterion,
+      );
       assert.deepEqual(
-        column,
-        column.toSorted((a, b) => a - b),
+        scores,
+        scores.toSorted((a, b) => Number(a) - Number(b)),
         criterion,
       );
     });
+  });
+
+  it("admits a season at exactly two periods and multiplicative parts above 0 only", () => {
+    const eight = [2, 5, 1, 7, 4, 8, 3, 6];
+    assert.equal(codes(eight, `,${SEASON},,"aic","models"`).length, 15);
+    assert.deepEqual(codes([0, ...eight.slice(1)], `,${SEASON},,"aic","models"`).toSorted(), ["AAA", "AAN", "AAdA", "AAdN", "ANA", "ANN"]);
+  });
+
+  it("answers ETS's summary and forecast for the model each criterion chooses", () => {
+    const eight = [2, 5, 1, 7, 4, 8, 3, 6];
+    ["aicc", "aic", "bic"].forEach((criterion) => {
+      const chosen = String(auto(eight, `,${SEASON},,"${criterion}","models"`)[1]?.[0]);
+      const ets = (rest: string): CellValue[][] => spilledBeside(`=ETS(A1:A8,"${chosen}",${SEASON}${rest})`, column(eight));
+      const summary = auto(eight, `,${SEASON},,"${criterion}","summary"`);
+      assert.deepEqual(summary[0]?.slice(0, 2), ["model", chosen]);
+      assert.deepEqual(summary.slice(1), ets(',,"summary"'));
+      assert.deepEqual(auto(eight, `,${SEASON},2,"${criterion}",,5`), ets(",2,,5"));
+    });
+    assert.notEqual(auto(eight, `,${SEASON},,"aicc","models"`)[1]?.[0], auto(eight, `,${SEASON},,"bic","models"`)[1]?.[0]);
   });
 });
 
