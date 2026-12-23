@@ -5,10 +5,10 @@
  * runge-kutta-math.ts.
  */
 
-import { isCellArray } from "../cellArray";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
+import { answeredNumbers } from "./lambda-numbers";
 import { tableCallee } from "./let-lambda";
 import { ODE_METHODS, solveOde, type Derivatives, type OdeEvent, type OdeOptions } from "./ode-math";
 import { allRead, booleanArg, isLeftOut, numberCellsArg, optionalNumberArg, type Read } from "./table-args";
@@ -26,12 +26,9 @@ const numbersArg = (args: string[], context: FunctionContext, index: number): Re
 
 /** What the LAMBDA answers: one number per component (any shape), its own error, or #VALUE! for anything else. */
 export function derivativesAnswer(value: FormulaValue, count: number): Read<number[]> {
-  if (isSpreadsheetErrorValue(value)) return value;
-  const cells = isCellArray(value) ? value.flat() : [value];
-  const error = cells.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  const numbers = cells.filter((cell) => typeof cell === "number");
-  return numbers.length === cells.length && cells.length === count ? numbers : VALUE_ERROR;
+  const numbers = answeredNumbers(value);
+  if (isSpreadsheetErrorValue(numbers)) return numbers;
+  return numbers.length === count ? numbers : VALUE_ERROR;
 }
 
 /** The LAMBDA of (t, y), y handed over as one row. */

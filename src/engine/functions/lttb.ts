@@ -7,7 +7,7 @@ import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { lttb } from "./lttb-math";
 import { numberArg } from "./table-args";
-import { seriesArg } from "./time-series";
+import { xySeriesArgs } from "./time-series";
 
 const COUNT_AT = 2;
 const FEWEST_POINTS = 2;
@@ -16,10 +16,9 @@ const isAscending = (values: readonly number[]): boolean => values.every((value,
 
 // LTTB(x, y, n)
 const lttbHandler: FunctionHandler = (args, context) => {
-  const xs = seriesArg(args, context, 0);
-  if (isSpreadsheetErrorValue(xs)) return xs;
-  const ys = seriesArg(args, context, 1);
-  if (isSpreadsheetErrorValue(ys)) return ys;
+  const read = xySeriesArgs(args, context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { xs, ys } = read;
   if (ys.values.length !== xs.values.length) return VALUE_ERROR;
   const count = numberArg(args, context, COUNT_AT);
   if (isSpreadsheetErrorValue(count)) return count;
