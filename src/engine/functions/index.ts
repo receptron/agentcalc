@@ -38,6 +38,7 @@ import "./findpeaks";
 import "./lowess";
 import "./hamilton-filter";
 import "./whittaker";
+import "./lttb";
 import "./savgol";
 import "./append";
 import "./time-series-diagnostics";
