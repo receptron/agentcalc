@@ -3,6 +3,7 @@
  * characters are checked, with Excel's error for a failure.
  */
 import type { CellValue } from "./types";
+import type { SpreadsheetError } from "./spreadsheet-errors";
 import { concatOperands, concatToSum, joinedOperands } from "./concatPrecedence";
 import { isSafeArithmetic, separateRepeatedSigns } from "./translateFormula";
 import { stripOuterParens } from "./outerParens";
@@ -20,7 +21,11 @@ import type { EvaluatorContext } from "./evaluatorContext";
 /** What an arithmetic expression answers operator by operator (`=1/0+(-1)^0.5` is #DIV/0!,
  *  `=1E300*1E300` #NUM!, `=EXP(-720)*1` 0), or `fallback` when it is not one arithmeticOutcome reads. */
 function orderedAnswer(jsExpr: string, fallback: number | FormulaError): number {
-  const outcome = arithmeticOutcome(jsExpr) ?? fallback;
+  return outcomeAnswer(arithmeticOutcome(jsExpr) ?? fallback);
+}
+
+/** A number, or the error thrown as the formula error it stands for. */
+function outcomeAnswer(outcome: number | FormulaError | SpreadsheetError): number {
   if (typeof outcome === "number") return outcome;
   if (isFormulaError(outcome)) throw outcome;
   throw outcome.code === "#DIV/0!" ? divZeroError() : propagatedError(outcome.code);
@@ -42,7 +47,7 @@ function evalValidatedExpression(jsExpr: string): CellValue {
   const ordered = arithmeticOutcome(jsExpr);
   // Where the expression is arithmetic read here, its answer is this one whatever JavaScript makes of it, and a chain
   // of thousands of operators would pass JavaScript's parser's nesting depth.
-  if (ordered !== null) return withoutNegativeZero(orderedAnswer(jsExpr, ordered));
+  if (ordered !== null) return withoutNegativeZero(outcomeAnswer(ordered));
   let result: unknown;
   try {
     // eslint-disable -- sonarjs/code-eval
