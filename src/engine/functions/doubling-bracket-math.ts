@@ -8,6 +8,8 @@
 export interface BracketRule {
   top: (start: number, isBelowRoot: (x: number) => boolean) => number;
   midpoint: (low: number, high: number) => number;
+  /** The largest answer the rule gives. */
+  cap: number;
 }
 
 /** The first doubling of `start` not below the root, or the last one below the largest double. */
@@ -27,11 +29,11 @@ export function doubledBracketTop(start: number, isBelowRoot: (x: number) => boo
 /** (low + high) / 2, halved first where the sum would overflow. */
 export const bracketMidpoint = (low: number, high: number): number => (Number.isFinite(low + high) ? (low + high) / 2 : low / 2 + high / 2);
 
-export const TO_LARGEST_DOUBLE: BracketRule = { top: doubledBracketTop, midpoint: bracketMidpoint };
-
-/** The rule that stops at the cap and adds before halving. A caller whose next step cannot resolve a tail past the cap
- *  keeps it, so it answers as it did before the largest double was tried. */
-export const CAPPED_BELOW_LARGEST: BracketRule = { top: cappedBracketTop, midpoint: (low, high) => (low + high) / 2 };
+export const TO_LARGEST_DOUBLE: BracketRule = { top: doubledBracketTop, midpoint: bracketMidpoint, cap: Number.MAX_VALUE };
 
 /** The cap itself: the last doubling of 1 the capped rule tries. */
 export const BRACKET_CAP = cappedBracketTop(1, () => true);
+
+/** The rule that stops at the cap and adds before halving. A caller whose next step cannot resolve a tail past the cap
+ *  keeps it, so it answers as it did before the largest double was tried. */
+export const CAPPED_BELOW_LARGEST: BracketRule = { top: cappedBracketTop, midpoint: (low, high) => (low + high) / 2, cap: BRACKET_CAP };
