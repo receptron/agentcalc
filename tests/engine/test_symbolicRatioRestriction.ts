@@ -3,14 +3,23 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { fraction, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
-import { joined, keepsRestriction, TOO_WIDE, zerosOf } from "../../src/engine/functions/symbolic-ratio-restriction.ts";
+import { fraction, polyMultiply, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
+import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
+import { joined, keepsRestriction, splitsSum, TOO_WIDE, zerosOf, type RatioParts } from "../../src/engine/functions/symbolic-ratio-restriction.ts";
 
 const poly = (...coefficients: number[]): RationalPolynomial => coefficients.map((c) => fraction(BigInt(c)));
 const MAX_DEGREE = 30;
 const ONE = poly(1);
 const X = poly(0, 1);
 const X_SQUARED = poly(0, 0, 1);
+const WIDE_DEGREE = 40;
+const [TOP_DEGREE, BOTTOM_DEGREE] = [60, 30];
+
+/** x times a dense polynomial with coefficients near 10^13, whose exact remainders pass the bounded work. */
+const denseWithZeroAt0 = (degree: number, phase: number): RationalPolynomial => [
+  fraction(0n),
+  ...Array.from({ length: degree }, (_, k) => fraction(BigInt(Math.floor(1e13 * (1.2 + Math.sin(k + phase)))))),
+];
 
 describe("symbolic-ratio-restriction", () => {
   it("keeps a divisor monic and none for a constant or the zero polynomial, and marks one past the degree limit", () => {
@@ -30,19 +39,63 @@ describe("symbolic-ratio-restriction", () => {
   });
 
   it("keeps a ratio only where its reduced divisor has every zero", () => {
-    assert.equal(keepsRestriction({ top: X, bottom: X }, [X], MAX_DEGREE), false);
-    assert.equal(keepsRestriction({ top: poly(1), bottom: X }, [X], MAX_DEGREE), true);
-    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X], MAX_DEGREE), true);
-    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X_SQUARED], MAX_DEGREE), true);
-    assert.equal(keepsRestriction({ top: X, bottom: poly(0, -1, 1) }, [X_SQUARED, poly(-1, 1)], MAX_DEGREE), false);
-    assert.equal(keepsRestriction({ top: poly(1, 0, 1), bottom: poly(1, 0, 1) }, [poly(1, 0, 1)], MAX_DEGREE), false);
-    assert.equal(keepsRestriction({ top: [], bottom: X }, [X], MAX_DEGREE), false);
-    assert.equal(keepsRestriction({ top: [], bottom: ONE }, [], MAX_DEGREE), true);
-    assert.equal(keepsRestriction({ top: poly(3), bottom: ONE }, TOO_WIDE, MAX_DEGREE), false);
+    assert.equal(keepsRestriction({ top: X, bottom: X }, [X]), false);
+    assert.equal(keepsRestriction({ top: poly(1), bottom: X }, [X]), true);
+    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X]), true);
+    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X_SQUARED]), true);
+    assert.equal(keepsRestriction({ top: X, bottom: poly(0, -1, 1) }, [X_SQUARED, poly(-1, 1)]), false);
+    assert.equal(keepsRestriction({ top: poly(1, 0, 1), bottom: poly(1, 0, 1) }, [poly(1, 0, 1)]), false);
+    assert.equal(keepsRestriction({ top: [], bottom: X }, [X]), false);
+    assert.equal(keepsRestriction({ top: [], bottom: ONE }, []), true);
+    assert.equal(keepsRestriction({ top: poly(3), bottom: ONE }, TOO_WIDE), false);
   });
 
-  it("declines a divisor past the degree limit unless there is nothing to keep", () => {
-    assert.equal(keepsRestriction({ top: poly(1), bottom: X_SQUARED }, [X], 1), false);
-    assert.equal(keepsRestriction({ top: poly(1), bottom: X_SQUARED }, [], 1), true);
+  it("keeps a ratio past the degree a rule integrates, and declines one the bounded work cannot settle", () => {
+    const wide = [...Array.from({ length: WIDE_DEGREE }, () => fraction(0n)), fraction(1n)];
+    assert.equal(keepsRestriction({ top: poly(1), bottom: wide }, [X]), true);
+    assert.equal(keepsRestriction({ top: X, bottom: wide }, [wide]), true);
+    assert.equal(keepsRestriction({ top: poly(1, 1), bottom: polyMultiply(wide, poly(1, 1)) }, [poly(1, 1)]), false);
+    const [top, bottom] = [denseWithZeroAt0(TOP_DEGREE, 0), denseWithZeroAt0(BOTTOM_DEGREE, 1)];
+    assert.equal(keepsRestriction({ top, bottom }, [X]), false);
+    assert.equal(keepsRestriction({ top, bottom }, []), true);
+    assert.equal(keepsRestriction({ top: poly(1), bottom }, [top]), false);
+  });
+});
+
+const store = new ExprStore();
+const [LEFT, RIGHT] = [store.variable("a"), store.variable("b")];
+const SUM = store.arithmetic("+", LEFT, RIGHT);
+
+/** splitsSum of a + b, each read as given, the sum's restricted reading declined unless `kept`. */
+function splits(left: RatioParts | null, right: RatioParts | null, sum: RatioParts | null, kept = false, node: Expr = SUM): boolean {
+  const unrestricted = new Map<Expr, RatioParts | null>([
+    [LEFT, left],
+    [RIGHT, right],
+    [SUM, sum],
+  ]);
+  return splitsSum({ read: (part) => (kept ? (unrestricted.get(part) ?? null) : null), readUnrestricted: (part) => unrestricted.get(part) ?? null }, node);
+}
+
+describe("splitsSum", () => {
+  const over = (top: RationalPolynomial, bottom: RationalPolynomial): RatioParts => ({ top, bottom });
+  const X_PLUS_1 = poly(1, 1);
+
+  it("splits what is not a declined readable sum", () => {
+    assert.equal(splits(over(ONE, X), over(ONE, X), over(X, X), false, LEFT), true);
+    assert.equal(splits(over(ONE, X), over(ONE, X), over(poly(2), X), true), true);
+    assert.equal(splits(over(ONE, X), over(ONE, X), null), true);
+  });
+
+  it("splits where the terms share no zero or the sum keeps the shared ones, and not otherwise", () => {
+    assert.equal(splits(over(ONE, X), over(ONE, X_PLUS_1), over(poly(1, 2), poly(0, 1, 1))), true);
+    assert.equal(splits(over(ONE, X_PLUS_1), over(ONE, X_PLUS_1), over(poly(2), X_PLUS_1)), true);
+    assert.equal(splits(over(poly(1, 0, 1), X), over(poly(-1), X), over(X_SQUARED, X)), false);
+    assert.equal(splits(over([], X), over(ONE, X), over(ONE, X)), true);
+    assert.equal(splits(null, over(ONE, X), over(ONE, X)), false);
+  });
+
+  it("declines where the bounded work cannot settle the shared zeros", () => {
+    const [wide, narrow] = [denseWithZeroAt0(TOP_DEGREE, 0), denseWithZeroAt0(BOTTOM_DEGREE, 1)];
+    assert.equal(splits(over(ONE, wide), over(ONE, narrow), over(ONE, ONE)), false);
   });
 });

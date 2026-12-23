@@ -787,7 +787,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
     const ratio = context.read(node);
     const rational = ratio === null ? null : rationalIntegral(context, ratio);
     if (rational !== null) return rational;
-    if (!splitsSum(context, node, MAX_FRACTION_DEGREE)) return null;
+    if (!splitsSum(context, node)) return null;
     if (node.kind === "negate") return outside(integrate(node.operand), algebra.negate);
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;

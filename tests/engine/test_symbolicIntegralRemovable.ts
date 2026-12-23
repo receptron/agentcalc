@@ -18,9 +18,11 @@ const BOUNDED_WORK_MS = 5000;
 const READER_DEGREE = 60;
 const RULE_DEGREE = 30;
 
-/** 1 plus a polynomial of `degree` with coefficients near 10^13, drawn from `phase`. */
-const densePolynomial = (degree: number, phase: number): string =>
-  ["1", ...Array.from({ length: degree }, (_, k) => `${String(Math.floor(1e13 * (1.2 + Math.sin(k + phase))))}*x^${String(k + 1)}`)].join("+");
+/** A polynomial of `degree` with coefficients near 10^13, drawn from `phase`, with a constant 1 unless `zeroAt0`. */
+const densePolynomial = (degree: number, phase: number, zeroAt0 = false): string =>
+  [...(zeroAt0 ? [] : ["1"]), ...Array.from({ length: degree }, (_, k) => `${String(Math.floor(1e13 * (1.2 + Math.sin(k + phase))))}*x^${String(k + 1)}`)].join(
+    "+",
+  );
 
 function answersWithinBound(body: string, expected: string): void {
   const started_ms = performance.now();
@@ -118,15 +120,25 @@ describe("INTEG.TEXT of a divisor or sum past the degree a rule integrates whole
     const divisor = `(${densePolynomial(RULE_DEGREE, 1)})`;
     answersWithinBound(`1/(${densePolynomial(READER_DEGREE, 0)})`, "#N/A");
     answersWithinBound(`EXP((${densePolynomial(READER_DEGREE, 0)})/${divisor})+EXP((${densePolynomial(READER_DEGREE, 2)})/${divisor})`, "#N/A");
+    const sharing = `(${densePolynomial(RULE_DEGREE, 1, true)})`;
+    const [top, other] = [densePolynomial(READER_DEGREE, 0, true), densePolynomial(READER_DEGREE, 2, true)];
+    answersWithinBound(`EXP((${top})/${sharing})+EXP((${other})/${sharing})`, "#N/A");
   });
 
-  it("integrates term by term a sum whose terms share no divisor, past the degree a rule integrates whole", () => {
+  it("declines a wide sum whose terms cancel a divisor between them", () => {
+    ["1/x^16+x-1/x^16", "1/x^31+x-1/x^31"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
+  it("integrates term by term a sum whose terms share no divisor or keep the shared one, past the degree a rule integrates whole", () => {
     [
       ["0/x^31+x", "0/x^31 + 1/2*x^2"],
       ["x^-31+x", "-(1/30)*x^-30 + 1/2*x^2"],
       ["0/x^30+1/(x+1)", "0/x^30 + LN(ABS(x + 1))"],
       ["1/x^16+1/(x+1)^16", "-(1/15*x^-15) - 1/15*(x + 1)^-15"],
       ["0/x^31+1/x", "0/x^31 + LN(ABS(x))"],
+      ["1/x^16+1/x^17", "-(1/15*x^-15) - 1/16*x^-16"],
+      ["1/x+1/x^30", "LN(ABS(x)) - 1/29*x^-29"],
+      ["x^-31+x^-31", "-(1/30)*x^-30 + -(1/30)*x^-30"],
       // A leading coefficient the coprimality prime divides, so the exact remainders settle it.
       ["1/(67108859*x^16)+1/(x+1)^16", "-(1/1006632885*x^-15) - 1/15*(x + 1)^-15"],
     ].forEach(([body, expected]) => assert.equal(integralOf(body), expected, body));

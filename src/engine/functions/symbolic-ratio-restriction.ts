@@ -45,24 +45,26 @@ export const zerosOf = (p: RationalPolynomial, maxDegree: number): Restriction =
 function zerosWithin(p: RationalPolynomial, divisor: RationalPolynomial): boolean {
   if (isConstant(p)) return true;
   const shared = commonFactor(p, divisor);
-  return isConstant(shared) ? false : zerosWithin(quotientOf(p, shared), divisor);
+  return shared === null || isConstant(shared) ? false : zerosWithin(quotientOf(p, shared), divisor);
 }
 
 /**
- * Whether the ratio's reduced divisor has every zero of the restriction: only then is a text built from that ratio an
- * error wherever the part is. A zero without a real root counts too, as the engine's rounded divisor can still be 0 there.
+ * Whether the ratio's reduced divisor is proved to have every zero of the restriction: only then is a text built from
+ * that ratio an error wherever the part is. A zero without a real root counts too, as the engine's rounded divisor can
+ * still be 0 there, and a check the bounded work cannot settle declines.
  */
-export function keepsRestriction(ratio: RatioParts, restriction: Restriction, maxDegree: number): boolean {
+export function keepsRestriction(ratio: RatioParts, restriction: Restriction): boolean {
   if (restriction === TOO_WIDE) return false;
   if (restriction.length === 0) return true;
-  // A divisor past the degree a rule can use is declined before its greatest common divisor is worked out.
-  if (ratio.bottom.length - 1 > maxDegree) return false;
   const reduced = reducedDivisor(ratio);
-  return restriction.every((p) => zerosWithin(p, reduced));
+  return reduced !== null && restriction.every((p) => zerosWithin(p, reduced));
 }
 
 /** The ratio's divisor without the zeros its top shares, a constant for the zero ratio (gcd(0, b) is b). */
-const reducedDivisor = (ratio: RatioParts): RationalPolynomial => quotientOf(ratio.bottom, commonFactor(ratio.top, ratio.bottom));
+function reducedDivisor(ratio: RatioParts): RationalPolynomial | null {
+  const shared = commonFactor(ratio.top, ratio.bottom);
+  return shared === null ? null : quotientOf(ratio.bottom, shared);
+}
 
 /** The two readings of a part: as a ratio for the rules, and as its exact ratio wherever it is one. */
 export interface SumReading {
@@ -75,15 +77,17 @@ export interface SumReading {
  * zero their reduced divisors share; with none shared each term keeps its own points, and otherwise the sum's ratio
  * must keep the shared zeros, as term by term the small terms would be lost and the divisor written again where the
  * engine rounds it apart. A part 0 wherever it has a value has no divisor, so it is split off and written as itself.
+ * A check the bounded work cannot settle declines.
  */
-export function splitsSum(reading: SumReading, node: Expr, maxDegree: number): boolean {
+export function splitsSum(reading: SumReading, node: Expr): boolean {
   const sum = reading.readUnrestricted(node);
   const isSumNode = node.kind === "arithmetic" && (node.operator === "+" || node.operator === "-");
   if (!isSumNode || sum === null || reading.read(node) !== null) return true;
   const [left, right] = [reading.readUnrestricted(node.left), reading.readUnrestricted(node.right)];
   if (left === null || right === null) return false;
-  const shared = commonFactor(reducedDivisor(left), reducedDivisor(right));
-  return isConstant(shared) || keepsRestriction(sum, [monic(shared)], maxDegree);
+  const [a, b] = [reducedDivisor(left), reducedDivisor(right)];
+  const shared = a === null || b === null ? null : commonFactor(a, b);
+  return shared !== null && (isConstant(shared) || keepsRestriction(sum, [monic(shared)]));
 }
 
 /** A whole exponent's value when the exponent reads as one, else null. */

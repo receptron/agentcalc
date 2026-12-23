@@ -232,7 +232,7 @@ function restricted(readUnrestricted: RatioReader, hasX: (node: Expr) => boolean
   const restriction = restrictionOf(reading, childrenOf);
   return memoised((node) => {
     const ratio = readUnrestricted(node);
-    return ratio === null || !keepsRestriction(ratio, restriction(node), maxDegree) ? null : ratio;
+    return ratio === null || !keepsRestriction(ratio, restriction(node)) ? null : ratio;
   });
 }
 
@@ -240,8 +240,8 @@ function restricted(readUnrestricted: RatioReader, hasX: (node: Expr) => boolean
  * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part from numbers alone is read
  * exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as long
  * as the part as a whole agrees; a part with x the engine has one constant for is read through its parts and checked
- * the same way. A part the engine answers an error for is read as nothing. The restricted reading declines a divisor
- * past `maxDivisorDegree`, the largest a rule integrates.
+ * the same way. A part the engine answers an error for is read as nothing. The restricted reading declines a part
+ * holding a divisor or power base past `maxDivisorDegree`, the largest a rule integrates.
  */
 export function ratioReading(isX: (node: Expr) => boolean, maxDivisorDegree: number): RatioReading {
   const hasX = memoised((node: Expr): boolean => isX(node) || childrenOf(node).some(hasX));
