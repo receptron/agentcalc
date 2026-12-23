@@ -100,16 +100,15 @@ function armsArg(args: string[], context: FunctionContext): Read<Arms> {
   return armsOf([successesA, trialsA], [successesB, trialsB], [priorA, priorB]);
 }
 
-/** Both arms and their quadrature: past ordinary counts (`isLargeCount`) the failures are counted first and the
- *  large-count quadrature integrates; otherwise the shapes are summed left to right, as before that route existed. */
+/** Both arms, the failures counted before the prior is added (`betaShapes`), and their quadrature: past ordinary
+ *  counts (`isLargeCount`) the large-count quadrature integrates. */
 function armsOf(countsA: readonly [number, number], countsB: readonly [number, number], prior: readonly [number, number]): Arms {
-  const largeCount = isLargeCount(countsA[1], countsB[1]);
   const arm = ([successes, trials]: readonly [number, number]): BetaShape => {
-    if (!largeCount) return { alpha: prior[0] + successes, beta: prior[1] + trials - successes };
     const [alpha, beta] = betaShapes(successes, trials, prior);
     return { alpha, beta };
   };
-  return { a: arm(countsA), b: arm(countsB), quadrature: largeCount ? LARGE_COUNT_QUADRATURE : ORDINARY_COUNT_QUADRATURE };
+  const quadrature = isLargeCount(countsA[1], countsB[1]) ? LARGE_COUNT_QUADRATURE : ORDINARY_COUNT_QUADRATURE;
+  return { a: arm(countsA), b: arm(countsB), quadrature };
 }
 
 // BAYES.ABTEST(successes_a, trials_a, successes_b, trials_b, [prior_a], [prior_b], [part], [level]).

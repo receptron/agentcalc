@@ -39,14 +39,19 @@ export function tailsArg(args: string[], context: FunctionContext, at: number): 
   return word ?? numberFromCalculated(arg, value, context);
 }
 
-/** Whether a call's text asks for the detail: its last argument is the literal TRUE. Such a call is read
- *  as a table inside a formula (`INDEX(T.TEST(…, TRUE), 1, 2)`); a whole formula spills whatever
- *  the flag's value. */
-const asksDetail = (call: string): boolean =>
-  parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")))
-    .at(-1)
-    ?.trim()
-    .toUpperCase() === "TRUE";
+/** Whether a call's text asks for the detail: its argument at `at` (the last when left out) is the literal TRUE.
+ *  Such a call is read as a table inside a formula (`INDEX(T.TEST(…, TRUE), 1, 2)`); a whole formula spills
+ *  whatever the flag's value. */
+const asksDetailAt =
+  (at = -1) =>
+  (call: string): boolean =>
+    parseFunctionArgs(call.slice(call.indexOf("(") + 1, call.lastIndexOf(")")))
+      .at(at)
+      ?.trim()
+      .toUpperCase() === "TRUE";
 
 /** The registration fields of a test whose detail spills. */
-export const DETAIL_SPILLS: Pick<FunctionDefinition, "spills" | "answersTableFor"> = { spills: true, answersTableFor: asksDetail };
+export const DETAIL_SPILLS: Pick<FunctionDefinition, "spills" | "answersTableFor"> = { spills: true, answersTableFor: asksDetailAt() };
+
+/** The registration fields of a test whose detail flag is the argument at `at`, an argument after it. */
+export const detailSpillsAt = (at: number): Pick<FunctionDefinition, "spills" | "answersTableFor"> => ({ spills: true, answersTableFor: asksDetailAt(at) });

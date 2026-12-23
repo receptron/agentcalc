@@ -17,6 +17,7 @@ import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { feasibleStart, onEveryRow, scalesLosslessly, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
+import { meetsEveryRowAtScale } from "./quadratic-row-miss-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface QuadraticProgramSpec {
@@ -147,10 +148,14 @@ const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOp
   optimumOf(run.curvature, spec, run.rows, heldBoxes(spec.bounds, run.problem.constraints, run.found.working), run.found);
 
 /** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
- *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
+ *  unbounded, a search passes its move budget, or the optimum misses a stated row past meetsEveryRowAtScale; #VALUE!
+ *  when Q is not symmetric. */
 export function solveQuadraticProgram(spec: QuadraticProgramSpec, options: SolveOptions = {}): QuadraticOptimum | SpreadsheetError {
   const run = searched(spec, options);
-  return isSpreadsheetErrorValue(run) ? run : optimumSearched(spec, run);
+  if (isSpreadsheetErrorValue(run)) return run;
+  const optimum = optimumSearched(spec, run);
+  // The drift clause can pass a point that meets no row (nearly dependent equalities with free variables).
+  return isSpreadsheetErrorValue(optimum) || meetsEveryRowAtScale(run.rows, optimum.x) ? optimum : NUM_ERROR;
 }
 
 /** The optimum and each row's multiplier λ, Q·x + c + Σ λᵢ·aᵢ = 0 over the rows the search ends holding (0 elsewhere,
@@ -160,7 +165,8 @@ export interface QuadraticOptimumWithMultipliers extends QuadraticOptimum {
   equalityMultipliers: number[];
 }
 
-/** solveQuadraticProgram's optimum, with the multipliers of the working set it ends on. */
+/** The search's optimum, with the multipliers of the working set it ends on; without solveQuadraticProgram's last row
+ *  check, so it can answer where that is #NUM!. */
 export function solveQuadraticProgramWithMultipliers(
   spec: QuadraticProgramSpec,
   options: SolveOptions = {},
