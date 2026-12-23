@@ -16,6 +16,7 @@ Regenerate with:  MPLBACKEND=Agg uv run --with mpmath==1.3.0 python -I tests/too
 
 import json
 import random
+import sys
 from pathlib import Path
 
 import mpmath
@@ -32,6 +33,10 @@ ROOT_CAP = 1e300
 BISECTIONS = 400
 # #152's examples (ν, q), and the re-measured ones in its claim comment.
 EXAMPLES = [(1e-5, 0.49999), (1e-5, 0.4999), (1e-3, 0.4), (1e-3, 0.25), (1e-2, 0.4), (0.01, 0.1), (0.002, 0.2)]
+# Roots a few units past the doubling that the rounded tail stops at, and roots just either side of the largest double,
+# whose rounded tail there reads the wrong side. A root past it is written as "past".
+BOUNDARIES = [(0.8, 0.17019427831956646), (0.001, 0.2496567295939512), (0.002, 0.1199942005314541), (0.003, 0.05881932731455953)]
+LARGEST_DOUBLE = sys.float_info.max
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)
@@ -48,11 +53,11 @@ def upper_tail(t, df):
     return HALF - HALF * front * mpmath.hyp2f1(b + HALF, 1, mpmath.mpf(3) / 2, x)
 
 
-def quantile(q, df):
-    """The t > 0 with P(T > t) = q, bisected in ln t, or None where it is past ROOT_CAP."""
+def quantile(q, df, cap=ROOT_CAP):
+    """The t > 0 with P(T > t) = q, bisected in ln t, or None where it is past cap."""
     q = mpmath.mpf(q)
     df = mpmath.mpf(df)
-    low, high = mpmath.log(mpmath.mpf(10) ** -300), mpmath.log(mpmath.mpf(ROOT_CAP))
+    low, high = mpmath.log(mpmath.mpf(10) ** -300), mpmath.log(mpmath.mpf(cap))
     if upper_tail(mpmath.exp(high), df) > q:
         return None
     for _ in range(BISECTIONS):
@@ -79,9 +84,16 @@ def drawn_rows():
     return rows
 
 
+def boundary_row(df, q):
+    root = quantile(q, df, LARGEST_DOUBLE)
+    return {"df": df, "q": q, "past": True} if root is None else {"df": df, "q": q, "t": float(root)}
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
-    FIXTURE.write_text(json.dumps({"examples": examples, "drawn": drawn_rows()}, indent=2) + "\n")
+    assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
+    boundaries = [boundary_row(df, q) for df, q in BOUNDARIES]
+    FIXTURE.write_text(json.dumps({"examples": examples, "drawn": drawn_rows(), "boundaries": boundaries}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

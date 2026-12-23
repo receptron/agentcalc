@@ -216,9 +216,13 @@ const directionOf = (equation: QuantileEquation): number => (equation.falling ? 
 const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
 
 /** Whether t is below the root. Whether the root is a double at all is decided at the largest double, where a measure
- *  that keeps more than its rounding is read: a rounded mass equal to the target there leaves the root on either side. */
+ *  that keeps more than its rounding is read: the pair residual where it is trusted, else the central mass's own test.
+ *  A rounded measure there can be off by more than the root's distance from the largest double. */
 function isBelowRootAt(equation: QuantileEquation, t: number, df: number): boolean {
-  if (t === Number.MAX_VALUE && equation.reachesTarget !== undefined) return !equation.reachesTarget(t, df);
+  if (t !== Number.MAX_VALUE) return isBelowRoot(equation, equation.measure(t, df));
+  const share = equation.scale === 1 ? pairRootShare(t, df, equation.target, equation.falling) : undefined;
+  if (share !== undefined) return share > 0;
+  if (equation.reachesTarget !== undefined) return !equation.reachesTarget(t, df);
   return isBelowRoot(equation, equation.measure(t, df));
 }
 
@@ -242,9 +246,8 @@ const studentDensityAtZero = (df: number): number => (df === Number.POSITIVE_INF
 function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
   if (massTarget === 0) return 0;
   const equation = quantileEquation(q, scaledTarget, scale, rule, massTarget);
-  const top = upperBracket(equation, df);
-  if (Number.isNaN(top)) return Number.NaN;
-  const bracket = { low: 0, high: top };
+  const bracket = { low: 0, high: upperBracket(equation, df) };
+  if (Number.isNaN(bracket.high)) return Number.NaN;
   // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
   const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
   const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
@@ -254,7 +257,8 @@ function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale
     state.t = next;
     if (converged) break;
   }
-  return equation.scale === 1 ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), top) : state.t;
+  // Bounded by the rule's cap, not the bracket: the rounded measure can stop the doubling a few units short of the root.
+  return equation.scale === 1 ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), rule.cap) : state.t;
 }
 
 /** The t with P(T > t) = q, for 0 < q < 1. */

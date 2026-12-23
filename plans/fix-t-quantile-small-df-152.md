@@ -18,7 +18,10 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   The step is taken only below ν = 1, only for a step under 2⁻³⁰ of t (a longer one means the search stopped at its
   cap on purpose), and only where the pair's error bound over the rate is under half a unit of t. At a tiny ν the
   rate is about as small as ν, and the step would move the search's answer off rather than onto the root.
-- `distribution-math.ts`: `studentUpperQuantileHalf` polishes an unscaled search's root, capped at its bracket.
+- `distribution-math.ts`: `studentUpperQuantileHalf` polishes an unscaled search's root, bounded by its rule's cap
+  (`BracketRule.cap`), not by the bracket: the rounded tail can stop the doubling a few units short of the root.
+  Whether a root is past the largest double is read from the pair residual there where it is trusted, before the
+  central mass's own test and the rounded measure.
   `isCappedStudentCriticalPastCap` reads the side of the cap from the same pair residual where it is trusted, so
   `BAYES.NORMAL`'s choice between the search and the log route agrees with the polished root. The rounded tail at
   the cap can be off by more than the root's distance from it.
@@ -32,5 +35,8 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   `BAYES.NORMAL` case whose root mpmath puts just below the cap.
 - `tests/tools/generate_student_cdf_pair_reference.py`: `halfRise` rows at tiny shapes and on both sides of z = 40.
   `test_studentCdfPair.ts` tightens the allowed gap to pair precision.
-- Old-versus-new differential of the rounded CDF over generated t and ν (ν from 1e-20 up): bit-identical.
+- The generator's `boundaries` group: roots a few units past a doubling, and roots on either side of the largest double.
+- Old-versus-new differential of the rounded CDF over generated t and ν (ν from 1e-20 up): bit-identical on the sample.
+- Scope of the one-unit claim: only where the pair residual is trusted. Elsewhere (a tiny ν, or a far t at a small ν,
+  such as ν = 0.1 at q = 1e-15) the search's root stays, off in its last digits as before.
 - Mutation checks: undo the pair sum, the z = 40 start, the trust bound or the pair-read cap side, and a suite fails.

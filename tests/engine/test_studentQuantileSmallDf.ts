@@ -38,14 +38,35 @@ interface QuantileRow {
 const isQuantileRow = (value: unknown): value is QuantileRow =>
   typeof value === "object" && value !== null && ["df", "q", "t"].every((key) => typeof Reflect.get(value, key) === "number");
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/student-quantile-small-df-reference.json", import.meta.url), "utf8"));
-const rowsOf = (key: string): QuantileRow[] => {
+interface BoundaryRow {
+  df: number;
+  q: number;
+  t?: number;
+  past?: true;
+}
+const isBoundaryRow = (value: unknown): value is BoundaryRow =>
+  typeof value === "object" &&
+  value !== null &&
+  ["df", "q"].every((key) => typeof Reflect.get(value, key) === "number") &&
+  (typeof Reflect.get(value, "t") === "number" || Reflect.get(value, "past") === true);
+/** A fixture group, every row of it of the given shape: a row that is not fails the suite rather than being dropped. */
+function groupOf<Row>(key: string, isRow: (value: unknown) => value is Row): Row[] {
   const rows: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined;
-  return Array.isArray(rows) ? rows.filter(isQuantileRow) : [];
-};
-const ROWS = [...rowsOf("examples"), ...rowsOf("drawn")];
+  if (!Array.isArray(rows) || !rows.every(isRow)) throw new Error(`fixture group ${key} is missing or malformed`);
+  return rows;
+}
+const EXAMPLES = groupOf("examples", isQuantileRow);
+const ROWS = [...EXAMPLES, ...groupOf("drawn", isQuantileRow)];
+const BOUNDARIES = groupOf("boundaries", isBoundaryRow);
+// #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
+const EXAMPLE_COUNT = 7;
 
 /** How many doubles apart a and b are, both positive and finite. */
 function unitsApart(a: number, b: number): number {
+  assert.ok(
+    [a, b].every((x) => x > 0 && Number.isFinite(x)),
+    `${a} and ${b} are not both positive and finite`,
+  );
   const [low, high] = a < b ? [a, b] : [b, a];
   const state = { at: low, count: 0 };
   while (state.at < high && state.count <= UNITS_ALLOWED) {
@@ -57,10 +78,20 @@ function unitsApart(a: number, b: number): number {
 
 describe("Student's t quantile at a fractional ν (#152)", () => {
   it("is mpmath's root, or a neighbour of it, at #152's examples and generated ν and q", () => {
-    assert.ok(ROWS.length > 0);
+    assert.equal(EXAMPLES.length, EXAMPLE_COUNT);
     ROWS.forEach(({ df, q, t }) => {
       assert.ok(unitsApart(studentUpperQuantile(q, df), t) <= UNITS_ALLOWED, `ν ${df}, q ${q}: ${studentUpperQuantile(q, df)} against ${t}`);
       assert.ok(unitsApart(-studentQuantile(q, df), t) <= UNITS_ALLOWED, `ν ${df}, p ${q}`);
+    });
+  });
+
+  it("moves past the doubling the rounded tail stops at, and reads the largest double's side from the pair", () => {
+    assert.ok(BOUNDARIES.some((row) => row.past) && BOUNDARIES.some((row) => !row.past));
+    BOUNDARIES.forEach(({ df, q, t }) => {
+      const found = studentUpperQuantile(q, df);
+      if (t === undefined) assert.ok(Number.isNaN(found), `ν ${df}, q ${q}: ${found} where the root is past the largest double`);
+      else assert.ok(unitsApart(found, t) <= UNITS_ALLOWED, `ν ${df}, q ${q}: ${found} against ${t}`);
+      assert.ok(cappedStudentUpperQuantile(q, df) <= BRACKET_CAP);
     });
   });
 
