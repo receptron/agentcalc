@@ -9,10 +9,11 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { repeatedMeasuresTable } from "./anova-rm-math";
-import { firstErrorCell } from "./completeRows";
+import { blockFirstError, type CellBlock } from "./cellBlock";
 import { labelCodes, longData } from "./long-data-math";
 import { manovaTable } from "./manova-math";
-import { booleanArg, cellGrid, isLeftOut } from "./table-args";
+import { laidOutRows, oversizedLineOf } from "./oversizedBlock";
+import { booleanArg, cellGridUnlessOversized, isLeftOut } from "./table-args";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -24,18 +25,18 @@ const DEFAULT_NAMES = ["within1", "within2"];
 const lineOf = (grid: CellValue[][]): Read<CellValue[]> => (grid.length === 1 || grid.every((row) => row.length === 1) ? grid.flat() : VALUE_ERROR);
 
 /** The grids as lines, or the first that is not one. */
-function linesOf(grids: CellValue[][][]): Read<CellValue[][]> {
-  const lines = grids.map(lineOf);
+function linesOf(grids: readonly CellBlock[]): Read<CellValue[][]> {
+  const lines = grids.map((grid) => oversizedLineOf(grid, lineOf));
   return lines.find(isSpreadsheetErrorValue) ?? lines.filter((line): line is CellValue[] => !isSpreadsheetErrorValue(line));
 }
 
 /** The data arguments at `indexes`, each read once. */
-const gridsAt = (args: string[], context: FunctionContext, indexes: readonly number[]): CellValue[][][] =>
-  indexes.map((index) => cellGrid(args, context, index));
+const gridsAt = (args: string[], context: FunctionContext, indexes: readonly number[]): CellBlock[] =>
+  indexes.map((index) => cellGridUnlessOversized(args, context, index));
 
 /** The first error cell of the data grids, header rows included, in argument order: it comes before an error in
  *  has_header or a range of the wrong shape. */
-const firstDataError = (grids: CellValue[][][]): SpreadsheetError | undefined => grids.map(firstErrorCell).find((error) => error !== undefined);
+const firstDataError = (grids: readonly CellBlock[]): SpreadsheetError | undefined => grids.map(blockFirstError).find((error) => error !== undefined);
 
 /** The effect names: the within lines' first cells under a header, else within1 and within2. */
 const effectNames = (withinLines: readonly CellValue[][], hasHeader: boolean): string[] =>
@@ -63,13 +64,15 @@ const repeatedMeasuresHandler: FunctionHandler = (args, context) => {
 
 // MANOVA(responses, groups, [has_header])
 const manovaHandler: FunctionHandler = (args, context) => {
-  const [responses = [], groupGrid = []] = gridsAt(args, context, [0, 1]);
-  const failed = firstDataError([responses, groupGrid]);
+  const [responseBlock = [], groupGrid = []] = gridsAt(args, context, [0, 1]);
+  const failed = firstDataError([responseBlock, groupGrid]);
   if (failed) return failed;
   const hasHeader = booleanArg(args, context, MANOVA_HEADER_AT);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const groups = lineOf(groupGrid);
+  const groups = oversizedLineOf(groupGrid, lineOf);
   if (isSpreadsheetErrorValue(groups)) return groups;
+  const responses = laidOutRows(responseBlock);
+  if (isSpreadsheetErrorValue(responses)) return responses;
   const data = hasHeader ? longData(responses.slice(1), [groups.slice(1)]) : longData(responses, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
