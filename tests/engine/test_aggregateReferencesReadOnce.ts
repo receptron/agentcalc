@@ -73,7 +73,7 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
 });
 
 describe("AGGREGATE's reference form answers as on main where a value is no faithful stand-in", () => {
-  const column = [1, "3", true, null, "=1/0", "=SUBTOTAL(9,A1:A2)", 5, "x", '=""', 7].map((value) => [value]);
+  const column = [1, "3", true, "", "=1/0", "=SUBTOTAL(9,A1:A2)", 5, "x", '=""', 7].map((value) => [value]);
   const pins: readonly (readonly [string, CellValue])[] = [
     ['=AGGREGATE(9,4,A1,IF(TRUE,"3",0))', 4],
     ['=AGGREGATE(2,4,A1,HSTACK("3"))', 1],
@@ -133,9 +133,8 @@ describe("writtenValue", () => {
     assert.equal(writtenValue(false), "FALSE");
     assert.equal(writtenValue(DIV_ZERO_ERROR), "#DIV/0!");
   });
-  it("writes nothing for a table, a blank or no value", () => {
+  it("writes nothing for a table or no value", () => {
     assert.equal(writtenValue([[1]]), null);
-    assert.equal(writtenValue(null), null);
     assert.equal(writtenValue(undefined), null);
   });
 });

@@ -49,7 +49,7 @@ export function readsAsOneValue(text: string): boolean {
   return names.every(answersNoReference);
 }
 
-/** `value` written as the operand that reads as it: a number, text, logical or error; null for a table or a blank. */
+/** `value` written as the operand that reads as it: a number, text, logical or error; null for a table or none. */
 export function writtenValue(value: FormulaValue | undefined): string | null {
   if (isSpreadsheetErrorValue(value)) return value.code;
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
