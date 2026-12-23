@@ -20,6 +20,9 @@ export const transpose = (matrix: Matrix): Matrix => (matrix[0] ?? []).map((_, c
 
 export const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
 
+export const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
+  left.reduce((sum, value, index) => sum + (value - (right[index] ?? 0)) ** 2, 0);
+
 /** Each entry times 2^exponent, exact while it stays in the number range. */
 export const shiftedMatrix = (matrix: Matrix, exponent: number): Matrix => matrix.map((row) => row.map((value) => timesPowerOfTwo(value, exponent)));
 

@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
-const DRAWS_A_CHART = "SPARKLINE";
+export const DRAWS_A_CHART = "SPARKLINE";
 
 /** Whether an argument's value read ahead may stand for the call's own reading of it: every name written in it
  *  (outside literals) is a reference, a logical or a call `keptCall` permits that answers alike and draws no
