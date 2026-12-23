@@ -305,21 +305,15 @@ function paired(operands: readonly RangeOperand[]): RangeOperand[] {
  *  one operand may leave a run of one. */
 function operandRuns(tokens: readonly FormulaToken[], reading: Reading): RangeChain[] {
   const runs: RangeChain[] = [];
-  let reached = (reading.from ?? 0) - 1;
-  tokens.forEach((token, index) => {
-    if (index <= reached || !isOther(token, RANGE_OPERATOR)) return;
-    const extents = chainExtents(tokens, index);
-    if (extents === undefined) return;
-    reached = extents.at(-1)?.last ?? index;
-    runs.push({
-      operands: paired(
-        withSheetSpans(
-          tokens,
-          extents.map((extent) => unpairedOperand(tokens, extent, reading)),
-        ),
-      ),
-    });
-  });
+  // Loops, not forEach and map: a chain nested in an operand recurses through here, and each callback is a frame a level.
+  for (let index = reading.from ?? 0; index < tokens.length; index += 1) {
+    const extents = isOther(tokens[index], RANGE_OPERATOR) ? chainExtents(tokens, index) : undefined;
+    if (extents === undefined) continue;
+    const operands: RangeOperand[] = [];
+    for (const extent of extents) operands.push(unpairedOperand(tokens, extent, reading));
+    runs.push({ operands: paired(withSheetSpans(tokens, operands)) });
+    index = extents.at(-1)?.last ?? index;
+  }
   return runs;
 }
 

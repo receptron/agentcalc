@@ -26,9 +26,12 @@ inside a pass. No batching of passes (#286 stays open), no memo kept across pass
   a `(` group whose kind the map already holds and no `{` or `}` stands in it. Inside such a group every `(` pairs
   inside, so a run begun at a `:` in it starts after the content's first token (never the covering run) and ends inside
   it (never moves the scan past the group). Runs from later `:` are read as before.
-- The scan's start travels in the `Reading` (`from`), so the recursive `operandRuns` call takes main's two arguments
-  and `wholeOperands` holds no more locals than main's: a deep right nest overflows the stack no earlier than on main
-  (cold processes, with and without `--jitless`).
+- The scan's start travels in the `Reading` (`from`), so the recursive `operandRuns` call takes main's two arguments,
+  and `operandRuns` reads with loops rather than `forEach` and `map`, so the recursive path (`operandRuns` →
+  `unpairedOperand` → `bracketedKind` → `wholeOperands`) holds two fewer JavaScript callback frames a level than main's.
+  Cold without preceding work, and under `--jitless`, a deep right nest reaches deeper than on main. After warm-up the
+  depth reached is not ordered: main's own grows with the work before the descent, which compiles its readers, so a
+  formula whose long left nest precedes a deep right nest can reach deeper on main (Codex round 2, settled in-round).
 - The skip is taken only for a remembered group: otherwise the scan reads the nested chains inner first as main does,
   filling the memo, so a group wrapping a deep nest (`A1:((…(A1):B2…))`) does not recurse once per level where main
   did not.
@@ -51,6 +54,5 @@ inside a pass. No batching of passes (#286 stays open), no memo kept across pass
 ## Left open
 
 - #354: the rewrite still takes a pass per level, and each pass rereads each top-level chain's operands (partner scans,
-  slices), so a left nest is about cubic in its depth, not near linear. A right nest takes the same time and stack as
-  on main.
+  slices), so a left nest is about cubic in its depth, not near linear. A right nest takes the same time as on main.
 - #286: the flat families still take a pass per bracket pair.
