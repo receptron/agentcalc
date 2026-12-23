@@ -20,7 +20,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
-import { keepsReading, readsAsOneValue, writtenValue } from "../aggregateCalculated";
+import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -110,9 +110,12 @@ function referenceReading(arg: string, context: FunctionContext): ReferenceReadi
   return referenced(arg, context).kind;
 }
 
+/** Whether a written argument is a call that may answer a reference, which `argumentKind` tells as undecided unread. */
+const argumentIsUndecided = (text: string): boolean => mayAnswerReference(text) && !isSoleReference(text.trim());
+
 /** An argument's kind; a call is told without evaluating it, as it keeps the reading it had anyway. */
 const argumentKind = (arg: string, context: FunctionContext): AggregateArgumentKind =>
-  mayAnswerReference(arg) && !isSoleReference(arg.trim()) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
+  argumentIsUndecided(arg) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
 
 /** How a written fourth argument that is no plain reference reads, with its value where that reading calculated one,
  *  and `decided`: what k is read again as, the reference or operand a choice reached (the LET, for one
@@ -133,6 +136,18 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
   // An error the calculation answered is the value k was read as; a failed reference or a throw is read again.
   const value = reading.kind === "error" && reading.returned ? reading.error : undefined;
   return { text, kind: reading.kind, value, decided: reading.read };
+}
+
+/** Whether functions 1–13 may leave the fourth argument unread ahead: a call that may answer a reference is told
+ *  "undecided" from its text alone, so it is never lifted nor refused, and its value is handed on only where
+ *  `keepsReading` permits, so reading it ahead only calculates it twice. Only for a choice whose calculation has no
+ *  effect but its value (`isCellFreeChoice`), beside arguments that are each empty or a sole reference: anything else
+ *  keeps its reading ahead, whose timing may decide a spill, a diagnostic or a chart. */
+function readingUnused(functionNumber: number, args: string[]): boolean {
+  const text = args[K_INDEX];
+  if (takesArrayAndK(functionNumber) || text === undefined || !argumentIsUndecided(text) || keepsReading(text)) return false;
+  const others = args.filter((_, index) => index >= LEADING_ARGS && index !== K_INDEX);
+  return isCellFreeChoice(text) && others.every((arg) => arg.trim() === "" || isSoleReference(arg.trim()));
 }
 
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */
@@ -194,7 +209,7 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const call = { functionNumber, optionsNumber, context };
-  const fourth = withLiftingValue(functionNumber, readFourth(args, context), context);
+  const fourth = readingUnused(functionNumber, args) ? null : withLiftingValue(functionNumber, readFourth(args, context), context);
   const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
   if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));
