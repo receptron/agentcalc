@@ -69,7 +69,7 @@ function bounds(incidence: number, variance: number): [number | null, number | n
   return [Math.exp(-Math.exp(centre + spread)), Math.exp(-Math.exp(centre - spread))];
 }
 
-/** The sums after one time: F is exactly 1, its variance 0, once every subject has had the cause. */
+/** The sums after one time: F is exactly 1, its variance 0, where everyone still at risk has the cause and no other cause came before. */
 function stepped(sums: Sums, atRisk: number, cause: number, competing: number): { sums: Sums; certain: boolean } {
   const events = cause + competing;
   const competed = sums.competed || competing > 0;

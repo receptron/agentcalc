@@ -19,13 +19,15 @@ cause's cumulative incidence is the same in every group.
 - Interval cells where F is 0 or 1 are `#DIV/0!`. Where everyone at risk has an event, the Greenwood term that diverges is
   multiplied by zero; it is left out, so the variance stays finite where lifelines and scikit-survival have NaN.
 - GRAY.TEST spills `chisq`, `pvalue`, `df` for the given cause, as cmprsk's `cuminc(...)$Tests` (rho = 0, no strata), ties
-  corrected as cmprsk corrects them. Fewer than two groups, or a singular covariance, is `#DIV/0!`.
+  corrected as cmprsk corrects them. The statistic is taken in orthonormal contrasts, so the rank rule does not depend on the
+  groups' order. Fewer than two groups, an absent cause, or a singular covariance is `#DIV/0!`; past a work limit `#NUM!`.
 
 ## References
 
-- `tests/tools/generate_cuminc_reference.py`: scikit-survival (Dinse_Approx, log-log) for every case, lifelines on the
-  tie-free ones, and R cmprsk (est, Gray's test) through `Rscript` when it is installed; cmprsk's values are stored in the
-  fixture so the tests need neither R nor Python.
+- `tests/tools/generate_cuminc_reference.py`: each table is checked against scikit-survival (estimate and interval, where it
+  has both causes and no emptied risk set), lifelines (estimate, variance and interval, where it neither jitters nor drops
+  a time-0 event) and R cmprsk (each group's estimate where the cause happens) through `Rscript`; Gray's test is cmprsk's.
+  The values are stored in the fixture so the tests need neither R nor Python.
 
 ## Files
 

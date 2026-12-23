@@ -2,13 +2,14 @@
  * Gray's test (Gray 1988) that one cause's cumulative incidence is the same in every group, as R cmprsk's
  * cuminc reports it with rho = 0 and no strata. Each group's subdistribution risk set is
  * R_k = n_k(1 - F_k(t-))/S_k(t-); the score of group k is Σ d1_k - d1·R_k/ΣR, and its covariance is Gray's
- * estimate, with cmprsk's correction for tied events. The test is s' V⁻¹ s over the groups but the last.
+ * estimate, with cmprsk's correction for tied events. The scores sum to 0, so the test s' V⁻¹ s is taken in
+ * orthonormal contrasts, where it is cmprsk's and its rank does not depend on the groups' order.
  */
 
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { competingSteps, type CompetingStep, type CompetingSubject } from "./competing-risks-math";
 import { chiSquareUpper } from "./distribution-families-math";
-import { dot } from "./linear-algebra-math";
+import { dot, transpose } from "./linear-algebra-math";
 import { decompose, solve, type Matrix } from "./matrix-math";
 import { sum } from "./survival-math";
 import { singularValues } from "./svd-math";
@@ -40,8 +41,10 @@ interface Moment {
   pooledAfter: number;
 }
 
-/** R's qr tolerance, which cmprsk's rank check uses: a covariance whose singular values span more is singular. */
+/** R's qr tolerance, the one cmprsk's rank check uses, applied here to the singular values in the contrasts. */
 const RANK_TOLERANCE = 1e-7;
+/** (Subjects + 1) × groups³, the dense sums' work (each cause's time adds a groups² term per group), beyond which the test is not attempted. */
+const GRAY_WORK_LIMIT = 100_000_000;
 
 const square = (rows: number, columns: number): Matrix => Array.from({ length: rows }, () => Array.from({ length: columns }, () => 0));
 
@@ -67,7 +70,8 @@ function addScoreAndC(state: GrayState, step: CompetingStep, moment: Moment, a: 
   const events = sum(step.cause);
   if (events > 0) {
     const scale = events / (moment.weight * (1 - state.pooled));
-    state.c = state.c.map((row, i) => row.map((value, j) => value + (a[i]?.[j] ?? 0) * scale));
+    // Only where a is not 0, as cmprsk adds it: once the pooled F reaches 1 the scale is infinite and a is 0.
+    state.c = state.c.map((row, i) => row.map((value, j) => (a[i]?.[j] ? value + (a[i]?.[j] ?? 0) * scale : value)));
   }
   state.score = state.score.map((value, i) => {
     const n = step.atRisk[i] ?? 0;
@@ -134,6 +138,31 @@ function covariance({ v, c, v3, v2 }: GrayState): Matrix {
   );
 }
 
+/** The orthonormal Helmert contrasts: ng - 1 columns orthogonal to the all-ones vector, the space the scores lie in. */
+function contrasts(groupCount: number): Matrix {
+  return Array.from({ length: groupCount }, (_row, i) =>
+    Array.from({ length: groupCount - 1 }, (_column, j) => {
+      const norm = Math.sqrt((j + 1) * (j + 2));
+      if (i <= j) return 1 / norm;
+      return i === j + 1 ? -(j + 1) / norm : 0;
+    }),
+  );
+}
+
+/** Pᵀ M P and Pᵀ s, the covariance and score in the contrasts, whose spectrum is the same whatever the groups' order. */
+function inContrasts(matrix: Matrix, score: readonly number[], basis: Matrix): { matrix: Matrix; score: number[] } {
+  const columns = transpose(basis);
+  const projected = columns.map((left) =>
+    columns.map((right) =>
+      dot(
+        left,
+        matrix.map((row) => dot(row, right)),
+      ),
+    ),
+  );
+  return { matrix: projected, score: columns.map((column) => dot(column, score)) };
+}
+
 /** Whether the covariance's singular values stay within RANK_TOLERANCE of the largest. */
 function isFullRank(matrix: Matrix): boolean {
   const values = singularValues(matrix);
@@ -142,24 +171,26 @@ function isFullRank(matrix: Matrix): boolean {
   return largest > 0 && values.every((value) => value > largest * RANK_TOLERANCE);
 }
 
-/** Gray's test over `groupCount` groups: #DIV/0! for fewer than two groups or a singular covariance. */
+/** The state before the first time, over `groupCount` groups. */
+function startOf(groupCount: number): GrayState {
+  const zeros = (): number[] => Array.from({ length: groupCount }, () => 0);
+  const empty = (): Matrix => square(groupCount, groupCount);
+  return { incidence: zeros(), survival: zeros().map(() => 1), pooled: 0, c: empty(), v3: zeros(), v2: empty(), v: empty(), score: zeros() };
+}
+
+/** Whether Gray's dense sums over these subjects and groups fit GRAY_WORK_LIMIT. */
+const fitsWork = (subjectCount: number, groupCount: number): boolean => (subjectCount + 1) * groupCount ** 3 <= GRAY_WORK_LIMIT;
+
+/** Gray's test over `groupCount` groups: #DIV/0! for fewer than two groups, a cause that never happens or a singular
+ *  covariance; #NUM! past the work limit. */
 export function grayTest(subjects: readonly CompetingSubject[], groupCount: number): GrayTest | SpreadsheetError {
   const df = groupCount - 1;
-  if (df < 1) return DIV_ZERO_ERROR;
-  const start: GrayState = {
-    incidence: Array.from({ length: groupCount }, () => 0),
-    survival: Array.from({ length: groupCount }, () => 1),
-    pooled: 0,
-    c: square(groupCount, groupCount),
-    v3: Array.from({ length: groupCount }, () => 0),
-    v2: square(df, groupCount),
-    v: square(df, df),
-    score: Array.from({ length: df }, () => 0),
-  };
-  const final = competingSteps(subjects, groupCount).reduce(advanced, start);
-  const matrix = covariance(final);
+  if (df < 1 || !subjects.some(({ exit }) => exit === "cause")) return DIV_ZERO_ERROR;
+  if (!fitsWork(subjects.length, groupCount)) return NUM_ERROR;
+  const final = competingSteps(subjects, groupCount).reduce(advanced, startOf(groupCount));
+  const { matrix, score } = inContrasts(covariance(final), final.score, contrasts(groupCount));
   const decomposition = isFullRank(matrix) ? decompose(matrix) : null;
   if (decomposition === null) return DIV_ZERO_ERROR;
-  const chisq = dot(final.score, solve(decomposition, final.score));
+  const chisq = dot(score, solve(decomposition, score));
   return { chisq, pvalue: chiSquareUpper(Math.max(0, chisq), df), df };
 }

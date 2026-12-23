@@ -187,6 +187,15 @@ describe(`competing risks over generated samples (seed ${baseSeed})`, () => {
 
 const CMPRSK_TEST = { chisq: 0.3123899437426077, pvalue: 0.57621730999356324 };
 
+/** Each subject's group from its label, in the order `order` lists the labels. */
+const labelled = (rows: readonly [number, Exit, string][], order: readonly string[]): CompetingSubject[] =>
+  rows.map(([duration, exit, label]) => ({ duration, exit, group: order.indexOf(label) }));
+
+const assertTest = (answer: ReturnType<typeof grayTest>, chisq: number, pvalue: number): void => {
+  assert.ok("chisq" in answer, JSON.stringify(answer));
+  assert.ok(closeToPandas(answer.chisq, chisq) && closeToPandas(answer.pvalue, pvalue), `${answer.chisq} ${answer.pvalue}`);
+};
+
 describe("GRAY.TEST spills its statistic", () => {
   it("spills cmprsk's chisq, pvalue and df beside their names", () => {
     const answer: CellValue[][] = spilledBeside("=GRAY.TEST(A1:A10,B1:B10,C1:C10)", SHEET);
@@ -198,5 +207,47 @@ describe("GRAY.TEST spills its statistic", () => {
     assert.ok(typeof chisq === "number" && closeToPandas(chisq, CMPRSK_TEST.chisq), String(chisq));
     assert.ok(typeof pvalue === "number" && closeToPandas(pvalue, CMPRSK_TEST.pvalue), String(pvalue));
     assert.equal(answer[2]?.[1], 1);
+  });
+});
+
+// The R values below are cmprsk 2.2-12's cuminc(time, status, group)$Tests for cause 1, printed with %.17g.
+describe("GRAY.TEST where cmprsk's sums meet their edges", () => {
+  it("keeps c finite once the pooled incidence reaches 1, in either order of the rows", () => {
+    assert.deepEqual(spilledBeside("=GRAY.TEST({1,1,2,3},{1,1,1,1},{1,1,2,3})", SHEET).slice(2), [["df", 2]]);
+    [
+      [1, 1, 2, 3],
+      [3, 2, 1, 1],
+    ].forEach((order) => {
+      const rows: [number, Exit, string][] = order.map((time) => [time, "cause", String(time)]);
+      assertTest(grayTest(labelled(rows, ["1", "2", "3"]), 3), 3.399999999999999, 0.18268352405273469);
+    });
+  });
+  it("answers a nearly degenerate covariance whatever the groups' order", () => {
+    const block = (label: string): [number, Exit, string][] =>
+      Array.from({ length: 2000 }, (): [number, Exit, string][] => [
+        [2, "cause", label],
+        [3, "censored", label],
+      ]).flat();
+    const rows: [number, Exit, string][] = [[1, "censored", "A"], [1, "cause", "B"], ...block("B"), ...block("C")];
+    [
+      ["A", "B", "C"],
+      ["C", "B", "A"],
+      ["B", "A", "C"],
+    ].forEach((order) => assertTest(grayTest(labelled(rows, order), 3), 0.00062454720484074922, 0.99968777514990614));
+  });
+  it("answers a negative statistic, as cmprsk does, where its tie correction leaves the covariance indefinite", () => {
+    const rows: [number, Exit, string][] = [
+      ...Array.from({ length: 9 }, (): [number, Exit, string] => [1, "competing", "A"]),
+      [3, "censored", "A"],
+      [2, "cause", "B"],
+      [2, "cause", "B"],
+      [2, "cause", "B"],
+    ];
+    assertTest(grayTest(labelled(rows, ["A", "B"]), 2), -74.558823529413033, 1);
+  });
+  it("reads a header and blank rows as CUMINC does, and a bad cause before groups of another length", () => {
+    const headed: StoredCellValue[][] = [["t", "type", "g"], ...SHEET.slice(0, 4), ["", 1, "a"], ...SHEET.slice(4)];
+    assert.deepEqual(spilledBeside("=GRAY.TEST(A1:A12,B1:B12,C1:C12,,TRUE)", headed), spilledBeside("=GRAY.TEST(A1:A10,B1:B10,C1:C10)", SHEET));
+    assert.deepEqual(spilledBeside("=GRAY.TEST({1,2},{1,2},{1},0)", SHEET), [["#VALUE!"]]);
   });
 });
