@@ -5,7 +5,9 @@
 TAN, COT, SEC and CSC are quotients of the sine and cosine series. Where j·a_j or a product of that recurrence passes
 the largest double, the quotient is `#NUM!` though its coefficient is finite, and where only the partner the quotient
 drops overflows (SEC reads no sine), the quotient can be finite and wrong. Refusing those also refuses some that were
-right, such as `1+SEC(0.5+1E154*x-8.9E307*x^2)` outside the exact route; the consult accepted that cost.
+right, such as `1+SEC(0.5+1E154*x-8.9E307*x^2)` outside the exact route, or at the root where the exact route's bound
+declines, such as `SEC(0.5+7.74596669241483E153*x-8.76E307*x^2)`; the consult accepted that cost. The exact route runs
+only on such an overflow: a quotient of finite partners keeps the plain quotient's rounding, as on main.
 
 ## Decision (Codex consult, recorded in the PR)
 

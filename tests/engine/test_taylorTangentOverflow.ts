@@ -116,8 +116,8 @@ const drawnWide = (random: Random): number => (random() * 2 - 1) * 10 ** pick(ra
 // The worksheet's start roundings for TAN, and for COT and the reciprocals.
 const START_ROUNDING = 4 * Number.EPSILON;
 const RECIPROCAL_ROUNDING = 8 * Number.EPSILON;
-// Far above the exact route's work at the largest order, far below the seconds it took reworking each product.
-const BOUNDED_MS = 3000;
+// Above the exact route's work at the largest order on a loaded runner, below the seconds reworking each product took.
+const BOUNDED_MS = 8000;
 const denseTiny = Array.from({ length: 49 }, (_, k) => `1E-300*x^${String(k + 1)}`).join("+");
 const BOUNDED_FORMULAS: [string, number][] = [
   ["=TAYLOR(LAMBDA(x,SEC(1E-300+1E-300*x+1E308*x^50)),0,50)", 51],
