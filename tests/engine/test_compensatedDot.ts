@@ -35,6 +35,19 @@ function widePairs(random: Random): [number[], number[]] {
   return [Array.from({ length }, entry), Array.from({ length }, entry)];
 }
 
+/** Entries of ordinary size, zeros, and ones past Dekker's range at both ends whose products and sums stay finite. */
+function farPairs(random: Random): [number[], number[]] {
+  const length = 2 + Math.floor(random() * 30);
+  const power = (): number => {
+    const pick = random();
+    if (pick < 0.25) return Math.floor(-600 + random() * 200);
+    if (pick < 0.5) return Math.floor(480 + random() * 20);
+    return Math.floor(random() * 120 - 60);
+  };
+  const entry = (): number => (random() < 0.1 ? 0 : (random() - 0.5) * 2 ** power());
+  return [Array.from({ length }, entry), Array.from({ length }, entry)];
+}
+
 describe("compensatedDot", () => {
   const seed = Number(process.env["COMPENSATED_DOT_SEED"] ?? Math.floor(Math.random() * 1e6));
   it(`stays within Dot2's bound of the exact sum (seed ${seed})`, () => {
@@ -43,6 +56,16 @@ describe("compensatedDot", () => {
       const [u, v] = trial % 2 === 0 ? cancellingPairs(random) : widePairs(random);
       const exact = exactDot(u, v);
       assert.ok(Math.abs(compensatedDot(u, v) - exact) <= dot2Allowance(u, v, exact), `seed ${seed}: ${JSON.stringify([u, v])}`);
+    });
+  });
+
+  it(`stays within Dot2's bound, and a rounding on the smallest grid per product, beside entries past Dekker's range (seed ${seed})`, () => {
+    const random = seededRandom(seed);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [u, v] = farPairs(random);
+      const exact = exactDot(u, v);
+      const allowance = dot2Allowance(u, v, exact) + u.length * Number.MIN_VALUE;
+      assert.ok(Math.abs(compensatedDot(u, v) - exact) <= allowance, `seed ${seed}: ${JSON.stringify([u, v])}`);
     });
   });
 
@@ -62,34 +85,31 @@ describe("compensatedDot", () => {
     assert.equal(compensatedDot(u, v), exactDot(u, v));
   });
 
-  it("checks each operand of each pair against both ends of the range", () => {
+  it("keeps every other product's compensation beside an entry past Dekker's range, at either end and in either operand", () => {
     const smallLost = [1, 2 ** -54, -1, 0];
     const outside = [1, 1, 1, 0];
     [2 ** -600, 2 ** 600].forEach((far) => {
-      assert.equal(compensatedDot(smallLost, [...outside.slice(0, 3), far]), 0, `${far} in v`);
-      assert.equal(compensatedDot([...outside.slice(0, 3), far], smallLost), 0, `${far} in u`);
+      assert.equal(compensatedDot(smallLost, [...outside.slice(0, 3), far]), 2 ** -54, `${far} in v`);
+      assert.equal(compensatedDot([...outside.slice(0, 3), far], smallLost), 2 ** -54, `${far} in u`);
     });
-    assert.equal(compensatedDot(smallLost, outside), 2 ** -54, "0 is in range");
-    assert.equal(compensatedDot([1, 2 ** -54, -1, 2 ** -490], [1, 1, 1, 1]), 2 ** -490, "2⁻⁴⁹⁰ is below the range");
-    assert.equal(compensatedDot([1, 2 ** -54, -1, 2 ** -470], [1, 1, 1, 1]), 2 ** -54 + 2 ** -470, "2⁻⁴⁷⁰ is within it");
+    assert.equal(compensatedDot([1, 2 ** -54, -1, 2 ** -600], [1, 1, 1, 2 ** 546]), 2 ** -53, "a far pair whose product is ordinary");
   });
 
-  it("sums in order where the products' errors would leave the grid of the smallest doubles", () => {
+  it("carries a far product's error where it lies on the grid, and adds it once rounded where it does not", () => {
+    const big = 2 ** 500 * (1 + 2 ** -30);
+    assert.equal(compensatedDot([big, -(2 ** 1000)], [big, 1]), exactDot([big, -(2 ** 1000)], [big, 1]));
     const a = 2 ** -499;
     const d = 2 ** -39;
     const u = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? a * (1 + d) : -a * (1 + 2 * d)));
     const v = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? a * (1 + d) : a));
-    assert.equal(
-      compensatedDot(u, v),
-      u.reduce((sum, entry, at) => sum + entry * (v[at] ?? 0), 0),
-    );
+    assert.ok(Math.abs(compensatedDot(u, v) - exactDot(u, v)) <= Number.MIN_VALUE);
   });
 
-  it("sums in order, as before, where an entry is past Dekker's range", () => {
-    const u = [2 ** 600, 3, 2 ** -600];
-    const v = [2 ** 400, 5, 7];
-    assert.equal(compensatedDot(u, v), 2 ** 600 * 2 ** 400 + 15 + 7 * 2 ** -600);
+  it("sums in order only where the carried total is not finite", () => {
+    assert.equal(compensatedDot([2 ** 600, 3, 2 ** -600], [2 ** 400, 5, 7]), 2 ** 1000);
     assert.equal(compensatedDot([2 ** 1000, 3], [2 ** 10, 5]), 2 ** 1010);
+    assert.equal(compensatedDot([2 ** 1000, 3], [2 ** 30, 5]), Number.POSITIVE_INFINITY);
+    assert.ok(Number.isNaN(compensatedDot([2 ** 1000, -(2 ** 1000)], [2 ** 30, 2 ** 30])));
     assert.equal(compensatedDot([], []), 0);
   });
 });
@@ -113,5 +133,16 @@ describe("the issue's data: large products that cancel and small ones between th
     assert.equal(answers(`SLOPE(B1:B${XS.length},A1:A${XS.length})`), crossProducts / (4 + crossProducts));
     const correl = answers(`CORREL(A1:A${XS.length},B1:B${XS.length})`);
     assert.ok(typeof correl === "number" && correl > 0, `CORREL ${String(correl)}`);
+  });
+});
+
+describe("an exactly dependent table with a far pair among ordinary entries", () => {
+  it("leaves MAHALANOBIS's centred columns cancelling, so it answers #NUM! for the singular covariance", () => {
+    const far = 2 ** -500;
+    const ordinary = 123456789;
+    const column = [0, ...Array.from({ length: 24 }, (_, at) => (at % 2 === 0 ? ordinary : -ordinary)), far, -far];
+    const end = column.length;
+    const data = column.map((x, row) => (row === 0 ? [x, 3 * x, `=MAHALANOBIS(A1:B${end},A1:B${end})`] : [x, 3 * x]));
+    assert.equal(new SpreadsheetEngine().calculate({ name: "S", data }).data[0]?.[2], "#NUM!");
   });
 });
