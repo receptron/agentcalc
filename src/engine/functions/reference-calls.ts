@@ -8,7 +8,7 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
-import { closingBracket, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
+import { closingBracket, keptRangeRead, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
 import { referenceNamedBy } from "./chosenArgument";
 import { areaCount, unionPieces } from "../referenceAreas";
 import { stripOuterParens } from "../outerParens";
@@ -43,19 +43,21 @@ functionRegistry.register({
   category: "Lookup & Reference",
 });
 
-/** An array TRIMRANGE reads, answered as it is: its values hold no blank to trim. */
-function arrayAnswered(args: string[], context: FunctionContext): FormulaValue {
+/** An array TRIMRANGE reads, answered as it is: its values hold no blank to trim. `kept` is the array as its
+ *  range was read ahead for its error, if it was. */
+function arrayAnswered(args: string[], context: FunctionContext, kept: FormulaValue | undefined): FormulaValue {
   const modes = trimRangeModes(args, context);
   if (isSpreadsheetErrorValue(modes)) return modes;
-  return (context.evaluateValue ?? context.evaluateFormula)(args[0] ?? "");
+  return kept ?? (context.evaluateValue ?? context.evaluateFormula)(args[0] ?? "");
 }
 
 /** TRIMRANGE: the cells of the reference it trims to, its range followed through IF, CHOOSE and LET. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
   const [range = "", ...modes] = args;
   const named = [referenceNamedBy(range, context) ?? range, ...modes];
-  const reference = trimmedReference(named, context);
-  return reference === null ? arrayAnswered(named, context) : cellsOf(reference, context);
+  const { read, kept } = keptRangeRead(context);
+  const reference = trimmedReference(named, context, read);
+  return reference === null ? arrayAnswered(named, context, kept()) : cellsOf(reference, context);
 };
 
 functionRegistry.register({
