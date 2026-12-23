@@ -3,8 +3,7 @@
 // of 1e-9, and "#N/A" exactly where pandas writes NaN.
 
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeReference, isCellList, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
+import { agreesWithPandas, describeReference, isCellList, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
 
 interface GroupCase {
   formula: "CUMSUM" | "DIFF" | "PCTCHANGE" | "SHIFT" | "RANKS" | "CUMCOUNT";
@@ -47,9 +46,6 @@ function formulaOf(each: GroupCase): string {
 const tableOf = (each: GroupCase): (number | string | null)[][] =>
   each.keys.map((key, row) => (each.formula === "CUMCOUNT" ? key : [...key, each.values[row] ?? null]));
 
-const agrees = (actual: CellValue | undefined, expected: number | string): boolean =>
-  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
-
 describeReference(
   "The series functions by group, and CUMCOUNT, against pandas' groupby",
   reference,
@@ -57,6 +53,8 @@ describeReference(
   (each) => {
     const answers = tableAnswer(() => formulaOf(each), tableOf(each)).flat();
     assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
-    each.expected.forEach((expected, point) => assert.ok(agrees(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`));
+    each.expected.forEach((expected, point) =>
+      assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`),
+    );
   },
 );

@@ -17,6 +17,7 @@ import {
   coefficient,
   derivativeMatches,
   difference,
+  expectGeneratedIntegral,
   FUNCTIONS,
   generatedBody,
   integralMatches,
@@ -441,14 +442,7 @@ const INTERIOR = 0.99;
 
 describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("inside the rules: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
-    forTrials(baseSeed, 60, (random) => {
-      const body = generatedBody(random, ENTIRE_SHAPES);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed, 60, (random) => expectGeneratedIntegral(random, ENTIRE_SHAPES));
   });
 
   // The generated bodies skip terms that add up to a constant, so two such sums the rules integrate term by term are kept here.
@@ -536,14 +530,7 @@ function finiteAcross(body: string, a: number, b: number): boolean {
 
 describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("TAN, COT, SEC and CSC of a linear u: always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
-    forTrials(baseSeed + 5, 60, (random) => {
-      const body = generatedBody(random, [tangentCall, (inner) => `${tangentCall(inner)}^2`]);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 5, 60, (random) => expectGeneratedIntegral(random, [tangentCall, (inner) => `${tangentCall(inner)}^2`]));
   });
 
   it("TAN, COT, SEC and CSC on any branch: the text has a value wherever the body does, and F' = f there", () => {
@@ -576,14 +563,7 @@ const secantPartsBody = (random: Random): string =>
 
 describe(`generated polynomial times SEC², CSC², SEC·TAN, CSC·COT and TANH² bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
-    forTrials(baseSeed + 7, 60, (random) => {
-      const body = generatedBody(random, [secantPartsBody]);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 7, 60, (random) => expectGeneratedIntegral(random, [secantPartsBody]));
   });
 });
 
@@ -662,14 +642,7 @@ const SIGNED_SHAPES: readonly ((random: Random) => string)[] = [
 
 describe(`generated bodies with a unary minus or a trailing constant (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
-    forTrials(baseSeed + 8, 60, (random) => {
-      const body = generatedBody(random, SIGNED_SHAPES);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 8, 60, (random) => expectGeneratedIntegral(random, SIGNED_SHAPES));
   });
 });
 
