@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
+import { answerWithNames } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const NAMES: DefinedNameSpec[] = [
@@ -24,10 +25,7 @@ const NAMES: DefinedNameSpec[] = [
 ];
 
 /** What `formula` answers in A1 of a sheet defining `names`. */
-const answer = (formula: string, names: DefinedNameSpec[] = NAMES): CellValue => {
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }]], names }]);
-  return sheet?.data[0]?.[0] ?? null;
-};
+const answer = (formula: string, names: DefinedNameSpec[] = NAMES): CellValue => answerWithNames(formula, names);
 
 const DEPTHS = [0, 1, 2, 3];
 

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeReference, isCellList, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
+import { agreesWithPandas, describeReference, isCellList, isCellTable, pandasReference, tableAnswer } from "./pandasReference.ts";
 
 interface ResampleCase {
   rule: string;
@@ -67,9 +67,6 @@ function expectedAt(each: ResampleCase, period: number, column: number): CellVal
   return expected === "#N/A" ? TOO_FEW_NUMBERS[each.function] : (expected ?? undefined);
 }
 
-const agrees = (actual: CellValue | undefined, expected: CellValue | undefined): boolean =>
-  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
-
 describeReference(
   "RESAMPLE against pandas",
   reference,
@@ -81,10 +78,10 @@ describeReference(
     );
     assert.equal(answers.length, each.labels.length, JSON.stringify(answers));
     answers.forEach((line, period) => {
-      assert.ok(agrees(line[0], each.labels[period]), `label ${period}: ${String(line[0])} vs ${each.labels[period]}`);
+      assert.ok(agreesWithPandas(line[0], each.labels[period]), `label ${period}: ${String(line[0])} vs ${each.labels[period]}`);
       line.slice(1).forEach((answer, column) => {
         const expected = expectedAt(each, period, column);
-        assert.ok(agrees(answer, expected), `period ${period} column ${column}: ${String(answer)} vs ${String(expected)}`);
+        assert.ok(agreesWithPandas(answer, expected), `period ${period} column ${column}: ${String(answer)} vs ${String(expected)}`);
       });
     });
   },

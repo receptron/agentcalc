@@ -12,10 +12,11 @@ import {
   newtonRoot,
   polishedRoot,
   secantSearch,
-  type Residual,
+  type DatedResidual,
   type Series,
 } from "../../src/engine/rateSearch.ts";
 import { irrSearch } from "../../src/engine/financial-math.ts";
+import { datedResidual } from "../../src/engine/cashFlowMath.ts";
 
 /** The NPV of `values` one period apart, with its slope, as a root search reads it. */
 const periodic =
@@ -29,15 +30,11 @@ const terms = (values: number[]) => (rate: number) => values.map((amount, period
 
 const DAYS_PER_YEAR = 365;
 /** XIRR's later values discounted at a rate, as Excel's search reads them. */
-function dated(values: number[], dates: number[]): { first: number; later: Residual } {
-  const years = dates.map((date) => (date - (dates[0] ?? 0)) / DAYS_PER_YEAR);
-  const later: Residual = (rate) =>
-    years.slice(1).reduce<number | null>((total, t, index) => {
-      const factor = (rate + 1) ** t;
-      return total === null || !Number.isFinite(factor) || factor === 0 ? null : (values[index + 1] ?? 0) / factor + total;
-    }, 0);
-  return { first: values[0] ?? 0, later };
-}
+const dated = (values: number[], dates: number[]): DatedResidual =>
+  datedResidual(
+    values,
+    dates.map((date) => (date - (dates[0] ?? 0)) / DAYS_PER_YEAR),
+  );
 const laterSum = (values: number[]): number => values.slice(1).reduce((sum, value) => value + sum, 0);
 
 const MS_VALUES = [-10000, 2750, 4250, 3250, 2750];

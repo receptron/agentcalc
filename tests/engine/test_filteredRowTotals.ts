@@ -5,10 +5,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { isRowHiddenIn } from "../../src/engine/hiddenRows.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, RowSpan, SheetData } from "../../src/engine/types.ts";
+import { AGGREGATE_FUNCTIONS, AGGREGATE_OPTIONS, columnA, generatedValue, LONGEST } from "./hiddenRowColumns.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 interface Hiding {
@@ -21,8 +21,6 @@ const sheetOf = (name: string, column: CellValue[], hiding: Hiding = {}): SheetD
   data: column.map((v) => [{ v: typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : String(v) }]),
   ...hiding,
 });
-
-const columnA = (sheets: SheetData[]): CellValue[] => (new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data ?? []).map((row) => row[0] ?? "");
 
 const errorCode = (value: CellValue): CellValue | string => (isSpreadsheetErrorValue(value) ? value.code : value);
 
@@ -96,18 +94,9 @@ describe("SUBTOTAL and AGGREGATE over a reference reached through a call", () =>
 
 // Generated: a column of numbers, blanks and text with some rows hidden by hand and some filtered, totalled every way.
 const FUNCTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-const AGGREGATE_FUNCTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-const AGGREGATE_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7];
 const CASES = 100;
-const LONGEST = 12;
-const SPREAD = 200;
 const HIDE_CHANCE = 0.25;
 const FILTER_CHANCE = 0.3;
-
-const generatedValue = (random: Random): CellValue => {
-  const roll = random();
-  return roll < 0.7 ? Math.round(random() * SPREAD) - SPREAD / 2 : roll < 0.85 ? "" : pick(random, ["x", "TRUE", "n/a"]);
-};
 
 interface GeneratedColumn {
   values: CellValue[];

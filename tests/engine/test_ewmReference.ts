@@ -2,8 +2,7 @@
 // a relative error of 1e-9, and "#N/A" exactly where pandas writes NaN.
 
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeColumnReference, isCellList, pandasReference } from "./pandasReference.ts";
+import { agreesWithPandas, describeColumnReference, isCellList, pandasReference } from "./pandasReference.ts";
 
 interface EwmCase {
   values: (number | string | null)[];
@@ -42,10 +41,9 @@ const formulaOf =
     return `=EWM(${range},${each.decay},"${each.kind}","${each.statistic}",${each.adjust ? "TRUE" : "FALSE"}${minPeriods})`;
   };
 
-const agrees = (actual: CellValue | undefined, expected: number | string | null): boolean =>
-  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
-
 describeColumnReference("EWM against pandas' ewm", reference, formulaOf, (answers, each) => {
   assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
-  each.expected.forEach((expected, point) => assert.ok(agrees(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${String(expected)}`));
+  each.expected.forEach((expected, point) =>
+    assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${String(expected)}`),
+  );
 });

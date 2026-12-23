@@ -2,9 +2,8 @@
  *  from it, the flags and the covariance choice read from it share one value within one call. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import "../../src/engine/index.ts";
-import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
-import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { callerOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
 
 const withHeader = (label: string, grid: CellValue[][]): CellValue[][] => [[label], ...grid];
 const X: CellValue[][] = [[1], [2], [3], [4], [5], [6]];
@@ -42,31 +41,13 @@ const VALUES: ReadonlyMap<string, CellValue> = new Map<string, CellValue>([
   ['"HAC:1"', "HAC:1"],
 ]);
 
-/** An argument written as a calculation that answers what `arg` does. */
-const computed = (arg: string): string => `ID(${arg})`;
-const written = (formula: string): string => (formula.startsWith("ID(") ? formula.slice("ID(".length, -1) : formula);
-
-/** One call of `name`, and how many times each argument was calculated or read as a table. */
-function callOf(name: string, args: readonly string[]): { answer: FormulaValue | undefined; reads: string[] } {
-  const reads: string[] = [];
-  const context: FunctionContext = {
-    functionName: name,
-    getCellValue: () => 0,
-    getRangeValues: (range) => {
-      reads.push(range);
-      return (GRIDS.get(written(range)) ?? []).flat();
-    },
-    getRangeGrid: (range) => {
-      reads.push(range);
-      return GRIDS.get(written(range)) ?? [[VALUES.get(written(range)) ?? 0]];
-    },
-    evaluateFormula: (formula) => {
-      reads.push(formula);
-      return VALUES.get(written(formula)) ?? GRIDS.get(written(formula))?.[0]?.[0] ?? 0;
-    },
-  };
-  return { answer: functionRegistry.get(name)?.handler([...args], context), reads };
-}
+const SHEET: MockSheet = {
+  grids: GRIDS,
+  values: VALUES,
+  gridOf: (range) => GRIDS.get(written(range)) ?? [[VALUES.get(written(range)) ?? 0]],
+  valuesOf: (range) => (GRIDS.get(written(range)) ?? []).flat(),
+};
+const callOf = callerOn(SHEET);
 
 /** Calls whose arguments each read as data, a flag, a word or a number. */
 const CALLS: readonly (readonly [string, readonly string[]])[] = [
@@ -107,10 +88,6 @@ const CALLS: readonly (readonly [string, readonly string[]])[] = [
   ["OLS.PREDICT", ["B1:B6"]],
   ["LOGIT.PREDICT", ["B1:B6"]],
 ];
-
-/** Whether an answer is a fit's, not an error: a call that fails early would read each argument once without a fix. */
-const isAnswer = (answer: FormulaValue | undefined): boolean =>
-  Array.isArray(answer) ? answer.flat().some((cell) => typeof cell === "number") : typeof answer === "number";
 
 describe("each call answers a fit, so a single read is not an early failure's", () => {
   CALLS.forEach(([name, args]) => {
