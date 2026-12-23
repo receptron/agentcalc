@@ -148,7 +148,8 @@ const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOp
   optimumOf(run.curvature, spec, run.rows, heldBoxes(spec.bounds, run.problem.constraints, run.found.working), run.found);
 
 /** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
- *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
+ *  unbounded, a search passes its move budget, or the optimum misses a stated row past meetsEveryRowAtScale; #VALUE!
+ *  when Q is not symmetric. */
 export function solveQuadraticProgram(spec: QuadraticProgramSpec, options: SolveOptions = {}): QuadraticOptimum | SpreadsheetError {
   const run = searched(spec, options);
   if (isSpreadsheetErrorValue(run)) return run;
@@ -164,7 +165,8 @@ export interface QuadraticOptimumWithMultipliers extends QuadraticOptimum {
   equalityMultipliers: number[];
 }
 
-/** solveQuadraticProgram's optimum, with the multipliers of the working set it ends on. */
+/** The search's optimum, with the multipliers of the working set it ends on; without solveQuadraticProgram's last row
+ *  check, so it can answer where that is #NUM!. */
 export function solveQuadraticProgramWithMultipliers(
   spec: QuadraticProgramSpec,
   options: SolveOptions = {},

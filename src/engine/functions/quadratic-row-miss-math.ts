@@ -1,7 +1,8 @@
 /**
  * QUADPROG's last check: whether x meets every stated row within ROUNDING_SHARE of the row's terms at x's scale
  * (Σ|aᵢ|·max|xⱼ| + |b|). The search's drift is left out: where nearly dependent rows let it grow to x's own size, a
- * point that meets no row would pass as met. Even a variable with no coefficient in the row sets x's scale. Pure.
+ * point that meets no row would pass as met. Even a variable with no coefficient in the row sets x's scale. The miss and
+ * the allowance are each rounded once, so a miss within a few units of the allowance's last place may go either way. Pure.
  */
 
 import type { Constraint } from "./active-set-math";
