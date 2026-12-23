@@ -15,16 +15,22 @@ are kept whatever their margins: duplicate rows past k's distinct rows, a k-mean
 the labels settle, rows equidistant from two k-means centres, k-means near ties that only the norm-form distances
 decide, a component so remote that its log-probability is -inf, and fits stopped by a max_iter of 1 or 2 (a parameter
 the formula does not offer, which the tests pass to the engine's table function). It also writes two KMeans fits from
-given centres that pin how an empty cluster is placed when relocation is skipped, and one that relocates, and M-step
-estimates whose digits depend on the order of the products.
+given centres that pin how an empty cluster is placed when relocation is skipped, and one that relocates; M-step
+estimates whose digits depend on the order of the products, and two whose every step is exact but the last sum (the
+spherical mean over eight columns, the tied total over eight components), where numpy's pairwise order and a plain sum
+differ; and k-means++ trial distances and chunk potentials from _kmeans_plusplus_trials_dense where the norm form loses
+the distance and it is computed directly, over one, four and nine columns.
 """
 
 import json
 import warnings
+from functools import reduce
 from pathlib import Path
 
 import numpy as np
+
 from sklearn.cluster import KMeans
+from sklearn.cluster._k_means_common import _kmeans_plusplus_trials_dense
 from sklearn.mixture import GaussianMixture
 from sklearn.mixture._gaussian_mixture import _estimate_gaussian_parameters
 from threadpoolctl import threadpool_limits
@@ -33,6 +39,8 @@ OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "gaussian-mi
 TOL = 1e-3
 MARGIN = 1e-6
 TYPES = ["full", "tied", "diag", "spherical"]
+# Responsibilities on a 2^-30 grid weight the small whole rows exactly, so only the tied total's order rounds.
+DYADIC_BITS = 30
 
 
 def blobs(seed, centres, per, scale):
@@ -147,12 +155,63 @@ def moment_edges():
     return edges
 
 
+def sequential_sum(values):
+    return reduce(lambda total, value: total + value, values, 0.0)
+
+
+def mirrored_rows(halves):
+    """Each row and then its negation, so with exact products every weighted mean is exactly 0."""
+    return [row for half in halves for row in (half, [-value for value in half])]
+
+
+def exact_sum_edges():
+    """M-step estimates whose last sum alone separates numpy's pairwise order from a plain one."""
+    spread = [1e8, 3.0, 1.0, 7.0, 1.0, 5.0, 1.0, 9.0]
+    x = np.array(mirrored_rows([spread]))
+    resp = np.ones((2, 1))
+    _, means, spherical = _estimate_gaussian_parameters(x, resp, 1e-6, "spherical")
+    diag = _estimate_gaussian_parameters(x, resp, 1e-6, "diag")[2][0]
+    assert np.mean(diag) != sequential_sum(diag) / len(diag), "the spherical edge separates the orders"
+    edges = [{"covariance": "spherical", "x": x.tolist(), "resp": resp.tolist(), "means": means.tolist(), "covariances": spherical.reshape(-1, 1).tolist()}]
+    rng = np.random.RandomState(0)
+    shares = rng.randint(1, 2**20, (4, 8)).astype(float)
+    shares = np.floor(shares / shares.sum(axis=1, keepdims=True) * 2**DYADIC_BITS) / 2**DYADIC_BITS
+    shares[:, -1] = 1 - shares[:, :-1].sum(axis=1)
+    resp = np.repeat(shares, 2, axis=0)
+    x = np.array(mirrored_rows([[1.0, 2.0], [3.0, -1.0], [2.0, 5.0], [-4.0, 1.0]]))
+    nk = resp.sum(axis=0) + 10 * np.finfo(resp.dtype).eps
+    assert np.sum(nk) != sequential_sum(nk), "the tied edge separates the orders"
+    _, means, tied = _estimate_gaussian_parameters(x, resp, 1e-6, "tied")
+    edges.append({"covariance": "tied", "x": x.tolist(), "resp": resp.tolist(), "means": means.tolist(), "covariances": tied.tolist()})
+    return edges
+
+
+def trial_edges():
+    """k-means++ trials where the norm form cancels below its recompute threshold; the far row's products are exact in any order."""
+    tables = [
+        [[1e8], [1e8 + 1], [-2e8 - 1]],
+        [[1e8, 3.0, 0.0, 0.0], [1e8 + 1, 3.0, 0.0, 0.0], [-2e8 - 1, -6.0, 0.0, 0.0]],
+        [[1e8, 0.5, 3.0, 0.5, 7.0, 0.25, 1.0, 2.0, 1.0], [1e8 + 1, 0.0, 3.0, 0.5, 7.0, 0.0, 1.0, 2.0, 1.0], [-2e8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]],
+    ]
+    edges = []
+    for rows in tables:
+        x = np.array(rows)
+        norms = np.einsum("ij,ij->i", x, x)
+        closest = np.full(len(rows), np.inf)
+        distances = np.zeros((1, len(rows)))
+        chunks = np.zeros((1, 1))
+        _kmeans_plusplus_trials_dense(x, norms, np.ones(len(rows)), x[[0]], norms[[0]], closest, distances, chunks, 1)
+        edges.append({"x": rows, "norms": norms.tolist(), "candidate": 0, "distances": distances[0].tolist(), "chunks": chunks[0].tolist()})
+    return edges
+
+
 def main():
     with threadpool_limits(1):
         cases = ordinary_cases() + edge_cases()
         lloyd = lloyd_edges()
-        moments = moment_edges()
-    OUT.write_text(json.dumps({"cases": cases, "lloyd": lloyd, "moments": moments}) + "\n")
+        moments = moment_edges() + exact_sum_edges()
+        trials = trial_edges()
+    OUT.write_text(json.dumps({"cases": cases, "lloyd": lloyd, "moments": moments, "trials": trials}) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 
 

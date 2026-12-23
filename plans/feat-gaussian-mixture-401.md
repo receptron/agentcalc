@@ -38,11 +38,13 @@ MLP and SVM follow in their own PRs.
 
 ## Tests
 
-- Every part of every fixture case through the formula: labels, converged and n_iter exactly, the rest to a relative
-  tolerance. The generator keeps an ordinary case only where neither the stop nor a label sits on a near-tie.
+- Every part of every fixture case through the formula, each spill compared whole: labels, converged and n_iter
+  exactly, the rest to a relative tolerance. The generator keeps an ordinary case only where neither the stop nor a label sits on a near-tie.
 - Cases stopped by a small max_iter (every part, through the table function's iteration parameter), duplicates past
   k's distinct rows, k-means near ties only the norm-form distances decide, k-means++ over several chunks, a fit that
-  needs many EM steps, a remote component, KMeans fits pinning relocation and the empty-cluster placement, and M-step
-  estimates whose digits depend on the order of the products.
+  needs many EM steps, a remote component, KMeans fits pinning relocation and the empty-cluster placement, M-step
+  estimates whose digits depend on the order of the products, two whose last sum alone separates numpy's order from a
+  plain one (compared to the bit), and k-means++ trials where the norm form cancels and the distance is computed
+  directly.
 - Argument refusals and their order, the work limit at its boundary, the layout cap, non-positive-definite factors.
 - KMEANS's code is untouched apart from `export` keywords, so its own suites stand unchanged.

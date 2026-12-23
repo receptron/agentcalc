@@ -19,7 +19,8 @@ const RECOMPUTE_SHARE = 1e-8;
 // _euclidean_dense_dense adds the squared differences four at a time.
 const UNROLL = 4;
 
-interface Rows {
+/** The rows with their squared norms. */
+export interface Rows {
   x: Matrix;
   norms: number[];
 }
@@ -40,13 +41,13 @@ function trialDistance(rows: Rows, candidate: number, sample: number): number {
   return distance < RECOMPUTE_SHARE * norms ? directDistance(rows.x[sample] ?? [], rows.x[candidate] ?? []) : distance;
 }
 
-interface Trial {
+export interface Trial {
   distances: number[];
   chunks: number[];
 }
 
 /** Each sample's distance to its nearest centre once `candidate` joins, and their sums chunk by chunk. */
-function trial(rows: Rows, candidate: number, closest: readonly number[]): Trial {
+export function trial(rows: Rows, candidate: number, closest: readonly number[]): Trial {
   const distances = rows.x.map((_, sample) => {
     const distance = trialDistance(rows, candidate, sample);
     const held = closest[sample] ?? Number.POSITIVE_INFINITY;
