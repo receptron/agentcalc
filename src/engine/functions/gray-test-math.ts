@@ -2,8 +2,11 @@
  * Gray's test (Gray 1988) that one cause's cumulative incidence is the same in every group, as R cmprsk's
  * cuminc reports it with rho = 0 and no strata. Each group's subdistribution risk set is
  * R_k = n_k(1 - F_k(t-))/S_k(t-); the score of group k is Σ d1_k - d1·R_k/ΣR, and its covariance is Gray's
- * estimate, with cmprsk's correction for tied events. The scores sum to 0, so the test s' V⁻¹ s is taken in
- * orthonormal contrasts, where it is cmprsk's and its rank does not depend on the groups' order.
+ * estimate, with cmprsk's correction for tied events. cmprsk sums V in one pass as v + c v3 c' + c v2' + v2 c';
+ * each of its terms is t3 w w' with w = a + t4 (c_final - c_t) (a cause) or t4 (c_final - c_t) (another cause), and V
+ * is summed so here, backwards, so that a term whose c no longer moves is not two large terms cancelling. The scores
+ * sum to 0, so the test s' V⁻¹ s is taken in orthonormal contrasts, where it is cmprsk's and its rank does not depend on
+ * the groups' order.
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -20,22 +23,12 @@ export interface GrayTest {
   df: number;
 }
 
-/** Gray's c, v3, v2 and v sums. */
-interface Sums {
-  c: Matrix;
-  v3: number[];
-  v2: Matrix;
-  v: Matrix;
-}
-
-/** What carries from one time to the next: each group's F(t-) and S(t-), the pooled F(t-), the sums, and the same sums
- *  over every term's absolute value, the scale their rounding error is measured against. */
-interface GrayState extends Sums {
+/** Each group's F(t-) and S(t-), the pooled F(t-), and the rounding error the pooled F's running sum can carry. */
+interface Before {
   incidence: number[];
   survival: number[];
   pooled: number;
-  score: number[];
-  magnitude: Sums;
+  rounding: number;
 }
 
 /** One time's quantities: each group's S(t) and F(t), Σ n_k/S_k(t-), Σ R_k and the pooled F(t). */
@@ -47,143 +40,152 @@ interface Moment {
   pooledAfter: number;
 }
 
+/** One time, with the state before it, its quantities and Gray's a(i, j) there. */
+interface Visit {
+  step: CompetingStep;
+  before: Before;
+  moment: Moment;
+  a: Matrix;
+}
+
+/** The backward sums: c_final - c_t for the time being visited, V, and V over every term's absolute value. */
+interface Backward {
+  later: Matrix;
+  covariance: Matrix;
+  magnitude: Matrix;
+}
+
 /** R's qr tolerance, the one cmprsk's rank check uses, applied here to the singular values in the contrasts and to the
  *  magnitude of the terms that built them. */
 const RANK_TOLERANCE = 1e-7;
-/** (Subjects + 1) × groups³, the dense sums' work (each cause's time adds a groups² term per group), beyond which the test is not attempted. */
+/** (Subjects + 1) × groups³, the dense sums' work (each time adds a groups² term per group), beyond which the test is not attempted. */
 const GRAY_WORK_LIMIT = 100_000_000;
+/** The pooled F's rounding per time: one in its division, one in its addition, each at most ε as F ≤ 1. */
+const POOLED_ROUNDING_PER_TIME = 2 * Number.EPSILON;
 
-const square = (rows: number, columns: number): Matrix => Array.from({ length: rows }, () => Array.from({ length: columns }, () => 0));
+const square = (size: number): Matrix => Array.from({ length: size }, () => Array.from({ length: size }, () => 0));
+
+/** The pooled F after a time, taken as exactly 1 within the rounding of the sum that built it, so that the order of
+ *  the rows cannot leave it an ulp off; cmprsk's Σ d/Σ(n_k/S_k) can pass 1, and is kept where it does by more. */
+function pooledAfter(before: Before, events: number, weight: number): number {
+  const pooled = before.pooled + events / weight;
+  return Math.abs(1 - pooled) <= before.rounding + POOLED_ROUNDING_PER_TIME ? 1 : pooled;
+}
 
 /** The moment at one step, over the groups with someone at risk. */
-function momentOf(state: GrayState, { atRisk, cause, competing }: CompetingStep): Moment {
+function momentOf(before: Before, { atRisk, cause, competing }: CompetingStep): Moment {
   const at = (values: readonly number[], group: number): number => values[group] ?? 0;
   const live = atRisk.map((count) => count > 0);
-  const survivalAfter = state.survival.map((s, k) => (live[k] ? (s * (at(atRisk, k) - at(cause, k) - at(competing, k))) / at(atRisk, k) : s));
-  const incidenceAfter = state.incidence.map((f, k) => (live[k] ? f + (at(state.survival, k) * at(cause, k)) / at(atRisk, k) : f));
-  const weight = sum(atRisk.map((n, k) => (live[k] ? n / at(state.survival, k) : 0)));
-  const riskSum = sum(atRisk.map((n, k) => (live[k] ? (n * (1 - at(state.incidence, k))) / at(state.survival, k) : 0)));
-  return { survivalAfter, incidenceAfter, weight, riskSum, pooledAfter: state.pooled + sum(cause) / weight };
+  const survivalAfter = before.survival.map((s, k) => (live[k] ? (s * (at(atRisk, k) - at(cause, k) - at(competing, k))) / at(atRisk, k) : s));
+  const incidenceAfter = before.incidence.map((f, k) => (live[k] ? f + (at(before.survival, k) * at(cause, k)) / at(atRisk, k) : f));
+  const weight = sum(atRisk.map((n, k) => (live[k] ? n / at(before.survival, k) : 0)));
+  const riskSum = sum(atRisk.map((n, k) => (live[k] ? (n * (1 - at(before.incidence, k))) / at(before.survival, k) : 0)));
+  return { survivalAfter, incidenceAfter, weight, riskSum, pooledAfter: pooledAfter(before, sum(cause), weight) };
 }
 
 /** Gray's a(i, j) at this step: t_i(δ_ij - t_j/Σt), t_k = n_k/S_k(t-), 0 for a group with no one at risk. */
-function coefficients(state: GrayState, atRisk: readonly number[], weight: number): Matrix {
-  const shares = atRisk.map((n, k) => (n > 0 ? n / (state.survival[k] ?? 1) : 0));
+function coefficients(before: Before, atRisk: readonly number[], weight: number): Matrix {
+  const shares = atRisk.map((n, k) => (n > 0 ? n / (before.survival[k] ?? 1) : 0));
   return shares.map((rowShare, i) => shares.map((share, j) => rowShare * ((i === j ? 1 : 0) - share / weight)));
 }
 
-/** matrix + size(a·scale), entry by entry, leaving an entry where a is 0. */
-const plusScaled = (matrix: Matrix, a: Matrix, scale: number, size: (term: number) => number): Matrix =>
-  matrix.map((row, i) => row.map((value, j) => (a[i]?.[j] ? value + size((a[i]?.[j] ?? 0) * scale) : value)));
-
-/** Adds this step's a·d1/(Σt(1 - F(t-))) to c, and its score terms. */
-function addScoreAndC(state: GrayState, step: CompetingStep, moment: Moment, a: Matrix): void {
-  const events = sum(step.cause);
-  // A time without the cause adds nothing, where cmprsk's 0/0 fails once the pooled F is 1 with two groups live; a 0 in a adds nothing, as in cmprsk.
-  if (events > 0) {
-    const scale = events / (moment.weight * (1 - state.pooled));
-    state.c = plusScaled(state.c, a, scale, (term) => term);
-    state.magnitude.c = plusScaled(state.magnitude.c, a, scale, Math.abs);
-  }
-  state.score = state.score.map((value, i) => {
-    const n = step.atRisk[i] ?? 0;
-    if (n <= 0) return value;
-    const risk = (n * (1 - (state.incidence[i] ?? 0))) / (state.survival[i] ?? 1);
-    return value + (step.cause[i] ?? 0) - (events * risk) / moment.riskSum;
-  });
-}
-
-/** Adds u u' t3 to v and sign·u_i·t4·t3 to column k of v2. */
-function addToV(sums: Sums, k: number, terms: readonly number[], sign: number, t4: number, t3: number): void {
-  terms.forEach((t1, i) => {
-    const row = sums.v2[i];
-    if (row) row[k] = (row[k] ?? 0) + sign * t1 * t4 * t3;
-    sums.v[i] = (sums.v[i] ?? []).map((value, j) => value + t1 * (terms[j] ?? 0) * t3);
-  });
-}
-
-/** One group's u_i at this step, and the bound on its absolute value from the magnitudes. */
-interface RowTerm {
-  signed: (i: number) => number;
-  size: (i: number) => number;
-}
-
-/** Adds one group's term to v3, v2 and v, with v2 moving by sign·u_i·t4·t3, and its absolute value to the magnitudes. */
-function addTerm(state: GrayState, k: number, t4: number, t3: number, rowTerm: RowTerm, sign: number): void {
-  state.v3[k] = (state.v3[k] ?? 0) + t4 * t4 * t3;
-  state.magnitude.v3[k] = (state.magnitude.v3[k] ?? 0) + Math.abs(t4 * t4 * t3);
-  const terms = state.score.map((_value, i) => rowTerm.signed(i));
-  const sizes = state.score.map((_value, i) => rowTerm.size(i));
-  addToV(state, k, terms, sign, t4, t3);
-  addToV(state.magnitude, k, sizes, 1, Math.abs(t4), Math.abs(t3));
-}
-
-/** u_i = base(i) + sign·t4·c_ik, and its bound |base(i)| + |t4|·|c|_ik. */
-function rowTerms(base: (i: number) => number, t4: number, state: GrayState, k: number, sign: number): RowTerm {
-  return {
-    signed: (i) => base(i) + sign * t4 * (state.c[i]?.[k] ?? 0),
-    size: (i) => Math.abs(base(i)) + Math.abs(t4) * (state.magnitude.c[i]?.[k] ?? 0),
+/** Every time, in order, with the state before it. */
+function visitsOf(steps: readonly CompetingStep[], groupCount: number): Visit[] {
+  const start: Before = {
+    incidence: Array.from({ length: groupCount }, () => 0),
+    survival: Array.from({ length: groupCount }, () => 1),
+    pooled: 0,
+    rounding: 0,
   };
+  const visits: Visit[] = [];
+  steps.reduce((before, step) => {
+    const moment = momentOf(before, step);
+    visits.push({ step, before, moment, a: coefficients(before, step.atRisk, moment.weight) });
+    return {
+      incidence: moment.incidenceAfter,
+      survival: moment.survivalAfter,
+      pooled: moment.pooledAfter,
+      rounding: before.rounding + POOLED_ROUNDING_PER_TIME,
+    };
+  }, start);
+  return visits;
 }
 
-/** The cause's events at this step: each group at risk adds its term, tied events corrected by 1 - (d1 - 1)/(Σt·S_k(t-) - 1). */
-function addCauseTerms(state: GrayState, step: CompetingStep, moment: Moment, a: Matrix): void {
+/** Each group's score Σ d1_k - d1·R_k/ΣR, R_k = n_k(1 - F_k(t-))/S_k(t-). */
+function scoreOf(visits: readonly Visit[], groupCount: number): number[] {
+  return visits.reduce(
+    (score, { step, before, moment }) =>
+      score.map((value, i) => {
+        const n = step.atRisk[i] ?? 0;
+        if (n <= 0) return value;
+        const risk = (n * (1 - (before.incidence[i] ?? 0))) / (before.survival[i] ?? 1);
+        return value + (step.cause[i] ?? 0) - (sum(step.cause) * risk) / moment.riskSum;
+      }),
+    Array.from({ length: groupCount }, () => 0),
+  );
+}
+
+/** Adds t3 w w' to V, and |t3 w w'| to its magnitude. */
+function addTerm(sums: Backward, t3: number, w: readonly number[]): void {
+  sums.covariance = sums.covariance.map((row, i) => row.map((value, j) => value + t3 * (w[i] ?? 0) * (w[j] ?? 0)));
+  sums.magnitude = sums.magnitude.map((row, i) => row.map((value, j) => value + Math.abs(t3 * (w[i] ?? 0) * (w[j] ?? 0))));
+}
+
+/** The cause's events at a time: each group at risk adds its term, tied events corrected by 1 - (d1 - 1)/(Σt·S_k(t-) - 1). */
+function addCauseTerms(sums: Backward, { step, before, moment, a }: Visit): void {
   const events = sum(step.cause);
   if (events <= 0) return;
   step.atRisk.forEach((n, k) => {
     if (n <= 0) return;
-    const survivalBefore = state.survival[k] ?? 1;
+    const survivalBefore = before.survival[k] ?? 1;
     const after = moment.survivalAfter[k] ?? 0;
     const t4 = after > 0 ? 1 - (1 - moment.pooledAfter) / after : 1;
     const tie = events > 1 ? 1 - (events - 1) / (moment.weight * survivalBefore - 1) : 1;
     const t3 = (tie * survivalBefore * events) / (moment.weight * n);
     addTerm(
-      state,
-      k,
-      t4,
+      sums,
       t3,
-      rowTerms((i) => a[i]?.[k] ?? 0, t4, state, k, -1),
-      1,
+      a.map((row, i) => (row[k] ?? 0) + t4 * (sums.later[i]?.[k] ?? 0)),
     );
   });
 }
 
-/** Other causes' events at this step: each group with one adds its term, ties corrected by 1 - (d2 - 1)/(n - 1). */
-function addCompetingTerms(state: GrayState, step: CompetingStep, moment: Moment): void {
+/** Other causes' events at a time: each group with one adds its term, ties corrected by 1 - (d2 - 1)/(n - 1). */
+function addCompetingTerms(sums: Backward, { step, before, moment }: Visit): void {
   step.competing.forEach((events, k) => {
     const after = moment.survivalAfter[k] ?? 0;
     if (after <= 0 || events <= 0) return;
     const n = step.atRisk[k] ?? 0;
-    const survivalBefore = state.survival[k] ?? 1;
+    const survivalBefore = before.survival[k] ?? 1;
     const t4 = (1 - moment.pooledAfter) / after;
     const tie = events > 1 ? 1 - (events - 1) / (n - 1) : 1;
     const t3 = (tie * survivalBefore * survivalBefore * events) / (n * n);
     addTerm(
-      state,
-      k,
-      t4,
+      sums,
       t3,
-      rowTerms(() => 0, t4, state, k, 1),
-      -1,
+      sums.later.map((row) => t4 * (row[k] ?? 0)),
     );
   });
 }
 
-/** The state after one step. */
-function advanced(state: GrayState, step: CompetingStep): GrayState {
-  const moment = momentOf(state, step);
-  const a = coefficients(state, step.atRisk, moment.weight);
-  addScoreAndC(state, step, moment, a);
-  addCauseTerms(state, step, moment, a);
-  addCompetingTerms(state, step, moment);
-  return { ...state, incidence: moment.incidenceAfter, survival: moment.survivalAfter, pooled: moment.pooledAfter };
+/** c's move at a time, a·d1/(Σt(1 - F(t-))), only where a is not 0, as cmprsk adds it: a time without the cause
+ *  moves nothing, where cmprsk's 0/0 fails once the pooled F is 1 with two groups live. */
+function addLater(sums: Backward, { step, before, moment, a }: Visit): void {
+  const events = sum(step.cause);
+  if (events <= 0) return;
+  const scale = events / (moment.weight * (1 - before.pooled));
+  sums.later = sums.later.map((row, i) => row.map((value, j) => (a[i]?.[j] ? value + (a[i]?.[j] ?? 0) * scale : value)));
 }
 
-/** The covariance V = v + Σ_k c_ik c_jk v3_k + c_ik v2_jk + c_jk v2_ik. */
-function covariance({ v, c, v3, v2 }: Sums): Matrix {
-  return v.map((row, i) =>
-    row.map((value, j) => value + sum(v3.map((w, k) => (c[i]?.[k] ?? 0) * ((c[j]?.[k] ?? 0) * w + (v2[j]?.[k] ?? 0)) + (c[j]?.[k] ?? 0) * (v2[i]?.[k] ?? 0)))),
-  );
+/** V and its magnitude, summed from the last time back, c_final - c_t growing by each time's move after its terms. */
+function covarianceOf(visits: readonly Visit[], groupCount: number): Backward {
+  const sums: Backward = { later: square(groupCount), covariance: square(groupCount), magnitude: square(groupCount) };
+  [...visits].reverse().forEach((visit) => {
+    addCauseTerms(sums, visit);
+    addCompetingTerms(sums, visit);
+    addLater(sums, visit);
+  });
+  return sums;
 }
 
 /** The orthonormal Helmert contrasts: ng - 1 columns orthogonal to the all-ones vector, the space the scores lie in. */
@@ -214,18 +216,11 @@ function inContrasts(matrix: Matrix, score: readonly number[], basis: Matrix): {
 /** Whether every singular value of the covariance clears RANK_TOLERANCE times both the largest and the largest
  *  magnitude of the terms that built it, so that one made of rounding error alone is refused. */
 function isFullRank(matrix: Matrix, magnitude: Matrix): boolean {
+  if (!matrix.flat().every(Number.isFinite)) return false;
   const values = singularValues(matrix);
   if (isSpreadsheetErrorValue(values)) return false;
   const scale = Math.max(...values, ...magnitude.flat());
   return scale > 0 && values.every((value) => value > scale * RANK_TOLERANCE);
-}
-
-/** The state before the first time, over `groupCount` groups. */
-function startOf(groupCount: number): GrayState {
-  const zeros = (): number[] => Array.from({ length: groupCount }, () => 0);
-  const empty = (): Matrix => square(groupCount, groupCount);
-  const sums = (): Sums => ({ c: empty(), v3: zeros(), v2: empty(), v: empty() });
-  return { ...sums(), incidence: zeros(), survival: zeros().map(() => 1), pooled: 0, score: zeros(), magnitude: sums() };
 }
 
 /** Whether Gray's dense sums over these subjects and groups fit GRAY_WORK_LIMIT. */
@@ -237,9 +232,10 @@ export function grayTest(subjects: readonly CompetingSubject[], groupCount: numb
   const df = groupCount - 1;
   if (df < 1 || !subjects.some(({ exit }) => exit === "cause")) return DIV_ZERO_ERROR;
   if (!fitsWork(subjects.length, groupCount)) return NUM_ERROR;
-  const final = competingSteps(subjects, groupCount).reduce(advanced, startOf(groupCount));
-  const { matrix, score } = inContrasts(covariance(final), final.score, contrasts(groupCount));
-  const decomposition = isFullRank(matrix, covariance(final.magnitude)) ? decompose(matrix) : null;
+  const visits = visitsOf(competingSteps(subjects, groupCount), groupCount);
+  const sums = covarianceOf(visits, groupCount);
+  const { matrix, score } = inContrasts(sums.covariance, scoreOf(visits, groupCount), contrasts(groupCount));
+  const decomposition = isFullRank(matrix, sums.magnitude) ? decompose(matrix) : null;
   if (decomposition === null) return DIV_ZERO_ERROR;
   const chisq = dot(score, solve(decomposition, score));
   return { chisq, pvalue: chiSquareUpper(Math.max(0, chisq), df), df };

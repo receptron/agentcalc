@@ -19,8 +19,8 @@ cause's cumulative incidence is the same in every group.
 - Interval cells where F is 0 or 1 are `#DIV/0!`. Where everyone at risk has an event, the Greenwood term that diverges is
   multiplied by zero; it is left out, so the variance stays finite where lifelines and scikit-survival have NaN.
 - GRAY.TEST spills `chisq`, `pvalue`, `df` for the given cause, as cmprsk's `cuminc(...)$Tests` (rho = 0, no strata), ties
-  corrected as cmprsk corrects them. The statistic is taken in orthonormal contrasts, so the rank rule does not depend on the
-  groups' order. Fewer than two groups, an absent cause, or a covariance whose smallest singular value does not clear 1e-7 times both its largest and the magnitude of the terms that built it is `#DIV/0!`; past a work limit `#NUM!`.
+  corrected as cmprsk corrects them. The covariance is summed as cmprsk's terms t3·w·w′ from the last time back, and the statistic is taken in orthonormal
+  contrasts, so the rank rule does not depend on the groups' order. Fewer than two groups, an absent cause, or a covariance whose smallest singular value does not clear 1e-7 times both its largest and the magnitude of the terms that built it is `#DIV/0!`; past a work limit `#NUM!`.
 
 ## References
 

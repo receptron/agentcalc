@@ -192,6 +192,10 @@ const CMPRSK_TEST = { chisq: 0.3123899437426077, pvalue: 0.57621730999356324 };
 const labelled = (rows: readonly [number, Exit, string][], order: readonly string[]): CompetingSubject[] =>
   rows.map(([duration, exit, label]) => ({ duration, exit, group: order.indexOf(label) }));
 
+/** `count` subjects of `group` leaving at `duration` by `exit`. */
+const repeated = (count: number, duration: number, exit: Exit, group: number): CompetingSubject[] =>
+  Array.from({ length: count }, () => ({ duration, exit, group }));
+
 const assertTest = (answer: ReturnType<typeof grayTest>, chisq: number, pvalue: number): void => {
   assert.ok("chisq" in answer, JSON.stringify(answer));
   assert.ok(closeToPandas(answer.chisq, chisq) && closeToPandas(answer.pvalue, pvalue), `${answer.chisq} ${answer.pvalue}`);
@@ -249,8 +253,6 @@ describe("GRAY.TEST where cmprsk's sums meet their edges", () => {
 
 describe("GRAY.TEST's refusals", () => {
   it("refuses a covariance whose terms cancel exactly, which rounding alone leaves non-zero", () => {
-    const repeated = (count: number, duration: number, exit: Exit, group: number): CompetingSubject[] =>
-      Array.from({ length: count }, () => ({ duration, exit, group }));
     const before = [...repeated(12, 1, "competing", 0), ...repeated(2, 2, "censored", 0)];
     const causeInBoth = [
       ...before,
@@ -263,6 +265,20 @@ describe("GRAY.TEST's refusals", () => {
     assert.deepEqual(grayTest(causeInBoth, 2), DIV_ZERO_ERROR);
     assert.deepEqual(grayTest(causeInOne, 2), DIV_ZERO_ERROR);
   });
+  it("refuses a cause once the pooled incidence is 1, whether its running sum lands on 1 or an ulp short", () => {
+    const blocks = (group: number): CompetingSubject[][] => [
+      [...repeated(5, 1, "cause", group), ...repeated(2, 1, "censored", group), ...repeated(1, 3, "cause", group)],
+      [...repeated(29, 2, "cause", group), ...repeated(1, 4, "censored", group)],
+      [...repeated(41, 2, "cause", group), ...repeated(1, 4, "censored", group)],
+    ];
+    [
+      [0, 1, 2],
+      [1, 2, 0],
+    ].forEach((order) => {
+      const subjects = order.flatMap((block, group) => blocks(group)[block] ?? []);
+      assert.deepEqual(grayTest(subjects, 3), DIV_ZERO_ERROR, order.join(""));
+    });
+  });
   it("refuses past its work limit, and an absent cause before that", () => {
     const groups = (count: number, exit: Exit): CompetingSubject[] => Array.from({ length: count }, (_unused, at) => ({ duration: at + 1, exit, group: at }));
     assert.ok("chisq" in grayTest(groups(99, "cause"), 99));
@@ -272,6 +288,16 @@ describe("GRAY.TEST's refusals", () => {
 });
 
 describe("GRAY.TEST's other answers", () => {
+  it("answers a covariance whose last time's c terms cancel exactly, as the closed form 2d(3n - 1)/(3n - d) does", () => {
+    const [size, events] = [16000, 15999];
+    const subjects = [
+      ...repeated(events, 1, "cause", 0),
+      ...repeated(size - events, 2, "censored", 0),
+      ...repeated(size, 2, "censored", 1),
+      ...repeated(size, 2, "censored", 2),
+    ];
+    assertTest(grayTest(subjects, 3), (2 * events * (3 * size - 1)) / (3 * size - events), 0);
+  });
   it("answers a negative statistic, as cmprsk does, where its tie correction leaves the covariance indefinite", () => {
     const rows: [number, Exit, string][] = [
       ...Array.from({ length: 9 }, (): [number, Exit, string] => [1, "competing", "A"]),
