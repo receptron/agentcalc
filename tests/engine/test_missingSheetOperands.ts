@@ -1,0 +1,119 @@
+// A reference to a missing sheet written as an operand is #REF! on either side of an operator (#434), as an argument
+// a call always reads is since #112. Rerun the generated check with MISSING_SHEET_OPERAND_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { missingSheetOperand } from "../../src/engine/missingSheetOperands.ts";
+import type { SheetData } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { valuesOn } from "./formulaAnswers.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const SHEETS = ["D", "F"];
+const DATA_SHEET: SheetData = {
+  name: "D",
+  data: [
+    [{ v: 1 }, { v: "=NA()" }],
+    [{ v: 2 }, { v: "#REF!" }],
+  ],
+};
+
+/** Each formula's answer in a workbook whose only other sheet is D: A1 = 1, A2 = 2, B1 = #N/A, B2 = the text #REF!. */
+const answers = (formulas: string[]): CellValue[] => valuesOn([DATA_SHEET], formulas);
+
+describe("missingSheetOperand", () => {
+  it("finds a missing sheet written as an operand, on either side, bracketed, quoted, negated or as a range", () => {
+    const found: [string, string][] = [
+      ["Missing!B1", "Missing!B1"],
+      ["NA()+Missing!B1", "Missing!B1"],
+      ["Missing!B1+NA()", "Missing!B1"],
+      ["NA()&((Missing!B1))", "Missing!B1"],
+      ["NA()+'No pe'!A1", "'No pe'!A1"],
+      ["NA()*-Missing!B1:B2", "Missing!B1"],
+      ["SUM(1)+(Missing!B1)", "Missing!B1"],
+      ['"(" & Missing!B1', "Missing!B1"],
+      ["(NA()+Missing!B1", "Missing!B1"],
+      ["D!A1+Missing!B1+Other!C1", "Missing!B1"],
+    ];
+    found.forEach(([expr, ref]) => assert.equal(missingSheetOperand(expr, SHEETS), ref, expr));
+  });
+
+  it("finds nothing inside a call, in a string, on a sheet the workbook has, or without the sheet list", () => {
+    const none = [
+      "NA()+SUM(Missing!B1)",
+      "NA()+IF(FALSE,Missing!B1,1)",
+      "(SUM(Missing!B1))+1",
+      "SUM(1,Missing!B1",
+      'NA()+"Missing!B1"',
+      "NA()+d!B1",
+      "NA()+#REF!",
+      "",
+      "1+2",
+    ];
+    none.forEach((expr) => assert.equal(missingSheetOperand(expr, SHEETS), undefined, expr));
+    assert.equal(missingSheetOperand("NA()+Missing!B1", undefined), undefined);
+  });
+});
+
+describe("a missing sheet as an operand, in the engine", () => {
+  it("is #REF! for the issue's formulas, every operator, either side and a named operator alike", () => {
+    const formulas = [
+      "=Missing!B1+NA()",
+      "=1/0+Missing!B1",
+      "=NA()+Missing!B1",
+      "=NA()&Missing!B1",
+      "=INDEX(ROUND(NA(),Missing!B1:B2),1)",
+      "=INDEX(ROUND(1,Missing!B1:B2),1)",
+      ...["+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">="].map((operator) => `=NA()${operator}Missing!B1`),
+      "=ADD(NA(),Missing!B1)",
+      "=EQ(NA(),Missing!B1)",
+      "=#N/A+Missing!B1",
+      "=D!B1+(Missing!B1)",
+      "=(NA()+1)*-Missing!B1",
+      "=NA()*2+Missing!B1",
+      "=INDEX(NA()+Missing!B1:B2,1)",
+      "=ROUND(NA()+Missing!B1,0)",
+      "=LET(x,NA(),x+Missing!B1)",
+    ];
+    assert.deepEqual(
+      answers(formulas),
+      formulas.map(() => "#REF!"),
+    );
+  });
+
+  it("keeps the first error in turn for a written #REF!, a cell holding one, and a missing sheet inside a call", () => {
+    assert.deepEqual(
+      answers(["=NA()+#REF!", "=1/0+#REF!", "=NA()+D!B2", "=NA()+SUM(Missing!B1)", "=NA()+IF(FALSE,Missing!B1,1)", "=IFERROR(NA()+Missing!B1,5)"]),
+      ["#N/A", "#DIV/0!", "#N/A", "#N/A", "#N/A", 5],
+    );
+  });
+});
+
+const OPERANDS = ["NA()", "1/0", "1", "D!A1", "D!B1", '"x"', "#N/A", "TRUE", "(NA()+1)", "SQRT(-1)", "-D!B1"];
+const OPERATORS = ["+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">="];
+const MISSING = ["Missing!B1", "(Missing!B1)", "-Missing!B1", "'No pe'!C3"];
+const GENERATED = 300;
+const MOST_OPERANDS = 4;
+const baseSeed = Number(process.env["MISSING_SHEET_OPERAND_SEED"] ?? Date.now() % 1_000_000);
+
+/** Operands and operators between them, with `missing` at one random place. */
+function generatedExpression(random: Random, missing: string): string {
+  const count = 2 + Math.floor(random() * (MOST_OPERANDS - 1));
+  const place = Math.floor(random() * count);
+  const operands = Array.from({ length: count }, (_, at) => (at === place ? missing : pick(random, OPERANDS)));
+  return operands.map((operand, at) => (at === 0 ? operand : `${pick(random, OPERATORS)}${operand}`)).join("");
+}
+
+describe(`operators over a missing sheet answer #REF! wherever it stands (seed ${baseSeed})`, () => {
+  it("for generated operands, and a call around it answers as a written #REF! does", () => {
+    const random = seededRandom(baseSeed);
+    const expressions = Array.from({ length: GENERATED }, () => generatedExpression(random, "\u0000"));
+    const withMissing = answers(expressions.map((expr) => `=${expr.replace("\u0000", pick(random, MISSING))}`));
+    const inCall = answers(expressions.map((expr) => `=${expr.replace("\u0000", "SUM(Missing!B1)")}`));
+    const written = answers(expressions.map((expr) => `=${expr.replace("\u0000", "#REF!")}`));
+    expressions.forEach((expr, index) => {
+      assert.equal(withMissing[index], "#REF!", `seed ${baseSeed}: ${expr}`);
+      assert.deepEqual(inCall[index], written[index], `seed ${baseSeed}: ${expr} with SUM(Missing!B1)`);
+    });
+  });
+});
