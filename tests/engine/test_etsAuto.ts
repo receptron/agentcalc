@@ -126,6 +126,19 @@ describe("ETS.AUTO's answer", () => {
     assert.deepEqual(auto([1, "", 3, 4]), [["#VALUE!"]]);
   });
 
+  it("forecasts one step when the horizon is left out, and refuses a horizon of 0 or past 10,000", () => {
+    const eight = [2, 5, 1, 7, 4, 8, 3, 6];
+    const bare = auto(eight);
+    assert.deepEqual(bare, auto(eight, ",,1"));
+    assert.equal(bare.length, 2);
+    ["0", "10001"].forEach((horizon) => assert.deepEqual(auto(eight, `,,${horizon}`), [["#NUM!"]], horizon));
+  });
+
+  it("answers ETS's AICc #NUM! without degrees of freedom", () => {
+    const summary = spilledBeside('=ETS(A1:A2,"ANN",,,"summary")', column([2, 5]));
+    assert.deepEqual(summary.find((row) => row[0] === "AICc")?.slice(0, 2), ["AICc", "#NUM!"]);
+  });
+
   it("reads period 1 as no period, and refuses a seed that is not a whole number from 0 below 2^32", () => {
     assert.deepEqual(auto(positive, ",1"), auto(positive));
     ["-1", "0.5", "4294967296"].forEach((seed) => assert.deepEqual(auto(positive, `,,,,,${seed}`), [["#NUM!"]], seed));
