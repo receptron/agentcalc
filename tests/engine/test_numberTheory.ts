@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { errorCodeOf, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
@@ -55,13 +55,6 @@ describe("the number-theory functions against sympy 1.14.0 and Python", () => {
         .forEach((testCase) => assert.deepEqual(codeOf(answerOf(testCase)), testCase.expected, `${name}(${testCase.args.join(", ")})`)));
   });
 });
-
-/** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */
-const errorOf = (formula: string): string | null => {
-  const value: CellValue = formulaValue(formula);
-  if (isSpreadsheetErrorValue(value)) return value.code;
-  return typeof value === "string" && value.startsWith("#") ? value : null;
-};
 
 describe("the number-theory functions' domains", () => {
   it("answers the known values", () => {
@@ -119,27 +112,27 @@ describe("the number-theory functions' domains", () => {
       "=RATIONAL(0.5, 1.5)",
       "=PRIMES(1, 200001)",
     ];
-    [...numErrors, ...moreNumErrors].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    [...numErrors, ...moreNumErrors].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula));
     ['=ISPRIME("7a")', '=ISPRIME(" 7")', "=ISPRIME(TRUE)", '=MODPOW(2, "x", 5)', '=RATIONAL(0.5, , "fraction")', '=RATIONAL("half")'].forEach((formula) =>
-      assert.equal(errorOf(formula), "#VALUE!", formula),
+      assert.equal(errorCodeOf(formula), "#VALUE!", formula),
     );
-    ["=FACTORINT(1)", "=PRIMES(24, 28)", "=PRIMES(30, 10)"].forEach((formula) => assert.equal(errorOf(formula), "#CALC!", formula));
+    ["=FACTORINT(1)", "=PRIMES(24, 28)", "=PRIMES(30, 10)"].forEach((formula) => assert.equal(errorCodeOf(formula), "#CALC!", formula));
   });
 
   it("reads empty text as #VALUE!, as Excel does, while a blank cell is 0", () => {
     ['=ISPRIME("")', '=FACTORINT("")', '=TOTIENT("")', '=NEXTPRIME("")', '=MODPOW(2, 3, "")', '=RATIONAL(0.5, "")'].forEach((formula) =>
-      assert.equal(errorOf(formula), "#VALUE!", formula),
+      assert.equal(errorCodeOf(formula), "#VALUE!", formula),
     );
     assert.deepEqual(spilledBeside("=ISPRIME(A1:D1)", [[7, "", '=""', 4]]), [[true, false, "#VALUE!", false]]);
     assert.deepEqual(spilledBeside("=NEXTPRIME(A1:C1)", [[7, "", 4]]), [[11, 2, 5]]);
   });
 
   it("propagates an argument's error, and refuses a wrong count of arguments", () => {
-    assert.equal(errorOf("=ISPRIME(NA())"), "#N/A");
-    assert.equal(errorOf("=MODINV(1/0, 7)"), "#DIV/0!");
-    assert.equal(errorOf("=RATIONAL(0.5, NA())"), "#N/A");
+    assert.equal(errorCodeOf("=ISPRIME(NA())"), "#N/A");
+    assert.equal(errorCodeOf("=MODINV(1/0, 7)"), "#DIV/0!");
+    assert.equal(errorCodeOf("=RATIONAL(0.5, NA())"), "#N/A");
     ["=ISPRIME()", "=ISPRIME(1, 2)", "=MODPOW(1, 2)", '=RATIONAL(1, 2, "text", 4)', "=PRIMES(1)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#ERROR!", formula),
+      assert.equal(errorCodeOf(formula), "#ERROR!", formula),
     );
   });
 
