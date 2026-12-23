@@ -17,6 +17,7 @@ import { fourierTransform, type ComplexSeries } from "./fft-math";
 import { DETRENDS, periodogram, SCALINGS } from "./periodogram-math";
 import { booleanArg, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { seriesArg } from "./time-series";
+import { notALineReference } from "./lineReference";
 
 // scipy.signal.periodogram's default sampling frequency: frequencies in cycles per sample.
 const DEFAULT_FS = 1;
@@ -38,6 +39,8 @@ function complexCell(cell: CellValue, context: FunctionContext): Read<Complex> {
 /** FFT's series: one row or one column, each cell by complexCell; the first failing cell answers. */
 function complexSeriesArg(args: string[], context: FunctionContext): Read<ComplexCells> {
   const arg = requiredArg(context, args, 0);
+  const notALine = notALineReference(arg, context);
+  if (notALine) return notALine;
   const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
   // One cell is read as a column, as the ToolPak's Fourier tool lays its answer out.
   const isRow = grid.length === 1 && (grid[0]?.length ?? 0) > 1;

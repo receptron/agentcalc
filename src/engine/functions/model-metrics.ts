@@ -12,10 +12,10 @@ import type { CellValue, FormulaValue } from "../types";
 import { classificationScore, CLASSIFICATION_METRICS, confusionMatrix, DEFAULT_CLASSIFICATION_METRIC, rocAuc } from "./classification-metrics-math";
 import { AVERAGES, cohenKappa, KAPPA_WEIGHTS } from "./multiclass-metrics-math";
 import { averagePrecision, brierScore, classificationCurve, CURVES, logLoss } from "./probability-metrics-math";
-import { labelsOf, metricPairs, numbersOf, type Label } from "./metric-pairs-math";
+import { labelsOf, numbersOf, type Label } from "./metric-pairs-math";
+import { metricPairsArg } from "./metricPairsArg";
 import { finiteCell } from "./series-transforms-math";
 import { DEFAULT_REGRESSION_METRIC, REGRESSION_METRICS, regressionScore } from "./regression-metrics-math";
-import { cellGrid } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const METRIC_AT = 2;
@@ -30,7 +30,7 @@ function readPairs<A, P>(
   readActual: (cells: CellValue[]) => Read<A>,
   readPredicted: (cells: CellValue[]) => Read<P>,
 ): Read<{ actual: A; predicted: P }> {
-  const pairs = metricPairs(cellGrid(args, context, 0).flat(), cellGrid(args, context, 1).flat());
+  const pairs = metricPairsArg(args, context);
   if (isSpreadsheetErrorValue(pairs)) return pairs;
   const actual = readActual(pairs.actual);
   if (isSpreadsheetErrorValue(actual)) return actual;
