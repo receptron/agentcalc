@@ -10,7 +10,9 @@ whitespace.
 
 - `src/engine/lineBreaks.ts` (pure): `lineBreaksAsSpaces`, each CR LF, CR or LF outside a text literal, a quoted
   sheet name or a closed bracket read as one space. A bracket is kept whole (`closingBracket`, escapes respected)
-  because a table column's header may hold a line break.
+  because a table column's header may hold a line break. An unclosed `[` keeps the rest as written, as an unclosed
+  quote does, so the scan stays linear. A break between two references reads as a space, which the engine takes as
+  the intersection; the file grammar lists a line break as whitespace, so that reading is the engine's choice.
 - `calculator.ts`: a cell's formula body goes through it before anything else reads it. The cell keeps its text as
   written (the errors list and the download show it).
 - `definedNames.ts`: a defined name's formula body goes through it too.

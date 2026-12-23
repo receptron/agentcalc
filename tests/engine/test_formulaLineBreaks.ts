@@ -48,7 +48,7 @@ describe("a formula broken over lines", () => {
     assert.equal(answerOf('=IF(A2>0,\n"yes\nno",\n"n")', [[1]]).value, "yes\nno");
   });
   it("reads a defined name's formula broken over lines", () => assert.equal(answerOf("=TWICE(\n3)").value, 6));
-  it("still reads a break between two references as their intersection, as a space is", () => {
+  it("reads a break between two references as a space there, the intersection (the engine's choice)", () => {
     const rows = [
       [1, 2],
       [3, 4],
@@ -56,6 +56,9 @@ describe("a formula broken over lines", () => {
     assert.equal(answerOf("=SUM(A2:B3\nB2:B3)", rows).value, answerOf("=SUM(A2:B3 B2:B3)", rows).value);
     assert.equal(answerOf("=SUM(A2:B3\nB2:B3)", rows).value, 6);
   });
+});
+
+describe("the readers beside the calculation", () => {
   it("keeps a break in a quoted sheet name inside a call", () => {
     const [, sheet] = new SpreadsheetEngine().calculateWorkbook([
       { name: "My\nSheet", data: [[{ v: 7 }]] },
@@ -107,6 +110,8 @@ describe("a table's column whose header holds a line break", () => {
   });
 });
 
+const MANY_UNCLOSED = 200_000;
+
 describe("lineBreaksAsSpaces", () => {
   it("turns each break outside quotes into one space, a CR LF pair included", () => {
     assert.equal(lineBreaksAsSpaces("SUM(\n1,\r\n2,\r3)"), "SUM( 1, 2, 3)");
@@ -117,11 +122,15 @@ describe("lineBreaksAsSpaces", () => {
     assert.equal(lineBreaksAsSpaces("'My\nSheet'!A1+\n1"), "'My\nSheet'!A1+ 1");
     assert.equal(lineBreaksAsSpaces("\"it's\n\"&\n'S'!A1"), "\"it's\n\"& 'S'!A1");
   });
-  it("leaves the breaks inside a bracket, an escaped bracket or quote kept inside; an unclosed bracket is not one", () => {
+  it("leaves the breaks inside a bracket, an escaped bracket or quote kept inside, and an unclosed bracket's rest", () => {
     assert.equal(lineBreaksAsSpaces("T[[Net\nSales]]+\n1"), "T[[Net\nSales]]+ 1");
     assert.equal(lineBreaksAsSpaces("T[Q'#1],\nT[a']\nb]"), "T[Q'#1], T[a']\nb]");
     assert.equal(lineBreaksAsSpaces("[Book\n1]S!A1+\n1"), "[Book\n1]S!A1+ 1");
-    assert.equal(lineBreaksAsSpaces("1+[\n2"), "1+[ 2");
+    assert.equal(lineBreaksAsSpaces("1+[\n2"), "1+[\n2");
+    assert.equal(lineBreaksAsSpaces("1+\n[a]+[\n2"), "1+ [a]+[\n2");
+    // Each unclosed bracket scanned again to the end would take far longer than the suite allows.
+    const unclosed = `${"[".repeat(MANY_UNCLOSED)}\n`;
+    assert.equal(lineBreaksAsSpaces(unclosed), unclosed);
   });
   it("leaves an unclosed quote's rest as it is, and a formula without a break unchanged", () => {
     assert.equal(lineBreaksAsSpaces('1&"a\nb'), '1&"a\nb');

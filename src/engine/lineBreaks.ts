@@ -1,7 +1,7 @@
 /**
- * A formula's line breaks (what Alt+Enter types in Excel's formula bar) read as the spaces they stand for, as Excel
- * reads them, except inside a text literal ("…"), a quoted sheet name ('…') or a bracket (a table's column, which may
- * hold a line break, or a workbook's name), where they are characters. Pure.
+ * A formula's line breaks (what Alt+Enter types in Excel's formula bar) read as the spaces they stand for, except inside
+ * a text literal ("…"), a quoted sheet name ('…') or a bracket (a table's column, which may hold a line break, or a
+ * workbook's name), where they are characters. Pure.
  */
 
 import { EXCEL_QUOTES } from "./stringLiterals";
@@ -11,12 +11,14 @@ const LINE_BREAK = /\r\n?|\n/g;
 const HAS_LINE_BREAK = /[\r\n]/;
 const KEPT_START = /["'[]/g;
 
-/** The end of the piece kept as written that starts at `start`, or null where none starts there (an unclosed `[` too). */
+/** The end of the piece kept as written that starts at `start`, or null where none starts there. An unclosed `[` keeps
+ *  the rest, as an unclosed quote does: the scan for its `]` reached the end, and scanning again from each later `[`
+ *  would grow with the square of their count. */
 function keptPieceEnd(formula: string, start: number): number | null {
   const char = formula[start];
   if (char === "[") {
     const close = closingBracket(formula, start);
-    return close < 0 ? null : close + 1;
+    return close < 0 ? formula.length : close + 1;
   }
   return char === '"' || char === "'" ? EXCEL_QUOTES(formula, start) : null;
 }
