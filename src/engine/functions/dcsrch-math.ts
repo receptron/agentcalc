@@ -172,7 +172,7 @@ function stepped(state: DcsrchState, p: StepSample, ftest: number): ReturnType<t
   return { ...result, best: lessLine(result.best, state.gtest, -1), other: lessLine(result.other, state.gtest, -1) };
 }
 
-/** The trial after dcstep's: bisected when the bracket shrinks too slowly or the step is no finite number, kept
+/** The trial after dcstep's: bisected when the bracket shrinks too slowly or (under the default rules) the step is no finite number, kept
  *  within the limits, and back to the best step where rounding leaves no room. */
 function nextTrial(state: DcsrchState, result: ReturnType<typeof dcstep>, limits: DcsrchLimits): DcsrchState {
   const { best, other, bracketed } = result;

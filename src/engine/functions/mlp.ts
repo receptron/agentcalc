@@ -23,7 +23,7 @@ import {
   startingWeights,
   type Outcome,
 } from "./mlp-table-math";
-import { cellGrid, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
+import { cellBlock, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 /** Where a call's settings stand: MLP.PREDICT has new_x fifth, which moves the rest one place on. */
@@ -49,7 +49,7 @@ function setUp(args: string[], context: FunctionContext, places: Places): Read<{
   const [task, activation] = [wordArg(args, context, places.task, MLP_TASKS, "classification"), wordArg(args, context, places.activation, ACTIVATIONS, "relu")];
   if (isSpreadsheetErrorValue(task)) return task;
   if (isSpreadsheetErrorValue(activation)) return activation;
-  const data = classData(cellGrid(args, context, Y_INDEX), cellGrid(args, context, X_INDEX));
+  const data = classData(cellBlock(args, context, Y_INDEX), cellBlock(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
   if (data.rows.length === 0) return NUM_ERROR;
   const hidden = hiddenSizes(cellGridUnlessOversized(args, context, HIDDEN_INDEX));
@@ -83,7 +83,7 @@ const mlpHandler: FunctionHandler = (args, context) => {
 /** The points to predict at: new_x read as TREE reads it, or the training rows when left out. */
 function pointsArg(args: string[], context: FunctionContext, data: ClassData): Read<number[][]> {
   if (isLeftOut(args, NEW_INDEX)) return data.rows;
-  return pointsOf(cellGrid(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
+  return pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
 }
 
 // MLP.PREDICT(known_x, known_y, hidden, initial_weights, [new_x], [activation], [output], [task])
