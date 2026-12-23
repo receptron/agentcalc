@@ -4,15 +4,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { covarianceGradients } from "../../src/engine/functions/gp-kernel-gradient-math.ts";
-import {
-  asScikitLearnKeepsThem,
-  correlations,
-  squaredDistance,
-  type Adjustable,
-  type KernelKind,
-  type KernelSettings,
-} from "../../src/engine/functions/gp-kernel-math.ts";
+import { asScikitLearnKeepsThem, correlations, type Adjustable, type KernelKind, type KernelSettings } from "../../src/engine/functions/gp-kernel-math.ts";
 import { gpFit, likelihoodGradient } from "../../src/engine/functions/gp-regression-math.ts";
+import { squaredDistance } from "../../src/engine/functions/linear-algebra-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
