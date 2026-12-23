@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: an IFERROR or IFNA whose first argument answered a blank element was decided again when read as a reference, so AGGREGATE's k (`=AGGREGATE(14,4,A1:A4,IFERROR(IF(RAND()>0.2,INDEX(EXPAND({1;2},3,1,),3),1),9))`) drew twice and came from the second draw; the blank found while deciding is now the reading where the decision is settled and the argument writes no cell, name or INDIRECT (part of [#279](https://github.com/receptron/agentcalc/issues/279))
 - Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q is mpmath's root or a neighbour of it. The CDF near such a
   root is itself subnormal and moves in steps of the smallest double, so the search stopped on a plateau, and
   `=DIST("truncnorm",4.9406564584124654E-324,{-100,-1},"ppf")` was -38.504953732952465; it is now -38.51520294644469. Below the smallest normal double q is solved as ln CDF = ln q, the log formed by
