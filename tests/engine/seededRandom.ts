@@ -22,6 +22,14 @@ export function forTrials(seed: number, trials: number, check: (random: Random) 
   Array.from({ length: trials }).forEach(() => check(random));
 }
 
+/** Each check run once per seed from `baseSeed` on, every seed a fresh stream, told the seed and the check's name. */
+export function runSeededChecks(baseSeed: number, seeds: number, checks: readonly ((random: Random, where: string) => void)[]): void {
+  Array.from({ length: seeds }, (_, offset) => baseSeed + offset).forEach((seed) => {
+    const random = seededRandom(seed);
+    checks.forEach((check) => check(random, `seed ${seed} ${check.name}`));
+  });
+}
+
 /** One of `items`, chosen by `random`. */
 export const pick = <T>(random: Random, items: readonly T[]): T => {
   const item = items[Math.floor(random() * items.length)];

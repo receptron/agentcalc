@@ -6,9 +6,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { errorCodeOf, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
+import { expectOverGrid, IDENTITY_TOLERANCE, isGridCase } from "./specialFunctionGrid.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -23,15 +24,10 @@ interface StruveCase {
   source?: string;
 }
 
-const isStruveCase = (value: unknown): value is StruveCase =>
-  isObject(value) &&
-  Reflect.get(value, "function") === "STRUVE" &&
-  Array.isArray(Reflect.get(value, "args")) &&
-  ["number", "string"].includes(typeof Reflect.get(value, "expected"));
+const isStruveCase = (value: unknown): value is StruveCase => isObject(value) && Reflect.get(value, "function") === "STRUVE" && isGridCase(value);
 
 // Error allowed against the reference, relative to the case's scale.
 const TOLERANCE = 2e-14;
-const IDENTITY_TOLERANCE = 1e-12;
 // Below x = 20, H within this of its scale may be #NUM!: its series has cancelled past what a pair of doubles holds.
 const NEAR_ZERO = 1e-6;
 const OSCILLATING_FROM = 20;
@@ -48,24 +44,14 @@ describe("STRUVE against scipy.special (and mpmath where scipy is loose)", () =>
   const cases = referenceCases("struve-reference.json", isStruveCase);
   KINDS.forEach((kind) => {
     it(`${kind} over its grid`, () =>
-      cases
-        .filter((testCase) => testCase.args[2] === kind)
-        .forEach((testCase) => {
-          const actual = spilledBeside("=STRUVE(A1,B1,C1)", [testCase.args])[0]?.[0];
-          assert.ok(
-            closeEnough(testCase, actual),
-            `STRUVE(${testCase.args.join(", ")}): ${String(actual)} vs ${String(testCase.expected)} (${testCase.source ?? "scipy"})`,
-          );
-        }));
+      expectOverGrid(
+        "STRUVE",
+        cases.filter((testCase) => testCase.args[2] === kind),
+        () => "=STRUVE(A1,B1,C1)",
+        closeEnough,
+      ));
   });
 });
-
-/** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */
-const errorOf = (formula: string): string | null => {
-  const value = formulaValue(formula);
-  if (isSpreadsheetErrorValue(value)) return value.code;
-  return typeof value === "string" && value.startsWith("#") ? value : null;
-};
 
 describe("STRUVE's domain and arguments", () => {
   it("answers at x = 0: 0 above order −1, 2/π at −1, 0 at −3/2, −5/2, …; #NUM! at any other order below −1", () => {
@@ -75,7 +61,7 @@ describe("STRUVE's domain and arguments", () => {
     assert.equal(formulaValue("=STRUVE(-1, 0)"), 2 / Math.PI);
     assert.equal(formulaValue('=STRUVE(-1, 0, "L")'), 2 / Math.PI);
     ["=STRUVE(-2, 0)", "=STRUVE(-1.2, 0)", '=STRUVE(-3, 0, "L")', "=STRUVE(-1.0000001, 0)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
     assert.ok(Number.isNaN(struveAtZero(-7.25)));
   });
@@ -84,12 +70,12 @@ describe("STRUVE's domain and arguments", () => {
     [0, 1, 2, -1, -2, 7].forEach((v) =>
       KINDS.forEach((kind) => assert.equal(struveValue(v, -2.5, kind), (v % 2 === 0 ? -1 : 1) * struveValue(v, 2.5, kind), `${kind} ${v}`)),
     );
-    ["=STRUVE(0.5, -2)", '=STRUVE(-1.5, -2, "L")', "=STRUVE(1E-9, -1)"].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    ["=STRUVE(0.5, -2)", '=STRUVE(-1.5, -2, "L")', "=STRUVE(1E-9, -1)"].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula));
   });
 
   it("answers #NUM! past the order limit and past a double's range, and a number just inside the limit", () => {
     [`=STRUVE(${MAX_ORDER + 0.001}, 2)`, `=STRUVE(${-MAX_ORDER - 1}, 300)`, '=STRUVE(0, 800, "L")', "=STRUVE(200, 1E5)", "=STRUVE(0, 1E300)"].forEach(
-      (formula) => assert.equal(errorOf(formula), "#NUM!", formula),
+      (formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
     [`=STRUVE(${MAX_ORDER}, 300)`, `=STRUVE(${-MAX_ORDER}, 300, "L")`, "=STRUVE(0, 1E15)"].forEach((formula) =>
       assert.equal(typeof formulaValue(formula), "number", formula),
@@ -121,7 +107,7 @@ describe("STRUVE at the edges of a double and of its methods", () => {
 
   it("answers #NUM! where its digits are lost: past the phase it can carry, and at a zero of H below x = 20", () => {
     ["=STRUVE(-0.5, 4E20)", "=STRUVE(0.5, 6.28318531)", "=STRUVE(0.5, 1E300)", "=STRUVE(1, 1E22)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
   });
 
@@ -129,13 +115,13 @@ describe("STRUVE at the edges of a double and of its methods", () => {
     assert.equal(formulaValue('=STRUVE(2.5, 3, "h")'), formulaValue("=STRUVE(2.5, 3)"));
     assert.equal(formulaValue('=STRUVE(2.5, 3, "l")'), formulaValue('=STRUVE(2.5, 3, "L")'));
     ['=STRUVE(1, 2, "K")', '=STRUVE(1, 2, "")', "=STRUVE(1, 2, 1)", '=STRUVE("a", 2)', '=STRUVE(1, "b")'].forEach((formula) =>
-      assert.equal(errorOf(formula), "#VALUE!", formula),
+      assert.equal(errorCodeOf(formula), "#VALUE!", formula),
     );
   });
 
   it("passes an argument's error through and answers element by element over an array", () => {
-    assert.equal(errorOf("=STRUVE(1/0, 2)"), "#DIV/0!");
-    assert.equal(errorOf("=STRUVE(1, 2, NA())"), "#N/A");
+    assert.equal(errorCodeOf("=STRUVE(1/0, 2)"), "#DIV/0!");
+    assert.equal(errorCodeOf("=STRUVE(1, 2, NA())"), "#N/A");
     const row = spilledBeside("=STRUVE(A1:C1, 2)", [[0.5, -0.5, 1]])[0] ?? [];
     assert.deepEqual(
       row,

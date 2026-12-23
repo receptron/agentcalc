@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { seededRandom, type Random } from "./seededRandom.ts";
+import { isToleranceCase } from "./fixtureGuards.ts";
+import { type Random, runSeededChecks, seededRandom } from "./seededRandom.ts";
 import { multiply, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { cholesky, needsRotation, solveSystem, trace, transpose } from "../../src/engine/functions/linear-algebra-math.ts";
 import { symmetricEigen } from "../../src/engine/functions/eigen-math.ts";
@@ -41,12 +42,7 @@ interface ReferenceCase {
   tolerance: number;
 }
 
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "tolerance") === "number" &&
-  Array.isArray(Reflect.get(value, "rows"));
+const isReferenceCase = (value: unknown): value is ReferenceCase => isToleranceCase(value, ["rows"]);
 
 const matrixOf = (value: unknown): Matrix => {
   assert.ok(!isSpreadsheetErrorValue(value) && typeof value === "object", `a matrix, not ${String(value)}`);
@@ -336,10 +332,7 @@ describe("generated matrices", () => {
 
   it(`solve, decompose and measure as the properties say (seed ${baseSeed})`, () => {
     console.log(`linear algebra seed ${baseSeed}`);
-    Array.from({ length: GENERATED_CASES }, (_, offset) => baseSeed + offset).forEach((seed) => {
-      const random = seededRandom(seed);
-      CHECKS.forEach((check) => check(random, `seed ${seed} ${check.name}`));
-    });
+    runSeededChecks(baseSeed, GENERATED_CASES, CHECKS);
   });
 });
 
