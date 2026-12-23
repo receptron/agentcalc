@@ -23,12 +23,13 @@ export interface GrayTest {
   df: number;
 }
 
-/** Each group's F(t-) and S(t-), the pooled F(t-), and the rounding error the pooled F's running sum can carry. */
+/** Each group's F(t-) and S(t-), the pooled F(t-), a bound on the pooled F's rounding, and the times before. */
 interface Before {
   incidence: number[];
   survival: number[];
   pooled: number;
   rounding: number;
+  times: number;
 }
 
 /** One time's quantities: each group's S(t) and F(t), Σ n_k/S_k(t-), Σ R_k and the pooled F(t). */
@@ -38,6 +39,7 @@ interface Moment {
   weight: number;
   riskSum: number;
   pooledAfter: number;
+  pooledRounding: number;
 }
 
 /** One time, with the state before it, its quantities and Gray's a(i, j) there. */
@@ -60,16 +62,22 @@ interface Backward {
 const RANK_TOLERANCE = 1e-7;
 /** (Subjects + 1) × groups³, the dense sums' work (each time adds a groups² term per group), beyond which the test is not attempted. */
 const GRAY_WORK_LIMIT = 100_000_000;
-/** The pooled F's rounding per time: one in its division, one in its addition, each at most ε as F ≤ 1. */
-const POOLED_ROUNDING_PER_TIME = 2 * Number.EPSILON;
 
 const square = (size: number): Matrix => Array.from({ length: size }, () => Array.from({ length: size }, () => 0));
 
-/** The pooled F after a time, taken as exactly 1 within the rounding of the sum that built it, so that the order of
- *  the rows cannot leave it an ulp off; cmprsk's Σ d/Σ(n_k/S_k) can pass 1, and is kept where it does by more. */
-function pooledAfter(before: Before, events: number, weight: number): number {
-  const pooled = before.pooled + events / weight;
-  return Math.abs(1 - pooled) <= before.rounding + POOLED_ROUNDING_PER_TIME ? 1 : pooled;
+/** A first-order bound on the pooled F's rounding after a time: its addition, and d/Σt's, whose Σt sums `live`
+ *  shares n_k/S_k in an order the groups' numbering sets, each S_k rounded up to twice per earlier time. */
+function pooledRounding(before: Before, jump: number, pooled: number, live: number): number {
+  return before.rounding + Number.EPSILON * (Math.abs(pooled) + (2 * (live + before.times) + 1) * Math.abs(jump));
+}
+
+/** The pooled F after a time and its rounding bound, F taken as exactly 1 within that bound so that the groups' order
+ *  cannot leave it a few ulps off; cmprsk's Σ d/Σ(n_k/S_k) can pass 1, and is kept where it does by more. */
+function pooledAfter(before: Before, events: number, weight: number, live: number): { pooled: number; rounding: number } {
+  const jump = events / weight;
+  const pooled = before.pooled + jump;
+  const rounding = pooledRounding(before, jump, pooled, live);
+  return { pooled: Math.abs(1 - pooled) <= rounding ? 1 : pooled, rounding };
 }
 
 /** The moment at one step, over the groups with someone at risk. */
@@ -80,7 +88,8 @@ function momentOf(before: Before, { atRisk, cause, competing }: CompetingStep): 
   const incidenceAfter = before.incidence.map((f, k) => (live[k] ? f + (at(before.survival, k) * at(cause, k)) / at(atRisk, k) : f));
   const weight = sum(atRisk.map((n, k) => (live[k] ? n / at(before.survival, k) : 0)));
   const riskSum = sum(atRisk.map((n, k) => (live[k] ? (n * (1 - at(before.incidence, k))) / at(before.survival, k) : 0)));
-  return { survivalAfter, incidenceAfter, weight, riskSum, pooledAfter: pooledAfter(before, sum(cause), weight) };
+  const pooled = pooledAfter(before, sum(cause), weight, live.filter(Boolean).length);
+  return { survivalAfter, incidenceAfter, weight, riskSum, pooledAfter: pooled.pooled, pooledRounding: pooled.rounding };
 }
 
 /** Gray's a(i, j) at this step: t_i(δ_ij - t_j/Σt), t_k = n_k/S_k(t-), 0 for a group with no one at risk. */
@@ -96,6 +105,7 @@ function visitsOf(steps: readonly CompetingStep[], groupCount: number): Visit[] 
     survival: Array.from({ length: groupCount }, () => 1),
     pooled: 0,
     rounding: 0,
+    times: 0,
   };
   const visits: Visit[] = [];
   steps.reduce((before, step) => {
@@ -105,7 +115,8 @@ function visitsOf(steps: readonly CompetingStep[], groupCount: number): Visit[] 
       incidence: moment.incidenceAfter,
       survival: moment.survivalAfter,
       pooled: moment.pooledAfter,
-      rounding: before.rounding + POOLED_ROUNDING_PER_TIME,
+      rounding: moment.pooledRounding,
+      times: before.times + 1,
     };
   }, start);
   return visits;

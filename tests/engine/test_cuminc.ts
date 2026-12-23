@@ -265,6 +265,15 @@ describe("GRAY.TEST's refusals", () => {
     assert.deepEqual(grayTest(causeInBoth, 2), DIV_ZERO_ERROR);
     assert.deepEqual(grayTest(causeInOne, 2), DIV_ZERO_ERROR);
   });
+  it("refuses past its work limit, and an absent cause before that", () => {
+    const groups = (count: number, exit: Exit): CompetingSubject[] => Array.from({ length: count }, (_unused, at) => ({ duration: at + 1, exit, group: at }));
+    assert.ok("chisq" in grayTest(groups(99, "cause"), 99));
+    assert.deepEqual(grayTest(groups(100, "cause"), 100), NUM_ERROR);
+    assert.deepEqual(grayTest(groups(100, "competing"), 100), DIV_ZERO_ERROR);
+  });
+});
+
+describe("GRAY.TEST once the pooled incidence reaches 1", () => {
   it("refuses a cause once the pooled incidence is 1, whether its running sum lands on 1 or an ulp short", () => {
     const blocks = (group: number): CompetingSubject[][] => [
       [...repeated(5, 1, "cause", group), ...repeated(2, 1, "censored", group), ...repeated(1, 3, "cause", group)],
@@ -279,15 +288,39 @@ describe("GRAY.TEST's refusals", () => {
       assert.deepEqual(grayTest(subjects, 3), DIV_ZERO_ERROR, order.join(""));
     });
   });
-  it("refuses past its work limit, and an absent cause before that", () => {
-    const groups = (count: number, exit: Exit): CompetingSubject[] => Array.from({ length: count }, (_unused, at) => ({ duration: at + 1, exit, group: at }));
-    assert.ok("chisq" in grayTest(groups(99, "cause"), 99));
-    assert.deepEqual(grayTest(groups(100, "cause"), 100), NUM_ERROR);
-    assert.deepEqual(grayTest(groups(100, "competing"), 100), DIV_ZERO_ERROR);
+  it("refuses a cause once the pooled incidence is 1 whatever order its many groups' shares are summed in", () => {
+    const [small, smallCount] = [6, 51];
+    const subjects = (numbered: (group: number) => number): CompetingSubject[] => [
+      ...Array.from({ length: smallCount }, (_unused, group) => [
+        ...repeated(small - 2, 1, "cause", numbered(group)),
+        ...repeated(2, 1, "censored", numbered(group)),
+        ...repeated(1, 4, "censored", numbered(group)),
+      ]).flat(),
+      ...repeated(220, 2, "cause", numbered(smallCount)),
+      ...repeated(1, 3, "cause", numbered(smallCount)),
+    ];
+    assert.deepEqual(
+      grayTest(
+        subjects((group) => group),
+        smallCount + 1,
+      ),
+      DIV_ZERO_ERROR,
+    );
+    assert.deepEqual(
+      grayTest(
+        subjects((group) => smallCount - group),
+        smallCount + 1,
+      ),
+      DIV_ZERO_ERROR,
+    );
   });
 });
 
 describe("GRAY.TEST's other answers", () => {
+  it("keeps cmprsk's pooled incidence where it passes 1 by more than its rounding, and answers as cmprsk", () => {
+    const rows: [number, Exit, string][] = [1, 1, 1, 1, 1, 2, 2, 3, 4].map((time) => [time, "cause", String(time)]);
+    assertTest(grayTest(labelled(rows, ["1", "2", "3", "4"]), 4), 8.9553671459973874, 0.029890228304343514);
+  });
   it("answers a covariance whose last time's c terms cancel exactly, as the closed form 2d(3n - 1)/(3n - d) does", () => {
     const [size, events] = [16000, 15999];
     const subjects = [
