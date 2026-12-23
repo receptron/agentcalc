@@ -14,8 +14,8 @@ then passed MCD's singular-support check and `MAHALANOBIS` answered a number.
   grid of the smallest doubles, the error is rounded once and kept. A zero factor gives an exact zero product without
   splitting the other. An addition whose plain error term overflows at the top of the range takes the larger addend
   first. The sum is taken in order only when the carried total is not finite.
-- Spreads of data past 2^±480 now answer the in-range answer scaled by the same power of two (Dot2 commutes with
-  such scaling), which supersedes #329's promise of main's bits there: the plain sum it kept is sometimes one unit
+- Spreads of data past 2^±480 now answer the in-range answer scaled by the same power of two wherever that scaling
+  is exact along the way (Dot2 commutes with it; a residual that loses bits on the grid does not), which supersedes #329's promise of main's bits there: the plain sum it kept is sometimes one unit
   better, sometimes one unit worse.
 - `tests/engine/test_compensatedDot.ts`: the tests pinning the old fallback now pin the new behaviour; a generated
   property over far, ordinary and zero entries checks Dot2's bound plus one rounding on the smallest grid per product;

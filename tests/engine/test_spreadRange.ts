@@ -206,7 +206,7 @@ describe("the spread where its plain arithmetic holds", () => {
 });
 
 const SEED = Number(process.env["SPREAD_SEED"] ?? Date.now() % 1_000_000);
-// A seed whose shifted samples once broke a bound on the plain path, where only main's bits are promised.
+// A seed whose shifted samples once broke a bound on the plain path, where only the library's bits are promised.
 const PINNED_SEED = 566;
 const TRIALS = 300;
 const MAX_SIZE = 20;
@@ -242,7 +242,7 @@ function checkExactShifts(seed: number): void {
   });
 }
 
-/** Where a shifted sample takes the plain path, every spread is main's, bit for bit. */
+/** Where a shifted sample takes the plain path, every spread is the library's, bit for bit. */
 function checkPlainShifts(seed: number): void {
   const random = seededRandom(seed);
   Array.from({ length: TRIALS }).forEach(() => {
@@ -257,6 +257,6 @@ function checkPlainShifts(seed: number): void {
 describe("a sample shifted by a power of two", () => {
   [PINNED_SEED, SEED].forEach((seed) => {
     it(`shifts STDEV.S and STDEV.P by the same power where both shifts take the exact path (seed ${seed})`, () => checkExactShifts(seed));
-    it(`answers main's DEVSQ, VAR and STDEV, bit for bit, where a shift takes the plain path (seed ${seed})`, () => checkPlainShifts(seed));
+    it(`answers the library's DEVSQ, VAR and STDEV, bit for bit, where a shift takes the plain path (seed ${seed})`, () => checkPlainShifts(seed));
   });
 });

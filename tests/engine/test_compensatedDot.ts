@@ -138,6 +138,12 @@ describe("compensatedDot beside entries past Dekker's range", () => {
     assert.ok(typeof covariance === "number" && Math.abs(covariance - 2 ** -78) <= 2 ** -78, `COVARIANCE.P ${String(covariance)}`);
   });
 
+  it("rounds a product once where it cannot be scaled back exactly, not twice", () => {
+    const a = (1 + Number.EPSILON) * 2 ** -536;
+    const b = (1.25 - Number.EPSILON) * 2 ** -537;
+    assert.deepEqual([compensatedDot([a], [b]), exactDot([a], [b])], [3 * Number.MIN_VALUE, 3 * Number.MIN_VALUE]);
+  });
+
   it("keeps the compensation beside a zero times the largest double, and an addition at the top of the range", () => {
     const smallLost = [1, 2 ** -54, -1, 0];
     const largest = [1, 1, 1, Number.MAX_VALUE];
