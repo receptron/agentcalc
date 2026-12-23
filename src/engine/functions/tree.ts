@@ -92,7 +92,7 @@ function targetsOf(data: ClassData, criterion: TreeCriterion): Read<{ y: number[
 
 const isFinitelyFitted = (tree: FittedTree): boolean => tree.nodes.every((node) => Number.isFinite(node.impurity) && node.value.every(Number.isFinite));
 
-/** The data read and the tree fitted: #NUM! for no complete row, a value past float32, a sum past a double or too many class shares to hold. */
+/** The data read and the tree fitted: #NUM! for no complete row, a value past float32, a sum past a double, too many class shares to hold or too much work. */
 function fittedTree(args: string[], context: FunctionContext, places: Places): Read<{ tree: FittedTree; data: ClassData }> {
   const data = classData(cellGrid(args, context, Y_INDEX), cellGrid(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
@@ -104,7 +104,9 @@ function fittedTree(args: string[], context: FunctionContext, places: Places): R
   if (isSpreadsheetErrorValue(targets)) return targets;
   const width = targets.classes ? targets.classes.length : 1;
   if (width * mostNodes(x.length, options) > MAX_TREE_VALUES) return NUM_ERROR;
-  const tree: FittedTree = { nodes: fitTree({ x, y: targets.y, width }, options), classes: targets.classes, features: x[0]?.length ?? 0 };
+  const nodes = fitTree({ x, y: targets.y, width }, options);
+  if (!nodes) return NUM_ERROR;
+  const tree: FittedTree = { nodes, classes: targets.classes, features: x[0]?.length ?? 0 };
   return isFinitelyFitted(tree) ? { tree, data } : NUM_ERROR;
 }
 

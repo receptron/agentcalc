@@ -14,6 +14,8 @@ import { nodeSplit, type Split, type SplitterState } from "./tree-split-math";
 const RAND_SEED_MAX = 2 ** 31 - 2;
 /** scikit-learn's EPSILON, the double's machine epsilon. */
 const EPSILON = Number.EPSILON;
+/** Each threshold tried reads every class's count, as scikit-learn's does, so many classes over many rows is quadratic: past this a fit gives up. */
+export const MAX_SPLIT_WORK = 2 ** 26;
 export const LEAF = -1;
 
 export interface TreeNode {
@@ -65,7 +67,7 @@ function criterionFor(data: TreeData, criterion: TreeCriterion): CriterionState 
   return { criterion, y: data.y, width: data.width, samples, rows, ...sums, ...counts, logs: new Map<number, number>() };
 }
 
-function splitterFor(data: TreeData, options: TreeOptions): SplitterState {
+function splitterFor(data: TreeData, options: TreeOptions, workLimit: number): SplitterState {
   const features = data.x[0]?.length ?? 0;
   return {
     x: data.x,
@@ -75,6 +77,7 @@ function splitterFor(data: TreeData, options: TreeOptions): SplitterState {
     values: new Array<number>(data.y.length).fill(0),
     minLeaf: options.minLeaf,
     random: { state: boundedIndex(mersenneTwister(options.seed), RAND_SEED_MAX) },
+    work: { left: workLimit },
   };
 }
 
@@ -110,17 +113,17 @@ function growNode(splitter: SplitterState, record: StackRecord, nodes: TreeNode[
   ];
 }
 
-/** The fitted tree's nodes in scikit-learn's order. */
-export function fitTree(data: TreeData, options: TreeOptions): TreeNode[] {
-  const splitter = splitterFor(data, options);
+/** The fitted tree's nodes in scikit-learn's order, or null once the thresholds tried would read more than `workLimit` class counts. */
+export function fitTree(data: TreeData, options: TreeOptions, workLimit = MAX_SPLIT_WORK): TreeNode[] | null {
+  const splitter = splitterFor(data, options, workLimit);
   const nodes: TreeNode[] = [];
   const stack: StackRecord[] = [{ start: 0, end: data.y.length, depth: 0, parent: LEAF, isLeft: false, impurity: Infinity, constants: 0 }];
-  while (stack.length > 0) {
+  while (stack.length > 0 && splitter.work.left >= 0) {
     const record = stack.pop();
     const [left, right] = record ? growNode(splitter, record, nodes, options) : [];
     if (left && right) stack.push(right, left);
   }
-  return nodes;
+  return splitter.work.left >= 0 ? nodes : null;
 }
 
 /** The most nodes a fit can make: every leaf holds min_leaf rows (or is the root) and none lies deeper than max_depth. */

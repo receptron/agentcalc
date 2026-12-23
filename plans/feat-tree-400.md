@@ -21,6 +21,8 @@ Add `TREE(known_x, known_y, [max_depth], [min_leaf], [criterion], [part], [seed]
   scikit-learn on macOS can break an entropy near-tie differently; that platform difference is documented, not matched.
 - A fit refuses (#NUM!) when classes × the most nodes its rows, max_depth and min_leaf allow would pass a fixed budget, and the rules walk refuses (#VALUE!) as soon as
   one path passes a cell's length, so neither builds what it cannot return.
+- Each threshold tried reads every class's count, as scikit-learn's does, so the fit charges the class count per threshold
+  against a fixed work limit and refuses (#NUM!) once it is spent: many classes over many distinct x is quadratic.
 
 ## Files
 

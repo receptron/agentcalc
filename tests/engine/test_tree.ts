@@ -9,7 +9,7 @@ import { field, isMatrix as isNumberRows, isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { featureImportances, fitTree, leafOf, LEAF, toFloat32, type TreeNode } from "../../src/engine/functions/tree-math.ts";
+import { featureImportances, fitTree, leafOf, LEAF, MAX_SPLIT_WORK, toFloat32, type TreeNode, type TreeOptions } from "../../src/engine/functions/tree-math.ts";
 import { TREE_CRITERIA, type TreeCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
 import { treePrediction, treeTable, type FittedTree } from "../../src/engine/functions/tree-table-math.ts";
@@ -94,7 +94,7 @@ function fitted(testCase: TreeCase): { nodes: TreeNode[]; classes: Label[] } {
   const minLeaf = testCase.minLeaf < 1 ? Math.ceil(testCase.minLeaf * testCase.y.length) : testCase.minLeaf;
   const x = testCase.x.map((row) => row.map(toFloat32));
   const options = { criterion, maxDepth: testCase.maxDepth ?? Infinity, minLeaf, seed: testCase.seed };
-  return { nodes: fitTree({ x, y, width: classifying ? classes.length : 1 }, options), classes };
+  return { nodes: fitTree({ x, y, width: classifying ? classes.length : 1 }, options) ?? [], classes };
 }
 
 describe("TREE's fitted tree against scikit-learn 1.10", () => {
@@ -490,7 +490,61 @@ describe("TREE.PREDICT's work per leaf", () => {
   });
 });
 
+describe("TREE's work limit", () => {
+  const distinct = (rows: number): { x: number[][]; y: number[]; width: number } => ({
+    x: Array.from({ length: rows }, (_, row) => [row]),
+    y: Array.from({ length: rows }, (_, row) => row),
+    width: rows,
+  });
+  const stump: TreeOptions = { criterion: "gini", maxDepth: 1, minLeaf: 1, seed: 0 };
+
+  it("charges every class for each threshold tried, refusing one count past the limit", () => {
+    const rows = 5;
+    const reads = (rows - 1) * rows;
+    assert.equal(fitTree(distinct(rows), stump, reads)?.length, 3);
+    assert.equal(fitTree(distinct(rows), stump, reads - 1), null);
+  });
+
+  it("stops trying thresholds once the limit is spent", () => {
+    const rows = 100;
+    const data = distinct(rows);
+    const reads = { count: 0 };
+    const y = data.y.map((_, row) => row);
+    data.y.forEach((label, row) =>
+      Object.defineProperty(y, row, {
+        get: (): number => {
+          reads.count += 1;
+          return label;
+        },
+      }),
+    );
+    assert.equal(fitTree({ ...data, y }, stump, rows), null);
+    // The node's sums read each label twice; then the one threshold allowed and the split's own walk move one row each.
+    assert.equal(reads.count, 2 * rows + 2);
+  });
+
+  it("answers #NUM! for a stump over as many classes as rows past the limit, yet fits the same classes at one x", () => {
+    const rows = Math.floor(Math.sqrt(MAX_SPLIT_WORK)) + 1;
+    assert.ok((rows - 1) * rows > MAX_SPLIT_WORK);
+    assert.deepEqual(answer(`=TREE(SEQUENCE(${rows}),SEQUENCE(${rows}),1)`), [["#NUM!"]]);
+    assert.deepEqual(answer(`=TREE(SEQUENCE(${rows},1,1,0),SEQUENCE(${rows}),1,,,"nodes")`).length, 2);
+  });
+});
+
 describe("TREE.PREDICT's spill limits", () => {
+  it("spills a column taller than the sheet is wide, in the orientation known_y gives", () => {
+    const leaf: TreeNode = { depth: 0, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
+    const tree = { nodes: [leaf], classes: [0, 1], features: 1 };
+    const points = Array.from({ length: MAX_TABLE_COLUMNS + 1 }, () => [0]);
+    const shapeOf = (output: "predict" | "leaf" | "proba"): number[] => {
+      const spill = treePrediction(tree, points, output, false);
+      return Array.isArray(spill) ? [spill.length, spill[0]?.length ?? 0] : [];
+    };
+    assert.deepEqual(shapeOf("predict"), [MAX_TABLE_COLUMNS + 1, 1]);
+    assert.deepEqual(shapeOf("leaf"), [MAX_TABLE_COLUMNS + 1, 1]);
+    assert.deepEqual(shapeOf("proba"), [MAX_TABLE_COLUMNS + 2, 2]);
+  });
+
   it("refuses a spill past the sheet before walking the tree", () => {
     const unwalked: TreeNode = {
       ...{ depth: 0, left: LEAF, right: LEAF, threshold: Number.NaN, samples: 1, impurity: 0, value: [1, 0] },
@@ -540,7 +594,7 @@ describe("TREE's entropy with ln correctly rounded", () => {
   referenceCases("tree-entropy-reference.json", isEntropyCase).forEach(({ counts, impurity }) => {
     it(`takes the rounded ln at counts ${counts.join(", ")}`, () => {
       const y = counts.flatMap((count, label) => new Array<number>(count).fill(label));
-      const [root] = fitTree({ x: y.map(() => [0]), y, width: counts.length }, { criterion: "entropy", maxDepth: Infinity, minLeaf: 1, seed: 0 });
+      const [root] = fitTree({ x: y.map(() => [0]), y, width: counts.length }, { criterion: "entropy", maxDepth: Infinity, minLeaf: 1, seed: 0 }) ?? [];
       assert.equal(root?.impurity, impurity);
     });
   });

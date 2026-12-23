@@ -25,6 +25,8 @@ export interface SplitterState {
   values: number[];
   minLeaf: number;
   random: { state: number };
+  /** The class counts the thresholds may still read before the fit gives up; below zero once spent. */
+  work: { left: number };
 }
 
 export interface Split {
@@ -79,6 +81,8 @@ function searchFeature(state: SplitterState, feature: number, range: { start: nu
   while (p.at < range.end) {
     p.at = nextPosition(state, p.at, range.end);
     if (p.at === range.end || p.at - range.start < state.minLeaf || range.end - p.at < state.minLeaf) continue;
+    state.work.left -= state.criterion.width;
+    if (state.work.left < 0) return;
     updateCriterion(state.criterion, p.at);
     const proxy = proxyImprovement(state.criterion);
     if (proxy > best.proxy) {
