@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { DRAWS_A_CHART, operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -74,6 +74,7 @@ import { isSoleReference } from "./spillCandidate";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
+import { writtenNames } from "./calledText";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -88,14 +89,17 @@ import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 
 /** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
+/** Whether `text` calls SPARKLINE, which draws a chart each time it is calculated. */
+const drawsChart = (text: string): boolean => writtenNames(text).some((written) => written.callOpen !== -1 && written.name.toUpperCase() === DRAWS_A_CHART);
+
 function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
   return matchCallOverArray({
     name: funcName,
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
     evaluate: failureAsValue(context.evaluateFormula),
-    namesKnownSheets: (text) =>
-      namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null),
+    writableAsValue: (text) =>
+      !drawsChart(text) && namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null),
   });
 }
 

@@ -9,6 +9,7 @@ import { matchCallOverArray } from "../../src/engine/arrayMatchType.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CalculationError, CellValue, FormulaValue } from "../../src/engine/types.ts";
 import type { FunctionDefinition } from "../../src/engine/registry.ts";
+import { shownChart } from "./formulaAnswers.ts";
 
 interface Answer {
   cells: CellValue[][];
@@ -201,13 +202,13 @@ describe("MATCH's match type over an array of lookup values", () => {
   });
 
   it("keeps a match type that is no number, text or logical value as written", () => {
-    const call = (value: FormulaValue, matchType = "F1", namesKnownSheets = true): string | null =>
+    const call = (value: FormulaValue, matchType = "F1", writableAsValue = true): string | null =>
       matchCallOverArray({
         name: "MATCH",
         args: ["{2}", "{1;3}", matchType],
         liftsAt: (place) => place === 0,
         evaluate: () => value,
-        namesKnownSheets: () => namesKnownSheets,
+        writableAsValue: () => writableAsValue,
       });
     assert.equal(call("1"), 'MATCH({2},{1;3},"1")');
     assert.equal(call(true), "MATCH({2},{1;3},(true))");
@@ -220,6 +221,14 @@ describe("MATCH's match type over an array of lookup values", () => {
     assert.equal(call(2, "F1", false), "MATCH({2},{1;3},1)");
   });
 
+  it("answers a text match type that is no number as before", () => {
+    const { answer } = countedIn('=MATCH({2},{1;3},CONCAT("x"))');
+    assert.deepEqual(answer.cells, [["#VALUE!"]]);
+    assert.equal(answer.errors.length, 1);
+  });
+});
+
+describe("a MATCH match type over an array left to the call", () => {
   it("leaves a text or logical match type naming a missing sheet to the call, which answers and reports as on main", () => {
     const reported = [["Invalid reference: Missing!A1", "invalid_ref"]];
     ['IFERROR(Missing!A1,"1")', "IFERROR(Missing!A1,TRUE)"].forEach((matchType) => {
@@ -240,9 +249,9 @@ describe("MATCH's match type over an array of lookup values", () => {
     });
   });
 
-  it("answers a text match type that is no number as before", () => {
-    const { answer } = countedIn('=MATCH({2},{1;3},CONCAT("x"))');
-    assert.deepEqual(answer.cells, [["#VALUE!"]]);
-    assert.equal(answer.errors.length, 1);
+  it("leaves a match type drawing a chart to the call, which draws it last as on main", () => {
+    ["SPARKLINE({3;4})", 'CONCAT(SPARKLINE({3;4}),"0")'].forEach((matchType) => {
+      assert.deepEqual(shownChart(`=IFERROR(MATCH({2},SPARKLINE({1;2}),${matchType}),"")`), [3, 4], matchType);
+    });
   });
 });

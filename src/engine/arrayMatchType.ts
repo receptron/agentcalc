@@ -28,18 +28,19 @@ export interface MatchCall {
   args: readonly string[];
   liftsAt: (place: number) => boolean;
   evaluate: (arg: string) => FormulaValue;
-  /** Whether every sheet a text names is one the workbook has: a missing one's #REF! is read only by the call. */
-  namesKnownSheets: (text: string) => boolean;
+  /** Whether a match type that is no number may be written as its value: it names only sheets the workbook has (a
+   *  missing one's #REF! is read only by the call) and draws no chart (the call's own reading draws it last). */
+  writableAsValue: (text: string) => boolean;
 }
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
  *  array and its match type not written as -1, 0 or 1; null to evaluate the call as written. */
-export function matchCallOverArray({ name, args, liftsAt, evaluate, namesKnownSheets }: MatchCall): string | null {
+export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue }: MatchCall): string | null {
   const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
   if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
   if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
-  if (typeof matchType !== "number" && !namesKnownSheets(matchTypeText)) return null;
+  if (typeof matchType !== "number" && !writableAsValue(matchTypeText)) return null;
   const readType = writtenMatchType(matchType);
   if (readType === null || readType === matchTypeText) return null;
   return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${readType})`;
