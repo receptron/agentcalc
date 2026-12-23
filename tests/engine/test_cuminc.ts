@@ -223,6 +223,13 @@ describe("GRAY.TEST where cmprsk's sums meet their edges", () => {
       assertTest(grayTest(labelled(rows, ["1", "2", "3"]), 3), 3.399999999999999, 0.18268352405273469);
     });
   });
+  it("skips a time without the cause once the pooled incidence is 1 with two groups live, and refuses a cause after it", () => {
+    const [times, groups] = ["{1,1,1,1,2,2,3,4}", "{1,1,1,1,2,2,3,4}"];
+    const competing = spilledBeside(`=GRAY.TEST(${times},{1,1,1,1,1,1,2,0},${groups})`, SHEET);
+    assert.ok(typeof competing[0]?.[1] === "number" && Number.isFinite(competing[0][1]), JSON.stringify(competing));
+    assert.deepEqual(competing[2], ["df", 3]);
+    assert.deepEqual(spilledBeside(`=GRAY.TEST(${times},{1,1,1,1,1,1,1,1},${groups})`, SHEET), [["#DIV/0!"]]);
+  });
   it("answers a nearly degenerate covariance, and refuses a more degenerate one, whatever the groups' order", () => {
     const block = (label: string, size: number): [number, Exit, string][] =>
       Array.from({ length: size }, (): [number, Exit, string][] => [

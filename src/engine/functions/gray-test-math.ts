@@ -68,7 +68,7 @@ function coefficients(state: GrayState, atRisk: readonly number[], weight: numbe
 /** Adds this step's a·d1/(Σt(1 - F(t-))) to c, and its score terms. */
 function addScoreAndC(state: GrayState, step: CompetingStep, moment: Moment, a: Matrix): void {
   const events = sum(step.cause);
-  // A time without the cause adds nothing, where cmprsk's 0/0 fails once the pooled F is 1; a 0 in a adds nothing, as in cmprsk.
+  // A time without the cause adds nothing, where cmprsk's 0/0 fails once the pooled F is 1 with two groups live; a 0 in a adds nothing, as in cmprsk.
   if (events > 0) {
     const scale = events / (moment.weight * (1 - state.pooled));
     state.c = state.c.map((row, i) => row.map((value, j) => (a[i]?.[j] ? value + (a[i]?.[j] ?? 0) * scale : value)));
