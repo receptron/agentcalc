@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { referenceCases } from "./referenceFixture.ts";
+import { field, isMatrix as isNumberRows, isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -43,11 +44,8 @@ interface TreeCase {
   apply: number[];
 }
 
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((item) => typeof item === "number");
-const isNumberRows = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isLabels = (value: unknown): value is Label[] => Array.isArray(value) && value.every((item) => typeof item === "number" || typeof item === "string");
 const isThresholds = (value: unknown): value is (number | null)[] => Array.isArray(value) && value.every((item) => item === null || typeof item === "number");
-const field = (value: object, key: string): unknown => Reflect.get(value, key);
 
 const isTreeArrays = (value: unknown): value is TreeArrays =>
   typeof value === "object" &&
