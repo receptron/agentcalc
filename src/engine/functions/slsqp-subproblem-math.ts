@@ -32,12 +32,17 @@ export interface SubproblemInput extends Linearised {
   box: VariableBound[];
 }
 
-/** The step, how far the constraints were relaxed (0: not at all, 1: wholly), and the multipliers at the step. */
+/** A box side the solve held with a positive multiplier. */
+export type HeldSide = "lower" | "upper" | undefined;
+
+/** The step, how far the constraints were relaxed (0: not at all, 1: wholly), and the multipliers at the step; on a
+ *  plain step, also the box side the solve held for each coordinate, which d may miss by a rounding. */
 export interface Step {
   d: number[];
   relaxation: number;
   inequalityMultipliers: number[];
   equalityMultipliers: number[];
+  heldSides?: HeldSide[];
 }
 
 const rowsOf = (gradients: Matrix, values: number[], shift: (value: number) => number[]): LinearRows => ({
@@ -71,6 +76,20 @@ interface ScaledSolution {
   scaledD: number[];
   inequalityMultipliers: number[];
   equalityMultipliers: number[];
+  heldSides: HeldSide[];
+}
+
+/** Each coordinate's held side from the box rows' multipliers, in boxRows' order: upper, then lower, per unpinned
+ *  coordinate with that side finite. */
+function heldSidesOf(box: readonly VariableBound[], boxMultipliers: readonly number[]): HeldSide[] {
+  const upper: HeldSide = "upper";
+  const lower: HeldSide = "lower";
+  const sides = box.flatMap((side, k) =>
+    side.lower === side.upper
+      ? []
+      : [...(Number.isFinite(side.upper) ? [{ k, held: upper }] : []), ...(Number.isFinite(side.lower) ? [{ k, held: lower }] : [])],
+  );
+  return box.map((_, k) => sides.find((side, at) => side.k === k && (boxMultipliers[at] ?? 0) > 0)?.held);
 }
 
 /** QUADPROG on the program in its curvature's Cholesky coordinates, the answer mapped back; #NUM! where B is not
@@ -85,6 +104,7 @@ function solvedFactored(input: SubproblemInput, relaxed: boolean): ScaledSolutio
     scaledD: unfactored(lower, solved.x),
     inequalityMultipliers: solved.inequalityMultipliers.slice(0, input.inequalityValues.length),
     equalityMultipliers: solved.equalityMultipliers.slice(0, input.equalityValues.length),
+    heldSides: heldSidesOf(input.box, solved.inequalityMultipliers.slice(input.inequalityValues.length)),
   };
 }
 
@@ -95,8 +115,8 @@ export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError 
   const plain = solvedFactored(scaled, false);
   const n = input.gradient.length;
   if (!isSpreadsheetErrorValue(plain)) {
-    const { scaledD, inequalityMultipliers, equalityMultipliers } = plain;
-    return { d: unscaledStep(scaledD.slice(0, n), exponents), relaxation: 0, inequalityMultipliers, equalityMultipliers };
+    const { scaledD, inequalityMultipliers, equalityMultipliers, heldSides } = plain;
+    return { d: unscaledStep(scaledD.slice(0, n), exponents), relaxation: 0, inequalityMultipliers, equalityMultipliers, heldSides };
   }
   const relaxed = solvedFactored(scaled, true);
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
