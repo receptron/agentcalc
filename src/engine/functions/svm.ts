@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { classData, pointsOf, type ClassData } from "./class-data-math";
 import { gammaOf, GAMMA_WORDS, SVM_KERNELS, type KernelSetting, type SvmKernel } from "./svm-kernel-math";
 import { isWithinBounds, svmPrediction, svmTable, trainedSvm, SVM_OUTPUTS, SVM_PARTS, SVM_TASKS, type SvmFit } from "./svm-table-math";
-import { cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
+import { cellBlock, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { wordArg, wordFrom } from "./wordArg";
 
 /** Where a call's settings stand: SVM.PREDICT has new_x third, which moves the rest one place on. */
@@ -67,7 +67,7 @@ function fitted(args: string[], context: FunctionContext, places: Places, points
   if (isSpreadsheetErrorValue(settings)) return settings;
   const task = wordArg(args, context, places.task, SVM_TASKS, "classification");
   if (isSpreadsheetErrorValue(task)) return task;
-  const data = classData(cellGrid(args, context, Y_INDEX), cellGrid(args, context, X_INDEX));
+  const data = classData(cellBlock(args, context, Y_INDEX), cellBlock(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
   if (data.rows.length === 0) return NUM_ERROR;
   const points = pointsFor(data);
@@ -90,7 +90,7 @@ const svmHandler: FunctionHandler = (args, context) => {
 /** The points to predict at: new_x read as TREE reads it, or the training rows when left out. */
 function pointsArg(args: string[], context: FunctionContext, data: ClassData): Read<number[][]> {
   if (isLeftOut(args, NEW_INDEX)) return data.rows;
-  return pointsOf(cellGrid(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
+  return pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
 }
 
 // SVM.PREDICT(known_x, known_y, [new_x], [kernel], [C], [gamma], [output], [task])
