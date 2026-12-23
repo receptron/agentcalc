@@ -4,11 +4,12 @@
  * inverse covariance the Mahalanobis distance weighs by.
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { MAX_TABLE_CELLS } from "../cellArray";
 import { dot } from "./linear-algebra-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { centredData, dispersionMatrix } from "./pca-math";
+import { isSingularSupport } from "./mcd-precision-math";
 
 export const METRIC_NAMES = ["euclidean", "sqeuclidean", "cityblock", "chebyshev", "cosine", "correlation", "minkowski", "mahalanobis"] as const;
 type MetricName = (typeof METRIC_NAMES)[number];
@@ -99,8 +100,14 @@ export function distanceOf(metric: Metric, inverseCovariance: Matrix = []): Dist
   return PLAIN_DISTANCES[metric.name];
 }
 
+/** Whether the rows' sample covariance is singular before it is built: no more rows than columns, or a constant column or
+ *  linearly dependent columns once each is on its own scale (isSingularSupport), which rounding can leave a pivot above 0. */
+const hasSingularCovariance = (rows: Matrix): boolean => (rows[0]?.length ?? 0) >= rows.length || isSingularSupport(rows);
+
 /** The inverse of the rows' sample covariance; #DIV/0! for fewer than two rows, #NUM! when it is singular. */
 export function inverseCovariance(rows: Matrix): Matrix | SpreadsheetError {
+  if (rows.length < 2) return DIV_ZERO_ERROR;
+  if (hasSingularCovariance(rows)) return NUM_ERROR;
   const deviations = centredData(rows, false);
   const covariance = isSpreadsheetErrorValue(deviations) ? deviations : dispersionMatrix(deviations);
   return isSpreadsheetErrorValue(covariance) ? covariance : inverse(covariance);
