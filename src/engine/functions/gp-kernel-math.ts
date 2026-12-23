@@ -6,6 +6,7 @@
  * to the last digits. Pure.
  */
 
+import { squaredDistance } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
 export type KernelKind = "rbf" | "matern" | "rational_quadratic";
@@ -32,9 +33,6 @@ const MATERN_ONCE_FACTOR = Math.sqrt(3);
 const MATERN_TWICE_FACTOR = Math.sqrt(5);
 const MATERN_TWICE_CUBE_DIVISOR = 3;
 const HALF = 0.5;
-
-export const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
-  left.reduce((sum, value, index) => sum + (value - (right[index] ?? 0)) ** 2, 0);
 
 export const scaled = (points: Matrix, lengthScale: number): Matrix => points.map((point) => point.map((value) => value / lengthScale));
 

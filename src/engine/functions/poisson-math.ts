@@ -10,7 +10,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { deviance, poissonLogTerm } from "./binomialTerm";
-import { identified, linear, settled, type LogitData, type LogitFit } from "./logit-math";
+import { etasAt, identified, settled, type LogitData, type LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { sampleMean } from "./sampleMean";
@@ -61,7 +61,6 @@ export function weightedRegression(design: readonly number[][], weights: readonl
   return beta.every(Number.isFinite) ? beta : NUM_ERROR;
 }
 
-const etasAt = (design: readonly number[][], beta: readonly number[]): number[] => (design[0] ?? []).map((_, row) => linear(design, beta, row));
 const meansAt = (design: readonly number[][], beta: readonly number[]): number[] => etasAt(design, beta).map(Math.exp);
 
 /** IRLS until a step settles, at most `remaining` more; #NUM! when it does not or fails on the way. */

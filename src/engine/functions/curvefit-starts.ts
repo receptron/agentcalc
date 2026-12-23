@@ -67,26 +67,30 @@ function underCeiling(ys: number[]): { top: number; raised: number[] } | null {
   return { top, raised: ys.map((y) => Math.max(y, FLOOR_SHARE * top)) };
 }
 
-/** y = L / (1 + e^(−k·(x − x0))): ln(y / (L − y)) = k·x − k·x0 on x, L just past the largest y. */
-function logisticStart(xs: number[], ys: number[]): number[] | null {
+/** The ceiling and the line through `linearised` of each raised y on x; null when no y is above 0. */
+function lineUnderCeiling(xs: number[], ys: number[], linearised: (y: number, top: number) => number): { top: number; line: Line } | null {
   const level = underCeiling(ys);
   if (level === null) return null;
-  const line = lineOf(
-    xs,
-    level.raised.map((y) => Math.log(y / (level.top - y))),
-  );
-  return line.slope === 0 ? null : [level.top, line.slope, -line.intercept / line.slope];
+  return {
+    top: level.top,
+    line: lineOf(
+      xs,
+      level.raised.map((y) => linearised(y, level.top)),
+    ),
+  };
+}
+
+/** y = L / (1 + e^(−k·(x − x0))): ln(y / (L − y)) = k·x − k·x0 on x, L just past the largest y. */
+function logisticStart(xs: number[], ys: number[]): number[] | null {
+  const fit = lineUnderCeiling(xs, ys, (y, top) => Math.log(y / (top - y)));
+  if (fit === null) return null;
+  return fit.line.slope === 0 ? null : [fit.top, fit.line.slope, -fit.line.intercept / fit.line.slope];
 }
 
 /** y = a·e^(−b·e^(−c·x)): ln(−ln(y / a)) = ln b − c·x on x, a just past the largest y. */
 function gompertzStart(xs: number[], ys: number[]): number[] | null {
-  const level = underCeiling(ys);
-  if (level === null) return null;
-  const line = lineOf(
-    xs,
-    level.raised.map((y) => Math.log(-Math.log(y / level.top))),
-  );
-  return [level.top, Math.exp(line.intercept), -line.slope];
+  const fit = lineUnderCeiling(xs, ys, (y, top) => Math.log(-Math.log(y / top)));
+  return fit === null ? null : [fit.top, Math.exp(fit.line.intercept), -fit.line.slope];
 }
 
 interface LadderFit {
