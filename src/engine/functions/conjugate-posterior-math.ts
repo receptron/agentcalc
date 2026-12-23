@@ -6,7 +6,7 @@
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../spreadsheet-errors";
-import { cappedStudentUpperQuantile, isCappedStudentRootPastCap } from "./distribution-math";
+import { cappedStudentCritical, isCappedStudentCriticalPastCap } from "./distribution-math";
 import { betaQuantile, betaUpperQuantile, gammaQuantile } from "./distribution-families-math";
 import { farPosteriorReach } from "./normal-posterior-far-reach-math";
 import { normalPosteriorReach } from "./normal-posterior-reach-math";
@@ -77,10 +77,9 @@ function updated(prior: NormalPrior, { count, mean, squares }: Summary): NormalP
 
 /** The interval's half-width at `level`, its t critical value at 2αn degrees of freedom. */
 function posteriorReach(level: number, posterior: NormalPrior): number {
-  const tail = tailOf(level);
   const df = 2 * posterior.alpha;
-  const at = { level, searchPastCap: () => isCappedStudentRootPastCap(tail, df) };
-  return farPosteriorReach(at, posterior) ?? normalPosteriorReach(cappedStudentUpperQuantile(tail, df), posterior);
+  const at = { level, searchPastCap: () => isCappedStudentCriticalPastCap(level, df) };
+  return farPosteriorReach(at, posterior) ?? normalPosteriorReach(cappedStudentCritical(level, df), posterior);
 }
 
 /** μn, κn, αn, βn, and the interval for the mean at `level` from its Student t marginal (2αn degrees of freedom); #DIV/0! when the
