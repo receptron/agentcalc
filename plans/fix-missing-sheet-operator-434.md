@@ -21,8 +21,8 @@ unions, array constants). So the rule is stated by what counts, and everything e
 - the cell's formula as written, before any rewriting;
 - split at its operators outside every bracket and brace;
 - an operand that, its outer brackets stripped, is nothing but a reference as Excel writes one — one sheet named once,
-  a cell, range, column or row on the grid, no spaces — on a sheet the workbook lacks. Structured references, 3-D
-  spans, off-grid names and equivalent spellings (`Missing!A1 : A1`, `Missing!A1:Missing!A1`) fail closed.
+  a cell, range, column or row on the grid, no spaces — on a sheet the workbook lacks. A formula holding a structured
+  reference is not weighed at all. 3-D spans, other workbooks' sheets, off-grid names and equivalent spellings (`Missing!A1 : A1`, `Missing!A1:Missing!A1`) fail closed.
 
 An operator expression inside a call's argument, a LET or LAMBDA body, or a bracketed group with more in it keeps the
 first error in turn (`=ROUND(NA()+Missing!B1,0)` is `#N/A`): #492.

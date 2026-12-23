@@ -32,15 +32,16 @@ function splitAfter(split: Split, token: FormulaToken): Split {
 // A reference as Excel writes one: one sheet named once, then a cell, a range of cells, columns or rows, no spaces.
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
 const AREA = String.raw`${CELL}(?::${CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+`;
-const SHEET = String.raw`'(?:[^':]|'')+'|${UNQUOTED_SHEET_NAME}`;
-const ALONE = new RegExp(String.raw`^[\s(]*((${SHEET})!(${AREA}))[\s)]*$`, "u");
+// A quoted name holding `[` names another workbook, and one holding `:` a span of sheets.
+const SHEET = String.raw`'(?:[^':[\]]|'')+'|${UNQUOTED_SHEET_NAME}`;
+const ALONE = new RegExp(String.raw`^([\s(]*)((${SHEET})!(${AREA}))([\s)]*)$`, "u");
 
 const count = (text: string, char: string): number => text.split(char).length - 1;
 
 /** The reference `operand` is, in balanced brackets, when it names a sheet not among `sheetNames` and lies on the grid. */
 function missingReferenceAlone(operand: string, sheetNames: readonly string[]): string | undefined {
-  const [, reference, sheet = "", area = ""] = ALONE.exec(operand) ?? [];
-  if (reference === undefined || count(operand, "(") !== count(operand, ")")) return undefined;
+  const [, opening = "", reference, sheet = "", area = "", closing = ""] = ALONE.exec(operand) ?? [];
+  if (reference === undefined || count(opening, "(") !== count(closing, ")")) return undefined;
   const onGrid = area.split(":").every((part) => isOnExcelGrid(part.replaceAll("$", "")));
   return onGrid && sheetNameMatching(sheetNames, unquotedSheetName(sheet)) === null ? reference : undefined;
 }
