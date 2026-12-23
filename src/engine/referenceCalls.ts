@@ -40,6 +40,7 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
+import { readKeeping } from "./computedRangeReads";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -117,13 +118,26 @@ export function holdsOffsetOfCalculation(text: string): boolean {
 /** How OFFSET's reference is read for the error it is. Read ahead, OFFSET follows only an INDEX call to
  *  its reference, so any other call that may name one (`IF(TRUE,C1)`) is left to OFFSET's own reading
  *  rather than evaluated to the value of the cell it names; a draw is not evaluated ahead either. */
-const offsetReading = (context: EvaluatorContext): RangeReading => ({
+const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context)): RangeReading => ({
   referenceOf: (arg) => indexCallReference(arg, context, "area"),
   decidedAhead: (arg) =>
     evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
-  evaluate: (arg) => tableValueOf(arg, context),
+  evaluate,
   sheetNames: context.sheetNames,
 });
+
+/** How a range argument read ahead for its error is calculated: its value, a failure as the error it is. */
+export type RangeRead = (arg: string) => FormulaValue;
+
+/** A reading of TRIMRANGE's range for its error that keeps a value the call may answer rather than read again
+ *  (`readKeeping`'s rule: no error, no draw, permitted names only). */
+export function keptRangeRead(context: EvaluatorContext): { read: RangeRead; kept: () => FormulaValue | undefined } {
+  const kept: { value?: FormulaValue } = {};
+  const keep = (value: FormulaValue): void => {
+    kept.value = value;
+  };
+  return { read: (arg) => readKeeping(arg, (text) => tableValueOf(text, context), context.currentCell, keep), kept: () => kept.value };
+}
 
 /** The value of `arg`, a table kept whole, or the error it fails with. */
 function tableValueOf(arg: string, context: EvaluatorContext): FormulaValue {
@@ -137,12 +151,12 @@ function tableValueOf(arg: string, context: EvaluatorContext): FormulaValue {
 }
 
 /** The error a reference function answers for an argument whose computed range fails, if any. */
-function rangeArgumentError(name: string, args: string[], context: EvaluatorContext): SpreadsheetError | undefined {
+function rangeArgumentError(name: string, args: string[], context: EvaluatorContext, evaluate?: RangeRead): SpreadsheetError | undefined {
   const failed = errorAtRangeArgument(
     name,
     args,
     () => undefined,
-    (arg) => computedRangeError(arg, offsetReading(context)),
+    (arg) => computedRangeError(arg, offsetReading(context, evaluate)),
   );
   return failed === undefined ? undefined : spreadsheetError(failed);
 }
@@ -230,10 +244,10 @@ export function trimRangeModes(args: string[], context: EvaluatorContext): [Trim
 
 /** TRIMRANGE(range, [trim_rows], [trim_cols]) as the reference it trims to, or its error: #REF! when
  *  no cell of the range holds anything. Null when the range names no reference: an array is
- *  trimmed by the function itself. */
-function trimRangeReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
+ *  trimmed by the function itself. The range read ahead for its error is read through `readRange`. */
+function trimRangeReference(args: string[], context: EvaluatorContext, _referenceOf?: ReferenceOf, readRange?: RangeRead): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
-  const failed = rangeArgumentError("TRIMRANGE", args, context);
+  const failed = rangeArgumentError("TRIMRANGE", args, context, readRange);
   if (failed !== undefined) return failed;
   const reference = stripOuterParens(args[0] ?? "");
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
@@ -246,8 +260,8 @@ function trimRangeReference(args: string[], context: EvaluatorContext): string |
 
 /** The reference a TRIMRANGE call with `args` trims to, or the error code it answers; null when its
  *  range names no reference. */
-export function trimmedReference(args: string[], context: EvaluatorContext): string | null {
-  const reference = trimRangeReference(args, context);
+export function trimmedReference(args: string[], context: EvaluatorContext, readRange?: RangeRead): string | null {
+  const reference = trimRangeReference(args, context, undefined, readRange);
   return reference === null || typeof reference === "string" ? reference : reference.code;
 }
 
@@ -275,20 +289,21 @@ export function spilledReference(anchor: string, context: EvaluatorContext): str
   return typeof reference === "string" ? reference : reference.code;
 }
 
-const REFERENCE_OF_CALL: Readonly<Record<string, (args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf) => string | SpreadsheetError | null>> =
-  {
-    OFFSET: offsetReference,
-    INDIRECT: indirectReference,
-    TRIMRANGE: trimRangeReference,
-    ANCHORARRAY: anchorArrayReference,
-  };
+type ReferenceOfCall = (args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf, readRange?: RangeRead) => string | SpreadsheetError | null;
+
+const REFERENCE_OF_CALL: Readonly<Record<string, ReferenceOfCall>> = {
+  OFFSET: offsetReference,
+  INDIRECT: indirectReference,
+  TRIMRANGE: trimRangeReference,
+  ANCHORARRAY: anchorArrayReference,
+};
 
 /** The text a reference call is replaced by: its reference, or its error written out; the call as
  *  written when it names no reference (TRIMRANGE of an array). `referenceOf` reads the reference a call
- *  answers where OFFSET's reference is one. */
-export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
+ *  answers where OFFSET's reference is one; `readRange` reads TRIMRANGE's range for its error. */
+export function resolvedCall(name: string, argumentText: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readRange?: RangeRead): string {
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
-  const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf);
+  const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf, readRange);
   if (reference === null) return `${name}(${argumentText})`;
   return typeof reference === "string" ? reference : reference.code;
 }
@@ -402,13 +417,13 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
- *  string literals is left alone. */
-export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
+ *  string literals is left alone. A TRIMRANGE call that is the whole formula reads its range through `readWholeRange`. */
+export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
   const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
-  const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, referenceOf);
+  const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, { referenceOf, readWholeRange });
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
@@ -449,8 +464,17 @@ const handsAnewByName = (blanked: string): boolean => namesHandedAlone(blanked).
 
 const isWorkbookFunction = (name: string): boolean => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name);
 
+/** How resolveOffsetAndIndirect reads: a reference a call answers, and the range of a call that is the whole formula. */
+interface CallReading {
+  readonly referenceOf?: ReferenceOf;
+  readonly readWholeRange?: RangeRead;
+}
+
+/** Whether the call at `start`..`close` of `text` is all of it, spaces aside. */
+const isWholeText = (text: string, start: number, close: number): boolean => text.slice(0, start).trim() === "" && text.slice(close + 1).trim() === "";
+
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
-function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
+function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
   const isHeld = heldForItsPiece(formula, namesChoice);
@@ -460,7 +484,8 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1) return text;
-    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, referenceOf);
+    const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
+    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;
