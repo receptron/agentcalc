@@ -5,7 +5,7 @@
 
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isRangeNumber } from "../numericCoercion";
-import { isFormulaError } from "../formulaError";
+import { isFormulaError, type FormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { namesMissingSheet } from "../rangeArguments";
 import type { CellValue, FormulaValue } from "../types";
@@ -19,14 +19,23 @@ import { asRegressionFailure } from "./regressionFailure";
  *  that fails (`1/0`), as its error value, read in its turn like an error cell. A formula the engine
  *  cannot read (an unknown failure) still fails the whole formula, and so does a missing sheet, through the
  *  handler's own read. The failure is answered as it came, not calculated again: a volatile one would draw twice. */
-export function gridArg(arg: string, context: FunctionContext): CellValue[][] {
-  if (!context.getRangeGrid) return [[context.evaluateFormula(arg)]];
+export const gridArg = (arg: string, context: FunctionContext): CellValue[][] => gridRead(arg, context).grid;
+
+/** gridArg's table, and the failure it holds as an error cell when it caught one. */
+export interface GridRead {
+  readonly grid: CellValue[][];
+  readonly failure: FormulaError | null;
+}
+
+/** gridArg, with the failure it caught kept for a reading that would throw it. */
+export function gridRead(arg: string, context: FunctionContext): GridRead {
+  if (!context.getRangeGrid) return { grid: [[context.evaluateFormula(arg)]], failure: null };
   try {
-    return context.getRangeGrid(arg);
+    return { grid: context.getRangeGrid(arg), failure: null };
   } catch (failure) {
     if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
-    if (namesMissingSheet(arg, context.sheetNames)) return [[context.evaluateFormula(arg)]];
-    return [[spreadsheetError(failure.display)]];
+    if (namesMissingSheet(arg, context.sheetNames)) return { grid: [[context.evaluateFormula(arg)]], failure: null };
+    return { grid: [[spreadsheetError(failure.display)]], failure };
   }
 }
 
@@ -60,8 +69,8 @@ const untransformed = (ys: number[]): number[] => ys;
 
 /** The error reading known_y and known_x gives, in Excel's order (known_y's cells, known_x's shape,
  *  known_x's cells), or undefined when they read as a fit's data. */
-export function fitDataError(args: string[], context: FunctionContext): SpreadsheetError | undefined {
-  const data = readData(fitGrids(args, context), untransformed);
+export function fitDataError(grids: FitGrids): SpreadsheetError | undefined {
+  const data = readData(grids, untransformed);
   return isSpreadsheetErrorValue(data) ? data : undefined;
 }
 

@@ -98,11 +98,11 @@ export function subspaceBasis(a: Matrix, space: "range" | "null", rcond?: number
   }
   const svd = singularValueDecomposition(normalized(a));
   if (isSpreadsheetErrorValue(svd)) return svd;
-  // At or below this floor MSVD substitutes an arbitrary left vector.
+  // At or below this floor a left vector can be a completion rather than a direction the matrix determines.
   const threshold = Math.max(cutoff, Number.EPSILON) * (svd.values[0] ?? 0);
   const rank = svd.values.filter((value) => value > threshold).length;
   if (space === "range" && rank === 0) return CALC_ERROR;
-  // Jacobi can skip tiny columns whose dot product is below its rounding floor.
+  // Values at or below σmax·ε can be rounding, so only those above it count as resolved for the null basis.
   const resolved = svd.values.filter((value) => value > Number.EPSILON * (svd.values[0] ?? 0)).length;
   const basis = space === "null" ? nullBasis(svd.v, rank, resolved) : qrFactorization(svd.u.map((row) => row.slice(0, rank))).q;
   return isSpreadsheetErrorValue(basis) ? basis : transpose(transpose(basis).map(withLeadingPositive));

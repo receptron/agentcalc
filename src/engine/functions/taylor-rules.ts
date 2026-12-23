@@ -24,6 +24,7 @@ import {
   type Series,
   tanhSeries,
 } from "./taylor-series-math";
+import { exactInverseTail, type InverseShape } from "./exact-inverse-series-math";
 import { arcCosine, arcSine, inverseHyperbolicCosine, inverseHyperbolicTangent, isCircularArgument } from "./trigonometry-math";
 
 export type Outcome = Series | SpreadsheetError;
@@ -40,16 +41,35 @@ type SeriesRule = (args: Series[], walk: Walk) => Outcome;
 const one = (walk: Walk): Series => constantSeries(1, walk.length);
 const square = (a: Series): Series => multiplySeries(a, a);
 
+const allFinite = (series: Series): boolean => series.every(Number.isFinite);
+
+/** The integral of a′·g(a) from f(a_0) in doubles, or null where g is not analytic or a step leaves the doubles. Each
+ *  step is checked, not only the result: the integral drops the product's last term, whose overflow can follow a
+ *  cancellation the result would hide. */
+function plainInverse(a: Series, walk: Walk, value: number, derivativeFactor: (a: Series, walk: Walk) => Series | null): Series | null {
+  const factor = allFinite(square(a)) ? derivativeFactor(a, walk) : null;
+  const product = factor !== null && allFinite(factor) ? multiplySeries(derivedSeries(a), factor) : null;
+  const series = product !== null && allFinite(product) ? integratedSeries(value, product) : null;
+  return series !== null && allFinite(series) ? series : null;
+}
+
 /** An inverse function from its derivative a′·g(a): the integral of that series from f(a_0), f being the worksheet
- *  function itself, so TAYLOR answers its error wherever the function does. */
-function inverse(start: (a0: number) => number | SpreadsheetError, derivativeFactor: (a: Series, walk: Walk) => Series | null): SeriesRule {
+ *  function itself, so TAYLOR answers its error wherever the function does. Where a step of the doubles overflows,
+ *  the coefficients are worked exactly instead: a² or a′ passing the largest double once left a false 0. */
+function inverse(
+  start: (a0: number) => number | SpreadsheetError,
+  derivativeFactor: (a: Series, walk: Walk) => Series | null,
+  shape: InverseShape,
+): SeriesRule {
   return ([a], walk) => {
     if (a === undefined) return VALUE_ERROR;
     const value = start(a[0] ?? 0);
     if (isSpreadsheetErrorValue(value)) return value;
-    const factor = derivativeFactor(a, walk);
-    if (!Number.isFinite(value) || factor === null) return NUM_ERROR;
-    return integratedSeries(value, multiplySeries(derivedSeries(a), factor));
+    if (!Number.isFinite(value)) return NUM_ERROR;
+    const plain = plainInverse(a, walk, value, derivativeFactor);
+    if (plain !== null || !allFinite(a)) return plain ?? NUM_ERROR;
+    const tail = exactInverseTail(a, shape);
+    return tail === null || !allFinite(tail) ? NUM_ERROR : [value, ...tail];
   };
 }
 
@@ -100,21 +120,33 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   ASIN: inverse(
     arcSine,
     reciprocalRoot((a, walk) => subtractSeries(one(walk), square(a))),
+    { squareSign: -1, oneSign: 1, root: true, negated: false },
   ),
-  ACOS: inverse(arcCosine, (a, walk) => {
-    const root = reciprocalRoot((b, w) => subtractSeries(one(w), square(b)))(a, walk);
-    return root === null ? null : negateSeries(root);
-  }),
-  ATAN: inverse(Math.atan, (a, walk) => divideSeries(one(walk), addSeries(one(walk), square(a)))),
+  ACOS: inverse(
+    arcCosine,
+    (a, walk) => {
+      const root = reciprocalRoot((b, w) => subtractSeries(one(w), square(b)))(a, walk);
+      return root === null ? null : negateSeries(root);
+    },
+    { squareSign: -1, oneSign: 1, root: true, negated: true },
+  ),
+  ATAN: inverse(Math.atan, (a, walk) => divideSeries(one(walk), addSeries(one(walk), square(a))), { squareSign: 1, oneSign: 1, root: false, negated: false }),
   ASINH: inverse(
     Math.asinh,
     reciprocalRoot((a, walk) => addSeries(square(a), one(walk))),
+    { squareSign: 1, oneSign: 1, root: true, negated: false },
   ),
   ACOSH: inverse(
     inverseHyperbolicCosine,
     reciprocalRoot((a, walk) => subtractSeries(square(a), one(walk))),
+    { squareSign: 1, oneSign: -1, root: true, negated: false },
   ),
-  ATANH: inverse(inverseHyperbolicTangent, (a, walk) => divideSeries(one(walk), subtractSeries(one(walk), square(a)))),
+  ATANH: inverse(inverseHyperbolicTangent, (a, walk) => divideSeries(one(walk), subtractSeries(one(walk), square(a))), {
+    squareSign: -1,
+    oneSign: 1,
+    root: false,
+    negated: false,
+  }),
   ABS: ([a]) => {
     const sign = a === undefined ? null : startSign(a);
     return a === undefined || sign === null ? NUM_ERROR : scaleSeries(a, sign);

@@ -5,6 +5,7 @@
  * computed directly rather than as 1 minus the other, so a small probability keeps its digits.
  */
 
+import { scaledOnce } from "./scaled-once-math";
 import { SMALLEST_NORMAL } from "../decimalText";
 import { logBeta, logGamma, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper, stirlingCorrection } from "./special-functions";
 import { exactLambda } from "./exactLambda";
@@ -66,7 +67,7 @@ export const chiSquareUpperQuantile = (q: number, df: number): number =>
 /** ln of d1·x / (d1·x + d2) and of d2 / (d1·x + d2), the beta variable of the F distribution, each as
  *  −ln(1 + the other over it): a difference of two large logs would leave the large shapes' expansion
  *  an x already off in its last digits, which it magnifies. */
-function fBetaLogs(x: number, d1: number, d2: number): { logX: number; logComplement: number } {
+export function fBetaLogs(x: number, d1: number, d2: number): { logX: number; logComplement: number } {
   const ratio = overflowSafeRatio(x, d1, d2);
   if (Number.isFinite(ratio)) return { logX: -Math.log1p(1 / ratio), logComplement: -Math.log1p(ratio) };
   const logRatio = Math.log(d1) + Math.log(x) - Math.log(d2);
@@ -90,6 +91,16 @@ export function fUpper(x: number, d1: number, d2: number, scale = 1): number {
   const { logX, logComplement } = fBetaLogs(x, d1, d2);
   return regularizedBetaFromLogs(logComplement, logX, d2 / 2, d1 / 2, scale);
 }
+
+// A two-sided p is twice the smaller tail.
+const TWO_SIDES = 2;
+
+/** Twice the smaller F tail at x, each tail doubled before its last rounding where it is subnormal. */
+export const fTwoSided = (x: number, d1: number, d2: number): number =>
+  Math.min(
+    scaledOnce(TWO_SIDES, (scale) => fCdf(x, d1, d2, scale)),
+    scaledOnce(TWO_SIDES, (scale) => fUpper(x, d1, d2, scale)),
+  );
 
 export function fDensity(x: number, d1: number, d2: number): number {
   if (x === 0) return d1 === 2 ? 1 : d1 < 2 ? Infinity : 0;

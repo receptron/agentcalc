@@ -13,6 +13,7 @@
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
  * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
  *   (symbolic-integral-inverse.ts);
+ * - a polynomial times SQRT(u) or a non-whole power of a linear u, by t = u (symbolic-integral-root.ts);
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, the squares of TAN, SEC, CSC, COT and TANH, and a polynomial of
@@ -44,7 +45,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { floatOf, keptWhole, powerParts } from "./symbolic-float";
-import { ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -57,15 +58,17 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { appliedConstants, constantSteps, factorsOf, signedFactorsOf, writtenFactorCount, type ConstantStep } from "./symbolic-product-factors";
+import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
+import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
   CYCLES,
   evaluatedRaise,
   exponentialOver,
-  fits,
   fractionExpr,
   powerIntegral,
+  rootFraction,
   scaled,
   threeHalvesPower,
   timesPower,
@@ -89,6 +92,8 @@ interface Context {
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
+  // A part holding a sum with x read as a constant that no identity the engine keeps shows to be one: no text may use it.
+  disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
   failedDenominators: Set<string>;
@@ -121,11 +126,14 @@ function exactPolynomial(context: Context, node: Expr): Polynomial | null {
   return polynomial.every((c) => written(c) !== null) ? polynomial : null;
 }
 
-/** a in u = a·x + b, exactly, when u reads as a polynomial of degree 1; else null. */
-function slopeOf(context: Context, u: Expr): Fraction | null {
+/** u as [b, a] when it reads as a polynomial of degree 1, u = a·x + b with exact coefficients; else null. */
+function linearOf(context: Context, u: Expr): Polynomial | null {
   const polynomial = exactPolynomial(context, u);
-  return polynomial?.length === 2 ? (polynomial[1] ?? null) : null;
+  return polynomial?.length === 2 ? polynomial : null;
 }
+
+/** a in u = a·x + b, exactly, when u reads as a polynomial of degree 1; else null. */
+const slopeOf = (context: Context, u: Expr): Fraction | null => linearOf(context, u)?.[1] ?? null;
 
 /** xᵏ written plainly: 1, x, or x^k. */
 function monomial(context: Context, k: number): Expr {
@@ -163,19 +171,6 @@ function linearTerm(context: Context, term: PartialFraction): Expr | null {
 }
 
 const magnitude = (q: Fraction): Fraction => (q.numerator < 0n ? negate(q) : q);
-
-/** √n for a perfect square n ≥ 0, else null. */
-function integerRoot(n: bigint): bigint | null {
-  if (!fits(n)) return null;
-  const guess = BigInt(Math.round(Math.sqrt(Number(n))));
-  return [guess - 1n, guess, guess + 1n].find((root) => root >= 0n && root * root === n) ?? null;
-}
-
-/** √q as a fraction when q is the square of one, else null. */
-function rootFraction(q: Fraction): Fraction | null {
-  const [top, bottom] = [integerRoot(q.numerator), integerRoot(q.denominator)];
-  return top === null || bottom === null ? null : fraction(top, bottom);
-}
 
 /** ∫ 1/q with √|D| = r a fraction, in u = q′/r: (2/r)·ATAN(u) when D < 0, (1/r)·LN|(u − 1)/(u + 1)| when D > 0. */
 function rationalRootQuadratic(context: Context, base: Polynomial, discriminant: Fraction, r: Fraction): Expr | null {
@@ -419,24 +414,24 @@ function substitutionTools(context: Context): SubstitutionTools {
   };
 }
 
-/** The tools the inverse-function rule works with, over this antiderivative's x. */
-function inverseTools(context: Context): InverseTools {
+/** The tools the inverse-function and root rules work with, over this antiderivative's x. */
+function inverseTools(context: Context): InverseTools & RootTools {
   return {
     algebra: context.algebra,
     mentions: context.mentions,
-    linearOf: (u) => {
-      const line = exactPolynomial(context, u);
-      return line?.length === 2 ? line : null;
-    },
+    linearOf: (u) => linearOf(context, u),
     polynomial: (p) => polynomialExpr(context, p),
+    constantOf: (node) => (context.mentions(node) ? null : exactConstant(context, node)),
+    valueOf: (node) => (context.mentions(node) ? null : floatOf(node)),
   };
 }
 
-/** ∫p·g(u) for g(u) a cycling function or an inverse function of a linear u, as a rule over p; else null. */
+/** ∫p·g(u) for g(u) a cycling function, an inverse function or a non-whole power of a linear u, as a rule over p; else null. */
 function partsRuleOf(context: Context, node: Expr): PartsRule | null {
   const call = linearCall(context, node);
   if (call !== null) return (p) => byParts(context, p, call);
-  const inverse = inversePartsRule(inverseTools(context), node);
+  const tools = inverseTools(context);
+  const inverse = inversePartsRule(tools, node) ?? rootPartsRule(tools, node);
   return inverse === null ? null : (p) => (p.length - 1 > MAX_PARTS_DEGREE ? null : inverse(p));
 }
 
@@ -637,7 +632,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
-  if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutedProduct(context, varying);
+  if (whole !== null && ratio !== null)
+    return isZeroWhereDefined(whole, ratio) ? null : (rationalIntegral(context, ratio) ?? substitutedProduct(context, varying));
   const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
@@ -654,38 +650,39 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 }
 
 /**
- * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
- * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
- * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
- * unary minus among the factors is taken out as one sign.
+ * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c; with x on both sides, the factors with x are
+ * integrated together and each factor free of x is applied to that as constantSteps orders them, a choice that can
+ * still leave the double range where the body does not; else (an exact coefficient past its limit on the way) all the factors are
+ * integrated together. A side free of x whose in-place form fails goes the same way, and last a unary minus among the
+ * factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
   const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
   const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
+  return (
+    timesRight ??
+    timesLeft ??
+    factorProduct(context, integrate, factorsOf(mentions, node), constantSteps(mentions, node, false)) ??
+    signedProduct(context, integrate, node)
+  );
 }
 
 /** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
 function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { factors, signed, negated } = signedFactorsOf(context.mentions, node);
   if (!signed) return null;
-  const integral = factorProduct(context, integrate, factors);
+  const integral = factorProduct(context, integrate, factors, constantSteps(context.mentions, node, true));
   return negated ? outside(integral, context.algebra.negate) : integral;
 }
 
-/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
-function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+/** The rest integrated together with the factors free of x applied in `steps`; else all of them integrated together. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[], steps: readonly ConstantStep[]): Expr | null {
   const { algebra, mentions } = context;
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
-  const constant = productOf(
-    algebra,
-    factors.filter((factor) => !mentions(factor)),
-  );
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  if (constant === null) return integral;
-  return outside(integral, (inner) => algebra.multiply(constant, inner)) ?? varyingProduct(context, integrate, factors);
+  if (steps.length === 0) return integral;
+  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiply)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
@@ -759,7 +756,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     algebra,
     x: algebra.store.variable(name),
     mentions,
-    read: ratioReader(mentions),
+    ...ratioReading(mentions),
     rationals: new Map<string, Expr | null>(),
     failedDenominators: new Set<string>(),
   };
@@ -770,12 +767,15 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
   const integrated = [...firstPass].filter((entry): entry is [Expr, Expr] => entry[1] !== null);
   return integratePass({ ...shared, substitution: true }, body, new Map<Expr, Expr | null>(integrated));
 }
-
 /** ∫ body on one pass of the rules, each node integrated once on it and recorded in `integrated`. */
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
+    if (context.disagrees(node)) return null;
+    // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
+    // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.
+    if (isZeroPart(context, node, MAX_PRODUCT_FACTORS)) return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;

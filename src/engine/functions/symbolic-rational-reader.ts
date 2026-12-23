@@ -3,13 +3,28 @@
  * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
  * as the decimal it is written as, so no coefficient moves. Anything else, or a degree past
  * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null, and so is a part
- * written from numbers alone whose exact value disagrees with the value the engine computes for it. Pure.
+ * written from numbers alone whose exact value disagrees with the value the engine computes for it. A sum with x that
+ * reads as a constant is read only where an identity the engine keeps at every x shows it constant (constantValue) and
+ * the engine's value agrees with the exact one; any other is reported as disagreeing, as its terms may not cancel in
+ * the engine as they do on paper. Pure.
  */
 
 import type { Fraction } from "./rational-math";
-import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
-import type { Expr } from "./symbolic-expression";
-import { agreesWithEngine, floatOf, keepsWhole, numberTreeValue, STEP_ERROR } from "./symbolic-float";
+import {
+  divide,
+  fraction,
+  ONE,
+  polyAdd,
+  polyDivide,
+  ZERO,
+  polyMultiply,
+  polyPower,
+  polyScale,
+  trim,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
+import { childrenOf, type Expr } from "./symbolic-expression";
+import { agreesWithEngine, constantValue, floatOf, keepsWhole, STEP_ERROR } from "./symbolic-float";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -59,6 +74,21 @@ const negated = (a: Ratio): Ratio => ({ top: polyScale(a.top, MINUS_ONE), bottom
 const quotient = (a: Ratio, b: Ratio): Ratio | null =>
   b.top.length === 0 ? null : bounded({ top: polyMultiply(a.top, b.bottom), bottom: polyMultiply(a.bottom, b.top) });
 
+/** A part with x read as a constant that no identity shows to be one, which no rule may build a text from. */
+const DISAGREES = "disagrees";
+
+/** A part's reading: a ratio, null where it is none, or DISAGREES. */
+type Read = Ratio | null | typeof DISAGREES;
+
+type Reader = (node: Expr) => Read;
+
+/** The one constant a ratio is (its top a constant times its bottom, so 0 over anything and x/x too), else null. */
+function constantOf(ratio: Ratio): Fraction | null {
+  if (ratio.top.length === 0) return ZERO;
+  const { quotient, remainder } = polyDivide(ratio.top, ratio.bottom);
+  return remainder.length === 0 && quotient.length <= 1 ? (quotient[0] ?? ZERO) : null;
+}
+
 /** The whole number a constant ratio exactly is, else null. */
 function wholeValue(ratio: Ratio): bigint | null {
   const [top = fraction(0n)] = ratio.top;
@@ -83,50 +113,65 @@ function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
 /** A pass of the reader: the symbolic one checks a whole exponent against the engine; the exact one, under a numeric
  *  part the symbolic pass checks against the engine as a whole, does not. */
 interface Pass {
-  read: RatioReader;
+  read: Reader;
   checksWhole: boolean;
 }
 
-/** base^exponent read, for ^ and POWER alike; in the symbolic pass only where a whole exponent is whole to the engine too. */
-function powerOf({ read, checksWhole }: Pass, base: Expr, exponent: Expr): Ratio | null {
-  const [left, right] = [read(base), read(exponent)];
-  if (left === null || right === null) return null;
-  const n = checksWhole ? wholeValue(right) : null;
-  return n !== null && !keepsWhole(fraction(n), floatOf(exponent)) ? null : wholePower(left, right);
+/** Two parts read and combined; a part that disagrees makes the whole disagree. */
+function bothRead(read: Reader, left: Expr, right: Expr, combine: (a: Ratio, b: Ratio) => Ratio | null): Read {
+  const [a, b] = [read(left), read(right)];
+  if (a === DISAGREES || b === DISAGREES) return DISAGREES;
+  return a === null || b === null ? null : combine(a, b);
 }
 
+/** base^exponent read, for ^ and POWER alike; in the symbolic pass only where a whole exponent is whole to the engine too. */
+const powerOf = ({ read, checksWhole }: Pass, base: Expr, exponent: Expr): Read =>
+  bothRead(read, base, exponent, (left, right) => {
+    const n = checksWhole ? wholeValue(right) : null;
+    return n !== null && !keepsWhole(fraction(n), floatOf(exponent)) ? null : wholePower(left, right);
+  });
+
 /** Both sides of a binary node read and combined. */
-function combined(pass: Pass, node: Arithmetic): Ratio | null {
+function combined(pass: Pass, node: Arithmetic): Read {
   if (node.operator === "^") return powerOf(pass, node.left, node.right);
-  const [left, right] = [pass.read(node.left), pass.read(node.right)];
-  if (left === null || right === null) return null;
-  if (node.operator === "+") return sum(left, right);
-  if (node.operator === "-") return sum(left, negated(right));
-  if (node.operator === "*") return bounded({ top: polyMultiply(left.top, right.top), bottom: polyMultiply(left.bottom, right.bottom) });
-  return quotient(left, right);
+  return bothRead(pass.read, node.left, node.right, (left, right) => {
+    if (node.operator === "+") return sum(left, right);
+    if (node.operator === "-") return sum(left, negated(right));
+    if (node.operator === "*") return bounded({ top: polyMultiply(left.top, right.top), bottom: polyMultiply(left.bottom, right.bottom) });
+    return quotient(left, right);
+  });
 }
 
 /** POWER(base, exponent) read as base^exponent; any other call is no ratio. */
-function callRatio(pass: Pass, node: Expr & { kind: "call" }): Ratio | null {
+function callRatio(pass: Pass, node: Expr & { kind: "call" }): Read {
   const [base, exponent] = node.args;
   const isPower = node.name.toUpperCase() === "POWER" && node.args.length === 2;
   return isPower && base !== undefined && exponent !== undefined ? powerOf(pass, base, exponent) : null;
 }
 
 /**
- * The exact reading of a part written from numbers alone, or null where the engine's own steps do not reach it:
- * (0.1 + 0.2 − 0.3)·2⁵⁴ reads exactly as 0 but the engine computes 1, and integrating 0 would answer for another body.
+ * Whether the exact reading of a constant part agrees with the engine's own steps: (0.1 + 0.2 − 0.3)·2⁵⁴ reads exactly
+ * as 0 but the engine computes 1, and integrating 0 would answer for another body. 0 over x agrees with 0.
  */
-function agreedConstant(ratio: Ratio | null, value: number): Ratio | null {
-  const [top = fraction(0n)] = ratio?.top ?? [];
-  const [bottom] = ratio?.bottom ?? [];
-  if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
-  return agreesWithEngine(divide(top, bottom), value) ? ratio : null;
+function agreesAsConstant(ratio: Ratio, value: number): boolean {
+  const q = constantOf(ratio);
+  return q !== null && agreesWithEngine(q, value);
+}
+
+/**
+ * A part the engine has one constant for wherever it has a value: its exact reading where that is a constant that
+ * agrees; else null for a part written from numbers alone, which the rules keep as written, and DISAGREES for a part
+ * with x read otherwise (a ratio with x too), which they do not.
+ */
+function agreedConstant(ratio: Read, value: number, hasX: boolean): Read {
+  if (ratio === null || ratio === DISAGREES) return ratio;
+  if (agreesAsConstant(ratio, value)) return ratio;
+  return hasX ? DISAGREES : null;
 }
 
 /** One step of reading a node, its parts read by the pass's `read`. */
 const readStep =
-  (isX: (node: Expr) => boolean, pass: Pass): RatioReader =>
+  (isX: (node: Expr) => boolean, pass: Pass): Reader =>
   (node) => {
     const { read } = pass;
     if (node.kind === "number") {
@@ -136,15 +181,15 @@ const readStep =
     if (node.kind === "variable") return isX(node) ? { top: X, bottom: [ONE] } : null;
     if (node.kind === "negate") {
       const operand = read(node.operand);
-      return operand === null ? null : negated(operand);
+      return operand === null || operand === DISAGREES ? operand : negated(operand);
     }
     if (node.kind === "call") return callRatio(pass, node);
     return node.kind === "arithmetic" ? combined(pass, node) : null;
   };
 
 // Nodes are interned, so each is read once however often the rules ask for it.
-function memoised(readOnce: RatioReader): RatioReader {
-  const memo = new Map<Expr, Ratio | null>();
+function memoised<T>(readOnce: (node: Expr) => T): (node: Expr) => T {
+  const memo = new Map<Expr, T>();
   return (node) => {
     const known = memo.get(node);
     if (known !== undefined) return known;
@@ -154,17 +199,44 @@ function memoised(readOnce: RatioReader): RatioReader {
   };
 }
 
+const isSum = (node: Expr): boolean => node.kind === "arithmetic" && (node.operator === "+" || node.operator === "-");
+
 /**
- * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part written from numbers alone is
- * read exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as
- * long as the part as a whole agrees. A part the engine answers an error for is read as nothing.
+ * A sum with x read as a constant and no identity behind it: its terms may not cancel in the engine as they do on
+ * paper. A product or quotient need not be shown constant by an identity, but where the engine has one constant for it the two must still agree (#404 holds what is left).
  */
-export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
-  const exact: RatioReader = memoised((node) => readStep(isX, { read: exact, checksWhole: false })(node));
-  const read: RatioReader = memoised((node) => {
-    const value = node.kind === "number" ? null : numberTreeValue(node);
+const unprovenConstant = (read: Read): Read => (read !== null && read !== DISAGREES && constantOf(read) !== null ? DISAGREES : read);
+
+/** The ratio reader, and which parts hold a part with x read as a constant that no identity shows to be one. */
+export interface RatioReading {
+  read: RatioReader;
+  disagrees: (node: Expr) => boolean;
+}
+
+/**
+ * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part from numbers alone is read
+ * exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as long
+ * as the part as a whole agrees; a part with x the engine has one constant for is read through its parts and checked
+ * the same way. A part the engine answers an error for is read as nothing.
+ */
+export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
+  const hasX = memoised((node: Expr): boolean => isX(node) || childrenOf(node).some(hasX));
+  const exact: Reader = memoised((node) => readStep(isX, { read: exact, checksWhole: false })(node));
+  const read: Reader = memoised((node) => {
+    const value = node.kind === "number" ? null : constantValue(node);
     if (value === STEP_ERROR) return null;
-    return value === null ? readStep(isX, { read, checksWhole: true })(node) : agreedConstant(exact(node), value);
+    // A part with x is read through its parts' own checks; one from numbers alone is checked once, as a whole.
+    if (value !== null)
+      return hasX(node) ? agreedConstant(readStep(isX, { read, checksWhole: true })(node), value, true) : agreedConstant(exact(node), value, false);
+    const step = readStep(isX, { read, checksWhole: true })(node);
+    return hasX(node) && isSum(node) ? unprovenConstant(step) : step;
   });
-  return read;
+  const disagrees = memoised((node: Expr): boolean => read(node) === DISAGREES || childrenOf(node).some(disagrees));
+  return {
+    read: (node) => {
+      const result = read(node);
+      return result === DISAGREES ? null : result;
+    },
+    disagrees,
+  };
 }

@@ -4,9 +4,22 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factorsOf, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
+import {
+  appliedConstants,
+  constantSteps,
+  factorsOf,
+  hasZeroFactor,
+  isWrittenPolynomial,
+  writtenProductSize,
+  isZeroWhereDefined,
+  signedFactorsOf,
+  writtenFactorCount,
+  type ConstantStep,
+  type SignedFactors,
+} from "../../src/engine/functions/symbolic-product-factors.ts";
 import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { fraction, ONE } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -106,3 +119,119 @@ function signedProduct(random: Random): string {
   const [first = "x", ...rest] = atoms;
   return rest.reduce((product, atom) => (random() < NEGATED_GROUP_SHARE ? `-(${product}*${atom})` : `${product}*${atom}`), first);
 }
+
+const TREE_DEPTH = 3;
+const LEAF_SHARE = 0.3;
+
+/** A product tree of signed atoms, nested either way, some products wrapped in a negation. */
+function productTree(random: Random, depth: number): string {
+  if (depth === 0 || random() < LEAF_SHARE) return signedAtom(random);
+  const product = `(${productTree(random, depth - 1)})*(${productTree(random, depth - 1)})`;
+  return random() < NEGATED_GROUP_SHARE ? `-(${product})` : product;
+}
+
+function stepsOf(body: string, throughMinus: boolean): string[] {
+  return constantSteps(mentionsOf("x"), parsed(body), throughMinus).map(({ constant, side }) => `${side}:${expressionText(constant)}`);
+}
+
+const sortedTexts = (nodes: readonly Expr[]): string[] => texts(nodes).sort();
+
+describe(`constantSteps (seed ${SEED}; rerun with FACTORS_SEED=${SEED})`, () => {
+  it("orders the factors free of x innermost first, on the side the body writes each, the right side's first", () => {
+    assert.deepEqual(stepsOf("(2*x)*(y*(3*EXP(x)))", false), ["left:3", "left:y", "left:2"]);
+    assert.deepEqual(stepsOf("2*x*y*3*EXP(x)", false), ["left:2", "right:y", "right:3"]);
+    assert.deepEqual(stepsOf("x*(y*(y*(1/y))*(1/y))*EXP(x)", false), ["right:y*(y*(1/y))*(1/y)"]);
+    assert.deepEqual(stepsOf("-(2*x)*y*EXP(x)", true), ["left:2", "right:y"]);
+  });
+
+  it("is empty without a factor free of x, and stops at a minus unless the reading looks through it", () => {
+    assert.deepEqual(stepsOf("x*EXP(x)", false), []);
+    assert.deepEqual(stepsOf("-(2*x)*EXP(x)", false), []);
+    assert.deepEqual(stepsOf("y", false), []);
+  });
+
+  it("names exactly the factors free of x that factorsOf and signedFactorsOf read", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const body = productTree(random, TREE_DEPTH);
+      const node = parsed(body);
+      const mentions = mentionsOf("x");
+      if (!mentions(node)) return;
+      [false, true].forEach((throughMinus) => {
+        const factors = throughMinus ? signedFactorsOf(mentions, node).factors : factorsOf(mentions, node);
+        const fromSteps = constantSteps(mentions, node, throughMinus).map((step) => step.constant);
+        assert.deepEqual(sortedTexts(fromSteps), sortedTexts(factors.filter((factor) => !mentions(factor))), `seed ${SEED}: ${body}`);
+      });
+    });
+  });
+});
+
+describe("appliedConstants", () => {
+  it("applies each step in turn on its side, and leaves the integral alone without any", () => {
+    const store = new ExprStore();
+    const nodeOf = (body: string): Expr => {
+      const node = parseBody(body, ["x", "y"], store);
+      assert.ok(node !== null, body);
+      return node;
+    };
+    const multiply = (left: Expr, right: Expr): Expr => store.arithmetic("*", left, right);
+    const steps: ConstantStep[] = [
+      { constant: nodeOf("2"), side: "left" },
+      { constant: nodeOf("y"), side: "right" },
+    ];
+    assert.equal(expressionText(appliedConstants(steps, nodeOf("EXP(x)"), multiply)), "2*EXP(x)*y");
+    assert.equal(appliedConstants([], nodeOf("x"), multiply), nodeOf("x"));
+  });
+});
+
+describe("hasZeroFactor", () => {
+  it("finds a written 0 among the factors, through a unary minus and a quotient's numerator", () => {
+    ["0", "0*x", "x*0", "-0*LN(x)", "SIN(x)*(0*COS(x))", "0/x", "(x*0)/(x-1)", "-(0*x)*y"].forEach((body) => assert.ok(hasZeroFactor(parsed(body)), body));
+  });
+
+  it("is false for a 0 that is not a factor: in a sum, a divisor, an exponent or a call, or computed", () => {
+    ["x", "x + 0", "x/0", "x^0", "SIN(0)*x", "(1-1)*x", "(x-x)*LN(x)", "0.0001*x", "0+0*x"].forEach((body) => assert.ok(!hasZeroFactor(parsed(body)), body));
+  });
+});
+
+describe("isZeroWhereDefined", () => {
+  const overX = { top: [], bottom: [fraction(0n), ONE] };
+  const overOne = { top: [], bottom: [ONE] };
+  it("is true for 0 not written as a polynomial, or a part not read with a written 0 factor", () => {
+    assert.ok(isZeroWhereDefined(parsed("0/x"), overX));
+    assert.ok(isZeroWhereDefined(parsed("0/(1/x)"), overOne));
+    assert.ok(isZeroWhereDefined(parsed("0*x^0"), overOne));
+    assert.ok(isZeroWhereDefined(parsed("0*LN(x)"), null));
+  });
+
+  it("is false for 0 written as a polynomial, a ratio that is not 0, and a part not read without a written 0 factor", () => {
+    assert.ok(!isZeroWhereDefined(parsed("0*x"), overOne));
+    assert.ok(!isZeroWhereDefined(parsed("(x-x)*x^2"), overOne));
+    assert.ok(!isZeroWhereDefined(parsed("1/x"), { top: [ONE], bottom: [fraction(0n), ONE] }));
+    assert.ok(!isZeroWhereDefined(parsed("(1-1)*LN(x)"), null));
+  });
+});
+
+describe("isWrittenPolynomial", () => {
+  it("takes numbers, variables, minus, +, −, * and a power by a whole number from 1", () => {
+    ["x", "2", "-x", "x+y", "x*(x-1)", "x^2", "(x+1)^(4/2)"].forEach((body) => assert.ok(isWrittenPolynomial(parsed(body)), body));
+  });
+
+  it("refuses a quotient, a call, and a power by 0, a negative, a fraction or a non-constant", () => {
+    ["x/2", "SIN(x)", "POWER(x,2)", "x^0", "x^-1", "x^0.5", "x^x"].forEach((body) => assert.ok(!isWrittenPolynomial(parsed(body)), body));
+  });
+});
+
+describe("writtenProductSize", () => {
+  it("counts each written factor through unary minuses and a quotient's numerator, the divisor as one", () => {
+    [
+      ["SIN(x)*0*2*COS(x)", 4],
+      ["-(SIN(x)*0*2)", 3],
+      ["(x*0*2)/(x*3)", 4],
+      ["-(-x*y)/2/3", 4],
+    ].forEach(([body = "", size]) => assert.equal(writtenProductSize(parsed(String(body))), size, String(body)));
+  });
+
+  it("counts anything else as one factor", () => {
+    ["x", "0", "x+0*2*3", "SIN(x*2*3)", "(x*2)^3"].forEach((body) => assert.equal(writtenProductSize(parsed(body)), 1, body));
+  });
+});
