@@ -58,7 +58,7 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { factorsOf, isZeroPart, isZeroWhereDefined, signedFactorsOf, writtenFactorCount, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
@@ -628,7 +628,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
-  if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutedProduct(context, varying);
+  if (whole !== null && ratio !== null)
+    return isZeroWhereDefined(whole, ratio) ? null : (rationalIntegral(context, ratio) ?? substitutedProduct(context, varying));
   const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
@@ -761,13 +762,15 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
   const integrated = [...firstPass].filter((entry): entry is [Expr, Expr] => entry[1] !== null);
   return integratePass({ ...shared, substitution: true }, body, new Map<Expr, Expr | null>(integrated));
 }
-
 /** ∫ body on one pass of the rules, each node integrated once on it and recorded in `integrated`. */
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     if (context.disagrees(node)) return null;
+    // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
+    // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.
+    if (isZeroPart(context, node, MAX_PRODUCT_FACTORS)) return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
