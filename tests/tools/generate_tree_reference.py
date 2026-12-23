@@ -157,6 +157,8 @@ def float32_edges():
     rows = [[pair[k % 2], (k // 2) % 2, (k // 2) % 2, k // 8] for k in range(16)]
     for seed in range(CONSTANT_PAIR_SEEDS):
         add(f"float32 constant pair, seed {seed}", rows, [2 * (k // 8) + (k // 2) % 2 for k in range(16)], seed=seed)
+    # In float32 the tolerance cancels -1e-7 exactly, so the two values stay together; with a double tolerance they part.
+    add("float32 tolerance cancellation", [[-1e-7], [0]], [0, 1])
     big = [[1e30 * (k + 1)] for k in range(8)]
     add("large values", big, [k % 3 for k in range(8)], new_x=[[1e30], [2.5e30], [9e30]])
 
@@ -193,6 +195,9 @@ def regression_order():
     t = slight.tree_
     assert t.node_count == 3, "an improvement of exactly minus machine epsilon still splits"
     assert t.impurity[0] - (3 / 4) * t.impurity[2] - (1 / 4) * t.impurity[1] == -np.finfo(float).eps, "the cutoff is met with equality"
+    # The second split's decrease is -2 eps, weighted by its half of the rows to exactly -eps, so it is kept.
+    weighted = add("weighted cutoff below the root", [[0], [1], [1], [1], [2], [2], [2], [2]], [1.60000001, 1.6, 1.6, 1.6, 0, 0, 0, 0], "squared_error")
+    assert weighted.tree_.node_count == 5, "the node's share of the rows scales its decrease up to the cutoff"
     x, y = regression(240, 4, levels=6)
     add("repeated values 240 rows", x, y, "squared_error", seed=11)
     cx, cy = blobs(400, 4, 4, decimals=1)
