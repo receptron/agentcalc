@@ -10,6 +10,7 @@ import type { Matrix } from "./matrix-math";
 import { isTooLargeToLayOut } from "./completeRows";
 import { isSingularSupport, pseudoInverse } from "./mcd-precision-math";
 import { biasedCovariance, meanOf } from "./mcd-covariance-math";
+import { numpyMean, numpySum } from "./numpy-sum";
 import { bestRuns, randomStarts, squaredDistances, type Estimate, type Scatter } from "./mcd-cstep-math";
 import { permutation } from "./sample-math";
 
@@ -55,12 +56,10 @@ const asRaw = (rowCount: number, { location, covariance, support, distances }: E
   distances,
 });
 
-const average = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
-
 /** The variance about the mean divided by the count, as numpy's `var`. */
 function biasedVariance(values: readonly number[]): number {
-  const mean = average(values);
-  return values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+  const mean = numpyMean(values);
+  return numpySum(values.map((value) => (value - mean) ** 2)) / values.length;
 }
 
 /** The middle of the shortest span of h sorted values (every shortest one averaged), as fast_mcd's one-column path takes it. */
@@ -68,7 +67,7 @@ function shortestHalfCentre(sorted: readonly number[], size: number): number {
   const spans = sorted.slice(size).map((value, start) => value - (sorted[start] ?? 0));
   const shortest = spans.reduce((least, span) => Math.min(least, span), Number.POSITIVE_INFINITY);
   const centres = spans.flatMap((span, start) => (span === shortest ? [0.5 * ((sorted[size + start] ?? 0) + (sorted[start] ?? 0))] : []));
-  return average(centres);
+  return numpyMean(centres);
 }
 
 /** A one-column raw fit at `location` resting on `support`: the support's variance, and distances in it; #NUM! when the support is constant. */
@@ -85,7 +84,7 @@ function oneColumnFit(values: readonly number[], size: number): Read<RawFit> {
   if (size >= values.length)
     return columnFit(
       values,
-      average(values),
+      numpyMean(values),
       values.map(() => true),
     );
   const centre = shortestHalfCentre(

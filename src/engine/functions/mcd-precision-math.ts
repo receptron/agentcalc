@@ -5,7 +5,7 @@
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { symmetricEigen } from "./eigen-math";
 import type { Matrix } from "./matrix-math";
-import { biasedCovariance, meanOf } from "./mcd-covariance-math";
+import { compensatedDot } from "./compensatedDot";
 
 // A column whose spread is within this many units of its largest magnitude's last place is constant to rounding.
 const CONSTANT_SPREAD_UNITS = 4;
@@ -22,12 +22,17 @@ export function pseudoInverse(matrix: Matrix): Matrix | SpreadsheetError {
   );
 }
 
-/** The rows' covariance formed from their differences from the first row, centred: unlike one about a rounded mean, it is exactly 0
- *  for identical rows and exactly singular for rows that differ by a common pattern, whatever their offset. */
+/** The rows' covariance for the rank test: differences from the first row, centred, and every sum carried in twice a double's
+ *  precision, so identical rows give exactly 0 and dependent ones a singular matrix whatever their offset or size. */
 function differenceCovariance(rows: readonly (readonly number[])[]): Matrix {
   const first = rows[0] ?? [];
-  const differences = rows.map((row) => row.map((value, column) => value - (first[column] ?? 0)));
-  return biasedCovariance(differences, meanOf(differences));
+  const ones = rows.map(() => 1);
+  const columns = first.map((anchor, column) => rows.map((row) => (row[column] ?? 0) - anchor));
+  const centred = columns.map((values) => {
+    const mean = compensatedDot(values, ones) / rows.length;
+    return values.map((value) => value - mean);
+  });
+  return centred.map((left) => centred.map((right) => compensatedDot(left, right) / rows.length));
 }
 
 /** Whether a column is constant to rounding: its spread within a few units in the last place of its largest magnitude. */

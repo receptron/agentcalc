@@ -56,7 +56,8 @@ const near = (actual: readonly number[], expected: readonly number[], label: str
 
 const label = ({ rows, seed, fraction }: McdCase): string => `${rows.length}×${rows[0]?.length ?? 0} seed ${seed} fraction ${String(fraction)}`;
 
-/** The raw support matches, except which of the rows tied at its edge (one column) it keeps: numpy's sort order picks that. */
+/** The raw support matches, except which of the rows tied at its edge (one column) it keeps: numpy's sort order picks that, the
+ *  engine the rows met first. */
 function checkRaw(reference: McdCase): void {
   const raw = rawMcd(reference.rows, supportSize(reference.rows.length, reference.rows[0]?.length ?? 0, reference.fraction), mersenneTwister(reference.seed));
   assert.ok("support" in raw, label(reference));
@@ -68,6 +69,8 @@ function checkRaw(reference: McdCase): void {
     label(reference),
   );
   assert.equal(count(raw.support), count(reference.rawSupport), label(reference));
+  const keptTies = reference.rawEdgeTies.filter((row) => raw.support[row]);
+  assert.deepEqual(keptTies, reference.rawEdgeTies.slice(0, keptTies.length), `${label(reference)} keeps the earlier tied rows`);
 }
 
 function checkFit(reference: McdCase): void {
@@ -259,6 +262,8 @@ describe("MCD's refusals", () => {
       ),
       NUM_ERROR,
     );
+    const collinear = [...Array.from({ length: 400 }, (_, at) => [at, 100003 * at]), [0, 40001200]];
+    assert.deepEqual(minCovDet(collinear, 1, mersenneTwister(0)), NUM_ERROR);
   });
 });
 
