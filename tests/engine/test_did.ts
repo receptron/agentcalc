@@ -1,0 +1,136 @@
+// DID: refusals, layouts, and generated properties (row order; with no covariates the 2×2 estimate is the difference
+// of the four cells' means, and an event study's treated:event_time=k is the same difference between period k and −1).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
+
+const SEED = 20261224;
+const TRIALS = 6;
+const RELATIVE = 1e-9;
+const ROWS = 48;
+
+/** y, treated, post, cluster, event_time, covariate. */
+type Row = [number, number, number, string, number, number];
+
+/** A sample whose every treatment-period cell has rows: event times −2 to 1 cycle through the rows. */
+function drawn(random: Random, rows = ROWS): Row[] {
+  return Array.from({ length: rows }, (_, i) => {
+    const treated = i % 2;
+    const eventTime = (Math.floor(i / 2) % 4) - 2;
+    const post = Number(eventTime >= 0);
+    const x = random() * 4 - 2;
+    return [1 + treated + post + 2 * treated * post + x + random(), treated, post, `g${i % 5}`, eventTime, x];
+  });
+}
+
+const formula = (rest: string, rows = ROWS): string => `=DID(A1:A${rows},B1:B${rows},C1:C${rows}${rest})`;
+const answerOf = (rows: readonly (readonly StoredCellValue[])[], text: string): CellValue[][] => spilledBeside(text, rows);
+const valueAt = (table: CellValue[][], name: string): number => Number(table.find((row) => row[0] === name)?.[1]);
+const close = (actual: number, expected: number): boolean => Math.abs(actual - expected) <= RELATIVE * Math.max(1, Math.abs(expected));
+
+/** The mean of y over the rows `keep` picks. */
+function meanWhere(rows: readonly Row[], keep: (row: Row) => boolean): number {
+  const ys = rows.filter(keep).map((row) => row[0]);
+  return ys.reduce((sum, y) => sum + y, 0) / ys.length;
+}
+
+describe("DID's table", () => {
+  const rows = drawn(seededRandom(SEED));
+  it("lays out the coefficients, then the counts, clusters only when clustered", () => {
+    const plain = answerOf(rows, formula(",F1:F48"));
+    assert.deepEqual(plain[0], ["", "coef", "std err", "t", "P>|t|", "[0.025", "0.975]"]);
+    assert.deepEqual(
+      plain.map((row) => row[0]),
+      ["", "const", "treated", "post", "treated:post", "x1", "No. Observations", "Df Residuals"],
+    );
+    const clustered = answerOf(rows, formula(",F1:F48,D1:D48"));
+    assert.deepEqual(clustered.at(-1), ["No. Clusters", 5, "", "", "", "", ""]);
+  });
+
+  it("names the event study's periods, leaving −1 out", () => {
+    const table = answerOf(rows, formula(",,,E1:E48"));
+    assert.deepEqual(table.map((row) => row[0]).slice(1, 8), [
+      "const",
+      "treated",
+      "event_time=-2",
+      "event_time=0",
+      "event_time=1",
+      "treated:event_time=-2",
+      "treated:event_time=0",
+    ]);
+  });
+
+  it("reads the ranges in rows as in columns", () => {
+    const columns = rows[0]?.map((_, c) => rows.map((row) => row[c] ?? "")) ?? [];
+    assert.deepEqual(answerOf(columns, "=DID(A1:AV1,A2:AV2,A3:AV3,A6:AV6,A4:AV4)"), answerOf(rows, formula(",F1:F48,D1:D48")));
+  });
+});
+
+describe("DID's refusals", () => {
+  const rows = drawn(seededRandom(SEED + 1));
+  const edited = (at: number, column: number, value: StoredCellValue): StoredCellValue[][] =>
+    rows.map((row, i) => (i === at ? row.map((cell, c) => (c === column ? value : cell)) : [...row]));
+  const cases: [string, StoredCellValue[][], string, string][] = [
+    ["treated other than 0 and 1", edited(3, 1, 2), "", "#NUM!"],
+    ["post other than 0 and 1", edited(3, 2, 0.5), "", "#NUM!"],
+    ["post disagreeing with event_time", edited(3, 2, 1 - (rows[3]?.[2] ?? 0)), ",,,E1:E48", "#NUM!"],
+    ["a relative period that is not whole", edited(3, 4, 0.5), ",,,E1:E48", "#NUM!"],
+    ["text in y", edited(3, 0, "x"), "", "#VALUE!"],
+    ["a blank covariate", edited(3, 5, ""), ",F1:F48", "#VALUE!"],
+    ["a two-column treated", rows, "", "#VALUE!"],
+    ["one cluster", rows.map((row) => [...row.slice(0, 3), "g", ...row.slice(4)]), ",,D1:D48", "#DIV/0!"],
+  ];
+  cases.forEach(([name, data, rest, error]) => {
+    it(`${name} is ${error}`, () => {
+      const text = name === "a two-column treated" ? "=DID(A1:A48,B1:C48,C1:C48)" : formula(rest);
+      assert.deepEqual(answerOf(data, text), [[error]]);
+    });
+  });
+
+  it("an empty treatment-period cell is #NUM!", () => {
+    const noTreatedAfter = rows.filter((row) => !(row[1] === 1 && row[2] === 1));
+    assert.deepEqual(answerOf(noTreatedAfter, formula("", noTreatedAfter.length)), [["#NUM!"]]);
+  });
+
+  it("covariates or clusters of another height are #N/A", () => {
+    assert.deepEqual(answerOf(rows, "=DID(A1:A48,B1:B48,C1:C48,F1:F47)"), [["#N/A"]]);
+    assert.deepEqual(answerOf(rows, "=DID(A1:A48,B1:B48,C1:C48,,D1:D47)"), [["#N/A"]]);
+  });
+});
+
+describe("DID's generated properties", () => {
+  it("is the difference of the four cells' means without covariates", () =>
+    forTrials(SEED + 2, TRIALS, (random) => {
+      const rows = drawn(random);
+      const cell = (t: number, p: number): number => meanWhere(rows, (row) => row[1] === t && row[2] === p);
+      const expected = cell(1, 1) - cell(1, 0) - (cell(0, 1) - cell(0, 0));
+      assert.ok(close(valueAt(answerOf(rows, formula("")), "treated:post"), expected));
+    }));
+
+  it("measures each period against −1 in an event study without covariates", () =>
+    forTrials(SEED + 3, TRIALS, (random) => {
+      const rows = drawn(random);
+      const table = answerOf(rows, formula(",,,E1:E48"));
+      const cell = (t: number, k: number): number => meanWhere(rows, (row) => row[1] === t && row[4] === k);
+      [-2, 0, 1].forEach((k) => {
+        const expected = cell(1, k) - cell(1, -1) - (cell(0, k) - cell(0, -1));
+        assert.ok(close(valueAt(table, `treated:event_time=${k}`), expected), `period ${k}`);
+      });
+    }));
+
+  it("does not depend on the rows' order", () =>
+    forTrials(SEED + 4, TRIALS, (random) => {
+      const rows = drawn(random);
+      [",F1:F48,D1:D48", ",F1:F48,D1:D48,E1:E48"].forEach((rest) => {
+        const [base, reversed] = [answerOf(rows, formula(rest)), answerOf(rows.toReversed(), formula(rest))];
+        base.forEach((row, r) =>
+          row.forEach((cell, c) =>
+            assert.ok(typeof cell === "number" ? close(Number(reversed[r]?.[c]), cell) : reversed[r]?.[c] === cell, `${rest} ${r} ${c}`),
+          ),
+        );
+      });
+    }));
+});

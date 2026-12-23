@@ -58,6 +58,6 @@ functionRegistry.register({
   category: "Statistical",
   spills: true,
   description:
-    "Difference in differences as pyfixest's feols(\"y ~ treated*post + x\"): each coefficient (const, treated, post, treated:post — the estimate — then the covariates) with its standard error, t, p and 95% interval, then the observations, residual degrees of freedom and clusters; iid errors, or CRV1 by a cluster column; with event_time (a whole relative period on every row) a common-adoption event study against period -1; spills (not an Excel function)",
+    'Difference in differences as pyfixest\'s feols("y ~ treated*post + x"): each coefficient (const, treated, post, treated:post — the estimate — then the covariates) with its standard error, t, p and 95% interval, then the observations, residual degrees of freedom and clusters; iid errors, or CRV1 by a cluster column; with event_time (a whole relative period on every row) a common-adoption event study against period -1; spills (not an Excel function)',
   examples: ["DID(B2:B500, C2:C500, D2:D500)", "DID(B2:B500, C2:C500, D2:D500, E2:F500, A2:A500)", "DID(B2:B500, C2:C500, D2:D500, , A2:A500, G2:G500)"],
 });
