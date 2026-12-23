@@ -45,7 +45,8 @@ const product = (a: Matrix, b: Matrix): Matrix => matrix(multiply(a, b));
 const projector = (a: Matrix): Matrix => product(a, transpose(a));
 const width = (a: Matrix): number => a[0]?.length ?? 0;
 
-const close = (actual: Matrix, expected: Matrix, label: string, tolerance = TOLERANCE): void => expectMatrixClose(actual, expected, label, tolerance);
+const close = (actual: Matrix, expected: Matrix, label: string, tolerance = TOLERANCE): void =>
+  expectMatrixClose(actual, expected, label, tolerance, Math.max(...expected.flat().map(Math.abs)) || 1);
 
 const inputOf = (formula: string): string => formula.slice(formula.indexOf("{"), formula.indexOf("}") + 1);
 const singularValues = (formula: string): number[] => spill(`=MSVD(${inputOf(formula)},"values")`)[0] ?? [];

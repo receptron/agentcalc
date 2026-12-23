@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
-import { isNear } from "./tableNumbers.ts";
+import { isNear as close } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { MAX_BVP_EVALUATIONS, meshFits, solveBvp } from "../../src/engine/functions/bvp-math.ts";
 import { sparseLu, sparseSolve } from "../../src/engine/functions/sparse-lu-math.ts";
@@ -40,7 +40,7 @@ describe("closed forms", () => {
       "=ODE.BVP(LAMBDA(x, y, HSTACK(INDEX(y, 2), -INDEX(y, 1))), LAMBDA(ya, yb, HSTACK(INDEX(ya, 1), INDEX(yb, 1) - 1)), SEQUENCE(11, 1, 0, 0.1), 0, 1E-8)",
     );
     rows.forEach(([x, y, slope]) => {
-      assert.ok(typeof x === "number" && isNear(y, Math.sin(x) / Math.sin(1), 1e-8) && isNear(slope, Math.cos(x) / Math.sin(1), 1e-7), String(x));
+      assert.ok(typeof x === "number" && close(y, Math.sin(x) / Math.sin(1), 1e-8) && close(slope, Math.cos(x) / Math.sin(1), 1e-7), String(x));
     });
   });
 
@@ -49,7 +49,7 @@ describe("closed forms", () => {
     assert.equal(rows.length, 3);
     rows.forEach((row, j) => {
       assert.equal(row.length, 2);
-      assert.ok(isNear(row[0], j / 2, 1e-15) && isNear(row[1], (j / 2) ** 2 / 2, 1e-12), String(row));
+      assert.ok(close(row[0], j / 2, 1e-15) && close(row[1], (j / 2) ** 2 / 2, 1e-12), String(row));
     });
   });
 
@@ -59,7 +59,7 @@ describe("closed forms", () => {
       rows.map(([x]) => x),
       [0, 1, 3],
     );
-    rows.forEach(([x, y, slope]) => assert.ok(typeof x === "number" && isNear(y, 2 - 2 * x, 1e-10) && isNear(slope, -2, 1e-10), String(x)));
+    rows.forEach(([x, y, slope]) => assert.ok(typeof x === "number" && close(y, 2 - 2 * x, 1e-10) && close(slope, -2, 1e-10), String(x)));
   });
 });
 

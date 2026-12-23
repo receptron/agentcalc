@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
-import { isNear } from "./tableNumbers.ts";
+import { isNear as close } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { MAX_EVALUATIONS, solveOde, timesFit, type OdeMethod } from "../../src/engine/functions/ode-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -35,10 +35,10 @@ describe("ODE.SOLVE agrees with scipy's solve_ivp", () => {
 describe("closed forms", () => {
   it("decay and the harmonic oscillator at tight tolerances", () => {
     const decay = spilled("=ODE.SOLVE(LAMBDA(t, y, -0.5*y), {0, 10}, 2, SEQUENCE(11, 1, 0), , 1E-10, 1E-12)");
-    decay.forEach(([t, y]) => assert.ok(typeof t === "number" && isNear(y, 2 * Math.exp(-t / 2), 1e-8), `${String(t)} ${String(y)}`));
+    decay.forEach(([t, y]) => assert.ok(typeof t === "number" && close(y, 2 * Math.exp(-t / 2), 1e-8), `${String(t)} ${String(y)}`));
     const oscillator = spilled('=ODE.SOLVE(LAMBDA(t, y, HSTACK(INDEX(y, 2), -INDEX(y, 1))), {0, 6}, {1, 0}, {1;2;3;6}, "DOP853", 1E-10, 1E-12)');
     oscillator.forEach(([t, position, velocity]) => {
-      assert.ok(typeof t === "number" && isNear(position, Math.cos(t), 1e-8) && isNear(velocity, -Math.sin(t), 1e-8), String(t));
+      assert.ok(typeof t === "number" && close(position, Math.cos(t), 1e-8) && close(velocity, -Math.sin(t), 1e-8), String(t));
     });
   });
 
@@ -48,7 +48,7 @@ describe("closed forms", () => {
       rows.map(([t]) => t),
       [1, 0.5, 0],
     );
-    rows.forEach(([t, y]) => assert.ok(typeof t === "number" && isNear(y, Math.exp(t), 1e-8)));
+    rows.forEach(([t, y]) => assert.ok(typeof t === "number" && close(y, Math.exp(t), 1e-8)));
   });
 });
 
@@ -128,7 +128,7 @@ describe(`generated problems (seed ${baseSeed}; rerun with ODE_SEED=${baseSeed})
           rows.map(({ t }) => t),
           times,
         );
-        rows.forEach(({ t, y }) => assert.ok(isNear(y[0], start * Math.exp(rate * t), 1e-7), `${method} ${rate} ${start} ${t}`));
+        rows.forEach(({ t, y }) => assert.ok(close(y[0], start * Math.exp(rate * t), 1e-7), `${method} ${rate} ${start} ${t}`));
       });
     });
   });
