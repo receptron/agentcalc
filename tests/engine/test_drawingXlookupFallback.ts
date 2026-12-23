@@ -144,6 +144,8 @@ describe("on a sheet of one row", () => {
     ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1e-310, 2, 3, 4], `3|${second}`],
     ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1, 2, 3, 4], `3|${first}`],
     ['=ISERROR([}]+XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))&"|"&RAND()', [1, 2, 3, 4], `FALSE|${second}`],
+    // Brackets nested past Excel's limit keep main's reading, here the evaluator's own stack error.
+    [`=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,${"1+(".repeat(1200)}RAND()${")".repeat(1200)},1))`, [1, 2, 3, 4], "#ERROR!"],
     // Every character the evaluator reads as a line break keeps main's reading.
     ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2028RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
     ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2029RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
@@ -212,6 +214,9 @@ describe("on a sheet, read as on main", () => {
     ]);
   });
 });
+
+// Far above a one-pass read of the long lookup value below, far below a quadratic one.
+const LINEAR_READ_LIMIT_MS = 5000;
 
 /** Formulas the rewriting leaves as written, against A1:B2 written as 1, 2 / 3, =1. */
 const LEFT_AS_WRITTEN: readonly string[] = [
@@ -289,6 +294,14 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten("1+ ( XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))"), "1+ ( XLOOKUP(1,A1:A2,B1:B2,C1))");
     assert.equal(rewritten("XLOOKUP( 1 , A1:A2 ,B1:B2 ,  OFFSET(C1,RAND(),0)  )"), "XLOOKUP( 1 , A1:A2 ,B1:B2 ,  C1  )");
     const hit = "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))";
+    const grouped = (depth: number): string => `XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,${"(".repeat(depth)}RAND()${")".repeat(depth)},0))`;
+    assert.equal(rewritten(grouped(60)), "XLOOKUP(1,A1:A2,B1:B2,C1)");
+    assert.equal(rewritten(grouped(70)), grouped(70));
+    // A long computed lookup value is read in one pass: a quadratic literal match would not finish here.
+    const zeros = `XLOOKUP(${"0".repeat(200000)}+1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))`;
+    const started_ms = performance.now();
+    assert.equal(rewritten(zeros), zeros);
+    assert.ok(performance.now() - started_ms < LINEAR_READ_LIMIT_MS);
     const overlapping = `[+${"XLOOKUP(}+".repeat(2000)}${hit}${")".repeat(2000)}]`;
     assert.equal(rewritten(overlapping), overlapping);
     const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");

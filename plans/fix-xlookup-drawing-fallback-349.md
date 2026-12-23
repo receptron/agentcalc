@@ -7,14 +7,14 @@ if_not_found, which XLOOKUP reads only when nothing matches. A draw in it was ta
 which shifted every later draw: `=XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))&"|"&RAND()` gave the second draw after
 the bar, not the first.
 
-## Decision (Codex design consult on PR #468 after review round 1; narrowed after rounds 2 to 8)
+## Decision (Codex design consult on PR #468 after review round 1; narrowed after rounds 2 to 9)
 
 Decide once, on a cell's whole formula as the engine reads it (after names, intersections and numbers past the digits
 it keeps are written out), before anything is read ahead, from the sheet as written, reading nothing calculated:
 
 - `drawingFallback.ts` (pure, `withUnreadFallbacksAsBase`), one pass over the formula: in a cell formula on one line (no CR, LF, U+2028 or U+2029: the evaluator
   dispatches some calls by patterns that stop at a line break) that spells no
-  choosing call's or LET's name (called or handed on as a value) calls no bracketed value (`)(`) and holds no square bracket (structured or external references), with every bracket closed by one of its kind, an XLOOKUP standing
+  choosing call's or LET's name (called or handed on as a value) calls no bracketed value (`)(`) and holds no square bracket (structured or external references), with every bracket closed by one of its kind and none nested past Excel's limit of 64 (deeper ones may exhaust the evaluator's stack), an XLOOKUP standing
   in no call and in no array constant, and beside no range operator. A bracket groups only at the start or right after
   an operator, separator or another bracket; after anything else (a name, a reference and a space) it counts as a call.
   A call's name is every character up to an operator, separator, bracket or space, so `税(…)` is a call and `税XLOOKUP`
@@ -37,7 +37,7 @@ it keeps are written out), before anything is read ahead, from the sheet as writ
 ## Verification
 
 - `tests/engine/test_drawingXlookupFallback.ts`: draw counts on hits and misses, including every shape review rounds
-  1 to 8 named as kept on main's path (signed and subnormal lookup values, square brackets, mismatched brackets, line breaks incl. U+2028 and U+2029, array constants, calls through bracketed values, choosing names handed on,
+  1 to 9 named as kept on main's path (brackets nested past the limit, signed literals and subnormal lookup values, square brackets, mismatched brackets, line breaks incl. U+2028 and U+2029, array constants, calls through bracketed values, choosing names handed on,
   a lookup row missing a cell), and as hits after the engine's normalization (an intersection, a literal past the kept
   digits); blank, value, off-grid, circular, used-reference, arity-error and spill answers as on main (the spill check compares the whole sheet and its errors in order); both draws of `RAND()+RAND()` saved; the pure rewrite and
   `writtenLookup` in both directions, and a formula of thousands of calls.

@@ -20,11 +20,13 @@ const KEPT_DIGITS = 15;
 const NAMES_OFFSET = /OFFSET\s*\(/i;
 const NAMES_RAND = /\bRAND\s*\(/i;
 const OFFSET_CALL = /^OFFSET\s*\(/i;
-const UNSIGNED_NUMBER_LITERAL = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+const UNSIGNED_NUMBER_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
 const SMALLEST_NORMAL = 2 ** -1022;
+// Excel's own limit on nesting; deeper brackets may exhaust the evaluator's stack, so such a formula keeps its path.
+const MAX_BRACKET_DEPTH = 64;
 const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;
 const DRAW = /\bRAND\s*\(\s*\)/i;
-const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/gi;
+const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?/gi;
 const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
 // A bracket groups only right after one of these or at the start; after anything else (a name, a bracket, a reference
 // and a space) it may call a value, so it counts as a call.
@@ -86,18 +88,20 @@ function closeBracket(open: OpenBracket[], state: { enclosing: number; matched: 
 function topLevelXlookups(blanked: string): XlookupCall[] {
   const closes = closingBrackets(blanked);
   const open: OpenBracket[] = [];
-  const state = { enclosing: 0, matched: true };
+  const state = { enclosing: 0, matched: true, deepest: 0 };
   const found: XlookupCall[] = [];
   codeUnits(blanked).forEach((char, at) => {
     if (char === ")" || char === "}") closeBracket(open, state, char === ")" ? "(" : "{");
     if (char === "{") openBracket(open, state, { opener: "{", isCall: true });
+    state.deepest = Math.max(state.deepest, open.length);
     if (char !== "(") return;
     const name = nameBefore(blanked, at);
     const close = closes[at] ?? -1;
     if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && state.enclosing === 0) found.push({ start: at - name.length, open: at, close });
     openBracket(open, state, { opener: "(", isCall: name !== "" || !opensGroup(blanked, at) });
+    state.deepest = Math.max(state.deepest, open.length);
   });
-  return state.matched && open.length === 0 ? found : [];
+  return state.matched && open.length === 0 && state.deepest <= MAX_BRACKET_DEPTH ? found : [];
 }
 
 /** Whether a displacement is built of numbers, `+ - * / ^`, brackets and `RAND()` alone: no reference, no name. */
