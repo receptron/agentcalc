@@ -8,6 +8,7 @@
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { cholesky, dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { numpyMean, numpySum } from "./numpy-sum";
 import { forwardSubstituted } from "./triangular-solve-math";
 
 export const COVARIANCE_TYPES = ["full", "tied", "diag", "spherical"] as const;
@@ -47,7 +48,7 @@ function fullCovariances({ x, resp, nk, means }: Moments): Matrix {
 
 /** tied: (XᵀX − Σ nk · meanᵀ mean) / Σ nk, plus reg_covar on the diagonal. */
 function tiedCovariance({ x, nk, means }: Moments): Matrix {
-  const total = nk.reduce((sum, value) => sum + value, 0);
+  const total = numpySum(nk);
   const entry = (a: number, b: number): number => {
     const squares = x.reduce((sum, row) => sum + (row[a] ?? 0) * (row[b] ?? 0), 0);
     const meanSquares = means.reduce((sum, mean, k) => sum + (nk[k] ?? 0) * (mean[a] ?? 0) * (mean[b] ?? 0), 0);
@@ -60,14 +61,13 @@ function tiedCovariance({ x, nk, means }: Moments): Matrix {
 function diagCovariances({ x, resp, nk, means }: Moments): Matrix {
   return means.map((mean, k) =>
     mean.map(
-      (centre, c) => x.reduce((sum, row, i) => sum + (resp[i]?.[k] ?? 0) * (row[c] ?? 0) * (row[c] ?? 0), 0) / (nk[k] ?? 1) - centre * centre + REG_COVAR,
+      (centre, c) => x.reduce((sum, row, i) => sum + (resp[i]?.[k] ?? 0) * ((row[c] ?? 0) * (row[c] ?? 0)), 0) / (nk[k] ?? 1) - centre * centre + REG_COVAR,
     ),
   );
 }
 
 /** spherical: the mean of each component's diag variances. */
-const sphericalVariances = (moments: Moments): Matrix =>
-  diagCovariances(moments).map((variances) => [variances.reduce((sum, value) => sum + value, 0) / variances.length]);
+const sphericalVariances = (moments: Moments): Matrix => diagCovariances(moments).map((variances) => [numpyMean(variances)]);
 
 /** The covariances of a type, laid out as the answer shows them. */
 export function estimateCovariances(type: CovarianceType, moments: Moments): Matrix {

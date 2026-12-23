@@ -39,7 +39,7 @@ const kMeansStart = (rows: Matrix, count: number, nextWord: () => number): Matri
   mixtureKMeans(rows, count, nextWord).map((label) => Array.from({ length: count }, (_, k) => (k === label ? 1 : 0)));
 
 /** The M-step's estimates from responsibilities, the weights still the raw sums; undefined for an ill-defined covariance. */
-function estimated(x: Matrix, resp: Matrix, type: CovarianceType): Parameters | undefined {
+export function estimated(x: Matrix, resp: Matrix, type: CovarianceType): Parameters | undefined {
   const count = resp[0]?.length ?? 0;
   const nk = Array.from({ length: count }, (_, k) => resp.reduce((sum, row) => sum + (row[k] ?? 0), 0) + NK_FLOOR);
   const width = x[0]?.length ?? 0;

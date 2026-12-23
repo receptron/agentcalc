@@ -15,7 +15,7 @@ import { numpyMean } from "./numpy-sum";
 export const MIXTURE_PARTS = ["labels", "proba", "means", "covariances", "weights", "bic", "aic", "score", "converged", "n_iter"] as const;
 export type MixturePart = (typeof MIXTURE_PARTS)[number];
 
-// The most multiply-adds a fit may plan for, counted for its worst case (every iteration run) before it starts.
+// The most work a fit may plan for, in weighted units, counted for its worst case (every iteration run) before it starts.
 export const MAX_MIXTURE_WORK = 2 ** 28;
 // k-means++ tries 2 + ⌊ln k⌋ candidates per centre, and Lloyd relabels once more after its last iteration.
 const [KMEANS_TRIALS_BASE, LLOYD_RELABEL, FINAL_E_STEP] = [2, 1, 1];
@@ -30,7 +30,7 @@ export interface MixtureRequest {
   iterations?: number;
 }
 
-/** One EM iteration's multiply-adds for a covariance type: the distances, the estimates and the factorisations. */
+/** One EM iteration's weighted units for a covariance type: the distances, the estimates and the factorisations. */
 function emIterationWork(type: CovarianceType, rows: number, count: number, width: number): number {
   if (type === "full") return rows * count * width * width + count * width ** 3;
   if (type === "tied") return rows * count * width + (rows + count) * width * width + width ** 3;

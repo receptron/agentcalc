@@ -20,6 +20,7 @@ import {
   type MixtureRequest,
 } from "../../src/engine/functions/gaussian-mixture-table-math.ts";
 import { mixtureLloyd } from "../../src/engine/functions/mixture-kmeans-math.ts";
+import { EM_ITERATIONS, estimated } from "../../src/engine/functions/gaussian-mixture-math.ts";
 import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -96,6 +97,25 @@ const requestOf = ({ x, k, covariance }: MixtureCase): MixtureRequest => ({
 
 const matrixOf = (answer: unknown): unknown[][] => (Array.isArray(answer) && answer.every(Array.isArray) ? answer : [[answer]]);
 
+/** A fit capped at the reference's max_iter, every part against scikit-learn's. */
+function expectCappedFit(reference: MixtureCase): void {
+  const answer = (part: MixturePart): unknown =>
+    mixtureTable({ ...requestOf(reference), part, nextWord: mersenneTwister(reference.seed), iterations: reference.max_iter });
+  const column = (values: readonly number[]): Matrix => values.map((value) => [value]);
+  assert.equal(answer("converged"), false, reference.name);
+  assert.equal(answer("n_iter"), reference.n_iter, reference.name);
+  assert.deepEqual(answer("labels"), column(reference.labels), `${reference.name}: labels`);
+  expectClose(matrixOf(answer("proba")), reference.proba, `${reference.name}: proba`);
+  expectClose(matrixOf(answer("means")), reference.means, `${reference.name}: means`);
+  expectClose(matrixOf(answer("covariances")), reference.covariances, `${reference.name}: covariances`);
+  expectClose(matrixOf(answer("weights")), column(reference.weights), `${reference.name}: weights`);
+  expectClose(
+    (["score", "bic", "aic"] as const).map((part) => [answer(part)]),
+    [[reference.score], [reference.bic], [reference.aic]],
+    `${reference.name}: score, bic, aic`,
+  );
+}
+
 describe("GAUSSIAN.MIXTURE against scikit-learn's GaussianMixture", () => {
   it("answers every part of every case through the formula", () => {
     fullRuns.forEach((reference) => {
@@ -122,18 +142,7 @@ describe("GAUSSIAN.MIXTURE against scikit-learn's GaussianMixture", () => {
   it("keeps the last M-step's parameters and reports no convergence when max_iter stops the fit", () => {
     const capped = allCases.filter(({ max_iter }) => max_iter < 100);
     assert.ok(capped.length > 0 && capped.every(({ converged }) => !converged));
-    capped.forEach((reference) => {
-      const answer = (part: MixturePart): unknown =>
-        mixtureTable({ ...requestOf(reference), part, nextWord: mersenneTwister(reference.seed), iterations: reference.max_iter });
-      const column = (values: readonly number[]): Matrix => values.map((value) => [value]);
-      assert.equal(answer("converged"), false, reference.name);
-      assert.equal(answer("n_iter"), reference.n_iter, reference.name);
-      assert.deepEqual(answer("labels"), column(reference.labels), `${reference.name}: labels`);
-      expectClose(matrixOf(answer("proba")), reference.proba, `${reference.name}: proba`);
-      expectClose(matrixOf(answer("means")), reference.means, `${reference.name}: means`);
-      expectClose(matrixOf(answer("covariances")), reference.covariances, `${reference.name}: covariances`);
-      expectClose(matrixOf(answer("weights")), column(reference.weights), `${reference.name}: weights`);
-    });
+    capped.forEach(expectCappedFit);
   });
 
   it("covers every covariance type, both seeds, one column, one component and duplicate rows past k's distinct rows", () => {
@@ -146,6 +155,9 @@ describe("GAUSSIAN.MIXTURE against scikit-learn's GaussianMixture", () => {
       ),
     );
     assert.deepEqual(new Set(fullRuns.map(({ seed }) => seed)), new Set([0, 42]));
+    assert.ok(fullRuns.some(({ name }) => name === "k-means++ over several chunks"));
+    assert.ok(fullRuns.some(({ n_iter }) => n_iter > 20));
+    assert.equal(EM_ITERATIONS, 100);
     assert.deepEqual(new Set(fullRuns.map(({ covariance }) => covariance)), new Set(COVARIANCE_TYPES));
     assert.ok(fullRuns.some(({ x }) => x[0]?.length === 1));
     assert.ok(fullRuns.some(({ k }) => k === 1));
@@ -180,6 +192,31 @@ describe("the k-means start's empty clusters, as scikit-learn's KMeans leaves th
       const fit = mixtureLloyd(shifted(x, mean, -1), shifted(init, mean, -1), 0);
       assert.deepEqual(fit.labels, labels);
       expectClose(shifted(fit.centers, mean, 1), centers, `from ${JSON.stringify(init)}`);
+    });
+  });
+});
+
+interface MomentEdge {
+  covariance: CovarianceType;
+  x: Matrix;
+  resp: Matrix;
+  means: Matrix;
+  covariances: Matrix;
+}
+
+const isMomentEdge = (value: unknown): value is MomentEdge =>
+  isObject(value) && isCovariance(field(value, "covariance")) && ["x", "resp", "means", "covariances"].every((name) => isMatrix(field(value, name)));
+
+describe("the M-step's estimates, as scikit-learn orders their products", () => {
+  it("squares each value before weighting it", () => {
+    const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/gaussian-mixture-reference.json", import.meta.url), "utf8"));
+    const edges: unknown = isObject(parsed) ? field(parsed, "moments") : undefined;
+    assert.ok(Array.isArray(edges) && edges.length === COVARIANCE_TYPES.length && edges.every(isMomentEdge));
+    edges.filter(isMomentEdge).forEach(({ covariance, x, resp, means, covariances }) => {
+      const fit = estimated(x, resp, covariance);
+      assert.ok(fit, covariance);
+      expectClose(fit.means, means, `${covariance}: means`);
+      expectClose(fit.covariances, covariances, `${covariance}: covariances`);
     });
   });
 });

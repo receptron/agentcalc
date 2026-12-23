@@ -14,8 +14,9 @@ MLP and SVM follow in their own PRs.
 - The k-means start reproduces scikit-learn 1.10's `KMeans(k, n_init=1)` inside GaussianMixture in its own module, with
   its arithmetic: the rows centred, distances as ‖x‖² + ‖c‖² − 2x·c (recomputed directly when tiny), k-means++'s
   potentials summed in chunks and its two-stage candidate draw from the shared RandomState, Lloyd with tol 1e-4 × mean
-  squared norm ÷ width, and its empty-cluster rules (skip relocating when every row sits on its centre; an empty cluster
-  takes the largest cluster's centre as `_average_centers` leaves it). Near ties in those distances choose the local
+  squared norm ÷ width, and its empty-cluster rules (empty clusters take the farthest rows, farthest first where numpy's
+  argpartition sets no order; relocation is skipped when every row sits on its centre, and an empty cluster then takes
+  the largest cluster's centre as `_average_centers` leaves it). Near ties in those distances choose the local
   optimum EM starts from. KMEANS keeps its own code, unchanged; only helpers are exported from `kmeans-math.ts`.
 - EM follows sklearn term by term per covariance type: nk + 10ε, weights ÷ n at the start and ÷ Σnk after, the
   precision factor (L⁻¹)ᵀ, sklearn's `_logsumexp`, convergence on the E-step's mean log-likelihood change < 1e-3,
@@ -40,7 +41,8 @@ MLP and SVM follow in their own PRs.
 - Every part of every fixture case through the formula: labels, converged and n_iter exactly, the rest to a relative
   tolerance. The generator keeps an ordinary case only where neither the stop nor a label sits on a near-tie.
 - Cases stopped by a small max_iter (every part, through the table function's iteration parameter), duplicates past
-  k's distinct rows, k-means near ties only the norm-form distances decide, a remote component, and KMeans fits
-  pinning the empty-cluster placement.
+  k's distinct rows, k-means near ties only the norm-form distances decide, k-means++ over several chunks, a fit that
+  needs many EM steps, a remote component, KMeans fits pinning relocation and the empty-cluster placement, and M-step
+  estimates whose digits depend on the order of the products.
 - Argument refusals and their order, the work limit at its boundary, the layout cap, non-positive-definite factors.
 - KMEANS's code is untouched apart from `export` keywords, so its own suites stand unchanged.

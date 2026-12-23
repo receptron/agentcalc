@@ -130,7 +130,8 @@ function clusterSums(x: Matrix, labels: readonly number[], count: number): Sums 
 }
 
 /** _relocate_empty_clusters_dense: each empty cluster takes, in turn, a row farthest from its old centre, unless every
- *  row sits on it. numpy's argpartition leaves tied distances in no set order; the earlier row goes first here. */
+ *  row sits on it. numpy's argpartition hands several empty clusters their rows in no set order; here the farthest
+ *  goes first, the earlier of tied rows. */
 function relocate(x: Matrix, old: Matrix, labels: readonly number[], state: Sums): void {
   const empty = state.weights.flatMap((weight, cluster) => (weight === 0 ? [cluster] : []));
   if (empty.length === 0) return;
