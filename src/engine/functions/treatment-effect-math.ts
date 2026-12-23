@@ -74,7 +74,12 @@ function ipwEstimates(part: Part, observations: readonly Observation[]): [number
   const weighted = (arm: number): number => {
     const inArm = observations.filter((o) => o.t === arm);
     const weights = inArm.map((o) => IPW_WEIGHT[part](o.t, o.p)[0]);
-    return dot(weights, inArm.map((o) => o.y)) / weights.reduce((sum, weight) => sum + weight, 0);
+    return (
+      dot(
+        weights,
+        inArm.map((o) => o.y),
+      ) / weights.reduce((sum, weight) => sum + weight, 0)
+    );
   };
   const pom0 = weighted(0);
   return [weighted(1) - pom0, pom0];

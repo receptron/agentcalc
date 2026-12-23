@@ -62,14 +62,27 @@ const place = (vector: number[], at: number, values: readonly number[]): void =>
 
 /** The logit's score z(t − p) and its derivative −p(1 − p)zzᵀ. */
 function addLogit(target: Contribution, at: number, { z, t, p }: Observation): void {
-  place(target.moments, at, z.map((x) => x * (t - p)));
+  place(
+    target.moments,
+    at,
+    z.map((x) => x * (t - p)),
+  );
   addOuter(target.jacobian, [at, at], [z, z], -p * (1 - p));
 }
 
 /** One arm's weighted normal equations, inArm·v·(y − f)z, and their derivatives in its coefficients and the logit's. */
-function addArm(target: Contribution, [at, logit]: readonly [number, number | null], [inArm, f, weighted]: readonly [number, number, readonly [number, number]], o: Observation): void {
+function addArm(
+  target: Contribution,
+  [at, logit]: readonly [number, number | null],
+  [inArm, f, weighted]: readonly [number, number, readonly [number, number]],
+  o: Observation,
+): void {
   const [weight, slope] = weighted;
-  place(target.moments, at, o.z.map((x) => inArm * weight * (o.y - f) * x));
+  place(
+    target.moments,
+    at,
+    o.z.map((x) => inArm * weight * (o.y - f) * x),
+  );
   addOuter(target.jacobian, [at, at], [o.z, o.z], -inArm * weight);
   if (logit !== null) addOuter(target.jacobian, [at, logit], [o.z, o.z], inArm * slope * o.p * (1 - o.p) * (o.y - f));
 }
@@ -86,7 +99,11 @@ function addIpwEffect(target: Contribution, layout: Layout, [effect, pom0, part]
   const [weight, slope] = IPW_WEIGHT[part](o.t, o.p);
   const residual = o.y - effect * o.t - pom0;
   const regressors = [o.t, 1];
-  place(target.moments, 0, regressors.map((x) => weight * residual * x));
+  place(
+    target.moments,
+    0,
+    regressors.map((x) => weight * residual * x),
+  );
   addOuter(target.jacobian, [0, 0], [regressors, regressors], -weight);
   addOuter(target.jacobian, [0, layout.logit ?? 0], [regressors, o.z], slope * o.p * (1 - o.p) * residual);
 }
@@ -143,12 +160,19 @@ function momentCovariance(contributions: readonly Contribution[], size: number):
     size,
   );
   const centred = contributions.map((each) => each.moments.map((value, j) => value - (mean[j] ?? 0)));
-  return Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => centred.reduce((sum, row) => sum + (row[i] ?? 0) * (row[j] ?? 0), 0) / centred.length));
+  return Array.from({ length: size }, (_, i) =>
+    Array.from({ length: size }, (_cell, j) => centred.reduce((sum, row) => sum + (row[i] ?? 0) * (row[j] ?? 0), 0) / centred.length),
+  );
 }
 
 /** The covariance of (effect, POM0): the first two rows of G⁻¹ S G⁻ᵀ / n; #NUM! when G is singular or it is not finite. */
 export function effectCovariance(contributions: readonly Contribution[], size: number): Matrix | SpreadsheetError {
-  const jacobian = Array.from({ length: size }, (_, i) => meanOf(contributions.map((each) => each.jacobian[i] ?? []), size));
+  const jacobian = Array.from({ length: size }, (_, i) =>
+    meanOf(
+      contributions.map((each) => each.jacobian[i] ?? []),
+      size,
+    ),
+  );
   const inverted = inverse(jacobian);
   if (isSpreadsheetErrorValue(inverted)) return NUM_ERROR;
   const rows = inverted.slice(0, 2);

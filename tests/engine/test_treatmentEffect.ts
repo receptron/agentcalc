@@ -1,0 +1,165 @@
+// TREATMENT.EFFECT and PROPENSITY: refusals, which models each method needs, the layouts it reads, and generated
+// properties (row order, a covariate's scale, a shift of y, and IPW at propensities statsmodels would clip, checked
+// against the weighted means of PROPENSITY's own answers).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
+import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
+
+const SEED = 20261224;
+const TRIALS = 6;
+const RELATIVE = 1e-9;
+const COMBINATIONS = ["ipw/ate", "ipw/att", "ipw/atc", "ra/ate", "ra/att", "ra/atc", "aipw/ate", "ipwra/ate", "ipwra/att", "ipwra/atc"];
+
+/** y, treat and two covariates per row. */
+type Sample = [number, number, number, number][];
+
+function normal(random: Random): number {
+  const [u, v] = [1 - random(), random()];
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/** A sample whose treatment depends on the covariates and whose effect depends on the first one. */
+function drawn(random: Random, rows: number, steepness = 1): Sample {
+  return Array.from({ length: rows }, (_, i) => {
+    const [x1, x2] = [normal(random), normal(random)];
+    const t = i < 2 ? i : Number(random() < 1 / (1 + Math.exp(-steepness * (0.5 * x1 - 0.4 * x2))));
+    return [1 + 2 * t + x1 - x2 + t * x1 + normal(random), t, x1, x2];
+  });
+}
+
+const formulaOf = (rows: number, combination = "aipw/ate"): string => {
+  const [method, part] = combination.split("/");
+  return `=TREATMENT.EFFECT(A1:A${rows},B1:B${rows},C1:D${rows},"${method}","${part}")`;
+};
+
+const answerOf = (sample: readonly (readonly StoredCellValue[])[], formula = formulaOf(sample.length)): CellValue[][] => spilledBeside(formula, sample);
+const close = (actual: CellValue | undefined, expected: CellValue | undefined): boolean =>
+  typeof actual === "number" && typeof expected === "number" ? Math.abs(actual - expected) <= RELATIVE * Math.max(1, Math.abs(expected)) : actual === expected;
+
+function assertClose(actual: CellValue[][], expected: CellValue[][], where: string): void {
+  assert.equal(actual.length, expected.length, where);
+  expected.forEach((row, r) =>
+    row.forEach((cell, c) => assert.ok(close(actual[r]?.[c], cell), `${where} row ${r} column ${c}: ${String(actual[r]?.[c])} vs ${String(cell)}`)),
+  );
+}
+
+describe("TREATMENT.EFFECT's table", () => {
+  it("labels the effect by part and counts the observations", () => {
+    const sample = drawn(seededRandom(SEED + 1), 60);
+    const answer = answerOf(sample, formulaOf(60, "ipwra/att"));
+    assert.deepEqual(answer[0], ["", "coef", "std err", "z", "P>|z|", "[0.025", "0.975]"]);
+    assert.deepEqual(
+      answer.map((row) => row[0]),
+      ["", "ATT", "POM0", "POM1", "No. Observations"],
+    );
+    assert.deepEqual(answer[4], ["No. Observations", 60, "", "", "", "", ""]);
+    assert.ok(close(answer[3]?.[1], Number(answer[1]?.[1]) + Number(answer[2]?.[1])));
+  });
+
+  it("defaults to aipw and ate, in any case", () => {
+    const sample = drawn(seededRandom(SEED + 2), 50);
+    const expected = answerOf(sample, formulaOf(50, "aipw/ate"));
+    assertClose(answerOf(sample, "=TREATMENT.EFFECT(A1:A50,B1:B50,C1:D50)"), expected, "defaults");
+    assertClose(answerOf(sample, '=TREATMENT.EFFECT(A1:A50,B1:B50,C1:D50,"AIPW","Ate")'), expected, "case");
+  });
+});
+
+describe("TREATMENT.EFFECT's refusals", () => {
+  const sample = drawn(seededRandom(SEED + 3), 40);
+  const cases: [string, string, StoredCellValue[][]][] = [
+    ["an unknown method", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"psm")', sample],
+    ["an unknown part", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"ipw","late")', sample],
+    ["aipw's att", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"aipw","att")', sample],
+    ["text in y", "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40)", sample.map((row, i) => (i === 3 ? ["x", ...row.slice(1)] : row))],
+    ["text in treat", "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40)", sample.map((row, i) => (i === 3 ? [row[0], "x", ...row.slice(2)] : row))],
+  ];
+  cases.forEach(([name, formula, rows]) => {
+    it(`${name} is #VALUE!`, () => assert.deepEqual(answerOf(rows, formula), [["#VALUE!"]]));
+  });
+
+  it("treat of another shape than y is #N/A, covariates of another height #REF!", () => {
+    assert.deepEqual(answerOf(sample, "=TREATMENT.EFFECT(A1:A40,B1:B39,C1:D40)"), [["#N/A"]]);
+    assert.deepEqual(answerOf(sample, "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D39)"), [["#REF!"]]);
+  });
+
+  it("treat other than 0 and 1, or with one of them only, is #NUM!", () => {
+    assert.deepEqual(answerOf(sample.map((row, i) => (i === 5 ? [row[0], 2, row[2], row[3]] : row))), [["#NUM!"]]);
+    assert.deepEqual(answerOf(sample.map((row) => [row[0], 1, row[2], row[3]])), [["#NUM!"]]);
+  });
+});
+
+describe("TREATMENT.EFFECT fits only the models a method uses", () => {
+  // Treated exactly where the first covariate is positive: the logit is separated.
+  const separated = drawn(seededRandom(SEED + 4), 60).map(([y, , x1, x2]): StoredCellValue[] => [y, Number(x1 > 0), x1, x2]);
+  it("a separated propensity is #NUM! for the methods that weight by it, and RA still answers", () => {
+    ["ipw/ate", "aipw/ate", "ipwra/ate"].forEach((each) => assert.deepEqual(answerOf(separated, formulaOf(60, each)), [["#NUM!"]], each));
+    assert.equal(answerOf(separated, formulaOf(60, "ra/ate")).length, 5);
+  });
+
+  // Two treated rows cannot fit a constant and two covariates with any residual left.
+  const fewTreated = drawn(seededRandom(SEED + 5), 60).map(([y, , x1, x2], i): StoredCellValue[] => [y, Number(i % 30 === 0 || i === 1), x1, x2]);
+  it("an arm with no more rows than the design's columns is #NUM! for the methods that regress in it, and IPW still answers", () => {
+    ["ra/ate", "aipw/ate", "ipwra/ate"].forEach((each) => assert.deepEqual(answerOf(fewTreated, formulaOf(60, each)), [["#NUM!"]], each));
+    assert.equal(answerOf(fewTreated, formulaOf(60, "ipw/ate")).length, 5);
+  });
+
+  it("a covariate constant in one arm makes its regression rank deficient: #NUM!", () => {
+    const flat = drawn(seededRandom(SEED + 6), 60).map(([y, t, x1, x2]): StoredCellValue[] => [y, t, x1, t === 1 ? 3 : x2]);
+    assert.deepEqual(answerOf(flat, formulaOf(60, "ra/ate")), [["#NUM!"]]);
+  });
+});
+
+describe("TREATMENT.EFFECT's generated properties", () => {
+  it("does not depend on the rows' order", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const sample = drawn(random, 50);
+      const reversed = sample.toReversed();
+      COMBINATIONS.forEach((each) => assertClose(answerOf(reversed, formulaOf(50, each)), answerOf(sample, formulaOf(50, each)), each));
+    }));
+
+  it("does not depend on a covariate's scale", () =>
+    forTrials(SEED + 1, TRIALS, (random) => {
+      const sample = drawn(random, 50);
+      const scaled = sample.map(([y, t, x1, x2]): StoredCellValue[] => [y, t, x1 * 1000, x2 / 7]);
+      COMBINATIONS.forEach((each) => assertClose(answerOf(scaled, formulaOf(50, each)), answerOf(sample, formulaOf(50, each)), each));
+    }));
+
+  it("moves each POM, and nothing else, with a shift of y", () =>
+    forTrials(SEED + 2, TRIALS, (random) => {
+      const sample = drawn(random, 50);
+      const shifted = sample.map(([y, t, x1, x2]): StoredCellValue[] => [y + 10, t, x1, x2]);
+      COMBINATIONS.forEach((each) => {
+        const [base, moved] = [answerOf(sample, formulaOf(50, each)), answerOf(shifted, formulaOf(50, each))];
+        [1, 2, 3].forEach((r) => assert.ok(close(moved[r]?.[1], Number(base[r]?.[1]) + (r === 1 ? 0 : 10)), `${each} row ${r}`));
+        [1, 2, 3].forEach((r) => assert.ok(Math.abs(Number(moved[r]?.[2]) - Number(base[r]?.[2])) <= 1e-7 * Number(base[r]?.[2]), `${each} error ${r}`));
+      });
+    }));
+
+  it("IPW at propensities statsmodels would clip is the PROPENSITY-weighted difference of means", () =>
+    forTrials(SEED + 3, TRIALS, (random) => {
+      const sample = drawn(random, 80, 6);
+      const ps = spilledColumnBeside("=PROPENSITY(B1:B80,C1:D80)", sample).map(Number);
+      const weighted = (arm: number): number => weightedMean(sample, ps, arm);
+      const answer = answerOf(sample, formulaOf(80, "ipw/ate"));
+      assert.ok(close(answer[2]?.[1], weighted(0)) && close(answer[1]?.[1], weighted(1) - weighted(0)), JSON.stringify(answer));
+    }));
+});
+
+describe("TREATMENT.EFFECT's layouts", () => {
+  it("reads y, treat and the covariates in rows as in columns", () => {
+    const sample = drawn(seededRandom(SEED + 7), 40);
+    const columns = sample[0]?.map((_, c) => sample.map((row) => row[c] ?? 0)) ?? [];
+    const answer = answerOf(columns, '=TREATMENT.EFFECT(A1:AN1,A2:AN2,A3:AN4,"ipwra","atc")');
+    assertClose(answer, answerOf(sample, formulaOf(40, "ipwra/atc")), "rows");
+  });
+});
+
+/** The IPW mean of one arm's y: weighted by 1/p (treated) or 1/(1 − p) (controls). */
+function weightedMean(sample: Sample, ps: readonly number[], arm: number): number {
+  const rows = sample.map((row, i) => ({ y: row[0], t: row[1], p: ps[i] ?? 0 })).filter((row) => row.t === arm);
+  const weights = rows.map((row) => (arm === 1 ? 1 / row.p : 1 / (1 - row.p)));
+  return rows.reduce((sum, row, i) => sum + (weights[i] ?? 0) * row.y, 0) / weights.reduce((sum, weight) => sum + weight, 0);
+}

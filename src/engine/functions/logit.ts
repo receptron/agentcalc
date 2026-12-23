@@ -1,6 +1,6 @@
 /**
- * LOGIT and LOGIT.PREDICT: not Excel or Google Sheets functions; statsmodels' logistic regression
- * summary (`sm.Logit(y, X).fit()`) and its fitted probabilities, known_y a 0/1 outcome. The
+ * LOGIT, LOGIT.PREDICT and PROPENSITY: not Excel or Google Sheets functions; statsmodels' logistic regression
+ * summary (`sm.Logit(y, X).fit()`) and its fitted probabilities, known_y a 0/1 outcome (PROPENSITY's treat). The
  * arguments are read as OLS reads them (and new_x as TREND reads it); the rules live in logit-math.ts.
  */
 

@@ -4,8 +4,8 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
 
 ## PR 1 decisions (Codex consult)
 
-- `TREATMENT.EFFECT(y, treat, covariates, [method], [part])`, as statsmodels' `TreatmentEffect(OLS(y, X), treat,
-  results_select=Logit(treat, X).fit())`. method `"aipw"` (default), `"ipw"`, `"ra"` or `"ipwra"`; part `"ate"`
+- `TREATMENT.EFFECT(y, treat, covariates, [method], [part])`, as statsmodels'
+  `TreatmentEffect(OLS(y, X), treat, results_select=Logit(treat, X).fit())`. method `"aipw"` (default), `"ipw"`, `"ra"` or `"ipwra"`; part `"ate"`
   (default), `"att"` or `"atc"`, in any case. `"aipw"` with `"att"` or `"atc"` is `#VALUE!` (statsmodels has no such
   estimate). No has_header.
 - Output: a header row `""`, `coef`, `std err`, `z`, `P>|z|`, `[0.025`, `0.975]`; rows ATE (ATT, ATC by part), POM0,
@@ -13,7 +13,7 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
 - Point estimates are statsmodels' closed forms. Standard errors are the sandwich of the stacked, exactly identified
   estimating equations (effect and POM0, the arm regressions the method uses, the logit scores the method uses), HC0 with
   the moments centred: V = G⁻¹ S G⁻ᵀ / n with G the analytic Jacobian. statsmodels differentiates numerically, so the
-  reference agrees to a relative 1e-7 rather than to rounding. POM1's error is that of effect + POM0.
+  reference agrees to about six significant digits rather than to rounding. POM1's error is that of effect + POM0.
 - No clipping. statsmodels clips the propensity to [0.01, 0.99] (ipw, aipw) or [0.001, 0.999] (ipwra) inside its
   variance moments only, and its optimiser then moves the reported estimates; the reference cases keep every propensity
   inside those bounds. Documented as a deviation.
