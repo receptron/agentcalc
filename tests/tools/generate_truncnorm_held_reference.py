@@ -12,6 +12,7 @@ Python's float of an mpf rounds correctly, and every input is a double.
 Writes tests/engine/fixtures/truncnorm-held-reference.json, which tests/engine/test_truncnormHeldFit.ts compares
 heldTruncnormPeak and DIST.FIT against.
 Regenerate with:  uv run --with mpmath==1.3.0 python -I tests/tools/generate_truncnorm_held_reference.py
+and format the fixture with:  npx prettier --write tests/engine/fixtures/truncnorm-held-reference.json
 """
 
 import json
