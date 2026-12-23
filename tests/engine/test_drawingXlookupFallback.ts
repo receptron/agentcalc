@@ -144,12 +144,31 @@ describe("on a sheet of one row", () => {
   cases.forEach(([formula, cells, expected]) => {
     it(formula, () => assert.equal(oneRowAnswer(formula, cells), expected));
   });
+});
 
+describe("on a sheet, read as on main", () => {
   it("a lookup range missing a cell of its row is not written values", () => {
     const row: (string | number)[] = ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', 1];
     row[3] = 3;
     row[4] = 4;
     assert.equal(calculated([row]).values[0]?.[0], `3|${second}`);
+  });
+
+  it("a formula breaking a line keeps main's reading, its error and no spill", () => {
+    ["\n", "\r\n"].forEach((lineBreak) => {
+      const formula = `=XLOOKUP(1,B1:C1,D1:E2,${lineBreak}OFFSET(D1,RAND()*0,1))`;
+      const { values, errors } = calculated([
+        [formula, 1, 2, 3, 4],
+        ["", "", "", 5, 6],
+        ["", "", "", "", ""],
+      ]);
+      assert.deepEqual(values, [
+        ["#ERROR!", 1, 2, 3, 4],
+        ["", "", "", 5, 6],
+        ["", "", "", "", ""],
+      ]);
+      assert.equal(errors.length, 1);
+    });
   });
 
   it("an XLOOKUP in an array constant is left as written, its error as on main", () => {
@@ -226,6 +245,9 @@ const LEFT_AS_WRITTEN: readonly string[] = [
   "C3:XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "{XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))}",
   "(ABS)(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "XLOOKUP(1,\nA1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,\r\nOFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&\n1",
   "(ABS)(1)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "MAP({1},IF)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "ABS (XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
@@ -245,10 +267,11 @@ describe("withUnreadFallbacksAsBase", () => {
 
   it("writes the base of an unread drawing fallback", () => {
     assert.equal(rewritten('XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&"|"&RAND()'), 'XLOOKUP(1,A1:A2,B1:B2,C1)&"|"&RAND()');
-    assert.equal(rewritten("XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2, OFFSET($C$1, 0, (RAND()+1)*3^2/4))"), "XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2,$C$1)");
+    assert.equal(rewritten("XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2, OFFSET($C$1, 0, (RAND()+1)*3^2/4))"), "XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2, $C$1)");
     assert.equal(rewritten("-(XLOOKUP(3.0E0,A1:A2,B:B,OFFSET(C1,RAND(),.5))+1)*2"), "-(XLOOKUP(3.0E0,A1:A2,B:B,C1)+1)*2");
     assert.equal(rewritten("{1,2}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"), "{1,2}+XLOOKUP(1,A1:A2,B1:B2,C1)");
     assert.equal(rewritten("1+ ( XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))"), "1+ ( XLOOKUP(1,A1:A2,B1:B2,C1))");
+    assert.equal(rewritten("XLOOKUP( 1 , A1:A2 ,B1:B2 ,  OFFSET(C1,RAND(),0)  )"), "XLOOKUP( 1 , A1:A2 ,B1:B2 ,  C1  )");
     const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");
     assert.equal(rewritten(many), Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,C1)").join("+"));
   });
@@ -283,6 +306,15 @@ describe("writtenLookupOf", () => {
     ["B1", "C1", "A2", "B2", "C2", "A1:A2", "D9", "S!A1"].forEach((reference) => assert.equal(lookup.numberAt(reference), null, reference));
   });
 
+  it("searches only one row or column, as XLOOKUP does", () => {
+    const square = writtenLookupOf([
+      [{ v: 1 }, { v: 2 }],
+      [{ v: 3 }, { v: 4 }],
+    ]);
+    assert.equal(square.finds(1, "A1:B2"), false);
+    assert.equal(square.finds(4, "B1:B2"), true);
+  });
+
   it("reads a missing cell of a row as not written", () => {
     const sparse: { v: number }[] = [{ v: 1 }];
     sparse[2] = { v: 1 };
@@ -303,7 +335,26 @@ function countedReads(): { counted: { reads: number }; counting: (value: number 
 }
 
 describe("writtenLookupOf holding numbers", () => {
-  it("scans each reference once, a rejected one too", () => {
+  it("stops at the first cell that is not a stored value", () => {
+    const { counted, counting } = countedReads();
+    const row: { readonly v: number | string }[] = Array.from({ length: 1000 }, () => counting(1));
+    row[1] = { v: "=1" };
+    assert.equal(writtenLookupOf([row]).finds(1, "A1:ALL1"), false);
+    assert.ok(counted.reads < 10);
+  });
+
+  it("past its bound still finds a late match and refuses a late formula, holding nothing", () => {
+    const { counted, counting } = countedReads();
+    const late = writtenLookupOf([[counting(1), counting(2), counting(3), counting(4), counting(9)]], 2);
+    assert.equal(late.finds(9, "A1:E1"), true);
+    const firstScan = counted.reads;
+    assert.equal(late.finds(9, "A1:E1"), true);
+    assert.ok(counted.reads > firstScan);
+    const refused = writtenLookupOf([[{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }, { v: "=9" }]], 2);
+    assert.equal(refused.finds(1, "A1:E1"), false);
+  });
+
+  it("scans each reference once while held, a rejected one too", () => {
     const { counted, counting } = countedReads();
     const once = writtenLookupOf([[counting(1), counting(2), counting("=1")]]);
     const scan = (): void => ["A1:B1", "A1:C1"].forEach((reference) => [1, 2, 9].forEach((value) => once.finds(value, reference)));

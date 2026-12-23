@@ -29,6 +29,8 @@ const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
 // and a space) it may call a value, so it counts as a call.
 const GROUP_OPENERS = new Set([..."(+-*/^&=<>,;"]);
 const CALL_THROUGH_A_VALUE = /\)\s*\(/;
+// The evaluator dispatches some calls by patterns that stop at a line break, so a formula holding one keeps its path.
+const LINE_BREAK = /[\r\n]/;
 // What ends a call's name: an operator, a separator, a bracket or a space; any other character belongs to the name.
 const NAME_DELIMITERS = new Set([..." \t\r\n()+-*/^&=<>,;:{}%"]);
 
@@ -98,21 +100,26 @@ function writtenLookupValue(text: string, reading: FallbackReading): number | nu
   return ONE_UNQUALIFIED_CELL.test(text) ? reading.lookup.numberAt(text) : null;
 }
 
-/** XLOOKUP's arguments with the fallback written as its base, when the lookup surely finds its value; else null. */
-function withFallbackAsBase(args: string[], reading: FallbackReading): string[] | null {
+/** The base XLOOKUP's fallback is written as, when the lookup surely finds its value; else null. */
+function unreadFallbackBase(args: string[], reading: FallbackReading): string | null {
   const [value = "", lookup = "", returned = "", fallback = ""] = args.map((arg) => arg.trim());
   if (args.length !== XLOOKUP_ARGUMENTS_WITH_FALLBACK || !isSoleReference(returned)) return null;
   const base = drawnOffsetBase(fallback);
   const lookupValue = base === null ? null : writtenLookupValue(value, reading);
-  if (lookupValue === null || !reading.lookup.finds(lookupValue, lookup)) return null;
-  return [...args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1), base ?? fallback];
+  return lookupValue !== null && reading.lookup.finds(lookupValue, lookup) ? base : null;
 }
 
-/** The arguments the XLOOKUP `call` of `formula` is written with instead, when it stands beside no range operator and its
- *  fallback goes unread; else null. */
+/** The XLOOKUP `call`'s argument text with only its fallback's own text written as the base, everything around it kept,
+ *  when it stands beside no range operator and its fallback goes unread; else null. */
 function rewrittenArguments(formula: string, call: XlookupCall, reading: FallbackReading): string | null {
   if (besideRangeOperator(formula, call.start, call.close + 1)) return null;
-  return withFallbackAsBase(parseFunctionArgs(formula.slice(call.open + 1, call.close)), reading)?.join(",") ?? null;
+  const inner = formula.slice(call.open + 1, call.close);
+  const args = parseFunctionArgs(inner);
+  const base = unreadFallbackBase(args, reading);
+  const fallback = (args[args.length - 1] ?? "").trim();
+  const kept = inner.trimEnd();
+  if (base === null || fallback === "" || !kept.endsWith(fallback)) return null;
+  return `${kept.slice(0, kept.length - fallback.length)}${base}${inner.slice(kept.length)}`;
 }
 
 /** `formula` with each call's arguments replaced by its rewriting, built once. */
@@ -127,10 +134,12 @@ function withArguments(formula: string, rewritings: readonly (readonly [XlookupC
 }
 
 /** A cell's whole formula with each unread drawing fallback of a top-level XLOOKUP that surely finds its value written
- *  as its base; a formula spelling a choosing call's or LET's name, or calling a bracketed value, is left as written. */
+ *  as its base; a formula spelling a choosing call's or LET's name, calling a bracketed value or breaking a line is left
+ *  as written. */
 export function withUnreadFallbacksAsBase(formula: string, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
-  if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || CALL_THROUGH_A_VALUE.test(blanked) || mentionsPieceByPieceName(blanked)) return formula;
+  if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || LINE_BREAK.test(formula)) return formula;
+  if (CALL_THROUGH_A_VALUE.test(blanked) || mentionsPieceByPieceName(blanked)) return formula;
   const rewritings = topLevelXlookups(blanked).flatMap((call): (readonly [XlookupCall, string])[] => {
     const args = rewrittenArguments(formula, call, reading);
     return args === null ? [] : [[call, args]];

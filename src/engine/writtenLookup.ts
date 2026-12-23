@@ -1,8 +1,8 @@
 /**
- * An exact lookup of a number decided from a sheet as written, reading nothing calculated: the lookup array must lie in
- * the written rows and hold only stored values, which no calculation or spill can change. Only a number the engine holds
- * as written, within the digits it keeps, is compared, so where XLOOKUP's exact search runs it finds what is found here.
- * Pure: the rows are given; each reference is scanned once per `writtenLookupOf`, within a bound on the numbers kept.
+ * An exact lookup of a number decided from a sheet as written, reading nothing calculated: the lookup array must be one
+ * row or column of the written rows holding only stored values, which no calculation or spill can change. Only a number
+ * the engine holds as written, within the digits it keeps, is compared, so where XLOOKUP's exact search runs it finds
+ * what is found here. Pure: the rows are given; a range's numbers are reused while held, within a bound on what is held.
  */
 
 import { rangeOrCellArea } from "./formulaRefs";
@@ -20,9 +20,19 @@ export interface WrittenLookup {
 }
 
 const KEPT_DIGITS = 15;
-// Bounds the numbers held for reuse, so many distinct ranges cannot hold memory past it; the oldest are let go first.
+// Bounds what is held for reuse, one per range plus its numbers, and the numbers a scan gathers; the oldest go first.
 const MAX_HELD_NUMBERS = 1 << 18;
 const UNQUALIFIED_REFERENCE = /^\$?[A-Z]+\$?\d+(?::\$?[A-Z]+\$?\d+)?$/i;
+
+/** A range's stored numbers, or null for a range that is not all stored values. */
+type HeldNumbers = ReadonlySet<number> | null;
+
+/** What one scan of a range found: whether every cell is a stored value, its numbers within the bound, and the value. */
+interface Scan {
+  valid: boolean;
+  numbers: Set<number> | null;
+  found: boolean;
+}
 
 /** The number a cell as written holds, when the engine keeps it as written; else null. */
 function storedNumber(cell: SourceCell | undefined): number | null {
@@ -36,25 +46,38 @@ function writtenArea(reference: string, rows: WrittenRows): CellArea | null {
   return area !== null && isAreaInGrid(area, reachOf(rows)) ? area : null;
 }
 
-/** The cells of an area inside the rows, row by row, a missing one as undefined. */
-const cellsOf = (area: CellArea, rows: WrittenRows): (SourceCell | undefined)[] =>
-  Array.from({ length: area.lastRow - area.firstRow + 1 }, (_row, row) =>
-    Array.from({ length: area.lastCol - area.firstCol + 1 }, (_col, col) => rows[area.firstRow + row]?.[area.firstCol + col]),
-  ).flat();
-
-/** The numbers a reference holds when every cell of it is a stored value, else null. */
-function storedNumbers(reference: string, rows: WrittenRows): ReadonlySet<number> | null {
+/** The written area of a reference that is one row or one column, the only shape XLOOKUP searches; else null. */
+function writtenVector(reference: string, rows: WrittenRows): CellArea | null {
   const area = writtenArea(reference, rows);
-  const cells = area === null ? [] : cellsOf(area, rows);
-  if (area === null || !cells.every(isStoredValueSource)) return null;
-  return new Set(cells.map(storedNumber).filter((value): value is number => value !== null));
+  return area !== null && (area.firstRow === area.lastRow || area.firstCol === area.lastCol) ? area : null;
 }
 
-type HeldNumbers = ReadonlySet<number> | null;
+/** The positions from `first` to `last`. */
+const positions = (first: number, last: number): number[] => Array.from({ length: last - first + 1 }, (_at, at) => first + at);
+
+/** Takes one cell into the scan; false, ending it, at a cell that is not a stored value (a missing one included). */
+function scanCell(scan: Scan, cell: SourceCell | undefined, value: number, limit: number): boolean {
+  if (!isStoredValueSource(cell)) return false;
+  const number = storedNumber(cell);
+  if (number === null) return true;
+  scan.found ||= number === value;
+  scan.numbers?.add(number);
+  if ((scan.numbers?.size ?? 0) >= limit) scan.numbers = null;
+  return true;
+}
+
+/** Scans a written row or column for `value`, stopping at the first cell that is not a stored value. */
+function scanArea(area: CellArea, rows: WrittenRows, value: number, limit: number): Scan {
+  const scan: Scan = { valid: true, numbers: new Set<number>(), found: false };
+  scan.valid = positions(area.firstRow, area.lastRow).every((row) =>
+    positions(area.firstCol, area.lastCol).every((col) => scanCell(scan, rows[row]?.[col], value, limit)),
+  );
+  return scan;
+}
 
 const heldSize = (numbers: HeldNumbers | undefined): number => (numbers?.size ?? 0) + 1;
 
-/** Lets the oldest held numbers go until `room` more fit within `limit`; the count held after. */
+/** Lets the oldest held go until `room` more fit within `limit`; the count held after. */
 function makeRoom(held: Map<string, HeldNumbers>, count: number, room: number, limit: number): number {
   const left = { count };
   while (held.size > 0 && left.count + room > limit) {
@@ -66,27 +89,34 @@ function makeRoom(held: Map<string, HeldNumbers>, count: number, room: number, l
   return left.count;
 }
 
-/** A reference's numbers from `gather`, held for reuse while all held stay within `limit`. */
-function heldNumbers(gather: (reference: string) => HeldNumbers, limit: number): (reference: string) => HeldNumbers {
+/** Ranges' numbers held for reuse while all held stay within `limit`, the oldest let go first. */
+function heldRanges(limit: number): { get: (reference: string) => HeldNumbers | undefined; keep: (reference: string, numbers: HeldNumbers) => void } {
   const held = new Map<string, HeldNumbers>();
-  const count = { numbers: 0 };
-  return (reference) => {
-    if (held.has(reference)) return held.get(reference) ?? null;
-    const numbers = gather(reference);
-    if (heldSize(numbers) > limit) return numbers;
-    count.numbers = makeRoom(held, count.numbers, heldSize(numbers), limit) + heldSize(numbers);
+  const count = { held: 0 };
+  const keep = (reference: string, numbers: HeldNumbers): void => {
+    if (heldSize(numbers) > limit) return;
+    count.held = makeRoom(held, count.held, heldSize(numbers), limit) + heldSize(numbers);
     held.set(reference, numbers);
-    return numbers;
   };
+  return { get: (reference) => held.get(reference), keep };
 }
 
-/** Exact lookups over `rows`, each reference's numbers gathered once while they are held, at most `maxHeldNumbers`. */
+/** Exact lookups over `rows`; a range's numbers are reused while held, all held within `maxHeldNumbers`. */
 export function writtenLookupOf(rows: WrittenRows, maxHeldNumbers = MAX_HELD_NUMBERS): WrittenLookup {
-  const numbers = heldNumbers((reference) => storedNumbers(reference, rows), maxHeldNumbers);
+  const held = heldRanges(maxHeldNumbers);
+  const finds = (value: number, reference: string): boolean => {
+    const numbers = held.get(reference);
+    if (numbers !== undefined) return numbers?.has(value) === true;
+    const area = writtenVector(reference, rows);
+    const scan = area === null ? null : scanArea(area, rows, value, maxHeldNumbers);
+    if (scan === null || !scan.valid) held.keep(reference, null);
+    else if (scan.numbers !== null) held.keep(reference, scan.numbers);
+    return scan?.valid === true && scan.found;
+  };
   const numberAt = (reference: string): number | null => {
     const area = writtenArea(reference, rows);
     const single = area !== null && area.firstRow === area.lastRow && area.firstCol === area.lastCol;
     return single ? storedNumber(rows[area.firstRow]?.[area.firstCol]) : null;
   };
-  return { numberAt, finds: (value, reference) => numbers(reference)?.has(value) === true };
+  return { numberAt, finds };
 }
