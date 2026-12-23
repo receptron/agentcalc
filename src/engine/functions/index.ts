@@ -217,5 +217,6 @@ import "./geometry";
 import "./concentration";
 import "./control-chart";
 import "./trend-tests";
+import "./sample-shape";
 
 export { functionRegistry } from "../registry";
