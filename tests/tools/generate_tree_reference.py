@@ -198,6 +198,9 @@ def regression_order():
     # The second split's decrease is -2 eps, weighted by its half of the rows to exactly -eps, so it is kept.
     weighted = add("weighted cutoff below the root", [[0], [1], [1], [1], [2], [2], [2], [2]], [1.60000001, 1.6, 1.6, 1.6, 0, 0, 0, 0], "squared_error")
     assert weighted.tree_.node_count == 5, "the node's share of the rows scales its decrease up to the cutoff"
+    # Taking the right child's share first leaves exactly -eps; taking the left's first rounds below it and keeps a leaf.
+    ordered = add("improvement's subtraction order", [[0], [1], [0], [0], [0]], [1.4, 1.40000002, 1.4000000149999998, 1.4, 1.4000000099999999], "squared_error", max_depth=1)
+    assert ordered.tree_.node_count == 3, "scikit-learn's order of the two children keeps this split"
     x, y = regression(240, 4, levels=6)
     add("repeated values 240 rows", x, y, "squared_error", seed=11)
     cx, cy = blobs(400, 4, 4, decimals=1)
