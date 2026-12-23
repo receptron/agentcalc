@@ -2,7 +2,7 @@
  * QUADPROG's last check: whether x meets every stated row within ROUNDING_SHARE of the row's terms at x's scale
  * (Σ|aᵢ|·max|xⱼ| + |b|). The search's drift is left out: where nearly dependent rows let it grow to x's own size, a
  * point that meets no row would pass as met. Even a variable with no coefficient in the row sets x's scale. The miss is
- * rounded once and the allowance three times, however wide the row, so a miss within a few units of the allowance's last
+ * rounded once and the allowance up to four times, however wide the row, so a miss within a few units of the allowance's last
  * place may go either way. Pure.
  */
 
