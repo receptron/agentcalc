@@ -8,12 +8,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { ALONE, near, nearRelative, numberAt, SAME_MAXIMUM } from "./survregAnswers.ts";
+import { ALONE, nearRelative, SAME_MAXIMUM } from "./survregAnswers.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { erfc } from "../../src/engine/functions/engineering-math.ts";
 import { DISTRIBUTIONS, ERROR_LAWS, type Distribution } from "../../src/engine/functions/survreg-laws.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 
 /** How closely lifelines' fit is expected to match: relative, per quantity. */
 interface Agreement {
@@ -79,9 +81,6 @@ interface SurvregCase {
   medians: number[];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isDistribution = (value: unknown): value is Distribution => DISTRIBUTIONS.some((name) => name === value);
 const isSurvregCase = (value: unknown): value is SurvregCase =>
   isObject(value) &&

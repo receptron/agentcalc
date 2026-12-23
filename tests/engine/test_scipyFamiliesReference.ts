@@ -27,6 +27,8 @@ import {
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside, valueBelow } from "./formulaAnswers.ts";
+import { isNumbers } from "./fixtureGuards.ts";
+import { isObject } from "./referenceTableCase.ts";
 
 const VALUE = 1e-12;
 const TRUNCNORM_TAIL = 1e-11;
@@ -66,8 +68,6 @@ interface FitCase {
   finite_peak?: boolean;
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
 const isAnswers = (value: unknown): value is (number | null)[] => Array.isArray(value) && value.every((each) => each === null || typeof each === "number");
 const isFamily = (value: unknown): value is FitFamily => FIT_FAMILIES.some((family) => family === value);
 const KINDS: readonly DistributionKind[] = ["pdf", "cdf", "sf", "ppf"];

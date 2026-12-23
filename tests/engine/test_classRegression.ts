@@ -14,6 +14,8 @@ import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { classData, orderedCodes, pointsOf, sortedCodes } from "../../src/engine/functions/class-data-math.ts";
 import { NA_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 
 // The same Newton iteration in another order of floating-point operations.
 const SAME_ITERATION = 1e-9;
@@ -61,9 +63,6 @@ interface OrdlogitCase {
   df_resid: number;
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isLabels = (value: unknown): value is Label[] => Array.isArray(value) && value.every((cell) => typeof cell === "number" || typeof cell === "string");
 const isCommon = (value: unknown): value is object =>
   isObject(value) && isMatrix(field(value, "xs")) && isLabels(field(value, "ys")) && isLabels(field(value, "classes"));
@@ -83,15 +82,6 @@ const rowsOf = (ys: readonly StoredCellValue[], xs: number[][]): StoredCellValue
 const ranges = (rows: number, variables: number): string => `A1:A${rows}, B1:${columnLetter(variables)}${rows}`;
 const literal = (label: CellValue): string => (typeof label === "string" ? `"${label}"` : String(label));
 const arrayOf = (labels: readonly CellValue[]): string => `{${labels.map(literal).join(",")}}`;
-
-const numberAt = (table: CellValue[][], row: number, col: number): number => {
-  const cell = table[row]?.[col];
-  assert.equal(typeof cell, "number", `cell ${row},${col} is ${String(cell)}`);
-  return typeof cell === "number" ? cell : Number.NaN;
-};
-
-const near = (actual: number, expected: number, tolerance: number, label: string): void =>
-  assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
 
 const HEADER = ["coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 

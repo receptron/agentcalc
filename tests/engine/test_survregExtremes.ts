@@ -4,7 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
-import { ALONE, near, nearRelative, numberAt, SAME_MAXIMUM } from "./survregAnswers.ts";
+import { ALONE, nearRelative, SAME_MAXIMUM } from "./survregAnswers.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 import { DISTRIBUTIONS } from "../../src/engine/functions/survreg-laws.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 

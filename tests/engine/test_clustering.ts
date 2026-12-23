@@ -17,6 +17,7 @@ import { flatClusters } from "../../src/engine/functions/flat-clusters-math.ts";
 import { dbscanLabels, neighbourhoods, NOISE } from "../../src/engine/functions/dbscan-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 
 // Distances, heights, centres and inertia: both sides add the same terms, in an order that may differ.
 const TIGHT = 1e-12;
@@ -71,9 +72,6 @@ interface DbscanCase {
 
 type AnyCase = DistanceCase | MahalanobisCase | KMeansCase | LinkageCase | DbscanCase;
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isMatrix = (value: unknown): value is Matrix => Array.isArray(value) && value.every(isNumbers);
 const matrices = (value: object, names: readonly string[]): boolean => names.every((name) => isMatrix(field(value, name)));
 const isKind = (value: unknown, kind: string): value is object => isObject(value) && field(value, "kind") === kind;
 const isMethod = (value: unknown): value is LinkageMethod => LINKAGE_METHODS.some((method) => method === value);
