@@ -1,6 +1,6 @@
 // Generated formulas of range chains nested in bracketed operands: left nests `((X):Y):Y`, the same inside a call, a
 // group or the right of a chain, several side by side, with operands that are cells, sheets, spans of sheets, values,
-// calls, signs, arrays and brackets left open, and now and then a bracket or `:` put in or taken out.
+// calls, signs, arrays and brackets left open; and the same with a bracket or `:` put in or taken out.
 
 import { pick, type Random } from "./seededRandom.ts";
 
@@ -93,5 +93,9 @@ function corrupted(formula: string, random: Random): string {
   return deleted === -1 ? withInsert : `${withInsert.slice(0, deleted)}${withInsert.slice(deleted + 1)}`;
 }
 
-/** A generated formula body (no `=`) holding range chains nested in bracketed operands. */
-export const nestedChainFormula = (random: Random): string => corrupted(pick(random, SHAPES)(random), random);
+/** A generated formula body (no `=`) holding range chains nested in bracketed operands, as written. */
+export const nestedChainFormula = (random: Random): string => pick(random, SHAPES)(random);
+
+/** A generated formula body as `nestedChainFormula`, now and then with a bracket or `:` put in or taken out, which can
+ *  leave tokens that a dropped bracket joins into one (`(A1:(B2)1)`). */
+export const corruptedChainFormula = (random: Random): string => corrupted(nestedChainFormula(random), random);

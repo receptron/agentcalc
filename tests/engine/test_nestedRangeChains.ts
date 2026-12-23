@@ -10,7 +10,7 @@ import { innermostGroup } from "../../src/engine/innermostGroup.ts";
 import { rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
 import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
-import { nestedChainFormula } from "./nestedRangeChainGenerator.ts";
+import { corruptedChainFormula, nestedChainFormula } from "./nestedRangeChainGenerator.ts";
 import { seededRandom } from "./seededRandom.ts";
 
 const SEED = Number(process.env["NESTED_CHAINS_SEED"] ?? Date.now() % 100000);
@@ -36,16 +36,17 @@ function bracketedOperands(tokens: readonly FormulaToken[]): { kind: string; con
 describe(`nested range chains: generated formulas (NESTED_CHAINS_SEED=${SEED})`, () => {
   const random = seededRandom(SEED);
   const formulas = Array.from({ length: FORMULA_COUNT }, () => nestedChainFormula(random));
+  const corrupted = Array.from({ length: FORMULA_COUNT }, () => corruptedChainFormula(random));
 
   it("reads each bracketed operand as a reference exactly when what it holds alone is one", () => {
-    formulas.forEach((formula) =>
+    [...formulas, ...corrupted].forEach((formula) =>
       bracketedOperands(formulaTokens(formula, SPREADSHEET_ERRORS)).forEach(({ kind, content }) =>
         assert.equal(kind === "reference", wholeReference(content) !== null, `${formula} (NESTED_CHAINS_SEED=${SEED})`),
       ),
     );
   });
 
-  it("leaves no bracket it would drop", () => {
+  it("leaves no bracket it would drop in a formula as written", () => {
     formulas.forEach((formula) => {
       const once = withRangeOperandBracketsDropped(formula);
       assert.equal(withRangeOperandBracketsDropped(once), once, `${formula} (NESTED_CHAINS_SEED=${SEED})`);

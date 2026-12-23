@@ -87,6 +87,8 @@ function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | 
 interface Reading {
   readonly kinds: Map<number, OperandKind> | undefined;
   readonly base: number;
+  /** Where `operandRuns` starts looking for a `:` (`wholeRunStart`); kept here so the recursive call takes no argument more than main's. */
+  readonly from?: number;
 }
 
 /** A reading without a map: `base` only keys the map, so one reading serves every slice. */
@@ -301,9 +303,9 @@ function paired(operands: readonly RangeOperand[]): RangeOperand[] {
 
 /** Each run of operands joined by `:` among `tokens`, left to right, with its operands read; a span of sheets read as
  *  one operand may leave a run of one. */
-function operandRuns(tokens: readonly FormulaToken[], reading: Reading, from = 0): RangeChain[] {
+function operandRuns(tokens: readonly FormulaToken[], reading: Reading): RangeChain[] {
   const runs: RangeChain[] = [];
-  let reached = from - 1;
+  let reached = (reading.from ?? 0) - 1;
   tokens.forEach((token, index) => {
     if (index <= reached || !isOther(token, RANGE_OPERATOR)) return;
     const extents = chainExtents(tokens, index);
@@ -323,7 +325,10 @@ function operandRuns(tokens: readonly FormulaToken[], reading: Reading, from = 0
 
 /** Every range chain among `tokens`, left to right, each with its operands read. */
 export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] =>
-  operandRuns(tokens, { kinds: new Map(), base: 0 }).filter((chain) => chain.operands.length > 1);
+  operandRuns(tokens, formulaReading(tokens)).filter((chain) => chain.operands.length > 1);
+
+/** One memo for all of a formula's chains; none for a formula too short to hold a group worth remembering. */
+const formulaReading = (tokens: readonly FormulaToken[]): Reading => (tokens.length <= REMEMBERED_SPAN ? TOP_READING : { kinds: new Map(), base: 0 });
 
 /** Whether `run` is the whole of tokens `length` long. */
 const isWholeRun = (run: RangeChain, length: number): boolean => run.operands[0]?.first === 0 && run.operands.at(-1)?.last === length - 1;
@@ -363,6 +368,13 @@ function wholeRunStart(content: readonly FormulaToken[], alone: Extent | undefin
   return crosses ? 0 : alone.last + 1;
 }
 
+/** `reading` for the scan of `content` for the run covering it, starting where `wholeRunStart` says. */
+const runReading = (content: readonly FormulaToken[], alone: Extent | undefined, reading: Reading): Reading => ({
+  kinds: reading.kinds,
+  base: reading.base,
+  from: wholeRunStart(content, alone, reading),
+});
+
 /** The operands of `tokens` when the whole of them is one operand (perhaps bracketed) or one range chain, rows and
  *  columns paired; null otherwise. Spaces at either end are left out. */
 function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): RangeOperand[] | null {
@@ -370,11 +382,10 @@ function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): Range
   const end = nextSolid(tokens, tokens.length - 1, -1);
   if (start === -1) return null;
   const content = tokens.slice(start, end + 1);
-  const inner = sliceReading(reading, start);
   const alone = operandStartingAt(content, 0);
-  if (alone?.last === content.length - 1) return [settledKind(unpairedOperand(content, alone, inner), false)];
+  if (alone?.last === content.length - 1) return [settledKind(unpairedOperand(content, alone, sliceReading(reading, start)), false)];
   // Read here rather than in a helper: a chain nested in its operand recurses through this frame once per level.
-  const chain = operandRuns(content, inner, wholeRunStart(content, alone, inner)).find((run) => isWholeRun(run, content.length));
+  const chain = operandRuns(content, runReading(content, alone, sliceReading(reading, start))).find((run) => isWholeRun(run, content.length));
   return chain === undefined ? null : [...chain.operands];
 }
 

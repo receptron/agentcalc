@@ -18,33 +18,39 @@ inside a pass. No batching of passes (#286 stays open), no memo kept across pass
 
 ## Implementation (`src/engine/rangeOperands.ts`)
 
-- `rangeChains` hands `operandRuns` one fresh kinds map for the call, keyed by the index of a group's `(` in the
+- `rangeChains` hands `operandRuns` one fresh kinds map for the call (none for a formula too short to hold a group worth
+  remembering), keyed by the index of a group's `(` in the
   formula's tokens (`base` 0). A group's kind depends only on its own tokens, and a `(` pairs with one `)` scanning
   either way, so the index names one group in every slice.
 - `wholeRunStart`: the scan for the run covering a content starts past the content's first operand when that operand is
   a `(` group whose kind the map already holds and no `{` or `}` stands in it. Inside such a group every `(` pairs
   inside, so a run begun at a `:` in it starts after the content's first token (never the covering run) and ends inside
   it (never moves the scan past the group). Runs from later `:` are read as before.
+- The scan's start travels in the `Reading` (`from`), so the recursive `operandRuns` call takes main's two arguments
+  and `wholeOperands` holds no more locals than main's: a deep right nest overflows the stack no earlier than on main
+  (cold processes, with and without `--jitless`).
 - The skip is taken only for a remembered group: otherwise the scan reads the nested chains inner first as main does,
   filling the memo, so a group wrapping a deep nest (`A1:((…(A1):B2…))`) does not recurse once per level where main
   did not.
 
 ## Verification
 
-- Old against new: main's `src/` copied aside and run beside the new over `nestedChainFormula` (left nests alone,
+- Old against new: main's `src/` copied aside and run beside the new over `corruptedChainFormula` (left nests alone,
   inside calls, groups and the right of a chain, side by side; atoms with crossed `{`/`}`; random bracket and `:`
   insertions and deletions): `withRangeOperandBracketsDropped`, `rangeChains`, `wholeReference`,
   `isRangeWithNonReference`, `loneSheetSpans`, `withSheetedChainsWritten` (sheet unknown and known). Count and seeds in
   the PR. Mutations: starting the scan one token later is caught; dropping the `{`/`}` check is not reached by the
-  generator (argued: with no `{` crossing out, the first operand's kind is remembered only where the scan reached the
-  `:` after it), nor is dropping the remembered-group condition, which changes stack use, not answers.
+  generator (argued: where a run begun inside the first operand consumes an array crossing out of it, the scan never
+  reaches the `:` after the operand, so its kind is not remembered there), nor is dropping the remembered-group
+  condition, which changes stack use, not answers.
 - Kept: `tests/engine/test_nestedRangeChains.ts` — the generator with the property that a bracketed operand is a
   reference exactly when `wholeReference` reads its innermost content as one (red under the late-start mutation), the
-  rewrite's idempotence, and a depth-240 left nest in a child stopped at a deadline (main's quartic rewrite and the
+  rewrite's idempotence on formulas as written (a corrupted one can leave tokens a dropped bracket joins, on main too), and a depth-240 left nest in a child stopped at a deadline (main's quartic rewrite and the
   rewrite without the shared map both exceed it).
 
 ## Left open
 
 - #354: the rewrite still takes a pass per level, and each pass rereads each top-level chain's operands (partner scans,
-  slices), so a left nest is about cubic in its depth, not near linear. A right nest is unchanged.
+  slices), so a left nest is about cubic in its depth, not near linear. A right nest takes the same time and stack as
+  on main.
 - #286: the flat families still take a pass per bracket pair.
