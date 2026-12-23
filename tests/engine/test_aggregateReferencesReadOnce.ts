@@ -194,6 +194,10 @@ describe("writtenValue", () => {
   });
 });
 
+// Recorded on main: a choice reading cells is read ahead and again; beside another choice, the fourth is read ahead.
+const MAIN_REFERENCE_CHOICE_DRAWS = 2;
+const MAIN_TWO_CHOICES_DRAWS = 3;
+
 /** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn, and how many it answered. */
 function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
   const rand = functionRegistry.get("RAND");
@@ -227,9 +231,8 @@ describe("a choice in AGGREGATE's reference form (functions 1–13) is decided o
     });
   });
 
-  it("decides each choice written on its own", () => {
-    const formula = "=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}),IF(RAND()<0.5,{1,2},{3,4}))";
-    assert.deepEqual(drawnBelow(formula, [0.1, 0.9, 0.9, 0.9]), { answer: 20, draws: 2 });
+  it("decides a choice once beside another reference", () => {
+    assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}),A1)", DECIDED_LOW), { answer: 14, draws: 1 });
   });
 
   it("leaves k's one reading in functions 14–19 as it was", () => {
@@ -240,7 +243,40 @@ describe("a choice in AGGREGATE's reference form (functions 1–13) is decided o
     assert.equal(drawnBelow("=AGGREGATE(9,6,A1:A4,IF(RAND()>=0.5,5,6))", DECIDED_LOW).draws, 2);
   });
 
-  it("answers a reference a choice picks as before", () => {
-    assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,A1:A2,A3))", [0.1]), { answer: 13, draws: 1 });
+  it("reads ahead as on main a choice reading cells, or beside another calculated argument", () => {
+    assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,A1:A2,A3))", [0.1, 0.1]), { answer: 13, draws: MAIN_REFERENCE_CHOICE_DRAWS });
+    const twice = "=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}),IF(RAND()<0.5,{1,2},{3,4}))";
+    assert.equal(drawnBelow(twice, [0.1, 0.1, 0.1]).draws, MAIN_TWO_CHOICES_DRAWS);
+  });
+});
+
+describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells and diagnostics stay as on main", () => {
+  const row = (...cells: string[]) => cells.map((v) => ({ v }));
+  const sheetOf = (data: { v: string }[][]) => new SpreadsheetEngine().calculate({ name: "S", data });
+  const errorsOf = (data: { v: string }[][]) => sheetOf(data).errors.map((error) => [error.type, error.error]);
+
+  it("keeps the spill a choice reads ahead of the reference beside it", () => {
+    ["IF(TRUE,SUM(B2#),0)", "IF(TRUE,B2+1,0)"].forEach((choice, at) => {
+      const data = [row(`=AGGREGATE(9,6,C1,${choice})`, "", "=SEQUENCE(2)"), row("", "=SEQUENCE(1,2,10)")];
+      const cells = sheetOf(data).data.map((cells) => cells.slice(0, 3).map(String));
+      assert.deepEqual(
+        cells,
+        [
+          [["21", "11"][at], "", "#SPILL!"],
+          ["", "10", "11"],
+        ],
+        choice,
+      );
+    });
+  });
+
+  it("reports the choice's failure, or its loop, before a refusal or a later argument's failure", () => {
+    assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,1,IF(ABS(),1,2))")]), [["unknown", "ABS requires at least 1 argument"]]);
+    assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,1,IF(TRUE,A1+1,2))")]), [["circular", "Circular reference: the cell is part of a loop"]]);
+    assert.deepEqual(errorsOf([row("=AGGREGATE(9,4,ABS(),IF(SUM(),1,2))")]), [["unknown", "SUM requires at least 1 argument"]]);
+  });
+
+  it("draws the chart a refused call's choice draws", () => {
+    assert.deepEqual(shownChart('=IFERROR(AGGREGATE(9,4,1,IF(TRUE,SPARKLINE({1,2}),0)),"")'), [1, 2]);
   });
 });

@@ -20,7 +20,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
-import { keepsReading, readsAsOneValue, writtenValue } from "../aggregateCalculated";
+import { keepsReading, readsAsOneValue, readsNoCell, writtenValue } from "../aggregateCalculated";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -138,11 +138,17 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
   return { text, kind: reading.kind, value, decided: reading.read };
 }
 
-/** Whether functions 1–13 make no use of the fourth argument's reading: a call that may answer a reference is told
+/** Whether functions 1–13 may leave the fourth argument unread ahead: a call that may answer a reference is told
  *  "undecided" from its text alone, so it is never lifted nor refused, and its value is handed on only where
- *  `keepsReading` permits; reading it ahead would only calculate it twice. */
-const readingUnused = (functionNumber: number, text: string | undefined): boolean =>
-  !takesArrayAndK(functionNumber) && text !== undefined && argumentIsUndecided(text) && !keepsReading(text);
+ *  `keepsReading` permits, so reading it ahead only calculates it twice. Only where the reading has no effect on
+ *  others either: it reads no cell and draws no chart, and every other argument is a reference, which neither fails
+ *  nor is refused, so nothing is decided before it is read. */
+function readingUnused(functionNumber: number, args: string[]): boolean {
+  const text = args[K_INDEX];
+  if (takesArrayAndK(functionNumber) || text === undefined || !argumentIsUndecided(text) || keepsReading(text)) return false;
+  const others = args.filter((_, index) => index >= LEADING_ARGS && index !== K_INDEX);
+  return readsNoCell(text) && others.every((arg) => arg.trim() === "" || isSoleReference(arg.trim()));
+}
 
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */
 function liftedFourth(functionNumber: number, fourth: FourthReading | null): CellArray | null {
@@ -203,7 +209,7 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const call = { functionNumber, optionsNumber, context };
-  const fourth = readingUnused(functionNumber, args[K_INDEX]) ? null : withLiftingValue(functionNumber, readFourth(args, context), context);
+  const fourth = readingUnused(functionNumber, args) ? null : withLiftingValue(functionNumber, readFourth(args, context), context);
   const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
   if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));

@@ -51,6 +51,20 @@ export const keepsReading = (text: string): boolean =>
     return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
   });
 
+// Built-ins that read cells named by text, with no reference written.
+const READS_CELLS_BY_TEXT: ReadonlySet<string> = new Set(["INDIRECT"]);
+
+/** Whether calculating `text` reads no cell and draws no chart: no reference, range, spill or sheet is written, and
+ *  every name in it is a logical or a call of a built-in that reads no cell by text and no formula text from cells.
+ *  When such a text is calculated decides no other cell's answer or diagnostic. */
+export const readsNoCell = (text: string): boolean =>
+  !REFERENCE_SIGN.test(blankedLiterals(text)) &&
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    if (written.isReference || isBareName(written)) return false;
+    return written.callOpen === -1 || (functionRegistry.isBuiltIn(name) && keptCall(name) && name !== DRAWS_A_CHART && !READS_CELLS_BY_TEXT.has(name));
+  });
+
 /** Whether `text` reads as the one value it calculates: it calls a function, its reading may be kept, and it answers
  *  no table and is no union, range or sheet-qualified text. */
 export function readsAsOneValue(text: string): boolean {
