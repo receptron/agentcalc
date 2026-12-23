@@ -52,7 +52,17 @@ EXAMPLES = [
     ([0] * 499 + [1], -0.001),
     ([0] * 20 + [0.001] * 20 + [1], -1e-6),
     ([1] + [2] * 300, 2.5),
+    # Peaks near the uniform limit: loc a hair past an end, and data whose mean square is the uniform's to a few units.
+    ([0, 0, 1], -1e-14),
+    ([0, 0, 1], -1e-16),
+    ([0, 0, -1], 1e-14),
+    ([0, 0, 0.5773502691896253, 1], 0.0),
+    ([0, 0, -0.5773502691896253, -1], 0.0),
+    # The same off 0, so that the distances from the end facing loc are not doubles.
+    ([0.1, 0.1, 0.6773502691896253, 1.1], 0.1),
 ]
+# Samples too long to list, as (value, count) runs: a crowd at the end facing loc and one value far out.
+REPEATED = [([(0.0, 9999), (1.0, 1)], -100000.0), ([(0.0, 9999), (-1.0, 1)], 100000.0), ([(0.0, 99999), (1.0, 1)], -1e7)]
 
 
 def log_mass(a, b):
@@ -72,7 +82,7 @@ def loglik(xs, loc, log_scale):
     return -squares - len(xs) * (log_scale + mpmath.log(mpmath.sqrt(2 * mpmath.pi)) + log_mass(a, b))
 
 
-def peak(values, loc):
+def peak(values, loc, runs=None):
     xs, held = [mpmath.mpf(x) for x in values], mpmath.mpf(loc)
     ratio = (mpmath.sqrt(5) - 1) / 2
     low, high = (mpmath.mpf(bound) for bound in LOG_SCALE_BOUNDS)
@@ -91,8 +101,11 @@ def peak(values, loc):
     best = loglik(xs, held, middle)
     uniform = -len(xs) * mpmath.log(max(xs) - min(xs))
     if best <= uniform or middle > LOG_SCALE_EDGE:
-        return {"values": values, "loc": loc, "scale": None, "loglik": None}
-    return {"values": values, "loc": loc, "scale": float(mpmath.e**middle), "loglik": float(best)}
+        found = {"scale": None, "loglik": None}
+    else:
+        found = {"scale": float(mpmath.e**middle), "loglik": float(best)}
+    listed = {"runs": [list(run) for run in runs]} if runs else {"values": values}
+    return {**listed, "loc": loc, **found}
 
 
 def spread_case(rng):
@@ -137,6 +150,7 @@ def main():
     rng = random.Random(SEED)
     drawn = [spread_case(rng) for _ in range(RANDOM_SPREAD)] + [steep_case(rng) for _ in range(RANDOM_STEEP)]
     cases = [peak([float(x) for x in values], float(loc)) for values, loc in EXAMPLES + [case for case in drawn if case]]
+    cases += [peak([value for value, count in runs for _ in range(count)], loc, runs) for runs, loc in REPEATED]
     FIXTURE.write_text(json.dumps(cases, indent=1) + "\n")
 
 

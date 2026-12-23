@@ -65,6 +65,9 @@ const TRIANG_MARGIN = 0.01;
 /** A truncnorm fit's loglik may be off by this share per value before it is no peak: far above rounding, far below a
  *  change in AIC that could matter. */
 const TRUNCNORM_LOGLIK_SHARE = 1e-6;
+/** A held truncnorm's cut may miss its peak's loglik by this much per value: rounding, as a far loc's peak beats the
+ *  uniform limit by less than any wider gap, and per value alone so that units cannot change it. */
+const HELD_LOGLIK_SHARE = 1e-9;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
 
@@ -312,12 +315,13 @@ const paretoFit: Fitter = (values, loc) => {
 };
 
 /** truncnorm with loc held at or past an end of the data, its scale solved in one dimension (truncnorm-held-fit-math).
- *  It answers only where the cut its doubles form keeps the peak's loglik, as a free loc's restore must. */
+ *  It answers only where the cut its doubles form keeps the peak's loglik to rounding, and so is not below the uniform
+ *  limit, which the peak beats; data whose spread overflows are no fit, as for every family. */
 function heldOutsideTruncnorm(values: number[], loc: number): FamilyParameters | null {
-  const peak = hasFiniteTruncnormPeak(values, loc) ? heldTruncnormPeak(values, loc) : null;
+  const peak = standardised(values) === null ? null : heldTruncnormPeak(values, loc);
   if (peak === null) return null;
   const cut = truncnormCut(loc, peak.scale, values);
-  return agrees(truncnormLoglik(cut, values), peak.loglik, values.length) ? cut : null;
+  return Math.abs(truncnormLoglik(cut, values) - peak.loglik) <= HELD_LOGLIK_SHARE * values.length ? cut : null;
 }
 
 /** truncnorm's fit: the one-dimensional solve where loc is held at or past an end of the data, else the climb. */

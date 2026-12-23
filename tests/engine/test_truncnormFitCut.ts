@@ -120,9 +120,10 @@ describe("DIST.FIT's truncnorm across units and with a far held loc", () => {
 
   it("answers a held loc past the climb's old reach alike in doubled units, and refuses alike where no double cut holds the peak", () => {
     [
-      { values: [0, 0.1, 0.2, 1], held: -13000000, fits: true },
-      { values: [0, 0.498, 0.498, 0.498, 0.498, 0.498, 1], held: -3049000000, fits: true },
+      { values: [0, 0.1, 0.2, 1], held: -1300000, fits: true },
+      { values: [0, 0.498, 0.498, 0.498, 0.498, 0.498, 1], held: -30490000, fits: true },
       { values: [0, ...Array.from({ length: 18 }, () => 5e-7), 1], held: -4402000000, fits: false },
+      { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 3e9 + 3, fits: false },
       { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 2e14, fits: false },
     ].forEach(({ values, held, fits }) => {
       const [fit, doubled] = [1, 2].map((unit) =>

@@ -7,25 +7,37 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { heldTruncnormPeak } from "../../src/engine/functions/truncnorm-held-fit-math.ts";
 import { SHAPED_FITTERS } from "../../src/engine/functions/shaped-fits.ts";
-import { hasFiniteTruncnormPeak } from "../../src/engine/functions/truncnorm-fit-limit-math.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
-interface Reference {
-  values: number[];
+interface Listed {
+  values?: number[];
+  runs?: [number, number][];
   loc: number;
   scale: number | null;
   loglik: number | null;
 }
 
-const REFERENCE: readonly Reference[] = JSON.parse(readFileSync(new URL("./fixtures/truncnorm-held-reference.json", import.meta.url), "utf8"));
+interface Reference extends Listed {
+  values: number[];
+}
+
+const expanded = ({ values, runs = [], ...rest }: Listed): Reference => ({
+  ...rest,
+  values: values ?? runs.flatMap(([value, count]) => Array.from({ length: count }, () => value)),
+});
+
+const LISTED: readonly Listed[] = JSON.parse(readFileSync(new URL("./fixtures/truncnorm-held-reference.json", import.meta.url), "utf8"));
+const REFERENCE = LISTED.map(expanded);
 /** The scale's error allowed: a root found by bisection to the last bit of log κ, its moments by quadrature. */
-const SCALE_SHARE = 1e-12;
+const SCALE_SHARE = 1e-14;
 /** The loglik's error allowed, per value and on its size. */
 const LOGLIK_SHARE = 1e-12;
 const ISSUE = [0, 1, 1, 1.5, 1.5, 2, 2, 3];
 
 const near = (got: number, want: number, share: number, size = Math.abs(want)): boolean => Math.abs(got - want) <= share * size;
-const label = ({ values, loc }: Reference): string => `${values.join(",")} at ${loc}`;
+const label = ({ values, loc }: Reference): string => `${values.length > 20 ? `${values.length} values` : values.join(",")} at ${loc}`;
+const referenceAt = (values: number[], loc: number): Reference | undefined =>
+  REFERENCE.find((entry) => Object.is(entry.loc, loc) && entry.values.length === values.length && entry.values.every((x, at) => x === values[at]));
 
 describe("heldTruncnormPeak against mpmath", () => {
   it("finds every reference peak's scale and loglik, and no peak where the reference has none", () => {
@@ -36,10 +48,6 @@ describe("heldTruncnormPeak against mpmath", () => {
       assert.ok(near(peak.scale, reference.scale, SCALE_SHARE), `${label(reference)}: ${peak.scale}`);
       assert.ok(near(peak.loglik, reference.loglik, LOGLIK_SHARE, Math.abs(reference.loglik) + reference.values.length), `${label(reference)}: ${peak.loglik}`);
     });
-  });
-
-  it("agrees with the existence rule on every reference sample", () => {
-    REFERENCE.forEach((reference) => assert.equal(hasFiniteTruncnormPeak(reference.values, reference.loc), reference.scale !== null, label(reference)));
   });
 
   it("covers peaks far past the data's scale and steep ones inside it", () => {
@@ -75,7 +83,7 @@ describe("heldTruncnormPeak against mpmath", () => {
 
 describe("DIST.FIT's truncnorm with loc held at or past an end of the data", () => {
   it("answers the peak wherever its doubles hold the cut, far past where the climb stopped", () => {
-    [1e7, 3e9 + 3].forEach((loc) => {
+    [1e4, 1e7].forEach((loc) => {
       const reference = REFERENCE.find((entry) => entry.loc === loc && entry.values.length === ISSUE.length);
       const fit = spilledBeside(
         `=DIST.FIT(A1:A8,"truncnorm",${loc})`,
@@ -88,6 +96,7 @@ describe("DIST.FIT's truncnorm with loc held at or past an end of the data", () 
 
   it("answers #NUM! where the cut its doubles form loses the peak's loglik, as at #441's 2E14", () => {
     [
+      { values: ISSUE, loc: 3e9 + 3 },
       { values: ISSUE, loc: 2e14 },
       { values: ISSUE, loc: -2e14 },
       { values: [0, ...Array.from({ length: 18 }, () => 5e-7), 1], loc: -4402000000 },
@@ -97,10 +106,51 @@ describe("DIST.FIT's truncnorm with loc held at or past an end of the data", () 
     });
   });
 
+  it("answers the reference peak wherever it fits, and fits a hair past an end and on data nearly uniform", () => {
+    const fits = REFERENCE.flatMap((reference) => {
+      const fit = SHAPED_FITTERS.truncnorm(reference.values, reference.loc);
+      if (fit === null) return [];
+      assert.ok(reference.scale !== null && near(fit.scale, reference.scale, SCALE_SHARE), `${label(reference)}: ${fit.scale}`);
+      return [reference];
+    });
+    [-1e-14, -1e-16, 1e-14, 0].forEach((loc) =>
+      assert.ok(
+        fits.some((reference) => Object.is(reference.loc, loc)),
+        `${loc}`,
+      ),
+    );
+  });
+
   it("answers #485's sample at a loc just past its near end's old reach", () => {
     const fit = SHAPED_FITTERS.truncnorm([0, 0, 0.3, 1], -999999.5);
     const reference = REFERENCE.find((entry) => entry.loc === -999999.5);
     assert.ok(fit !== null && reference?.scale && near(fit.scale, reference.scale, SCALE_SHARE), JSON.stringify(fit));
     assert.equal(fit.loc, -999999.5);
+  });
+
+  it("holds loc at either end of the data, -0 kept as given", () => {
+    [-0, 0, 3].forEach((loc) => {
+      const [fit, reference] = [SHAPED_FITTERS.truncnorm(ISSUE, loc), referenceAt(ISSUE, loc === 3 ? 3 : 0)];
+      assert.ok(fit !== null && reference?.scale && near(fit.scale, reference.scale, SCALE_SHARE), `${loc}: ${JSON.stringify(fit)}`);
+      assert.ok(Object.is(fit.loc, loc));
+    });
+  });
+});
+
+describe("DIST.FIT's truncnorm refusals with a held loc", () => {
+  it("answers #NUM! where the cut keeps the peak's loglik within its share but falls below the uniform limit", () => {
+    assert.ok(heldTruncnormPeak(ISSUE, 2e10) !== null);
+    assert.equal(SHAPED_FITTERS.truncnorm(ISSUE, 2e10), null);
+  });
+
+  it("answers #NUM! where the data's spread overflows, as every family does", () => {
+    assert.equal(SHAPED_FITTERS.truncnorm([0, 0, 0, 2e154], 0), null);
+    assert.equal(SHAPED_FITTERS.truncnorm([-1.7e308, 1.7e308], 1.7e308), null);
+  });
+
+  it("takes a sample too long to spread into a call", () => {
+    const values = [...Array.from({ length: 200000 }, () => 0), 1];
+    assert.doesNotThrow(() => SHAPED_FITTERS.truncnorm(values, 0));
+    assert.doesNotThrow(() => heldTruncnormPeak(values, 2));
   });
 });
