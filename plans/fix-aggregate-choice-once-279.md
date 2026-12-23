@@ -12,10 +12,12 @@ where `keepsReading` holds, and a choice fails `keepsReading`. The function then
 
 - `readingUnused`: for functions 1–13, a fourth argument that `argumentKind` tells as undecided unread and that fails
   `keepsReading` is not read ahead; `fourth` is null, as for a plain reference, and the function reads it once.
-- Only where the reading ahead has no effect but its value, so its timing decides nothing (review rounds 1 and 2):
-  the choice is `isCellFreeChoice` (no reference, range, spill, sheet or name written; every call one of IF, CHOOSE,
-  IFERROR, IFNA, AND, OR, NOT, RAND, RANDBETWEEN, given an argument count it takes, so it reads no cell, draws no
-  chart and throws nothing), and every other argument is empty or a sole reference. Every other choice keeps its
+- Only where the reading ahead has no effect but its value, so its timing decides nothing (review rounds 1–3):
+  the choice is `isCellFreeChoice`: written only with numbers, text, TRUE/FALSE, array constants, operators and the
+  calls IF, CHOOSE, IFERROR, IFNA, AND, OR, NOT, RAND, RANDBETWEEN, each given an argument count it takes, so it
+  reads no cell, draws no chart and throws nothing. Any other token (a bracket, a name glued to a digit, a sheet,
+  error or reference sign) fails it, since the evaluator may read a cell or a call there (`IF([B2],1,2)`,
+  `IF(TRUE,1B2,2)`). Every other argument is empty or a sole reference. Every other choice keeps its
   reading ahead: there its timing decided spill order (`IF(TRUE,SUM(B2#),0)` beside `C1`), which failure or loop is
   reported first (`IF(ABS(),1,2)` beside `Missing!A1`, a `CELL` reading its own cell), and a refused call's chart.
 - Functions 14–19 (k) and arguments that keep their reading are unchanged.
@@ -36,7 +38,8 @@ where `keepsReading` holds, and a choice fails `keepsReading`. The function then
 
 ## Left open
 
-Every choice outside that allowlist, or beside another calculated argument, is still read ahead and again. With
-errors left out (options 2, 3, 6, 7) a choice answering one value is still read again by the function, since a
-choice is not handed on as its value (`readsAsOneValue`). The other cases of #279 (an array-decided IF, a lifted
+Every choice outside that allowlist, or beside another calculated argument, keeps its reading ahead, so it is
+read again unless a failure or refusal ends the call first. With errors left out (options 2, 3, 6, 7) an eligible
+choice answering one value may still be read again by the function, since a choice is not handed on as its value
+(`readsAsOneValue`). The other cases of #279 (an array-decided IF, a lifted
 INDEX area, the retry of a failed reference, a catcher's blank) are separate PRs.

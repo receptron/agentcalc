@@ -163,9 +163,14 @@ describe("readsAsOneValue", () => {
 
 describe("isCellFreeChoice", () => {
   it("holds for choosing, logical and drawing calls over literals, each given an argument count it takes", () => {
-    ["IF(RAND()<0.5,{1,2},{3,4})", "CHOOSE(1+(RAND()<0.5),{1,2,3},{4})", 'IFERROR(1/0,"x")', "IF(AND(TRUE,NOT(FALSE)),RANDBETWEEN(1,6),2)"].forEach((text) =>
-      assert.equal(isCellFreeChoice(text), true, text),
-    );
+    [
+      "IF(RAND()<0.5,{1,2},{3,4})",
+      "CHOOSE(1+(RAND()<0.5),{1,2,3},{4})",
+      'IFERROR(1/0,"x")',
+      "IF(AND(TRUE,NOT(FALSE)),RANDBETWEEN(1,6),2)",
+      'IF(TRUE,"a""b",1)',
+      "IF (RAND()<0.5,{1;2},-3%)",
+    ].forEach((text) => assert.equal(isCellFreeChoice(text), true, text));
   });
   it("fails for a reference, a name, another call, a chart or a call given an argument count it refuses", () => {
     [
@@ -181,6 +186,13 @@ describe("isCellFreeChoice", () => {
       "IF(NOW()>0,1,2)",
       "IF(TRUE)",
       "NOT()",
+      "IF([B2],1,2)",
+      "IF(TRUE,1B2,2)",
+      "IF([ABS()],1,2)",
+      'IF([1]CELL("contents"),1,2)',
+      "1IF(TRUE,1,2)",
+      "IF(TRUE,'x',1)",
+      "IF(1E5>0,1,2)",
     ].forEach((text) => assert.equal(isCellFreeChoice(text), false, text));
   });
 });
@@ -274,11 +286,11 @@ describe("a choice in AGGREGATE's reference form (functions 1–13) is decided o
   });
 });
 
-describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells and diagnostics stay as on main", () => {
-  const row = (...cells: string[]) => cells.map((v) => ({ v }));
-  const sheetOf = (data: { v: string }[][]) => new SpreadsheetEngine().calculate({ name: "S", data });
-  const errorsOf = (data: { v: string }[][]) => sheetOf(data).errors.map((error) => [error.type, error.error]);
+const row = (...cells: string[]) => cells.map((v) => ({ v }));
+const sheetOf = (data: { v: string }[][]) => new SpreadsheetEngine().calculate({ name: "S", data });
+const errorsOf = (data: { v: string }[][]) => sheetOf(data).errors.map((error) => [error.type, error.error]);
 
+describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells and diagnostics stay as on main", () => {
   it("keeps the spill a choice reads ahead of the reference beside it", () => {
     ["IF(TRUE,SUM(B2#),0)", "IF(TRUE,B2+1,0)"].forEach((choice, at) => {
       const data = [row(`=AGGREGATE(9,6,C1,${choice})`, "", "=SEQUENCE(2)"), row("", "=SEQUENCE(1,2,10)")];
@@ -319,6 +331,36 @@ describe("a choice AGGREGATE's functions 1–13 still read ahead, so other cells
       ["IF(ABS(),1,2)", "IF(LAMBDA(ABS())(),1,2)", "CHOOSE(ABS(),1,2)"].forEach((choice) => {
         assert.deepEqual(errorsOf([row(`=AGGREGATE(9,4,${reference},${choice})`)]), [["unknown", "ABS requires at least 1 argument"]], choice);
       });
+    });
+  });
+});
+
+describe("a choice AGGREGATE's functions 1–13 read ahead where its syntax may read a cell or call", () => {
+  it("reads ahead a choice the evaluator reads a cell or a call in by other syntax, as on main", () => {
+    [
+      ["IF([B2],1,2)", 0],
+      ["IF(TRUE,1B2,2)", 110],
+    ].forEach(([choice, answer]) => {
+      const sheet = sheetOf([row(`=AGGREGATE(9,6,C1,${choice})`, '=IFERROR(SPARKLINE(B2#),"")', "=SEQUENCE(2)"), row("", "=SEQUENCE(1,2,10)")]);
+      assert.deepEqual(
+        sheet.data.map((cells) => cells.slice(0, 3).map(String)),
+        [
+          [String(answer), "", "#SPILL!"],
+          ["", "10", "11"],
+        ],
+        String(choice),
+      );
+      assert.deepEqual(
+        sheet.sparklines?.map(({ chart }) => chart.values),
+        [[10, 11]],
+        String(choice),
+      );
+    });
+    [4, 6].forEach((option) => {
+      assert.deepEqual(errorsOf([row(`=AGGREGATE(9,${option},Missing!A1,IF([ABS()],1,2))`)]), [["unknown", "ABS requires at least 1 argument"]]);
+      assert.deepEqual(errorsOf([row(`=AGGREGATE(9,${option},Missing!A1,IF([1]CELL("contents"),1,2))`)]), [
+        ["circular", "Circular reference: the cell is part of a loop"],
+      ]);
     });
   });
 
