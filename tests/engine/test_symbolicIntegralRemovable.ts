@@ -18,6 +18,10 @@ const BOUNDED_WORK_MS = 5000;
 const READER_DEGREE = 60;
 const RULE_DEGREE = 30;
 const DISTINCT_ARGUMENTS = 96;
+// Partial fractions are worked for at most this many distinct ratios in one integral.
+const MAX_FRACTION_RATIOS = 16;
+// Far above declining a ratio whose slots are spent, far below the seconds its partial fractions take.
+const SLOTS_SPENT_MS = 1000;
 // The restriction keeps at most this many distinct divisors and bases; one more declines the part.
 const MAX_RESTRICTION_COUNT = 30;
 
@@ -27,10 +31,10 @@ const densePolynomial = (degree: number, phase: number, zeroAt0 = false): string
     "+",
   );
 
-function answersWithinBound(body: string, expected: string): void {
+function answersWithinBound(body: string, expected: string, bound_ms = BOUNDED_WORK_MS): void {
   const started_ms = performance.now();
   assert.equal(integralOf(body), expected);
-  assert.ok(performance.now() - started_ms < BOUNDED_WORK_MS, body.slice(0, 40));
+  assert.ok(performance.now() - started_ms < bound_ms, body.slice(0, 40));
 }
 
 describe("INTEG.TEXT at a removable singularity of the body", () => {
@@ -129,6 +133,11 @@ describe("INTEG.TEXT of a divisor or sum past the degree a rule integrates whole
     const distinct = (i: number): string => `EXP(((x+1)^30*x^30+${String(i)}*x)/((x+2)^29*x+12345678912345*x^30))`;
     answersWithinBound(Array.from({ length: DISTINCT_ARGUMENTS }, (_, i) => distinct(i + 1)).join("+"), "#N/A");
     answersWithinBound(Array.from({ length: DISTINCT_ARGUMENTS }, (_, i) => distinct(i + 1).slice("EXP(".length, -1)).join("+EXP(x)+"), "#N/A");
+    const costly = "((x+1)^30*x^30+1)/((x+2)^29*x+12345678912345*x^30)";
+    const declinedPrefix = Array.from({ length: MAX_FRACTION_RATIOS }, (_, i) => `(x+${String(i)})/(x+${String(i)})`);
+    const keptPrefix = Array.from({ length: MAX_FRACTION_RATIOS }, (_, i) => `(0/(x+${String(i)})+x)`);
+    answersWithinBound([...declinedPrefix, costly].join("+EXP(x)+"), "#N/A", SLOTS_SPENT_MS);
+    answersWithinBound([...keptPrefix, costly].join("+EXP(x)+"), "#N/A", SLOTS_SPENT_MS);
   });
 
   it("declines a part holding more distinct divisors or bases than the restriction keeps", () => {

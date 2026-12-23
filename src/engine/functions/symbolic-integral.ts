@@ -47,6 +47,7 @@ import {
 import { floatOf, keptWhole, powerParts } from "./symbolic-float";
 import { hasConstantDivisor, ratioReading, type Ratio, type RatioReading } from "./symbolic-rational-reader";
 import { splitsSum } from "./symbolic-ratio-restriction";
+import { offerDeclined, ratioSlots, workedOnce, type RatioSlots } from "./symbolic-ratio-slots";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -92,9 +93,7 @@ interface Context extends RatioReading {
   algebra: ExactWriter;
   x: Expr;
   mentions: (node: Expr) => boolean;
-  // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
-  rationals: Map<string, Expr | null>;
-  failedDenominators: Set<string>;
+  fractions: RatioSlots<Expr>;
   // Off on the first pass, so a body the other rules integrate keeps their text, an outer retry's included.
   substitution: boolean;
 }
@@ -617,8 +616,7 @@ function trigProduct(context: Context, varying: Expr[]): Expr | null {
 
 /** ∫ of a product that reads as a ratio: by partial fractions where the reading keeps the body's errors, else by substitution. */
 function ratioProduct(context: Context, whole: Expr, varying: Expr[]): Expr | null {
-  const ratio = context.read(whole);
-  return (ratio === null ? null : rationalIntegral(context, ratio)) ?? substitutedProduct(context, varying);
+  return readRatioIntegral(context, whole) ?? substitutedProduct(context, varying);
 }
 
 /**
@@ -713,23 +711,18 @@ function arithmeticRule(context: Context, integrate: Integrate, node: Arithmetic
   }
 }
 
-/** A polynomial as text, equal for equal polynomials: numerator:denominator per coefficient. */
-const polynomialKey = (p: Polynomial): string => p.map(({ numerator, denominator }) => `${String(numerator)}:${String(denominator)}`).join(",");
-
-/**
- * ∫ N/D, each ratio worked once per antiderivative and at most MAX_FRACTION_RATIOS ratios in all; a denominator in x that
- * failed once is not factored again for another numerator, so a chain of sums over one denominator costs one attempt.
- */
-function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
-  const [key, denominator] = [`${polynomialKey(ratio.top)}|${polynomialKey(ratio.bottom)}`, polynomialKey(ratio.bottom)];
-  const known = context.rationals.get(key);
-  if (known !== undefined) return known;
-  const declined = context.rationals.size >= MAX_FRACTION_RATIOS || context.failedDenominators.has(denominator);
-  const result = declined ? null : partialFractionIntegral(context, ratio);
-  if (result === null && ratio.bottom.length > 1) context.failedDenominators.add(denominator);
-  context.rationals.set(key, result);
-  return result;
+/** ∫ of a node read as a ratio; one whose reading is declined is not integrated but still takes its slot. */
+function readRatioIntegral(context: Context, node: Expr): Expr | null {
+  const ratio = context.read(node);
+  if (ratio !== null) return rationalIntegral(context, ratio);
+  const exact = context.readUnrestricted(node);
+  if (exact !== null) offerDeclined(context.fractions, exact);
+  return null;
 }
+
+/** ∫ N/D by partial fractions, within the antiderivative's MAX_FRACTION_RATIOS slots. */
+const rationalIntegral = (context: Context, ratio: Ratio): Expr | null =>
+  workedOnce(context.fractions, ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio));
 
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
@@ -754,8 +747,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     x: algebra.store.variable(name),
     mentions,
     ...ratioReading(mentions, MAX_FRACTION_DEGREE),
-    rationals: new Map<string, Expr | null>(),
-    failedDenominators: new Set<string>(),
+    fractions: ratioSlots<Expr>(),
   };
   const firstPass = new Map<Expr, Expr | null>();
   const integral = integratePass({ ...shared, substitution: false }, body, firstPass);
@@ -779,8 +771,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
     if (direct !== null) return direct;
     const trigPower = parts === null ? null : (trigProduct(context, [node]) ?? tangentSquareRule(context, parts[0], parts[1]));
     if (trigPower !== null) return trigPower;
-    const ratio = context.read(node);
-    const rational = ratio === null ? null : rationalIntegral(context, ratio);
+    const rational = readRatioIntegral(context, node);
     if (rational !== null) return rational;
     if (!splitsSum(context, node)) return null;
     if (node.kind === "negate") return outside(integrate(node.operand), algebra.negate);

@@ -96,6 +96,16 @@ describe("rational-coprime-math remainder budget", () => {
     assert.deepEqual(commonFactor(poly(0n, 1n), b, budget), poly(1n));
   });
 
+  it("charges each shift the bits of its factor and of the coefficients it rewrites", () => {
+    // (x + 1)(x + 256) by x + 1: factor 1 leaves 256 and 0 (1 + 9 + 1), then factor 256 leaves 0 and 0 (9 + 1 + 1).
+    const [dividend, divisor] = [poly(256n, 257n, 1n), poly(1n, 1n)];
+    const CHARGE = 22;
+    assert.equal(boundedGcd(dividend, divisor, { work: CHARGE - 1 }), null);
+    const budget = { work: CHARGE };
+    assert.deepEqual(boundedGcd(dividend, divisor, budget), divisor);
+    assert.equal(budget.work, 0);
+  });
+
   it("stops a check at the coefficient bound, so one dense check leaves the budget to the next", () => {
     const budget = remainderBudget();
     const dense = (degree: number, phase: number): RationalPolynomial => [
