@@ -14,7 +14,7 @@ import {
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { logRateInLogT, measureExcess, pairRootShare, POLISH_BELOW_DF, polishedStudentRoot } from "../../src/engine/functions/student-quantile-polish-math.ts";
-import { studentCdfAboveMedianPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
+import { studentCdfAboveMedianPair, studentUpperTailPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
 
 // The step is rounded once more than the root, so an answer is the reference or a neighbour.
 const UNITS_ALLOWED = 1;
@@ -29,6 +29,12 @@ const FAR_T = 1e300;
 // A BAYES.NORMAL case from bayes-normal-far-critical-reference.json whose root mpmath puts just below the cap, where
 // the rounded tail at the cap reads it as past.
 const NEAR_CAP = { level: 0.816398795920913, df: 2 * 0.00118896134692327 };
+// Roots whose measure at the largest double, or at the cap, is within the pair residual's own error of the target;
+// mpmath puts both below (a gap of about 1e-31 in the mass).
+const BELOW_LARGEST = { level: 3.6231897220230873e-10, df: 5.000000002166055e-13 };
+const BELOW_CAP = { level: 3.3303378438730643e-10, df: 4.600000000463828e-13 };
+// Adjacent q at ν = 0.265 on either side of where P(T ≤ t)'s residual stopped being trusted.
+const ADJACENT = { df: 0.265, q: 8.58013869597108e-13 };
 
 interface QuantileRow {
   df: number;
@@ -95,6 +101,16 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
     });
   });
 
+  it("falls back to the measure's own test at a cap where the residual cannot tell the side", () => {
+    assert.ok(Number.isFinite(studentCritical(BELOW_LARGEST.level, BELOW_LARGEST.df)));
+    assert.equal(isCappedStudentCriticalPastCap(BELOW_CAP.level, BELOW_CAP.df), false);
+  });
+
+  it("does not rise from one q to the next double", () => {
+    const qs = [ADJACENT.q, nextAfter(ADJACENT.q, 1)];
+    assert.ok(studentUpperQuantile(qs[1], ADJACENT.df) <= studentUpperQuantile(qs[0], ADJACENT.df));
+  });
+
   it("keeps the search's root from a ν of 1 up", () => {
     [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(polishedStudentRoot(ROOT_SAMPLE, df, 0.3, true), ROOT_SAMPLE));
   });
@@ -122,6 +138,12 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
 });
 
 describe("the polishing step's parts", () => {
+  it("reads a far tail from its own pair, and has none where the mass is the series summed", () => {
+    const tail = studentUpperTailPair(FAR_T, SMALL_DF);
+    assert.ok(tail !== undefined && tail.hi > 0 && tail.hi < 0.5);
+    assert.equal(studentUpperTailPair(ROOT_SAMPLE, ORDINARY_DF), undefined);
+  });
+
   it("has no share from a ν of 1 up, or at 0, an infinite or a NaN t", () => {
     [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(pairRootShare(ROOT_SAMPLE, df, 0.3, true), undefined));
     [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.equal(pairRootShare(t, SMALL_DF, 0.3, true), undefined));

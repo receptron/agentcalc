@@ -38,6 +38,8 @@ const PAIR_DIGITS_LOG = 110 * Math.LN2;
 const MAX_SERIES_TERMS = 2000;
 // Below this, e^front is far past the answer's last digit: the tail leaves 1, the mass leaves ½.
 const NEGLIGIBLE_LOG = -80;
+// Above e^this a pair's low part, 2⁻¹⁰⁶ of its high part, is still a normal double.
+const PAIR_NORMAL_LOG = -900 * Math.LN2;
 
 /** a + shift as a pair, exact: a and shift are doubles. */
 const exactSum = (a: number, shift: number): DoubleDouble => {
@@ -134,19 +136,35 @@ function seriesBeta(side: SeriesSide): DoubleDouble | null {
 /** P(T ≤ t) for finite t > 0 and an ordinary ν, rounded once. */
 export const studentCdfAboveMedian = (t: number, df: number): number => ddValue(studentCdfAboveMedianPair(t, df));
 
-/** P(T ≤ t) for finite t > 0 and an ordinary ν as a pair; 1 where the tail is past the last digit of 1. */
-export function studentCdfAboveMedianPair(t: number, df: number): DoubleDouble {
+/** The two series at t, and whether the tail's is the one to sum. */
+function seriesSides(t: number, df: number): { tail: SeriesSide; mass: SeriesSide; tailSummed: boolean } {
   const logRatio = preciseLogSquareRatio(t, df);
   const logOnePlus = logOnePlusRatio(logRatio);
-  // The tail's front holds y^(ν/2) = (1 + r)^(−ν/2): below e^NEGLIGIBLE_LOG the tail is far under the last digit of 1.
-  if ((df / 2) * logOnePlus.hi > -NEGLIGIBLE_LOG) return ddOf(1);
   const logX = ddAdd(logRatio, ddNegate(logOnePlus));
   const logY = ddNegate(logOnePlus);
   const tail: SeriesSide = { p: df / 2, q: HALF, logX: logY, logComplement: logX };
   const mass: SeriesSide = { p: HALF, q: df / 2, logX, logComplement: logY };
   // Both series share p + q, so the smaller variable keeps the terms' limiting ratio at most ½; an x that rounds to 1 never converges.
-  if (logY.hi <= logX.hi) return complementOfHalf(seriesBeta(tail), 1);
-  return complementOfHalf(seriesBeta(mass), -1);
+  return { tail, mass, tailSummed: logY.hi <= logX.hi };
+}
+
+/** P(T ≤ t) for finite t > 0 and an ordinary ν as a pair; 1 where the tail is past the last digit of 1. */
+export function studentCdfAboveMedianPair(t: number, df: number): DoubleDouble {
+  const { tail, mass, tailSummed } = seriesSides(t, df);
+  // The tail's front holds y^(ν/2) = (1 + r)^(−ν/2): below e^NEGLIGIBLE_LOG the tail is far under the last digit of 1.
+  if ((df / 2) * -tail.logX.hi > -NEGLIGIBLE_LOG) return ddOf(1);
+  return tailSummed ? complementOfHalf(seriesBeta(tail), 1) : complementOfHalf(seriesBeta(mass), -1);
+}
+
+/** P(T > t) as a pair to the tail's own relative digits, for finite t > 0 where its series is the one summed and its
+ *  front keeps a pair's low part normal; undefined elsewhere. 1 − P(T ≤ t) keeps only 1's digits. */
+export function studentUpperTailPair(t: number, df: number): DoubleDouble | undefined {
+  const { tail, tailSummed } = seriesSides(t, df);
+  if (!tailSummed) return undefined;
+  const front = logFront(tail);
+  if (!(front.hi > PAIR_NORMAL_LOG)) return undefined;
+  const beta = ddMultiply(expPair(front), hypergeometricSum(tail));
+  return { hi: HALF * beta.hi, lo: HALF * beta.lo };
 }
 
 /** 1 − ½·I for the tail (sign 1), ½ + ½·I for the mass (sign −1), as a pair; a negligible I leaves 1 or ½. */

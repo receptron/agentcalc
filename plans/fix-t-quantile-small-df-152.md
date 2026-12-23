@@ -11,7 +11,7 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   `studentCdfAboveMedian` rounds it once, as before. `halfRiseLogGamma`, the ln Γ(a + ½) − ln Γ(a) that ln B(ν/2, ½)
   comes from, sums the k ≥ 2 terms of its asymptotic series as pairs, with pair coefficients, and starts the series
   from z = 40. Before, those terms were summed in doubles and started from z = 20, where the first term left out is
-  past a pair's last digit. Neither change moves a rounded CDF: only the pair's low part changes, and the
+  past a pair's last digit. Neither change moved a rounded CDF in the sampled differential under Tests (a sample, not a proof): only the pair's low part changes, and the
   differential under Tests shows it.
 - `student-quantile-polish-math.ts`: one Newton step from the search's root on measure(t) = target, with the residual
   taken from the pair and the rate t·f(t) taken through ln(t²/ν), because t² overflows long before t·f(t) underflows.
@@ -25,6 +25,13 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   `isCappedStudentCriticalPastCap` reads the side of the cap from the same pair residual where it is trusted, so
   `BAYES.NORMAL`'s choice between the search and the log route agrees with the polished root. The rounded tail at
   the cap can be off by more than the root's distance from it.
+- `student-cdf-pair-math.ts`: `studentUpperTailPair` gives P(T > t) from the tail's own series as a pair, to the
+  tail's relative digits, where that series is the one summed. A tail target's residual is read from it, with an error
+  bound relative to the tail (2⁻⁸⁶, over a measured worst near 2⁻⁸⁹ against 300-bit mpmath), instead of from
+  1 − P(T ≤ t), whose error is relative to 1. That removed a trust cutoff inside the far tail at which adjacent q gave
+  a rising quantile (ν = 0.265 at q ≈ 8.58e-13).
+- At the largest double and at the cap, the pair decides the side only where the excess is past its error bound;
+  closer than that, the central mass's own test or the rounded measure decides, as before.
 - Out of scope: a scaled (subnormal) tail target keeps the search's root, and nothing changes from ν = 1 up.
 
 ## Tests
@@ -37,6 +44,6 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   `test_studentCdfPair.ts` tightens the allowed gap to pair precision.
 - The generator's `boundaries` group: roots a few units past a doubling, and roots on either side of the largest double.
 - Old-versus-new differential of the rounded CDF over generated t and ν (ν from 1e-20 up): bit-identical on the sample.
-- Scope of the one-unit claim: only where the pair residual is trusted. Elsewhere (a tiny ν, or a far t at a small ν,
-  such as ν = 0.1 at q = 1e-15) the search's root stays, off in its last digits as before.
+- Scope of the one-unit claim: only where the residual is trusted. Below a ν of about 2e-10 (and nearer the centre,
+  where 1 − P(T ≤ t) is read, at a somewhat larger ν) the search's root stays, off in its last digits as before.
 - Mutation checks: undo the pair sum, the z = 40 start, the trust bound or the pair-read cap side, and a suite fails.

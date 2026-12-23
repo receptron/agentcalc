@@ -35,7 +35,16 @@ BISECTIONS = 400
 EXAMPLES = [(1e-5, 0.49999), (1e-5, 0.4999), (1e-3, 0.4), (1e-3, 0.25), (1e-2, 0.4), (0.01, 0.1), (0.002, 0.2)]
 # Roots a few units past the doubling that the rounded tail stops at, and roots just either side of the largest double,
 # whose rounded tail there reads the wrong side. A root past it is written as "past".
-BOUNDARIES = [(0.8, 0.17019427831956646), (0.001, 0.2496567295939512), (0.002, 0.1199942005314541), (0.003, 0.05881932731455953)]
+# Then adjacent q whose roots the residual from P(T ≤ t) could place on one side only, and a far t at a small ν.
+BOUNDARIES = [
+    (0.8, 0.17019427831956646),
+    (0.001, 0.2496567295939512),
+    (0.002, 0.1199942005314541),
+    (0.003, 0.05881932731455953),
+    (0.265, 8.58013869597108e-13),
+    (0.265, 8.580138695971081e-13),
+    (0.1, 1e-15),
+]
 LARGEST_DOUBLE = sys.float_info.max
 
 mpmath.mp.prec = PRECISION_BITS
