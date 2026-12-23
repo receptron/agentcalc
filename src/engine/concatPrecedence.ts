@@ -61,8 +61,13 @@ export function topLevelGroups(expr: string): { open: number; close: number }[] 
   return opens.map((open) => ({ open, close: closeOf(open) })).filter(({ close }) => close > 0);
 }
 
-/** `expr` with the inside of every top-level `( … )` group translated too. */
+/** Whether `expr` holds a `&` outside its literals, at any depth. */
+const holdsJoin = (expr: string): boolean => expr.includes("&") && placesOf(expr).some((place) => isOperator(place, "&"));
+
+/** `expr` with the inside of every top-level `( … )` group translated too; without a `&` that changes nothing, and
+ *  skipping the walk keeps a long chain of power calls from being descended one group at a time. */
 function translateGroups(expr: string): string {
+  if (!holdsJoin(expr)) return expr;
   const groups = topLevelGroups(expr);
   const start: Assembly = { pieces: [], cursor: 0 };
   const { pieces, cursor } = groups.reduce<Assembly>(
@@ -131,6 +136,7 @@ export function concatToSum(expr: string): string {
  *  can check each one the way it checks an expression without `&`: joined as text,
  *  `1/0` would read "Infinity" where Excel answers #DIV/0!. */
 export function concatOperands(expr: string): string[] {
+  if (!holdsJoin(expr)) return [];
   const operands = topLevelOperands(expr);
   const nested = operands.flatMap((operand) => topLevelGroups(operand).flatMap(({ open, close }) => concatOperands(operand.slice(open + 1, close))));
   return operands.length > 1 ? [...operands, ...nested] : nested;

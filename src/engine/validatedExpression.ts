@@ -38,6 +38,18 @@ function answeredAtRoot(expr: string, value: CellValue, context: EvaluatorContex
   return atRoot ? snappedAtRoot(expr, value) : value;
 }
 
+type Compiled = (power: typeof powerOperator, join: typeof joinOperator, cut: typeof cutToTextCap) => unknown;
+
+/** The expression as a function of the engine's calls; throws JavaScript's SyntaxError where it does not parse. */
+function compiled(jsExpr: string): Compiled {
+  // eslint-disable -- sonarjs/code-eval
+  const run: unknown = new Function(POWER_CALL, JOIN_CALL, CUT_CALL, `return (${separateRepeatedSigns(jsExpr)})`);
+  if (!isCompiled(run)) throw unknownError();
+  return run;
+}
+
+const isCompiled = (value: unknown): value is Compiled => typeof value === "function";
+
 /** Run `new Function` on an expression the callers have already gated with a
  *  character allowlist. A JS parse/eval failure becomes #ERROR! — a genuinely
  *  broken formula that used to be swallowed into a bare string (#2359). A number
@@ -50,8 +62,7 @@ function evalValidatedExpression(jsExpr: string): CellValue {
   if (ordered !== null) return withoutNegativeZero(outcomeAnswer(ordered));
   let result: unknown;
   try {
-    // eslint-disable -- sonarjs/code-eval
-    result = new Function(POWER_CALL, JOIN_CALL, CUT_CALL, `return (${separateRepeatedSigns(jsExpr)})`)(powerOperator, joinOperator, cutToTextCap);
+    result = compiled(jsExpr)(powerOperator, joinOperator, cutToTextCap);
   } catch (error) {
     if (isFormulaError(error)) return withoutNegativeZero(orderedAnswer(jsExpr, error));
     throw unknownError();
@@ -77,9 +88,21 @@ function evaluateConcat(expr: string): CellValue | null {
 }
 
 /** The operands' texts, each run on its own, joined left to right with each join cut to the cap as `&` cuts it. One
- *  run per operand keeps a chain of thousands within JavaScript's parser, which a single nested join passes. */
-const joinedTexts = (operands: readonly string[]): string =>
-  operands.map((operand) => String(evalValidatedExpression(operand))).reduce((joined, text) => cutToTextCap(joined + text), "");
+ *  run per operand keeps a chain of thousands within JavaScript's parser, which a single nested join passes. Every
+ *  operand is parsed before any runs, so a join that does not parse is #ERROR! before an operand's own error, as the
+ *  single join was. */
+function joinedTexts(operands: readonly string[]): string {
+  operands.filter((operand) => arithmeticOutcome(operand) === null).forEach(parsedOrUnknown);
+  return operands.map((operand) => String(evalValidatedExpression(operand))).reduce((joined, text) => cutToTextCap(joined + text), "");
+}
+
+function parsedOrUnknown(jsExpr: string): void {
+  try {
+    compiled(jsExpr);
+  } catch {
+    throw unknownError();
+  }
+}
 
 const BOOLEAN_OPERAND = /^\(*\s*(true|false)\s*\)*$/i;
 

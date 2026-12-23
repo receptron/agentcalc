@@ -13,10 +13,13 @@ import { joinedOperands } from "../../src/engine/concatPrecedence.ts";
 import { evaluateConcat } from "../../src/engine/validatedExpression.ts";
 import { MAX_TEXT_LENGTH } from "../../src/engine/textLengthCap.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { isFormulaError } from "../../src/engine/formulaError.ts";
 import { AT_ONCE } from "./rawCellSheets.ts";
 
 // The most operands a formula of Excel's longest length can chain with one-character operands and operators.
 const MOST_OPERANDS = 4096;
+// The sum #502 reported, longer than a formula Excel accepts, read past the old recursion's depth.
+const LONGEST_SUM = 10_000;
 
 /** A1's answer on a sheet holding `formula` there and `rows` below it. */
 function answerOf(formula: string, rows: (string | number)[][] = []): CellValue | undefined {
@@ -34,6 +37,12 @@ describe("a chain of thousands of operators", () => {
     assert.equal(answerOf(chained("1", "*")), 1);
     assert.equal(answerOf(chained("1", "/")), 1);
     assert.equal(answerOf(chained("A2", "+"), [[2]]), 2 * MOST_OPERANDS);
+    assert.equal(answerOf(chained("1", "+", LONGEST_SUM)), LONGEST_SUM);
+  });
+  it("answers a run of thousands of signs and a power chain joined to text", AT_ONCE, () => {
+    assert.equal(answerOf(`=${"-".repeat(MOST_OPERANDS * 2 - 1)}1`), -1);
+    assert.equal(answerOf(`=${"-".repeat(MOST_OPERANDS * 2)}1`), 1);
+    assert.equal(answerOf(`=${"1^".repeat(MOST_OPERANDS / 2 - 1)}1&2`), "12");
   });
   it("answers a chain of joins as the joined text", AT_ONCE, () => {
     assert.equal(answerOf(chained("1", "&")), "1".repeat(MOST_OPERANDS));
@@ -45,6 +54,19 @@ describe("a chain of thousands of operators", () => {
     assert.equal(answerOf(chained("2", "^")), "#NUM!");
     assert.equal(answerOf(`=2^3^2${"^1".repeat(MOST_OPERANDS - 3)}`), 64);
     assert.equal(answerOf(chained('REPT("x",9)', "&")), "x".repeat(MAX_TEXT_LENGTH));
+  });
+});
+
+describe("a number written with leading zeros", () => {
+  // JavaScript read 01.5 as a syntax error (#ERROR!); arithmeticOutcome reads it as 1.5, as Excel does.
+  it("reads it as its value in arithmetic, comparisons and joins", AT_ONCE, () => {
+    assert.equal(answerOf("=01.5+1"), 2.5);
+    assert.equal(answerOf("=01E2+1"), 101);
+    assert.equal(answerOf("=01.5^2"), 2.25);
+    assert.equal(answerOf("=01.5=1.5"), true);
+    assert.equal(answerOf("=01.5&2"), "1.52");
+    assert.equal(answerOf("=00.1/0"), "#DIV/0!");
+    assert.equal(answerOf("=01.5&1/0"), "#DIV/0!");
   });
 });
 
@@ -87,6 +109,12 @@ describe("joinedOperands, the operands of a top-level join each run on its own",
     assert.equal(joinedOperands('"a"&1=1'), null);
     assert.equal(joinedOperands('&"a"'), null);
     assert.equal(joinedOperands('("a"&"b")'), null);
+  });
+  it("answers a join that does not parse as #ERROR! before an operand's own error", () => {
+    assert.throws(
+      () => evaluateConcat(`${POWER_CALL}((1&2))(1000)&"x"+`),
+      (error: unknown) => isFormulaError(error) && error.display === "#ERROR!",
+    );
   });
   it("cuts each join to the cap as it is made, so a pair the cut would split is dropped and the rest still joins", () => {
     const smile = "\u{1F600}";

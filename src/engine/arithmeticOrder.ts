@@ -93,11 +93,11 @@ const sum = (cursor: Cursor): Outcome => chain(cursor, "+-", product);
 
 const product = (cursor: Cursor): Outcome => chain(cursor, "*/", signed);
 
+/** Signs before a primary, applied from the innermost out; read in a loop, so a run of thousands keeps the stack. */
 function signed(cursor: Cursor): Outcome {
-  const sign = takeOperator(cursor, "+-");
-  if (sign === undefined) return primary(cursor);
-  const outcome = signed(cursor);
-  return sign === "-" && !isSpreadsheetErrorValue(outcome) ? unaryMinus(outcome) : outcome;
+  const signs: string[] = [];
+  for (let sign = takeOperator(cursor, "+-"); sign !== undefined; sign = takeOperator(cursor, "+-")) signs.push(sign);
+  return signs.reduceRight<Outcome>((outcome, sign) => (sign === "-" && !isSpreadsheetErrorValue(outcome) ? unaryMinus(outcome) : outcome), primary(cursor));
 }
 
 function primary(cursor: Cursor): Outcome {
