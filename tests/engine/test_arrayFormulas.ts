@@ -8,6 +8,7 @@ import { fittedAnswer } from "../../src/engine/arrayFormulaFit.ts";
 import { arrayFormulaRangeOf, arrayFormulaRanges, arrayRangeText } from "../../src/engine/arrayFormulaRanges.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, NAME_ERROR, REF_ERROR, SPILL_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray } from "../../src/engine/types.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 const NA = NA_ERROR;
 
@@ -82,7 +83,7 @@ describe("fittedAnswer: an answer fitted to an array formula's range, as Excel f
   it("holds Excel's rule over generated answers and ranges (seed printed)", () => {
     const seed = Number(process.env["ARRAY_FIT_SEED"] ?? Date.now() % 100_000);
     console.log(`ARRAY_FIT_SEED=${seed}`);
-    const random = mulberry32(seed);
+    const random = seededRandom(seed);
     const pick = (limit: number): number => Math.floor(random() * limit);
     Array.from({ length: 500 }).forEach((_, round) => {
       const answer: CellArray = Array.from({ length: pick(4) }, (__, r) => Array.from({ length: pick(4) }, (___, c) => r * 10 + c + round));
@@ -102,17 +103,6 @@ describe("fittedAnswer: an answer fitted to an array formula's range, as Excel f
     });
   });
 });
-
-/** A small seeded generator, so a failing round can be replayed. */
-function mulberry32(seed: number): () => number {
-  const state = { value: seed >>> 0 };
-  return () => {
-    state.value = (state.value + 0x6d2b79f5) >>> 0;
-    const mixed = Math.imul(state.value ^ (state.value >>> 15), 1 | state.value);
-    const scrambled = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((scrambled ^ (scrambled >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 describe("arrayFormulaRanges: a sheet's array formula ranges", () => {
   it("reads a range, a single cell, `$` anchors, any case and either corner order", () => {

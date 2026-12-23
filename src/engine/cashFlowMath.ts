@@ -125,7 +125,7 @@ const datedTermSizes =
 
 /** The series as Excel's XIRR search reads it: the first value, and the later values discounted in
  *  listed order, failing on a discount factor that is not finite or is 0. */
-function datedResidual(values: number[], years: number[]): DatedResidual {
+export function datedResidual(values: number[], years: number[]): DatedResidual {
   const later = (rate: number): number | null =>
     years.slice(1).reduce<number | null>((total, t, index) => {
       const factor = (rate + 1) ** t;

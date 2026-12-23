@@ -9,7 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { DIFFERENCE_TOLERANCE, LOCATION_TOLERANCE, NO_ROWS, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { DIFFERENCE_TOLERANCE, expectAsNearAsScipy, hasScipyRuns, LOCATION_TOLERANCE, NO_ROWS, scale, spilled, type ScipyRuns } from "./minimizeConstraintsShared.ts";
 import { field, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
@@ -24,8 +24,6 @@ import { subproblemStep, type SubproblemInput } from "../../src/engine/functions
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
-// How much further than scipy's default run the engine's objective may sit from the tight run, relative to max(1, |f|): rounding only.
-const OBJECTIVE_SLACK = 1e-9;
 // The generated programs: the engine's f beside QUADPROG's, and the constraints met, to this share of max(1, |f|).
 const PROGRAM_TOLERANCE = 1e-7;
 const EVALUATIONS = 100000;
@@ -39,13 +37,9 @@ const assertWithinRounding = (actual: readonly number[], expected: readonly numb
     assert.ok(Math.abs((actual[at] ?? Number.NaN) - value) <= ROUNDING_UNITS * Number.EPSILON * Math.max(1, Math.abs(value)), String(actual)),
   );
 
-interface FeasibleCase {
+interface FeasibleCase extends ScipyRuns {
   formula: string;
   infeasible: false;
-  x_best: number[];
-  fun_best: number;
-  x_default: number[];
-  fun_default: number;
 }
 
 interface InfeasibleCase {
@@ -56,19 +50,8 @@ interface InfeasibleCase {
 const isReferenceCase = (value: unknown): value is FeasibleCase | InfeasibleCase => {
   if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
   if (field(value, "infeasible") === true) return true;
-  return (
-    field(value, "infeasible") === false &&
-    isNumbers(field(value, "x_best")) &&
-    typeof field(value, "fun_best") === "number" &&
-    isNumbers(field(value, "x_default")) &&
-    typeof field(value, "fun_default") === "number"
-  );
+  return hasScipyRuns(value);
 };
-
-/** Whether `found` sits at scipy's default answer or nearer the tight one: no further from `best` than `scipyDefault`
- *  is, plus `slack`. */
-const asNearAsScipy = (found: number, best: number, scipyDefault: number, slack: number): boolean =>
-  Math.abs(found - best) <= Math.abs(scipyDefault - best) + slack * scale(best);
 
 const cases = referenceCases("minimize-constraints-reference.json", isReferenceCase);
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, at) => total + value * (b[at] ?? 0), 0);
@@ -81,14 +64,7 @@ describe("MINIMIZE with constraints agrees with scipy's SLSQP", () => {
         assert.deepEqual(answer, ["#N/A"]);
         return;
       }
-      assert.ok(isNumbers(answer), String(answer));
-      const size = reference.x_best.length;
-      const [x, value] = [answer.slice(0, size), answer[size] ?? Number.NaN];
-      const context = `x ${String(x)}, f ${value} against scipy's default ${String(reference.x_default)}, ${reference.fun_default}`;
-      assert.ok(asNearAsScipy(value, reference.fun_best, reference.fun_default, OBJECTIVE_SLACK), context);
-      x.forEach((entry, at) => {
-        assert.ok(asNearAsScipy(entry, reference.x_best[at] ?? Number.NaN, reference.x_default[at] ?? Number.NaN, LOCATION_TOLERANCE), context);
-      });
+      expectAsNearAsScipy(reference, answer);
     });
   });
 });

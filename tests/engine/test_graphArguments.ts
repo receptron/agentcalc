@@ -4,18 +4,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { RANGE, TWO_TRIANGLES } from "./twoTriangles.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
-const TWO_TRIANGLES: StoredCellValue[][] = [
-  ["a", "b"],
-  ["b", "c"],
-  ["a", "c"],
-  ["c", "d"],
-  ["d", "e"],
-  ["e", "f"],
-  ["d", "f"],
-];
-const RANGE = "A1:B7";
 
 describe("GRAPH.CYCLES orientations", () => {
   it("keeps a directed cycle and its reverse apart, and one undirected cycle for both", () => {
