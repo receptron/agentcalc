@@ -94,11 +94,15 @@ describe("the search with LAMBDA constraints: overflow in scipy's equality reduc
 
   it("is #NUM! where the learned curvature's factor carries a row and the step into products past the doubles (scipy's status 4)", () => {
     const vars = "LET(u,INDEX(p,1)-2^28,X,u-2^28,Y,INDEX(p,2)-2^44,z,INDEX(p,3),";
-    const formula = [
-      `=MINIMIZE(LAMBDA(p,${vars}IF(u<100,-(2^28+1)*u,IF(Y<1000000,-(2^58)-(2^46)*X-(2^66+2^26)*Y,-(2^92)*(1+z^3-z^4))))),`,
-      "{268435456,17592186044416,0},,,,,,,,",
-      `LAMBDA(p,${vars}IF(u<100,HSTACK(X,-1),IF(Y<1000000,HSTACK((2^46)*(-(2^47)+X+(2^20+4+2^(-20))*Y),(2^979)*X),HSTACK(-1,-1))))))`,
-    ].join("");
-    assert.deepEqual(spilled(formula), ["#NUM!"]);
+    const formula = (power: string): string =>
+      [
+        `=MINIMIZE(LAMBDA(p,${vars}IF(u<100,-(2^28+1)*u,IF(Y<1000000,-(2^58)-(2^46)*X-(2^66+2^26)*Y,-(2^92)*(1+z^3-z^4))))),`,
+        "{268435456,17592186044416,0},,,,,,,,",
+        `LAMBDA(p,${vars}IF(u<100,HSTACK(X,-1),IF(Y<1000000,HSTACK((2^46)*(-(2^47)+X+(2^20+4+2^(-20))*Y),(2^${power})*X),HSTACK(-1,-1))))))`,
+      ].join("");
+    assert.deepEqual(spilled(formula("979")), ["#NUM!"]);
+    // A stated limit: scipy's first multiplier is 1 less an ulp, which its BFGS update amplifies; it fails (status 4)
+    // where the engine's exact multiplier of 1 leads to this stop.
+    assert.deepEqual(spilled(formula("940")), [536870912, 17592253153280, 0, -4.951760157141521e27, 24]);
   });
 });
