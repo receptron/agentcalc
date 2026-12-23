@@ -5,7 +5,8 @@
  * zero of each, so the text is an error wherever the body is. Pure.
  */
 
-import { monic, ONE, polyDivide, polyGcd, type RationalPolynomial } from "./rational-polynomial-math";
+import { commonFactor } from "./rational-coprime-math";
+import { monic, polyDivide, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
 
 /** The reading the restriction needs: a part's exact ratio, or null where it is none. */
@@ -20,7 +21,6 @@ export const TOO_WIDE = "too wide";
 export type Restriction = readonly RationalPolynomial[] | typeof TOO_WIDE;
 
 const NONE: Restriction = [];
-const NO_ZEROS: RationalPolynomial = [ONE];
 
 const isConstant = (p: RationalPolynomial): boolean => p.length <= 1;
 const quotientOf = (p: RationalPolynomial, divisor: RationalPolynomial): RationalPolynomial => polyDivide(p, divisor).quotient;
@@ -44,7 +44,7 @@ export const zerosOf = (p: RationalPolynomial, maxDegree: number): Restriction =
 /** Whether every zero of `p` is one of `divisor`: the zeros they share are taken out of p until none is left. */
 function zerosWithin(p: RationalPolynomial, divisor: RationalPolynomial): boolean {
   if (isConstant(p)) return true;
-  const shared = polyGcd(p, divisor);
+  const shared = commonFactor(p, divisor);
   return isConstant(shared) ? false : zerosWithin(quotientOf(p, shared), divisor);
 }
 
@@ -61,9 +61,8 @@ export function keepsRestriction(ratio: RatioParts, restriction: Restriction, ma
   return restriction.every((p) => zerosWithin(p, reduced));
 }
 
-/** The ratio's divisor without the zeros its top shares; none for the zero ratio. */
-const reducedDivisor = (ratio: RatioParts): RationalPolynomial =>
-  ratio.top.length === 0 ? NO_ZEROS : quotientOf(ratio.bottom, polyGcd(ratio.top, ratio.bottom));
+/** The ratio's divisor without the zeros its top shares, a constant for the zero ratio (gcd(0, b) is b). */
+const reducedDivisor = (ratio: RatioParts): RationalPolynomial => quotientOf(ratio.bottom, commonFactor(ratio.top, ratio.bottom));
 
 /** The two readings of a part: as a ratio for the rules, and as its exact ratio wherever it is one. */
 export interface SumReading {
@@ -72,19 +71,19 @@ export interface SumReading {
 }
 
 /**
- * Whether a sum may be integrated term by term. Where its ratio was declined for dropping a point the sum is an error at,
- * only if that ratio keeps every zero of its two parts' reduced divisors: parts that cancel a divisor between them would
- * lose the small terms and write the divisor again where the engine rounds it apart. A part 0 wherever it has a value
- * keeps no divisor, so it is split off and written as itself.
+ * Whether a sum may be integrated term by term. Where its ratio was declined, the terms can cancel a divisor only at a
+ * zero their reduced divisors share; with none shared each term keeps its own points, and otherwise the sum's ratio
+ * must keep the shared zeros, as term by term the small terms would be lost and the divisor written again where the
+ * engine rounds it apart. A part 0 wherever it has a value has no divisor, so it is split off and written as itself.
  */
 export function splitsSum(reading: SumReading, node: Expr, maxDegree: number): boolean {
   const sum = reading.readUnrestricted(node);
   const isSumNode = node.kind === "arithmetic" && (node.operator === "+" || node.operator === "-");
   if (!isSumNode || sum === null || reading.read(node) !== null) return true;
-  const parts = [reading.readUnrestricted(node.left), reading.readUnrestricted(node.right)];
-  if (parts.some((part) => part === null || part.bottom.length - 1 > maxDegree)) return false;
-  const divisors = parts.flatMap((part) => (part === null ? [] : [reducedDivisor(part)])).filter((p) => !isConstant(p));
-  return keepsRestriction(sum, divisors, maxDegree);
+  const [left, right] = [reading.readUnrestricted(node.left), reading.readUnrestricted(node.right)];
+  if (left === null || right === null) return false;
+  const shared = commonFactor(reducedDivisor(left), reducedDivisor(right));
+  return isConstant(shared) || keepsRestriction(sum, [monic(shared)], maxDegree);
 }
 
 /** A whole exponent's value when the exponent reads as one, else null. */

@@ -13,21 +13,22 @@ function sameDefinedness(body: string, text: string, points: readonly number[]):
   points.forEach((x) => assert.equal(isNumberAt(text, x), isNumberAt(body, x), `${body} → ${text} at ${x}`));
 }
 
-// Far above the few milliseconds the divisor's reading takes, far below working out its zeros at the reader's limit.
+// Far above the moments these readings take, far below the exact remainders of dense polynomials at these degrees.
 const BOUNDED_WORK_MS = 5000;
-const DIVISOR_DEGREE = 60;
+const READER_DEGREE = 60;
+const RULE_DEGREE = 30;
 
-/** A divisor of DIVISOR_DEGREE with coefficients near 10^13, which no rule integrates. */
-const wideDivisor = (): string =>
-  Array.from({ length: DIVISOR_DEGREE }, (_, k) => `${String(Math.floor(1e13 * (1.2 + Math.sin(k))))}*x^${String(k + 1)}`).join("+");
+/** 1 plus a polynomial of `degree` with coefficients near 10^13, drawn from `phase`. */
+const densePolynomial = (degree: number, phase: number): string =>
+  ["1", ...Array.from({ length: degree }, (_, k) => `${String(Math.floor(1e13 * (1.2 + Math.sin(k + phase))))}*x^${String(k + 1)}`)].join("+");
+
+function answersWithinBound(body: string, expected: string): void {
+  const started_ms = performance.now();
+  assert.equal(integralOf(body), expected);
+  assert.ok(performance.now() - started_ms < BOUNDED_WORK_MS, body.slice(0, 40));
+}
 
 describe("INTEG.TEXT at a removable singularity of the body", () => {
-  it("declines a divisor past the degree a rule integrates before working out its zeros", () => {
-    const started_ms = performance.now();
-    assert.equal(integralOf(`1/(${wideDivisor()}+1)`), "#N/A");
-    assert.ok(performance.now() - started_ms < BOUNDED_WORK_MS);
-  });
-
   it("declines a reading that cancels a divisor's zero or reads a zero power as 1", () => {
     [
       ["x/x", "x^2/x", "x/x*x", "(x/x)^3", "x*x^-1", "(x^2-1)/(x-1)"],
@@ -51,6 +52,8 @@ describe("INTEG.TEXT at a removable singularity of the body", () => {
       ["1/x-1/x+x", "1/x - 1/x + 1/2*x^2", [0, 1]],
       ["(1/x+1/x)-(1/x+1/x)+x", "1/x + 1/x - (1/x + 1/x) + 1/2*x^2", [0, 1]],
       ["2*x/(x+1)-2*x/(x+1)+x", "2*x/(x + 1) - 2*x/(x + 1) + 1/2*x^2", [-1, 0]],
+      ["0/x+1/(x+1)", "0/x + LN(ABS(x + 1))", [-1, 0, 1]],
+      ["0/x+1/(x+1)+1/(x+1)", "0/x + LN(ABS(x + 1)) + LN(ABS(x + 1))", [-1, 0, 1]],
     ].forEach(([body, expected, points]) => {
       assert.equal(integralOf(String(body)), expected, String(body));
       sameDefinedness(String(body), String(expected), [points].flat().map(Number));
@@ -107,5 +110,25 @@ describe(`generated ratios with a cancelled factor (seed ${baseSeed}; rerun with
       assert.notEqual(plainText, "#N/A", plain.body);
       sameDefinedness(plain.body, plainText, plain.roots);
     });
+  });
+});
+
+describe("INTEG.TEXT of a divisor or sum past the degree a rule integrates whole", () => {
+  it("bounds the work of checking a divisor's zeros, past and within the degree a rule integrates", () => {
+    const divisor = `(${densePolynomial(RULE_DEGREE, 1)})`;
+    answersWithinBound(`1/(${densePolynomial(READER_DEGREE, 0)})`, "#N/A");
+    answersWithinBound(`EXP((${densePolynomial(READER_DEGREE, 0)})/${divisor})+EXP((${densePolynomial(READER_DEGREE, 2)})/${divisor})`, "#N/A");
+  });
+
+  it("integrates term by term a sum whose terms share no divisor, past the degree a rule integrates whole", () => {
+    [
+      ["0/x^31+x", "0/x^31 + 1/2*x^2"],
+      ["x^-31+x", "-(1/30)*x^-30 + 1/2*x^2"],
+      ["0/x^30+1/(x+1)", "0/x^30 + LN(ABS(x + 1))"],
+      ["1/x^16+1/(x+1)^16", "-(1/15*x^-15) - 1/15*(x + 1)^-15"],
+      ["0/x^31+1/x", "0/x^31 + LN(ABS(x))"],
+      // A leading coefficient the coprimality prime divides, so the exact remainders settle it.
+      ["1/(67108859*x^16)+1/(x+1)^16", "-(1/1006632885*x^-15) - 1/15*(x + 1)^-15"],
+    ].forEach(([body, expected]) => assert.equal(integralOf(body), expected, body));
   });
 });
