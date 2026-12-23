@@ -456,19 +456,24 @@ describe("TREE's limits", () => {
 });
 
 describe("TREE.PREDICT's work per leaf", () => {
-  it("scans a leaf's shares once however many points reach it", () => {
-    const reads = { count: 0 };
-    const leaf: TreeNode = {
-      ...{ depth: 0, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, samples: 2, impurity: 0.5 },
+  it("scans each leaf's shares once however many points reach it, in any order", () => {
+    const reads = [0, 0];
+    const countedLeaf = (at: number, shares: number[]): TreeNode => ({
+      ...{ depth: 1, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, samples: 1, impurity: 0 },
       get value(): number[] {
-        reads.count += 1;
-        return [0.5, 0.5];
+        reads[at - 1] = (reads[at - 1] ?? 0) + 1;
+        return shares;
       },
-    };
-    const points = Array.from({ length: SHEET_SIDE }, () => [0]);
-    const predicted = treePrediction({ nodes: [leaf], classes: ["a", "b"], features: 1 }, points, "predict", false);
-    assert.ok(Array.isArray(predicted) && predicted.length === SHEET_SIDE && predicted.every((row) => row[0] === "a"));
-    assert.equal(reads.count, 1);
+    });
+    const root: TreeNode = { depth: 0, left: 1, right: 2, feature: 0, threshold: 0.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
+    const tree = { nodes: [root, countedLeaf(1, [1, 0]), countedLeaf(2, [0, 1])], classes: [0, 1], features: 1 };
+    const points = Array.from({ length: SHEET_SIDE }, (_, at) => [at % 2]);
+    const predicted = treePrediction(tree, points, "predict", false);
+    assert.deepEqual(
+      predicted,
+      points.map(([x]) => [x]),
+    );
+    assert.deepEqual(reads, [1, 1]);
   });
 
   it("answers #NUM! for a probability spill past the sheet's cells, its header row counted", () => {

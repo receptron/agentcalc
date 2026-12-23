@@ -122,8 +122,8 @@ function leafPredictions(tree: FittedTree, leaves: readonly number[]): CellValue
 export function treePrediction(tree: FittedTree, points: readonly (readonly number[])[], output: TreeOutput, byRows: boolean): Read<CellArray> {
   const leaves = points.map((point) => leafOf(tree.nodes, point));
   if (output === "leaf") return sized(laidOut(leaves, byRows));
-  const reached = leaves.map((leaf) => tree.nodes[leaf]).filter((node): node is TreeNode => node !== undefined);
   if (output === "predict") return sized(laidOut(leafPredictions(tree, leaves), byRows));
   if (!tree.classes) return VALUE_ERROR;
+  const reached = leaves.map((leaf) => tree.nodes[leaf]).filter((node): node is TreeNode => node !== undefined);
   return sized([tree.classes, ...reached.map((node) => node.value)]);
 }
