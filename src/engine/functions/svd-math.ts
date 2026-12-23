@@ -60,9 +60,9 @@ interface ShiftedProducts {
 }
 
 /** α, β and γ of a pair; when either squared length is near the subnormals (or has underflowed to 0 though the column
- *  is not 0), they are taken on the pair shifted together by `largest`'s power of two. The shift itself is exact, but
- *  the smaller column's products can still round below the normal range, which touchesSubnormals (on the unshifted
- *  entries) does not see: makesProgress is what keeps such a turn from cycling. */
+ *  is not 0), they are taken on the pair shifted together by `largest`'s power of two. Shifting up is exact, shifting
+ *  down can round a subnormal entry, and the smaller column's products can still round below the normal range, which
+ *  touchesSubnormals (on the unshifted entries) does not see: makesProgress is what keeps such a turn from cycling. */
 function pairProducts(wi: readonly number[], wj: readonly number[], products: [number, number, number], largest: number): ShiftedProducts {
   if (Math.min(products[0], products[1]) >= SUBNORMAL_RISK || largest === 0) return { products, shift: [1, 1] };
   const shift = pairShift(largest);
@@ -103,7 +103,8 @@ function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
   return { cos, sin: tangent * cos };
 }
 
-/** `column` times the power of two that brings its largest entry to [1, 2), exactly; 0s stay 0s. */
+/** `column` times the power of two that brings its largest entry to [1, 2); exact but where scaling down rounds a
+ *  subnormal entry. */
 const toUnitScale = (column: readonly number[]): number[] => {
   const exponent = scaleExponent(column);
   return column.map((value) => timesPowerOfTwo(value, -exponent));
@@ -168,8 +169,7 @@ function orthogonalize(sweeping: Sweeping, sweepWork: SweepWork): boolean {
 
 // A coordinate's squared residual estimated as 1 − Σ b_i² differs from the projected one's by rounding, a few ε per
 // row and basis vector (this many of those marks a near-tie), and by up to a few times the basis's departure from
-// orthonormal. Jacobi stops rotating at a rounding floor, so columns near ε in size can leave the basis far from
-// orthonormal; then the estimate is not trusted and every coordinate is eligible, as before.
+// orthonormal. Where the basis is far from orthonormal, the estimate is not trusted and every coordinate is eligible.
 const TIE_ROUNDINGS = 64;
 const DEPARTURE_MARGIN = 4;
 

@@ -244,6 +244,20 @@ describe("kept and completed directions beside rows of zeros, and their order", 
     assert.deepEqual(columnOf(svd.v, 1), [0, 0, 1]);
   });
 
+  it("completes a direction whose entry the shift rounded, and keeps one it carried exactly", () => {
+    const direction = (units: number): number[] =>
+      columnOf(
+        svdOf([
+          [2 ** 1023, 0],
+          [0, 0],
+          [0, units * 2 ** -52],
+        ]).u,
+        1,
+      );
+    assert.deepEqual(direction(3), [0, 1, 0]);
+    assert.deepEqual(direction(4), [0, 0, 1]);
+  });
+
   it("completes a direction off a kept vector that comes after it", () => {
     const svd = svdOf([
       [1, 3, 0],
