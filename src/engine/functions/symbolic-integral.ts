@@ -90,7 +90,9 @@ interface Context {
   algebra: ExactWriter;
   x: Expr;
   mentions: (node: Expr) => boolean;
+  // A ratio only where its reduced divisor keeps every point the part is an error at; the other reads any exact ratio.
   read: RatioReader;
+  readUnrestricted: RatioReader;
   // A part holding a sum with x read as a constant that no identity the engine keeps shows to be one: no text may use it.
   disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
@@ -466,7 +468,8 @@ function exponentialOfLinear(context: Context, base: Expr, exponent: Expr): Expr
 /** ∫ base^exponent: an exact constant exponent, or an exponent in x over a constant base. */
 function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   const n = exactConstant(context, exponent);
-  if (n !== null) return powerOfLinear(context, base, exponent, n);
+  // u⁰ is an error where u is 0 (0⁰ is #NUM!), which ∫ = u/a would not be.
+  if (n !== null) return n.numerator === 0n ? null : powerOfLinear(context, base, exponent, n);
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
 
@@ -620,6 +623,12 @@ function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
   return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
 }
 
+/** ∫ of a product that reads as a ratio: by partial fractions where the reading keeps the body's errors, else by substitution. */
+function ratioProduct(context: Context, whole: Expr, varying: Expr[]): Expr | null {
+  const ratio = context.read(whole);
+  return (ratio === null ? null : rationalIntegral(context, ratio)) ?? substitutedProduct(context, varying);
+}
+
 /**
  * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS,
  * else one factor g(u) and the rest an exact polynomial.
@@ -627,9 +636,8 @@ function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
 function varyingProduct(context: Context, integrate: Integrate, varying: Expr[]): Expr | null {
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
-  const ratio = whole === null ? null : context.read(whole);
-  if (whole !== null && ratio !== null)
-    return isZeroWhereDefined(whole, ratio) ? null : (rationalIntegral(context, ratio) ?? substitutedProduct(context, varying));
+  const ratio = whole === null ? null : context.readUnrestricted(whole);
+  if (whole !== null && ratio !== null) return isZeroWhereDefined(whole, ratio) ? null : ratioProduct(context, whole, varying);
   const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
@@ -770,7 +778,8 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
     if (context.disagrees(node)) return null;
     // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
     // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.
-    if (isZeroPart(context, node, MAX_PRODUCT_FACTORS)) return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
+    if (isZeroPart({ ...context, read: context.readUnrestricted }, node, MAX_PRODUCT_FACTORS))
+      return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;

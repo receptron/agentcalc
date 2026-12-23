@@ -119,7 +119,8 @@ function reciprocalPower(tools: SubstitutionTools, base: Expr, exponent: Expr | 
   const { algebra } = tools;
   const e = exponent === null ? ONE : tools.mentions(exponent) ? null : tools.constantOf(exponent);
   const g = innerPolynomial(tools, base);
-  if (g === null || e === null) return null;
+  // A divisor g^e for a whole e from 0 down is an error where g is 0, which t^(1−e) would not be.
+  if (g === null || e === null || (e.denominator === 1n && e.numerator <= 0n)) return null;
   const written = (): Expr => algebra.store.arithmetic("/", base, divisor);
   const power: RaisedPower = { base, raised: subtract(ONE, e), written, evaluated: evaluatedRaise(exponent, -1) };
   return { g, antiderivative: (k) => powerIntegral(algebra, power, k) };

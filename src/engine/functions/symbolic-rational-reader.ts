@@ -25,6 +25,7 @@ import {
 } from "./rational-polynomial-math";
 import { childrenOf, type Expr } from "./symbolic-expression";
 import { agreesWithEngine, constantValue, STEP_ERROR } from "./symbolic-float";
+import { keepsRestriction, restrictionOf } from "./symbolic-ratio-restriction";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -195,10 +196,32 @@ const isSum = (node: Expr): boolean => node.kind === "arithmetic" && (node.opera
  */
 const unprovenConstant = (read: Read): Read => (read !== null && read !== DISAGREES && constantOf(read) !== null ? DISAGREES : read);
 
-/** The ratio reader, and which parts hold a part with x read as a constant that no identity shows to be one. */
+/**
+ * The ratio reader for the rules, which reads a part only where its ratio's reduced divisor keeps every point the part is
+ * an error at (symbolic-ratio-restriction.ts); the exact ratio wherever it is one, for telling a part that is 0
+ * wherever it has a value; and which parts hold a part with x read as a constant that no identity shows to be one.
+ */
 export interface RatioReading {
   read: RatioReader;
+  readUnrestricted: RatioReader;
   disagrees: (node: Expr) => boolean;
+}
+
+const wholeExponentOf =
+  (read: RatioReader) =>
+  (exponent: Expr): bigint | null => {
+    const ratio = read(exponent);
+    return ratio === null ? null : wholeValue(ratio);
+  };
+
+/** The reader that declines a ratio whose reduced divisor drops a point where the part is an error. */
+function restricted(readUnrestricted: RatioReader, hasX: (node: Expr) => boolean): RatioReader {
+  const reading = { isVarying: hasX, read: readUnrestricted, wholeExponent: wholeExponentOf(readUnrestricted), maxDegree: MAX_DEGREE };
+  const restriction = restrictionOf(reading, childrenOf);
+  return memoised((node) => {
+    const ratio = readUnrestricted(node);
+    return ratio === null || !keepsRestriction(ratio, restriction(node)) ? null : ratio;
+  });
 }
 
 /**
@@ -219,11 +242,9 @@ export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
     return hasX(node) && isSum(node) ? unprovenConstant(step) : step;
   });
   const disagrees = memoised((node: Expr): boolean => read(node) === DISAGREES || childrenOf(node).some(disagrees));
-  return {
-    read: (node) => {
-      const result = read(node);
-      return result === DISAGREES ? null : result;
-    },
-    disagrees,
+  const readUnrestricted = (node: Expr): Ratio | null => {
+    const result = read(node);
+    return result === DISAGREES ? null : result;
   };
+  return { read: restricted(readUnrestricted, hasX), readUnrestricted, disagrees };
 }
