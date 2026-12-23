@@ -39,6 +39,7 @@ const STATSMODELS_TOLERANCE = 1e-6;
 const HEADER = ["", "coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 const [COEFFICIENT_COLUMN, ERROR_COLUMN, Z_COLUMN, P_COLUMN, LOW_COLUMN] = [1, 2, 3, 4, 5];
 const FIRST_COVARIATE = 2;
+const COMBINATIONS = ["ipw/ate", "ipw/att", "ipw/atc", "ra/ate", "ra/att", "ra/atc", "aipw/ate", "ipwra/ate", "ipwra/att", "ipwra/atc"];
 
 const sheetOf = (each: TreatmentCase): StoredCellValue[][] => each.ys.map((y, at) => [y, each.ts[at] ?? "", ...(each.xs[at] ?? [])]);
 const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
@@ -83,7 +84,10 @@ describeReference(
   "TREATMENT.EFFECT against statsmodels' TreatmentEffect",
   reference,
   (each) => `${each.ys.length} rows, ${each.xs[0]?.length ?? 0} covariates`,
-  (each) => Object.entries(each.answers).forEach(([combination, rows]) => assertAnswer(each, combination, rows)),
+  (each) => {
+    assert.deepEqual(Object.keys(each.answers).sort(), [...COMBINATIONS].sort());
+    Object.entries(each.answers).forEach(([combination, rows]) => assertAnswer(each, combination, rows));
+  },
 );
 
 describeReference(

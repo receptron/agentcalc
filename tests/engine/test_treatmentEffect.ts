@@ -321,6 +321,13 @@ describe("TREATMENT.EFFECT at the ends of the doubles", () => {
   });
 });
 
+describe("TREATMENT.EFFECT's p", () => {
+  it("rounds a two-sided p near the smallest double once", () => {
+    const answer = spilledBeside(sixRowFormula("ipw"), sixRows([1, -2, 1, 45.44, 42.44, 45.44], [0, 1, 2, 0, 1, 2]))[1];
+    assert.equal(answer?.[4], Number.MIN_VALUE, JSON.stringify(answer));
+  });
+});
+
 describe("TREATMENT.EFFECT's layouts", () => {
   it("reads y, treat and the covariates in rows as in columns", () => {
     const sample = drawn(seededRandom(SEED + 7), 40);

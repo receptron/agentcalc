@@ -15,11 +15,11 @@ const INTERVAL_TAIL = 0.025;
 const valueOf = ({ mantissa, exponent }: ScaledNumber): number => timesPowerOfTwo(mantissa, exponent);
 const orError = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
 
-/** z and p, #NUM! for both when the error is 0. */
+/** z and p (both tails at once, so that a p near the smallest double rounds once), #NUM! for both when the error is 0. */
 function tested(estimate: ScaledNumber, error: ScaledNumber): CellValue[] {
   if (error.mantissa === 0) return [NUM_ERROR, NUM_ERROR];
   const z = timesPowerOfTwo(estimate.mantissa / error.mantissa, estimate.exponent - error.exponent);
-  return [z, 2 * normalUpperTail(Math.abs(z))];
+  return [z, normalUpperTail(Math.abs(z), 2)];
 }
 
 /** The interval's ends, each #NUM! past the largest double, in the units of the larger of estimate and error (a 0
