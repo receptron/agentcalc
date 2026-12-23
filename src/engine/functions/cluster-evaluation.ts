@@ -9,7 +9,8 @@ import { finiteOrNum, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { AGREEMENT_METRICS, agreementScore, AVERAGE_METHODS } from "./cluster-agreement-math";
 import { CLUSTER_SCORES, clusterScore, labelledRows } from "./cluster-score-table-math";
 import { labelClasses } from "./label-classes-math";
-import { labelsOf, metricPairs } from "./metric-pairs-math";
+import { labelsOf } from "./metric-pairs-math";
+import { metricPairsArg } from "./metricPairsArg";
 import { metricArg } from "./metric-arg";
 import { cellGrid } from "./table-args";
 import { wordArg } from "./wordArg";
@@ -33,7 +34,7 @@ const agreementHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(metric)) return metric;
   const average = wordArg(args, context, OPTION_AT, AVERAGE_METHODS, "arithmetic");
   if (isSpreadsheetErrorValue(average)) return average;
-  const pairs = metricPairs(cellGrid(args, context, 0).flat(), cellGrid(args, context, 1).flat());
+  const pairs = metricPairsArg(args, context);
   if (isSpreadsheetErrorValue(pairs)) return pairs;
   const truth = labelsOf(pairs.actual);
   if (isSpreadsheetErrorValue(truth)) return truth;
