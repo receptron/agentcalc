@@ -658,8 +658,9 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
-  const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
+  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiplyFactor(node.right, integral, "right"));
+  const timesLeft =
+    timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiplyFactor(node.left, integral, "left"));
   return (
     timesRight ??
     timesLeft ??
@@ -682,15 +683,15 @@ function factorProduct(context: Context, integrate: Integrate, factors: Expr[], 
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
   if (steps.length === 0) return integral;
-  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiply)) ?? varyingProduct(context, integrate, factors);
+  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiplyFactor)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
+  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divideByFactor(integral, right));
   if (mentions(left)) return context.substitution ? substitutionQuotient(substitutionTools(context), left, right) : null;
-  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
+  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiplyFactor(left, integral, "left"));
 }
 
 const outside = (integral: Expr | null, combine: (integral: Expr) => Expr): Expr | null => (integral === null ? null : combine(integral));
@@ -771,7 +772,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
-    if (!mentions(node)) return algebra.multiply(node, context.x);
+    if (!mentions(node)) return algebra.multiplyFactor(node, context.x, "left");
     if (context.disagrees(node)) return null;
     // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
     // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.
