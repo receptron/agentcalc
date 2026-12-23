@@ -261,3 +261,73 @@ export function halfMassAtMiddlePer(low: number, high: number, unit: number): nu
     high < FLAT_WIDTH ? narrowShare(low, high - low, unit, INV_SQRT_2PI) : (HALF * middleUpperTails(low, high, 0, Number.POSITIVE_INFINITY).cdf) / unit;
   return between(middle, halfMassPer(low, unit), halfMassPer(high, unit));
 }
+
+/** Below this a CDF is formed in logs: near the subnormals a measure carries too few digits to settle a root, and a
+ *  share up to its interval's total from below them may still be rounded there. */
+const LOG_FORM_BELOW = 2 ** -960;
+
+/** Lower ends at or below this have a subnormal CDF only at least one from 0, where it falls exponentially and its log
+ *  keeps y's digits; above it the CDF near such a root is nearly linear. Adjacent doubles there are at least 2^-53
+ *  apart, wider than FLAT_WIDTH, so the routes below need no narrow form. */
+export const LOG_TAIL_END = -1;
+
+/** ln φ(x), x² carried as a pair where it cannot overflow. */
+function logDensity(x: number): number {
+  if (Math.abs(x) > SQUARE_SPLIT_BELOW) return -HALF * x * x - LOG_SQRT_2PI;
+  const [square, squareError] = twoProduct(x, x);
+  return -HALF * square - HALF * squareError - LOG_SQRT_2PI;
+}
+
+/** ln of upperTails' SF at lo ≤ y ≤ hi: the exponential's exponent kept rather than formed. */
+function upperLogSf(y: number, lo: number, hi: number): number {
+  const gap = halfSquareGap(lo, y);
+  return -gap.hi - gap.lo + Math.log(millsAt(y) / millsAt(lo)) + Math.log(shareBetween(y, hi) / shareBetween(lo, hi));
+}
+
+/** ln of tailMassPer(x, y, unit) for 0 < x ≤ y, φ(x) as its log. */
+const logTailMassPer = (x: number, y: number, unit: number): number => logDensity(x) + Math.log(millsAt(x) * (shareBetween(x, y) / unit));
+
+/** ln of the CDF at a ≤ y ≤ 0 on an interval across 0. */
+function acrossZeroLogCdf(y: number, a: number, b: number): number {
+  const unit = massUnit(a, b);
+  const halves = halfMassPer(-a, unit) + halfMassPer(b, unit);
+  return logTailMassPer(-y, -a, unit) - Math.log(halves);
+}
+
+/** ln of a subnormal CDF at a ≤ y ≤ b, a ≤ LOG_TAIL_END, so that y < 0: across 0, else the mirror's SF. */
+const routedLogCdf = (at: number, a: number, b: number): number => (b > 0 ? acrossZeroLogCdf(at, a, b) : upperLogSf(-at, -b, -a));
+
+/** ln of the CDF at y of the standard normal cut to [a, b], a < b, its digits kept where the CDF is below
+ *  LOG_FORM_BELOW and a ≤ LOG_TAIL_END; NaN for a CDF below LOG_FORM_BELOW with a higher lower end, which no route here
+ *  covers. */
+export function truncatedNormalLogCdf(y: number, a: number, b: number): number {
+  const at = Math.min(Math.max(y, a), b);
+  const plain = truncatedNormalTails(at, a, b).cdf;
+  if (plain >= LOG_FORM_BELOW) return Math.log(plain);
+  return a <= LOG_TAIL_END ? routedLogCdf(at, a, b) : Number.NaN;
+}
+
+/** ln of middleUpperTails' SF, its exponential's exponent kept, for 0 ≤ lo ≤ low < high ≤ hi. */
+function middleUpperLogSf(low: number, high: number, lo: number, hi: number): number {
+  return logRatioToMiddle(low, high, lo) + Math.log(middleShareToHi(low, high, hi, shareBetween(lo, hi)));
+}
+
+/** ln of middleAcrossZeroTails' SF for 0 ≤ low < high ≤ b, a < 0. */
+function middleAcrossZeroLogSf(low: number, high: number, a: number, b: number): number {
+  const unit = massUnit(a, b);
+  const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
+  return Math.log(above / (below + above)) + middleUpperLogSf(low, high, 0, b);
+}
+
+/** ln of a subnormal CDF halfway between adjacent low < high < 0, a ≤ LOG_TAIL_END: across 0, else the mirror's SF. */
+const routedLogCdfAtMiddle = (low: number, high: number, a: number, b: number): number =>
+  b > 0 ? middleAcrossZeroLogSf(-high, -low, -b, -a) : middleUpperLogSf(-high, -low, -b, -a);
+
+/** ln of the CDF halfway between adjacent doubles low < high in [a, b], held between its logs at the two; NaN where
+ *  truncatedNormalLogCdf is. */
+export function truncatedNormalLogCdfAtMiddle(low: number, high: number, a: number, b: number): number {
+  const plain = truncatedNormalTailsAtMiddle(low, high, a, b).cdf;
+  if (plain >= LOG_FORM_BELOW) return Math.log(plain);
+  if (!(a <= LOG_TAIL_END)) return Number.NaN;
+  return between(routedLogCdfAtMiddle(low, high, a, b), truncatedNormalLogCdf(low, a, b), truncatedNormalLogCdf(high, a, b));
+}
