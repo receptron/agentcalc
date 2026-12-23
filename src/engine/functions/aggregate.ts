@@ -20,7 +20,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
-import { keepsReading, readsAsOneValue, readsNoCell, writtenValue } from "../aggregateCalculated";
+import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -140,14 +140,14 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
 
 /** Whether functions 1–13 may leave the fourth argument unread ahead: a call that may answer a reference is told
  *  "undecided" from its text alone, so it is never lifted nor refused, and its value is handed on only where
- *  `keepsReading` permits, so reading it ahead only calculates it twice. Only where the reading has no effect on
- *  others either: it reads no cell and draws no chart, and every other argument is a reference, which neither fails
- *  nor is refused, so nothing is decided before it is read. */
+ *  `keepsReading` permits, so reading it ahead only calculates it twice. Only for a choice whose calculation has no
+ *  effect but its value (`isCellFreeChoice`), beside arguments that are each empty or a sole reference: anything else
+ *  keeps its reading ahead, whose timing may decide a spill, a diagnostic or a chart. */
 function readingUnused(functionNumber: number, args: string[]): boolean {
   const text = args[K_INDEX];
   if (takesArrayAndK(functionNumber) || text === undefined || !argumentIsUndecided(text) || keepsReading(text)) return false;
   const others = args.filter((_, index) => index >= LEADING_ARGS && index !== K_INDEX);
-  return readsNoCell(text) && others.every((arg) => arg.trim() === "" || isSoleReference(arg.trim()));
+  return isCellFreeChoice(text) && others.every((arg) => arg.trim() === "" || isSoleReference(arg.trim()));
 }
 
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */

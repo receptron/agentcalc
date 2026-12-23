@@ -5,13 +5,15 @@
  */
 
 import { calledNames } from "./answersAlike";
-import { isBareName, writtenNames } from "./calledText";
+import { isBareName, writtenNames, type WrittenName } from "./calledText";
+import { takesArgumentCount } from "./functionArity";
+import { closingBracket } from "./referenceCalls";
 import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
 import { answersTable, functionRegistry } from "./registry";
 import { isUnion } from "./referenceAreas";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import { renderOperand } from "./expressionText";
+import { parseFunctionArgs, renderOperand } from "./expressionText";
 import type { FormulaValue } from "./types";
 
 // Built-ins that may answer a reference, or pick an argument that is one.
@@ -51,18 +53,27 @@ export const keepsReading = (text: string): boolean =>
     return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
   });
 
-// Built-ins that read cells named by text, with no reference written.
-const READS_CELLS_BY_TEXT: ReadonlySet<string> = new Set(["INDIRECT"]);
+// Built-ins whose calculation over literals reads no cell, draws no chart and answers any failure as an error value.
+const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "AND", "OR", "NOT", "RAND", "RANDBETWEEN"]);
 
-/** Whether calculating `text` reads no cell and draws no chart: no reference, range, spill or sheet is written, and
- *  every name in it is a logical or a call of a built-in that reads no cell by text and no formula text from cells.
- *  When such a text is calculated decides no other cell's answer or diagnostic. */
-export const readsNoCell = (text: string): boolean =>
+/** Whether a call written at `written` in `text` is one of `CELL_FREE_CALLS` given an argument count it takes. */
+function isCellFreeCall(text: string, written: WrittenName): boolean {
+  const name = written.name.toUpperCase();
+  const definition = CELL_FREE_CALLS.has(name) ? functionRegistry.get(name) : undefined;
+  const close = closingBracket(blankedLiterals(text), written.callOpen);
+  return (
+    definition !== undefined && close > written.callOpen && takesArgumentCount(definition, parseFunctionArgs(text.slice(written.callOpen + 1, close)).length)
+  );
+}
+
+/** Whether calculating `text` has no effect but its value: no reference, range, spill, sheet or name is written, and
+ *  every call is a choosing, logical or drawing built-in given an argument count it takes. It then reads no cell, draws
+ *  no chart and throws nothing, so when it is calculated decides no other cell's answer or diagnostic. */
+export const isCellFreeChoice = (text: string): boolean =>
   !REFERENCE_SIGN.test(blankedLiterals(text)) &&
   writtenNames(text).every((written) => {
-    const name = written.name.toUpperCase();
     if (written.isReference || isBareName(written)) return false;
-    return written.callOpen === -1 || (functionRegistry.isBuiltIn(name) && keptCall(name) && name !== DRAWS_A_CHART && !READS_CELLS_BY_TEXT.has(name));
+    return written.callOpen === -1 || isCellFreeCall(text, written);
   });
 
 /** Whether `text` reads as the one value it calculates: it calls a function, its reading may be kept, and it answers
