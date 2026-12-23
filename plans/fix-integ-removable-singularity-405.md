@@ -19,7 +19,9 @@ Decline such a reading rather than write the divisor back into the text (B(i)):
   (`MAX_REMAINDER_WORK`), both checked at every shift of the long division, which is charged the bits it rewrites; past either the check is inconclusive and the part declines. This replaced patching the cost
   case by case (review rounds 1–4). A constant or polynomial reader rejects a nonconstant divisor before any proof.
 - A declined reading still takes one of the antiderivative's `MAX_FRACTION_RATIOS` partial-fraction slots
-  (`symbolic-ratio-slots.ts`, pure), so declining frees no slot for a costlier ratio main would never have reached.
+  (`symbolic-ratio-slots.ts`, pure) where it is read. The rule kept is main's: at most that many partial-fraction
+  attempts per call. Which ratios reach them can differ from main's, since a refused split does not visit its children
+  and a declined reading never fails its denominator; a single costly ratio is costly on main too (review round 7).
 - The rules read a part as a ratio or polynomial only where the ratio's reduced divisor has every zero of the
   restriction. Any nonconstant leftover declines, a factor with no real zero included: the engine's rounded divisor can
   be 0 where the exact one has no real zero (`((x-1)^2+1000*x+1E-14-1000*x)` at 1).

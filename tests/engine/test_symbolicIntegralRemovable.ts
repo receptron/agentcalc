@@ -138,6 +138,8 @@ describe("INTEG.TEXT of a divisor or sum past the degree a rule integrates whole
     const keptPrefix = Array.from({ length: MAX_FRACTION_RATIOS }, (_, i) => `(0/(x+${String(i)})+x)`);
     answersWithinBound([...declinedPrefix, costly].join("+EXP(x)+"), "#N/A", SLOTS_SPENT_MS);
     answersWithinBound([...keptPrefix, costly].join("+EXP(x)+"), "#N/A", SLOTS_SPENT_MS);
+    const productPrefix = Array.from({ length: MAX_FRACTION_RATIOS }, (_, i) => `(x+${String(i)})*PI()*(1/(x+${String(i)}))`);
+    answersWithinBound([...productPrefix, costly].join("+EXP(x)+"), "#N/A", SLOTS_SPENT_MS);
   });
 
   it("declines a part holding more distinct divisors or bases than the restriction keeps", () => {

@@ -1,6 +1,6 @@
 /**
  * The partial-fraction attempts of one antiderivative: each ratio worked once, at most `max` distinct ratios offered in
- * all, a declined reading's included so that declining one frees no slot for a costlier one, and a denominator in x
+ * all, a declined reading's included where it is read, and a denominator in x
  * that failed once not factored again for another numerator, so a chain of sums over one denominator costs one
  * attempt. Pure but for the slots each attempt fills.
  */
