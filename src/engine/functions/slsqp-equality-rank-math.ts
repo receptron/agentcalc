@@ -200,10 +200,11 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, i
   const own = share * Math.max(norm((rows[at] ?? []).slice(0, (activeEnd[at] ?? 0) + 1)), Number.EPSILON);
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
   const roundedBelow = below.filter((j) => rounded[j] && groups[j] === groups[at]);
-  const weight = (j: number): number => below.reduce((sum, k) => sum + (reduced[at]?.[offset + k] ?? 0) * (inverse[k]?.[j] ?? 0), 0);
-  const columnNorm = (j: number): number => norm(below.map((k) => inverse[k]?.[j] ?? 0));
-  const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(weight(j)) * norm(rows[j] ?? []), 0);
-  const turn = Math.min(1, share * roundedBelow.reduce((sum, j) => sum + columnNorm(j) * norm(rows[j] ?? []), 0));
+  // Row j's size goes into its inverse column first: a large row over a tiny pivot below keeps the weight finite.
+  const sizedColumn = (j: number): number[] => below.map((k) => (inverse[k]?.[j] ?? 0) * norm(rows[j] ?? []));
+  const sizedWeight = (j: number): number => sizedColumn(j).reduce((sum, value, index) => sum + (reduced[at]?.[offset + (below[index] ?? 0)] ?? 0) * value, 0);
+  const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(sizedWeight(j)), 0);
+  const turn = Math.min(1, share * roundedBelow.reduce((sum, j) => sum + norm(sizedColumn(j)), 0));
   const firstOrder = (own + share * carried) * (turn >= TURN_COUNTED ? 1 + turn : 1);
   const turned = turn >= TURN_COUNTED ? Math.abs(diagonal[at] ?? 0) * turn * turn : 0;
   return Number.EPSILON + firstOrder + turned;

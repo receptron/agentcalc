@@ -84,4 +84,21 @@ describe("the search with LAMBDA constraints: overflow in scipy's equality reduc
     assert.deepEqual(spilled(formula("2^1023*(INDEX(p,1)-1)+INDEX(p,2)")), [1, 0, 0, -1, 16]);
     assert.deepEqual(spilled(formula("2^1022*(INDEX(p,1)-1)+0.5*INDEX(p,2)")), [1, 0, 0, -1, 16]);
   });
+
+  it("weighs a large equality over a tiny one below it as it weighs the pair scaled down, as scipy answers both (status 0)", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,0,0},,,,,,,,,LAMBDA(p,HSTACK(2^${power}*INDEX(p,2),2^(-40)*(INDEX(p,2)+INDEX(p,3)))))`;
+    assert.deepEqual(spilled(formula("990")), [0, 0, 0, 0, 8]);
+    assert.deepEqual(spilled(formula("980")), [0, 0, 0, 0, 8]);
+  });
+
+  it("is #NUM! where the learned curvature's factor carries a row and the step into products past the doubles (scipy's status 4)", () => {
+    const vars = "LET(u,INDEX(p,1)-2^28,X,u-2^28,Y,INDEX(p,2)-2^44,z,INDEX(p,3),";
+    const formula = [
+      `=MINIMIZE(LAMBDA(p,${vars}IF(u<100,-(2^28+1)*u,IF(Y<1000000,-(2^58)-(2^46)*X-(2^66+2^26)*Y,-(2^92)*(1+z^3-z^4))))),`,
+      "{268435456,17592186044416,0},,,,,,,,",
+      `LAMBDA(p,${vars}IF(u<100,HSTACK(X,-1),IF(Y<1000000,HSTACK((2^46)*(-(2^47)+X+(2^20+4+2^(-20))*Y),(2^979)*X),HSTACK(-1,-1))))))`,
+    ].join("");
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
+  });
 });

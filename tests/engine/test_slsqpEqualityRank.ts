@@ -284,6 +284,23 @@ describe("isEqualitySingular", () => {
     assert.equal(isEqualitySingular([[0, 1e300, 1e300]]), false);
   });
 
+  it("weighs a large row over a tiny pivot below it without overflowing the weight", () => {
+    assert.equal(
+      isEqualitySingular([
+        [0, 2 ** 990, 0],
+        [0, 2 ** -40, 2 ** -40],
+      ]),
+      false,
+    );
+    assert.equal(
+      isEqualitySingular([
+        [0, 2 ** 980, 0],
+        [0, 2 ** -40, 2 ** -40],
+      ]),
+      false,
+    );
+  });
+
   it("is singular where a reflector's update of a row above overflows, as dgerqf's τ times the weight does", () => {
     assert.equal(
       isEqualitySingular([

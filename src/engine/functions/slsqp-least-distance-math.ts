@@ -94,10 +94,16 @@ function throughFactor(curvature: LdlFactor, row: readonly number[]): number[] {
   return solved.map((value, i) => value / Math.sqrt(curvature.diagonal[i] ?? 0));
 }
 
-/** Whether |v| + ‖g‖·‖x‖ is finite: it bounds every partial sum of h = v + g·x however scipy's reduction rotates g
- *  and x and however its BLAS orders the products, though the exact h can be small where a product overflowed. */
-const isFormedFinite = (value: number, row: readonly number[], reference: readonly number[]): boolean =>
-  Number.isFinite(Math.abs(value) + Math.hypot(...row) * Math.hypot(...reference));
+/** E·x for E = D^½·Lᵀ: the step in the least-distance coordinates. */
+const factorApplied = (curvature: LdlFactor, x: readonly number[]): number[] =>
+  x.map((_, i) => Math.sqrt(curvature.diagonal[i] ?? 0) * x.reduce((sum, value, k) => (k >= i ? sum + (curvature.lower[k]?.[i] ?? 0) * value : sum), 0));
+
+/** Whether |v| + ‖g‖·‖x‖ and |v| + ‖g·E⁻¹‖·‖E·x‖ are finite: they bound every partial sum of h = v + g·x however
+ *  scipy's reduction rotates g and x, before or after lsi passes them through E, and however its BLAS orders the
+ *  products, though the exact h can be small where a product overflowed. */
+const isFormedFinite = (value: number, row: readonly number[], reference: readonly number[], curvature: LdlFactor): boolean =>
+  Number.isFinite(Math.abs(value) + Math.hypot(...row) * Math.hypot(...reference)) &&
+  Number.isFinite(Math.abs(value) + Math.hypot(...throughFactor(curvature, row)) * Math.hypot(...factorApplied(curvature, reference)));
 
 /** Whether some inequality row's least-distance column [g·E⁻¹, h] has a norm above COLUMN_HEADROOM, or overflows as
  *  scipy forms h, h its value at the equality-only step: the full-space column, a stand-in for the one scipy forms
@@ -106,7 +112,7 @@ export function isColumnUnrepresentable(input: SubproblemInput, reference: reado
   return input.inequalityGradients.some((row, j) => {
     const given = input.inequalityValues[j] ?? 0;
     const value = exactDot(row, reference) + given;
-    if (!isFormedFinite(given, row, reference)) return true;
+    if (!isFormedFinite(given, row, reference, input.curvature)) return true;
     return !(Math.hypot(...throughFactor(input.curvature, row), value) <= COLUMN_HEADROOM);
   });
 }
