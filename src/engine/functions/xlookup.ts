@@ -15,6 +15,8 @@ import { referenceText } from "../referenceArithmetic";
 import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
 import { referenceNamedBy } from "./chosenArgument";
+import { holdsDrawingFallback } from "../drawingFallback";
+import { FALLBACK_READING } from "../referenceCalls";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -94,8 +96,17 @@ function arrayShape(arg: string, context: FunctionContext): ArrayShape | null {
  *  #DIV/0!); left out or written empty it is #N/A. */
 const notFoundAnswer = (args: string[], context: FunctionContext): FormulaValue => {
   const written = args[3];
-  return written === undefined || written.trim() === "" ? NA_ERROR : context.evaluateFormula(written);
+  if (written === undefined || written.trim() === "") return NA_ERROR;
+  return holdsDrawingFallback(args, FALLBACK_READING) ? heldFallbackAnswer(written, context) : context.evaluateFormula(written);
 };
+
+/** A drawing if_not_found left as written ahead (drawingFallback.ts), read as the reference it names, once: a blank cell
+ *  is a blank element, as a blank cell XLOOKUP finds is. */
+function heldFallbackAnswer(written: string, context: FunctionContext): FormulaValue {
+  const reference = referenceNamedBy(written, context);
+  if (reference === null) return context.evaluateFormula(written);
+  return context.isBlankReference?.(reference) === true ? BLANK_ELEMENT : context.evaluateFormula(reference);
+}
 
 /** The two modes at `matchAt` and `searchAt`, each defaulting as XLOOKUP and XMATCH default them. */
 function writtenModes(args: string[], context: FunctionContext, matchAt: number, searchAt: number): { mode: number; search: number } | SpreadsheetError {
