@@ -73,7 +73,7 @@ const literal = (matrix: Matrix): string => `{${matrix.map((row) => row.join(","
 const completedSide = (matrix: Matrix, svd: Svd): Matrix => (matrix.length >= (matrix[0]?.length ?? 0) ? svd.u : svd.v);
 
 describe("rotationRounding", () => {
-  it("adds a rotation's own rounding to what its pair carried, both columns alike under a quarter turn", () => {
+  it("adds a rotation's own rounding to what its pair carried, both columns alike under a 45° turn", () => {
     const [first, second] = rotatedRoundings([0, 0], [1, 1], { cos: 1, sin: 0 }, 2);
     assert.ok(first > 0 && first < 1e-14 && second > 0 && second < 1e-14);
     const [a, b] = rotatedRoundings([1e-10, 3e-10], [1, 2], { cos: Math.SQRT1_2, sin: -Math.SQRT1_2 }, 3);
