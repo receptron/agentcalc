@@ -299,18 +299,13 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
   return studentUpperQuantileHalf(q, df, tailTarget(q), CAPPED_BELOW_LARGEST);
 }
 
-/** A root past a rule's cap: a capped rule answers its cap; past the largest double there is no answer. */
-const pastCapAnswer = (rule: BracketRule): number => (rule.cap < Number.MAX_VALUE ? rule.cap : Number.NaN);
-
 /** The t ≥ 0 with P(|T| > t) = 1 − level for 0 < level < 1. In the body the mass P(0 < T < t) = level/2 is solved
  *  from the level itself: below a level of ½, ½ − (1 − level)/2 loses what 1 − level rounded away, which a tiny ν
  *  magnifies many times in t. From ½ up the two targets are the same double. Where the mass has a closed form to a
- *  double's digits (a tiny ν, or a mass linear in t), t comes from it, within 1e-12 (small-level-critical-math). A
- *  tiny ν's t past the rule's cap answers as the search's contract says (pastCapAnswer). */
+ *  double's digits (a tiny ν, or a mass linear in t), t comes from it, within 1e-12 (small-level-critical-math),
+ *  always below the cap. */
 function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
-  const tiny = tinyFreedomCritical(level, df);
-  if (tiny !== null) return tiny <= rule.cap ? tiny : pastCapAnswer(rule);
-  const closed = linearCritical(level, df, studentDensityAtZero(df));
+  const closed = tinyFreedomCritical(level, df) ?? linearCritical(level, df, studentDensityAtZero(df));
   return closed ?? studentUpperQuantileHalf((1 - level) / 2, df, tailTarget((1 - level) / 2), rule, level / 2);
 }
 

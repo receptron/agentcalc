@@ -29,6 +29,7 @@ import { farShapeDifference } from "../../src/engine/functions/far-shape-differe
 import { LN2_PAIR } from "../../src/engine/functions/double-double-log-math.ts";
 import { normalPosteriorReach } from "../../src/engine/functions/normal-posterior-reach-math.ts";
 import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
+import { subnormalFreedomCritical } from "../../src/engine/functions/small-level-critical-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { Read } from "../../src/engine/functions/table-args.ts";
@@ -245,9 +246,12 @@ const directPins = referenceCases("bayes-normal-far-distance-reference.json", is
 // Within the band the log route answers on either side, exempt from keeping the search's bits; mpmath's distance decides.
 const takesLogRouteAt = ({ alpha, level, distance }: DirectPin): boolean =>
   Math.abs(distance) <= DISTANCE_AMBIGUITY || distance > 0 || isRootPastCap(studentCritical(level, 2 * alpha));
+// Below the cap at a subnormal ν the closed form answers, not the search, whose mass and target are subnormal doubles.
+const takesClosedFormAt = ({ alpha, level }: DirectPin): boolean => subnormalFreedomCritical(level, 2 * alpha) !== null;
 const matchesPin = (found: Read<number[]>, pin: DirectPin, search: number): boolean => {
   if (pin.reach === undefined) return found === NUM_ERROR;
   if (!Array.isArray(found)) return false;
+  if (takesClosedFormAt(pin) && !takesLogRouteAt(pin)) return close(found[5], pin.reach, MPMATH_AGREEMENT);
   return takesLogRouteAt(pin) ? close(found[5], pin.reach, MPMATH_AGREEMENT) && !Object.is(found[5], search) : Object.is(found[5], search);
 };
 
