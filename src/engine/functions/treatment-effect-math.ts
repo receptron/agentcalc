@@ -8,7 +8,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fitRegression } from "./linest-math";
-import { etasAt, fitLogit, logistic } from "./logit-math";
+import { etasAt, fitLogit, logistic, type LogitData, type LogitFit } from "./logit-math";
 import { dot } from "./projection";
 import type { ScaledNumber } from "./scaledNumber";
 import { augmentedMeans, layoutOf, standardErrors, type Observation } from "./treatment-effect-sandwich-math";
@@ -60,9 +60,9 @@ function designOf(columns: readonly number[][], ts: readonly number[]): Design {
 /** Each row's propensity, p and 1 − p from opposite sides of the logistic; #NUM! when the logit is separated or does
  *  not settle. A design at least as wide as it is tall is one of those, refused before its information matrix, which
  *  would cost the width squared, is built. */
-function fittedPropensities(ts: number[], design: number[][]): Read<Propensity[]> {
+export function fittedPropensities(ts: number[], design: number[][], logitFitter: (data: LogitData) => Read<LogitFit> = fitLogit): Read<Propensity[]> {
   if (design.length >= ts.length) return NUM_ERROR;
-  const fit = fitLogit({ ys: ts, design });
+  const fit = logitFitter({ ys: ts, design });
   if (isSpreadsheetErrorValue(fit)) return NUM_ERROR;
   return etasAt(design, fit.coefficients).map((eta) => ({ p: logistic(eta), q: logistic(-eta) }));
 }

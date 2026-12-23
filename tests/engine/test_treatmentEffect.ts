@@ -5,6 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { fittedPropensities } from "../../src/engine/functions/treatment-effect-math.ts";
 import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -324,13 +326,13 @@ describe("TREATMENT.EFFECT at the ends of the doubles", () => {
   });
 });
 
-describe("PROPENSITY", () => {
-  const scoresAt = (labels: readonly number[], unit: number): CellValue[][] =>
-    spilledBeside(
-      "=PROPENSITY(A1:A6,B1:B6)",
-      labels.map((t, i) => [t, i < 3 ? -unit : unit]),
-    );
+const scoresAt = (labels: readonly number[], unit: number): CellValue[][] =>
+  spilledBeside(
+    "=PROPENSITY(A1:A6,B1:B6)",
+    labels.map((t, i) => [t, i < 3 ? -unit : unit]),
+  );
 
+describe("PROPENSITY", () => {
   it("does not depend on a covariate's units: each stratum's share, or #NUM! when separated", () => {
     [1, 1e12].forEach((unit) => {
       const shares = scoresAt([0, 0, 1, 1, 1, 0], unit).map((row) => row[0]);
@@ -340,6 +342,22 @@ describe("PROPENSITY", () => {
       );
       assert.deepEqual(scoresAt([0, 0, 0, 1, 1, 1], unit), [["#NUM!"]], String(unit));
     });
+  });
+
+  it("lays a treat grid of several rows and columns out as it is", () => {
+    const answer = spilledBeside("=PROPENSITY(A1:C2,A3:C4)", [
+      [0, 0, 1],
+      [1, 1, 0],
+      [-1, -1, -1],
+      [1, 1, 1],
+    ]);
+    assert.equal(answer.length, 2, JSON.stringify(answer));
+    [1, 2].forEach((thirds, row) =>
+      assert.ok(
+        [0, 1, 2].every((column) => close(answer[row]?.[column], thirds / 3)),
+        JSON.stringify(answer),
+      ),
+    );
   });
 
   it("lays its answers out as treat", () => {
@@ -352,6 +370,21 @@ describe("PROPENSITY", () => {
       [1, 1, 1, 2, 2, 2].every((thirds, i) => close(answer[0]?.[i], thirds / 3)),
       JSON.stringify(answer),
     );
+  });
+});
+
+describe("PROPENSITY's refusals", () => {
+  it("refuses a treat that is not 0 and 1", () => {
+    assert.deepEqual(scoresAt([0, 0, 1, 1, 1, 0.5], 1), [["#NUM!"]]);
+  });
+
+  it("refuses a design at least as wide as it is tall before the logit is fitted", () => {
+    const neverFitted = (): never => assert.fail("the logit was fitted");
+    const ts = [0, 1, 0];
+    [3, 4].forEach((width) => {
+      const design = Array.from({ length: width }, (_, j) => ts.map((_, i) => (i + 1) ** j));
+      assert.equal(fittedPropensities(ts, design, neverFitted), NUM_ERROR);
+    });
   });
 
   it("refuses a design at least as wide as it is tall, as TREATMENT.EFFECT does", () => {

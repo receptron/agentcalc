@@ -82,7 +82,8 @@ const propensityHandler: FunctionHandler = (args, context) => {
   if (!isBinaryOutcome(read.ys)) return NUM_ERROR;
   const scores = propensityScores(read.ys, read.columns);
   if (isSpreadsheetErrorValue(scores)) return scores;
-  return treatGrid.length === 1 && scores.length > 1 ? [scores] : scores.map((score) => [score]);
+  const width = treatGrid[0]?.length ?? 0;
+  return treatGrid.map((_, row) => scores.slice(row * width, (row + 1) * width));
 };
 
 functionRegistry.register({
