@@ -72,6 +72,8 @@ SMALLEST = 5e-324
 # where it overflows though t is finite, and beside the levels whose t passes the search's cap. Past 2164·SMALLEST t passes the largest
 # double, beyond LOG_T_RANGE.
 TINY_DF_CAP_CASES = [(n * SMALLEST, 2 * SMALLEST, 1.0, SMALLEST) for n in (1, 100, 1500, 2000, 2162, 2163, 2164)]
+# The same ν with a scale of 3/2 (α = SMALLEST, κ = 4, β = 9·SMALLEST), so the scale's own log is checked too.
+TINY_DF_CAP_CASES.append((1500 * SMALLEST, 2 * SMALLEST, 4.0, 9 * SMALLEST))
 
 
 def mass(t, nu):
