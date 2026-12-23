@@ -55,7 +55,17 @@ describe(`SignedWriter's shared rules (seed ${SEED}; rerun with SIGNED_WRITER_SE
       const store = new ExprStore();
       const writer = make(store);
       [2, 0.5, 1e-320].forEach((magnitude) => assert.equal(writer.number(-magnitude), store.negateNode(store.number(magnitude))));
+      [0, -0].forEach((zero) => assert.equal(writer.number(zero), store.number(0)));
       assert.equal(writer.negate(store.number(0)), store.number(0));
+    });
+
+    it(`${name} pulls a minus out of either factor of a product`, () => {
+      const store = new ExprStore();
+      const writer = make(store);
+      const [x, y] = [parsedIn(store, "x"), parsedIn(store, "y")];
+      const product = store.negateNode(store.arithmetic("*", x, y));
+      assert.equal(writer.multiply(store.negateNode(x), y), product);
+      assert.equal(writer.multiply(x, store.negateNode(y)), product);
     });
   });
 });
