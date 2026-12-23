@@ -11,14 +11,14 @@ import { classData, pointsOf, sortedCodes, type ClassData } from "./class-data-m
 import { sampleSeed } from "./sample-math";
 import { cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
 import { isClassifying, type TreeCriterion } from "./tree-criterion-math";
-import { fitTree, toFloat32, type TreeOptions } from "./tree-math";
+import { fitTree, mostNodes, toFloat32, type TreeOptions } from "./tree-math";
 import { TREE_OUTPUTS, TREE_PARTS, treePrediction, treeTable, type FittedTree } from "./tree-table-math";
 import { wordArg } from "./wordArg";
 
 const CRITERION_WORDS = ["gini", "entropy", "log_loss", "squared_error", "friedman_mse"] as const;
 // scikit-learn draws a fresh seed when random_state is None; a formula takes 0, as KMEANS and MCD, to answer the same each time.
 const DEFAULT_SEED = 0;
-// Each node keeps a share per class, so classes × nodes (at most 2·rows − 1) is what a fit holds; past this it is #NUM!.
+// Each node keeps a share per class, so classes × the most nodes the settings allow is what a fit may hold; past this it is #NUM!.
 const MAX_TREE_VALUES = 2 ** 24;
 const DEFAULT_MIN_LEAF = 1;
 
@@ -103,7 +103,7 @@ function fittedTree(args: string[], context: FunctionContext, places: Places): R
   if (isSpreadsheetErrorValue(x)) return x;
   if (isSpreadsheetErrorValue(targets)) return targets;
   const width = targets.classes ? targets.classes.length : 1;
-  if (width * (2 * x.length - 1) > MAX_TREE_VALUES) return NUM_ERROR;
+  if (width * mostNodes(x.length, options) > MAX_TREE_VALUES) return NUM_ERROR;
   const tree: FittedTree = { nodes: fitTree({ x, y: targets.y, width }, options), classes: targets.classes, features: x[0]?.length ?? 0 };
   return isFinitelyFitted(tree) ? { tree, data } : NUM_ERROR;
 }

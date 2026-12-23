@@ -19,7 +19,7 @@ Add `TREE(known_x, known_y, [max_depth], [min_leaf], [criterion], [part], [seed]
   updates and its float32 X are all reproduced, so features of equal improvement resolve as sklearn resolves them.
 - Entropy's ln is the correctly rounded one (double-double log). V8's Math.log and macOS's libm can each be an ulp off, so
   scikit-learn on macOS can break an entropy near-tie differently; that platform difference is documented, not matched.
-- A fit refuses (#NUM!) when classes × nodes would pass a fixed budget, and the rules walk refuses (#VALUE!) as soon as
+- A fit refuses (#NUM!) when classes × the most nodes its rows, max_depth and min_leaf allow would pass a fixed budget, and the rules walk refuses (#VALUE!) as soon as
   one path passes a cell's length, so neither builds what it cannot return.
 
 ## Files

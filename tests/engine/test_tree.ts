@@ -11,6 +11,8 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { featureImportances, fitTree, leafOf, LEAF, toFloat32, type TreeNode } from "../../src/engine/functions/tree-math.ts";
 import { TREE_CRITERIA, type TreeCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
+import { treePrediction } from "../../src/engine/functions/tree-table-math.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 type Label = number | string;
 
@@ -262,6 +264,8 @@ const TRAINING: StoredCellValue[][] = [
 const CHAIN_ROWS = 2500;
 // Each of these rows its own class, so a full tree holds more shares than a fit is allowed.
 const MANY_CLASSES = 3000;
+// A side whose square is the sheet's cell limit.
+const SHEET_SIDE = 1024;
 const answer = (formula: string, rows: StoredCellValue[][] = TRAINING): CellValue[][] => spilledBeside(formula, rows);
 
 describe("TREE and TREE.PREDICT as formulas", () => {
@@ -357,9 +361,33 @@ describe("TREE's limits", () => {
     assert.equal(answer(`=TREE(A1:A${CHAIN_ROWS},B1:B${CHAIN_ROWS},,,,"nodes")`, rows).length, 2 * CHAIN_ROWS);
   });
 
-  it("answers #NUM! when the classes' shares at every node would pass what a fit holds", () => {
-    const rows: StoredCellValue[][] = Array.from({ length: MANY_CLASSES }, (_, row) => [row, row]);
-    assert.deepEqual(answer(`=TREE(A1:A${MANY_CLASSES},B1:B${MANY_CLASSES},,,,"importance")`, rows), [["#NUM!"]]);
+  it("answers #NUM! when the classes' shares at the most nodes the settings allow would pass what a fit holds", () => {
+    const rows: StoredCellValue[][] = Array.from({ length: MANY_CLASSES }, (_, row) => [0, row]);
+    const formula = (depth: string): string => `=TREE(A1:A${MANY_CLASSES},B1:B${MANY_CLASSES},${depth},,,"importance")`;
+    assert.deepEqual(answer(formula(""), rows), [["#NUM!"]]);
+    assert.deepEqual(answer(formula("1"), rows), [
+      ["feature", "importance"],
+      ["x1", 0],
+    ]);
+  });
+
+  it("answers #NUM! for a probability spill past the sheet's cells, its header row counted", () => {
+    const classes = Array.from({ length: SHEET_SIDE }, (_, at) => at);
+    const leaf: TreeNode = {
+      depth: 0,
+      left: LEAF,
+      right: LEAF,
+      feature: LEAF,
+      threshold: Number.NaN,
+      samples: SHEET_SIDE,
+      impurity: 0,
+      value: classes.map(() => 1 / SHEET_SIDE),
+    };
+    const points = (count: number): number[][] => Array.from({ length: count }, () => [0]);
+    const tree = { nodes: [leaf], classes, features: 1 };
+    assert.equal(treePrediction(tree, points(SHEET_SIDE), "proba", false), NUM_ERROR);
+    const fitting = treePrediction(tree, points(SHEET_SIDE - 1), "proba", false);
+    assert.ok(Array.isArray(fitting) && fitting.length === SHEET_SIDE);
   });
 });
 

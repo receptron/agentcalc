@@ -77,7 +77,8 @@ function rulesTable(tree: FittedTree): Read<CellArray> {
   return rows ? [RULE_HEADER, ...rows] : VALUE_ERROR;
 }
 
-function nodesTable(tree: FittedTree): CellArray {
+function nodesTable(tree: FittedTree): Read<CellArray> {
+  if (!fitsInSheet(tree.nodes.length + 1, NODE_HEADER.length)) return NUM_ERROR;
   const rows = tree.nodes.map((node, id): CellValue[] => {
     const split: CellValue[] = node.feature === LEAF ? ["", ""] : [featureName(node.feature), node.threshold];
     return [id, node.depth, ...split, node.left, node.right, node.samples, node.impurity, predictionOf(tree, node)];
@@ -85,17 +86,19 @@ function nodesTable(tree: FittedTree): CellArray {
   return [NODE_HEADER, ...rows];
 }
 
-const importanceTable = (tree: FittedTree): CellArray => [
-  ["feature", "importance"],
-  ...featureImportances(tree.nodes, tree.features).map((importance, feature) => [featureName(feature), importance]),
-];
+const IMPORTANCE_HEADER = ["feature", "importance"];
+
+function importanceTable(tree: FittedTree): Read<CellArray> {
+  if (!fitsInSheet(tree.features + 1, IMPORTANCE_HEADER.length)) return NUM_ERROR;
+  return [IMPORTANCE_HEADER, ...featureImportances(tree.nodes, tree.features).map((importance, feature) => [featureName(feature), importance])];
+}
 
 const sized = (table: Read<CellArray>): Read<CellArray> => (Array.isArray(table) && !fitsInSheet(table.length, table[0]?.length ?? 0) ? NUM_ERROR : table);
 
 /** TREE's spill for `part`. */
 export function treeTable(tree: FittedTree, part: TreePart): Read<CellArray> {
-  if (part === "nodes") return sized(nodesTable(tree));
-  if (part === "importance") return sized(importanceTable(tree));
+  if (part === "nodes") return nodesTable(tree);
+  if (part === "importance") return importanceTable(tree);
   return rulesTable(tree);
 }
 

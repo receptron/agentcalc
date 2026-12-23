@@ -123,6 +123,12 @@ export function fitTree(data: TreeData, options: TreeOptions): TreeNode[] {
   return nodes;
 }
 
+/** The most nodes a fit can make: every leaf holds min_leaf rows (or is the root) and none lies deeper than max_depth. */
+export function mostNodes(rows: number, options: TreeOptions): number {
+  const leaves = Math.min(Math.max(1, Math.floor(rows / options.minLeaf)), 2 ** options.maxDepth);
+  return 2 * leaves - 1;
+}
+
 /** The leaf a float32 point reaches: scikit-learn's `apply`. */
 export function leafOf(nodes: readonly TreeNode[], point: readonly number[]): number {
   const at = { node: 0 };

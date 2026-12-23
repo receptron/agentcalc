@@ -34,6 +34,9 @@ SORT_OUT = OUT.with_name("tree-sort-reference.json")
 ENTROPY_OUT = OUT.with_name("tree-entropy-reference.json")
 LN_DIGITS = 60
 ENTROPY_MAX_ROWS = 60
+CONSTANT_PAIR_SEEDS = 6
+# The counts at which macOS libm's log was found an ulp off; kept whatever the generating host's libm does.
+PINNED_ENTROPY_COUNTS = [[14, 23], [23, 14]]
 GAS = float("inf")
 SEED = 400
 CLASSIFIERS = {"gini", "entropy", "log_loss"}
@@ -145,6 +148,15 @@ def float32_edges():
     add("near-constant column", near, [k // 6 for k in range(12)], seed=4)
     chain = [[k * 6e-8] for k in range(20)]
     add("threshold chain", chain, [k // 10 for k in range(20)], "squared_error")
+    # float32(1 + 1e-7) is the next float32 above 1, so the two stay together where a double sum would part them.
+    add("float32 sum at the split", [[1.0], [1.0000001192092896], [2.0]], [0, 1, 1])
+    pair = [1.0, 1.0000001192092896]
+    beside = [[pair[k % 2], (k // 2) % 2, (k // 2) % 2] for k in range(8)]
+    add("float32 sum beside tied columns", beside, [k % 2 for k in range(8)], seed=3)
+    # The pair is constant once summed in float32, which sets it aside and so changes the seeded draws at the children.
+    rows = [[pair[k % 2], (k // 2) % 2, (k // 2) % 2, k // 8] for k in range(16)]
+    for seed in range(CONSTANT_PAIR_SEEDS):
+        add(f"float32 constant pair, seed {seed}", rows, [2 * (k // 8) + (k // 2) % 2 for k in range(16)], seed=seed)
     big = [[1e30 * (k + 1)] for k in range(8)]
     add("large values", big, [k % 3 for k in range(8)], new_x=[[1e30], [2.5e30], [9e30]])
 
@@ -248,15 +260,12 @@ def entropy_of(counts, ln):
 
 
 def entropies():
-    """Two-class entropies, as _criterion.pyx sums them, with ln correctly rounded, at the counts where this platform's
-    libm log is not; scikit-learn's own impurity there follows that libm, so the engine is checked against the rounded ln."""
-    out = []
-    for n in range(2, ENTROPY_MAX_ROWS + 1):
-        for k in range(1, n):
-            counts = [k, n - k]
-            if entropy_of(counts, math.log) != entropy_of(counts, rounded_ln):
-                out.append({"counts": counts, "impurity": entropy_of(counts, rounded_ln)})
-    assert out, "every libm log here is correctly rounded; pick counts another way"
+    """Two-class entropies, as _criterion.pyx sums them, with ln correctly rounded, at the pinned counts and wherever this
+    host's libm log is not correctly rounded; scikit-learn's own impurity there follows that libm, not the rounded ln."""
+    found = [[k, n - k] for n in range(2, ENTROPY_MAX_ROWS + 1) for k in range(1, n)]
+    found = [counts for counts in found if entropy_of(counts, math.log) != entropy_of(counts, rounded_ln)]
+    chosen = PINNED_ENTROPY_COUNTS + [counts for counts in found if counts not in PINNED_ENTROPY_COUNTS]
+    out = [{"counts": counts, "impurity": entropy_of(counts, rounded_ln)} for counts in chosen]
     ENTROPY_OUT.write_text(json.dumps({"cases": out}) + "\n")
 
 
