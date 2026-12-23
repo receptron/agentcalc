@@ -219,5 +219,6 @@ import "./control-chart";
 import "./trend-tests";
 import "./sample-shape";
 import "./forecast-evaluation";
+import "./croston";
 
 export { functionRegistry } from "../registry";
