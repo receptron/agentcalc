@@ -9,7 +9,7 @@
 import { twoProduct, twoSum } from "./double-double-math";
 import { exactPowerSeries } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
-import { scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
@@ -114,12 +114,6 @@ const SMALLEST_NORMAL = 2.2250738585072014e-308;
 const SCALED_ERROR_LIMIT = 2 ** -40;
 const ROUNDING = Number.EPSILON;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
-
-/** A size with a bound on its absolute error. */
-interface SizeWithError {
-  readonly value: ScaledNumber;
-  readonly uncertainty: ScaledNumber;
-}
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
  *  of that keeps its precision it is the answer, bit for bit. Where one overflows, loses bits to a product rounded
@@ -264,7 +258,7 @@ function scaledComparison(a: Series, p: readonly number[], k: number, r: number,
   };
   const moved = sameSignSum(weights.map(({ j }) => sized(weightDistance(r, j, k), j)).filter((move) => move.mantissa !== 0));
   const scale = sameSignSum(weights.filter(({ weight }) => weight !== 0).map(({ j, weight }) => sized(scaledOf(weight), j)));
-  return withinLimit({ value: scale, uncertainty: moved });
+  return isWithinRelativeLimit(scale, moved, SCALED_ERROR_LIMIT);
 }
 
 /** Whether the plain step for p_k's weights, each off r·j + (j − k), stay within the limit of the step's own size, the
@@ -287,15 +281,6 @@ const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(
 /** The product of scaled factors times `by`, as a piece. */
 function timesAll(factors: readonly ScaledNumber[], by = 1): [number, number] {
   return factors.reduce<[number, number]>(([mantissa, exponent], factor) => [mantissa * factor.mantissa, exponent + factor.exponent], [by, 0]);
-}
-
-/** Whether an error bound is finite and below the limit times the size it bounds; an exact 0 passes. */
-function withinLimit(term: SizeWithError): boolean {
-  const { value, uncertainty } = term;
-  if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
-  if (uncertainty.mantissa === 0) return true;
-  if (value.mantissa === 0) return false;
-  return timesPowerOfTwo(uncertainty.mantissa / Math.abs(value.mantissa), uncertainty.exponent - value.exponent) <= SCALED_ERROR_LIMIT;
 }
 
 /** a^n for a whole n ≥ 0 by repeated squaring, which needs no a_0 ≠ 0. */
