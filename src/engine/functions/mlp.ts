@@ -19,12 +19,13 @@ import {
   MLP_PARTS,
   MLP_TASKS,
   networkOf,
+  outcomeOf,
   startingWeights,
   targetsOf,
   trained,
-  type Targets,
+  type Outcome,
 } from "./mlp-table-math";
-import { cellGrid, isLeftOut, type Read } from "./table-args";
+import { cellGrid, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 /** Where a call's settings stand: MLP.PREDICT has new_x fifth, which moves the rest one place on. */
@@ -40,39 +41,39 @@ const [X_INDEX, Y_INDEX, HIDDEN_INDEX, WEIGHTS_INDEX, NEW_INDEX] = [0, 1, 2, 3, 
 interface Fitted {
   fit: MlpFit;
   network: Network;
-  targets: Targets;
+  outcome: Outcome;
   data: ClassData;
   points: number[][];
 }
 
 /** The data, the outcome coded for the task, and the network the settings describe. */
-function setUp(args: string[], context: FunctionContext, places: Places): Read<{ data: ClassData; targets: Targets; network: Network }> {
+function setUp(args: string[], context: FunctionContext, places: Places): Read<{ data: ClassData; outcome: Outcome; network: Network }> {
   const [task, activation] = [wordArg(args, context, places.task, MLP_TASKS, "classification"), wordArg(args, context, places.activation, ACTIVATIONS, "relu")];
   if (isSpreadsheetErrorValue(task)) return task;
   if (isSpreadsheetErrorValue(activation)) return activation;
   const data = classData(cellGrid(args, context, Y_INDEX), cellGrid(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
   if (data.rows.length === 0) return NUM_ERROR;
-  const hidden = hiddenSizes(cellGrid(args, context, HIDDEN_INDEX));
+  const hidden = hiddenSizes(cellGridUnlessOversized(args, context, HIDDEN_INDEX));
   if (isSpreadsheetErrorValue(hidden)) return hidden;
-  const targets = targetsOf(data, task);
-  if (isSpreadsheetErrorValue(targets)) return targets;
-  return { data, targets, network: networkOf(data.rows[0]?.length ?? 0, hidden, targets, activation) };
+  const outcome = outcomeOf(data, task);
+  if (isSpreadsheetErrorValue(outcome)) return outcome;
+  return { data, outcome, network: networkOf(data.rows[0]?.length ?? 0, hidden, outcome.classes, activation) };
 }
 
 /** The network trained, with the points `pointsFor` reads to predict at: #NUM! past the bounds on weights and work
- *  (checked before training) or for a result not finite. */
+ *  (checked before the weights are read or the outcome laid out) or for a result not finite. */
 function fitted(args: string[], context: FunctionContext, places: Places, pointsFor: (data: ClassData) => Read<number[][]>): Read<Fitted> {
   const setting = setUp(args, context, places);
   if (isSpreadsheetErrorValue(setting)) return setting;
-  const { data, targets, network } = setting;
+  const { data, outcome, network } = setting;
   const points = pointsFor(data);
   if (isSpreadsheetErrorValue(points)) return points;
   if (!isWithinBounds(network, data.rows.length, points.length)) return NUM_ERROR;
-  const start = startingWeights(cellGrid(args, context, WEIGHTS_INDEX), parameterCount(network.sizes));
+  const start = startingWeights(cellGridUnlessOversized(args, context, WEIGHTS_INDEX), parameterCount(network.sizes));
   if (isSpreadsheetErrorValue(start)) return start;
-  const fit = trained(data.rows, targets, network, start);
-  return isSpreadsheetErrorValue(fit) ? fit : { fit, network, targets, data, points };
+  const fit = trained(data.rows, targetsOf(outcome), network, start);
+  return isSpreadsheetErrorValue(fit) ? fit : { fit, network, outcome, data, points };
 }
 
 // MLP(known_x, known_y, hidden, initial_weights, [activation], [part], [task])
@@ -95,7 +96,7 @@ const predictHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(output)) return output;
   const result = fitted(args, context, PREDICT_PLACES, (data) => pointsArg(args, context, data));
   if (isSpreadsheetErrorValue(result)) return result;
-  return mlpPrediction(result.fit, result.network, result.targets.classes, result.points, output, result.data.byRows);
+  return mlpPrediction(result.fit, result.network, result.outcome.classes, result.points, output, result.data.byRows);
 };
 
 const READING =
@@ -110,7 +111,7 @@ const SETTINGS =
     minArgs: 4,
     maxArgs: 7,
     description: `Multilayer perceptron trained by L-BFGS as scikit-learn's MLPClassifier / MLPRegressor(solver="lbfgs"): ${READING}; ${SETTINGS}; part "weights" (the default) spills the trained weights packed as initial_weights is, "loss" the final loss, "n_iter" the iterations, "converged" whether L-BFGS-B converged (not an Excel function)`,
-    examples: ["MLP(B2:C40, D2:D40, 3, F2:F14)", 'MLP(B2:C40, D2:D40, {4,2}, F2:F25, "tanh", "loss")', 'MLP(B2:C40, D2:D40, 3, F2:F13, , , "regression")'],
+    examples: ["MLP(B2:C40, D2:D40, 3, F2:F14)", 'MLP(B2:C40, D2:D40, {4,2}, F2:F26, "tanh", "loss")', 'MLP(B2:C40, D2:D40, 3, F2:F14, , , "regression")'],
   },
   {
     name: "MLP.PREDICT",

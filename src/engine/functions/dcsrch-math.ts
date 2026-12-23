@@ -1,8 +1,9 @@
 /**
  * MINPACK-2's line search dcsrch with its step rule dcstep, as scipy's L-BFGS-B calls them: from a start's value
  * and slope, each trial step's value and slope give the next trial, until the strong Wolfe conditions hold or one
- * of its warnings stops it, both of which accept the step last tried. One rule is added: a value or a step that is
- * not a finite number (a failed evaluation) bisects the bracket. Pure.
+ * of its warnings stops it, both of which accept the step last tried. By default one rule is added: a value or a step
+ * that is not a finite number (a failed evaluation) bisects the bracket; SCIPY_RULES keep SciPy's C instead, where such
+ * values pass through and C's fmax / fmin ignore a NaN. Pure.
  */
 
 /** A step along the search direction, the value there and the slope along the direction. */
@@ -34,7 +35,24 @@ export interface DcsrchState {
   stmin: number;
   stmax: number;
   step: number;
+  rules: DcsrchRules;
 }
+
+/** How a search treats values that are not finite: the maximum, minimum and sign it takes, and whether a failed
+ *  evaluation is read as +∞ with slope 0 and bisects the bracket. */
+export interface DcsrchRules {
+  max: (a: number, b: number) => number;
+  min: (a: number, b: number) => number;
+  sign: (value: number) => number;
+  bisectsFailures: boolean;
+}
+
+/** C's fmax and fmin, which take the other operand when one is NaN. */
+export const fmax = (a: number, b: number): number => (Number.isNaN(a) ? b : Number.isNaN(b) ? a : Math.max(a, b));
+export const fmin = (a: number, b: number): number => (Number.isNaN(a) ? b : Number.isNaN(b) ? a : Math.min(a, b));
+
+const BISECTING_RULES: DcsrchRules = { max: Math.max, min: Math.min, sign: Math.sign, bisectsFailures: true };
+export const SCIPY_RULES: DcsrchRules = { max: fmax, min: fmin, sign: (value) => value / Math.abs(value), bisectsFailures: false };
 
 export type DcsrchOutcome = { done: true } | { done: false; state: DcsrchState };
 
@@ -45,7 +63,7 @@ const P66 = 0.66;
 const CUBIC = 3;
 
 /** dcsrch's START: the state before the first trial at `step`. */
-export function dcsrchStart(start: { value: number; slope: number }, step: number, limits: DcsrchLimits): DcsrchState {
+export function dcsrchStart(start: { value: number; slope: number }, step: number, limits: DcsrchLimits, rules = BISECTING_RULES): DcsrchState {
   const origin = { step: 0, value: start.value, slope: start.slope };
   const width = limits.stpmax - limits.stpmin;
   return {
@@ -60,18 +78,19 @@ export function dcsrchStart(start: { value: number; slope: number }, step: numbe
     stmin: 0,
     stmax: step + XTRAPU * step,
     step,
+    rules,
   };
 }
 
 /** The cubic's θ and scale s through two samples, as dcstep forms them. */
-function cubicParts(a: StepSample, b: StepSample): { theta: number; s: number } {
+function cubicParts(a: StepSample, b: StepSample, { max }: DcsrchRules): { theta: number; s: number } {
   const theta = (CUBIC * (a.value - b.value)) / (b.step - a.step) + a.slope + b.slope;
-  return { theta, s: Math.max(Math.abs(theta), Math.abs(a.slope), Math.abs(b.slope)) };
+  return { theta, s: max(Math.abs(theta), max(Math.abs(a.slope), Math.abs(b.slope))) };
 }
 
 /** dcstep's first case: a higher value; the cubic step, or halfway to the quadratic one, toward the best step. */
-function higherValueStep(x: StepSample, p: StepSample): number {
-  const { theta, s } = cubicParts(x, p);
+function higherValueStep(x: StepSample, p: StepSample, rules: DcsrchRules): number {
+  const { theta, s } = cubicParts(x, p, rules);
   const root = s * Math.sqrt((theta / s) ** 2 - (x.slope / s) * (p.slope / s));
   const gamma = p.step < x.step ? -root : root;
   const r = (gamma - x.slope + theta) / (gamma - x.slope + gamma + p.slope);
@@ -81,8 +100,8 @@ function higherValueStep(x: StepSample, p: StepSample): number {
 }
 
 /** dcstep's second case: the slope changes sign; the cubic or the secant step, whichever is further from p. */
-function signChangeStep(x: StepSample, p: StepSample): number {
-  const { theta, s } = cubicParts(x, p);
+function signChangeStep(x: StepSample, p: StepSample, rules: DcsrchRules): number {
+  const { theta, s } = cubicParts(x, p, rules);
   const root = s * Math.sqrt((theta / s) ** 2 - (x.slope / s) * (p.slope / s));
   const gamma = p.step > x.step ? -root : root;
   const r = (gamma - p.slope + theta) / (gamma - p.slope + gamma + x.slope);
@@ -94,24 +113,25 @@ function signChangeStep(x: StepSample, p: StepSample): number {
 /** dcstep's third case: the slope keeps its sign and shrinks; the cubic step when the cubic tends to infinity along
  *  the step, else the far limit, against the secant step. */
 function shrinkingSlopeStep(x: StepSample, y: StepSample, p: StepSample, state: DcsrchState): number {
-  const { theta, s } = cubicParts(x, p);
-  const root = s * Math.sqrt(Math.max(0, (theta / s) ** 2 - (x.slope / s) * (p.slope / s)));
+  const { max, min } = state.rules;
+  const { theta, s } = cubicParts(x, p, state.rules);
+  const root = s * Math.sqrt(max(0, (theta / s) ** 2 - (x.slope / s) * (p.slope / s)));
   const gamma = p.step > x.step ? -root : root;
   const r = (gamma - p.slope + theta) / (gamma + (x.slope - p.slope) + gamma);
   const far = p.step > x.step ? state.stmax : state.stmin;
   const cubic = r < 0 && gamma !== 0 ? p.step + r * (x.step - p.step) : far;
   const secant = p.step + (p.slope / (p.slope - x.slope)) * (x.step - p.step);
-  if (!state.bracketed) return Math.max(state.stmin, Math.min(state.stmax, Math.abs(cubic - p.step) > Math.abs(secant - p.step) ? cubic : secant));
+  if (!state.bracketed) return max(state.stmin, min(state.stmax, Math.abs(cubic - p.step) > Math.abs(secant - p.step) ? cubic : secant));
   const nearer = Math.abs(cubic - p.step) < Math.abs(secant - p.step) ? cubic : secant;
   const bound = p.step + P66 * (y.step - p.step);
-  return p.step > x.step ? Math.min(bound, nearer) : Math.max(bound, nearer);
+  return p.step > x.step ? min(bound, nearer) : max(bound, nearer);
 }
 
 /** dcstep's fourth case: the slope keeps its sign and does not shrink; the cubic step toward the other end when
  *  bracketed, else the far limit. */
 function steepeningStep(x: StepSample, y: StepSample, p: StepSample, state: DcsrchState): number {
   if (!state.bracketed) return p.step > x.step ? state.stmax : state.stmin;
-  const { theta, s } = cubicParts(p, y);
+  const { theta, s } = cubicParts(p, y, state.rules);
   const root = s * Math.sqrt((theta / s) ** 2 - (y.slope / s) * (p.slope / s));
   const gamma = p.step > y.step ? -root : root;
   const r = (gamma - p.slope + theta) / (gamma - p.slope + gamma + y.slope);
@@ -120,9 +140,9 @@ function steepeningStep(x: StepSample, y: StepSample, p: StepSample, state: Dcsr
 
 /** dcstep: the next step from the best and other samples and the trial p, and the interval they leave. */
 function dcstep(x: StepSample, y: StepSample, p: StepSample, state: DcsrchState): { best: StepSample; other: StepSample; step: number; bracketed: boolean } {
-  const sgnd = p.slope * Math.sign(x.slope);
-  if (p.value > x.value) return { best: x, other: p, step: higherValueStep(x, p), bracketed: true };
-  if (sgnd < 0) return { best: p, other: x, step: signChangeStep(x, p), bracketed: true };
+  const sgnd = p.slope * state.rules.sign(x.slope);
+  if (p.value > x.value) return { best: x, other: p, step: higherValueStep(x, p, state.rules), bracketed: true };
+  if (sgnd < 0) return { best: p, other: x, step: signChangeStep(x, p, state.rules), bracketed: true };
   const step = Math.abs(p.slope) < Math.abs(x.slope) ? shrinkingSlopeStep(x, y, p, state) : steepeningStep(x, y, p, state);
   return { best: p, other: y, step, bracketed: state.bracketed };
 }
@@ -156,20 +176,22 @@ function stepped(state: DcsrchState, p: StepSample, ftest: number): ReturnType<t
  *  within the limits, and back to the best step where rounding leaves no room. */
 function nextTrial(state: DcsrchState, result: ReturnType<typeof dcstep>, limits: DcsrchLimits): DcsrchState {
   const { best, other, bracketed } = result;
+  const { max, min, bisectsFailures } = state.rules;
   const spread = Math.abs(other.step - best.step);
-  const bisect = bracketed && (spread >= P66 * state.width1 || !Number.isFinite(result.step));
+  const bisect = bracketed && (spread >= P66 * state.width1 || (bisectsFailures && !Number.isFinite(result.step)));
   const raw = bisect ? best.step + P5 * (other.step - best.step) : result.step;
   const [width, width1] = bracketed ? [spread, state.width] : [state.width, state.width1];
-  const stmin = bracketed ? Math.min(best.step, other.step) : raw + XTRAPL * (raw - best.step);
-  const stmax = bracketed ? Math.max(best.step, other.step) : raw + XTRAPU * (raw - best.step);
-  const clampedStep = Math.min(Math.max(raw, limits.stpmin), limits.stpmax);
+  const stmin = bracketed ? min(best.step, other.step) : raw + XTRAPL * (raw - best.step);
+  const stmax = bracketed ? max(best.step, other.step) : raw + XTRAPU * (raw - best.step);
+  const clampedStep = min(max(raw, limits.stpmin), limits.stpmax);
   const stuck = bracketed && (clampedStep <= stmin || clampedStep >= stmax || stmax - stmin <= limits.xtol * stmax);
   return { ...state, best, other, bracketed, width, width1, stmin, stmax, step: stuck ? best.step : clampedStep };
 }
 
 /** dcsrch after the trial at state.step gave `at`: done, or the state for the next trial. */
 export function dcsrchNext(state: DcsrchState, at: { value: number; slope: number }, limits: DcsrchLimits): DcsrchOutcome {
-  const p = { step: state.step, value: Number.isFinite(at.value) ? at.value : Infinity, slope: Number.isFinite(at.value) ? at.slope : 0 };
+  const failed = state.rules.bisectsFailures && !Number.isFinite(at.value);
+  const p = { step: state.step, value: failed ? Infinity : at.value, slope: failed ? 0 : at.slope };
   const ftest = state.start.value + p.step * state.gtest;
   const stage = state.stage === 1 && p.value <= ftest && p.slope >= 0 ? 2 : state.stage;
   const current = { ...state, stage };

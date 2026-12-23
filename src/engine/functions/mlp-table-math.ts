@@ -5,14 +5,15 @@
  */
 
 import { fitsInSheet } from "../cellArray";
-import { NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
+import { blockFirstError, type CellBlock } from "./cellBlock";
 import { firstLargest } from "./class-scores-math";
 import { sortedCodes, type ClassData } from "./class-data-math";
-import { firstErrorCell } from "./completeRows";
 import type { Matrix } from "./matrix-math";
 import type { Label } from "./metric-pairs-math";
 import { MAX_ITERATIONS, fitMlp, outputs, parameterCount, type Activation, type MlpFit, type Network } from "./mlp-math";
+import { oversizedLineOf } from "./oversizedBlock";
 import type { Read } from "./table-args";
 
 export const MLP_TASKS = ["classification", "regression"] as const;
@@ -37,52 +38,64 @@ export interface Targets {
   classes: Label[] | null;
 }
 
-/** A one-row or one-column block's cells, or null for any other shape. */
-function lineOf(grid: CellArray): CellValue[] | null {
+/** A one-row or one-column block's cells, or #VALUE! for any other shape. */
+function lineOf(grid: CellArray): Read<CellValue[]> {
   if (grid.length === 1) return grid[0] ?? [];
-  return grid.every((row) => row.length === 1) ? grid.map((row) => row[0] ?? "") : null;
+  return grid.every((row) => row.length === 1) ? grid.map((row) => row[0] ?? "") : VALUE_ERROR;
+}
+
+/** A vector argument's cells: its first error cell, else its one row or column; a block too large to lay out is no
+ *  vector (#VALUE!). */
+function vectorOf(block: CellBlock): Read<CellValue[]> {
+  return blockFirstError(block) ?? oversizedLineOf(block, lineOf);
 }
 
 /** hidden_layer_sizes: a whole number from 1 to MAX_UNITS per layer, at most MAX_LAYERS layers, as one row or column. */
-export function hiddenSizes(grid: CellArray): Read<number[]> {
-  const failed = firstErrorCell(grid);
-  if (failed) return failed;
-  const line = lineOf(grid);
-  if (!line || line.length === 0 || !line.every((cell) => typeof cell === "number")) return VALUE_ERROR;
+export function hiddenSizes(block: CellBlock): Read<number[]> {
+  const line = vectorOf(block);
+  if (isSpreadsheetErrorValue(line)) return line;
+  if (line.length === 0 || !line.every((cell) => typeof cell === "number")) return VALUE_ERROR;
   const sizes = line.filter((cell): cell is number => typeof cell === "number");
   const isSize = (size: number): boolean => Number.isInteger(size) && size >= 1 && size <= MAX_UNITS;
   return sizes.length <= MAX_LAYERS && sizes.every(isSize) ? sizes : NUM_ERROR;
 }
 
 /** The starting weights in _pack's order, one row or column of exactly `count` numbers; else #VALUE!. */
-export function startingWeights(grid: CellArray, count: number): Read<number[]> {
-  const failed = firstErrorCell(grid);
-  if (failed) return failed;
-  const line = lineOf(grid);
-  if (!line || line.length !== count) return VALUE_ERROR;
+export function startingWeights(block: CellBlock, count: number): Read<number[]> {
+  const line = vectorOf(block);
+  if (isSpreadsheetErrorValue(line)) return line;
   const weights = line.filter((cell): cell is number => typeof cell === "number");
-  return weights.length === count ? weights : VALUE_ERROR;
+  return line.length === count && weights.length === count ? weights : VALUE_ERROR;
 }
 
-/** LabelBinarizer's coding: the second class as 1 when there are two, one column per class past that; #NUM! for one class. */
-function classTargets(labels: readonly Label[]): Read<Targets> {
-  const { codes, classes } = sortedCodes(labels);
-  if (classes.length < 2) return NUM_ERROR;
+/** The outcome before it is laid out: class codes in SORT's order, or the values for regression (classes null). */
+export interface Outcome {
+  codes: number[];
+  classes: Label[] | null;
+}
+
+/** The outcome for the task: #NUM! for one class, #VALUE! for text where regression needs numbers. */
+export function outcomeOf(data: ClassData, task: MlpTask): Read<Outcome> {
+  if (task === "classification") {
+    const { codes, classes } = sortedCodes(data.labels);
+    return classes.length < 2 ? NUM_ERROR : { codes, classes };
+  }
+  const values = data.labels.filter((label): label is number => typeof label === "number");
+  return values.length === data.labels.length ? { codes: values, classes: null } : VALUE_ERROR;
+}
+
+/** LabelBinarizer's coding, laid out once the bounds hold: the second class as 1 for two, one column per class past
+ *  that; the values themselves for regression. */
+export function targetsOf({ codes, classes }: Outcome): Targets {
+  if (classes === null) return { y: codes.map((value) => [value]), classes };
   const y = classes.length === 2 ? codes.map((code) => [code]) : codes.map((code) => classes.map((_, k) => (k === code ? 1 : 0)));
   return { y, classes };
 }
 
-/** The outcome coded for the task: classes, or the values themselves (text there is #VALUE!). */
-export function targetsOf(data: ClassData, task: MlpTask): Read<Targets> {
-  if (task === "classification") return classTargets(data.labels);
-  const values = data.labels.filter((label): label is number => typeof label === "number");
-  return values.length === data.labels.length ? { y: values.map((value) => [value]), classes: null } : VALUE_ERROR;
-}
-
-/** The network's widths and activations for this data and task. */
-export function networkOf(width: number, hidden: readonly number[], targets: Targets, activation: Activation): Network {
-  const outputCount = targets.y[0]?.length ?? 1;
-  const output = targets.classes === null ? "identity" : outputCount === 1 ? "logistic" : "softmax";
+/** The network's widths and activations for this data and task: one output for regression or two classes. */
+export function networkOf(width: number, hidden: readonly number[], classes: readonly Label[] | null, activation: Activation): Network {
+  const outputCount = classes === null || classes.length === 2 ? 1 : classes.length;
+  const output = classes === null ? "identity" : outputCount === 1 ? "logistic" : "softmax";
   return { sizes: [width, ...hidden, outputCount], hidden: activation, output };
 }
 
@@ -125,11 +138,12 @@ const probabilities = (row: readonly number[], classes: readonly Label[]): numbe
  *  probabilities. Probabilities for regression are #VALUE!. */
 export function mlpPrediction(fit: MlpFit, network: Network, classes: Label[] | null, points: Matrix, output: MlpOutput, byRows: boolean): Read<CellArray> {
   if (output === "proba" && classes === null) return VALUE_ERROR;
+  const proba = output === "proba" && classes !== null;
+  const fits = proba ? fitsInSheet(points.length + 1, classes.length) : fitsInSheet(byRows ? 1 : points.length, byRows ? points.length : 1);
+  if (!fits) return NUM_ERROR;
   const out = outputs(points, network, fit.weights);
-  if (output === "proba" && classes !== null) {
-    return fitsInSheet(points.length + 1, classes.length) ? [classes, ...out.map((row) => probabilities(row, classes))] : NUM_ERROR;
-  }
+  if (!out.every((row) => row.every(Number.isFinite))) return NUM_ERROR;
+  if (proba) return [classes, ...out.map((row) => probabilities(row, classes))];
   const predictions = out.map((row) => predictionOf(row, classes));
-  if (!fitsInSheet(byRows ? 1 : points.length, byRows ? points.length : 1)) return NUM_ERROR;
   return byRows ? [predictions] : predictions.map((value) => [value]);
 }

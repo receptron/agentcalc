@@ -50,11 +50,12 @@ const logistic = (value: number): number => 1 / (1 + Math.exp(-value));
 
 /** A hidden or output activation on one row. */
 function activated(row: number[], activation: Activation | OutputActivation): number[] {
-  if (activation === "relu") return row.map((value) => (value > 0 ? value : 0));
+  if (activation === "relu") return row.map((value) => Math.max(value, 0));
   if (activation === "tanh") return row.map(Math.tanh);
   if (activation === "logistic") return row.map(logistic);
   if (activation === "softmax") {
-    const exps = row.map((value) => Math.exp(value - row.reduce((top, other) => Math.max(top, other), -Infinity)));
+    const top = row.reduce((largest, value) => Math.max(largest, value), -Infinity);
+    const exps = row.map((value) => Math.exp(value - top));
     const total = numpySum(exps);
     return exps.map((value) => value / total);
   }
@@ -163,5 +164,12 @@ export function fitMlp(x: Matrix, y: Matrix, network: Network, start: number[], 
   return { weights: result.x, loss: result.value, iterations: Math.min(result.iterations, iterations), converged: result.converged };
 }
 
+// Points pass forward this many at a time, so a prediction holds a bounded slice of every layer.
+const PREDICTION_BATCH = 1024;
+
 /** The output layer's activations at each point. */
-export const outputs = (points: Matrix, network: Network, weights: number[]): Matrix => forward(points, unpacked(weights, network.sizes), network).at(-1) ?? [];
+export function outputs(points: Matrix, network: Network, weights: number[]): Matrix {
+  const layers = unpacked(weights, network.sizes);
+  const batches = Array.from({ length: Math.ceil(points.length / PREDICTION_BATCH) }, (_, b) => points.slice(b * PREDICTION_BATCH, (b + 1) * PREDICTION_BATCH));
+  return batches.flatMap((batch) => forward(batch, layers, network).at(-1) ?? []);
+}

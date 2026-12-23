@@ -192,7 +192,28 @@ def edge_cases():
     at_rest["weights"] = [0.0] * len(at_rest["weights"])
     at_rest["y"] = [0.0] * len(at_rest["y"])
     cases.append(recorded(at_rest, edge=True))
-    return cases
+    return cases + numeric_edges()
+
+
+def saturated(name, seed, rows, classes, intercepts):
+    """A start whose output intercepts push every row to one class: the wrong rows' probabilities clip at eps."""
+    case = case_of(name, seed, rows, 2, classes, [3], "tanh", 0)
+    case["weights"][-len(intercepts) :] = intercepts
+    return recorded(case, max_iter=1, edge=True)
+
+
+def numeric_edges():
+    """A trial step whose loss overflows (L-BFGS-B's C keeps the value), starts saturated wrong, and a ReLU exactly at 0."""
+    overflow = {"name": "a trial step whose loss overflows", "x": [[1e155]], "y": [0.001], "new_x": [[1.0]], "hidden": [1]}
+    overflow |= {"activation": "identity", "task": "regression", "weights": [0.0, 1.0, 0.0, 0.0]}
+    kink = {"name": "a ReLU exactly at 0", "x": [[1.0], [2.0], [0.5]], "y": [0, 1, 0], "new_x": [[1.5]], "hidden": [1]}
+    kink |= {"activation": "relu", "task": "classification", "weights": [1.0, 0.7, -1.0, 0.2]}
+    return [
+        recorded(overflow, edge=True),
+        saturated("two classes started saturated", 1, 30, 2, [60.0]),
+        saturated("three classes started saturated", 2, 36, 3, [800.0, 0.0, 0.0]),
+        recorded(kink, max_iter=1, edge=True),
+    ]
 
 
 def rosenbrock(x):

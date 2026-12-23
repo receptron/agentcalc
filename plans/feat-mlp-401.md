@@ -10,7 +10,9 @@ gives instead of scikit-learn's random draw, so a formula answers the same every
 ## Design (settled in one Codex consult)
 
 - Port the unbounded path of SciPy 1.18.1's L-BFGS-B (`scipy/optimize/src/lbfgsb.c`, `_lbfgsb_py.py`) as
-  `lbfgsb-math.ts`, reusing `dcsrch-math.ts` for the line search. The existing dense projected BFGS stays as it is.
+  `lbfgsb-math.ts`, reusing `dcsrch-math.ts` for the line search with SciPy's C rules for values that are not finite
+  (passed through, NaN dropped by fmax / fmin) where the default bisects; the default, and the dense projected BFGS
+  that uses it, stay as they are. The gradient norm is NaN as soon as one entry is, as projgr returns it.
   - Cauchy point x − g on an empty memory; otherwise formk's two Cholesky factors and subsm's compact-form solve.
   - lnsrlb's first step 1/‖d‖, then 1; at most twenty trials; a search that fails clears the memory and retries, and on
     an empty memory ends the run with x where the search started and the last value evaluated, as SciPy returns them.
@@ -22,7 +24,8 @@ gives instead of scikit-learn's random draw, so a formula answers the same every
 - `mlp-table-math.ts`: hidden sizes (row or column, 1..256 units, at most 8 layers), starting weights (row or column, the
   network's exact count), the outcome coded as LabelBinarizer codes it (classes in `SORT`'s order, at least two),
   bounds, parts and the prediction layout as TREE lays it out.
-- Bounds, checked before the weights are read or anything is trained: at most 2^14 weights, and at most 2^28 weighted
+- Bounds, checked before the weights are read, the outcome laid out or anything is trained; the prediction's spill size
+  before inference, which runs in batches: at most 2^14 weights, and at most 2^28 weighted
   units over every evaluation L-BFGS-B may make (1 + 200 × 2 × 20), its memory's work and one pass per new point.
 - Parts `"weights"` (default), `"loss"`, `"n_iter"`, `"converged"`; outputs `"predict"` (default), `"proba"`
   (`#VALUE!` for regression); task `"classification"` (default) or `"regression"`.
@@ -31,7 +34,7 @@ gives instead of scikit-learn's random draw, so a formula answers the same every
 
 - Starting weights come from the caller; alpha, tol and max_iter are fixed at scikit-learn's defaults.
 - Sums run in plain order where numpy calls BLAS, so a fit on a near-tie can stop at another iteration.
-- A loss or weight that is not finite is `#NUM!`.
+- A loss or weight that is not finite is `#NUM!`, and so is MLP.PREDICT's whole spill where an output is not finite.
 
 ## Files
 

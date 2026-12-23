@@ -10,8 +10,19 @@ import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { lbfgsb, type ValueAndGradient } from "../../src/engine/functions/lbfgsb-math.ts";
-import { ACTIVATIONS, fitMlp, lossAndGradient, MAX_ITERATIONS, parameterCount, type Activation, type Network } from "../../src/engine/functions/mlp-math.ts";
-import { MAX_WEIGHTS, MAX_WORK, networkOf, workOf } from "../../src/engine/functions/mlp-table-math.ts";
+import {
+  ACTIVATIONS,
+  fitMlp,
+  lossAndGradient,
+  MAX_ITERATIONS,
+  parameterCount,
+  type Activation,
+  type MlpFit,
+  type Network,
+} from "../../src/engine/functions/mlp-math.ts";
+import { isWithinBounds, MAX_WEIGHTS, MAX_WORK, mlpPrediction, networkOf, workOf } from "../../src/engine/functions/mlp-table-math.ts";
+import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 interface MlpCase {
   name: string;
@@ -96,8 +107,7 @@ function setUpOf(c: MlpCase): { network: Network; y: number[][] } {
       : classes.length === 2
         ? c.y.map((code) => [code === classes[1] ? 1 : 0])
         : c.y.map((code) => classes.map((k) => (k === code ? 1 : 0)));
-  const targets = { y, classes: c.task === "regression" ? null : classes };
-  return { network: networkOf(c.x[0]?.length ?? 0, c.hidden, targets, activationOf(c.activation)), y };
+  return { network: networkOf(c.x[0]?.length ?? 0, c.hidden, c.task === "regression" ? null : classes, activationOf(c.activation)), y };
 }
 
 describe("MLP's network against scikit-learn", () => {
@@ -117,6 +127,12 @@ describe("MLP's network against scikit-learn", () => {
       ),
     );
     assert.ok(CASES.some((c) => c.n_iter === 0 && c.converged));
+    ["a trial step whose loss overflows", "two classes started saturated", "three classes started saturated", "a ReLU exactly at 0"].forEach((name) =>
+      assert.ok(
+        CASES.some((c) => c.name === name),
+        name,
+      ),
+    );
     assert.equal(MAX_ITERATIONS, 200);
   });
 
@@ -310,25 +326,120 @@ describe("MLP's arguments and refusals", () => {
   });
 });
 
-describe("MLP's bounds", () => {
-  const networkFor = (hidden: number[], rows: number): Network =>
-    networkOf(2, hidden, { y: Array.from({ length: rows }, () => [0]), classes: ["no", "yes"] }, "relu");
-
-  it("refuses more than MAX_WEIGHTS weights with #NUM! before reading them", () => {
-    const wide = [128, 128];
-    assert.ok(parameterCount(networkFor(wide, 5).sizes) > MAX_WEIGHTS);
-    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,{${wide.join(",")}},D1)`), [["#NUM!"]]);
+describe("MLP's layouts", () => {
+  it("spills the classes then one row of probabilities per point, as wide as the classes", () => {
+    const proba = answer(`=MLP.PREDICT(A1:B5,C1:C5,2,${WEIGHTS},A1:B3,,"proba")`);
+    assert.equal(proba.length, 4);
+    assert.deepEqual(proba[0], ["no", "yes"]);
+    proba.slice(1).forEach((row) => {
+      assert.equal(row.length, 2);
+      assert.ok(Math.abs(Number(row[0]) + Number(row[1]) - 1) < 1e-12);
+    });
   });
 
-  it("refuses with #NUM! where the work passes MAX_WORK, and reads the weights at the bound", () => {
-    const hidden = [64];
-    const rowsAt =
-      Array.from({ length: 200 }, (_, n) => n + 1)
-        .filter((n) => workOf(networkFor(hidden, n), n, 0) <= MAX_WORK)
-        .at(-1) ?? 0;
-    assert.ok(rowsAt > 1 && workOf(networkFor(hidden, rowsAt + 1), rowsAt + 1, 0) > MAX_WORK);
-    const rows = (count: number): StoredCellValue[][] => Array.from({ length: count }, (_, r) => [r, r % 3, r % 2 === 0 ? "no" : "yes", 0]);
-    assert.deepEqual(answer(`=MLP(A1:B${rowsAt},C1:C${rowsAt},64,D1)`, rows(rowsAt)), [["#VALUE!"]]);
-    assert.deepEqual(answer(`=MLP(A1:B${rowsAt + 1},C1:C${rowsAt + 1},64,D1)`, rows(rowsAt + 1)), [["#NUM!"]]);
+  it("fits around an interior row with a blank as it fits the rows without it", () => {
+    const gapped = TRAINING.map((row, r) => (r === 2 ? ["", ...row.slice(1)] : row));
+    const kept = [0, 1, 3, 4].map((r) => TRAINING[r]?.slice(0, 3) ?? []);
+    const without = TRAINING.map((row, r) => [...(kept[r] ?? ["", "", ""]), row[3] ?? ""]);
+    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,2,${WEIGHTS})`, gapped), answer(`=MLP(A1:B4,C1:C4,2,${WEIGHTS})`, without));
+  });
+
+  it("reads layers as a column as it reads them as a row", () => {
+    const weights = "SEQUENCE(19,1,-0.45,0.05)";
+    const across = answer(`=MLP(A1:B5,C1:C5,{2,3},${weights})`);
+    assert.equal(across.length, 19);
+    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,{2;3},${weights})`), across);
+  });
+
+  it("refuses starting weights of the right count holding a blank with #VALUE!", () => {
+    const blank = TRAINING.map((row, r) => (r === 3 ? [...row.slice(0, 3), ""] : row));
+    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,2,${WEIGHTS})`, blank), [["#VALUE!"]]);
+  });
+
+  it("predicts as a row when y is a row", () => {
+    const down = answer(`=MLP.PREDICT(A1:B5,C1:C5,2,${WEIGHTS})`);
+    assert.deepEqual(answer(`=MLP.PREDICT(TRANSPOSE(A1:B5),TRANSPOSE(C1:C5),2,${WEIGHTS})`), [down.map(([value]) => value)]);
+  });
+
+  it("refuses a part, output or task it does not know with #VALUE!, before an error in the data", () => {
+    const failing = TRAINING.map((row, r) => (r === 1 ? ["=1/0", ...row.slice(1)] : row));
+    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,2,${WEIGHTS},,"bias")`, failing), [["#VALUE!"]]);
+    assert.deepEqual(answer(`=MLP.PREDICT(A1:B5,C1:C5,2,${WEIGHTS},,,"score")`, failing), [["#VALUE!"]]);
+    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,2,${WEIGHTS},,,"ranking")`, failing), [["#VALUE!"]]);
+    assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,2,${WEIGHTS})`, failing), [["#DIV/0!"]]);
+  });
+});
+
+describe("MLP's bounds", () => {
+  const network = (sizes: number[]): Network => ({ sizes, hidden: "relu", output: "logistic" });
+  const rows = (count: number): StoredCellValue[][] => Array.from({ length: count }, (_, r) => [r, r % 3, r % 2 === 0 ? "no" : "yes", 0]);
+
+  it("refuses more than MAX_WEIGHTS weights with #NUM! before reading them, apart from the work", () => {
+    assert.equal(MAX_WEIGHTS, 16384);
+    assert.equal(parameterCount([125, 129, 1]), 16384);
+    assert.equal(parameterCount([126, 128, 1]), 16385);
+    assert.ok(workOf(network([126, 128, 1]), 1, 0) <= MAX_WORK);
+    assert.ok(isWithinBounds(network([125, 129, 1]), 1, 0));
+    assert.ok(!isWithinBounds(network([126, 128, 1]), 1, 0));
+    assert.deepEqual(answer('=MLP(SEQUENCE(1,125),1,129,0,,,"regression")'), [["#VALUE!"]]);
+    assert.deepEqual(answer('=MLP(SEQUENCE(1,126),1,128,0,,,"regression")'), [["#NUM!"]]);
+  });
+
+  it("refuses with #NUM! where the fit's work passes MAX_WORK: 130 rows for 257 weights, not 131", () => {
+    assert.equal(MAX_WORK, 2 ** 28);
+    assert.equal(parameterCount([2, 64, 1]), 257);
+    assert.ok(isWithinBounds(network([2, 64, 1]), 130, 0));
+    assert.ok(!isWithinBounds(network([2, 64, 1]), 131, 0));
+    assert.deepEqual(answer("=MLP(A1:B130,C1:C130,64,D1)", rows(130)), [["#VALUE!"]]);
+    assert.deepEqual(answer("=MLP(A1:B131,C1:C131,64,D1)", rows(131)), [["#NUM!"]]);
+  });
+
+  it("counts the new points in the work: 1587 at 130 rows, not 1588", () => {
+    assert.ok(isWithinBounds(network([2, 64, 1]), 130, 1587));
+    assert.ok(!isWithinBounds(network([2, 64, 1]), 130, 1588));
+    assert.deepEqual(answer("=MLP.PREDICT(A1:B130,C1:C130,64,D1,SEQUENCE(1587,2))", rows(130)), [["#VALUE!"]]);
+    assert.deepEqual(answer("=MLP.PREDICT(A1:B130,C1:C130,64,D1,SEQUENCE(1588,2))", rows(130)), [["#NUM!"]]);
+  });
+});
+
+describe("MLP.PREDICT's decisions", () => {
+  const fitAt = (weights: number[]): MlpFit => ({ weights, loss: 0, iterations: 0, converged: true });
+  const zeros = (sizes: number[]): MlpFit => fitAt(Array.from({ length: parameterCount(sizes) }, () => 0));
+
+  it("takes the first class where the scores tie: class 0 at exactly one half, the first of equal softmax scores", () => {
+    const binary = networkOf(1, [1], ["a", "b"], "relu");
+    assert.deepEqual(mlpPrediction(zeros(binary.sizes), binary, ["a", "b"], [[1], [2]], "predict", false), [["a"], ["a"]]);
+    assert.deepEqual(mlpPrediction(zeros(binary.sizes), binary, ["a", "b"], [[1]], "proba", false), [
+      ["a", "b"],
+      [0.5, 0.5],
+    ]);
+    const three = networkOf(1, [1], ["a", "b", "c"], "relu");
+    assert.deepEqual(mlpPrediction(zeros(three.sizes), three, ["a", "b", "c"], [[1]], "predict", true), [["a"]]);
+  });
+
+  it("answers #NUM! for an output that is not finite, a NaN passed on through ReLU included", () => {
+    const regression = networkOf(1, [1], null, "identity");
+    assert.deepEqual(mlpPrediction(fitAt([1e300, 1e300, 0, 0]), regression, null, [[1e300]], "predict", false), NUM_ERROR);
+    const binary = networkOf(2, [1], ["a", "b"], "relu");
+    const opposed = fitAt([2, -2, 1, 0, 0]);
+    assert.deepEqual(mlpPrediction(opposed, binary, ["a", "b"], [[1e308, 1e308]], "predict", false), NUM_ERROR);
+    assert.deepEqual(mlpPrediction(opposed, binary, ["a", "b"], [[1, 1]], "predict", false), [["a"]]);
+  });
+
+  it("checks the spill's size before any inference", () => {
+    const three = networkOf(1, [1], ["a", "b", "c"], "relu");
+    const tall = new Array<number[]>(Math.floor(MAX_TABLE_CELLS / 3));
+    Object.defineProperty(tall, 0, { get: () => assert.fail("inference should not start") });
+    assert.deepEqual(mlpPrediction(zeros(three.sizes), three, ["a", "b", "c"], tall, "proba", false), NUM_ERROR);
+  });
+});
+
+describe("L-BFGS-B's NaN gradient, as scipy's projgr reports it", () => {
+  it("does not take a NaN gradient for convergence: scikit-learn stops abnormally at iteration 0", () => {
+    const network = networkOf(1, [1], [0, 1], "relu");
+    const fit = fitMlp([[1e308], [-1]], [[1], [0]], network, [2, 1, 0, -40]);
+    assert.equal(fit.converged, false);
+    assert.equal(fit.iterations, 0);
+    assert.ok(Number.isNaN(fit.loss));
   });
 });

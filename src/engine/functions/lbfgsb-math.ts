@@ -7,7 +7,7 @@
  */
 
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { dcsrchNext, dcsrchStart, type DcsrchState } from "./dcsrch-math";
+import { dcsrchNext, dcsrchStart, fmax, SCIPY_RULES, type DcsrchState } from "./dcsrch-math";
 import { cholesky, dot, euclidean, transpose } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
@@ -69,11 +69,9 @@ interface Memory {
 
 const FRESH: Memory = { pairs: [], theta: 1 };
 
-/** C's fmax, which takes the other operand when one is NaN. */
-const fmax = (a: number, b: number): number => (Number.isNaN(a) ? b : Number.isNaN(b) ? a : Math.max(a, b));
-
-/** projgr without bounds: the largest gradient magnitude. */
-const gradientNorm = (gradient: readonly number[]): number => gradient.reduce((norm, value) => fmax(norm, Math.abs(value)), 0);
+/** projgr without bounds: the largest gradient magnitude, NaN as soon as one entry is NaN. */
+const gradientNorm = (gradient: readonly number[]): number =>
+  gradient.some(Number.isNaN) ? NaN : gradient.reduce((norm, value) => fmax(norm, Math.abs(value)), 0);
 
 /** cauchy on an empty memory: x plus tsum·(−g), tsum the model's minimiser along −g (1 unless g overflows). */
 function cauchyPoint({ x, gradient }: Point): number[] {
@@ -190,7 +188,7 @@ function lineSearch(run: Run, from: Point, z: number[], firstIteration: boolean)
   if (gdold >= 0) return undefined;
   const step = firstIteration ? Math.min(1 / dnorm, LIMITS.stpmax) : 1;
   const line = { from, d, z, dtd: dnorm ** 2, gdold };
-  return trials(run, line, dcsrchStart({ value: from.value, slope: gdold }, step, LIMITS), 0);
+  return trials(run, line, dcsrchStart({ value: from.value, slope: gdold }, step, LIMITS, SCIPY_RULES), 0);
 }
 
 /** formt's check: θS'S + L·D⁻¹·L' must factor, else the memory starts afresh. */
