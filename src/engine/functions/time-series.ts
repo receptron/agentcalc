@@ -31,6 +31,14 @@ export function seriesArg(args: string[], context: FunctionContext, index: numbe
   return cells.every(holdsNumber) ? { values: cells.map(toNumber), isRow } : VALUE_ERROR;
 }
 
+/** The x series in the first argument and the y series in the second, x read first. */
+export function xySeriesArgs(args: string[], context: FunctionContext): { xs: Series; ys: Series } | SpreadsheetError {
+  const xs = seriesArg(args, context, 0);
+  if (isSpreadsheetErrorValue(xs)) return xs;
+  const ys = seriesArg(args, context, 1);
+  return isSpreadsheetErrorValue(ys) ? ys : { xs, ys };
+}
+
 /** Values per point laid out as the series was: a row, or a column. */
 export const alongSeries = (series: Series, values: CellValue[]): FormulaValue => (series.isRow ? [values] : values.map((value) => [value]));
 

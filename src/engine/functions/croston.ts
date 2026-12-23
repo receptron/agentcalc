@@ -6,7 +6,7 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import { horizonArg, pointsArg } from "./arima";
+import { completePointsArg, horizonArg } from "./arima";
 import { enoughPoints } from "./arima-args-math";
 import { CROSTON_METHODS, crostonForecast, OPTIMIZED_METHODS, type CrostonMethod, type CrostonSmoothing } from "./croston-math";
 import { isLeftOut, optionalNumbersArg, type Read } from "./table-args";
@@ -20,10 +20,8 @@ const MAX_SMOOTHINGS = 2;
 
 /** Demands: every point a number at or above 0 (a missing point #VALUE!, a negative one #NUM!). */
 function demandsArg(args: string[], context: FunctionContext): Read<number[]> {
-  const points = pointsArg(args, context);
-  if (isSpreadsheetErrorValue(points)) return points;
-  const values = points.values.filter((value): value is number => value !== null);
-  if (values.length !== points.values.length) return VALUE_ERROR;
+  const values = completePointsArg(args, context);
+  if (isSpreadsheetErrorValue(values)) return values;
   return enoughPoints(values, 1) ?? (values.every((value) => value >= 0) ? values : NUM_ERROR);
 }
 

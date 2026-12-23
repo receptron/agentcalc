@@ -55,6 +55,14 @@ export function pointsArg(args: string[], context: FunctionContext): Read<Points
   return isSpreadsheetErrorValue(values) ? values : { values, isRow: line.isRow };
 }
 
+/** The series with every point a number: a blank or #N/A point is #VALUE!. */
+export function completePointsArg(args: string[], context: FunctionContext): Read<number[]> {
+  const points = pointsArg(args, context);
+  if (isSpreadsheetErrorValue(points)) return points;
+  const values = points.values.filter((value): value is number => value !== null);
+  return values.length === points.values.length ? values : VALUE_ERROR;
+}
+
 /** Whole orders at `at`, `fallback` when left out. */
 function ordersArg(args: string[], context: FunctionContext, at: number, count: number, fallback: number[]): Read<number[]> {
   if (isLeftOut(args, at)) return fallback;

@@ -12,7 +12,7 @@ import type { CellValue, FormulaValue } from "../types";
 import { complexCell } from "./complex-math";
 import { polynomialAt, polynomialDerivative, polynomialFit, polynomialIntegral, polynomialRoots } from "./polynomial-math";
 import { allRead, isLeftOut, numberArg, numberCellsArg, optionalNumberArg, type Read } from "./table-args";
-import { alongSeries, seriesArg, type Series } from "./time-series";
+import { alongSeries, seriesArg, xySeriesArgs, type Series } from "./time-series";
 
 const ONE_STEP = 1;
 
@@ -26,10 +26,9 @@ const optionalSeriesArg = (args: string[], context: FunctionContext, index: numb
 
 // POLYFIT(x, y, degree, [weights])
 const polyfitHandler: FunctionHandler = (args, context) => {
-  const xs = seriesArg(args, context, 0);
-  if (isSpreadsheetErrorValue(xs)) return xs;
-  const ys = seriesArg(args, context, 1);
-  if (isSpreadsheetErrorValue(ys)) return ys;
+  const read = xySeriesArgs(args, context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { xs, ys } = read;
   const degree = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(degree)) return degree;
   const weights = optionalSeriesArg(args, context, 3);
