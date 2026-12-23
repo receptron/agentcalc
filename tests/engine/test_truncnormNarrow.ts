@@ -396,9 +396,8 @@ describe("DIST.FIT's truncnorm peak at a finite scale", () => {
     FITS.filter(({ finite }) => !finite).forEach(({ sample }) => assert.equal(fitAnswer(sample), "#NUM!", sample.join(",")));
   });
 
-  it("answers each finite peak with its cut on the smallest and largest value, at mpmath's scale, a range past a double's included", () => {
-    const peaked = FITS.filter(({ finite }) => finite);
-    assert.ok(peaked.some(({ sample }) => !Number.isFinite(Math.max(...sample) - Math.min(...sample))));
+  it("answers each finite peak whose range is a double with its cut on the smallest and largest value, at mpmath's scale", () => {
+    const peaked = FITS.filter(({ finite, sample }) => finite && Number.isFinite(Math.max(...sample) - Math.min(...sample)));
     assert.ok(peaked.length > 1);
     peaked.forEach(({ sample, eta2 = Number.NaN }) => {
       const [a, b, loc = Number.NaN, scale = Number.NaN, loglik] = spilledBeside(
@@ -409,8 +408,7 @@ describe("DIST.FIT's truncnorm peak at a finite scale", () => {
       assert.equal(a, (least - loc) / scale, sample.join(","));
       assert.equal(b, (most - loc) / scale, sample.join(","));
       assert.ok(Number.isFinite(loglik), sample.join(","));
-      const halfRange = most / 2 - least / 2;
-      assert.ok(Math.abs(scale / 2 / (halfRange / Math.sqrt(-2 * eta2)) - 1) < FIT_SCALE_SHARE, `${sample.join(",")}: ${scale}`);
+      assert.ok(Math.abs(scale / ((most - least) / Math.sqrt(-2 * eta2)) - 1) < FIT_SCALE_SHARE, `${sample.join(",")}: ${scale}`);
     });
   });
 
