@@ -3,7 +3,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isEqualitySingular, isInequalityReductionUnrepresentable } from "../../src/engine/functions/slsqp-equality-rank-math.ts";
+import {
+  isEqualitySingular,
+  isEqualitySolveUnrepresentable,
+  isInequalityReductionUnrepresentable,
+} from "../../src/engine/functions/slsqp-equality-rank-math.ts";
 
 const u = 2 ** -52;
 
@@ -365,6 +369,24 @@ describe("isInequalityReductionUnrepresentable", () => {
   it("is false with no reflector to apply, however large the row", () => {
     assert.equal(isInequalityReductionUnrepresentable([[0, 0, 1]], [[0, 1.7e308, 1.7e308]]), false);
     assert.equal(isInequalityReductionUnrepresentable([], [[1.7e308]]), false);
+  });
+});
+
+describe("isEqualitySolveUnrepresentable", () => {
+  it("is true where the triangular solve forms a product past the doubles, and false scaled down", () => {
+    const rows = (power: number): number[][] => [
+      [0, 2 ** power, 2 ** power, -(2 ** power)],
+      [0, 0, 1, 0],
+      [0, 0, 0, 1],
+    ];
+    assert.equal(isEqualitySolveUnrepresentable(rows(1015), [0, -1024, -1024]), true);
+    assert.equal(isEqualitySolveUnrepresentable(rows(1013), [0, -1024, -1024]), false);
+  });
+
+  it("is false with no rows, more rows than columns, or a reflector that already overflows", () => {
+    assert.equal(isEqualitySolveUnrepresentable([], []), false);
+    assert.equal(isEqualitySolveUnrepresentable([[1], [1]], [0, 0]), false);
+    assert.equal(isEqualitySolveUnrepresentable([[0, 1.4e308, 1.4e308]], [1]), false);
   });
 });
 

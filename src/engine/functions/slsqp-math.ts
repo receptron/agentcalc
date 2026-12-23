@@ -13,7 +13,7 @@ import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
-import { isEqualitySingular, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
+import { isEqualitySingular, isEqualitySolveUnrepresentable, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
 import { isDenominatorLost } from "./slsqp-least-distance-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
@@ -329,9 +329,11 @@ function updatedCurvature(curvature: LdlFactor, s: number[], y: number[], keepsT
   const sbs = dot(s, bs);
   const sy = dot(s, y);
   const isDamped = sy < DAMPING_SHARE * sbs;
-  const mix = isDamped ? (DAMPING_MIX * sbs) / (sbs - sy) : 1;
+  const target = DAMPING_SHARE * sbs;
+  // slsqp.c's numerator is sᵀBs − 0.2·sᵀBs, which rounds apart from 0.8·sᵀBs.
+  const mix = isDamped ? (keepsTarget ? sbs - target : DAMPING_MIX * sbs) / (sbs - sy) : 1;
   const damped = y.map((entry, k) => mix * entry + (1 - mix) * (bs[k] ?? 0));
-  const sDamped = keepsTarget && isDamped ? DAMPING_SHARE * sbs : dot(s, damped);
+  const sDamped = keepsTarget && isDamped ? target : dot(s, damped);
   // As slsqp.c: no floor on the curvature, however small beside |s|·|y|; only an exact 0 resets B.
   if (sDamped === 0 || sbs === 0) return identityFactor(s.length);
   return rankOneUpdated(rankOneUpdated(curvature, damped, 1 / sDamped), bs, -1 / sbs);
@@ -357,6 +359,7 @@ function lambdaStepRefused(search: Search, state: State, step: Step): Spreadshee
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
   if (isFreeReductionUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
+  if (isFreeEqualitySolveUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
   if (isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
   if (isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
   return undefined;
@@ -451,9 +454,19 @@ function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean
 /** Whether scipy's equality reduction overflows on an inequality row over the free coordinates (lsei goes on with the
  *  overflowed rows to a failure, status 4 or 5), though both 0h bounds on the row's value hold. */
 function isFreeReductionUnrepresentable(rows: { equalityGradients: number[][]; inequalityGradients: number[][] }, box: VariableBound[]): boolean {
-  const free = rows.equalityGradients[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
-  const freeOf = (row: number[]): number[] => row.filter((_, k) => free[k]);
+  const freeOf = freeColumnsOf(rows.equalityGradients, box);
   return isInequalityReductionUnrepresentable(rows.equalityGradients.map(freeOf), rows.inequalityGradients.map(freeOf));
+}
+
+/** Whether scipy's triangular solve for the equalities' part of the step overflows over the free coordinates. */
+function isFreeEqualitySolveUnrepresentable(rows: { equalityGradients: number[][]; equalityValues: number[] }, box: VariableBound[]): boolean {
+  return isEqualitySolveUnrepresentable(rows.equalityGradients.map(freeColumnsOf(rows.equalityGradients, box)), rows.equalityValues);
+}
+
+/** A row's entries over the coordinates the box leaves free. */
+function freeColumnsOf(rows: number[][], box: VariableBound[]): (row: number[]) => number[] {
+  const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
+  return (row) => row.filter((_, k) => free[k]);
 }
 
 const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);

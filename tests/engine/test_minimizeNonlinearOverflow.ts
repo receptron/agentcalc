@@ -155,4 +155,11 @@ describe("the search with LAMBDA constraints: overflow in the rank tests and the
     // Scaled down, scipy stops at the same point (status 0).
     assert.deepEqual(spilled(formula("1.2E300")), [0, 2 ** -17, 2 ** -17, -1, 24]);
   });
+
+  it("is #NUM! where scipy's triangular solve for the equalities overflows (status 6), and stops alike scaled down (status 0)", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,((INDEX(p,3)-1024)^2+(INDEX(p,4)-1024)^2)/2+INDEX(p,1)*(INDEX(p,1)-2)/4096),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(2^${power}*(INDEX(p,2)+INDEX(p,3)-INDEX(p,4)),INDEX(p,3)-1024,INDEX(p,4)-1024)))`;
+    assert.deepEqual(spilled(formula("1015")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("1013")), [0, 0, 1024, 1024, 0, 20]);
+  });
 });

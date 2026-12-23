@@ -263,3 +263,23 @@ export function isInequalityReductionUnrepresentable(equalities: readonly (reado
   });
   return others.some((row) => row === undefined);
 }
+
+/** Whether lsei's dtrsv, solving R·y = d column by column from the last, forms a product or a running entry past the
+ *  largest double: the equalities' values `d` set against rows whose reflectors are finite (status 6 in scipy). */
+export function isEqualitySolveUnrepresentable(rows: readonly (readonly number[])[], values: readonly number[]): boolean {
+  if (rows.length === 0 || rows.length > (rows[0]?.length ?? 0)) return false;
+  const { reduced, diagonal, representable } = rqFactor(rows);
+  if (!representable) return false;
+  const offset = (reduced[0]?.length ?? 0) - reduced.length;
+  const solved = values.map((value) => value);
+  return diagonal.some((_, fromEnd) => {
+    const column = diagonal.length - 1 - fromEnd;
+    solved[column] = (solved[column] ?? 0) / (diagonal[column] ?? 0);
+    if (!Number.isFinite(solved[column])) return true;
+    return solved.slice(0, column).some((entry, row) => {
+      const product = (solved[column] ?? 0) * (reduced[row]?.[offset + column] ?? 0);
+      solved[row] = entry - product;
+      return !Number.isFinite(product) || !Number.isFinite(solved[row]);
+    });
+  });
+}
