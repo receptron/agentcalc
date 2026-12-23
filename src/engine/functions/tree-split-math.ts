@@ -168,8 +168,8 @@ export function nodeSplit(
   const featureCount = state.features.length;
   const draw: Draw = { remaining: featureCount, visited: 0, foundConstants: 0, drawnConstants: 0, knownConstants, totalConstants: knownConstants };
   const best: Best = { proxy: -Infinity, feature: 0, pos: range.end, threshold: 0 };
-  while (keepsDrawing(draw, featureCount)) drawFeature(state, draw, range, best);
-  const split = best.pos < range.end ? finishSplit(state, best, range, impurity) : null;
+  while (state.work.left >= 0 && keepsDrawing(draw, featureCount)) drawFeature(state, draw, range, best);
+  const split = best.pos < range.end && state.work.left >= 0 ? finishSplit(state, best, range, impurity) : null;
   rememberConstants(state, draw);
   return { split, constants: draw.totalConstants };
 }

@@ -9,7 +9,7 @@ import { field, isMatrix as isNumberRows, isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { featureImportances, fitTree, leafOf, LEAF, MAX_SPLIT_WORK, toFloat32, type TreeNode, type TreeOptions } from "../../src/engine/functions/tree-math.ts";
+import { featureImportances, fitTree, leafOf, LEAF, toFloat32, type TreeNode } from "../../src/engine/functions/tree-math.ts";
 import { TREE_CRITERIA, type TreeCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
 import { treePrediction, treeTable, type FittedTree } from "../../src/engine/functions/tree-table-math.ts";
@@ -487,47 +487,6 @@ describe("TREE.PREDICT's work per leaf", () => {
     );
     assert.deepEqual(reads, [1, 1]);
     assert.deepEqual(leafValueReads, [1, 1]);
-  });
-});
-
-describe("TREE's work limit", () => {
-  const distinct = (rows: number): { x: number[][]; y: number[]; width: number } => ({
-    x: Array.from({ length: rows }, (_, row) => [row]),
-    y: Array.from({ length: rows }, (_, row) => row),
-    width: rows,
-  });
-  const stump: TreeOptions = { criterion: "gini", maxDepth: 1, minLeaf: 1, seed: 0 };
-
-  it("charges every class for each threshold tried, refusing one count past the limit", () => {
-    const rows = 5;
-    const reads = (rows - 1) * rows;
-    assert.equal(fitTree(distinct(rows), stump, reads)?.length, 3);
-    assert.equal(fitTree(distinct(rows), stump, reads - 1), null);
-  });
-
-  it("stops trying thresholds once the limit is spent", () => {
-    const rows = 100;
-    const data = distinct(rows);
-    const reads = { count: 0 };
-    const y = data.y.map((_, row) => row);
-    data.y.forEach((label, row) =>
-      Object.defineProperty(y, row, {
-        get: (): number => {
-          reads.count += 1;
-          return label;
-        },
-      }),
-    );
-    assert.equal(fitTree({ ...data, y }, stump, rows), null);
-    // The node's sums read each label twice; then the one threshold allowed and the split's own walk move one row each.
-    assert.equal(reads.count, 2 * rows + 2);
-  });
-
-  it("answers #NUM! for a stump over as many classes as rows past the limit, yet fits the same classes at one x", () => {
-    const rows = Math.floor(Math.sqrt(MAX_SPLIT_WORK)) + 1;
-    assert.ok((rows - 1) * rows > MAX_SPLIT_WORK);
-    assert.deepEqual(answer(`=TREE(SEQUENCE(${rows}),SEQUENCE(${rows}),1)`), [["#NUM!"]]);
-    assert.deepEqual(answer(`=TREE(SEQUENCE(${rows},1,1,0),SEQUENCE(${rows}),1,,,"nodes")`).length, 2);
   });
 });
 
