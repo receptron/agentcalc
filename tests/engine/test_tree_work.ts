@@ -20,6 +20,7 @@ import { MAX_WALK_STEPS, TREE_OUTPUTS, treePrediction } from "../../src/engine/f
 import { initCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { nodeSplit } from "../../src/engine/functions/tree-split-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 
 const distinct = (rows: number): { x: number[][]; y: number[]; width: number } => ({
   x: Array.from({ length: rows }, (_, row) => [row]),
@@ -218,6 +219,20 @@ describe("TREE's entropy log limit and TREE.PREDICT's walk limit", () => {
     const deep = Math.floor(MAX_WALK_STEPS / points.length) + 1;
     assert.equal(treePrediction({ ...tree, nodes: [root, leaf(deep), leaf(1)] }, points, "leaf", false), NUM_ERROR);
     assert.equal(MAX_WALK_STEPS, 2 ** 26);
+  });
+});
+
+describe("TREE's production limits", () => {
+  it("fits with the documented limits by default", () => {
+    assert.deepEqual(TREE_WORK, { thresholds: 2 ** 26, sorted: 2 ** 25, logs: 2 ** 20 });
+  });
+
+  it("charges every class at the most nodes an unlimited fit allows, one class past 2^24 shares refused", () => {
+    // 2896 classes over 2 × 2896 − 1 nodes stay within 2^24 shares; 2897 pass it.
+    const fits = 2896;
+    const tree = (classes: number): CellValue[][] => spilledBeside(`=TREE(SEQUENCE(${classes},1,1,0),SEQUENCE(${classes}),,,,"nodes")`, [[0]]);
+    assert.equal(tree(fits).length, 2);
+    assert.deepEqual(tree(fits + 1), [["#NUM!"]]);
   });
 });
 
