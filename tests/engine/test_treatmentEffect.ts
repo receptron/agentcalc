@@ -446,6 +446,18 @@ describe("TREATMENT.EFFECT where an arm's predictions are not needed", () => {
     { part: "att", ts: [1, 1, 1, 0, 0, 0], effect: -2 },
   ];
 
+  it("answers the ATE while the arms' predictions at each other's rows are doubles, and #NUM! beyond", () => {
+    const answerAt = (far: number, method: string): CellValue[][] => {
+      const xs = [-near, 0, near, -far, 0, far];
+      return spilledBeside(sixRowFormula(method), sixRows([1, -2, 1, 3, 0, 3], xs));
+    };
+    ["ra", "ipwra", "aipw"].forEach((method) => {
+      const inRange = answerAt(2 ** 500, method)[1];
+      assert.ok(close(inRange?.[1], 2) && close(inRange?.[2], Math.sqrt(4 / 3)), `${method} ${JSON.stringify(inRange)}`);
+      assert.deepEqual(answerAt(2 ** 510, method), [["#NUM!"]], method);
+    });
+  });
+
   it("answers the ATC and the ATT when the other arm's covariate is too far for this arm's basis", () => {
     [2 ** 510, 2 ** 600].forEach((far) => {
       const xs = [-near, 0, near, -far, 0, far];
