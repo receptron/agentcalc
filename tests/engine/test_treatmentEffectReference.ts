@@ -1,0 +1,96 @@
+// TREATMENT.EFFECT and PROPENSITY against the samples tests/tools/generate_treatment_effect_reference.py drew and
+// asked statsmodels' TreatmentEffect about. Estimates agree to a relative 1e-9; statsmodels differentiates its moments
+// numerically, so the standard errors and what is built from them agree to STATSMODELS_TOLERANCE.
+
+import assert from "node:assert/strict";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
+import { assertTableAgrees, closeToPandas, describeReference, isCellList, isNumberList, pandasReference } from "./pandasReference.ts";
+
+type Cell = number | string | null;
+
+interface TreatmentCase {
+  ys: number[];
+  ts: number[];
+  xs: number[][];
+  propensity: number[];
+  answers: Record<string, Cell[][]>;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isRows = (value: unknown): value is Cell[][] => Array.isArray(value) && value.every(isCellList);
+
+const isTreatmentCase = (value: unknown): value is TreatmentCase =>
+  isRecord(value) &&
+  isNumberList(value["ys"]) &&
+  isNumberList(value["ts"]) &&
+  Array.isArray(value["xs"]) &&
+  value["xs"].every(isNumberList) &&
+  isNumberList(value["propensity"]) &&
+  isRecord(value["answers"]) &&
+  Object.values(value["answers"]).every(isRows);
+
+const reference = pandasReference("treatment-effect-reference.json", isTreatmentCase);
+
+// statsmodels' finite-difference Jacobian (step 1e-4) moves its standard errors by about this share.
+const STATSMODELS_TOLERANCE = 1e-6;
+const HEADER = ["", "coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
+const [COEFFICIENT_COLUMN, ERROR_COLUMN, Z_COLUMN, P_COLUMN, LOW_COLUMN] = [1, 2, 3, 4, 5];
+const FIRST_COVARIATE = 2;
+
+const sheetOf = (each: TreatmentCase): StoredCellValue[][] => each.ys.map((y, at) => [y, each.ts[at] ?? "", ...(each.xs[at] ?? [])]);
+const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
+
+const covariatesOf = (each: TreatmentCase): string => `C1:${columnLetter(FIRST_COVARIATE + (each.xs[0]?.length ?? 0) - 1)}${each.ys.length}`;
+
+function formulaOf(each: TreatmentCase, combination: string): string {
+  const [method, part] = combination.split("/");
+  const n = each.ys.length;
+  return `=TREATMENT.EFFECT(A1:A${n},B1:B${n},${covariatesOf(each)},"${method}","${part}")`;
+}
+
+/** How far a cell may be from statsmodels': a share of it, of it and the standard error for an interval's end (which
+ *  can lie near 0), and of z² times it for a two-sided normal p. */
+function allowanceAt(column: number, row: readonly Cell[]): number {
+  const [z, error, expected] = [row[Z_COLUMN], row[ERROR_COLUMN], row[column]];
+  if (typeof expected !== "number" || typeof z !== "number" || typeof error !== "number") return 0;
+  if (column === P_COLUMN) return STATSMODELS_TOLERANCE * Math.max(1, z * z) * expected;
+  return STATSMODELS_TOLERANCE * (Math.abs(expected) + (column >= LOW_COLUMN ? error : 0));
+}
+
+/** A coefficient within 1e-9; a cell statsmodels' covariance builds within its allowance; null not compared. */
+function agrees(actual: CellValue | undefined, expected: Cell, allowance: number | null): boolean {
+  if (expected === null) return true;
+  if (typeof expected !== "number") return actual === expected;
+  if (typeof actual !== "number") return false;
+  return allowance === null ? closeToPandas(actual, expected) : Math.abs(actual - expected) <= allowance;
+}
+
+function assertAnswer(each: TreatmentCase, combination: string, rows: Cell[][]): void {
+  const answer = spilledBeside(formulaOf(each, combination), sheetOf(each));
+  const expected: Cell[][] = [HEADER, ...rows, ["No. Observations", each.ys.length, "", "", "", "", ""]];
+  assert.equal(answer.length, expected.length, `${combination}: ${JSON.stringify(answer)}`);
+  expected.forEach((row, r) =>
+    row.forEach((cell, c) => {
+      const allowance = c === COEFFICIENT_COLUMN || r === 0 ? null : allowanceAt(c, row);
+      assert.ok(agrees(answer[r]?.[c], cell, allowance), `${combination} row ${r} column ${c}: ${String(answer[r]?.[c])} vs ${String(cell)}`);
+    }),
+  );
+}
+
+describeReference(
+  "TREATMENT.EFFECT against statsmodels' TreatmentEffect",
+  reference,
+  (each) => `${each.ys.length} rows, ${each.xs[0]?.length ?? 0} covariates`,
+  (each) => Object.entries(each.answers).forEach(([combination, rows]) => assertAnswer(each, combination, rows)),
+);
+
+describeReference(
+  "PROPENSITY against statsmodels' Logit",
+  reference,
+  (each) => `${each.ys.length} rows`,
+  (each) => {
+    const answer = spilledColumnBeside(`=PROPENSITY(B1:B${each.ys.length},${covariatesOf(each)})`, sheetOf(each));
+    assertTableAgrees([answer], [each.propensity], (actual, expected) => typeof actual === "number" && closeToPandas(actual, expected));
+  },
+);

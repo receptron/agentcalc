@@ -1,0 +1,44 @@
+# Causal inference: PROPENSITY, TREATMENT.EFFECT, DID (#395)
+
+Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part of #395"), PR 2 DID ("Closes #395").
+
+## PR 1 decisions (Codex consult)
+
+- `TREATMENT.EFFECT(y, treat, covariates, [method], [part])`, as statsmodels' `TreatmentEffect(OLS(y, X), treat,
+  results_select=Logit(treat, X).fit())`. method `"aipw"` (default), `"ipw"`, `"ra"` or `"ipwra"`; part `"ate"`
+  (default), `"att"` or `"atc"`, in any case. `"aipw"` with `"att"` or `"atc"` is `#VALUE!` (statsmodels has no such
+  estimate). No has_header.
+- Output: a header row `""`, `coef`, `std err`, `z`, `P>|z|`, `[0.025`, `0.975]`; rows ATE (ATT, ATC by part), POM0,
+  POM1, the potential outcome means over the part's population; then `No. Observations`.
+- Point estimates are statsmodels' closed forms. Standard errors are the sandwich of the stacked, exactly identified
+  estimating equations (effect and POM0, the arm regressions the method uses, the logit scores the method uses), HC0 with
+  the moments centred: V = G⁻¹ S G⁻ᵀ / n with G the analytic Jacobian. statsmodels differentiates numerically, so the
+  reference agrees to a relative 1e-7 rather than to rounding. POM1's error is that of effect + POM0.
+- No clipping. statsmodels clips the propensity to [0.01, 0.99] (ipw, aipw) or [0.001, 0.999] (ipwra) inside its
+  variance moments only, and its optimiser then moves the reported estimates; the reference cases keep every propensity
+  inside those bounds. Documented as a deviation.
+- statsmodels' `ipw_ra` results slice the propensity parameters as the last six, so they run only with five covariates.
+  The generator uses statsmodels unpatched for five covariates and, for other widths, replaces that one slice with the
+  propensity model's parameter count, checking that the line it replaces is there.
+- `PROPENSITY(treat, covariates)` is `LOGIT.PREDICT(treat, covariates)`: each row's fitted probability, laid out as treat.
+- Refusals: a cell that is not a number `#VALUE!`; covariates of a shape that does not fit y `#REF!` (as OLS); treat of
+  another shape than y `#N/A`; treat other than 0 and 1 with both present `#NUM!`; a model the method uses that is
+  unidentified or does not settle (separation, a rank-deficient arm, an arm with no more rows than the constant and
+  covariates) `#NUM!`.
+
+## PR 2 decisions (Codex consult)
+
+- `DID(y, treated, post, [covariates], [cluster], [event_time])`: OLS of y on a constant, treated, post, treated·post
+  and the covariates (pyfixest `feols("y ~ treated*post + x")`), the full coefficient table with `treated:post` the
+  estimate, then `No. Observations`, `Df Residuals` (and `No. Clusters`). iid errors with t(n − k); with cluster CRV1,
+  G/(G − 1)·(n − 1)/(n − k), with t(G − 1), as pyfixest.
+- event_time: a common-adoption event study, an integer relative period on every row (controls too), post agreeing with
+  event_time ≥ 0: y on treated, 1[event_time = k] and treated·1[event_time = k] for every k ≠ −1, and the covariates.
+  Staggered adoption (did2s) needs unit and time ids and is left to its own function.
+
+## Files
+
+- `src/engine/functions/treatment-effect-math.ts`: estimates, estimating equations, Jacobian and sandwich (pure).
+- `src/engine/functions/treatment-effect.ts`: arguments, the table, registration; PROPENSITY in `logit.ts`.
+- `tests/tools/generate_treatment_effect_reference.py`, its fixture and `tests/engine/test_treatmentEffect*.ts`.
+- `docs/functions.md`, `docs/ChangeLog.md`, `docs/engine.api.md` if it moves.
