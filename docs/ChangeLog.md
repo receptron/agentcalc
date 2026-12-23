@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: `LDA`, `QDA`, `NAIVEBAYES`, `KNN`, `KNN.REGRESS`, `TREE`, `TREE.PREDICT`, `MNLOGIT`, `MNLOGIT.PREDICT`, `ORDLOGIT` and `COXPH.PREDICT`'s new_covariates laid out every place of a reference reaching past the sheet before checking it, so `=TREE(S!A1:XFD262144,1)` on a nearly empty sheet answered `#ERROR!` and a smaller block filled millions of blank places first. They now read such a reference by its stored cells: the first error cell, then `#REF!` for a shape that does not match, then only the observations the sheet holds, so whole columns (`MNLOGIT(B:B,C:E,TRUE)`) answer as the block holding the data. A new_x past the sheet of the right width is `#VALUE!`, its blank cell, as before ([#499](https://github.com/receptron/agentcalc/issues/499)).
 - Fixed: `BAYES.NORMAL`'s interval keeps its width where the t critical value is below the normal doubles but the
   half-width is not: `=BAYES.NORMAL({"x"},0,1,0.5,1e300,5e-324)` was ±1.3974286741026265E-173, and is now
   ±1.097537914119134E-173, mpmath's to a unit. At a subnormal doubled degrees of freedom the half-width comes from
