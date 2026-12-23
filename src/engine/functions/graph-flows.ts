@@ -5,31 +5,23 @@
  * max-flow-math.ts, matching-math.ts and assignment-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { assignmentCost, linearSumAssignment } from "./assignment-math";
-import { edgeListOf, hasNegativeWeight, nodeNumber, type Edge, type EdgeList } from "./edge-list";
+import { hasNegativeWeight, type Edge, type EdgeList } from "./edge-list";
+import { edgesArg, nodeArg } from "./graph-args";
 import { fittedRows } from "./graph-node-table";
 import { infiniteWord } from "./infinite-words";
 import { maxWeightMatching, type WeightedEdge } from "./matching-math";
 import { maxFlow, type Arc, type MaxFlow } from "./max-flow-math";
-import { allRead, booleanArg, cellGrid, valueOrError, type Read } from "./table-args";
+import { allRead, booleanArg, cellGrid, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const FLOW_PARTS = ["value", "flows"] as const;
 const CUT_PARTS = ["edges", "value", "side"] as const;
 const EDGE_COLUMNS = 3;
 const SIDE_COLUMNS = 1;
-
-const edgesArg = (args: string[], context: FunctionContext): Read<EdgeList> => edgeListOf(cellGrid(args, context, 0));
-
-/** The node named by the argument at `index`: its error, or #N/A when it is not in the graph. */
-function nodeArg(args: string[], context: FunctionContext, index: number, list: EdgeList): Read<number> {
-  const cell = valueOrError(requiredArg(context, args, index), context);
-  if (isSpreadsheetErrorValue(cell)) return cell;
-  return nodeNumber(list, cell) ?? NA_ERROR;
-}
 
 /** The directed arcs: parallel edges' capacities added, self-loops left out, in order of first appearance. */
 function capacityArcs(edges: readonly Edge[]): Arc[] {

@@ -4,29 +4,21 @@
  * The rules live in edge-list.ts and the graph-*-math.ts files.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { adjacencyOf, collapsedEdges, edgeListOf, hasNegativeWeight, nodeNumber, reversed, type EdgeList, type Neighbour } from "./edge-list";
+import { adjacencyOf, collapsedEdges, hasNegativeWeight, reversed, type EdgeList, type Neighbour } from "./edge-list";
+import { edgesArg, nodeArg } from "./graph-args";
 import { betweennessCentrality, closenessCentrality, degreeCentrality, pagerank } from "./graph-centrality-math";
 import { pathTo, shortestPaths } from "./graph-paths-math";
 import { componentNumbers, spanningForest, topologicalOrder } from "./graph-structure-math";
-import { booleanArg, cellGrid, valueOrError, type Read } from "./table-args";
+import { booleanArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const MEASURES = ["betweenness", "degree", "closeness", "pagerank"] as const;
 
 /** Each node beside one value per node. */
 const beside = (nodes: readonly CellValue[], values: readonly number[]): CellValue[][] => nodes.map((node, at) => [node, values[at] ?? 0]);
-
-const edgesArg = (args: string[], context: FunctionContext): Read<EdgeList> => edgeListOf(cellGrid(args, context, 0));
-
-/** The node named by the argument at `index`: its error, or #N/A when it is not in the graph. */
-function nodeArg(args: string[], context: FunctionContext, index: number, list: EdgeList): Read<number> {
-  const cell = valueOrError(requiredArg(context, args, index), context);
-  if (isSpreadsheetErrorValue(cell)) return cell;
-  return nodeNumber(list, cell) ?? NA_ERROR;
-}
 
 /** The adjacency with weights read as distances: #NUM! for a negative weight. */
 const distanceAdjacency = (list: EdgeList, directed: boolean): Read<Neighbour[][]> => (hasNegativeWeight(list) ? NUM_ERROR : adjacencyOf(list, directed));

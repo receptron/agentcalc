@@ -174,6 +174,13 @@ export function floatOf(node: Expr): number | null {
   return typeof value === "number" ? value : null;
 }
 
+/** Whether an exponent that is exactly whole is that whole number as the engine computes it too, as a power that is not
+ *  whole can have no value at a negative base; one whose engine value is unknown, as where x cancels unproven, is not trusted. */
+export const keepsWhole = (exact: Fraction, engine: number | null): boolean => exact.denominator !== 1n || engine === Number(exact.numerator);
+
+/** The exact exponent where keepsWhole holds for it, else null. */
+export const keptWhole = (exact: Fraction | null, engine: number | null): Fraction | null => (exact !== null && keepsWhole(exact, engine) ? exact : null);
+
 /** Whether the exact value q and the engine's value agree: both 0, or within AGREEMENT of each other, relative. */
 export function agreesWithEngine(q: Fraction, value: number): boolean {
   const exact = Number(q.numerator) / Number(q.denominator);

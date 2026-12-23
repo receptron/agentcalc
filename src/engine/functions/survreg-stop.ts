@@ -51,30 +51,27 @@ export const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
 
 const transposed = (matrix: Matrix): Matrix => matrix.map((row, j) => row.map((_, h) => matrix[h]?.[j] ?? 0));
 
-/** ∂φ/∂θ for φ = (b/c, b₀/c, −log c) at θ = (b, b₀, c). */
-export function reportedJacobian(theta: readonly number[]): Matrix {
+/** The square matrix over θ's places whose (j, h) entry is `entry` of j, h, the last place and c = θ there. */
+function overParameters(theta: readonly number[], entry: (j: number, h: number, last: number, c: number) => number): Matrix {
   const last = theta.length - 1;
   const c = theta[last] ?? 0;
-  return theta.map((_, j) =>
-    theta.map((_value, h) => {
-      if (j === last) return h === last ? -1 / c : 0;
-      if (h === last) return -(theta[j] ?? 0) / (c * c);
-      return j === h ? 1 / c : 0;
-    }),
-  );
+  return theta.map((_, j) => theta.map((_value, h) => entry(j, h, last, c)));
 }
 
+/** ∂φ/∂θ for φ = (b/c, b₀/c, −log c) at θ = (b, b₀, c). */
+export const reportedJacobian = (theta: readonly number[]): Matrix =>
+  overParameters(theta, (j, h, last, c) => {
+    if (j === last) return h === last ? -1 / c : 0;
+    if (h === last) return -(theta[j] ?? 0) / (c * c);
+    return j === h ? 1 / c : 0;
+  });
+
 /** ∂θ/∂φ at θ, the inverse of reportedJacobian: θ_j = φ_j·c and c = e^(−φ_last). */
-function parameterJacobian(theta: readonly number[]): Matrix {
-  const last = theta.length - 1;
-  const c = theta[last] ?? 0;
-  return theta.map((_, j) =>
-    theta.map((_value, h) => {
-      if (h === last) return -(j === last ? c : (theta[j] ?? 0));
-      return j === h ? c : 0;
-    }),
-  );
-}
+const parameterJacobian = (theta: readonly number[]): Matrix =>
+  overParameters(theta, (j, h, last, c) => {
+    if (h === last) return -(j === last ? c : (theta[j] ?? 0));
+    return j === h ? c : 0;
+  });
 
 /** LOGIT's identification test, taken on the reported parameters at θ. */
 export const identifiedAsReported = (information: Matrix, covariance: Matrix, theta: readonly number[]): boolean =>

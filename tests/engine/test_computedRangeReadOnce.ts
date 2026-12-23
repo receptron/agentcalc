@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { rangeArgumentPlaces } from "../../src/engine/rangeArguments.ts";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { formulaValue, shownChart, spilledBeside } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 describe("computed lookup tables", () => {
@@ -171,10 +171,7 @@ describe("a computed range that draws a chart", () => {
       '=HLOOKUP(SPARKLINE({1,2}),VSTACK(SPARKLINE({3,4}),""),2,0)',
       "=LOOKUP((1+LEN(SPARKLINE({1,2}))),1,SPARKLINE({3,4}))",
       "=LOOKUP((1+LEN(SPARKLINE({1,2}))),1,BYROW({3,4},SPARKLINE))",
-    ].forEach((formula) => {
-      const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
-      assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4], formula);
-    });
+    ].forEach((formula) => assert.deepEqual(shownChart(formula), [3, 4], formula));
   });
 });
 

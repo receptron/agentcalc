@@ -193,6 +193,8 @@ const raisesExactly = ({ alpha }: BetaShape): boolean => alpha + 1 - alpha === 1
 export interface BetaQuadrature {
   /** ∫ A's density · g over (0, 1); `logScale` is u where g reads B at e^u·x, for the lift. */
   overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale?: number) => number;
+  /** P(pB > pA) = ∫ A's density · P(pB > x) dx. */
+  overBetaUpperTail: (a: BetaShape, b: BetaShape) => number;
   cdfAt: (point: UnitPoint, shape: BetaShape) => number;
   upperTailAt: (point: UnitPoint, shape: BetaShape) => number;
   scaledPoint: (point: UnitPoint, u: number) => UnitPoint | null;
@@ -206,6 +208,7 @@ export interface BetaQuadrature {
 
 export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
   overBeta,
+  overBetaUpperTail: (a, b) => overBeta(a, b, (point) => upperTailAt(point, b)),
   cdfAt,
   upperTailAt,
   scaledPoint,

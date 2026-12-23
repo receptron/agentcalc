@@ -45,8 +45,10 @@ EXAMPLES = [
     (2.5, 99999999.0),
     (1.0, 1.0),
 ]
-# a for ln Γ(a + ½) − ln Γ(a): the smallest the route sees, either side of the asymptotic series' start, and large.
-HALF_RISE_SHAPES = [0.015, 0.5, 1.0, 9.999, 10.0, 19.999999999999996, 20.0, 20.000000000000004, 1000.5, 5e7]
+# a for ln Γ(a + ½) − ln Γ(a): the tiny ones a fractional ν's quantile polish sees, the smallest the CDF route sees,
+# either side of the asymptotic series' start, and large.
+HALF_RISE_SHAPES = [1e-17, 1e-10, 1e-5, 0.015, 0.5, 1.0, 9.999, 10.0, 19.999999999999996, 20.0, 20.000000000000004]
+HALF_RISE_SHAPES += [39.99999999999999, 40.0, 40.00000000000001, 1000.5, 5e7]
 HALF_RISE_DRAWS = 40
 
 mpmath.mp.prec = PRECISION_BITS

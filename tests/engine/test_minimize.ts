@@ -268,6 +268,19 @@ describe("the evaluation budget", () => {
     assert.equal(answer.evaluations, calls.count);
   });
 
+  it("the evaluations reported and metered include the constraint LAMBDAs' calls", () => {
+    const calls = { count: 0 };
+    const constraints = {
+      linearInequalities: { coefficients: [], rhs: [] },
+      linearEqualities: { coefficients: [], rhs: [] },
+      inequalities: (x: number[]) => [(x[0] ?? 0) - 1],
+      equalities: (x: number[]) => [x[0] ?? 0],
+    };
+    const answer = minimizeVector({ f: (x) => (x[0] ?? 0) ** 2, start: [0], method: "slsqp", sense: 1, constraints }, (steps) => (calls.count += steps));
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    assert.equal(answer.evaluations, calls.count);
+  });
+
   it("the budget grows with the coordinates up to a cap", () => {
     assert.ok(evaluationBudget(1) < evaluationBudget(2));
     assert.equal(evaluationBudget(1000), evaluationBudget(2000));

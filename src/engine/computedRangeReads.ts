@@ -5,10 +5,13 @@ import { calledCriteriaCells } from "./lookupBlankCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
 import { answersAnew } from "./answersAlike";
-import { answersTable } from "./registry";
+import { answersTable, categoryOf, functionRegistry } from "./registry";
+import { randomCallsMade } from "./randomCalls";
+import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
-const DRAWS_A_CHART = "SPARKLINE";
+export const DRAWS_A_CHART = "SPARKLINE";
 
 /** Whether an argument's value read ahead may stand for the call's own reading of it: every name written in it
  *  (outside literals) is a reference, a logical or a call `keptCall` permits that answers alike and draws no
@@ -19,6 +22,27 @@ export const keepsValue = (text: string, keptCall: (name: string) => boolean): b
     if (isBareName(written)) return false;
     return written.callOpen === -1 || (keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
   });
+
+/** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database
+ *  function's computed criteria do (a criteria cell may draw a chart). */
+export const keptCall = (name: string): boolean => {
+  const definition = functionRegistry.isBuiltIn(name) ? functionRegistry.get(name) : undefined;
+  return definition !== undefined && categoryOf(definition) !== "Database";
+};
+
+/** `read` of `text` in `cell`, its value handed to `keep` when it may stand for the call's own reading: not an error,
+ *  no random call made while reading it, and every name in it one `keepsValue` permits. */
+export function readKeeping(
+  text: string,
+  read: (text: string) => FormulaValue,
+  cell: CellCoordinates | undefined,
+  keep: (value: FormulaValue) => void,
+): FormulaValue {
+  const drawsBefore = randomCallsMade(cell);
+  const value = read(text);
+  if (!isSpreadsheetErrorValue(value) && randomCallsMade(cell) === drawsBefore && keepsValue(text, keptCall)) keep(value);
+  return value;
+}
 
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */
 export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();

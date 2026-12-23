@@ -44,7 +44,7 @@ import {
   ZERO,
   type RationalPolynomial,
 } from "./rational-polynomial-math";
-import { floatOf, powerParts } from "./symbolic-float";
+import { floatOf, keptWhole, powerParts } from "./symbolic-float";
 import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
@@ -58,7 +58,8 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, isZeroPart, isZeroWhereDefined, signedFactorsOf, writtenFactorCount, writtenProductSize } from "./symbolic-product-factors";
+import { appliedConstants, constantSteps, factorsOf, signedFactorsOf, writtenFactorCount, type ConstantStep } from "./symbolic-product-factors";
+import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
@@ -114,6 +115,9 @@ function exactConstant(context: Context, node: Expr): Fraction | null {
   if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
   return written(divide(top, bottom));
 }
+
+/** An exponent read exactly, null where it is whole but the engine's is not. */
+const exponentConstant = (context: Context, exponent: Expr): Fraction | null => keptWhole(exactConstant(context, exponent), floatOf(exponent));
 
 /** A polynomial in x read with exact coefficients, else null. */
 function exactPolynomial(context: Context, node: Expr): Polynomial | null {
@@ -311,7 +315,7 @@ const SQUARE = fraction(2n);
 
 /** ∫ TAN, SEC, CSC, COT or TANH of a linear u, squared: sign·call(u)/a, less x for TAN and COT, from x for TANH; else null. */
 function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr | null {
-  const n = exactConstant(context, exponent);
+  const n = exponentConstant(context, exponent);
   const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
   const rule = base.kind === "call" ? squareAntiderivative(base.name.toUpperCase()) : null;
   const slope = u === undefined || rule === null || n === null || !isZero(subtract(n, SQUARE)) ? null : slopeOf(context, u);
@@ -333,7 +337,7 @@ interface SecantFactor {
 /** SEC, CSC, TAN or COT of a linear u, or SEC or CSC of one squared, as its names and u; else null. */
 function secantFactorOf(context: Context, node: Expr): SecantFactor | null {
   const [base, exponent] = powerParts(node) ?? [node, null];
-  const n = exponent === null ? ONE : exactConstant(context, exponent);
+  const n = exponent === null ? ONE : exponentConstant(context, exponent);
   const name = base.kind === "call" && base.args.length === 1 ? base.name.toUpperCase() : "";
   const [u] = base.kind === "call" ? base.args : [];
   const line = u === undefined ? null : exactPolynomial(context, u);
@@ -400,7 +404,7 @@ function substitutionTools(context: Context): SubstitutionTools {
     algebra: context.algebra,
     mentions: context.mentions,
     polynomialOf: (node) => exactPolynomial(context, node),
-    constantOf: (node) => exactConstant(context, node),
+    exponentOf: (node) => exponentConstant(context, node),
     isExponentialBase: (base) => isExponentialBase(context, base),
     rest: (varying, taken) => {
       const rest = productOf(
@@ -467,7 +471,7 @@ function exponentialOfLinear(context: Context, base: Expr, exponent: Expr): Expr
 
 /** ∫ base^exponent: an exact constant exponent, or an exponent in x over a constant base. */
 function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
-  const n = exactConstant(context, exponent);
+  const n = exponentConstant(context, exponent);
   // u⁰ is an error where u is 0 (0⁰ is #NUM!), which ∫ = u/a would not be.
   if (n !== null) return n.numerator === 0n ? null : powerOfLinear(context, base, exponent, n);
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
@@ -542,7 +546,7 @@ function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
 /** SIN(u) or COS(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
 function trigFactorOf(context: Context, node: Expr): TrigFactor | null {
   const [base, exponent] = powerParts(node) ?? [node, null];
-  const power = exponent === null ? ONE : exactConstant(context, exponent);
+  const power = exponent === null ? ONE : exponentConstant(context, exponent);
   const kind = callName(base);
   const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
   const line = u === undefined ? null : exactPolynomial(context, u);
@@ -654,46 +658,48 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 }
 
 /**
- * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
- * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
- * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
- * unary minus among the factors is taken out as one sign.
+ * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c; with x on both sides, the factors with x are
+ * integrated together and each factor free of x is applied to that as constantSteps orders them, a choice that can
+ * still leave the double range where the body does not; else (an exact coefficient past its limit on the way) all the factors are
+ * integrated together. A side free of x whose in-place form fails goes the same way, and last a unary minus among the
+ * factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
-  const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
+  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiplyFactor(node.right, integral, "right"));
+  const timesLeft =
+    timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiplyFactor(node.left, integral, "left"));
+  return (
+    timesRight ??
+    timesLeft ??
+    factorProduct(context, integrate, factorsOf(mentions, node), constantSteps(mentions, node, false)) ??
+    signedProduct(context, integrate, node)
+  );
 }
 
 /** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
 function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { factors, signed, negated } = signedFactorsOf(context.mentions, node);
   if (!signed) return null;
-  const integral = factorProduct(context, integrate, factors);
+  const integral = factorProduct(context, integrate, factors, constantSteps(context.mentions, node, true));
   return negated ? outside(integral, context.algebra.negate) : integral;
 }
 
-/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
-function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+/** The rest integrated together with the factors free of x applied in `steps`; else all of them integrated together. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[], steps: readonly ConstantStep[]): Expr | null {
   const { algebra, mentions } = context;
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
-  const constant = productOf(
-    algebra,
-    factors.filter((factor) => !mentions(factor)),
-  );
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  if (constant === null) return integral;
-  return outside(integral, (inner) => algebra.multiply(constant, inner)) ?? varyingProduct(context, integrate, factors);
+  if (steps.length === 0) return integral;
+  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiplyFactor)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
+  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divideByFactor(integral, right));
   if (mentions(left)) return context.substitution ? substitutionQuotient(substitutionTools(context), left, right) : null;
-  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
+  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiplyFactor(left, integral, "left"));
 }
 
 const outside = (integral: Expr | null, combine: (integral: Expr) => Expr): Expr | null => (integral === null ? null : combine(integral));
@@ -774,7 +780,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
-    if (!mentions(node)) return algebra.multiply(node, context.x);
+    if (!mentions(node)) return algebra.multiplyFactor(node, context.x, "left");
     if (context.disagrees(node)) return null;
     // F = 0 would drop the points where such a part is an error, so it is its own antiderivative, as written; elsewhere
     // a zero ratio not written as a polynomial is declined rather than integrated as a ratio to 0.

@@ -361,9 +361,11 @@ const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
 // A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
 // fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
 // narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), on top of the agreement every quadrature here is held to (`QUADRATURE_AGREEMENT`), which a tighter fixed
-// agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it; deeper tails
-// and tiny-mean arms integrated over x are not held to it (#290).
+// agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it, and on arms far
+// apart deep in both tails.
 const PLACEMENT_ERROR_PER_DEPTH = 64;
+// main's expected loss for arms far apart, B below A; E[A] − E[B] alone is about 0.2499999995.
+const FAR_APART_LOSS = 0.24999999947358023;
 const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
   Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
 
@@ -376,6 +378,18 @@ function placementTolerance(arms: string, expected: number): number {
 }
 
 describe("BAYES.ABTEST where an arm is placed, to the agreement a double's placement allows", () => {
+  it("answers arms far apart, whose densities' product peaks deep in both tails, within the placement bound", () => {
+    placementCases("deepTail").forEach(({ arms, expected }) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, placementTolerance(arms, expected)), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("keeps the expected loss beside arms far apart as main had it: only the probability takes the product's breaks", () => {
+    const [found] = answers('=BAYES.ABTEST(4.5E15,9E15,2.5E8,1E9,1,1,"expected_loss")');
+    assert.ok(close(found, FAR_APART_LOSS, QUADRATURE_AGREEMENT), String(found));
+  });
+
   it("answers arms of equal trial totals, and a point beside a placed arm, within the placement bound", () => {
     [...placementCases("placed").map(({ arms, expected }): readonly [string, number] => [arms, expected]), ...PLACED_POINT_REFERENCES].forEach(
       ([arms, expected]) => {
