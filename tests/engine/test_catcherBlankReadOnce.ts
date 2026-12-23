@@ -54,3 +54,16 @@ describe("a catcher answering a blank element, read otherwise", () => {
     });
   });
 });
+
+describe("a catcher answering a blank cell a picker reaches, still a reference", () => {
+  ["IFERROR", "IFNA"].forEach((catcher) => {
+    ["TAKE(A6,1)", "DROP(A6,0)", "XLOOKUP(1,A1,A6)", "IF(TRUE,TAKE(A6,1),1)", 'INDIRECT("A6")'].forEach((picker) => {
+      it(`${catcher}(${picker},9) keeps A6 as its reference`, () => {
+        const below = (formula: string) => valueBelow([...COLUMN, [""], [""]], formula);
+        assert.equal(below(`=ISREF(${catcher}(${picker},9))`), true);
+        assert.equal(below(`=CELL("address",${catcher}(${picker},9))`), "$A$6");
+        assert.equal(below(`=SHEET(${catcher}(${picker},9))`), 1);
+      });
+    });
+  });
+});

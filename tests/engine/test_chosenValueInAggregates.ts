@@ -95,8 +95,19 @@ describe("a call an array decides", () => {
   });
 });
 
+const VALUES: Record<string, CellValue> = {
+  TRUE: true,
+  FALSE: false,
+  "1": 1,
+  "2": 2,
+  "5": 5,
+  "NA()": NA_ERROR,
+  BLANK: BLANK_ELEMENT,
+  "BLANKED()": BLANK_ELEMENT,
+  B9: BLANK_ELEMENT,
+};
+
 describe("chosenReading", () => {
-  const VALUES: Record<string, CellValue> = { TRUE: true, FALSE: false, "1": 1, "2": 2, "5": 5, "NA()": NA_ERROR, BLANK: BLANK_ELEMENT };
   const evaluated: string[] = [];
   const evaluate = (text: string): CellValue => {
     evaluated.push(text);
@@ -143,8 +154,13 @@ describe("chosenReading", () => {
   });
 
   it("names IFERROR's or IFNA's first argument when it is a blank element, which is no error, noting it answered one", () => {
-    assert.deepEqual(read("IFERROR(BLANK,1)"), { kind: "argument", text: "BLANK", answeredBlank: true });
-    assert.deepEqual(read("IFNA( BLANK ,1)"), { kind: "argument", text: "BLANK", answeredBlank: true });
+    assert.deepEqual(read("IFERROR(BLANKED(),1)"), { kind: "argument", text: "BLANKED()", answeredBlank: true });
+    assert.deepEqual(read("IFNA( BLANKED() ,1)"), { kind: "argument", text: "BLANKED()", answeredBlank: true });
+  });
+
+  it("leaves the blank unnoted where a name or cell written may make it a reference", () => {
+    assert.deepEqual(read("IFERROR(BLANK,1)"), { kind: "argument", text: "BLANK" });
+    assert.deepEqual(read("IFNA(B9,1)"), { kind: "argument", text: "B9" });
     assert.deepEqual(read("IFERROR(NA(),BLANK)"), { kind: "argument", text: "BLANK" });
     assert.deepEqual(read("IFERROR(1,BLANK)"), { kind: "value", value: 1 });
     assert.deepEqual(read("IF(BLANK,1,2)"), { kind: "argument", text: "2" });

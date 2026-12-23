@@ -10,6 +10,9 @@ import { CHOICE_OUTCOMES, type Outcome, type OutcomeOf, type ReadArgument } from
 import type { CellValue } from "./types";
 import { callParts } from "./unionCalls";
 import { withoutGroupingBrackets } from "./bracketedReference";
+import { findCellRefs } from "./expressionText";
+import { writtenNames } from "./calledText";
+import { blankedLiterals } from "./percentOperator";
 
 /** The chosen argument as written, or the one value the call answers. `unreached` is the text read again in its place: a
  *  LET's own text, since its calculation with the names written in is read only to find a reference and does not
@@ -85,10 +88,26 @@ function decided(outcomeOf: OutcomeOf, written: string[], read: ReadArgument, ki
   }
 }
 
-/** A catcher's first argument, which answered a blank element while deciding. */
+// Signs of a reference the cell scan may not list: a range, sheet, spill, absolute or bracketed cell.
+const REFERENCE_SIGN = /[[\]:#!$]/;
+const LOGICAL_NAMES: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
+const READS_CELLS_BY_TEXT: ReadonlySet<string> = new Set(["INDIRECT"]);
+
+/** Whether `text` writes no cell, name or reference read from text, so what it answers is never a reference. */
+const writesNoReference = (text: string): boolean =>
+  findCellRefs(text).length === 0 &&
+  !REFERENCE_SIGN.test(blankedLiterals(text)) &&
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    if (written.callOpen === -1) return LOGICAL_NAMES.has(name);
+    return !written.isReference && !READS_CELLS_BY_TEXT.has(name);
+  });
+
+/** A catcher's first argument, which answered a blank element while deciding: marked only where no reference can be
+ *  what it answers, since a blank cell a picker answers (`TAKE(A6,1)`) keeps its identity as a reference. */
 const caughtBlank = (text: string): ChosenReading => {
   const chosen = chosenText(text);
-  return chosen.kind === "argument" ? { ...chosen, answeredBlank: true } : chosen;
+  return chosen.kind === "argument" && writesNoReference(text) ? { ...chosen, answeredBlank: true } : chosen;
 };
 
 /** The functions answering their first argument's value unless it is an error: a blank is none, so one
