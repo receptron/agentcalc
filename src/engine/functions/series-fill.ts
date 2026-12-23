@@ -23,6 +23,7 @@ import { answersByGroup, groupsArg, pointsAt } from "./series-groups";
 import { bySeriesGroups } from "./series-groups-math";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 import { naFailureAsMissing } from "./naFailureAsMissing";
+import { notALineReference } from "./lineReference";
 
 const METHODS: readonly FillMethod[] = ["ffill", "bfill"];
 
@@ -41,14 +42,15 @@ function lineOf(grid: CellValue[][]): CellLine | SpreadsheetError {
 
 /** The series argument as a line of cells; a calculation failing with an error fails the function with it. */
 export function cellLineArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
-  return lineOf(gridOf(requiredArg(context, args, index), context));
+  const arg = requiredArg(context, args, index);
+  return notALineReference(arg, context) ?? lineOf(gridOf(arg, context));
 }
 
 /** `cellLineArg` for a function reading #N/A as a missing point: a calculation failing with #N/A is one #N/A cell, as
  *  a written `NA()` is, and the function's own rules decide from there. Any other failure still fails it. */
 export function lineWithMissingArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
   const arg = requiredArg(context, args, index);
-  return lineOf(naFailureAsMissing(() => gridOf(arg, context)));
+  return notALineReference(arg, context) ?? lineOf(naFailureAsMissing(() => gridOf(arg, context)));
 }
 
 export const asSeries = (line: CellLine): Series => ({ values: [], isRow: line.isRow });

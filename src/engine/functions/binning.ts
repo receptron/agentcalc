@@ -11,6 +11,7 @@ import { binned, equalWidthEdges, evenFractions, quantileEdges, valuesProblem, t
 import { asSeries, cellLineArg } from "./series-fill";
 import { booleanArg, isLeftOut, numberArg, tableArg, type Read } from "./table-args";
 import { alongSeries } from "./time-series";
+import { notALineReference } from "./lineReference";
 
 const BINS_AT = 1;
 const LABELS_AT = 2;
@@ -20,6 +21,8 @@ export const isListArgument = (arg: string): boolean => answersTable(arg) || isS
 
 /** A list argument's cells: one row or one column, else #VALUE!. */
 function lineCells(args: string[], context: FunctionContext, index: number): Read<CellValue[]> {
+  const notALine = notALineReference(requiredArg(context, args, index), context);
+  if (notALine) return notALine;
   const table = tableArg(args, context, index);
   return table.length === 1 || table.every((row) => row.length === 1) ? table.flat() : VALUE_ERROR;
 }
