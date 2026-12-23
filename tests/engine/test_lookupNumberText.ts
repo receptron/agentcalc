@@ -60,6 +60,7 @@ const call = (overrides: Partial<MatchCall>): MatchCall => ({
   args: ["A1:A2", "D1:D3", "2"],
   liftsAt: (place) => place === 0,
   evaluate: (arg) => Number(arg),
+  writableAsValue: () => true,
   ...overrides,
 });
 
@@ -103,9 +104,12 @@ describe("matchCallOverArray", () => {
     assert.equal(matchCallOverArray(call({ args: ["A1:A2", "D1:D3", " "] })), null);
   });
 
-  it("leaves a match type that is not a number to the call", () => {
-    assert.equal(matchCallOverArray(call({ evaluate: () => "2" })), null);
-    assert.equal(matchCallOverArray(call({ evaluate: () => true })), null);
+  it("writes a text or logical match type as itself, for MATCH to read as it reads any", () => {
+    assert.equal(matchCallOverArray(call({ evaluate: () => "2" })), 'MATCH(A1:A2,D1:D3,"2")');
+    assert.equal(matchCallOverArray(call({ evaluate: () => true })), "MATCH(A1:A2,D1:D3,(true))");
+  });
+
+  it("leaves an error match type to the call", () => {
     assert.equal(matchCallOverArray(call({ evaluate: () => DIV_ZERO_ERROR })), null);
   });
 });
