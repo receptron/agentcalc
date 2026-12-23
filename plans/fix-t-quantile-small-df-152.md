@@ -16,8 +16,12 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
 - `student-cdf-pair-math.ts`: `measureRatioExcess` gives measure/target − 1 for the tail (falling) or the mass, from
   the beta series summed at t. Where it is the measure's own series, the ratio is formed through the series' log front
   less ln(2·target), taken from target's binade, so nothing underflows and the error is relative to the measure; else
-  the measure is ½ less the other series. Measured against 300-bit mpmath over 7,000 generated (t, ν), tails up to
-  1.8e308 and masses at t down to 1e-290, the worst error is near 2⁻⁹⁵; the bound used is 2⁻⁸⁶.
+  the measure is ½ less the other series. It returns an `errorScale` with the excess: 1 for the measure's own series,
+  whose error against 300-bit mpmath over generated (t, ν) stays far under the bound used, 2⁻⁸⁶; ½/target where the
+  measure is ½ less the other series, whose error is relative to that series (at most ½), not to the measure. A sign
+  is taken as certain only past 2⁻⁸⁶ · errorScale. The generator's `complemented` group (Codex's round-4 mass at
+  ν = 2⁻²⁶, masses at the capped search's top and the largest double, and drawn masses and tails on that branch) holds
+  every row within that bound, and its first row is past the bound relative to the measure alone.
 - `student-quantile-polish-math.ts`: one Newton step from the search's root, share = ±excess · target/(t·f(t)), the
   rate taken through ln(t²/ν), because t² overflows long before t·f(t) underflows. The step is taken for
   2⁻²⁶ ≤ ν < 1 and a step under 2⁻³⁰ of t (a longer one means the search stopped at its cap on purpose). The ν floor
@@ -31,6 +35,10 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   residual where its sign is past the error bound; closer, the central mass's own test or the rounded measure decides,
   as before.
 - Out of scope: a scaled (subnormal) tail target keeps the search's root, and nothing changes from ν = 1 up.
+- Scope decided with Codex after round 4: one-unit accuracy where the root is polished, and order between adjacent
+  inputs on one route. Where the route changes between two adjacent inputs (the subnormal scale, the closed-form
+  critical value, the step's reach at the capped search's top, either end of the ν range) they can reverse; this is
+  documented in docs/functions.md and left to #469.
 
 ## Tests
 
@@ -45,5 +53,10 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
 - Scope of the one-unit claim: 2⁻²⁶ ≤ ν < 1. Below it the search's root stays as before; an adjacent-level reversal
   found at ν = 1.4e-8 is the search's own and is the same on main.
 - Adjacent q and levels: the generator's `boundaries` and `criticals` rows, and a sweep over 15 ν with 600 adjacent
-  doubles each, found no reversal from 2⁻²⁶ up.
-- Mutation checks: undo the pair sum, the z = 40 start, the ν floor, the binade log of the target or the certain-sign cap side, and a suite fails.
+  doubles each, found no reversal from 2⁻²⁶ up on one route; Codex's round 4 found reversals where the route
+  changes, which #469 tracks.
+- The polishing step's error budget where the measure is ½ less the other series: over generated ν from 2⁻²⁶ and
+  roots of every route, 2⁻⁸⁶ · ½/(t·f(t)) stayed well under half a unit of t (a sample, not a proof).
+- The generator's `uncertain` rows: masses at ν = 2⁻²⁶ whose rounded target is inside the residual's error, where
+  `certainPairRootShare` gives no share while `pairRootShare` does.
+- Mutation checks: undo the pair sum, the z = 40 start, the ν floor, the binade log of the target, the certain-sign cap side, the ½/target error scale or the certainty test itself, and a suite fails.

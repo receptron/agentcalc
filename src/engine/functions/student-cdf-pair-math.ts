@@ -164,21 +164,32 @@ function binadeLogOf(x: number): DoubleDouble {
   return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), ddLog(ddOf(timesPowerOfTwo(x, -exponent))));
 }
 
-/** measure/target − 1 for the tail P(T > t) (falling) or the mass P(0 < T < t) at finite t > 0, target > 0. Where the
- *  measure's own series is the one summed, the ratio is formed through its log front, so neither side underflows and
- *  the error is relative to the measure; else the measure is ½ less the other series, which is then far below ½. A
- *  ratio past e^±RATIO_LOG_LIMIT is read as its sign alone. */
-export function measureRatioExcess(t: number, df: number, target: number, falling: boolean): number {
-  const { tail, mass, tailSummed } = seriesSides(t, df);
-  const own = falling ? tail : mass;
-  if (tailSummed !== falling) {
-    const other = complementOfHalf(seriesBeta(falling ? mass : tail), 1);
-    return ddValue(ddAdd(ddAdd(other, ddOf(-HALF)), ddOf(-target))) / target;
-  }
+/** measure/target − 1 from the measure's own series, through its log front; past e^±RATIO_LOG_LIMIT its sign alone. */
+function ownSeriesExcess(own: SeriesSide, target: number): number {
   const logRatio = ddAdd(logFront(own), ddNegate(binadeLogOf(2 * target)));
   if (logRatio.hi > RATIO_LOG_LIMIT) return Number.POSITIVE_INFINITY;
   if (logRatio.hi < -RATIO_LOG_LIMIT) return -1;
   return ddValue(ddAdd(ddMultiply(expPair(logRatio), hypergeometricSum(own)), ddOf(-1)));
+}
+
+/** measure/target − 1, and the scale of its error: the summed series' own relative error times errorScale bounds it. */
+export interface MeasureExcess {
+  excess: number;
+  errorScale: number;
+}
+
+/** measure/target − 1 for the tail P(T > t) (falling) or the mass P(0 < T < t) at finite t > 0, target > 0. Where the
+ *  measure's own series is the one summed, the ratio is formed through its log front, so neither side underflows and
+ *  its error is relative to the measure (errorScale 1); else the measure is ½ less the other series, whose error is
+ *  relative to that series, at most ½, so over the target it scales by ½/target. */
+export function measureRatioExcess(t: number, df: number, target: number, falling: boolean): MeasureExcess {
+  const { tail, mass, tailSummed } = seriesSides(t, df);
+  const own = falling ? tail : mass;
+  if (tailSummed !== falling) {
+    const other = complementOfHalf(seriesBeta(falling ? mass : tail), 1);
+    return { excess: ddValue(ddAdd(ddAdd(other, ddOf(-HALF)), ddOf(-target))) / target, errorScale: HALF / target };
+  }
+  return { excess: ownSeriesExcess(own, target), errorScale: 1 };
 }
 
 /** 1 − ½·I for the tail (sign 1), ½ + ½·I for the mass (sign −1), as a pair; a negligible I leaves 1 or ½. */

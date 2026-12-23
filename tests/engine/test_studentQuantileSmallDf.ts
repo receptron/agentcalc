@@ -14,7 +14,15 @@ import {
 } from "../../src/engine/functions/distribution-math.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
-import { logRateInLogT, pairRootShare, POLISH_BELOW_DF, POLISH_FROM_DF, polishedStudentRoot } from "../../src/engine/functions/student-quantile-polish-math.ts";
+import {
+  certainPairRootShare,
+  logRateInLogT,
+  pairRootShare,
+  POLISH_BELOW_DF,
+  POLISH_FROM_DF,
+  polishedStudentRoot,
+  RELATIVE_RESIDUAL_ERROR,
+} from "../../src/engine/functions/student-quantile-polish-math.ts";
 import { measureRatioExcess, studentCdfAboveMedian, studentCdfAboveMedianPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
 
 // The step is rounded once more than the root, so an answer is the reference or a neighbour.
@@ -74,6 +82,20 @@ interface CriticalRow {
 const isCriticalRow = (value: unknown): value is CriticalRow =>
   typeof value === "object" && value !== null && ["df", "level", "t"].every((key) => typeof Reflect.get(value, key) === "number");
 const CRITICALS = groupOf("criticals", isCriticalRow);
+interface ResidualRow {
+  df: number;
+  t: number;
+  target: number;
+  falling: boolean;
+  excess: number;
+}
+const isResidualRow = (value: unknown): value is ResidualRow =>
+  typeof value === "object" &&
+  value !== null &&
+  ["df", "t", "target", "excess"].every((key) => typeof Reflect.get(value, key) === "number") &&
+  typeof Reflect.get(value, "falling") === "boolean";
+const COMPLEMENTED = groupOf("complemented", isResidualRow);
+const UNCERTAIN = groupOf("uncertain", isResidualRow);
 // Boundary rows that are a q and the next double at the same ν.
 const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
@@ -164,12 +186,30 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
 describe("the polishing step's parts", () => {
   it("reads the measure's ratio to its target from the series summed, without underflow", () => {
     const tail = 1 - studentCdfAboveMedian(ROOT_SAMPLE, ORDINARY_DF);
-    assert.ok(Math.abs(measureRatioExcess(ROOT_SAMPLE, ORDINARY_DF, tail, true)) < 1e-15);
-    assert.ok(Math.abs(measureRatioExcess(ROOT_SAMPLE, ORDINARY_DF, 0.5 - tail, false)) < 1e-15);
-    assert.ok(measureRatioExcess(ROOT_SAMPLE, ORDINARY_DF, tail / 2, true) > 0.9);
-    [measureRatioExcess(FAR_T, SMALL_DF, TINY_TARGET, true), measureRatioExcess(TINY_T, SMALL_DF, TINY_TARGET, false)].forEach((excess) =>
-      assert.ok(excess > 0, `${excess}`),
-    );
+    const excessAt = (t: number, df: number, target: number, falling: boolean): number => measureRatioExcess(t, df, target, falling).excess;
+    assert.ok(Math.abs(excessAt(ROOT_SAMPLE, ORDINARY_DF, tail, true)) < 1e-15);
+    assert.ok(Math.abs(excessAt(ROOT_SAMPLE, ORDINARY_DF, 0.5 - tail, false)) < 1e-15);
+    assert.ok(excessAt(ROOT_SAMPLE, ORDINARY_DF, tail / 2, true) > 0.9);
+    [excessAt(FAR_T, SMALL_DF, TINY_TARGET, true), excessAt(TINY_T, SMALL_DF, TINY_TARGET, false)].forEach((excess) => assert.ok(excess > 0, `${excess}`));
+  });
+
+  it("bounds the residual's error by ½/target where the measure is ½ less the other series, as mpmath measures it", () => {
+    COMPLEMENTED.forEach(({ df, t, target, falling, excess }) => {
+      const found = measureRatioExcess(t, df, target, falling);
+      assert.equal(found.errorScale, 0.5 / target, `ν ${df}, t ${t}: not the complemented series`);
+      assert.ok(Math.abs(found.excess - excess) <= RELATIVE_RESIDUAL_ERROR * found.errorScale, `ν ${df}, t ${t}: ${found.excess} against ${excess}`);
+    });
+    // The first row is a mass whose error passes the bound relative to the measure alone.
+    const [first] = COMPLEMENTED;
+    assert.ok(Math.abs(measureRatioExcess(first.t, first.df, first.target, first.falling).excess - first.excess) > RELATIVE_RESIDUAL_ERROR);
+  });
+
+  it("does not take the sign of a residual inside its error bound, at a ν it polishes", () => {
+    assert.ok(UNCERTAIN.length > 0);
+    UNCERTAIN.forEach(({ df, t, target, falling }) => {
+      assert.equal(typeof pairRootShare(t, df, target, falling), "number");
+      assert.equal(certainPairRootShare(t, df, target, falling), undefined, `ν ${df}, t ${t}`);
+    });
   });
 
   it("polishes from POLISH_FROM_DF up whatever the q, and not below it", () => {

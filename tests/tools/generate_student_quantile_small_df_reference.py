@@ -51,6 +51,19 @@ BOUNDARIES = [
 # (1 − level)/2 is formed at full precision.
 CRITICALS = [(0.00008317637711026709, 4.547473508864648e-13), (0.00008317637711026709, 4.547473508864649e-13)]
 LARGEST_DOUBLE = sys.float_info.max
+# Residuals where the measure is ½ less the other series: Codex's round-4 mass at ν = 2⁻²⁶, masses at the capped
+# search's top doubling and at the largest double, then drawn masses past √ν and tails below it, each target the
+# measure rounded. (ν, t, target or None, falling)
+POLISH_FROM_DF = 2.0**-26
+BRACKET_CAP = 2.0**1023
+COMPLEMENTED = [(POLISH_FROM_DF, 2.0**-13, 6.5667448664548565e-9, False)] + [
+    (df, t, None, False) for df in (POLISH_FROM_DF, 1e-5, 0.01) for t in (BRACKET_CAP, LARGEST_DOUBLE)
+]
+COMPLEMENTED_DRAWS = 40
+# Masses at ν = 2⁻²⁶ just past √ν whose rounded target is so close to the measure that the residual cannot tell the side.
+UNCERTAIN_ROWS = 2
+UNCERTAIN_SEARCH = 20000
+RELATIVE_RESIDUAL_ERROR = mpmath.mpf(2) ** -86
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)
@@ -107,11 +120,48 @@ def critical_row(df, level):
     return {"df": df, "level": level, "t": float(quantile((1 - mpmath.mpf(level)) / 2, df))}
 
 
+def measure(t, df, falling):
+    tail = upper_tail(mpmath.mpf(t), mpmath.mpf(df))
+    return tail if falling else HALF - tail
+
+
+def complemented_row(df, t, target, falling):
+    exact = measure(t, df, falling)
+    target = float(exact) if target is None else target
+    return {"df": df, "t": t, "target": target, "falling": falling, "excess": float(exact / target - 1)}
+
+
+def drawn_complemented():
+    rows = []
+    for _ in range(COMPLEMENTED_DRAWS):
+        df = 2 ** rng.uniform(-26, 0)
+        falling = rng.random() < HALF
+        exponent = -rng.uniform(0, 60) if falling else rng.uniform(0, 1000)
+        rows.append(complemented_row(df, min(float(mpmath.sqrt(df) * mpmath.mpf(2) ** exponent), LARGEST_DOUBLE), None, falling))
+    return rows
+
+
+def uncertain_rows():
+    rows = []
+    for _ in range(UNCERTAIN_SEARCH):
+        found = complemented_row(POLISH_FROM_DF, float(mpmath.sqrt(POLISH_FROM_DF)) * rng.uniform(1, 4), None, False)
+        if abs(found["excess"]) < RELATIVE_RESIDUAL_ERROR * HALF / found["target"] / 4:
+            rows.append(found)
+        if len(rows) == UNCERTAIN_ROWS:
+            return rows
+    raise AssertionError("no uncertain residual found")
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
     assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
     boundaries = [boundary_row(df, q) for df, q in BOUNDARIES]
-    FIXTURE.write_text(json.dumps({"examples": examples, "drawn": drawn_rows(), "boundaries": boundaries, "criticals": [critical_row(df, level) for df, level in CRITICALS]}, indent=2) + "\n")
+    # Drawn first, so the rows drawn before the complemented groups came in are unchanged.
+    drawn = drawn_rows()
+    criticals = [critical_row(df, level) for df, level in CRITICALS]
+    complemented = [complemented_row(*spec) for spec in COMPLEMENTED] + drawn_complemented()
+    groups = {"examples": examples, "drawn": drawn, "boundaries": boundaries, "criticals": criticals, "complemented": complemented}
+    FIXTURE.write_text(json.dumps({**groups, "uncertain": uncertain_rows()}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
