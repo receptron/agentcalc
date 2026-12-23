@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { withUnreadFallbacksAsBase } from "../../src/engine/drawingFallback.ts";
-import { findsWrittenNumber, writtenNumberAt } from "../../src/engine/writtenLookup.ts";
+import { writtenLookupOf } from "../../src/engine/writtenLookup.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 
@@ -102,15 +102,16 @@ describe("answers as on main", () => {
   });
 });
 
-/** The calculated values of a one-sheet workbook written as `rows`. */
-function sheetValues(rows: readonly (readonly (string | number)[])[]): unknown[][] {
+/** The calculated values of a one-sheet workbook written as `rows`, and the errors it reports, in order. */
+function calculated(rows: readonly (readonly (string | number)[])[]): { values: unknown[][]; errors: string[] } {
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: rows.map((row) => row.map((v) => ({ v }))) }]);
   assert.ok(sheet, "the sheet is calculated");
-  return rows.map((row, at) => row.map((_cell, col) => cellAt(sheet.data, at, col)));
+  const values = rows.map((row, at) => row.map((_cell, col) => cellAt(sheet.data, at, col)));
+  return { values, errors: sheet.errors.map(({ cell, error }) => `${cell.row},${cell.col}: ${error}`) };
 }
 
 /** The answer of A1 holding `formula` beside B1:E1 = `cells`. */
-const oneRowAnswer = (formula: string, cells: readonly (string | number)[]): unknown => sheetValues([[formula, ...cells]])[0]?.[0];
+const oneRowAnswer = (formula: string, cells: readonly (string | number)[]): unknown => calculated([[formula, ...cells]]).values[0]?.[0];
 
 describe("on a sheet of one row", () => {
   const [first, second] = ["0.466830060118809", "0.366761030396447"];
@@ -123,12 +124,22 @@ describe("on a sheet of one row", () => {
     ['=XLOOKUP("a""b",B1:C1,D1:E1,OFFSET(D1,RAND()*0+0,1))&"|"&RAND()', ['a"b', 1, 2, 7], `2|${second}`],
     ['=XLOOKUP(B:B,B1:C1,D1:E1,OFFSET(D1,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], `2|${second}`],
     ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D:D,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], `2|${second}`],
+    // The scope is the formula as the engine reads it: a literal past the digits it keeps, an intersection.
+    ['=XLOOKUP(1.0000000000000001,B1:C1,D1:E1,OFFSET(D1,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
+    ['=XLOOKUP(B1:C1 B1:B2,B1:C1,D1:E1,OFFSET(D1,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
+    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(B1:C1 B1:B2,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
+    ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1,2,3),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:XFD1048576,B1,OFFSET(B1,RAND(),0))", [1, 2, 3, 4], "#VALUE!"],
   ];
   cases.forEach(([formula, cells, expected]) => {
     it(formula, () => assert.equal(oneRowAnswer(formula, cells), expected));
+  });
+
+  it("an XLOOKUP in an array constant is left as written, its error as on main", () => {
+    const formula = "={XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))}";
+    assert.deepEqual(calculated([[formula, 1, 2, 3, 4]]).errors, ["0,0: Invalid array constant: {XLOOKUP(1,B1:C1,D1:E1,E1)}"]);
   });
 
   it("tables spill where they spill on main, on a hit and a miss", () => {
@@ -138,13 +149,18 @@ describe("on a sheet of one row", () => {
       [1, ""],
       [2, ""],
     ];
-    assert.deepEqual(sheetValues(sheet(99, "NA():A1+")), [
-      ["#N/A", 1],
-      ["#SPILL!", 2],
-      [1, ""],
-      [2, ""],
-    ]);
-    assert.deepEqual(sheetValues(sheet(1, "")), [
+    const early = {
+      values: [
+        ["#N/A", 1],
+        ["#SPILL!", 2],
+        [1, ""],
+        [2, ""],
+      ],
+      errors: ["0,0: Propagated error: #N/A", "1,0: Spill range is not blank"],
+    };
+    assert.deepEqual(calculated(sheet(99, "NA():A1+")), early);
+    assert.deepEqual(calculated(sheet(1, "NA():A1+")), early);
+    assert.deepEqual(calculated(sheet(1, "")).values, [
       [1, "#SPILL!"],
       [8, 9],
       [1, ""],
@@ -153,13 +169,57 @@ describe("on a sheet of one row", () => {
   });
 });
 
+/** Formulas the rewriting leaves as written, against A1:B2 written as 1, 2 / 3, =1. */
+const LEFT_AS_WRITTEN: readonly string[] = [
+  "",
+  "XLOOKUP(",
+  "XLOOKUP(1,A1:A2,B1:B2)",
+  "XLOOKUP(9,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:B2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A3,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:XFD1048576,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,S!A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP('A!B'!A1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(S!C1,RAND(),0))",
+  "XLOOKUP(B2,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  'XLOOKUP("1",A1:A2,B1:B2,OFFSET(C1,RAND(),0))',
+  "XLOOKUP(TRUE,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1.0000000000000001,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(A1:A1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(N(1),A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,{1;2},OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,0,0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()+E8,0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()*10%,0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(1),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RANDBETWEEN(0,1),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()+RANDBETWEEN(1),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,税RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0,1,1))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1:C2,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(D1:D1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)+0)",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0),0)",
+  "税XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "税(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "ABS(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "IF(TRUE,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&IF(TRUE,1)",
+  "LET(a,1,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)):C3",
+  "C3:XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "{XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))}",
+  '"XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"',
+];
+
 describe("withUnreadFallbacksAsBase", () => {
   // A1:B2 written as 1, 2 / 3, =1: A1:A2 holds stored numbers, B1:B2 a formula.
   const reading = {
-    rows: [
+    lookup: writtenLookupOf([
       [{ v: 1 }, { v: 2 }],
       [{ v: 3 }, { v: "=1" }],
-    ],
+    ]),
   };
   const rewritten = (formula: string): string => withUnreadFallbacksAsBase(formula, reading);
 
@@ -167,66 +227,27 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten('XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&"|"&RAND()'), 'XLOOKUP(1,A1:A2,B1:B2,C1)&"|"&RAND()');
     assert.equal(rewritten("XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2, OFFSET($C$1, 0, (RAND()+1)*3^2/4))"), "XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2,$C$1)");
     assert.equal(rewritten("-(XLOOKUP(3.0E0,A1:A2,B:B,OFFSET(C1,RAND(),.5))+1)*2"), "-(XLOOKUP(3.0E0,A1:A2,B:B,C1)+1)*2");
+    assert.equal(rewritten("{1,2}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"), "{1,2}+XLOOKUP(1,A1:A2,B1:B2,C1)");
     const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");
     assert.equal(rewritten(many), Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,C1)").join("+"));
   });
 
   it("leaves every other shape as written", () => {
-    [
-      "",
-      "XLOOKUP(",
-      "XLOOKUP(1,A1:A2,B1:B2)",
-      "XLOOKUP(9,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,A1:B2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,A1:A3,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,A1:XFD1048576,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,S!A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP('A!B'!A1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(S!C1,RAND(),0))",
-      "XLOOKUP(B2,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      'XLOOKUP("1",A1:A2,B1:B2,OFFSET(C1,RAND(),0))',
-      "XLOOKUP(TRUE,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1.0000000000000001,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(A1:A1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(N(1),A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,A1:A2,{1;2},OFFSET(C1,RAND(),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,0,0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()+E8,0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()*10%,0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(1),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RANDBETWEEN(0,1),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()+RANDBETWEEN(1),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,税RAND(),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0,1,1))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1:C2,RAND(),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(D1:D1,RAND(),0))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)+0)",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0),0)",
-      "税XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      "税(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
-      "ABS(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
-      "IF(TRUE,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&IF(TRUE,1)",
-      "LET(a,1,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
-      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)):C3",
-      "C3:XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-      '"XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"',
-    ].forEach((formula) => assert.equal(rewritten(formula), formula, formula));
+    LEFT_AS_WRITTEN.forEach((formula) => assert.equal(rewritten(formula), formula, formula));
   });
 });
 
-describe("writtenLookup", () => {
-  const rows = [[{ v: 1 }, { v: "a" }, { v: true }], [{ v: 0.1 + 0.2 }, { v: "" }, { v: "=1" }], [{ v: 2 }]];
+describe("writtenLookupOf", () => {
+  const lookup = writtenLookupOf([[{ v: 1 }, { v: "a" }, { v: true }], [{ v: 0.1 + 0.2 }, { v: "" }, { v: "=1" }], [{ v: 2 }]]);
 
   it("finds a stored number among stored values", () => {
-    assert.equal(findsWrittenNumber(1, "A1:C1", rows), true);
-    assert.equal(findsWrittenNumber(2, "$A$3", rows), true);
-    assert.equal(writtenNumberAt("A1", rows), 1);
+    assert.equal(lookup.finds(1, "A1:C1"), true);
+    assert.equal(lookup.finds(2, "$A$3"), true);
+    assert.equal(lookup.numberAt("A1"), 1);
   });
 
   it("finds nothing past the rows, beside a blank or a formula, in a qualified reference or for a number it may not keep", () => {
-    [
+    const misses: readonly (readonly [number, string])[] = [
       [0.1 + 0.2, "A1:A2"],
       [1, "A1:B2"],
       [1, "A1:C2"],
@@ -236,7 +257,25 @@ describe("writtenLookup", () => {
       [2, "A3:A4"],
       [0.1 + 0.2, "A2"],
       [1, "A:A"],
-    ].forEach(([value, reference]) => assert.equal(findsWrittenNumber(Number(value), String(reference), rows), false, String(reference)));
-    ["B1", "C1", "B2", "C2", "A1:A2", "D9", "S!A1"].forEach((reference) => assert.equal(writtenNumberAt(reference, rows), null, reference));
+    ];
+    misses.forEach(([value, reference]) => assert.equal(lookup.finds(value, reference), false, reference));
+    ["B1", "C1", "A2", "B2", "C2", "A1:A2", "D9", "S!A1"].forEach((reference) => assert.equal(lookup.numberAt(reference), null, reference));
+  });
+
+  it("scans each reference once, a rejected one too", () => {
+    const counted = { reads: 0 };
+    const counting = (value: number | string): { readonly v: number | string } => ({
+      get v(): number | string {
+        counted.reads += 1;
+        return value;
+      },
+    });
+    const once = writtenLookupOf([[counting(1), counting(2), counting("=1")]]);
+    const scan = (): void => ["A1:B1", "A1:C1"].forEach((reference) => [1, 2, 9].forEach((value) => once.finds(value, reference)));
+    scan();
+    const firstScan = counted.reads;
+    scan();
+    assert.ok(firstScan > 0);
+    assert.equal(counted.reads, firstScan);
   });
 });

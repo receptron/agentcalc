@@ -15,6 +15,7 @@ import type { WrittenCell } from "./cellFormatting";
 import type { ResolvedSheetRef } from "./openSheetTypes";
 import { rangeReaders } from "./rangeReading";
 import { withUnreadFallbacksAsBase } from "./drawingFallback";
+import { writtenLookupOf } from "./writtenLookup";
 import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
@@ -162,6 +163,9 @@ export function sheetEvaluation(sources: EvaluationSources) {
     ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
   ];
 
+  // The sheet as written does not change while it is calculated, so one exact-lookup reading serves every formula.
+  const fallbackReading = { lookup: writtenLookupOf(data) };
+
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
@@ -174,7 +178,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, { rows: data }), {
+    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, fallbackReading), {
       ...evaluationContext(),
       refusesTable,
       rootEvaluation: evaluateAtRoot,

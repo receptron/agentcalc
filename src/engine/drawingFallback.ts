@@ -12,13 +12,13 @@ import { closingBrackets } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { codeUnits } from "./codeUnits";
-import { findsWrittenNumber, writtenNumberAt } from "./writtenLookup";
-import type { SourceCell } from "./types";
+import type { WrittenLookup } from "./writtenLookup";
 
 const XLOOKUP_NAME = "XLOOKUP";
 const XLOOKUP_ARGUMENTS_WITH_FALLBACK = 4;
 const KEPT_DIGITS = 15;
-const NAMES_A_DRAWING_OFFSET = /OFFSET\s*\(.*\bRAND\s*\(/is;
+const NAMES_OFFSET = /OFFSET\s*\(/i;
+const NAMES_RAND = /\bRAND\s*\(/i;
 const OFFSET_CALL = /^OFFSET\s*\(/i;
 const NUMBER_LITERAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
 const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;
@@ -28,9 +28,9 @@ const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
 // What ends a call's name: an operator, a separator, a bracket or a space; any other character belongs to the name.
 const NAME_DELIMITERS = new Set([..." \t\r\n()+-*/^&=<>,;:{}%"]);
 
-/** What the rewriting reads: the current sheet's rows as written. */
+/** What the rewriting reads: the current sheet as written, for exact lookups. */
 export interface FallbackReading {
-  readonly rows: readonly (readonly SourceCell[])[];
+  readonly lookup: WrittenLookup;
 }
 
 /** A top-level XLOOKUP call: where its name starts and where its bracket opens and closes. */
@@ -47,18 +47,23 @@ function nameBefore(blanked: string, at: number): string {
   return blanked.slice(start.at, at);
 }
 
-/** The XLOOKUP calls of literal-blanked text that stand in no call (grouping brackets aside), in one pass. */
+/** The XLOOKUP calls of literal-blanked text that stand in no call (grouping brackets aside) and in no array constant,
+ *  in one pass: a count of the named calls and braces open at each position. */
 function topLevelXlookups(blanked: string): XlookupCall[] {
   const closes = closingBrackets(blanked);
-  const open: string[] = [];
+  const named: boolean[] = [];
+  const depth = { enclosing: 0 };
   const found: XlookupCall[] = [];
   codeUnits(blanked).forEach((char, at) => {
-    if (char === ")") open.pop();
+    if (char === ")" || char === "}") depth.enclosing -= named.pop() === true ? 1 : 0;
+    if (char === "{") named.push(true);
+    if (char === "{") depth.enclosing += 1;
     if (char !== "(") return;
     const name = nameBefore(blanked, at);
     const close = closes[at] ?? -1;
-    if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && open.every((outer) => outer === "")) found.push({ start: at - name.length, open: at, close });
-    open.push(name);
+    if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && depth.enclosing === 0) found.push({ start: at - name.length, open: at, close });
+    named.push(name !== "");
+    depth.enclosing += name === "" ? 0 : 1;
   });
   return found;
 }
@@ -79,7 +84,7 @@ function drawnOffsetBase(text: string): string | null {
 function writtenLookupValue(text: string, reading: FallbackReading): number | null {
   const digits = text.replace(/E.*$/i, "").replace(/\D/g, "").length;
   if (NUMBER_LITERAL.test(text)) return digits <= KEPT_DIGITS ? Number(text) : null;
-  return ONE_UNQUALIFIED_CELL.test(text) ? writtenNumberAt(text, reading.rows) : null;
+  return ONE_UNQUALIFIED_CELL.test(text) ? reading.lookup.numberAt(text) : null;
 }
 
 /** XLOOKUP's arguments with the fallback written as its base, when the lookup surely finds its value; else null. */
@@ -88,7 +93,7 @@ function withFallbackAsBase(args: string[], reading: FallbackReading): string[] 
   if (args.length !== XLOOKUP_ARGUMENTS_WITH_FALLBACK || !isSoleReference(returned)) return null;
   const base = drawnOffsetBase(fallback);
   const lookupValue = base === null ? null : writtenLookupValue(value, reading);
-  if (lookupValue === null || !findsWrittenNumber(lookupValue, lookup, reading.rows)) return null;
+  if (lookupValue === null || !reading.lookup.finds(lookupValue, lookup)) return null;
   return [...args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1), base ?? fallback];
 }
 
@@ -114,7 +119,7 @@ function withArguments(formula: string, rewritings: readonly (readonly [XlookupC
  *  as its base; a formula naming a choosing call or LET is left as written, its pieces read in their turn. */
 export function withUnreadFallbacksAsBase(formula: string, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
-  if (!NAMES_A_DRAWING_OFFSET.test(blanked) || namesPieceByPieceCall(blanked)) return formula;
+  if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || namesPieceByPieceCall(blanked)) return formula;
   const rewritings = topLevelXlookups(blanked).flatMap((call): (readonly [XlookupCall, string])[] => {
     const args = rewrittenArguments(formula, call, reading);
     return args === null ? [] : [[call, args]];
