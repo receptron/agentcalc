@@ -10,23 +10,44 @@ import { formulaTokens, type FormulaToken } from "./formulaTokens";
 import { isOnExcelGrid } from "./excelGrid";
 import { sheetNameMatching, unquotedSheetName } from "./sheetNames";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
-import { isSpreadsheetErrorValue, REF_ERROR } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, REF_ERROR, SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 
 const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">"]);
 const DEPTH_CHANGE: Readonly<Record<string, number>> = { "(": 1, "{": 1, ")": -1, "}": -1 };
 
+interface Operand {
+  readonly pieces: string[];
+  /** Whether it starts the formula or follows a whole value, signs passed over, so no other operator binds it. */
+  readonly afterValue: boolean;
+}
+
 interface Split {
-  depth: number;
-  operands: string[][];
+  readonly depth: number;
+  readonly operands: Operand[];
+  readonly last: FormulaToken | undefined;
+}
+
+const VALUE_KINDS = new Set(["word", "number", "text", "error"]);
+const VALUE_CLOSERS = new Set([")", "}", "%"]);
+
+/** Whether `token` can end a whole value: a name, number, text, error, closing bracket or percent. */
+const endsValue = (token: FormulaToken | undefined): boolean => token !== undefined && (VALUE_KINDS.has(token.kind) || VALUE_CLOSERS.has(token.text));
+
+/** The operand an operator after `split` starts. */
+function nextOperand(split: Split): Operand {
+  const current = split.operands.at(-1);
+  const onlySigns = current !== undefined && current.pieces.join("").trim() === "";
+  return { pieces: [], afterValue: endsValue(split.last) || (onlySigns && current.afterValue) };
 }
 
 /** The split after `token`: an operator outside every bracket and brace starts a new operand. */
 function splitAfter(split: Split, token: FormulaToken): Split {
   const change = token.kind === "other" ? (DEPTH_CHANGE[token.text] ?? 0) : 0;
-  if (split.depth === 0 && token.kind === "other" && OPERATORS.has(token.text)) split.operands.push([]);
-  else split.operands.at(-1)?.push(token.text);
-  return { depth: split.depth + change, operands: split.operands };
+  if (split.depth === 0 && token.kind === "other" && OPERATORS.has(token.text)) split.operands.push(nextOperand(split));
+  else split.operands.at(-1)?.pieces.push(token.text);
+  const last = token.text.trim() === "" ? split.last : token;
+  return { depth: split.depth + change, operands: split.operands, last };
 }
 
 // A reference as Excel writes one: one sheet named once, then a cell, a range of cells, columns or rows, no spaces.
@@ -50,28 +71,13 @@ function missingReferenceAlone(operand: string, sheetNames: readonly string[]): 
  *  where a structured reference's brackets could hold operator text. Pure. */
 export function missingSheetOperand(written: string, sheetNames: readonly string[] | undefined): string | undefined {
   if (sheetNames === undefined || !written.includes("!")) return undefined;
-  const tokens = formulaTokens(written);
+  const tokens = formulaTokens(written, SPREADSHEET_ERRORS);
   if (tokens.some(holdsBracket)) return undefined;
-  const start: Split = { depth: 0, operands: [[]] };
-  const operands = tokens.reduce(splitAfter, start).operands.map((pieces) => pieces.join(""));
-  const afterValue = followsValue(operands);
-  return operands
-    .map((operand, at) => (afterValue[at] === true ? missingReferenceAlone(operand, sheetNames) : undefined))
+  const start: Split = { depth: 0, operands: [{ pieces: [], afterValue: true }], last: undefined };
+  return tokens
+    .reduce(splitAfter, start)
+    .operands.map((operand) => (operand.afterValue ? missingReferenceAlone(operand.pieces.join(""), sheetNames) : undefined))
     .find((reference) => reference !== undefined);
-}
-
-// What a value can end with, so the operator after it is a binary one: a name, number, error, bracket, text or percent.
-const VALUE_END = /[\p{L}\p{N}_)"}%!?]$/u;
-
-/** For each operand, whether it starts the formula or follows a value, its signs passed over; anything else (`:`, `:.`,
- *  `@`) binds it to another operator. */
-function followsValue(operands: readonly string[]): boolean[] {
-  const follows: boolean[] = [];
-  operands.forEach((_, at) => {
-    const before = operands[at - 1]?.trim();
-    follows.push(before === undefined ? true : before === "" ? (follows[at - 1] ?? true) : VALUE_END.test(before));
-  });
-  return follows;
 }
 
 /** Whether `token` holds a `[`: a structured reference, or another workbook's name quoted or not. */

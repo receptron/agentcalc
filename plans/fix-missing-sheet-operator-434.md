@@ -22,9 +22,9 @@ unions, array constants). So the rule is stated by what counts, and everything e
 - split at its operators outside every bracket and brace;
 - an operand that, its outer brackets stripped, is nothing but a reference as Excel writes one — one sheet named once,
   a cell, range, column or row on the grid, no spaces — on a sheet the workbook lacks. A formula holding a structured
-  reference or another workbook's reference (an unquoted `[`) is not weighed at all; an operand counts only at the start or
-  after a value (a name, number, error, bracket, text or percent), its signs passed over, so an end of `:` or `:.` and
-  the operand of `@` are left out. 3-D spans, other workbooks' sheets, off-grid names and equivalent spellings (`Missing!A1 : A1`, `Missing!A1:Missing!A1`) fail closed.
+  reference or another workbook's reference (a `[` outside a text literal) is not weighed at all; an operand counts only at the start or
+  after a token that ends a value (a name, number, text, error, closing bracket or percent), its signs passed over. Anything else fails closed: an end of `:` or `:.`, the operand of `@`, and an operand after a
+  spill reference (`D!A1#`), a dangling `D!` or `?`. 3-D spans, other workbooks' sheets, off-grid names and equivalent spellings (`Missing!A1 : A1`, `Missing!A1:Missing!A1`) fail closed.
 
 An operator expression inside a call's argument, a LET or LAMBDA body, or a bracketed group with more in it keeps the
 first error in turn (`=ROUND(NA()+Missing!B1,0)` is `#N/A`): #492.
