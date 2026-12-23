@@ -161,9 +161,14 @@ function influences(moments: readonly number[][], jacobian: Matrix): number[][] 
   });
 }
 
-/** The standard error of Σ cⱼ·POMⱼ: the root of the summed squared influences, over n. */
-const errorOf = (influence: readonly number[][], contrast: readonly number[]): number =>
-  Math.sqrt(influence.reduce((sum, row) => sum + dot(contrast, row) ** 2, 0)) / influence.length;
+/** The standard error of Σ cⱼ·POMⱼ: the root of the summed squared influences, over n, each influence divided by
+ *  the largest first so that small ones are not squared away. */
+function errorOf(influence: readonly number[][], contrast: readonly number[]): number {
+  const each = influence.map((row) => dot(contrast, row));
+  const largest = each.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (largest === 0) return 0;
+  return (largest * Math.sqrt(each.reduce((sum, value) => sum + (value / largest) ** 2, 0))) / influence.length;
+}
 
 /** The standard errors of the effect (POM1 − POM0), POM0 and POM1; #NUM! when G is singular or one is not finite. */
 export function standardErrors(method: Method, layout: Layout, pom: readonly number[], observations: readonly Observation[]): number[] | SpreadsheetError {

@@ -12,12 +12,16 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
   POM1, the potential outcome means over the part's population; then `No. Observations`.
 - Point estimates are statsmodels' closed forms. Standard errors are the sandwich of the stacked, exactly identified
   estimating equations (POM0 and POM1, the arm regressions the method uses, the logit scores the method uses), HC0 with
-  each moment centred on its mean: V = G⁻¹ S G⁻ᵀ / n with G the analytic Jacobian, summed in place. Each error is the
-  root of the mean squared influence c·G⁻¹(ψᵢ − ψ̄), so no error comes from subtracting covariances. statsmodels
+  each moment centred on its mean: V = G⁻¹ S G⁻ᵀ / n with G the analytic Jacobian, summed in place. Each error is
+  √(Σᵢ IFᵢ²) / n with IFᵢ = c·G⁻¹(ψᵢ − ψ̄), each IFᵢ divided by the largest before squaring, so no error comes from
+  subtracting covariances and small influences are not squared away. statsmodels
   differentiates numerically, so the reference agrees to about six significant digits rather than to rounding.
-- Scale: covariates centred and brought near 1, y brought near 1, by powers of two; answers carried back to y's units.
+- Scale: each covariate brought near 1, centred, and brought near 1 again; y brought near 1, then each arm's outcomes
+  taken about their own mean (its origin) and brought near 1 again, all by powers of two. Each POM is its arm's origin
+  plus its estimate about it, the effect the origins' difference plus the estimates' difference, carried back to y's
+  units; an estimate or error that is not finite there is #NUM!.
 - A row's propensity counts only through its own arm's probability, p and 1 − p each taken from its own side of the
-  logistic, so a probability rounding to 1 in the other arm does not refuse the fit.
+  logistic, so the other arm's probability rounding to 0 (a treated row's p rounding to 1) does not refuse the fit.
 - No clipping. statsmodels clips the propensity to [0.01, 0.99] (ipw, aipw) or [0.001, 0.999] (ipwra) inside its
   variance moments only, and its optimiser can then move the reported estimates; the reference cases keep every propensity
   inside those bounds. Documented as a deviation.

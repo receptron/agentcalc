@@ -3,9 +3,9 @@
  * with its ipw, ra, aipw and ipw_ra closed forms. The propensity is the logit of treat on a constant and the
  * covariates; RA, AIPW and IPWRA fit y on the same design in each arm (IPWRA weighting each arm to the part's
  * population). With a constant in every model, predictions do not depend on where the covariates start or on their
- * units, nor the estimates on y's units, so each covariate is centred and brought near 1, and y brought near 1, by
- * powers of two, and the answers carried back: rounding then does not depend on them either. The rules for the weights
- * and the standard errors live beside this file.
+ * units, and each POM moves with its own arm's outcomes, so each covariate is centred and brought near 1, and each arm's
+ * outcomes are taken about their own mean and brought near 1, by powers of two, and the answers carried back: rounding
+ * then depends on neither. The rules for the weights and the standard errors live beside this file.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -39,7 +39,33 @@ function exponentOf(values: readonly number[]): number {
   return largest > 0 ? Math.floor(Math.log2(largest)) : 0;
 }
 
-const nearOne = (values: readonly number[]): number[] => values.map((value) => timesPowerOfTwo(value, -exponentOf(values)));
+const scaledBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
+const nearOne = (values: readonly number[]): number[] => scaledBy(values, exponentOf(values));
+
+/** A covariate brought near 1 first, so that its sum cannot overflow, then centred on its mean and brought near 1. */
+function preparedColumn(column: readonly number[]): number[] {
+  const scaled = nearOne(column);
+  const centre = mean(scaled);
+  return nearOne(scaled.map((x) => x - centre));
+}
+
+/** The outcomes as the fit sees them: each arm's about its own mean (its origin), all brought near 1 twice, once
+ *  before the means are taken (`scale`) and once after (`deviationScale`). */
+interface Outcome {
+  origins: [number, number];
+  scale: number;
+  deviationScale: number;
+  deviations: number[];
+}
+
+function outcomeOf(ys: readonly number[], ts: readonly number[]): Outcome {
+  const scale = exponentOf(ys);
+  const scaled = scaledBy(ys, scale);
+  const [control = 0, treated = 0] = [0, 1].map((arm) => mean(scaled.filter((_, i) => ts[i] === arm)));
+  const centred = scaled.map((y, i) => y - (ts[i] === 1 ? treated : control));
+  const deviationScale = exponentOf(centred);
+  return { origins: [control, treated], scale, deviationScale, deviations: scaledBy(centred, deviationScale) };
+}
 
 /** The design by columns and by rows. */
 interface Design {
@@ -53,11 +79,10 @@ interface FittedModels {
   predictions: [number, number][];
 }
 
-/** The design's rows: 1, then each covariate centred on its mean and brought near 1. */
-function designRows(data: TreatmentData): Design {
-  const columns = data.columns.map((column) => nearOne(column.map((x) => x - mean(column))));
-  const design = [data.ys.map(() => 1), ...columns];
-  return { design, rows: data.ys.map((_, row) => design.map((column) => column[row] ?? 0)) };
+/** The design: 1, then each covariate prepared, by columns and by rows. */
+function designOf(columns: readonly number[][], rows: number): Design {
+  const design = [new Array<number>(rows).fill(1), ...columns.map(preparedColumn)];
+  return { design, rows: Array.from({ length: rows }, (_, row) => design.map((column) => column[row] ?? 0)) };
 }
 
 /** Each row's propensity, p and 1 − p from opposite sides of the logistic; #NUM! when the logit is separated or does
@@ -106,11 +131,11 @@ function fittedModels(method: Method, part: Part, data: TreatmentData, design: D
 }
 
 /** Each row as an observation. */
-function observationsOf(method: Method, part: Part, data: TreatmentData, rows: number[][]): Read<Observation[]> {
-  const models = fittedModels(method, part, data, designRows(data));
+function observationsOf(method: Method, part: Part, data: TreatmentData, design: Design): Read<Observation[]> {
+  const models = fittedModels(method, part, data, design);
   if (isSpreadsheetErrorValue(models)) return models;
   const shares = populationShares(method === "aipw" ? "ate" : part, data.ts);
-  return rows.map((z, i) => {
+  return design.rows.map((z, i) => {
     const [treated, propensity] = [data.ts[i] === 1, models.propensity[i] ?? { p: 1 / 2, q: 1 / 2 }];
     const predictions = models.predictions[i] ?? [0, 0];
     const weights = { inverseWeight: inverseWeight(part, treated, propensity), armWeight: armWeight(method, part, treated, propensity) };
@@ -139,18 +164,25 @@ function meansOf(method: Method, observations: readonly Observation[]): number[]
   return [0, 1].map((arm) => mean(means.map((each) => each[arm] ?? 0)));
 }
 
+/** The effect, POM0 and POM1 in y's units from those about each arm's origin; #NUM! where one is not finite. */
+function restored({ origins: [control, treated], scale, deviationScale }: Outcome, [pom0, pom1]: number[], errors: number[]): Read<TreatmentEffect> {
+  const fromDeviations = (value: number): number => timesPowerOfTwo(value, deviationScale);
+  const estimates = [treated - control + fromDeviations((pom1 ?? 0) - (pom0 ?? 0)), control + fromDeviations(pom0 ?? 0), treated + fromDeviations(pom1 ?? 0)];
+  const answer = {
+    estimates: estimates.map((value) => timesPowerOfTwo(value, scale)),
+    errors: errors.map((error) => timesPowerOfTwo(error, scale + deviationScale)),
+  };
+  return [...answer.estimates, ...answer.errors].every(Number.isFinite) ? answer : NUM_ERROR;
+}
+
 /** The effect, POM0 and POM1 under a method and part with their standard errors, in y's units; #NUM! where a model
  *  the method uses cannot be fitted or the answer is not finite. */
 export function treatmentEffect(data: TreatmentData, method: Method, part: Part): Read<TreatmentEffect> {
-  const scale = exponentOf(data.ys);
-  const scaled = { ...data, ys: data.ys.map((y) => timesPowerOfTwo(y, -scale)) };
-  const { design, rows } = designRows(scaled);
-  const observations = observationsOf(method, part, scaled, rows);
+  const outcome = outcomeOf(data.ys, data.ts);
+  const design = designOf(data.columns, data.ys.length);
+  const observations = observationsOf(method, part, { ...data, ys: outcome.deviations }, design);
   if (isSpreadsheetErrorValue(observations)) return observations;
-  const [pom0 = 0, pom1 = 0] = meansOf(method, observations);
-  const errors = standardErrors(method, layoutOf(method, design.length), [pom0, pom1], observations);
-  if (isSpreadsheetErrorValue(errors)) return errors;
-  const back = (value: number): number => timesPowerOfTwo(value, scale);
-  const estimates = [pom1 - pom0, pom0, pom1].map(back);
-  return estimates.every(Number.isFinite) ? { estimates, errors: errors.map(back) } : NUM_ERROR;
+  const poms = meansOf(method, observations);
+  const errors = standardErrors(method, layoutOf(method, design.design.length), poms, observations);
+  return isSpreadsheetErrorValue(errors) ? errors : restored(outcome, poms, errors);
 }

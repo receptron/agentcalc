@@ -36,11 +36,16 @@ const formulaOf = (rows: number, combination = "aipw/ate"): string => {
 };
 
 const answerOf = (sample: readonly (readonly StoredCellValue[])[], formula = formulaOf(sample.length)): CellValue[][] => spilledBeside(formula, sample);
-const close = (actual: CellValue | undefined, expected: CellValue | undefined): boolean =>
-  typeof actual === "number" && typeof expected === "number" ? Math.abs(actual - expected) <= RELATIVE * Math.max(1, Math.abs(expected)) : actual === expected;
+/** Within RELATIVE of a number, or equal to a text or error; a missing cell on either side never agrees. */
+function close(actual: CellValue | undefined, expected: CellValue | undefined): boolean {
+  if (actual === undefined || expected === undefined) return false;
+  if (typeof expected !== "number") return actual === expected;
+  return typeof actual === "number" && Math.abs(actual - expected) <= RELATIVE * Math.max(1, Math.abs(expected));
+}
 
 function assertClose(actual: CellValue[][], expected: CellValue[][], where: string): void {
   assert.equal(actual.length, expected.length, where);
+  assert.ok(expected.length > 1, `${where}: ${JSON.stringify(expected)}`);
   expected.forEach((row, r) =>
     row.forEach((cell, c) => assert.ok(close(actual[r]?.[c], cell), `${where} row ${r} column ${c}: ${String(actual[r]?.[c])} vs ${String(cell)}`)),
   );
@@ -73,6 +78,7 @@ describe("TREATMENT.EFFECT's refusals", () => {
     ["an unknown method", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"psm")', sample],
     ["an unknown part", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"ipw","late")', sample],
     ["aipw's att", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"aipw","att")', sample],
+    ["aipw's atc", '=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40,"aipw","atc")', sample],
     ["text in y", "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40)", sample.map((row, i) => (i === 3 ? ["x", ...row.slice(1)] : row))],
     ["text in treat", "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D40)", sample.map((row, i) => (i === 3 ? [row[0], "x", ...row.slice(2)] : row))],
   ];
@@ -188,6 +194,8 @@ describe("TREATMENT.EFFECT at the edges of the doubles", () => {
       [
         [-1e9, 2e9, -1e9],
         [1e17, 1e17, 1e17],
+        [1e180, 1e180, 1e180],
+        [1e180, -1e180, 1e180],
       ].forEach((controls) => {
         const answer = spilledBeside(formula, sixRows(controls))[3];
         assert.ok(close(answer?.[1], plain?.[1]) && close(answer?.[2], plain?.[2]), `${each} ${JSON.stringify(answer)}`);
@@ -195,7 +203,7 @@ describe("TREATMENT.EFFECT at the edges of the doubles", () => {
     });
   });
 
-  it("answers when a row's fitted propensity rounds to 1 in the arm it is not in", () => {
+  it("answers when a treated row's fitted propensity rounds to 1, its control probability to 0", () => {
     const rows = [0, 0, 1, 1, 1, 0, 1].map((t, i): StoredCellValue[] => [i + 1, t, [-1, -1, -1, 1, 1, 1, 100][i] ?? 0]);
     const flipped = rows.map(([y, t, x]): StoredCellValue[] => [y ?? 0, 1 - Number(t), x ?? 0]);
     ["ipw", "aipw", "ipwra"].forEach((method) => {
@@ -203,6 +211,42 @@ describe("TREATMENT.EFFECT at the edges of the doubles", () => {
       const [base, answer] = [spilledBeside(formula, rows)[1], spilledBeside(formula, flipped)[1]];
       assert.ok(close(answer?.[1], -Number(base?.[1])) && close(answer?.[2], base?.[2]), `${method} ${JSON.stringify([base, answer])}`);
     });
+  });
+});
+
+describe("TREATMENT.EFFECT's offsets and units", () => {
+  const sixRows = (ys: readonly number[], xs: readonly number[]): StoredCellValue[][] => ys.map((y, i) => [y, Number(i >= 3), xs[i] ?? 0]);
+  const methods = ["ipw", "ra", "aipw", "ipwra"];
+  const formulaFor = (method: string): string => `=TREATMENT.EFFECT(A1:A6,B1:B6,C1:C6,"${method}")`;
+
+  it("gives a constant outcome no effect, no error, and no z or p", () => {
+    const rows = [0, 0, 1, 1, 1, 0, 1].map((t, i): StoredCellValue[] => [10, t, i + 1]);
+    methods.forEach((method) => {
+      const answer = spilledBeside(`=TREATMENT.EFFECT(A1:A7,B1:B7,C1:C7,"${method}")`, rows);
+      assert.deepEqual(answer[1]?.slice(0, 5), ["ATE", 0, 0, "#NUM!", "#NUM!"], method);
+      assert.deepEqual(answer[3]?.slice(1, 3), [10, 0], method);
+    });
+  });
+
+  it("keeps the effect and its error under an offset larger than the outcomes' spread", () => {
+    const ys = [1, 2, 1, 1, 3, 2];
+    methods.forEach((method) => {
+      const [base, offset] = [ys, ys.map((y) => 1e15 + y)].map((each) => spilledBeside(formulaFor(method), sixRows(each, [1, 2, 3, 1, 2, 3]))[1]);
+      assert.ok(close(offset?.[1], base?.[1]) && close(offset?.[2], base?.[2]), `${method} ${JSON.stringify([base, offset])}`);
+    });
+  });
+
+  it("answers for covariates near the largest double as for the same covariates near 1", () => {
+    const ys = [1, 2, 1, 1, 3, 2];
+    const near = [4, 8, 12, 4, 8, 12];
+    methods.forEach((method) => {
+      const [base, large] = [near, near.map((x) => x * 1e307)].map((xs) => spilledBeside(formulaFor(method), sixRows(ys, xs)));
+      assertClose(large, base, method);
+    });
+  });
+
+  it("is #NUM! when an answer in y's units would pass the largest double", () => {
+    assert.deepEqual(spilledBeside(formulaFor("ra"), sixRows([1e308, -1e308, 1e308, 0, 0, 0], [1, 2, 3, 10, 11, 12])), [["#NUM!"]]);
   });
 });
 
