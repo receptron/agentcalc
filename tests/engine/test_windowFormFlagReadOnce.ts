@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
+import { callerOn, computed, written, type MockSheet } from "./argumentReadOnce.ts";
 
 /** The cells each reference holds: values, and dates two days or so apart. */
 const GRIDS: ReadonlyMap<string, CellValue[][]> = new Map<string, CellValue[][]>([
@@ -28,10 +29,6 @@ const VALUES: ReadonlyMap<string, CellValue> = new Map<string, CellValue>([
   ['"left"', "left"],
 ]);
 
-/** An argument written as a calculation that answers what `arg` does. */
-const computed = (arg: string): string => `ID(${arg})`;
-const written = (formula: string): string => (formula.startsWith("ID(") ? formula.slice("ID(".length, -1) : formula);
-
 /** A reference's cells, a written value as a one-cell table, or a failure for anything else. */
 function gridOf(range: string): CellValue[][] {
   const grid = GRIDS.get(written(range));
@@ -41,27 +38,8 @@ function gridOf(range: string): CellValue[][] {
   throw Object.assign(new Error("not a table"), { errorType: "value" });
 }
 
-/** One call of `name`, and every argument it calculated or read as a table, in order. */
-function callOf(name: string, args: readonly string[]): { answer: FormulaValue | undefined; reads: string[] } {
-  const reads: string[] = [];
-  const context: FunctionContext = {
-    functionName: name,
-    getCellValue: () => 0,
-    getRangeValues: (range) => {
-      reads.push(range);
-      return gridOf(range).flat();
-    },
-    getRangeGrid: (range) => {
-      reads.push(range);
-      return gridOf(range);
-    },
-    evaluateFormula: (formula) => {
-      reads.push(formula);
-      return VALUES.get(written(formula)) ?? GRIDS.get(written(formula))?.[0]?.[0] ?? 0;
-    },
-  };
-  return { answer: functionRegistry.get(name)?.handler([...args], context), reads };
-}
+const SHEET: MockSheet = { grids: GRIDS, values: VALUES, gridOf, valuesOf: (range) => gridOf(range).flat() };
+const callOf = callerOn(SHEET);
 
 /** Calls, and the place of the argument written as a calculation in each. */
 const CALLS: readonly (readonly [string, readonly string[], number])[] = [

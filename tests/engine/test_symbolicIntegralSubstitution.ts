@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { baseSeed, derivativeMatches, FUNCTIONS, generatedBody, integralMatches, integralOf, point, valueAt } from "./symbolicIntegralChecks.ts";
+import { baseSeed, expectGeneratedIntegral, FUNCTIONS, integralOf, valueAt } from "./symbolicIntegralChecks.ts";
 
 // Read exactly as 10^14, a whole number; the engine computes 10^14 + 1, as (0.1 + 0.2 − 0.3) is 2⁻⁵⁴ there.
 const ONE_UNIT_OFF = "(100000000000000+(0.1+0.2-0.3)*2^30*2^24)";
@@ -152,13 +152,6 @@ const SUBSTITUTION_SHAPES: readonly ((random: Random) => string)[] = [
 
 describe(`generated substitution bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("r·f(g) and r over a power of g: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
-    forTrials(baseSeed + 9, 60, (random) => {
-      const body = generatedBody(random, SUBSTITUTION_SHAPES);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 9, 60, (random) => expectGeneratedIntegral(random, SUBSTITUTION_SHAPES));
   });
 });

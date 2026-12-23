@@ -5,31 +5,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { isPowerCase, one, POWER_TOLERANCE, SOLVED_TOLERANCE } from "./powerReference.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { ALTERNATIVES, SMALLEST_NOBS, normalPower, proportionEffectSize, tTestPower, type TestDesign } from "../../src/engine/functions/power-analysis-math.ts";
 import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-
-// statsmodels' power is good to the last digits; its solved n and effect sizes stop at an x tolerance of 1e-5.
-const POWER_TOLERANCE = 1e-12;
-const SOLVED_TOLERANCE = 2e-5;
-
-const one = (formula: string): CellValue => spilledBeside(formula, [[""]])[0]?.[0] ?? "";
-
-interface PowerCase {
-  formula: string;
-  expected: number;
-  solved: boolean;
-}
-
-const isPowerCase = (value: unknown): value is PowerCase =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "expected") === "number" &&
-  typeof Reflect.get(value, "solved") === "boolean";
 
 describe("power and sample size against statsmodels", () => {
   referenceCases("power-reference.json", isPowerCase).forEach(({ formula, expected, solved }) => {

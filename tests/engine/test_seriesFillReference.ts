@@ -3,8 +3,7 @@
 // "#N/A" exactly where pandas writes NaN.
 
 import assert from "node:assert/strict";
-import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeColumnReference, isCellList, pandasReference } from "./pandasReference.ts";
+import { agreesWithPandas, describeColumnReference, isCellList, pandasReference } from "./pandasReference.ts";
 
 interface SeriesCase {
   formula: "CUMSUM" | "CUMPROD" | "FILLNA" | "INTERPOLATE";
@@ -29,10 +28,7 @@ const formulaOf =
   (range: string): string =>
     `=${each.formula}(${range}${each.arg === undefined ? "" : `,${each.arg}`})`;
 
-const agrees = (actual: CellValue | undefined, expected: number | string): boolean =>
-  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
-
 describeColumnReference("CUMSUM, CUMPROD, FILLNA and INTERPOLATE against pandas", reference, formulaOf, (answers, each) => {
   assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
-  each.expected.forEach((expected, point) => assert.ok(agrees(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`));
+  each.expected.forEach((expected, point) => assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`));
 });

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { calculatedP } from "./pivotWorkbook.ts";
-import { closeToPandas, describeReference, isCellTable, pandasReference } from "./pandasReference.ts";
+import { agreesWithPandas, describeReference, isCellTable, pandasReference } from "./pandasReference.ts";
 import { isRecord } from "../../src/engine/guards.ts";
 
 type Expected = number | string | null;
@@ -35,7 +35,7 @@ function asExpected(drawn: readonly (readonly CellValue[])[], withColumns: boole
 
 const agrees = (actual: Answer | undefined, expected: Expected): boolean => {
   if (expected === null) return actual === null || actual === "";
-  return typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
+  return agreesWithPandas(actual, expected);
 };
 
 describeReference(

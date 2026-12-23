@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { RANGE, TWO_TRIANGLES } from "./twoTriangles.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { closeToPandas } from "./pandasReference.ts";
 import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
@@ -25,17 +26,6 @@ import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.t
 import { fittedRows, nodeTable, nodeTableFits } from "../../src/engine/functions/graph-node-table.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-
-const TWO_TRIANGLES: StoredCellValue[][] = [
-  ["a", "b"],
-  ["b", "c"],
-  ["a", "c"],
-  ["c", "d"],
-  ["d", "e"],
-  ["e", "f"],
-  ["d", "f"],
-];
-const RANGE = "A1:B7";
 
 describe("GRAPH structure functions in a sheet", () => {
   it("answers each default part the same written out, in any case, as left out", () => {
