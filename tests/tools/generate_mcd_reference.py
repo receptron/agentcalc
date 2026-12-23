@@ -104,6 +104,8 @@ case(seed_sensitive, 1, None)
 # A column of values around 1e-9 beside one of whole numbers: the covariance's small direction is below pinvh's cutoff, which
 # drops it, so the spike in row 4 is not an outlier to scikit-learn.
 case([[i, (10 if i == 4 else i % 2) * 1e-9] for i in range(10)], 0, 1.0)
+# The same with a support of fewer rows than the table, where the dropped direction decides which rows each step keeps.
+case([[i, ((i % 2) + (10 if i in (4, 17) else 0)) * 1e-9] for i in range(30)], 0, None)
 
 for rows, width in ((501, 2), (900, 3), (1500, 2), (1501, 2)):
     case(table(rows, width, rows // 10), rng.randrange(2**32), None)

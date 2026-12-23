@@ -9,7 +9,8 @@ import { chiSquareCdf, chiSquareQuantile, chiSquareUpperQuantile } from "./distr
 import type { Matrix } from "./matrix-math";
 import { isTooLargeToLayOut } from "./completeRows";
 import { isSingularSupport, pseudoInverse } from "./mcd-precision-math";
-import { bestRuns, biasedCovariance, meanOf, randomStarts, squaredDistances, type Estimate, type Scatter } from "./mcd-cstep-math";
+import { biasedCovariance, meanOf } from "./mcd-covariance-math";
+import { bestRuns, randomStarts, squaredDistances, type Estimate, type Scatter } from "./mcd-cstep-math";
 import { permutation } from "./sample-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -74,13 +75,7 @@ function shortestHalfCentre(sorted: readonly number[], size: number): number {
 function columnFit(values: readonly number[], location: number, support: boolean[]): Read<RawFit> {
   const kept = values.filter((_, index) => support[index]);
   const variance = biasedVariance(kept);
-  if (
-    isSingularSupport(
-      kept.map((value) => [value]),
-      [[variance]],
-    )
-  )
-    return NUM_ERROR;
+  if (isSingularSupport(kept.map((value) => [value]))) return NUM_ERROR;
   const precision = 1 / variance;
   return { location: [location], covariance: [[variance]], support, distances: values.map((value) => (value - location) ** 2 * precision) };
 }
@@ -202,7 +197,7 @@ export function reweighted(rows: Matrix, raw: RawFit): Read<McdFit> {
   const scale = consistencyFactor(width, 1 - REWEIGHT_TAIL);
   if (chosen.length <= width) return NUM_ERROR;
   const covariance = biasedCovariance(chosen, location).map((row) => row.map((value) => value * scale));
-  const precision = isSingularSupport(chosen, covariance) ? NUM_ERROR : pseudoInverse(covariance);
+  const precision = isSingularSupport(chosen) ? NUM_ERROR : pseudoInverse(covariance);
   if (isSpreadsheetErrorValue(precision)) return precision;
   return { location, covariance, support, distances: squaredDistances(rows, location, precision) };
 }

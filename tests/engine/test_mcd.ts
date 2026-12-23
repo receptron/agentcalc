@@ -8,6 +8,7 @@ import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { minCovDet, rawMcd, REWEIGHT_TAIL, supportSize } from "../../src/engine/functions/mcd-math.ts";
 import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
+import { permutation } from "../../src/engine/functions/sample-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { chiSquareUpperQuantile } from "../../src/engine/functions/distribution-families-math.ts";
 import { nearest } from "../../src/engine/functions/mcd-cstep-math.ts";
@@ -154,10 +155,22 @@ describe("MCD's parts", () => {
       distances.filter((_, at) => at !== 2 && at !== 7),
       fit.distances.map(Math.sqrt),
     );
-    assert.deepEqual(spilledBeside("=MCD(A1:B10, , 0)", TABLE), spilledBeside("=MCD(A1:B10)", TABLE));
-    const fraction = fitOf(TABLE, 0.8);
+  });
+
+  it("takes seed 0 when left out and reads a fraction, on a table where both change the answer", () => {
+    const reference = seedCase(0);
+    const answered = spilledBeside('=MCD(A1:C60, "location")', reference.rows)[0] ?? [];
+    near(
+      answered.flatMap((cell) => (typeof cell === "number" ? [cell] : [])),
+      reference.location,
+      "default seed",
+    );
+    assert.notDeepEqual(answered, spilledBeside('=MCD(A1:C60, "location", 1)', reference.rows)[0]);
+    const fraction = minCovDet(reference.rows, 0.8, mersenneTwister(0));
     assert.ok("location" in fraction);
-    assert.deepEqual(spilledBeside('=MCD(A1:B10, "location", , 0.8)', TABLE), [fraction.location]);
+    const atFraction = spilledBeside('=MCD(A1:C60, "location", , 0.8)', reference.rows);
+    assert.deepEqual(atFraction, [fraction.location]);
+    assert.notDeepEqual(atFraction[0], answered);
   });
 
   it("keeps the earlier row when two tie at a support's edge", () => {
@@ -165,6 +178,27 @@ describe("MCD's parts", () => {
     assert.deepEqual(nearest([1, 1, 0], 2), [0, 2]);
   });
 });
+
+const refusingWords = (): number => {
+  throw new Error("drew a random word before refusing");
+};
+
+const counted = (nextWord: () => number): { next: () => number; calls: () => number } => {
+  const tally = { calls: 0 };
+  return {
+    next: () => {
+      tally.calls += 1;
+      return nextWord();
+    },
+    calls: () => tally.calls,
+  };
+};
+
+// The narrowest p×p covariance past the engine's layout cap of 2^27 cells.
+const LAYOUT_WIDTH = Math.floor(Math.sqrt(2 ** 27)) + 1;
+// 600 rows at fraction 0.005 keep h = 3 above p = 2, but each 300-row subset's support is ⌈300 · 3 / 600⌉ = 2.
+const SUBSET_CASE_ROWS = 600;
+const SUBSET_CASE_FRACTION = 0.005;
 
 describe("MCD's refusals", () => {
   it("refuses a bad part, a seed that is not a whole number from 0 to 2^32 − 1, and a fraction outside (0, 1]", () => {
@@ -181,7 +215,17 @@ describe("MCD's refusals", () => {
     // 0.2 of ten rows is a support of two points in two columns.
     assert.deepEqual(spilledBeside("=MCD(A1:B10, , , 0.2)", TABLE), [["#NUM!"]]);
     const wide = [Array.from({ length: 300 }, (_, at) => at), Array.from({ length: 300 }, (_, at) => at * at)];
-    assert.deepEqual(minCovDet(wide, null, mersenneTwister(0)), NUM_ERROR);
+    assert.deepEqual(minCovDet(wide, null, refusingWords), NUM_ERROR);
+    // A covariance too large to lay out: one row repeated, so the table costs a single row.
+    const row = Array.from({ length: LAYOUT_WIDTH }, (_, at) => at);
+    assert.deepEqual(
+      minCovDet(
+        Array.from({ length: LAYOUT_WIDTH + 1 }, () => row),
+        null,
+        refusingWords,
+      ),
+      NUM_ERROR,
+    );
     assert.deepEqual(
       minCovDet(
         [
@@ -195,6 +239,37 @@ describe("MCD's refusals", () => {
       NUM_ERROR,
     );
     assert.deepEqual(minCovDet([[0.1], [0.1], [0.1]], null, mersenneTwister(0)), NUM_ERROR);
+    assert.deepEqual(
+      minCovDet(
+        Array.from({ length: 1000 }, () => [0.1]),
+        1,
+        mersenneTwister(0),
+      ),
+      NUM_ERROR,
+    );
+    assert.deepEqual(
+      minCovDet(
+        [
+          [0, 1e10],
+          [1, 1e10 + 1],
+          [3, 1e10 + 3],
+        ],
+        null,
+        mersenneTwister(0),
+      ),
+      NUM_ERROR,
+    );
+  });
+});
+
+describe("MCD's refusals of degenerate supports", () => {
+  it("refuses a subset support of p rows or fewer after the shuffle and before any subset's trials", () => {
+    const rows = Array.from({ length: SUBSET_CASE_ROWS }, (_, at) => [at, (at * at) % 7]);
+    const shuffleWords = counted(mersenneTwister(0));
+    permutation(SUBSET_CASE_ROWS, shuffleWords.next);
+    const words = counted(mersenneTwister(0));
+    assert.deepEqual(minCovDet(rows, SUBSET_CASE_FRACTION, words.next), NUM_ERROR);
+    assert.equal(words.calls(), shuffleWords.calls());
   });
 
   it("refuses a raw covariance numpy's allclose puts at 0 when rows are left out, and answers it when none are", () => {

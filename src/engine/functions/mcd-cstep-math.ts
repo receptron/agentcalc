@@ -8,6 +8,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { biasedCovariance, meanOf } from "./mcd-covariance-math";
 import { isSingularSupport, pseudoInverse } from "./mcd-precision-math";
 import { logDeterminant } from "./mixedlm-likelihood-math";
 import { permutation } from "./sample-math";
@@ -32,16 +33,6 @@ export interface Estimate extends Scatter {
 /** h row indices to start from, or a location and covariance. */
 export type Start = number[] | Scatter;
 
-/** The column means of `rows`. */
-export const meanOf = (rows: readonly (readonly number[])[]): number[] =>
-  (rows[0] ?? []).map((_, column) => rows.reduce((sum, row) => sum + (row[column] ?? 0), 0) / rows.length);
-
-/** The covariance about `location` divided by the row count, as numpy's `cov(bias=True)`. */
-export function biasedCovariance(rows: readonly (readonly number[])[], location: readonly number[]): Matrix {
-  const deviations = rows.map((row) => row.map((value, column) => value - (location[column] ?? 0)));
-  return location.map((_, i) => location.map((_unused, j) => deviations.reduce((sum, row) => sum + (row[i] ?? 0) * (row[j] ?? 0), 0) / rows.length));
-}
-
 /** Each row's squared Mahalanobis distance from `location` under `precision`, summed as (x − μ)P · (x − μ). */
 export function squaredDistances(rows: readonly (readonly number[])[], location: readonly number[], precision: Matrix): number[] {
   return rows.map((row) => {
@@ -62,7 +53,7 @@ function fitted(rows: Matrix, support: number[]): Read<Omit<Estimate, "distances
   const chosen = support.map((index) => rows[index] ?? []);
   const location = meanOf(chosen);
   const covariance = biasedCovariance(chosen, location);
-  if (isSingularSupport(chosen, covariance)) return NUM_ERROR;
+  if (isSingularSupport(chosen)) return NUM_ERROR;
   const logDet = logDeterminant(covariance);
   return logDet === null || !Number.isFinite(logDet) ? NUM_ERROR : { location, covariance, logDet, support };
 }

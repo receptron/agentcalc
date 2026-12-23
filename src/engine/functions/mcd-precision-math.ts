@@ -5,6 +5,7 @@
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { symmetricEigen } from "./eigen-math";
 import type { Matrix } from "./matrix-math";
+import { biasedCovariance, meanOf } from "./mcd-covariance-math";
 
 // A column whose spread is within this many units of its largest magnitude's last place is constant to rounding.
 const CONSTANT_SPREAD_UNITS = 4;
@@ -21,7 +22,15 @@ export function pseudoInverse(matrix: Matrix): Matrix | SpreadsheetError {
   );
 }
 
-/** Whether a column of `rows` is constant to rounding: its spread within a few units in the last place of its largest value. */
+/** The rows' covariance formed from their differences from the first row, centred: unlike one about a rounded mean, it is exactly 0
+ *  for identical rows and exactly singular for rows that differ by a common pattern, whatever their offset. */
+function differenceCovariance(rows: readonly (readonly number[])[]): Matrix {
+  const first = rows[0] ?? [];
+  const differences = rows.map((row) => row.map((value, column) => value - (first[column] ?? 0)));
+  return biasedCovariance(differences, meanOf(differences));
+}
+
+/** Whether a column is constant to rounding: its spread within a few units in the last place of its largest magnitude. */
 function hasConstantColumn(rows: readonly (readonly number[])[], covariance: Matrix): boolean {
   return covariance.some((row, j) => {
     const magnitude = rows.reduce((most, values) => Math.max(most, Math.abs(values[j] ?? 0)), 0);
@@ -39,7 +48,9 @@ function hasDependentColumns(covariance: Matrix): boolean {
   return (eigen.values[0] ?? 0) <= correlation.length * Number.EPSILON * largest;
 }
 
-/** Whether a support's covariance is singular once each column is put on its own scale: a constant column, or columns that are
- *  linearly dependent. A covariance merely small in one direction, as of a column of tiny values, is not. */
-export const isSingularSupport = (rows: readonly (readonly number[])[], covariance: Matrix): boolean =>
-  hasConstantColumn(rows, covariance) || hasDependentColumns(covariance);
+/** Whether a support is singular once each column is put on its own scale: a constant column, or columns that are linearly
+ *  dependent. A covariance merely small in one direction, as of a column of tiny values, is not. */
+export function isSingularSupport(rows: readonly (readonly number[])[]): boolean {
+  const covariance = differenceCovariance(rows);
+  return hasConstantColumn(rows, covariance) || hasDependentColumns(covariance);
+}
