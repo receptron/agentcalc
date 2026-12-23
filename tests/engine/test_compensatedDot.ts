@@ -48,6 +48,17 @@ function farPairs(random: Random): [number[], number[]] {
   return [Array.from({ length }, entry), Array.from({ length }, entry)];
 }
 
+/** Far pairs with two products that cancel but for h², x·x − (x + h)(x − h), hidden among them. */
+function cancellingFarPairs(random: Random): [number[], number[]] {
+  const [u, v] = farPairs(random);
+  const x = (1 + random()) * 2 ** (random() < 0.5 ? Math.floor(-560 + random() * 80) : Math.floor(470 + random() * 30));
+  const h = x * 2 ** -Math.floor(20 + random() * 40);
+  return [
+    [...u, x, -(x + h)],
+    [...v, x, x - h],
+  ];
+}
+
 describe("compensatedDot", () => {
   const seed = Number(process.env["COMPENSATED_DOT_SEED"] ?? Math.floor(Math.random() * 1e6));
   it(`stays within Dot2's bound of the exact sum (seed ${seed})`, () => {
@@ -61,8 +72,8 @@ describe("compensatedDot", () => {
 
   it(`stays within Dot2's bound, and a rounding on the smallest grid per product, beside entries past Dekker's range (seed ${seed})`, () => {
     const random = seededRandom(seed);
-    Array.from({ length: TRIALS }).forEach(() => {
-      const [u, v] = farPairs(random);
+    Array.from({ length: TRIALS }).forEach((_, trial) => {
+      const [u, v] = trial % 2 === 0 ? farPairs(random) : cancellingFarPairs(random);
       const exact = exactDot(u, v);
       const allowance = dot2Allowance(u, v, exact) + u.length * Number.MIN_VALUE;
       assert.ok(Math.abs(compensatedDot(u, v) - exact) <= allowance, `seed ${seed}: ${JSON.stringify([u, v])}`);
@@ -84,7 +95,9 @@ describe("compensatedDot", () => {
     const v = [1, 1, -1.95 * 2 ** -54, 1];
     assert.equal(compensatedDot(u, v), exactDot(u, v));
   });
+});
 
+describe("compensatedDot beside entries past Dekker's range", () => {
   it("keeps every other product's compensation beside an entry past Dekker's range, at either end and in either operand", () => {
     const smallLost = [1, 2 ** -54, -1, 0];
     const outside = [1, 1, 1, 0];
@@ -103,6 +116,36 @@ describe("compensatedDot", () => {
     const u = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? a * (1 + d) : -a * (1 + 2 * d)));
     const v = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? a * (1 + d) : a));
     assert.ok(Math.abs(compensatedDot(u, v) - exactDot(u, v)) <= Number.MIN_VALUE);
+  });
+
+  it("keeps the part of a far product's error that lies on the grid when the rest falls off it", () => {
+    const a = 2 ** -486 * (1 + 2 ** -27);
+    const h = 2 ** -538;
+    assert.equal(compensatedDot([a, -(a + h)], [a, a - h]), exactDot([a, -(a + h)], [a, a - h]));
+    const rows = [
+      [1, 0],
+      [0, 1],
+      [a, a],
+      [-(a + h), a - h],
+    ]
+      .flatMap(([x = 0, y = 0]) => [
+        [x, y],
+        [-x, -y],
+      ])
+      .map((row) => row.map((entry) => entry * 2 ** 500));
+    const data = rows.map((row, at) => (at === 0 ? [...row, `=COVARIANCE.P(A1:A${rows.length},B1:B${rows.length})`] : row));
+    const covariance = new SpreadsheetEngine().calculate({ name: "S", data }).data[0]?.[2];
+    assert.ok(typeof covariance === "number" && Math.abs(covariance - 2 ** -78) <= 2 ** -78, `COVARIANCE.P ${String(covariance)}`);
+  });
+
+  it("keeps the compensation beside a zero times the largest double, and an addition at the top of the range", () => {
+    const smallLost = [1, 2 ** -54, -1, 0];
+    const largest = [1, 1, 1, Number.MAX_VALUE];
+    assert.equal(compensatedDot(smallLost, largest), 2 ** -54);
+    assert.equal(compensatedDot(largest, smallLost), 2 ** -54);
+    const p = -3 * 2 ** 970;
+    assert.equal(compensatedDot([p, Number.MAX_VALUE, -Number.MAX_VALUE], [1, 1, 1]), p);
+    assert.equal(compensatedDot([Number.MAX_VALUE, p, -Number.MAX_VALUE], [1, 1, 1]), p);
   });
 
   it("sums in order only where the carried total is not finite", () => {

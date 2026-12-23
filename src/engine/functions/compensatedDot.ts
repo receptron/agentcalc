@@ -2,8 +2,9 @@
  * Σ uₖ·vₖ as if worked in twice a double's precision, then rounded (Ogita, Rump and Oishi's Dot2): each
  * product's and each addition's rounding error is carried beside the sum, so a small term that follows a
  * large running sum is kept rather than rounded away. A product whose factors are outside Dekker's range is
- * worked from its factors brought near 1, its error carried where it lies on the grid of doubles, and only that
- * product is rounded once where it does not; the sum is taken in order only when the carried one is not finite.
+ * worked from its factors brought near 1, its error rounded once where it falls off the grid of doubles, and the
+ * product itself rounded once, with no error, where it cannot be scaled back; the sum is taken in order only when the
+ * carried one is not finite.
  */
 
 import { twoProduct, twoSum } from "./double-double-math";
@@ -14,7 +15,9 @@ import { timesPowerOfTwo } from "./scaledNumber";
 const LARGEST_SPLIT_OPERAND = 2 ** 480;
 const SMALLEST_SPLIT_OPERAND = 2 ** -480;
 
-const isSplittable = (value: number): boolean => value === 0 || (Math.abs(value) < LARGEST_SPLIT_OPERAND && Math.abs(value) > SMALLEST_SPLIT_OPERAND);
+const isSplittable = (value: number): boolean => Math.abs(value) < LARGEST_SPLIT_OPERAND && Math.abs(value) > SMALLEST_SPLIT_OPERAND;
+
+const binaryPower = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
 
 /** `value` × 2^`shift` when that and the way back are exact, else null. */
 function exactlyShifted(value: number, shift: number): number | null {
@@ -22,14 +25,23 @@ function exactlyShifted(value: number, shift: number): number | null {
   return Number.isFinite(shifted) && timesPowerOfTwo(shifted, -shift) === value ? shifted : null;
 }
 
-/** u·v and its rounding error, both exact, or null where the product overflows or its error falls off the grid. */
-function exactProduct(u: number, v: number): readonly [number, number] | null {
-  if (u === 0 || v === 0 || (isSplittable(u) && isSplittable(v))) return twoProduct(u, v);
-  if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
-  const [uPower, vPower] = [Math.floor(Math.log2(Math.abs(u))), Math.floor(Math.log2(Math.abs(v)))];
+/** u·v and its rounding error: exact for factors in Dekker's range; else worked from the factors scaled near 1, the
+ *  error rounded once where it falls off the grid, and the product rounded once with no error where it cannot come back. */
+function productWithError(u: number, v: number): readonly [number, number] {
+  if (u === 0 || v === 0 || !Number.isFinite(u) || !Number.isFinite(v)) return [u * v, 0];
+  if (isSplittable(u) && isSplittable(v)) return twoProduct(u, v);
+  const [uPower, vPower] = [binaryPower(u), binaryPower(v)];
   const [product, error] = twoProduct(timesPowerOfTwo(u, -uPower), timesPowerOfTwo(v, -vPower));
-  const [shiftedProduct, shiftedError] = [exactlyShifted(product, uPower + vPower), exactlyShifted(error, uPower + vPower)];
-  return shiftedProduct === null || shiftedError === null ? null : [shiftedProduct, shiftedError];
+  const shifted = exactlyShifted(product, uPower + vPower);
+  return shifted === null ? [u * v, 0] : [shifted, timesPowerOfTwo(error, uPower + vPower)];
+}
+
+/** p + q and its rounding error, the larger taken first where the plain order's back subtraction would overflow. */
+function sumWithError(p: number, q: number): readonly [number, number] {
+  const [sum, error] = twoSum(p, q);
+  if (Number.isFinite(error) || !Number.isFinite(sum)) return [sum, error];
+  const [large, small] = Math.abs(p) >= Math.abs(q) ? [p, q] : [q, p];
+  return [sum, small - (sum - large)];
 }
 
 interface Carried {
@@ -38,8 +50,8 @@ interface Carried {
 }
 
 function withProduct(state: Carried, u: number, v: number): Carried {
-  const [product, productError] = exactProduct(u, v) ?? [u * v, 0];
-  const [sum, sumError] = twoSum(state.sum, product);
+  const [product, productError] = productWithError(u, v);
+  const [sum, sumError] = sumWithError(state.sum, product);
   return { sum, carry: state.carry + (productError + sumError) };
 }
 
