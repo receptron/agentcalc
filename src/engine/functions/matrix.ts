@@ -21,11 +21,18 @@ export function matrixArg(args: string[], context: FunctionContext, index: numbe
   // A range reaching past the sheet has a blank cell there, so it is its first error or #VALUE!.
   const sparse = isSoleReference(arg) ? context.getSparseRangeValues?.(arg) : null;
   if (sparse) return sparse.values.find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
-  const cells: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
+  const cells = matrixCells(arg, context);
   const firstError = cells.flat().find(isSpreadsheetErrorValue);
   if (firstError) return firstError;
   const numbers = cells.map((row) => row.filter((cell): cell is number => typeof cell === "number"));
   return numbers.every((row, rowIndex) => row.length === (cells[rowIndex]?.length ?? 0)) ? numbers : VALUE_ERROR;
+}
+
+/** A matrix argument's cells; a call's blank elements are kept, so a blank cell it answers (TAKE, DROP) is not a number. */
+function matrixCells(arg: string, context: FunctionContext): CellValue[][] {
+  const readCall = answersTable(arg) ? context.getCalledTableKeepingBlanks : undefined;
+  if (readCall) return readCall(arg);
+  return context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
 }
 
 /** FREQUENCY's data or bins as cells: a range's or a spilling call's table, or the one value written
