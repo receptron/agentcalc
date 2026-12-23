@@ -13,6 +13,9 @@ const [FEWEST_VALUES, MORE_VALUES] = [4, 8];
 const SCALE_POWERS = 40;
 const OFFSET_DIGITS = 12;
 const HELD_SHARE = 0.3;
+const UNIT_TRIALS = 600;
+const UNIT_POWERS = 20;
+const FAR_DIGITS = 16;
 // A peak beats the uniform limit; rounding may tie them, by at most this share of the limit's size and of one per value.
 const LIMIT_SHARE = 1e-9;
 const [HALF, DOUBLE] = [0.5, 2];
@@ -35,8 +38,9 @@ function sample(random: Random): number[] {
   return Array.from({ length: count }, () => offset + spread * (random() < 0.5 ? random() : (random() + random() + random()) / 3));
 }
 
+const seed = Number(process.env["TRUNCNORM_CUT_SEED"] ?? 431);
+
 describe("DIST.FIT's truncnorm cut", () => {
-  const seed = Number(process.env["TRUNCNORM_CUT_SEED"] ?? 431);
   it(`puts a and b on the ends in the user's units, keeps a held loc, and answers no fit below the uniform limit (seed ${seed})`, () => {
     const fitted = { count: 0 };
     forTrials(seed, TRIALS, (random) => {
@@ -54,10 +58,21 @@ describe("DIST.FIT's truncnorm cut", () => {
     assert.ok(fitted.count > 0);
   });
 
+  it("keeps a held loc bit for bit where standardising rounds it", () => {
+    const values = [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1].map((x) => x * 1e17);
+    const fit = SHAPED_FITTERS.truncnorm(values, 10);
+    assert.ok(fit !== null);
+    assert.equal(fit.loc, 10);
+    assert.deepEqual(fit.shapes, [(0 - 10) / fit.scale, (1e17 - 10) / fit.scale]);
+  });
+});
+
+describe("DIST.FIT's truncnorm answers only a peak its restore keeps", () => {
   it("answers a far held loc's fit only as a peak in the user's units, never one a halved or doubled scale beats", () => {
     [
       { values: [0, 0, 0, 0.5, 1], held: -1e15 },
       { values: [0, 0, 0, 0, 1], held: -8.1e14 },
+      { values: [0, 0, 0, 0, 1], held: -5.4e14 },
       { values: [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1], held: -6.8e14 },
       { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 2e14 },
       { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 1e14 },
@@ -89,11 +104,29 @@ describe("DIST.FIT's truncnorm cut", () => {
     });
   });
 
-  it("keeps a held loc bit for bit where standardising rounds it", () => {
-    const values = [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1].map((x) => x * 1e17);
-    const fit = SHAPED_FITTERS.truncnorm(values, 10);
-    assert.ok(fit !== null);
-    assert.equal(fit.loc, 10);
-    assert.deepEqual(fit.shapes, [(0 - 10) / fit.scale, (1e17 - 10) / fit.scale]);
+  it("answers the same fit in doubled units, the scale doubled, where a far held loc is near the cut's resolution", () => {
+    const values = [0, 0.1, 0.2, 1];
+    const fit = SHAPED_FITTERS.truncnorm(values, -13000000);
+    const doubled = SHAPED_FITTERS.truncnorm(
+      values.map((x) => 2 * x),
+      -26000000,
+    );
+    assert.ok(fit !== null && doubled !== null);
+    assert.deepEqual(doubled.shapes, fit.shapes);
+    assert.equal(doubled.scale, 2 * fit.scale);
   });
+
+  it(`decides alike in units a power of two apart (seed ${seed})`, () =>
+    forTrials(seed, UNIT_TRIALS, (random) => {
+      const values = sample(random);
+      const held = random() < HELD_SHARE ? (values[0] ?? 0) - random() * Math.abs(values[0] ?? 1) * 10 ** Math.floor(random() * FAR_DIGITS) : null;
+      const power = 2 ** (Math.floor(random() * UNIT_POWERS) - UNIT_POWERS / 2);
+      const fit = SHAPED_FITTERS.truncnorm(values, held);
+      const scaled = SHAPED_FITTERS.truncnorm(
+        values.map((x) => x * power),
+        held === null ? null : held * power,
+      );
+      assert.equal(scaled === null, fit === null, JSON.stringify([values, held, power]));
+      if (fit !== null && scaled !== null) assert.equal(scaled.scale, fit.scale * power, JSON.stringify([values, held, power]));
+    }));
 });
