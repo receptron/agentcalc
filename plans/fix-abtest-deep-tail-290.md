@@ -15,6 +15,11 @@ samples that peak too coarsely.
 - Only for arms apart: where the means lie within `APART_SPREADS` (3) of the two spreads summed, the peak is already
   among the arms' own breaks, and extra pieces only split the adaptive tolerance and multiply the work (identical
   arms took about three times the integrand calls with them).
+- Only with B below A: then the integrand, A's density times B's upper tail or loss, is the product's tail. With B
+  above A it is A's own bulk times a g near its limit, and the extra pieces only split the tolerance
+  (`(1E10,2E120,1E10,1E120)` moved from 1 to 0.999999999999417 with them).
+- The peak and spread are weighted by the spreads' ratio, narrow over wide, not by the variances: at 1E100 trials the
+  variances' product underflows and the breaks were lost (`(1E8,1E100,99485700,1E100)`).
 
 ## Scope
 
@@ -26,4 +31,7 @@ samples that peak too coarsely.
 ## Verification
 
 - `deepTail` references in `bayes-placement-reference.json` from `generate_bayes_placement_reference.py` (mpmath),
-  three pairs of arms far apart; the test holds them to the placement bound the other placed references use.
+  four pairs of arms far apart, one at 1E100 trials, whose ln B the generator takes at 140 digits (60 leave none
+  after the density's exponent cancels it); the test holds them to the placement bound the other placed references
+  use.
+- Mutations: the variance-weighted peak fails the 1E100 reference; breaks for B above A fail the 1E120 winner test.

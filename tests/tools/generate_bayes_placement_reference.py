@@ -43,8 +43,12 @@ DEEP_TAIL_ARMS = [
     ("1E14,2E14,99999630000000,2E14", (10**14, 2 * 10**14, 99999630000000, 2 * 10**14)),
     ("1E13,2E13,9999905200000,2E13", (10**13, 2 * 10**13, 9999905200000, 2 * 10**13)),
     ("3E14,1E15,299999320000000,1E15", (3 * 10**14, 10**15, 299999320000000, 10**15)),
+    # Spreads near 1E-96, whose variances' product underflows a double.
+    ("1E8,1E100,99485700,1E100", (10**8, 1e100, 99485700, 1e100)),
 ]
 DEEP_X_STEPS = range(-80, 81)
+HUGE_COUNT = 1e50
+HUGE_COUNT_DPS = 140
 DEEP_DECAY_MULTIPLES = [0, 0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32, 64, 128, 256]
 
 
@@ -75,9 +79,14 @@ def lift_lower() -> mp.mpf:
     return mp.findroot(lambda lift: lift_cdf(lift) - mp.mpf("0.025"), mp.mpf("0.0001"))
 
 
-def log_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
+def log_beta(shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
     a, b = shape
-    return (a - 1) * mp.log(x) + (b - 1) * mp.log1p(-x) - (mp.loggamma(a) + mp.loggamma(b) - mp.loggamma(a + b))
+    return mp.loggamma(a) + mp.loggamma(b) - mp.loggamma(a + b)
+
+
+def log_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf], shape_log_beta: mp.mpf) -> mp.mpf:
+    a, b = shape
+    return (a - 1) * mp.log(x) + (b - 1) * mp.log1p(-x) - shape_log_beta
 
 
 def deep_tail(c1: int, n1: int, c2: int, n2: int) -> mp.mpf:
@@ -88,7 +97,9 @@ def deep_tail(c1: int, n1: int, c2: int, n2: int) -> mp.mpf:
     peak = (mean(arm_a) * vb + mean(arm_b) * va) / (va + vb)
     spread = mp.sqrt(va * vb / (va + vb))
     gaps = [k * vb / (peak - mean(arm_b)) for k in DEEP_DECAY_MULTIPLES]
-    inner = lambda x: mp.quad(lambda gap: mp.exp(log_density(x, arm_a) + log_density(x + gap, arm_b)), gaps)
+    # ln B per arm once, not per point: at 1E100 trials each loggamma is slow.
+    beta_a, beta_b = log_beta(arm_a), log_beta(arm_b)
+    inner = lambda x: mp.quad(lambda gap: mp.exp(log_density(x, arm_a, beta_a) + log_density(x + gap, arm_b, beta_b)), gaps)
     return mp.quad(inner, [peak + k * spread for k in DEEP_X_STEPS])
 
 
@@ -99,7 +110,13 @@ def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
 
 cases = [{"kind": "placed", "arms": arms, "expected": float(placed_probability(*counts))} for arms, counts in PLACED_ARMS]
 cases.append({"kind": "narrowB", "arms": "149533581377536,149533581377536,1E26,1E26+67E10", "expected": float(narrow_b())})
-cases.extend({"kind": "deepTail", "arms": arms, "expected": float(deep_tail(*counts))} for arms, counts in DEEP_TAIL_ARMS)
+def deep_tail_reference(counts: tuple[float, float, float, float]) -> float:
+    # At 1E100 trials ln B is near 2E102, and the density's exponent cancels it to a few units: 60 digits leave none.
+    with mp.workdps(HUGE_COUNT_DPS if max(counts) > HUGE_COUNT else mp.mp.dps):
+        return float(deep_tail(*counts))
+
+
+cases.extend({"kind": "deepTail", "arms": arms, "expected": deep_tail_reference(counts)} for arms, counts in DEEP_TAIL_ARMS)
 cases.append({"kind": "liftLower", "arms": '1,2,3,3,1,0.0625,"lift_interval"', "expected": float(lift_lower())})
 # Prettier writes an exponent without its leading zero (1e-5, not 1e-05), and checks the fixture so.
 text = re.sub(r"e([-+])0(\d)", r"e\1\2", json.dumps({"cases": cases}, indent=2)) + "\n"

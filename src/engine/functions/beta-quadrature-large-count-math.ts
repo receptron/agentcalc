@@ -101,14 +101,18 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
 const APART_SPREADS = 3;
 
 /** Breaks about where two near-normal arms' densities multiply to their peak, B's scaled by 1/scale: between two narrow
- *  arms far apart that peak lies deep in both tails, inside one wide piece of either arm's own breaks. Arms closer
+ *  arms far apart, B below A, that peak lies deep in both tails, inside one wide piece of either arm's own breaks. Arms closer
  *  than `APART_SPREADS` get none, as each extra piece also splits the adaptive tolerance and multiplies the work. */
 function productPeakBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
-  const [spreadA, spreadB] = [spreadOf(a), spreadOf(b) / scale];
-  if (!(Math.abs(meanOf(a) - meanOf(b) / scale) > APART_SPREADS * (spreadA + spreadB))) return [];
-  const [varianceA, varianceB] = [spreadA ** 2, spreadB ** 2];
-  const peak = (meanOf(a) * varianceB + (meanOf(b) / scale) * varianceA) / (varianceA + varianceB);
-  const spread = Math.sqrt((varianceA * varianceB) / (varianceA + varianceB));
+  const armA = { mean: meanOf(a), spread: spreadOf(a) };
+  const armB = { mean: meanOf(b) / scale, spread: spreadOf(b) / scale };
+  // With B above A the integrand is A's own bulk times a g near its limit, and extra pieces only split the tolerance.
+  if (!(armA.mean - armB.mean > APART_SPREADS * (armA.spread + armB.spread))) return [];
+  // Weighted by the spreads' ratio rather than the variances, whose product underflows for arms of 1E100 trials.
+  const [narrow, wide] = armA.spread <= armB.spread ? [armA, armB] : [armB, armA];
+  const ratioSquared = (narrow.spread / wide.spread) ** 2;
+  const peak = (narrow.mean + wide.mean * ratioSquared) / (1 + ratioSquared);
+  const spread = narrow.spread / Math.sqrt(1 + ratioSquared);
   return SPREADS.map((k) => peak + k * spread).filter((x) => x > 0 && x < 1);
 }
 
