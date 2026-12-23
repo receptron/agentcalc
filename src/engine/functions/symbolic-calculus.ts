@@ -65,6 +65,14 @@ function parameterArg(args: string[], context: FunctionContext, parameters: stri
   return named ?? VALUE_ERROR;
 }
 
+/** The LAMBDA and the parameter it is read by, as DERIV.TEXT and INTEG.TEXT take them. */
+function lambdaByParameter(args: string[], context: FunctionContext): Read<{ parsed: Parsed; parameter: string }> {
+  const parsed = parsedLambda(args, context);
+  if (isSpreadsheetErrorValue(parsed)) return parsed;
+  const parameter = parameterArg(args, context, parsed.parameters);
+  return isSpreadsheetErrorValue(parameter) ? parameter : { parsed, parameter };
+}
+
 const withinBudget = (node: Expr): Read<Expr> => (node.depth > MAX_DEPTH || treeSize(node, MAX_NODES) > MAX_NODES ? NUM_ERROR : node);
 
 /** The `order`th derivative, TANH's written as `spelling` says, or #NUM! once it outgrows the node budget. */
@@ -105,10 +113,9 @@ function derivativeText(parsed: Parsed, parameter: string, order: number): Read<
 
 // DERIV.TEXT(lambda, [parameter], [order]): the derivative as formula text over the LAMBDA's parameters.
 const derivTextHandler: FunctionHandler = (args, context) => {
-  const parsed = parsedLambda(args, context);
-  if (isSpreadsheetErrorValue(parsed)) return parsed;
-  const parameter = parameterArg(args, context, parsed.parameters);
-  if (isSpreadsheetErrorValue(parameter)) return parameter;
+  const read = lambdaByParameter(args, context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { parsed, parameter } = read;
   const order = orderArg(args, context, 2, MAX_TEXT_ORDER, 1);
   if (isSpreadsheetErrorValue(order)) return order;
   return derivativeText(parsed, parameter, order);
@@ -120,10 +127,9 @@ const hasRepeatedParameter = (parameters: string[]): boolean => new Set(paramete
 
 // INTEG.TEXT(lambda, [parameter]): an antiderivative as formula text, #N/A where no rule applies.
 const integTextHandler: FunctionHandler = (args, context) => {
-  const parsed = parsedLambda(args, context);
-  if (isSpreadsheetErrorValue(parsed)) return parsed;
-  const parameter = parameterArg(args, context, parsed.parameters);
-  if (isSpreadsheetErrorValue(parameter)) return parameter;
+  const read = lambdaByParameter(args, context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { parsed, parameter } = read;
   if (hasRepeatedParameter(parsed.parameters)) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(withinBudget(parsed.body))) return NUM_ERROR;
   const result = antiderivative(new ExactWriter(parsed.store), parsed.body, parameter);

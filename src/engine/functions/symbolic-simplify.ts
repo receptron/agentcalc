@@ -5,7 +5,8 @@
  * except x/x and x-x, which (as in sympy) become 1 and 0. SECH(g) cancels COSH(g), which is never 0. Pure.
  */
 
-import type { Expr, ExprStore } from "./symbolic-expression";
+import type { Expr } from "./symbolic-expression";
+import { SignedWriter, isNumber } from "./symbolic-signed-writer";
 
 /** Folds a constant only when the answer is a finite number and, for / and ^, an integer, so no digits are lost. */
 const folded = (value: number, mustBeInteger: boolean): number | null => (Number.isFinite(value) && (!mustBeInteger || Number.isInteger(value)) ? value : null);
@@ -15,7 +16,6 @@ type Operation = Extract<Expr, { kind: "arithmetic" }>;
 const operation = (node: Expr, operator: string): Operation | null => (node.kind === "arithmetic" && node.operator === operator ? node : null);
 
 const numberOf = (node: Expr): number | null => (node.kind === "number" ? node.value : null);
-const isNumber = (node: Expr, value: number): boolean => numberOf(node) === value;
 
 /** A factor as base^exponent with a numeric exponent: x is x^1. */
 function asPower(node: Expr): { base: Expr; exponent: number } {
@@ -23,41 +23,20 @@ function asPower(node: Expr): { base: Expr; exponent: number } {
   return { base: node, exponent: 1 };
 }
 
-export class Algebra {
-  constructor(readonly store: ExprStore) {}
-
-  number = (value: number): Expr => (value < 0 ? this.store.negateNode(this.store.number(-value)) : this.store.number(value));
-
-  negate = (operand: Expr): Expr => {
-    if (operand.kind === "negate") return operand.operand;
-    if (isNumber(operand, 0)) return operand;
-    return this.store.negateNode(operand);
-  };
-
+export class Algebra extends SignedWriter {
   add = (left: Expr, right: Expr): Expr => {
-    if (isNumber(left, 0)) return right;
-    if (isNumber(right, 0)) return left;
+    const zeroSum = this.zeroSum(left, right);
+    if (zeroSum) return zeroSum;
     if (right.kind === "negate") return this.subtract(left, right.operand);
-    const sum = this.foldNumbers(left, right, (a, b) => a + b, false);
-    return sum ?? this.store.arithmetic("+", left, right);
+    return this.foldNumbers(left, right, (a, b) => a + b, false) ?? this.store.arithmetic("+", left, right);
   };
 
   subtract = (left: Expr, right: Expr): Expr => {
-    if (isNumber(right, 0)) return left;
-    if (isNumber(left, 0)) return this.negate(right);
+    const zeroDifference = this.zeroDifference(left, right);
+    if (zeroDifference) return zeroDifference;
     if (left === right) return this.store.number(0);
     if (right.kind === "negate") return this.add(left, right.operand);
-    const difference = this.foldNumbers(left, right, (a, b) => a - b, false);
-    return difference ?? this.store.arithmetic("-", left, right);
-  };
-
-  multiply = (left: Expr, right: Expr): Expr => {
-    if (isNumber(left, 0) || isNumber(right, 0)) return this.store.number(0);
-    if (isNumber(left, 1)) return right;
-    if (isNumber(right, 1)) return left;
-    if (left.kind === "negate") return this.negate(this.multiply(left.operand, right));
-    if (right.kind === "negate") return this.negate(this.multiply(left, right.operand));
-    return this.foldNumbers(left, right, (a, b) => a * b, false) ?? this.product(left, right);
+    return this.foldNumbers(left, right, (a, b) => a - b, false) ?? this.store.arithmetic("-", left, right);
   };
 
   divide = (left: Expr, right: Expr): Expr => {
@@ -84,6 +63,10 @@ export class Algebra {
   };
 
   call = (name: string, ...args: Expr[]): Expr => this.store.call(name, args);
+
+  protected joinProduct(left: Expr, right: Expr): Expr {
+    return this.foldNumbers(left, right, (a, b) => a * b, false) ?? this.product(left, right);
+  }
 
   /** Both numbers folded into one, or null. */
   private foldNumbers(left: Expr, right: Expr, combine: (a: number, b: number) => number, mustBeInteger: boolean): Expr | null {
