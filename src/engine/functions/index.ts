@@ -203,6 +203,7 @@ import "./series-sum";
 import "./aliases";
 import "./compat-statistics";
 import "./arima";
+import "./arima-auto";
 import "./statespace-level";
 import "./exponential-smoothing";
 import "./stl";

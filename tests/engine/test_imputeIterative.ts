@@ -219,7 +219,7 @@ const SUBNORMAL_ENTRIES: number[][][] = [
 describe("the pair-judged SVD near the subnormals", () => {
   it("makes columns orthogonal whose squared lengths underflow, beside a tiny partner or a large one", () => {
     UNDERFLOWING.forEach((matrix) => {
-      const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
+      const svd = tallKeptSvd(matrix, 0, { sweeps: 0 });
       assert.ok(!isSpreadsheetErrorValue(svd));
       const left = columnsOf(svd.u);
       assert.equal(left.length, matrix[0]?.length);
@@ -229,7 +229,7 @@ describe("the pair-judged SVD near the subnormals", () => {
 
   it("settles beside columns of very different lengths, and where a column holds only subnormal entries", () => {
     [...ROUNDING_BACK, ...SUBNORMAL_ENTRIES].forEach((matrix) => {
-      const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
+      const svd = tallKeptSvd(matrix, 0, { sweeps: 0 });
       assert.ok(!isSpreadsheetErrorValue(svd) && svd.values.every(Number.isFinite), JSON.stringify(matrix));
     });
   });

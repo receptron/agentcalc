@@ -3,10 +3,9 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { keepsValue, keptKey } from "./computedRangeReads";
-import { randomCallsMade } from "./randomCalls";
+import { keptKey, readKeeping } from "./computedRangeReads";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
-import { categoryOf, functionRegistry } from "./registry";
+import { functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
@@ -80,28 +79,39 @@ const readAheadFirst =
     return known === undefined ? evaluate(formula) : known;
   };
 
+/** How a range read ahead is calculated: kept with its blank elements where the context can keep them. */
+const rangeReader = (context: EvaluatorContext): ((text: string) => FormulaValue) =>
+  context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
+
+/** `read`, answering a value kept in `values` first and keeping there a value the call may reuse. */
+const keepingIn =
+  (values: Map<string, FormulaValue>, context: EvaluatorContext, read: (arg: string) => FormulaValue) =>
+  (arg: string): FormulaValue =>
+    values.get(keptKey(arg)) ?? readKeeping(arg, read, context.currentCell, (value) => values.set(keptKey(arg), value));
+
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
-/** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database
- *  function's computed criteria do (a criteria cell may draw a chart). */
-const keptCall = (name: string): boolean => {
-  const definition = functionRegistry.isBuiltIn(name) ? functionRegistry.get(name) : undefined;
-  return definition !== undefined && categoryOf(definition) !== "Database";
-};
-
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
   decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  evaluate: (arg) => {
-    const read = context.evaluateValue ? (context.evaluateKeepingBlanks ?? context.evaluateValue) : context.evaluateFormula;
-    const drawsBefore = randomCallsMade(context.currentCell);
-    const value = readOutcome(arg, read);
-    const drewNothing = randomCallsMade(context.currentCell) === drawsBefore;
-    if (!isSpreadsheetErrorValue(value) && drewNothing && keepsValue(arg, keptCall)) values.set(keptKey(arg), value);
-    return value;
-  },
+  evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
   sheetNames: context.sheetNames,
 });
 
-export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead };
+/** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
+function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): FormulaValue {
+  try {
+    return read(arg);
+  } catch (failure) {
+    if (isFormulaError(failure)) return spreadsheetError(failure.display);
+    throw failure;
+  }
+}
+
+/** How the reference-call resolution reads the range of a TRIMRANGE call that is the whole formula, for its error,
+ *  keeping its value in `values` for the call's own reading. */
+const resolutionRangeRead = (context: EvaluatorContext, values: Map<string, FormulaValue>): ((arg: string) => FormulaValue) =>
+  keepingIn(values, context, (arg) => formulaErrorAsValue(arg, rangeReader(context)));
+
+export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead, resolutionRangeRead };
