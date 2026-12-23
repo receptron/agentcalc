@@ -29,7 +29,8 @@ export interface MatchCall {
   liftsAt: (place: number) => boolean;
   evaluate: (arg: string) => FormulaValue;
   /** Whether a match type that is no number may be written as its value: it names only sheets the workbook has (a
-   *  missing one's #REF! is read only by the call) and draws no chart (the call's own reading draws it last). */
+   *  missing one's #REF! is read only by the call) and may draw no chart, through a callback or Database criteria
+   *  included (the call's own reading draws it last). */
   writableAsValue: (text: string) => boolean;
 }
 

@@ -250,8 +250,24 @@ describe("a MATCH match type over an array left to the call", () => {
   });
 
   it("leaves a match type drawing a chart to the call, which draws it last as on main", () => {
-    ["SPARKLINE({3;4})", 'CONCAT(SPARKLINE({3;4}),"0")'].forEach((matchType) => {
+    ["SPARKLINE({3;4})", 'CONCAT(SPARKLINE({3;4}),"0")', 'CONCAT(BYROW({3,4},SPARKLINE),"0")'].forEach((matchType) => {
       assert.deepEqual(shownChart(`=IFERROR(MATCH({2},SPARKLINE({1;2}),${matchType}),"")`), [3, 4], matchType);
+    });
+  });
+
+  it("leaves a match type whose Database criteria draw a chart to the call", () => {
+    ["DSUM(A1:A3,1,B1:B2)>0", "CONCAT(DSUM(A1:A3,1,B1:B2))"].forEach((matchType) => {
+      const data = [
+        [{ v: "amount" }, { v: "test" }, { v: `=IFERROR(MATCH({2},SPARKLINE({1;2}),${matchType}),"")` }],
+        [{ v: "1" }, { v: '=SPARKLINE({3;4})=""' }],
+        [{ v: "2" }],
+      ];
+      const charts = new SpreadsheetEngine().calculate({ name: "S", data }).sparklines ?? [];
+      assert.deepEqual(
+        charts.map(({ chart }) => chart.values),
+        [[3, 4]],
+        matchType,
+      );
     });
   });
 });

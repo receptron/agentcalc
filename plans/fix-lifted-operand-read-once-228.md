@@ -32,8 +32,9 @@ element's call.
 - The Analysis ToolPak logical check (`refusesLogicalAhead`) reads through the same readers, so `EDATE`, `WORKDAY`
   and `MROUND` find the kept value and still refuse a logical one.
 - `matchCallOverArray` leaves a text or logical match type naming a sheet the workbook lacks (or any sheet, where the
-  sheets are unknown), or drawing a chart, to the call: its reading reports the missing sheet's #REF!, and draws the
-  chart last, as the cell shows. A numeric one is rewritten as on main.
+  sheets are unknown), or one an operand's value could not stand for (`keepsOperand`: it may draw a chart, directly,
+  through a callback or through Database criteria), to the call: its reading reports the missing sheet's #REF!, and
+  draws the chart last, as the cell shows. A numeric one is rewritten as on main.
 - `matchCallOverArray` writes a text match type as a string literal and a logical one as itself; MATCH reads them
   as it reads any. An error, a table or a blank is still left to the call. A rewritten type equal to the written one
   ends the rewrite.
@@ -59,5 +60,5 @@ operand through the call's original readers, so an operand they read is calculat
 operand whose value is an error, or that fails to calculate, is still calculated twice, and so is a call inside a
 larger argument, an operand whose text is written again in the call, one beside a callback and one in a Database
 function; so is a MATCH match type
-that is an error, a blank or a table, names a missing sheet or draws a chart. The computed table reads of step 2 keep only values that answer alike, so a
+that is an error, a blank or a table, names a missing sheet or may draw a chart. The computed table reads of step 2 keep only values that answer alike, so a
 volatile table argument is still drawn twice there. #228 stays open for these.

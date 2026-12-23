@@ -50,7 +50,7 @@ export const keptKey = (text: string): string => stripOuterParens(text.trim()).t
 /** Whether a call operand's value may stand for the call's own reading of it: it names no chart, which each
  *  calculation draws anew, and calls only built-ins that read no formula text from cells. A draw is kept, as the value
  *  is the one draw the call makes, and so is a bare name, since the operand is calculated whole, never invoked. */
-const keepsOperand = (text: string): boolean =>
+export const keepsOperand = (text: string): boolean =>
   writtenNames(text).every((written) => {
     const name = written.name.toUpperCase();
     return name !== DRAWS_A_CHART && (written.callOpen === -1 || keptCall(name));
