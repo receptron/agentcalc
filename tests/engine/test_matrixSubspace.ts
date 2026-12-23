@@ -10,6 +10,7 @@ import { identity, multiply, type Matrix } from "../../src/engine/functions/matr
 import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
+import { isMatrix } from "./fixtureGuards.ts";
 
 const TOLERANCE = 1e-9;
 const CONDITION_TOLERANCE = 1e-8;
@@ -26,9 +27,6 @@ interface ReferenceCase {
   projector?: Matrix;
   distinct?: boolean;
 }
-
-const isMatrix = (value: unknown): value is Matrix =>
-  Array.isArray(value) && value.every((row: unknown) => Array.isArray(row) && row.every((cell: unknown) => typeof cell === "number"));
 
 function isCase(value: unknown): value is ReferenceCase {
   if (typeof value !== "object" || value === null || !("formula" in value) || typeof value.formula !== "string" || !("expected" in value)) return false;

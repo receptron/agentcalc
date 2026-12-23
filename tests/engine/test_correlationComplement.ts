@@ -20,6 +20,8 @@ import { correlation } from "../../src/engine/functions/analysis-math.ts";
 import { correlationTail } from "../../src/engine/functions/correlation-tests-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { isNumbers } from "./fixtureGuards.ts";
+import { isObject } from "./referenceTableCase.ts";
 
 // The p of an exact 1 − r² carries only the incomplete beta's own error.
 const P_TOLERANCE = 1e-12;
@@ -43,8 +45,6 @@ interface IntervalCase {
   bounds: number[];
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isNumbers = (value: unknown): boolean => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const hasNumbers = (value: object, keys: readonly string[]): boolean => keys.every((key) => typeof Reflect.get(value, key) === "number");
 const hasColumns = (value: object, keys: readonly string[]): boolean => keys.every((key) => isNumbers(Reflect.get(value, key)));
 const isKind = (value: unknown, kind: string): value is object => isObject(value) && Reflect.get(value, "kind") === kind;

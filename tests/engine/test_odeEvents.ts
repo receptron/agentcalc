@@ -11,6 +11,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials } from "./seededRandom.ts";
 import { solveOde, type OdeOptions } from "../../src/engine/functions/ode-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { isMatrix } from "./fixtureGuards.ts";
 
 // The engine and scipy take the same steps; rows must agree within this share of the case's rtol, or the floor.
 const RTOL_SHARE = 1e-3;
@@ -22,14 +23,11 @@ interface ReferenceCase {
   rtol: number;
 }
 
-const isRows = (value: unknown): value is number[][] =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number"));
-
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&
   typeof Reflect.get(value, "formula") === "string" &&
   typeof Reflect.get(value, "rtol") === "number" &&
-  (Reflect.get(value, "rows") === null || isRows(Reflect.get(value, "rows")));
+  (Reflect.get(value, "rows") === null || isMatrix(Reflect.get(value, "rows")));
 
 const cases = referenceCases("ode-event-reference.json", isReferenceCase);
 

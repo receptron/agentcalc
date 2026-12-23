@@ -13,6 +13,7 @@ import { forTrials } from "./seededRandom.ts";
 import { MAX_BVP_EVALUATIONS, meshFits, solveBvp } from "../../src/engine/functions/bvp-math.ts";
 import { sparseLu, sparseSolve } from "../../src/engine/functions/sparse-lu-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { isMatrix } from "./fixtureGuards.ts";
 
 // The engine eliminates in another order than SuperLU, so Newton's iterates differ by rounding; rows must agree
 // within this share of the case's tolerance.
@@ -26,14 +27,11 @@ interface ReferenceCase {
   tol: number;
 }
 
-const isRows = (value: unknown): value is number[][] =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number"));
-
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&
   typeof Reflect.get(value, "formula") === "string" &&
   typeof Reflect.get(value, "tol") === "number" &&
-  (Reflect.get(value, "rows") === null || isRows(Reflect.get(value, "rows")));
+  (Reflect.get(value, "rows") === null || isMatrix(Reflect.get(value, "rows")));
 
 const cases = referenceCases("ode-bvp-reference.json", isReferenceCase);
 

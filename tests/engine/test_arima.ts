@@ -24,6 +24,7 @@ import { outerProductCovariance } from "../../src/engine/functions/score-covaria
 import { levelFilter, levelForecasts, smoothedLevel } from "../../src/engine/functions/statespace-level-math.ts";
 import { constrainStationary, unconstrainStationary } from "../../src/engine/functions/stationary-transform-math.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 
 // The filter at statsmodels' parameters: its 1e6 diffuse start leaves rounding of this size.
 const FILTER_TOLERANCE = 1e-8;
@@ -88,10 +89,7 @@ interface StartCase {
   start: number[];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const isPoints = (value: unknown): value is (number | null)[] => Array.isArray(value) && value.every((cell) => cell === null || typeof cell === "number");
-const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isTrend = (value: unknown): value is Trend => value === "n" || value === "c" || value === "t" || value === "ct";
 const hasNumbers = (value: object, names: readonly string[]): boolean => names.every((name) => isNumbers(field(value, name)));
 

@@ -32,6 +32,7 @@ import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { Read } from "../../src/engine/functions/table-args.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 
 // The log route adds logs near the largest exponent before one exponential, so its error is that sum's rounding; the
 // sampled search answers below the cap at the straddled degrees of freedom are within it too.
@@ -70,8 +71,6 @@ type FarCase = AnswerCase | ErrorCase;
 
 const isCellRows = (value: unknown): value is StoredCellValue[][] =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number" || cell === ""));
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
-const field = (value: object, key: string): unknown => Reflect.get(value, key);
 const isPrior = (value: unknown): value is [number, number, number, number] => isNumbers(value) && value.length === 4;
 const isPlaced = (value: object): boolean =>
   typeof field(value, "formula") === "string" &&

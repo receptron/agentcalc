@@ -11,10 +11,7 @@ import {
   exactSpill,
   expectClose,
   expectTwoBlockCase,
-  field,
   firstCell,
-  isMatrix,
-  isNumbers,
   isTwoBlockCase,
   numbersOf,
   rangeAt,
@@ -22,6 +19,7 @@ import {
   yWidthOf,
   type TwoBlockCase,
 } from "./latentSheet.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
