@@ -8,6 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { complexOf } from "./complexAnswer.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { describeReference, pandasReference } from "./pandasReference.ts";
+import { isNumbers } from "./fixtureGuards.ts";
 
 interface DetrendCase {
   function: string;
@@ -15,9 +16,8 @@ interface DetrendCase {
   [key: string]: unknown;
 }
 
-const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((item) => typeof item === "number");
 const isDetrendCase = (value: unknown): value is DetrendCase =>
-  typeof value === "object" && value !== null && "function" in value && typeof value.function === "string" && "x" in value && isNumberList(value.x);
+  typeof value === "object" && value !== null && "function" in value && typeof value.function === "string" && "x" in value && isNumbers(value.x);
 /** A fixture list; JSON writes scipy's inf and nan as null, which reads back as NaN. */
 const listOf = (value: unknown): number[] => (Array.isArray(value) ? value.map((item) => (typeof item === "number" ? item : Number.NaN)) : []);
 const gridOf = (value: unknown): number[][] => (Array.isArray(value) ? value.map(listOf) : []);

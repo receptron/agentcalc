@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { numpyColumnMeans, numpyColumnStds } from "../../src/engine/functions/numpyColumns.ts";
 import { transpose } from "../../src/engine/functions/linear-algebra-math.ts";
-import { field, isMatrix, isNumbers } from "./latentSheet.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 

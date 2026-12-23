@@ -15,6 +15,8 @@ import { kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts
 import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { isNumbers } from "./fixtureGuards.ts";
+import { isObject } from "./referenceTableCase.ts";
 
 const CLOSED_FORM = 1e-13;
 const GAMMA_SHAPE = 1e-11;
@@ -39,8 +41,6 @@ interface FitCase extends Fitted {
   root?: Fitted;
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
 const isFitted = (value: unknown): value is Fitted =>
   isObject(value) && isNumbers(Reflect.get(value, "params")) && typeof Reflect.get(value, "loglik") === "number" && isNumbers(Reflect.get(value, "ks"));
 const isFitCase = (value: unknown): value is FitCase =>

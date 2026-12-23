@@ -1,6 +1,7 @@
 // Tolerances and helpers the MINIMIZE-with-constraints tests share.
 
 import assert from "node:assert/strict";
+import { isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import type { LinearRows } from "../../src/engine/functions/linear-program-math.ts";
 
@@ -9,8 +10,6 @@ import type { LinearRows } from "../../src/engine/functions/linear-program-math.
 export const LOCATION_TOLERANCE = 1e-4;
 // A derivative by differences agrees with the exact one to this share of max(1, |value|).
 export const DIFFERENCE_TOLERANCE = 1e-8;
-export const field = (value: object, key: string): unknown => Reflect.get(value, key);
-export const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
 export const scale = (value: number): number => Math.max(1, Math.abs(value));
 export const spilled = (formula: string): unknown[] => spilledBeside(formula, [[""]]).flat();
 export const NO_ROWS: LinearRows = { coefficients: [], rhs: [] };

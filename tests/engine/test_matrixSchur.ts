@@ -13,6 +13,7 @@ import { identity, multiply, type Matrix } from "../../src/engine/functions/matr
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { isMatrix } from "./fixtureGuards.ts";
 
 // The worst stable case lies within a few dozen ε of scipy, relative to the form's largest entry (Z's: 1).
 const TOLERANCE = 1e-11;
@@ -32,9 +33,6 @@ interface ReferenceCase {
   second: Matrix;
   stable: boolean;
 }
-
-const isMatrix = (value: unknown): value is Matrix =>
-  Array.isArray(value) && value.every((row: unknown) => Array.isArray(row) && row.every((cell: unknown) => typeof cell === "number"));
 
 const isCase = (value: unknown): value is ReferenceCase =>
   typeof value === "object" &&
