@@ -8,6 +8,7 @@
 
 import { rangeOrCellArea } from "./formulaRefs";
 import type { CellArea } from "./cellArea";
+import { EXCEL_COLUMNS, EXCEL_ROWS } from "./excelGrid";
 import { isStoredValueSource } from "./rangeReading";
 import { isRecord } from "./guards";
 import type { SourceCell } from "./types";
@@ -31,11 +32,19 @@ function storedNumber(cell: SourceCell | undefined): number | null {
   return typeof value === "number" && Number(value.toPrecision(KEPT_DIGITS)) === value ? value : null;
 }
 
-/** The area of an unqualified reference that is one row or one column, the only shape XLOOKUP searches; else null. */
+/** Whether an area's corners lie on Excel's grid in reading order (rows and columns from 0). */
+const isOrderedOnGrid = ({ firstRow, lastRow, firstCol, lastCol }: CellArea): boolean =>
+  firstRow >= 0 && firstRow <= lastRow && lastRow < EXCEL_ROWS && firstCol >= 0 && firstCol <= lastCol && lastCol < EXCEL_COLUMNS;
+
+/** The area of an unqualified reference that is one row or one column on the grid, the only shape XLOOKUP searches. */
 function vectorArea(reference: string): CellArea | null {
   const area = UNQUALIFIED_REFERENCE.test(reference) ? rangeOrCellArea(reference) : null;
-  return area !== null && (area.firstRow === area.lastRow || area.firstCol === area.lastCol) ? area : null;
+  const isVector = area !== null && (area.firstRow === area.lastRow || area.firstCol === area.lastCol);
+  return isVector && isOrderedOnGrid(area) ? area : null;
 }
+
+/** One key for every spelling of an area. */
+const areaKey = ({ firstRow, lastRow, firstCol, lastCol }: CellArea): string => `${firstRow},${lastRow},${firstCol},${lastCol}`;
 
 const cellCount = (area: CellArea): number => (area.lastRow - area.firstRow + 1) * (area.lastCol - area.firstCol + 1);
 
@@ -61,12 +70,13 @@ export function writtenLookupOf(rows: WrittenRows, maxScannedCells = MAX_SCANNED
   const held = new Map<string, ReadonlySet<number> | null>();
   const left = { cells: maxScannedCells };
   const numbersOf = (reference: string): ReadonlySet<number> | null => {
-    if (held.has(reference)) return held.get(reference) ?? null;
     const area = vectorArea(reference);
-    if (area === null || cellCount(area) > left.cells) return null;
+    const key = area === null ? "" : areaKey(area);
+    if (area === null || held.has(key)) return held.get(key) ?? null;
+    if (cellCount(area) > left.cells) return null;
     left.cells -= cellCount(area);
-    held.set(reference, storedNumbers(area, rows));
-    return held.get(reference) ?? null;
+    held.set(key, storedNumbers(area, rows));
+    return held.get(key) ?? null;
   };
   const numberAt = (reference: string): number | null => {
     const area = vectorArea(reference);

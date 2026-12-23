@@ -137,6 +137,13 @@ describe("on a sheet of one row", () => {
     ["=(LAMBDA)(XLOOKUP,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))(SUM)", [1, 2, 3, 4], 15],
     ['=(ABS)(XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
     ['=(IF)(TRUE,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)),9)&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
+    // A signed or subnormal lookup value, and square brackets, keep main's reading; a stored negative number is a hit.
+    ["=XLOOKUP(-1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))", [-1e-310, 2, 3, 4], 4],
+    ["=XLOOKUP(-1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,-3))", [-1e-310, 2, 3, 4], "#REF!"],
+    ['=XLOOKUP(1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [1e-310, 2, 3, 4], `3|${second}`],
+    ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1e-310, 2, 3, 4], `3|${second}`],
+    ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', [-1, 2, 3, 4], `3|${first}`],
+    ['=ISERROR([}]+XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))&"|"&RAND()', [1, 2, 3, 4], `FALSE|${second}`],
     // Every character the evaluator reads as a line break keeps main's reading.
     ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2028RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
     ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,\u2029RAND()*0,1))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
@@ -248,6 +255,12 @@ const LEFT_AS_WRITTEN: readonly string[] = [
   "C3:XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "{XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))}",
   "(ABS)(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "-1+XLOOKUP(-1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(+1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "{1)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "(1}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))+(1",
+  "T[a]+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "XLOOKUP(1,\nA1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "XLOOKUP(1,A1:A2,B1:B2,\r\nOFFSET(C1,RAND(),0))",
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&\n1",
@@ -275,6 +288,9 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten("{1,2}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"), "{1,2}+XLOOKUP(1,A1:A2,B1:B2,C1)");
     assert.equal(rewritten("1+ ( XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))"), "1+ ( XLOOKUP(1,A1:A2,B1:B2,C1))");
     assert.equal(rewritten("XLOOKUP( 1 , A1:A2 ,B1:B2 ,  OFFSET(C1,RAND(),0)  )"), "XLOOKUP( 1 , A1:A2 ,B1:B2 ,  C1  )");
+    const hit = "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))";
+    const overlapping = `[+${"XLOOKUP(}+".repeat(2000)}${hit}${")".repeat(2000)}]`;
+    assert.equal(rewritten(overlapping), overlapping);
     const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");
     assert.equal(rewritten(many), Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,C1)").join("+"));
   });
@@ -367,6 +383,21 @@ describe("writtenLookupOf holding numbers", () => {
     assert.equal(budgeted.finds(3, "A1:C1"), true);
     assert.equal(counted.reads, spent);
     assert.equal(writtenLookupOf([[{ v: 1 }]], 0).finds(1, "A1"), false);
+  });
+
+  it("scans an area once whatever its spelling, and takes no area off the grid", () => {
+    const { counted, counting } = countedReads();
+    const spelled = writtenLookupOf([[counting(1), counting(2)]], 4);
+    assert.equal(spelled.finds(1, "A1:B1"), true);
+    const once = counted.reads;
+    assert.equal(spelled.finds(1, "$A$1:$B$1"), true);
+    assert.equal(spelled.finds(2, "a1:B$1"), true);
+    assert.equal(spelled.finds(1, "B1:A1"), true);
+    assert.equal(counted.reads, once);
+    const none = writtenLookupOf([[{ v: 1 }, { v: 2 }]], 0);
+    assert.equal(none.finds(1, `A${"9".repeat(310)}`), false);
+    assert.equal(none.finds(1, "A1:B1"), false);
+    assert.equal(none.numberAt(`A${"9".repeat(310)}`), null);
   });
 
   it("reads no row past the first cell that rejects a column", () => {

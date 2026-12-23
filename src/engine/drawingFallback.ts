@@ -20,7 +20,8 @@ const KEPT_DIGITS = 15;
 const NAMES_OFFSET = /OFFSET\s*\(/i;
 const NAMES_RAND = /\bRAND\s*\(/i;
 const OFFSET_CALL = /^OFFSET\s*\(/i;
-const NUMBER_LITERAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+const UNSIGNED_NUMBER_LITERAL = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+const SMALLEST_NORMAL = 2 ** -1022;
 const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;
 const DRAW = /\bRAND\s*\(\s*\)/i;
 const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/gi;
@@ -31,6 +32,8 @@ const GROUP_OPENERS = new Set([..."(+-*/^&=<>,;"]);
 const CALL_THROUGH_A_VALUE = /\)\s*\(/;
 // The evaluator dispatches some calls by patterns that stop at a line break, so a formula holding one keeps its path.
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
+// Square brackets hold structured or external references whose contents the bracket scan cannot read.
+const SQUARE_BRACKET = /[[\]]/;
 // What ends a call's name: an operator, a separator, a bracket or a space; any other character belongs to the name.
 const NAME_DELIMITERS = new Set([..." \t\r\n()+-*/^&=<>,;:{}%"]);
 
@@ -59,26 +62,42 @@ function opensGroup(blanked: string, at: number): boolean {
   return before === "" || GROUP_OPENERS.has(before[before.length - 1] ?? "");
 }
 
+/** A bracket open in the scan: which kind, and whether it holds what is inside as a call or an array constant does. */
+interface OpenBracket {
+  readonly opener: "(" | "{";
+  readonly isCall: boolean;
+}
+
+/** Opens a bracket in the scan. */
+function openBracket(open: OpenBracket[], state: { enclosing: number }, bracket: OpenBracket): void {
+  open.push(bracket);
+  state.enclosing += bracket.isCall ? 1 : 0;
+}
+
+/** Closes the innermost bracket, marking the scan unmatched when it is of another kind or none is open. */
+function closeBracket(open: OpenBracket[], state: { enclosing: number; matched: boolean }, opener: OpenBracket["opener"]): void {
+  const closed = open.pop();
+  state.matched &&= closed?.opener === opener;
+  state.enclosing -= closed?.isCall === true ? 1 : 0;
+}
+
 /** The XLOOKUP calls of literal-blanked text that stand in no call (grouping brackets aside) and in no array constant,
  *  in one pass: a count of the named calls and braces open at each position. */
 function topLevelXlookups(blanked: string): XlookupCall[] {
   const closes = closingBrackets(blanked);
-  const named: boolean[] = [];
-  const depth = { enclosing: 0 };
+  const open: OpenBracket[] = [];
+  const state = { enclosing: 0, matched: true };
   const found: XlookupCall[] = [];
   codeUnits(blanked).forEach((char, at) => {
-    if (char === ")" || char === "}") depth.enclosing -= named.pop() === true ? 1 : 0;
-    if (char === "{") named.push(true);
-    if (char === "{") depth.enclosing += 1;
+    if (char === ")" || char === "}") closeBracket(open, state, char === ")" ? "(" : "{");
+    if (char === "{") openBracket(open, state, { opener: "{", isCall: true });
     if (char !== "(") return;
     const name = nameBefore(blanked, at);
     const close = closes[at] ?? -1;
-    if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && depth.enclosing === 0) found.push({ start: at - name.length, open: at, close });
-    const isCall = name !== "" || !opensGroup(blanked, at);
-    named.push(isCall);
-    depth.enclosing += isCall ? 1 : 0;
+    if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && state.enclosing === 0) found.push({ start: at - name.length, open: at, close });
+    openBracket(open, state, { opener: "(", isCall: name !== "" || !opensGroup(blanked, at) });
   });
-  return found;
+  return state.matched && open.length === 0 ? found : [];
 }
 
 /** Whether a displacement is built of numbers, `+ - * / ^`, brackets and `RAND()` alone: no reference, no name. */
@@ -93,11 +112,13 @@ function drawnOffsetBase(text: string): string | null {
   return DRAW.test(`${rows},${cols}`) ? base : null;
 }
 
-/** The number a lookup value written as a number of at most the digits the engine keeps, or as one cell holding one, is. */
+/** The number a lookup value written as an unsigned number of at most the digits the engine keeps, or as one cell
+ *  holding one, is; a subnormal one is not taken, as the engine's arithmetic may not keep it. */
 function writtenLookupValue(text: string, reading: FallbackReading): number | null {
   const digits = text.replace(/E.*$/i, "").replace(/\D/g, "").length;
-  if (NUMBER_LITERAL.test(text)) return digits <= KEPT_DIGITS ? Number(text) : null;
-  return ONE_UNQUALIFIED_CELL.test(text) ? reading.lookup.numberAt(text) : null;
+  const literal = UNSIGNED_NUMBER_LITERAL.test(text) && digits <= KEPT_DIGITS ? Number(text) : null;
+  const value = ONE_UNQUALIFIED_CELL.test(text) ? reading.lookup.numberAt(text) : literal;
+  return value !== null && (value === 0 || Math.abs(value) >= SMALLEST_NORMAL) ? value : null;
 }
 
 /** The base XLOOKUP's fallback is written as, when the lookup surely finds its value; else null. */
@@ -139,7 +160,7 @@ function withArguments(formula: string, rewritings: readonly (readonly [XlookupC
 export function withUnreadFallbacksAsBase(formula: string, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
   if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || LINE_BREAK.test(formula)) return formula;
-  if (CALL_THROUGH_A_VALUE.test(blanked) || mentionsPieceByPieceName(blanked)) return formula;
+  if (SQUARE_BRACKET.test(blanked) || CALL_THROUGH_A_VALUE.test(blanked) || mentionsPieceByPieceName(blanked)) return formula;
   const rewritings = topLevelXlookups(blanked).flatMap((call): (readonly [XlookupCall, string])[] => {
     const args = rewrittenArguments(formula, call, reading);
     return args === null ? [] : [[call, args]];
