@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a reference to a sheet the workbook lacks, standing alone as an operand of a cell's formula (perhaps in brackets or after a sign, written as one sheet with a cell, range, column or row and no spaces), is `#REF!` on either side of an operator, as an argument a call always reads is since [#112](https://github.com/receptron/agentcalc/issues/112): `=NA()+Missing!B1`, `=NA()&Missing!B1`, `=NA()=Missing!B1` and `=(NA()+1)*-Missing!B1` are `#REF!`, where they were `#N/A`, so an operator answers as its named function (`ADD`, `EQ`) does for the reference written alone; `=INDEX(NA(),1)+Missing!B1` and `=NA()+Missing!A:A` are `#REF!`, where they were `#N/A` and `#ERROR!`. Anything else keeps the first error in turn: a written `#REF!`, a cell holding an error, a reference inside a call's argument or reached through a call, an operand with more in it, an end of a range operator, a piece of a union, and every operand of a formula holding a structured reference or another workbook's reference, so `=NA()+#REF!`, `=NA()+SUM(Missing!B1)`, `=ROUND(NA()+Missing!B1,0)`, `=NA()+INDIRECT("Missing!B1")` and `=NA():Missing!B1` are still `#N/A` ([#434](https://github.com/receptron/agentcalc/issues/434)).
 - Fixed: `DIST.FIT` with t, triang, pareto, genpareto, genextreme or truncnorm fits a sample whose standard deviation
   overflows a double (a range past the largest double, such as -1e308 and 1e308) as the same sample scaled down,
   where it answered `#NUM!` ([#483](https://github.com/receptron/agentcalc/issues/483)).
