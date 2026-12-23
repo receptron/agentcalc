@@ -107,7 +107,8 @@ case([[i, (10 if i == 4 else i % 2) * 1e-9] for i in range(10)], 0, 1.0)
 # The same with a support of fewer rows than the table, where the dropped direction decides which rows each step keeps.
 case([[i, ((i % 2) + (10 if i in (4, 17) else 0)) * 1e-9] for i in range(30)], 0, None)
 # One column far from zero: numpy adds a lone column pairwise, so its mean keeps the small differences.
-case([[1e14 + (i % 2)] for i in range(1024)], 0, 1.0)
+# Its last value sits where a mean added left to right would push it past the reweighting cutoff.
+case([[1e14 + (1.5 if i == 1023 else i % 2)] for i in range(1024)], 0, 1.0)
 
 for rows, width in ((501, 2), (900, 3), (1500, 2), (1501, 2)):
     case(table(rows, width, rows // 10), rng.randrange(2**32), None)

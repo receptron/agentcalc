@@ -22,24 +22,42 @@ export function pseudoInverse(matrix: Matrix): Matrix | SpreadsheetError {
   );
 }
 
-/** The rows' covariance for the rank test: differences from the first row, centred, and every sum carried in twice a double's
- *  precision, so identical rows give exactly 0 and dependent ones a singular matrix whatever their offset or size. */
-function differenceCovariance(rows: readonly (readonly number[])[]): Matrix {
-  const first = rows[0] ?? [];
+/** `value` times 2^power, in two halves so a power past a double's exponent range still scales exactly. */
+function timesPowerOfTwo(value: number, power: number): number {
+  const half = Math.trunc(power / 2);
+  return value * 2 ** half * 2 ** (power - half);
+}
+
+/** The power of two that brings a column's largest magnitude to about one, keeping its products in compensatedDot's exact range. */
+function unitPower(values: readonly number[]): number {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  return largest > 0 ? -Math.floor(Math.log2(largest)) : 0;
+}
+
+interface RankCovariance {
+  readonly covariance: Matrix;
+  readonly powers: readonly number[];
+}
+
+/** The covariance for the rank test: each column's differences from the first row scaled by a power of two and centred, every sum
+ *  carried in twice a double's precision, so identical rows give exactly 0 and dependent ones a singular matrix at any offset or scale. */
+function rankCovariance(rows: readonly (readonly number[])[]): RankCovariance {
   const ones = rows.map(() => 1);
-  const columns = first.map((anchor, column) => rows.map((row) => (row[column] ?? 0) - anchor));
-  const centred = columns.map((values) => {
-    const mean = compensatedDot(values, ones) / rows.length;
-    return values.map((value) => value - mean);
+  const differences = (rows[0] ?? []).map((anchor, column) => rows.map((row) => (row[column] ?? 0) - anchor));
+  const powers = differences.map(unitPower);
+  const centred = differences.map((values, column) => {
+    const scaled = values.map((value) => timesPowerOfTwo(value, powers[column] ?? 0));
+    const mean = compensatedDot(scaled, ones) / rows.length;
+    return scaled.map((value) => value - mean);
   });
-  return centred.map((left) => centred.map((right) => compensatedDot(left, right) / rows.length));
+  return { covariance: centred.map((left) => centred.map((right) => compensatedDot(left, right) / rows.length)), powers };
 }
 
 /** Whether a column is constant to rounding: its spread within a few units in the last place of its largest magnitude. */
-function hasConstantColumn(rows: readonly (readonly number[])[], covariance: Matrix): boolean {
+function hasConstantColumn(rows: readonly (readonly number[])[], { covariance, powers }: RankCovariance): boolean {
   return covariance.some((row, j) => {
     const magnitude = rows.reduce((most, values) => Math.max(most, Math.abs(values[j] ?? 0)), 0);
-    return Math.sqrt(Math.max(row[j] ?? 0, 0)) <= CONSTANT_SPREAD_UNITS * Number.EPSILON * magnitude;
+    return Math.sqrt(Math.max(row[j] ?? 0, 0)) <= CONSTANT_SPREAD_UNITS * Number.EPSILON * timesPowerOfTwo(magnitude, powers[j] ?? 0);
   });
 }
 
@@ -56,6 +74,6 @@ function hasDependentColumns(covariance: Matrix): boolean {
 /** Whether a support is singular once each column is put on its own scale: a constant column, or columns that are linearly
  *  dependent. A covariance merely small in one direction, as of a column of tiny values, is not. */
 export function isSingularSupport(rows: readonly (readonly number[])[]): boolean {
-  const covariance = differenceCovariance(rows);
-  return hasConstantColumn(rows, covariance) || hasDependentColumns(covariance);
+  const rank = rankCovariance(rows);
+  return hasConstantColumn(rows, rank) || hasDependentColumns(rank.covariance);
 }

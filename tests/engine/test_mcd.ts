@@ -262,12 +262,18 @@ describe("MCD's refusals", () => {
       ),
       NUM_ERROR,
     );
-    const collinear = [...Array.from({ length: 400 }, (_, at) => [at, 100003 * at]), [0, 40001200]];
-    assert.deepEqual(minCovDet(collinear, 1, mersenneTwister(0)), NUM_ERROR);
   });
 });
 
 describe("MCD's refusals of degenerate supports", () => {
+  it("refuses exactly collinear rows at any power-of-two scale", () => {
+    const collinear = [...Array.from({ length: 400 }, (_, at) => [at, 100003 * at]), [0, 40001200]];
+    [1, 2 ** 476, 2 ** -505].forEach((scale) => {
+      const scaled = collinear.map((row) => row.map((value) => value * scale));
+      assert.deepEqual(minCovDet(scaled, 1, mersenneTwister(0)), NUM_ERROR, `collinear rows scaled by ${scale}`);
+    });
+  });
+
   it("refuses a subset support of p rows or fewer after the shuffle and before any subset's trials", () => {
     const rows = Array.from({ length: SUBSET_CASE_ROWS }, (_, at) => [at, (at * at) % 7]);
     const shuffleWords = counted(mersenneTwister(0));
