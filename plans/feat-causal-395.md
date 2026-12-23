@@ -32,7 +32,7 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
 - statsmodels' `ipw_ra` results slice the propensity parameters as the last six, so they run only with five covariates.
   The generator uses statsmodels unpatched for five covariates and, for other widths, replaces that one slice with the
   propensity model's parameter count, checking that the line it replaces is there.
-- `PROPENSITY(treat, covariates)` is `LOGIT.PREDICT(treat, covariates)`: each row's fitted probability, laid out as treat.
+- `PROPENSITY(treat, covariates)`: each row's fitted probability, laid out as treat, from the same prepared logit design TREATMENT.EFFECT weights by (so it does not depend on a covariate's units, which LOGIT.PREDICT on main does: #511).
 - Refusals: a cell that is not a number `#VALUE!`; covariates of a shape that does not fit y `#REF!` (as OLS); treat of
   another shape than y `#N/A`; treat other than 0 and 1 with both present `#NUM!`; a model the method uses that is
   unidentified or does not settle (separation, a rank-deficient arm, an arm with no more rows than the constant and
@@ -55,6 +55,6 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
 - `src/engine/functions/treatment-effect-sandwich-math.ts`: estimating equations, Jacobian and sandwich (pure).
 - `src/engine/functions/treatment-effect-scale-math.ts`: the units the fit works in, and the answers carried back (pure).
 - `src/engine/functions/treatment-effect-inference-math.ts`: z, p and the interval from scaled numbers (pure).
-- `src/engine/functions/treatment-effect.ts`: arguments, the table, registration; PROPENSITY in `logit.ts`.
+- `src/engine/functions/treatment-effect.ts`: arguments, the table, registration; PROPENSITY too.
 - `tests/tools/generate_treatment_effect_reference.py`, its fixture and `tests/engine/test_treatmentEffect*.ts`.
 - `docs/functions.md`, `docs/ChangeLog.md`, `docs/engine.api.md` if it moves.

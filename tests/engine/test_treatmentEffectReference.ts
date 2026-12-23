@@ -4,6 +4,7 @@
 // to STATSMODELS_TOLERANCE.
 
 import assert from "node:assert/strict";
+import { it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { assertTableAgrees, closeToPandas, describeReference, isNumberList, pandasReference } from "./pandasReference.ts";
@@ -79,6 +80,13 @@ function assertAnswer(each: TreatmentCase, combination: string, rows: Cell[][]):
     }),
   );
 }
+
+// statsmodels clips IPWRA's propensities to [0.001, 0.999] in its moments only; a case past them checks that nothing is.
+const IPWRA_BOUNDS = [0.001, 0.999];
+
+it("has a reference case whose propensities pass IPWRA's clipping bounds", () => {
+  assert.ok(reference.cases.some((each) => each.propensity.some((p) => p < (IPWRA_BOUNDS[0] ?? 0) || p > (IPWRA_BOUNDS[1] ?? 1))));
+});
 
 describeReference(
   "TREATMENT.EFFECT against statsmodels' TreatmentEffect",

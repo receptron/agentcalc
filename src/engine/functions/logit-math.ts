@@ -106,9 +106,6 @@ function newtonFrom(data: LogitData, state: Newton, remaining: number): Read<New
 /** The maximum-likelihood fit from coefficients of 0; #NUM! when it does not settle within
  *  MAX_ITERATIONS steps (quasi-separation, where a coefficient keeps growing) or fails on the way. */
 export function fitLogit(data: LogitData): Read<LogitFit> {
-  // A design at least as wide as it is tall is rank deficient or fits any labels exactly: no estimate exists, and its
-  // information matrix would cost the width squared before the fit could find that out.
-  if (data.design.length >= data.ys.length) return NUM_ERROR;
   const final = newtonFrom(data, { beta: data.design.map(() => 0), done: false }, MAX_ITERATIONS);
   if (isSpreadsheetErrorValue(final) || !final.done) return NUM_ERROR;
   const { information } = derivatives(data, final.beta);

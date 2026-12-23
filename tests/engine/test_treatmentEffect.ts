@@ -88,6 +88,9 @@ describe("TREATMENT.EFFECT's refusals", () => {
 
   it("treat of another shape than y is #N/A, covariates of another height #REF!", () => {
     assert.deepEqual(answerOf(sample, "=TREATMENT.EFFECT(A1:A40,B1:B39,C1:D40)"), [["#N/A"]]);
+    const treatInARow = [...sample.map((row) => [row[0] ?? 0, "", row[2] ?? 0, row[3] ?? 0]), sample.map((row) => row[1] ?? 0)];
+    // The sheet's own long row sits beside the answer, so only the formula's cell is read.
+    assert.deepEqual(answerOf(treatInARow, "=TREATMENT.EFFECT(A1:A40,A41:AN41,C1:D40)")[0], ["#N/A"]);
     assert.deepEqual(answerOf(sample, "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D39)"), [["#REF!"]]);
   });
 
@@ -318,6 +321,48 @@ describe("TREATMENT.EFFECT at the ends of the doubles", () => {
 
   it("is #NUM! when an answer in y's units would pass the largest double", () => {
     assert.deepEqual(spilledBeside(formulaFor("ra"), sixRows([1e308, -1e308, 1e308, 0, 0, 0], [1, 2, 3, 10, 11, 12])), [["#NUM!"]]);
+  });
+});
+
+describe("PROPENSITY", () => {
+  const scoresAt = (labels: readonly number[], unit: number): CellValue[][] =>
+    spilledBeside(
+      "=PROPENSITY(A1:A6,B1:B6)",
+      labels.map((t, i) => [t, i < 3 ? -unit : unit]),
+    );
+
+  it("does not depend on a covariate's units: each stratum's share, or #NUM! when separated", () => {
+    [1, 1e12].forEach((unit) => {
+      const shares = scoresAt([0, 0, 1, 1, 1, 0], unit).map((row) => row[0]);
+      assert.ok(
+        [1, 1, 1, 2, 2, 2].every((thirds, i) => close(shares[i], thirds / 3)),
+        `${unit} ${JSON.stringify(shares)}`,
+      );
+      assert.deepEqual(scoresAt([0, 0, 0, 1, 1, 1], unit), [["#NUM!"]], String(unit));
+    });
+  });
+
+  it("lays its answers out as treat", () => {
+    const answer = spilledBeside("=PROPENSITY(A1:F1,A2:F2)", [
+      [0, 0, 1, 1, 1, 0],
+      [-1, -1, -1, 1, 1, 1],
+    ]);
+    assert.equal(answer.length, 1);
+    assert.ok(
+      [1, 1, 1, 2, 2, 2].every((thirds, i) => close(answer[0]?.[i], thirds / 3)),
+      JSON.stringify(answer),
+    );
+  });
+
+  it("refuses a design at least as wide as it is tall, as TREATMENT.EFFECT does", () => {
+    const wide: StoredCellValue[][] = [
+      [0, 1],
+      [1, 2],
+      [3, 5],
+      [8, 13],
+    ];
+    assert.deepEqual(spilledBeside("=PROPENSITY(A1:B1,A2:B4)", wide), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=TREATMENT.EFFECT(A2:B2,A1:B1,A3:B4,"ipw")', wide), [["#NUM!"]]);
   });
 });
 

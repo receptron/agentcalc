@@ -1,6 +1,6 @@
 /**
- * LOGIT, LOGIT.PREDICT and PROPENSITY: not Excel or Google Sheets functions; statsmodels' logistic regression
- * summary (`sm.Logit(y, X).fit()`) and its fitted probabilities, known_y a 0/1 outcome (PROPENSITY's treat). The
+ * LOGIT and LOGIT.PREDICT: not Excel or Google Sheets functions; statsmodels' logistic regression
+ * summary (`sm.Logit(y, X).fit()`) and its fitted probabilities, known_y a 0/1 outcome. The
  * arguments are read as OLS reads them (and new_x as TREND reads it); the rules live in logit-math.ts.
  */
 
@@ -34,7 +34,7 @@ const logitHandler: FunctionHandler = (args, context) => {
   return logitSummary({ ...result, ys: read.data.ys, withConstant: read.withConstant, yName: read.yName, names: read.names });
 };
 
-// LOGIT.PREDICT(known_y, [known_x], [new_x], [const]) and PROPENSITY(treat, covariates): the probability of 1 at each new x, laid out as TREND lays out its answers.
+// LOGIT.PREDICT(known_y, [known_x], [new_x], [const]): the probability of 1 at each new x, laid out as TREND lays out its answers.
 const predictHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, null, 3);
   if (isSpreadsheetErrorValue(read)) return read;
@@ -63,14 +63,5 @@ const predictHandler: FunctionHandler = (args, context) => {
     description:
       "The probability of 1 the logistic regression of a 0/1 known_y gives at each new x (known_x when new_x is left out), laid out as TREND; spills (not an Excel function)",
     examples: ["LOGIT.PREDICT(B2:B100, C2:C100, C101:C110)"],
-  },
-  {
-    name: "PROPENSITY",
-    handler: predictHandler,
-    minArgs: 2,
-    maxArgs: 2,
-    description:
-      "Each row's propensity score: the probability of treat = 1 the logistic regression of the 0/1 treat on a constant and the covariates gives there, laid out as treat (LOGIT.PREDICT(treat, covariates)); spills (not an Excel function)",
-    examples: ["PROPENSITY(C2:C500, D2:F500)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));

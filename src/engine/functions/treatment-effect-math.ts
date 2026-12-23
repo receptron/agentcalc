@@ -47,21 +47,38 @@ interface FittedModels {
 
 const byRows = (columns: readonly number[][], rows: number): number[][] => Array.from({ length: rows }, (_, row) => columns.map((column) => column[row] ?? 0));
 
-/** The design: 1, then each covariate prepared; and each arm's basis. */
+/** The logit's design: 1, then each covariate prepared. */
+const logitDesignOf = (columns: readonly number[][], ts: readonly number[]): number[][] => [ts.map(() => 1), ...columns.map(preparedColumn)];
+
+/** The logit's design and each arm's basis. */
 function designOf(columns: readonly number[][], ts: readonly number[]): Design {
-  const prepared = columns.map(preparedColumn);
-  const design = [ts.map(() => 1), ...prepared];
+  const design = logitDesignOf(columns, ts);
   const [control, treated] = [0, 1].map((arm) => byRows(armColumns(columns, ts, arm), ts.length));
   return { design, rows: byRows(design, ts.length), armRows: [control ?? [], treated ?? []] };
 }
 
 /** Each row's propensity, p and 1 − p from opposite sides of the logistic; #NUM! when the logit is separated or does
- *  not settle, or a row's own arm has a probability that rounds to 0. */
-function propensities(ts: number[], design: number[][]): Read<Propensity[]> {
+ *  not settle. A design at least as wide as it is tall is one of those, refused before its information matrix, which
+ *  would cost the width squared, is built. */
+function fittedPropensities(ts: number[], design: number[][]): Read<Propensity[]> {
+  if (design.length >= ts.length) return NUM_ERROR;
   const fit = fitLogit({ ys: ts, design });
   if (isSpreadsheetErrorValue(fit)) return NUM_ERROR;
-  const all = etasAt(design, fit.coefficients).map((eta) => ({ p: logistic(eta), q: logistic(-eta) }));
+  return etasAt(design, fit.coefficients).map((eta) => ({ p: logistic(eta), q: logistic(-eta) }));
+}
+
+/** The propensities the weighting methods divide by: #NUM! also when a row's own arm has a probability that rounds
+ *  to 0. */
+function propensities(ts: number[], design: number[][]): Read<Propensity[]> {
+  const all = fittedPropensities(ts, design);
+  if (isSpreadsheetErrorValue(all)) return all;
   return all.every((at, row) => (ts[row] === 1 ? at.p : at.q) > 0) ? all : NUM_ERROR;
+}
+
+/** PROPENSITY: each row's fitted probability of treatment, from the same fit TREATMENT.EFFECT weights by. */
+export function propensityScores(ts: number[], columns: readonly number[][]): Read<number[]> {
+  const all = fittedPropensities(ts, logitDesignOf(columns, ts));
+  return isSpreadsheetErrorValue(all) ? all : all.map((at) => at.p);
 }
 
 /** The weighted least-squares coefficients of y on the rows of one arm (a weight for each, null off the arm), the
