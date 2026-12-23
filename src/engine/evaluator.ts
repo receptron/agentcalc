@@ -46,7 +46,6 @@ import { matchCallOverArray } from "./arrayMatchType";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
-import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { isEscapedAt } from "./escapes";
 import { blankElementCallsAsZero, isBlankElementOperand, withBlankSides } from "./blankOperands";
 import { caretToPow, rewriteComparisonEq, isSafeArithmetic, isSafeComparison } from "./translateFormula";
@@ -198,12 +197,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
-/** `evaluateKeepingBlanks` past the defined names, which are written in; an operand on a missing sheet decides its error. */
-const evaluateNamed = (writtenFormula: string, context: EvaluatorContext): FormulaValue =>
-  answeredAheadOfMissingOperand(missingSheetOperand(writtenFormula, context.sheetNames), () => evaluateWritten(writtenFormula, context));
-
-/** `evaluateNamed` before an operand on a missing sheet is weighed. */
-function evaluateWritten(writtenFormula: string, context: EvaluatorContext): FormulaValue {
+/** `evaluateKeepingBlanks` past the defined names, which are written in. */
+function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
   const inlined = withFunctionValuesWritten(sheetOnce);

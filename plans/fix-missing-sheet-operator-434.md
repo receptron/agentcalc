@@ -9,27 +9,33 @@ reference was read: `=Missing!B1+NA()` and `=1/0+Missing!B1` were `#REF!`, `=NA(
 
 ## Decision (Codex consult, recorded on the issue)
 
-Option A: a reference to a missing sheet written as an operand (outside every call's brackets) is `#REF!` on either
-side. A written `#REF!` and a cell holding an error stay ordinary left-first errors; a reference inside a call, or
-reached through one (`INDIRECT`, an inlined `LAMBDA`), is that call's to answer (#112's rule), so lazily read branches
-keep their answer. The range operator and a union keep their own order: an end of `:` and a piece of a union are not
-operands here.
+Option A: a reference to a missing sheet that is an operand is `#REF!` on either side; a written `#REF!` and a cell
+holding an error stay ordinary left-first errors.
+
+## Scope: what is permitted, not what is excluded
+
+Two review rounds found the rule leaking wherever the evaluator rewrites text (INDIRECT, LAMBDA, defined names, escaped
+quotes, element-by-element evaluation) or where an operator other than an arithmetic one binds the reference (`:`,
+unions, array constants). So the rule is stated by what counts, and everything else fails closed to the old answer:
+
+- the cell's formula as written, before any rewriting;
+- split at its operators outside every bracket and brace;
+- an operand that, its outer brackets stripped, is nothing but a reference (#112's `namesMissingSheet`) on a sheet the
+  workbook lacks.
+
+An operator expression inside a call's argument, a LET or LAMBDA body, or a bracketed group with more in it keeps the
+first error in turn (`=ROUND(NA()+Missing!B1,0)` is `#N/A`): #492.
 
 ## Change
 
-- `src/engine/missingSheetOperands.ts`: `missingSheetOperand(expr, sheetNames)` (pure) reads the formula's tokens and
-  finds the first sheet-qualified reference (a cell, a range, a whole column or row) outside every call's brackets (a
-  `(` after a name or a `)` opens a call), not beside a `:` or `,`, on a sheet the workbook lacks.
-  `answeredAheadOfMissingOperand` turns the formula's error, thrown or answered, or each error of a table, into that
-  reference's `#REF!`.
-- `src/engine/evaluator.ts`: `evaluateNamed` weighs the written formula (names written in, before LAMBDA inlining and
-  reference calls are resolved), so every path an operand's failure takes is covered.
+- `src/engine/missingSheetOperands.ts`: `missingSheetOperand(written, sheetNames)` (pure) and
+  `answeredAheadOfMissingOperand`, which turns the cell's error, thrown or answered, or each error of a table, into that
+  reference's `#REF!`. A failure that is no formula error (a call with too many arguments) is left as it is.
+- `src/engine/calculator.ts`: the cell's evaluation goes through that check.
 - `docs/functions.md`, `docs/ChangeLog.md`.
 
 ## Tests
 
 `tests/engine/test_missingSheetOperands.ts`: the pure function and the wrapper both ways; the issue's rows, every
-operator, ADD/EQ, brackets, negation, groups, LET, element-by-element, array operands, an unknown name, whole columns
-and rows; written `#REF!`, an error cell, calls, INDIRECT, LAMBDA, the range operator, a union and IFERROR keep their
-answer; a seeded generator of operator chains checks `#REF!` wherever the missing sheet stands, and that a call around
-it answers as a written `#REF!` does.
+operator, ADD/EQ, brackets, signs, array operands, an unknown name, whole columns and rows, escaped quotes; the forms
+that keep their answer; a seeded generator of operator chains.

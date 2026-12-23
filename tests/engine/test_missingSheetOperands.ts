@@ -1,5 +1,5 @@
-// A reference to a missing sheet written as an operand is #REF! on either side of an operator (#434), as an argument
-// a call always reads is since #112. Rerun the generated check with MISSING_SHEET_OPERAND_SEED=<seed>.
+// A reference to a missing sheet standing alone as an operand of a cell's formula is #REF! on either side of an
+// operator (#434), as an argument a call always reads is since #112. Rerun the generated check with MISSING_SHEET_OPERAND_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ const DATA_SHEET: SheetData = {
 const answers = (formulas: string[]): CellValue[] => valuesOn([DATA_SHEET], formulas);
 
 describe("missingSheetOperand", () => {
-  it("finds a missing sheet written as an operand, on either side, bracketed, quoted, negated or as a range", () => {
+  it("finds a missing sheet standing alone as an operand, on either side, bracketed, quoted, signed, as a range, column or row", () => {
     const found: [string, string][] = [
       ["Missing!B1", "Missing!B1"],
       ["NA()+Missing!B1", "Missing!B1"],
@@ -34,16 +34,14 @@ describe("missingSheetOperand", () => {
       ["NA()*-Missing!B1:B2", "Missing!B1:B2"],
       ["NA()+Missing!A:A", "Missing!A:A"],
       ["Missing!1:1*2", "Missing!1:1"],
-      ["NA()+ 'No pe' ! $A$1 : $B$2", "'No pe'!$A$1:$B$2"],
       ["SUM(1)+(Missing!B1)", "Missing!B1"],
       ['"(" & Missing!B1', "Missing!B1"],
-      ["(NA()+Missing!B1", "Missing!B1"],
       ["D!A1+Missing!B1+Other!C1", "Missing!B1"],
     ];
     found.forEach(([expr, ref]) => assert.equal(missingSheetOperand(expr, SHEETS), ref, expr));
   });
 
-  it("finds nothing inside a call, in a string, on a sheet the workbook has, or without the sheet list", () => {
+  it("finds nothing inside a call, in a string, beside a range or union, in an operand with more, on a sheet the workbook has, or without the sheet list", () => {
     const none = [
       "NA()+SUM(Missing!B1)",
       "NA()+IF(FALSE,Missing!B1,1)",
@@ -58,6 +56,18 @@ describe("missingSheetOperand", () => {
       "(Missing!B1,D!A1)",
       "Sheet1:Missing!A1",
       "LAMBDA(x,x)(Missing!B1)",
+      "NA()+EchoMe(Missing!B1)",
+      "(NA()+Missing!B1",
+      "NA()+(Missing!B1*2)",
+      "NA()+(-Missing!B1)",
+      "NA()+{Missing!B1;1}",
+      'NA()&"a""Missing!B1"',
+      "NA()+Missing!1",
+      "NA()+Missing!foo",
+      "NA():(Missing!B1)",
+      "((Missing!B1),D!A1)",
+      "NA()+Missing!B1%",
+      "NA()+Missing!B1 D!B1",
       "",
       "1+2",
     ];
@@ -69,7 +79,7 @@ describe("missingSheetOperand", () => {
 describe("answeredAheadOfMissingOperand", () => {
   const outcome = (missing: string | undefined, answer: () => FormulaValue): unknown => {
     try {
-      return answeredAheadOfMissingOperand(missing, answer);
+      return answeredAheadOfMissingOperand(missing, () => ({ value: answer() })).value;
     } catch (failure) {
       return isFormulaError(failure) ? failure.display : failure;
     }
@@ -88,6 +98,10 @@ describe("answeredAheadOfMissingOperand", () => {
     assert.deepEqual(
       outcome("Missing!B1", () => [[NA_ERROR, 1]]),
       [[REF_ERROR, 1]],
+    );
+    assert.deepEqual(
+      answeredAheadOfMissingOperand("Missing!B1", () => ({ value: NA_ERROR, refusal: "kept" })),
+      { value: REF_ERROR, refusal: "kept" },
     );
   });
 
@@ -126,9 +140,8 @@ describe("a missing sheet as an operand, in the engine", () => {
       "=D!B1+(Missing!B1)",
       "=(NA()+1)*-Missing!B1",
       "=NA()*2+Missing!B1",
-      "=INDEX(NA()+Missing!B1:B2,1)",
-      "=ROUND(NA()+Missing!B1,0)",
-      "=LET(x,NA(),x+Missing!B1)",
+      "=NA()+((Missing!B1))",
+      '=NA()&"a"" b"&Missing!B1',
       "=SORT(1/0)+Missing!B1",
       "=INDEX(NA(),1)+Missing!B1",
       "=Missing!B1+INDEX(NA(),1)",
@@ -142,8 +155,10 @@ describe("a missing sheet as an operand, in the engine", () => {
       formulas.map(() => "#REF!"),
     );
   });
+});
 
-  it("keeps the first error in turn for a written #REF!, a cell holding one, a missing sheet inside a call, a range's end and a union piece", () => {
+describe("a missing sheet that is not an operand standing alone, in the engine", () => {
+  it("keeps the first error in turn for a written #REF!, a cell holding one, a missing sheet inside a call or reached through one, a range's end, a union piece and a malformed reference", () => {
     assert.deepEqual(
       answers([
         "=NA()+#REF!",
@@ -159,8 +174,38 @@ describe("a missing sheet as an operand, in the engine", () => {
         "=SUM(NA():Missing!B1)",
         "=(1/0):Missing!B1",
         "=(Missing!B1,D!A1)",
+        "=INDEX(NA()+Missing!B1:B2,1)",
+        "=ROUND(NA()+Missing!B1,0)",
+        "=NA():(Missing!B1)",
+        "=(1/0):((Missing!B1))",
+        "=((Missing!B1),D!A1)",
+        '=NA()&"a""Missing!B1"',
+        "=NA()+Missing!1",
+        "=NA()+{Missing!B1;1}",
       ]),
-      ["#N/A", "#DIV/0!", "#N/A", "#N/A", "#N/A", 5, "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#DIV/0!", "#VALUE!"],
+      [
+        "#N/A",
+        "#DIV/0!",
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        5,
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        "#DIV/0!",
+        "#VALUE!",
+        "#N/A",
+        "#N/A",
+        "#N/A",
+        "#DIV/0!",
+        "#VALUE!",
+        "#N/A",
+        "#N/A",
+        "#ERROR!",
+      ],
     );
   });
 });
