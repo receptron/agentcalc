@@ -7,9 +7,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { errorCodeOf, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { isObject } from "./referenceTableCase.ts";
+import { expectOverGrid, formulaFor, IDENTITY_TOLERANCE, isGridCase, near } from "./specialFunctionGrid.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -28,24 +28,13 @@ interface SpecialCase {
   source?: string;
 }
 
-const isSpecialCase = (value: unknown): value is SpecialCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "function") === "string" &&
-  Array.isArray(Reflect.get(value, "args")) &&
-  ["number", "string"].includes(typeof Reflect.get(value, "expected"));
+const isSpecialCase = (value: unknown): value is SpecialCase => isGridCase(value);
 
 // Relative error allowed against the reference. GAMMAINC and BETAINC are the engine's incomplete gamma
 // and beta that GAMMA.DIST and BETA.DIST use, whose front factor e^(−x + a·ln x − ln Γ(a)) carries the
 // rounding of terms near a·ln a; LEGENDRE is measured against max(|P|, 1), its size on [−1, 1].
 const TOLERANCE = 1e-13;
 const LOOSER: Readonly<Record<string, number>> = { GAMMAINC: 5e-13, BETAINC: 5e-13 };
-const COLUMNS = ["A1", "B1", "C1", "D1"];
-const IDENTITY_TOLERANCE = 1e-12;
-
-const near = (actual: number, expected: number, scale = Math.abs(expected)): boolean =>
-  Math.abs(actual - expected) <= IDENTITY_TOLERANCE * Math.max(scale, Number.MIN_VALUE);
-
-const formulaFor = (testCase: SpecialCase): string => `=${testCase.function}(${testCase.args.map((_, index) => COLUMNS[index]).join(",")})`;
 
 function closeEnough(testCase: SpecialCase, actual: CellValue | undefined): boolean {
   if (typeof testCase.expected === "string") return actual === testCase.expected || (isSpreadsheetErrorValue(actual) && actual.code === testCase.expected);
@@ -58,35 +47,25 @@ describe("the special functions against scipy.special (and mpmath where scipy is
   const cases = referenceCases("special-functions-reference.json", isSpecialCase);
   [...new Set(cases.map((testCase) => testCase.function))].forEach((name) => {
     it(`${name} over its grid`, () =>
-      cases
-        .filter((testCase) => testCase.function === name)
-        .forEach((testCase) => {
-          const actual = spilledBeside(formulaFor(testCase), [testCase.args])[0]?.[0];
-          assert.ok(
-            closeEnough(testCase, actual),
-            `${name}(${testCase.args.join(", ")}): ${String(actual)} vs ${String(testCase.expected)} (${testCase.source ?? "scipy"})`,
-          );
-        }));
+      expectOverGrid(
+        name,
+        cases.filter((testCase) => testCase.function === name),
+        formulaFor,
+        closeEnough,
+      ));
   });
 });
-
-/** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */
-const errorOf = (formula: string): string | null => {
-  const value = formulaValue(formula);
-  if (isSpreadsheetErrorValue(value)) return value.code;
-  return typeof value === "string" && value.startsWith("#") ? value : null;
-};
 
 describe("the special functions' domains", () => {
   it("answers #NUM! at a pole, as scipy answers inf or nan there", () => {
     ["=ZETA(1)", "=ZETA(1, 2)", "=DIGAMMA(0)", "=DIGAMMA(-3)", "=POLYGAMMA(1, 0)", "=POLYGAMMA(2, -4)", "=BETA(-1, 2)", "=BETA(0, 1)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
     ["=BETA(-1E10, 1)", "=BETA(-2147483647, 1)", "=BETA(1, -1E10)", "=BETA(-3, 1E10)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", `${formula}: past scipy's int range`),
+      assert.equal(errorCodeOf(formula), "#NUM!", `${formula}: past scipy's int range`),
     );
     ["=EXPINT(0)", "=EI(0)", "=ELLIPK(1)", "=HYP2F1(1, 1, 2, 1)", "=HYP2F1(1, 2, -1, 0.5)", "=HYP2F1(-2, 3, -1, 0.5)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
   });
 
@@ -100,7 +79,7 @@ describe("the special functions' domains", () => {
       "=GAMMAINC(-1, 1)",
       "=GAMMAINC(1, -1)",
       "=GAMMAINC(0, 0)",
-    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    ].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula));
     [
       "=BETAINC(-1, 1, 0.5)",
       "=BETAINC(1, 1, 1.5)",
@@ -109,16 +88,16 @@ describe("the special functions' domains", () => {
       "=LAMBERTW(-0.5)",
       "=LAMBERTW(-0.2, 1)",
       "=LAMBERTW(0.5, -1)",
-    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    ].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula));
     [
       "=LEGENDRE(1E308, 0.5)",
       "=LEGENDRE(-1E308, 0.5)",
       "=HYP2F1(-1E308, 1, 1, 0.5)",
       "=HYP2F1(-1E308, 2, -1.5E308, 0.25)",
       "=HYP2F1(2, -1E308, -1E308, 0.25)",
-    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", `${formula}: past the most terms summed`));
+    ].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", `${formula}: past the most terms summed`));
     ["=LAMBERTW(0, -1)", "=LEGENDRE(2.5, 0.3)", "=ELLIPK(1.5)", "=ELLIPE(1.5)", "=HYP2F1(1, 1, 2, 2)", "=EI(710)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
   });
 
@@ -211,7 +190,7 @@ describe("the special functions' domains", () => {
       assert.ok(near(Number(formulaValue(formula)), expected, Math.max(Math.abs(expected), 1)), `${formula}: ${String(formulaValue(formula))}`),
     );
     ["=HYP2F1(-2, 3, -2, 1)", "=HYP2F1(-3, 3, -2, 0.5)", "=HYP2F1(1.5, -4, -4, 1.5)", "=HYP2F1(1.5, 3, -2, 0.5)", "=LAMBERTW(-1/EXP(1), 2)"].forEach(
-      (formula) => assert.equal(errorOf(formula), "#NUM!", formula),
+      (formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
   });
 
@@ -227,11 +206,11 @@ describe("the special functions' domains", () => {
   });
 
   it("propagates an argument's error and refuses text that is not a number", () => {
-    assert.equal(errorOf("=ZETA(NA())"), "#N/A");
-    assert.equal(errorOf('=GAMMAINC(1, 1, "x")'), "#VALUE!");
-    assert.equal(errorOf("=HYP2F1(1, 1, 1/0, 0.5)"), "#DIV/0!");
-    assert.equal(errorOf('=LEGENDRE("two", 0.5)'), "#VALUE!");
-    assert.equal(errorOf("=LAMBERTW(1, NA())"), "#N/A");
+    assert.equal(errorCodeOf("=ZETA(NA())"), "#N/A");
+    assert.equal(errorCodeOf('=GAMMAINC(1, 1, "x")'), "#VALUE!");
+    assert.equal(errorCodeOf("=HYP2F1(1, 1, 1/0, 0.5)"), "#DIV/0!");
+    assert.equal(errorCodeOf('=LEGENDRE("two", 0.5)'), "#VALUE!");
+    assert.equal(errorCodeOf("=LAMBERTW(1, NA())"), "#N/A");
   });
 
   it("spills element by element over an array", () => {
@@ -242,7 +221,7 @@ describe("the special functions' domains", () => {
 
   it("is refused with too few or too many arguments", () => {
     ["=ZETA()", "=ZETA(2, 1, 1)", "=HYP2F1(1, 1, 1)", "=GAMMAINC(1, 1, TRUE, 1)", "=LAMBERTW(1, 0, 0)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#ERROR!", formula),
+      assert.equal(errorCodeOf(formula), "#ERROR!", formula),
     );
   });
 });

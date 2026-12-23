@@ -1,20 +1,16 @@
 // Sheets and comparisons shared by the GPR tests.
 
-import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { rangeAt, type Cells } from "./latentSheet.ts";
+import { expectEachCell, rangeAt, type Cells } from "./latentSheet.ts";
 
 /** Every number within `tolerance` of the expected relative to the expected itself (an expected 0 exactly). */
-export function expectRelative(actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void {
-  assert.equal(actual.length, expected.length, `${label}: rows`);
-  expected.forEach((row, r) =>
-    row.forEach((value, c) => {
-      const cell = actual[r]?.[c];
-      const close = typeof cell === "number" && (cell === value || Math.abs(cell - value) <= tolerance * Math.abs(value));
-      assert.ok(close, `${label} [${r}][${c}]: ${String(cell)} vs ${value}`);
-    }),
+export const expectRelative = (actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void =>
+  expectEachCell(
+    actual,
+    expected,
+    label,
+    (cell, value) => typeof cell === "number" && (cell === value || Math.abs(cell - value) <= tolerance * Math.abs(value)),
   );
-}
 
 const widthOf = (points: readonly number[][]): number => points[0]?.length ?? 0;
 

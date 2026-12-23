@@ -11,6 +11,7 @@ import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { isMatrix } from "./fixtureGuards.ts";
+import { literal } from "./matrixChecks.ts";
 
 const TOLERANCE = 1e-9;
 const CONDITION_TOLERANCE = 1e-8;
@@ -43,7 +44,6 @@ const spill = (formula: string): Matrix => matrix(spilledBeside(formula, [[]]));
 const product = (a: Matrix, b: Matrix): Matrix => matrix(multiply(a, b));
 const projector = (a: Matrix): Matrix => product(a, transpose(a));
 const width = (a: Matrix): number => a[0]?.length ?? 0;
-const literal = (a: Matrix): string => "{" + a.map((row) => row.join(",")).join(";") + "}";
 
 function close(actual: Matrix, expected: Matrix, label: string, tolerance = TOLERANCE): void {
   assert.deepEqual(

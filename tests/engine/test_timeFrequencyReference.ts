@@ -5,40 +5,22 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
 import { unwrapped } from "../../src/engine/functions/phase-unwrap-math.ts";
 import { waveletFilters } from "../../src/engine/functions/wavelet-math.ts";
 import { complexOf } from "./complexAnswer.ts";
-import { spilledBeside } from "./formulaAnswers.ts";
 import { describeReference, pandasReference } from "./pandasReference.ts";
+import { expectColumnsWithin, isFunctionCase, numbers, recordOf, spillBeside, type FunctionCase } from "./signalReference.ts";
 
 const TOLERANCE = 1e-10;
 const FIXTURE = "time-frequency-reference.json";
 
-interface TimeFrequencyCase {
-  function: string;
-  [key: string]: unknown;
-}
-
-const isCase = (value: unknown): value is TimeFrequencyCase =>
-  typeof value === "object" && value !== null && "function" in value && typeof value.function === "string";
-const numbers = (value: unknown): number[] => (Array.isArray(value) ? value.filter((item): item is number => typeof item === "number") : []);
 const lists = (value: unknown): number[][] => (Array.isArray(value) ? value.map(numbers) : []);
-const recordOf = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {});
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const columnLetter = (index: number): string =>
   index < LETTERS.length ? (LETTERS[index] ?? "") : `${LETTERS[Math.floor(index / LETTERS.length) - 1] ?? ""}${LETTERS[index % LETTERS.length] ?? ""}`;
-
-/** The formula's spill beside `columns` written down from A1, each a column of its own. */
-function spillBeside(formula: string, columns: readonly (readonly StoredCellValue[])[]): CellValue[][] {
-  const height = Math.max(1, ...columns.map((column) => column.length));
-  return spilledBeside(
-    formula,
-    Array.from({ length: height }, (_, r) => columns.map((column) => column[r] ?? "")),
-  );
-}
 
 const range = (from: number, to: number, length: number): string => `${columnLetter(from)}1:${columnLetter(to)}${Math.max(1, length)}`;
 const argText = (value: unknown): string => {
@@ -55,17 +37,11 @@ function assertColumns(answer: readonly (readonly CellValue[])[], expected: read
     answer.every((row) => row.length === expected.length),
     `every row ${expected.length} wide`,
   );
-  expected.forEach((column, c) => {
-    const largest = Math.max(Number.MIN_VALUE, ...column.map(Math.abs));
-    column.forEach((value, r) => {
-      const actual = answer[r]?.[c];
-      assert.ok(typeof actual === "number" && Math.abs(actual - value) <= TOLERANCE * largest, `row ${r}, column ${c}: ${String(actual)} vs ${value}`);
-    });
-  });
+  expectColumnsWithin(answer, expected, TOLERANCE);
 }
 
 /** The grid: a blank corner, the times along the first row, the frequencies down the first column. */
-function checkSpectrogram(each: TimeFrequencyCase): void {
+function checkSpectrogram(each: FunctionCase): void {
   const x = numbers(each["x"]);
   const args = recordOf(each["args"]);
   const written = ["fs", "nperseg", "noverlap", "window", "detrend", "scaling"].map((key) => `,${argText(args[key])}`).join("");
@@ -89,7 +65,7 @@ function checkSpectrogram(each: TimeFrequencyCase): void {
 const timeColumns = (grid: readonly number[][]): number[][] => grid[0]?.map((_, t) => grid.map((row) => row[t] ?? Number.NaN)) ?? [];
 
 /** Mode "complex": each body cell complex text, its real and imaginary parts checked as columns of their own. */
-function checkComplexBody(body: readonly (readonly CellValue[])[], each: TimeFrequencyCase): void {
+function checkComplexBody(body: readonly (readonly CellValue[])[], each: FunctionCase): void {
   const parts = body.map((row) => row.slice(1).map((cell) => complexOf(cell)));
   assertColumns(
     body.map((row) => [row[0] ?? ""]),
@@ -105,7 +81,7 @@ function checkComplexBody(body: readonly (readonly CellValue[])[], each: TimeFre
   );
 }
 
-function checkWavelet(each: TimeFrequencyCase): void {
+function checkWavelet(each: FunctionCase): void {
   const name = `"${String(each["wavelet"])}"`;
   if (each.function === "DWT") {
     const x = numbers(each["x"]);
@@ -145,15 +121,15 @@ function checkWavelet(each: TimeFrequencyCase): void {
   );
 }
 
-const check = (each: TimeFrequencyCase): void => (each.function === "SPECTROGRAM" ? checkSpectrogram(each) : checkWavelet(each));
+const check = (each: FunctionCase): void => (each.function === "SPECTROGRAM" ? checkSpectrogram(each) : checkWavelet(each));
 
-const nameOf = (each: TimeFrequencyCase): string => {
+const nameOf = (each: FunctionCase): string => {
   const lengths = ["x", "approximation"].filter((key) => Array.isArray(each[key])).map((key) => `${key} ${numbers(each[key]).length}`);
   const rest = ["mode", "args", "wavelet", "level", "error"].filter((key) => key in each).map((key) => `${key} ${JSON.stringify(each[key])}`);
   return `${each.function} ${[...lengths, ...rest].join(", ")}`;
 };
 
-describeReference("Time-frequency analysis against scipy.signal and PyWavelets", pandasReference(FIXTURE, isCase), nameOf, check);
+describeReference("Time-frequency analysis against scipy.signal and PyWavelets", pandasReference(FIXTURE, isFunctionCase), nameOf, check);
 
 describe("wavelet filters against pywt's four", () => {
   const parsed: unknown = JSON.parse(readFileSync(new URL(`./fixtures/${FIXTURE}`, import.meta.url), "utf8"));

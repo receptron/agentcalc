@@ -14,6 +14,7 @@ import { expectAll, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { isMatrix } from "./fixtureGuards.ts";
+import { expectMatrixClose, largest, literal } from "./matrixChecks.ts";
 
 // The worst stable case lies within a few dozen ε of scipy, relative to the form's largest entry (Z's: 1).
 const TOLERANCE = 1e-11;
@@ -52,28 +53,11 @@ function matrix(value: unknown): Matrix {
 }
 
 const product = (a: Matrix, b: Matrix): Matrix => matrix(multiply(a, b));
-const literal = (a: Matrix): string => "{" + a.map((row) => row.join(",")).join(";") + "}";
 const inputOf = (formula: string): Matrix =>
   formula
     .slice(formula.indexOf("{") + 1, formula.lastIndexOf("}"))
     .split(";")
     .map((row) => row.split(",").map(Number));
-/** The largest magnitude, 1 for a zero matrix: the scale a form's error is measured against. */
-const largest = (a: Matrix): number => a.flat().reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
-
-function close(actual: Matrix, expected: Matrix, label: string, tolerance: number, scale = largest(expected)): void {
-  assert.deepEqual(
-    actual.map((row) => row.length),
-    expected.map((row) => row.length),
-    label,
-  );
-  expected.forEach((row, i) =>
-    row.forEach((x, j) => {
-      const y = actual[i]?.[j];
-      assert.ok(y !== undefined && Math.abs(x - y) <= scale * tolerance, `${label} [${i},${j}] expected ${x}, got ${y}`);
-    }),
-  );
-}
 
 /** The two stacked parts a formula spills: the form above the orthogonal factor. */
 function parts(formula: string): [Matrix, Matrix] {
@@ -117,15 +101,15 @@ function checkShape(name: string, form: Matrix, label: string): void {
 function checkProperties(formula: string, a: Matrix, form: Matrix, rotation: Matrix): void {
   const name = formula.slice(1, formula.indexOf("("));
   checkShape(name, form, formula);
-  close(product(transpose(rotation), rotation), identity(a.length), `${formula} orthogonal`, PROPERTY_TOLERANCE, 1);
-  close(product(product(rotation, form), transpose(rotation)), a, `${formula} reassembles`, PROPERTY_TOLERANCE, largest(a));
+  expectMatrixClose(product(transpose(rotation), rotation), identity(a.length), `${formula} orthogonal`, PROPERTY_TOLERANCE, 1);
+  expectMatrixClose(product(product(rotation, form), transpose(rotation)), a, `${formula} reassembles`, PROPERTY_TOLERANCE, largest(a));
 }
 
 /** T's eigenvalues against scipy's, measured against the largest of them rather than T's largest entry, so a
  *  block's small off-diagonal entries count even beside a huge one. */
 function checkEigenvalues(formula: string, form: Matrix, first: Matrix): void {
   const [mine, theirs] = [blockEigenvalues(form), blockEigenvalues(first)];
-  close(mine, theirs, `${formula} eigenvalues`, EIGENVALUE_TOLERANCE, largest(theirs));
+  expectMatrixClose(mine, theirs, `${formula} eigenvalues`, EIGENVALUE_TOLERANCE, largest(theirs));
 }
 
 function checkReference({ formula, first, second, stable }: ReferenceCase): void {
@@ -135,8 +119,8 @@ function checkReference({ formula, first, second, stable }: ReferenceCase): void
   if (!stable) return;
   // A 2×2 block split or kept open by a rounding-level entry would not show in the entries' tolerance.
   if (formula.startsWith("=MSCHUR")) assert.deepEqual(subdiagonalPattern(form), subdiagonalPattern(first), `${formula} blocks`);
-  close(form, first, formula, TOLERANCE);
-  close(rotation, second, formula, TOLERANCE, 1);
+  expectMatrixClose(form, first, formula, TOLERANCE);
+  expectMatrixClose(rotation, second, formula, TOLERANCE, 1);
 }
 
 it("matches scipy's schur and hessenberg", () => {
@@ -152,8 +136,8 @@ it("takes the sign of a −0 diagonal difference as + in a 2×2 block, as the LA
     [-0.17, 0],
   ]);
   assert.ok(!(schur instanceof SpreadsheetError));
-  close(schur.t, reference.first, "T", TOLERANCE);
-  close(schur.z, reference.second, "Z", TOLERANCE, 1);
+  expectMatrixClose(schur.t, reference.first, "T", TOLERANCE);
+  expectMatrixClose(schur.z, reference.second, "Z", TOLERANCE, 1);
 });
 
 it("answers a matrix of side one or two as scipy does", () => {
