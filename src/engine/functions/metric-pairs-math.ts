@@ -4,6 +4,7 @@
  */
 
 import { CALC_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { cellAt, denseCells, type SparseCells } from "../sparseCells";
 import type { CellValue } from "../types";
 
 export interface MetricPairs {
@@ -19,14 +20,22 @@ const firstError = (cells: readonly CellValue[]): SpreadsheetError | undefined =
 /** The pairs two lists share by position, a pair with a blank cell left out: the first error among
  *  the cells (before a length mismatch, as RSQ and CORREL answer), #N/A for lists of different
  *  lengths, and #CALC! when no pair is left. */
-export function metricPairs(actual: readonly CellValue[], predicted: readonly CellValue[]): MetricPairs | SpreadsheetError {
-  const failed = firstError(actual) ?? firstError(predicted);
+export const metricPairs = (actual: readonly CellValue[], predicted: readonly CellValue[]): MetricPairs | SpreadsheetError =>
+  storedMetricPairs(denseCells(actual), denseCells(predicted));
+
+/** `metricPairs` over two lists kept as their stored cells (sparseCells.ts): a place neither list keeps is blank,
+ *  so the pairs are found among the places `actual` keeps without laying out either list. */
+export function storedMetricPairs(actual: SparseCells, predicted: SparseCells): MetricPairs | SpreadsheetError {
+  const failed = firstError(actual.values) ?? firstError(predicted.values);
   if (failed) return failed;
-  if (actual.length !== predicted.length) return NA_ERROR;
-  const kept = actual.flatMap((cell, index) => (cell === "" || predicted[index] === "" ? [] : [index]));
+  if (actual.size !== predicted.size) return NA_ERROR;
+  const predictedAt = cellAt(predicted);
+  const kept = actual.places.flatMap((place, index) => pairAt(actual.values[index] ?? "", predictedAt(place)));
   if (kept.length === 0) return CALC_ERROR;
-  return { actual: kept.map((index) => actual[index] ?? ""), predicted: kept.map((index) => predicted[index] ?? "") };
+  return { actual: kept.map(([cell]) => cell), predicted: kept.map(([, cell]) => cell) };
 }
+
+const pairAt = (actual: CellValue, predicted: CellValue): [CellValue, CellValue][] => (actual === "" || predicted === "" ? [] : [[actual, predicted]]);
 
 export const labelOf = (cell: CellValue): Label | null => {
   if (typeof cell === "boolean") return Number(cell);
