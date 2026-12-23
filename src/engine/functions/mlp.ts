@@ -9,10 +9,9 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { classData, pointsOf, type ClassData } from "./class-data-math";
-import { ACTIVATIONS, parameterCount, type MlpFit, type Network } from "./mlp-math";
+import { ACTIVATIONS, type MlpFit, type Network } from "./mlp-math";
 import {
   hiddenSizes,
-  isWithinBounds,
   mlpPrediction,
   mlpTable,
   MLP_OUTPUTS,
@@ -20,9 +19,8 @@ import {
   MLP_TASKS,
   networkOf,
   outcomeOf,
+  plannedFit,
   startingWeights,
-  targetsOf,
-  trained,
   type Outcome,
 } from "./mlp-table-math";
 import { cellGrid, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
@@ -69,10 +67,8 @@ function fitted(args: string[], context: FunctionContext, places: Places, points
   const { data, outcome, network } = setting;
   const points = pointsFor(data);
   if (isSpreadsheetErrorValue(points)) return points;
-  if (!isWithinBounds(network, data.rows.length, points.length)) return NUM_ERROR;
-  const start = startingWeights(cellGridUnlessOversized(args, context, WEIGHTS_INDEX), parameterCount(network.sizes));
-  if (isSpreadsheetErrorValue(start)) return start;
-  const fit = trained(data.rows, targetsOf(outcome), network, start);
+  const readWeights = (count: number): Read<number[]> => startingWeights(cellGridUnlessOversized(args, context, WEIGHTS_INDEX), count);
+  const fit = plannedFit(data.rows, outcome, network, points.length, readWeights);
   return isSpreadsheetErrorValue(fit) ? fit : { fit, network, outcome, data, points };
 }
 

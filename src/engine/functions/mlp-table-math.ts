@@ -86,7 +86,7 @@ export function outcomeOf(data: ClassData, task: MlpTask): Read<Outcome> {
 
 /** LabelBinarizer's coding, laid out once the bounds hold: the second class as 1 for two, one column per class past
  *  that; the values themselves for regression. */
-export function targetsOf({ codes, classes }: Outcome): Targets {
+function targetsOf({ codes, classes }: Outcome): Targets {
   if (classes === null) return { y: codes.map((value) => [value]), classes };
   const y = classes.length === 2 ? codes.map((code) => [code]) : codes.map((code) => classes.map((_, k) => (k === code ? 1 : 0)));
   return { y, classes };
@@ -112,9 +112,18 @@ export const isWithinBounds = (network: Network, rows: number, points: number): 
   parameterCount(network.sizes) <= MAX_WEIGHTS && workOf(network, rows, points) <= MAX_WORK;
 
 /** The fit from `start`, or #NUM! where a weight or the loss is not finite. */
-export function trained(x: Matrix, targets: Targets, network: Network, start: number[]): Read<MlpFit> {
+function trained(x: Matrix, targets: Targets, network: Network, start: number[]): Read<MlpFit> {
   const fit = fitMlp(x, targets.y, network, start);
   return Number.isFinite(fit.loss) && fit.weights.every(Number.isFinite) ? fit : NUM_ERROR;
+}
+
+/** The fit within the bounds: #NUM! past them before the weights are read or the outcome laid out, then the weights
+ *  `readWeights` gives for the network's count, then the fit. */
+export function plannedFit(rows: Matrix, outcome: Outcome, network: Network, points: number, readWeights: (count: number) => Read<number[]>): Read<MlpFit> {
+  if (!isWithinBounds(network, rows.length, points)) return NUM_ERROR;
+  const start = readWeights(parameterCount(network.sizes));
+  if (isSpreadsheetErrorValue(start)) return start;
+  return trained(rows, targetsOf(outcome), network, start);
 }
 
 /** MLP's spill for `part`: the trained weights as a column, or one value. */

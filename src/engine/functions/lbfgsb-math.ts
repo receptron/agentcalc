@@ -7,7 +7,7 @@
  */
 
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { dcsrchNext, dcsrchStart, fmax, SCIPY_RULES, type DcsrchState } from "./dcsrch-math";
+import { dcsrchNext, dcsrchStart, fmax, fmin, SCIPY_RULES, type DcsrchState } from "./dcsrch-math";
 import { cholesky, dot, euclidean, transpose } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
@@ -186,7 +186,7 @@ function lineSearch(run: Run, from: Point, z: number[], firstIteration: boolean)
   const dnorm = euclidean(d);
   const gdold = dot(from.gradient, d);
   if (gdold >= 0) return undefined;
-  const step = firstIteration ? Math.min(1 / dnorm, LIMITS.stpmax) : 1;
+  const step = firstIteration ? fmin(1 / dnorm, LIMITS.stpmax) : 1;
   const line = { from, d, z, dtd: dnorm ** 2, gdold };
   return trials(run, line, dcsrchStart({ value: from.value, slope: gdold }, step, LIMITS, SCIPY_RULES), 0);
 }
