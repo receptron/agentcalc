@@ -12,17 +12,19 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
   operand (read as a whole, its sheets and areas unknown there), whose calls are all
   built-ins answering a value, never a reference (not IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, INDEX,
   OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, XLOOKUP, TAKE or DROP), read with every engine error literal.
-- `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead and calls no SAMPLE, LHS or
-  RANDOM.DRAW and hands no drawing or workbook function to a helper by name, a cell or logical handed alone being no
-  function (`drawsUnseenAhead`: the shared list sees
-  neither yet), and none the call reads as one
-  value before it is an error the call answers first. Only then is the draw the call's first, as Excel reads left to
+- `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead and calls nothing (`callsNothing`:
+  a literal, a reference or a name), and none the call reads as one value before it is an error the call answers first.
+  An earlier call is not run ahead at all: a call could draw where the shared list does not see it (SAMPLE, a database
+  criterion's cells, a function handed by name), and running it ahead would run it twice. Review found these one at a time, so the
+  rule names what may come first rather than what may not. Only then is the draw the call's first, as Excel reads left to
   right.
 - `computedRangeError` evaluates such an argument once, at the call's pre-pass, and answers its error (#VALUE! when it
   is none). The handler is then never run, so the range takes its draw once per evaluation of the call, as ROWS does.
 
 ## Left as it is
 
+- A range after an argument that calls anything (`XMATCH(SUM(A1),A1:RAND())`, `MATCH(ABS(-1),A1:RAND(),0)`) keeps
+  main's reading and draws.
 - A call the engine evaluates twice (inside IFERROR around LET, AGGREGATE, or an XLOOKUP or ANCHORARRAY under IFERROR)
   takes the draw twice, as ROWS and SUM
   over the same range do on main.

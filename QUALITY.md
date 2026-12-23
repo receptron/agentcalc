@@ -45,7 +45,7 @@ Ceiling is the count at the last freeze. It may fall and must never rise.
 
 | Counter | Ceiling | Now |
 | --- | ---: | ---: |
-| eslint:warnings | 64 | 63 |
+| eslint:warnings | 64 | 64 |
 
 ## Outstanding
 

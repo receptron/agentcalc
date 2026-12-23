@@ -2,14 +2,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { drawsUnseenAhead, endsAtValueCall, namesOnlyKnownSheets } from "../../src/engine/valueCallRangeEnd.ts";
+import { callsNothing, endsAtValueCall, namesOnlyKnownSheets } from "../../src/engine/valueCallRangeEnd.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/functions/index.ts";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 const SEPARATOR = "|";
-const isTick = (name: string): boolean => name === "TICK";
 
 /** The draw a trailing RAND() takes after `formula` (with no `=`), an error in it read as 0. */
 const drawAfter = (formula: string): string => String(answer(`=IFERROR(${formula},0)&"${SEPARATOR}"&RAND()`)).split(SEPARATOR)[1] ?? "";
@@ -52,17 +51,13 @@ describe("endsAtValueCall", () => {
   });
 });
 
-describe("drawsUnseenAhead", () => {
-  it("finds SAMPLE, LHS and RANDOM.DRAW called, and a draw, the clock or a workbook function handed by name", () => {
-    ["SUM(SAMPLE(A1:A5,1))", "lhs(2,1)", 'IF(1,RANDOM.DRAW("normal",{0,1},1))', "REDUCE(1,{100},RANDBETWEEN)", "MAP({1},RAND)", "MAP({1},TICK)"].forEach(
-      (text) => assert.equal(drawsUnseenAhead(text, isTick), true, text),
-    );
+describe("callsNothing", () => {
+  it("is true for a literal, a reference, a name, or a call written in a string", () => {
+    ["1", "A1", "$A$1:B2", "TRUE", "x", '"SUM(1)"'].forEach((text) => assert.equal(callsNothing(text), true, text));
   });
 
-  it("finds none in other calls, built-ins, cells or logicals handed alone, names not called, or text", () => {
-    ["RAND()", "SAMPLES(1)", "SAMPLE", '"SAMPLE(1)"', "", "A1:B2", "REDUCE(0,{1,2},SUM)", "SUM(A1)", "SUM($A$1)", "AND(TRUE)"].forEach((text) =>
-      assert.equal(drawsUnseenAhead(text, isTick), false, text),
-    );
+  it("is false wherever a call is written, a database function's or a built-in that draws nothing", () => {
+    ["SUM(A1)", "ABS(-1)", "DSUM(A1:A2,1,A1:A2)", "IF(1,2)", "1+RAND()"].forEach((text) => assert.equal(callsNothing(text), false, text));
   });
 });
 
@@ -114,8 +109,6 @@ describe("a range argument ending at a call that draws", () => {
       ["=SUMIF(A1:NOW(),1)", "#VALUE!"],
       ["=COUNTIFS(A1:SUM(RAND(),NA()),1)", "#N/A"],
       ["=XMATCH(1,A1:RAND())", "#VALUE!"],
-      ["=XMATCH(SUM(A1),A1:RAND())", "#VALUE!"],
-      ["=XMATCH(SUM($A$1),A1:RAND())", "#VALUE!"],
       ["=COUNTBLANK(A1:0.5)", "#VALUE!"],
     ]);
   });
@@ -164,5 +157,30 @@ describe("a range argument ending at a call that draws", () => {
     ["=COUNTBLANK(A1:INDEX(A1:A12,RANDBETWEEN(11,12)))", "=COUNTBLANK(A1:IF(RAND()>2,A2,A3))", "=COUNTBLANK(A1:TAKE(A1:A2,RANDBETWEEN(1,1)))"].forEach(
       (formula) => assert.equal(typeof answer(formula), "number", formula),
     );
+  });
+});
+
+describe("a range argument after an argument that calls anything", () => {
+  it("leaves it to the call where an argument before it calls anything, as main does", () => {
+    ["XMATCH(SUM(A1),A1:RAND())", "XMATCH(ABS(-1),A1:RAND())", "XMATCH(DSUM(A1:A2,1,A1:A2),A1:RAND())"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#N/A", formula);
+      assert.equal(drawAfter(formula), FIRST_DRAW, formula);
+    });
+  });
+
+  it("runs a lookup value's call once", () => {
+    const definition = functionRegistry.get("ABS");
+    assert.ok(definition);
+    const calls: string[] = [];
+    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push("ABS"), definition.handler(args, context)) });
+    try {
+      ["=MATCH(ABS(-1),A1:RAND(),0)", "=XMATCH(ABS(-1),A1:RAND())"].forEach((formula) => {
+        calls.length = 0;
+        answer(formula);
+        assert.deepEqual(calls, ["ABS"], formula);
+      });
+    } finally {
+      functionRegistry.register(definition);
+    }
   });
 });

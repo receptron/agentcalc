@@ -4,10 +4,9 @@
  * argument may be evaluated ahead of the call reading it, even where it draws. Pure.
  */
 
-import { answersAnew, calledNames } from "./answersAlike";
+import { calledNames } from "./answersAlike";
 import { formulaTokens, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { blankedLiterals } from "./percentOperator";
-import { namesHandedAlone } from "./pieceByPieceCalls";
 import { rangeChains, type RangeChain, type RangeOperand } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -30,9 +29,6 @@ const MAY_ANSWER_REFERENCE: ReadonlySet<string> = new Set([
   "TAKE",
   "DROP",
 ]);
-
-// Draw from the cell's stream unless seeded, though the shared read-ahead list does not count them yet.
-const DRAWS_FROM_STREAM: ReadonlySet<string> = new Set(["SAMPLE", "LHS", "RANDOM.DRAW"]);
 
 interface WholeChain {
   readonly tokens: readonly FormulaToken[];
@@ -63,14 +59,8 @@ function answersValue(tokens: readonly FormulaToken[], { first }: RangeOperand, 
   return isBuiltIn(name) && !MAY_ANSWER_REFERENCE.has(name);
 }
 
-/** Whether `text` may draw where the shared read-ahead list does not see it: it calls SAMPLE, LHS or RANDOM.DRAW, or
- *  hands a helper by name a function that answers anew, draws so, or is the workbook's own (`isWorkbookFunction`). */
-export function drawsUnseenAhead(text: string, isWorkbookFunction: (name: string) => boolean): boolean {
-  const blanked = blankedLiterals(text);
-  const handed = namesHandedAlone(blanked).map((name) => name.toUpperCase());
-  const unseen = (name: string): boolean => DRAWS_FROM_STREAM.has(name) || answersAnew(name) || isWorkbookFunction(name);
-  return calledNames(blanked).some((name) => DRAWS_FROM_STREAM.has(name.toUpperCase())) || handed.some(unseen);
-}
+/** Whether `text` calls nothing: a literal, a reference or a name, which reading cannot draw from or run twice. */
+export const callsNothing = (text: string): boolean => calledNames(blankedLiterals(text)).length === 0;
 
 const UNQUOTED_SHEET_END = /[\p{L}\p{N}_.]*$/u;
 
