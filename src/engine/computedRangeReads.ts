@@ -4,7 +4,8 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
-import { answersAnew } from "./answersAlike";
+import { answersAnew, calledNames } from "./answersAlike";
+import { blankedLiterals } from "./percentOperator";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -47,14 +48,16 @@ export function readKeeping(
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */
 export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();
 
+// Read from the blanked text, not the name scanner, which skips a name right after `:` or a digit.
+const NAMES_A_CHART = new RegExp(DRAWS_A_CHART, "i");
+
 /** Whether a call operand's value may stand for the call's own reading of it: it names no chart, which each
  *  calculation draws anew, and calls only built-ins that read no formula text from cells. A draw is kept, as the value
  *  is the one draw the call makes, and so is a bare name, since the operand is calculated whole, never invoked. */
-export const keepsOperand = (text: string): boolean =>
-  writtenNames(text).every((written) => {
-    const name = written.name.toUpperCase();
-    return name !== DRAWS_A_CHART && (written.callOpen === -1 || keptCall(name));
-  });
+export const keepsOperand = (text: string): boolean => {
+  const blanked = blankedLiterals(text);
+  return !NAMES_A_CHART.test(blanked) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
+};
 
 /** Whether `text` is written exactly once across `args`, inside another argument included. */
 const writtenOnce = (args: readonly string[], text: string): boolean => args.join("\u0000").split(text).length === 2;

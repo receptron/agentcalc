@@ -255,6 +255,23 @@ describe("a MATCH match type over an array left to the call", () => {
     });
   });
 
+  it("leaves an operand calling a chart or a Database function after a range sign to the call", () => {
+    const criteriaSheet = (formula: string) => [[{ v: "amount" }, { v: "test" }, { v: formula }], [{ v: "1" }, { v: '=SPARKLINE({3;4})=""' }], [{ v: "2" }]];
+    [
+      "=LEFT(SPARKLINE({1;2}),LET(x,IFERROR(B1:SPARKLINE({3;4}),1),x))",
+      '=IFERROR(MATCH({2},SPARKLINE({1;2}),IFERROR(B1:SPARKLINE({3;4}),"1")),"")',
+      "=LEFT(SPARKLINE({1;2}),LET(x,IFERROR(D1:DSUM(A1:A3,1,B1:B2),1),x))",
+      '=IFERROR(MATCH({2},SPARKLINE({1;2}),IFERROR(D1:DSUM(A1:A3,1,B1:B2),"1")),"")',
+    ].forEach((formula) => {
+      const charts = new SpreadsheetEngine().calculate({ name: "S", data: criteriaSheet(formula) }).sparklines ?? [];
+      assert.deepEqual(
+        charts.map(({ chart }) => chart.values),
+        [[3, 4]],
+        formula,
+      );
+    });
+  });
+
   it("leaves a match type whose Database criteria draw a chart to the call", () => {
     ["DSUM(A1:A3,1,B1:B2)>0", "CONCAT(DSUM(A1:A3,1,B1:B2))"].forEach((matchType) => {
       const data = [
