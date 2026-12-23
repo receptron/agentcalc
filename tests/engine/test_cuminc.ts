@@ -12,6 +12,7 @@ import { competingSteps, type CompetingSubject, type Exit } from "../../src/engi
 import { cumulativeIncidence } from "../../src/engine/functions/cuminc-math.ts";
 import { grayTest } from "../../src/engine/functions/gray-test-math.ts";
 import { kaplanMeier } from "../../src/engine/functions/survival-math.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas } from "./pandasReference.ts";
@@ -222,18 +223,26 @@ describe("GRAY.TEST where cmprsk's sums meet their edges", () => {
       assertTest(grayTest(labelled(rows, ["1", "2", "3"]), 3), 3.399999999999999, 0.18268352405273469);
     });
   });
-  it("answers a nearly degenerate covariance whatever the groups' order", () => {
-    const block = (label: string): [number, Exit, string][] =>
-      Array.from({ length: 2000 }, (): [number, Exit, string][] => [
+  it("answers a nearly degenerate covariance, and refuses a more degenerate one, whatever the groups' order", () => {
+    const block = (label: string, size: number): [number, Exit, string][] =>
+      Array.from({ length: size }, (): [number, Exit, string][] => [
         [2, "cause", label],
         [3, "censored", label],
       ]).flat();
-    const rows: [number, Exit, string][] = [[1, "censored", "A"], [1, "cause", "B"], ...block("B"), ...block("C")];
-    [
+    const rows = (size: number): [number, Exit, string][] => [[1, "censored", "A"], [1, "cause", "B"], ...block("B", size), ...block("C", size)];
+    const orders = [
       ["A", "B", "C"],
       ["C", "B", "A"],
       ["B", "A", "C"],
-    ].forEach((order) => assertTest(grayTest(labelled(rows, order), 3), 0.00062454720484074922, 0.99968777514990614));
+    ];
+    orders.forEach((order) => assertTest(grayTest(labelled(rows(2000), order), 3), 0.00062454720484074922, 0.99968777514990614));
+    orders.forEach((order) => assert.deepEqual(grayTest(labelled(rows(4000), order), 3), DIV_ZERO_ERROR, order.join("")));
+  });
+  it("refuses past its work limit, and an absent cause before that", () => {
+    const groups = (count: number, exit: Exit): CompetingSubject[] => Array.from({ length: count }, (_unused, at) => ({ duration: at + 1, exit, group: at }));
+    assert.ok("chisq" in grayTest(groups(99, "cause"), 99));
+    assert.deepEqual(grayTest(groups(100, "cause"), 100), NUM_ERROR);
+    assert.deepEqual(grayTest(groups(100, "competing"), 100), DIV_ZERO_ERROR);
   });
   it("answers a negative statistic, as cmprsk does, where its tie correction leaves the covariance indefinite", () => {
     const rows: [number, Exit, string][] = [

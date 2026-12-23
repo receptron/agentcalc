@@ -12,7 +12,7 @@ table is written from the formula and checked, before it is stored, against thre
   and the interval (its variance enters through the interval), ties included, on curves with both the cause and another
   cause and no emptied risk set (one makes its whole variance NaN);
 - lifelines 0.30.3 AalenJohansenFitter: the estimate, variance and interval, on curves with no tie between events of
-  different causes (it jitters those at random) and no event at time 0 (it sets its first row, at 0, to 0);
+  different causes that its check finds (it jitters those at random) and no event at time 0 (it sets its first row, at 0, to 0);
 - R cmprsk 2.2-12 cuminc: the estimate of each group's curve at each time the cause happens.
 
 Where everyone at risk has an event, Greenwood's term d/(n(n-d)) is infinite and multiplied by F(t) - F(t) = 0; both
@@ -23,7 +23,8 @@ The run prints how many cells each package was compared on.
 
 GRAY.TEST: R cmprsk cuminc(ftime, fstatus, group)$Tests for the cause (rho = 0, no strata); a stat of exactly -1
 (cmprsk's mark for a singular covariance) and a cause that never happens are stored as null. A negative stat that is not
--1 is cmprsk's answer (its tie correction can make the covariance indefinite) and is stored.
+-1 is cmprsk's answer (its tie correction can make the covariance indefinite) and is stored; the fixed cases after
+the drawn ones include one.
 
 R is not a uv dependency: point RSCRIPT at an Rscript whose library has cmprsk (2.2-12 was used).
 Writes tests/engine/fixtures/cuminc-reference.json, which tests/engine/test_cumincReference.ts compares the engine against.
@@ -50,6 +51,8 @@ CODES = [[0, 1, 2], [0, 1, 2, 3], [0, 1, 3], [0, 2], [1, 2], [0, 1]]
 LABELS = [[0, 1], [1, 2, 3], ["a", "b"], ["a", "b", "c", "d"], ["x"]]
 Z = 1.959963984540054
 TOLERANCE = 1e-9
+# Cases no draw reached: a negative Gray statistic (cmprsk's tie correction leaves its covariance indefinite).
+FIXED = [([1] * 9 + [3, 2, 2, 2], [2] * 9 + [0, 1, 1, 1], ["a"] * 10 + ["b"] * 3, 1)]
 R_SCRIPT = r"""
 suppressMessages(library(cmprsk))
 args <- commandArgs(TRUE)
@@ -223,6 +226,11 @@ def case(rng):
     labels = rng.choice(LABELS)
     groups = [rng.choice(labels) for _ in range(size)]
     cause = rng.choice([1, 1, 2, 3])
+    return built(durations, codes, groups, cause)
+
+
+def built(durations, codes, groups, cause):
+    """One case's tables and Gray test, each checked against the packages."""
     estimates, tests = run_cmprsk(durations, codes, groups)
     whole = table(durations, kinds_of(codes, cause))
     check_sksurv(durations, kinds_of(codes, cause), whole)
@@ -249,9 +257,10 @@ def case(rng):
 
 def main():
     rng = random.Random(SEED)
-    cases = [case(rng) for _ in range(CASES)]
+    cases = [case(rng) for _ in range(CASES)] + [built(*fixed) for fixed in FIXED]
     meta = {"seed": SEED, "lifelines": "0.30.3", "scikit-survival": "0.28.0", "cmprsk": "2.2-12"}
     OUT.write_text(json.dumps({**meta, "cases": cases}) + "\n")
+    assert any(each["gray"] and each["gray"][0] < 0 for each in cases), "no negative Gray statistic stored"
     print("cells compared:", ", ".join(f"{package} {quantity} {count}" for (package, quantity), count in sorted(CHECKED.items())))
 
 

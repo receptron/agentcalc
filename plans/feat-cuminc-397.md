@@ -12,7 +12,7 @@ cause's cumulative incidence is the same in every group.
   `#VALUE!`. Durations, blanks, has_header and groups are read as RMST reads them.
 - CUMINC spills `time`, `at_risk`, `events`, `competing`, `cumulative_incidence`, `variance`, `lower_95`, `upper_95`, a row per
   time with an event of any cause; with groups a leading `group` column, groups in order of first appearance.
-- Estimate: exact Aalen-Johansen, tied events of different causes taken together. lifelines jitters such ties at random;
+- Estimate: exact Aalen-Johansen, tied events of different causes taken together. lifelines can jitter such ties at random;
   scikit-survival and R cmprsk take them together, as here.
 - Variance: lifelines' (Dinse and Larson's approximation, scikit-survival's `var_type="Dinse_Approx"`), interval lifelines'
   log(-log) one. Not cmprsk's variance and not scikit-survival's default Aalen variance.
