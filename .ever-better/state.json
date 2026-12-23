@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-23T07:34:39.100Z",
+  "updatedAt": "2026-12-13T14:21:44.631Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -52,7 +52,7 @@
   "counters": {
     "eslint:warnings": {
       "baseline": 64,
-      "current": 64
+      "current": 63
     }
   },
   "log": [
