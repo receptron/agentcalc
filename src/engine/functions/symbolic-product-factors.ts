@@ -65,8 +65,8 @@ export function constantSteps(mentions: Mentions, node: Expr, throughMinus: bool
 }
 
 /** `integral` with each step's factor applied in turn on its side. */
-export const appliedConstants = (steps: readonly ConstantStep[], integral: Expr, multiply: (left: Expr, right: Expr) => Expr): Expr =>
-  steps.reduce((inner, { constant, side }) => (side === "left" ? multiply(constant, inner) : multiply(inner, constant)), integral);
+export const appliedConstants = (steps: readonly ConstantStep[], integral: Expr, place: (factor: Expr, expr: Expr, side: "left" | "right") => Expr): Expr =>
+  steps.reduce((inner, { constant, side }) => place(constant, inner, side), integral);
 
 /**
  * Whether a written 0 is a factor of the node's products (through a unary minus, or a quotient's numerator), so its
