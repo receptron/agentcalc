@@ -262,8 +262,8 @@ const TRAINING: StoredCellValue[][] = [
 ];
 // A chain this long splits once per row, and its deepest rules pass a cell's 32,767 characters.
 const CHAIN_ROWS = 2500;
-// Each of these rows its own class, so a full tree holds more shares than a fit is allowed.
-const MANY_CLASSES = 3000;
+// Each row its own class: a full tree holds more shares than a fit is allowed, and with min_leaf 2 the charge, rounded down, is one share below the budget.
+const MANY_CLASSES = 4097;
 // A side whose square is the sheet's cell limit.
 const SHEET_SIDE = 1024;
 // The fewest leaves, nodes and features whose tables, header included, pass the sheet's cells.
@@ -288,13 +288,14 @@ describe("TREE and TREE.PREDICT as formulas", () => {
     const rows: StoredCellValue[][] = [
       [1, 2, 3, 4],
       [0, 0, 1, 1],
-      [1.2, 3.8, "", ""],
+      [1.2, 3.8, 3.2, ""],
     ];
     assert.deepEqual(answer("=TREE.PREDICT(A1:D1,A2:D2,A3:B3)", rows), [[0, 1]]);
     assert.deepEqual(answer('=TREE.PREDICT(A1:D1,A2:D2,A3:B3,,,,"leaf")', rows), [[1, 2]]);
-    assert.deepEqual(answer('=TREE.PREDICT(A1:D1,A2:D2,A3:B3,,,,"proba")', rows), [
+    assert.deepEqual(answer('=TREE.PREDICT(A1:D1,A2:D2,A3:C3,,,,"proba")', rows), [
       [0, 1],
       [1, 0],
+      [0, 1],
       [0, 1],
     ]);
   });
@@ -306,6 +307,20 @@ describe("TREE and TREE.PREDICT as formulas", () => {
     ];
     assert.deepEqual(answer("=TREE.PREDICT(A1:A2,B1:B2)", rows), [[0], [0]]);
     assert.deepEqual(answer('=TREE.PREDICT(A1:A2,B1:B2,,,,"squared_error")', rows), [[0.5], [0.5]]);
+  });
+});
+
+describe("TREE's defaults and class names", () => {
+  it("takes gini and seed 0 when left out", () => {
+    const rows: StoredCellValue[][] = [
+      [0, 0, 0, 0],
+      [1, 1, 1, 1],
+    ];
+    const root = (settings: string): CellValue[] | undefined => answer(`=TREE(A1:C2,D1:D2,${settings},"nodes")`, rows)[1];
+    assert.deepEqual(root(",,"), [0, 0, "x2", 0.5, 1, 2, 2, 0.5, 0]);
+    assert.deepEqual(root(',,"gini"'), root(",,"));
+    assert.deepEqual(root(',,"entropy"')?.[7], 1);
+    assert.deepEqual(answer('=TREE(A1:C2,D1:D2,,,,"nodes",1)', rows)[1]?.[2], "x1");
   });
 
   it("names classes as SORT does: text matched without case, numbers before text", () => {
@@ -352,6 +367,7 @@ describe("TREE's and TREE.PREDICT's refusals", () => {
       ["=TREE(A1:B6,C1:C6,,,,,0.5)", "#NUM!"],
       ['=TREE(A1:B6,C1:C6,,,"squared_error")', "#VALUE!"],
       ['=TREE.PREDICT(A1:B6,A1:A6,,,,"squared_error","proba")', "#VALUE!"],
+      ['=TREE.PREDICT(A1:B6,C1:C6,,0,,,"nodes")', "#VALUE!"],
       ["=TREE.PREDICT(A1:B6,C1:C6,A1:A2)", "#REF!"],
       ["=TREE(A1:B6,C1:C3)", "#REF!"],
       ["=TREE({1;1E+39},{1;2})", "#NUM!"],
