@@ -8,7 +8,7 @@
 import { mersenneTwister, boundedIndex } from "./mt19937";
 import { numpySum } from "./numpy-sum";
 import { initCriterion, nodeImpurity, nodeValue, type CriterionState, type TreeCriterion } from "./tree-criterion-math";
-import { nodeSplit, type Split, type SplitterState } from "./tree-split-math";
+import { hasWork, nodeSplit, type Split, type SplitterState } from "./tree-split-math";
 
 /** The largest value numpy's `randint(0, RAND_R_MAX)` can draw for the splitter's seed. */
 const RAND_SEED_MAX = 2 ** 31 - 2;
@@ -16,6 +16,16 @@ const RAND_SEED_MAX = 2 ** 31 - 2;
 const EPSILON = Number.EPSILON;
 /** Each threshold tried reads every class's count, as scikit-learn's does, so many classes over many rows is quadratic: past this a fit gives up. */
 export const MAX_SPLIT_WORK = 2 ** 26;
+/** Each node sorts its rows once per feature drawn, so a deep tree over repeated values sorts its rows many times: past this a fit gives up. */
+export const MAX_SORTED_ROWS = 2 ** 25;
+
+/** How much a fit may spend: class counts read at thresholds, and rows sorted. */
+export interface WorkLimits {
+  thresholds: number;
+  sorted: number;
+}
+
+const TREE_WORK: WorkLimits = { thresholds: MAX_SPLIT_WORK, sorted: MAX_SORTED_ROWS };
 export const LEAF = -1;
 
 export interface TreeNode {
@@ -67,7 +77,7 @@ function criterionFor(data: TreeData, criterion: TreeCriterion): CriterionState 
   return { criterion, y: data.y, width: data.width, samples, rows, ...sums, ...counts, logs: new Map<number, number>() };
 }
 
-function splitterFor(data: TreeData, options: TreeOptions, workLimit: number): SplitterState {
+function splitterFor(data: TreeData, options: TreeOptions, limits: WorkLimits): SplitterState {
   const features = data.x[0]?.length ?? 0;
   return {
     x: data.x,
@@ -77,7 +87,7 @@ function splitterFor(data: TreeData, options: TreeOptions, workLimit: number): S
     values: new Array<number>(data.y.length).fill(0),
     minLeaf: options.minLeaf,
     random: { state: boundedIndex(mersenneTwister(options.seed), RAND_SEED_MAX) },
-    work: { left: workLimit },
+    work: { left: limits.thresholds, sortable: limits.sorted },
   };
 }
 
@@ -113,17 +123,17 @@ function growNode(splitter: SplitterState, record: StackRecord, nodes: TreeNode[
   ];
 }
 
-/** The fitted tree's nodes in scikit-learn's order, or null once the thresholds tried would read more than `workLimit` class counts. */
-export function fitTree(data: TreeData, options: TreeOptions, workLimit = MAX_SPLIT_WORK): TreeNode[] | null {
-  const splitter = splitterFor(data, options, workLimit);
+/** The fitted tree's nodes in scikit-learn's order, or null once it would spend more than `limits` allow. */
+export function fitTree(data: TreeData, options: TreeOptions, limits = TREE_WORK): TreeNode[] | null {
+  const splitter = splitterFor(data, options, limits);
   const nodes: TreeNode[] = [];
   const stack: StackRecord[] = [{ start: 0, end: data.y.length, depth: 0, parent: LEAF, isLeft: false, impurity: Infinity, constants: 0 }];
-  while (stack.length > 0 && splitter.work.left >= 0) {
+  while (stack.length > 0 && hasWork(splitter.work)) {
     const record = stack.pop();
     const [left, right] = record ? growNode(splitter, record, nodes, options) : [];
     if (left && right) stack.push(right, left);
   }
-  return splitter.work.left >= 0 ? nodes : null;
+  return hasWork(splitter.work) ? nodes : null;
 }
 
 /** The most nodes a fit can make: every leaf holds min_leaf rows (or is the root) and none lies deeper than max_depth. */

@@ -25,8 +25,16 @@ export interface SplitterState {
   values: number[];
   minLeaf: number;
   random: { state: number };
-  /** The class counts the thresholds may still read before the fit gives up; below zero once spent. */
-  work: { left: number };
+  /** What the fit may still spend before it gives up, each below zero once spent: class counts read at thresholds, rows sorted. */
+  work: { left: number; sortable: number };
+}
+
+export const hasWork = (work: { left: number; sortable: number }): boolean => work.left >= 0 && work.sortable >= 0;
+
+/** Charges a feature's sort of the node's rows; false once the rows sorted pass the limit. */
+function spendSort(state: SplitterState, range: { start: number; end: number }): boolean {
+  state.work.sortable -= range.end - range.start;
+  return state.work.sortable >= 0;
 }
 
 export interface Split {
@@ -129,6 +137,7 @@ function drawFeature(state: SplitterState, draw: Draw, range: { start: number; e
   }
   const at = drawn + draw.foundConstants;
   const feature = state.features[at] ?? 0;
+  if (!spendSort(state, range)) return;
   if (sortByFeature(state, feature, range.start, range.end)) {
     swapFeatures(state.features, at, draw.totalConstants);
     draw.foundConstants += 1;
@@ -168,8 +177,8 @@ export function nodeSplit(
   const featureCount = state.features.length;
   const draw: Draw = { remaining: featureCount, visited: 0, foundConstants: 0, drawnConstants: 0, knownConstants, totalConstants: knownConstants };
   const best: Best = { proxy: -Infinity, feature: 0, pos: range.end, threshold: 0 };
-  while (state.work.left >= 0 && keepsDrawing(draw, featureCount)) drawFeature(state, draw, range, best);
-  const split = best.pos < range.end && state.work.left >= 0 ? finishSplit(state, best, range, impurity) : null;
+  while (hasWork(state.work) && keepsDrawing(draw, featureCount)) drawFeature(state, draw, range, best);
+  const split = best.pos < range.end && hasWork(state.work) ? finishSplit(state, best, range, impurity) : null;
   rememberConstants(state, draw);
   return { split, constants: draw.totalConstants };
 }

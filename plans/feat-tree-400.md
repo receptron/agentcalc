@@ -23,6 +23,8 @@ Add `TREE(known_x, known_y, [max_depth], [min_leaf], [criterion], [part], [seed]
   one path passes a cell's length, so neither builds what it cannot return.
 - Each threshold tried reads every class's count, as scikit-learn's does, so the fit charges the class count per threshold
   against a fixed work limit and refuses (#NUM!) once it is spent: many classes over many distinct x is quadratic.
+  Each node sorts its rows once per feature drawn, so the rows sorted have a limit of their own: a deep tree over
+  repeated values sorts the same rows at every level.
 
 ## Files
 
