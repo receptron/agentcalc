@@ -136,6 +136,24 @@ describe("a one-cell call operand whose value another reading may not take", () 
     });
   });
 
+  it("leaves an operand to the call where a callback's body comes to read like it once its names are written in", () => {
+    const formula = "=MAKEARRAY(RANDARRAY(1,1,2,3,TRUE),1,LAMBDA(i,j,RANDARRAY(j,j,2,3,TRUE)))";
+    assert.deepEqual(drawnIn(formula, [2, 2, 3, 2]), { cells: [[3], [2]], draws: 4 });
+  });
+
+  it("leaves an operand to a Database function, which reads a criteria formula written like it per record", () => {
+    const draw = "RANDARRAY(1,1,0,1,TRUE)";
+    const data = [["amount", "test", `=DSUM(A1:A3,${draw},B1:B2)`], [10, `=${draw}`], [20]].map((row) => row.map((v) => ({ v })));
+    const queue = [1, 1, 1, 0, 1];
+    const holder: { sum?: CellValue } = {};
+    const calls = recordedCalls(
+      ["RANDARRAY"],
+      () => (holder.sum = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }])[0]?.data[0]?.[2]),
+      () => () => [[queue.shift() ?? 0]],
+    );
+    assert.deepEqual({ sum: holder.sum, draws: calls.length }, { sum: 20, draws: 5 });
+  });
+
   it("leaves an operand to the call where a callback body written like it draws anew", () => {
     const formula = "=MAKEARRAY(RANDARRAY(1,1,2,3,TRUE),1,LAMBDA(i,j,RANDARRAY(1,1,2,3,TRUE)))";
     assert.deepEqual(drawnIn(formula, [2, 3, 2, 3, 2]), { cells: [[2], [3], [2]], draws: 5 });

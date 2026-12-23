@@ -261,7 +261,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
               context,
               errorElementsFor(normalizedFuncName),
               blankAnswerFor(normalizedFuncName, context),
-              operandKeeper(parseFunctionArgs(argsStr), ranges),
+              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges),
             )
           : null;
       if (liftedValue !== null) return liftedValue;
