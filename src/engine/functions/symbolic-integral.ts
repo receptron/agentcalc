@@ -58,7 +58,8 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, isZeroPart, isZeroWhereDefined, signedFactorsOf, writtenFactorCount, writtenProductSize } from "./symbolic-product-factors";
+import { appliedConstants, constantSteps, factorsOf, signedFactorsOf, writtenFactorCount, type ConstantStep } from "./symbolic-product-factors";
+import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
@@ -646,38 +647,39 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 }
 
 /**
- * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
- * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
- * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
- * unary minus among the factors is taken out as one sign.
+ * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c; with x on both sides, the factors with x are
+ * integrated together and each factor free of x is applied to that as constantSteps orders them, a choice that can
+ * still leave the double range where the body does not; else (an exact coefficient past its limit on the way) all the factors are
+ * integrated together. A side free of x whose in-place form fails goes the same way, and last a unary minus among the
+ * factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
   const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
   const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
+  return (
+    timesRight ??
+    timesLeft ??
+    factorProduct(context, integrate, factorsOf(mentions, node), constantSteps(mentions, node, false)) ??
+    signedProduct(context, integrate, node)
+  );
 }
 
 /** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
 function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { factors, signed, negated } = signedFactorsOf(context.mentions, node);
   if (!signed) return null;
-  const integral = factorProduct(context, integrate, factors);
+  const integral = factorProduct(context, integrate, factors, constantSteps(context.mentions, node, true));
   return negated ? outside(integral, context.algebra.negate) : integral;
 }
 
-/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
-function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+/** The rest integrated together with the factors free of x applied in `steps`; else all of them integrated together. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[], steps: readonly ConstantStep[]): Expr | null {
   const { algebra, mentions } = context;
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
-  const constant = productOf(
-    algebra,
-    factors.filter((factor) => !mentions(factor)),
-  );
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  if (constant === null) return integral;
-  return outside(integral, (inner) => algebra.multiply(constant, inner)) ?? varyingProduct(context, integrate, factors);
+  if (steps.length === 0) return integral;
+  return outside(integral, (inner) => appliedConstants(steps, inner, algebra.multiply)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
