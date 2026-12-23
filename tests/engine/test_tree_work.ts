@@ -10,11 +10,15 @@ import {
   MAX_SORTED_ROWS,
   MAX_SPLIT_WORK,
   MAX_TREE_LOGS,
+  splitterFor,
+  TREE_WORK,
   type TreeNode,
   type TreeOptions,
   type WorkLimits,
 } from "../../src/engine/functions/tree-math.ts";
 import { MAX_WALK_STEPS, TREE_OUTPUTS, treePrediction } from "../../src/engine/functions/tree-table-math.ts";
+import { initCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
+import { nodeSplit } from "../../src/engine/functions/tree-split-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 const distinct = (rows: number): { x: number[][]; y: number[]; width: number } => ({
@@ -176,6 +180,13 @@ describe("TREE's entropy log limit and TREE.PREDICT's walk limit", () => {
     assert.equal(fitTree(data, entropy, limitsWith({ logs: 4 }))?.length, 3);
     assert.equal(fitTree(data, entropy, limitsWith({ logs: 3 })), null);
     assert.equal(fitTree(data, { ...entropy, criterion: "gini" }, limitsWith({ logs: 0 }))?.length, 3);
+    const reads = data.y.map(() => 0);
+    assert.equal(fitTree({ ...data, y: countedLabels(data.y, reads) }, entropy, limitsWith({ logs: 3 })), null);
+    // The node's sums read each label twice, and the first threshold moves one row; then the search stops.
+    assert.equal(
+      reads.reduce((sum, each) => sum + each, 0),
+      2 * data.y.length + 1,
+    );
     assert.equal(MAX_TREE_LOGS, 2 ** 20);
   });
 
@@ -196,14 +207,45 @@ describe("TREE's entropy log limit and TREE.PREDICT's walk limit", () => {
         throw new Error("the tree was walked");
       },
     };
-    const inner: TreeNode = { depth: 1, left: 3, right: 4, feature: 0, threshold: 1.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
-    const tree = { nodes: [root, leaf(1), inner, leaf(2), leaf(2)], classes: [0, 1], features: 1 };
+    const inner: TreeNode = { depth: 1, left: 2, right: 3, feature: 0, threshold: 0.25, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
+    const tree = { nodes: [root, inner, leaf(2), leaf(2), leaf(1)], classes: [0, 1], features: 1 };
     const points = [[0], [1], [2], [3]];
     const steps = 2 * points.length;
     TREE_OUTPUTS.forEach((output) => assert.equal(treePrediction(tree, points, output, false, steps - 1), NUM_ERROR));
-    const branch: TreeNode = { depth: 0, left: 1, right: 2, feature: 0, threshold: 0.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
-    const walked = { ...tree, nodes: [branch, leaf(1), inner, leaf(2), leaf(2)] };
-    assert.deepEqual(treePrediction(walked, points, "leaf", false, steps), [[1], [3], [4], [4]]);
+    const branch: TreeNode = { depth: 0, left: 1, right: 4, feature: 0, threshold: 0.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
+    const walked = { ...tree, nodes: [branch, inner, leaf(2), leaf(2), leaf(1)] };
+    assert.deepEqual(treePrediction(walked, points, "leaf", false, steps), [[2], [4], [4], [4]]);
+    const deep = Math.floor(MAX_WALK_STEPS / points.length) + 1;
+    assert.equal(treePrediction({ ...tree, nodes: [root, leaf(deep), leaf(1)] }, points, "leaf", false), NUM_ERROR);
     assert.equal(MAX_WALK_STEPS, 2 ** 26);
+  });
+});
+
+describe("TREE's criterion resets", () => {
+  /** Splits the root directly, counting the copies of its class sums that a reset makes. */
+  function resetsAtRoot(x: number[][], minLeaf: number): number {
+    const y = x.map((_, row) => row);
+    const splitter = splitterFor({ x, y, width: y.length }, { ...stump, minLeaf }, TREE_WORK);
+    initCriterion(splitter.criterion, 0, y.length);
+    const copies = { count: 0 };
+    const total = splitter.criterion.total;
+    Object.defineProperty(total, Symbol.iterator, {
+      value: () => {
+        copies.count += 1;
+        return total.values();
+      },
+    });
+    nodeSplit(splitter, { start: 0, end: y.length }, 1, 0);
+    return copies.count;
+  }
+
+  it("resets for no feature that pays no threshold", () => {
+    const chain = [0, 1, 2, 3, 0, 1, 2, 3].map((step) => [Math.fround(6e-8 * step)]);
+    assert.equal(resetsAtRoot(chain, 1), 0);
+    assert.equal(resetsAtRoot([[0], [1], [2], [3], [4]], 3), 0);
+  });
+
+  it("resets once for a feature that pays, and once more to walk the split", () => {
+    assert.equal(resetsAtRoot([[0], [1], [2], [3]], 1), 2);
   });
 });

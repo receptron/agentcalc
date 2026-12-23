@@ -28,7 +28,7 @@ export interface WorkLimits {
   logs: number;
 }
 
-const TREE_WORK: WorkLimits = { thresholds: MAX_SPLIT_WORK, sorted: MAX_SORTED_ROWS, logs: MAX_TREE_LOGS };
+export const TREE_WORK: WorkLimits = { thresholds: MAX_SPLIT_WORK, sorted: MAX_SORTED_ROWS, logs: MAX_TREE_LOGS };
 export const LEAF = -1;
 
 export interface TreeNode {
@@ -81,7 +81,7 @@ function criterionFor(data: TreeData, criterion: TreeCriterion, logRoom: number)
   return { criterion, y: data.y, width: data.width, samples, rows, ...sums, ...counts, ...logs };
 }
 
-function splitterFor(data: TreeData, options: TreeOptions, limits: WorkLimits): SplitterState {
+export function splitterFor(data: TreeData, options: TreeOptions, limits: WorkLimits): SplitterState {
   const features = data.x[0]?.length ?? 0;
   return {
     x: data.x,

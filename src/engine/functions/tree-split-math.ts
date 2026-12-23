@@ -84,13 +84,15 @@ interface Best {
 
 /** Tries every threshold of the sorted feature, keeping one only when its proxy improvement beats the best so far. */
 function searchFeature(state: SplitterState, feature: number, range: { start: number; end: number }, best: Best): void {
-  resetCriterion(state.criterion);
-  const p = { at: range.start };
+  const p = { at: range.start, reset: false };
   while (p.at < range.end) {
     p.at = nextPosition(state, p.at, range.end);
     if (p.at === range.end || p.at - range.start < state.minLeaf || range.end - p.at < state.minLeaf) continue;
     state.work.left -= state.criterion.width;
     if (!hasWork(state)) return;
+    // scikit-learn resets before the walk; resetting at the first paid threshold is the same walk, without class-wide copies for features that pay none.
+    if (!p.reset) resetCriterion(state.criterion);
+    p.reset = true;
     updateCriterion(state.criterion, p.at);
     const proxy = proxyImprovement(state.criterion);
     if (proxy > best.proxy) {
