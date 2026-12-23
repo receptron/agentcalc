@@ -20,9 +20,9 @@ import { CENTRAL_MASS_DF_BELOW } from "../../src/engine/functions/student-lower-
 const MANTISSA_BITS = 52;
 // The answer is summed as a pair and rounded once, so it lands within a unit of the rounded value.
 const CDF_UNITS = 1;
-// The asymptotic series past its −1/(8z) term is summed in doubles: its rounding is far below the CDF's last digit
-// but short of a pair's.
-const HALF_RISE_ROOM = 2 ** -70;
+// The series is summed as pairs from a z where the first term it leaves out is past a pair's digits, so the gap is a
+// few pair roundings; the polish of a tiny ν's quantile divides it by a rate as small as ν.
+const HALF_RISE_ROOM = 2 ** -98;
 const HALF = 0.5;
 const ISSUE_EXAMPLES = 4;
 const SWEEP_DFS = [CENTRAL_MASS_DF_BELOW, 0.3, 1, 7.5, 120, 4.4e4, nextAfter(LARGE_DF, 0)];
