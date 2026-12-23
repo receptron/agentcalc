@@ -2,10 +2,14 @@
 // `(A1:B2):C3` as the smallest range holding both. Rerun the generated part with RANGE_BRACKETS_SEED=<seed>.
 
 import { describe, it } from "node:test";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
+import { formulaTokens } from "../../src/engine/formulaTokens.ts";
+import { SPREADSHEET_ERRORS } from "../../src/engine/spreadsheet-errors.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
 import { callChainFormula, chainFormula } from "./rangeChainFormulaGenerator.ts";
@@ -23,6 +27,11 @@ const MOST_DEPTH = 4;
 const MANY_OPERANDS = 400;
 // Far above the rewrite's time on a loaded machine, far below the cubic one it replaced.
 const MANY_OPERANDS_BUDGET_MS = 4000;
+// Levels enough that reading each level's chain again inside every level around it would take hours.
+const NESTED_DEPTH = 60;
+// Far above the child's start and rewrite on a loaded machine, far below the hours the exponential reading takes.
+const NESTED_TIMEOUT_MS = 60_000;
+const NESTED_CHILD = fileURLToPath(new URL("./nestedChainChild.ts", import.meta.url));
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -395,6 +404,35 @@ describe("a chain holding a name beside a call that names a sheet", () => {
   });
 });
 
+describe("a name bound to a reference on another sheet beside the range operator", () => {
+  it("joins it to a cell of the formula's sheet as Excel does, #VALUE!, however the chain is written", () => {
+    [
+      "=LET(x,Sheet2!A1,SUM(x:B2))",
+      "=LET(x,Sheet2!A1,SUM(x:(B2)))",
+      "=LET(x,Sheet2!A1,ROWS(x:B2))",
+      "=LET(x,Sheet2!A1,SUM(B2:x))",
+      "=LET(x,Sheet2!A1, SUM(x : B2))",
+      "=LET(x,'Sheet2'!B3,SUM(x:B2))",
+      "=LET(x,INDEX(Sheet2!A1:A5,2),SUM(x:B2))",
+      "=LET(x,IF(TRUE,Sheet2!C3),ROWS(x:B2))",
+      "=SUM(MAP(Sheet2!A1:A2,LAMBDA(x,SUM(x:B2))))",
+      "=SUM(BYROW(Sheet2!A1:B2,LAMBDA(x,SUM(INDEX(x,1,1):B2))))",
+    ].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
+  });
+
+  it("keeps a range within one sheet, and the name's reference used alone", () => {
+    assert.equal(twoSheetAnswer("=LET(x,Sheet2!A1,SUM(x:OFFSET(Sheet2!B2,0,0)))"), 1001 + 1002 + 1011 + 1012);
+    assert.equal(twoSheetAnswer("=LET(x,S!A1,SUM(x:B2))"), 1 + 2 + 11 + 12);
+    assert.equal(twoSheetAnswer("=LET(x,Sheet2!A1,SUM(x)+ROWS(x))"), 1001 + 1);
+  });
+
+  it("answers a name bound to a missing sheet's reference as its bracketed form does", () => {
+    ["ERROR.TYPE(x:B2)", "ERROR.TYPE(B2:x)"].forEach((use) =>
+      assert.equal(twoSheetAnswer(`=LET(x,Absent!A1,${use})`), twoSheetAnswer(`=${use.replace("x", "(Absent!A1)")}`), use),
+    );
+  });
+});
+
 describe("a chain the relaxation does not reach", () => {
   it("keeps the group a row number would pair across", () => {
     assert.equal(twoSheetAnswer("=SUM(2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1))"), "#VALUE!");
@@ -498,6 +536,25 @@ describe("a long formula of chains", () => {
     assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
   });
 
+  it("scans back from sibling chains naming a sheet no further than the chain before, whatever their number", () => {
+    // Token 2 stands before every chain, so only a scan back past the chain before it reads it.
+    const PREFIX_TOKEN = 2;
+    const readsOfPrefix = (chainCount: number): number => {
+      const body = `SUM(${"1+".repeat(64)}1,${Array.from({ length: chainCount }, () => "A1:IF(1,A1,S!B1)").join(",")})`;
+      const reads = { count: 0 };
+      const counted = new Proxy(formulaTokens(body, SPREADSHEET_ERRORS), {
+        get: (target, key, receiver) => {
+          if (key === String(PREFIX_TOKEN)) reads.count += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      assert.equal(withRangeOperandBracketsDropped(body, counted), body);
+      return reads.count;
+    };
+    const one = readsOfPrefix(1);
+    assert.ok(readsOfPrefix(32) <= one * 2, `${readsOfPrefix(32)} reads of the prefix for 32 chains, ${one} for one`);
+  });
+
   it("drops every bracket around a deeply grouped cell at once", () => {
     const grouped = `ROWS(${"(".repeat(LONG_CHAIN)}A1${")".repeat(LONG_CHAIN)}:IF(1,A2,Sheet2!A1))`;
     assert.equal(withRangeOperandBracketsDropped(grouped), "ROWS(A1:IF(1,A2,Sheet2!A1))");
@@ -530,6 +587,36 @@ describe("a long formula of chains", () => {
     assert.equal(twoSheetAnswer("=COLUMNS((A:B):CHOOSE(1,A2,Sheet2!C3))"), 2);
     assert.equal(twoSheetAnswer("=ROWS(IF(TRUE,A2,Sheet2!C3):(2:3))"), 2);
     assert.equal(twoSheetAnswer("=SUM((A1):CHOOSE(1,B2,Sheet2!C3):LAMBDA(y,y)(C3))"), "#VALUE!");
+  });
+});
+
+describe("a chain nested in a bracketed operand", () => {
+  const nested = (depth: number, wrap: (inner: string) => string, innermost: string): string =>
+    Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), innermost);
+
+  // In a child stopped at a deadline: a synchronous rewrite holds the event loop, so no timer here could stop it.
+  const rewrittenInChild = (innermost: string): string => {
+    const child = spawnSync(process.execPath, ["--import", "tsx", NESTED_CHILD, String(NESTED_DEPTH), innermost], {
+      encoding: "utf8",
+      timeout: NESTED_TIMEOUT_MS,
+    });
+    assert.equal(child.error, undefined, `the rewrite did not finish within ${NESTED_TIMEOUT_MS} ms`);
+    return child.stdout;
+  };
+
+  it("drops the brackets of a deep left-nested chain in time far below exponential", () => {
+    assert.equal(rewrittenInChild("A1"), `A1${":B2".repeat(NESTED_DEPTH)}`);
+  });
+
+  it("drops the brackets of a deep right-nested chain", () => {
+    assert.equal(withRangeOperandBracketsDropped(nested(NESTED_DEPTH, (inner) => `A1:(${inner})`, "B2")), `${"A1:".repeat(NESTED_DEPTH)}B2`);
+  });
+
+  it("keeps the brackets of a nested chain naming a sheet, at every level", () => {
+    assert.equal(
+      rewrittenInChild("Sheet2!A1"),
+      nested(NESTED_DEPTH, (inner) => `(${inner}):B2`, "Sheet2!A1"),
+    );
   });
 });
 

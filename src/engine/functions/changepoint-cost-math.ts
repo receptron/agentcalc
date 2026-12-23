@@ -7,26 +7,10 @@
  * two-slot arrays updated in place, because the searches weigh tens of millions of segments.
  */
 
+import { productError } from "./double-double-math";
+
 /** The cost of points start … end − 1 (counted from 0). */
 export type SegmentCost = (start: number, end: number) => number;
-
-// Veltkamp's splitter for doubles: 2^27 + 1.
-const SPLITTER = 134217729;
-
-/** The part of p below its high half, so that the halves' products are exact (Veltkamp). */
-function lowHalf(p: number): number {
-  const scaled = SPLITTER * p;
-  return p - (scaled - (scaled - p));
-}
-
-/** What rounding took from a·b when it became `product` (Dekker's TwoProduct). */
-function productError(a: number, b: number, product: number): number {
-  const aLow = lowHalf(a);
-  const bLow = lowHalf(b);
-  const aHigh = a - aLow;
-  const bHigh = b - bLow;
-  return aHigh * bHigh - product + aHigh * bLow + aLow * bHigh + aLow * bLow;
-}
 
 /** pair += high + low, in place. */
 function addTo(pair: Float64Array, high: number, low: number): void {
