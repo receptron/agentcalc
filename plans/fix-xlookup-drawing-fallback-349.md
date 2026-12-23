@@ -12,9 +12,13 @@ the bar, not the first.
 Decide once, on a cell's whole formula, before anything is read ahead, and only where the decision needs no draw:
 
 - `drawingFallback.ts` (pure, `withUnreadFallbacksAsBase`): in a cell formula naming no choosing call or LET, an
-  XLOOKUP standing in no call and beside no range operator, with exactly four arguments, a lookup value that is a
-  literal or one written cell, written lookup and return references, and as if_not_found an OFFSET of one written cell
-  with no height or width whose displacements are numbers, arithmetic, RAND and RANDBETWEEN alone (at least one draw).
+  XLOOKUP standing in no call (grouping brackets aside) and beside no range operator, with exactly four arguments, a
+  lookup value that is a literal or one written cell (not a range of one cell, such as a bounded `B:B`), written lookup
+  and return references, and as if_not_found an OFFSET of one written cell with no height or width whose displacements
+  are numbers, `+ - * / ^`, RAND and RANDBETWEEN alone (no percent, at least one draw).
+- Every cell the search reads (the lookup value's cell, the lookup and return ranges) must hold a value written in the
+  sheet (`writtenValues.ts`: no formula, no blank a spill could fill), so searching ahead calculates nothing and cannot
+  meet the formula's own cell; this keeps an answer a range decides before the lookup (`=NA():A1+XLOOKUP(…)`) as main.
 - `sheetEvaluation.ts`: `evaluateAnswer` asks XLOOKUP's own search (`xlookupFinds`) whether it finds its value; where
   it does, the fallback is written as the OFFSET's base, which XLOOKUP never reads. Otherwise the formula is unchanged.
 - Nested evaluations (an IF branch, a LAMBDA body, an element over arrays) never take this path, so they keep main's
@@ -22,8 +26,8 @@ Decide once, on a cell's whole formula, before anything is read ahead, and only 
 
 ## Verification
 
-- `tests/engine/test_drawingXlookupFallback.ts`: draw counts on hits and misses, including every shape the round-1
-  review named as kept on main's path; blank, value, off-grid, circular and used-reference answers as on main; the pure
+- `tests/engine/test_drawingXlookupFallback.ts`: draw counts on hits and misses, including every shape review rounds
+  1 and 2 named as kept on main's path; blank, value, off-grid, circular and used-reference answers as on main; the pure
   rewrite in both directions.
 - Old-vs-new differential over generated XLOOKUP formulas (lookup values incl. tables, blanks, literals and computed
   values; lookup and return shapes; OFFSET fallbacks of every kind incl. nested, computed-base and self-referring ones;

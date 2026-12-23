@@ -15,17 +15,23 @@ import { besideRangeOperator } from "./rangeOperandValues";
 const XLOOKUP_ARGUMENTS_WITH_FALLBACK = 4;
 const XLOOKUP_CALL = /(?<![\w.$])XLOOKUP\s*\(/gi;
 const OFFSET_CALL = /^OFFSET\s*\(/i;
-const LITERAL_VALUE = /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?|"(?:[^"]|"")*"|TRUE|FALSE)$/i;
+const LITERAL_VALUE = /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?|"_*"|TRUE|FALSE)$/i;
+const ONE_WRITTEN_CELL = /^(?:[^!:]+!)?\$?[A-Z]+\$?\d+$/i;
 const DRAW = /\bRAND(?:BETWEEN)?\s*\(/i;
 const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|\bRANDBETWEEN\s*\(|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/gi;
 const ARITHMETIC_LEFT = /^[\s+\-*/^(),]*$/;
 
-/** What the rewriting reads with: the `)` closing the `(` at `open` of literal-blanked text (or -1), and whether
- *  XLOOKUP with these arguments finds its lookup value. */
+/** What the rewriting reads with: the `)` closing the `(` at `open` of literal-blanked text (or -1), whether a
+ *  reference holds only values written in the sheet (no formula, no blank), and whether XLOOKUP with these arguments
+ *  finds its lookup value. */
 export interface FallbackReading {
   readonly closeOf: (blanked: string, open: number) => number;
+  readonly holdsWrittenValues: (reference: string) => boolean;
   readonly finds: (args: string[]) => boolean;
 }
+
+/** Whether `text` names one cell as written, not a range of one cell such as a bounded `B:B`. */
+const isOneWrittenCell = (text: string): boolean => ONE_WRITTEN_CELL.test(text) && isOneCellReference(text);
 
 /** Whether a displacement is built of numbers, arithmetic, RAND and RANDBETWEEN alone: no reference, no name. */
 const isArithmeticOfDraws = (text: string): boolean => text !== "" && ARITHMETIC_LEFT.test(text.replace(DRAW_OR_NUMBER, ""));
@@ -35,21 +41,25 @@ function drawnOffsetBase(text: string, reading: FallbackReading): string | null 
   const open = text.indexOf("(");
   if (!OFFSET_CALL.test(text) || reading.closeOf(blankedLiterals(text), open) !== text.length - 1) return null;
   const [base = "", rows = "", cols = "", ...rest] = parseFunctionArgs(text.slice(open + 1, -1)).map((arg) => arg.trim());
-  if (rest.length > 0 || !isOneCellReference(base)) return null;
+  if (rest.length > 0 || !isOneWrittenCell(base)) return null;
   return isArithmeticOfDraws(rows) && isArithmeticOfDraws(cols) && DRAW.test(`${rows},${cols}`) ? base : null;
 }
 
-/** Whether XLOOKUP's lookup value is a literal or one written cell, and its lookup and return arrays written references. */
-const looksUpOneValueInRanges = ([value = "", lookup = "", returned = ""]: string[]): boolean =>
-  (LITERAL_VALUE.test(value.trim()) || isOneCellReference(value.trim())) && isSoleReference(lookup.trim()) && isSoleReference(returned.trim());
+/** Whether XLOOKUP's lookup value is a literal or one written cell, its lookup and return arrays written references,
+ *  and every cell its search reads holds a value written in the sheet, so searching ahead calculates nothing. */
+function looksUpOneValueInRanges([value = "", lookup = "", returned = ""]: string[], reading: FallbackReading): boolean {
+  const [cell, lookupArray, returnArray] = [value.trim(), lookup.trim(), returned.trim()];
+  const valueIsWritten = LITERAL_VALUE.test(blankedLiterals(cell)) || (isOneWrittenCell(cell) && reading.holdsWrittenValues(cell));
+  return valueIsWritten && [lookupArray, returnArray].every((array) => isSoleReference(array) && reading.holdsWrittenValues(array));
+}
 
 /** The arguments of the XLOOKUP call written as `text`, its fallback as its base, when it holds an unread drawing
  *  fallback; else null. */
 function withFallbackAsBase(text: string, reading: FallbackReading): string[] | null {
   const args = parseFunctionArgs(text);
-  if (args.length !== XLOOKUP_ARGUMENTS_WITH_FALLBACK || !looksUpOneValueInRanges(args)) return null;
+  if (args.length !== XLOOKUP_ARGUMENTS_WITH_FALLBACK) return null;
   const base = drawnOffsetBase(args[XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1]?.trim() ?? "", reading);
-  if (base === null || !reading.finds(args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1))) return null;
+  if (base === null || !looksUpOneValueInRanges(args, reading) || !reading.finds(args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1))) return null;
   return [...args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1), base];
 }
 
@@ -58,7 +68,8 @@ function withFallbackAsBase(text: string, reading: FallbackReading): string[] | 
 function rewrittenAt(formula: string, start: number, open: number, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
   const close = reading.closeOf(blanked, open);
-  if (close === -1 || enclosingCalls(blanked, start).length > 0 || besideRangeOperator(formula, start, close + 1)) return formula;
+  const inCall = enclosingCalls(blanked, start).some((name) => name !== "");
+  if (close === -1 || inCall || besideRangeOperator(formula, start, close + 1)) return formula;
   const args = withFallbackAsBase(formula.slice(open + 1, close), reading);
   return args === null ? formula : `${formula.slice(0, open + 1)}${args.join(",")}${formula.slice(close)}`;
 }

@@ -17,7 +17,7 @@ import { rangeReaders } from "./rangeReading";
 import { withUnreadFallbacksAsBase, type FallbackReading } from "./drawingFallback";
 import { xlookupFinds } from "./functions/xlookup";
 import { closingBracket } from "./referenceCalls";
-import { soleCell } from "./blankChoice";
+import { holdsWrittenValues } from "./writtenValues";
 import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
@@ -165,14 +165,14 @@ export function sheetEvaluation(sources: EvaluationSources) {
     ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
   ];
 
-  // How a cell's formula learns that its XLOOKUP finds its value, its blank lookup cell read as XLOOKUP reads it.
+  // How a cell's formula learns that its XLOOKUP finds its value, searching only cells that hold written values.
   const fallbackReading = (): FallbackReading => {
     const context = evaluationContext();
-    const isBlankReference = (arg: string): boolean => {
-      const cell = soleCell(arg);
-      return cell !== null && isCellEmpty(cell);
+    return {
+      closeOf: closingBracket,
+      holdsWrittenValues: (reference) => holdsWrittenValues(reference, sourceSheetOf),
+      finds: (args) => xlookupFinds(args, { ...context, functionName: "XLOOKUP" }),
     };
-    return { closeOf: closingBracket, finds: (args) => xlookupFinds(args, { ...context, functionName: "XLOOKUP", isBlankReference }) };
   };
 
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
