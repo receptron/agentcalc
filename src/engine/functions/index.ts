@@ -221,5 +221,6 @@ import "./sample-shape";
 import "./forecast-evaluation";
 import "./croston";
 import "./conformal";
+import "./anomaly";
 
 export { functionRegistry } from "../registry";
