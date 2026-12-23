@@ -382,6 +382,8 @@ function errorCodeOf(value: unknown): string | null {
 }
 
 const baseSeed = Number(process.env["SYMBOLIC_SEED"] ?? Date.now() % 1_000_000);
+const FACTORIALS = [1, 1, 2, 6];
+const DERIVATIVE_AGREEMENT = 1e-8;
 
 describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${baseSeed})`, () => {
   it("DERIV.TEXT re-evaluated at x0 matches TAYLOR's k!·coefficient for orders 1 to 3", () => {
@@ -397,13 +399,14 @@ describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${ba
         return;
       }
       assert.ok(close(direct, Number(column[0])), `${body} at ${x0}: ${String(direct)} vs ${String(column[0])}`);
+      const derivatives = column.map((coefficient, k) => Number(coefficient) * (FACTORIALS[k] ?? 1));
       [1, 2, 3].forEach((order) => {
-        const text = derivativeText(body, order);
-        const factorial = [1, 1, 2, 6][order] ?? 1;
-        const value = valueOfText(text, x0);
-        const expected = Number(column[order]) * factorial;
+        const value = valueOfText(derivativeText(body, order), x0);
+        const expected = derivatives[order] ?? Number.NaN;
+        // The text's terms are of the size of the lower derivatives and cancel to this one, so its rounding is theirs.
+        const scale = Math.max(1, ...derivatives.slice(0, order + 1).map(Math.abs));
         assert.ok(
-          typeof value === "number" && Math.abs(value - expected) <= 1e-8 * Math.max(1, Math.abs(expected)),
+          typeof value === "number" && Math.abs(value - expected) <= DERIVATIVE_AGREEMENT * scale,
           `${body} order ${order} at ${x0}: ${String(value)} vs ${expected}`,
         );
       });
