@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
-import { callOf as callOn, computed, written, type MockSheet } from "./argumentReadOnce.ts";
+import { callerOn, computed, written, type MockSheet } from "./argumentReadOnce.ts";
 
 /** The cells each reference holds: values, and dates two days or so apart. */
 const GRIDS: ReadonlyMap<string, CellValue[][]> = new Map<string, CellValue[][]>([
@@ -39,7 +39,7 @@ function gridOf(range: string): CellValue[][] {
 }
 
 const SHEET: MockSheet = { grids: GRIDS, values: VALUES, gridOf, valuesOf: (range) => gridOf(range).flat() };
-const callOf = (name: string, args: readonly string[]): ReturnType<typeof callOn> => callOn(SHEET, name, args);
+const callOf = callerOn(SHEET);
 
 /** Calls, and the place of the argument written as a calculation in each. */
 const CALLS: readonly (readonly [string, readonly string[], number])[] = [

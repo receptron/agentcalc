@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { callOf as callOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
+import { callerOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
 
 const withHeader = (label: string, grid: CellValue[][]): CellValue[][] => [[label], ...grid];
 const X: CellValue[][] = [[1], [2], [3], [4], [5], [6]];
@@ -47,7 +47,7 @@ const SHEET: MockSheet = {
   gridOf: (range) => GRIDS.get(written(range)) ?? [[VALUES.get(written(range)) ?? 0]],
   valuesOf: (range) => (GRIDS.get(written(range)) ?? []).flat(),
 };
-const callOf = (name: string, args: readonly string[]): ReturnType<typeof callOn> => callOn(SHEET, name, args);
+const callOf = callerOn(SHEET);
 
 /** Calls whose arguments each read as data, a flag, a word or a number. */
 const CALLS: readonly (readonly [string, readonly string[]])[] = [

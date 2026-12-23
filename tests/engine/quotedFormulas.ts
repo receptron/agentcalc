@@ -6,7 +6,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
 /** The cells the formulas read: B1 a number, C1 a text, D1 empty, E1 a logical. */
-export const QUOTED_FORMULA_CELLS = [{ v: "" }, { v: 5 }, { v: "t" }, { v: "" }, { v: true }];
+const QUOTED_FORMULA_CELLS = [{ v: "" }, { v: 5 }, { v: "t" }, { v: "" }, { v: true }];
 
 export const UNKNOWN_NAMES: readonly string[] = ["FOO", "BAR_X", "税率", "Q.R", "_ZZ"];
 

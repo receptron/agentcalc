@@ -14,7 +14,7 @@ export const scale = (value: number): number => Math.max(1, Math.abs(value));
 export const spilled = (formula: string): unknown[] => spilledBeside(formula, [[""]]).flat();
 export const NO_ROWS: LinearRows = { coefficients: [], rhs: [] };
 // How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|): rounding only.
-export const OBJECTIVE_SLACK = 1e-9;
+const OBJECTIVE_SLACK = 1e-9;
 
 /** scipy's SLSQP answer at a tight tolerance (best) and at its default one. */
 export interface ScipyRuns {

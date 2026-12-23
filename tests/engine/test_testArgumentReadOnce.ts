@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { callOf as callOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
+import { callerOn, computed, isNumericAnswer as isAnswer, written, type MockSheet } from "./argumentReadOnce.ts";
 
 /** The cells each reference holds: two samples, and two more the mock serves alike. */
 const GRIDS: ReadonlyMap<string, CellValue[][]> = new Map<string, CellValue[][]>([
@@ -35,7 +35,7 @@ const SHEET: MockSheet = {
   },
   valuesOf: (range) => (GRIDS.get(written(range)) ?? []).flat(),
 };
-const callOf = (name: string, args: readonly string[]): ReturnType<typeof callOn> => callOn(SHEET, name, args);
+const callOf = callerOn(SHEET);
 
 /** Calls whose arguments each read as data, a number or a word. */
 const CALLS: readonly (readonly [string, readonly string[]])[] = [

@@ -39,6 +39,12 @@ export function callOf(sheet: MockSheet, name: string, args: readonly string[]):
   return { answer: functionRegistry.get(name)?.handler([...args], context), reads };
 }
 
+/** `callOf` bound to one suite's sheet. */
+export const callerOn =
+  (sheet: MockSheet) =>
+  (name: string, args: readonly string[]): ReturnType<typeof callOf> =>
+    callOf(sheet, name, args);
+
 /** Whether an answer is a number or holds one, not an error: a call that fails early would read each argument once without a fix. */
 export const isNumericAnswer = (answer: FormulaValue | undefined): boolean =>
   Array.isArray(answer) ? answer.flat().some((cell) => typeof cell === "number") : typeof answer === "number";
