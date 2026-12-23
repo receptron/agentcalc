@@ -9,7 +9,7 @@ import { unmetered, type WorkMeter } from "../workMeter";
 import { boundedMinimum, brentMinimum, type ScalarMinimum } from "./brent-minimize-math";
 import { nelderMead, type Box, type NelderMeadResult } from "./nelder-mead-math";
 import { quasiNewton } from "./bounded-quasi-newton-math";
-import { constrainedMinimum, type ConstraintSet } from "./slsqp-math";
+import { constrainedMinimum, type ConstraintSet, type ConstraintValues } from "./slsqp-math";
 import type { Read } from "./table-args";
 
 export const MINIMIZE_METHODS = ["nelder-mead", "bfgs", "l-bfgs-b", "slsqp"] as const;
@@ -111,11 +111,23 @@ export interface VectorProblem {
   constraints?: ConstraintSet;
 }
 
+/** The constraint LAMBDAs, each call counted on the meter as f's are. */
+function meteredConstraints(constraints: ConstraintSet | undefined, meter: WorkMeter): ConstraintSet | undefined {
+  if (!constraints) return undefined;
+  const metered = (g: ConstraintValues | undefined): ConstraintValues | undefined =>
+    g &&
+    ((x) => {
+      meter(1);
+      return g(x);
+    });
+  return { ...constraints, inequalities: metered(constraints.inequalities), equalities: metered(constraints.equalities) };
+}
+
 /** The minimum (or maximum) of f from start: the start's error, a constraint's error at the start, #N/A when the
  *  constraints cannot be met, or #NUM! when the search does not converge to a finite point. */
 export function minimizeVector(problem: VectorProblem, meter: WorkMeter = unmetered): Read<VectorMinimum> {
   const { objective, failure } = watched(problem.f, problem.sense, meter);
-  const result = search(problem, objective);
+  const result = search({ ...problem, constraints: meteredConstraints(problem.constraints, meter) }, objective);
   const failed = failure();
   if (failed) return failed;
   if (isSpreadsheetErrorValue(result)) return result;

@@ -1,16 +1,17 @@
 /**
- * The answers of DISTANCE.MATRIX, MAHALANOBIS, KMEANS, LINKAGE, CLUSTERS and DBSCAN over tables already read
- * listwise (completeRows.ts): the rules of distance-metrics-math.ts, kmeans-math.ts, linkage-math.ts,
- * flat-clusters-math.ts and dbscan-math.ts, laid out on the sheet. A row left out answers blank, so a column
- * of labels stays beside its data.
+ * The answers of DISTANCE.MATRIX, MAHALANOBIS, KMEANS, LINKAGE, CLUSTERS, DBSCAN and ANOMALY.SCORE over tables
+ * already read listwise (completeRows.ts): the rules of distance-metrics-math.ts, kmeans-math.ts, linkage-math.ts,
+ * flat-clusters-math.ts, dbscan-math.ts and lof-math.ts, laid out on the sheet. A row left out answers blank, so a
+ * column of labels stays beside its data.
  */
 
-import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { CALC_ERROR, DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { alignedRows, isTooLargeToLayOut, type CompleteRows } from "./completeRows";
 import { dbscanLabels } from "./dbscan-math";
 import { crossDistances, distanceOver, EUCLIDEAN, inverseCovariance, MAX_DISTANCE_PAIRS, type Metric } from "./distance-metrics-math";
 import { flatClusters } from "./flat-clusters-math";
+import { localOutlierFactors } from "./lof-math";
 import { EUCLIDEAN_METHODS, linkageTable, type LinkageMethod } from "./linkage-math";
 import { distinctRows, kMeansPlusPlus, lloyd } from "./kmeans-math";
 import { dot } from "./linear-algebra-math";
@@ -121,4 +122,17 @@ export function dbscanColumn(data: CompleteRows, eps: number, minSamples: number
   if (data.rows.length === 0) return labelColumn([], data);
   const square = squareDistances(data, metric);
   return isSpreadsheetErrorValue(square) ? square : labelColumn(dbscanLabels(square, eps, minSamples), data);
+}
+
+/** ANOMALY.SCORE's "lof": each row's local outlier factor over Euclidean distances, beside its row. */
+export function lofColumn(data: CompleteRows, neighbors: number): CellArray | SpreadsheetError {
+  const square = squareDistances(data, EUCLIDEAN);
+  if (isSpreadsheetErrorValue(square)) return square;
+  const factors = localOutlierFactors(square, neighbors);
+  if (isSpreadsheetErrorValue(factors)) return factors;
+  return alignedRows(
+    factors.map((factor) => [finiteOrNum(factor)]),
+    data,
+    1,
+  );
 }
