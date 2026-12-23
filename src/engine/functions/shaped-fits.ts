@@ -14,19 +14,13 @@ import { percentileInclusive } from "./analysis-math";
 import { twoSum } from "./double-double-math";
 import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
-import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
+import { numpySum } from "./numpy-sum";
+import { sampleStandardised, type Standardised } from "./sampleStandardised";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
 import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
 import { hasFiniteTruncnormPeak } from "./truncnorm-fit-limit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
-
-/** The data as the search sees them: (x − centre) / spread. */
-interface Standardised {
-  values: number[];
-  centre: number;
-  spread: number;
-}
 
 /** The parameters, on the standardised data, that a search vector stands for, given the held loc if any. */
 type Unpack = (vector: readonly number[], held: number | null, data: Standardised) => FamilyParameters;
@@ -69,11 +63,7 @@ const HELD_REACH = 1e6;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
 
-/** The data by their spread, about their mean or a given centre. */
-function standardised(values: number[], about: number | null = null): Standardised | null {
-  const [centre, spread] = [about ?? numpyMean(values), numpyStd(values)];
-  return spread > 0 ? { values: values.map((x) => (x - centre) / spread), centre, spread } : null;
-}
+const standardised = sampleStandardised;
 
 const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
 const largest = (values: number[]): number => values.reduce((most, x) => Math.max(most, x), -Infinity);
