@@ -12,7 +12,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { fitMixture } from "../../src/engine/functions/gaussian-mixture-math.ts";
 import { COVARIANCE_TYPES, precisionCholesky, type CovarianceType } from "../../src/engine/functions/gaussian-mixture-covariance-math.ts";
-import { MAX_MIXTURE_WORK, mixtureTable, mixtureWork } from "../../src/engine/functions/gaussian-mixture-table-math.ts";
+import { firstLargest, MAX_MIXTURE_WORK, mixtureTable, mixtureWork } from "../../src/engine/functions/gaussian-mixture-table-math.ts";
 import { lloyd } from "../../src/engine/functions/kmeans-math.ts";
 import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -117,6 +117,8 @@ describe("GAUSSIAN.MIXTURE against scikit-learn's GaussianMixture", () => {
   });
 
   it("covers every covariance type, both seeds, one column, one component and duplicate rows past k's distinct rows", () => {
+    assert.ok(fullRuns.some(({ name }) => name.startsWith("k-means stopped by its tolerance")));
+    assert.ok(fullRuns.some(({ name }) => name.startsWith("k-means ties broken by the centred rows")));
     assert.deepEqual(new Set(fullRuns.map(({ covariance }) => covariance)), new Set(COVARIANCE_TYPES));
     assert.ok(fullRuns.some(({ x }) => x[0]?.length === 1));
     assert.ok(fullRuns.some(({ k }) => k === 1));
@@ -233,6 +235,13 @@ describe("GAUSSIAN.MIXTURE's arguments", () => {
   });
 });
 
+describe("GAUSSIAN.MIXTURE's labels", () => {
+  it("takes the first of components equally likely, as numpy's argmax does", () => {
+    assert.equal(firstLargest([-1, -1]), 0);
+    assert.equal(firstLargest([-2, -1, -1]), 1);
+  });
+});
+
 describe("GAUSSIAN.MIXTURE's limits", () => {
   const data = { rows: BLOBS, kept: BLOBS.map((_, index) => index), height: BLOBS.length, width: 2 };
   const request = { data, count: 2, type: "full" as const, part: "weights" as const, nextWord: (): number => 0 };
@@ -250,7 +259,8 @@ describe("GAUSSIAN.MIXTURE's limits", () => {
 
   it("refuses a probability table too large to lay out before fitting", () => {
     const tall = { ...data, height: 2 ** 26 + 1 };
-    assert.deepEqual(mixtureTable({ ...request, data: tall, part: "proba" }), NUM_ERROR);
+    const unused = (): number => assert.fail("the fit should not start");
+    assert.deepEqual(mixtureTable({ ...request, data: tall, part: "proba", nextWord: unused }), NUM_ERROR);
     assert.ok(Array.isArray(mixtureTable({ ...request, data: tall, nextWord: mersenneTwister(0) })));
   });
 });

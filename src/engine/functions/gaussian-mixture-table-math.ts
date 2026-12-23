@@ -42,7 +42,7 @@ export function mixtureWork(type: CovarianceType, rows: number, count: number, w
 }
 
 /** The first component of largest weighted log-probability, as numpy's argmax picks it. */
-const firstLargest = (row: readonly number[]): number => row.reduce((best, value, k) => (value > (row[best] ?? -Infinity) ? k : best), 0);
+export const firstLargest = (row: readonly number[]): number => row.reduce((best, value, k) => (value > (row[best] ?? -Infinity) ? k : best), 0);
 
 /** The free parameters scikit-learn's _n_parameters counts for BIC and AIC. */
 function parameterCount(type: CovarianceType, count: number, width: number): number {
