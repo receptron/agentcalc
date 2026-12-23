@@ -4,7 +4,6 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import { chiSquareUpper } from "../../src/engine/functions/distribution-families-math.ts";
 import {
@@ -15,11 +14,11 @@ import {
   roundHalfEven,
   type AndersonDistribution,
 } from "../../src/engine/functions/normality-tests-math.ts";
+import { assertRelativelyClose } from "./closeness.ts";
+import { listedCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
-
-const RELATIVE_TOLERANCE = 1e-9;
 
 interface ReferenceCase {
   fn: "FRIEDMAN.TEST" | "JARQUEBERA.TEST" | "ANDERSON.TEST";
@@ -31,8 +30,7 @@ interface ReferenceCase {
 }
 
 const isReferenceCase = (value: unknown): value is ReferenceCase => typeof value === "object" && value !== null && "fn" in value && "expected" in value;
-const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/normality-tests-reference.json", import.meta.url), "utf8"));
-const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isReferenceCase) : [];
+const REFERENCE: ReferenceCase[] = listedCases("normality-tests-reference.json", isReferenceCase);
 
 const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
 
@@ -51,14 +49,9 @@ const friedmanP = (blocks: number[][]): CellValue => {
   return isSpreadsheetErrorValue(outcome) ? outcome : outcome.pvalue;
 };
 
-const close = (actual: CellValue, expected: number, label: string, tolerance = RELATIVE_TOLERANCE): void => {
-  const error = Math.abs(Number(actual) - expected) / Math.max(Math.abs(expected), 1);
-  assert.ok(typeof actual === "number" && error <= tolerance, `${label}: ${String(actual)} vs ${expected}`);
-};
-
 function check(reference: ReferenceCase, label: string): void {
   if (reference.fn === "FRIEDMAN.TEST") {
-    close(
+    assertRelativelyClose(
       answer((ranges) => `=FRIEDMAN.TEST(${ranges.join(",")})`, reference.samples ?? []),
       reference.expected,
       label,
@@ -67,7 +60,7 @@ function check(reference: ReferenceCase, label: string): void {
   }
   const values = reference.values ?? [];
   if (reference.fn === "JARQUEBERA.TEST") {
-    close(
+    assertRelativelyClose(
       answer(([range]) => `=JARQUEBERA.TEST(${range})`, [values]),
       reference.expected,
       label,
@@ -75,7 +68,7 @@ function check(reference: ReferenceCase, label: string): void {
     return;
   }
   const dist = reference.dist ?? "norm";
-  close(
+  assertRelativelyClose(
     answer(([range]) => `=ANDERSON.TEST(${range},"${dist}")`, [values]),
     reference.expected,
     label,
@@ -85,7 +78,7 @@ function check(reference: ReferenceCase, label: string): void {
     dist,
   );
   if (reference.statistic === null) assert.equal(statistic, Infinity, label);
-  else close(statistic, reference.statistic ?? 0, `${label} statistic`);
+  else assertRelativelyClose(statistic, reference.statistic ?? 0, `${label} statistic`);
 }
 
 describe("against scipy.stats", () => {
@@ -267,7 +260,7 @@ describe(`generated samples (seed ${seed})`, () => {
       const engine = friedmanP(blocks);
       const tied = blocks.every((row) => row.every((value) => value === row[0]));
       if (tied) assert.equal(String(engine), "#DIV/0!", `seed ${seed}`);
-      else close(engine, textbookFriedman(blocks), `seed ${seed} ${JSON.stringify(blocks)}`, PROPERTY_TOLERANCE);
+      else assertRelativelyClose(engine, textbookFriedman(blocks), `seed ${seed} ${JSON.stringify(blocks)}`, PROPERTY_TOLERANCE);
     });
   });
 
@@ -282,7 +275,7 @@ describe(`generated samples (seed ${seed})`, () => {
         return;
       }
       const statistic = (n / 6) * (m(3) ** 2 / m(2) ** 3 + (m(4) / m(2) ** 2 - 3) ** 2 / 4);
-      close(jarqueBera(values), Math.exp(-statistic / 2), `seed ${seed} ${JSON.stringify(values)}`, PROPERTY_TOLERANCE);
+      assertRelativelyClose(jarqueBera(values), Math.exp(-statistic / 2), `seed ${seed} ${JSON.stringify(values)}`, PROPERTY_TOLERANCE);
     });
   });
 

@@ -7,6 +7,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { noisyLinearRows, numbers, SAMPLE } from "./olsSamples.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { expectTable, isClose, summaryCases } from "./summaryTable.ts";
 import { alphaOrError, PREDICTION_HEADER, predictionModel, predictionRow } from "../../src/engine/functions/ols-prediction-math.ts";
@@ -14,12 +15,10 @@ import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const cases = summaryCases("ols-predict-reference.json");
-const SAMPLE = [1, 3, 4, 6, 8, 9, 11, 12].map((x, index) => [[2, 5, 4, 9, 7, 12, 10, 15][index] ?? 0, x]);
 // The issue writes its figures to six decimals.
 const ISSUE_DIGITS = 5e-7;
 const PROPERTY_TOLERANCE = 1e-9;
 const firstCell = (formula: string, rows: StoredCellValue[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
-const numbers = (row: CellValue[] | undefined): number[] => (row ?? []).map((cell) => (typeof cell === "number" ? cell : Number.NaN));
 
 describe("against statsmodels", () => {
   it("answers summary_frame for every case of the fixture", () => {
@@ -112,20 +111,12 @@ describe("the rules", () => {
 const baseSeed = Number(process.env["OLS_PREDICT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 25;
 
-/** n rows of y and `width` x columns, y linear in x plus noise. */
-function generated(random: Random, n: number, width: number): number[][] {
-  return Array.from({ length: n }, () => {
-    const xs = Array.from({ length: width }, () => Math.round((random() * 60 - 20) * 10) / 10);
-    return [xs.reduce((sum, x, index) => sum + x * (index + 1), 3) + (random() - 0.5) * 8, ...xs];
-  });
-}
-
 const letter = (index: number): string => String.fromCodePoint(("A".codePointAt(0) ?? 0) + index);
 
 /** One to three x variables over a few more rows than coefficients, with the ranges that read them. */
 function generatedCase(random: Random): { rows: number[][]; width: number; range: string } {
   const width = 1 + Math.floor(random() * 3);
-  const rows = generated(random, width + 4 + Math.floor(random() * 10), width);
+  const rows = noisyLinearRows(random, width + 4 + Math.floor(random() * 10), width);
   return { rows, width, range: `A1:A${rows.length},B1:${letter(width)}${rows.length}` };
 }
 

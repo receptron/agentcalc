@@ -7,6 +7,7 @@ import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { expectNear } from "./tableNumbers.ts";
 
 const AGREEMENT = 1e-12;
 
@@ -33,12 +34,7 @@ const isConcentrationCase = (value: unknown): value is ConcentrationCase =>
 const column = (values: readonly (number | string)[]): string =>
   `{${values.map((value) => (typeof value === "string" ? `"${value}"` : String(value))).join(";")}}`;
 
-function close(actual: CellValue | undefined, expected: number, label: string): void {
-  assert.ok(
-    typeof actual === "number" && Math.abs(actual - expected) <= AGREEMENT * Math.max(1, Math.abs(expected)),
-    `${label}: ${String(actual)} vs ${expected}`,
-  );
-}
+const close = (actual: CellValue | undefined, expected: number, label: string): void => expectNear(actual, expected, AGREEMENT, label);
 
 const spilled = (formula: string): CellValue[][] => spilledBeside(formula, [[0]]);
 

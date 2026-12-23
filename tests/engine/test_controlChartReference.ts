@@ -4,11 +4,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { rangeConstants } from "../../src/engine/functions/control-chart-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { expectNear } from "./tableNumbers.ts";
 
 const AGREEMENT = 1e-9;
 const FIXTURE = "control-chart-reference.json";
@@ -40,15 +42,12 @@ interface CapabilityCase {
 
 type ControlCase = ChartCase | CapabilityCase;
 
-const field = (value: object, key: string): unknown => Reflect.get(value, key);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isNumberRows = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isAnswerRows = (value: unknown): value is Answer[][] =>
   Array.isArray(value) &&
   value.every((row) => Array.isArray(row) && row.every((cell) => cell === null || typeof cell === "number" || typeof cell === "boolean"));
 
 function isControlCase(value: unknown): value is ControlCase {
-  if (!isObject(value) || !isNumberRows(field(value, "values"))) return false;
+  if (!isObject(value) || !isMatrix(field(value, "values"))) return false;
   if (field(value, "kind") === "capability") return Array.isArray(field(value, "answer"));
   return field(value, "kind") === "chart" && typeof field(value, "chart") === "string" && isAnswerRows(field(value, "chart_rows"));
 }
@@ -62,10 +61,7 @@ const sizesWritten = (sizes: number | number[] | null): string => (sizes === nul
 
 function close(actual: CellValue | undefined, expected: Answer, label: string): void {
   if (typeof expected === "number") {
-    assert.ok(
-      typeof actual === "number" && Math.abs(actual - expected) <= AGREEMENT * Math.max(1, Math.abs(expected)),
-      `${label}: ${String(actual)} vs ${expected}`,
-    );
+    expectNear(actual, expected, AGREEMENT, label);
     return;
   }
   assert.equal(actual, expected, label);

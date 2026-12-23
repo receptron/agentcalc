@@ -7,11 +7,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { errorCodeOf, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Fraction } from "../../src/engine/functions/rational-math.ts";
 import { contentOf, factorPrimitive, rationalContent } from "../../src/engine/functions/integer-polynomial-factor-math.ts";
 import { partialFractions } from "../../src/engine/functions/partial-fraction-math.ts";
@@ -109,7 +108,7 @@ const expectedOr = (texts: readonly string[], grid: CellValue[][]): CellValue[][
 
 /** What a formula spills, or its error's code. */
 function answerOf(formula: string): CellValue[][] | string {
-  const code = errorOf(formula);
+  const code = errorCodeOf(formula);
   return code ?? spilled(formula);
 }
 
@@ -120,12 +119,6 @@ const padTo = (cells: readonly CellValue[], width: number, filler: CellValue): C
   ...Array.from({ length: width - cells.length }, () => filler),
 ];
 const spilled = (formula: string): CellValue[][] => spilledBeside(formula, [[""]]);
-
-const errorOf = (formula: string): string | null => {
-  const value = formulaValue(formula);
-  if (isSpreadsheetErrorValue(value)) return value.code;
-  return typeof value === "string" && value.startsWith("#") ? value : null;
-};
 
 describe("POLYDIV and POLYGCD against sympy's div and gcd", () => {
   it("answers each quotient and remainder exactly", () => {
@@ -233,21 +226,21 @@ describe("the exact polynomial functions' layout and errors", () => {
   });
 
   it("refuses a zero divisor, a wrong part, text and a two-dimensional range, and propagates errors", () => {
-    assert.equal(errorOf("=POLYDIV({1,2}, {0,0})"), "#DIV/0!");
-    assert.equal(errorOf("=APART({1}, {0})"), "#DIV/0!");
-    assert.equal(errorOf('=POLYDIV({1,2}, {1}, "both")'), "#VALUE!");
-    assert.equal(errorOf('=POLYGCD({1,"a"}, {1})'), "#VALUE!");
-    assert.equal(errorOf("=POLYFACTOR({1,2;3,4})"), "#VALUE!");
-    assert.equal(errorOf("=APART({1}, NA())"), "#N/A");
+    assert.equal(errorCodeOf("=POLYDIV({1,2}, {0,0})"), "#DIV/0!");
+    assert.equal(errorCodeOf("=APART({1}, {0})"), "#DIV/0!");
+    assert.equal(errorCodeOf('=POLYDIV({1,2}, {1}, "both")'), "#VALUE!");
+    assert.equal(errorCodeOf('=POLYGCD({1,"a"}, {1})'), "#VALUE!");
+    assert.equal(errorCodeOf("=POLYFACTOR({1,2;3,4})"), "#VALUE!");
+    assert.equal(errorCodeOf("=APART({1}, NA())"), "#N/A");
   });
 
   it("answers #NUM! past 2^53 or past the largest degree it factors", () => {
     const highPower = literal([...Array.from({ length: 36 }, () => 0), 1]);
-    assert.equal(errorOf(`=POLYDIV(${highPower}, {1, 3})`), "#NUM!");
-    assert.equal(errorOf(`=POLYFACTOR(${literal([...Array.from({ length: 61 }, () => 0), 1])})`), "#NUM!");
-    assert.equal(errorOf(`=APART({1}, ${literal([1, ...Array.from({ length: 61 }, () => 0), 1])})`), "#NUM!");
-    assert.equal(errorOf("=POLYFACTOR({0, 1E+200, 1})"), "#NUM!");
-    assert.equal(errorOf("=APART(1, {0, 1E+200, 1})"), "#NUM!");
+    assert.equal(errorCodeOf(`=POLYDIV(${highPower}, {1, 3})`), "#NUM!");
+    assert.equal(errorCodeOf(`=POLYFACTOR(${literal([...Array.from({ length: 61 }, () => 0), 1])})`), "#NUM!");
+    assert.equal(errorCodeOf(`=APART({1}, ${literal([1, ...Array.from({ length: 61 }, () => 0), 1])})`), "#NUM!");
+    assert.equal(errorCodeOf("=POLYFACTOR({0, 1E+200, 1})"), "#NUM!");
+    assert.equal(errorCodeOf("=APART(1, {0, 1E+200, 1})"), "#NUM!");
     assert.deepEqual(spilledBeside("=POLYDIV(A1, A1)", [[Infinity]]), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=POLYGCD(A1, 2)", [[Infinity]]), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=POLYDIV(A1, 1)", [["1.5"]]), [[1.5], [0]]);
@@ -256,7 +249,7 @@ describe("the exact polynomial functions' layout and errors", () => {
 
   it("is refused with too few or too many arguments", () => {
     ["=POLYDIV({1})", '=POLYDIV({1}, {1}, "quotient", 1)', "=POLYGCD({1})", "=POLYFACTOR()", "=POLYFACTOR({1}, {1})", "=APART({1})"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#ERROR!", formula),
+      assert.equal(errorCodeOf(formula), "#ERROR!", formula),
     );
   });
 });
