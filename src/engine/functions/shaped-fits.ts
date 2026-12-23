@@ -18,7 +18,7 @@ import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
 import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
 import { hasFiniteTruncnormPeak } from "./truncnorm-fit-limit-math";
-import { heldTruncnormPeak } from "./truncnorm-held-fit-math";
+import { heldTruncnormPeak, type HeldPeak } from "./truncnorm-held-fit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 
@@ -65,8 +65,8 @@ const TRIANG_MARGIN = 0.01;
 /** A truncnorm fit's loglik may be off by this share per value before it is no peak: far above rounding, far below a
  *  change in AIC that could matter. */
 const TRUNCNORM_LOGLIK_SHARE = 1e-6;
-/** A held truncnorm's cut may miss its peak's loglik by this much per value: rounding, as a far loc's peak beats the
- *  uniform limit by less than any wider gap, and per value alone so that units cannot change it. */
+/** A held truncnorm's cut may miss its peak's loglik by this much per value, so that it is within as much of the
+ *  uniform limit at worst: a far loc's peak beats that limit by less than a wider gap would keep. */
 const HELD_LOGLIK_SHARE = 1e-9;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
@@ -314,14 +314,20 @@ const paretoFit: Fitter = (values, loc) => {
   return scale > 0 ? { shapes: [b], loc: origin, scale } : null;
 };
 
+/** Whether the cut formed in the solver's units keeps the peak's loglik there: compared in those units, which a power of
+ *  two apart are the same doubles, so the user's units cannot change the answer. */
+function keepsHeldPeak(values: number[], loc: number, { scale, unit, scaledLoglik }: HeldPeak): boolean {
+  const scaled = values.map((x) => x * unit);
+  const loglik = truncnormLoglik(truncnormCut(loc * unit, scale * unit, scaled), scaled);
+  return Math.abs(loglik - scaledLoglik) <= HELD_LOGLIK_SHARE * values.length;
+}
+
 /** truncnorm with loc held at or past an end of the data, its scale solved in one dimension (truncnorm-held-fit-math).
- *  It answers only where the cut its doubles form keeps the peak's loglik to rounding, and so is not below the uniform
- *  limit, which the peak beats; data whose spread overflows are no fit, as for every family. */
+ *  It answers only where the cut its doubles form keeps the peak's loglik to within HELD_LOGLIK_SHARE per value; data
+ *  whose spread overflows are no fit, as for every family. */
 function heldOutsideTruncnorm(values: number[], loc: number): FamilyParameters | null {
   const peak = standardised(values) === null ? null : heldTruncnormPeak(values, loc);
-  if (peak === null) return null;
-  const cut = truncnormCut(loc, peak.scale, values);
-  return Math.abs(truncnormLoglik(cut, values) - peak.loglik) <= HELD_LOGLIK_SHARE * values.length ? cut : null;
+  return peak !== null && keepsHeldPeak(values, loc, peak) ? truncnormCut(loc, peak.scale, values) : null;
 }
 
 /** truncnorm's fit: the one-dimensional solve where loc is held at or past an end of the data, else the climb. */

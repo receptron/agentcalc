@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { heldTruncnormPeak } from "../../src/engine/functions/truncnorm-held-fit-math.ts";
+import { heldTruncnormPeak, type HeldPeak } from "../../src/engine/functions/truncnorm-held-fit-math.ts";
 import { SHAPED_FITTERS } from "../../src/engine/functions/shaped-fits.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -35,6 +35,9 @@ const LOGLIK_SHARE = 1e-12;
 const ISSUE = [0, 1, 1, 1.5, 1.5, 2, 2, 3];
 
 const near = (got: number, want: number, share: number, size = Math.abs(want)): boolean => Math.abs(got - want) <= share * size;
+const userLoglik = ({ scaledLoglik, unit }: HeldPeak, count: number): number => scaledLoglik + count * Math.log(unit);
+const rangeOf = (values: number[]): number =>
+  values.reduce((most, x) => Math.max(most, x), -Infinity) - values.reduce((least, x) => Math.min(least, x), Infinity);
 const label = ({ values, loc }: Reference): string => `${values.length > 20 ? `${values.length} values` : values.join(",")} at ${loc}`;
 const referenceAt = (values: number[], loc: number): Reference | undefined =>
   REFERENCE.find((entry) => Object.is(entry.loc, loc) && entry.values.length === values.length && entry.values.every((x, at) => x === values[at]));
@@ -46,12 +49,13 @@ describe("heldTruncnormPeak against mpmath", () => {
       if (reference.scale === null || reference.loglik === null) return assert.equal(peak, null, label(reference));
       assert.ok(peak !== null, label(reference));
       assert.ok(near(peak.scale, reference.scale, SCALE_SHARE), `${label(reference)}: ${peak.scale}`);
-      assert.ok(near(peak.loglik, reference.loglik, LOGLIK_SHARE, Math.abs(reference.loglik) + reference.values.length), `${label(reference)}: ${peak.loglik}`);
+      const loglik = userLoglik(peak, reference.values.length);
+      assert.ok(near(loglik, reference.loglik, LOGLIK_SHARE, Math.abs(reference.loglik) + reference.values.length), `${label(reference)}: ${loglik}`);
     });
   });
 
   it("covers peaks far past the data's scale and steep ones inside it", () => {
-    const ratios = REFERENCE.flatMap(({ values, scale }) => (scale === null ? [] : [scale / (Math.max(...values) - Math.min(...values))]));
+    const ratios = REFERENCE.flatMap(({ values, scale }) => (scale === null ? [] : [scale / rangeOf(values)]));
     assert.ok(ratios.some((ratio) => ratio > 1e12) && ratios.some((ratio) => ratio < 1));
   });
 
@@ -137,8 +141,33 @@ describe("DIST.FIT's truncnorm with loc held at or past an end of the data", () 
   });
 });
 
+describe("DIST.FIT's truncnorm with a held loc across units and gaps", () => {
+  it("decides alike in units powers of two apart where the cut is near the edge of keeping the peak", () => {
+    [30000225.99169445, 99999988.06437664, 99999989.56437664].forEach((loc) => {
+      const fit = SHAPED_FITTERS.truncnorm(ISSUE, loc);
+      [2, 2 ** 400, 2 ** -400].forEach((unit) => {
+        const scaled = SHAPED_FITTERS.truncnorm(
+          ISSUE.map((x) => x * unit),
+          loc * unit,
+        );
+        assert.equal(scaled === null, fit === null, `${loc} in units of ${unit}`);
+        if (fit && scaled) assert.equal(scaled.scale, fit.scale * unit);
+      });
+    });
+  });
+
+  it("answers a scale past the root of the largest double's reciprocal, for a subnormal gap", () => {
+    [1, -1].forEach((sign) => {
+      const gap = 1e-309;
+      const fit = SHAPED_FITTERS.truncnorm([0, 0, sign], -sign * gap);
+      // Near the uniform limit κ is 15g/4: the uniform slope g/3 over the limiting variance of d², 4/45.
+      assert.ok(fit !== null && near(fit.scale, Math.sqrt(2 / (15 * gap)), SCALE_SHARE * 100), JSON.stringify(fit));
+    });
+  });
+});
+
 describe("DIST.FIT's truncnorm refusals with a held loc", () => {
-  it("answers #NUM! where the cut keeps the peak's loglik within its share but falls below the uniform limit", () => {
+  it("answers #NUM! at 2E10, where the cut misses the peak's loglik by more than a billionth per value", () => {
     assert.ok(heldTruncnormPeak(ISSUE, 2e10) !== null);
     assert.equal(SHAPED_FITTERS.truncnorm(ISSUE, 2e10), null);
   });
@@ -146,6 +175,14 @@ describe("DIST.FIT's truncnorm refusals with a held loc", () => {
   it("answers #NUM! where the data's spread overflows, as every family does", () => {
     assert.equal(SHAPED_FITTERS.truncnorm([0, 0, 0, 2e154], 0), null);
     assert.equal(SHAPED_FITTERS.truncnorm([-1.7e308, 1.7e308], 1.7e308), null);
+  });
+
+  it("answers no peak for data whose mean square is exactly the uniform's, however the pairs of doubles round", () => {
+    [1, -1].forEach((sign) => {
+      const values = [0, 0, 0, 0, 0, 0, 0.33, 0.33, 0.33].map((x) => sign * x);
+      assert.equal(heldTruncnormPeak(values, 0), null);
+      assert.equal(SHAPED_FITTERS.truncnorm(values, 0), null);
+    });
   });
 
   it("takes a sample too long to spread into a call", () => {

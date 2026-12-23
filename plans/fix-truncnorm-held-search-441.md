@@ -14,7 +14,8 @@ data ranges away, measured from the farther end, so a held loc just past the nea
   its slope is q's mean under the density less its sample mean, which falls as κ grows, and the peak is that slope's
   root, bracketed and bisected in log κ.
   - At κ = 0 the slope is the uniform's, a difference of terms far larger than itself near the uniform limit, so it is
-    summed in pairs of doubles from distances each exact as a pair. Its sign decides whether a peak exists.
+    summed in pairs of doubles from distances each exact as a pair, and exactly where the pairs leave its sign in
+    doubt. Its sign decides whether a peak exists.
   - At a gentle tilt the slope is that plus its change, ∫(q − q̄₀)·t / ∫(1 + t) with t = expm1(−κ·q).
   - At a steep tilt, E[d²] and E[d] over panels of one unit of κ·q each, d's mean taken directly.
   - Extremes are taken by reduction, so a long sample is not spread into a call.
@@ -26,9 +27,10 @@ data ranges away, measured from the farther end, so a held loc just past the nea
 
 The issue left open the answer where the peak's gain over the uniform limit is below a double's resolution. The solve
 finds the scale there too, but at a far loc a and b lie so close that the cut's loglik carries an error larger than the
-gain, and above or below the uniform limit by chance. So the cut must keep the peak's loglik to rounding, per value
-alone so that units cannot change the decision; it is then not below the uniform limit, which the peak beats. Past
-that reach the fit is `#NUM!`.
+gain, and above or below the uniform limit by chance. So the cut must keep the peak's loglik within a billionth per
+value, compared in the solver's power-of-two units so that the user's units cannot change the decision; it is then
+within that of the uniform limit at worst. Where the cut fails it the fit is `#NUM!`. This is a pointwise accuracy
+contract, not a reach: near its edge the cut's rounding, and so the answer, varies from loc to loc.
 
 ## Tests
 
