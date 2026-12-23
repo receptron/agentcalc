@@ -187,6 +187,10 @@ def regression_order():
     for y in ([1e8, 100000008.0, 1e8, 100000001.0], [70000001.0, 7e7, 70000001.0, 7e7, 70000004.0, 70000002.0, 70000000.25]):
         model = add(f"cancelling split of {len(y)} rows", [[k] for k in range(len(y))], y, "squared_error")
         assert model.tree_.node_count == 1, "rounding makes every split's improvement negative, so the root stays a leaf"
+    tiny = add("impurity at machine epsilon", [[0], [1]], [0.0, 2.0**-25], "squared_error")
+    assert tiny.tree_.node_count == 1 and 0 < tiny.tree_.impurity[0] <= np.finfo(float).eps, "a node this pure is a leaf"
+    slight = add("improvement just below zero", [[0], [1], [1]], [1.40000004, 1.4, 1.40000004], "squared_error")
+    assert slight.tree_.node_count == 3, "an improvement within machine epsilon of zero still splits"
     x, y = regression(240, 4, levels=6)
     add("repeated values 240 rows", x, y, "squared_error", seed=11)
     cx, cy = blobs(400, 4, 4, decimals=1)

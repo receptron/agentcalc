@@ -6959,6 +6959,54 @@
       "apply": [0, 0, 0, 0, 0, 0, 0]
     },
     {
+      "name": "impurity at machine epsilon",
+      "x": [[0], [1]],
+      "y": [0.0, 2.9802322387695312e-8],
+      "criterion": "squared_error",
+      "maxDepth": null,
+      "minLeaf": 1,
+      "seed": 0,
+      "newX": [[0], [1]],
+      "tree": {
+        "left": [-1],
+        "right": [-1],
+        "feature": [-1],
+        "threshold": [null],
+        "samples": [2],
+        "impurity": [2.220446049250313e-16],
+        "value": [[1.4901161193847656e-8]],
+        "depth": [0]
+      },
+      "importances": [0.0],
+      "predict": [1.4901161193847656e-8, 1.4901161193847656e-8],
+      "proba": null,
+      "apply": [0, 0]
+    },
+    {
+      "name": "improvement just below zero",
+      "x": [[0], [1], [1]],
+      "y": [1.40000004, 1.4, 1.40000004],
+      "criterion": "squared_error",
+      "maxDepth": null,
+      "minLeaf": 1,
+      "seed": 0,
+      "newX": [[0], [1], [1]],
+      "tree": {
+        "left": [1, -1, -1],
+        "right": [2, -1, -1],
+        "feature": [0, -1, -1],
+        "threshold": [0.5, null, null],
+        "samples": [3, 1, 2],
+        "impurity": [4.440892098500626e-16, 0.0, 8.881784197001252e-16],
+        "value": [[1.4000000266666666], [1.40000004], [1.4000000199999998]],
+        "depth": [0, 1, 1]
+      },
+      "importances": [-1.4802973661668753e-16],
+      "predict": [1.40000004, 1.4000000199999998, 1.4000000199999998],
+      "proba": null,
+      "apply": [1, 2, 2]
+    },
+    {
       "name": "repeated values 240 rows",
       "x": [
         [4, 2, 3, 3],
