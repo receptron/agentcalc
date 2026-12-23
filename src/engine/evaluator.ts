@@ -305,7 +305,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       }
       const readers = withComputedRanges(context, ranges);
       const readAhead: ReadAhead = new Map();
-      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) {
+      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
         return VALUE_ERROR;
       }

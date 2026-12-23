@@ -56,16 +56,19 @@ const keepsOperand = (text: string): boolean =>
     return name !== DRAWS_A_CHART && (written.callOpen === -1 || keptCall(name));
   });
 
+/** Whether `text` is written exactly once across `args`, inside another argument included. */
+const writtenOnce = (args: readonly string[], text: string): boolean => args.join("\u0000").split(text).length === 2;
+
 /** Keeps a one-cell call operand's value, calculated to decide how the call is lifted, for the call's own reading of
- *  it: only where it is a whole argument written once among `args` (two written alike each draw), its value is no
- *  error (the call's own reading reports the failure behind one), and `keepsOperand` permits it. */
+ *  it: only where its text is written once in the call (an operand written again, alone, inside another argument or in a
+ *  callback's body, draws on its own), its value is no error (the call's own reading reports
+ *  the failure behind one), and `keepsOperand` permits it. */
 export const operandKeeper =
   (args: readonly string[], values: Map<string, FormulaValue>) =>
   (text: string, value: FormulaValue): void => {
     const key = keptKey(text);
-    const written = args.filter((arg) => keptKey(arg) === key).length;
     const lone = isCellArray(value) ? value[0]?.[0] : value;
-    if (written !== 1 || isSpreadsheetErrorValue(lone) || !keepsOperand(text)) return;
+    if (!writtenOnce(args, key) || isSpreadsheetErrorValue(lone) || !keepsOperand(text)) return;
     values.set(key, value);
   };
 

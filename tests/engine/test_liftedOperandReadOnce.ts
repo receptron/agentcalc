@@ -44,6 +44,22 @@ function recordedCalls(names: readonly string[], run: () => void, handlerOf?: (d
 
 const COUNTED = ["RANDARRAY", "SEQUENCE", "LET", "RAND", "SORT", "CONCAT", "TEXT"];
 
+// Recorded on main: each of the two operands written alike is calculated twice.
+const MAIN_ALIKE_DRAWS = 4;
+
+/** The cells `formula` answers, RANDARRAY answering `draws` in turn, and how many it answered. */
+function drawnIn(formula: string, draws: readonly number[]): { cells: CellValue[][]; draws: number } {
+  const queue = [...draws];
+  const scripted = (): FormulaValue => [[queue.shift() ?? 0]];
+  const holder: { answer?: Answer } = {};
+  const calls = recordedCalls(
+    ["RANDARRAY"],
+    () => (holder.answer = answerOf(formula)),
+    () => scripted,
+  );
+  return { cells: holder.answer?.cells ?? [], draws: calls.length };
+}
+
 const countedIn = (formula: string): { answer: Answer; calls: string[] } => {
   const holder: { answer?: Answer } = {};
   const calls = recordedCalls(COUNTED, () => (holder.answer = answerOf(formula)));
@@ -77,21 +93,14 @@ describe("a one-cell call operand of a function taking one value", () => {
   });
 
   it("answers from the one value it drew", () => {
-    const draws = [0, 4];
-    const scripted = (): FormulaValue => [[draws.shift() ?? 0]];
-    const holder: { answer?: Answer } = {};
-    const calls = recordedCalls(
-      ["RANDARRAY"],
-      () => (holder.answer = answerOf("=ROMAN(499,RANDARRAY(1,1,0,4,TRUE))")),
-      () => scripted,
-    );
-    assert.deepEqual(calls, ["RANDARRAY"]);
-    assert.deepEqual(holder.answer?.cells, [["CDXCIX"]]);
+    assert.deepEqual(drawnIn("=ROMAN(499,RANDARRAY(1,1,0,4,TRUE))", [0, 4]), { cells: [["CDXCIX"]], draws: 1 });
   });
 
-  it("leaves two operands written alike to the call, which draws each as on main, so neither stands for the other", () => {
-    const { calls } = countedIn("=ATAN2(RANDARRAY(1,1)+1,RANDARRAY(1,1)+1)");
-    assert.deepEqual(calls, ["RANDARRAY", "RANDARRAY", "RANDARRAY", "RANDARRAY"]);
+  it("is read once by an Analysis ToolPak function, which still refuses a logical value", () => {
+    ["=EDATE(45000,SEQUENCE(1))", "=WORKDAY(45000,SEQUENCE(1))", "=MROUND(5,SEQUENCE(1))"].forEach((formula) => {
+      assert.deepEqual(countedIn(formula).calls, ["SEQUENCE"], formula);
+    });
+    assert.deepEqual(answerOf("=MROUND(5,LET(x,TRUE,x))").cells, [["#VALUE!"]]);
   });
 
   it("is read again where its value is an error, so the call reports the failure as before", () => {
@@ -112,6 +121,24 @@ describe("a one-cell call operand of a function taking one value", () => {
     assert.deepEqual(answerOf("=ISBLANK(FILTER(D9,TRUE))").cells, [[false]]);
     assert.deepEqual(answerOf("=LEN(VSTACK(D9))").cells, [[1]]);
     assert.deepEqual(answerOf('=LEN(VSTACK("a""b"))').cells, [[3]]);
+  });
+});
+
+describe("a one-cell call operand whose value another reading may not take", () => {
+  it("leaves an operand written again to the call, which draws each as on main, so neither stands for the other", () => {
+    assert.deepEqual(drawnIn("=ATAN2(RANDARRAY(1,1),RANDARRAY(1,1))", [1, 2, 3, 4]), { cells: [[Math.atan2(4, 3)]], draws: 4 });
+    assert.equal(countedIn("=ATAN2(RANDARRAY(1,1)+1,RANDARRAY(1,1)+1)").calls.length, MAIN_ALIKE_DRAWS);
+    [
+      ["=ROUND(RANDARRAY(1,1,2,3,TRUE),RANDARRAY(1,1,2,3,TRUE)+1)", 2],
+      ["=ROUND(RANDARRAY(1,1,2,3,TRUE)+1,RANDARRAY(1,1,2,3,TRUE))", 3],
+    ].forEach(([formula, answer]) => {
+      assert.deepEqual(drawnIn(String(formula), [2, 3, 2, 3]), { cells: [[answer]], draws: 4 }, String(formula));
+    });
+  });
+
+  it("leaves an operand to the call where a callback body written like it draws anew", () => {
+    const formula = "=MAKEARRAY(RANDARRAY(1,1,2,3,TRUE),1,LAMBDA(i,j,RANDARRAY(1,1,2,3,TRUE)))";
+    assert.deepEqual(drawnIn(formula, [2, 3, 2, 3, 2]), { cells: [[2], [3], [2]], draws: 5 });
   });
 });
 
