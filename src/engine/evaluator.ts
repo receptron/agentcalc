@@ -3,7 +3,16 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead } from "./argumentReadAhead";
+import { withComputedRanges } from "./computedRangeReads";
+import {
+  type ReadAhead,
+  emptyArgumentError,
+  errorOfArgument,
+  rangeReadingOf,
+  readAheadFirst,
+  refusesLogicalAhead,
+  resolutionRangeRead,
+} from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
 import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
@@ -195,7 +204,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
-  const resolved = withRangeChainsBoundedInEvaluatorForm(resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context)));
+  // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
+  const ranges = new Map<string, FormulaValue>();
+  const resolved = withRangeChainsBoundedInEvaluatorForm(
+    resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
+  );
   const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
@@ -262,7 +275,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
-      const reading = rangeReadingOf(context);
+      const reading = rangeReadingOf(context, ranges);
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
@@ -273,6 +286,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
+      const readers = withComputedRanges(context, ranges);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
@@ -286,22 +300,22 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             functionName: normalizedFuncName,
             getCellValue: context.getCellValue,
             getRangeValues: context.getRangeValues,
-            getRangeValuesRaw: context.getRangeValuesRaw,
-            getRangeValuesKeepingBlanks: context.getRangeValuesKeepingBlanks,
+            getRangeValuesRaw: readers.getRangeValuesRaw,
+            getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
             getFilledRangeValues: context.getFilledRangeValues,
-            getCriteriaRangeCells: context.getCriteriaRangeCells,
+            getCriteriaRangeCells: readers.getCriteriaRangeCells,
             getSparseRangeValues: context.getSparseRangeValues,
             getRowLocalExpression: context.getRowLocalExpression,
             countFilledCells: context.countFilledCells,
-            evaluateFormula: readAheadFirst(readAhead, failureAsValue(context.evaluateFormula, failsWhole)),
-            evaluateValue: context.evaluateValue && failureAsValue(context.evaluateValue, failsWhole),
-            evaluateKeepingBlanks: context.evaluateKeepingBlanks && failureAsValue(context.evaluateKeepingBlanks, failsWhole),
-            getCalledTableKeepingBlanks: context.getCalledTableKeepingBlanks,
+            evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
+            evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
+            evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
+            getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
             getRangeNumbersKeepingBlanks: context.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
-            evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
-            getRangeGrid: context.getRangeGrid,
+            evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
+            getRangeGrid: readers.getRangeGrid,
             getRangeGridCells: context.getRangeGridCells,
             valueOnlyRange: context.valueOnlyRange,
             isCellEmpty: context.isCellEmpty,

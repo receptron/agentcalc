@@ -3,6 +3,7 @@
  * proportions with the pooled variance, and statsmodels' mcnemar test of a paired 2×2 table.
  */
 
+import { scaledOnce } from "./scaled-once-math";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { binomialCdf, chiSquareUpper } from "./distribution-families-math";
 import { normalCdf, normalUpperTail } from "./distribution-math";
@@ -47,7 +48,11 @@ export interface McNemarOptions {
 export function mcnemar([, b = 0, c = 0]: readonly number[], { exact, correction }: McNemarOptions): number | SpreadsheetError {
   const discordant = b + c;
   if (!Number.isFinite(discordant)) return NUM_ERROR;
-  if (exact) return Math.min(1, TWO_SIDES * binomialCdf(Math.min(b, c), discordant, HALF));
+  if (exact)
+    return Math.min(
+      1,
+      scaledOnce(TWO_SIDES, (scale) => binomialCdf(Math.min(b, c), discordant, HALF, scale)),
+    );
   if (discordant === 0) return DIV_ZERO_ERROR;
   const statistic = (Math.abs(b - c) - (correction ? CONTINUITY : 0)) ** 2 / discordant;
   return chiSquareUpper(statistic, MCNEMAR_DOF);

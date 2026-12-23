@@ -1,8 +1,8 @@
 /**
  * A power with a tiny exponent r: where the plain recurrence's weights (r + 1)·j − k are off r·j + (j − k) by more than
- * the limit of a step's terms' sizes (1 + 1.2e-16 is 1.0000000000000002, which keeps none of r's digits), the scaled
- * route answers,
- * each weight rounded once. Checked against the closed form of (A + B·x)^r, whose factors (r − (k − 1))/k each keep their
+ * the limit of a step's terms' sizes (1 + 1.2e-16 is 1.0000000000000002, which keeps none of r's digits), the exact
+ * route answers every order, each weight exact. Fixed cases are tests/tools/generate_taylor_power_reference.py's
+ * (mpmath from the inputs as doubles). Checked against the closed form of (A + B·x)^r, whose factors (r − (k − 1))/k each keep their
  * precision, at every coefficient that is a normal number, whatever the others are. Rerun with TAYLOR_TINY_SEED=<seed>.
  */
 import { describe, it } from "node:test";
@@ -79,11 +79,10 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
   });
 });
 
-// Each lost a weight, and in each main's answer at some order, plain or past another loss, lies outside the scaled
-// route's bound, at times at an order that reads no lost weight: the weight check bounds a step's own error, not what it carries
-// forward. All are mpmath's values at 2000 bits from the inputs as doubles, within an ulp; main's are given where they
-// were a number.
-describe("where a weight is lost, an order outside the scaled route's bound takes the vouched answer", () => {
+// Each lost a weight, and in each main's answer at some order, plain or past another loss, was off, at times at an
+// order that reads no lost weight: the weight check bounds a step's own error, not what it carries forward. Main's
+// answers are given where they were a number.
+describe("where a weight is lost, every order is answered correctly rounded", () => {
   it("answers x³ of (6E307 + 1E308·x² + 6E307·x³)^1E-17, where 3·a0 overflows (main: 0, then NaN)", () => {
     assert.deepEqual(
       powerSeries([6e307, 0, 1e308, 6e307, 0], 1e-17),
@@ -104,7 +103,7 @@ describe("where a weight is lost, an order outside the scaled route's bound take
   });
   it("answers orders 6 to 8 of (1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52), main's about a third off", () => {
     const series = powerSeries([1e-200, 0, 0, 1e-100, 0, 0, 0, 1e-124, 1e-124], 1 + 2 ** -52);
-    assert.deepEqual(series?.slice(6), [1.1102230246250434e-16, 9.999999999998981e-125, 9.99999999999898e-125]);
+    assert.deepEqual(series?.slice(6), [1.1102230246250433e-16, 9.99999999999898e-125, 9.99999999999898e-125]);
   });
   it("answers a finite x³ of (1E-10 + 1E-10·x² + 1.1905666490092216E304·x³)^1.51E-6, where main's quotient overflows", () => {
     assert.deepEqual(powerSeries([1e-10, 0, 1e-10, 1.1905666490092216e304], 1.51e-6)?.slice(3), [1.7976931348619559e308]);
@@ -113,14 +112,15 @@ describe("where a weight is lost, an order outside the scaled route's bound take
     const c = 3.66002680525731e-104;
     assert.deepEqual(powerSeries([1e200, 0, 0, 0, 0, 0, 0, c, c], 0.00005916)?.slice(7), [2.2250738585074227e-308, 2.2250738585074227e-308]);
   });
-  it("answers x⁷ and x⁸ of (1 + x³ + x⁵ + 0.875049009·x⁷ + 1.875·x⁸)^0.000049009 an ulp apart, as mpmath does", () => {
+  it("answers x⁷ and x⁸ of (1 + x³ + x⁵ + 0.875049009·x⁷ + 1.875·x⁸)^0.000049009 equal, as exact fractions do", () => {
+    // Exact fractions put both in the same double's rounding interval.
     const series = powerSeries([1, 0, 0, 1, 0, 1, 0, 0.875049009, 1.875], 0.000049009);
-    assert.deepEqual(series?.slice(7), [0.000042885276882081004, 0.000042885276882081]);
+    assert.deepEqual(series?.slice(7), [4.2885276882081e-5, 4.2885276882081e-5]);
   });
 });
 
-describe("an order keeps main's answer where it lies within the scaled route's bound", () => {
-  it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
+describe("the plain recurrence answers wherever its weights keep their precision and its range and product checks pass", () => {
+  it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones and no step leaves the range", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
       powerSeries(
@@ -135,12 +135,12 @@ describe("an order keeps main's answer where it lies within the scaled route's b
     assert.ok((at2j(15, -9007199254741086, 33, 4904419994206522368) ?? 0) < 0);
   });
 
-  it("takes the scaled route, each weight rounded once, once the plain weights are off by more than the limit", () => {
+  it("takes the exact route once the plain weights are off by more than the limit", () => {
     // r·3 + (3 − 6) is 3·2^-52, which (r + 1)·3 − 6 rounds to 0 and r·3 + (3 − 6) to 4·2^-52; exact: r(r − 1)·2^99.
     assertClose(powerSeries([1, 0, 0, 2 ** 50, 0, 0, 0], 1 + 2 ** -52)?.[6], 140737488355328.03, "one term at x^6");
-    // A weight is lost here, but main's answer lies within the scaled route's bound and stands; close to the exact one.
+    // A weight is lost here.
     assertClose(powerSeries([1, 1, 0, 1, 0, 1, -0.5, -3.45], 0.000100001)?.[7], 0.000019226575403433913, "x^7");
-    // Plain coefficients carried into a scaled step lost digits here; its weights stay within the step's own rounding.
+    // Plain coefficients carried into a later step lost digits here.
     assertClose(powerSeries([1, 1, 0, 0.054], 0.0000300058)?.[3], 0.000011621796363819123, "x^3");
     // (r + 1)·1 − 2 rounds to 0 for r·1 − 1 = 2^-52: the x² coefficient, 0 on main, is r(r − 1)/2·1.3², from fractions.
     assertClose(powerSeries([1, 1.3, 0, 0.3661666666666667], 1 + 2 ** -52)?.[2], 1.876276911616515e-16, "x^2");
@@ -150,27 +150,27 @@ describe("an order keeps main's answer where it lies within the scaled route's b
     // A step that cancels is no reason to leave the plain route: these are main's answers, bit for bit.
     assert.equal(powerSeries([1, 3.4, 5.7280956000000005], 0.005)?.[2], -0.00011502199999999588);
     assert.equal(powerSeries([1, 1.5516025371560476, 1.9273347475755516], 0.0001839667864698764)?.[2], 0.00013315901934267665);
-    // A weight lost at order 9 (exponent 2 + 2^-51, only j = 3 there) leaves order 8, judged kept, as main answers it.
+  });
+
+  it("answers every order of a series that lost a weight correctly rounded, the ones before the loss included", () => {
+    // A weight lost at order 9 (exponent 2 + 2^-51, only j = 3 there); main 1.9737298215558357e-16 at order 9.
     const nearTwo = powerSeries([1, 0, 0, 1, 3.09, 0, 0, 0, -4.75, 0], 2 + 2 ** -51);
-    assert.equal(nearTwo?.[8], 0.04810000000000336);
-    assert.equal(nearTwo?.[9], 1.4802973661668763e-16); // exact fractions; main 1.9737298215558357e-16
-    // Order 10's answer, past the order-9 loss, lies within the scaled route's bound and is main's.
+    assert.deepEqual(nearTwo?.slice(8), [0.04810000000000337, 1.4802973661668763e-16]);
     const pastLost = powerSeries([1, 0, 0, 1, 0, 3.13, 0, 0, 0, 0, -4.869], 2 + 2 ** -51);
-    assert.deepEqual([pastLost?.[9], pastLost?.[10]], [1.4802973661668763e-16, 0.05890000000000413]);
-    // Order 8 lost a weight (main 0; exact 1.110223024625159e-16), and orders 9 and 10 read it, but main's answers to
-    // them lie within the scaled route's bound, so they stand: both correctly rounded or closer than the scaled ones.
+    assert.deepEqual(pastLost?.slice(9), [1.4802973661668763e-16, 0.05890000000000415]);
+    // Order 8 lost a weight (main 0), and orders 9 and 10 read it.
     const near7 = (a9: number, a10: number) => powerSeries([1, 1, 0, 0, 0, 0, 0, 0, 0, a9, a10], 7 + 2 ** -50);
     assertClose(near7(10.7, -62.916000000000004)?.[8], 1.110223024625159e-16, "x^8");
     assert.equal(near7(10.7, -62.916000000000004)?.[10], 8.98800000000001);
-    assert.equal(near7(2.9, -17.330399999999997)?.[10], 0.48720000000002983); // exact rounds to …3283
-    // A weight that rounds to 0 at order 2 (main 0); order 3, correctly rounded on main, lies within the bound and stays.
+    assert.deepEqual(near7(2.9, -17.330399999999997)?.slice(8), [1.110223024625159e-16, 20.3, 0.48720000000003283]);
+    // A weight that rounds to 0 at order 2 (main 0); order 3 is correctly rounded either way.
     assert.equal(powerSeries([1, 1.3, 0, 0.3661666666666667], 1 + 2 ** -52)?.[3], 0.3661666666666667);
     const late = Array.from({ length: 51 }, (_, k) => (k === 0 || k === 25 ? 1 : k === 50 ? 0.35 : 0));
     assert.equal(powerSeries(late, 0.3)?.[50], 0);
   });
 });
 
-describe("a coefficient below the normal numbers leaves the others to the scaled route", () => {
+describe("a coefficient below the normal numbers beside normal ones", () => {
   // mpmath at 4000 bits from the inputs as doubles; main answered 0 at x and every order after.
   it("answers x of (1E-100 + 1.2347E-320·x)^0.3 with two zero orders after it, as with none", () => {
     const expected = [1.0000000000000025e-30, 3.704010146871835e-251];
@@ -178,15 +178,12 @@ describe("a coefficient below the normal numbers leaves the others to the scaled
     expected.forEach((value, k) => assertClose(powerSeries([1e-100, 1.2347e-320], 0.3)?.[k], value, `alone k = ${k}`));
   });
 
-  it("keeps the plain answer at a subnormal order where a lost weight sends the others to the scaled route", () => {
-    // Weight 2^-52 at x², lost in (r + 1)·2 − 2; x's scaled 1.6296927674613E-311 is subnormal, so the plain value stands
-    // there, and x² is mpmath's (4000 bits from the inputs as doubles), where main answered 2.2204460492503387E-16.
-    const series = powerSeries([2 ** 100, 2 ** -880, 2 ** 100], 3 * 2 ** -54);
-    assert.equal(series?.[1], 2.1729236899484e-311);
-    assertClose(series?.[2], 1.665334536937754e-16, "x²");
+  it("rounds a subnormal order once where a lost weight sends the series to the exact route", () => {
+    // The weight 2r at x², lost in (r + 1)·2 − 2. Main answered 2.1729236899484E-311 at x and 2.2204460492503387E-16 at x².
+    assert.deepEqual(powerSeries([2 ** 100, 2 ** -880, 2 ** 100], 3 * 2 ** -54), [1.0000000000000115, 1.6296927674613e-311, 1.665334536937754e-16]);
   });
 
-  it("answers the normal orders of a tiny power whose x⁴ and x⁵ are subnormal, each order judged alone", () => {
+  it("answers the normal orders of a tiny power whose x⁴ and x⁵ are subnormal", () => {
     const expected = [1, 1.1706366342512813e-302, -6.741680765817343e-305, 5.176699950366261e-307];
     const series = powerSeries([1.1617594790877775e-9, 1.3381114695221186e-11, 0, 0, 0, 0], 1.0163564376998694e-300);
     expected.forEach((value, k) => assertClose(series?.[k], value, `k = ${k}`));
@@ -198,25 +195,24 @@ describe("the weight check works where the plain products leave the normal numbe
     // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the distance it makes lies below the smallest double; mpmath.
     assertClose(powerSeries([1e-100, 1e-300], 1e-30)?.[1], 1e-230, "1E-30 power");
     assertClose(powerSeries([1e-100, 1e-310], 1e-17)?.[1], 9.999999999999947e-228, "a subnormal term");
-    // p_4 overflows, so step 6's sum is not a number; the plain prefix stands, x³ correctly rounded as on main.
+    // p_4 overflows, so step 6's sum is not a number and the whole series is worked exactly; its x³ agrees with main's.
     assert.equal(powerSeries([1, 0.2, 1.1, 0.1, 2.5e307, 0, 0], 2)?.[3], 0.6400000000000001);
-    // The plain sum overflows at step 3, which takes the scaled route on main too; the steps before it, whose weights are
-    // not judged by the sums after it, keep main's plain answers (within a few rounding units of the exact ones).
+    // The plain sum overflows at step 3; the steps before it are answered exactly too (main: …352e-130, …898e-82).
     const nearLargest = powerSeries([5.272054970264435e300, 4.164882980287075e142, 5.632128238677979e189, 1.3358519077301025e301], 0.1);
-    assert.deepEqual(nearLargest?.slice(1, 3), [9.328694412048352e-130, 1.2615097105194898e-82]);
+    assert.deepEqual(nearLargest, [1.1808588614349875e30, 9.328694412048344e-130, 1.2615097105194888e-82, 2.992101887603807e29]);
     const overflowing = [6.574364900588989e305, 5.992916643619536e-107, -2.0269804000854493e-170, -2.361191391944885e156, 1.2659386396408081e306];
     assert.equal(powerSeries(overflowing, 2 / 3)?.[1], 4.594755182135657e-209);
-    // Main's answers at orders 1 to 3, before the overflow; a weight check run past it marked them lost.
+    // Orders 1 to 3, before the overflow, correctly rounded; a weight check run past the overflow must not throw.
     const pastLoss = [
       9.991564750671387e306, 5.770556449890136e274, 1.4349780082702637e307, 5.659777641296386e27, -2.625744819641113e121, -2.1699326038360596e61,
       -2.65010404586792e271,
     ];
-    assert.deepEqual(powerSeries(pastLoss, 1 / 3)?.slice(1, 4), [4.146427736865944e69, 1.0311020552268836e102, -3.970037235582248e69]);
-    // Main's answer at order 5, past an overflow; a weight check run there marked it lost and moved it.
+    assert.deepEqual(powerSeries(pastLoss, 1 / 3)?.slice(1, 4), [4.146427736865943e69, 1.0311020552268836e102, -3.9700372355822474e69]);
+    // Order 5, past an overflow, correctly rounded.
     const judgedPast = [
       7.960500717163085e306, 1.2229557037353515e180, 1.1148853302001954e-103, 1.220108985900879e307, -2.968843460083008e105, -11115.93723297119,
     ];
-    assert.equal(powerSeries(judgedPast, 1 / 3)?.[5], 1.3375764818177386e-152);
+    assert.equal(powerSeries(judgedPast, 1 / 3)?.[5], 1.3375764818177388e-152);
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {

@@ -17,6 +17,7 @@ import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg } from "./table-args";
 import { wordArg } from "./wordArg";
+import { withTableRead } from "./tableReadServed";
 
 const PARAMETER_AT = 7;
 
@@ -37,7 +38,7 @@ function trialsArg(args: string[], context: FunctionContext, read: OlsData): num
   if (grid.length !== 1 || grid[0]?.length !== 1) return weightsArg(args, context, read, PARAMETER_AT, grid);
   const only = grid[0]?.[0];
   if (isSpreadsheetErrorValue(only)) return only;
-  const trials = optionalNumberArg(args, context, PARAMETER_AT, 1);
+  const trials = optionalNumberArg(args, withTableRead(context, args[PARAMETER_AT] ?? "", grid), PARAMETER_AT, 1);
   return isSpreadsheetErrorValue(trials) ? trials : ones.map(() => trials);
 }
 

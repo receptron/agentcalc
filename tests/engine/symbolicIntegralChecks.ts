@@ -29,9 +29,32 @@ export const FUNCTIONS = ["EXP", "SIN", "COS", "SINH", "COSH"];
 
 export const coefficient = (random: Random): string => `(${pick(random, SMALL)})`;
 
-/** A sum of one to three terms, each a coefficient times a shape. */
-export const generatedBody = (random: Random, shapes: readonly ((random: Random) => string)[]): string =>
-  Array.from({ length: 1 + Math.floor(random() * 3) }, () => `${coefficient(random)}*${pick(random, shapes)(random)}`).join(" + ");
+// Points inside every generated shape's domain, off 0 where x^0 has no value.
+const SAMPLE_POINTS = [-2.2, 0.3, 1.7];
+// A sum of terms that is constant moves by no more than rounding, relative to its largest term.
+const CONSTANT_SUM_AGREEMENT = 1e-9;
+
+/** Whether the terms add up to a constant at the sample points: a sum the engine reads as a constant only through its identities. */
+function sumsToConstant(terms: readonly string[]): boolean {
+  const values = terms.map((term) => SAMPLE_POINTS.map((at) => valueAt(term, at)));
+  const finite = values.flat().filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  if (finite.length !== terms.length * SAMPLE_POINTS.length) return false;
+  const sums = SAMPLE_POINTS.map((_, k) => terms.reduce((sum, _term, i) => sum + Number(values[i]?.[k]), 0));
+  const largest = Math.max(1, ...finite.map(Math.abs));
+  return sums.every((sum) => Math.abs(sum - (sums[0] ?? 0)) <= CONSTANT_SUM_AGREEMENT * largest);
+}
+
+/** Whether two or more of the terms add up to a constant, as `(-2)*(x + 0.5)^2 + (2)*(-x - 0.5)^2` does. */
+function hasConstantSubsum(terms: readonly string[]): boolean {
+  const subsets = Array.from({ length: 2 ** terms.length }, (_, mask) => terms.filter((_term, i) => (mask >> i) & 1));
+  return subsets.some((subset) => subset.length > 1 && sumsToConstant(subset));
+}
+
+/** A sum of one to three terms, each a coefficient times a shape, redrawn while some of its terms add up to a constant. */
+export function generatedBody(random: Random, shapes: readonly ((random: Random) => string)[]): string {
+  const terms = Array.from({ length: 1 + Math.floor(random() * 3) }, () => `${coefficient(random)}*${pick(random, shapes)(random)}`);
+  return hasConstantSubsum(terms) ? generatedBody(random, shapes) : terms.join(" + ");
+}
 
 /** F' against f at a point, both through the engine; true where f has no value there. */
 export function derivativeMatches(body: string, text: string, point: number): boolean {

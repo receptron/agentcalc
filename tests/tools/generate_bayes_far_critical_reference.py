@@ -272,16 +272,16 @@ ISSUE_CASES = [
     ((0.0, 1.0, 7.5875e-20, 7.5875e-120), 1.2e-16),
     ((0.0, 1.0, 8e-20, 8e-120), 1.2e-16),
     # Pairs a 15-digit level step apart, one on each side of the cap: where 1 − level rounds to 1 (below the cap the
-    # search answers 0), and where it does not (below the cap the search answers from its rounded tail).
+    # search answered 0 before #318), and where it does not (below the cap it answered from its rounded tail then).
     ((0.0, 1.0, 6e-21, 6e-121), 8.79260883653913e-18),
     ((0.0, 1.0, 6e-21, 6e-121), 8.79260883653912e-18),
     ((0.0, 1.0, 1.63e-19, 1.63e-119), 2.38327648903399e-16),
     ((0.0, 1.0, 1.63e-19, 1.63e-119), 2.383276489034e-16),
 ]
 # Past the cap by more than a 15-digit step, with a half-width past the largest double where the search's is not.
-# The third review's: t below the cap where 1 − level rounds to 1 (the search answers 0, at two β; at β = 6.37e-20 the
-# exact half-width is past the largest double, so it has no reference here), and just past it where the search answers
-# from its rounded tail, at β = α and near the largest double.
+# The third review's: t below the cap where 1 − level rounds to 1 (the search answered 0 before #318, at two β; at β = 6.37e-20 the
+# exact half-width is past the largest double, so it has no reference here), and just past it where the search answered
+# from its rounded tail then, at β = α and near the largest double.
 REVIEW_CASES = [
     ((0.0, 1.0, 6.37e-22, 6.37e-120), 9.34910600103248e-19),
     ((0.0, 1.0, 6.37e-22, 6.37e-22), 9.34910600103248e-19),
@@ -299,10 +299,10 @@ SERIES_EDGE_CASES = [
     ((0.0, 1.0, 6.71180930306702e-07, 6.71180930306702e-07), 0.000961397893993318),
     ((0.0, 1.0, 9.62701780435717e-07, 9.62701780435717e-07), 0.00137833689767473),
 ]
-# A level so small that 1 − level rounds to 1, where the search's tail is ½ and its critical value 0.
+# A level so small that 1 − level rounds to 1, where the search's tail was ½ and its critical value 0 before #318.
 ROUNDED_AWAY_CASES = [((0.0, 1.0, 1.83e-20, 1.83e-200), 3e-17)]
 # Degrees of freedom at which the search's answers just below the cap were sampled within the suite's tolerance; at
-# smaller ones the search's rounded tail (1 − level)/2 moves the critical value by more.
+# smaller ones the search's rounded tail (1 − level)/2, its target before #318, moved the critical value by more.
 SWITCH_DFS = [0.02, 0.004, 0.001, 1e-4]
 SWITCH_SLACK = 1e-9
 SWITCH_SCALE_SQUARED = 1e-200
