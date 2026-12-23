@@ -51,13 +51,15 @@ function bracketFrom(f: (x: number) => number, target: number, low: number): Bra
   return Number.isNaN(f(state.high)) ? bracketBeforeNaN(f, target, state) : state;
 }
 
-/** The x in the bracket where f reaches target, to neighbouring doubles: the nearer of the two. */
-function bisected(f: (x: number) => number, target: number, bracket: Bracket): number {
+/** The x in the bracket where f reaches target, to neighbouring doubles: the nearer of the two; #NUM! when f has no value inside it, so the bracket cannot be resolved. */
+function bisected(f: (x: number) => number, target: number, bracket: Bracket): number | SpreadsheetError {
   const state = { ...bracket };
   for (let step = 0; step < MAX_HALVINGS; step += 1) {
     const middle = state.low + (state.high - state.low) / 2;
     if (middle <= state.low || middle >= state.high) break;
-    if (f(middle) < target) state.low = middle;
+    const value = f(middle);
+    if (Number.isNaN(value)) return NUM_ERROR;
+    if (value < target) state.low = middle;
     else state.high = middle;
   }
   return f(state.high) - target <= target - f(state.low) ? state.high : state.low;

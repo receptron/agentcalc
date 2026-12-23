@@ -25,6 +25,10 @@ const TIGHT_TOLERANCE = 1e-9;
 // A target a few resolution limits above alpha is answered to about this share.
 const RESOLVED_TOLERANCE = 1e-6;
 
+/** actual / expected within RESOLVED_TOLERANCE of 1, for answers far below 1 where an absolute tolerance would accept anything near 0. */
+const ratioNear = (actual: CellValue, expected: number, label: string): void =>
+  assert.ok(typeof actual === "number" && Math.abs(actual / expected - 1) <= RESOLVED_TOLERANCE, `${label}: ${String(actual)} vs ${expected}`);
+
 const one = (formula: string): CellValue => spilledBeside(formula, [[""]])[0]?.[0] ?? "";
 
 interface PowerCase {
@@ -209,12 +213,14 @@ describe("POWER.ANOVA's and POWER.CHISQ's solves at their limits", () => {
 
   it("answer targets just past the limit, and refuse a design whose computed critical value misses alpha", () => {
     // λ = 2 · gain / (Q(k/2 + 1, c/2) − Q(k/2, c/2)) at c = scipy 1.18.1's chi2.isf(alpha, k), in mpmath; λ² terms are below the tolerance.
-    near(one("=POWER.CHISQ(, 20, 0.05, 0.05 + 1e-10)"), 6.6067369984130035e-6, RESOLVED_TOLERANCE, "just past the limit");
-    near(one("=POWER.CHISQ(, 20, 0.9, 0.9 + 2e-10)"), 1.4179424073940151e-5, RESOLVED_TOLERANCE, "alpha 0.9");
+    ratioNear(one("=POWER.CHISQ(, 20, 0.05, 0.05 + 1e-10)"), 6.6067369984130035e-6, "just past the limit");
+    ratioNear(one("=POWER.CHISQ(, 20, 0.9, 0.9 + 2e-10)"), 1.4179424073940151e-5, "alpha 0.9");
     assert.equal(one("=POWER.CHISQ(, 20, 0.05, 0.05000000006, 5e14)"), "#NUM!");
     assert.equal(one("=POWER.CHISQ(1, 20, 0.05, , 5e14)"), "#NUM!");
     assert.equal(one("=POWER.ANOVA(1e-154, 1e308, 0.9)"), "#NUM!");
     assert.equal(one("=POWER.ANOVA(, 1e308, 0.9, 0.95)"), "#NUM!");
+    // At a million groups some n are refused, so a search for n meets them inside its bracket and cannot resolve it.
+    assert.equal(one("=POWER.ANOVA(0.0001, , 0.05, 0.050017, 1000000)"), "#NUM!");
   });
 
   it("search n up to the largest number, and no further", () => {
