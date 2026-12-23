@@ -64,6 +64,11 @@ COMPLEMENTED_DRAWS = 40
 UNCERTAIN_ROWS = 2
 UNCERTAIN_SEARCH = 20000
 RELATIVE_RESIDUAL_ERROR = mpmath.mpf(2) ** -86
+# Levels whose capped critical value's side of the cap is read where the residual cannot tell it: Codex's round-5 level,
+# whose root is just past the cap, and a level a little below it, whose root is below. (level, ν)
+CAP_SIDE_LEVEL = 1.0710802328657323e-5
+CAP_SIDE_DF = 1.4901161193957747e-8
+CAP_SIDES = [(CAP_SIDE_LEVEL, CAP_SIDE_DF), (CAP_SIDE_LEVEL * (1 - 2.0**-40), CAP_SIDE_DF)]
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)
@@ -152,6 +157,11 @@ def uncertain_rows():
     raise AssertionError("no uncertain residual found")
 
 
+def cap_side_row(level, df):
+    """Whether the capped critical value's root is past the cap: the mass there below level / 2."""
+    return {"level": level, "df": df, "past": bool(measure(BRACKET_CAP, df, False) < mpmath.mpf(level) / 2)}
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
     assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
@@ -161,7 +171,9 @@ def main():
     criticals = [critical_row(df, level) for df, level in CRITICALS]
     complemented = [complemented_row(*spec) for spec in COMPLEMENTED] + drawn_complemented()
     groups = {"examples": examples, "drawn": drawn, "boundaries": boundaries, "criticals": criticals, "complemented": complemented}
-    FIXTURE.write_text(json.dumps({**groups, "uncertain": uncertain_rows()}, indent=2) + "\n")
+    sides = [cap_side_row(level, df) for level, df in CAP_SIDES]
+    assert [row["past"] for row in sides] == [True, False], "the cap-side rows lost their sides"
+    FIXTURE.write_text(json.dumps({**groups, "uncertain": uncertain_rows(), "capSides": sides}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

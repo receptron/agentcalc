@@ -14,6 +14,8 @@ import {
 } from "../../src/engine/functions/distribution-math.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { SMALLEST_NORMAL } from "../../src/engine/decimalText.ts";
+import { SUBNORMAL_TARGET_SCALE } from "../../src/engine/functions/subnormal-target-math.ts";
 import {
   certainPairRootShare,
   logRateInLogT,
@@ -21,6 +23,7 @@ import {
   POLISH_BELOW_DF,
   POLISH_FROM_DF,
   polishedStudentRoot,
+  readsPairResidual,
   RELATIVE_RESIDUAL_ERROR,
 } from "../../src/engine/functions/student-quantile-polish-math.ts";
 import { measureRatioExcess, studentCdfAboveMedian, studentCdfAboveMedianPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
@@ -96,6 +99,17 @@ const isResidualRow = (value: unknown): value is ResidualRow =>
   typeof Reflect.get(value, "falling") === "boolean";
 const COMPLEMENTED = groupOf("complemented", isResidualRow);
 const UNCERTAIN = groupOf("uncertain", isResidualRow);
+interface CapSideRow {
+  level: number;
+  df: number;
+  past: boolean;
+}
+const isCapSideRow = (value: unknown): value is CapSideRow =>
+  typeof value === "object" &&
+  value !== null &&
+  ["level", "df"].every((key) => typeof Reflect.get(value, key) === "number") &&
+  typeof Reflect.get(value, "past") === "boolean";
+const CAP_SIDES = groupOf("capSides", isCapSideRow);
 // Boundary rows that are a q and the next double at the same ν.
 const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
@@ -116,6 +130,21 @@ function unitsApart(a: number, b: number): number {
   return state.count;
 }
 
+describe("the side of a cap at a fractional ν (#152)", () => {
+  it("falls back to the measure's own test at a cap where the residual cannot tell the side", () => {
+    assert.ok(Number.isFinite(studentCritical(BELOW_LARGEST.level, BELOW_LARGEST.df)));
+    assert.equal(isCappedStudentCriticalPastCap(BELOW_CAP.level, BELOW_CAP.df), false);
+  });
+
+  it("reads the side of the cap from the central mass's own test where the residual cannot tell it", () => {
+    assert.deepEqual(
+      CAP_SIDES.map(({ past }) => past),
+      [true, false],
+    );
+    CAP_SIDES.forEach(({ level, df, past }) => assert.equal(isCappedStudentCriticalPastCap(level, df), past, `level ${level}, ν ${df}`));
+  });
+});
+
 describe("Student's t quantile at a fractional ν (#152)", () => {
   it("is mpmath's root, or a neighbour of it, at #152's examples and generated ν and q", () => {
     assert.equal(EXAMPLES.length, EXAMPLE_COUNT);
@@ -133,11 +162,6 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
       else assert.ok(unitsApart(found, t) <= UNITS_ALLOWED, `ν ${df}, q ${q}: ${found} against ${t}`);
       assert.ok(cappedStudentUpperQuantile(q, df) <= BRACKET_CAP);
     });
-  });
-
-  it("falls back to the measure's own test at a cap where the residual cannot tell the side", () => {
-    assert.ok(Number.isFinite(studentCritical(BELOW_LARGEST.level, BELOW_LARGEST.df)));
-    assert.equal(isCappedStudentCriticalPastCap(BELOW_CAP.level, BELOW_CAP.df), false);
   });
 
   it("does not rise from one q to the next double at the same ν", () => {
@@ -210,6 +234,12 @@ describe("the polishing step's parts", () => {
       assert.equal(typeof pairRootShare(t, df, target, falling), "number");
       assert.equal(certainPairRootShare(t, df, target, falling), undefined, `ν ${df}, t ${t}`);
     });
+  });
+
+  it("reads the pair residual only for a normal target at scale 1", () => {
+    [SMALLEST_NORMAL, ROOT_SAMPLE].forEach((target) => assert.ok(readsPairResidual(target, 1), `${target}`));
+    [nextAfter(SMALLEST_NORMAL, 0), Number.MIN_VALUE].forEach((target) => assert.ok(!readsPairResidual(target, 1), `${target}`));
+    assert.ok(!readsPairResidual(ROOT_SAMPLE, SUBNORMAL_TARGET_SCALE));
   });
 
   it("polishes from POLISH_FROM_DF up whatever the q, and not below it", () => {

@@ -172,7 +172,8 @@ function ownSeriesExcess(own: SeriesSide, target: number): number {
   return ddValue(ddAdd(ddMultiply(expPair(logRatio), hypergeometricSum(own)), ddOf(-1)));
 }
 
-/** measure/target − 1, and the scale of its error: the summed series' own relative error times errorScale bounds it. */
+/** measure/target − 1, and the scale of its error near 0: the summed series' own relative error times errorScale
+ *  bounds it there; a large excess also carries its own rounding, relative to itself, which no sign test needs. */
 export interface MeasureExcess {
   excess: number;
   errorScale: number;

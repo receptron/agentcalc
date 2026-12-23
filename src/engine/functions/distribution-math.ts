@@ -18,7 +18,7 @@ import { scaledOnce } from "./scaled-once-math";
 import { linearCritical, tinyFreedomCritical } from "./small-level-critical-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
-import { certainPairRootShare, polishedStudentRoot } from "./student-quantile-polish-math";
+import { certainPairRootShare, isPolishedDf, polishedStudentRoot, readsPairResidual } from "./student-quantile-polish-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -215,16 +215,19 @@ const directionOf = (equation: QuantileEquation): number => (equation.falling ? 
 /** Whether a measure of `value` puts t below the root. */
 const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
 
-/** Whether t is below the root. Whether the root is a double at all is decided at the largest double, where a measure
- *  that keeps more than its rounding is read: the pair residual where its sign is certain, else the central mass's own test.
- *  A rounded measure there can be off by more than the root's distance from the largest double. */
-function isBelowRootAt(equation: QuantileEquation, t: number, df: number): boolean {
-  if (t !== Number.MAX_VALUE) return isBelowRoot(equation, equation.measure(t, df));
-  const share = equation.scale === 1 ? certainPairRootShare(t, df, equation.target, equation.falling) : undefined;
+/** Whether a cap t is below the root, read from a measure that keeps more than its rounding: the pair residual where its
+ *  sign is certain, else the central mass's own test, else the rounded measure. A rounded measure at a cap can be off
+ *  by more than the root's distance from it. */
+function isBelowRootAtCap(equation: QuantileEquation, t: number, df: number): boolean {
+  const share = readsPairResidual(equation.target, equation.scale) ? certainPairRootShare(t, df, equation.target, equation.falling) : undefined;
   if (share !== undefined) return share > 0;
   if (equation.reachesTarget !== undefined) return !equation.reachesTarget(t, df);
   return isBelowRoot(equation, equation.measure(t, df));
 }
+
+/** Whether t is below the root; whether the root is a double at all is decided at the largest double, as at a cap. */
+const isBelowRootAt = (equation: QuantileEquation, t: number, df: number): boolean =>
+  t === Number.MAX_VALUE ? isBelowRootAtCap(equation, t, df) : isBelowRoot(equation, equation.measure(t, df));
 
 /** A t ≥ 0 at or above the root, found by doubling from 1; NaN where the root is past the largest double. */
 const upperBracket = (equation: QuantileEquation, df: number): number => equation.rule.top(1, (t) => isBelowRootAt(equation, t, df));
@@ -258,7 +261,7 @@ function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale
     if (converged) break;
   }
   // Bounded by the rule's cap, not the bracket: the rounded measure can stop the doubling a few units short of the root.
-  return equation.scale === 1 ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), rule.cap) : state.t;
+  return readsPairResidual(equation.target, equation.scale) ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), rule.cap) : state.t;
 }
 
 /** The t with P(T > t) = q, for 0 < q < 1. */
@@ -291,13 +294,13 @@ export const studentCritical = (level: number, df: number): number => criticalOf
 export const cappedStudentCritical = (level: number, df: number): number => criticalOfLevel(level, df, CAPPED_BELOW_LARGEST);
 
 /** Whether `cappedStudentCritical(level, df)`'s root, for 0 < level < 1, is past its cap, so that it answers the cap.
- *  The side is read as the polished root reads it, from the pair residual where its sign is certain: the rounded measure's
- *  own error at a fractional ν can pass the root's distance from the cap. */
+ *  It agrees with the search's root: where that is polished, the side is read as the largest double's is; elsewhere
+ *  from the rounded measure, as the search's bisection reads it. */
 export function isCappedStudentCriticalPastCap(level: number, df: number): boolean {
   const tail = (1 - level) / 2;
   const equation = quantileEquation(tail, tail, 1, CAPPED_BELOW_LARGEST, level / 2);
-  const share = certainPairRootShare(BRACKET_CAP, df, equation.target, equation.falling);
-  return share === undefined ? isBelowRoot(equation, equation.measure(BRACKET_CAP, df)) : share > 0;
+  if (!isPolishedDf(df) || !readsPairResidual(equation.target, equation.scale)) return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
+  return isBelowRootAtCap(equation, BRACKET_CAP, df);
 }
 
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it

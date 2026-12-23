@@ -19,21 +19,27 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
   the measure is ½ less the other series. It returns an `errorScale` with the excess: 1 for the measure's own series,
   whose error against 300-bit mpmath over generated (t, ν) stays far under the bound used, 2⁻⁸⁶; ½/target where the
   measure is ½ less the other series, whose error is relative to that series (at most ½), not to the measure. A sign
-  is taken as certain only past 2⁻⁸⁶ · errorScale. The generator's `complemented` group (Codex's round-4 mass at
+  is taken as certain only past 2⁻⁸⁶ · errorScale. That bound holds near 0, where a sign is decided; a large excess
+  also carries its own final rounding, relative to itself. The generator's `complemented` group (Codex's round-4 mass at
   ν = 2⁻²⁶, masses at the capped search's top and the largest double, and drawn masses and tails on that branch) holds
   every row within that bound, and its first row is past the bound relative to the measure alone.
 - `student-quantile-polish-math.ts`: one Newton step from the search's root, share = ±excess · target/(t·f(t)), the
   rate taken through ln(t²/ν), because t² overflows long before t·f(t) underflows. The step is taken for
-  2⁻²⁶ ≤ ν < 1 and a step under 2⁻³⁰ of t (a longer one means the search stopped at its cap on purpose). The ν floor
-  makes the decision independent of q: the step's error, 2⁻⁸⁶ · measure/(t·f(t)), stays under half a unit of t where
+  2⁻²⁶ ≤ ν < 1, a target that is a normal double at scale 1 (`readsPairResidual`: a subnormal tail is worked at a
+  scale, and half a two-sided p below the smallest normal is rounded, so neither is the probability itself), and a
+  step under 2⁻³⁰ of t (a longer one means the search stopped at its cap on purpose). The ν floor makes the decision
+  independent of q on one route. Where the measure is ½ less the other series the step's error is 2⁻⁸⁶ · ½/(t·f(t));
+  at such a central root t² ≥ ν and the tail is at least ¼, so t·f(t) ≥ ν/8 and the error is at most 2⁻⁵⁸ from the
+  floor up (Codex's round-5 bound). Where it is its own series the step's error, 2⁻⁸⁶ · measure/(t·f(t)), stays under half a unit of t where
   ν·measure/(t·f(t)) is at most about 1.5 (measured over 20,000 roots), which holds from about 3.4e-10 up. Earlier
   rounds gated the step per point on the residual's error, and adjacent q or levels on either side of that gate came
   out in the wrong order.
 - `distribution-math.ts`: `studentUpperQuantileHalf` polishes an unscaled search's root, bounded by its rule's cap
   (`BracketRule.cap`), not by the bracket: the rounded tail can stop the doubling a few units short of the root.
-  Whether a root is past the largest double, and `isCappedStudentCriticalPastCap`'s side of the cap, are read from the
-  residual where its sign is past the error bound; closer, the central mass's own test or the rounded measure decides,
-  as before.
+  Whether a root is past the largest double, and `isCappedStudentCriticalPastCap`'s side of the cap where the root is
+  polished, are one rule (`isBelowRootAtCap`): the residual where its sign is past the error bound; closer, the central
+  mass's own test, else the rounded measure. Outside the polished range the cap is read from the rounded measure, as on
+  main, so it agrees with the unpolished search's own bisection (`test_normalPosteriorFarReach` holds the two together). A subnormal target's side is read as before; main misreads some of those, which #470 tracks.
 - Out of scope: a scaled (subnormal) tail target keeps the search's root, and nothing changes from ν = 1 up.
 - Scope decided with Codex after round 4: one-unit accuracy where the root is polished, and order between adjacent
   inputs on one route. Where the route changes between two adjacent inputs (the subnormal scale, the closed-form
