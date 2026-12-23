@@ -7,6 +7,7 @@
  * back as scaled numbers, so that z, p and the interval can be formed before any rounding into y's units.
  */
 
+import { twoSum } from "./double-double-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 /** Each arm's outcomes as the fit sees them. */
@@ -21,10 +22,13 @@ export interface ArmOutcomes {
 
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** The power of two nearest below the values' largest magnitude, 0 for values all 0. */
+/** The power of two at or below the values' largest magnitude, 0 for values all 0. Math.log2 can round up to the next
+ *  integer just below a power of two, and dividing by a power above the largest would round small values away. */
 export function exponentOf(values: readonly number[]): number {
   const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  return largest > 0 ? Math.floor(Math.log2(largest)) : 0;
+  if (largest === 0) return 0;
+  const estimate = Math.floor(Math.log2(largest));
+  return timesPowerOfTwo(1, estimate) > largest ? estimate - 1 : estimate;
 }
 
 const scaledBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
@@ -86,11 +90,24 @@ export function normalisedScaled({ mantissa, exponent }: ScaledNumber): ScaledNu
 
 const scaled = (value: number): ScaledNumber => normalisedScaled({ mantissa: value, exponent: 0 });
 
-/** The sum of scaled numbers, added in order in the units of the largest exponent among them. */
+/** A sum that keeps what each addition rounds away and adds it back, so a small term beside two large ones that
+ *  cancel survives. */
+function compensatedSum(values: readonly number[]): number {
+  const total = values.reduce(
+    ({ sum, carry }, value) => {
+      const [next, error] = twoSum(sum, value);
+      return { sum: next, carry: carry + error };
+    },
+    { sum: 0, carry: 0 },
+  );
+  return total.sum + total.carry;
+}
+
+/** The sum of scaled numbers, in the units of the largest exponent among them. */
 function sumOf(terms: readonly ScaledNumber[]): ScaledNumber {
   const exponents = terms.filter((term) => term.mantissa !== 0).map((term) => term.exponent);
   const exponent = exponents.length > 0 ? Math.max(...exponents) : 0;
-  return normalisedScaled({ mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term.mantissa, term.exponent - exponent), 0), exponent });
+  return normalisedScaled({ mantissa: compensatedSum(terms.map((term) => timesPowerOfTwo(term.mantissa, term.exponent - exponent))), exponent });
 }
 
 /** The effect, POM0 and POM1 from the POMs about each arm's origin: each POM its origin plus its own, the effect the

@@ -390,6 +390,37 @@ describe("TREATMENT.EFFECT and PROPENSITY at a large origin", () => {
   });
 });
 
+describe("TREATMENT.EFFECT at a power of two and beside cancelling outcomes", () => {
+  it("answers the same at four times the units of a covariate whose largest value is just below a power of two", () => {
+    const [a, b] = [2 ** -1022, 2 ** -970];
+    const xs = [0, -a, a + Number.MIN_VALUE, 0, 1, 2 - 2 ** -52];
+    const ys = [-2 * b, b, b, 1, 2, 1];
+    const [plain, scaled] = [1, 4].map((unit) =>
+      spilledBeside(
+        sixRowFormula("ra"),
+        sixRows(
+          ys,
+          xs.map((x) => unit * x),
+        ),
+      ),
+    );
+    assert.equal(typeof plain[1]?.[1], "number", JSON.stringify(plain));
+    assert.deepEqual(scaled, plain);
+  });
+
+  it("keeps a treated outcome of 1 beside control outcomes of ±2⁶⁰ that cancel", () => {
+    const h = 2 ** 60;
+    ATE_METHODS.forEach((method) => {
+      const answer = spilledBeside(sixRowFormula(method), sixRows([h, -h, 0, 1, 1, 1], [1, 2, 3, 1, 2, 3]));
+      assert.deepEqual(
+        [1, 2, 3].map((row) => answer[row]?.[1]),
+        [1, 0, 1],
+        method,
+      );
+    });
+  });
+});
+
 describe("TREATMENT.EFFECT on a near-collinear design", () => {
   const ys = [1, -1, -1, 1, 1.4, 1.4, 1.4, 1.4];
   const ts = [0, 0, 0, 0, 1, 1, 1, 1];

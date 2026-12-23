@@ -32,7 +32,7 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
 - statsmodels' `ipw_ra` results slice the propensity parameters as the last six, so they run only with five covariates.
   The generator uses statsmodels unpatched for five covariates and, for other widths, replaces that one slice with the
   propensity model's parameter count, checking that the line it replaces is there.
-- `PROPENSITY(treat, covariates)`: each row's fitted probability, laid out as treat, from the same prepared logit design TREATMENT.EFFECT weights by (so it does not depend on a covariate's units, which LOGIT.PREDICT on main does: #511).
+- `PROPENSITY(treat, covariates)`: each row's fitted probability, laid out as treat, from the same prepared logit design TREATMENT.EFFECT weights by (so it does not depend on a covariate's origin or a power-of-two change of its units; LOGIT.PREDICT on main depends on a large covariate's units: #511). Other changes of units can alter rounding, which near-collinearity amplifies; the guarantee was narrowed to that with Codex in review.
 - Refusals: a cell that is not a number `#VALUE!`; covariates of a shape that does not fit y `#REF!` (as OLS); treat of
   another shape than y `#N/A`; treat other than 0 and 1 with both present `#NUM!`; a model the method uses that is
   unidentified or does not settle (separation, a rank-deficient arm, an arm with no more rows than the constant and
