@@ -57,6 +57,14 @@
       "reach": 1.0975440235146934e-168
     },
     {
+      "kind": "subnormal t",
+      "level": 5e-324,
+      "df": 1.0,
+      "kappa": 5e-324,
+      "beta": 1e300,
+      "reach": 4.937728461864739e-12
+    },
+    {
       "kind": "tiny df cap",
       "level": 5e-324,
       "df": 1e-323,
@@ -119,6 +127,14 @@
       "kappa": 4.0,
       "beta": 4.4e-323,
       "reach": 1.2397382964767436e164
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 5e-324,
+      "df": 1e-323,
+      "kappa": 5e-324,
+      "beta": 1.0,
+      "reach": 3.315429749130119e161
     }
   ]
 }

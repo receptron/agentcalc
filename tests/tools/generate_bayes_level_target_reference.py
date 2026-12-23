@@ -66,6 +66,8 @@ SUBNORMAL_T_CASES = [
     (1e-315, 1e-3, 1.0, 1e300),
     (5e-324, 2.0, 1e-300, 1e10),
     (5e-324, 1.0, 1e-320, 1e-10),
+    # A scale past the largest double, though the half-width is finite.
+    (5e-324, 1.0, 5e-324, 1e300),
 ]
 SMALLEST = 5e-324
 # (level, ν, κ, β) at ν = 2·SMALLEST, κ = 1 and β = α, so the half-width is t itself: where sinh(level/ν) is finite,
@@ -74,6 +76,8 @@ SMALLEST = 5e-324
 TINY_DF_CAP_CASES = [(n * SMALLEST, 2 * SMALLEST, 1.0, SMALLEST) for n in (1, 100, 1500, 2000, 2162, 2163, 2164)]
 # The same ν with a scale of 3/2 (α = SMALLEST, κ = 4, β = 9·SMALLEST), so the scale's own log is checked too.
 TINY_DF_CAP_CASES.append((1500 * SMALLEST, 2 * SMALLEST, 4.0, 9 * SMALLEST))
+# A scale past the largest double, though the half-width is finite.
+TINY_DF_CAP_CASES.append((SMALLEST, 2 * SMALLEST, SMALLEST, 1.0))
 
 
 def mass(t, nu):
