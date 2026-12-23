@@ -8,14 +8,21 @@ table at least as wide as its rows built its width² covariance before failing.
 
 ## Rule
 
-The covariance is singular, `#NUM!`, when the rows are no more than the columns (a sample covariance of n rows has
-rank at most n − 1), or when `isSingularSupport` (mcd-precision-math.ts, MCD's rule) finds a column constant to
-rounding or columns linearly dependent once each is on its own scale. Both are checked before the covariance is
-built. Fewer than two rows stays `#DIV/0!`.
+Fewer than two rows stays `#DIV/0!`. Otherwise the covariance is singular, `#NUM!`, by a numerical rank, not an exact
+one: the rows are no more than the columns (a sample covariance of n rows has rank at most n − 1), checked before an
+entry is read; or `isSingularSupport` (mcd-precision-math.ts, MCD's rule) finds a column whose spread is within a few
+units in its last place, or a correlation eigenvalue at or below the column count times epsilon times the largest. Both
+run before the covariance is built. Data differing only past that precision can be refused too.
+
+A column mixing entries outside 2^±480 with ordinary ones loses `compensatedDot`'s compensation and can pass the rank
+test though exactly singular; that is the shared helper's defect, tracked in #482.
 
 ## Proof
 
-An old-vs-new run over generated whole-number tables (1–8 rows, 1–4 columns), each classified by its exact rank
-(bigint elimination): every full-rank table answers the same matrix as before; every singular one answers `#NUM!`,
-where the old code answered a matrix for some. The generator and the exact-rank property are kept in
-`tests/engine/test_mahalanobisSingular.ts`.
+A one-off old-vs-new run (not kept) over generated whole-number tables, each classified by its exact rank (bigint
+elimination): every full-rank table answered the same matrix as before; every singular one `#NUM!`, where the old code
+answered a matrix for some. It covers whole numbers only, not real-valued near-dependence.
+
+What is kept, in `tests/engine/test_mahalanobisSingular.ts`: generated whole-number tables against their exact rank,
+with each inverse checked against the sample covariance (their product is the identity); the width check without
+reading an entry; the constant-to-rounding boundary on both sides; and columns on very different scales.
