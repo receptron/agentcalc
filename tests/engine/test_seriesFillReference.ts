@@ -28,7 +28,6 @@ const formulaOf =
   (range: string): string =>
     `=${each.formula}(${range}${each.arg === undefined ? "" : `,${each.arg}`})`;
 
-
 describeColumnReference("CUMSUM, CUMPROD, FILLNA and INTERPOLATE against pandas", reference, formulaOf, (answers, each) => {
   assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
   each.expected.forEach((expected, point) => assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`));

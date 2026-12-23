@@ -27,7 +27,6 @@ import { fittedRows, nodeTable, nodeTableFits } from "../../src/engine/functions
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
-
 describe("GRAPH structure functions in a sheet", () => {
   it("answers each default part the same written out, in any case, as left out", () => {
     [

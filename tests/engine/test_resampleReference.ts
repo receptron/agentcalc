@@ -67,7 +67,6 @@ function expectedAt(each: ResampleCase, period: number, column: number): CellVal
   return expected === "#N/A" ? TOO_FEW_NUMBERS[each.function] : (expected ?? undefined);
 }
 
-
 describeReference(
   "RESAMPLE against pandas",
   reference,

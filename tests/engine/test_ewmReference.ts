@@ -41,8 +41,9 @@ const formulaOf =
     return `=EWM(${range},${each.decay},"${each.kind}","${each.statistic}",${each.adjust ? "TRUE" : "FALSE"}${minPeriods})`;
   };
 
-
 describeColumnReference("EWM against pandas' ewm", reference, formulaOf, (answers, each) => {
   assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
-  each.expected.forEach((expected, point) => assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${String(expected)}`));
+  each.expected.forEach((expected, point) =>
+    assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${String(expected)}`),
+  );
 });

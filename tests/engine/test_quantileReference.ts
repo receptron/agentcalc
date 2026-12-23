@@ -58,7 +58,6 @@ const columnLiteral = (numbers: readonly number[]): string => `{${numbers.join("
 const quantilesOf = (fractions: readonly [number, number][]): string =>
   `${columnLiteral(fractions.map(([numerator]) => numerator))}/${columnLiteral(fractions.map(([, denominator]) => denominator))}`;
 
-
 const assertAgrees = (answers: CellValue[], expected: readonly (number | string | null)[]): void => {
   assert.equal(answers.length, expected.length, JSON.stringify(answers));
   expected.forEach((cell, point) => assert.ok(agreesWithPandas(answers[point], cell), `point ${point}: ${String(answers[point])} vs ${String(cell)}`));

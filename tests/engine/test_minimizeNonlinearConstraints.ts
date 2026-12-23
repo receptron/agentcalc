@@ -13,7 +13,6 @@ import { constraintAnswer } from "../../src/engine/functions/minimize-constraint
 import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
-
 interface FeasibleCase extends ScipyRuns {
   formula: string;
   infeasible: false;

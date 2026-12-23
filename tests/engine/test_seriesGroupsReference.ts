@@ -46,7 +46,6 @@ function formulaOf(each: GroupCase): string {
 const tableOf = (each: GroupCase): (number | string | null)[][] =>
   each.keys.map((key, row) => (each.formula === "CUMCOUNT" ? key : [...key, each.values[row] ?? null]));
 
-
 describeReference(
   "The series functions by group, and CUMCOUNT, against pandas' groupby",
   reference,
@@ -54,6 +53,8 @@ describeReference(
   (each) => {
     const answers = tableAnswer(() => formulaOf(each), tableOf(each)).flat();
     assert.equal(answers.length, each.expected.length, JSON.stringify(answers));
-    each.expected.forEach((expected, point) => assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`));
+    each.expected.forEach((expected, point) =>
+      assert.ok(agreesWithPandas(answers[point], expected), `point ${point}: ${String(answers[point])} vs ${expected}`),
+    );
   },
 );

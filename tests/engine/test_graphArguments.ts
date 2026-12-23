@@ -7,7 +7,6 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { RANGE, TWO_TRIANGLES } from "./twoTriangles.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
-
 describe("GRAPH.CYCLES orientations", () => {
   it("keeps a directed cycle and its reverse apart, and one undirected cycle for both", () => {
     const both: StoredCellValue[][] = [

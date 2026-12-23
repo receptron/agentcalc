@@ -11,7 +11,6 @@ import { seededRandom } from "./seededRandom.ts";
 import { ALTERNATIVES, SMALLEST_NOBS, normalPower, proportionEffectSize, tTestPower, type TestDesign } from "../../src/engine/functions/power-analysis-math.ts";
 import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
 
-
 describe("power and sample size against statsmodels", () => {
   referenceCases("power-reference.json", isPowerCase).forEach(({ formula, expected, solved }) => {
     it(formula, () => {

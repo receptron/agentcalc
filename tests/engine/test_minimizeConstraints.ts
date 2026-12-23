@@ -9,7 +9,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { DIFFERENCE_TOLERANCE, expectAsNearAsScipy, hasScipyRuns, LOCATION_TOLERANCE, NO_ROWS, scale, spilled, type ScipyRuns } from "./minimizeConstraintsShared.ts";
+import {
+  DIFFERENCE_TOLERANCE,
+  expectAsNearAsScipy,
+  hasScipyRuns,
+  LOCATION_TOLERANCE,
+  NO_ROWS,
+  scale,
+  spilled,
+  type ScipyRuns,
+} from "./minimizeConstraintsShared.ts";
 import { field, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";

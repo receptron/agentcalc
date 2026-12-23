@@ -58,7 +58,6 @@ function expectedAt(each: RollingTimeCase, point: number): CellValue | undefined
   return expected === "#N/A" ? TOO_FEW_POINTS[each.function] : expected;
 }
 
-
 describeReference(
   "ROLLING over a duration against pandas",
   reference,
