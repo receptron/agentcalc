@@ -3,9 +3,11 @@
  * Excel does: `MATCH(A1:A2,D1:D3,2)` searches each element as match type 1 would. With one lookup
  * value such a match type stays #N/A. The call is rewritten with the match type it is read as before
  * it is taken element by element, since an element's call can no longer tell it came from an array,
- * and so that a numeric match type that draws (`2.4*RAND()`) is calculated once per MATCH call.
+ * and so that a match type that draws (`2.4*RAND()`, `TEXT(RAND(),"0")`) is calculated once per MATCH call.
  */
 import type { FormulaValue } from "./types";
+import { renderOperand } from "./expressionText";
+import { bracketedOperand } from "./numberOperand";
 
 const LOOKUP_VALUE_PLACE = 0;
 const MATCH_TYPE_PLACE = 2;
@@ -26,16 +28,29 @@ export interface MatchCall {
   args: readonly string[];
   liftsAt: (place: number) => boolean;
   evaluate: (arg: string) => FormulaValue;
+  /** Whether a match type that is no number may be written as its value: it names only sheets the workbook has (a
+   *  missing one's #REF! is read only by the call) and may draw no chart, through a callback or Database criteria
+   *  included (the call's own reading draws it last). */
+  writableAsValue: (text: string) => boolean;
 }
 
-/** The MATCH call with its match type written as `arrayLookupMatchType` reads it, when its lookup value
- *  is an array and its match type one finite number not written as -1, 0 or 1; null to evaluate the call
- *  as written. */
-export function matchCallOverArray({ name, args, liftsAt, evaluate }: MatchCall): string | null {
+/** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
+ *  array and its match type not written as -1, 0 or 1; null to evaluate the call as written. */
+export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue }: MatchCall): string | null {
   const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
   if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
   if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
   const matchType = evaluate(matchTypeText);
-  if (typeof matchType !== "number" || !Number.isFinite(matchType)) return null;
-  return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${arrayLookupMatchType(matchType)})`;
+  if (typeof matchType !== "number" && !writableAsValue(matchTypeText)) return null;
+  const readType = writtenMatchType(matchType);
+  if (readType === null || readType === matchTypeText) return null;
+  return `${name}(${args.slice(0, MATCH_TYPE_PLACE).join(",")},${readType})`;
+}
+
+/** A match type as the rewritten call writes it: a finite number as `arrayLookupMatchType` reads it, a text or a
+ *  logical value as itself, for MATCH to read as it reads any; null for anything else, which is read again. */
+function writtenMatchType(matchType: FormulaValue): string | null {
+  if (typeof matchType === "number") return Number.isFinite(matchType) ? String(arrayLookupMatchType(matchType)) : null;
+  if (typeof matchType === "string") return renderOperand(matchType);
+  return typeof matchType === "boolean" ? bracketedOperand(matchType) : null;
 }
