@@ -83,6 +83,13 @@ function assertAnswer(each: TreatmentCase, combination: string, rows: Cell[][]):
 
 // statsmodels clips IPWRA's propensities to [0.001, 0.999] in its moments only; a case past them checks that nothing is.
 const IPWRA_BOUNDS = [0.001, 0.999];
+// The width statsmodels' own IPWRA moments are written for; others go through the generator's patched slice.
+const FIVE_COVARIATES = 5;
+
+it("has reference cases of one covariate, where statsmodels' RA and IPWRA S is singular, and of five", () => {
+  const widths = new Set(reference.cases.map((each) => each.xs[0]?.length));
+  assert.ok(widths.has(1) && widths.has(FIVE_COVARIATES), JSON.stringify([...widths]));
+});
 
 it("has a reference case whose propensities pass IPWRA's clipping bounds", () => {
   assert.ok(reference.cases.some((each) => each.propensity.some((p) => p < (IPWRA_BOUNDS[0] ?? 0) || p > (IPWRA_BOUNDS[1] ?? 1))));

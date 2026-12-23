@@ -408,6 +408,24 @@ describe("TREATMENT.EFFECT at a power of two and beside cancelling outcomes", ()
     assert.deepEqual(scaled, plain);
   });
 
+  it("answers in four times the units for outcomes four times as large", () => {
+    const h = 2 ** 60;
+    const ys = [h, -h, 0, 1, 1, 1];
+    const xs = [1, 2, 3, 1, 2, 3];
+    const answerAt = (unit: number): CellValue[][] =>
+      spilledBeside(
+        sixRowFormula("ipwra"),
+        sixRows(
+          ys.map((y) => unit * y),
+          xs,
+        ),
+      );
+    const [plain, scaled] = [answerAt(1), answerAt(4)];
+    assert.equal(typeof plain[1]?.[1], "number", JSON.stringify(plain));
+    [1, 2, 3].forEach((row) => [1, 2, 5, 6].forEach((column) => assert.equal(scaled[row]?.[column], 4 * Number(plain[row]?.[column]), `${row} ${column}`)));
+    [1, 2, 3].forEach((row) => assert.deepEqual(scaled[row]?.slice(3, 5), plain[row]?.slice(3, 5), String(row)));
+  });
+
   it("keeps a treated outcome of 1 beside control outcomes of ±2⁶⁰ that cancel", () => {
     const h = 2 ** 60;
     ATE_METHODS.forEach((method) => {
