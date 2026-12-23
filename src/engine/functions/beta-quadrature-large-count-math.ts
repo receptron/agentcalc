@@ -97,10 +97,16 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale) / UNDERFLOW_LIFT;
 }
 
+/** Arms whose means lie within this many of their summed spreads keep the product's peak among their own breaks. */
+const APART_SPREADS = 3;
+
 /** Breaks about where two near-normal arms' densities multiply to their peak, B's scaled by 1/scale: between two narrow
- *  arms far apart that peak lies deep in both tails, inside one wide piece of either arm's own breaks. */
+ *  arms far apart that peak lies deep in both tails, inside one wide piece of either arm's own breaks. Arms closer
+ *  than `APART_SPREADS` get none, as each extra piece also splits the adaptive tolerance and multiplies the work. */
 function productPeakBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
-  const [varianceA, varianceB] = [spreadOf(a) ** 2, (spreadOf(b) / scale) ** 2];
+  const [spreadA, spreadB] = [spreadOf(a), spreadOf(b) / scale];
+  if (!(Math.abs(meanOf(a) - meanOf(b) / scale) > APART_SPREADS * (spreadA + spreadB))) return [];
+  const [varianceA, varianceB] = [spreadA ** 2, spreadB ** 2];
   const peak = (meanOf(a) * varianceB + (meanOf(b) / scale) * varianceA) / (varianceA + varianceB);
   const spread = Math.sqrt((varianceA * varianceB) / (varianceA + varianceB));
   return SPREADS.map((k) => peak + k * spread).filter((x) => x > 0 && x < 1);

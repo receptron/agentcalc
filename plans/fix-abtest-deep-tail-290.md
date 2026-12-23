@@ -12,11 +12,16 @@ samples that peak too coarsely.
 - `integratedOverBeta` adds breaks about the peak of the product of the two near-normal arm densities
   (`productPeakBreaks`): the precision-weighted mean of A's mean and B's scaled mean, at the same `SPREADS` multiples
   of the product's spread, kept inside (0, 1). They join the arms' own `interiorBreaks`; the integrand is unchanged.
+- Only for arms apart: where the means lie within `APART_SPREADS` (3) of the two spreads summed, the peak is already
+  among the arms' own breaks, and extra pieces only split the adaptive tolerance and multiply the work (identical
+  arms took about three times the integrand calls with them).
 
 ## Scope
 
 - Covers the issue's first case (deep tails with narrow arms). The second case, equal arms with a tiny mean
-  integrated over x (`(1E13,1E300,1E13,1E300)`), is not addressed here and stays open on #290.
+  integrated over x (`(1E13,1E300,1E13,1E300)`), is outside this change: main already answers it as
+  0.5000000000056933, within the 1E-9 the gamma-limit test in `test_bayes.ts` holds, so it no longer reproduces as
+  reported; #290 is left open for its owner to close.
 
 ## Verification
 
