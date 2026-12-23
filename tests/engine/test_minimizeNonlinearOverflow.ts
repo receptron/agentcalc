@@ -143,4 +143,16 @@ describe("the search with LAMBDA constraints: overflow in the rank tests and the
     assert.deepEqual(spilled(formula("1023")), [1, 0, 0, -1, 16]);
     assert.deepEqual(spilled(formula("1022")), [1, 0, 0, -1, 16]);
   });
+
+  it("is #NUM! where the equality's reflector carries the inequality row past the doubles, as scipy fails (status 5)", () => {
+    const formula = (size: string): string =>
+      [
+        "=MINIMIZE(LAMBDA(p,IF(INDEX(p,2)<2^(-17)/2,-2^(-17)*(INDEX(p,2)+INDEX(p,3)),-1+2^20*(INDEX(p,2)+INDEX(p,3)-2*2^(-17))-INDEX(p,1)/2048)),{0,0,0},,,,,,,,",
+        `LAMBDA(p,IF(INDEX(p,2)<2^(-17)/2,-1,-${size}*(INDEX(p,2)+INDEX(p,3)-2*2^(-17)))),`,
+        "LAMBDA(p,IF(INDEX(p,2)<2^(-17)/2,INDEX(p,2)-2^(-17),4*INDEX(p,2)+INDEX(p,3)-5*2^(-17))))",
+      ].join("");
+    assert.deepEqual(spilled(formula("1.2E308")), ["#NUM!"]);
+    // Scaled down, scipy stops at the same point (status 0).
+    assert.deepEqual(spilled(formula("1.2E300")), [0, 2 ** -17, 2 ** -17, -1, 24]);
+  });
 });

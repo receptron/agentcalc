@@ -236,3 +236,30 @@ export function isEqualitySingular(rows: readonly (readonly number[])[]): boolea
   );
   return factor.diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, factor, sizedInverse, at)));
 }
+
+/** One reflector of dgerq2 applied to a row by dlarf: undefined where τ times the weight, or an entry written, passes
+ *  the largest double. */
+function reflectedFinitely(row: readonly number[], v: readonly number[], tau: number, length: number): number[] | undefined {
+  const weight = reflectorWeight(row, v);
+  if (weight === 0) return [...row];
+  if (!Number.isFinite(tau * weight)) return undefined;
+  const moved = reflected(row, v, tau, length);
+  return moved.every(Number.isFinite) ? moved : undefined;
+}
+
+/** Whether scipy's reduction by the equalities' reflectors (lsei's dormr2 on the inequality rows) overflows on some
+ *  inequality row, though every equality reflector is finite. */
+export function isInequalityReductionUnrepresentable(equalities: readonly (readonly number[])[], inequalities: readonly (readonly number[])[]): boolean {
+  const columns = equalities[0]?.length ?? 0;
+  const work = equalities.map((row) => [...row]);
+  const others: (number[] | undefined)[] = inequalities.map((row) => [...row]);
+  work.forEach((_, fromEnd) => {
+    const at = work.length - 1 - fromEnd;
+    const length = columns - work.length + at + 1;
+    const { v, tau } = reflector(work[at] ?? [], length);
+    if (tau === 0) return;
+    work.slice(0, at).forEach((row, above) => (work[above] = reflectedFinitely(row, v, tau, length) ?? row));
+    others.forEach((row, index) => (others[index] = row && reflectedFinitely(row, v, tau, length)));
+  });
+  return others.some((row) => row === undefined);
+}

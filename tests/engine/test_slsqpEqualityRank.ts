@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isEqualitySingular } from "../../src/engine/functions/slsqp-equality-rank-math.ts";
+import { isEqualitySingular, isInequalityReductionUnrepresentable } from "../../src/engine/functions/slsqp-equality-rank-math.ts";
 
 const u = 2 ** -52;
 
@@ -353,6 +353,18 @@ describe("isEqualitySingular where a reflector's update overflows", () => {
       ]),
       false,
     );
+  });
+});
+
+describe("isInequalityReductionUnrepresentable", () => {
+  it("is true where an equality's reflector carries an inequality row past the doubles, and false scaled down", () => {
+    assert.equal(isInequalityReductionUnrepresentable([[0, 4, 1]], [[0, 1.2e308, 1.2e308]]), true);
+    assert.equal(isInequalityReductionUnrepresentable([[0, 4, 1]], [[0, 1.2e300, 1.2e300]]), false);
+  });
+
+  it("is false with no reflector to apply, however large the row", () => {
+    assert.equal(isInequalityReductionUnrepresentable([[0, 0, 1]], [[0, 1.7e308, 1.7e308]]), false);
+    assert.equal(isInequalityReductionUnrepresentable([], [[1.7e308]]), false);
   });
 });
 

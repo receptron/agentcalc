@@ -13,7 +13,7 @@ import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
-import { isEqualitySingular } from "./slsqp-equality-rank-math";
+import { isEqualitySingular, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
 import { isDenominatorLost } from "./slsqp-least-distance-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
@@ -356,6 +356,7 @@ function lambdaStepRefused(search: Search, state: State, step: Step): Spreadshee
   if (stepMissesLinearisation(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
+  if (isFreeReductionUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
   if (isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
   if (isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
   return undefined;
@@ -445,6 +446,14 @@ function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean
   const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
   if (!free.some(Boolean)) return false;
   return isEqualitySingular(rows.map((row) => row.filter((_, k) => free[k])));
+}
+
+/** Whether scipy's equality reduction overflows on an inequality row over the free coordinates (lsei goes on with the
+ *  overflowed rows to a failure, status 4 or 5), though both 0h bounds on the row's value hold. */
+function isFreeReductionUnrepresentable(rows: { equalityGradients: number[][]; inequalityGradients: number[][] }, box: VariableBound[]): boolean {
+  const free = rows.equalityGradients[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
+  const freeOf = (row: number[]): number[] => row.filter((_, k) => free[k]);
+  return isInequalityReductionUnrepresentable(rows.equalityGradients.map(freeOf), rows.inequalityGradients.map(freeOf));
 }
 
 const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);
