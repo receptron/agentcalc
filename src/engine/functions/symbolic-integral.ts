@@ -47,7 +47,7 @@ import {
 import { floatOf, keptWhole, powerParts } from "./symbolic-float";
 import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
-import type { ExactWriter } from "./symbolic-exact-writer";
+import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
 import {
   isTangentName,
@@ -617,14 +617,6 @@ function trigProduct(context: Context, varying: Expr[]): Expr | null {
   const terms = factors.length === 0 || p === null || (!alone && degree < 2) ? null : linearizedTrigProduct(factors);
   if (terms === null || p === null) return null;
   return alone ? trigSumIntegral(context, terms) : polynomialTrigSum(context, p, terms);
-}
-
-/** Σ terms split in halves, so a sum of many terms stays shallow: its depth grows with the logarithm of the count. */
-function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
-  const [only] = terms;
-  if (terms.length <= 1) return only ?? algebra.number(0);
-  const middle = Math.ceil(terms.length / 2);
-  return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
 }
 
 /** ∫ of a product that reads as a ratio: by partial fractions where the reading keeps the body's errors, else by substitution. */
