@@ -7,22 +7,25 @@ if_not_found, which XLOOKUP reads only when nothing matches. A draw in it was ta
 which shifted every later draw: `=XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))&"|"&RAND()` gave the second draw after
 the bar, not the first.
 
-## Decision (Codex design consult on PR #468 after review round 1; narrowed after rounds 2 to 4)
+## Decision (Codex design consult on PR #468 after review round 1; narrowed after rounds 2 to 5)
 
 Decide once, on a cell's whole formula as the engine reads it (after names, intersections and numbers past the digits
 it keeps are written out), before anything is read ahead, from the sheet as written, reading nothing calculated:
 
-- `drawingFallback.ts` (pure, `withUnreadFallbacksAsBase`), one pass over the formula: in a cell formula naming no
-  choosing call or LET, an XLOOKUP standing in no call and in no array constant (grouping brackets aside; a call's name is every character up to
-  an operator, separator, bracket or space, so `税(…)` is a call and `税XLOOKUP` no XLOOKUP) and beside no range
-  operator, with exactly four arguments, a written return reference, and as if_not_found an OFFSET of one unqualified
+- `drawingFallback.ts` (pure, `withUnreadFallbacksAsBase`), one pass over the formula: in a cell formula that spells no
+  choosing call's or LET's name (called or handed on as a value) and calls no bracketed value (`)(`), an XLOOKUP standing
+  in no call and in no array constant, and beside no range operator. A bracket groups only at the start or right after
+  an operator, separator or another bracket; after anything else (a name, a reference and a space) it counts as a call.
+  A call's name is every character up to an operator, separator, bracket or space, so `税(…)` is a call and `税XLOOKUP`
+  no XLOOKUP. The XLOOKUP has exactly four arguments, a written return reference, and as if_not_found an OFFSET of one unqualified
   cell with no height or width whose displacements are numbers, `+ - * / ^`, brackets and `RAND()` alone, at least one.
 - `writtenLookup.ts` (pure): the lookup value is a number literal of at most 15 digits, or one unqualified cell holding a
   stored number; the lookup range is unqualified, inside the written rows, every cell a stored value (no formula, no
   blank a spill could fill), and one of them that number exactly. Only then is the find sure where XLOOKUP's own exact
   search runs (a lookup range of the wrong shape is `#VALUE!` before any search, and the fallback is unread there too).
   Nothing is read through the engine, so no formula is calculated and no spill is probed ahead. Each range's numbers
-  are gathered once per sheet calculation, so many lookups of one range scan it once.
+  are gathered once per sheet calculation, so many lookups of one range scan it once; the numbers held are bounded, the
+  oldest let go first, so many distinct ranges hold no more memory than the bound.
 - The scan for calls is one pass: a count of the named calls and array constants open, and OFFSET and RAND looked for
   apart.
 - `sheetEvaluation.ts`: one written-lookup reading per sheet calculation; `evaluateAnswer` writes the fallback as the OFFSET's base, which XLOOKUP never reads.
@@ -31,8 +34,9 @@ it keeps are written out), before anything is read ahead, from the sheet as writ
 ## Verification
 
 - `tests/engine/test_drawingXlookupFallback.ts`: draw counts on hits and misses, including every shape review rounds
-  1 to 4 named as kept on main's path (array constants, intersections, a literal past the kept digits); blank, value, off-grid, circular, used-reference, arity-error and spill answers
-  as on main (the spill check compares the whole sheet and its errors in order); both draws of `RAND()+RAND()` saved; the pure rewrite and
+  1 to 5 named as kept on main's path (array constants, calls through bracketed values, choosing names handed on,
+  a lookup row missing a cell), and as hits after the engine's normalization (an intersection, a literal past the kept
+  digits); blank, value, off-grid, circular, used-reference, arity-error and spill answers as on main (the spill check compares the whole sheet and its errors in order); both draws of `RAND()+RAND()` saved; the pure rewrite and
   `writtenLookup` in both directions, and a formula of thousands of calls.
 - Old-vs-new differential over generated XLOOKUP formulas (lookup values incl. tables, blanks, literals and computed
   values; lookup and return shapes; OFFSET fallbacks of every kind incl. nested, computed-base, self-referring and

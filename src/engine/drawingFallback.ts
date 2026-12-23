@@ -7,7 +7,7 @@
 
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
-import { namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { mentionsPieceByPieceName } from "./pieceByPieceCalls";
 import { closingBrackets } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { besideRangeOperator } from "./rangeOperandValues";
@@ -25,6 +25,10 @@ const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;
 const DRAW = /\bRAND\s*\(\s*\)/i;
 const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/gi;
 const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
+// A bracket groups only right after one of these or at the start; after anything else (a name, a bracket, a reference
+// and a space) it may call a value, so it counts as a call.
+const GROUP_OPENERS = new Set([..."(+-*/^&=<>,;"]);
+const CALL_THROUGH_A_VALUE = /\)\s*\(/;
 // What ends a call's name: an operator, a separator, a bracket or a space; any other character belongs to the name.
 const NAME_DELIMITERS = new Set([..." \t\r\n()+-*/^&=<>,;:{}%"]);
 
@@ -47,6 +51,12 @@ function nameBefore(blanked: string, at: number): string {
   return blanked.slice(start.at, at);
 }
 
+/** Whether the bracket at `at` of literal-blanked text is a group's, from what is written before it. */
+function opensGroup(blanked: string, at: number): boolean {
+  const before = blanked.slice(0, at).trimEnd();
+  return before === "" || GROUP_OPENERS.has(before[before.length - 1] ?? "");
+}
+
 /** The XLOOKUP calls of literal-blanked text that stand in no call (grouping brackets aside) and in no array constant,
  *  in one pass: a count of the named calls and braces open at each position. */
 function topLevelXlookups(blanked: string): XlookupCall[] {
@@ -62,8 +72,9 @@ function topLevelXlookups(blanked: string): XlookupCall[] {
     const name = nameBefore(blanked, at);
     const close = closes[at] ?? -1;
     if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && depth.enclosing === 0) found.push({ start: at - name.length, open: at, close });
-    named.push(name !== "");
-    depth.enclosing += name === "" ? 0 : 1;
+    const isCall = name !== "" || !opensGroup(blanked, at);
+    named.push(isCall);
+    depth.enclosing += isCall ? 1 : 0;
   });
   return found;
 }
@@ -116,10 +127,10 @@ function withArguments(formula: string, rewritings: readonly (readonly [XlookupC
 }
 
 /** A cell's whole formula with each unread drawing fallback of a top-level XLOOKUP that surely finds its value written
- *  as its base; a formula naming a choosing call or LET is left as written, its pieces read in their turn. */
+ *  as its base; a formula spelling a choosing call's or LET's name, or calling a bracketed value, is left as written. */
 export function withUnreadFallbacksAsBase(formula: string, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
-  if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || namesPieceByPieceCall(blanked)) return formula;
+  if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || CALL_THROUGH_A_VALUE.test(blanked) || mentionsPieceByPieceName(blanked)) return formula;
   const rewritings = topLevelXlookups(blanked).flatMap((call): (readonly [XlookupCall, string])[] => {
     const args = rewrittenArguments(formula, call, reading);
     return args === null ? [] : [[call, args]];

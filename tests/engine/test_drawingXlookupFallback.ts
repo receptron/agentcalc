@@ -113,8 +113,10 @@ function calculated(rows: readonly (readonly (string | number)[])[]): { values: 
 /** The answer of A1 holding `formula` beside B1:E1 = `cells`. */
 const oneRowAnswer = (formula: string, cells: readonly (string | number)[]): unknown => calculated([[formula, ...cells]]).values[0]?.[0];
 
+// The first and second draws of A1 on a one-row sheet: a saved draw shows as the first after the bar.
+const [first, second] = ["0.466830060118809", "0.366761030396447"];
+
 describe("on a sheet of one row", () => {
-  const [first, second] = ["0.466830060118809", "0.366761030396447"];
   const cases: readonly (readonly [string, readonly (string | number)[], unknown])[] = [
     ['=XLOOKUP(B1,B:B,D:D,OFFSET(D1,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], `2|${first}`],
     // Every draw of the unread fallback is saved, not only one.
@@ -129,12 +131,25 @@ describe("on a sheet of one row", () => {
     ['=XLOOKUP(B1:C1 B1:B2,B1:C1,D1:E1,OFFSET(D1,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
     ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(B1:C1 B1:B2,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(),1))", [1, 2, 3, 4], "#ERROR!"],
+    // A call through a bracketed value, and a choosing call's name handed on as a value, keep main's reading.
+    ["=(LET)(XLOOKUP,SUM,XLOOKUP(1,B1:C1,D1:E1,OFFSET(A1,RAND()*0,1)))", [1, 2, 3, 4], 12],
+    ["=(LET)(XLOOKUP,SUM,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))", [1, 2, 3, 4], 15],
+    ["=(LAMBDA)(XLOOKUP,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))(SUM)", [1, 2, 3, 4], 15],
+    ['=(ABS)(XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
+    ['=(IF)(TRUE,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)),9)&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1,2,3),1))", [1, 2, 3, 4], "#ERROR!"],
     ["=XLOOKUP(1,B1:XFD1048576,B1,OFFSET(B1,RAND(),0))", [1, 2, 3, 4], "#VALUE!"],
   ];
   cases.forEach(([formula, cells, expected]) => {
     it(formula, () => assert.equal(oneRowAnswer(formula, cells), expected));
+  });
+
+  it("a lookup range missing a cell of its row is not written values", () => {
+    const row: (string | number)[] = ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))&"|"&RAND()', 1];
+    row[3] = 3;
+    row[4] = 4;
+    assert.equal(calculated([row]).values[0]?.[0], `3|${second}`);
   });
 
   it("an XLOOKUP in an array constant is left as written, its error as on main", () => {
@@ -210,6 +225,11 @@ const LEFT_AS_WRITTEN: readonly string[] = [
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)):C3",
   "C3:XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "{XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))}",
+  "(ABS)(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "(ABS)(1)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "MAP({1},IF)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  "ABS (XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+  "A1 (XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
   '"XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"',
 ];
 
@@ -228,6 +248,7 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten("XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2, OFFSET($C$1, 0, (RAND()+1)*3^2/4))"), "XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2,$C$1)");
     assert.equal(rewritten("-(XLOOKUP(3.0E0,A1:A2,B:B,OFFSET(C1,RAND(),.5))+1)*2"), "-(XLOOKUP(3.0E0,A1:A2,B:B,C1)+1)*2");
     assert.equal(rewritten("{1,2}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"), "{1,2}+XLOOKUP(1,A1:A2,B1:B2,C1)");
+    assert.equal(rewritten("1+ ( XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))"), "1+ ( XLOOKUP(1,A1:A2,B1:B2,C1))");
     const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");
     assert.equal(rewritten(many), Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,C1)").join("+"));
   });
@@ -262,14 +283,28 @@ describe("writtenLookupOf", () => {
     ["B1", "C1", "A2", "B2", "C2", "A1:A2", "D9", "S!A1"].forEach((reference) => assert.equal(lookup.numberAt(reference), null, reference));
   });
 
+  it("reads a missing cell of a row as not written", () => {
+    const sparse: { v: number }[] = [{ v: 1 }];
+    sparse[2] = { v: 1 };
+    assert.equal(writtenLookupOf([sparse]).finds(1, "A1:C1"), false);
+  });
+});
+
+/** Cells that count how often they are read. */
+function countedReads(): { counted: { reads: number }; counting: (value: number | string) => { readonly v: number | string } } {
+  const counted = { reads: 0 };
+  const counting = (value: number | string): { readonly v: number | string } => ({
+    get v(): number | string {
+      counted.reads += 1;
+      return value;
+    },
+  });
+  return { counted, counting };
+}
+
+describe("writtenLookupOf holding numbers", () => {
   it("scans each reference once, a rejected one too", () => {
-    const counted = { reads: 0 };
-    const counting = (value: number | string): { readonly v: number | string } => ({
-      get v(): number | string {
-        counted.reads += 1;
-        return value;
-      },
-    });
+    const { counted, counting } = countedReads();
     const once = writtenLookupOf([[counting(1), counting(2), counting("=1")]]);
     const scan = (): void => ["A1:B1", "A1:C1"].forEach((reference) => [1, 2, 9].forEach((value) => once.finds(value, reference)));
     scan();
@@ -277,5 +312,20 @@ describe("writtenLookupOf", () => {
     scan();
     assert.ok(firstScan > 0);
     assert.equal(counted.reads, firstScan);
+  });
+
+  it("holds numbers within its bound, letting the oldest go and keeping a shared range", () => {
+    const { counted, counting } = countedReads();
+    const bounded = writtenLookupOf([[counting(1), counting(2), counting(3)]], 4);
+    const readsFor = (reference: string): number => {
+      const before = counted.reads;
+      bounded.finds(1, reference);
+      return counted.reads - before;
+    };
+    assert.ok(readsFor("A1:C1") > 0);
+    assert.equal(readsFor("A1:C1"), 0);
+    assert.ok(readsFor("A1:B1") > 0);
+    assert.ok(readsFor("A1:C1") > 0);
+    assert.equal(readsFor("A1:C1"), 0);
   });
 });

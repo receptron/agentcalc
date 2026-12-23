@@ -11,6 +11,7 @@ import { DEFERRED_CALL } from "./boundNames";
 const PIECE_BY_PIECE_NAMES = ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"] as const;
 const READ_PIECE_BY_PIECE: ReadonlySet<string> = new Set(PIECE_BY_PIECE_NAMES);
 const NAMES_PIECE_BY_PIECE_CALL = new RegExp(`\\b(?:${PIECE_BY_PIECE_NAMES.join("|")})\\s*\\(`, "i");
+const MENTIONS_PIECE_BY_PIECE_NAME = new RegExp(`\\b(?:${PIECE_BY_PIECE_NAMES.join("|")})\\b`, "i");
 const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
 
 // Calls whose every argument is read only when needed (ISOMITTED reads its argument's text, never its value), and the
@@ -36,6 +37,9 @@ export const insidePieceByPieceCall = (blanked: string, at: number): boolean => 
 
 /** Whether literal-blanked text names one of them anywhere. */
 export const namesPieceByPieceCall = (blanked: string): boolean => NAMES_PIECE_BY_PIECE_CALL.test(blanked);
+
+/** Whether literal-blanked text spells one of their names anywhere, called or handed on as a value. */
+export const mentionsPieceByPieceName = (blanked: string): boolean => MENTIONS_PIECE_BY_PIECE_NAME.test(blanked);
 
 /** A bracket open at a position: a call (its name, which argument), an array constant (`{`, no name), or a group. */
 interface OpenBracket {
