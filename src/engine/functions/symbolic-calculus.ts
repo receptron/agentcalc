@@ -13,7 +13,8 @@ import { isCellArray } from "../cellArray";
 import { shapedValueOf } from "./let-lambda";
 import { derivative, type TanhSpelling } from "./symbolic-derivative";
 import { ExactWriter } from "./symbolic-exact-writer";
-import { childrenOf, ExprStore, treeSize, type Expr } from "./symbolic-expression";
+import { shadowsCall } from "./symbolic-call-shadow";
+import { ExprStore, treeSize, type Expr } from "./symbolic-expression";
 import { antiderivative } from "./symbolic-integral";
 import { parseBody } from "./symbolic-parse";
 import { expressionText } from "./symbolic-print";
@@ -83,17 +84,23 @@ function boundedText(node: Read<Expr>): Read<string> {
   return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
 }
 
-/** The derivative's formula text, or null past its node budget. */
-const textOf = (node: Read<Expr>): string | null => (isSpreadsheetErrorValue(node) ? null : expressionText(node));
+/** The derivative's formula text in one spelling: #NUM! past its budgets, #N/A where a parameter captures a call. */
+function spelledDerivative(parsed: Parsed, parameter: string, order: number, spelling: TanhSpelling): Read<string> {
+  const node = repeatedDerivative(parsed, parameter, order, spelling);
+  const text = boundedText(node);
+  if (isSpreadsheetErrorValue(node) || isSpreadsheetErrorValue(text)) return text;
+  return shadowsCall(parsed.parameters, [node]) ? NA_ERROR : text;
+}
 
-/** The derivative as formula text, TANH's through SECH where that fits Excel's longest formula; else as main wrote it,
- *  through COSH, where that fits, so the text answers wherever main's did; else the first within the longest cell text. */
+/** The derivative as formula text, among spellings no parameter captures: TANH's through SECH where that fits Excel's longest
+ *  formula; else through COSH, where that fits; else the first within the longest cell text. #N/A where only captured ones fit. */
 function derivativeText(parsed: Parsed, parameter: string, order: number): Read<string> {
-  const throughSech = textOf(repeatedDerivative(parsed, parameter, order, "sech"));
-  if (throughSech !== null && throughSech.length <= MAX_FORMULA_LENGTH) return throughSech;
-  const spellings = [throughSech, textOf(repeatedDerivative(parsed, parameter, order, "cosh"))];
-  const fitting = (limit: number): string | undefined => spellings.find((text): text is string => text !== null && text.length <= limit);
-  return fitting(MAX_FORMULA_LENGTH) ?? fitting(MAX_TEXT_LENGTH) ?? NUM_ERROR;
+  if (shadowsCall(parsed.parameters, [parsed.body])) return NA_ERROR;
+  const throughSech = spelledDerivative(parsed, parameter, order, "sech");
+  if (typeof throughSech === "string" && throughSech.length <= MAX_FORMULA_LENGTH) return throughSech;
+  const spellings = [throughSech, spelledDerivative(parsed, parameter, order, "cosh")];
+  const fitting = (limit: number): string | undefined => spellings.find((text): text is string => typeof text === "string" && text.length <= limit);
+  return fitting(MAX_FORMULA_LENGTH) ?? fitting(MAX_TEXT_LENGTH) ?? (spellings.includes(NA_ERROR) ? NA_ERROR : NUM_ERROR);
 }
 
 // DERIV.TEXT(lambda, [parameter], [order]): the derivative as formula text over the LAMBDA's parameters.
@@ -110,13 +117,6 @@ const derivTextHandler: FunctionHandler = (args, context) => {
 // A name given twice leaves the engine binding it to the later argument, so which one to integrate by is unclear;
 // a parameter named like a function called in the body or the answer would shadow that call, so that is #N/A.
 const hasRepeatedParameter = (parameters: string[]): boolean => new Set(parameters.map((name) => name.toUpperCase())).size !== parameters.length;
-
-const callNamesOf = (node: Expr): string[] => [...(node.kind === "call" ? [node.name.toUpperCase()] : []), ...childrenOf(node).flatMap(callNamesOf)];
-
-const shadowsCall = (parameters: string[], nodes: Expr[]): boolean => {
-  const called = new Set(nodes.flatMap(callNamesOf));
-  return parameters.some((name) => called.has(name.toUpperCase()));
-};
 
 // INTEG.TEXT(lambda, [parameter]): an antiderivative as formula text, #N/A where no rule applies.
 const integTextHandler: FunctionHandler = (args, context) => {
@@ -176,7 +176,7 @@ functionRegistry.register({
   maxArgs: 2,
   category: "Mathematical",
   description:
-    "Writes an antiderivative of a LAMBDA's body as formula text, by parameter (the first when left out), without the constant of integration: polynomials, linearity, powers of a linear term (x^-1 as LN(ABS(x))), c^x, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, a polynomial times EXP, SIN, COS, SINH or COSH by parts, LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear term alone or times a polynomial by parts, EXP times SIN or COS of linear terms and whole powers and products of SIN and COS of linear terms, each alone or times a polynomial, TAN, COT, SEC, CSC and TANH of linear terms, the squares of TAN, SEC, CSC, COT and TANH, a polynomial of degree 0 or 1 times SEC^2, CSC^2, SEC*TAN or CSC*COT by parts, f(g) times a constant times g' by substitution for a polynomial g (EXP, SIN, COS, SINH, COSH, TAN and its kin, SQRT, powers and c^g, and g' over SQRT(g) or a power of g), and ratios of polynomials through partial fractions; #N/A where those rules do not apply, #VALUE! for a body DERIV.TEXT cannot read (not an Excel function)",
+    "Writes an antiderivative of a LAMBDA's body as formula text, by parameter (the first when left out), without the constant of integration: polynomials, linearity, powers of a linear term (x^-1 as LN(ABS(x))), c^x, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, a polynomial times EXP, SIN, COS, SINH or COSH by parts, a polynomial times SQRT or a non-whole power of a linear term by substitution, LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear term alone or times a polynomial by parts, EXP times SIN or COS of linear terms and whole powers and products of SIN and COS of linear terms, each alone or times a polynomial, TAN, COT, SEC, CSC and TANH of linear terms, the squares of TAN, SEC, CSC, COT and TANH, a polynomial of degree 0 or 1 times SEC^2, CSC^2, SEC*TAN or CSC*COT by parts, f(g) times a constant times g' by substitution for a polynomial g (EXP, SIN, COS, SINH, COSH, TAN and its kin, SQRT, powers and c^g, and g' over SQRT(g) or a power of g), and ratios of polynomials through partial fractions; #N/A where those rules do not apply, #VALUE! for a body DERIV.TEXT cannot read (not an Excel function)",
   examples: ["INTEG.TEXT(LAMBDA(x, x*EXP(2*x)))", "INTEG.TEXT(LAMBDA(x, 1/(x^2+1)))", 'INTEG.TEXT(LAMBDA(x, y, y*x^2), "x")'],
 });
 

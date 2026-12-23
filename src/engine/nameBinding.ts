@@ -11,6 +11,7 @@ import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
+import { boundTextInPlace, standsBesideRangeOperator } from "./boundReferenceText";
 import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
@@ -225,10 +226,10 @@ const holdsCallableName = (text: string): boolean => {
 
 /** A use of `identifier` with `binding` written in: the bound text, the name a bound function's name is called
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
-function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding): string {
+function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding, besideRange: boolean): string {
   if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
   if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
-  if (!isCall) return binding.text;
+  if (!isCall) return boundTextInPlace(binding.text, besideRange);
   if (binding.keepsCalls === true) return identifier;
   return holdsCallableName(binding.text) ? (bareName(binding.text) ?? identifier) : identifier;
 }
@@ -267,7 +268,8 @@ export function substituteName(text: string, binding: Binding, form: TextForm = 
       state.index = call.end;
       continue;
     }
-    pieces.push(writtenUse(identifier, isCall, after, binding));
+    const besideRange = standsBesideRangeOperator(text, state.index, after);
+    pieces.push(writtenUse(identifier, isCall, after, binding, besideRange));
     state.index += identifier.length;
   }
   return pieces.join("");
