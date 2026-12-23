@@ -8,7 +8,7 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { classData, orderedCodes, pointsOf, sortedCodes, type ClassData, type Coded } from "./class-data-math";
+import { blocksWithoutHeader, classData, orderedCodes, pointsOf, sortedCodes, type ClassData, type Coded } from "./class-data-math";
 import {
   classProbabilities,
   fitMultinomial,
@@ -18,24 +18,31 @@ import {
   type MultinomialFit,
   type Names,
 } from "./mnlogit-math";
-import { defaultNames, withoutHeader } from "./ols-math";
+import { defaultNames } from "./ols-math";
 import { fitOrdinal, LINK_NAMES, ordinalSummary } from "./ordlogit-math";
-import { booleanArg, cellGrid, isLeftOut } from "./table-args";
+import { booleanArg, cellBlock, isLeftOut } from "./table-args";
+import { blockKeptCells } from "./cellBlock";
 import { wordArg } from "./wordArg";
 
 type Read<T> = T | SpreadsheetError;
 
 const MNLOGIT_PARTS = ["summary", "coef"] as const;
 
-/** The observations of known_y and known_x (index 0 and 1), the first cells names when has_header. */
-function readClasses(args: string[], context: FunctionContext, headerAt: number | null): Read<{ data: ClassData; yName: CellValue; variables: CellValue[] }> {
+/** The observations of known_y and known_x (index 0 and 1), the first cells names when has_header; the variables'
+ *  names are read only for an answer, after the fit, since a header past the sheet may run the reference's length. */
+function readClasses(
+  args: string[],
+  context: FunctionContext,
+  headerAt: number | null,
+): Read<{ data: ClassData; yName: CellValue; variables: () => CellValue[] }> {
   const hasHeader = headerAt === null ? false : booleanArg(args, context, headerAt);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const [yGrid, xGrid] = [cellGrid(args, context, 0), cellGrid(args, context, 1)];
-  const read = hasHeader ? withoutHeader(yGrid, xGrid) : { yGrid, xGrid, yName: "", names: null };
-  const data = classData(read.yGrid, read.xGrid ?? []);
+  const [y, x] = [cellBlock(args, context, 0), cellBlock(args, context, 1)];
+  const read = hasHeader ? blocksWithoutHeader(y, x) : { y, x, yName: "", names: null };
+  const names = read.names;
+  const data = classData(read.y, read.x);
   if (isSpreadsheetErrorValue(data)) return data;
-  return { data, yName: read.yName, variables: read.names ?? defaultNames(data.rows[0]?.length ?? 0) };
+  return { data, yName: read.yName, variables: () => (names ? names() : defaultNames(data.rows[0]?.length ?? 0)) };
 }
 
 /** The design over coded data, a constant first when asked; #DIV/0! for a single class. */
@@ -59,7 +66,7 @@ function multinomial(args: string[], context: FunctionContext, headerAt: number 
   if (isSpreadsheetErrorValue(design)) return design;
   const fit = fitMultinomial(design);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  return { data: read.data, design, fit, names: { yName: read.yName, classes: coded.classes, variables: read.variables } };
+  return { data: read.data, design, fit, names: { yName: read.yName, classes: coded.classes, variables: read.variables() } };
 }
 
 // MNLOGIT(known_y, known_x, [has_header], [part])
@@ -76,7 +83,7 @@ const multinomialPredictHandler: FunctionHandler = (args, context) => {
   const model = multinomial(args, context, null);
   if (isSpreadsheetErrorValue(model)) return model;
   const variables = model.data.rows[0]?.length ?? 0;
-  const points = isLeftOut(args, 2) ? model.data.rows : pointsOf(cellGrid(args, context, 2), variables, model.data.byRows);
+  const points = isLeftOut(args, 2) ? model.data.rows : pointsOf(cellBlock(args, context, 2), variables, model.data.byRows);
   if (isSpreadsheetErrorValue(points)) return points;
   return [model.names.classes, ...points.map((point) => classProbabilities(model.fit, [1, ...point]))];
 };
@@ -87,12 +94,12 @@ const ordinalHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(link)) return link;
   const read = readClasses(args, context, 3);
   if (isSpreadsheetErrorValue(read)) return read;
-  const coded = orderedCodes(read.data.labels, isLeftOut(args, 4) ? null : cellGrid(args, context, 4).flat());
+  const coded = orderedCodes(read.data.labels, isLeftOut(args, 4) ? null : blockKeptCells(cellBlock(args, context, 4)));
   if (isSpreadsheetErrorValue(coded)) return coded;
   const design = designOf(read.data, coded, false);
   if (isSpreadsheetErrorValue(design)) return design;
   const fit = fitOrdinal(design, link);
-  return isSpreadsheetErrorValue(fit) ? fit : ordinalSummary(fit, design, { yName: read.yName, classes: coded.classes, variables: read.variables });
+  return isSpreadsheetErrorValue(fit) ? fit : ordinalSummary(fit, design, { yName: read.yName, classes: coded.classes, variables: read.variables() });
 };
 
 [

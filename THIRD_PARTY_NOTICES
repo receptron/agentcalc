@@ -692,8 +692,13 @@ licensed under the BSD 3-Clause License:
   sklearn/tree/_partitioner.pyx and our_rand_r in sklearn/utils/_random.pxd
 - src/engine/functions/tree-math.ts, from DepthFirstTreeBuilder, apply and compute_feature_importances in
   sklearn/tree/_tree.pyx
+- src/engine/functions/gaussian-mixture-math.ts and gaussian-mixture-covariance-math.ts, from GaussianMixture in
+  sklearn/mixture/_gaussian_mixture.py, BaseMixture in sklearn/mixture/_base.py and _logsumexp in
+  sklearn/utils/_array_api.py
+- src/engine/functions/mixture-kmeans-math.ts, from KMeans.fit, _kmeans_plusplus and _kmeans_single_lloyd in
+  sklearn/cluster/_kmeans.py, sklearn/cluster/_k_means_common.pyx and sklearn/cluster/_k_means_lloyd.pyx
 
-The ported code was translated from Cython to TypeScript.
+The ported code was translated from Cython and Python to TypeScript.
 
 scikit-learn's COPYING:
 
