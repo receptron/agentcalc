@@ -71,6 +71,7 @@ function agrees(actual: CellValue | undefined, expected: Cell, allowance: number
 
 function assertAnswer(each: TreatmentCase, combination: string, rows: Cell[][]): void {
   const answer = spilledBeside(formulaOf(each, combination), sheetOf(each));
+  assert.ok(rows.length === ESTIMATE_ROWS && rows.every((row) => row.length === HEADER.length), `${combination}: fixture rows`);
   const expected: Cell[][] = [HEADER, ...rows, ["No. Observations", each.ys.length, "", "", "", "", ""]];
   assert.equal(answer.length, expected.length, `${combination}: ${JSON.stringify(answer)}`);
   expected.forEach((row, r) =>
@@ -85,6 +86,8 @@ function assertAnswer(each: TreatmentCase, combination: string, rows: Cell[][]):
 const IPWRA_BOUNDS = [0.001, 0.999];
 // The width statsmodels' own IPWRA moments are written for; others go through the generator's patched slice.
 const FIVE_COVARIATES = 5;
+// The effect, POM0 and POM1.
+const ESTIMATE_ROWS = 3;
 
 it("has reference cases of one covariate, where statsmodels' RA and IPWRA S is singular, and of five", () => {
   const widths = new Set(reference.cases.map((each) => each.xs[0]?.length));

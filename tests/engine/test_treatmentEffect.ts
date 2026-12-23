@@ -439,6 +439,27 @@ describe("TREATMENT.EFFECT at a power of two and beside cancelling outcomes", ()
   });
 });
 
+describe("TREATMENT.EFFECT where an arm's predictions are not needed", () => {
+  const near = 2 ** -520;
+  const cases = [
+    { part: "atc", ts: [0, 0, 0, 1, 1, 1], effect: 2 },
+    { part: "att", ts: [1, 1, 1, 0, 0, 0], effect: -2 },
+  ];
+
+  it("answers the ATC and the ATT when the other arm's covariate is too far for this arm's basis", () => {
+    [2 ** 510, 2 ** 600].forEach((far) => {
+      const xs = [-near, 0, near, -far, 0, far];
+      ["ra", "ipwra"].forEach((method) =>
+        cases.forEach(({ part, ts, effect }) => {
+          const rows = [1, -2, 1, 3, 0, 3].map((y, i) => [y, ts[i] ?? 0, xs[i] ?? 0]);
+          const answer = spilledBeside(`=TREATMENT.EFFECT(A1:A6,B1:B6,C1:C6,"${method}","${part}")`, rows)[1];
+          assert.ok(close(answer?.[1], effect) && close(answer?.[2], Math.sqrt(4 / 3)), `${method} ${part} ${JSON.stringify(answer)}`);
+        }),
+      );
+    });
+  });
+});
+
 describe("TREATMENT.EFFECT on a near-collinear design", () => {
   const ys = [1, -1, -1, 1, 1.4, 1.4, 1.4, 1.4];
   const ts = [0, 0, 0, 0, 1, 1, 1, 1];

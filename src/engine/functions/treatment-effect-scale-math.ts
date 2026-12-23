@@ -57,10 +57,12 @@ export function preparedColumn(column: readonly number[]): number[] {
 
 /** One arm's regression columns at every row: the constant, then each covariate as given brought near 1, centred on
  *  the arm's rows (not the pooled mean first, whose rounding can merge the arm's close values) and brought near 1 by
- *  the arm's rows. */
-export function armColumns(columns: readonly number[][], ts: readonly number[], arm: number): number[][] {
+ *  the arm's rows. A row the arm's predictions are not needed at (neither the arm's own nor in the population) takes
+ *  the arm's first value instead, so that a far value there cannot overflow the basis or shrink the arm's own. */
+export function armColumns(columns: readonly number[][], ts: readonly number[], arm: number, needed: readonly boolean[]): number[][] {
   const rows = rowsIn(ts, arm);
-  const centred = columns.map(nearOne).map((column) => centredOn(column, rows));
+  const usedAt = (column: readonly number[]): number[] => column.map((x, row) => (needed[row] === true || ts[row] === arm ? x : (column[rows[0] ?? 0] ?? 0)));
+  const centred = columns.map((column) => centredOn(nearOne(usedAt(column)), rows));
   const scaled = centred.map((column) => scaledBy(column, exponentOf(rows.map((row) => column[row] ?? 0))));
   return [ts.map(() => 1), ...scaled];
 }

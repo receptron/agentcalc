@@ -50,10 +50,11 @@ const byRows = (columns: readonly number[][], rows: number): number[][] => Array
 /** The logit's design: 1, then each covariate prepared. */
 const logitDesignOf = (columns: readonly number[][], ts: readonly number[]): number[][] => [ts.map(() => 1), ...columns.map(preparedColumn)];
 
-/** The logit's design and each arm's basis. */
-function designOf(columns: readonly number[][], ts: readonly number[]): Design {
+/** The logit's design and each arm's basis, needed at the part's population. */
+function designOf(columns: readonly number[][], ts: readonly number[], part: Part): Design {
   const design = logitDesignOf(columns, ts);
-  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(columns, ts, arm), ts.length));
+  const needed = populationShares(part, ts).map((share) => share > 0);
+  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(columns, ts, arm, needed), ts.length));
   return { design, rows: byRows(design, ts.length), armRows: [control ?? [], treated ?? []] };
 }
 
@@ -157,7 +158,7 @@ function meansOf(method: Method, observations: readonly Observation[]): number[]
  *  #NUM! where a model the method uses cannot be fitted or an error is not finite. */
 export function treatmentEffect(data: TreatmentData, method: Method, part: Part): Read<TreatmentEffect> {
   const outcomes = armOutcomes(data.ys, data.ts);
-  const design = designOf(data.columns, data.ts);
+  const design = designOf(data.columns, data.ts, part);
   const observations = observationsOf(method, part, { ...data, ys: outcomes.deviations }, design);
   if (isSpreadsheetErrorValue(observations)) return observations;
   const poms = meansOf(method, observations);
