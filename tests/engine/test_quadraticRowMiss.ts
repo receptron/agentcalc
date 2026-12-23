@@ -6,7 +6,7 @@ import { meetsEveryRowAtScale } from "../../src/engine/functions/quadratic-row-m
 import { spilled } from "./quadraticProgramChecks.ts";
 import { generatedProblem } from "./quadraticProgramGenerator.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { solveQuadraticProgram, solveQuadraticProgramWithMultipliers, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const SEED = Number(process.env["QUADPROG_SEED"] ?? Date.now() % 1_000_000);
@@ -112,6 +112,24 @@ describe("QUADPROG answers no point that misses a stated row", () => {
     assert.ok(Math.abs(x + y - 1) <= 1e-10 * (Math.abs(x) + Math.abs(y) + 1), String([x, y]));
     assert.ok(Math.abs(x + 1.000000000004 * y - 2) <= 1e-10 * (Math.abs(x) + Math.abs(y) + 2), String([x, y]));
     assert.deepEqual(spilled("=QUADPROG({1,0;0,1},{0,0},,,{1,1;1,1.00000000000004},{1;2})"), ["#N/A"]);
+  });
+
+  it("checks inequalities too, where only the multiplier search, which skips the check, answers the point", () => {
+    const spec: QuadraticProgramSpec = {
+      q: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      c: [0, 0, -1e8],
+      inequalities: { coefficients: [[-1, -1.00000000000004, 0]], rhs: [-2] },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [1] },
+      bounds: [FREE, FREE, FREE],
+    };
+    assert.deepEqual(spilled('=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,-1E8},{-1,-1.00000000000004,0},-2,{1,1,0},1,{"-inf","inf"})'), ["#NUM!"]);
+    assert.ok(isSpreadsheetErrorValue(solveQuadraticProgram(spec)));
+    const searched = solveQuadraticProgramWithMultipliers(spec);
+    assert.ok(!isSpreadsheetErrorValue(searched) && searched.x[2] === 1e8, JSON.stringify(searched));
   });
 });
 
