@@ -10,7 +10,7 @@ import { squaredDistance } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
 // scikit-learn's default max_iter.
-const MAX_ITERATIONS = 300;
+export const MAX_ITERATIONS = 300;
 // numpy's random_sample: 27 high bits of one word and 26 of the next make a double in [0, 1).
 const [HIGH_SHIFT, LOW_SHIFT, HIGH_SCALE, DOUBLE_SCALE] = [5, 6, 67_108_864, 9_007_199_254_740_992];
 
@@ -99,16 +99,16 @@ export function lloyd(rows: Matrix, start: Matrix): KMeansFit {
 }
 
 /** numpy's legacy random_sample over a stream of 32-bit words. */
-const uniformDraw = (nextWord: () => number): number => ((nextWord() >>> HIGH_SHIFT) * HIGH_SCALE + (nextWord() >>> LOW_SHIFT)) / DOUBLE_SCALE;
+export const uniformDraw = (nextWord: () => number): number => ((nextWord() >>> HIGH_SHIFT) * HIGH_SCALE + (nextWord() >>> LOW_SHIFT)) / DOUBLE_SCALE;
 
 /** The first index whose running total reaches `target` (numpy's searchsorted, side "left"), or passes it
  *  (side "right"), clipped to the last. */
-function searchRunning(totals: readonly number[], target: number, passing = false): number {
+export function searchRunning(totals: readonly number[], target: number, passing = false): number {
   const found = totals.findIndex((total) => (passing ? total > target : total >= target));
   return found === -1 ? totals.length - 1 : found;
 }
 
-const runningTotals = (values: readonly number[]): number[] => {
+export const runningTotals = (values: readonly number[]): number[] => {
   const sum = { value: 0 };
   return values.map((value) => (sum.value += value));
 };

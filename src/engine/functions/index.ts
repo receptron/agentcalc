@@ -143,6 +143,7 @@ import "./scale";
 import "./latent-variables";
 import "./gaussian-process";
 import "./clustering";
+import "./gaussian-mixture";
 import "./mcd";
 import "./cluster-evaluation";
 import "./risk-metrics";
