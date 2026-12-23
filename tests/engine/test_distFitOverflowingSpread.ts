@@ -1,6 +1,6 @@
 /** t, genpareto, genextreme and truncnorm search on the data standardised by their mean and standard deviation, so a
  *  sample whose standard deviation overflows a double has no standardised data: DIST.FIT answers #NUM! for it, free
- *  or with loc held, as numpy's std and scipy's fit overflow too. */
+ *  or with loc held, wherever computing that deviation overflows, its sum of squares included. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { numpyStd } from "../../src/engine/functions/numpy-sum.ts";
@@ -20,17 +20,17 @@ const fitOf = (sample: number[], family: string, held = ""): unknown =>
   ).flat()[0];
 
 describe("DIST.FIT on a sample whose standard deviation overflows a double", () => {
-  it("answers #NUM! for the issue's sample, and one whose squared deviations alone overflow", () => {
+  it("answers #NUM! for the issue's sample, and one whose squares are doubles but whose sum is not", () => {
     [
       [-1e308, 0, 0, 0, 0, 0, 1e308],
-      [-1e200, 0, 0, 0, 0, 0, 1e200],
+      [-1e154, 0, 0, 0, 0, 0, 1e154],
     ].forEach((sample) => {
       assert.equal(numpyStd(sample), Number.POSITIVE_INFINITY);
       SEARCHED.forEach((family) => [fitOf(sample, family), fitOf(sample, family, ",0")].forEach((answer) => assert.equal(answer, "#NUM!", family)));
     });
   });
 
-  it(`answers #NUM! for each searched family, free or with loc held (seed ${seed})`, () => {
+  it(`answers #NUM! for each searched family with loc held at the first value (seed ${seed})`, () => {
     const random = seededRandom(seed);
     const huge = (): number => (random() - 0.5) * 2 * LARGEST;
     const samples = Array.from({ length: SAMPLES }, () => [huge(), huge(), ...Array.from({ length: Math.floor(random() * MOST_EXTRA_VALUES) }, huge)]);
