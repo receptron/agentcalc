@@ -63,3 +63,11 @@ export class ExactWriter extends SignedWriter {
     return this.store.arithmetic("*", left, right);
   }
 }
+
+/** Σ terms split in halves, so a sum of many terms stays shallow: its depth grows with the logarithm of the count. */
+export function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
+  const [only] = terms;
+  if (terms.length <= 1) return only ?? algebra.number(0);
+  const middle = Math.ceil(terms.length / 2);
+  return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
+}
