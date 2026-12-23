@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { withComputedRanges } from "./computedRangeReads";
+import { keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -72,7 +72,8 @@ import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
-import { callsNothing } from "./valueCallRangeEnd";
+import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -93,6 +94,8 @@ function matchOverArrayCall(funcName: string, argsStr: string, formula: string, 
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
     evaluate: failureAsValue(context.evaluateFormula),
+    writableAsValue: (text) =>
+      keepsOperand(text) && namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null),
   });
 }
 
@@ -255,7 +258,14 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
       const liftedValue =
         lifted.length > 0
-          ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context))
+          ? evaluateCallOverArrays(
+              formula,
+              lifted,
+              context,
+              errorElementsFor(normalizedFuncName),
+              blankAnswerFor(normalizedFuncName, context),
+              operandKeeper(normalizedFuncName, parseFunctionArgs(argsStr), ranges),
+            )
           : null;
       if (liftedValue !== null) return liftedValue;
 
@@ -298,7 +308,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       }
       const readers = withComputedRanges(context, ranges);
       const readAhead: ReadAhead = new Map();
-      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) {
+      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
         return VALUE_ERROR;
       }

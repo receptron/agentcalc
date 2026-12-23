@@ -13,8 +13,9 @@ import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { dyadicPiecesSum, dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
 import { twoProduct } from "./double-double-math";
 
-/** The partials, smallest first and none overlapping, whose exact sum is that of `partials` and `term`. */
-function withTerm(partials: readonly number[], term: number): number[] {
+/** The partials, smallest first and none overlapping, whose exact sum is that of `partials` and `term`: a running exact
+ *  sum whose size stays bounded however many terms it takes. */
+export function withTerm(partials: readonly number[], term: number): number[] {
   const kept: number[] = [];
   const carried = partials.reduce((running, partial) => {
     const [big, small] = Math.abs(running) < Math.abs(partial) ? [partial, running] : [running, partial];
@@ -40,10 +41,12 @@ function roundedPartials(partials: readonly number[], at: number, high: number):
   return Math.sign(below) === Math.sign(low) && away - sum === low * 2 ? away : sum;
 }
 
+/** The exact sum of partials from withTerm, rounded once. */
+export const partialsSum = (partials: readonly number[]): number => roundedPartials(partials, partials.length - 2, partials[partials.length - 1] ?? 0);
+
 /** The sum of terms of modest size, rounded once, however they cancel: 1E60 + 1E30 + 1 − 1E30 − 1E60 is 1. */
 export function exactSum(terms: readonly number[]): number {
-  const partials = terms.reduce<number[]>(withTerm, []);
-  return roundedPartials(partials, partials.length - 2, partials[partials.length - 1] ?? 0);
+  return partialsSum(terms.reduce<number[]>(withTerm, []));
 }
 
 /** A product's exact value as two doubles times 2^power. */
