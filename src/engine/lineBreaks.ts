@@ -1,18 +1,43 @@
 /**
  * A formula's line breaks (what Alt+Enter types in Excel's formula bar) read as the spaces they stand for, as Excel
- * reads them, except inside a text literal ("…") or a quoted sheet name ('…'), where they are characters. Pure.
+ * reads them, except inside a text literal ("…"), a quoted sheet name ('…') or a bracket (a table's column, which may
+ * hold a line break, or a workbook's name), where they are characters. Pure.
  */
+
+import { EXCEL_QUOTES } from "./stringLiterals";
+import { closingBracket } from "./structuredReferenceSyntax";
 
 const LINE_BREAK = /\r\n?|\n/g;
 const HAS_LINE_BREAK = /[\r\n]/;
+const KEPT_START = /["'[]/g;
 
-/** Each piece of `formula` between quotes, with whether it is quoted: a doubled quote inside stays in its piece. */
-const quotedPieces = (formula: string): RegExpMatchArray[] => [...formula.matchAll(/"(?:[^"]|"")*"?|'(?:[^']|'')*'?|[^"']+/g)];
+/** The end of the piece kept as written that starts at `start`, or null where none starts there (an unclosed `[` too). */
+function keptPieceEnd(formula: string, start: number): number | null {
+  const char = formula[start];
+  if (char === "[") {
+    const close = closingBracket(formula, start);
+    return close < 0 ? null : close + 1;
+  }
+  return char === '"' || char === "'" ? EXCEL_QUOTES(formula, start) : null;
+}
 
-/** `formula` with every line break outside a text literal or quoted sheet name read as a space. */
+/** The index of the next character that may start a kept piece after `from`, or the formula's end. */
+function nextKeptStart(formula: string, from: number): number {
+  KEPT_START.lastIndex = from + 1;
+  return KEPT_START.exec(formula)?.index ?? formula.length;
+}
+
+/** `formula` with every line break outside a text literal, quoted sheet name or bracket read as a space. */
 export function lineBreaksAsSpaces(formula: string): string {
   if (!HAS_LINE_BREAK.test(formula)) return formula;
-  return quotedPieces(formula)
-    .map(([piece]) => (piece.startsWith('"') || piece.startsWith("'") ? piece : piece.replace(LINE_BREAK, " ")))
-    .join("");
+  const pieces: string[] = [];
+  const cursor = { at: 0 };
+  while (cursor.at < formula.length) {
+    const keptEnd = keptPieceEnd(formula, cursor.at);
+    const end = keptEnd ?? nextKeptStart(formula, cursor.at);
+    const piece = formula.slice(cursor.at, end);
+    pieces.push(keptEnd === null ? piece.replace(LINE_BREAK, " ") : piece);
+    cursor.at = end;
+  }
+  return pieces.join("");
 }

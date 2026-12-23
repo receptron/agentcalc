@@ -8,6 +8,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { lineBreaksAsSpaces } from "../../src/engine/lineBreaks.ts";
+import { extractCellReferences } from "../../src/engine/formulaRefs.ts";
+import { definitionBody } from "../../src/engine/definedNames.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -52,6 +54,56 @@ describe("a formula broken over lines", () => {
       [3, 4],
     ];
     assert.equal(answerOf("=SUM(A2:B3\nB2:B3)", rows).value, answerOf("=SUM(A2:B3 B2:B3)", rows).value);
+    assert.equal(answerOf("=SUM(A2:B3\nB2:B3)", rows).value, 6);
+  });
+  it("keeps a break in a quoted sheet name inside a call", () => {
+    const [, sheet] = new SpreadsheetEngine().calculateWorkbook([
+      { name: "My\nSheet", data: [[{ v: 7 }]] },
+      { name: "S", data: [[{ v: "=SUM(\n'My\nSheet'!A1,1)" }]] },
+    ]);
+    assert.equal(sheet?.data[0]?.[0], 8);
+    assert.deepEqual(sheet?.errors, []);
+  });
+  it("lets a formula read ahead see a range broken at its colon", () => {
+    ["\n", "\r", "\r\n"].forEach((lineBreak) => {
+      const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+        {
+          name: "S",
+          data: [
+            [{ v: "=C2" }, { v: 1 }, { v: `=B1:${lineBreak}B3` }],
+            [{ v: "" }, { v: 2 }, { v: "" }],
+            [{ v: "" }, { v: 3 }, { v: "" }],
+          ],
+        },
+      ]);
+      assert.equal(sheet?.data[0]?.[0], 2, JSON.stringify(lineBreak));
+    });
+  });
+  it("lists every cell of a range broken at its colon as a reference", () => {
+    const keys = (formula: string): string[] => extractCellReferences(formula).map(({ row, col }) => `${row},${col}`);
+    assert.deepEqual(keys("=B1:\nB3"), keys("=B1: B3"));
+    assert.equal(keys("=B1:\nB3").length, 3);
+  });
+  it("reads a defined name's formula that breaks outside a LAMBDA", () => assert.equal(definitionBody("=1+\n2"), "1+ 2"));
+});
+
+describe("a table's column whose header holds a line break", () => {
+  const TABLE_ROWS: (string | number)[][] = [
+    ["Net\nSales", "Net Sales", "Q#1"],
+    [1, 2, 3],
+    [3, 4, 5],
+  ];
+  const answerBeside = (formula: string): Answer => {
+    const data = TABLE_ROWS.map((row, r) => [...row, r === 0 ? formula : ""].map((v) => ({ v })));
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, tables: [{ name: "Table1", range: "A1:C3" }] }]);
+    return { value: sheet?.data[0]?.[3], errors: sheet?.errors ?? [] };
+  };
+  it("names that column, the break inside the bracket kept", () => {
+    assert.equal(answerBeside("=SUM(Table1[[Net\nSales]])").value, 4);
+    assert.equal(answerBeside("=SUM(Table1[[Net Sales]])").value, 6);
+  });
+  it("reads a break after an escaped character in a column name as a space", () => {
+    assert.deepEqual(answerBeside("=SUM(Table1[Q'#1],\n1)"), { value: 9, errors: [] });
   });
 });
 
@@ -64,6 +116,12 @@ describe("lineBreaksAsSpaces", () => {
     assert.equal(lineBreaksAsSpaces('"a\nb"&\n"c""\nd"'), '"a\nb"& "c""\nd"');
     assert.equal(lineBreaksAsSpaces("'My\nSheet'!A1+\n1"), "'My\nSheet'!A1+ 1");
     assert.equal(lineBreaksAsSpaces("\"it's\n\"&\n'S'!A1"), "\"it's\n\"& 'S'!A1");
+  });
+  it("leaves the breaks inside a bracket, an escaped bracket or quote kept inside; an unclosed bracket is not one", () => {
+    assert.equal(lineBreaksAsSpaces("T[[Net\nSales]]+\n1"), "T[[Net\nSales]]+ 1");
+    assert.equal(lineBreaksAsSpaces("T[Q'#1],\nT[a']\nb]"), "T[Q'#1], T[a']\nb]");
+    assert.equal(lineBreaksAsSpaces("[Book\n1]S!A1+\n1"), "[Book\n1]S!A1+ 1");
+    assert.equal(lineBreaksAsSpaces("1+[\n2"), "1+[ 2");
   });
   it("leaves an unclosed quote's rest as it is, and a formula without a break unchanged", () => {
     assert.equal(lineBreaksAsSpaces('1&"a\nb'), '1&"a\nb');
