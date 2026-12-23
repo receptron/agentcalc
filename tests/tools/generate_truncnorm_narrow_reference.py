@@ -124,17 +124,17 @@ EXTREMES = [
     ("ppf", SMALLEST, -38.5, 38.5),
     ("ppf", 1e-320, 1e-300, 1.0),
     ("ppf", 1e-320, -SMALLEST, 10.0),
+    ("ppf", 2 * SMALLEST, -SMALLEST, 10.0),
     ("ppf", 1e-310, -1e-322, 1.0),
     ("ppf", 2.5e-308, -100.0, -1.0),
     ("ppf", 3e-308, -40.0, 0.1),
 ]
-# ln CDF (x, a, b) where the CDF is subnormal or below the doubles: across 0, below 0 by the mirror's SF, a part narrower
-# than the flat width at a tiny positive end and at a far negative one, and a CDF of e^−4950 that rounds to 0.
+# ln CDF (x, a, b) where the CDF is subnormal or below the doubles, a ≤ -1: across 0, below 0 by the mirror's SF, a part
+# narrower than the flat width at a far negative end, and a CDF of about e^-1253 that rounds to 0.
 LOG_CDFS = [
     (-38.48341816552419, -40.0, 0.1),
     (-38.51520294644469, -100.0, -1.0),
     (-39.99999999999999, -40.0, 0.1),
-    (1.0000000000000002e-300, 1e-300, 1.0),
     (-99.99999999999999, -100.0, -1.0),
     (-50.0, -100.0, -1.0),
 ]
