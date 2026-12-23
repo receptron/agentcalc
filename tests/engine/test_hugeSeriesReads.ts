@@ -53,6 +53,13 @@ describe("a series reference past the sheet that is not one row or one column", 
     );
     assert.deepEqual(answersOn(blankSheet, [`=DIFF(S!A1:B2)`, `=ARIMA(S!A1:B5,{1,0,0})`]), ["#VALUE!", "#VALUE!"]);
   });
+  it("answers #VALUE! for a list of edges, fractions or labels as a small block does", AT_ONCE, () => {
+    const formulas = (list: string): string[] => [`=QCUT(S!A1:A2,${list})`, `=CUT(S!A1:A2,${list})`, `=CUT(S!A1:A2,{0,9},${list})`];
+    assert.deepEqual(
+      answersOn([[1], [2]], [...formulas(HUGE), ...formulas("S!A1:B2")]),
+      [...formulas(HUGE), ...formulas("S!A1:B2")].map(() => "#VALUE!"),
+    );
+  });
   it("still answers #REF! for a sheet that does not exist", AT_ONCE, () =>
     assert.deepEqual(answersOn(blankSheet, [`=DIFF(Nope!A1:XFD262144)`, `=REGRESSION.SCORE(Nope!A1:XFD262144,${HUGE})`]), ["#REF!", "#REF!"]),
   );
@@ -63,7 +70,10 @@ describe("a series reference past the sheet that is not one row or one column", 
 
 describe("two lists past the sheet paired by their stored cells", () => {
   it("answers #CALC! at once when no pair holds a value", AT_ONCE, () =>
-    assert.deepEqual(answersOn(blankSheet, [`=REGRESSION.SCORE(${HUGE},${HUGE})`, `=CLUSTER.AGREEMENT(${HUGE},${HUGE})`]), ["#CALC!", "#CALC!"]),
+    assert.deepEqual(
+      answersOn(blankSheet, [`=REGRESSION.SCORE(${HUGE},${HUGE})`, `=CLUSTER.AGREEMENT(${HUGE},${HUGE})`, `=JONCKHEERE.TEST(${HUGE},${HUGE})`]),
+      ["#CALC!", "#CALC!", "#CALC!"],
+    ),
   );
   it("answers #N/A for lists of different lengths", AT_ONCE, () => assert.deepEqual(answersOn(blankSheet, [`=REGRESSION.SCORE(S!A1:A5,${HUGE})`]), ["#N/A"]));
   it("pairs the stored cells as the same lists inside the sheet do", AT_ONCE, () => {
