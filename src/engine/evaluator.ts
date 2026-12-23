@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { withComputedRanges } from "./computedRangeReads";
+import { operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -253,11 +253,18 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
       const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
       if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
-      const liftedCall =
+      const liftedValue =
         lifted.length > 0
-          ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context))
+          ? evaluateCallOverArrays(
+              formula,
+              lifted,
+              context,
+              errorElementsFor(normalizedFuncName),
+              blankAnswerFor(normalizedFuncName, context),
+              operandKeeper(parseFunctionArgs(argsStr), ranges),
+            )
           : null;
-      if (liftedCall !== null) return "value" in liftedCall ? liftedCall.value : evaluateKeepingBlanks(liftedCall.written, context);
+      if (liftedValue !== null) return liftedValue;
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);

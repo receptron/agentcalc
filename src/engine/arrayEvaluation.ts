@@ -12,7 +12,7 @@ import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
-import { isSpreadsheetError, isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
 import { refusesTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
@@ -28,6 +28,8 @@ interface OperandTable {
   isArray?: boolean;
   /** Each element a reference to the range's cell there. */
   isRange?: boolean;
+  /** A call operand's value, as calculated here. */
+  value?: FormulaValue;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -80,7 +82,7 @@ function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, e
     return { ...valueTable(rows, errors), isArray: true };
   }
   const { value, isArray } = callValue(text, context);
-  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray };
+  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
 }
 
 /** The formula with each operand replaced by its piece at one element, an error written as its code. */
@@ -204,40 +206,34 @@ export function evaluateOverArrays(formula: string, operands: ArrayOperand[], co
   );
 }
 
-/** How a call over arrays answers: its value element by element, the call to evaluate in its place, each one-cell
- *  call operand written there as the value already calculated, or null to read its arguments as it always has. */
-export type LiftedCall = { value: FormulaValue } | { written: string } | null;
+/** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
+export type KeepOperand = (text: string, value: FormulaValue) => void;
 
 /** A call to a function that takes one value in each argument, evaluated element by element over the
- *  arrays in its arguments. A range always counts, one cell included (`A1:A1` is `A1`). When there is no
- *  range and every other array is a single value (a call such as `INDEX` that may answer a table but
- *  answered one cell), the call reads its arguments as it always has, catching what it catches, except
- *  that a call operand is read as the value calculated here, so it is calculated once; only its one
- *  element answering a blank cell is a blank element. Null when an operand fails to evaluate. */
+ *  arrays in its arguments. A range always counts, one cell included (`A1:A1` is `A1`). Null when
+ *  there is no range and every other array is a single value (a call such as `INDEX` that may answer
+ *  a table but answered one cell), or one fails to evaluate: the call then reads its arguments as it
+ *  always has, catching what it catches, each call operand's value first handed to `keep`; only its one
+ *  element answering a blank cell is a blank element. */
 export function evaluateCallOverArrays(
   call: string,
   operands: ArrayOperand[],
   context: EvaluatorContext,
   errors: ErrorElements,
   answersBlank?: BlankAnswer,
-): LiftedCall {
+  keep?: KeepOperand,
+): FormulaValue | null {
   const tables = tablesOrNull(operands, context, errors);
   if (tables === null) return null;
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
-  if (hasRange || !isSingle || keepsOneCell(tables, context)) return { value: evaluateOverTables(call, operands, tables, context, answersBlank) };
-  if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return { value: BLANK_ELEMENT };
-  const written = calledValuesWritten(call, operands, tables);
-  return written === call ? null : { written };
-}
-
-/** The call with each call operand replaced by its one value, as an element's formula writes it; the call itself
- *  when an operand's value is an error, which the call's own reading reports with the failure behind it. */
-function calledValuesWritten(call: string, operands: ArrayOperand[], tables: OperandTable[]): string {
-  const pieces = tables.map((table) => pieceAt(table, 0, 0));
-  const called = operands.flatMap((operand, index) => (operand.kind === "call" ? [{ ...operand, piece: pieces[index] }] : []));
-  if (called.some(({ piece }) => typeof piece !== "string" || isSpreadsheetError(piece))) return call;
-  return called.reduceRight((text, { start, end, piece }) => text.slice(0, start) + String(piece) + text.slice(end), call);
+  if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
+  if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
+  operands.forEach(({ kind, text }, index) => {
+    const value = tables[index]?.value;
+    if (kind === "call" && value !== undefined) keep?.(text, value);
+  });
+  return null;
 }
 
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */

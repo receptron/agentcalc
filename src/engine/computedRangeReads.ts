@@ -47,6 +47,28 @@ export function readKeeping(
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */
 export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();
 
+/** Whether a call operand's value may stand for the call's own reading of it: it names no chart, which each
+ *  calculation draws anew, and calls only built-ins that read no formula text from cells. A draw is kept, as the value
+ *  is the one draw the call makes, and so is a bare name, since the operand is calculated whole, never invoked. */
+const keepsOperand = (text: string): boolean =>
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    return name !== DRAWS_A_CHART && (written.callOpen === -1 || keptCall(name));
+  });
+
+/** Keeps a one-cell call operand's value, calculated to decide how the call is lifted, for the call's own reading of
+ *  it: only where it is a whole argument written once among `args` (two written alike each draw), its value is no
+ *  error (the call's own reading reports the failure behind one), and `keepsOperand` permits it. */
+export const operandKeeper =
+  (args: readonly string[], values: Map<string, FormulaValue>) =>
+  (text: string, value: FormulaValue): void => {
+    const key = keptKey(text);
+    const written = args.filter((arg) => keptKey(arg) === key).length;
+    const lone = isCellArray(value) ? value[0]?.[0] : value;
+    if (written !== 1 || isSpreadsheetErrorValue(lone) || !keepsOperand(text)) return;
+    values.set(key, value);
+  };
+
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 

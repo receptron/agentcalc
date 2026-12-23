@@ -60,6 +60,8 @@ describe("a one-cell call operand of a function taking one value", () => {
       ['=ROMAN(499,SORT({"1"}))', [["LDVLIV"]], ["SORT"]],
       ["=MATCH(SEQUENCE(1,1,2),{1;3},1)", [[1]], ["SEQUENCE"]],
       ["=MATCH({2},{1;3},SEQUENCE(1,1,1))", [[1]], ["SEQUENCE"]],
+      ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]], ["SEQUENCE"]],
+      ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], ["SEQUENCE"]],
       ['=IF(SEQUENCE(1,1,1),"y","n")', [["y"]], ["SEQUENCE"]],
       ['=CHOOSE(SEQUENCE(1,1,2),"a","b")', [["b"]], ["SEQUENCE"]],
       ["=ROWS(ABS(SEQUENCE(1,1,-2)))", [[1]], ["SEQUENCE"]],
@@ -87,16 +89,22 @@ describe("a one-cell call operand of a function taking one value", () => {
     assert.deepEqual(holder.answer?.cells, [["CDXCIX"]]);
   });
 
-  it("draws each operand written on its own, though the two are written alike", () => {
+  it("leaves two operands written alike to the call, which draws each as on main, so neither stands for the other", () => {
     const { calls } = countedIn("=ATAN2(RANDARRAY(1,1)+1,RANDARRAY(1,1)+1)");
-    assert.deepEqual(calls, ["RANDARRAY", "RANDARRAY"]);
+    assert.deepEqual(calls, ["RANDARRAY", "RANDARRAY", "RANDARRAY", "RANDARRAY"]);
   });
 
   it("is read again where its value is an error, so the call reports the failure as before", () => {
-    const { answer, calls } = countedIn("=ABS(LET(z,1/0,z))");
+    const { answer, calls } = countedIn("=ROUND(LET(z,1/0,z),0)");
     assert.deepEqual(answer.cells, [[DIV_ZERO_ERROR.code]]);
     assert.deepEqual(calls, ["LET", "LET"]);
-    assert.equal(countedIn("=ISERROR(LET(z,1/0,z))").answer.cells[0]?.[0], true);
+    assert.deepEqual(
+      answer.errors.map(({ error, type }) => [error, type]),
+      [["Propagated error: #DIV/0!", "div_zero"]],
+    );
+    const caught = countedIn("=ISERROR(LET(z,1/0,z))");
+    assert.equal(caught.answer.cells[0]?.[0], true);
+    assert.deepEqual(caught.calls, ["LET", "LET"]);
   });
 
   it("answers as before where it lifts over several elements, or reads a blank cell", () => {
@@ -104,6 +112,29 @@ describe("a one-cell call operand of a function taking one value", () => {
     assert.deepEqual(answerOf("=ISBLANK(FILTER(D9,TRUE))").cells, [[false]]);
     assert.deepEqual(answerOf("=LEN(VSTACK(D9))").cells, [[1]]);
     assert.deepEqual(answerOf('=LEN(VSTACK("a""b"))').cells, [[3]]);
+  });
+});
+
+describe("a one-cell call operand the call reads at its own place", () => {
+  it("decides as before what the value means there, and reports its failure", () => {
+    (
+      [
+        ["=MATCH({2},{1;3},SEQUENCE(1,1,2))", [["#N/A"]], []],
+        ["=IFERROR(MATCH({2},{1;3},SEQUENCE(1,1,2)),SEQUENCE(2))", [[1], [2]], []],
+        ["=VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], []],
+        ["=HLOOKUP(2,{1,3},SEQUENCE(1)/0,FALSE)", [["#N/A"]], []],
+        ["=VLOOKUP(1,{1;3},SEQUENCE(1)/0,FALSE)", [["#DIV/0!"]], [["Propagated error: #DIV/0!", "div_zero"]]],
+        ["=MATCH(2,{1;3},SEQUENCE(1)/0)", [["#DIV/0!"]], [["Propagated error: #DIV/0!", "div_zero"]]],
+      ] as const
+    ).forEach(([formula, cells, errors]) => {
+      const { answer } = countedIn(formula);
+      assert.deepEqual(answer.cells, cells, formula);
+      assert.deepEqual(
+        answer.errors.map(({ error, type }) => [error, type]),
+        errors,
+        formula,
+      );
+    });
   });
 });
 

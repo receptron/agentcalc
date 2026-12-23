@@ -12,13 +12,18 @@ element's call.
 
 ## Decision (step 6 of the Codex consult posted on #228)
 
-- `evaluateCallOverArrays` answers a `LiftedCall`: the value element by element as before, or, in the one-cell case,
-  the call with each call operand replaced by the value already calculated, written as an element's formula writes it
-  (`calledValuesWritten`). The evaluator evaluates that call in place of the written one, as it does MATCH's
-  rewritten call. Constant operands stay as written, so a one-cell array constant is read as before.
-- Where a call operand's value is an error the call is left as written and reads it again: the failure behind the
-  error (its message and kind in the sheet's errors) is reported only by that reading. A call operand that fails to
-  calculate still returns null, as before.
+- In the one-cell case `evaluateCallOverArrays` still returns null, and the call reads its arguments as written, but
+  first hands each call operand's value to `operandKeeper` (computedRangeReads.ts), which keeps it in the call's
+  computed-reads map. The call's own reading of that argument finds the value there. The call reads the argument at
+  its own place, so it decides as before what the value means there (a match type, a column index), in the order it
+  always has. A first version rewrote the call with the value written in place of the operand; the round-1 review
+  found that this changed how MATCH and the lookups classify and order the argument (`MATCH({2},{1;3},SEQUENCE(1,1,2))`
+  answered 1, `VLOOKUP(2,{1;3},SEQUENCE(1)/0,FALSE)` #DIV/0!), so it was replaced.
+- A value is kept only where the operand is a whole argument written once (two written alike draw each on their own;
+  the map is keyed by text, so neither may stand for the other), its value is no error (the failure behind an error,
+  its message and kind in the sheet's errors, is reported only by the call's own reading), and it names no chart and
+  calls only built-ins that read no formula text from cells. Unlike the step 2 reads, a draw is kept: the value is
+  the one draw the call makes.
 - `matchCallOverArray` writes a text match type as a string literal and a logical one as itself; MATCH reads them
   as it reads any. An error, a table or a blank is still left to the call. A rewritten type equal to the written one
   ends the rewrite.
@@ -27,15 +32,18 @@ element's call.
 
 - `tests/engine/test_liftedOperandReadOnce.ts`: the operand calculated once (SEQUENCE, LET, SORT, RANDARRAY, LET with
   RAND, IF and CHOOSE deciding by a one-cell call, MATCH at either place), the answer taken from the one draw, two
-  operands written alike drawn each on its own, an error operand read again with its report kept, lifting over
+  operands written alike left to the call as on main, an error operand read again with its report kept, a computed
+  match type, column index and error position answering and reporting as on main, lifting over
   several elements and blank cells answering as before; MATCH's text and logical match types calculated once, and
   the pure rewrite in both directions. The new cases fail on main.
 - Old against new over generated calls to every function with lifted operands (one-cell and several-cell call
-  operands, constants, references, errors, blanks, wrapped in IFERROR, SUM, ROWS, TYPE, INDEX, ISERROR, IF and MAP),
-  and MATCH alone over text, logical, error, blank and table match types: identical values and identical sheet errors.
+  operands, alone or inside a division, a sum, a negation or a join, constants, references, errors, blanks, wrapped in IFERROR, SUM, ROWS, TYPE, INDEX, ISERROR, IF and MAP),
+  and MATCH, VLOOKUP, HLOOKUP, XMATCH, ROMAN, ROUND and ISERROR alone over lookup tables and text, logical, error,
+  blank and table values: identical values, spill rows and sheet errors.
 
 ## Left open
 
-An operand whose value is an error, or that fails to calculate, is still calculated twice; so is a MATCH match type
+An operand whose value is an error, or that fails to calculate, is still calculated twice, and so are two operands
+written alike; so is a MATCH match type
 that is an error, a blank or a table. The computed table reads of step 2 keep only values that answer alike, so a
 volatile table argument is still drawn twice there. #228 stays open for these.
