@@ -1,14 +1,15 @@
 /**
  * A reference to a sheet the workbook lacks, standing alone as an operand of a cell's formula as written: its #REF! is
  * the formula's error whichever side of an operator it stands, as an argument a call always reads is
- * (missingSheetPrecedence.ts). Only that form counts, perhaps in brackets; anything else (an operand inside a call or
- * reached through one, an end of a range, a union, an intersection) keeps the first error in turn.
+ * (missingSheetPrecedence.ts). Only that form counts, perhaps in brackets: one sheet named once, a cell, range, column
+ * or row on the grid, written without spaces. Anything else keeps the first error in turn.
  */
 
 import { invalidRefError, isFormulaError } from "./formulaError";
 import { formulaTokens, type FormulaToken } from "./formulaTokens";
-import { stripOuterParens } from "./outerParens";
-import { namesMissingSheet } from "./rangeArguments";
+import { isOnExcelGrid } from "./excelGrid";
+import { sheetNameMatching, unquotedSheetName } from "./sheetNames";
+import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { isSpreadsheetErrorValue, REF_ERROR } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 
@@ -28,20 +29,33 @@ function splitAfter(split: Split, token: FormulaToken): Split {
   return { depth: split.depth + change, operands: split.operands };
 }
 
-/** The text of each operand of `formula` outside every bracket and brace, a sign or an empty piece between two operators included. */
-function topLevelOperands(formula: string): string[] {
-  const start: Split = { depth: 0, operands: [[]] };
-  return formulaTokens(formula)
-    .reduce(splitAfter, start)
-    .operands.map((pieces) => pieces.join(""));
+// A reference as Excel writes one: one sheet named once, then a cell, a range of cells, columns or rows, no spaces.
+const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
+const AREA = String.raw`${CELL}(?::${CELL})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+`;
+const SHEET = String.raw`'(?:[^':]|'')+'|${UNQUOTED_SHEET_NAME}`;
+const ALONE = new RegExp(String.raw`^[\s(]*((${SHEET})!(${AREA}))[\s)]*$`, "u");
+
+const count = (text: string, char: string): number => text.split(char).length - 1;
+
+/** The reference `operand` is, in balanced brackets, when it names a sheet not among `sheetNames` and lies on the grid. */
+function missingReferenceAlone(operand: string, sheetNames: readonly string[]): string | undefined {
+  const [, reference, sheet = "", area = ""] = ALONE.exec(operand) ?? [];
+  if (reference === undefined || count(operand, "(") !== count(operand, ")")) return undefined;
+  const onGrid = area.split(":").every((part) => isOnExcelGrid(part.replaceAll("$", "")));
+  return onGrid && sheetNameMatching(sheetNames, unquotedSheetName(sheet)) === null ? reference : undefined;
 }
 
-/** The first operand of the formula `written` that is nothing but a reference on a sheet not among `sheetNames`. Pure. */
+/** The first operand of the formula `written` that is nothing but a reference on a sheet not among `sheetNames`; none
+ *  where a structured reference's brackets could hold operator text. Pure. */
 export function missingSheetOperand(written: string, sheetNames: readonly string[] | undefined): string | undefined {
   if (sheetNames === undefined || !written.includes("!")) return undefined;
-  return topLevelOperands(written)
-    .map((operand) => stripOuterParens(operand))
-    .find((operand) => namesMissingSheet(operand, sheetNames));
+  const tokens = formulaTokens(written);
+  if (tokens.some((token) => token.kind === "other" && token.text === "[")) return undefined;
+  const start: Split = { depth: 0, operands: [[]] };
+  return tokens
+    .reduce(splitAfter, start)
+    .operands.map((pieces) => missingReferenceAlone(pieces.join(""), sheetNames))
+    .find((reference) => reference !== undefined);
 }
 
 const asRefError = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? REF_ERROR : value);

@@ -12,6 +12,7 @@ import { valuesOn } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const SHEETS = ["D", "F"];
+const DEEP = 4000;
 const DATA_SHEET: SheetData = {
   name: "D",
   data: [
@@ -37,10 +38,15 @@ describe("missingSheetOperand", () => {
       ["SUM(1)+(Missing!B1)", "Missing!B1"],
       ['"(" & Missing!B1', "Missing!B1"],
       ["D!A1+Missing!B1+Other!C1", "Missing!B1"],
+      ["NA()+Missing!XFD1048576", "Missing!XFD1048576"],
+      ["NA()+'It''s'!A1", "'It''s'!A1"],
+      [`NA()+${"(".repeat(DEEP)}Missing!B1${")".repeat(DEEP)}`, "Missing!B1"],
     ];
     found.forEach(([expr, ref]) => assert.equal(missingSheetOperand(expr, SHEETS), ref, expr));
   });
+});
 
+describe("missingSheetOperand, where no operand stands alone on a missing sheet", () => {
   it("finds nothing inside a call, in a string, beside a range or union, in an operand with more, on a sheet the workbook has, or without the sheet list", () => {
     const none = [
       "NA()+SUM(Missing!B1)",
@@ -68,6 +74,15 @@ describe("missingSheetOperand", () => {
       "((Missing!B1),D!A1)",
       "NA()+Missing!B1%",
       "NA()+Missing!B1 D!B1",
+      "NA()+'D:E'!A1",
+      "NA()+'D':'E'!A1",
+      "NA()+Missing!XFE1",
+      "NA()+Missing!A0",
+      "NA()+Missing!Total1",
+      "NA()+Missing!A1 : A1",
+      "NA()+Missing!A1:Missing!A1",
+      "NA()+Sales[a+Missing!B1+b]",
+      "NA()+SUM(Sales[)]+Missing!B1+1)",
       "",
       "1+2",
     ];
@@ -182,6 +197,8 @@ describe("a missing sheet that is not an operand standing alone, in the engine",
         '=NA()&"a""Missing!B1"',
         "=NA()+Missing!1",
         "=NA()+{Missing!B1;1}",
+        "=Missing!XFE1",
+        "=NA()+Missing!Total1",
       ]),
       [
         "#N/A",
@@ -205,6 +222,8 @@ describe("a missing sheet that is not an operand standing alone, in the engine",
         "#N/A",
         "#N/A",
         "#ERROR!",
+        "#NAME?",
+        "#N/A",
       ],
     );
   });
