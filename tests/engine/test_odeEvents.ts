@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
-import { isNear } from "./tableNumbers.ts";
+import { isNear as close } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { solveOde, type OdeOptions } from "../../src/engine/functions/ode-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -34,7 +34,7 @@ describe("closed forms", () => {
   it("a projectile thrown up at 10 lands at 20/9.81, where the answer ends", () => {
     const rows = spilled("=ODE.SOLVE(LAMBDA(t, y, HSTACK(INDEX(y, 2), -9.81)), {0, 100}, {0, 10}, , , 1E-10, 1E-12, LAMBDA(t, y, INDEX(y, 1)), , -1)");
     const [t, height, speed] = rows.at(-1) ?? [];
-    assert.ok(isNear(t, 20 / 9.81, 1e-12) && isNear(height, 0, 1e-12) && isNear(speed, -10, 1e-12), String(rows.at(-1)));
+    assert.ok(close(t, 20 / 9.81, 1e-12) && close(height, 0, 1e-12) && close(speed, -10, 1e-12), String(rows.at(-1)));
   });
 
   it("finds the event time to brentq's 4ε, not its default absolute tolerance", () => {
@@ -48,10 +48,10 @@ describe("closed forms", () => {
         `=ODE.SOLVE(LAMBDA(t, y, HSTACK(INDEX(y, 2), -INDEX(y, 1))), {0, 10}, {1, 0}, , "DOP853", 1E-10, 1E-12, LAMBDA(t, y, INDEX(y, 1)), FALSE, ${direction})`,
       ).map(([t]) => t);
     const expected = [0.5, 1.5, 2.5].map((k) => k * Math.PI);
-    zeros(0).forEach((t, k) => assert.ok(isNear(t, expected[k] ?? NaN, 1e-9), String(t)));
+    zeros(0).forEach((t, k) => assert.ok(close(t, expected[k] ?? NaN, 1e-9), String(t)));
     assert.equal(zeros(0).length, expected.length);
     assert.deepEqual(zeros(1).length, 1);
-    assert.ok(isNear(zeros(1)[0], 1.5 * Math.PI, 1e-9));
+    assert.ok(close(zeros(1)[0], 1.5 * Math.PI, 1e-9));
     assert.deepEqual(zeros(-1).length, 2);
   });
 });
@@ -91,7 +91,7 @@ describe(`generated problems (seed ${baseSeed}; rerun with ODE_EVENT_SEED=${base
       const rows = solveOde((_t, y) => [rate * (y[0] ?? 0)], 0, 100, [start], options);
       assert.ok(!isSpreadsheetErrorValue(rows));
       const last = rows.at(-1);
-      assert.ok(isNear(last?.t, Math.log(level / start) / rate, 1e-8) && isNear(last?.y[0], level, 1e-9), `${rate} ${start} ${level}`);
+      assert.ok(close(last?.t, Math.log(level / start) / rate, 1e-8) && close(last?.y[0], level, 1e-9), `${rate} ${start} ${level}`);
     });
   });
 

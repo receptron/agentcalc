@@ -28,6 +28,8 @@ const TAIL_UNITS = 8;
 const QUANTILE_UNITS = 2;
 // The density comes back through its log, whose own rounding is a unit of |ln pdf|.
 const DENSITY_UNITS = 8;
+// The climb stops near the peak, not on it, and the shallowest peak is flat: its scale agrees with mpmath's to this share.
+const FIT_SCALE_SHARE = 1e-3;
 const SWEEP = 200;
 const GRID = 400;
 const HALF = 0.5;
@@ -54,6 +56,7 @@ interface ExtremeRow {
 interface FitRow {
   sample: number[];
   finite: boolean;
+  eta2?: number;
 }
 interface QuantileRow {
   q: number;
@@ -391,6 +394,22 @@ describe("DIST.FIT's truncnorm peak at a finite scale", () => {
     assert.ok(FITS.some(({ finite }) => finite) && FITS.some(({ finite }) => !finite));
     FITS.forEach(({ sample, finite }) => assert.equal(hasFiniteTruncnormPeak(sample, null), finite, sample.join(",")));
     FITS.filter(({ finite }) => !finite).forEach(({ sample }) => assert.equal(fitAnswer(sample), "#NUM!", sample.join(",")));
+  });
+
+  it("answers each finite peak whose range is a double with its cut on the smallest and largest value, at mpmath's scale", () => {
+    const peaked = FITS.filter(({ finite, sample }) => finite && Number.isFinite(Math.max(...sample) - Math.min(...sample)));
+    assert.ok(peaked.length > 1);
+    peaked.forEach(({ sample, eta2 = Number.NaN }) => {
+      const [a, b, loc = Number.NaN, scale = Number.NaN, loglik] = spilledBeside(
+        '=DIST.FIT(A1:A20, "truncnorm")',
+        sample.map((x) => [x]),
+      ).map((row) => Number(row[1]));
+      const [least, most] = [Math.min(...sample), Math.max(...sample)];
+      assert.equal(a, (least - loc) / scale, sample.join(","));
+      assert.equal(b, (most - loc) / scale, sample.join(","));
+      assert.ok(Number.isFinite(loglik), sample.join(","));
+      assert.ok(Math.abs(scale / ((most - least) / Math.sqrt(-2 * eta2)) - 1) < FIT_SCALE_SHARE, `${sample.join(",")}: ${scale}`);
+    });
   });
 
   it("answers a fit whose gain over the uniform is far below its loglik's size, where the peak is finite", () => {

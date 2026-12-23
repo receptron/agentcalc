@@ -11,7 +11,7 @@ import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { isMatrix } from "./fixtureGuards.ts";
-import { expectMatrixClose, literal } from "./matrixChecks.ts";
+import { literal } from "./matrixChecks.ts";
 
 const TOLERANCE = 1e-9;
 const CONDITION_TOLERANCE = 1e-8;
@@ -45,7 +45,20 @@ const product = (a: Matrix, b: Matrix): Matrix => matrix(multiply(a, b));
 const projector = (a: Matrix): Matrix => product(a, transpose(a));
 const width = (a: Matrix): number => a[0]?.length ?? 0;
 
-const close = (actual: Matrix, expected: Matrix, label: string, tolerance = TOLERANCE): void => expectMatrixClose(actual, expected, label, tolerance);
+function close(actual: Matrix, expected: Matrix, label: string, tolerance = TOLERANCE): void {
+  assert.deepEqual(
+    actual.map((row) => row.length),
+    expected.map((row) => row.length),
+    label,
+  );
+  const scale = Math.max(...expected.flat().map(Math.abs)) || 1;
+  expected.forEach((row, i) =>
+    row.forEach((x, j) => {
+      const y = actual[i]?.[j];
+      assert.ok(y !== undefined && Math.abs(x - y) <= scale * tolerance, `${label} [${i},${j}] expected ${x}, got ${y}`);
+    }),
+  );
+}
 
 const inputOf = (formula: string): string => formula.slice(formula.indexOf("{"), formula.indexOf("}") + 1);
 const singularValues = (formula: string): number[] => spill(`=MSVD(${inputOf(formula)},"values")`)[0] ?? [];

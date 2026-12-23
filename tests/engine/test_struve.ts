@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { errorCodeOf, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
 import { expectOverGrid, IDENTITY_TOLERANCE, isGridCase } from "./specialFunctionGrid.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -23,7 +24,7 @@ interface StruveCase {
   source?: string;
 }
 
-const isStruveCase = (value: unknown): value is StruveCase => isGridCase(value) && value.function === "STRUVE";
+const isStruveCase = (value: unknown): value is StruveCase => isObject(value) && Reflect.get(value, "function") === "STRUVE" && isGridCase(value);
 
 // Error allowed against the reference, relative to the case's scale.
 const TOLERANCE = 2e-14;
