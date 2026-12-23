@@ -105,4 +105,15 @@ describe("the search with LAMBDA constraints: overflow in scipy's equality reduc
     // where the engine's exact multiplier of 1 leads to this stop.
     assert.deepEqual(spilled(formula("940")), [536870912, 17592253153280, 0, -4.951760157141521e27, 24]);
   });
+
+  it("answers the origin at both scales where the equality rank test's weights and inverse pass the doubles unscaled", () => {
+    const large = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,0),{0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(2^${power}*INDEX(p,2),3*INDEX(p,2)+4*INDEX(p,3)+64*INDEX(p,4),INDEX(p,4))))`;
+    assert.deepEqual(spilled(large("1022")), [0, 0, 0, 0, 0, 10]);
+    assert.deepEqual(spilled(large("1021")), [0, 0, 0, 0, 0, 10]);
+    const tinyBelow = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,0),{0,0,0,0,0},,,,,,,,,LAMBDA(p,HSTACK(INDEX(p,2),2^${power}*(3*INDEX(p,2)+4*INDEX(p,3)+3*INDEX(p,4)+4*INDEX(p,5)),2^(-40)*(3*INDEX(p,4)+4*INDEX(p,5)))))`;
+    assert.deepEqual(spilled(tinyBelow("990")), [0, 0, 0, 0, 0, 0, 12]);
+    assert.deepEqual(spilled(tinyBelow("970")), [0, 0, 0, 0, 0, 0, 12]);
+  });
 });

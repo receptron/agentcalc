@@ -144,8 +144,9 @@ const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
 const TURN_COUNTED = 0.01;
 const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
-/** R's square triangle, a row per equality and a column per diagonal, inverted by back substitution. */
-function triangleInverse(reduced: readonly (readonly number[])[], diagonal: readonly number[]): number[][] {
+/** R⁻¹ with column j times sizes[j], by back substitution from sizes[j]·eⱼ: a large row over a tiny pivot below keeps
+ *  each entry finite where R⁻¹'s own would overflow. */
+function sizedTriangleInverse(reduced: readonly (readonly number[])[], diagonal: readonly number[], sizes: readonly number[]): number[][] {
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const entry = (row: number, column: number): number => (row === column ? (diagonal[row] ?? 0) : (reduced[row]?.[offset + column] ?? 0));
   const solveColumn = (unit: number): number[] => {
@@ -153,7 +154,7 @@ function triangleInverse(reduced: readonly (readonly number[])[], diagonal: read
     diagonal.forEach((_, fromEnd) => {
       const row = diagonal.length - 1 - fromEnd;
       const carried = solved.reduce((sum, value, column) => (column > row ? sum + entry(row, column) * value : sum), 0);
-      solved[row] = ((row === unit ? 1 : 0) - carried) / (diagonal[row] ?? 0);
+      solved[row] = ((row === unit ? (sizes[unit] ?? 0) : 0) - carried) / (diagonal[row] ?? 0);
     });
     return solved;
   };
@@ -188,7 +189,7 @@ function isExactlyLarge(prefix: readonly number[], written: ReadonlySet<number> 
   return norm(prefix.filter((_, column) => !written?.has(column))) * (1 - share) >= Number.EPSILON;
 }
 
-function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, inverse: readonly (readonly number[])[], at: number): number {
+function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, sizedInverse: readonly (readonly number[])[], at: number): number {
   const { reduced, diagonal, rounded, groups, spanMoved, written, activeEnd } = factor;
   const offset = (reduced[0]?.length ?? 0) - reduced.length;
   const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
@@ -200,12 +201,14 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, i
   const own = share * Math.max(norm((rows[at] ?? []).slice(0, (activeEnd[at] ?? 0) + 1)), Number.EPSILON);
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
   const roundedBelow = below.filter((j) => rounded[j] && groups[j] === groups[at]);
-  // Row j's size goes into its inverse column first: a large row over a tiny pivot below keeps the weight finite.
-  const sizedColumn = (j: number): number[] => below.map((k) => (inverse[k]?.[j] ?? 0) * norm(rows[j] ?? []));
+  const sizedColumn = (j: number): number[] => below.map((k) => sizedInverse[k]?.[j] ?? 0);
   const sizedWeight = (j: number): number => sizedColumn(j).reduce((sum, value, index) => sum + (reduced[at]?.[offset + (below[index] ?? 0)] ?? 0) * value, 0);
   const carried = roundedBelow.reduce((sum, j) => sum + Math.abs(sizedWeight(j)), 0);
-  const turn = Math.min(1, share * roundedBelow.reduce((sum, j) => sum + norm(sizedColumn(j)), 0));
-  const firstOrder = (own + share * carried) * (turn >= TURN_COUNTED ? 1 + turn : 1);
+  const turn = Math.min(
+    1,
+    roundedBelow.reduce((sum, j) => sum + norm(sizedColumn(j)), 0),
+  );
+  const firstOrder = (own + carried) * (turn >= TURN_COUNTED ? 1 + turn : 1);
   const turned = turn >= TURN_COUNTED ? Math.abs(diagonal[at] ?? 0) * turn * turn : 0;
   return Number.EPSILON + firstOrder + turned;
 }
@@ -217,6 +220,12 @@ export function isEqualitySingular(rows: readonly (readonly number[])[]): boolea
   if (rows.length > (rows[0]?.length ?? 0)) return true;
   const factor = rqFactor(rows);
   if (!factor.representable) return true;
-  const inverse = triangleInverse(factor.reduced, factor.diagonal);
-  return factor.diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, factor, inverse, at)));
+  // Each column carries its row's size times the rounding share, applied before the products that could overflow.
+  const share = FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * (rows[0]?.length ?? 0);
+  const sizedInverse = sizedTriangleInverse(
+    factor.reduced,
+    factor.diagonal,
+    rows.map((row) => share * norm(row)),
+  );
+  return factor.diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, factor, sizedInverse, at)));
 }

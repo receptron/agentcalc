@@ -301,6 +301,22 @@ describe("isEqualitySingular", () => {
     );
   });
 
+  it("applies the rounding share before a row's weight above could overflow, at the top of the doubles", () => {
+    const rows = (power: number): number[][] => [
+      [0, 2 ** power, 0, 0],
+      [0, 3, 4, 64],
+      [0, 0, 0, 1],
+    ];
+    assert.equal(isEqualitySingular(rows(1022)), false);
+    assert.equal(isEqualitySingular(rows(1021)), false);
+  });
+
+  it("sizes each inverse column before back substitution, where the plain inverse of a tiny pivot below overflows", () => {
+    const rows = (power: number): number[][] => [[0, 1, 0, 0, 0], [0, 3, 4, 3, 4].map((value) => value * 2 ** power), [0, 0, 0, 3 * 2 ** -40, 4 * 2 ** -40]];
+    assert.equal(isEqualitySingular(rows(990)), false);
+    assert.equal(isEqualitySingular(rows(970)), false);
+  });
+
   it("is singular where a reflector's update of a row above overflows, as dgerqf's τ times the weight does", () => {
     assert.equal(
       isEqualitySingular([
