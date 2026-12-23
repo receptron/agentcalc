@@ -90,7 +90,8 @@ describe(`DIST ppf (seed ${SEED})`, () => {
     expectAll([[`=DIST("truncnorm",1E-20,{0.05859375,10,-5.859375E18,1E20},"ppf")`, 0]]);
   });
 
-  it("answers the support's upper end for truncnorm at the last q below 1", () => {
-    expectAll([[`=DIST("truncnorm",1-2^(-53),{-0.00390625,0.001953125},"ppf")`, 0.001953125]]);
+  // mpmath's root (truncnorm-narrow-reference.json), three units below the upper end, inside the support.
+  it("answers within the support for truncnorm at the last q below 1", () => {
+    expectAll([[`=DIST("truncnorm",1-2^(-53),{-0.00390625,0.001953125},"ppf")`, 0.0019531249999999993]]);
   });
 });
