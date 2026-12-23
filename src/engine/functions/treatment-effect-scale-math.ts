@@ -1,7 +1,7 @@
 /**
  * The units TREATMENT.EFFECT fits in. With a constant in every model, predictions do not depend on where a covariate
  * starts or on its units, and each arm's POM moves with that arm's outcomes alone. So each covariate is brought near 1,
- * centred and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows;
+ * centred (its mean taken of the deviations from an observed value) and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows;
  * and each arm's outcomes are taken about the arm's first outcome (its origin, so a constant arm leaves exact zeros)
  * and brought near 1 in their own units. Every scaling is by a power of two, so exact, and the answers are carried
  * back as scaled numbers, so that z, p and the interval can be formed before any rounding into y's units.
@@ -30,24 +30,33 @@ export function exponentOf(values: readonly number[]): number {
 const scaledBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
 const nearOne = (values: readonly number[]): number[] => scaledBy(values, exponentOf(values));
 
-/** A covariate brought near 1 first, so that its sum cannot overflow, then centred on its mean and brought near 1. */
-export function preparedColumn(column: readonly number[]): number[] {
-  const scaled = nearOne(column);
-  const centre = mean(scaled);
-  return nearOne(scaled.map((x) => x - centre));
+const rowsIn = (ts: readonly number[], arm: number): number[] => ts.flatMap((t, row) => (t === arm ? [row] : []));
+
+/** A column centred on the mean of some of its rows. The mean is taken of the deviations from the first of those rows,
+ *  which are exact for close values, so that a sum of large values cannot lose the differences between them. */
+function centredOn(column: readonly number[], rows: readonly number[]): number[] {
+  const origin = column[rows[0] ?? 0] ?? 0;
+  const deviations = column.map((x) => x - origin);
+  const centre = mean(rows.map((row) => deviations[row] ?? 0));
+  return deviations.map((d) => d - centre);
 }
 
-const rowsIn = (ts: readonly number[], arm: number): number[] => ts.flatMap((t, row) => (t === arm ? [row] : []));
+/** A covariate brought near 1 first, so that its deviations cannot overflow, then centred and brought near 1. */
+export function preparedColumn(column: readonly number[]): number[] {
+  return nearOne(
+    centredOn(
+      nearOne(column),
+      column.map((_, row) => row),
+    ),
+  );
+}
 
 /** One arm's regression columns at every row: the constant, then each covariate as given brought near 1, centred on
  *  the arm's rows (not the pooled mean first, whose rounding can merge the arm's close values) and brought near 1 by
  *  the arm's rows. */
 export function armColumns(columns: readonly number[][], ts: readonly number[], arm: number): number[][] {
   const rows = rowsIn(ts, arm);
-  const centred = columns.map(nearOne).map((column) => {
-    const centre = mean(rows.map((row) => column[row] ?? 0));
-    return column.map((x) => x - centre);
-  });
+  const centred = columns.map(nearOne).map((column) => centredOn(column, rows));
   const scaled = centred.map((column) => scaledBy(column, exponentOf(rows.map((row) => column[row] ?? 0))));
   return [ts.map(() => 1), ...scaled];
 }

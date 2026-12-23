@@ -6,7 +6,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { fittedPropensities } from "../../src/engine/functions/treatment-effect-math.ts";
+import { fittedPropensities, propensityScores, treatmentEffect } from "../../src/engine/functions/treatment-effect-math.ts";
+import { METHODS } from "../../src/engine/functions/treatment-effect-weights-math.ts";
 import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -347,17 +348,16 @@ describe("PROPENSITY", () => {
   it("lays a treat grid of several rows and columns out as it is", () => {
     const answer = spilledBeside("=PROPENSITY(A1:C2,A3:C4)", [
       [0, 0, 1],
-      [1, 1, 0],
-      [-1, -1, -1],
-      [1, 1, 1],
+      [1, 0, 1],
+      [-1, -1, 1],
+      [1, 1, -1],
     ]);
+    const expected = [
+      [1, 1, 2],
+      [2, 2, 1],
+    ];
     assert.equal(answer.length, 2, JSON.stringify(answer));
-    [1, 2].forEach((thirds, row) =>
-      assert.ok(
-        [0, 1, 2].every((column) => close(answer[row]?.[column], thirds / 3)),
-        JSON.stringify(answer),
-      ),
-    );
+    expected.forEach((row, r) => row.forEach((thirds, c) => assert.ok(close(answer[r]?.[c], thirds / 3), JSON.stringify(answer))));
   });
 
   it("lays its answers out as treat", () => {
@@ -369,6 +369,21 @@ describe("PROPENSITY", () => {
     assert.ok(
       [1, 1, 1, 2, 2, 2].every((thirds, i) => close(answer[0]?.[i], thirds / 3)),
       JSON.stringify(answer),
+    );
+  });
+});
+
+describe("TREATMENT.EFFECT and PROPENSITY at a large origin", () => {
+  const rows = 12000;
+  const ts = Array.from({ length: rows }, (_, i) => i % 2);
+  const ys = ts.map((t, i) => (i % 7) + t);
+  const xs = ts.map((_, i) => Number(i < 4));
+  const shifted = xs.map((x) => x + 8000000000004000);
+
+  it("keeps the scores and estimates when an exact shift leaves the covariate's values close together", () => {
+    assert.deepEqual(propensityScores(ts, [shifted]), propensityScores(ts, [xs]));
+    METHODS.forEach((method) =>
+      assert.deepEqual(treatmentEffect({ ys, ts, columns: [shifted] }, method, "ate"), treatmentEffect({ ys, ts, columns: [xs] }, method, "ate"), method),
     );
   });
 });
