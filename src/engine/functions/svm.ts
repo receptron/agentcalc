@@ -72,7 +72,8 @@ function fitted(args: string[], context: FunctionContext, places: Places, points
   if (data.rows.length === 0) return NUM_ERROR;
   const points = pointsFor(data);
   if (isSpreadsheetErrorValue(points)) return points;
-  if (!isWithinBounds(data.rows.length, data.rows[0]?.length ?? 0, points.length)) return NUM_ERROR;
+  const classes = task === "classification" ? new Set(data.labels).size : 1;
+  if (!isWithinBounds(data.rows.length, data.rows[0]?.length ?? 0, classes, points.length)) return NUM_ERROR;
   const setting: KernelSetting = { kernel: settings.kernel, gamma: gammaOf(settings.gamma, data.rows) };
   const fit = trainedSvm(data, task, settings.cost, setting);
   return isSpreadsheetErrorValue(fit) ? fit : { fit, data, points };

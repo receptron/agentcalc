@@ -33,9 +33,15 @@ export interface SvmFit {
   setting: KernelSetting;
 }
 
-/** Whether a fit over `rows` rows of `columns` columns can start, and predicting at `points` points can finish. */
-export const isWithinBounds = (rows: number, columns: number, points: number): boolean =>
-  rows <= MAX_ROWS && gramWork(rows, columns) <= MAX_WORK && points * rows * (columns + 1) <= MAX_WORK;
+/** The most predicting at `points` points can cost: each point's kernel with every row, its walk over every pair's
+ *  support (each row in classes − 1 pairs) and its one-vs-rest scores. */
+export const predictionWork = (rows: number, columns: number, classes: number, points: number): number =>
+  points * (rows * (columns + 1) + (classes - 1) * rows + classes * classes);
+
+/** Whether a fit over `rows` rows of `columns` columns and `classes` classes (1 for regression) can start, and
+ *  predicting at `points` points can finish. */
+export const isWithinBounds = (rows: number, columns: number, classes: number, points: number): boolean =>
+  rows <= MAX_ROWS && gramWork(rows, columns) <= MAX_WORK && predictionWork(rows, columns, classes, points) <= MAX_WORK;
 
 /** The model trained for the task, or #NUM! for one class, a budget run out or a result not finite; text targets for
  *  regression are #VALUE!. */
@@ -75,39 +81,43 @@ export function svmTable(fit: SvmFit, part: SvmPart): Read<CellArray> {
   return column(model.iterations);
 }
 
-/** A point's decision as scikit-learn reports it: −value for two classes, each class's one-vs-rest score past that. */
-function decisionOf(fit: SvmFit, point: readonly number[]): number[] {
-  const values = decisionValues(fit.model, fit.setting, fit.rows, point);
-  return fit.model.classes === 2 ? [-(values[0] ?? 0)] : ovrDecision(fit.model.classes, values);
-}
+/** A point's decision as scikit-learn reports it from its pairwise values: −value for two classes, each class's
+ *  one-vs-rest score past that. */
+const decisionOf = (fit: SvmFit, values: readonly number[]): number[] =>
+  fit.model.classes === 2 ? [-(values[0] ?? 0)] : ovrDecision(fit.model.classes, values);
 
-/** A point's prediction: the value for regression, else the class the votes choose. */
-function predictionOf(fit: SvmFit, point: readonly number[]): CellValue {
-  const values = decisionValues(fit.model, fit.setting, fit.rows, point);
+/** A point's prediction from its pairwise values: the value for regression, else the class the votes choose. */
+function predictionOf(fit: SvmFit, values: readonly number[]): CellValue {
   if (fit.classes === null) return values[0] ?? 0;
   return fit.classes[votedClass(fit.model.classes, values)] ?? "";
 }
 
-/** One value per point, as a row when y was a row. */
-function perPoint(values: CellValue[], byRows: boolean): Read<CellArray> {
-  if (!fitsInSheet(byRows ? 1 : values.length, byRows ? values.length : 1)) return NUM_ERROR;
-  return byRows ? [values] : values.map((value) => [value]);
+/** Whether the spill for `output` at `count` points fits in the sheet. */
+function spillFits(fit: SvmFit, count: number, output: SvmOutput, byRows: boolean): boolean {
+  if (output === "decision" && fit.model.classes > 2) return fitsInSheet(count + 1, fit.model.classes);
+  return fitsInSheet(byRows ? 1 : count, byRows ? count : 1);
+}
+
+/** Each point's cells, decoded from its pairwise values as soon as they are computed, so one point's are held at a
+ *  time; undefined from the first point whose values are not finite. */
+function decodedPoints(fit: SvmFit, points: Matrix, output: SvmOutput): CellValue[][] | undefined {
+  const decoded: CellValue[][] = [];
+  const refused = points.some((point) => {
+    const values = decisionValues(fit.model, fit.setting, fit.rows, point);
+    if (!values.every(Number.isFinite)) return true;
+    decoded.push(output === "predict" ? [predictionOf(fit, values)] : decisionOf(fit, values));
+    return false;
+  });
+  return refused ? undefined : decoded;
 }
 
 /** SVM.PREDICT's spill: each point's prediction; or its decision, a header row of the classes over the one-vs-rest
- *  scores past two classes. Decisions for regression are #VALUE!. */
+ *  scores past two classes. Decisions for regression are #VALUE!; a spill too large or a value not finite, #NUM!. */
 export function svmPrediction(fit: SvmFit, points: Matrix, output: SvmOutput, byRows: boolean): Read<CellArray> {
-  if (output === "predict")
-    return perPoint(
-      points.map((point) => predictionOf(fit, point)),
-      byRows,
-    );
-  if (fit.classes === null) return VALUE_ERROR;
-  if (fit.model.classes === 2)
-    return perPoint(
-      points.map((point) => decisionOf(fit, point)[0] ?? 0),
-      byRows,
-    );
-  const scores = points.map((point) => decisionOf(fit, point));
-  return fitsInSheet(points.length + 1, fit.classes.length) ? [fit.classes, ...scores] : NUM_ERROR;
+  if (output === "decision" && fit.classes === null) return VALUE_ERROR;
+  if (!spillFits(fit, points.length, output, byRows)) return NUM_ERROR;
+  const decoded = decodedPoints(fit, points, output);
+  if (!decoded) return NUM_ERROR;
+  if (output === "decision" && fit.model.classes > 2) return [fit.classes ?? [], ...decoded];
+  return byRows ? [decoded.map(([value]) => value ?? "")] : decoded;
 }

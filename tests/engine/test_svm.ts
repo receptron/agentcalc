@@ -11,7 +11,8 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { gammaOf, trainingKernel } from "../../src/engine/functions/svm-kernel-math.ts";
 import { solveSmo } from "../../src/engine/functions/svm-solver-math.ts";
-import { isWithinBounds, MAX_ROWS, MAX_WORK } from "../../src/engine/functions/svm-table-math.ts";
+import { isWithinBounds, MAX_ROWS, MAX_WORK, predictionWork, svmPrediction, trainedSvm } from "../../src/engine/functions/svm-table-math.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 interface SvmCase {
   name: string;
@@ -133,6 +134,7 @@ function expectPredictions(c: SvmCase): void {
     Array.from({ length: decision[0]?.length ?? 0 }, (_, k) => k),
     "decision classes",
   );
+  assert.equal(scores.length, decision.length, "decision rows");
   numbers(scores).forEach((row, i) => assertClose(row, decision[i] ?? [], `decision row ${i}`));
 }
 
@@ -213,18 +215,41 @@ describe("SVM's arguments and refusals", () => {
 
 describe("SVM's bounds", () => {
   it("holds MAX_ROWS rows and refuses one more with #NUM! before training", () => {
-    assert.ok(isWithinBounds(MAX_ROWS, 1, 0) && !isWithinBounds(MAX_ROWS + 1, 1, 0));
+    assert.equal(MAX_ROWS, 2048);
+    assert.ok(isWithinBounds(MAX_ROWS, 1, 2, 0) && !isWithinBounds(MAX_ROWS + 1, 1, 2, 0));
     const rows = Array.from({ length: MAX_ROWS + 1 }, (_, r): StoredCellValue[] => [r % 7, r % 2]);
     assert.deepEqual(answer(`=SVM(A1:A${MAX_ROWS + 1},B1:B${MAX_ROWS + 1},"linear",,,"n_support")`, rows), [["#NUM!"]]);
   });
 
-  it("refuses with #NUM! where a prediction's work passes MAX_WORK", () => {
-    const count = 400;
-    const pointsAt = Math.floor(MAX_WORK / (count * 2));
-    assert.ok(isWithinBounds(count, 1, pointsAt) && !isWithinBounds(count, 1, pointsAt + 1));
-    const rows = Array.from({ length: count }, (_, r): StoredCellValue[] => [r % 7, r % 2]);
-    const formula = `=SVM.PREDICT(A1:A${count},B1:B${count},SEQUENCE(${pointsAt + 1}),"linear")`;
-    assert.deepEqual(answer(formula, rows), [["#NUM!"]]);
+  it("refuses with #NUM! where a prediction's work passes MAX_WORK: 222953 points over 400 rows of two classes, not 222954", () => {
+    assert.equal(MAX_WORK, 2 ** 28);
+    assert.equal(predictionWork(400, 1, 2, 1), 1204);
+    assert.ok(isWithinBounds(400, 1, 2, 222953) && !isWithinBounds(400, 1, 2, 222954));
+    const rows = Array.from({ length: 400 }, (_, r): StoredCellValue[] => [r % 7, r % 2]);
+    assert.deepEqual(answer('=SVM.PREDICT(A1:A400,B1:B400,SEQUENCE(222954),"linear")', rows), [["#NUM!"]]);
+  });
+
+  it("charges every pair a point walks: 31 points over 2048 rows of 2048 classes, not 32", () => {
+    assert.equal(predictionWork(2048, 1, 2048, 1), 8390656);
+    assert.ok(isWithinBounds(2048, 1, 2048, 31) && !isWithinBounds(2048, 1, 2048, 32));
+    assert.deepEqual(answer("=SVM.PREDICT(SEQUENCE(2048),SEQUENCE(2048),SEQUENCE(32))", [[0]]), [["#NUM!"]]);
+    assert.ok(isWithinBounds(2048, 1, 1, 32));
+  });
+
+  it("answers #NUM! for a prediction or decision that is not finite", () => {
+    assert.deepEqual(answer('=SVM.PREDICT(A1:B6,C1:C6,{1E300,1E300},"poly")'), [["#NUM!"]]);
+    assert.deepEqual(answer('=SVM.PREDICT(A1:B6,C1:C6,{1E300,1E300},"poly",,,"decision")'), [["#NUM!"]]);
+    assert.notDeepEqual(answer('=SVM.PREDICT(A1:B6,C1:C6,{1,1},"poly")'), [["#NUM!"]]);
+  });
+
+  it("decodes point by point, and stops at the first point whose values are not finite", () => {
+    const data = { labels: [0, 1, 0, 1], rows: [[0], [1], [2], [3]], byRows: false };
+    const fit = trainedSvm(data, "classification", 1, { kernel: "poly", gamma: 1 });
+    assert.ok(!isSpreadsheetErrorValue(fit));
+    const points: number[][] = [[1e300], [0]];
+    Object.defineProperty(points, 1, { get: () => assert.fail("the next point should not be read") });
+    assert.deepEqual(svmPrediction(fit, points, "predict", false), NUM_ERROR);
+    assert.deepEqual(svmPrediction(fit, [[0], [3]], "predict", false), [[0], [1]]);
   });
 
   it("stops a solve that runs out of work, which the formulas answer with #NUM!", () => {

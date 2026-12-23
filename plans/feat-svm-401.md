@@ -24,7 +24,9 @@ and regression.
   (`#VALUE!` for regression); `#CALC!` for an empty list of support vectors.
 - Bounds: at most 2^11 rows (the Gram matrix is held whole); the Gram matrix and the prediction each within 2^28 work
   units, checked before training; the solver charged per kernel entry read and variable scanned against what is left,
-  `#NUM!` when it runs out, which SMO cannot know in advance.
+  `#NUM!` when it runs out, which SMO cannot know in advance. A prediction is charged for its kernels, its walk over
+  every pair's support (rows × (classes − 1)) and its one-vs-rest terms; its spill size is checked before inference,
+  and a decision that is not finite makes the whole spill `#NUM!`. Points are decoded one at a time, stopping at the first such point.
 
 ## Departures from scikit-learn (documented in docs/functions.md)
 
