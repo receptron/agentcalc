@@ -42,6 +42,8 @@ interface Search {
   exists?: (values: number[], loc: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
+  /** The fit finished in the user's units, where restoring the standardised one rounds: null where it is no peak there. */
+  finished?: (climb: Climbed, values: number[], loc: number | null) => FamilyParameters | null;
   /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks that
    *  `keeps` admits, since polishing can carry a candidate into a region with no peak. */
   spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null, loglik: number) => boolean };
@@ -59,6 +61,11 @@ const PARETO_START_SHAPES = [-0.5, 0, 0.5];
 const TRIANG_START_MODES = [0.05, 0.5, 0.95];
 /** triang's first support reaches this share of the range past the data at each end. */
 const TRIANG_MARGIN = 0.01;
+/** A truncnorm fit's loglik may be off by this share per value before it is no peak: far above rounding, far below a
+ *  change in AIC that could matter. */
+const TRUNCNORM_LOGLIK_SHARE = 1e-6;
+/** A held loc farther than this many ranges from the data leaves truncnorm's climb short of its peak; checked out to here. */
+const HELD_REACH = 1e6;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
 
@@ -97,10 +104,17 @@ function climbing(search: Search, data: Standardised, held: number | null) {
   };
 }
 
-function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
+/** The climb's peak in the user's units, with the loglik it had on the standardised data, there in the user's units too. */
+interface Climbed {
+  fit: FamilyParameters;
+  loglik: number;
+}
+
+function climbed(search: Search, data: Standardised, held: number | null): Climbed | null {
   const { likelihood, admissible } = climbing(search, data, held);
   const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), admissible);
-  return best === null ? null : restored(search.unpack(best, held, data), data);
+  if (best === null) return null;
+  return { fit: restored(search.unpack(best, held, data), data), loglik: likelihood(best) - data.values.length * Math.log(data.spread) };
 }
 
 /** Every finite admissible climb, converged or not (polishing settles one still rising), in the user's units. A held
@@ -139,7 +153,9 @@ function searched(search: Search): Fitter {
     if (search.spike) return polishedClimb(search, search.spike, values, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
-    return climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
+    const climb = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
+    if (climb === null) return null;
+    return search.finished ? search.finished(climb, values, loc) : climb.fit;
   };
 }
 
@@ -254,13 +270,44 @@ const genpareto: Search = {
   regular: ({ shapes: [c = Number.NaN] }) => c >= -UNBOUNDED_SHAPE,
 };
 
-/** truncnorm's a and b put at the smallest and largest value for the loc and scale searched. */
+/** truncnorm's a and b at the smallest and largest value, by the very division the density standardises each value by, so
+ *  the ends fall on those values exactly. */
+const truncnormCut = (loc: number, scale: number, values: number[]): FamilyParameters => ({
+  shapes: [(smallest(values) - loc) / scale, (largest(values) - loc) / scale],
+  loc,
+  scale,
+});
+
+const truncnormLoglik = (fit: FamilyParameters, values: number[]): number => numpySum(values.map((x) => logDensity("truncnorm", fit, x)));
+
+/** Whether two logliks differ by no more than TRUNCNORM_LOGLIK_SHARE per value: a gap that units cannot change. */
+const agrees = (loglik: number, other: number, count: number): boolean => Math.abs(loglik - other) <= TRUNCNORM_LOGLIK_SHARE * count;
+
+/** Whether a held loc lies farther from the data than HELD_REACH ranges, where the climb from the data's scale is not
+ *  known to reach the peak; within it a and b round by far less than TRUNCNORM_LOGLIK_SHARE of their gap. */
+function isFarHeld(held: number | null, values: number[]): boolean {
+  const [least, most] = [smallest(values), largest(values)];
+  return held !== null && Math.max(Math.abs(held - least), Math.abs(held - most)) > HELD_REACH * (most - least);
+}
+
+/** truncnorm in the user's units, a held loc as given and the cut formed again there. It answers only where a held loc is
+ *  within reach and a free loc keeps the climb's loglik (a held one was searched rounded, so its own is the truer): a
+ *  climb from too far, or a restore that lost the peak, is no fit. */
+function finishedTruncnorm({ fit, loglik }: Climbed, values: number[], held: number | null): FamilyParameters | null {
+  if (isFarHeld(held, values)) return null;
+  const cut = truncnormCut(held ?? fit.loc, fit.scale, values);
+  const keepsClimb = held !== null || agrees(truncnormLoglik(cut, values), loglik, values.length);
+  return keepsClimb ? cut : null;
+}
+
+/** truncnorm's a and b put at the smallest and largest value for the loc and scale searched, and again in the user's units. */
 const truncnorm: Search = {
   family: "truncnorm",
   unpack: (vector, held, { values }) => {
     const { loc, scale } = locScaleVector(ownShape)(vector, held, { values, centre: 0, spread: 1 });
-    return { shapes: [(smallest(values) - loc) / scale, (largest(values) - loc) / scale], loc, scale };
+    return truncnormCut(loc, scale, values);
   },
+  finished: finishedTruncnorm,
   starts: locStarts(() => [[0, 0]]),
   exists: hasFiniteTruncnormPeak,
 };
