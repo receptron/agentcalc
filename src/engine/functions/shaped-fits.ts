@@ -42,6 +42,8 @@ interface Search {
   exists?: (values: number[], loc: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
+  /** The fit in the user's units with its shapes formed again there, where restoring the standardised ones rounds. */
+  reshaped?: (fit: FamilyParameters, values: number[]) => FamilyParameters;
   /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks that
    *  `keeps` admits, since polishing can carry a candidate into a region with no peak. */
   spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null, loglik: number) => boolean };
@@ -139,7 +141,8 @@ function searched(search: Search): Fitter {
     if (search.spike) return polishedClimb(search, search.spike, values, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
-    return climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
+    const fit = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
+    return fit && search.reshaped ? search.reshaped(fit, values) : fit;
   };
 }
 
@@ -254,13 +257,22 @@ const genpareto: Search = {
   regular: ({ shapes: [c = Number.NaN] }) => c >= -UNBOUNDED_SHAPE,
 };
 
-/** truncnorm's a and b put at the smallest and largest value for the loc and scale searched. */
+/** truncnorm's a and b at the smallest and largest value, by the very division the density standardises each value by, so
+ *  the ends fall on those values exactly. */
+const truncnormCut = (loc: number, scale: number, values: number[]): FamilyParameters => ({
+  shapes: [(smallest(values) - loc) / scale, (largest(values) - loc) / scale],
+  loc,
+  scale,
+});
+
+/** truncnorm's a and b put at the smallest and largest value for the loc and scale searched, and again in the user's units. */
 const truncnorm: Search = {
   family: "truncnorm",
   unpack: (vector, held, { values }) => {
     const { loc, scale } = locScaleVector(ownShape)(vector, held, { values, centre: 0, spread: 1 });
-    return { shapes: [(smallest(values) - loc) / scale, (largest(values) - loc) / scale], loc, scale };
+    return truncnormCut(loc, scale, values);
   },
+  reshaped: ({ loc, scale }, values) => truncnormCut(loc, scale, values),
   starts: locStarts(() => [[0, 0]]),
   exists: hasFiniteTruncnormPeak,
 };
