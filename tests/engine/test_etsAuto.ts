@@ -3,6 +3,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { CANDIDATE_CODES, etsCandidateSpecs, rankedCandidates } from "../../src/engine/functions/ets-auto-math.ts";
+import { etsInformation } from "../../src/engine/functions/ets-forecast-math.ts";
+import { shortName } from "../../src/engine/functions/ets-model-math.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const SEASON = 4;
@@ -41,6 +44,43 @@ describe("ETS.AUTO's models", () => {
         criterion,
       );
     });
+  });
+});
+
+describe("ETS.AUTO's search order and criteria", () => {
+  it("tries the models in AutoETS's order, the damped trend before the undamped one", () => {
+    const order = ["ANN", "ANA", "AAdN", "AAN", "AAdA", "AAA", "MNN", "MNA", "MNM", "MAdN", "MAN", "MAdA", "MAA", "MAdM", "MAM"];
+    assert.deepEqual(CANDIDATE_CODES, order);
+    assert.deepEqual(etsCandidateSpecs(positive, SEASON, () => true).map(shortName), order);
+  });
+
+  it("keeps the earlier model on a tie", () => {
+    const tied = etsInformation(-10, 2, POINTS);
+    const ranked = rankedCandidates(
+      CANDIDATE_CODES.map((code) => ({ code, information: tied })),
+      "aicc",
+    );
+    assert.deepEqual(Array.isArray(ranked) ? ranked.map((each) => each.code) : ranked, CANDIDATE_CODES);
+  });
+
+  it("fits no season past period 24, as AutoETS", () => {
+    const long = Array.from({ length: 60 }, (_, t) => 10 + (t % 7));
+    assert.ok(etsCandidateSpecs(long, 24, () => true).some((spec) => !shortName(spec).endsWith("N")));
+    assert.deepEqual(etsCandidateSpecs(long, 25, () => true).map(shortName), ["ANN", "AAdN", "AAN", "MNN", "MAdN", "MAN"]);
+  });
+
+  it("answers AICc +∞ where points − k − 1 is not above 0, as statsmodels", () => {
+    assert.equal(etsInformation(-2, 2, 4).aicc, Number.POSITIVE_INFINITY);
+    assert.equal(etsInformation(-2, 2, 3).aicc, Number.POSITIVE_INFINITY);
+    assert.equal(etsInformation(-2, 2, 6).aicc, 4 + 2 * 3 * 6 * 0.5);
+  });
+
+  it("never chooses a model whose AICc has no degrees of freedom, but lists it under AIC with AICc #NUM!", () => {
+    assert.deepEqual(codes([2, 5, 1, 7, 4], ',,,,"models"').toSorted(), ["ANN", "MNN"]);
+    assert.deepEqual(auto([2, 5]), [["#NUM!"]]);
+    const byAic = auto([2, 5], ',,,"aic","models"');
+    assert.ok(byAic.length > 1);
+    byAic.slice(1).forEach((row) => assert.equal(row[3], "#NUM!"));
   });
 });
 

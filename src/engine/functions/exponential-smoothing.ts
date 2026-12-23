@@ -1,6 +1,6 @@
 /**
  * ETS, ETS.AUTO, HOLTWINTERS and THETA: not Excel or Google Sheets functions; statsmodels' ETSModel (ETS.AUTO choosing
- * among the models statsforecast's AutoETS tries), Holt-Winters ExponentialSmoothing and ThetaModel. The series is one row or one column of numbers, read as ARIMA reads it, with
+ * among the component combinations statsforecast's AutoETS tries), Holt-Winters ExponentialSmoothing and ThetaModel. The series is one row or one column of numbers, read as ARIMA reads it, with
  * no point missing. The rules live in the ets-*-math.ts, holt-winters-*-math.ts and theta-math.ts files.
  */
 
@@ -213,7 +213,7 @@ functionRegistry.register({
   category: "Statistical",
   spills: true,
   description:
-    'Fits each ETS model statsforecast\'s AutoETS tries (additive or multiplicative errors, no, additive or damped trend, and with a period no, additive or multiplicative season; multiplicative parts only over positive values) as ETS fits it, and answers the one with the least criterion ("aicc" by default, "aic" or "bic"): part "forecast" (the default) spills its forecast as ETS does, "summary" its model code, parameters and criteria, "models" every model fitted with its criteria, best first (not an Excel function)',
+    'Fits the ETS component combinations statsforecast\'s AutoETS tries by default, subject to ETS\'s eligibility (additive or multiplicative errors, no, damped or additive trend, and with a period up to 24 no, additive or multiplicative season; multiplicative parts only over positive values) as ETS fits it, and answers the one with the least criterion ("aicc" by default, "aic" or "bic"): part "forecast" (the default) spills its forecast as ETS does, "summary" its model code, parameters and criteria, "models" every model fitted with its criteria, best first (not an Excel function)',
   examples: ["ETS.AUTO(B2:B120, 12, 6)", 'ETS.AUTO(B2:B60, , , "bic", "models")'],
 });
 

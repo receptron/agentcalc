@@ -9,14 +9,15 @@ second PR.
 
 - `ETS.AUTO(values, [period], [horizon], [criterion], [part], [seed])`: the issue's signature plus ETS's part and
   seed, so the chosen model's summary and every model's criteria can be read, and simulated bounds are repeatable.
-- Candidates are AutoETS's default ("ZZZ" without a multiplicative trend): errors A/M, trends N/A/Ad, seasons N/A/M
-  with a period; never an additive error with a multiplicative season; multiplicative parts only over positive values;
-  a season only with two of them.
+- Candidates are AutoETS's default component combinations ("ZZZ" without a multiplicative trend), in its order: errors
+  A/M, trends N then Ad/A, seasons N/A/M with a period up to 24 (none past it, as AutoETS); never an additive error with
+  a multiplicative season; multiplicative parts only over positive values. ETS's own eligibility applies on top (a
+  season needs two periods of values); AutoETS's rules for constant and very short series are not followed.
 - Each candidate is fitted by the engine's existing ETS fit (statsmodels' ETSModel likelihood, multistart), not by
   statsforecast's own optimiser: the engine's ETS already matches statsmodels, and one ETS family keeps ETS and
   ETS.AUTO consistent (the chosen model's forecast and summary equal ETS's).
-- Criteria are statsmodels' (k = parameters + 1); a non-finite criterion leaves the candidate out; ties keep the
-  earlier candidate.
+- Criteria are statsmodels' (k = parameters + 1, AICc +∞ without degrees of freedom); a non-finite criterion leaves
+  the candidate out; ties keep the earlier candidate, as AutoETS replaces only on a strict improvement.
 
 ## Ground truth
 

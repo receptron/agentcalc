@@ -4,9 +4,10 @@
 # ///
 """Reference answers for ETS.AUTO.
 
-For each series, every model statsforecast's AutoETS tries by default (errors A and M; trends N, A and Ad; seasons
-N, A and M with a period; never an additive error with a multiplicative season; multiplicative parts only over
-positive values; a season only with at least two of them) is fitted by statsmodels' ETSModel(...).fit() and then
+For each series, every component combination statsforecast's AutoETS tries by default, in its order (errors A and M;
+trends N, then Ad and A; seasons N, A and M with a period up to 24; never an additive error with a multiplicative
+season; multiplicative parts only over positive values), subject to ETS's own eligibility (a season only with two
+periods of values), is fitted by statsmodels' ETSModel(...).fit() and then
 refined by L-BFGS-B from that optimum to a tight tolerance, as tests/tools/generate_exponential_smoothing_reference.py
 refines ETS. Each model's log-likelihoods (statsmodels' own and the refined one) and the refined fit's AIC, AICc and
 BIC are recorded, with k the parameter count plus the scale, as statsmodels counts it.
@@ -30,7 +31,10 @@ SEED = 398
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "ets-auto-reference.json"
 TIGHT = {"maxiter": 20000, "maxfun": 200000, "ftol": 1e-15, "gtol": 1e-10}
 LETTER = {"N": None, "A": "add", "M": "mul"}
-CODES = [e + t + s for e in "AM" for t in ("N", "A", "Ad") for s in "NAM" if not (e == "A" and s == "M")]
+# AutoETS's search order: error, trend, season, then the damped trend before the undamped one.
+CODES = [e + t + s for e in "AM" for group in (("N",), ("Ad", "A")) for s in "NAM" for t in group if not (e == "A" and s == "M")]
+# AutoETS (as R's ets) fits no seasonal model past this period.
+MAX_SEASONAL_PERIOD = 24
 # (period or None, points, shape): the shapes are drawn in series() below.
 SERIES = [
     (4, 40, "multiplicative"),
@@ -65,7 +69,7 @@ def series(rng, period, points, shape):
 
 
 def admitted(code, period, y):
-    if code[-1] != "N" and (period is None or len(y) < 2 * period):
+    if code[-1] != "N" and (period is None or period > MAX_SEASONAL_PERIOD or len(y) < 2 * period):
         return False
     return "M" not in code or min(y) > 0
 

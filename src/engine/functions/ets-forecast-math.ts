@@ -113,11 +113,14 @@ export interface EtsInformation {
   bic: number;
 }
 
-/** statsmodels' AIC, AICc and BIC over k = parameters + 1 (the scale). */
+/** statsmodels' AIC, AICc and BIC over k = parameters + 1 (the scale); AICc is +∞ where points − k − 1 is not above
+ *  0, as statsmodels' eval_measures.aicc answers. */
 export function etsInformation(logLikelihood: number, parameters: number, points: number): EtsInformation {
   const k = parameters + 1;
   const deviance = -2 * logLikelihood;
-  return { aic: deviance + 2 * k, aicc: deviance + (2 * k * points) / (points - k - 1), bic: deviance + k * Math.log(points) };
+  const freedom = points - k - 1;
+  const aicc = freedom > 0 ? deviance + (2 * k * points) / freedom : Number.POSITIVE_INFINITY;
+  return { aic: deviance + 2 * k, aicc, bic: deviance + k * Math.log(points) };
 }
 
 /** The log-likelihood with statsmodels' AIC, AICc and BIC. */
