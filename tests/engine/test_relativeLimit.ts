@@ -10,6 +10,7 @@ const LIMIT = 2 ** -40;
 const SEED = Number(process.env["RELATIVE_LIMIT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 500;
 const EXPONENT_SPAN = 4000;
+const SHIFT_SPAN = 60;
 const scaled = (mantissa: number, exponent = 0): ScaledNumber => ({ mantissa, exponent });
 
 describe(`isWithinRelativeLimit (seed ${SEED}; rerun with RELATIVE_LIMIT_SEED=${SEED})`, () => {
@@ -31,6 +32,14 @@ describe(`isWithinRelativeLimit (seed ${SEED}; rerun with RELATIVE_LIMIT_SEED=${
     assert.equal(isWithinRelativeLimit(scaled(-1), scaled(LIMIT), LIMIT), true);
     assert.equal(isWithinRelativeLimit(scaled(-1), scaled(2 * LIMIT), LIMIT), false);
     assert.equal(isWithinRelativeLimit(scaled(1), scaled(LIMIT * (1 + Number.EPSILON)), LIMIT), false);
+    assert.equal(isWithinRelativeLimit(scaled(1), scaled(LIMIT), LIMIT / 2), false);
+  });
+
+  it("weighs the bound's exponent against the size's", () => {
+    const BIG_EXPONENT = 1500;
+    const limitExponent = Math.log2(LIMIT);
+    assert.equal(isWithinRelativeLimit(scaled(1, BIG_EXPONENT), scaled(1, BIG_EXPONENT + limitExponent), LIMIT), true);
+    assert.equal(isWithinRelativeLimit(scaled(1, BIG_EXPONENT), scaled(1, BIG_EXPONENT + limitExponent + 1), LIMIT), false);
   });
 
   it("reads the exponents apart from the mantissas, so sizes past the doubles compare as their values do", () => {
@@ -38,8 +47,9 @@ describe(`isWithinRelativeLimit (seed ${SEED}; rerun with RELATIVE_LIMIT_SEED=${
       const exponent = Math.floor((random() - 0.5) * EXPONENT_SPAN);
       const share = 2 ** Math.floor((random() - 0.5) * 2 * 60);
       const size = scaled(1 + random(), exponent);
-      const bound = scaled(size.mantissa * share, exponent);
-      assert.equal(isWithinRelativeLimit(size, bound, LIMIT), share <= LIMIT, `share ${share} at 2^${exponent}`);
+      const shift = Math.floor((random() - 0.5) * 2 * SHIFT_SPAN);
+      const bound = scaled(size.mantissa * share * 2 ** -shift, exponent + shift);
+      assert.equal(isWithinRelativeLimit(size, bound, LIMIT), share <= LIMIT, `share ${share} at 2^${exponent}, bound shifted ${shift}`);
     });
   });
 });

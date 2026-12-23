@@ -52,7 +52,6 @@ export function normalised(scaled: ScaledNumber): ScaledNumber {
   return { mantissa: timesPowerOfTwo(mantissa, -shift), exponent: exponent + shift };
 }
 
-/** The scaled number as a plain one. */
 /** Whether a bound on `value`'s absolute error is finite and at most `limit` times its size; an exact 0 passes. */
 export function isWithinRelativeLimit(value: ScaledNumber, uncertainty: ScaledNumber, limit: number): boolean {
   if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
@@ -61,6 +60,7 @@ export function isWithinRelativeLimit(value: ScaledNumber, uncertainty: ScaledNu
   return timesPowerOfTwo(uncertainty.mantissa / Math.abs(value.mantissa), uncertainty.exponent - value.exponent) <= limit;
 }
 
+/** The scaled number as a plain one. */
 export const plainValue = (scaled: ScaledNumber): number => timesPowerOfTwo(scaled.mantissa, scaled.exponent);
 
 // q·LN2_HIGH is exact while q is below 2^21. Past that e^(−x) is below 2^(−2^21), which no
