@@ -10,6 +10,7 @@ import { timesPowerOfTwo } from "./scaledNumber";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import { completionCandidates } from "./completion-candidates";
+import { pairSupport, subnormalRounding, touchesSubnormals } from "./pairSupport";
 import {
   dot,
   euclidean,
@@ -41,8 +42,8 @@ export interface Svd {
 function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor: number): boolean {
   const [wi = [], wj = []] = [work[i], work[j]];
   const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
-  // γ is a dot product of wi.length terms, so it rounds by up to that many ε of √(αβ): asking for less cycles forever.
-  if (!needsRotation(alpha, beta, gamma, floor, Number.EPSILON * wi.length)) return false;
+  // γ rounds by up to one ε of √(αβ) per row the pair is not 0 in: asking for less cycles forever.
+  if (!needsRotation(alpha, beta, gamma, floor, Number.EPSILON * pairSupport(wi, wj))) return false;
   const rotation = jacobiRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
@@ -50,8 +51,9 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
 }
 
 /** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
- *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, n·ε times the two columns'
- *  lengths, and neither column has only subnormal entries. */
+ *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, pairSupport·ε times the two
+ *  columns' lengths (and the absolute rounding of entries and products below the normal range, where there are any),
+ *  and neither column has only subnormal entries. */
 export type RotationFloor = "matrix" | "pair";
 
 // Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
@@ -111,6 +113,41 @@ function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
   return { cos, sin: tangent * cos };
 }
 
+/** `column` times the power of two that brings its largest entry to [1, 2), exactly; 0s stay 0s. */
+const toUnitScale = (column: readonly number[]): number[] => {
+  const exponent = scaleExponent(column);
+  return column.map((value) => timesPowerOfTwo(value, -exponent));
+};
+
+/** The pair's |cosine|, each column scaled on its own so neither underflows beside the other; 0 where either is 0. */
+function pairCosine(wi: readonly number[], wj: readonly number[]): number {
+  const [ui, uj] = [toUnitScale(wi), toUnitScale(wj)];
+  const lengths = euclidean(ui) * euclidean(uj);
+  return lengths === 0 ? 0 : Math.abs(dot(ui, uj)) / lengths;
+}
+
+/** Whether `rotation` moves the pair towards orthogonal. A zero sine leaves it as it is; a sine below the normal range
+ *  holds too few digits to be trusted (it can swap two entries back and forth for ever), so it is kept only where,
+ *  tried on copies, it brings the pair's cosine down or leaves a column spent. */
+function makesProgress(wi: readonly number[], wj: readonly number[], rotation: Rotation): boolean {
+  if (rotation.sin === 0) return false;
+  if (Math.abs(rotation.sin) >= SMALLEST_NORMAL) return true;
+  const [triedI, triedJ] = [[...wi], [...wj]];
+  rotatePair(triedI, triedJ, rotation);
+  // A column turned to only subnormal entries is spent: it rotates no more, whatever cosine its residue keeps.
+  const spends = isSpent(sizeOf(triedI)) || isSpent(sizeOf(triedJ));
+  return spends || pairCosine(triedI, triedJ) < pairCosine(wi, wj);
+}
+
+/** How large γ must be, in the shifted products' scale, to be more than the rounding of the pair's own dot product. */
+function crossBar(wi: readonly number[], wj: readonly number[], [si, sj]: [ColumnSize, ColumnSize], scale: number): number {
+  const support = pairSupport(wi, wj);
+  // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
+  const relative = Number.EPSILON * support * (si.length * scale) * (sj.length * scale);
+  // Entries or products below the normal range round by an absolute amount, which the relative bar can fall short of.
+  return touchesSubnormals(wi, wj) ? relative + subnormalRounding(support, Math.max(si.largest, sj.largest) * scale) : relative;
+}
+
 /** rotate judged on the pair alone: the bar is the product of the two lengths, so a small length does not underflow to
  *  a zero bar, and the rotation is taken from α, β and γ, which stays right where β underflows beside α; a column
  *  of only subnormal entries, judged on its own `sizes`, has nothing to rotate. */
@@ -120,10 +157,9 @@ function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, numb
   if (si === undefined || sj === undefined || isSpent(si) || isSpent(sj)) return false;
   const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
   const [alpha, beta, gamma] = products;
-  const shifted = (length: number): number => length * shift[0] * shift[1];
-  // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
-  if (Math.abs(gamma) <= Number.EPSILON * wi.length * shifted(si.length) * shifted(sj.length)) return false;
+  if (Math.abs(gamma) <= crossBar(wi, wj, [si, sj], shift[0] * shift[1])) return false;
   const rotation = pairRotation(alpha, beta, gamma);
+  if (!makesProgress(wi, wj, rotation)) return false;
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
   sizes[i] = sizeOf(wi);
