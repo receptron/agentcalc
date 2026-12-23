@@ -274,6 +274,12 @@ describe("MCD's refusals of degenerate supports", () => {
     });
   });
 
+  it("answers two distinct rows at a huge scale, the constant-column test measuring the spread on the column's own scale", () => {
+    const fit = minCovDet([[0], [2 ** 476]], 1, mersenneTwister(0));
+    assert.ok("support" in fit);
+    assert.deepEqual(fit.support, [true, true]);
+  });
+
   it("refuses a subset support of p rows or fewer after the shuffle and before any subset's trials", () => {
     const rows = Array.from({ length: SUBSET_CASE_ROWS }, (_, at) => [at, (at * at) % 7]);
     const shuffleWords = counted(mersenneTwister(0));
