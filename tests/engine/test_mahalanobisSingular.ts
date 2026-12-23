@@ -42,7 +42,7 @@ describe("the issue's examples", () => {
 });
 
 describe("the numerical rank", () => {
-  it("refuses a table no wider than its rows before reading an entry", () => {
+  it("refuses a table at least as wide as it has rows before reading an entry", () => {
     const unread = (): number[] =>
       new Proxy(
         Array.from({ length: WIDE_COLUMNS }, () => 0),
@@ -58,6 +58,16 @@ describe("the numerical rank", () => {
   it("refuses a column whose spread is within a few units in its last place, and inverts one just past it", () => {
     assert.equal(codeOf(inverseCovariance([[1e15], [1e15 + 1]])), "#NUM!");
     assert.deepEqual(inverseCovariance([[1e15], [1e15 + 8]]), [[1 / 32]]);
+  });
+  it("refuses columns dependent to within the eigenvalue cutoff, and inverts ones just past it", () => {
+    const nearlyCollinear = (gap: number): number[][] => [
+      [-1, -1],
+      [1, 1],
+      [0, gap],
+      [0, -gap],
+    ];
+    assert.equal(codeOf(inverseCovariance(nearlyCollinear(2e-8))), "#NUM!");
+    assertInverts(nearlyCollinear(1e-7), inverseCovariance(nearlyCollinear(1e-7)));
   });
   it("inverts independent columns on very different scales", () => {
     const rows = [
@@ -103,8 +113,9 @@ function sampleCovariance(rows: readonly (readonly number[])[]): number[][] {
 
 /** That `answer` is a matrix whose product with the rows' sample covariance is the identity, each column relative to its scale. */
 function assertInverts(rows: readonly (readonly number[])[], answer: unknown): void {
-  assert.ok(Array.isArray(answer) && answer.every((row) => Array.isArray(row)), JSON.stringify(rows));
   const covariance = sampleCovariance(rows);
+  const isFiniteRow = (row: unknown): boolean => Array.isArray(row) && row.length === covariance.length && row.every(Number.isFinite);
+  assert.ok(Array.isArray(answer) && answer.length === covariance.length && answer.every(isFiniteRow), JSON.stringify(rows));
   covariance.forEach((covarianceRow, i) =>
     covarianceRow.forEach((_unused, j) => {
       const product = covarianceRow.reduce((sum, value, k) => sum + value * Number(answer[k]?.[j] ?? 0), 0);

@@ -10,7 +10,7 @@ table at least as wide as its rows built its width² covariance before failing.
 
 Fewer than two rows stays `#DIV/0!`. Otherwise the covariance is singular, `#NUM!`, by a numerical rank, not an exact
 one: the rows are no more than the columns (a sample covariance of n rows has rank at most n − 1), checked before an
-entry is read; or `isSingularSupport` (mcd-precision-math.ts, MCD's rule) finds a column whose spread is within a few
+entry is read; or `isSingularSupport` (mcd-precision-math.ts, MCD's rule) finds a column whose population standard deviation is within a few
 units in its last place, or a correlation eigenvalue at or below the column count times epsilon times the largest. Both
 run before the covariance is built. Data differing only past that precision can be refused too.
 
