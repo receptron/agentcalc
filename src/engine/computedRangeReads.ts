@@ -4,7 +4,8 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
-import { answersAnew } from "./answersAlike";
+import { answersAnew, calledNames } from "./answersAlike";
+import { blankedLiterals } from "./percentOperator";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -46,6 +47,47 @@ export function readKeeping(
 
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */
 export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();
+
+// Every whole name in the blanked text, called or bare: the name scanner skips one right after `:` or a digit, and a
+// LET may bind a Database function to another name (`LET(SUM,DSUM,SUM(…))`).
+const WHOLE_NAME = /[\p{L}_\\][\p{L}\p{N}_.]*/gu;
+
+/** Whether `name`, written anywhere, may draw a chart or read formula text from cells when calculated. */
+const refusesKeeping = (name: string): boolean => {
+  const upper = name.toUpperCase();
+  return upper === DRAWS_A_CHART || (functionRegistry.isBuiltIn(upper) && !keptCall(upper));
+};
+
+/** Whether a call operand's value may stand for the call's own reading of it: it names no chart, which each
+ *  calculation draws anew, and calls only built-ins that read no formula text from cells. A draw is kept, as the value
+ *  is the one draw the call makes, and so is a bare name, since the operand is calculated whole, never invoked. */
+export const keepsOperand = (text: string): boolean => {
+  const blanked = blankedLiterals(text);
+  return !(blanked.match(WHOLE_NAME) ?? []).some(refusesKeeping) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
+};
+
+/** Whether `text` is written exactly once across `args`, inside another argument included. */
+const writtenOnce = (args: readonly string[], text: string): boolean => args.join("\u0000").split(text).length === 2;
+
+/** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
+ *  through its own readers, with names written in, so a body may come to read like the operand. */
+const mayHandCallback = (arg: string): boolean => writtenNames(arg).some((written) => isBareName(written) || written.name.toUpperCase() === "LAMBDA");
+
+/** Keeps a one-cell call operand's value, calculated to decide how the call `name` is lifted, for the call's own
+ *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
+ *  once in the call (an operand written again, alone or inside another
+ *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
+ *  function reads criteria formulas through the same readers), its value is no error (the call's own reading reports
+ *  the failure behind one), and `keepsOperand` permits it. */
+export const operandKeeper =
+  (name: string, args: readonly string[], values: Map<string, FormulaValue>) =>
+  (text: string, value: FormulaValue): void => {
+    const key = keptKey(text);
+    const others = args.filter((arg) => keptKey(arg) !== key);
+    const lone = isCellArray(value) ? value[0]?.[0] : value;
+    if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
+    if (!isSpreadsheetErrorValue(lone) && keepsOperand(text)) values.set(key, value);
+  };
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
