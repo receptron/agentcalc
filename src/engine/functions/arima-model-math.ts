@@ -74,14 +74,14 @@ function convolved(left: readonly number[], right: readonly number[]): number[] 
 }
 
 /** The multiplied-out AR coefficients φ(L)Φ(Lˢ) = 1 − Σ rᵢLⁱ, as r₁ … r_(p+Ps). */
-function reducedAr(spec: ArimaSpec, params: ArimaParams): number[] {
+export function reducedAr(spec: ArimaSpec, params: ArimaParams): number[] {
   return convolved(lagPolynomial(params.ar, 1, -1), lagPolynomial(params.seasonalAr, spec.period, -1))
     .slice(1)
     .map((value) => -value);
 }
 
 /** The multiplied-out MA coefficients θ(L)Θ(Lˢ) = 1 + Σ mᵢLⁱ, as m₁ … m_(q+Qs). */
-const reducedMa = (spec: ArimaSpec, params: ArimaParams): number[] =>
+export const reducedMa = (spec: ArimaSpec, params: ArimaParams): number[] =>
   convolved(lagPolynomial(params.ma, 1, 1), lagPolynomial(params.seasonalMa, spec.period, 1)).slice(1);
 
 /** The design row: the differencing states that sum to the level, then the first ARMA state. */
