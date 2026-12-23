@@ -116,6 +116,21 @@ describe("argument rules", () => {
     );
   });
 
+  it("reads a blank cell a call answers (TAKE, DROP, SORT) as the blank it is, not 0", () => {
+    const column = [["", 5, 7]];
+    ["=MMULT(TAKE(A1:A2,1),1)", "=MDETERM(DROP(A1:A2,-1))", "=MINVERSE(TAKE(A1:A3,1))", "=MMULT(SORT(A1:A2),1)", "=MMULT(1,TAKE(A1:A2,1))"].forEach((formula) =>
+      assert.deepEqual(spilled(formula, column), [["#VALUE!"]], formula),
+    );
+    assert.deepEqual(spilled("=MMULT(A1,1)", column), [["#VALUE!"]]);
+  });
+
+  it("reads the numbers of a call's table as written", () => {
+    const column = [["", 5, 7]];
+    assert.deepEqual(spilled("=MDETERM(DROP(A1:A2,1))", column), [[5]]);
+    assert.deepEqual(spilled("=MMULT(TAKE(A1:A3,-2),2)", column), [[10], [14]]);
+    assert.deepEqual(spilled("=MMULT(SEQUENCE(1,2),SEQUENCE(2))", column), [[5]]);
+  });
+
   it("MINVERSE and MDETERM need a square matrix; a singular one has no inverse (#NUM!) and determinant 0", () => {
     assert.deepEqual(spilled("=MDETERM(A1:B1)", square), [["#VALUE!"]]);
     assert.deepEqual(spilled("=MINVERSE(A1:A2)", square), [["#VALUE!"]]);
