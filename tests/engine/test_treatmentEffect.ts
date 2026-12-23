@@ -85,6 +85,10 @@ describe("TREATMENT.EFFECT's refusals", () => {
     assert.deepEqual(answerOf(sample, "=TREATMENT.EFFECT(A1:A40,B1:B40,C1:D39)"), [["#REF!"]]);
   });
 
+  it("reads y and the covariates before treat: their #REF! comes before treat's #N/A", () => {
+    assert.deepEqual(answerOf(sample, "=TREATMENT.EFFECT(A1:A6,B1:B5,C1:C4)"), [["#REF!"]]);
+  });
+
   it("treat other than 0 and 1, or with one of them only, is #NUM!", () => {
     assert.deepEqual(answerOf(sample.map((row, i) => (i === 5 ? [row[0], 2, row[2], row[3]] : row))), [["#NUM!"]]);
     assert.deepEqual(answerOf(sample.map((row) => [row[0], 1, row[2], row[3]])), [["#NUM!"]]);
@@ -99,7 +103,7 @@ describe("TREATMENT.EFFECT fits only the models a method uses", () => {
     assert.equal(answerOf(separated, formulaOf(60, "ra/ate")).length, 5);
   });
 
-  // Two treated rows cannot fit a constant and two covariates with any residual left.
+  // Three treated rows cannot fit a constant and two covariates with any residual left.
   const fewTreated = drawn(seededRandom(SEED + 5), 60).map(([y, , x1, x2], i): StoredCellValue[] => [y, Number(i % 30 === 0 || i === 1), x1, x2]);
   it("an arm with no more rows than the design's columns is #NUM! for the methods that regress in it, and IPW still answers", () => {
     ["ra/ate", "aipw/ate", "ipwra/ate"].forEach((each) => assert.deepEqual(answerOf(fewTreated, formulaOf(60, each)), [["#NUM!"]], each));
@@ -120,11 +124,38 @@ describe("TREATMENT.EFFECT's generated properties", () => {
       COMBINATIONS.forEach((each) => assertClose(answerOf(reversed, formulaOf(50, each)), answerOf(sample, formulaOf(50, each)), each));
     }));
 
-  it("does not depend on a covariate's scale", () =>
+  it("does not depend on a covariate's scale or origin", () =>
     forTrials(SEED + 1, TRIALS, (random) => {
       const sample = drawn(random, 50);
-      const scaled = sample.map(([y, t, x1, x2]): StoredCellValue[] => [y, t, x1 * 1000, x2 / 7]);
-      COMBINATIONS.forEach((each) => assertClose(answerOf(scaled, formulaOf(50, each)), answerOf(sample, formulaOf(50, each)), each));
+      const moved = sample.map(([y, t, x1, x2]): StoredCellValue[] => [y, t, x1 * 1000 + 1e8, x2 / 7 + 1e3]);
+      COMBINATIONS.forEach((each) => assertClose(answerOf(moved, formulaOf(50, each)), answerOf(sample, formulaOf(50, each)), each));
+    }));
+
+  it("carries y's units through, the z and p unchanged, at either end of the doubles", () =>
+    forTrials(SEED + 8, TRIALS, (random) => {
+      const sample = drawn(random, 50);
+      [1e-165, 1e155].forEach((unit) => {
+        const rescaled = sample.map(([y, t, x1, x2]): StoredCellValue[] => [y * unit, t, x1, x2]);
+        COMBINATIONS.forEach((each) => {
+          const [base, answer] = [answerOf(sample, formulaOf(50, each)), answerOf(rescaled, formulaOf(50, each))];
+          const inUnits = (cell: CellValue, r: number, c: number): CellValue => (r > 0 && r < 4 && c > 0 && c !== 3 && c !== 4 ? Number(cell) / unit : cell);
+          assertClose(
+            answer.map((row, r) => row.map((cell, c) => inUnits(cell, r, c))),
+            base,
+            `${each} ${unit}`,
+          );
+        });
+      });
+    }));
+
+  it("codes the arms either way round: the effect changes sign, its error stays", () =>
+    forTrials(SEED + 9, TRIALS, (random) => {
+      const sample = drawn(random, 50);
+      const flipped = sample.map(([y, t, x1, x2]): StoredCellValue[] => [y, 1 - t, x1, x2]);
+      ["ipw/ate", "ra/ate", "aipw/ate", "ipwra/ate"].forEach((each) => {
+        const [base, answer] = [answerOf(sample, formulaOf(50, each)), answerOf(flipped, formulaOf(50, each))];
+        assert.ok(close(answer[1]?.[1], -Number(base[1]?.[1])) && close(answer[1]?.[2], base[1]?.[2]), each);
+      });
     }));
 
   it("moves each POM, and nothing else, with a shift of y", () =>
@@ -146,6 +177,33 @@ describe("TREATMENT.EFFECT's generated properties", () => {
       const answer = answerOf(sample, formulaOf(80, "ipw/ate"));
       assert.ok(close(answer[2]?.[1], weighted(0)) && close(answer[1]?.[1], weighted(1) - weighted(0)), JSON.stringify(answer));
     }));
+});
+
+describe("TREATMENT.EFFECT at the edges of the doubles", () => {
+  const sixRows = (controls: readonly number[]): StoredCellValue[][] => [...controls, 1, 3, 2].map((y, i) => [y, Number(i >= 3), (i % 3) - 1]);
+  it("keeps POM1 and its error when the controls' outcomes are far larger", () => {
+    ["ipw/ate", "ra/ate", "aipw/ate", "ipwra/ate"].forEach((each) => {
+      const formula = `=TREATMENT.EFFECT(A1:A6,B1:B6,C1:C6,"${each.split("/")[0] ?? ""}")`;
+      const plain = spilledBeside(formula, sixRows([-1, 2, -1]))[3];
+      [
+        [-1e9, 2e9, -1e9],
+        [1e17, 1e17, 1e17],
+      ].forEach((controls) => {
+        const answer = spilledBeside(formula, sixRows(controls))[3];
+        assert.ok(close(answer?.[1], plain?.[1]) && close(answer?.[2], plain?.[2]), `${each} ${JSON.stringify(answer)}`);
+      });
+    });
+  });
+
+  it("answers when a row's fitted propensity rounds to 1 in the arm it is not in", () => {
+    const rows = [0, 0, 1, 1, 1, 0, 1].map((t, i): StoredCellValue[] => [i + 1, t, [-1, -1, -1, 1, 1, 1, 100][i] ?? 0]);
+    const flipped = rows.map(([y, t, x]): StoredCellValue[] => [y ?? 0, 1 - Number(t), x ?? 0]);
+    ["ipw", "aipw", "ipwra"].forEach((method) => {
+      const formula = `=TREATMENT.EFFECT(A1:A7,B1:B7,C1:C7,"${method}")`;
+      const [base, answer] = [spilledBeside(formula, rows)[1], spilledBeside(formula, flipped)[1]];
+      assert.ok(close(answer?.[1], -Number(base?.[1])) && close(answer?.[2], base?.[2]), `${method} ${JSON.stringify([base, answer])}`);
+    });
+  });
 });
 
 describe("TREATMENT.EFFECT's layouts", () => {

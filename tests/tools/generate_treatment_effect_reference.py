@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["statsmodels==0.15.0", "numpy==2.3.5", "scipy==1.16.3"]
+# dependencies = ["statsmodels==0.15.0", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """Reference answers for TREATMENT.EFFECT and PROPENSITY, over samples drawn from a fixed seed.
 
@@ -18,8 +18,10 @@ ipw_ra(return_results=False), which does not use it.
 
 With one covariate, RA's and IPWRA's two effect moments are both multiples of x minus its mean over the part's
 population, so the moments' covariance S is singular. statsmodels' GMM covariance (G' S^-1 G)^-1 inverts it, and either
-raises LinAlgError or answers from rounding. For those, only the estimates (return_results=False) are stored, with the
-other cells null.
+raises LinAlgError or answers from rounding. For those the generator stops statsmodels at its GMM fit, keeps the GMM model
+and start parameters it built (exact roots of the moments), and forms the exactly identified sandwich
+G^-1 S G^-T / n itself from that model's momcond and its numerical gradient_momcond, S the moments' covariance about
+their mean. The effect's and POM0's errors are its diagonal; POM1 = effect + POM0 takes the pair's sum.
 
 PROPENSITY: Logit(treat, X).fit().predict().
 Writes tests/engine/fixtures/treatment-effect-reference.json, which tests/engine/test_treatmentEffectReference.ts compares
@@ -33,6 +35,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import scipy.stats
 import statsmodels.api as sm
 import statsmodels.treatment.treatment_effects as te
 
@@ -97,11 +100,45 @@ def estimate(model, method, part, width):
     return result
 
 
-def estimates_only(model, method, part):
-    """The estimates without statsmodels' covariance, which it cannot form here."""
+class Stopped(Exception):
+    """Carries the GMM model and start parameters out of statsmodels' fit."""
+
+
+def stop_at_fit(self, start_params, **_):
+    raise Stopped(self, start_params)
+
+
+def gmm_at_roots(model, method, part):
+    """The GMM model statsmodels builds for the method and part, and its start parameters."""
+    original = te._TEGMMGeneric1.fit
+    te._TEGMMGeneric1.fit = stop_at_fit
+    try:
+        getattr(model, METHODS[method])(effect_group=PARTS[part])
+    except Stopped as stopped:
+        return stopped.args
+    finally:
+        te._TEGMMGeneric1.fit = original
+    raise AssertionError("statsmodels did not reach its GMM fit")
+
+
+def sandwich_rows(model, method, part):
+    """The rows from the exactly identified sandwich, for the fits whose S statsmodels cannot invert."""
+    te._IPWRAGMM.momcond = PATCHED_MOMCOND
+    gmm, params = gmm_at_roots(model, method, part)
+    moments = gmm.momcond(params)
+    n = moments.shape[0]
+    centred = moments - moments.mean(axis=0)
+    inverse = np.linalg.inv(gmm.gradient_momcond(params))
+    covariance = inverse @ (centred.T @ centred / n) @ inverse.T / n
     estimates = getattr(model, METHODS[method])(return_results=False, effect_group=PARTS[part])
+    errors = np.sqrt([covariance[0, 0], covariance[1, 1], covariance[0, 0] + covariance[1, 1] + 2 * covariance[0, 1]])
+    reach = scipy.stats.norm.ppf(0.975) * errors
     labels = [LABELS[part], "POM0", "POM1"]
-    return [[labels[i], estimates[i], None, None, None, None, None] for i in range(3)]
+    z = np.asarray(estimates) / errors
+    return [
+        [labels[i], estimates[i], errors[i], z[i], 2 * scipy.stats.norm.sf(abs(z[i])), estimates[i] - reach[i], estimates[i] + reach[i]]
+        for i in range(3)
+    ]
 
 
 def case(rng):
@@ -111,7 +148,7 @@ def case(rng):
     for method in METHODS:
         for part in PARTS if method != "aipw" else ["ate"]:
             if xs.shape[1] == 1 and method in SINGULAR_WITH_ONE:
-                answers[f"{method}/{part}"] = estimates_only(model, method, part)
+                answers[f"{method}/{part}"] = sandwich_rows(model, method, part)
             else:
                 answers[f"{method}/{part}"] = rows_of(estimate(model, method, part, xs.shape[1]), part)
     return {"ys": ys.tolist(), "ts": ts.tolist(), "xs": xs.tolist(), "propensity": selection.predict().tolist(), "answers": answers}

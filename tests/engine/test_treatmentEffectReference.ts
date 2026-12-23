@@ -1,13 +1,14 @@
 // TREATMENT.EFFECT and PROPENSITY against the samples tests/tools/generate_treatment_effect_reference.py drew and
-// asked statsmodels' TreatmentEffect about. Estimates agree to a relative 1e-9; statsmodels differentiates its moments
-// numerically, so the standard errors and what is built from them agree to STATSMODELS_TOLERANCE.
+// asked statsmodels' TreatmentEffect about. Estimates agree as closeToPandas allows (a relative 1e-9, an absolute 1e-9
+// near 0); statsmodels differentiates its moments numerically, so the standard errors and what is built from them agree
+// to STATSMODELS_TOLERANCE.
 
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
-import { assertTableAgrees, closeToPandas, describeReference, isCellList, isNumberList, pandasReference } from "./pandasReference.ts";
+import { assertTableAgrees, closeToPandas, describeReference, isNumberList, pandasReference } from "./pandasReference.ts";
 
-type Cell = number | string | null;
+type Cell = number | string;
 
 interface TreatmentCase {
   ys: number[];
@@ -18,7 +19,8 @@ interface TreatmentCase {
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-const isRows = (value: unknown): value is Cell[][] => Array.isArray(value) && value.every(isCellList);
+const isCell = (cell: unknown): cell is Cell => typeof cell === "number" || typeof cell === "string";
+const isRows = (value: unknown): value is Cell[][] => Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every(isCell));
 
 const isTreatmentCase = (value: unknown): value is TreatmentCase =>
   isRecord(value) &&
@@ -58,9 +60,8 @@ function allowanceAt(column: number, row: readonly Cell[]): number {
   return STATSMODELS_TOLERANCE * (Math.abs(expected) + (column >= LOW_COLUMN ? error : 0));
 }
 
-/** A coefficient within 1e-9; a cell statsmodels' covariance builds within its allowance; null not compared. */
+/** A coefficient as closeToPandas allows; a cell statsmodels' covariance builds within its allowance. */
 function agrees(actual: CellValue | undefined, expected: Cell, allowance: number | null): boolean {
-  if (expected === null) return true;
   if (typeof expected !== "number") return actual === expected;
   if (typeof actual !== "number") return false;
   return allowance === null ? closeToPandas(actual, expected) : Math.abs(actual - expected) <= allowance;

@@ -8,11 +8,12 @@ import { functionRegistry, requiredArg, toNumber, type FunctionContext, type Fun
 import { isRangeNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { coefficientTable, labelledRows } from "./econometric-table-math";
+import { labelledRows } from "./econometric-table-math";
 import { regressionData } from "./linest-math";
 import { gridArg } from "./linest";
+import { inference, NORMAL_HEADER } from "./ols-math";
 import { isBinaryOutcome } from "./logit-math";
-import { treatmentEffect, type TreatmentData } from "./treatment-effect-math";
+import { treatmentEffect, type TreatmentData, type TreatmentEffect } from "./treatment-effect-math";
 import { METHODS, PARTS, type Method, type Part } from "./treatment-effect-weights-math";
 import type { Read } from "./table-args";
 import { wordArg } from "./wordArg";
@@ -31,7 +32,7 @@ function treatmentsOf(grid: CellValue[][], yGrid: CellValue[][]): Read<number[]>
   return isBinaryOutcome(ts) ? ts : NUM_ERROR;
 }
 
-/** y, treat and the covariates, read in that order. */
+/** y and the covariates, read together as OLS reads them (their errors first), then treat. */
 function dataOf(args: string[], context: FunctionContext): Read<TreatmentData> {
   const yGrid = gridAt(args, context, Y_AT);
   const read = regressionData(yGrid, gridAt(args, context, COVARIATES_AT));
@@ -49,13 +50,10 @@ function choiceOf(args: string[], context: FunctionContext): Read<{ method: Meth
   return method === "aipw" && part !== "ate" ? VALUE_ERROR : { method, part };
 }
 
-/** The covariance of (effect, POM0, POM1) from that of (effect, POM0): POM1 is their sum. */
-function withPom1([[ee = 0, ec = 0] = [], [, cc = 0] = []]: number[][]): number[][] {
-  return [
-    [ee, ec, ee + ec],
-    [ec, cc, ec + cc],
-    [ee + ec, ec + cc, ee + cc + 2 * ec],
-  ];
+/** The effect, POM0 and POM1 rows, each with its standard error, z, p and interval. */
+function effectRows(part: Part, { estimates, errors }: TreatmentEffect): CellValue[][] {
+  const names = [part.toUpperCase(), "POM0", "POM1"];
+  return estimates.map((value, at) => [names[at] ?? "", value, errors[at] ?? 0, ...inference(value, errors[at] ?? 0, "normal")]);
 }
 
 // TREATMENT.EFFECT(y, treat, covariates, [method], [part])
@@ -66,9 +64,7 @@ const treatmentEffectHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(choice)) return choice;
   const fit = treatmentEffect(data, choice.method, choice.part);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  const [effect, pom0] = fit.estimates;
-  const estimate = { names: [choice.part.toUpperCase(), "POM0", "POM1"], coefficients: [effect, pom0, effect + pom0], covariance: withPom1(fit.covariance) };
-  return [...coefficientTable("", estimate, "normal"), ...labelledRows([["No. Observations", data.ys.length]])];
+  return [["", ...NORMAL_HEADER], ...effectRows(choice.part, fit), ...labelledRows([["No. Observations", data.ys.length]])];
 };
 
 functionRegistry.register({
