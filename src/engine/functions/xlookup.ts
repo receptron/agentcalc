@@ -117,16 +117,6 @@ function xlookupSearch(args: string[], context: FunctionContext): number | Sprea
   return isSpreadsheetErrorValue(modes) ? modes : xPosition(context, lookupArrayRange, lookupValue, modes);
 }
 
-/** Whether XLOOKUP with these arguments finds its lookup value, read as its handler reads it; an error is no find. */
-export function xlookupFinds(args: string[], context: FunctionContext): boolean {
-  try {
-    const position = xlookupSearch(args, context);
-    return !isSpreadsheetErrorValue(position) && position !== -1;
-  } catch {
-    return false;
-  }
-}
-
 export const xlookupHandler: FunctionHandler = (args, context) => {
   const matchIdx = xlookupSearch(args, context);
   if (isSpreadsheetErrorValue(matchIdx)) return matchIdx;

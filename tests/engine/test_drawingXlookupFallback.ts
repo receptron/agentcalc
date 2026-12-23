@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { withUnreadFallbacksAsBase } from "../../src/engine/drawingFallback.ts";
-import { closingBracket } from "../../src/engine/referenceCalls.ts";
-import { holdsWrittenValues } from "../../src/engine/writtenValues.ts";
+import { findsWrittenNumber, writtenNumberAt } from "../../src/engine/writtenLookup.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
 
@@ -103,88 +102,141 @@ describe("answers as on main", () => {
   });
 });
 
-/** The answer of A1 holding `formula` beside B1:E1 = `cells`. */
-function oneRowAnswer(formula: string, cells: readonly (string | number)[]): unknown {
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[formula, ...cells].map((v) => ({ v }))] }]);
+/** The calculated values of a one-sheet workbook written as `rows`. */
+function sheetValues(rows: readonly (readonly (string | number)[])[]): unknown[][] {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: rows.map((row) => row.map((v) => ({ v }))) }]);
   assert.ok(sheet, "the sheet is calculated");
-  return cellAt(sheet.data, 0, 0);
+  return rows.map((row, at) => row.map((_cell, col) => cellAt(sheet.data, at, col)));
 }
 
+/** The answer of A1 holding `formula` beside B1:E1 = `cells`. */
+const oneRowAnswer = (formula: string, cells: readonly (string | number)[]): unknown => sheetValues([[formula, ...cells]])[0]?.[0];
+
 describe("on a sheet of one row", () => {
-  const [first, second] = ["2|0.466830060118809", "2|0.366761030396447"];
-  const cases: readonly (readonly [string, readonly (string | number)[], string])[] = [
-    ['=XLOOKUP("a""b",B1:C1,D1:E1,OFFSET(D1,RAND()*0+0,1))&"|"&RAND()', ['a"b', 1, 2, 7], first],
-    ['=XLOOKUP("x",B1:C1,D1:E1,OFFSET(D1,RAND()*0+0,1))&"|"&RAND()', ["y", 1, 2, 7], `7|${second.slice(2)}`],
-    ['=XLOOKUP(B1,B:B,D:D,OFFSET(D1,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], first],
-    // A whole column bounded to one cell is no written cell: the lookup value and the base keep main's reading.
-    ['=XLOOKUP(B:B,B1:C1,D1:E1,OFFSET(D1,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], second],
-    ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D:D,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], second],
+  const [first, second] = ["0.466830060118809", "0.366761030396447"];
+  const cases: readonly (readonly [string, readonly (string | number)[], unknown])[] = [
+    ['=XLOOKUP(B1,B:B,D:D,OFFSET(D1,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], `2|${first}`],
+    // Every draw of the unread fallback is saved, not only one.
+    ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()+RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
+    ['=XLOOKUP("x",B1:C1,D1:E1,OFFSET(D1,RAND()*0+0,1))&"|"&RAND()', ["y", 1, 2, 7], `7|${second}`],
+    // Text, a whole column bounded to one cell and RANDBETWEEN keep main's reading, its errors included.
+    ['=XLOOKUP("a""b",B1:C1,D1:E1,OFFSET(D1,RAND()*0+0,1))&"|"&RAND()', ['a"b', 1, 2, 7], `2|${second}`],
+    ['=XLOOKUP(B:B,B1:C1,D1:E1,OFFSET(D1,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], `2|${second}`],
+    ['=XLOOKUP(B1,B1:C1,D1:E1,OFFSET(D:D,RAND(),0))&"|"&RAND()', [1, 1, 2, 7], `2|${second}`],
+    ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1),1))", [1, 2, 3, 4], "#ERROR!"],
+    ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(1,2,3),1))", [1, 2, 3, 4], "#ERROR!"],
+    ["=XLOOKUP(1,B1:XFD1048576,B1,OFFSET(B1,RAND(),0))", [1, 2, 3, 4], "#VALUE!"],
   ];
   cases.forEach(([formula, cells, expected]) => {
     it(formula, () => assert.equal(oneRowAnswer(formula, cells), expected));
   });
+
+  it("tables spill where they spill on main, on a hit and a miss", () => {
+    const sheet = (value: number, before: string): (string | number)[][] => [
+      [`=${before}XLOOKUP(${value},A3:A4,A3:A4,OFFSET(A3,RAND(),0))`, "=SEQUENCE(2)"],
+      ["=SEQUENCE(1,2,8)", ""],
+      [1, ""],
+      [2, ""],
+    ];
+    assert.deepEqual(sheetValues(sheet(99, "NA():A1+")), [
+      ["#N/A", 1],
+      ["#SPILL!", 2],
+      [1, ""],
+      [2, ""],
+    ]);
+    assert.deepEqual(sheetValues(sheet(1, "")), [
+      [1, "#SPILL!"],
+      [8, 9],
+      [1, ""],
+      [2, ""],
+    ]);
+  });
 });
 
 describe("withUnreadFallbacksAsBase", () => {
-  const finding = { closeOf: closingBracket, holdsWrittenValues: (): boolean => true, finds: (): boolean => true };
-  const rewritten = (formula: string): string => withUnreadFallbacksAsBase(formula, finding);
+  // A1:B2 written as 1, 2 / 3, =1: A1:A2 holds stored numbers, B1:B2 a formula.
+  const reading = {
+    rows: [
+      [{ v: 1 }, { v: 2 }],
+      [{ v: 3 }, { v: "=1" }],
+    ],
+  };
+  const rewritten = (formula: string): string => withUnreadFallbacksAsBase(formula, reading);
 
   it("writes the base of an unread drawing fallback", () => {
-    assert.equal(rewritten('XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))&"|"&RAND()'), 'XLOOKUP(1,A1:A2,A1:A2,A1)&"|"&RAND()');
-    assert.equal(rewritten('XLOOKUP("a",A1:A2,B1:B2, OFFSET(Sheet2!B2, 0, RANDBETWEEN(1,2)*3))'), 'XLOOKUP("a",A1:A2,B1:B2,Sheet2!B2)');
-    assert.equal(rewritten("-XLOOKUP(TRUE,A:A,B:B,OFFSET($A$1,1E1*RAND(),.5))"), "-XLOOKUP(TRUE,A:A,B:B,$A$1)");
-    assert.equal(rewritten('(XLOOKUP("a\\"b",B1:C1,D1:E1,OFFSET(D1,RAND(),0))+1)*2'), '(XLOOKUP("a\\"b",B1:C1,D1:E1,D1)+1)*2');
+    assert.equal(rewritten('XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&"|"&RAND()'), 'XLOOKUP(1,A1:A2,B1:B2,C1)&"|"&RAND()');
+    assert.equal(rewritten("XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2, OFFSET($C$1, 0, (RAND()+1)*3^2/4))"), "XLOOKUP(A1,$A$1:$A$2,Sheet2!B1:B2,$C$1)");
+    assert.equal(rewritten("-(XLOOKUP(3.0E0,A1:A2,B:B,OFFSET(C1,RAND(),.5))+1)*2"), "-(XLOOKUP(3.0E0,A1:A2,B:B,C1)+1)*2");
+    const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");
+    assert.equal(rewritten(many), Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,C1)").join("+"));
   });
 
   it("leaves every other shape as written", () => {
     [
       "",
       "XLOOKUP(",
-      "XLOOKUP(1,A1:A2,A1:A2)",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,0,0))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND()+E8,0))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0,1,1))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1:A2,RAND(),0))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)+0)",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),0)",
-      "XLOOKUP(A1:A2,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
-      "XLOOKUP(N(1),A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
-      "XLOOKUP(1,{1;2},A1:A2,OFFSET(A1,RAND(),0))",
-      "ABS(XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
-      "IF(TRUE,XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
-      "LET(a,1,XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)):A3",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND()*10%,0))",
-      "XLOOKUP(B1:B1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))",
-      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(D1:D1,RAND(),0))",
-      '"XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))"',
+      "XLOOKUP(1,A1:A2,B1:B2)",
+      "XLOOKUP(9,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,A1:B2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,A1:A3,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,A1:XFD1048576,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,S!A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP('A!B'!A1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(S!C1,RAND(),0))",
+      "XLOOKUP(B2,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      'XLOOKUP("1",A1:A2,B1:B2,OFFSET(C1,RAND(),0))',
+      "XLOOKUP(TRUE,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1.0000000000000001,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(A1:A1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(N(1),A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,A1:A2,{1;2},OFFSET(C1,RAND(),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,0,0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()+E8,0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()*10%,0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(1),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RANDBETWEEN(0,1),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND()+RANDBETWEEN(1),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,税RAND(),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0,1,1))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1:C2,RAND(),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(D1:D1,RAND(),0))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)+0)",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0),0)",
+      "税XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      "税(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+      "ABS(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+      "IF(TRUE,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&IF(TRUE,1)",
+      "LET(a,1,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
+      "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)):C3",
+      "C3:XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+      '"XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"',
     ].forEach((formula) => assert.equal(rewritten(formula), formula, formula));
-  });
-
-  it("leaves a fallback whose lookup does not surely find its value, or would read a cell that is no written value", () => {
-    const formula = "XLOOKUP(A1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))";
-    assert.equal(withUnreadFallbacksAsBase(formula, { ...finding, finds: () => false }), formula);
-    ["A1", "A1:A2"].forEach((unwritten) => {
-      const holdsWrittenValues = (reference: string): boolean => reference !== unwritten;
-      assert.equal(withUnreadFallbacksAsBase(formula, { ...finding, holdsWrittenValues }), formula, unwritten);
-    });
   });
 });
 
-describe("holdsWrittenValues", () => {
-  const rows = [[{ v: 1 }, { v: "a" }, { v: true }], [{ v: "=1" }, { v: "" }, null], [3]];
-  const holds = (reference: string): boolean => holdsWrittenValues(reference, () => rows);
+describe("writtenLookup", () => {
+  const rows = [[{ v: 1 }, { v: "a" }, { v: true }], [{ v: 0.1 + 0.2 }, { v: "" }, { v: "=1" }], [{ v: 2 }]];
 
-  it("a number, text, a logical or a stored value", () => {
-    ["A1", "A1:C1", "S!$B$1", "A3"].forEach((reference) => assert.equal(holds(reference), true, reference));
+  it("finds a stored number among stored values", () => {
+    assert.equal(findsWrittenNumber(1, "A1:C1", rows), true);
+    assert.equal(findsWrittenNumber(2, "$A$3", rows), true);
+    assert.equal(writtenNumberAt("A1", rows), 1);
   });
 
-  it("a formula, empty text, a blank, a cell past the rows, a name or no sheet", () => {
-    ["A2", "A1:A2", "B2", "C2", "D1", "A4", "A:A", "Total"].forEach((reference) => assert.equal(holds(reference), false, reference));
-    assert.equal(
-      holdsWrittenValues("A1", () => undefined),
-      false,
-    );
+  it("finds nothing past the rows, beside a blank or a formula, in a qualified reference or for a number it may not keep", () => {
+    [
+      [0.1 + 0.2, "A1:A2"],
+      [1, "A1:B2"],
+      [1, "A1:C2"],
+      [3, "A1:C1"],
+      [1, "S!A1:C1"],
+      [1, "A1:D1"],
+      [2, "A3:A4"],
+      [0.1 + 0.2, "A2"],
+      [1, "A:A"],
+    ].forEach(([value, reference]) => assert.equal(findsWrittenNumber(Number(value), String(reference), rows), false, String(reference)));
+    ["B1", "C1", "B2", "C2", "A1:A2", "D9", "S!A1"].forEach((reference) => assert.equal(writtenNumberAt(reference, rows), null, reference));
   });
 });

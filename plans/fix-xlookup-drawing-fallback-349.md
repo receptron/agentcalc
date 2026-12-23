@@ -7,35 +7,37 @@ if_not_found, which XLOOKUP reads only when nothing matches. A draw in it was ta
 which shifted every later draw: `=XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))&"|"&RAND()` gave the second draw after
 the bar, not the first.
 
-## Decision (Codex design consult on PR #468, after review round 1)
+## Decision (Codex design consult on PR #468 after review round 1; narrowed after rounds 2 and 3)
 
-Decide once, on a cell's whole formula, before anything is read ahead, and only where the decision needs no draw:
+Decide once, on a cell's whole formula, before anything is read ahead, from the sheet as written, reading nothing
+calculated:
 
-- `drawingFallback.ts` (pure, `withUnreadFallbacksAsBase`): in a cell formula naming no choosing call or LET, an
-  XLOOKUP standing in no call (grouping brackets aside) and beside no range operator, with exactly four arguments, a
-  lookup value that is a literal or one written cell (not a range of one cell, such as a bounded `B:B`), written lookup
-  and return references, and as if_not_found an OFFSET of one written cell with no height or width whose displacements
-  are numbers, `+ - * / ^`, RAND and RANDBETWEEN alone (no percent, at least one draw).
-- Every cell the search reads (the lookup value's cell, the lookup and return ranges) must hold a value written in the
-  sheet (`writtenValues.ts`: no formula, no blank a spill could fill), so searching ahead calculates nothing and cannot
-  meet the formula's own cell; this keeps an answer a range decides before the lookup (`=NA():A1+XLOOKUP(…)`) as main.
-- `sheetEvaluation.ts`: `evaluateAnswer` asks XLOOKUP's own search (`xlookupFinds`) whether it finds its value; where
-  it does, the fallback is written as the OFFSET's base, which XLOOKUP never reads. Otherwise the formula is unchanged.
-- Nested evaluations (an IF branch, a LAMBDA body, an element over arrays) never take this path, so they keep main's
-  reading: no special answer path, no change to how a blank cell reads.
+- `drawingFallback.ts` (pure, `withUnreadFallbacksAsBase`), one pass over the formula: in a cell formula naming no
+  choosing call or LET, an XLOOKUP standing in no call (grouping brackets aside; a call's name is every character up to
+  an operator, separator, bracket or space, so `税(…)` is a call and `税XLOOKUP` no XLOOKUP) and beside no range
+  operator, with exactly four arguments, a written return reference, and as if_not_found an OFFSET of one unqualified
+  cell with no height or width whose displacements are numbers, `+ - * / ^`, brackets and `RAND()` alone, at least one.
+- `writtenLookup.ts` (pure): the lookup value is a number literal of at most 15 digits, or one unqualified cell holding a
+  stored number; the lookup range is unqualified, inside the written rows, every cell a stored value (no formula, no
+  blank a spill could fill), and one of them that number exactly. Only then is the find sure for XLOOKUP's own exact
+  search. Nothing is read through the engine, so no formula is calculated and no spill is probed ahead.
+- `sheetEvaluation.ts`: `evaluateAnswer` writes the fallback as the OFFSET's base, which XLOOKUP never reads.
+- Nested evaluations (an IF branch, a LAMBDA body, an element over arrays) never take this path and keep main's reading.
 
 ## Verification
 
 - `tests/engine/test_drawingXlookupFallback.ts`: draw counts on hits and misses, including every shape review rounds
-  1 and 2 named as kept on main's path; blank, value, off-grid, circular and used-reference answers as on main; the pure
-  rewrite in both directions.
+  1 to 3 named as kept on main's path; blank, value, off-grid, circular, used-reference, arity-error and spill answers
+  as on main (the spill check compares the whole sheet); both draws of `RAND()+RAND()` saved; the pure rewrite and
+  `writtenLookup` in both directions, and a formula of thousands of calls.
 - Old-vs-new differential over generated XLOOKUP formulas (lookup values incl. tables, blanks, literals and computed
-  values; lookup and return shapes; OFFSET fallbacks of every kind incl. nested, computed-base and self-referring ones;
-  match modes; wrappers incl. `&`, IF, LET, unary minus, ISBLANK, ROWS, SUM, ABS, range operator, nested XLOOKUP).
-  With RAND and RANDBETWEEN fixed in both trees no answer differs; with real draws every difference is a hit followed by
-  a later draw, one draw fewer.
+  values; lookup and return shapes; OFFSET fallbacks of every kind incl. nested, computed-base, self-referring and
+  malformed ones; match modes; wrappers incl. `&`, IF, LET, unary minus, grouping, ISBLANK, ROWS, SUM, ABS, range
+  operator, nested XLOOKUP). With RAND and RANDBETWEEN fixed in both trees no answer differs; with real draws every
+  difference is a hit with the same found value and fewer draws before the later one.
 
 ## Left open (#349 stays open)
 
-A drawing fallback under another function or a choosing call, a computed lookup value, match modes, a range-ending or
-multi-cell fallback, INDIRECT, INDEX, FILTER's if_empty and ISOMITTED still draw ahead.
+A drawing fallback under another function or a choosing call, a computed or text lookup value, a lookup range holding
+formulas or blanks or on another sheet, match modes, RANDBETWEEN, a range-ending or multi-cell fallback, INDIRECT,
+INDEX, FILTER's if_empty and ISOMITTED still draw ahead.
