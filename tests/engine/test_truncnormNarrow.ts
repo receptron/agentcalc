@@ -399,12 +399,13 @@ describe("truncnorm's ln CDF where the CDF is subnormal", () => {
     });
   });
 
-  it("answers a quantile at a subnormal q as mpmath does, and one just above the subnormals to the double", () => {
+  it("answers a quantile at a subnormal q, and one just above the subnormals, as mpmath's double where a ≤ -1", () => {
     const rows = EXTREMES.filter(({ kind, x }) => kind === "ppf" && x < 2 ** -1000);
     assert.ok(rows.some(({ x }) => x < 2 ** -1022) && rows.some(({ x }) => x >= 2 ** -1022));
+    assert.ok(rows.filter(({ a }) => a <= -1).length > 0);
     rows.forEach((row) => {
       const found = viaDist("ppf", row.x, row.a, row.b);
-      const exact = row.x >= 2 ** -1022 && row.a === -40;
+      const exact = row.a <= -1;
       assert.ok(exact ? found === row.value : isWithinUnits(found, row.value, QUANTILE_UNITS), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
     });
   });
@@ -422,11 +423,11 @@ describe("truncnorm's ln CDF where the CDF is subnormal", () => {
         const [{ cdf }, plainMiddle] = [truncatedNormalTails(low, a, b), truncatedNormalTailsAtMiddle(low, high, a, b).cdf];
         if (cdf >= 2 ** -960) {
           counts.pointNormal += 1;
-          assert.ok(isWithinUnits(atLow, Math.log(cdf), TAIL_UNITS));
+          assert.equal(atLow, Math.log(cdf));
         } else counts.pointRouted += 1;
         if (plainMiddle >= 2 ** -960) {
           counts.middleNormal += 1;
-          assert.ok(isWithinUnits(middle, Math.log(plainMiddle), TAIL_UNITS));
+          assert.equal(middle, Math.log(plainMiddle));
         } else {
           counts.middleRouted += 1;
           if (middle > atLow && middle < atHigh) counts.middleInside += 1;
@@ -455,6 +456,15 @@ describe("truncnorm's ln CDF outside its routes and at huge probes", () => {
     assert.ok(Number.isNaN(truncatedNormalLogCdf(1e-320, 0, 1)));
     assert.ok(Number.isNaN(truncatedNormalLogCdfAtMiddle(0, Number.MIN_VALUE, 0, 1)));
     assert.equal(truncatedNormalLogCdf(0.5, 0, 1), Math.log(truncatedNormalTails(0.5, 0, 1).cdf));
+  });
+
+  it("switches ln CDF and its middle to NaN exactly where the CDF drops below 2^-960 with a lower end above -1", () => {
+    const [b, low] = [2 ** -61, 2 ** -1021];
+    const below = low - Number.MIN_VALUE;
+    assert.equal(truncatedNormalLogCdf(low, 0, b), Math.log(2 ** -960));
+    assert.ok(Number.isNaN(truncatedNormalLogCdf(below, 0, b)));
+    assert.equal(truncatedNormalLogCdfAtMiddle(low, nextAfter(low, Infinity), 0, b), Math.log(2 ** -960));
+    assert.ok(Number.isNaN(truncatedNormalLogCdfAtMiddle(below - Number.MIN_VALUE, below, 0, b)));
   });
 
   it("has ln CDF finite or -Infinity, never NaN, at huge negative probes", () => {

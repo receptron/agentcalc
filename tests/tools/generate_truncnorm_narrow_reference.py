@@ -7,7 +7,8 @@
 At 400 bits the mass of [lo, hi] is Q(lo) − Q(hi) on a half-line, Q(x) = erfc(x/√2)/2, and 1 − Q(−a) − Q(b) across 0,
 so a narrow interval keeps its digits. The CDF and SF at y are the masses of [a, y] and [y, b] over that of [a, b], the
 PDF φ(y) over it, and the quantile at q is bisected in y over [a, b] to far past a double's digits. Python's float of
-an mpf rounds correctly, and every input is a double.
+an mpf rounds a normal value correctly; a subnormal root is rounded to its grid in mpmath (extreme_case), since the
+bisected value is itself rounded once already. Every input is a double.
 
 Writes tests/engine/fixtures/truncnorm-narrow-reference.json, which tests/engine/test_truncnormNarrow.ts compares
 DIST's truncnorm against.
@@ -115,14 +116,16 @@ EXTREMES = [
     ("cdf", -(2**-8) + 2**-61, -(2**-8), 1.0),
     ("sf", 2**-8 - 2**-61, -1.0, 2**-8),
     ("ppf", 2.52277e-19, -(2**-8), 1.0),
-    # Subnormal q, whose CDF near the root is solved in logs: across 0, below 0, a vast lower half, an interval symmetric
-    # about 0, a root within a unit of a tiny positive end, and positive roots where the lower end is a negative
-    # subnormal; then normal q just above the subnormals, solved by the CDF itself.
+    # Subnormal q. Where a ≤ -1 the CDF near the root is solved in logs: across 0, below 0, a vast lower half, an
+    # interval symmetric about 0, and one whose root is the upper of its two neighbouring doubles. Where a > -1 the CDF
+    # itself answers: a root within a unit of a tiny positive end, and positive roots where the lower end is a negative
+    # subnormal. Then normal q just above the subnormals, solved by the CDF itself.
     ("ppf", SMALLEST, -40.0, 0.1),
     ("ppf", SMALLEST, -100.0, -1.0),
     ("ppf", 1e-310, -100.0, -1.0),
     ("ppf", 1e-320, -1e60, -1.0),
     ("ppf", SMALLEST, -38.5, 38.5),
+    ("ppf", 4 * SMALLEST, -200.0, -50.0),
     ("ppf", 1e-320, 1e-300, 1.0),
     ("ppf", 1e-320, -SMALLEST, 10.0),
     ("ppf", 2 * SMALLEST, -SMALLEST, 10.0),
