@@ -9,6 +9,10 @@ import { mean, percentileInclusive, populationStdev } from "./analysis-math";
 import { normalQuantile } from "./distribution-math";
 import { overflowSafe } from "./overflowSafe";
 import { computeMedian, sampleStdev } from "./statistical-math";
+import { exactStandardError, exactVariation, needsExactWork } from "./exact-sample-statistics-math";
+
+// A sample spread needs two values.
+const MIN_SPREAD_COUNT = 2;
 
 type Result = number | SpreadsheetError;
 
@@ -42,6 +46,7 @@ export function medianAbsoluteDeviation(values: number[], scale: number): Result
 
 /** The sample standard deviation over √n; fewer than two values: #DIV/0!, as STDEV.S. */
 export function standardError(values: number[]): Result {
+  if (values.length >= MIN_SPREAD_COUNT && needsExactWork(values)) return exactStandardError(values);
   const deviation = sampleStdev(values);
   return isNumber(deviation) ? deviation / Math.sqrt(values.length) : deviation;
 }
@@ -53,9 +58,12 @@ export const interquartileRange = scaledStatistic((values) => {
   return isNumber(upper) ? upper - lower : upper;
 });
 
+const finiteOrDivZero = (value: number | null): Result => (value === null ? DIV_ZERO_ERROR : finiteOrNum(value));
+
 /** The population standard deviation over the mean; no values, or a mean of 0: #DIV/0!. */
 export function coefficientOfVariation(values: number[]): Result {
   if (values.length === 0) return DIV_ZERO_ERROR;
+  if (needsExactWork(values)) return finiteOrDivZero(exactVariation(values));
   const [centre, deviation] = [mean(values), populationStdev(values)];
   if (!isNumber(deviation)) return deviation;
   return centre === 0 ? DIV_ZERO_ERROR : deviation / centre;
