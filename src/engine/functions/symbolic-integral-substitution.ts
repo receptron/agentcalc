@@ -39,8 +39,8 @@ export interface SubstitutionTools {
   mentions: (node: Expr) => boolean;
   /** A node as an exact polynomial in x with coefficients below 10^15, else null. */
   polynomialOf: (node: Expr) => RationalPolynomial | null;
-  /** A node free of x as an exact fraction below 10^15, else null. */
-  constantOf: (node: Expr) => Fraction | null;
+  /** An exponent free of x as an exact fraction below 10^15; null where it is whole but the engine's is not. */
+  exponentOf: (node: Expr) => Fraction | null;
   /** Whether c^t has the antiderivative c^t/LN(c), c being a number other than 0 and 1 exactly and as evaluated. */
   isExponentialBase: (base: Expr) => boolean;
   /** The factors other than the one at `taken`, multiplied, as an exact nonzero polynomial; else null. */
@@ -96,7 +96,7 @@ function powerComposite(tools: SubstitutionTools, base: Expr, exponent: Expr): C
     const integral = exponentialOver(algebra, base, exponent);
     return g === null ? null : { g, antiderivative: (k) => signed(algebra, k, integral) };
   }
-  const [g, e] = [innerPolynomial(tools, base), tools.constantOf(exponent)];
+  const [g, e] = [innerPolynomial(tools, base), tools.exponentOf(exponent)];
   if (g === null || e === null || (e.denominator === 1n && e.numerator >= 0n)) return null;
   const power: RaisedPower = { base, raised: add(e, ONE), written: () => timesPower(algebra, base, exponent), evaluated: evaluatedRaise(exponent, 1) };
   return { g, antiderivative: (k) => powerIntegral(algebra, power, k) };
@@ -117,7 +117,7 @@ function reciprocalCompositesOf(tools: SubstitutionTools, divisor: Expr): Compos
 /** 1/divisor for the divisor base^exponent (base alone for no exponent) as t^−e at t = base; else null. */
 function reciprocalPower(tools: SubstitutionTools, base: Expr, exponent: Expr | null, divisor: Expr): Composite | null {
   const { algebra } = tools;
-  const e = exponent === null ? ONE : tools.mentions(exponent) ? null : tools.constantOf(exponent);
+  const e = exponent === null ? ONE : tools.mentions(exponent) ? null : tools.exponentOf(exponent);
   const g = innerPolynomial(tools, base);
   if (g === null || e === null) return null;
   const written = (): Expr => algebra.store.arithmetic("/", base, divisor);

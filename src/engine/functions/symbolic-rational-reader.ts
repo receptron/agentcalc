@@ -24,7 +24,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { childrenOf, type Expr } from "./symbolic-expression";
-import { agreesWithEngine, constantValue, STEP_ERROR } from "./symbolic-float";
+import { agreesWithEngine, constantValue, floatOf, keepsWhole, STEP_ERROR } from "./symbolic-float";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -110,6 +110,13 @@ function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
   return base.top.length === 0 ? null : bounded({ top: raised.bottom, bottom: raised.top });
 }
 
+/** A pass of the reader: the symbolic one checks a whole exponent against the engine; the exact one, under a numeric
+ *  part the symbolic pass checks against the engine as a whole, does not. */
+interface Pass {
+  read: Reader;
+  checksWhole: boolean;
+}
+
 /** Two parts read and combined; a part that disagrees makes the whole disagree. */
 function bothRead(read: Reader, left: Expr, right: Expr, combine: (a: Ratio, b: Ratio) => Ratio | null): Read {
   const [a, b] = [read(left), read(right)];
@@ -117,13 +124,17 @@ function bothRead(read: Reader, left: Expr, right: Expr, combine: (a: Ratio, b: 
   return a === null || b === null ? null : combine(a, b);
 }
 
-/** base^exponent read, for ^ and POWER alike. */
-const powerOf = (read: Reader, base: Expr, exponent: Expr): Read => bothRead(read, base, exponent, wholePower);
+/** base^exponent read, for ^ and POWER alike; in the symbolic pass only where a whole exponent is whole to the engine too. */
+const powerOf = ({ read, checksWhole }: Pass, base: Expr, exponent: Expr): Read =>
+  bothRead(read, base, exponent, (left, right) => {
+    const n = checksWhole ? wholeValue(right) : null;
+    return n !== null && !keepsWhole(fraction(n), floatOf(exponent)) ? null : wholePower(left, right);
+  });
 
 /** Both sides of a binary node read and combined. */
-function combined(read: Reader, node: Arithmetic): Read {
-  if (node.operator === "^") return powerOf(read, node.left, node.right);
-  return bothRead(read, node.left, node.right, (left, right) => {
+function combined(pass: Pass, node: Arithmetic): Read {
+  if (node.operator === "^") return powerOf(pass, node.left, node.right);
+  return bothRead(pass.read, node.left, node.right, (left, right) => {
     if (node.operator === "+") return sum(left, right);
     if (node.operator === "-") return sum(left, negated(right));
     if (node.operator === "*") return bounded({ top: polyMultiply(left.top, right.top), bottom: polyMultiply(left.bottom, right.bottom) });
@@ -132,10 +143,10 @@ function combined(read: Reader, node: Arithmetic): Read {
 }
 
 /** POWER(base, exponent) read as base^exponent; any other call is no ratio. */
-function callRatio(read: Reader, node: Expr & { kind: "call" }): Read {
+function callRatio(pass: Pass, node: Expr & { kind: "call" }): Read {
   const [base, exponent] = node.args;
   const isPower = node.name.toUpperCase() === "POWER" && node.args.length === 2;
-  return isPower && base !== undefined && exponent !== undefined ? powerOf(read, base, exponent) : null;
+  return isPower && base !== undefined && exponent !== undefined ? powerOf(pass, base, exponent) : null;
 }
 
 /**
@@ -158,10 +169,11 @@ function agreedConstant(ratio: Read, value: number, hasX: boolean): Read {
   return hasX ? DISAGREES : null;
 }
 
-/** One step of reading a node, its parts read by `read`. */
+/** One step of reading a node, its parts read by the pass's `read`. */
 const readStep =
-  (isX: (node: Expr) => boolean, read: Reader): Reader =>
+  (isX: (node: Expr) => boolean, pass: Pass): Reader =>
   (node) => {
+    const { read } = pass;
     if (node.kind === "number") {
       const value = decimalFraction(node.value);
       return value === null ? null : bounded({ top: trim([value]), bottom: [ONE] });
@@ -171,8 +183,8 @@ const readStep =
       const operand = read(node.operand);
       return operand === null || operand === DISAGREES ? operand : negated(operand);
     }
-    if (node.kind === "call") return callRatio(read, node);
-    return node.kind === "arithmetic" ? combined(read, node) : null;
+    if (node.kind === "call") return callRatio(pass, node);
+    return node.kind === "arithmetic" ? combined(pass, node) : null;
   };
 
 // Nodes are interned, so each is read once however often the rules ask for it.
@@ -209,13 +221,14 @@ export interface RatioReading {
  */
 export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
   const hasX = memoised((node: Expr): boolean => isX(node) || childrenOf(node).some(hasX));
-  const exact: Reader = memoised((node) => readStep(isX, exact)(node));
+  const exact: Reader = memoised((node) => readStep(isX, { read: exact, checksWhole: false })(node));
   const read: Reader = memoised((node) => {
     const value = node.kind === "number" ? null : constantValue(node);
     if (value === STEP_ERROR) return null;
     // A part with x is read through its parts' own checks; one from numbers alone is checked once, as a whole.
-    if (value !== null) return hasX(node) ? agreedConstant(readStep(isX, read)(node), value, true) : agreedConstant(exact(node), value, false);
-    const step = readStep(isX, read)(node);
+    if (value !== null)
+      return hasX(node) ? agreedConstant(readStep(isX, { read, checksWhole: true })(node), value, true) : agreedConstant(exact(node), value, false);
+    const step = readStep(isX, { read, checksWhole: true })(node);
     return hasX(node) && isSum(node) ? unprovenConstant(step) : step;
   });
   const disagrees = memoised((node: Expr): boolean => read(node) === DISAGREES || childrenOf(node).some(disagrees));
