@@ -12,24 +12,29 @@ Forming the cut again exposes what the `#NUM!` used to hide, so the fit is finis
 
 ## Fix
 
-`finishedTruncnorm`, a `finished` step on the search applied after restoring:
+`finishedTruncnorm`, a `finished` step on the search applied after restoring, says what is answered:
 
 - a held loc is the loc given, not its round trip through standardising;
 - a and b are formed again as `(smallest − loc) / scale` and `(largest − loc) / scale`, the very division `logDensity`
   standardises each value by, so the ends land on the data exactly;
-- a free loc that rounded in the restore gets its scale fitted again at that loc, kept where likelier by more than
-  rounding;
-- a fit below the uniform limit (−n·ln range, which truncnorm approaches as the scale grows, so no peak is below it) is
-  no peak: the climb stopped short, as a far held loc leaves it (#441), and the answer stays `#NUM!`.
+- the fit is answered only where its loglik in the user's units keeps the climb's (its standardised loglik less
+  n·ln spread) to rounding, and is not below the uniform limit (−n·ln range, which truncnorm approaches as the scale
+  grows, so no peak is below it) by more than rounding. Anything else stays `#NUM!`, as before.
+
+The rule is written as what is permitted. Review found two kinds of restore that lose the peak: a free loc that rounds
+coarsely, and a held loc far from the data whose cut is finer than the doubles. Answering a refit for each case would
+enumerate failures one at a time, so a restore that changes the likelihood is refused whatever caused it. That can
+refuse a fit a finer refit would rescue; those stay `#NUM!` as on main.
 
 ## Proof
 
 A one-off old-vs-new run of the fitter (not kept) over generated samples at random scales and offsets, loc free or held:
-every fit main answered with a finite loglik is unchanged in loc and scale, a and b equal or moved by rounding, except a
-held loc now kept bit for bit; every fit main refused that now answers is above the uniform limit and not raised by
-halving or doubling the scale; none answered by main is refused now. Kept in `tests/engine/test_truncnormFitCut.ts`: the
-generator and the properties, plus the far held loc, the rounded free loc and the rounded held loc. `test_truncnormNarrow.ts`
-checks each finite-peak sample of the mpmath fixture against its η₂.
+every fit main answered with a finite loglik keeps its loc and scale, a and b equal or moved by rounding, except a held
+loc now kept bit for bit; every fit main refused that now answers is above the uniform limit and not raised by halving or
+doubling the scale; none main answered is refused now. Kept in `tests/engine/test_truncnormFitCut.ts`: the generator and
+the properties, plus far held locs, free locs that round at 2^52, and a held loc that standardising rounds. Each guard
+is break-verified: dropping the agreement check or the limit check fails it. `test_truncnormNarrow.ts` checks each
+finite-peak sample of the mpmath fixture against its η₂.
 
 ## Out of scope
 
