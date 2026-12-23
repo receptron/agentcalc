@@ -105,8 +105,8 @@ describe("DIST.FIT's truncnorm answers only a peak its restore keeps", () => {
   });
 });
 
-describe("DIST.FIT's truncnorm across units and a held loc's reach", () => {
-  it("answers the same fit in doubled units, the scale doubled, with a held loc far but within reach", () => {
+describe("DIST.FIT's truncnorm across units and with a far held loc", () => {
+  it("answers the same fit in doubled units, the scale doubled, with a held loc far from the data", () => {
     const values = [0, 0.1, 0.2, 1];
     const fit = SHAPED_FITTERS.truncnorm(values, -130000);
     const doubled = SHAPED_FITTERS.truncnorm(
@@ -118,23 +118,23 @@ describe("DIST.FIT's truncnorm across units and a held loc's reach", () => {
     assert.equal(doubled.scale, 2 * fit.scale);
   });
 
-  it("refuses a held loc beyond reach of the data, in any units", () => {
+  it("answers a held loc past the climb's old reach alike in doubled units, and refuses alike where no double cut holds the peak", () => {
     [
-      { values: [0, 0.1, 0.2, 1], held: -13000000 },
-      { values: [0, 0.498, 0.498, 0.498, 0.498, 0.498, 1], held: -3049000000 },
-      { values: [0, ...Array.from({ length: 18 }, () => 5e-7), 1], held: -4402000000 },
-    ].forEach(({ values, held }) =>
-      [1, 2].forEach((unit) =>
-        assert.equal(
-          SHAPED_FITTERS.truncnorm(
-            values.map((x) => x * unit),
-            held * unit,
-          ),
-          null,
-          `${held} in units of ${unit}`,
+      { values: [0, 0.1, 0.2, 1], held: -13000000, fits: true },
+      { values: [0, 0.498, 0.498, 0.498, 0.498, 0.498, 1], held: -3049000000, fits: true },
+      { values: [0, ...Array.from({ length: 18 }, () => 5e-7), 1], held: -4402000000, fits: false },
+      { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 2e14, fits: false },
+    ].forEach(({ values, held, fits }) => {
+      const [fit, doubled] = [1, 2].map((unit) =>
+        SHAPED_FITTERS.truncnorm(
+          values.map((x) => x * unit),
+          held * unit,
         ),
-      ),
-    );
+      );
+      assert.equal(fit !== null && doubled !== null, fits, `${held}`);
+      assert.equal(doubled === null, fit === null, `${held}`);
+      if (fit && doubled) assert.equal(doubled.scale, 2 * fit.scale, `${held}`);
+    });
   });
 
   it(`decides alike in units a power of two apart (seed ${seed})`, () =>
