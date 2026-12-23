@@ -121,16 +121,27 @@ describe("TREE's fitted tree against scikit-learn 1.10", () => {
   });
 });
 
+interface SortCase {
+  values: number[];
+  indices: number[];
+}
+
+const isSortCase = (value: unknown): value is SortCase =>
+  typeof value === "object" && value !== null && isNumbers(field(value, "values")) && isNumbers(field(value, "indices"));
+
 describe("scikit-learn's simultaneous sort", () => {
-  it("sorts values with their indices, past the insertion-sort limit and through repeated values", () => {
-    const values = Array.from({ length: 200 }, (_, at) => (at * 37) % 11);
-    const indices = values.map((_, at) => at);
-    simultaneousSort(values, indices, 0, values.length);
-    assert.deepEqual(
-      values,
-      [...values].sort((a, b) => a - b),
-    );
-    assert.ok(indices.every((index, at) => (index * 37) % 11 === values[at]));
+  // The cases include McIlroy adversaries that drive scikit-learn's introsort past its depth limit into heapsort.
+  referenceCases("tree-sort-reference.json", isSortCase).forEach((sortCase, at) => {
+    it(`leaves case ${at}'s indices in scikit-learn's order`, () => {
+      const values = [...sortCase.values];
+      const indices = values.map((_, index) => index);
+      simultaneousSort(values, indices, 0, values.length);
+      assert.deepEqual(indices, sortCase.indices);
+      assert.deepEqual(
+        values,
+        [...sortCase.values].sort((a, b) => a - b),
+      );
+    });
   });
 });
 

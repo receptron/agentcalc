@@ -11,7 +11,10 @@ random_state) and new points. It records the fitted tree_ arrays (children, feat
 value, node depth), feature_importances_, and predict, predict_proba (classifiers) and apply at the new points. A leaf's
 feature is written as -1 and its threshold as null. Named cases pin the edges: equally good features whose winner follows
 the seed, constant features at the root and below it, XOR, values that collapse in float32, near-constant columns,
-fractional and whole min_samples_leaf, max_depth, one row, one class, and regression with repeated x and large offsets.
+fractional and whole min_samples_leaf, max_depth, one row, one class, and regression with repeated x and large offsets
+(two of them so far from 0 that rounding makes every split's improvement negative, and the root stays a leaf).
+It also writes tree-sort-reference.json: the order scikit-learn's introsort leaves arrays in, among them McIlroy adversaries
+that drive it into its heapsort fallback.
 A classifier is fitted on its labels' np.unique codes, as the engine codes them, so fractional labels are classes too.
 """
 
@@ -23,8 +26,11 @@ from pathlib import Path
 
 import numpy as np
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+from sklearn.utils._sorting import _py_simultaneous_sort
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "tree-reference.json"
+SORT_OUT = OUT.with_name("tree-sort-reference.json")
+GAS = float("inf")
 SEED = 400
 CLASSIFIERS = {"gini", "entropy", "log_loss"}
 rng = random.Random(SEED)
@@ -162,10 +168,75 @@ def regression_order():
     for rows in (15, 16, 17, 33):
         x, y = regression(rows, 2, offset=1e6, levels=3)
         add(f"offset {rows} rows", x, y, "squared_error", seed=rows)
+    for y in ([1e8, 100000008.0, 1e8, 100000001.0], [70000001.0, 7e7, 70000001.0, 7e7, 70000004.0, 70000002.0, 70000000.25]):
+        model = add(f"cancelling split of {len(y)} rows", [[k] for k in range(len(y))], y, "squared_error")
+        assert model.tree_.node_count == 1, "rounding makes every split's improvement negative, so the root stays a leaf"
     x, y = regression(240, 4, levels=6)
     add("repeated values 240 rows", x, y, "squared_error", seed=11)
     cx, cy = blobs(400, 4, 4, decimals=1)
     add("blobs 400 rows", cx, cy, seed=13)
+
+
+def adversary(n):
+    """McIlroy's killer adversary run against the splitter's introsort: values frozen lazily so that every median-of-three
+    pivot is nearly the smallest, which sends the sort past its depth limit into heapsort."""
+    value = [GAS] * n
+    frozen = [0]
+    candidate = [None]
+
+    def compare(a, b):
+        if value[a] == GAS and value[b] == GAS:
+            value[a if a == candidate[0] else b] = frozen[0]
+            frozen[0] += 1
+        if value[a] == GAS:
+            candidate[0] = a
+        elif value[b] == GAS:
+            candidate[0] = b
+        return (value[a] > value[b]) - (value[a] < value[b])
+
+    order = list(range(n))
+
+    def median3(start, size):
+        a, b, c = order[start], order[start + size // 2], order[start + size - 1]
+        if compare(a, b) < 0:
+            return b if compare(b, c) < 0 else (c if compare(a, c) < 0 else a)
+        if compare(b, c) < 0:
+            return a if compare(a, c) < 0 else c
+        return b
+
+    def walk(start, size):
+        while size > 15:
+            pivot = median3(start, size)
+            scan = low = 0
+            high = size
+            while scan < high:
+                side = compare(order[start + scan], pivot)
+                if side < 0:
+                    order[start + scan], order[start + low] = order[start + low], order[start + scan]
+                    scan += 1
+                    low += 1
+                elif side > 0:
+                    high -= 1
+                    order[start + scan], order[start + high] = order[start + high], order[start + scan]
+                else:
+                    scan += 1
+            walk(start, low)
+            start += high
+            size -= high
+
+    walk(0, n)
+    return [float(frozen[0] if v == GAS else v) for v in value]
+
+
+def sorts():
+    arrays = [adversary(64), adversary(200), [float(rng.randrange(7)) for _ in range(300)], [float(k % 13) for k in range(97)]]
+    out = []
+    for values in arrays:
+        sorted_values = np.array(values)
+        indices = np.arange(len(values))
+        _py_simultaneous_sort(sorted_values, indices, len(values), use_three_way_partition=True)
+        out.append({"values": values, "indices": indices.tolist()})
+    SORT_OUT.write_text(json.dumps({"cases": out}) + "\n")
 
 
 generated()
@@ -175,6 +246,7 @@ float32_edges()
 settings()
 small()
 regression_order()
+sorts()
 assert all(math.isfinite(v) for case in cases for v in case["tree"]["impurity"])
 OUT.write_text(json.dumps({"cases": cases}, indent=1) + "\n")
 print(f"wrote {len(cases)} cases to {OUT}")
