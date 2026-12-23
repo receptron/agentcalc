@@ -175,7 +175,7 @@ export function floatOf(node: Expr): number | null {
 }
 
 /** Whether an exponent that is exactly whole is that whole number as the engine computes it too, as a power that is not
- *  whole can have no value at a negative base; one whose engine value is unknown, as where x cancels, is not trusted. */
+ *  whole can have no value at a negative base; one whose engine value is unknown, as where x cancels unproven, is not trusted. */
 export const keepsWhole = (exact: Fraction, engine: number | null): boolean => exact.denominator !== 1n || engine === Number(exact.numerator);
 
 /** The exact exponent where keepsWhole holds for it, else null. */

@@ -67,9 +67,14 @@ describe("keepsWhole", () => {
 });
 
 describe("INTEG.TEXT of a power whose exponent is whole exactly but not as the engine computes it (#419)", () => {
-  it("answers no text where x cancels from the exponent, so the engine's value is not known", () => {
-    const cancelling = "(2+0.1+0.2-0.3+(x-x))";
+  it("answers no text where x cancels from the exponent unproven, so the engine's value is not known", () => {
+    const cancelling = "(2+x-x)";
     [`x^${cancelling}`, `POWER(x,${cancelling})*SIN(x)`, `SIN(x)^${cancelling}`].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
+  it("answers no text where a proven x - x leaves an exponent off by a step", () => {
+    const offByAStep = "(2+0.1+0.2-0.3+(x-x))";
+    [`x^${offByAStep}`, `POWER(x,${offByAStep})*SIN(x)`, `SIN(x)^${offByAStep}`].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 
   it("keeps an outer exponent the engine has whole though a constant power inside it is not", () => {
@@ -77,7 +82,9 @@ describe("INTEG.TEXT of a power whose exponent is whole exactly but not as the e
   });
 
   it("checks a power whose base or exponent mentions x though it reduces to a constant", () => {
-    ["(x-x-1)^(2+0.1+0.2-0.3)", "POWER(-2,2+0.1+0.2-0.3+(x-x))"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+    ["(x-x-1)^(2+0.1+0.2-0.3)", "POWER(-2,2+0.1+0.2-0.3+(x-x))", "(x-x+2)^(2+0.1+0.2-0.3)", "POWER(2,2+0.1+0.2-0.3+(x-x))"].forEach((body) =>
+      assert.equal(integralOf(body), "#N/A", body),
+    );
   });
 
   it("refuses the off exponent in a secant factor and in a substituted reciprocal power", () => {
