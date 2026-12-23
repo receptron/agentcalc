@@ -3,6 +3,7 @@
  * absolute digits, so a quantile solved on it stops short; this mass goes to 0 with t and keeps relative ones.
  */
 
+import { scaledOnce } from "./scaled-once-math";
 import { ddAdd, ddOf, ddValue, type DoubleDouble } from "./double-double-math";
 import { ddTimesPowerOfTwo } from "./double-double-log-math";
 import { erf } from "./engineering-math";
@@ -34,11 +35,11 @@ export function studentCentralMass(t: number, df: number): number {
   if (!isCentralMassRoute(df)) {
     // Above the CDF's bound b is large enough that M's own parts, not ln y, set its digits; the low part is not formed.
     const { logX, logComplement } = logsOfRatioShare(2 * Math.log(t) - Math.log(df));
-    return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2);
+    return scaledOnce(HALF, (scale) => regularizedBetaFromLogs(logX, logComplement, HALF, df / 2, scale));
   }
   const logRatio = logSquareRatio(t, df);
   const { logX, logComplement, logComplementLow } = logsOfRatioSharePair(logRatio.hi, logRatio.lo);
-  return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2, 1, logComplementLow);
+  return scaledOnce(HALF, (scale) => regularizedBetaFromLogs(logX, logComplement, HALF, df / 2, scale, logComplementLow));
 }
 
 /** 2·P(0 < T < t) = I_x(½, ν/2) as a pair, where its far form holds and the CDF's route keeps ln(1 − x)'s low part. */
