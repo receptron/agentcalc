@@ -19,6 +19,7 @@ import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
+import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withRangeOperandBracketsDropped, withSheetedChainsWritten } from "./rangeOperandBrackets";
 import { withRedundantBracketsDropped } from "./redundantBrackets";
@@ -340,10 +341,8 @@ function openSheet(
       const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = evaluateAnswer(
-        withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
-        { row, col },
-        arrayRanges.has(positionKey),
+      const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(formulaText.substring(1), sheetNames), () =>
+        evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col }, arrayRanges.has(positionKey)),
       );
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;
