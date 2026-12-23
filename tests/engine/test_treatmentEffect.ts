@@ -546,6 +546,35 @@ describe("TREATMENT.EFFECT where IPWRA's weights all but vanish on part of an ar
   });
 });
 
+describe("TREATMENT.EFFECT where IPWRA's first outcome is on an all but weightless row", () => {
+  const tiny = 2 ** -55;
+  const controls = [-1, -1, -1, -1, 0, 1].flatMap((z) => [-0.25, 0.75].map((x) => [0.5, 0, x, z]));
+  const far = [-1, 1].map((x) => [x, 1, x, 200]);
+  const near = [-1, 0, 1, 1].flatMap((z) => [-tiny, tiny].map((x) => [x, 1, x, z]));
+  const CONTROL_ROWS = 12;
+  const analyticError = 0.5 / Math.sqrt(CONTROL_ROWS);
+
+  it("keeps the heavy rows' slope in either order, for the ATC and, with the labels swapped, the ATT", () => {
+    [
+      [...controls, ...far, ...near],
+      [...controls, ...near, ...far],
+    ].forEach((rows) => {
+      const [ys, ts, xs, zs] = [0, 1, 2, 3].map((c) => rows.map((row) => row[c] ?? 0));
+      const data = { ys: ys ?? [], ts: ts ?? [], columns: [xs ?? [], zs ?? []] };
+      const answers = [
+        { answer: treatmentEffect(data, "ipwra", "atc"), sign: -1 },
+        { answer: treatmentEffect({ ...data, ts: data.ts.map((t) => 1 - t) }, "ipwra", "att"), sign: 1 },
+      ];
+      answers.forEach(({ answer, sign }) => {
+        assert.ok(!isSpreadsheetErrorValue(answer));
+        const [effect, error] = [answer.estimates[0], answer.errors[0]];
+        assert.ok(effect !== undefined && close(effect.mantissa * 2 ** effect.exponent, sign / 4), JSON.stringify(effect));
+        assert.ok(error !== undefined && close(error.mantissa * 2 ** error.exponent, analyticError), JSON.stringify(error));
+      });
+    });
+  });
+});
+
 describe("TREATMENT.EFFECT on a near-collinear design", () => {
   const ys = [1, -1, -1, 1, 1.4, 1.4, 1.4, 1.4];
   const ts = [0, 0, 0, 0, 1, 1, 1, 1];

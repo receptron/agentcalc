@@ -121,12 +121,21 @@ function armPredictions(armRows: ArmRows, ys: readonly number[], arms: readonly 
   return { armRows, coefficients: [control, treated], predictions };
 }
 
-/** What a method fits besides the means: the propensities (all ½ for RA, which has none) and the arm predictions
- *  (all 0 for IPW). */
-function fittedModels(method: Method, part: Part, data: TreatmentData, design: Design): Read<FittedModels> {
-  const propensity = method === "ra" ? data.ts.map(() => ({ p: 1 / 2, q: 1 / 2 })) : propensities(data.ts, design.design);
+/** Each row's propensity (all ½ for RA, which has none) and its arm and the weight its arm's regression gives it. */
+interface Weighting {
+  propensity: Propensity[];
+  arms: { treated: boolean; weight: number }[];
+}
+
+function weightingOf(method: Method, part: Part, ts: number[], design: Design): Read<Weighting> {
+  const propensity = method === "ra" ? ts.map(() => ({ p: 1 / 2, q: 1 / 2 })) : propensities(ts, design.design);
   if (isSpreadsheetErrorValue(propensity)) return propensity;
-  const arms = propensity.map((at, i) => ({ treated: data.ts[i] === 1, weight: armWeight(method, part, data.ts[i] === 1, at)[0] }));
+  return { propensity, arms: propensity.map((at, i) => ({ treated: ts[i] === 1, weight: armWeight(method, part, ts[i] === 1, at)[0] })) };
+}
+
+/** What a method fits besides the means: the arm predictions (all 0 for IPW), beside the propensities. */
+function fittedModels(method: Method, data: TreatmentData, design: Design, { propensity, arms }: Weighting): Read<FittedModels> {
+  const weights = arms.map((arm) => arm.weight);
   const fits =
     method === "ipw"
       ? {
@@ -134,15 +143,7 @@ function fittedModels(method: Method, part: Part, data: TreatmentData, design: D
           coefficients: [[], []] satisfies ArmFits["coefficients"],
           predictions: data.ys.map((): [number, number] => [0, 0]),
         }
-      : armPredictions(
-          armRowsOf(
-            design,
-            data.ts,
-            arms.map((arm) => arm.weight),
-          ),
-          data.ys,
-          arms,
-        );
+      : armPredictions(armRowsOf(design, data.ts, weights), data.ys, arms);
   return isSpreadsheetErrorValue(fits) ? fits : { propensity, ...fits };
 }
 
@@ -197,10 +198,16 @@ function meansOf(method: Method, observations: readonly Observation[], coefficie
 /** The effect, POM0 and POM1 under a method and part with their standard errors, as scaled numbers in y's units;
  *  #NUM! where a model the method uses cannot be fitted or an error is not finite. */
 export function treatmentEffect(data: TreatmentData, method: Method, part: Part): Read<TreatmentEffect> {
-  const outcomes = armOutcomes(data.ys, data.ts);
   const design = designOf(data.columns, data.ts, part);
+  const weighting = weightingOf(method, part, data.ts, design);
+  if (isSpreadsheetErrorValue(weighting)) return weighting;
+  const outcomes = armOutcomes(
+    data.ys,
+    data.ts,
+    weighting.arms.map((arm) => arm.weight),
+  );
   const deviated = { ...data, ys: outcomes.deviations };
-  const models = fittedModels(method, part, deviated, design);
+  const models = fittedModels(method, deviated, design, weighting);
   if (isSpreadsheetErrorValue(models)) return models;
   const observations = observationsOf(method, part, deviated, design, models);
   const poms = meansOf(method, observations, models.coefficients);

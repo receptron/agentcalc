@@ -2,7 +2,7 @@
  * The units TREATMENT.EFFECT fits in. With a constant in every model, predictions do not depend on where a covariate
  * starts or on a power-of-two change of its units, and each arm's POM moves with that arm's outcomes alone. So each covariate is brought near 1,
  * centred (its mean taken of the deviations from an observed value) and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows as its fit weights them;
- * and each arm's outcomes are taken about the arm's first outcome (its origin, so a constant arm leaves exact zeros)
+ * and each arm's outcomes are taken about the outcome of the arm's heaviest row in its fit (its origin, so a constant arm leaves exact zeros)
  * and brought near 1 in their own units. Every scaling is by a power of two, so exact, and the answers are carried
  * back as scaled numbers, so that z, p and the interval can be formed before any rounding into y's units.
  */
@@ -12,7 +12,7 @@ import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 /** Each arm's outcomes as the fit sees them. */
 export interface ArmOutcomes {
-  /** Each arm's first outcome, in y's units. */
+  /** The outcome of each arm's heaviest row, in y's units. */
   origins: [control: number, treated: number];
   /** The power of two each arm's deviations are in. */
   exponents: [control: number, treated: number];
@@ -82,17 +82,29 @@ export function armColumns(
   return [ts.map(() => 1), ...scaled];
 }
 
-/** One arm's outcomes about its first, near 1, with the power of two they are in. */
-function armDeviations(ys: readonly number[]): { origin: number; exponent: number; deviations: number[] } {
+/** One arm's outcomes about that of its heaviest row, whose neighbours the fit leans on, near 1, with the power of two
+ *  they are in. */
+function armDeviations(ys: readonly number[], weights: readonly number[]): { origin: number; exponent: number; deviations: number[] } {
   const scale = exponentOf(ys);
-  const origin = ys[0] ?? 0;
+  const origin =
+    ys[
+      heaviestOf(
+        ys.map((_, k) => k),
+        (k) => weights[k] ?? 0,
+      )
+    ] ?? 0;
   const centred = scaledBy(ys, scale).map((y) => y - timesPowerOfTwo(origin, -scale));
   const second = exponentOf(centred);
   return { origin, exponent: scale + second, deviations: scaledBy(centred, second) };
 }
 
-export function armOutcomes(ys: readonly number[], ts: readonly number[]): ArmOutcomes {
-  const arms = [0, 1].map((arm) => ({ rows: rowsIn(ts, arm), ...armDeviations(rowsIn(ts, arm).map((row) => ys[row] ?? 0)) }));
+/** Each arm's outcomes as its fit sees them, given the weight each row's arm regression gives it. */
+export function armOutcomes(ys: readonly number[], ts: readonly number[], weights: readonly number[]): ArmOutcomes {
+  const arms = [0, 1].map((arm) => {
+    const rows = rowsIn(ts, arm);
+    const pick = (values: readonly number[]): number[] => rows.map((row) => values[row] ?? 0);
+    return { rows, ...armDeviations(pick(ys), pick(weights)) };
+  });
   const deviations = new Array<number>(ys.length).fill(0);
   arms.forEach((arm) => arm.rows.forEach((row, k) => (deviations[row] = arm.deviations[k] ?? 0)));
   const [control, treated] = [arms[0], arms[1]];
