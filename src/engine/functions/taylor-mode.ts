@@ -1,6 +1,6 @@
 /**
  * TAYLOR's walk: an expression evaluated on truncated Taylor series at x0 instead of numbers, memoised per
- * node, so f⁽ᵏ⁾(x0)/k! comes out exact to rounding with no algebra. A constant leaf (a reference or a name)
+ * node, so f⁽ᵏ⁾(x0)/k! comes out exact to the rounding of the terms it sums, with no algebra. A constant leaf (a reference or a name)
  * is read through `constantValue`; one that is no number is #VALUE!. An IF or a comparison whose two sides
  * meet at x0 is #NUM! unless both are constant near x0: a truncated series cannot tell a side that only
  * touches the other from one equal to it throughout. Pure.
