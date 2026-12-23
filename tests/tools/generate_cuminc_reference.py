@@ -93,8 +93,9 @@ def table(durations, kinds):
     for time, at_risk, cause, other in steps(durations, kinds):
         events, competed = cause + other, competed or other > 0
         incidence += survival * cause / at_risk
-        if at_risk == events and not competed:
-            incidence = 1.0  # every subject had the cause: exactly 1, where the sum can round below it
+        certain = at_risk == events and not competed
+        if certain:
+            incidence = 1.0  # every subject had the cause: exactly 1 (variance 0), where the sums round about it
         history.append((at_risk, events, cause, survival, incidence))
         survival *= (at_risk - events) / at_risk
         variance = 0.0
@@ -103,6 +104,7 @@ def table(durations, kinds):
             if n > d:
                 variance += gap * gap * d / (n * (n - d))
             variance += lagged * lagged * c * (n - c) / n**3 - 2 * gap * lagged * c / n**2
+        variance = 0.0 if certain else variance
         rows.append([time, at_risk, cause, other, incidence, variance, *bounds(incidence, variance)])
     return rows
 
