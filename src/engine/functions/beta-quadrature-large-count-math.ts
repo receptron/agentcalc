@@ -26,6 +26,7 @@ import {
   pointAtLogit,
   pointAtX,
   RELATIVE_TOLERANCE,
+  scaledPoint,
   sortedUnique,
   SPREADS,
   spreadOf,
@@ -56,15 +57,6 @@ const isFarBeyondSquare = (large: number, small: number): boolean => small >= 1 
 export const cdfAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => regularizedAt(point.logX, point.logComplement, alpha, beta);
 /** P(X > x) for X ~ shape. */
 export const upperTailAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => regularizedAt(point.logComplement, point.logX, beta, alpha);
-
-/** The point e^u·x, or null past 1. */
-export function scaledPoint(point: UnitPoint, u: number): UnitPoint | null {
-  const logX = u + point.logX;
-  if (logX >= 0) return null;
-  // ln(1 − x): log1p keeps a tiny x, which 1 − x would round away; near 1, expm1 keeps the small complement.
-  const logComplement = logX < -Math.LN2 ? Math.log1p(-Math.exp(logX)) : Math.log(-Math.expm1(logX));
-  return { x: Math.exp(logX), logX, logComplement };
-}
 
 /** The density of t = logit(x), x^α (1 − x)^β / B(α, β): near the mean of two large shapes by Stirling's form, whose
  *  logarithms do not cancel as the terms here do. */

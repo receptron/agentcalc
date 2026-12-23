@@ -7,7 +7,7 @@
  */
 
 import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { isWithinRelativeLimit, plainValue, type ScaledNumber } from "./scaledNumber";
 
 /** A value with a bound on its absolute error, both scaled. */
 export interface Bounded {
@@ -125,10 +125,7 @@ export function boundedStep(step: ScaledStep): Bounded {
 export function withinLimit(given: Bounded): boolean {
   if (!isSupportedFactor(given)) return false;
   const { value, uncertainty } = normalisedFactor(given);
-  if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
-  if (uncertainty.mantissa === 0) return true;
-  if (value.mantissa === 0) return false;
-  return timesPowerOfTwo(uncertainty.mantissa / Math.abs(value.mantissa), uncertainty.exponent - value.exponent) <= SCALED_ERROR_LIMIT;
+  return isWithinRelativeLimit(value, uncertainty, SCALED_ERROR_LIMIT);
 }
 
 /** Every coefficient worked scaled, each with its bound. */

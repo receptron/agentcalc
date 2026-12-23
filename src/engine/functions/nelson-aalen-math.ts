@@ -5,7 +5,7 @@
  */
 
 import { normalQuantile } from "./distribution-math";
-import { riskSteps, type Subject } from "./survival-math";
+import { singleGroupSteps, type Subject } from "./survival-math";
 
 /** The cumulative hazard at one event time. */
 export interface HazardStep {
@@ -45,10 +45,7 @@ function bounds(hazard: number, variance: number): [number, number] {
 export function nelsonAalen(subjects: readonly Subject[], smoothed: boolean): HazardStep[] {
   const increment = smoothed ? smoothedIncrement : discreteIncrement;
   const state = { hazard: 0, variance: 0 };
-  return riskSteps(
-    subjects.map(({ duration, event }) => ({ duration, event, group: 0 })),
-    1,
-  ).map(({ time, atRisk: [atRisk = 0], events: [events = 0] }) => {
+  return singleGroupSteps(subjects).map(({ time, atRisk, events }) => {
     const [hazard, variance] = increment(atRisk, events);
     state.hazard += hazard;
     state.variance += variance;
