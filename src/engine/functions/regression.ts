@@ -16,7 +16,7 @@ import {
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
-import { fitDataError, fitGrids, gridArg, trendOverTable } from "./linest";
+import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
 import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
@@ -56,11 +56,11 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
-/** TREND at one new x, `newXGrid` the table new_x was read as: each argument is calculated once, its table reading
+/** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading
  *  answering its reading as values or as one value where the two agree. */
-function trendAtOneX(args: string[], context: FunctionContext, newXGrid: CellValue[][] | null): FormulaValue {
+function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRead | null): FormulaValue {
   const newXArg = requiredArg(context, args, 2);
-  const newX = singleNewX(newXArg, newXGrid === null ? context : withTableRead(context, newXArg, newXGrid));
+  const newX = singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure));
   if (typeof newX !== "number") return newX;
   const grids = fitGrids(args, context);
   const dataError = fitDataError(grids);
@@ -75,9 +75,10 @@ function trendAtOneX(args: string[], context: FunctionContext, newXGrid: CellVal
 /** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. */
 const trendHandler: FunctionHandler = (args, context) => {
   const newXArg = args[2]?.trim();
-  const grid = newXArg && context.getRangeGrid ? gridArg(newXArg, context) : null;
+  const read = newXArg && context.getRangeGrid ? gridRead(newXArg, context) : null;
+  const grid = read?.grid ?? null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
-  return isOneValue ? trendAtOneX(args, context, grid) : trendOverTable(args, context, grid);
+  return isOneValue ? trendAtOneX(args, context, read) : trendOverTable(args, context, grid);
 };
 
 /** A covariance argument's values: a reference's or a table's cells, or the value written (`COVAR(1,2)` pairs 1 with 2). */

@@ -21,8 +21,10 @@ The table already read answers the second reading of the same argument text, onc
 A reference is read as written: reading it calculates nothing, and its blank cell is "" in the table but 0 as one
 value. `fitDataError` now takes the grids read once (`fitGrids`), which the fit's values reuse.
 
-A drawn number now answers as the same number bound once by LET (`LET(d,RAND(),TREND(…,d))`), and later draws in the
-cell follow from one draw. A drawn logical or text is drawn once too, but binding it by LET is not the same argument
+TREND and GLM no longer read the argument a second time. An argument that draws once when calculated now answers as
+the same number bound by LET (`LET(d,RAND(),TREND(…,d))`), and later draws in the cell follow from one draw. One that
+draws twice on its own (`ABS(RANDARRAY(1))` does, with or without TREND) still does, and a failure the table's reading
+caught is thrown again by the values reading, as it was thrown there (`SORT(1/0)` as new x is `#DIV/0!`). A drawn logical or text is drawn once too, but binding it by LET is not the same argument
 (`TREND(…,RAND()>0)` reads TRUE as 1, the bound name does not), as on main.
 
 ## Verification

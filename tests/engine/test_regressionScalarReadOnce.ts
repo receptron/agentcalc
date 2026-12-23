@@ -61,6 +61,7 @@ describe("each argument calculated once", () => {
     ["RANDARRAY", "=TREND(A1:A6,C1:C6,RANDARRAY(1,1)>0)"],
     ["RAND", "=TREND(A1:A6,C1:C6,SORT(RAND()>0))"],
     ["RAND", '=TREND(A1:A6,C1:C6,HSTACK(RAND()&""))'],
+    ["RAND", "=TREND(A1:A6,C1:C6,SORT(RAND()/0))"],
   ];
   cases.forEach(([counted, formula]) => {
     it(`${counted} in ${formula}`, () => assert.equal(calls(counted, formula), 1));
@@ -97,6 +98,11 @@ describe("one value read as before", () => {
     ["=TREND(LAMBDA(x,x)(2),,2)", "#VALUE!"],
     ["=TREND(A1,2,2)", "#REF!"],
     ["=TREND(2,A1,2)", "#REF!"],
+    ["=TREND(A1:A6,C1:C6,SORT(1/0))", "#DIV/0!"],
+    ["=TREND(A1:A6,C1:C6,SORT(Missing!A1))", "#REF!"],
+    ["=TREND(A1:A6,C1:C6,SORT(BOGUS()))", "#NAME?"],
+    ["=TREND(A1:A6,C1:C6,SORT({#DIV/0!}))", "#VALUE!"],
+    ["=TREND(A1:A6,C1:C6,BOGUS())", "#VALUE!"],
   ];
   cases.forEach(([formula, expected]) => {
     it(formula, () => assert.equal(answer(formula), expected));
