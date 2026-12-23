@@ -3,7 +3,7 @@
  * characters are checked, with Excel's error for a failure.
  */
 import type { CellValue } from "./types";
-import { concatOperands, concatToSum } from "./concatPrecedence";
+import { concatOperands, concatToSum, joinedOperands } from "./concatPrecedence";
 import { isSafeArithmetic, separateRepeatedSigns } from "./translateFormula";
 import { stripOuterParens } from "./outerParens";
 import { divZeroError, unknownError, propagatedError, isFormulaError, type FormulaError } from "./formulaError";
@@ -39,6 +39,10 @@ function answeredAtRoot(expr: string, value: CellValue, context: EvaluatorContex
  *  answer is taken operator by operator, which JavaScript's Infinity and NaN do
  *  not tell apart: a division by zero is #DIV/0!, an overflow #NUM!, the first one met wins. */
 function evalValidatedExpression(jsExpr: string): CellValue {
+  const ordered = arithmeticOutcome(jsExpr);
+  // Where the expression is arithmetic read here, its answer is this one whatever JavaScript makes of it, and a chain
+  // of thousands of operators would pass JavaScript's parser's nesting depth.
+  if (ordered !== null) return withoutNegativeZero(orderedAnswer(jsExpr, ordered));
   let result: unknown;
   try {
     // eslint-disable -- sonarjs/code-eval
@@ -59,12 +63,18 @@ function evalValidatedExpression(jsExpr: string): CellValue {
  *  numbers is "23", not 5), so a `&` is enough; the expression need not hold a quoted string. */
 function evaluateConcat(expr: string): CellValue | null {
   if (!expr.includes("&")) return null;
-  const result = concatToSum(expr);
-  if (!isSafeConcatExpression(result)) return null;
+  const joined = joinedOperands(expr);
+  const result = joined === null ? concatToSum(expr) : null;
+  if (joined === null ? !isSafeConcatExpression(result ?? "") : !joined.every(isSafeConcatExpression)) return null;
   // An arithmetic operand answers like an expression of its own: 1/0 is #DIV/0!.
   concatOperands(expr).filter(isSafeArithmetic).forEach(evalValidatedExpression);
-  return evalValidatedExpression(result);
+  return joined === null ? evalValidatedExpression(result ?? "") : joinedTexts(joined);
 }
+
+/** The operands' texts, each run on its own, joined left to right with each join cut to the cap as `&` cuts it. One
+ *  run per operand keeps a chain of thousands within JavaScript's parser, which a single nested join passes. */
+const joinedTexts = (operands: readonly string[]): string =>
+  operands.map((operand) => String(evalValidatedExpression(operand))).reduce((joined, text) => cutToTextCap(joined + text), "");
 
 const BOOLEAN_OPERAND = /^\(*\s*(true|false)\s*\)*$/i;
 
