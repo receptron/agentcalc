@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
-import { drawsNoChart, readsAsOneValue, writtenValue } from "../../src/engine/aggregateCalculated.ts";
+import { keepsReading, readsAsOneValue, writtenValue } from "../../src/engine/aggregateCalculated.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
@@ -12,13 +12,20 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const COLUMN = [1, 2, 3, 4];
 const DRAW = "RAND()";
-const DRAWN_TABLE = "HSTACK(RAND(),1/0,2)";
+const DRAWN_TABLE = "HSTACK(RAND(),A3,2)";
 const DRAWS: readonly FormulaValue[] = [10, 20, 30, 40, 50];
 
 /** What a range or an array constant such as `{1,2}` holds. */
 const valuesOf = (range: string): number[] => (range.startsWith("{") ? range.slice(1, -1).split(",").map(Number) : COLUMN);
 
 const drawsIn = (formula: string): boolean => formula === DRAW || formula === DRAWN_TABLE;
+
+// Recorded on main in B1 beside A1 = 1: the choice is decided again when the function reads it, on a later draw.
+const MAIN_CHOICE = 8;
+
+/** The answer of `formula` in B1 of a sheet holding 1 in A1 and an error in A3. */
+const beside = (formula: string): unknown =>
+  new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: 1 }, { v: formula }], [{ v: "" }], [{ v: "=1/0" }]] }).data[0]?.[1];
 
 /** One call of AGGREGATE over `args`, `RAND()` answering `draws` in turn: its answer and every reader drawing. */
 function callOf(args: string[], draws: readonly FormulaValue[] = DRAWS): { answer: unknown; draws: string[] } {
@@ -76,11 +83,20 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
   });
 
   it("draws a chart again, so the cell shows the chart drawn last", () => {
-    [1, 4, 6].forEach((option) => {
-      const formula = `=IF(AGGREGATE(3,${option},SPARKLINE({1,2}),SPARKLINE({3,4})),"","")`;
+    const direct = [1, 4, 6].map((option) => `=IF(AGGREGATE(3,${option},SPARKLINE({1,2}),SPARKLINE({3,4})),"","")`);
+    const chosen = [2, 3, 6, 7].map((option) => `=IF(AGGREGATE(3,${option},IF(TRUE,SPARKLINE({1,2}),0),SPARKLINE({3,4})),"","")`);
+    [...direct, ...chosen].forEach((formula) => {
       const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
       assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4], formula);
     });
+  });
+
+  it("sums a drawn table with errors left out from its one draw on a sheet", () => {
+    assert.equal(beside(`=AGGREGATE(9,6,A1,${DRAWN_TABLE})`), beside("=3+RAND()"));
+  });
+
+  it("decides a choice again, so a table it picks answers as on main", () => {
+    assert.equal(beside("=AGGREGATE(9,6,A1,IF(RAND()<0.2,{3,4},{1,2}))"), MAIN_CHOICE);
   });
 });
 
@@ -133,18 +149,28 @@ describe("readsAsOneValue", () => {
       "SUM(Sheet2!A1)",
       "K()",
       "ABS(A1#)",
+      "SPARKLINE(1)",
+      "LEN(DSUM(A1:B3,1,C1:C2))",
     ].forEach((text) => assert.equal(readsAsOneValue(text), false, text));
   });
 });
 
-describe("drawsNoChart", () => {
-  it("holds for references, logicals and built-ins reading no formula text from cells", () => {
-    ["RAND()", "A1:A3*2", "HSTACK(RAND(),TRUE)", 'LEN("SPARKLINE(1)")', ""].forEach((text) => assert.equal(drawsNoChart(text), true, text));
+describe("keepsReading", () => {
+  it("holds for references, logicals and built-ins deciding nothing anew", () => {
+    ["RAND()", "A1:A3*2", "HSTACK(RAND(),TRUE)", 'LEN("SPARKLINE(1)")', ""].forEach((text) => assert.equal(keepsReading(text), true, text));
   });
-  it("fails for a chart, a name a call may invoke, a database function or a name of no built-in", () => {
-    ["SPARKLINE({1,2})", "LEN(sparkline(A1))", "BYROW(A1:A2,SPARKLINE)", "MAP(A1:A2,f)", "DSUM(A1:B3,1,C1:C2)", "f(1)"].forEach((text) =>
-      assert.equal(drawsNoChart(text), false, text),
-    );
+  it("fails for a chart, a choice, a reference answer, a name a call may invoke, a database function or no built-in", () => {
+    [
+      "SPARKLINE({1,2})",
+      "LEN(sparkline(A1))",
+      "BYROW(A1:A2,SPARKLINE)",
+      "IF(RAND()<0.2,{3,4},{1,2})",
+      "CHOOSE(2,A1,A2)",
+      "INDEX(A1:A4,2)",
+      "MAP(A1:A2,f)",
+      "DSUM(A1:B3,1,C1:C2)",
+      "f(1)",
+    ].forEach((text) => assert.equal(keepsReading(text), false, text));
   });
 });
 

@@ -41,24 +41,24 @@ const REFERENCE_SIGN = /[:#!]/;
 const answersNoReference = (name: string): boolean =>
   functionRegistry.isBuiltIn(name) && !MAY_ANSWER_REFERENCE.has(name) && functionRegistry.get(name)?.chosenArgument === undefined;
 
-/** Whether `text` reads as the one value it calculates: it calls a function, every one a built-in answering no
- *  reference, answers no table, and is no union, range or sheet-qualified text. */
+/** Whether a reading of `text` may stand for the function's own: every name in it is a reference, a logical or a
+ *  call of a built-in that picks no argument, answers no reference, reads no formula text from cells and draws no
+ *  chart, so calculating it again decides nothing anew and the chart drawn last stays the one the sheet shows. */
+export const keepsReading = (text: string): boolean =>
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    if (isBareName(written)) return false;
+    return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
+  });
+
+/** Whether `text` reads as the one value it calculates: it calls a function, its reading may be kept, and it answers
+ *  no table and is no union, range or sheet-qualified text. */
 export function readsAsOneValue(text: string): boolean {
   const written = text.trim();
   const blanked = blankedLiterals(written);
-  const names = calledNames(blanked).map((name) => name.toUpperCase());
-  if (names.length === 0 || REFERENCE_SIGN.test(blanked) || isUnion(written) || answersTable(written)) return false;
-  return names.every(answersNoReference);
+  if (calledNames(blanked).length === 0 || REFERENCE_SIGN.test(blanked) || isUnion(written) || answersTable(written)) return false;
+  return keepsReading(written);
 }
-
-/** Whether a reading of `text` may be handed on: it names no chart drawer, no name a call may invoke, and calls only
- *  built-ins reading no formula text from cells, since the chart drawn last is the one the sheet shows. */
-export const drawsNoChart = (text: string): boolean =>
-  writtenNames(text).every((written) => {
-    const name = written.name.toUpperCase();
-    if (isBareName(written) || name === DRAWS_A_CHART) return false;
-    return written.callOpen === -1 || keptCall(name);
-  });
 
 /** `value` written as the operand that reads as it: a number, text, logical or error; null for a table or none. */
 export function writtenValue(value: FormulaValue | undefined): string | null {
