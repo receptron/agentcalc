@@ -73,8 +73,8 @@ describe("the noncentral F and chi-square upper tails", () => {
 
   it("sum the lower tails directly, to their last digits where the upper tail rounds to 1", () => {
     // scipy 1.18.1: ncx2.cdf(chi2.isf(0.05, 1), 1, λ) and ncf.cdf(f.isf(0.05, 1, 18), 1, 18, λ) at the λ where each is 2^-53.
-    near(noncentralChiSquareTail(3.8414588206941285, 1, 20 * 2.273969360160563 ** 2, true), 2 ** -53, LOWER_TAIL_TOLERANCE, "ncx2 cdf");
-    near(noncentralFTail(4.413873419170566, 1, 18, 20 * 2.4222404164140725 ** 2, true), 2 ** -53, LOWER_TAIL_TOLERANCE, "ncf cdf");
+    near(noncentralChiSquareTail(3.8414588206941285, 1, 20 * 2.273969360160563 ** 2, true) / 2 ** -53, 1, LOWER_TAIL_TOLERANCE, "ncx2 cdf");
+    near(noncentralFTail(4.413873419170566, 1, 18, 20 * 2.4222404164140725 ** 2, true) / 2 ** -53, 1, LOWER_TAIL_TOLERANCE, "ncf cdf");
     [0.3, 4, 40].forEach((noncentrality) => {
       near(noncentralChiSquareTail(5, 3, noncentrality, true) + noncentralChiSquareTail(5, 3, noncentrality), 1, POWER_TOLERANCE, `χ² ${noncentrality}`);
       near(noncentralFTail(2, 3, 9, noncentrality, true) + noncentralFTail(2, 3, 9, noncentrality), 1, POWER_TOLERANCE, `F ${noncentrality}`);
@@ -94,6 +94,10 @@ describe("the noncentral F and chi-square upper tails", () => {
     counted.calls = 0;
     assert.ok(Number.isNaN(poissonMixture({ at: () => (counted.calls++, Number.NaN), rising: true }, 4000)));
     assert.equal(counted.calls, 1);
+  });
+
+  it("keep the digits rounding drops from tens of thousands of terms", () => {
+    assert.equal(poissonMixture({ at: () => 1, rising: true }, 2.5e7), 1);
   });
 });
 
@@ -148,6 +152,25 @@ describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
     });
   });
 
+  it("round a power next to 1 to 1 at every larger n, and give 1 − 2^-53 back from the effect size solved for it", () => {
+    ["POWER.ANOVA", "POWER.CHISQ"].forEach((name) => {
+      assert.equal(one(`=${name}(1, 10000000)`), 1, name);
+      assert.equal(one(`=${name}(1, 50000000)`), 1, name);
+      assert.equal(one(`=${name}(${name}(, 20, , 1 - 2^-53), 20)`), 1 - 2 ** -53, name);
+    });
+  });
+
+  it("solve an effect size whose noncentrality lies between a doubling the mixture can sum and one past its budget", () => {
+    // scipy 1.18.1: brentq of ncf.cdf(f.isf(0.05, 1, 0.3), 1, 0.3, λ) = 0.162, then √(λ / 2.3).
+    near(one("=POWER.ANOVA(, 2.3, , 0.838)"), 5441.886878236712, TIGHT_TOLERANCE, "anova");
+  });
+
+  it("solve and answer at an n so small that effect² n or λ / n alone would overflow", () => {
+    // scipy 1.18.1: brentq of ncx2.sf(chi2.isf(0.05, 1), 1, λ) = 0.8, then √λ / √3e-308; ncx2.sf(chi2.isf(0.05, 1), 1, 6.75).
+    near(one("=POWER.CHISQ(, 3e-308, , 0.8)"), 1.6174939988890434e154, TIGHT_TOLERANCE, "effect");
+    near(one("=POWER.CHISQ(1.5e154, 3e-308)"), 0.7383022676597948, POWER_TOLERANCE, "power");
+  });
+
   it("answer #NUM! at once where the F critical value cannot be had", () => {
     assert.equal(one("=POWER.ANOVA(0.3, 2.001)"), "#NUM!");
   });
@@ -156,6 +179,8 @@ describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
     assert.equal(one("=POWER.ANOVA(3, , 0.05, 0.5, 4)"), "#NUM!");
     assert.ok(typeof one("=POWER.ANOVA(1, , 0.05, 0.5, 4)") === "number");
     assert.equal(one("=POWER.CHISQ(3, , 0.05, 0.5, 4)"), "#NUM!");
+    assert.equal(one("=POWER.ANOVA(3, , , POWER.ANOVA(3, 4))"), "#NUM!");
+    assert.equal(one("=POWER.CHISQ(2, , , POWER.CHISQ(2, 2))"), "#NUM!");
   });
 });
 

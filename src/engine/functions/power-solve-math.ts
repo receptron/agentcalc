@@ -6,7 +6,7 @@
  */
 
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { SMALLEST_NOBS, type PowerOf, type TestDesign } from "./power-analysis-math";
+import { MISS_FROM, SMALLEST_NOBS, type PowerOf, type TestDesign } from "./power-analysis-math";
 
 /** Effect size, group 1's n and power, each a number or null when left out to be solved. */
 export interface PowerQuestion {
@@ -25,6 +25,20 @@ interface Bracket {
   high: number;
 }
 
+/** Where a doubling met NaN at `high` (a power past what can be summed) above a finite `low` below target: halves between them for a point that reaches target; null when the target lies past the last finite point. */
+function bracketBeforeNaN(f: (x: number) => number, target: number, bracket: Bracket): Bracket | null {
+  const state = { ...bracket };
+  for (let step = 0; step < MAX_HALVINGS; step += 1) {
+    const middle = state.low + (state.high - state.low) / 2;
+    if (middle <= state.low || middle >= state.high) return null;
+    const value = f(middle);
+    if (Number.isNaN(value)) state.high = middle;
+    else if (value < target) state.low = middle;
+    else return { low: state.low, high: middle };
+  }
+  return null;
+}
+
 /** [low, high] with f(low) < target ≤ f(high), f rising, found by doubling high; null when none is. */
 function bracketFrom(f: (x: number) => number, target: number, low: number): Bracket | null {
   const state = { low, high: Math.max(2 * low, 1), doublings: 0 };
@@ -34,7 +48,7 @@ function bracketFrom(f: (x: number) => number, target: number, low: number): Bra
     state.high *= 2;
     state.doublings += 1;
   }
-  return Number.isNaN(f(state.high)) ? null : state;
+  return Number.isNaN(f(state.high)) ? bracketBeforeNaN(f, target, state) : state;
 }
 
 /** The x in the bracket where f reaches target, to neighbouring doubles: the nearer of the two. */
@@ -65,9 +79,6 @@ export interface SolveOptions {
   readonly missOf?: PowerOf;
 }
 
-// From this power up a search follows 1 − power: the smaller of the two, and 1 − target is exact there.
-const MISS_FROM = 0.5;
-
 interface Search {
   rising: (x: number) => number;
   target: number;
@@ -80,19 +91,31 @@ function searchFor(power: number, at: (x: number) => [number, number], options: 
   return { rising: (x) => -missOf(...at(x), design), target: -(1 - power) };
 }
 
+/** The x ≥ low where the power at `at(x)` reaches `power`: #NUM! when the power reported at low already does, whichever form the search then follows. */
+function powerRoot(power: number, at: (x: number) => [number, number], low: number, solving: Solving): number | SpreadsheetError {
+  if (!(solving.powerOf(...at(low), solving.design) < power)) return NUM_ERROR;
+  const search = searchFor(power, at, solving.options, solving.design, solving.powerOf);
+  return risingRoot(search.rising, search.target, low);
+}
+
+/** What every search shares: the design, the power function and the options. */
+interface Solving {
+  readonly design: TestDesign;
+  readonly powerOf: PowerOf;
+  readonly options: SolveOptions;
+}
+
 /** n for a power: #NUM! for no effect, an effect on the wrong side of a one-sided test, or a power the smallest n already has. */
-function solvedNobs(effect: number, power: number, design: TestDesign, powerOf: PowerOf, options: SolveOptions): number | SpreadsheetError {
-  const wrongSide = design.alternative !== "two-sided" && effect * effectSide(design) <= 0;
+function solvedNobs(effect: number, power: number, solving: Solving): number | SpreadsheetError {
+  const wrongSide = solving.design.alternative !== "two-sided" && effect * effectSide(solving.design) <= 0;
   if (effect === 0 || wrongSide) return NUM_ERROR;
-  const search = searchFor(power, (nobs) => [effect, nobs], options, design, powerOf);
-  return risingRoot(search.rising, search.target, options.smallestNobs);
+  return powerRoot(power, (nobs) => [effect, nobs], solving.options.smallestNobs, solving);
 }
 
 /** The effect size for a power at n, on the alternative's side (positive when two-sided). */
-function solvedEffect(nobs: number, power: number, design: TestDesign, powerOf: PowerOf, options: SolveOptions): number | SpreadsheetError {
-  const side = effectSide(design);
-  const search = searchFor(power, (size) => [side * size, nobs], options, design, powerOf);
-  const root = risingRoot(search.rising, search.target, 0);
+function solvedEffect(nobs: number, power: number, solving: Solving): number | SpreadsheetError {
+  const side = effectSide(solving.design);
+  const root = powerRoot(power, (size) => [side * size, nobs], 0, solving);
   return typeof root === "number" ? side * root : root;
 }
 
@@ -109,8 +132,8 @@ function questionProblem(question: PowerQuestion, design: TestDesign): Spreadshe
 /** The value left out, the question already checked. */
 function answerTo({ effect, nobs, power }: PowerQuestion, design: TestDesign, powerOf: PowerOf, options: SolveOptions): number | SpreadsheetError {
   if (power === null) return powerOf(effect ?? 0, nobs ?? 0, design);
-  if (nobs === null) return solvedNobs(effect ?? 0, power, design, powerOf, options);
-  return solvedEffect(nobs, power, design, powerOf, options);
+  if (nobs === null) return solvedNobs(effect ?? 0, power, { design, powerOf, options });
+  return solvedEffect(nobs, power, { design, powerOf, options });
 }
 
 /** The POWER functions: the value left out; #NUM! where the power cannot be had or reached. */

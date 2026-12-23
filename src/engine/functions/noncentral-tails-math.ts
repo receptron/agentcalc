@@ -22,7 +22,16 @@ export interface MixedTail {
 interface Walk {
   j: number;
   sum: number;
+  // What rounding has dropped from `sum` so far (Neumaier): thousands of terms added to a sum near 1 otherwise lose its last digits.
+  dropped: number;
   terms: number;
+}
+
+/** Adds a term to the walk's sum, keeping what rounding drops. */
+function addTerm(walk: Walk, term: number): void {
+  const total = walk.sum + term;
+  walk.dropped += Math.abs(walk.sum) >= Math.abs(term) ? walk.sum - total + term : term - total + walk.sum;
+  walk.sum = total;
 }
 
 /** Whether what one direction leaves, at most `restWeight` of tails no larger than `tailBound`, is negligible beside `sum`. */
@@ -42,7 +51,7 @@ function walkOut(tail: MixedTail, mean: number, walk: Walk, step: 1 | -1, budget
   const upward = step === 1;
   while (walk.j >= 0 && walk.terms < budget) {
     const [weight, value] = [poissonTerm(walk.j, mean), tail.at(walk.j)];
-    walk.sum += weight * value;
+    addTerm(walk, weight * value);
     walk.terms += 1;
     if (Number.isNaN(walk.sum)) return false;
     const rest = upward ? weightAbove(weight, walk.j, mean) : weightBelow(weight, walk.j, mean);
@@ -55,11 +64,10 @@ function walkOut(tail: MixedTail, mean: number, walk: Walk, step: 1 | -1, budget
 /** Σ_j Poisson(j; mean) · tail(j), summed out from the mode and capped at 1, which rounding can pass; NaN when `budget` terms do not settle it. */
 export function poissonMixture(tail: MixedTail, mean: number, budget = MAX_MIXTURE_TERMS): number {
   const mode = Math.floor(mean);
-  const walk: Walk = { j: mode, sum: 0, terms: 0 };
+  const walk: Walk = { j: mode, sum: 0, dropped: 0, terms: 0 };
   if (!walkOut(tail, mean, walk, 1, budget)) return Number.NaN;
-  const up = walk.sum;
-  Object.assign(walk, { j: mode - 1, sum: 0 });
-  return walkOut(tail, mean, walk, -1, budget) ? Math.min(1, up + walk.sum) : Number.NaN;
+  walk.j = mode - 1;
+  return walkOut(tail, mean, walk, -1, budget) ? Math.min(1, walk.sum + walk.dropped) : Number.NaN;
 }
 
 /** P(F > x), or P(F ≤ x) when `lower`, for the noncentral F with d1 and d2 degrees of freedom and noncentrality λ (scipy's ncf). */

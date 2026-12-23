@@ -13,6 +13,8 @@ import {
   SMALLEST_NOBS,
   anovaPowerAt,
   chiSquarePowerAt,
+  effectOf,
+  noncentralityOf,
   normalPower,
   proportionEffectSize,
   tTestPower,
@@ -106,19 +108,19 @@ function cellsArg(args: string[], context: FunctionContext): Read<number> {
 /** A power (1 − power when `miss`) at a noncentrality, total n, level and count of groups or bins. */
 type CellsPower = (noncentrality: number, nobs: number, alpha: number, cells: number, miss: boolean) => number;
 
-/** The question solved: the power depends on effect size and n only through λ = effect² n, so an effect size is solved as λ and answered as √(λ / n), which keeps a large n from starting the search at a huge λ. */
+/** The question solved: at a fixed n the power depends on the effect size only through λ = effect² n, so an effect size is solved as λ and answered from it, which keeps a large n from starting the search at a huge λ. */
 function cellsAnswer(question: PowerQuestion, design: TestDesign, powerOf: CellsPower, cells: number, smallestNobs: number): number | SpreadsheetError {
   const byEffect =
     (miss: boolean): PowerOf =>
     (effect, nobs, { alpha }) =>
-      powerOf(effect * effect * nobs, nobs, alpha, cells, miss);
+      powerOf(noncentralityOf(effect, nobs), nobs, alpha, cells, miss);
   if (question.effect !== null) return solvePower(question, design, byEffect(false), { smallestNobs, missOf: byEffect(true) });
   const byNoncentrality =
     (miss: boolean): PowerOf =>
     (noncentrality, nobs, { alpha }) =>
       powerOf(noncentrality, nobs, alpha, cells, miss);
   const noncentrality = solvePower(question, design, byNoncentrality(false), { smallestNobs, missOf: byNoncentrality(true) });
-  return typeof noncentrality === "number" ? Math.sqrt(noncentrality / (question.nobs ?? Number.NaN)) : noncentrality;
+  return typeof noncentrality === "number" ? effectOf(noncentrality, question.nobs ?? Number.NaN) : noncentrality;
 }
 
 /** POWER.ANOVA and POWER.CHISQ: (effect_size, [nobs], [alpha], [power], [k_groups or n_bins]), n searched from `smallestNobs(cells)` up. */

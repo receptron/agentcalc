@@ -71,29 +71,53 @@ export const normalPower: PowerOf = (effect, nobs, design) => {
 export const proportionEffectSize = (p1: number, p2: number): number => 2 * Math.asin(Math.sqrt(p1)) - 2 * Math.asin(Math.sqrt(p2));
 
 /** A power at no noncentrality is the level itself, and no noncentrality has less: rounding of the critical value is not let below it (or its complement, 1 − power, above 1 − alpha). */
-function levelled(noncentrality: number, alpha: number, miss: boolean, tail: () => number): number {
+function levelled(noncentrality: number, alpha: number, miss: boolean, tail: (lower: boolean) => number): number {
   if (noncentrality === 0) return miss ? 1 - alpha : alpha;
-  return miss ? Math.min(tail(), 1 - alpha) : Math.max(tail(), alpha);
+  return miss ? Math.min(tail(true), 1 - alpha) : Math.max(powerFromSmallerTail(tail), alpha);
 }
+
+/** The power as 1 − the lower tail where the upper is past one half, so it keeps the lower tail's digits near 1; the upper tail where the lower cannot be summed. */
+function powerFromSmallerTail(tail: (lower: boolean) => number): number {
+  const upper = tail(false);
+  if (!(upper > MISS_FROM)) return upper;
+  const lower = tail(true);
+  return Number.isNaN(lower) ? upper : 1 - lower;
+}
+
+// From a power of one half up, 1 − power is the smaller tail and holds the digits.
+export const MISS_FROM = 0.5;
 
 /** FTestAnovaPower's power at noncentrality λ (1 − power, summed directly, when `miss`): the noncentral F past the critical value, k − 1 and N − k degrees of freedom; NaN for N ≤ k. */
 export function anovaPowerAt(noncentrality: number, nobs: number, alpha: number, groups: number, miss = false): number {
   const [numerator, denominator] = [groups - 1, nobs - groups];
   if (!(denominator > 0)) return Number.NaN;
   const critical = fUpperQuantile(alpha, numerator, denominator);
-  return levelled(noncentrality, alpha, miss, () => noncentralFTail(critical, numerator, denominator, noncentrality, miss));
+  return levelled(noncentrality, alpha, miss, (lower) => noncentralFTail(critical, numerator, denominator, noncentrality, lower));
 }
 
 /** GofChisquarePower's power at noncentrality λ (1 − power when `miss`): the noncentral chi-square past the critical value, bins − 1 degrees of freedom; n enters only through λ. */
 export function chiSquarePowerAt(noncentrality: number, _nobs: number, alpha: number, bins: number, miss = false): number {
   const df = bins - 1;
   const critical = chiSquareUpperQuantile(alpha, df);
-  return levelled(noncentrality, alpha, miss, () => noncentralChiSquareTail(critical, df, noncentrality, miss));
+  return levelled(noncentrality, alpha, miss, (lower) => noncentralChiSquareTail(critical, df, noncentrality, lower));
 }
 
-/** FTestAnovaPower.power at Cohen's f and total n: λ = f² N. */
-export const anovaPower = (effect: number, nobs: number, alpha: number, groups: number): number => anovaPowerAt(effect * effect * nobs, nobs, alpha, groups);
+/** λ = effect² n as statsmodels forms it, or (effect √n)² where effect² alone would overflow or vanish. */
+export function noncentralityOf(effect: number, nobs: number): number {
+  const squared = effect * effect;
+  return Number.isFinite(squared) && squared > 0 ? squared * nobs : (effect * Math.sqrt(nobs)) ** 2;
+}
 
-/** GofChisquarePower.power at Cohen's w and n: λ = w² n. */
+/** The effect size of noncentrality λ at n: √(λ / n), or √λ / √n where the ratio would overflow. */
+export function effectOf(noncentrality: number, nobs: number): number {
+  const ratio = noncentrality / nobs;
+  return Number.isFinite(ratio) ? Math.sqrt(ratio) : Math.sqrt(noncentrality) / Math.sqrt(nobs);
+}
+
+/** FTestAnovaPower.power at Cohen's f and total n. */
+export const anovaPower = (effect: number, nobs: number, alpha: number, groups: number): number =>
+  anovaPowerAt(noncentralityOf(effect, nobs), nobs, alpha, groups);
+
+/** GofChisquarePower.power at Cohen's w and n. */
 export const chiSquarePower = (effect: number, nobs: number, alpha: number, bins: number): number =>
-  chiSquarePowerAt(effect * effect * nobs, nobs, alpha, bins);
+  chiSquarePowerAt(noncentralityOf(effect, nobs), nobs, alpha, bins);
