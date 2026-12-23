@@ -11,7 +11,10 @@
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { percentileInclusive, populationStdev } from "./analysis-math";
+import { percentileInclusive } from "./analysis-math";
+import { worksheetPopulationStdev } from "./worksheet-spread-math";
+import { needsExactWork } from "./exact-sample-statistics-math";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { endsAround, studentReach, twoTailCritical } from "./student-reach-math";
 import { normalInverse, quadraticForm, residualsAt, weightedCoefficients, type DesignData } from "./irls-math";
@@ -74,14 +77,52 @@ const numberOrNaN = (value: number | SpreadsheetError): number => (typeof value 
 /** Φ⁻¹, or not a number outside (0, 1). */
 const quantileOrNaN = (p: number): number => (p > 0 && p < 1 ? normalQuantile(p) : Number.NaN);
 
-/** statsmodels' `hall_sheather(n, q)`, scaled by min(σ of y, IQR of the residuals / 1.34) through Φ⁻¹. */
+const largestMagnitude = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+
+// The largest value is brought just below the top of the double range, so the smallest keep the most bits.
+const TOP_POWER = 1000;
+
+/** The power of two that brings the largest magnitude to about 2^TOP_POWER, where any value is past the plain scale; else 0. */
+function scaleExponentOf(values: readonly number[]): number {
+  return needsExactWork(values) ? TOP_POWER - Math.floor(Math.log2(largestMagnitude(values))) : 0;
+}
+
+/** A spread worked on the values brought by a power of two, which it scales with, to where `deciding` reach the top
+ *  of the range; the power kept apart. Values past it scale to infinities the spread does not read. */
+function scaledSpreadOf(values: number[], deciding: readonly number[], spreadOf: (scaled: number[]) => number): ScaledNumber {
+  const exponent = scaleExponentOf(deciding);
+  return { mantissa: spreadOf(values.map((value) => timesPowerOfTwo(value, exponent))), exponent: -exponent };
+}
+
+/** The residuals percentileInclusive interpolates between at each quartile. */
+function quartileNeighbours(residuals: readonly number[]): number[] {
+  const sorted = residuals.toSorted((a, b) => a - b);
+  return QUARTILES.flatMap((share) => {
+    const position = share * (sorted.length - 1);
+    return [sorted[Math.floor(position)] ?? 0, sorted[Math.ceil(position)] ?? 0];
+  });
+}
+
+/** The smaller of two scaled spreads, as Math.min; not a number where either is. */
+function smallerOf(a: ScaledNumber, b: ScaledNumber): ScaledNumber {
+  if (Number.isNaN(a.mantissa) || Number.isNaN(b.mantissa)) return { mantissa: Number.NaN, exponent: 0 };
+  return timesPowerOfTwo(a.mantissa, a.exponent - b.exponent) < b.mantissa ? a : b;
+}
+
+/** statsmodels' `hall_sheather(n, q)` through Φ⁻¹, times min(σ of y, IQR of the residuals / 1.34), each spread at its
+ *  own scale so neither underflows, the power restored last. */
 function bandwidth(ys: number[], residuals: number[], q: number): number {
   const z = normalQuantile(q);
   const shape = (HALL_SHEATHER_NUMERATOR * normalDensity(z) ** 2) / (2 * z * z + 1);
   const raw = ys.length ** -ONE_THIRD * normalQuantile(1 - BANDWIDTH_ALPHA / 2) ** TWO_THIRDS * shape ** ONE_THIRD;
+  const sigma = scaledSpreadOf(ys, ys, (scaled) => numberOrNaN(worksheetPopulationStdev(scaled)));
+  const spread = smallerOf(sigma, scaledSpreadOf(residuals, quartileNeighbours(residuals), interquartileSigma));
+  return timesPowerOfTwo(spread.mantissa * (quantileOrNaN(q + raw) - quantileOrNaN(q - raw)), spread.exponent);
+}
+
+function interquartileSigma(residuals: number[]): number {
   const [lower, upper] = QUARTILES.map((share) => numberOrNaN(percentileInclusive(residuals, share)));
-  const spread = Math.min(numberOrNaN(populationStdev(ys)), ((upper ?? 0) - (lower ?? 0)) / IQR_TO_SIGMA);
-  return spread * (quantileOrNaN(q + raw) - quantileOrNaN(q - raw));
+  return ((upper ?? 0) - (lower ?? 0)) / IQR_TO_SIGMA;
 }
 
 const epanechnikov = (u: number): number => (Math.abs(u) <= 1 ? EPANECHNIKOV * (1 - u * u) : 0);

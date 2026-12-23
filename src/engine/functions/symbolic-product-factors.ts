@@ -5,6 +5,8 @@
  */
 
 import type { Expr } from "./symbolic-expression";
+import { numberTreeValue } from "./symbolic-float";
+import type { Ratio } from "./symbolic-rational-reader";
 
 type Mentions = (node: Expr) => boolean;
 
@@ -65,3 +67,78 @@ export function constantSteps(mentions: Mentions, node: Expr, throughMinus: bool
 /** `integral` with each step's factor applied in turn on its side. */
 export const appliedConstants = (steps: readonly ConstantStep[], integral: Expr, place: (factor: Expr, expr: Expr, side: "left" | "right") => Expr): Expr =>
   steps.reduce((inner, { constant, side }) => place(constant, inner, side), integral);
+
+/**
+ * Whether a written 0 is a factor of the node's products (through a unary minus, or a quotient's numerator), so its
+ * value is 0 wherever it has one; where another factor is an error, so is the node.
+ */
+export function hasZeroFactor(node: Expr): boolean {
+  if (node.kind === "number") return node.value === 0;
+  if (node.kind === "negate") return hasZeroFactor(node.operand);
+  if (node.kind !== "arithmetic") return false;
+  if (node.operator === "*") return hasZeroFactor(node.left) || hasZeroFactor(node.right);
+  return node.operator === "/" && hasZeroFactor(node.left);
+}
+
+/** Whether a node is written as a polynomial, with no quotient, call or power but a whole one from 1: overflow aside, it has a value at every x. */
+export function isWrittenPolynomial(node: Expr): boolean {
+  if (node.kind === "number" || node.kind === "variable") return true;
+  if (node.kind === "negate") return isWrittenPolynomial(node.operand);
+  if (node.kind !== "arithmetic" || node.operator === "/") return false;
+  if (node.operator !== "^") return isWrittenPolynomial(node.left) && isWrittenPolynomial(node.right);
+  const exponent = numberTreeValue(node.right);
+  return isWrittenPolynomial(node.left) && typeof exponent === "number" && Number.isInteger(exponent) && exponent >= 1;
+}
+
+/**
+ * Whether a part is 0 wherever it has a value but may be an error somewhere: read as 0, unless written as a polynomial;
+ * not read as a ratio, a written 0 among its factors. A ratio can lose a divisor's zeros (0/(1/x) reads as 0 over 1).
+ */
+export const isZeroWhereDefined = (node: Expr, ratio: Ratio | null): boolean =>
+  ratio === null ? hasZeroFactor(node) : ratio.top.length === 0 && !isWrittenPolynomial(node);
+
+/** How many factors a product has as written, through the unary minuses and quotients hasZeroFactor looks through. */
+export function writtenProductSize(node: Expr): number {
+  if (node.kind === "negate") return writtenProductSize(node.operand);
+  if (node.kind !== "arithmetic") return 1;
+  if (node.operator === "/") return writtenProductSize(node.left) + 1;
+  return node.operator === "*" ? writtenProductSize(node.left) + writtenProductSize(node.right) : 1;
+}
+
+export interface ZeroReading {
+  mentions: Mentions;
+  read: (node: Expr) => Ratio | null;
+  algebra: { multiply: (left: Expr, right: Expr) => Expr };
+}
+
+/** Whether the factors with x among `factors`, taken together, are 0 wherever they have a value. */
+// Past `maxFactors` the product is not rebuilt: the rules decline it as they do any such product.
+function isZeroTogether({ mentions, read, algebra }: ZeroReading, node: Expr, factors: Expr[], maxFactors: number): boolean {
+  const varying = factors.filter(mentions);
+  const whole = varying.length === 0 || varying.length > maxFactors ? null : varying.reduce(algebra.multiply);
+  return whole !== null && whole !== node && isZeroWhereDefined(whole, read(whole));
+}
+
+/** The part a unary minus, a factor free of x or a divisor free of x wraps; null for any other node. */
+function constantWrapped(mentions: Mentions, node: Expr): Expr | null {
+  if (node.kind === "negate") return node.operand;
+  if (node.kind !== "arithmetic") return null;
+  if (node.operator === "/") return mentions(node.right) ? null : node.left;
+  if (node.operator !== "*") return null;
+  if (!mentions(node.left)) return node.right;
+  return mentions(node.right) ? null : node.left;
+}
+
+/**
+ * Whether a part is 0 wherever it has a value but may be an error: by itself, its factors with x taken together as
+ * written or with each unary minus taken out (the rules read a product both ways), or the part a constant wraps (a
+ * minus, a factor or a divisor free of x).
+ */
+export function isZeroPart(reading: ZeroReading, node: Expr, maxFactors: number): boolean {
+  const { mentions, read } = reading;
+  if (isZeroWhereDefined(node, read(node))) return true;
+  const wrapped = constantWrapped(mentions, node);
+  if (wrapped !== null) return isZeroPart(reading, wrapped, maxFactors);
+  const asWritten = factorsOf(mentions, node);
+  return isZeroTogether(reading, node, signedFactorsOf(mentions, node).factors, maxFactors) || isZeroTogether(reading, node, asWritten, maxFactors);
+}

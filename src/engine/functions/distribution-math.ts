@@ -14,6 +14,8 @@ import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { scaledOnce } from "./scaled-once-math";
+import { linearCritical, tinyFreedomCritical } from "./small-level-critical-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
@@ -34,8 +36,15 @@ export const normalDensity = (z: number): number => Math.exp(-0.5 * z * z) / SQR
 /** P(Z > z) for the standard normal, times `scale` (a power of 2) where an inverse asks for it. erfc(x) is
  *  Q(1/2, x²), so the upper tail is half of it. */
 export function normalUpperTail(z: number, scale = 1): number {
-  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  const half = halvedGammaTail(z, scale);
   return z >= 0 ? half : scale - half;
+}
+
+/** ½ · Q(½, z²/2) · scale; where that is subnormal and the scale is 2 or more, the ½ goes into the gamma's own scale
+ *  instead, so it is not halved after rounding. A normal answer is main's. */
+function halvedGammaTail(z: number, scale: number): number {
+  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  return half < SMALLEST_NORMAL && scale >= 2 ? regularizedGammaUpper(0.5, 0.5 * z * z, scale / 2) : half;
 }
 
 /** P(Z ≤ z) as main computed it for every z, through the incomplete gamma: tens of units off at ordinary z. */
@@ -159,6 +168,11 @@ export function studentTwoTail(t: number, df: number): number {
   return studentTailBeta(t, df, 1);
 }
 
+/** A two-sided p, 2·P(T > t) for t ≥ 0, as the callers had it wherever it is normal; below the normals the tail is
+ *  asked for doubled, so it is rounded once. */
+export const doubledStudentTail = (t: number, df: number): number => scaledOnce(TWO_SIDES, (scale) => studentUpperTail(t, df, scale));
+const TWO_SIDES = 2;
+
 /** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8: the normal tail at
  *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
  *  fraction loses digits as ν grows (and overflows to NaN near the largest number). The root is
@@ -186,11 +200,11 @@ interface QuantileEquation {
 }
 
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
- *  P(0 < T < t) = ½ − q instead, which is exact there. A tail target is `scaledTarget` / `scale`, a subnormal
+ *  P(0 < T < t) = `massTarget` instead, ½ − q unless the caller has it exactly, which ½ − q is from q = ¼ up. A tail target is `scaledTarget` / `scale`, a subnormal
  *  one compared at its scale. */
-function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule): QuantileEquation {
+function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule, massTarget = 0.5 - q): QuantileEquation {
   if (isCentralProbability(q)) {
-    const target = 0.5 - q;
+    const target = massTarget;
     return { measure: studentCentralMass, target, falling: false, scale: 1, rule, reachesTarget: (t, df) => studentCentralMassReaches(t, df, target) };
   }
   return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule };
@@ -220,10 +234,13 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
   return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : equation.rule.midpoint(bracket.low, bracket.high);
 }
 
-/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`. */
-function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE): number {
-  if (q === 0.5) return 0;
-  const equation = quantileEquation(q, scaledTarget, scale, rule);
+/** Student's t density at 0, the normal's at an infinite ν. */
+const studentDensityAtZero = (df: number): number => (df === Number.POSITIVE_INFINITY ? 1 / SQRT_2PI : studentDensity(0, df));
+
+/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`; a central one as `massTarget`. */
+function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
+  if (massTarget === 0) return 0;
+  const equation = quantileEquation(q, scaledTarget, scale, rule, massTarget);
   const bracket = { low: 0, high: upperBracket(equation, df) };
   if (Number.isNaN(bracket.high)) return Number.NaN;
   // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
@@ -252,11 +269,26 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
   return studentUpperQuantileHalf(q, df, q, 1, CAPPED_BELOW_LARGEST);
 }
 
-/** Whether `cappedStudentUpperQuantile(q, df)`'s root, for a normal 0 < q < ½, is past its cap by its own measure,
- *  so that it answers the cap. */
-export function isCappedStudentRootPastCap(q: number, df: number): boolean {
-  if (!(q < 0.5)) return false;
-  const equation = quantileEquation(q, q, 1, CAPPED_BELOW_LARGEST);
+/** The t ≥ 0 with P(|T| > t) = 1 − level for 0 < level < 1. In the body the mass P(0 < T < t) = level/2 is solved
+ *  from the level itself: below a level of ½, ½ − (1 − level)/2 loses what 1 − level rounded away, which a tiny ν
+ *  magnifies many times in t. From ½ up the two targets are the same double. Where the mass has a closed form to a
+ *  double's digits (a tiny ν, or a mass linear in t), t comes from it, within 1e-12 (small-level-critical-math),
+ *  always below the cap. */
+function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
+  const closed = tinyFreedomCritical(level, df) ?? linearCritical(level, df, studentDensityAtZero(df));
+  return closed ?? studentUpperQuantileHalf((1 - level) / 2, df, (1 - level) / 2, 1, rule, level / 2);
+}
+
+export const studentCritical = (level: number, df: number): number => criticalOfLevel(level, df, TO_LARGEST_DOUBLE);
+
+/** `studentCritical` with its bracket stopped below the largest double, as `cappedStudentUpperQuantile`'s. */
+export const cappedStudentCritical = (level: number, df: number): number => criticalOfLevel(level, df, CAPPED_BELOW_LARGEST);
+
+/** Whether `cappedStudentCritical(level, df)`'s root, for 0 < level < 1, is past its cap by its own measure, so that it
+ *  answers the cap. */
+export function isCappedStudentCriticalPastCap(level: number, df: number): boolean {
+  const tail = (1 - level) / 2;
+  const equation = quantileEquation(tail, tail, 1, CAPPED_BELOW_LARGEST, level / 2);
   return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
 }
 
@@ -313,4 +345,5 @@ export function welchT(first: SampleSummary, second: SampleSummary): TStatistic 
 }
 
 /** The p-value of a t statistic: one tail, or both. */
-export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number => tails * studentUpperTail(Math.abs(t), df);
+export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number =>
+  tails === 1 ? studentUpperTail(Math.abs(t), df) : doubledStudentTail(Math.abs(t), df);

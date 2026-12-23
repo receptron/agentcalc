@@ -8,6 +8,10 @@ import {
   appliedConstants,
   constantSteps,
   factorsOf,
+  hasZeroFactor,
+  isWrittenPolynomial,
+  writtenProductSize,
+  isZeroWhereDefined,
   signedFactorsOf,
   writtenFactorCount,
   type ConstantStep,
@@ -15,6 +19,7 @@ import {
 } from "../../src/engine/functions/symbolic-product-factors.ts";
 import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { fraction, ONE } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -176,5 +181,58 @@ describe("appliedConstants", () => {
     ];
     assert.equal(expressionText(appliedConstants(steps, nodeOf("EXP(x)"), place)), "2*EXP(x)*y");
     assert.equal(appliedConstants([], nodeOf("x"), place), nodeOf("x"));
+  });
+});
+
+describe("hasZeroFactor", () => {
+  it("finds a written 0 among the factors, through a unary minus and a quotient's numerator", () => {
+    ["0", "0*x", "x*0", "-0*LN(x)", "SIN(x)*(0*COS(x))", "0/x", "(x*0)/(x-1)", "-(0*x)*y"].forEach((body) => assert.ok(hasZeroFactor(parsed(body)), body));
+  });
+
+  it("is false for a 0 that is not a factor: in a sum, a divisor, an exponent or a call, or computed", () => {
+    ["x", "x + 0", "x/0", "x^0", "SIN(0)*x", "(1-1)*x", "(x-x)*LN(x)", "0.0001*x", "0+0*x"].forEach((body) => assert.ok(!hasZeroFactor(parsed(body)), body));
+  });
+});
+
+describe("isZeroWhereDefined", () => {
+  const overX = { top: [], bottom: [fraction(0n), ONE] };
+  const overOne = { top: [], bottom: [ONE] };
+  it("is true for 0 not written as a polynomial, or a part not read with a written 0 factor", () => {
+    assert.ok(isZeroWhereDefined(parsed("0/x"), overX));
+    assert.ok(isZeroWhereDefined(parsed("0/(1/x)"), overOne));
+    assert.ok(isZeroWhereDefined(parsed("0*x^0"), overOne));
+    assert.ok(isZeroWhereDefined(parsed("0*LN(x)"), null));
+  });
+
+  it("is false for 0 written as a polynomial, a ratio that is not 0, and a part not read without a written 0 factor", () => {
+    assert.ok(!isZeroWhereDefined(parsed("0*x"), overOne));
+    assert.ok(!isZeroWhereDefined(parsed("(x-x)*x^2"), overOne));
+    assert.ok(!isZeroWhereDefined(parsed("1/x"), { top: [ONE], bottom: [fraction(0n), ONE] }));
+    assert.ok(!isZeroWhereDefined(parsed("(1-1)*LN(x)"), null));
+  });
+});
+
+describe("isWrittenPolynomial", () => {
+  it("takes numbers, variables, minus, +, −, * and a power by a whole number from 1", () => {
+    ["x", "2", "-x", "x+y", "x*(x-1)", "x^2", "(x+1)^(4/2)"].forEach((body) => assert.ok(isWrittenPolynomial(parsed(body)), body));
+  });
+
+  it("refuses a quotient, a call, and a power by 0, a negative, a fraction or a non-constant", () => {
+    ["x/2", "SIN(x)", "POWER(x,2)", "x^0", "x^-1", "x^0.5", "x^x"].forEach((body) => assert.ok(!isWrittenPolynomial(parsed(body)), body));
+  });
+});
+
+describe("writtenProductSize", () => {
+  it("counts each written factor through unary minuses and a quotient's numerator, the divisor as one", () => {
+    [
+      ["SIN(x)*0*2*COS(x)", 4],
+      ["-(SIN(x)*0*2)", 3],
+      ["(x*0*2)/(x*3)", 4],
+      ["-(-x*y)/2/3", 4],
+    ].forEach(([body = "", size]) => assert.equal(writtenProductSize(parsed(String(body))), size, String(body)));
+  });
+
+  it("counts anything else as one factor", () => {
+    ["x", "0", "x+0*2*3", "SIN(x*2*3)", "(x*2)^3"].forEach((body) => assert.equal(writtenProductSize(parsed(body)), 1, body));
   });
 });

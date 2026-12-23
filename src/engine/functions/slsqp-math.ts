@@ -4,23 +4,28 @@
  * on the L1 penalty f + Σ μᵢ·violationᵢ, and B follows the Lagrangian's curvature by Powell-damped BFGS. Pure.
  */
 
-import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./ldl-factor-math";
-import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
+import { subproblemStep, type Linearised, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { forwardGradient } from "./forward-difference-math";
+import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
+import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
+import { isEqualitySingular, isEqualitySolveUnrepresentable, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
+import { isDenominatorLost } from "./slsqp-least-distance-math";
+import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
+import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
+// scipy's default maxiter: with a constraint LAMBDA, a move past it is one scipy never takes (its mode 9).
+const SCIPY_MAX_ITERATIONS = 100;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
 // step with the multipliers' share, below it.
 const ACCURACY = 1e-6;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, its own right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
-// The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
-const RELAXATION_STUCK = 1e-6;
 const ARMIJO = 1e-4;
 const HALVINGS = 40;
 const HALF = 0.5;
@@ -35,9 +40,17 @@ const SHARES = Array.from({ length: HALVINGS }, (_, halvings) => HALF ** halving
 const DAMPING_SHARE = 0.2;
 const DAMPING_MIX = 0.8;
 
+/** What a constraint LAMBDA answers that is not its values: anything but numbers, which ends the search with #VALUE!
+ *  (its own error, by contrast, only rejects the point). */
+export const NOT_NUMBERS = "not numbers";
+export type ConstraintValues = (x: number[]) => Read<number[]> | typeof NOT_NUMBERS;
+
 export interface ConstraintSet {
   linearInequalities: LinearRows;
   linearEqualities: LinearRows;
+  /** g_ub and g_eq: LAMBDAs for g_ub(x) ≤ 0 and g_eq(x) = 0, their rows after the linear ones. */
+  inequalities?: ConstraintValues;
+  equalities?: ConstraintValues;
 }
 
 export interface ConstrainedProblem {
@@ -66,11 +79,19 @@ interface Iterate {
   values: Values;
   gradient: number[];
   linearised: Linearised;
+  // A constraint LAMBDA failed ahead of x on some coordinate, so its column was differenced behind (scipy stops there).
+  probeFellBack: boolean;
 }
+
+type LambdaKind = "inequalities" | "equalities";
 
 interface Search {
   problem: ConstrainedProblem;
   evaluations: number;
+  // How many values each constraint LAMBDA answered at the start, and whether one has answered something other than
+  // that many numbers.
+  counts: Partial<Record<LambdaKind, number>>;
+  malformed: boolean;
   // The budget has no room for another trial point and its Jacobian: the search ends unconverged.
   spent: boolean;
 }
@@ -83,6 +104,9 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
+  // A constraint LAMBDA's failure shaped the move that reached at, or a search from at since (scipy can stop at one): a
+  // rejected trial shrank a step, or a column of the Jacobian at the point it left was taken behind.
+  failureShaped: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -91,30 +115,63 @@ const largest = (values: number[]): number => values.reduce((most, value) => Mat
 // a·x − b accumulated exactly: rounded, large terms can cancel a miss, or make exactly dependent rows disagree.
 const rowValues = (rows: LinearRows, x: number[]): number[] => rows.coefficients.map((row, at) => exactDot([...row, rows.rhs[at] ?? 0], [...x, -1]));
 
-/** The constraint values at x, inequalities (≤ 0) and equalities (= 0). */
-const valuesAt = (problem: ConstrainedProblem, x: number[]): Values => ({
-  inequality: rowValues(problem.constraints.linearInequalities, x),
-  equality: rowValues(problem.constraints.linearEqualities, x),
-});
+/** A constraint LAMBDA's values at x; #VALUE! once it answers anything but numbers, or another count than at the
+ *  start, which ends the search. */
+function lambdaAt(search: Search, kind: LambdaKind, x: number[]): Read<number[]> {
+  const g = search.problem.constraints[kind];
+  if (!g) return [];
+  if (search.malformed) return VALUE_ERROR;
+  search.evaluations += 1;
+  const values = g(x);
+  if (isSpreadsheetErrorValue(values)) return values;
+  if (values !== NOT_NUMBERS) search.counts[kind] ??= values.length;
+  if (values !== NOT_NUMBERS && values.length === search.counts[kind]) return values;
+  search.malformed = true;
+  return VALUE_ERROR;
+}
+
+/** The constraint values at x, inequalities (≤ 0) and equalities (= 0): linear rows first, then the LAMBDAs'. */
+function valuesAt(search: Search, x: number[]): Read<Values> {
+  const { constraints } = search.problem;
+  const inequality = lambdaAt(search, "inequalities", x);
+  if (isSpreadsheetErrorValue(inequality)) return inequality;
+  const equality = lambdaAt(search, "equalities", x);
+  if (isSpreadsheetErrorValue(equality)) return equality;
+  return {
+    inequality: [...rowValues(constraints.linearInequalities, x), ...inequality],
+    equality: [...rowValues(constraints.linearEqualities, x), ...equality],
+  };
+}
 
 function objectiveAt(search: Search, x: number[]): number {
   search.evaluations += 1;
   return search.problem.objective(x);
 }
 
+/** A constraint LAMBDA's rows of the Jacobian, differenced as f's gradient is; linear rows are exact. */
+function lambdaRows(search: Search, kind: LambdaKind, x: number[], values: number[]): Read<ProbedJacobian> {
+  if (values.length === 0) return { rows: [], fellBack: false };
+  return forwardJacobian((point) => lambdaAt(search, kind, point), x, values, search.problem.box);
+}
+
 /** f, its gradient (differenced as scipy's SLSQP does; #NUM! when not finite) and the constraints linearised at x,
- *  which for linear rows is exact. */
+ *  which for linear rows is exact; a constraint LAMBDA's error where it fails on both sides of a difference. */
 function iterateAt(search: Search, x: number[], value: number, values: Values): Read<Iterate> {
   const { constraints, box } = search.problem;
   const gradient = forwardGradient((point) => objectiveAt(search, point), x, value, box);
   if (isSpreadsheetErrorValue(gradient)) return gradient;
+  const linear = [constraints.linearInequalities.coefficients.length, constraints.linearEqualities.coefficients.length];
+  const inequalityRows = lambdaRows(search, "inequalities", x, values.inequality.slice(linear[0]));
+  if (isSpreadsheetErrorValue(inequalityRows)) return inequalityRows;
+  const equalityRows = lambdaRows(search, "equalities", x, values.equality.slice(linear[1]));
+  if (isSpreadsheetErrorValue(equalityRows)) return equalityRows;
   const linearised = {
     inequalityValues: values.inequality,
-    inequalityGradients: constraints.linearInequalities.coefficients,
+    inequalityGradients: [...constraints.linearInequalities.coefficients, ...inequalityRows.rows],
     equalityValues: values.equality,
-    equalityGradients: constraints.linearEqualities.coefficients,
+    equalityGradients: [...constraints.linearEqualities.coefficients, ...equalityRows.rows],
   };
-  return { x, value, values, gradient, linearised };
+  return { x, value, values, gradient, linearised, probeFellBack: inequalityRows.fellBack || equalityRows.fellBack };
 }
 
 const penalty = (values: Values, penalties: Values): number =>
@@ -136,13 +193,15 @@ const isFeasible = (problem: ConstrainedProblem, at: Iterate): boolean =>
     at.x,
   ) && rowsMet(at.values.equality.map(Math.abs), problem.constraints.linearEqualities.rhs, at.x);
 
-// Each partial of f takes one evaluation, two where f is not finite ahead.
-const gradientCost = (problem: ConstrainedProblem): number => 2 * problem.start.length;
+// A point costs f and each constraint LAMBDA once.
+const pointCost = (problem: ConstrainedProblem): number => 1 + [problem.constraints.inequalities, problem.constraints.equalities].filter(Boolean).length;
+// Each partial takes one point, two where the LAMBDA is not finite ahead.
+const jacobianCost = (problem: ConstrainedProblem): number => 2 * problem.start.length * pointCost(problem);
 
-/** Whether the budget leaves room for a trial point and the gradient there; once not, the search is spent. */
+/** Whether the budget leaves room for a trial point and the Jacobian there; once not, the search is spent. */
 function affordsTrial(search: Search): boolean {
   const { problem } = search;
-  search.spent ||= search.evaluations + 1 + gradientCost(problem) > problem.evaluations;
+  search.spent ||= search.evaluations + pointCost(problem) + jacobianCost(problem) > problem.evaluations;
   return !search.spent;
 }
 
@@ -166,31 +225,39 @@ const updatedPenalties = (penalties: Values, step: Step): Values => ({
 
 interface Found {
   x: number[];
+  /** The step as the search scaled it, before x + s rounds. */
+  s: number[];
   value: number;
   values: Values;
+  // A trial before this point was rejected where a constraint LAMBDA failed.
+  rejectedTrial: boolean;
 }
 
-/** No point along d was taken: d is no descent direction for the penalty, or the budget ended the search. */
+/** No point along d was taken: d is no descent direction for the penalty, or the budget ended the search; and whether
+ *  a trial was rejected where a constraint LAMBDA failed. */
 interface Missed {
   missed: true;
+  rejectedTrial: boolean;
 }
 
-const MISSED: Missed = { missed: true };
+const MISSED: Missed = { missed: true, rejectedTrial: false };
 
 /** The next relative share after a trial whose first-order change was `expected` changed the penalty by `change`: as
  *  Kraft's search does, the minimum of the quadratic through both, and no less than SHRINK_FLOOR. */
 const nextShare = (expected: number, change: number): number => Math.max(expected / (2 * (expected - change)), SHRINK_FLOOR);
 
-interface Trial extends Found {
+interface Trial extends Omit<Found, "rejectedTrial" | "s"> {
   change: number;
 }
 
-const trialAt = (search: Search, at: Iterate, s: number[], penalties: Values): Trial => {
+/** The trial at x + s; null where a constraint LAMBDA fails there, which rejects the point. */
+const trialAt = (search: Search, at: Iterate, s: number[], penalties: Values): Trial | null => {
   const x = clipped(
     at.x.map((entry, k) => entry + (s[k] ?? 0)),
     search.problem.box,
   );
-  const values = valuesAt(search.problem, x);
+  const values = valuesAt(search, x);
+  if (isSpreadsheetErrorValue(values)) return null;
   const value = objectiveAt(search, x);
   return { x, value, values, change: value + penalty(values, penalties) - (at.value + penalty(at.values, penalties)) };
 };
@@ -202,16 +269,20 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
   const { at } = state;
   const slope = dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties);
   if (!(slope < 0)) return MISSED;
-  const progress = { share: 1, s: step.d, expected: slope };
+  const progress = { share: 1, s: step.d, expected: slope, rejectedTrial: false };
   for (const index of KRAFT_TRIAL_INDICES) {
-    if (!affordsTrial(search)) return MISSED;
+    if (!affordsTrial(search)) return { missed: true, rejectedTrial: progress.rejectedTrial };
     const share = progress.share;
     progress.expected = share * progress.expected;
     progress.s = progress.s.map((entry) => share * entry);
     const trial = trialAt(search, at, progress.s, penalties);
     const last = index === KRAFT_TRIALS - 1;
-    if (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last) return { x: trial.x, value: trial.value, values: trial.values };
-    progress.share = nextShare(progress.expected, trial.change);
+    // A rejected trial is never taken, not even as the last: it shrinks the step as an unbounded change would.
+    if (trial === null && (last || search.malformed)) return { missed: true, rejectedTrial: true };
+    if (trial !== null && (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last))
+      return { x: trial.x, s: progress.s, value: trial.value, values: trial.values, rejectedTrial: progress.rejectedTrial };
+    progress.rejectedTrial ||= trial === null;
+    progress.share = trial === null ? SHRINK_FLOOR : nextShare(progress.expected, trial.change);
   }
   return MISSED;
 }
@@ -232,7 +303,13 @@ const totalMiss = (values: Values): number =>
 
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
-const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
+// After the last move only its own test remains, as scipy checks a step before its iteration limit.
+const kraftHolds = (state: State, step: Step, last: boolean): boolean =>
+  totalMiss(state.at.values) < ACCURACY && (state.settled || (!last && kraftStationary(state.at, step)));
+
+/** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
+ *  this Jacobian, where scipy can stop with an error and the tests can hold off the minimum. */
+const convergedAt = (state: State): boolean => !state.failureShaped && !state.at.probeFellBack;
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
@@ -244,14 +321,19 @@ const lagrangianGradient = (at: Iterate, step: Step): number[] =>
   );
 
 /** B's factors after the step s with Lagrangian gradient change y, damped so sᵀy stays positive (Powell): the two
- *  rank-one terms of BFGS applied to the factors, as slsqp.c does, so B's entries are never formed. */
-function updatedCurvature(curvature: LdlFactor, s: number[], y: number[]): LdlFactor {
+ *  rank-one terms of BFGS applied to the factors, as slsqp.c does, so B's entries are never formed. With `keepsTarget`,
+ *  a damped step's denominator is the target 0.2·sᵀBs itself, as slsqp.c keeps it, not sᵀ of the mixed vector, which
+ *  cancellation can leave at 0. */
+function updatedCurvature(curvature: LdlFactor, s: number[], y: number[], keepsTarget: boolean): LdlFactor {
   const bs = factorTimes(curvature, s);
   const sbs = dot(s, bs);
   const sy = dot(s, y);
-  const mix = sy >= DAMPING_SHARE * sbs ? 1 : (DAMPING_MIX * sbs) / (sbs - sy);
+  const isDamped = sy < DAMPING_SHARE * sbs;
+  const target = DAMPING_SHARE * sbs;
+  // slsqp.c's numerator is sᵀBs − 0.2·sᵀBs, which rounds apart from 0.8·sᵀBs.
+  const mix = isDamped ? (keepsTarget ? sbs - target : DAMPING_MIX * sbs) / (sbs - sy) : 1;
   const damped = y.map((entry, k) => mix * entry + (1 - mix) * (bs[k] ?? 0));
-  const sDamped = dot(s, damped);
+  const sDamped = keepsTarget && isDamped ? target : dot(s, damped);
   // As slsqp.c: no floor on the curvature, however small beside |s|·|y|; only an exact 0 resets B.
   if (sDamped === 0 || sbs === 0) return identityFactor(s.length);
   return rankOneUpdated(rankOneUpdated(curvature, damped, 1 / sDamped), bs, -1 / sbs);
@@ -261,19 +343,47 @@ type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
 const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
 
+/** A subproblem with no solution: #NUM! from the identity, which always has one, or where a constraint LAMBDA's learned
+ *  curvature fails scipy's least-squares test (scipy stops there, status 5 or 7); otherwise B starts afresh. */
+function unsolved(search: Search, state: State, last: boolean): Outcome {
+  if (state.updates === 0) return NUM_ERROR;
+  if (hasLambdaRows(search.problem) && isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
+  return last ? { done: false } : { next: afresh(state) };
+}
+
+/** With a constraint LAMBDA, the error for a step scipy's subproblem would not take: a linearised row the step leaves
+ *  unmet (#N/A), or one of scipy's failure statuses (#NUM!); undefined where the step stands. */
+function lambdaStepRefused(search: Search, state: State, step: Step): SpreadsheetError | undefined {
+  const { at } = state;
+  if (stepMissesLinearisation(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
+  // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
+  if (isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
+  if (isFreeReductionUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
+  if (isFreeEqualitySolveUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
+  if (isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
+  if (isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
+  return undefined;
+}
+
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
  *  toward missed constraints, a restoration step instead. Where Kraft's tests hold at a feasible point, it is the
  *  answer, as in scipy. */
-function advance(search: Search, state: State): Outcome {
+function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
-  const step = subproblemStep({ curvature: state.curvature, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  const lambdaRows = hasLambdaRows(search.problem);
+  // A row the box proves out of reach is #N/A whatever the solve would make of it, even at the edge of the double range.
+  if (lambdaRows && rowOutOfReach(at.linearised, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
+  const step = subproblemStep(subproblemOf(search, state));
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
-  if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
+  if (isSpreadsheetErrorValue(step)) return unsolved(search, state, last);
   const feasible = isFeasible(search.problem, at);
-  if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
-  if (feasible && kraftHolds(state, step)) return { done: true };
+  if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
+  const refused = lambdaRows ? lambdaStepRefused(search, state, step) : undefined;
+  if (refused) return refused;
+  if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
+  if (last) return { done: false };
   const outcome = moved(search, state, step);
-  return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
+  return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
 }
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
@@ -284,19 +394,22 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   if (isMissed(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
-  const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
+  // With a constraint LAMBDA, scipy's test and update read the step itself, which x + s can round away beside a large x.
+  const s = hasLambdaRows(search.problem) ? found.s : next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, curvature: updatedCurvature(state.curvature, s, y), penalties, updates: state.updates + 1, settled } };
+  const curvature = updatedCurvature(state.curvature, s, y, hasLambdaRows(search.problem));
+  const failureShaped = found.rejectedTrial || at.probeFellBack;
+  return { next: { at: next, curvature, penalties, updates: state.updates + 1, settled, failureShaped } };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
  *  Otherwise B starts afresh; with B the identity, a feasible point is unconverged (#NUM!) and an infeasible one is
  *  restored. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
-  if (feasible && kraftHolds(state, step)) return { done: true };
+  if (feasible && kraftHolds(state, step, false)) return { done: convergedAt(state) };
   if (state.updates > 0) return { next: afresh(state) };
-  return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
+  return feasible ? { done: false } : restoredOrUnmet(search, state);
 }
 
 const squaredMiss = (values: Values): number =>
@@ -314,13 +427,55 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
       at.x.map((entry, k) => entry + share * (d[k] ?? 0)),
       search.problem.box,
     );
-    const values = valuesAt(search.problem, x);
-    const falls = squaredMiss(values) < (1 - ARMIJO * share) * start;
+    const values = valuesAt(search, x);
+    const falls = !isSpreadsheetErrorValue(values) && squaredMiss(values) < (1 - ARMIJO * share) * start;
     misses.fell ||= falls;
     const value = falls ? objectiveAt(search, x) : Infinity;
-    if (Number.isFinite(value)) return { x, value, values };
+    if (Number.isFinite(value) && !isSpreadsheetErrorValue(values)) return { x, value, values };
   }
   return misses.fell ? NUM_ERROR : null;
+}
+
+const subproblemOf = (search: Search, state: State): SubproblemInput => ({
+  curvature: state.curvature,
+  gradient: state.at.gradient,
+  box: shiftedBox(search.problem.box, state.at.x),
+  ...state.at.linearised,
+});
+
+/** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
+ *  free is no test (scipy answers the one point without a subproblem). */
+function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean {
+  const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
+  if (!free.some(Boolean)) return false;
+  return isEqualitySingular(rows.map((row) => row.filter((_, k) => free[k])));
+}
+
+/** Whether scipy's equality reduction overflows on an inequality row over the free coordinates (lsei goes on with the
+ *  overflowed rows to a failure, status 4 or 5), though both 0h bounds on the row's value hold. */
+function isFreeReductionUnrepresentable(rows: { equalityGradients: number[][]; inequalityGradients: number[][] }, box: VariableBound[]): boolean {
+  const freeOf = freeColumnsOf(rows.equalityGradients, box);
+  return isInequalityReductionUnrepresentable(rows.equalityGradients.map(freeOf), rows.inequalityGradients.map(freeOf));
+}
+
+/** Whether scipy's triangular solve for the equalities' part of the step overflows over the free coordinates. */
+function isFreeEqualitySolveUnrepresentable(rows: { equalityGradients: number[][]; equalityValues: number[] }, box: VariableBound[]): boolean {
+  return isEqualitySolveUnrepresentable(rows.equalityGradients.map(freeColumnsOf(rows.equalityGradients, box)), rows.equalityValues);
+}
+
+/** A row's entries over the coordinates the box leaves free. */
+function freeColumnsOf(rows: number[][], box: VariableBound[]): (row: number[]) => number[] {
+  const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
+  return (row) => row.filter((_, k) => free[k]);
+}
+
+const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);
+
+/** Restoration where the linearised rows cannot be met; #N/A with a constraint LAMBDA, whose linearisation restoration
+ *  would follow is only differenced. */
+function restoredOrUnmet(search: Search, state: State): Outcome {
+  if (hasLambdaRows(search.problem)) return NA_ERROR;
+  return restored(search, state) ?? NA_ERROR;
 }
 
 /** A Gauss–Newton step toward the constraints from an infeasible point; null when no such step lowers their miss. */
@@ -330,19 +485,35 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, failureShaped: false } };
 }
 
-/** The constrained minimum from the start (moved into the box): #N/A when the constraints cannot be met, #NUM! when a
- *  gradient or the subproblem fails, unconverged when the budget runs out. */
-export function constrainedMinimum(problem: ConstrainedProblem): Read<ConstrainedResult> {
-  const search: Search = { problem, evaluations: 0, spent: false };
-  const x = clipped(problem.start, problem.box);
-  if (1 + gradientCost(problem) > problem.evaluations) return { x, value: NaN, evaluations: 0, converged: false };
+/** Whether the constraints' Jacobian, differenced where a constraint LAMBDA is given, outgrows a table. */
+const isJacobianTooLarge = (values: Values, x: number[]): boolean => (values.inequality.length + values.equality.length) * x.length > MAX_TABLE_CELLS;
+
+/** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a
+ *  constraint LAMBDA answers anything but numbers. */
+function firstIterate(search: Search, x: number[]): Read<Iterate> {
   const value = objectiveAt(search, x);
-  const values = valuesAt(problem, x);
+  const values = valuesAt(search, x);
+  if (search.malformed) return VALUE_ERROR;
+  if (isSpreadsheetErrorValue(values)) return values;
+  if (hasLambdaRows(search.problem) && isJacobianTooLarge(values, x)) return NUM_ERROR;
   const first = iterateAt(search, x, value, values);
+  return search.malformed ? VALUE_ERROR : first;
+}
+
+/** The constrained minimum from the start (moved into the box): a constraint's error at the start, #VALUE! when a
+ *  constraint LAMBDA answers anything but numbers or changes its count, #N/A when the constraints cannot be met,
+ *  #NUM! when a gradient or the subproblem fails, unconverged when the budget runs out. A constraint's error at a
+ *  later point rejects that point, as f's error counts as +∞. */
+export function constrainedMinimum(problem: ConstrainedProblem): Read<ConstrainedResult> {
+  const search: Search = { problem, evaluations: 0, counts: {}, malformed: false, spent: false };
+  const x = clipped(problem.start, problem.box);
+  if (pointCost(problem) + jacobianCost(problem) > problem.evaluations) return { x, value: NaN, evaluations: 0, converged: false };
+  const first = firstIterate(search, x);
   if (isSpreadsheetErrorValue(first)) return first;
+  const { values } = first;
   const state = {
     current: {
       at: first,
@@ -350,16 +521,26 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
       updates: 0,
       settled: false,
+      failureShaped: false,
     },
   };
-  for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {
+  const iterations = hasLambdaRows(problem) ? SCIPY_MAX_ITERATIONS : MAX_ITERATIONS;
+  for (let iteration = 0; iteration < iterations && search.evaluations < problem.evaluations; iteration += 1) {
     const outcome = advance(search, state.current);
-    if (search.spent) return result(search, state.current.at, false);
-    if (isSpreadsheetErrorValue(outcome)) return outcome;
-    if ("done" in outcome) return result(search, state.current.at, outcome.done);
-    state.current = outcome.next;
+    const ended = endOf(search, state.current, outcome);
+    if (ended) return ended;
+    if ("next" in outcome) state.current = outcome.next;
   }
-  return result(search, state.current.at, false);
+  const outOfMoves = hasLambdaRows(problem) && search.evaluations < problem.evaluations;
+  return (outOfMoves && endOf(search, state.current, advance(search, state.current, true))) || result(search, state.current.at, false);
+}
+
+/** The answer an iteration's outcome settles, if any: a further state settles nothing. */
+function endOf(search: Search, current: State, outcome: Outcome): Read<ConstrainedResult> | undefined {
+  if (search.malformed) return VALUE_ERROR;
+  if (search.spent) return result(search, current.at, false);
+  if (isSpreadsheetErrorValue(outcome)) return outcome;
+  return "done" in outcome ? result(search, current.at, outcome.done) : undefined;
 }
 
 const result = (search: Search, at: Iterate, converged: boolean): ConstrainedResult => ({
