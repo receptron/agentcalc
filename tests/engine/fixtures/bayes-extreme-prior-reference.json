@@ -1,0 +1,292 @@
+{
+  "cases": [
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(1,1,1,2,0.5,1e-20,\"prob_b_better\")",
+      "expected": [8.862943611198906e-21]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e-20,1,\"expected_loss\")",
+      "expected": [1e-20]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,951,480,592,1,1,\"expected_loss\")",
+      "expected": [6.608759902847088e-295]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(224,896,311,370,0.4202391135801815,1.4235136862682347,\"expected_loss\")",
+      "expected": [5.7845778520204096e-90]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,5,3,9,1,1e+300,\"expected_loss\")",
+      "expected": [6.25e-302]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,350,550,550,1,1,\"expected_loss\")",
+      "expected": [6.168632889190005e-264]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e-200,1e-200,\"expected_loss\")",
+      "expected": [0.25]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(8999,8999,9999,9999,1,1e+280,\"expected_loss\")",
+      "expected": [3.639675172459585e-292]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,0.5,1e+308,\"expected_loss\")",
+      "expected": [3.183098861837906e-309]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1,1e-20,\"expected_loss\")",
+      "expected": [1e-20]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1,1e-200,\"expected_loss\")",
+      "expected": [1e-200]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(5,10,6,10,1,1,\"expected_loss\")",
+      "expected": [0.043842823170458116]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(6,10,7,10,1,1,\"expected_loss\")",
+      "expected": [0.041621797460402926]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e+308,3,\"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1,1e+308,\"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,4294967296,0,4294967296,1,1e+308,\"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e-08,1e+308,\"expected_loss\")",
+      "expected": [1e-316]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e+308,1e-08,\"expected_loss\")",
+      "expected": [1e-316]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e-08,1e+307,\"expected_loss\")",
+      "expected": [9.9999999e-316]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,1,1,1e-20,1e-20,\"expected_loss\")",
+      "expected": [5e-21]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,1,1,1e-200,1e-200,\"expected_loss\")",
+      "expected": [5e-201]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,1,1,1e-21,1e-20,\"expected_loss\")",
+      "expected": [9.09090909090909e-22]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,3999999999,19,19,1,1,\"expected_loss\")",
+      "expected": [5.531778396463217e-184]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,2.51e-307,1,\"prob_b_better\")",
+      "expected": [0.5]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,2.51e-307,1,\"expected_loss\")",
+      "expected": [2.51e-307]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,2,2,1,1e+308,\"prob_b_better\")",
+      "expected": [0.875]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(2,2,0,0,1,1e+308,\"prob_b_better\")",
+      "expected": [0.125]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(5,6,3,3,1,1e-310,\"expected_loss\")",
+      "expected": [9.34807256236e-312]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1,1e+308,\"expected_loss\")",
+      "expected": [5e-309]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,529,536,536,1,1,\"expected_loss\")",
+      "expected": [2.5e-323]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(1165,1165,0,299,0.5,1,\"prob_b_better\")",
+      "expected": [3.5e-323]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,300,100,100,3,1,\"expected_loss\")",
+      "expected": [4.130477148071054e-98]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(583,583,24,596,0.5,0.5,\"prob_b_better\")",
+      "expected": [1.7221787065e-313]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(2055,2953,7,9,1,0.0030164859592923822,\"prob_b_better\")",
+      "expected": [0.8100880482553521]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(67,95,169,825,0.002312583328608707,9.727485961244828e+203,\"prob_b_better\")",
+      "expected": [0.9999999999932637]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(3,3,240,1133,0.028653479729479386,1e+200,\"lift_interval\")",
+      "expected": [31.65718216905385, 380.46137312846895]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(74,88,2,2,0.01278171750978006,1.0900087300692756e+154,\"lift_interval\")",
+      "expected": [-0.9966905699416855, -0.9220402543670438]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(17,18,473,673,6.998068624357226e-280,3.8033984948694374e+106,\"expected_loss\")",
+      "expected": [7.258402676841425e-225]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e+16,1e+16,\"expected_loss\")",
+      "expected": [1.9947114020071633e-9],
+      "narrow": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1000000000000.0,1e+308,\"expected_loss\")",
+      "expected": [5.641895835476858e-303],
+      "narrow": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e+308,1000000000000.0,\"expected_loss\")",
+      "expected": [5.641895835476858e-303],
+      "narrow": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1e+18,1e+18,\"prob_b_better\")",
+      "expected": [0.5],
+      "narrow": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,0,0,1000000000000.0,1e+308,\"prob_b_better\")",
+      "expected": [0.5],
+      "narrow": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,89,17999,17999,1,1,\"expected_loss\")",
+      "expected": [6.939224406139083e-250],
+      "deepTail": true
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,119,5999,6000,1,1,\"expected_loss\")",
+      "expected": [1.6447437005709898e-257],
+      "deepTail": true
+    },
+    {
+      "kind": "point",
+      "x": 0.25,
+      "alpha": 481,
+      "beta": 113,
+      "expected": 4.1622098152029714e-184
+    },
+    {
+      "kind": "point",
+      "x": 0.3,
+      "alpha": 481,
+      "beta": 113,
+      "expected": 2.816903636911527e-149
+    },
+    {
+      "kind": "point",
+      "x": 0.5,
+      "alpha": 481,
+      "beta": 113,
+      "expected": 1.4179074630386745e-58
+    },
+    {
+      "kind": "point",
+      "x": 0.05,
+      "alpha": 2.5,
+      "beta": 4,
+      "expected": 0.00010599133546682617
+    },
+    {
+      "kind": "point",
+      "x": 0.2,
+      "alpha": 1,
+      "beta": 1,
+      "expected": 0.020000000000000004
+    },
+    {
+      "kind": "point",
+      "x": 0.4,
+      "alpha": 0.3,
+      "beta": 0.2,
+      "expected": 0.1055029351773731
+    },
+    {
+      "kind": "point",
+      "x": 1e-25,
+      "alpha": 1e-20,
+      "beta": 1,
+      "expected": 1e-25
+    },
+    {
+      "kind": "point",
+      "x": 9.5e-196,
+      "alpha": 100000,
+      "beta": 1e200,
+      "expected": 3.2259704086673788e-257
+    }
+  ]
+}

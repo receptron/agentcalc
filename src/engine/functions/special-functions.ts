@@ -179,7 +179,7 @@ function betaPowerSeries(y: number, logFront: number, p: number, q: number): num
 }
 
 /** ln(x^a (1 − x)^b / B(a, b)), the same for I_x(a, b) and I_(1−x)(b, a). */
-function betaFront(logX: number, logComplement: number, x: number, complement: number, a: number, b: number): BetaFront {
+export function betaFront(logX: number, logComplement: number, x: number, complement: number, a: number, b: number): BetaFront {
   if (takesStirlingFront(a, b)) {
     return stirlingLogFront({ logX, logComplement, a, b, lambda: exactLambda(a, b, x, complement), remainders: stirlingDifference(a, b) });
   }
