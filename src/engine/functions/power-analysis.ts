@@ -108,8 +108,11 @@ function cellsArg(args: string[], context: FunctionContext): Read<number> {
 /** A power (1 − power when `miss`) at a noncentrality, total n, level and count of groups or bins. */
 type CellsPower = (noncentrality: number, nobs: number, alpha: number, cells: number, miss: boolean) => number;
 
+// Any noncentrality the mixtures sum in a few terms: NaN power there is a critical value that cannot be had at this n, for every effect size.
+const PROBE_NONCENTRALITY = 1;
+
 /** The question solved: at a fixed n the power depends on the effect size only through λ = effect² n, so an effect size is solved as λ and answered from it, which keeps a large n from starting the search at a huge λ. */
-function cellsAnswer(question: PowerQuestion, design: TestDesign, powerOf: CellsPower, cells: number, smallestNobs: number): number | SpreadsheetError {
+export function cellsAnswer(question: PowerQuestion, design: TestDesign, powerOf: CellsPower, cells: number, smallestNobs: number): number | SpreadsheetError {
   const byEffect =
     (miss: boolean): PowerOf =>
     (effect, nobs, { alpha }) =>
@@ -119,6 +122,8 @@ function cellsAnswer(question: PowerQuestion, design: TestDesign, powerOf: Cells
     (miss: boolean): PowerOf =>
     (noncentrality, nobs, { alpha }) =>
       powerOf(noncentrality, nobs, alpha, cells, miss);
+  if (question.nobs !== null && question.power !== null && Number.isNaN(powerOf(PROBE_NONCENTRALITY, question.nobs, design.alpha, cells, false)))
+    return NUM_ERROR;
   const noncentrality = solvePower(question, design, byNoncentrality(false), { smallestNobs, missOf: byNoncentrality(true) });
   return typeof noncentrality === "number" ? effectOf(noncentrality, question.nobs ?? Number.NaN) : noncentrality;
 }

@@ -41,11 +41,11 @@ function bracketBeforeNaN(f: (x: number) => number, target: number, bracket: Bra
 
 /** [low, high] with f(low) < target ≤ f(high), f rising, found by doubling high; null when none is. */
 function bracketFrom(f: (x: number) => number, target: number, low: number): Bracket | null {
-  const state = { low, high: Math.max(2 * low, 1), doublings: 0 };
+  const state = { low, high: Math.min(Math.max(2 * low, 1), Number.MAX_VALUE), doublings: 0 };
   while (f(state.high) < target) {
-    if (state.doublings >= MAX_DOUBLINGS || !Number.isFinite(state.high)) return null;
+    if (state.doublings >= MAX_DOUBLINGS || state.high === Number.MAX_VALUE) return null;
     state.low = state.high;
-    state.high *= 2;
+    state.high = Math.min(2 * state.high, Number.MAX_VALUE);
     state.doublings += 1;
   }
   return Number.isNaN(f(state.high)) ? bracketBeforeNaN(f, target, state) : state;

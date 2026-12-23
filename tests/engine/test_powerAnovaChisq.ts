@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick } from "./seededRandom.ts";
-import { anovaPower, chiSquarePower } from "../../src/engine/functions/power-analysis-math.ts";
+import { anovaPower, anovaPowerAt, chiSquarePower, type TestDesign } from "../../src/engine/functions/power-analysis-math.ts";
+import { cellsAnswer } from "../../src/engine/functions/power-analysis.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { MAX_MIXTURE_TERMS, noncentralChiSquareTail, noncentralFTail, poissonMixture } from "../../src/engine/functions/noncentral-tails-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -129,7 +131,9 @@ describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
     assert.equal(one("=POWER.ANOVA(NA(), 50)"), "#N/A");
     assert.equal(one("=POWER.ANOVA(0.3, 50, 0.05, , 3, 1)"), "#ERROR!");
   });
+});
 
+describe("POWER.ANOVA's and POWER.CHISQ's solves", () => {
   it("solve an effect size at any n, above 1 for an ANOVA, and next to a power of 1", () => {
     // brentq over statsmodels 0.15.0's FTestAnovaPower().power and GofChisquarePower().power.
     near(one("=POWER.ANOVA(, 100000000, , 0.8)"), 0.00028015818139189827, TIGHT_TOLERANCE, "anova large n");
@@ -171,8 +175,23 @@ describe("POWER.ANOVA's and POWER.CHISQ's arguments", () => {
     near(one("=POWER.CHISQ(1.5e154, 3e-308)"), 0.7383022676597948, POWER_TOLERANCE, "power");
   });
 
-  it("answer #NUM! at once where the F critical value cannot be had", () => {
+  it("answer #NUM! at once where the F critical value cannot be had, for the power and for an effect size", () => {
     assert.equal(one("=POWER.ANOVA(0.3, 2.001)"), "#NUM!");
+    const counted = { calls: 0 };
+    const counting = (noncentrality: number, nobs: number, alpha: number, groups: number, miss: boolean): number => (
+      counted.calls++,
+      anovaPowerAt(noncentrality, nobs, alpha, groups, miss)
+    );
+    const design: TestDesign = { alpha: 0.05, ratio: 1, alternative: "two-sided" };
+    assert.deepEqual(cellsAnswer({ effect: null, nobs: 2.001, power: 0.8 }, design, counting, 2, 4), NUM_ERROR);
+    assert.equal(counted.calls, 1);
+    assert.ok(typeof cellsAnswer({ effect: null, nobs: 2.3, power: 0.838 }, design, counting, 2, 4) === "number");
+  });
+
+  it("search n up to the largest number, and no further", () => {
+    // scipy 1.18.1: brentq of ncx2.sf(chi2.isf(0.05, 1), 1, λ) = 0.8, over 2.5e-154²; n 1.96e308 would be needed at 2e-154.
+    near(one("=POWER.CHISQ(2.5e-154, , , 0.8)"), 1.2558176814921927e308, TIGHT_TOLERANCE, "finite");
+    assert.equal(one("=POWER.CHISQ(2e-154, , , 0.8)"), "#NUM!");
   });
 
   it("search an ANOVA's n from 2 per group and a goodness-of-fit n from 2: a power those already have is #NUM!", () => {
