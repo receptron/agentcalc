@@ -26,7 +26,8 @@ as ν shrinks, left the root many units from mpmath's at #152's examples.
 - `student-quantile-polish-math.ts`: one Newton step from the search's root, share = ±excess · target/(t·f(t)), the
   rate taken through ln(t²/ν), because t² overflows long before t·f(t) underflows. The step is taken for
   2⁻²⁶ ≤ ν < 1, a target that is a normal double at scale 1 (`readsPairResidual`: a subnormal tail is worked at a
-  scale, and half a two-sided p below the smallest normal is rounded, so neither is the probability itself), and a
+  scale, and half a two-sided p below the smallest normal, or the one just below twice it whose half rounds up to it, is
+  rounded, so neither is the probability itself; `TailTarget.exact` carries that from the caller), and a
   step under 2⁻³⁰ of t (a longer one means the search stopped at its cap on purpose). The ν floor makes the decision
   independent of q on one route. Where the measure is ½ less the other series the step's error is 2⁻⁸⁶ · ½/(t·f(t));
   at such a central root t² ≥ ν and the tail is at least ¼, so t·f(t) ≥ ν/8 and the error is at most 2⁻⁵⁸ from the

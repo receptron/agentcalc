@@ -10,6 +10,7 @@ import {
   isCappedStudentCriticalPastCap,
   studentCritical,
   studentQuantile,
+  studentTwoTailQuantile,
   studentUpperQuantile,
 } from "../../src/engine/functions/distribution-math.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
@@ -110,6 +111,14 @@ const isCapSideRow = (value: unknown): value is CapSideRow =>
   ["level", "df"].every((key) => typeof Reflect.get(value, key) === "number") &&
   typeof Reflect.get(value, "past") === "boolean";
 const CAP_SIDES = groupOf("capSides", isCapSideRow);
+interface HalfRow {
+  p: number;
+  df: number;
+  t: number;
+}
+const isHalfRow = (value: unknown): value is HalfRow =>
+  typeof value === "object" && value !== null && ["p", "df", "t"].every((key) => typeof Reflect.get(value, key) === "number");
+const HALVES = groupOf("halves", isHalfRow);
 // Boundary rows that are a q and the next double at the same ν.
 const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
@@ -234,6 +243,13 @@ describe("the polishing step's parts", () => {
       assert.equal(typeof pairRootShare(t, df, target, falling), "number");
       assert.equal(certainPairRootShare(t, df, target, falling), undefined, `ν ${df}, t ${t}`);
     });
+  });
+
+  it("polishes a two-sided p whose half is exact, and not the p below it, whose half rounds to the same double", () => {
+    const [rounded, exact] = HALVES;
+    assert.equal(rounded.p / 2, exact.p / 2);
+    assert.ok(unitsApart(studentTwoTailQuantile(exact.p, exact.df), exact.t) <= UNITS_ALLOWED);
+    assert.notEqual(studentTwoTailQuantile(rounded.p, rounded.df), studentTwoTailQuantile(exact.p, exact.df));
   });
 
   it("reads the pair residual only for a normal target at scale 1", () => {

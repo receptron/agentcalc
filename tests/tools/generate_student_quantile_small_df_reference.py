@@ -69,6 +69,10 @@ RELATIVE_RESIDUAL_ERROR = mpmath.mpf(2) ** -86
 CAP_SIDE_LEVEL = 1.0710802328657323e-5
 CAP_SIDE_DF = 1.4901161193957747e-8
 CAP_SIDES = [(CAP_SIDE_LEVEL, CAP_SIDE_DF), (CAP_SIDE_LEVEL * (1 - 2.0**-40), CAP_SIDE_DF)]
+# Two-sided p whose halves are the same double: Codex's round-6 p, whose half rounds up to the smallest normal double,
+# and the next p up, whose half is exact. The root is that of the exact half, mpf(p) / 2.
+HALF_DF = 0.9974075034014024
+HALVES = [2.0**-1021 - sys.float_info.min * sys.float_info.epsilon, 2.0**-1021]
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)
@@ -162,6 +166,10 @@ def cap_side_row(level, df):
     return {"level": level, "df": df, "past": bool(measure(BRACKET_CAP, df, False) < mpmath.mpf(level) / 2)}
 
 
+def half_row(p):
+    return {"p": p, "df": HALF_DF, "t": float(quantile(mpmath.mpf(p) / 2, HALF_DF, LARGEST_DOUBLE))}
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
     assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
@@ -173,7 +181,9 @@ def main():
     groups = {"examples": examples, "drawn": drawn, "boundaries": boundaries, "criticals": criticals, "complemented": complemented}
     sides = [cap_side_row(level, df) for level, df in CAP_SIDES]
     assert [row["past"] for row in sides] == [True, False], "the cap-side rows lost their sides"
-    FIXTURE.write_text(json.dumps({**groups, "uncertain": uncertain_rows(), "capSides": sides}, indent=2) + "\n")
+    assert HALVES[0] / 2 == HALVES[1] / 2 and HALVES[0] < HALVES[1], "the two-sided p no longer share a half"
+    halves = [half_row(p) for p in HALVES]
+    FIXTURE.write_text(json.dumps({**groups, "uncertain": uncertain_rows(), "capSides": sides, "halves": halves}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

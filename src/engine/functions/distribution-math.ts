@@ -198,17 +198,37 @@ interface QuantileEquation {
   scale: number;
   rule: BracketRule;
   reachesTarget?: (t: number, df: number) => boolean;
+  /** Whether the pair residual may read this target: it is the probability itself, a normal double at scale 1. */
+  readsPair: boolean;
 }
 
+/** A tail target `scaled` = q · `scale`; `exact` is false where forming it rounded the probability away. */
+interface TailTarget {
+  scaled: number;
+  scale: number;
+  exact: boolean;
+}
+
+const tailTarget = (scaled: number, scale = 1, exact = true): TailTarget => ({ scaled, scale, exact });
+
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
- *  P(0 < T < t) = `massTarget` instead, ½ − q unless the caller has it exactly, which ½ − q is from q = ¼ up. A tail target is `scaledTarget` / `scale`, a subnormal
+ *  P(0 < T < t) = `massTarget` instead, ½ − q unless the caller has it exactly, which ½ − q is from q = ¼ up. A tail target is `scaled` / `scale`, a subnormal
  *  one compared at its scale. */
-function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule, massTarget = 0.5 - q): QuantileEquation {
+function quantileEquation(q: number, tail: TailTarget, rule: BracketRule, massTarget = 0.5 - q): QuantileEquation {
   if (isCentralProbability(q)) {
     const target = massTarget;
-    return { measure: studentCentralMass, target, falling: false, scale: 1, rule, reachesTarget: (t, df) => studentCentralMassReaches(t, df, target) };
+    const reachesTarget = (t: number, df: number): boolean => studentCentralMassReaches(t, df, target);
+    return { measure: studentCentralMass, target, falling: false, scale: 1, rule, reachesTarget, readsPair: readsPairResidual(target, 1) };
   }
-  return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule };
+  const { scaled, scale, exact } = tail;
+  return {
+    measure: (t, df) => studentUpperTail(t, df, scale),
+    target: scaled,
+    falling: true,
+    scale,
+    rule,
+    readsPair: exact && readsPairResidual(scaled, scale),
+  };
 }
 
 const directionOf = (equation: QuantileEquation): number => (equation.falling ? 1 : -1);
@@ -219,7 +239,7 @@ const isBelowRoot = (equation: QuantileEquation, value: number): boolean => dire
  *  sign is certain, else the central mass's own test, else the rounded measure. A rounded measure at a cap can be off
  *  by more than the root's distance from it. */
 function isBelowRootAtCap(equation: QuantileEquation, t: number, df: number): boolean {
-  const share = readsPairResidual(equation.target, equation.scale) ? certainPairRootShare(t, df, equation.target, equation.falling) : undefined;
+  const share = equation.readsPair ? certainPairRootShare(t, df, equation.target, equation.falling) : undefined;
   if (share !== undefined) return share > 0;
   if (equation.reachesTarget !== undefined) return !equation.reachesTarget(t, df);
   return isBelowRoot(equation, equation.measure(t, df));
@@ -245,14 +265,14 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
 /** Student's t density at 0, the normal's at an infinite ν. */
 const studentDensityAtZero = (df: number): number => (df === Number.POSITIVE_INFINITY ? 1 / SQRT_2PI : studentDensity(0, df));
 
-/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`; a central one as `massTarget`. */
-function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
+/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `tail`; a central one as `massTarget`. */
+function studentUpperQuantileHalf(q: number, df: number, tail = tailTarget(q), rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
   if (massTarget === 0) return 0;
-  const equation = quantileEquation(q, scaledTarget, scale, rule, massTarget);
+  const equation = quantileEquation(q, tail, rule, massTarget);
   const bracket = { low: 0, high: upperBracket(equation, df) };
   if (Number.isNaN(bracket.high)) return Number.NaN;
   // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
-  const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
+  const seed = tail.scaled > 0 ? Math.max(q, Number.MIN_VALUE) : q;
   const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
     const next = newtonStep(state.t, equation, df, bracket);
@@ -261,21 +281,21 @@ function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale
     if (converged) break;
   }
   // Bounded by the rule's cap, not the bracket: the rounded measure can stop the doubling a few units short of the root.
-  return readsPairResidual(equation.target, equation.scale) ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), rule.cap) : state.t;
+  return equation.readsPair ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), rule.cap) : state.t;
 }
 
 /** The t with P(T > t) = q, for 0 < q < 1. */
 export function studentUpperQuantile(q: number, df: number): number {
   if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df));
   const scale = targetScale(q);
-  return studentUpperQuantileHalf(q, df, q * scale, scale);
+  return studentUpperQuantileHalf(q, df, tailTarget(q * scale, scale));
 }
 
 /** The t with P(T > t) = q for a normal q, its bracket stopped below the largest double: the cap is answered where
  *  the root is past it. */
 export function cappedStudentUpperQuantile(q: number, df: number): number {
-  if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df, 1 - q, 1, CAPPED_BELOW_LARGEST));
-  return studentUpperQuantileHalf(q, df, q, 1, CAPPED_BELOW_LARGEST);
+  if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df, tailTarget(1 - q), CAPPED_BELOW_LARGEST));
+  return studentUpperQuantileHalf(q, df, tailTarget(q), CAPPED_BELOW_LARGEST);
 }
 
 /** The t ≥ 0 with P(|T| > t) = 1 − level for 0 < level < 1. In the body the mass P(0 < T < t) = level/2 is solved
@@ -285,7 +305,7 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
  *  always below the cap. */
 function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
   const closed = tinyFreedomCritical(level, df) ?? linearCritical(level, df, studentDensityAtZero(df));
-  return closed ?? studentUpperQuantileHalf((1 - level) / 2, df, (1 - level) / 2, 1, rule, level / 2);
+  return closed ?? studentUpperQuantileHalf((1 - level) / 2, df, tailTarget((1 - level) / 2), rule, level / 2);
 }
 
 export const studentCritical = (level: number, df: number): number => criticalOfLevel(level, df, TO_LARGEST_DOUBLE);
@@ -298,16 +318,18 @@ export const cappedStudentCritical = (level: number, df: number): number => crit
  *  from the rounded measure, as the search's bisection reads it. */
 export function isCappedStudentCriticalPastCap(level: number, df: number): boolean {
   const tail = (1 - level) / 2;
-  const equation = quantileEquation(tail, tail, 1, CAPPED_BELOW_LARGEST, level / 2);
-  if (!isPolishedDf(df) || !readsPairResidual(equation.target, equation.scale)) return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
+  const equation = quantileEquation(tail, tailTarget(tail), CAPPED_BELOW_LARGEST, level / 2);
+  if (!isPolishedDf(df) || !equation.readsPair) return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
   return isBelowRootAtCap(equation, BRACKET_CAP, df);
 }
 
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it
- *  is scaled, so it keeps its last bit; a normal p whose half is subnormal is halved at scale 1, as before. */
+ *  is scaled, so it keeps its last bit; a normal p whose half is subnormal is halved at scale 1, as before, and a half
+ *  that rounds is not the probability, so the pair does not read it. */
 export function studentTwoTailQuantile(p: number, df: number): number {
   const scale = targetScale(p);
-  return studentUpperQuantileHalf(p / 2, df, (p * scale) / 2, scale);
+  const half = (p * scale) / 2;
+  return studentUpperQuantileHalf(p / 2, df, tailTarget(half, scale, half * 2 === p * scale));
 }
 
 /** The t with P(T ≤ t) = p, for 0 < p < 1. */
