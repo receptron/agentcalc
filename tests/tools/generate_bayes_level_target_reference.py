@@ -12,6 +12,7 @@ and EDGE_CASES.
 It also writes tests/engine/fixtures/bayes-normal-scaled-reach-reference.json for test_bayesSubnormalCritical.ts: the
 half-width t·√(β/(α·κ)) at SUBNORMAL_T_CASES and TINY_DF_CAP_CASES.
 Regenerate with:  MPLBACKEND=Agg uv run --with mpmath==1.3.0 python -I tests/tools/generate_bayes_level_target_reference.py
+then:  npx prettier --write tests/engine/fixtures/bayes-normal-level-target-reference.json tests/engine/fixtures/bayes-normal-scaled-reach-reference.json
 """
 
 import json

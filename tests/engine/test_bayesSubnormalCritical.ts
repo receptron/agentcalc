@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { referenceCases } from "./referenceFixture.ts";
 import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
-import { cappedStudentCritical, subnormalStudentCritical } from "../../src/engine/functions/distribution-math.ts";
+import { cappedStudentCritical, studentCritical, subnormalStudentCritical } from "../../src/engine/functions/distribution-math.ts";
 import { scaledPosteriorReach } from "../../src/engine/functions/normal-posterior-reach-math.ts";
 import { SMALLEST_NORMAL } from "../../src/engine/decimalText.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
@@ -33,6 +33,12 @@ const reachCases = referenceCases("bayes-normal-scaled-reach-reference.json", is
 const cases = reachCases.filter(({ kind }) => kind === "subnormal t");
 const tinyDfCases = reachCases.filter(({ kind }) => kind === "tiny df cap");
 const relativeError = (found: unknown, expected: number): number => (typeof found === "number" ? Math.abs(found / expected - 1) : Number.POSITIVE_INFINITY);
+// ν in minimum units, and the level in minimum units near which a tiny ν's t passes the cap.
+const TINY_DF_CROSSINGS = [
+  { units: 2, crossing: 2163 },
+  { units: 10, crossing: 10808 },
+];
+const CROSSING_SPAN = 3;
 const answerOf = ({ level, df, kappa, beta }: ReachCase): unknown => normalPosterior([], { mean: 0, kappa, alpha: df / 2, beta }, level);
 
 describe("BAYES.NORMAL's half-width with a t below the normal doubles (#423)", () => {
@@ -81,5 +87,21 @@ describe("BAYES.NORMAL's half-width at ν = 2·SMALLEST beside the search's cap 
 
   it("keeps the capped critical value at or below the search's cap, its closed form included", () => {
     tinyDfCases.forEach(({ level, df }) => assert.ok(cappedStudentCritical(level, df) <= BRACKET_CAP, `${level}, ${df}`));
+  });
+
+  it("never falls from one level to the next across the cap, in either rule", () => {
+    TINY_DF_CROSSINGS.forEach(({ units, crossing }) => {
+      const levels = Array.from({ length: 2 * CROSSING_SPAN }, (_, k) => (crossing - CROSSING_SPAN + k) * Number.MIN_VALUE);
+      [studentCritical, cappedStudentCritical].forEach((critical) => {
+        const found = levels.map((level) => critical(level, units * Number.MIN_VALUE));
+        const answered = found.filter((t) => !Number.isNaN(t));
+        assert.ok(found.slice(answered.length).every(Number.isNaN), `${critical.name}: an answer after NaN`);
+        answered.slice(1).forEach((t, at) => assert.ok(t >= (answered[at] ?? 0), `${critical.name} ν ${units}·MIN: ${answered[at]} then ${t}`));
+      });
+    });
+  });
+
+  it("answers the cap with the capped rule where the closed form is past it", () => {
+    assert.equal(cappedStudentCritical(10809 * Number.MIN_VALUE, 10 * Number.MIN_VALUE), BRACKET_CAP);
   });
 });

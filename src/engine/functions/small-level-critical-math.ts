@@ -5,7 +5,6 @@
  */
 
 import { SMALLEST_NORMAL } from "../decimalText";
-import { BRACKET_CAP } from "./doubling-bracket-math";
 import type { ScaledNumber } from "./scaledNumber";
 
 // Below this share of the mass the cubic term is past a double's last digit.
@@ -36,11 +35,11 @@ const TINY = 2 ** -60;
 
 /** √ν·sinh(level/ν) where ν and the level are tiny: the density is then √ν/2 · (1 + t²/ν)^(−½) and the mass
  *  (ν/2)·asinh(t/√ν) to a double's digits; inverted, t is within 1e-12 (the log of t carries about level²/(2ν) more).
- *  Where sinh overflows, e^(level/ν)·√ν/2 as one exponential, its e^(−2·level/ν) far below a double's digits. Null at
- *  or past the search's cap, as where ν or the level is not tiny. */
+ *  Where sinh overflows, e^(level/ν)·√ν/2 as one exponential, its e^(−2·level/ν) far below a double's digits; it may
+ *  be past the largest double. Null where ν or the level is not tiny. */
 export function tinyFreedomCritical(level: number, df: number): number | null {
   if (!(df <= TINY && level <= TINY)) return null;
   const sinhForm = Math.sqrt(df) * Math.sinh(level / df);
   const t = Number.isFinite(sinhForm) ? sinhForm : Math.exp(level / df + HALF * Math.log(df) - Math.LN2);
-  return t < BRACKET_CAP ? t : null;
+  return t;
 }
