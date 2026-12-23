@@ -94,7 +94,7 @@ const scaled = (value: number): ScaledNumber => normalisedScaled({ mantissa: val
 
 /** A sum that keeps what each addition rounds away and adds it back, so a small term beside two large ones that
  *  cancel survives. */
-function compensatedSum(values: readonly number[]): number {
+export function compensatedSum(values: readonly number[]): number {
   const total = values.reduce(
     ({ sum, carry }, value) => {
       const [next, error] = twoSum(sum, value);
@@ -103,6 +103,14 @@ function compensatedSum(values: readonly number[]): number {
     { sum: 0, carry: 0 },
   );
   return total.sum + total.carry;
+}
+
+/** Σ wᵢxᵢ / n, the x brought near 1 first and added with compensation, so that neither a far x overflows the sum nor
+ *  two far ones that cancel take a near one with them. */
+export function weightedMean(values: readonly number[], weights: readonly number[]): number {
+  const exponent = exponentOf(values);
+  const terms = values.map((x, i) => (weights[i] ?? 0) * timesPowerOfTwo(x, -exponent));
+  return timesPowerOfTwo(compensatedSum(terms) / values.length, exponent);
 }
 
 /** The sum of scaled numbers, in the units of the largest exponent among them. */

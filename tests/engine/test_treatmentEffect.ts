@@ -472,6 +472,43 @@ describe("TREATMENT.EFFECT where an arm's predictions are not needed", () => {
   });
 });
 
+describe("TREATMENT.EFFECT averaging far predictions", () => {
+  const valueOf = ({ mantissa, exponent }: { mantissa: number; exponent: number }): number => mantissa * 2 ** exponent;
+  const valuesOf = (answer: TreatmentEffect | SpreadsheetError): number[][] => {
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    return [answer.estimates.map(valueOf), answer.errors.map(valueOf)];
+  };
+  const far = 2 ** 60;
+  const REGRESSION_METHODS = ["ra", "ipwra", "aipw"] as const;
+
+  it("keeps the control fit's constant when its predictions at far rows cancel", () => {
+    REGRESSION_METHODS.forEach((method) => {
+      const [estimates] = valuesOf(treatmentEffect({ ys: [0, 3, 3, 4, 4, 4], ts: [0, 0, 0, 1, 1, 1], columns: [[-1, 0, 1, -far, 0, far]] }, method, "ate"));
+      assert.deepEqual(estimates, [2, 2, 4], method);
+    });
+  });
+
+  it("keeps a far population's small mean in the error", () => {
+    const [, errors] = valuesOf(treatmentEffect({ ys: [1, -2, 1, 2, 2, 2], ts: [0, 0, 0, 1, 1, 1], columns: [[-1, 0, 1, -far, 1, far]] }, "ra", "ate"));
+    assert.ok(close(errors[0], Math.sqrt(2 / 3 + 1 / 72)), JSON.stringify(errors));
+  });
+
+  it("answers in either order when the basis at far rows sums past the doubles", () => {
+    const [near, distant] = [2 ** -520, 2 ** 503];
+    const ys = [1, -1, -1, 1, 2, 2, 2, 2];
+    const ts = [0, 0, 0, 0, 1, 1, 1, 1];
+    [
+      [-distant, -distant, distant, distant],
+      [-distant, distant, -distant, distant],
+    ].forEach((treatedXs) =>
+      REGRESSION_METHODS.forEach((method) => {
+        const [estimates, errors] = valuesOf(treatmentEffect({ ys, ts, columns: [[-near, 0, 0, near, ...treatedXs]] }, method, "ate"));
+        assert.ok(close(estimates[0], 2) && close(errors[0], 1 / 2), `${method} ${JSON.stringify([estimates, errors])}`);
+      }),
+    );
+  });
+});
+
 describe("TREATMENT.EFFECT on a near-collinear design", () => {
   const ys = [1, -1, -1, 1, 1.4, 1.4, 1.4, 1.4];
   const ts = [0, 0, 0, 0, 1, 1, 1, 1];

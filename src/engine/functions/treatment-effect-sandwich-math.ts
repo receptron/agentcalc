@@ -2,7 +2,8 @@
  * TREATMENT.EFFECT's standard errors: statsmodels' TreatmentEffect stacks the estimating equations of the two potential
  * outcome means, the arm regressions the method uses and the logit's scores, all exactly identified, and takes their
  * HC0 sandwich G⁻¹ S G⁻ᵀ / n with S the moments' covariance. statsmodels differentiates the moments numerically; here
- * each observation's Jacobian is written out and summed in place. A contrast's variance is taken from each
+ * each observation's Jacobian is written out and summed in place, except each POM's derivatives in its arm's
+ * coefficients, the population's mean basis, which are averaged whole. A contrast's variance is taken from each
  * observation's influence, c·G⁻¹(ψᵢ − ψ̄), before squaring, so that one POM's error does not come from subtracting
  * covariances far larger than it. Each arm's outcomes come in that arm's own units, 2^exponent: the equations are
  * equivariant in each arm's outcomes apart, so each POM's influence is in its arm's units, and units are brought
@@ -13,7 +14,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exponentOf, normalisedScaled } from "./treatment-effect-scale-math";
+import { exponentOf, normalisedScaled, weightedMean } from "./treatment-effect-scale-math";
 import type { Method, Propensity, Weighted } from "./treatment-effect-weights-math";
 
 /** One observation: its logit design row and each arm regression's (the constant first), outcome (in its arm's
@@ -111,17 +112,15 @@ function addIpwMeans(target: Target, layout: Layout, pom: readonly number[], o: 
 }
 
 /** RA's and IPWRA's: each arm's prediction, weighted by the row's population share, less its POM. */
-function addRegressionMeans(target: Target, layout: Layout, pom: readonly number[], o: Observation): void {
+function addRegressionMeans(target: Target, _layout: Layout, pom: readonly number[], o: Observation): void {
   place(target, 0, [o.share * (o.predictions[0] - (pom[0] ?? 0)), o.share * (o.predictions[1] - (pom[1] ?? 0))]);
   addOuter(target, [0, 0], [[1, 0], [1]], -o.share);
   addOuter(target, [1, 1], [[1], [1]], -o.share);
-  addOuter(target, [0, layout.control ?? 0], [[1], o.zArms[0]], o.share);
-  addOuter(target, [1, layout.treated ?? 0], [[1], o.zArms[1]], o.share);
 }
 
 /** AIPW's arm means at a row: each arm's prediction, the row's own arm's corrected by its residual over the
  *  probability of that arm. */
-export function augmentedMeans({ y, treated, propensity, predictions }: Observation): [number, number] {
+function augmentedMeans({ y, treated, propensity, predictions }: Observation): [number, number] {
   const [control, treatedMean] = predictions;
   return treated ? [control, treatedMean + (y - treatedMean) / propensity.p] : [control + (y - control) / propensity.q, treatedMean];
 }
@@ -134,9 +133,35 @@ function addAugmentedMeans(target: Target, layout: Layout, pom: readonly number[
   place(target, 0, [means[0] - (pom[0] ?? 0), means[1] - (pom[1] ?? 0)]);
   addOuter(target, [0, 0], [[1, 0], [1]], -1);
   addOuter(target, [1, 1], [[1], [1]], -1);
-  addOuter(target, [0, layout.control ?? 0], [[1], o.zArms[0]], o.treated ? 1 : 1 - 1 / q);
-  addOuter(target, [1, layout.treated ?? 0], [[1], o.zArms[1]], o.treated ? 1 - 1 / p : 1);
   addOuter(target, [Number(o.treated), layout.logit ?? 0], [[1], o.z], o.treated ? (-residual * q) / p : (residual * p) / q);
+}
+
+/** Each arm's basis averaged over the rows with a weight for each, column by column. */
+export const basisMeans = (observations: readonly Observation[], arm: number, weightOf: (o: Observation) => number): number[] =>
+  (observations[0]?.zArms[arm] ?? []).map((_, j) =>
+    weightedMean(
+      observations.map((o) => o.zArms[arm]?.[j] ?? 0),
+      observations.map(weightOf),
+    ),
+  );
+
+/** How much each row's prediction from an arm counts in that arm's POM: RA's and IPWRA's population share, and for
+ *  AIPW 1 less what the row's own-arm correction takes back. */
+const PREDICTION_WEIGHTS: Record<Method, ((o: Observation) => number)[]> = {
+  ipw: [],
+  ra: [(o) => o.share, (o) => o.share],
+  ipwra: [(o) => o.share, (o) => o.share],
+  aipw: [(o) => (o.treated ? 1 : 1 - 1 / o.propensity.q), (o) => (o.treated ? 1 - 1 / o.propensity.p : 1)],
+};
+
+/** G's derivatives of each POM in its arm's coefficients, the mean of the weighted basis, written in whole rather than
+ *  summed row by row so that far rows neither overflow nor cancel a near one away. */
+function placeMeanDerivatives(mean: Matrix, method: Method, layout: Layout, observations: readonly Observation[]): void {
+  PREDICTION_WEIGHTS[method].forEach((weightOf, arm) => {
+    const at = arm === 0 ? layout.control : layout.treated;
+    const row = mean[arm];
+    if (at !== null && row) basisMeans(observations, arm, weightOf).forEach((value, j) => (row[at + j] = value));
+  });
 }
 
 const MEANS: Record<Method, (target: Target, layout: Layout, pom: readonly number[], o: Observation) => void> = {
@@ -156,11 +181,11 @@ function momentsOf(method: Method, layout: Layout, pom: readonly number[], o: Ob
 }
 
 /** Each observation's influence on POM0 and POM1: the first two entries of G⁻¹(ψᵢ − ψ̄), G the mean Jacobian. */
-function influences(moments: readonly number[][], jacobian: Matrix): number[][] | SpreadsheetError {
+function influences(moments: readonly number[][], meanJacobian: Matrix): number[][] | SpreadsheetError {
   const n = moments.length;
-  const inverted = inverse(jacobian.map((row) => row.map((value) => value / n)));
+  const inverted = inverse(meanJacobian);
   if (isSpreadsheetErrorValue(inverted)) return NUM_ERROR;
-  const mean = jacobian.map((_, j) => moments.reduce((sum, row) => sum + (row[j] ?? 0), 0) / n);
+  const mean = meanJacobian.map((_, j) => moments.reduce((sum, row) => sum + (row[j] ?? 0), 0) / n);
   const rows = inverted.slice(0, 2);
   return moments.map((row) => {
     const centred = row.map((value, j) => value - (mean[j] ?? 0));
@@ -205,7 +230,9 @@ export function standardErrors(
 ): ScaledNumber[] | SpreadsheetError {
   const jacobian = Array.from({ length: layout.size }, () => new Array<number>(layout.size).fill(0));
   const moments = observations.map((o) => momentsOf(method, layout, pom, o, jacobian));
-  const influence = influences(moments, jacobian);
+  const meanJacobian = jacobian.map((row) => row.map((value) => value / observations.length));
+  placeMeanDerivatives(meanJacobian, method, layout, observations);
+  const influence = influences(moments, meanJacobian);
   if (isSpreadsheetErrorValue(influence)) return influence;
   const contrasts = [
     [-1, 1],

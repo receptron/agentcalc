@@ -11,8 +11,8 @@ import { fitRegression } from "./linest-math";
 import { etasAt, fitLogit, logistic, type LogitData, type LogitFit } from "./logit-math";
 import { dot } from "./projection";
 import type { ScaledNumber } from "./scaledNumber";
-import { augmentedMeans, layoutOf, standardErrors, type Observation } from "./treatment-effect-sandwich-math";
-import { armColumns, armOutcomes, estimatesOf, preparedColumn } from "./treatment-effect-scale-math";
+import { basisMeans, layoutOf, standardErrors, type Observation } from "./treatment-effect-sandwich-math";
+import { armColumns, armOutcomes, compensatedSum, estimatesOf, preparedColumn, weightedMean } from "./treatment-effect-scale-math";
 import { armWeight, inverseWeight, populationShares, type Method, type Part, type Propensity } from "./treatment-effect-weights-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -30,8 +30,6 @@ export interface TreatmentEffect {
   errors: ScaledNumber[];
 }
 
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
-
 /** The logit's design by columns and by rows, and each arm regression's by rows. */
 interface Design {
   design: number[][];
@@ -39,10 +37,15 @@ interface Design {
   armRows: [control: number[][], treated: number[][]];
 }
 
-/** Each row's propensity and its two arm predictions. */
-interface FittedModels {
-  propensity: Propensity[];
+/** Each arm regression's coefficients and its predictions at every row. */
+interface ArmFits {
+  coefficients: [control: number[], treated: number[]];
   predictions: [number, number][];
+}
+
+/** Each row's propensity and the arm fits (none for IPW). */
+interface FittedModels extends ArmFits {
+  propensity: Propensity[];
 }
 
 const byRows = (columns: readonly number[][], rows: number): number[][] => Array.from({ length: rows }, (_, row) => columns.map((column) => column[row] ?? 0));
@@ -96,7 +99,7 @@ function armFit(rows: readonly number[][], ys: readonly number[], weights: reado
 
 /** Each row's predictions from the control arm's fit and the treated arm's, each arm fitted in its own basis with its
  *  rows' weights. */
-function armPredictions(armRows: Design["armRows"], ys: readonly number[], arms: readonly { treated: boolean; weight: number }[]): Read<[number, number][]> {
+function armPredictions(armRows: Design["armRows"], ys: readonly number[], arms: readonly { treated: boolean; weight: number }[]): Read<ArmFits> {
   const fits = [false, true].map((treated) =>
     armFit(
       armRows[Number(treated)],
@@ -106,7 +109,8 @@ function armPredictions(armRows: Design["armRows"], ys: readonly number[], arms:
   );
   const [control, treated] = fits;
   if (!control || !treated || isSpreadsheetErrorValue(control) || isSpreadsheetErrorValue(treated)) return NUM_ERROR;
-  return ys.map((_, row) => [dot(armRows[0][row] ?? [], control), dot(armRows[1][row] ?? [], treated)]);
+  const predictions = ys.map((_, row): [number, number] => [dot(armRows[0][row] ?? [], control), dot(armRows[1][row] ?? [], treated)]);
+  return { coefficients: [control, treated], predictions };
 }
 
 /** What a method fits besides the means: the propensities (all ½ for RA, which has none) and the arm predictions
@@ -115,14 +119,15 @@ function fittedModels(method: Method, part: Part, data: TreatmentData, design: D
   const propensity = method === "ra" ? data.ts.map(() => ({ p: 1 / 2, q: 1 / 2 })) : propensities(data.ts, design.design);
   if (isSpreadsheetErrorValue(propensity)) return propensity;
   const arms = propensity.map((at, i) => ({ treated: data.ts[i] === 1, weight: armWeight(method, part, data.ts[i] === 1, at)[0] }));
-  const predictions = method === "ipw" ? data.ys.map((): [number, number] => [0, 0]) : armPredictions(design.armRows, data.ys, arms);
-  return isSpreadsheetErrorValue(predictions) ? predictions : { propensity, predictions };
+  const fits =
+    method === "ipw"
+      ? { coefficients: [[], []] satisfies ArmFits["coefficients"], predictions: data.ys.map((): [number, number] => [0, 0]) }
+      : armPredictions(design.armRows, data.ys, arms);
+  return isSpreadsheetErrorValue(fits) ? fits : { propensity, ...fits };
 }
 
 /** Each row as an observation. */
-function observationsOf(method: Method, part: Part, data: TreatmentData, design: Design): Read<Observation[]> {
-  const models = fittedModels(method, part, data, design);
-  if (isSpreadsheetErrorValue(models)) return models;
+function observationsOf(method: Method, part: Part, data: TreatmentData, design: Design, models: FittedModels): Observation[] {
   const shares = populationShares(method === "aipw" ? "ate" : part, data.ts);
   return design.rows.map((z, i) => {
     const [treated, propensity] = [data.ts[i] === 1, models.propensity[i] ?? { p: 1 / 2, q: 1 / 2 }];
@@ -147,11 +152,31 @@ function ipwMeans(observations: readonly Observation[]): number[] {
   });
 }
 
-/** The POMs: IPW's weighted means, AIPW's augmented means, or RA's and IPWRA's share-weighted predictions. */
-function meansOf(method: Method, observations: readonly Observation[]): number[] {
+/** AIPW's correction at a row for each arm: the row's own arm's residual over its probability, 0 for the other. */
+const correctionsAt = (o: Observation): [number, number] => {
+  const own = (o.y - o.predictions[Number(o.treated)]) / (o.treated ? o.propensity.p : o.propensity.q);
+  return o.treated ? [0, own] : [own, 0];
+};
+
+/** The POMs: IPW's weighted means; RA's and IPWRA's fits at the population's share-weighted mean basis; AIPW's fits at
+ *  the mean basis plus the mean correction. A linear fit's mean prediction is its value at the mean basis, which keeps
+ *  the constant when far rows' predictions cancel. */
+function meansOf(method: Method, observations: readonly Observation[], coefficients: ArmFits["coefficients"]): number[] {
   if (method === "ipw") return ipwMeans(observations);
-  const means = observations.map((o) => (method === "aipw" ? augmentedMeans(o) : o.predictions.map((f) => o.share * f)));
-  return [0, 1].map((arm) => mean(means.map((each) => each[arm] ?? 0)));
+  const weightOf = method === "aipw" ? (): number => 1 : (o: Observation): number => o.share;
+  return [0, 1].map((arm) => {
+    const fitted = compensatedSum(basisMeans(observations, arm, weightOf).map((m, j) => m * (coefficients[arm]?.[j] ?? 0)));
+    const corrections = observations.map((o) => correctionsAt(o)[arm]);
+    return method === "aipw"
+      ? compensatedSum([
+          fitted,
+          weightedMean(
+            corrections,
+            corrections.map(() => 1),
+          ),
+        ])
+      : fitted;
+  });
 }
 
 /** The effect, POM0 and POM1 under a method and part with their standard errors, as scaled numbers in y's units;
@@ -159,9 +184,11 @@ function meansOf(method: Method, observations: readonly Observation[]): number[]
 export function treatmentEffect(data: TreatmentData, method: Method, part: Part): Read<TreatmentEffect> {
   const outcomes = armOutcomes(data.ys, data.ts);
   const design = designOf(data.columns, data.ts, part);
-  const observations = observationsOf(method, part, { ...data, ys: outcomes.deviations }, design);
-  if (isSpreadsheetErrorValue(observations)) return observations;
-  const poms = meansOf(method, observations);
+  const deviated = { ...data, ys: outcomes.deviations };
+  const models = fittedModels(method, part, deviated, design);
+  if (isSpreadsheetErrorValue(models)) return models;
+  const observations = observationsOf(method, part, deviated, design, models);
+  const poms = meansOf(method, observations, models.coefficients);
   const errors = standardErrors(method, layoutOf(method, design.design.length), poms, observations, outcomes.exponents);
   return isSpreadsheetErrorValue(errors) ? errors : { estimates: estimatesOf(outcomes, poms), errors };
 }
