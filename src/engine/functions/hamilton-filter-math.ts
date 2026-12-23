@@ -60,8 +60,7 @@ export function hamiltonFilter(values: readonly number[], horizon: number, lags:
   const first = horizon + lags - 1;
   const targets = values.slice(first);
   const design = targets.map((_, offset) => regressorsAt(values, first + offset, horizon, lags));
-  // "pair": the matrix-wide rotation floor can leave two tiny, nearly parallel lag columns unrotated and both kept.
-  const svd = tallKeptSvd(design, RANK_CUTOFF, { sweeps: 0 }, "pair");
+  const svd = tallKeptSvd(design, RANK_CUTOFF);
   if (isSpreadsheetErrorValue(svd)) return svd;
   const exponent = scaleExponent(targets);
   const scaledTargets = scaledBy(targets, exponent);

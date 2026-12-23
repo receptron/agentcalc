@@ -123,7 +123,7 @@ describe("touchesSubnormals and subnormalRounding", () => {
 
 describe("a pair of normal entries at the allowance's edge", () => {
   const unrotated = (matrix: Matrix): Svd => {
-    const kept = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
+    const kept = tallKeptSvd(matrix, 0, { sweeps: 0 });
     if (isSpreadsheetErrorValue(kept)) throw new Error(`answered ${kept.code}`);
     return kept;
   };
@@ -134,6 +134,14 @@ describe("a pair of normal entries at the allowance's edge", () => {
       [-1.5, -(2 ** -1022)],
     ]);
     assert.equal(values.length, 1);
+  });
+
+  it("keeps a subnormal sine that lowers the cosine with both columns still live", () => {
+    const { u } = unrotated([
+      [1.5, 2 ** -1022],
+      [0, 2 ** -1022],
+    ]);
+    assert.equal(u[0]?.[1], 0);
   });
 
   it("turns a dependent column whose trial leaves only a subnormal residual, as before", () => {
@@ -151,7 +159,8 @@ describe("a pair of normal entries at the allowance's edge", () => {
       [large, 1],
       [-large, -1],
     ]);
-    assert.ok((values[1] ?? 0) <= Number.EPSILON, `σ₂ = ${values[1]}`);
+    // Left unturned, σ₂ would be the second column's length, √2; turned, it is the residue's rounding, a few ε.
+    assert.ok((values[1] ?? 0) <= 4 * Number.EPSILON, `σ₂ = ${values[1]}`);
   });
 
   it("is judged as by the column length where every row counts: a cosine just past ε·rows is not turned", () => {
@@ -288,12 +297,12 @@ describe("SVD with rows of zeros appended", () => {
     });
   });
 
-  it(`rotates the same in the pairwise floor, digit for digit (seed ${seed})`, () => {
+  it(`rotates the same in the kept SVD, digit for digit (seed ${seed})`, () => {
     forTrials(seed, TRIALS, (random) => {
       const table = generatedTable(random);
       const zeroRows = 1 + Math.floor(random() * MOST_ZERO_ROWS);
-      const plain = tallKeptSvd(table, 0, { sweeps: 0 }, "pair");
-      const long = tallKeptSvd(padded(table, zeroRows), 0, { sweeps: 0 }, "pair");
+      const plain = tallKeptSvd(table, 0, { sweeps: 0 });
+      const long = tallKeptSvd(padded(table, zeroRows), 0, { sweeps: 0 });
       assert.ok(!isSpreadsheetErrorValue(plain) && !isSpreadsheetErrorValue(long), `seed ${seed}: settles`);
       assert.equal(
         JSON.stringify([long.values, long.v]),
