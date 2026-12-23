@@ -79,11 +79,9 @@ export function isSingularSupport(rows: readonly (readonly number[])[]): boolean
   return hasConstantColumn(rows, rank) || hasDependentColumns(rank.covariance);
 }
 
-/** The covariance's log determinant; when one shared scale underflows a diagonal, retried with each axis brought near one by its
- *  own power of two, whose exact factors are taken back out. */
+/** The covariance's log determinant, each axis first brought near one by its own power of two and the exact factors taken back out:
+ *  one shared scale for the whole matrix can round a small axis's pivot away. */
 export function supportLogDeterminant(covariance: Matrix): number | null {
-  const direct = logDeterminant(covariance);
-  if (direct !== null && Number.isFinite(direct)) return direct;
   const powers = covariance.map((row, i) => ((row[i] ?? 0) > 0 ? -Math.round(Math.log2(row[i] ?? 0) / 2) : 0));
   const scaled = covariance.map((row, i) => row.map((value, j) => timesPowerOfTwo(timesPowerOfTwo(value, powers[i] ?? 0), powers[j] ?? 0)));
   const inner = logDeterminant(scaled);

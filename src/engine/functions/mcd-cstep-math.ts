@@ -125,19 +125,22 @@ export function concentrationRun(rows: Matrix, size: number, start: Start, itera
 export const randomStarts = (rowCount: number, size: number, count: number, nextWord: () => number): number[][] =>
   Array.from({ length: count }, () => permutation(rowCount, nextWord).slice(0, size));
 
-/** `select_candidates`: a run from each start, the `keep` with the smallest log determinants, smallest first. */
+/** `runs` with `run` placed by log determinant after any equal one, cut to the best `keep`. */
+function withRun(runs: readonly Estimate[], run: Estimate, keep: number): Estimate[] {
+  const at = runs.findIndex((held) => run.logDet < held.logDet);
+  const placed = at < 0 ? [...runs, run] : [...runs.slice(0, at), run, ...runs.slice(at)];
+  return placed.slice(0, keep);
+}
+
+/** `select_candidates`: a run from each start, the `keep` with the smallest log determinants, smallest first (the earlier on a tie);
+ *  only those are held, so a large table's many subset runs do not all stay in memory. */
 export function bestRuns(rows: Matrix, size: number, starts: readonly Start[], keep: number, iterations: number): Read<Estimate[]> {
-  const runs: Estimate[] = [];
+  const best: { runs: Estimate[] } = { runs: [] };
   const failed = starts.find((start) => {
     const run = concentrationRun(rows, size, start, iterations);
     if (isSpreadsheetErrorValue(run)) return true;
-    runs.push(run);
+    best.runs = withRun(best.runs, run, keep);
     return false;
   });
-  if (failed !== undefined) return NUM_ERROR;
-  return runs
-    .map((run, at) => ({ run, at }))
-    .sort((a, b) => a.run.logDet - b.run.logDet || a.at - b.at)
-    .slice(0, keep)
-    .map(({ run }) => run);
+  return failed === undefined ? best.runs : NUM_ERROR;
 }

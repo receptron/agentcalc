@@ -299,6 +299,11 @@ describe("MCD's refusals of degenerate supports", () => {
       [0, 5e-201],
     ]);
     assert.ok(logDet !== null && Math.abs(logDet - Math.log(0.25)) <= VALUE_TOLERANCE);
+    const rounded = supportLogDeterminant([
+      [2 ** 540, 0],
+      [0, 1.4 * 2 ** -534],
+    ]);
+    assert.ok(rounded !== null && Math.abs(rounded - Math.log(1.4 * 64)) <= VALUE_TOLERANCE);
   });
 
   it("takes the up-to-500-row path at 500 rows: thirty random starts and no subset shuffle", () => {

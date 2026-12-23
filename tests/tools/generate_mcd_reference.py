@@ -111,6 +111,9 @@ case([[i, ((i % 2) + (10 if i in (4, 17) else 0)) * 1e-9] for i in range(30)], 0
 case([[1e14 + (1.5 if i == 1023 else i % 2)] for i in range(1024)], 0, 1.0)
 # Columns on scales a single shared rescaling cannot hold together; scikit-learn warns and fits.
 case([[1e100, 0], [-1e100, 0], [0, 1e-100], [0, -1e-100]], 0, 1.0)
+# A support whose small axis a shared rescaling rounds to a subnormal pivot, so its ranking needs each axis on its own scale.
+MIXED = [[34, 42], [85, 94], [20, 65], [24, 37], [51, 3], [7, 37], [95, 42], [79, 13], [55, 62], [68, 58], [93, 1], [80, 33]]
+case([[a * 2.0**266, b * 2.0**-271] for a, b in MIXED], 0, None)
 
 for rows, width in ((501, 2), (900, 3), (1500, 2), (1501, 2)):
     case(table(rows, width, rows // 10), rng.randrange(2**32), None)
