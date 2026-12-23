@@ -43,13 +43,7 @@ const sumsBetas = (a: BetaShape, b: BetaShape): boolean => Number.isFinite(a.bet
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is. */
 export const quadratureBBeatsA = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
-  Math.min(
-    1,
-    Math.max(
-      0,
-      quadrature.overBeta(a, b, (point) => quadrature.upperTailAt(point, b)),
-    ),
-  );
+  Math.min(1, Math.max(0, quadrature.overBetaUpperTail(a, b)));
 
 /** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS and βA + βB is finite, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
