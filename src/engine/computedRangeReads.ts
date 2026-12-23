@@ -48,15 +48,22 @@ export function readKeeping(
 /** The key an argument's kept value is found by: brackets around the whole argument read the same. */
 export const keptKey = (text: string): string => stripOuterParens(text.trim()).trim();
 
-// Read from the blanked text, not the name scanner, which skips a name right after `:` or a digit.
-const NAMES_A_CHART = new RegExp(DRAWS_A_CHART, "i");
+// Every whole name in the blanked text, called or bare: the name scanner skips one right after `:` or a digit, and a
+// LET may bind a Database function to another name (`LET(SUM,DSUM,SUM(…))`).
+const WHOLE_NAME = /[\p{L}_\\][\p{L}\p{N}_.]*/gu;
+
+/** Whether `name`, written anywhere, may draw a chart or read formula text from cells when calculated. */
+const refusesKeeping = (name: string): boolean => {
+  const upper = name.toUpperCase();
+  return upper === DRAWS_A_CHART || (functionRegistry.isBuiltIn(upper) && !keptCall(upper));
+};
 
 /** Whether a call operand's value may stand for the call's own reading of it: it names no chart, which each
  *  calculation draws anew, and calls only built-ins that read no formula text from cells. A draw is kept, as the value
  *  is the one draw the call makes, and so is a bare name, since the operand is calculated whole, never invoked. */
 export const keepsOperand = (text: string): boolean => {
   const blanked = blankedLiterals(text);
-  return !NAMES_A_CHART.test(blanked) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
+  return !(blanked.match(WHOLE_NAME) ?? []).some(refusesKeeping) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
 };
 
 /** Whether `text` is written exactly once across `args`, inside another argument included. */

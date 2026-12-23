@@ -68,6 +68,12 @@ const countedIn = (formula: string): { answer: Answer; calls: string[] } => {
   return { answer: holder.answer, calls };
 };
 
+/** The charts a sheet shows with `formula` beside Database criteria whose computed cell draws [3,4]. */
+const chartsBesideCriteria = (formula: string): unknown[] => {
+  const data = [[{ v: "amount" }, { v: "test" }, { v: formula }], [{ v: "1" }, { v: '=SPARKLINE({3;4})=""' }], [{ v: "2" }]];
+  return (new SpreadsheetEngine().calculate({ name: "S", data }).sparklines ?? []).map(({ chart }) => chart.values);
+};
+
 describe("a one-cell call operand of a function taking one value", () => {
   (
     [
@@ -254,37 +260,34 @@ describe("a MATCH match type over an array left to the call", () => {
       assert.deepEqual(shownChart(`=IFERROR(MATCH({2},SPARKLINE({1;2}),${matchType}),"")`), [3, 4], matchType);
     });
   });
+});
 
+describe("an operand that may draw a chart, left to the call", () => {
   it("leaves an operand calling a chart or a Database function after a range sign to the call", () => {
-    const criteriaSheet = (formula: string) => [[{ v: "amount" }, { v: "test" }, { v: formula }], [{ v: "1" }, { v: '=SPARKLINE({3;4})=""' }], [{ v: "2" }]];
     [
       "=LEFT(SPARKLINE({1;2}),LET(x,IFERROR(B1:SPARKLINE({3;4}),1),x))",
       '=IFERROR(MATCH({2},SPARKLINE({1;2}),IFERROR(B1:SPARKLINE({3;4}),"1")),"")',
       "=LEFT(SPARKLINE({1;2}),LET(x,IFERROR(D1:DSUM(A1:A3,1,B1:B2),1),x))",
       '=IFERROR(MATCH({2},SPARKLINE({1;2}),IFERROR(D1:DSUM(A1:A3,1,B1:B2),"1")),"")',
-    ].forEach((formula) => {
-      const charts = new SpreadsheetEngine().calculate({ name: "S", data: criteriaSheet(formula) }).sparklines ?? [];
-      assert.deepEqual(
-        charts.map(({ chart }) => chart.values),
-        [[3, 4]],
-        formula,
-      );
-    });
+    ].forEach((formula) => assert.deepEqual(chartsBesideCriteria(formula), [[3, 4]], formula));
+  });
+
+  it("leaves an operand binding a Database function to another name to the call", () => {
+    const aliased = "LET(SUM,DSUM,SUM(A1:A3,1,B1:B2))";
+    [`=LEFT(SPARKLINE({1;2}),LET(x,${aliased},x))`, `=IFERROR(MATCH({2},SPARKLINE({1;2}),CONCAT(${aliased})),"")`].forEach((formula) =>
+      assert.deepEqual(chartsBesideCriteria(formula), [[3, 4]], formula),
+    );
+  });
+
+  it("keeps an operand whose longer name only contains the chart's", () => {
+    ["=ROMAN(499,LET(sparklineRate,RAND(),INT(sparklineRate*5)))", '=MATCH({2;3},{1;3},TEXT(LET(sparklineRate,RAND(),sparklineRate),"0"))'].forEach((formula) =>
+      assert.equal(countedIn(formula).calls.filter((name) => name === "RAND").length, 1, formula),
+    );
   });
 
   it("leaves a match type whose Database criteria draw a chart to the call", () => {
-    ["DSUM(A1:A3,1,B1:B2)>0", "CONCAT(DSUM(A1:A3,1,B1:B2))"].forEach((matchType) => {
-      const data = [
-        [{ v: "amount" }, { v: "test" }, { v: `=IFERROR(MATCH({2},SPARKLINE({1;2}),${matchType}),"")` }],
-        [{ v: "1" }, { v: '=SPARKLINE({3;4})=""' }],
-        [{ v: "2" }],
-      ];
-      const charts = new SpreadsheetEngine().calculate({ name: "S", data }).sparklines ?? [];
-      assert.deepEqual(
-        charts.map(({ chart }) => chart.values),
-        [[3, 4]],
-        matchType,
-      );
-    });
+    ["DSUM(A1:A3,1,B1:B2)>0", "CONCAT(DSUM(A1:A3,1,B1:B2))"].forEach((matchType) =>
+      assert.deepEqual(chartsBesideCriteria(`=IFERROR(MATCH({2},SPARKLINE({1;2}),${matchType}),"")`), [[3, 4]], matchType),
+    );
   });
 });
