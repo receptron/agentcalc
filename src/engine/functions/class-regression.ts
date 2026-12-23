@@ -28,15 +28,21 @@ type Read<T> = T | SpreadsheetError;
 
 const MNLOGIT_PARTS = ["summary", "coef"] as const;
 
-/** The observations of known_y and known_x (index 0 and 1), the first cells names when has_header. */
-function readClasses(args: string[], context: FunctionContext, headerAt: number | null): Read<{ data: ClassData; yName: CellValue; variables: CellValue[] }> {
+/** The observations of known_y and known_x (index 0 and 1), the first cells names when has_header; the variables'
+ *  names are read only for an answer, after the fit, since a header past the sheet may run the reference's length. */
+function readClasses(
+  args: string[],
+  context: FunctionContext,
+  headerAt: number | null,
+): Read<{ data: ClassData; yName: CellValue; variables: () => CellValue[] }> {
   const hasHeader = headerAt === null ? false : booleanArg(args, context, headerAt);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const [y, x] = [cellBlock(args, context, 0), cellBlock(args, context, 1)];
   const read = hasHeader ? blocksWithoutHeader(y, x) : { y, x, yName: "", names: null };
+  const names = read.names;
   const data = classData(read.y, read.x);
   if (isSpreadsheetErrorValue(data)) return data;
-  return { data, yName: read.yName, variables: read.names ?? defaultNames(data.rows[0]?.length ?? 0) };
+  return { data, yName: read.yName, variables: () => (names ? names() : defaultNames(data.rows[0]?.length ?? 0)) };
 }
 
 /** The design over coded data, a constant first when asked; #DIV/0! for a single class. */
@@ -60,7 +66,7 @@ function multinomial(args: string[], context: FunctionContext, headerAt: number 
   if (isSpreadsheetErrorValue(design)) return design;
   const fit = fitMultinomial(design);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  return { data: read.data, design, fit, names: { yName: read.yName, classes: coded.classes, variables: read.variables } };
+  return { data: read.data, design, fit, names: { yName: read.yName, classes: coded.classes, variables: read.variables() } };
 }
 
 // MNLOGIT(known_y, known_x, [has_header], [part])
@@ -93,7 +99,7 @@ const ordinalHandler: FunctionHandler = (args, context) => {
   const design = designOf(read.data, coded, false);
   if (isSpreadsheetErrorValue(design)) return design;
   const fit = fitOrdinal(design, link);
-  return isSpreadsheetErrorValue(fit) ? fit : ordinalSummary(fit, design, { yName: read.yName, classes: coded.classes, variables: read.variables });
+  return isSpreadsheetErrorValue(fit) ? fit : ordinalSummary(fit, design, { yName: read.yName, classes: coded.classes, variables: read.variables() });
 };
 
 [

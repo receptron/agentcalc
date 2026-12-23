@@ -92,15 +92,16 @@ export function classData(y: CellBlock, x: CellBlock): Read<ClassData> {
   return { labels, rows, byRows: layout.byRows };
 }
 
-/** known_y and known_x without their header: the first column when y is one row, else the first row;
- *  y's first cell names it and x's first column or row names the variables. */
-export function blocksWithoutHeader(y: CellBlock, x: CellBlock): { y: CellBlock; x: CellBlock; yName: CellValue; names: CellValue[] } {
+/** known_y and known_x without their header: the first column when y is one row, else the first row; y's first
+ *  cell names it and x's first column or row names the variables, read only when asked, as that may run the length
+ *  of the reference. */
+export function blocksWithoutHeader(y: CellBlock, x: CellBlock): { y: CellBlock; x: CellBlock; yName: CellValue; names: () => CellValue[] } {
   const [yShape, xShape, xAt] = [blockShape(y), blockShape(x), blockCellAt(x)];
   const yName = blockCellAt(y)(0, 0);
   if (yShape.height === 1 && yShape.width > 1) {
-    return { y: blockWithout(y, 0, 1), x: blockWithout(x, 0, 1), yName, names: Array.from({ length: xShape.height }, (_, row) => xAt(row, 0)) };
+    return { y: blockWithout(y, 0, 1), x: blockWithout(x, 0, 1), yName, names: () => Array.from({ length: xShape.height }, (_, row) => xAt(row, 0)) };
   }
-  return { y: blockWithout(y, 1, 0), x: blockWithout(x, 1, 0), yName, names: Array.from({ length: xShape.width }, (_, column) => xAt(0, column)) };
+  return { y: blockWithout(y, 1, 0), x: blockWithout(x, 1, 0), yName, names: () => Array.from({ length: xShape.width }, (_, column) => xAt(0, column)) };
 }
 
 /** Each label's class index among `classes`, matched as SORT matches them. */

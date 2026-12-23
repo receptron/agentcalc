@@ -71,6 +71,8 @@ describe("a class reader over a huge, mostly blank reference", () => {
       assert.equal(sheetOf(`=${call}E!A1:B2,1${rest}`)[0]?.[0], "#REF!", call);
     });
     assert.equal(sheetOf(`=TREE.PREDICT(1,1,${HUGE})`)[0]?.[0], "#REF!");
+    assert.equal(sheetOf(`=LDA(D!A1:B15,D!C1:C15,${HUGE})`)[0]?.[0], "#REF!");
+    assert.equal(sheetOf(`=MNLOGIT.PREDICT(D!C1:C15,D!A1:B15,${HUGE})`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=COXPH.PREDICT(C!A1:A6,C!B1:B6,C!C1:C6,${HUGE})`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=MNLOGIT(${HUGE},1)`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=MNLOGIT(1,${HUGE},TRUE)`)[0]?.[0], "#REF!");
@@ -105,7 +107,7 @@ describe("a class reader over a huge, mostly blank reference", () => {
   });
 });
 
-const SEED = Number(process.env.CLASS_BLOCKS_SEED ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["CLASS_BLOCKS_SEED"] ?? Date.now() % 1_000_000);
 const CASES = 3000;
 const POOLS: CellValue[][] = [
   [1, 2, 3, 0.5, -1],
@@ -158,7 +160,7 @@ describe("the class readers over a block kept as its stored cells", () => {
       assert.deepEqual(classData(ys, xs), classData(y, x), JSON.stringify({ y, x }));
       assert.deepEqual(classData(y, xs), classData(y, x), JSON.stringify({ y, x }));
       const [laid, kept] = [blocksWithoutHeader(y, x), blocksWithoutHeader(ys, xs)];
-      assert.deepEqual([kept.yName, kept.names, classData(kept.y, kept.x)], [laid.yName, laid.names, classData(laid.y, laid.x)], JSON.stringify({ y, x }));
+      assert.deepEqual([kept.yName, kept.names(), classData(kept.y, kept.x)], [laid.yName, laid.names(), classData(laid.y, laid.x)], JSON.stringify({ y, x }));
       const byRows = random() < 0.5;
       assert.deepEqual(pointsOf(xs, x[0]?.length ?? 0, byRows), pointsOf(x, x[0]?.length ?? 0, byRows), JSON.stringify({ x, byRows }));
       assert.deepEqual(pointsOf(xs, x.length, byRows), pointsOf(x, x.length, byRows), JSON.stringify({ x, byRows }));
@@ -174,6 +176,15 @@ describe("the class readers over a block kept as its stored cells", () => {
       [1, 3],
       [2, 4],
     ]);
+  });
+  it("reads a header's names only when asked: a header past every array's length still reads its data", () => {
+    const tall: SparseGrid = { size: 2 ** 40, columns: 1, places: [0], values: ["u"] };
+    const read = blocksWithoutHeader([["y", "a", "b"]], tall);
+    assert.equal(read.yName, "y");
+    assert.equal(classData(read.y, read.x), REF_ERROR);
+    const wide: SparseGrid = { size: 2 ** 40, columns: 2 ** 40, places: [0], values: ["u"] };
+    const across = blocksWithoutHeader([["y"], ["a"]], wide);
+    assert.equal(classData(across.y, across.x), REF_ERROR);
   });
   it("keeps only the observations stored whole, in order, and none from an empty block", () => {
     const y: SparseGrid = { size: 5, columns: 1, places: [0, 3, 4], values: ["b", "a", "b"] };
