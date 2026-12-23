@@ -1,0 +1,144 @@
+// A one-cell call operand where a function takes one value (`ROMAN(499,RANDARRAY(1,1,0,4,TRUE))`) is calculated once
+// per call, and so is MATCH's match type of any kind over an array of lookup values. Answers recorded on main.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { matchCallOverArray } from "../../src/engine/arrayMatchType.ts";
+import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CalculationError, CellValue, FormulaValue } from "../../src/engine/types.ts";
+import type { FunctionDefinition } from "../../src/engine/registry.ts";
+
+interface Answer {
+  cells: CellValue[][];
+  errors: CalculationError[];
+}
+
+const answerOf = (formula: string): Answer => {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }]] }]);
+  return { cells: (sheet?.data ?? []).map((row) => row.slice(0, 1)).filter(([cell]) => cell !== ""), errors: sheet?.errors ?? [] };
+};
+
+/** The calls each named function's handler receives while `run` runs, the handler replaced by `handlerOf` when given. */
+function recordedCalls(names: readonly string[], run: () => void, handlerOf?: (definition: FunctionDefinition) => FunctionDefinition["handler"]): string[] {
+  const calls: string[] = [];
+  const definitions = names.map((name) => functionRegistry.get(name)).filter((definition) => definition !== undefined);
+  definitions.forEach((definition) => {
+    const handler = handlerOf?.(definition) ?? definition.handler;
+    functionRegistry.register({
+      ...definition,
+      handler: (args, context) => {
+        calls.push(definition.name);
+        return handler(args, context);
+      },
+    });
+  });
+  try {
+    run();
+    return calls;
+  } finally {
+    definitions.forEach((definition) => functionRegistry.register(definition));
+  }
+}
+
+const COUNTED = ["RANDARRAY", "SEQUENCE", "LET", "RAND", "SORT", "CONCAT", "TEXT"];
+
+const countedIn = (formula: string): { answer: Answer; calls: string[] } => {
+  const holder: { answer?: Answer } = {};
+  const calls = recordedCalls(COUNTED, () => (holder.answer = answerOf(formula)));
+  assert.ok(holder.answer);
+  return { answer: holder.answer, calls };
+};
+
+describe("a one-cell call operand of a function taking one value", () => {
+  (
+    [
+      ["=ROMAN(499,SEQUENCE(1,1,2))", [["XDIX"]], ["SEQUENCE"]],
+      ["=ABS(SEQUENCE(1,1,-2))", [[2]], ["SEQUENCE"]],
+      ["=ROMAN(499,LET(x,3,x))", [["VDIV"]], ["LET"]],
+      ['=ROMAN(499,SORT({"1"}))', [["LDVLIV"]], ["SORT"]],
+      ["=MATCH(SEQUENCE(1,1,2),{1;3},1)", [[1]], ["SEQUENCE"]],
+      ["=MATCH({2},{1;3},SEQUENCE(1,1,1))", [[1]], ["SEQUENCE"]],
+      ['=IF(SEQUENCE(1,1,1),"y","n")', [["y"]], ["SEQUENCE"]],
+      ['=CHOOSE(SEQUENCE(1,1,2),"a","b")', [["b"]], ["SEQUENCE"]],
+      ["=ROWS(ABS(SEQUENCE(1,1,-2)))", [[1]], ["SEQUENCE"]],
+      ["=ROMAN(499,LET(x,RAND(),INT(x*5)))", undefined, ["LET", "RAND"]],
+    ] as const
+  ).forEach(([formula, cells, calls]) => {
+    it(`calculates the operand once in ${formula}`, () => {
+      const counted = countedIn(formula);
+      assert.deepEqual(counted.calls, calls);
+      if (cells !== undefined) assert.deepEqual(counted.answer.cells, cells);
+      assert.deepEqual(counted.answer.errors, []);
+    });
+  });
+
+  it("answers from the one value it drew", () => {
+    const draws = [0, 4];
+    const scripted = (): FormulaValue => [[draws.shift() ?? 0]];
+    const holder: { answer?: Answer } = {};
+    const calls = recordedCalls(
+      ["RANDARRAY"],
+      () => (holder.answer = answerOf("=ROMAN(499,RANDARRAY(1,1,0,4,TRUE))")),
+      () => scripted,
+    );
+    assert.deepEqual(calls, ["RANDARRAY"]);
+    assert.deepEqual(holder.answer?.cells, [["CDXCIX"]]);
+  });
+
+  it("draws each operand written on its own, though the two are written alike", () => {
+    const { calls } = countedIn("=ATAN2(RANDARRAY(1,1)+1,RANDARRAY(1,1)+1)");
+    assert.deepEqual(calls, ["RANDARRAY", "RANDARRAY"]);
+  });
+
+  it("is read again where its value is an error, so the call reports the failure as before", () => {
+    const { answer, calls } = countedIn("=ABS(LET(z,1/0,z))");
+    assert.deepEqual(answer.cells, [[DIV_ZERO_ERROR.code]]);
+    assert.deepEqual(calls, ["LET", "LET"]);
+    assert.equal(countedIn("=ISERROR(LET(z,1/0,z))").answer.cells[0]?.[0], true);
+  });
+
+  it("answers as before where it lifts over several elements, or reads a blank cell", () => {
+    assert.deepEqual(answerOf("=ABS(SEQUENCE(2,1,-1))").cells, [[1], [0]]);
+    assert.deepEqual(answerOf("=ISBLANK(FILTER(D9,TRUE))").cells, [[false]]);
+    assert.deepEqual(answerOf("=LEN(VSTACK(D9))").cells, [[1]]);
+    assert.deepEqual(answerOf('=LEN(VSTACK("a""b"))').cells, [[3]]);
+  });
+});
+
+describe("MATCH's match type over an array of lookup values", () => {
+  (
+    [
+      ['=MATCH({2},{1;3},CONCAT("1"))', [[1]], ["CONCAT"]],
+      ['=MATCH({2;3},{1;3},TEXT(1,"0"))', [[1], [2]], ["TEXT"]],
+      ["=MATCH({2},{1;3},LET(x,1,x>0))", [[1]], ["LET"]],
+      ["=MATCH({2;3},{1;3},LET(x,1,x>0))", [[1], [2]], ["LET"]],
+      ['=MATCH({2;3},{1;3},TEXT(RAND(),"0"))', undefined, ["TEXT", "RAND"]],
+    ] as const
+  ).forEach(([formula, cells, calls]) => {
+    it(`calculates a text or logical match type once in ${formula}`, () => {
+      const counted = countedIn(formula);
+      assert.deepEqual(counted.calls, calls);
+      if (cells !== undefined) assert.deepEqual(counted.answer.cells, cells);
+    });
+  });
+
+  it("keeps a match type that is no number, text or logical value as written", () => {
+    const call = (value: FormulaValue, matchType = "F1"): string | null =>
+      matchCallOverArray({ name: "MATCH", args: ["{2}", "{1;3}", matchType], liftsAt: (place) => place === 0, evaluate: () => value });
+    assert.equal(call("1"), 'MATCH({2},{1;3},"1")');
+    assert.equal(call(true), "MATCH({2},{1;3},(true))");
+    assert.equal(call("1", '"1"'), null);
+    assert.equal(call(true, "(true)"), null);
+    assert.equal(call(DIV_ZERO_ERROR), null);
+    assert.equal(call([[1]]), null);
+    assert.equal(call(Number.NaN), null);
+  });
+
+  it("answers a text match type that is no number as before", () => {
+    const { answer } = countedIn('=MATCH({2},{1;3},CONCAT("x"))');
+    assert.deepEqual(answer.cells, [["#VALUE!"]]);
+    assert.equal(answer.errors.length, 1);
+  });
+});

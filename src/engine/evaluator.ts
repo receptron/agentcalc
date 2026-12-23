@@ -253,11 +253,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
       const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
       if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
-      const liftedValue =
+      const liftedCall =
         lifted.length > 0
           ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context))
           : null;
-      if (liftedValue !== null) return liftedValue;
+      if (liftedCall !== null) return "value" in liftedCall ? liftedCall.value : evaluateKeepingBlanks(liftedCall.written, context);
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
