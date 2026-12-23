@@ -3,10 +3,13 @@
 ## Unreleased
 
 - Fixed: an IFERROR or IFNA whose first argument answered a blank element was decided again when read as a reference, so AGGREGATE's k (`=AGGREGATE(14,4,A1:A4,IFERROR(IF(RAND()>0.2,INDEX(EXPAND({1;2},3,1,),3),1),9))`) drew twice and came from the second draw; the blank found while deciding is now the reading where the decision is settled and the argument writes no cell, name or INDIRECT (part of [#279](https://github.com/receptron/agentcalc/issues/279))
-- Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q is mpmath's root or a neighbour of it. The CDF near such a
-  root is itself subnormal and moves in steps of the smallest double, so the search stopped on a plateau, and
-  `=DIST("truncnorm",4.9406564584124654E-324,{-100,-1},"ppf")` was -38.504953732952465; it is now -38.51520294644469. Below the smallest normal double, with a lower end at or below -1, q is solved as ln
-  CDF = ln q, the log formed by route ([#439](https://github.com/receptron/agentcalc/issues/439)).
+- Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q with a lower end at or below -1 is mpmath's root or a
+  neighbour of it. The CDF near such a root is itself subnormal and falls exponentially, so one step of it spans many
+  doubles: the search stopped on a plateau, and `=DIST("truncnorm",4.9406564584124654E-324,{-100,-1},"ppf")` was
+  -38.504953732952465; it is now -38.51520294644469. There q below the smallest normal double is solved as ln CDF =
+  ln q, the log formed by route, and held at or below the quantile of the smallest normal q. A lower end above -1
+  keeps the CDF equation, which can still be a few steps off ([#514](https://github.com/receptron/agentcalc/issues/514))
+  ([#439](https://github.com/receptron/agentcalc/issues/439)).
 - Fixed: `ANOVA.RM`, `MANOVA`, `BOXM.TEST`, `HOTELLING.TEST` and `MAUCHLY.TEST` answered `#ERROR!` on a reference too large to lay out, such as `S!A1:XFD262144` on a nearly empty sheet. Such a block now answers its first error cell, then each earlier check of its function (a flag), then `#VALUE!` where it must be one row or one column, as a small block does, and `#NUM!` where it is read as a table, the engine's layout cap (part of [#450](https://github.com/receptron/agentcalc/issues/450)).
 - Fixed: `DIST.FIT(data, "truncnorm", loc)` with loc held at or past an end of the data finds the likelihood's peak
   however far the loc lies. The scale is solved in one dimension, the loglik being concave in 1/scale², from the square

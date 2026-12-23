@@ -267,11 +267,9 @@ export function halfMassAtMiddlePer(low: number, high: number, unit: number): nu
 const LOG_FORM_BELOW = 2 ** -960;
 
 /** Lower ends at or below this have a subnormal CDF only at least one from 0, where it falls exponentially and its log
- *  keeps y's digits; above it the CDF near such a root is nearly linear, and only its own value keeps them. */
+ *  keeps y's digits; above it the CDF near such a root is nearly linear. Adjacent doubles there are at least 2^-53
+ *  apart, wider than FLAT_WIDTH, so the routes below need no narrow form. */
 export const LOG_TAIL_END = -1;
-
-/** ln narrowShare(before, step, total, 1) for a part narrower than FLAT_WIDTH. */
-const logNarrowShare = (before: number, step: number, total: number): number => Math.log(before + HALF * step) - Math.log(total);
 
 /** ln φ(x), x² carried as a pair where it cannot overflow. */
 function logDensity(x: number): number {
@@ -280,35 +278,28 @@ function logDensity(x: number): number {
   return -HALF * square - HALF * squareError - LOG_SQRT_2PI;
 }
 
-/** ln of shareOver(x, y, total): a narrow share from its width's own log, which may be a subnormal's. */
-const logShareOver = (x: number, y: number, total: number): number =>
-  y - x < FLAT_WIDTH ? logNarrowShare(y - x, 0, total) + Math.log(normalHazard(x)) : Math.log(shareBetween(x, y) / total);
-
 /** ln of upperTails' SF at lo ≤ y ≤ hi: the exponential's exponent kept rather than formed. */
 function upperLogSf(y: number, lo: number, hi: number): number {
   const gap = halfSquareGap(lo, y);
-  return -gap.hi - gap.lo + Math.log(millsAt(y) / millsAt(lo)) + logShareOver(y, hi, shareBetween(lo, hi));
+  return -gap.hi - gap.lo + Math.log(millsAt(y) / millsAt(lo)) + Math.log(shareBetween(y, hi) / shareBetween(lo, hi));
 }
 
 /** ln of tailMassPer(x, y, unit) for 0 < x ≤ y, φ(x) as its log. */
-function logTailMassPer(x: number, y: number, unit: number): number {
-  if (y - x < FLAT_WIDTH) return logNarrowShare(y - x, 0, unit) + logDensity(x);
-  return logDensity(x) + Math.log(millsAt(x) * (shareBetween(x, y) / unit));
-}
+const logTailMassPer = (x: number, y: number, unit: number): number => logDensity(x) + Math.log(millsAt(x) * (shareBetween(x, y) / unit));
 
 /** ln of the CDF at a ≤ y ≤ 0 on an interval across 0. */
 function acrossZeroLogCdf(y: number, a: number, b: number): number {
   const unit = massUnit(a, b);
   const halves = halfMassPer(-a, unit) + halfMassPer(b, unit);
-  if (y - a < FLAT_WIDTH) return logNarrowShare(y - a, 0, halves * unit) + logDensity(a);
   return logTailMassPer(-y, -a, unit) - Math.log(halves);
 }
 
 /** ln of a subnormal CDF at a ≤ y ≤ b, a ≤ LOG_TAIL_END, so that y < 0: across 0, else the mirror's SF. */
 const routedLogCdf = (at: number, a: number, b: number): number => (b > 0 ? acrossZeroLogCdf(at, a, b) : upperLogSf(-at, -b, -a));
 
-/** ln of the CDF at y of the standard normal cut to [a, b], a < b, its digits kept where the CDF is subnormal and
- *  a ≤ LOG_TAIL_END; NaN for a subnormal CDF with a higher lower end, which no route here covers. */
+/** ln of the CDF at y of the standard normal cut to [a, b], a < b, its digits kept where the CDF is below
+ *  LOG_FORM_BELOW and a ≤ LOG_TAIL_END; NaN for a CDF below LOG_FORM_BELOW with a higher lower end, which no route here
+ *  covers. */
 export function truncatedNormalLogCdf(y: number, a: number, b: number): number {
   const at = Math.min(Math.max(y, a), b);
   const plain = truncatedNormalTails(at, a, b).cdf;
@@ -316,22 +307,15 @@ export function truncatedNormalLogCdf(y: number, a: number, b: number): number {
   return a <= LOG_TAIL_END ? routedLogCdf(at, a, b) : Number.NaN;
 }
 
-/** ln of middleShareToHi(low, high, hi, total). */
-function logMiddleShareToHi(low: number, high: number, hi: number, total: number): number {
-  if (hi - low < FLAT_WIDTH) return logNarrowShare(hi - high, high - low, total) + Math.log(normalHazard(low));
-  return Math.log(middleShareToHi(low, high, hi, total));
-}
-
 /** ln of middleUpperTails' SF, its exponential's exponent kept, for 0 ≤ lo ≤ low < high ≤ hi. */
 function middleUpperLogSf(low: number, high: number, lo: number, hi: number): number {
-  return logRatioToMiddle(low, high, lo) + logMiddleShareToHi(low, high, hi, shareBetween(lo, hi));
+  return logRatioToMiddle(low, high, lo) + Math.log(middleShareToHi(low, high, hi, shareBetween(lo, hi)));
 }
 
 /** ln of middleAcrossZeroTails' SF for 0 ≤ low < high ≤ b, a < 0. */
 function middleAcrossZeroLogSf(low: number, high: number, a: number, b: number): number {
   const unit = massUnit(a, b);
   const [below, above] = [halfMassPer(-a, unit), halfMassPer(b, unit)];
-  if (b - low < FLAT_WIDTH) return logNarrowShare(b - high, high - low, (below + above) * unit) + logDensity(b);
   return Math.log(above / (below + above)) + middleUpperLogSf(low, high, 0, b);
 }
 

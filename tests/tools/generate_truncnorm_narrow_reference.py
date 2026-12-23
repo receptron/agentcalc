@@ -47,6 +47,7 @@ PPF_EXAMPLES = [(1 - 2**-53, -0.00390625, 0.001953125), (1e-20, 0.05859375, 10.0
 # past exp's range, a representable subnormal tail, the median of a nearly symmetric interval, intervals a subnormal
 # or two wide, and each one's mirror.
 SMALLEST = 5e-324
+SMALLEST_NORMAL = 2.0**-1022
 ROOT_MAX = 1.3407807929942596e154
 MAX_DOUBLE = 1.7976931348623157e308
 NEXT_BELOW_MAX = 1.7976931348623155e308
@@ -129,8 +130,8 @@ EXTREMES = [
     ("ppf", 2.5e-308, -100.0, -1.0),
     ("ppf", 3e-308, -40.0, 0.1),
 ]
-# ln CDF (x, a, b) where the CDF is subnormal or below the doubles, a ≤ -1: across 0, below 0 by the mirror's SF, a part
-# narrower than the flat width at a far negative end, and a CDF of about e^-1253 that rounds to 0.
+# ln CDF (x, a, b) where the CDF is subnormal or below the doubles, a ≤ -1: across 0, below 0 by the mirror's SF, one
+# double above a far lower end, and a CDF of about e^-1253 that rounds to 0.
 LOG_CDFS = [
     (-38.48341816552419, -40.0, 0.1),
     (-38.51520294644469, -100.0, -1.0),
@@ -262,6 +263,9 @@ def extreme_case(kind, x, a, b):
     total = mass(a, b)
     if kind == "ppf":
         value = quantile(x, a, b, total, EXTREME_BISECTIONS)
+        # A subnormal root is rounded to its grid in mpmath, as float() of a wider value may round it twice.
+        if abs(value) < SMALLEST_NORMAL:
+            return {"kind": kind, "x": x, "a": a, "b": b, "value": float(mpmath.nint(value / SMALLEST)) * SMALLEST}
     elif kind == "pdf":
         value = mpmath.exp(-mpmath.mpf(x) ** 2 / 2) / mpmath.sqrt(2 * mpmath.pi) / total
     else:

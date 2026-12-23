@@ -115,10 +115,14 @@ const logCdfEquation = (q: number, a: number, b: number): Equation => ({
   fromZero: false,
 });
 
-/** The CDF at q from the lower part, in logs for a tiny q in a far lower tail; the SF at 1 − q from the upper; across 0 the mass from 0
+/** The root of ln CDF = ln q, held at or below the CDF equation's root at the smallest normal q, so that the quantile
+ *  cannot fall where the two equations meet. */
+const logTailQuantile = (q: number, a: number, b: number): number =>
+  Math.min(searched(logCdfEquation(q, a, b), a, b), searched(equationOf(LOG_TARGET_BELOW, a, b), a, b));
+
+/** The CDF at q from the lower part; the SF at 1 − q from the upper; across 0 the mass from 0
  *  where y is near 0. */
 function equationOf(q: number, a: number, b: number): Equation {
-  if (q < LOG_TARGET_BELOW && a <= LOG_TAIL_END) return logCdfEquation(q, a, b);
   if (!(a < 0 && b > 0)) return tailEquation(q, a, b, q <= HALF);
   const halves = halvesOf(a, b);
   const total = halves.below + halves.above;
@@ -189,6 +193,7 @@ function flatQuantile(q: number, a: number, b: number): number {
 export function polishedTruncnormQuantile(start: number, q: number, a: number, b: number): number {
   if (!(q > 0 && q < 1 && a < b)) return start;
   if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
+  if (q < LOG_TARGET_BELOW && a <= LOG_TAIL_END) return logTailQuantile(q, a, b);
   const equation = equationOf(q, a, b);
   // The mass from 0 is 0 only at 0.
   if (equation.fromZero && equation.target === 0) return 0;
