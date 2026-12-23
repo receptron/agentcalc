@@ -5,7 +5,7 @@
  */
 
 import { isCellArray, scalarOf } from "../cellArray";
-import { blankElementRead, isBlankElement } from "../blankElement";
+import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
@@ -229,7 +229,7 @@ function classifyingChoice(text: string, context: FunctionContext): ChosenReadin
   if (chosen === null || choosing === "LET") return chosen;
   const settled =
     choosing !== undefined && !shapedByOperands(choosing, text.trim(), seen) && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
-  if (settled) return chosen;
+  if (settled) return typeof chosen !== "string" && chosen.kind === "argument" && chosen.answeredBlank ? { kind: "value", value: BLANK_ELEMENT } : chosen;
   if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
   return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
 }
