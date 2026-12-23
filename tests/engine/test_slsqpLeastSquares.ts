@@ -66,6 +66,11 @@ describe("isLeastSquaresSingular over the free coordinates and the equalities' d
     assert.equal(isLeastSquaresSingular(diagonal([1, 2 ** -60], { box: [FREE, FIXED] })), false);
   });
 
+  it("measures the same directions for an equality near the largest double as for it halved", () => {
+    assert.equal(isLeastSquaresSingular(diagonal([2 ** 54, 1, 1], { equalityGradients: [[2 ** 1023, 1, 0]] })), false);
+    assert.equal(isLeastSquaresSingular(diagonal([2 ** 54, 1, 1], { equalityGradients: [[2 ** 1022, 0.5, 0]] })), false);
+  });
+
   it("tests only the directions the equalities leave", () => {
     assert.equal(isLeastSquaresSingular(diagonal([1, 1, 2 ** -60], { equalityGradients: [[0, 0, 1]] })), false);
     assert.equal(isLeastSquaresSingular(diagonal([1, 1, 2 ** -60], { equalityGradients: [[1, 0, 0]] })), true);

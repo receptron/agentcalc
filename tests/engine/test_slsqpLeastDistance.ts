@@ -65,6 +65,12 @@ describe("isColumnUnrepresentable", () => {
     assert.equal(terms(2 ** 995), false);
   });
 
+  it("is true where the row's length times the step's overflows, though every product in these coordinates is 0", () => {
+    const rotated = (size: number): boolean => isColumnUnrepresentable(oneRow([0, 0, -1, -1], [size, 0, 0, 0], 0), [0, 0, 2 ** 26, 2 ** 26]);
+    assert.equal(rotated(2 ** 1001), true);
+    assert.equal(rotated(2 ** 995), false);
+  });
+
   it("is true where a row's least-distance column [g·E⁻¹, h] comes within the headroom of overflow", () => {
     assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e308, 0], 0), [-1, 0]), true);
     assert.equal(isColumnUnrepresentable(oneRow([1, 0], [-1.4e300, 0], 0), [-1, 0]), false);

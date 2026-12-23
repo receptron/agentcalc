@@ -62,11 +62,26 @@ describe("the search with LAMBDA constraints: overflow in scipy's reductions", (
     assert.deepEqual(spilled(formula("996")), ["#NUM!"]);
     assert.deepEqual(spilled(formula("995")), [67108864, 67108864, 67108864, 67108864, 0, 0, 36]);
   });
+});
 
-  it("stops where scipy stops (status 0) where its equality reduction rotates a large row onto the equality's solution", () => {
+describe("the search with LAMBDA constraints: overflow in scipy's equality reduction", () => {
+  it("is #NUM! where scipy's reduction can rotate a large row onto the step, bounded by their lengths' product", () => {
     const formula = (power: string): string =>
       `=MINIMIZE(LAMBDA(p,(INDEX(p,2)-2^26)^2/2+INDEX(p,3)*(INDEX(p,3)-2)/4096),{0,0,0},,,,,,,,LAMBDA(p,2^${power}*INDEX(p,1)),LAMBDA(p,INDEX(p,1)+INDEX(p,2)-2^26))`;
-    assert.deepEqual(spilled(formula("1001")), [0, 67108864, 0, 0, 24]);
+    // scipy answers at 2^1001 (status 0): one way, as the bound covers every rotation. At 2^995 both stop alike.
+    assert.deepEqual(spilled(formula("1001")), ["#NUM!"]);
     assert.deepEqual(spilled(formula("995")), [0, 67108864, 0, 0, 24]);
+    const rotated = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,((INDEX(p,5)-2^26)^2+(INDEX(p,6)-2^26)^2)/2+INDEX(p,4)*(INDEX(p,4)-2)/4096),{0,0,0,0,0,0},,,,,,,,LAMBDA(p,2^${power}*INDEX(p,1)),LAMBDA(p,HSTACK(INDEX(p,1)+INDEX(p,2),INDEX(p,3))))`;
+    // scipy's status 4 at 2^1001, where its free coordinates' rotation overflows h; status 0 at 2^995, as here.
+    assert.deepEqual(spilled(rotated("1001")), ["#NUM!"]);
+    assert.deepEqual(spilled(rotated("995")), [0, 0, 0, 0, 67108864, 67108864, 0, 42]);
+  });
+
+  it("answers an equality near the largest double as it answers the equality halved, as scipy does (status 0)", () => {
+    const formula = (row: string): string =>
+      `=MINIMIZE(LAMBDA(p,IF(INDEX(p,1)<0.5,-INDEX(p,1),2^54*(INDEX(p,1)-1)-1)),{0,0,0},,,,,,,,,LAMBDA(p,IF(INDEX(p,1)<0.5,INDEX(p,1)-1,${row})))`;
+    assert.deepEqual(spilled(formula("2^1023*(INDEX(p,1)-1)+INDEX(p,2)")), [1, 0, 0, -1, 16]);
+    assert.deepEqual(spilled(formula("2^1022*(INDEX(p,1)-1)+0.5*INDEX(p,2)")), [1, 0, 0, -1, 16]);
   });
 });

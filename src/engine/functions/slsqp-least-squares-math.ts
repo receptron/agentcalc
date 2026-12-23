@@ -7,10 +7,12 @@
  */
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { scaleExponent } from "./equilibration";
 import type { LdlFactor } from "./ldl-factor-math";
 import type { VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { nullSpace } from "./quadratic-step-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { singularValues } from "./svd-math";
 
 /** lsi's absolute diagonal floor, epsmach in slsqp.c. */
@@ -74,6 +76,8 @@ export function isLeastSquaresSingular(input: LeastSquaresInput): boolean {
   const rounding = ROUNDING_SHARE * (free.length + 1) * frobenius(factor);
   if (clears(singularValues(factor), rounding, bounded)) return false;
   if (equalities.length === 0) return true;
-  const restricted = singularValues(times(factor, nullSpace(equalities, free.length)));
+  // Each row is shifted near 1 first: the null space is the same, and the basis's reflectors cannot overflow.
+  const shifted = equalities.map((row) => row.map((value) => timesPowerOfTwo(value, -scaleExponent(row))));
+  const restricted = singularValues(times(factor, nullSpace(shifted, free.length)));
   return !clears(restricted, rounding * (1 + equalityCondition(equalities)), bounded);
 }

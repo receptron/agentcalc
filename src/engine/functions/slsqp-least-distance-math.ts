@@ -94,10 +94,10 @@ function throughFactor(curvature: LdlFactor, row: readonly number[]): number[] {
   return solved.map((value, i) => value / Math.sqrt(curvature.diagonal[i] ?? 0));
 }
 
-/** Whether |v| + Σ |gₖ·xₖ| is finite: it bounds every partial sum of h = v + Σ gₖ·xₖ in any order, so h stays finite
- *  however scipy's reduction and BLAS order the sum, though the exact h can be small where a product overflowed. */
+/** Whether |v| + ‖g‖·‖x‖ is finite: it bounds every partial sum of h = v + g·x however scipy's reduction rotates g
+ *  and x and however its BLAS orders the products, though the exact h can be small where a product overflowed. */
 const isFormedFinite = (value: number, row: readonly number[], reference: readonly number[]): boolean =>
-  Number.isFinite(row.reduce((sum, entry, k) => sum + Math.abs(entry * (reference[k] ?? 0)), Math.abs(value)));
+  Number.isFinite(Math.abs(value) + Math.hypot(...row) * Math.hypot(...reference));
 
 /** Whether some inequality row's least-distance column [g·E⁻¹, h] has a norm above COLUMN_HEADROOM, or overflows as
  *  scipy forms h, h its value at the equality-only step: the full-space column, a stand-in for the one scipy forms
