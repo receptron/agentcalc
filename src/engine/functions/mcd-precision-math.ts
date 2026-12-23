@@ -5,6 +5,7 @@
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { symmetricEigen } from "./eigen-math";
 import type { Matrix } from "./matrix-math";
+import { logDeterminant } from "./mixedlm-likelihood-math";
 import { compensatedDot } from "./compensatedDot";
 
 // A column whose spread is within this many units of its largest magnitude's last place is constant to rounding.
@@ -23,7 +24,7 @@ export function pseudoInverse(matrix: Matrix): Matrix | SpreadsheetError {
 }
 
 /** `value` times 2^power, in two halves so a power past a double's exponent range still scales exactly. */
-function timesPowerOfTwo(value: number, power: number): number {
+export function timesPowerOfTwo(value: number, power: number): number {
   const half = Math.trunc(power / 2);
   return value * 2 ** half * 2 ** (power - half);
 }
@@ -76,4 +77,15 @@ function hasDependentColumns(covariance: Matrix): boolean {
 export function isSingularSupport(rows: readonly (readonly number[])[]): boolean {
   const rank = rankCovariance(rows);
   return hasConstantColumn(rows, rank) || hasDependentColumns(rank.covariance);
+}
+
+/** The covariance's log determinant; when one shared scale underflows a diagonal, retried with each axis brought near one by its
+ *  own power of two, whose exact factors are taken back out. */
+export function supportLogDeterminant(covariance: Matrix): number | null {
+  const direct = logDeterminant(covariance);
+  if (direct !== null && Number.isFinite(direct)) return direct;
+  const powers = covariance.map((row, i) => ((row[i] ?? 0) > 0 ? -Math.round(Math.log2(row[i] ?? 0) / 2) : 0));
+  const scaled = covariance.map((row, i) => row.map((value, j) => timesPowerOfTwo(timesPowerOfTwo(value, powers[i] ?? 0), powers[j] ?? 0)));
+  const inner = logDeterminant(scaled);
+  return inner === null ? null : inner - 2 * Math.LN2 * powers.reduce((sum, power) => sum + power, 0);
 }

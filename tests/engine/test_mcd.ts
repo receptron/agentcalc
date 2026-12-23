@@ -12,6 +12,7 @@ import { permutation } from "../../src/engine/functions/sample-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { chiSquareUpperQuantile } from "../../src/engine/functions/distribution-families-math.ts";
 import { nearest } from "../../src/engine/functions/mcd-cstep-math.ts";
+import { supportLogDeterminant } from "../../src/engine/functions/mcd-precision-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // The engine sums in another order than numpy; a near-singular covariance of a few rows magnifies that in the distances.
@@ -202,6 +203,9 @@ const LAYOUT_WIDTH = Math.floor(Math.sqrt(2 ** 27)) + 1;
 // 600 rows at fraction 0.005 keep h = 3 above p = 2, but each 300-row subset's support is ⌈300 · 3 / 600⌉ = 2.
 const SUBSET_CASE_ROWS = 600;
 const SUBSET_CASE_FRACTION = 0.005;
+// fast_mcd takes its subset path from 501 rows; below it, thirty random starts.
+const LARGE_PATH_ROWS = 501;
+const SMALL_PATH_STARTS = 30;
 
 describe("MCD's refusals", () => {
   it("refuses a bad part, a seed that is not a whole number from 0 to 2^32 − 1, and a fraction outside (0, 1]", () => {
@@ -287,6 +291,23 @@ describe("MCD's refusals of degenerate supports", () => {
     const words = counted(mersenneTwister(0));
     assert.deepEqual(minCovDet(rows, SUBSET_CASE_FRACTION, words.next), NUM_ERROR);
     assert.equal(words.calls(), shuffleWords.calls());
+  });
+
+  it("takes a log determinant whose axes one shared scale cannot hold, each axis rescaled by its own power of two", () => {
+    const logDet = supportLogDeterminant([
+      [5e199, 0],
+      [0, 5e-201],
+    ]);
+    assert.ok(logDet !== null && Math.abs(logDet - Math.log(0.25)) <= VALUE_TOLERANCE);
+  });
+
+  it("takes the up-to-500-row path at 500 rows: thirty random starts and no subset shuffle", () => {
+    const rows = Array.from({ length: LARGE_PATH_ROWS - 1 }, (_, at) => [at, (at * at) % 13]);
+    const startWords = counted(mersenneTwister(0));
+    Array.from({ length: SMALL_PATH_STARTS }, () => permutation(rows.length, startWords.next));
+    const words = counted(mersenneTwister(0));
+    assert.ok("support" in rawMcd(rows, supportSize(rows.length, 2, null), words.next));
+    assert.equal(words.calls(), startWords.calls());
   });
 
   it("refuses a raw covariance numpy's allclose puts at 0 when rows are left out, and answers it when none are", () => {

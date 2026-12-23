@@ -9,8 +9,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { biasedCovariance, meanOf } from "./mcd-covariance-math";
-import { isSingularSupport, pseudoInverse } from "./mcd-precision-math";
-import { logDeterminant } from "./mixedlm-likelihood-math";
+import { isSingularSupport, pseudoInverse, supportLogDeterminant } from "./mcd-precision-math";
 import { permutation } from "./sample-math";
 
 // numpy's allclose, with which a step's log determinant counts as unchanged.
@@ -54,7 +53,7 @@ function fitted(rows: Matrix, support: number[]): Read<Omit<Estimate, "distances
   const location = meanOf(chosen);
   const covariance = biasedCovariance(chosen, location);
   if (isSingularSupport(chosen)) return NUM_ERROR;
-  const logDet = logDeterminant(covariance);
+  const logDet = supportLogDeterminant(covariance);
   return logDet === null || !Number.isFinite(logDet) ? NUM_ERROR : { location, covariance, logDet, support };
 }
 
