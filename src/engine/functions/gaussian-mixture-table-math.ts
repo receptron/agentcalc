@@ -26,6 +26,8 @@ export interface MixtureRequest {
   type: CovarianceType;
   part: MixturePart;
   nextWord: () => number;
+  /** max_iter, scikit-learn's default unless a test caps it. */
+  iterations?: number;
 }
 
 /** One EM iteration's multiply-adds for a covariance type: the distances, the estimates and the factorisations. */
@@ -80,6 +82,10 @@ function rowPart(fit: MixtureFit, part: "labels" | "proba", data: CompleteRows):
 
 const allFinite = (matrix: Matrix): boolean => matrix.every((row) => row.every(Number.isFinite));
 
+/** Each row has a finite largest weighted log-probability and no NaN or +∞; a remote component's −∞ is its zero share. */
+const usableRows = (weighted: Matrix): boolean =>
+  weighted.every((row) => Number.isFinite(row[firstLargest(row)]) && row.every((value) => value === -Infinity || Number.isFinite(value)));
+
 /** The fitted parameters laid out: means k × d, covariances as gaussian-mixture-covariance-math.ts holds them, weights k × 1. */
 function parameterPart(fit: MixtureFit, part: "means" | "covariances" | "weights"): Matrix | SpreadsheetError {
   const matrix = { means: fit.means, covariances: fit.covariances, weights: fit.weights.map((weight) => [weight]) }[part];
@@ -91,7 +97,7 @@ function mixturePart(fit: MixtureFit, request: MixtureRequest): CellArray | numb
   const { part, type, data } = request;
   if (part === "converged") return fit.converged;
   if (part === "n_iter") return fit.iterations;
-  if (part === "labels" || part === "proba") return allFinite(fit.weighted) ? rowPart(fit, part, data) : NUM_ERROR;
+  if (part === "labels" || part === "proba") return usableRows(fit.weighted) ? rowPart(fit, part, data) : NUM_ERROR;
   if (part === "bic" || part === "aic" || part === "score") return scalarPart(fit, part, type, data);
   return parameterPart(fit, part);
 }
@@ -104,6 +110,6 @@ export function mixtureTable(request: MixtureRequest, workLimit = MAX_MIXTURE_WO
   if (rows < 2 || count < 1 || count > rows) return NUM_ERROR;
   if (part === "proba" && isTooLargeToLayOut(data.height, count)) return NUM_ERROR;
   if (mixtureWork(type, rows, count, data.width) > workLimit) return NUM_ERROR;
-  const fit = fitMixture(data.rows, count, type, request.nextWord);
+  const fit = fitMixture(data.rows, count, type, request.nextWord, request.iterations);
   return fit ? mixturePart(fit, request) : NUM_ERROR;
 }

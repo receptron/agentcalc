@@ -5,16 +5,14 @@
  * by less than tol, and a last E-step gives the labels and probabilities. Pure: rows and a word stream in.
  */
 
-import { kMeansPlusPlus, lloyd } from "./kmeans-math";
-import { dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { mixtureKMeans } from "./mixture-kmeans-math";
 import { numpyMean, numpySum } from "./numpy-sum";
 import { estimateCovariances, logDeterminants, precisionCholesky, squaredDistances, type CovarianceType } from "./gaussian-mixture-covariance-math";
 
-// GaussianMixture's tol and max_iter; KMeans's tol, scaled by the rows' mean variance.
+// GaussianMixture's tol and max_iter.
 const EM_TOLERANCE = 1e-3;
 export const EM_ITERATIONS = 100;
-const KMEANS_TOLERANCE = 1e-4;
 // _estimate_gaussian_parameters adds 10 ε to each component's weight sum, so an empty one divides safely.
 const NK_FLOOR = 10 * Number.EPSILON;
 const LOG_TWO_PI = Math.log(2 * Math.PI);
@@ -36,20 +34,9 @@ interface Parameters {
   factors: Matrix;
 }
 
-/** The rows less their column means, and KMeans's tolerance from them (tol × the mean squared norm ÷ width). */
-function centred(rows: Matrix): { rows: Matrix; tolerance: number } {
-  const width = rows[0]?.length ?? 0;
-  const mean = Array.from({ length: width }, (_, c) => rows.reduce((sum, row) => sum + (row[c] ?? 0), 0) / rows.length);
-  const shifted = rows.map((row) => row.map((value, c) => value - (mean[c] ?? 0)));
-  return { rows: shifted, tolerance: (KMEANS_TOLERANCE * numpyMean(shifted.map((row) => dot(row, row)))) / width };
-}
-
-/** The one-hot responsibilities of KMeans's labels on the centred rows. */
-function kMeansStart(rows: Matrix, count: number, nextWord: () => number): Matrix {
-  const shifted = centred(rows);
-  const { labels } = lloyd(shifted.rows, kMeansPlusPlus(shifted.rows, count, nextWord), { tolerance: shifted.tolerance, sklearnEmpty: true });
-  return labels.map((label) => Array.from({ length: count }, (_, k) => (k === label ? 1 : 0)));
-}
+/** The one-hot responsibilities of KMeans's labels. */
+const kMeansStart = (rows: Matrix, count: number, nextWord: () => number): Matrix =>
+  mixtureKMeans(rows, count, nextWord).map((label) => Array.from({ length: count }, (_, k) => (k === label ? 1 : 0)));
 
 /** The M-step's estimates from responsibilities, the weights still the raw sums; undefined for an ill-defined covariance. */
 function estimated(x: Matrix, resp: Matrix, type: CovarianceType): Parameters | undefined {

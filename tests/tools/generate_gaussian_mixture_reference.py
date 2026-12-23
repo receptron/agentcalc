@@ -10,11 +10,12 @@ Each case is a table of rows, k, a covariance type and a seed, fitted as Gaussia
 init_params="kmeans", random_state=seed) with the other settings at their defaults, on one thread. It records predict,
 predict_proba, means_, covariances_ (full stacked as k blocks of d x d), weights_, bic, aic, score, converged_ and n_iter_.
 An ordinary case is kept only where no step's change of the lower bound sits within MARGIN of tol and no row's two
-largest probabilities sit within MARGIN of each other, so rounding cannot move the stop or a label; the named edge
-cases (duplicate rows past k's distinct rows, a k-means start that its tolerance stops before
-the labels settle, rows equidistant from two k-means centres, fits stopped by a max_iter of 1 or 2, which the engine's fit takes as a
-parameter the formula does not offer). It also writes two KMeans fits from given centres that pin how an empty
-cluster is placed when relocation is skipped. are kept whatever their margins.
+largest probabilities sit within MARGIN of each other, so rounding cannot move the stop or a label. The named edge cases
+are kept whatever their margins: duplicate rows past k's distinct rows, a k-means start that its tolerance stops before
+the labels settle, rows equidistant from two k-means centres, k-means near ties that only the norm-form distances
+decide, a component so remote that its log-probability is -inf, and fits stopped by a max_iter of 1 or 2 (a parameter
+the formula does not offer, which the tests pass to the engine's table function). It also writes two KMeans fits from
+given centres that pin how an empty cluster is placed when relocation is skipped.
 """
 
 import json
@@ -104,6 +105,9 @@ def edge_cases():
     cases.append(fitted("k-means stopped by its tolerance", tolerance_stop, 2, "full", 0, edge=True))
     equidistant = np.array([[1.0], [0.0], [1.0], [0.0], [2.0], [0.0], [2.0]])
     cases += [fitted(f"k-means ties broken by the centred rows, {covariance}", equidistant, 2, covariance, 0, edge=True) for covariance in TYPES]
+    near_ties = {"k-means++ candidates tied in the norm form": [0, 1, 2, 2, 3], "Lloyd's labels tied in the norm form": [0, 1, 1, 1, 2, 3]}
+    cases += [fitted(name, np.array(values, dtype=float).reshape(-1, 1), 2, "full", 0, edge=True) for name, values in near_ties.items()]
+    cases.append(fitted("a remote component's zero share", np.array([[0.0], [1e152]]), 2, "full", 0, edge=True))
     slow = blobs(8, [[0, 0], [1.5, 0.2], [0.1, 1.5]], 60, 1.0)
     cases += [fitted(f"stopped by max_iter {cap}, {covariance}", slow, 3, covariance, 0, edge=True, max_iter=cap) for cap in [1, 2] for covariance in TYPES]
     return cases
