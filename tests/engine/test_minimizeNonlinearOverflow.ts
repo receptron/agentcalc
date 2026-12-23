@@ -116,4 +116,22 @@ describe("the search with LAMBDA constraints: overflow in scipy's equality reduc
     assert.deepEqual(spilled(tinyBelow("990")), [0, 0, 0, 0, 0, 0, 12]);
     assert.deepEqual(spilled(tinyBelow("970")), [0, 0, 0, 0, 0, 0, 12]);
   });
+
+  it("answers the origin where a row's norm passes the doubles, as scipy does (status 0), and halved", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,0),{0,0,0},,,,,,,,,LAMBDA(p,HSTACK(2^${power}*(1.5*INDEX(p,1)+1.5*INDEX(p,3)),3*INDEX(p,2)-4*INDEX(p,1))))`;
+    assert.deepEqual(spilled(formula("1023")), [0, 0, 0, 0, 8]);
+    assert.deepEqual(spilled(formula("1022")), [0, 0, 0, 0, 8]);
+  });
+
+  it("keeps scipy's damping target as the update's denominator where the damped vector's terms cancel", () => {
+    const formula = (power: string): string =>
+      `=MINIMIZE(LAMBDA(p,IF(INDEX(p,1)<0.5,-INDEX(p,1),-1-INDEX(p,2)/2048)),{0,0,0},-2,2,,,,,,,LAMBDA(p,IF(INDEX(p,1)<0.5,INDEX(p,3)-1,2^${power}*(INDEX(p,1)-INDEX(p,3)))))`;
+    // scipy's status 5 at 2^550, where the update overflows; at 2^40 both stop at the same point (status 0).
+    assert.deepEqual(spilled(formula("550")), ["#NUM!"]);
+    assert.deepEqual(spilled(formula("40")), [1, 0, 1, -1, 16]);
+    // One way under 0lsq: the learned factor's size widens the rank test's rounding allowance past the restricted
+    // curvature, where scipy answers (status 0).
+    assert.deepEqual(spilled(formula("100")), ["#NUM!"]);
+  });
 });

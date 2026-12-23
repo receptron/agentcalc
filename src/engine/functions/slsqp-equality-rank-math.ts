@@ -32,6 +32,13 @@ function norm(values: readonly number[]): number {
   return largest * Math.sqrt(values.reduce((sum, value) => sum + (value / largest) ** 2, 0));
 }
 
+/** share·‖values‖, the share applied to the largest entry first: finite where the norm itself passes the doubles. */
+function sharedNorm(values: readonly number[], share: number): number {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return share * largest;
+  return share * largest * Math.sqrt(values.reduce((sum, value) => sum + (value / largest) ** 2, 0));
+}
+
 /** dlarfg on a row's first `length` entries, its last the diagonal: the reflector's tail v (its last entry 1 is
  *  implied), tau, and the diagonal it leaves. */
 function reflector(row: readonly number[], length: number): { v: number[]; tau: number; diagonal: number; representable: boolean } {
@@ -196,9 +203,9 @@ function singularBelow(rows: readonly (readonly number[])[], factor: RqFactor, s
   // The row's reflector reads only entries no reflector from below moved, those at or left of its diagonal: its
   // diagonal is their own rounding alone.
   const prefix = (reduced[at] ?? []).slice(0, offset + at + 1);
-  if (!spanMoved[at]) return Number.EPSILON + share * Math.max(norm(prefix), Number.EPSILON);
+  if (!spanMoved[at]) return Number.EPSILON + Math.max(sharedNorm(prefix, share), share * Number.EPSILON);
   if (isExactlyLarge(prefix, written[at], share)) return 0;
-  const own = share * Math.max(norm((rows[at] ?? []).slice(0, (activeEnd[at] ?? 0) + 1)), Number.EPSILON);
+  const own = Math.max(sharedNorm((rows[at] ?? []).slice(0, (activeEnd[at] ?? 0) + 1), share), share * Number.EPSILON);
   const below = diagonal.map((_, index) => index).filter((index) => index > at);
   const roundedBelow = below.filter((j) => rounded[j] && groups[j] === groups[at]);
   const sizedColumn = (j: number): number[] => below.map((k) => sizedInverse[k]?.[j] ?? 0);
@@ -225,7 +232,7 @@ export function isEqualitySingular(rows: readonly (readonly number[])[]): boolea
   const sizedInverse = sizedTriangleInverse(
     factor.reduced,
     factor.diagonal,
-    rows.map((row) => share * norm(row)),
+    rows.map((row) => sharedNorm(row, share)),
   );
   return factor.diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows, factor, sizedInverse, at)));
 }

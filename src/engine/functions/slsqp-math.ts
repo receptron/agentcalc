@@ -321,14 +321,17 @@ const lagrangianGradient = (at: Iterate, step: Step): number[] =>
   );
 
 /** B's factors after the step s with Lagrangian gradient change y, damped so sᵀy stays positive (Powell): the two
- *  rank-one terms of BFGS applied to the factors, as slsqp.c does, so B's entries are never formed. */
-function updatedCurvature(curvature: LdlFactor, s: number[], y: number[]): LdlFactor {
+ *  rank-one terms of BFGS applied to the factors, as slsqp.c does, so B's entries are never formed. With `keepsTarget`,
+ *  a damped step's denominator is the target 0.2·sᵀBs itself, as slsqp.c keeps it, not sᵀ of the mixed vector, which
+ *  cancellation can leave at 0. */
+function updatedCurvature(curvature: LdlFactor, s: number[], y: number[], keepsTarget: boolean): LdlFactor {
   const bs = factorTimes(curvature, s);
   const sbs = dot(s, bs);
   const sy = dot(s, y);
-  const mix = sy >= DAMPING_SHARE * sbs ? 1 : (DAMPING_MIX * sbs) / (sbs - sy);
+  const isDamped = sy < DAMPING_SHARE * sbs;
+  const mix = isDamped ? (DAMPING_MIX * sbs) / (sbs - sy) : 1;
   const damped = y.map((entry, k) => mix * entry + (1 - mix) * (bs[k] ?? 0));
-  const sDamped = dot(s, damped);
+  const sDamped = keepsTarget && isDamped ? DAMPING_SHARE * sbs : dot(s, damped);
   // As slsqp.c: no floor on the curvature, however small beside |s|·|y|; only an exact 0 resets B.
   if (sDamped === 0 || sbs === 0) return identityFactor(s.length);
   return rankOneUpdated(rankOneUpdated(curvature, damped, 1 / sDamped), bs, -1 / sbs);
@@ -391,7 +394,7 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const s = hasLambdaRows(search.problem) ? found.s : next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  const curvature = updatedCurvature(state.curvature, s, y);
+  const curvature = updatedCurvature(state.curvature, s, y, hasLambdaRows(search.problem));
   const failureShaped = found.rejectedTrial || at.probeFellBack;
   return { next: { at: next, curvature, penalties, updates: state.updates + 1, settled, failureShaped } };
 }

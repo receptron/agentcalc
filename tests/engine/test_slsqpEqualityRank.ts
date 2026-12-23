@@ -283,7 +283,9 @@ describe("isEqualitySingular", () => {
     assert.equal(isEqualitySingular([[0, 1.4e308, 1.4e308]]), true);
     assert.equal(isEqualitySingular([[0, 1e300, 1e300]]), false);
   });
+});
 
+describe("isEqualitySingular at the ends of the doubles", () => {
   it("weighs a large row over a tiny pivot below it without overflowing the weight", () => {
     assert.equal(
       isEqualitySingular([
@@ -296,6 +298,23 @@ describe("isEqualitySingular", () => {
       isEqualitySingular([
         [0, 2 ** 980, 0],
         [0, 2 ** -40, 2 ** -40],
+      ]),
+      false,
+    );
+  });
+
+  it("applies the rounding share before a row's own norm could overflow", () => {
+    assert.equal(
+      isEqualitySingular([
+        [1.5 * 2 ** 1023, 0, 1.5 * 2 ** 1023],
+        [-4, 3, 0],
+      ]),
+      false,
+    );
+    assert.equal(
+      isEqualitySingular([
+        [1.5 * 2 ** 1022, 0, 1.5 * 2 ** 1022],
+        [-4, 3, 0],
       ]),
       false,
     );
@@ -316,7 +335,9 @@ describe("isEqualitySingular", () => {
     assert.equal(isEqualitySingular(rows(990)), false);
     assert.equal(isEqualitySingular(rows(970)), false);
   });
+});
 
+describe("isEqualitySingular where a reflector's update overflows", () => {
   it("is singular where a reflector's update of a row above overflows, as dgerqf's τ times the weight does", () => {
     assert.equal(
       isEqualitySingular([
@@ -333,7 +354,9 @@ describe("isEqualitySingular", () => {
       false,
     );
   });
+});
 
+describe("isEqualitySingular on rows of ordinary size", () => {
   it("passes no rows, independent rows, and rows small but past epsilon by more than the factor's rounding", () => {
     NONSINGULAR.forEach((rows) => assert.equal(isEqualitySingular(rows), false, JSON.stringify(rows)));
   });
