@@ -60,8 +60,8 @@ const untransformed = (ys: number[]): number[] => ys;
 
 /** The error reading known_y and known_x gives, in Excel's order (known_y's cells, known_x's shape,
  *  known_x's cells), or undefined when they read as a fit's data. */
-export function fitDataError(args: string[], context: FunctionContext): SpreadsheetError | undefined {
-  const data = readData(fitGrids(args, context), untransformed);
+export function fitDataError(grids: FitGrids): SpreadsheetError | undefined {
+  const data = readData(grids, untransformed);
   return isSpreadsheetErrorValue(data) ? data : undefined;
 }
 
