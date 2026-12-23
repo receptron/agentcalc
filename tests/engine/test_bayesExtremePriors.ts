@@ -1,0 +1,255 @@
+// BAYES.ABTEST at ordinary counts beside priors near 0 or the largest double, the expected loss's positive series
+// below B's mean, and the integral lifted from far below 1, against mpmath
+// (tests/tools/generate_bayes_extreme_prior_reference.py).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { expectedLossOfB } from "../../src/engine/functions/ab-test-math.ts";
+import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functions/beta-loss-series-math.ts";
+import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
+import { ORDINARY_COUNT_QUADRATURE, pointAtLogit, pointAtX, type BetaQuadrature, type UnitPoint } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { LIFT_BELOW, liftedIntegral, liftFor, ZERO_LIFT } from "../../src/engine/functions/lifted-integral-math.ts";
+import { integrate } from "../../src/engine/functions/quadrature.ts";
+
+// The quadrature's own relative tolerance is 1e-12; these answers are held a little wider than it.
+const FORMULA_AGREEMENT = 1e-11;
+// Deep tails beside a B whose mean is near 1, where the loss's difference form still cancels: the suite's agreement.
+const DEEP_TAIL_AGREEMENT = 1e-9;
+// An arm whose spread spans few doubles' spacings, at least PLACED_SPACINGS: a double places x only to a fraction of
+// it, which bounds the agreement, as at large counts.
+const NARROW_AGREEMENT = 1e-6;
+// A subnormal answer is a count of the smallest double: it is held to within a few of them.
+const SUBNORMAL_UNITS = 4;
+// The series sums positive terms, each to a few roundings, beside a front e^E whose exponent carries ε·|E|.
+const SERIES_AGREEMENT = 1e-12;
+
+interface FormulaCase {
+  kind: "formula";
+  formula: string;
+  expected: number[];
+  deepTail?: boolean;
+  narrow?: boolean;
+}
+interface PointCase {
+  kind: "point";
+  x: number;
+  alpha: number;
+  beta: number;
+  expected: number;
+}
+type ReferenceCase = FormulaCase | PointCase;
+
+const numbersAt = (value: object, keys: readonly string[]): boolean => keys.every((key) => typeof Reflect.get(value, key) === "number");
+const isReferenceCase = (value: unknown): value is ReferenceCase => {
+  if (!isObject(value)) return false;
+  const kind = Reflect.get(value, "kind");
+  const expected: unknown = Reflect.get(value, "expected");
+  const isNumberList = Array.isArray(expected) && expected.every((v) => typeof v === "number");
+  const flagsOk = ["deepTail", "narrow"].every((key) => [undefined, true, false].includes(Reflect.get(value, key)));
+  if (kind === "formula") return typeof Reflect.get(value, "formula") === "string" && isNumberList && flagsOk;
+  return kind === "point" && numbersAt(value, ["x", "alpha", "beta", "expected"]);
+};
+const REFERENCES = referenceCases("bayes-extreme-prior-reference.json", isReferenceCase);
+const isFormulaCase = (reference: ReferenceCase): reference is FormulaCase => reference.kind === "formula";
+const isPointCase = (reference: ReferenceCase): reference is PointCase => reference.kind === "point";
+
+const answers = (formula: string): unknown[] => spilledBeside(formula, [[0]]).flat();
+const relativelyClose = (found: unknown, expected: number, tolerance: number): boolean =>
+  typeof found === "number" && Math.abs(found - expected) <= Math.max(tolerance * Math.abs(expected), SUBNORMAL_UNITS * Number.MIN_VALUE);
+
+describe("BAYES.ABTEST beside extreme priors against mpmath", () => {
+  REFERENCES.filter(isFormulaCase).forEach(({ formula, expected, deepTail, narrow }) => {
+    it(formula, () => {
+      const found = answers(formula);
+      const agreement = narrow === true ? NARROW_AGREEMENT : deepTail === true ? DEEP_TAIL_AGREEMENT : FORMULA_AGREEMENT;
+      assert.equal(found.length, expected.length);
+      expected.forEach((value, index) => assert.ok(relativelyClose(found[index], value, agreement), `${index}: ${String(found[index])} vs ${value}`));
+    });
+  });
+});
+
+// Over x each node is its own point; over t the point's x rounds beside its exact logarithms, which costs equal 1E18
+// arms more than this.
+const PLACED_IN_X_AGREEMENT = 1e-9;
+
+describe("BAYES.ABTEST over x wherever a double places A there", () => {
+  it("answers equal arms a double places in x to more than the placement bound", () => {
+    assert.ok(relativelyClose(answers("=BAYES.ABTEST(0,0,0,0,1E18,1E18)")[0], 0.5, PLACED_IN_X_AGREEMENT));
+  });
+});
+
+describe("BAYES.ABTEST where no double can place an arm", () => {
+  // Exactly 1/2 for the equal arms, but a prior β of 1E-310 puts A's mass past the largest logit, 1E308 arms
+  // overflow their shapes' sum, and 1E200 or 1E20 arms spread across fewer doubles than either coordinate places, as
+  // do 1E18 or 1E16 beside 1E308, whose point is read through a logarithm hundreds of units from 0: #NUM! rather than
+  // a wrong answer.
+  [
+    "1,1,1,1,0.5,1E-310",
+    "0,0,0,0,1E308,1E308",
+    "1000,1000,0,1000,0.5,1E-310",
+    "0,0,0,0,1E200,1E200",
+    "0,0,0,0,1E20,1E20",
+    "0,0,0,0,1E18,1E308",
+    "0,0,0,0,1E16,1E308",
+    "0,0,0,0,1E308,1E16",
+  ].forEach((arms) => {
+    ["prob_b_better", "expected_loss", "lift_interval"].forEach((part) => {
+      it(`${arms} ${part}`, () => assert.equal(answers(`=BAYES.ABTEST(${arms},"${part}")`)[0], "#NUM!"));
+    });
+  });
+
+  // Only the integrated arm must be placed: the exact sum, and a B read only through its distribution, answer.
+  it("answers where only an arm that is not integrated is unplaceable", () => {
+    assert.ok(relativelyClose(answers("=BAYES.ABTEST(1,1,1,1,1,1E-310)")[0], 0.5, FORMULA_AGREEMENT));
+    assert.equal(answers("=BAYES.ABTEST(0,1,0,0,0.5,1E-310)")[0], 1);
+  });
+
+  it("counts the failures before adding a prior that a trial would round away", () => {
+    const [found] = answers("=BAYES.ABTEST(1,1,1,2,0.5,1E-20)");
+    assert.ok(typeof found === "number" && found > 0, String(found));
+  });
+});
+
+describe("the expected loss's series below B's mean", () => {
+  REFERENCES.filter(isPointCase).forEach(({ x, alpha, beta, expected }) => {
+    it(`x = ${x} beside Beta(${alpha}, ${beta})`, () => {
+      const found = lossBelowMean(pointAtX(x), { alpha, beta });
+      assert.ok(relativelyClose(found, expected, SERIES_AGREEMENT), `${String(found)} vs ${expected}`);
+    });
+  });
+
+  it("is reached with x from ln x where a logit point's x reads 0", () => {
+    const logX = -720;
+    const kept: UnitPoint = { x: Math.exp(logX), logX, logComplement: -Math.exp(logX) };
+    const read: UnitPoint = { ...kept, x: 0 };
+    // A loss below x itself, so subnormal beside a subnormal x: a shape far below 1 keeps it above 0.
+    const shape = { alpha: 0.01, beta: 1e300 };
+    const conditional = ORDINARY_COUNT_QUADRATURE.conditionalLoss(shape);
+    assert.equal(conditional(read), lossBelowMean(kept, shape));
+    assert.ok(conditional(read) > 0);
+  });
+
+  it("is not taken at or past the mean, at 0, or for a point that is not a number", () => {
+    const shape = { alpha: 3, beta: 5 };
+    [3 / 8, 0.5, 0.99].forEach((x) => assert.equal(lossBelowMean(pointAtX(x), shape), null, `${x}`));
+    assert.equal(lossBelowMean({ x: 0, logX: Number.NEGATIVE_INFINITY, logComplement: 0 }, shape), null);
+    assert.equal(lossBelowMean({ x: Number.NaN, logX: Number.NaN, logComplement: Number.NaN }, shape), null);
+  });
+
+  it("is not taken where it would not settle within MAX_TERMS", () => {
+    // Just below the mean of a wide B the ratio of consecutive terms is near 1.
+    assert.equal(lossBelowMean(pointAtX(0.4999), { alpha: 1e6, beta: 1e6 }), null);
+  });
+
+  it("settles within MAX_TERMS only for a ratio below 1", () => {
+    assert.equal(termsToSettle(0), 1);
+    const half = termsToSettle(0.5);
+    assert.ok(half !== null && half > 1 && half < MAX_TERMS, String(half));
+    [1, 1.5, 0.9999, Number.NaN, Number.POSITIVE_INFINITY].forEach((rho) => assert.equal(termsToSettle(rho), null, `${rho}`));
+  });
+});
+
+describe("integrate between ends near the largest double", () => {
+  // ∫ 1/(1 + (x/s)²) over [−L, L] is 2s·atan(L/s); L + L and L − (−L) overflow, so each piece's midpoint must not.
+  it("integrates a wide bump across the whole double range", () => {
+    const [scale, end] = [1e307, Number.MAX_VALUE];
+    const found = integrate((x) => 1 / (1 + (x / scale) ** 2), [-end, end], FORMULA_AGREEMENT);
+    assert.ok(relativelyClose(found, 2 * scale * Math.atan(end / scale), FORMULA_AGREEMENT), String(found));
+  });
+});
+
+describe("the expected loss split at 1/2", () => {
+  const whole: BetaQuadrature = { ...ORDINARY_COUNT_QUADRATURE, splitsLossAtHalf: false };
+
+  // Arms on either side of 1/2 and across it, where the whole integral is accurate: the parts add up to it.
+  [
+    [
+      { alpha: 30, beta: 2 },
+      { alpha: 40, beta: 3 },
+    ],
+    [
+      { alpha: 2, beta: 30 },
+      { alpha: 3, beta: 40 },
+    ],
+    [
+      { alpha: 3, beta: 2 },
+      { alpha: 2, beta: 3 },
+    ],
+    [
+      { alpha: 0.5, beta: 0.5 },
+      { alpha: 4, beta: 1 },
+    ],
+  ].forEach(([a = { alpha: 1, beta: 1 }, b = { alpha: 1, beta: 1 }]) => {
+    it(`adds up to the whole integral for Beta(${a.alpha}, ${a.beta}) beside Beta(${b.alpha}, ${b.beta})`, () => {
+      const split = expectedLossOfB(a, b, ORDINARY_COUNT_QUADRATURE);
+      assert.ok(relativelyClose(split, expectedLossOfB(a, b, whole), FORMULA_AGREEMENT), String(split));
+    });
+  });
+
+  it("is taken on the ordinary route only", () => {
+    assert.equal(ORDINARY_COUNT_QUADRATURE.splitsLossAtHalf, true);
+    assert.equal(LARGE_COUNT_QUADRATURE.splitsLossAtHalf, false);
+  });
+});
+
+describe("the conditional loss at a subnormal point", () => {
+  // Past t ≈ −709.8 a logit point's x reads 0; past B's mean the difference form takes over, and must see the same x.
+  it("is not negative where the point lies past a tiny mean", () => {
+    const b = { alpha: 0.5, beta: 1e308 };
+    const loss = ORDINARY_COUNT_QUADRATURE.conditionalLoss(b)(pointAtLogit(-709.8));
+    assert.ok(loss >= 0, String(loss));
+  });
+});
+
+describe("an integral taken again lifted from far below 1", () => {
+  it("takes a zero again at ZERO_LIFT, keeping what that recovers", () => {
+    const recovered = 5;
+    assert.equal(
+      liftedIntegral((lift) => (lift === ZERO_LIFT ? recovered : 0)),
+      recovered / ZERO_LIFT,
+    );
+  });
+
+  it("answers once where the value is not far below 1", () => {
+    const lifts: number[] = [];
+    assert.equal(
+      liftedIntegral((lift) => {
+        lifts.push(lift);
+        return 0.25 * lift;
+      }),
+      0.25,
+    );
+    assert.deepEqual(lifts, [1]);
+  });
+
+  it("scales the lifted answer back, and keeps a true zero and a NaN", () => {
+    const tiny = 3e-300;
+    assert.equal(
+      liftedIntegral((lift) => tiny * lift),
+      tiny,
+    );
+    assert.equal(
+      liftedIntegral(() => 0),
+      0,
+    );
+    assert.ok(Number.isNaN(liftedIntegral(() => Number.NaN)));
+  });
+
+  it("keeps the unlifted answer where the lifted one is not finite", () => {
+    assert.equal(
+      liftedIntegral((lift) => (lift === 1 ? 1e-200 : Number.POSITIVE_INFINITY)),
+      1e-200,
+    );
+  });
+
+  it("lifts toward 1 by all but its margin, and a zero by ZERO_LIFT", () => {
+    assert.equal(liftFor(0), ZERO_LIFT);
+    [LIFT_BELOW / 2, 1e-300, Number.MIN_VALUE].forEach((value) => {
+      const lifted = value * liftFor(value);
+      assert.ok(Number.isFinite(liftFor(value)) && lifted < 1 && lifted > 0, `${value}`);
+    });
+  });
+});

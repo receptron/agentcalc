@@ -1,5 +1,6 @@
-// The SVD's left vectors for singular values at or below σmax·ε are completed: each is the residual of the first unit
-// coordinate vector with the largest residual off the vectors before it, normalised. The generated check rebuilds
+// The SVD's left vectors for singular values at or below σmax·ε that are not directions the sweeps resolved are
+// completed: each is the residual of the first unit coordinate vector with the largest residual off the kept vectors and
+// the completions before it, normalised. The generated check rebuilds
 // that pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
 // rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>. Past a cap on
 // how many tied coordinates are projected the pick can differ; the generated matrices have fewer rows than the cap.
@@ -7,7 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { singularValueDecomposition, singularValues } from "../../src/engine/functions/svd-math.ts";
+import { singularValueDecomposition, singularValues, type Svd } from "../../src/engine/functions/svd-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 
@@ -61,8 +62,8 @@ const entry = (random: Random, kind: number): number =>
 
 const HALF_EPSILON = Number.EPSILON / 2;
 
-/** A block of entries near ε in size beside a 1: Jacobi stops rotating before the block's columns are orthogonal, so
- *  the vectors before a completed one can be far from orthonormal. */
+/** A block of entries near ε in size beside a 1: its singular values sit at or below σmax·ε, where U mixes vectors the
+ *  sweeps kept with completions. */
 function nearEpsilonBlock(random: Random): Matrix {
   const size = 3 + Math.floor(random() * NEAR_EPSILON_SIZES);
   return Array.from({ length: size }, (_, row) =>
@@ -89,13 +90,35 @@ function deficientMatrix(random: Random): Matrix {
   });
 }
 
-/** The left vectors completed for `matrix`: those whose singular value is at or below σmax·ε, with the ones before them. */
+/** Whether U's column `index` is the SVD's own direction A·vⱼ/σⱼ rather than a completion. */
+function isComputed(matrix: Matrix, svd: Svd, index: number): boolean {
+  const value = svd.values[index] ?? 0;
+  if (!(value > 0)) return false;
+  const v = column(svd.v, index);
+  return matrix.every((row, at) => Math.abs(dotOf(row, v) / value - (svd.u[at]?.[index] ?? 0)) <= CLOSE);
+}
+
+/** A tall matrix of real entries whose last column repeats or triples its first: its σ below σmax·ε is rounding. */
+function dependentColumnMatrix(random: Random): Matrix {
+  const [rows, columns] = [2 + Math.floor(random() * MOST_ROWS), 2 + Math.floor(random() * (MOST_COLUMNS - 1))];
+  const factor = random() < 0.5 ? 1 : 3;
+  return Array.from({ length: Math.max(rows, columns) }, () => {
+    const row = Array.from({ length: columns - 1 }, () => random() * 2 - 1);
+    return [...row, (row[0] ?? 0) * factor];
+  });
+}
+
+/** The left vectors completed for `matrix`: those whose singular value is at or below σmax·ε and that are not its own
+ *  direction, each with the vectors it was completed off (every kept one, and the completions before it). */
 function completedColumns(matrix: Matrix): { completed: number[]; before: number[][] }[] {
   const svd = singularValueDecomposition(matrix);
   assert.ok(!isSpreadsheetErrorValue(svd));
   const floor = (svd.values[0] ?? 0) * Number.EPSILON;
   const columns = svd.values.map((_, index) => column(svd.u, index));
-  return svd.values.flatMap((value, index) => (value > floor ? [] : [{ completed: columns[index] ?? [], before: columns.slice(0, index) }]));
+  const kept = svd.values.map((value, index) => value > floor || isComputed(matrix, svd, index));
+  const keptColumns = columns.filter((_, index) => kept[index]);
+  const completedBefore = (index: number): number[][] => columns.slice(0, index).filter((_, at) => !kept[at]);
+  return columns.flatMap((completed, index) => (kept[index] ? [] : [{ completed, before: [...keptColumns, ...completedBefore(index)] }]));
 }
 
 describe("the SVD's completed left vectors", () => {
@@ -116,6 +139,29 @@ describe("the SVD's completed left vectors", () => {
         ),
       ),
     );
+  });
+
+  it(`complete every vector below σmax·ε of a table with a repeated or scaled column, whose direction is rounding (seed ${baseSeed})`, () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: GENERATED_CASES }, () => dependentColumnMatrix(random)).forEach((matrix, index) => {
+      const svd = singularValueDecomposition(matrix);
+      assert.ok(!isSpreadsheetErrorValue(svd));
+      const floor = (svd.values[0] ?? 0) * Number.EPSILON;
+      const columns = svd.values.map((_, at) => column(svd.u, at));
+      svd.values.forEach((value, at) => {
+        if (value > floor) return;
+        const completed = columns[at] ?? [];
+        const before = columns.slice(0, at);
+        assert.ok(
+          isLargestResidual(completed, before) ||
+            isLargestResidual(
+              completed.map((entry) => -entry),
+              before,
+            ),
+          `case ${index}`,
+        );
+      });
+    });
   });
 
   it("start from the first coordinate when every coordinate's residual is the same", () => {
@@ -152,15 +198,15 @@ describe("a tall table whose rows all tie", () => {
   });
 });
 
-/** Rows near ε in size, two runs of them past the cap, beside a 1: the vectors before the completed one are far from
- *  orthonormal, so the projection reaches their complement only from some coordinates. */
+/** Rows near ε in size, two runs of them past the cap, beside a 1: the completion's projection reaches the complement
+ *  only from some coordinates. */
 function correlatedNearEpsilon(): Matrix {
   const run = 33;
   const repeated = (row: number[]): Matrix => Array.from({ length: run }, () => [...row]);
   return [[1, 0, 0, 0], ...repeated([0, 0.14 * Number.EPSILON, 0.2 * Number.EPSILON, 0]), ...repeated([0, 0.14 * Number.EPSILON, 0, 0]), [0, 0, 0, 0]];
 }
 
-/** The largest |qᵢ·qⱼ − δᵢⱼ| over the completed columns i of `q` (those whose σ is at or below σmax·ε) and every j. */
+/** The largest |qᵢ·qⱼ − δᵢⱼ| over the columns i of `q` whose σ is at or below σmax·ε (kept or completed) and every j. */
 function completedDeparture(q: Matrix, values: readonly number[]): number {
   const columns = values.map((_, index) => column(q, index));
   const floor = (values[0] ?? 0) * Number.EPSILON;
@@ -171,7 +217,7 @@ function completedDeparture(q: Matrix, values: readonly number[]): number {
   );
 }
 
-describe("a completion off vectors far from orthonormal, in a table longer than the cap", () => {
+describe("a completion beside vectors near ε in size, in a table longer than the cap", () => {
   it("is a unit vector orthogonal to every other column of U for the tall table", () => {
     const svd = singularValueDecomposition(correlatedNearEpsilon());
     assert.ok(!isSpreadsheetErrorValue(svd));
@@ -226,7 +272,7 @@ const FIXTURES: readonly (readonly [string, Matrix, readonly number[]])[] = [
     [1],
   ],
   [
-    "vectors near ε in size, far from orthogonal",
+    "vectors near ε in size",
     [
       [1, 0, 0, 0],
       [0, HALF_EPSILON, 2 * HALF_EPSILON, 0],

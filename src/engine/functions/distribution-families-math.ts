@@ -67,7 +67,7 @@ export const chiSquareUpperQuantile = (q: number, df: number): number =>
 /** ln of d1·x / (d1·x + d2) and of d2 / (d1·x + d2), the beta variable of the F distribution, each as
  *  −ln(1 + the other over it): a difference of two large logs would leave the large shapes' expansion
  *  an x already off in its last digits, which it magnifies. */
-function fBetaLogs(x: number, d1: number, d2: number): { logX: number; logComplement: number } {
+export function fBetaLogs(x: number, d1: number, d2: number): { logX: number; logComplement: number } {
   const ratio = overflowSafeRatio(x, d1, d2);
   if (Number.isFinite(ratio)) return { logX: -Math.log1p(1 / ratio), logComplement: -Math.log1p(ratio) };
   const logRatio = Math.log(d1) + Math.log(x) - Math.log(d2);
