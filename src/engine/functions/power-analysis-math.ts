@@ -70,10 +70,26 @@ export const normalPower: PowerOf = (effect, nobs, design) => {
 /** proportion_effectsize: Cohen's h, 2 asin √p₁ − 2 asin √p₂. */
 export const proportionEffectSize = (p1: number, p2: number): number => 2 * Math.asin(Math.sqrt(p1)) - 2 * Math.asin(Math.sqrt(p2));
 
-/** A power at no noncentrality is the level itself, and no noncentrality has less: rounding of the critical value is not let below it (or its complement, 1 − power, above 1 − alpha). */
-function levelled(noncentrality: number, alpha: number, miss: boolean, tail: (lower: boolean) => number): number {
+/** A tail at the critical value: the upper one (the power) or the lower one (1 − power), at noncentrality λ. */
+type CriticalTail = (lower: boolean, noncentrality: number) => number;
+
+// A computed critical value whose central tail misses alpha by more than this share of the smaller of alpha and 1 − alpha is not
+// trusted: rounding alone stays far below it, and a miss past it would shift every power near alpha by more than the gain asked for.
+const CRITICAL_MISS = 1e-12;
+
+/** How far the central upper tail at the computed critical value lies above alpha, from the smaller tail. */
+const criticalResidual = (alpha: number, tail: CriticalTail): number => (alpha < MISS_FROM ? tail(false, 0) - alpha : 1 - alpha - tail(true, 0));
+
+/** A power at no noncentrality is the level itself, and no noncentrality has less: rounding of the critical value is not let below it
+ *  (or 1 − power above 1 − alpha); NaN when the critical value's central tail misses alpha past CRITICAL_MISS. */
+function levelled(noncentrality: number, alpha: number, miss: boolean, tail: CriticalTail): number {
+  if (!(Math.abs(criticalResidual(alpha, tail)) <= CRITICAL_MISS * Math.min(alpha, 1 - alpha))) return Number.NaN;
   if (noncentrality === 0) return miss ? 1 - alpha : alpha;
-  return miss ? Math.min(tail(true), 1 - alpha) : Math.max(powerFromSmallerTail(tail), alpha);
+  if (miss) return Math.min(tail(true, noncentrality), 1 - alpha);
+  return Math.max(
+    powerFromSmallerTail((lower) => tail(lower, noncentrality)),
+    alpha,
+  );
 }
 
 /** The power as 1 − the lower tail where the upper is past one half, so it keeps the lower tail's digits near 1; the upper tail where the lower cannot be summed. */
@@ -92,14 +108,14 @@ export function anovaPowerAt(noncentrality: number, nobs: number, alpha: number,
   const [numerator, denominator] = [groups - 1, nobs - groups];
   if (!(denominator > 0)) return Number.NaN;
   const critical = alpha < MISS_FROM ? fUpperQuantile(alpha, numerator, denominator) : fQuantile(1 - alpha, numerator, denominator);
-  return levelled(noncentrality, alpha, miss, (lower) => noncentralFTail(critical, numerator, denominator, noncentrality, lower));
+  return levelled(noncentrality, alpha, miss, (lower, at) => noncentralFTail(critical, numerator, denominator, at, lower));
 }
 
 /** GofChisquarePower's power at noncentrality λ (1 − power when `miss`): the noncentral chi-square past the critical value, bins − 1 degrees of freedom; n enters only through λ. */
 export function chiSquarePowerAt(noncentrality: number, _nobs: number, alpha: number, bins: number, miss = false): number {
   const df = bins - 1;
   const critical = alpha < MISS_FROM ? chiSquareUpperQuantile(alpha, df) : chiSquareQuantile(1 - alpha, df);
-  return levelled(noncentrality, alpha, miss, (lower) => noncentralChiSquareTail(critical, df, noncentrality, lower));
+  return levelled(noncentrality, alpha, miss, (lower, at) => noncentralChiSquareTail(critical, df, at, lower));
 }
 
 /** λ = effect² n as statsmodels forms it, or (effect √n)² where effect² alone would overflow or vanish. */

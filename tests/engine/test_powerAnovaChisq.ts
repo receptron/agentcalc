@@ -22,6 +22,8 @@ const SOLVED_TOLERANCE = 2e-5;
 const LOWER_TAIL_TOLERANCE = 1e-9;
 // The engine bisects to neighbouring doubles; these references are brentq roots of statsmodels' power at a 1e-15 tolerance.
 const TIGHT_TOLERANCE = 1e-9;
+// A target a few resolution limits above alpha is answered to about this share.
+const RESOLVED_TOLERANCE = 1e-6;
 
 const one = (formula: string): CellValue => spilledBeside(formula, [[""]])[0]?.[0] ?? "";
 
@@ -200,8 +202,19 @@ describe("POWER.ANOVA's and POWER.CHISQ's solves at their limits", () => {
     assert.equal(one("=POWER.CHISQ(, 20, 0.2, 0.2 + 2^-54, 3)"), "#NUM!");
     assert.equal(one("=POWER.ANOVA(, 20, 0.1, 0.1 + 2^-54, 4)"), "#NUM!");
     assert.equal(one("=POWER.CHISQ(1e-10, , , 0.05 + 2^-53)"), "#NUM!");
-    assert.ok(typeof one("=POWER.CHISQ(, 20, 0.05, 0.05 + 1e-6)") === "number");
+    assert.equal(one("=POWER.CHISQ(, 20, 0.05, 0.05 + 4e-11)"), "#NUM!");
+    assert.equal(one("=POWER.CHISQ(, 20, 0.9, 0.9 + 5e-11)"), "#NUM!");
     assert.equal(one("=POWER.CHISQ(0.3, 50, , 0.05)"), "#VALUE!");
+  });
+
+  it("answer targets just past the limit, and refuse a design whose computed critical value misses alpha", () => {
+    // λ = 2 · gain / (Q(k/2 + 1, c/2) − Q(k/2, c/2)) at c = scipy 1.18.1's chi2.isf(alpha, k), in mpmath; λ² terms are below the tolerance.
+    near(one("=POWER.CHISQ(, 20, 0.05, 0.05 + 1e-10)"), 6.6067369984130035e-6, RESOLVED_TOLERANCE, "just past the limit");
+    near(one("=POWER.CHISQ(, 20, 0.9, 0.9 + 2e-10)"), 1.4179424073940151e-5, RESOLVED_TOLERANCE, "alpha 0.9");
+    assert.equal(one("=POWER.CHISQ(, 20, 0.05, 0.05000000006, 5e14)"), "#NUM!");
+    assert.equal(one("=POWER.CHISQ(1, 20, 0.05, , 5e14)"), "#NUM!");
+    assert.equal(one("=POWER.ANOVA(1e-154, 1e308, 0.9)"), "#NUM!");
+    assert.equal(one("=POWER.ANOVA(, 1e308, 0.9, 0.95)"), "#NUM!");
   });
 
   it("search n up to the largest number, and no further", () => {
