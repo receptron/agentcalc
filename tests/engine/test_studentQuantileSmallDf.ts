@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  cappedStudentCritical,
   cappedStudentUpperQuantile,
   isCappedStudentCriticalPastCap,
   studentCritical,
@@ -13,8 +14,8 @@ import {
 } from "../../src/engine/functions/distribution-math.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
-import { logRateInLogT, measureExcess, pairRootShare, POLISH_BELOW_DF, polishedStudentRoot } from "../../src/engine/functions/student-quantile-polish-math.ts";
-import { studentCdfAboveMedianPair, studentUpperTailPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
+import { logRateInLogT, pairRootShare, POLISH_BELOW_DF, POLISH_FROM_DF, polishedStudentRoot } from "../../src/engine/functions/student-quantile-polish-math.ts";
+import { measureRatioExcess, studentCdfAboveMedian, studentCdfAboveMedianPair } from "../../src/engine/functions/student-cdf-pair-math.ts";
 
 // The step is rounded once more than the root, so an answer is the reference or a neighbour.
 const UNITS_ALLOWED = 1;
@@ -26,6 +27,9 @@ const MAIN_CAP_ANSWER = 8.988465674311572e307;
 // A ν whose rate at a far t is as small as itself: the residual's error over it reaches t's digits.
 const TINY_DF = 1e-16;
 const FAR_T = 1e300;
+// A target far below the measure at FAR_T or TINY_T, past where ddLog overflows in forming its log.
+const TINY_TARGET = 1e-305;
+const TINY_T = 1e-290;
 // A BAYES.NORMAL case from bayes-normal-far-critical-reference.json whose root mpmath puts just below the cap, where
 // the rounded tail at the cap reads it as past.
 const NEAR_CAP = { level: 0.816398795920913, df: 2 * 0.00118896134692327 };
@@ -33,8 +37,6 @@ const NEAR_CAP = { level: 0.816398795920913, df: 2 * 0.00118896134692327 };
 // mpmath puts both below (a gap of about 1e-31 in the mass).
 const BELOW_LARGEST = { level: 3.6231897220230873e-10, df: 5.000000002166055e-13 };
 const BELOW_CAP = { level: 3.3303378438730643e-10, df: 4.600000000463828e-13 };
-// Adjacent q at ν = 0.265 on either side of where P(T ≤ t)'s residual stopped being trusted.
-const ADJACENT = { df: 0.265, q: 8.58013869597108e-13 };
 
 interface QuantileRow {
   df: number;
@@ -64,6 +66,16 @@ function groupOf<Row>(key: string, isRow: (value: unknown) => value is Row): Row
 const EXAMPLES = groupOf("examples", isQuantileRow);
 const ROWS = [...EXAMPLES, ...groupOf("drawn", isQuantileRow)];
 const BOUNDARIES = groupOf("boundaries", isBoundaryRow);
+interface CriticalRow {
+  df: number;
+  level: number;
+  t: number;
+}
+const isCriticalRow = (value: unknown): value is CriticalRow =>
+  typeof value === "object" && value !== null && ["df", "level", "t"].every((key) => typeof Reflect.get(value, key) === "number");
+const CRITICALS = groupOf("criticals", isCriticalRow);
+// Boundary rows that are a q and the next double at the same ν.
+const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
 const EXAMPLE_COUNT = 7;
 
@@ -106,9 +118,21 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
     assert.equal(isCappedStudentCriticalPastCap(BELOW_CAP.level, BELOW_CAP.df), false);
   });
 
-  it("does not rise from one q to the next double", () => {
-    const qs = [ADJACENT.q, nextAfter(ADJACENT.q, 1)];
-    assert.ok(studentUpperQuantile(qs[1], ADJACENT.df) <= studentUpperQuantile(qs[0], ADJACENT.df));
+  it("does not rise from one q to the next double at the same ν", () => {
+    const adjacent = BOUNDARIES.slice(1).filter((row, index) => row.df === BOUNDARIES[index].df);
+    assert.equal(adjacent.length, ADJACENT_PAIRS);
+    adjacent.forEach((row) => {
+      const before = BOUNDARIES[BOUNDARIES.indexOf(row) - 1];
+      assert.ok(studentUpperQuantile(row.q, row.df) <= studentUpperQuantile(before.q, before.df), `ν ${row.df}, q ${before.q} then ${row.q}`);
+    });
+  });
+
+  it("does not fall from one level to the next double, in either rule, each within a unit of mpmath's root", () => {
+    [studentCritical, cappedStudentCritical].forEach((critical) => {
+      const found = CRITICALS.map(({ df, level }) => critical(level, df));
+      assert.ok(found[0] <= found[1], `${found[0]} then ${found[1]}`);
+      CRITICALS.forEach(({ t }, index) => assert.ok(unitsApart(found[index], t) <= UNITS_ALLOWED, `${found[index]} against ${t}`));
+    });
   });
 
   it("keeps the search's root from a ν of 1 up", () => {
@@ -138,21 +162,24 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
 });
 
 describe("the polishing step's parts", () => {
-  it("reads a far tail from its own pair, and has none where the mass is the series summed", () => {
-    const tail = studentUpperTailPair(FAR_T, SMALL_DF);
-    assert.ok(tail !== undefined && tail.hi > 0 && tail.hi < 0.5);
-    assert.equal(studentUpperTailPair(ROOT_SAMPLE, ORDINARY_DF), undefined);
+  it("reads the measure's ratio to its target from the series summed, without underflow", () => {
+    const tail = 1 - studentCdfAboveMedian(ROOT_SAMPLE, ORDINARY_DF);
+    assert.ok(Math.abs(measureRatioExcess(ROOT_SAMPLE, ORDINARY_DF, tail, true)) < 1e-15);
+    assert.ok(Math.abs(measureRatioExcess(ROOT_SAMPLE, ORDINARY_DF, 0.5 - tail, false)) < 1e-15);
+    assert.ok(measureRatioExcess(ROOT_SAMPLE, ORDINARY_DF, tail / 2, true) > 0.9);
+    [measureRatioExcess(FAR_T, SMALL_DF, TINY_TARGET, true), measureRatioExcess(TINY_T, SMALL_DF, TINY_TARGET, false)].forEach((excess) =>
+      assert.ok(excess > 0, `${excess}`),
+    );
+  });
+
+  it("polishes from POLISH_FROM_DF up whatever the q, and not below it", () => {
+    assert.equal(typeof pairRootShare(FAR_T, POLISH_FROM_DF, 0.3, true), "number");
+    assert.equal(pairRootShare(ROOT_SAMPLE, POLISH_FROM_DF / 2, 0.3, true), undefined);
   });
 
   it("has no share from a ν of 1 up, or at 0, an infinite or a NaN t", () => {
     [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(pairRootShare(ROOT_SAMPLE, df, 0.3, true), undefined));
     [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.equal(pairRootShare(t, SMALL_DF, 0.3, true), undefined));
-  });
-
-  it("takes the excess of the tail or of the mass over its target from the pair", () => {
-    const cdf = { hi: 0.75, lo: 2 ** -60 };
-    assert.equal(measureExcess(cdf, 0.25, true), -(2 ** -60));
-    assert.equal(measureExcess(cdf, 0.25, false), 2 ** -60);
   });
 
   it("gives ln(t·f(t)) where t² overflows, and agrees with the pair's slope at an ordinary t", () => {

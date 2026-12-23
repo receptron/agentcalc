@@ -5,27 +5,21 @@
  * within the step's own rounding. Pure.
  */
 
-import { ddAdd, ddNegate, ddOf, ddValue, type DoubleDouble } from "./double-double-math";
 import { logBeta } from "./special-functions";
-import { studentCdfAboveMedianPair, studentUpperTailPair } from "./student-cdf-pair-math";
+import { measureRatioExcess } from "./student-cdf-pair-math";
 
 const HALF = 0.5;
 // From here up the search's root is within a few units already, and is kept as it is.
 export const POLISH_BELOW_DF = 1;
 // A step corrects the search's last digits; a longer one means the search stopped short of the root on purpose (a cap).
 const POLISH_REACH = 2 ** -30;
-// Bounds on the residual's own error, absolute from P(T ≤ t) and relative from the tail's pair; the measured ones are
-// some way under them.
-const PAIR_RESIDUAL_ERROR = 2 ** -96;
-const TAIL_RELATIVE_ERROR = 2 ** -86;
-// Half a unit of t: a step whose own error could pass this is not taken.
-const HALF_UNIT = 2 ** -54;
-
-/** measure(t) − target from P(T ≤ t) as a pair: the measure is the upper tail (falling) or the mass between 0 and t. */
-export function measureExcess(cdf: DoubleDouble, target: number, falling: boolean): number {
-  const measure = falling ? ddAdd(ddOf(1), ddNegate(cdf)) : ddAdd(cdf, ddOf(-HALF));
-  return ddValue(ddAdd(measure, ddOf(-target)));
-}
+// A bound on the residual's own error relative to the measure; the worst measured against 300-bit mpmath is near 2⁻⁹⁵.
+const RELATIVE_RESIDUAL_ERROR = 2 ** -86;
+// From here up to ν = 1 the residual's error over the rate, RELATIVE_RESIDUAL_ERROR · measure / (t·f(t)), is under
+// half a unit of t, 2⁻⁵⁴, at every root, measure/(t·f(t)) being at most a few times 1/ν there; so whether a root is polished turns on
+// ν alone, never on q, and adjacent q are polished alike. Below it the rate is so small against the measure that a
+// step would move the search's answer off the root.
+export const POLISH_FROM_DF = 2 ** -26;
 
 /** ln(1 + e^x) without overflow. */
 const logOnePlusExp = (x: number): number => (x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x)));
@@ -36,23 +30,13 @@ export function logRateInLogT(t: number, df: number): number {
   return -logBeta(df / 2, HALF) + HALF * logSquareRatio - ((df + 1) / 2) * logOnePlusExp(logSquareRatio);
 }
 
-/** measure(t) − target, and a bound on its own error. A tail target is read from the tail's own pair, whose error is
- *  relative to the tail; elsewhere from P(T ≤ t), whose error is relative to 1. */
-function residualOf(t: number, df: number, target: number, falling: boolean): { excess: number; error: number } {
-  const tail = falling ? studentUpperTailPair(t, df) : undefined;
-  if (tail === undefined) return { excess: measureExcess(studentCdfAboveMedianPair(t, df), target, falling), error: PAIR_RESIDUAL_ERROR };
-  return { excess: ddValue(ddAdd(tail, ddOf(-target))), error: TAIL_RELATIVE_ERROR * Math.max(tail.hi, target) };
-}
-
-/** The Newton step from t as a share of t, and whether its sign is past the residual's error. Undefined from ν = 1 up,
- *  at a t that is not positive and finite, and where the residual's error over the rate t·f(t) could pass half a unit
- *  of t: at a tiny ν the rate is about as small as ν. */
+/** The Newton step from t as a share of t, and whether its sign is past the residual's error. Undefined outside
+ *  POLISH_FROM_DF ≤ ν < 1 and at a t that is not positive and finite. */
 function rootStep(t: number, df: number, target: number, falling: boolean): { share: number; certain: boolean } | undefined {
-  if (!(df < POLISH_BELOW_DF) || !(t > 0) || !Number.isFinite(t)) return undefined;
-  const rate = Math.exp(logRateInLogT(t, df));
-  const { excess, error } = residualOf(t, df, target, falling);
-  if (!(error <= HALF_UNIT * rate)) return undefined;
-  return { share: ((falling ? 1 : -1) * excess) / rate, certain: Math.abs(excess) > error };
+  if (!(df >= POLISH_FROM_DF && df < POLISH_BELOW_DF) || !(t > 0) || !Number.isFinite(t)) return undefined;
+  const excess = measureRatioExcess(t, df, target, falling);
+  const targetOverRate = Math.exp(Math.log(target) - logRateInLogT(t, df));
+  return { share: (falling ? 1 : -1) * excess * targetOverRate, certain: Math.abs(excess) > RELATIVE_RESIDUAL_ERROR };
 }
 
 /** The Newton step from t toward the root of measure(t) = target, as a share of t: positive where t is below the root.

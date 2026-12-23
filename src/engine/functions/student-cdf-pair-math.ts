@@ -7,7 +7,9 @@
  */
 
 import { ddAdd, ddDivide, ddMultiply, ddNegate, ddOf, ddValue, twoSum, type DoubleDouble } from "./double-double-math";
-import { ddExp, ddLog } from "./double-double-log-math";
+import { ddExp, ddLog, LN2_PAIR } from "./double-double-log-math";
+import { scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { preciseLogSquareRatio } from "./square-ratio-log-math";
 
 const HALF = 0.5;
@@ -38,8 +40,8 @@ const PAIR_DIGITS_LOG = 110 * Math.LN2;
 const MAX_SERIES_TERMS = 2000;
 // Below this, e^front is far past the answer's last digit: the tail leaves 1, the mass leaves ½.
 const NEGLIGIBLE_LOG = -80;
-// Above e^this a pair's low part, 2⁻¹⁰⁶ of its high part, is still a normal double.
-const PAIR_NORMAL_LOG = -900 * Math.LN2;
+// e^this is well inside a double's range.
+const RATIO_LOG_LIMIT = 700;
 
 /** a + shift as a pair, exact: a and shift are doubles. */
 const exactSum = (a: number, shift: number): DoubleDouble => {
@@ -156,15 +158,27 @@ export function studentCdfAboveMedianPair(t: number, df: number): DoubleDouble {
   return tailSummed ? complementOfHalf(seriesBeta(tail), 1) : complementOfHalf(seriesBeta(mass), -1);
 }
 
-/** P(T > t) as a pair to the tail's own relative digits, for finite t > 0 where its series is the one summed and its
- *  front keeps a pair's low part normal; undefined elsewhere. 1 − P(T ≤ t) keeps only 1's digits. */
-export function studentUpperTailPair(t: number, df: number): DoubleDouble | undefined {
-  const { tail, tailSummed } = seriesSides(t, df);
-  if (!tailSummed) return undefined;
-  const front = logFront(tail);
-  if (!(front.hi > PAIR_NORMAL_LOG)) return undefined;
-  const beta = ddMultiply(expPair(front), hypergeometricSum(tail));
-  return { hi: HALF * beta.hi, lo: HALF * beta.lo };
+/** ln x as a pair for a positive double x, taken from its binade: ddLog itself overflows below about 1e-300. */
+function binadeLogOf(x: number): DoubleDouble {
+  const exponent = scaleExponent([x]);
+  return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), ddLog(ddOf(timesPowerOfTwo(x, -exponent))));
+}
+
+/** measure/target − 1 for the tail P(T > t) (falling) or the mass P(0 < T < t) at finite t > 0, target > 0. Where the
+ *  measure's own series is the one summed, the ratio is formed through its log front, so neither side underflows and
+ *  the error is relative to the measure; else the measure is ½ less the other series, which is then far below ½. A
+ *  ratio past e^±RATIO_LOG_LIMIT is read as its sign alone. */
+export function measureRatioExcess(t: number, df: number, target: number, falling: boolean): number {
+  const { tail, mass, tailSummed } = seriesSides(t, df);
+  const own = falling ? tail : mass;
+  if (tailSummed !== falling) {
+    const other = complementOfHalf(seriesBeta(falling ? mass : tail), 1);
+    return ddValue(ddAdd(ddAdd(other, ddOf(-HALF)), ddOf(-target))) / target;
+  }
+  const logRatio = ddAdd(logFront(own), ddNegate(binadeLogOf(2 * target)));
+  if (logRatio.hi > RATIO_LOG_LIMIT) return Number.POSITIVE_INFINITY;
+  if (logRatio.hi < -RATIO_LOG_LIMIT) return -1;
+  return ddValue(ddAdd(ddMultiply(expPair(logRatio), hypergeometricSum(own)), ddOf(-1)));
 }
 
 /** 1 − ½·I for the tail (sign 1), ½ + ½·I for the mass (sign −1), as a pair; a negligible I leaves 1 or ½. */

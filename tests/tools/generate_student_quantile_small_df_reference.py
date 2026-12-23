@@ -44,7 +44,12 @@ BOUNDARIES = [
     (0.265, 8.58013869597108e-13),
     (0.265, 8.580138695971081e-13),
     (0.1, 1e-15),
+    (0.882, 5.915260930833947e-272),
+    (0.882, 5.915260930833948e-272),
 ]
+# Adjacent levels whose critical values the residual from P(T ≤ t) could place on one side only; the tail
+# (1 − level)/2 is formed at full precision.
+CRITICALS = [(0.00008317637711026709, 4.547473508864648e-13), (0.00008317637711026709, 4.547473508864649e-13)]
 LARGEST_DOUBLE = sys.float_info.max
 
 mpmath.mp.prec = PRECISION_BITS
@@ -98,11 +103,15 @@ def boundary_row(df, q):
     return {"df": df, "q": q, "past": True} if root is None else {"df": df, "q": q, "t": float(root)}
 
 
+def critical_row(df, level):
+    return {"df": df, "level": level, "t": float(quantile((1 - mpmath.mpf(level)) / 2, df))}
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
     assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
     boundaries = [boundary_row(df, q) for df, q in BOUNDARIES]
-    FIXTURE.write_text(json.dumps({"examples": examples, "drawn": drawn_rows(), "boundaries": boundaries}, indent=2) + "\n")
+    FIXTURE.write_text(json.dumps({"examples": examples, "drawn": drawn_rows(), "boundaries": boundaries, "criticals": [critical_row(df, level) for df, level in CRITICALS]}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
