@@ -58,17 +58,8 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import {
-  appliedConstants,
-  constantSteps,
-  factorsOf,
-  isZeroPart,
-  isZeroWhereDefined,
-  signedFactorsOf,
-  writtenFactorCount,
-  writtenProductSize,
-  type ConstantStep,
-} from "./symbolic-product-factors";
+import { appliedConstants, constantSteps, factorsOf, signedFactorsOf, writtenFactorCount, type ConstantStep } from "./symbolic-product-factors";
+import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import {
