@@ -5,13 +5,15 @@
  */
 
 import { calledNames } from "./answersAlike";
-import { isBareName, writtenNames } from "./calledText";
+import { isBareName, writtenNames, type WrittenName } from "./calledText";
+import { takesArgumentCount } from "./functionArity";
+import { closingBracket } from "./referenceCalls";
 import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
 import { answersTable, functionRegistry } from "./registry";
 import { isUnion } from "./referenceAreas";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import { renderOperand } from "./expressionText";
+import { parseFunctionArgs, renderOperand } from "./expressionText";
 import type { FormulaValue } from "./types";
 
 // Built-ins that may answer a reference, or pick an argument that is one.
@@ -50,6 +52,43 @@ export const keepsReading = (text: string): boolean =>
     if (isBareName(written)) return false;
     return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
   });
+
+// Built-ins whose calculation over literals reads no cell, draws no chart and answers any failure as an error value.
+const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "AND", "OR", "NOT", "RAND", "RANDBETWEEN"]);
+
+// A name glued to a letter, digit, dot or dollar before it is read another way (`1B2`, `A.IF(`), so it is no call.
+const NAME_START = "(?<![\\p{L}\\p{N}_.$])";
+const CELL_FREE_CALL_OPEN = new RegExp(`${NAME_START}(?:${[...CELL_FREE_CALLS].join("|")})\\s*\\(`, "giu");
+const LOGICAL_WORD = new RegExp(`${NAME_START}(?:TRUE|FALSE)(?![\\p{L}\\p{N}_.$(])`, "giu");
+const BLANKED_TEXT_LITERAL = /"_*"/g;
+const LITERAL_PUNCTUATION = /^[\d.,;+\-*/^&=<>%(){}\s]*$/;
+
+/** Whether `blanked` (string literals blanked) is only literals, operators and allowlisted call openings: any other
+ *  token (a bracket, a glued name, a sheet or error sign) may be read by the evaluator as a reference or a call. A text
+ *  literal stands as a digit, so a name glued to it is no allowlisted opening either. */
+const writesOnlyLiteralsAndCalls = (blanked: string): boolean =>
+  LITERAL_PUNCTUATION.test(blanked.replace(BLANKED_TEXT_LITERAL, "0").replace(CELL_FREE_CALL_OPEN, "(").replace(LOGICAL_WORD, ""));
+
+/** Whether a call written at `written` in `text` is one of `CELL_FREE_CALLS` given an argument count it takes. */
+function isCellFreeCall(text: string, blanked: string, written: WrittenName): boolean {
+  const name = written.name.toUpperCase();
+  const definition = CELL_FREE_CALLS.has(name) ? functionRegistry.get(name) : undefined;
+  const close = closingBracket(blanked, written.callOpen);
+  return (
+    definition !== undefined && close > written.callOpen && takesArgumentCount(definition, parseFunctionArgs(text.slice(written.callOpen + 1, close)).length)
+  );
+}
+
+/** Whether calculating `text` has no effect but its value: it is written only with literals, operators and the
+ *  choosing, logical or drawing built-ins of `CELL_FREE_CALLS`, each given an argument count it takes. It then reads no
+ *  cell, draws no chart and throws nothing, so when it is calculated decides no other cell's answer or diagnostic. */
+export function isCellFreeChoice(text: string): boolean {
+  const blanked = blankedLiterals(text);
+  if (!writesOnlyLiteralsAndCalls(blanked)) return false;
+  return writtenNames(text).every(
+    (written) => !written.isReference && !isBareName(written) && (written.callOpen === -1 || isCellFreeCall(text, blanked, written)),
+  );
+}
 
 /** Whether `text` reads as the one value it calculates: it calls a function, its reading may be kept, and it answers
  *  no table and is no union, range or sheet-qualified text. */
