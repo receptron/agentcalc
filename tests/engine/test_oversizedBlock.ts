@@ -126,7 +126,9 @@ describe("the repeated-measures and multivariate tests on a block too large to l
 const FLAGGED = [
   `ANOVA.RM(${BLOCK},${BLOCK},${BLOCK},,1/0)`,
   `MANOVA(${BLOCK},${COLUMN},1/0)`,
+  `MANOVA(${BLOCK},${BLOCK},1/0)`,
   `BOXM.TEST(${BLOCK},${COLUMN},1/0)`,
+  `BOXM.TEST(${BLOCK},${BLOCK},1/0)`,
   `HOTELLING.TEST(${BLOCK},${BLOCK},1/0)`,
   `MAUCHLY.TEST(${BLOCK},1/0)`,
 ];
@@ -151,9 +153,9 @@ describe("the order of their checks on a block too large to lay out", () => {
       answersOf(FLAGGED, sheet),
       FLAGGED.map(() => DIV_ZERO_ERROR.code),
     );
-    const flaggedTrue = FLAGGED.map((formula) => formula.replace("1/0)", "TRUE)"));
+    const flaggedNA = FLAGGED.map((formula) => formula.replace("1/0)", "NA())"));
     assert.deepEqual(
-      answersOf(flaggedTrue, sheet),
+      answersOf(flaggedNA, sheet),
       FLAGGED.map(() => DIV_ZERO_ERROR.code),
     );
   });
