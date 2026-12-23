@@ -5,9 +5,8 @@
 
 import { testsAsZero } from "../subnormalFlush";
 import { takesMultiplyLoop } from "../subnormalPower";
-import type { Expr, ExprStore } from "./symbolic-expression";
-
-const isNumber = (node: Expr, value: number): boolean => node.kind === "number" && node.value === value;
+import type { Expr } from "./symbolic-expression";
+import { SignedWriter, isNumber } from "./symbolic-signed-writer";
 
 const FLUSHED_OPERATORS: ReadonlySet<string> = new Set(["*", "/"]);
 
@@ -26,36 +25,12 @@ export function negatesExactly(node: Expr): boolean {
 // A body's minus on a value the engine's minus can leave unchanged must stay where the body writes it.
 const keepsMinus = (factor: Expr): boolean => factor.kind === "negate" && !negatesExactly(factor.operand);
 
-export class ExactWriter {
-  constructor(readonly store: ExprStore) {}
+export class ExactWriter extends SignedWriter {
+  add = (left: Expr, right: Expr): Expr =>
+    this.zeroSum(left, right) ?? (right.kind === "negate" ? this.store.arithmetic("-", left, right.operand) : this.store.arithmetic("+", left, right));
 
-  number = (value: number): Expr => (value < 0 ? this.store.negateNode(this.store.number(-value)) : this.store.number(value));
-
-  negate = (operand: Expr): Expr => {
-    if (operand.kind === "negate") return operand.operand;
-    return isNumber(operand, 0) ? operand : this.store.negateNode(operand);
-  };
-
-  add = (left: Expr, right: Expr): Expr => {
-    if (isNumber(left, 0)) return right;
-    if (isNumber(right, 0)) return left;
-    return right.kind === "negate" ? this.store.arithmetic("-", left, right.operand) : this.store.arithmetic("+", left, right);
-  };
-
-  subtract = (left: Expr, right: Expr): Expr => {
-    if (isNumber(right, 0)) return left;
-    if (isNumber(left, 0)) return this.negate(right);
-    return right.kind === "negate" ? this.store.arithmetic("+", left, right.operand) : this.store.arithmetic("-", left, right);
-  };
-
-  multiply = (left: Expr, right: Expr): Expr => {
-    if (isNumber(left, 0) || isNumber(right, 0)) return this.store.number(0);
-    if (isNumber(left, 1)) return right;
-    if (isNumber(right, 1)) return left;
-    if (left.kind === "negate") return this.negate(this.multiply(left.operand, right));
-    if (right.kind === "negate") return this.negate(this.multiply(left, right.operand));
-    return this.store.arithmetic("*", left, right);
-  };
+  subtract = (left: Expr, right: Expr): Expr =>
+    this.zeroDifference(left, right) ?? (right.kind === "negate" ? this.store.arithmetic("+", left, right.operand) : this.store.arithmetic("-", left, right));
 
   divide = (left: Expr, right: Expr): Expr => {
     if (isNumber(right, 1)) return left;
@@ -83,4 +58,8 @@ export class ExactWriter {
   power = (base: Expr, exponent: Expr): Expr => (isNumber(exponent, 1) ? base : this.store.arithmetic("^", base, exponent));
 
   call = (name: string, ...args: Expr[]): Expr => this.store.call(name, args);
+
+  protected joinProduct(left: Expr, right: Expr): Expr {
+    return this.store.arithmetic("*", left, right);
+  }
 }
