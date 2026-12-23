@@ -68,10 +68,10 @@ SUBNORMAL_T_CASES = [
     (5e-324, 1.0, 1e-320, 1e-10),
 ]
 SMALLEST = 5e-324
-# (level, ν, κ, β) at ν = 2·SMALLEST, κ = 1 and β = α, so the half-width is t itself: where sinh(level/ν) overflows
-# though t is finite, and beside the levels whose t passes the search's cap. Past 2164·SMALLEST t passes the largest
+# (level, ν, κ, β) at ν = 2·SMALLEST, κ = 1 and β = α, so the half-width is t itself: where sinh(level/ν) is finite,
+# where it overflows though t is finite, and beside the levels whose t passes the search's cap. Past 2164·SMALLEST t passes the largest
 # double, beyond LOG_T_RANGE.
-TINY_DF_CAP_CASES = [(n * SMALLEST, 2 * SMALLEST, 1.0, SMALLEST) for n in (1500, 2000, 2162, 2163, 2164)]
+TINY_DF_CAP_CASES = [(n * SMALLEST, 2 * SMALLEST, 1.0, SMALLEST) for n in (1, 100, 1500, 2000, 2162, 2163, 2164)]
 
 
 def mass(t, nu):

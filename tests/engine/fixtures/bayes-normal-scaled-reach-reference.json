@@ -58,6 +58,22 @@
     },
     {
       "kind": "tiny df cap",
+      "level": 5e-324,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 1.6380399402452541e-162
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 4.94e-322,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 8.14894573478163e-141
+    },
+    {
+      "kind": "tiny df cap",
       "level": 7.41e-321,
       "df": 1e-323,
       "kappa": 1.0,

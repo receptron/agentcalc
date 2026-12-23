@@ -5,7 +5,6 @@
  */
 
 import { SMALLEST_NORMAL } from "../decimalText";
-import { BRACKET_CAP } from "./doubling-bracket-math";
 import type { ScaledNumber } from "./scaledNumber";
 
 // Below this share of the mass the cubic term is past a double's last digit.
@@ -43,12 +42,11 @@ export function tinyFreedomCritical(level: number, df: number): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
-/** `tinyFreedomCritical` at a subnormal ν, taking e^(level/ν)·√ν/2 as one exponential where sinh overflows (its
- *  e^(−2·level/ν) is far below a double's digits): there the search's mass and target are subnormal doubles. Null at
- *  a normal ν, and at or past the search's cap, where the far log route answers the half-width. */
-export function subnormalFreedomCritical(level: number, df: number): number | null {
-  if (!(df < SMALLEST_NORMAL)) return null;
-  const sinhForm = tinyFreedomCritical(level, df);
-  const t = sinhForm ?? (level <= TINY ? Math.exp(level / df + HALF * Math.log(df) - Math.LN2) : Number.NaN);
-  return t < BRACKET_CAP ? t : null;
+/** ln of `tinyFreedomCritical` at a subnormal ν: ln √ν + level/ν − ln 2 + ln(1 − e^(−2·level/ν)), one formula at
+ *  every level, so it never falls as the level rises; there the search's mass and target are subnormal doubles. Null
+ *  at a normal ν, or where ν or the level is not tiny. */
+export function subnormalFreedomLogCritical(level: number, df: number): number | null {
+  if (!(df > 0 && df < SMALLEST_NORMAL && level <= TINY)) return null;
+  const ratio = level / df;
+  return HALF * Math.log(df) + ratio - Math.LN2 + Math.log(-Math.expm1(-2 * ratio));
 }

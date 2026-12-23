@@ -13,19 +13,20 @@
 - Where level / (2 f(0)) is below the normal doubles, t is formed as a normal mantissa (the level scaled up by a power
   of two first) and a power of two. The half-width multiplies the mantissa by √(β/(α·κ)) and applies the power once at
   the end. t that small is in the mass's linear range at any ν.
-- In `posteriorReach` only, at a subnormal ν and below the search's cap, t comes from the tiny-ν closed form, taking
-  e^(level/ν)·√ν/2 as one exponential where sinh overflows. The shared critical values are unchanged: changing them
-  moved their answers at the cap and near the largest double.
-- Past the cap the existing log route answers, as before; past the largest double the half-width is `#NUM!`.
+- In `posteriorReach` only, at a subnormal ν, the half-width is exp(ln t + ln scale) with ln t = ln √ν + level/ν −
+  ln 2 + ln(1 − e^(−2·level/ν)): one formula at every tiny level, on both sides of the cap, so no hand-off can make
+  it fall. The shared critical values are unchanged: changing them moved their answers at the cap and near the
+  largest double.
+- At a normal ν the routes are main's; past the largest double the half-width is `#NUM!`.
 
 ## Tests
 
 - `tests/tools/generate_bayes_level_target_reference.py` writes `bayes-normal-scaled-reach-reference.json`: mpmath's
   half-width at levels and ν whose t is below the normal doubles (scales plain and past the doubles' range), and at
-  ν = 2·SMALLEST from where sinh overflows to beside the cap.
+  ν = 2·SMALLEST from a level of one minimum unit to beside the cap.
 - `test_bayesSubnormalCritical.ts` checks both against mpmath, and that the half-width never falls from one level to
-  the next across the cap or at a normal ν's hand-off from the closed form to the search.
-- `test_normalPosteriorFarReach.ts` checks its direct pins below the cap at a subnormal ν against mpmath, as the closed
-  form answers them rather than the search.
-- Mutations each turn it red: no scaled t, no lift before the division, no closed form in the posterior, no
-  subnormal-ν gate, no cap on the closed form.
+  the next across the cap or at a normal ν's hand-off from the log form to the search.
+- `test_normalPosteriorFarReach.ts` checks its direct pins at a subnormal ν against mpmath, as the log form answers
+  them rather than the search or the far route.
+- Mutations each turn it red: no scaled t, no lift before the division, no log form in the posterior, no
+  ln(1 − e^(−2·level/ν)) term, no subnormal-ν gate.
