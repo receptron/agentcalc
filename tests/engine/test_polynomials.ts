@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { complexOf } from "./complexAnswer.ts";
-import { seededRandom, type Random } from "./seededRandom.ts";
+import { isToleranceCase } from "./fixtureGuards.ts";
+import { type Random, runSeededChecks } from "./seededRandom.ts";
 import type { Complex } from "../../src/engine/functions/complexNumber.ts";
 import { generalEigenvalues } from "../../src/engine/functions/general-eigen-math.ts";
 import { polynomialAt, polynomialDerivative, polynomialFit, polynomialIntegral, polynomialRoots, trimmed } from "../../src/engine/functions/polynomial-math.ts";
@@ -31,12 +32,7 @@ interface ReferenceCase {
   fitted?: { x: number[]; values: number[]; tolerance: number };
 }
 
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "tolerance") === "number" &&
-  Array.isArray(Reflect.get(value, "expected"));
+const isReferenceCase = (value: unknown): value is ReferenceCase => isToleranceCase(value, ["expected"]);
 
 const distance = (left: Complex, right: Complex): number => Math.hypot(left.re - right.re, left.im - right.im);
 
@@ -262,10 +258,7 @@ describe("generated polynomials and matrices", () => {
 
   it(`root, integrate, fit and find eigenvalues as the properties say (seed ${baseSeed})`, () => {
     console.log(`polynomial seed ${baseSeed}`);
-    Array.from({ length: GENERATED_CASES }, (_, offset) => baseSeed + offset).forEach((seed) => {
-      const random = seededRandom(seed);
-      CHECKS.forEach((check) => check(random, `seed ${seed} ${check.name}`));
-    });
+    runSeededChecks(baseSeed, GENERATED_CASES, CHECKS);
   });
 });
 

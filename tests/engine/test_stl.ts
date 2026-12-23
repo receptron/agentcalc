@@ -14,6 +14,7 @@ import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts"
 import type { CellValue } from "../../src/engine/types.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 
 const TOLERANCE = 1e-9;
 // The Box-Cox lambda's agreement with scipy, as BOXCOX's own test allows; the parts follow it this closely.
@@ -48,8 +49,6 @@ interface MstlCase {
   weights: number[];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const hasNumbers = (value: object, names: readonly string[]): boolean => names.every((name) => isNumbers(field(value, name)));
 const isStlCase = (value: unknown): value is StlCase =>
   isObject(value) && field(value, "kind") === "stl" && isObject(field(value, "options")) && hasNumbers(value, ["y", "trend", "seasonal", "resid", "weights"]);

@@ -8,6 +8,7 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { expectNear } from "./tableNumbers.ts";
 
 const AGREEMENT = 1e-12;
 /** A case MAPIE raises for (too few calibration points for α, probabilities not summing to 1, a split residual that
@@ -48,12 +49,7 @@ const literal = (values: readonly (number | readonly number[])[]): string =>
     .join(";")}}`;
 const spilled = (formula: string): CellValue[][] => spilledBeside(formula, [[0]]);
 
-function close(actual: CellValue | undefined, expected: number, label: string): void {
-  assert.ok(
-    typeof actual === "number" && Math.abs(actual - expected) <= AGREEMENT * Math.max(1, Math.abs(expected)),
-    `${label}: ${String(actual)} vs ${expected}`,
-  );
-}
+const close = (actual: CellValue | undefined, expected: number, label: string): void => expectNear(actual, expected, AGREEMENT, label);
 
 function checkInterval(testCase: IntervalCase): void {
   const arguments_ = [literal(testCase.actual), literal(testCase.calibration), literal(testCase.fresh), testCase.alpha, `"${testCase.method}"`];

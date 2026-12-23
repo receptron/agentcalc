@@ -12,6 +12,8 @@ import { polarDecomposition, POLAR_SIDES } from "../../src/engine/functions/pola
 import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { isMatrix } from "./fixtureGuards.ts";
+import { expectMatrixClose, largest, literal } from "./matrixChecks.ts";
 
 // The worst case lies within a few hundred ε of scipy relative to the answer's largest entry; scipy's own logm
 // is the less exact of the two there (log of a 1×1 matrix).
@@ -32,9 +34,6 @@ interface ReferenceCase {
   unique?: boolean;
 }
 
-const isMatrix = (value: unknown): value is Matrix =>
-  Array.isArray(value) && value.every((row: unknown) => Array.isArray(row) && row.every((cell: unknown) => typeof cell === "number"));
-
 const isCase = (value: unknown): value is ReferenceCase =>
   typeof value === "object" &&
   value !== null &&
@@ -49,35 +48,18 @@ function matrix(value: unknown, label = ""): Matrix {
 }
 
 const product = (a: Matrix, b: Matrix): Matrix => matrix(multiply(a, b));
-const literal = (a: Matrix): string => "{" + a.map((row) => row.join(",")).join(";") + "}";
 const inputOf = (formula: string): Matrix =>
   formula
     .slice(formula.indexOf("{") + 1, formula.indexOf("}"))
     .split(";")
     .map((row) => row.split(",").map(Number));
-/** The largest magnitude, 1 for a zero matrix: the scale an answer's error is measured against. */
-const largest = (a: Matrix): number => a.flat().reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
-
-function close(actual: Matrix, expected: Matrix, label: string, tolerance: number, scale = largest(expected)): void {
-  assert.deepEqual(
-    actual.map((row) => row.length),
-    expected.map((row) => row.length),
-    label,
-  );
-  expected.forEach((row, i) =>
-    row.forEach((x, j) => {
-      const y = actual[i]?.[j];
-      assert.ok(y !== undefined && Math.abs(x - y) <= scale * tolerance, `${label} [${i},${j}] expected ${x}, got ${y}`);
-    }),
-  );
-}
 
 /** A polar U that is not unique (A without full rank) must still give back A with the unique P. */
 /** U's columns orthonormal for a tall or square U, its rows for a wide one. */
 function checkOrthonormal(u: Matrix, label: string): void {
   const [rows, columns] = [u.length, u[0]?.length ?? 0];
   const gram = rows >= columns ? product(transpose(u), u) : product(u, transpose(u));
-  close(gram, identity(Math.min(rows, columns)), `${label} orthonormal`, PROPERTY_TOLERANCE, 1);
+  expectMatrixClose(gram, identity(Math.min(rows, columns)), `${label} orthonormal`, PROPERTY_TOLERANCE, 1);
 }
 
 /** A polar U that is not unique (A without full rank) must still be orthonormal and give back A with the unique P. */
@@ -87,13 +69,13 @@ function checkPolarU(formula: string): void {
   const p = matrix(spilledBeside(formula.replace('"U"', '"P"'), [[]]), formula);
   const left = formula.includes('"left"');
   checkOrthonormal(u, formula);
-  close(left ? product(p, u) : product(u, p), a, `${formula} reassembles`, PROPERTY_TOLERANCE, largest(a));
+  expectMatrixClose(left ? product(p, u) : product(u, p), a, `${formula} reassembles`, PROPERTY_TOLERANCE, largest(a));
 }
 
 function checkReference({ formula, expected, unique }: ReferenceCase): void {
   if (expected === NUM) assert.equal(formulaValue(formula), NUM, formula);
   else if (unique === false) checkPolarU(formula);
-  else close(matrix(spilledBeside(formula, [[]]), formula), expected, formula, TOLERANCE);
+  else expectMatrixClose(matrix(spilledBeside(formula, [[]]), formula), expected, formula, TOLERANCE);
 }
 
 it("matches scipy's sqrtm, logm and polar, and answers #NUM! where sqrtm or logm is complex or not finite", () => {
@@ -127,7 +109,7 @@ it("answers the logarithms scipy leaves out or loses from their closed forms", (
   // log of a standard pair θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θI); scipy's logm leaves an imaginary residue on the first
   // and loses the diagonal of the second.
   const angle = Math.PI - Math.atan(1e-8);
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MLOGM({-1,1E-8;-1E-8,-1})", [[]])),
     [
       [0, angle],
@@ -138,7 +120,7 @@ it("answers the logarithms scipy leaves out or loses from their closed forms", (
   );
   const [modulus, turn] = [Math.log(Math.SQRT2), Math.PI / 4];
   const unbalanced = matrix(spilledBeside("=MLOGM({1,-1E16;1E-16,1})", [[]]));
-  close(
+  expectMatrixClose(
     unbalanced,
     [
       [modulus, -turn * 1e16],
@@ -153,7 +135,7 @@ it("answers the logarithms scipy leaves out or loses from their closed forms", (
   // A pair whose μ is subnormal: arg λ/μ alone would overflow.
   const tiny = matrix(spilledBeside("=MLOGM({1E-310,1E-310;-1E-310,1E-310})", [[]]));
   const tinyModulus = Math.log(1e-310) + Math.LN2 / 2;
-  close(
+  expectMatrixClose(
     tiny,
     [
       [tinyModulus, Math.PI / 4],
@@ -162,7 +144,7 @@ it("answers the logarithms scipy leaves out or loses from their closed forms", (
     "subnormal pair",
     TOLERANCE,
   );
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MLOGM({1E-300,0;0,1})", [[]])),
     [
       [Math.log(1e-300), 0],
@@ -205,7 +187,7 @@ it("keeps U orthonormal, with resolved signs, where singular values are rounding
   ['=MPOLAR({1,0,0;0,3E-16,1E-16;0,0,3E-16},"U")', '=MPOLAR({1E300,0;0,1.7E-23;0,1E-23},"U")', '=MPOLAR({1E300,0,0;0,1.7E-23,1E-23},"U")'].forEach((formula) =>
     checkOrthonormal(matrix(spilledBeside(formula, [[]]), formula), formula),
   );
-  close(
+  expectMatrixClose(
     matrix(spilledBeside('=MPOLAR({1E300,0;0,1.7E-23;0,1E-23},"U")', [[]])),
     [
       [1, 0],
@@ -219,9 +201,9 @@ it("keeps U orthonormal, with resolved signs, where singular values are rounding
     [1, 0],
     [0, -1],
   ]);
-  close(matrix(spilledBeside('=MPOLAR({1.4E308;1.4E308},"U")', [[]])), [[Math.SQRT1_2], [Math.SQRT1_2]], "overflowing σ", TOLERANCE);
+  expectMatrixClose(matrix(spilledBeside('=MPOLAR({1.4E308;1.4E308},"U")', [[]])), [[Math.SQRT1_2], [Math.SQRT1_2]], "overflowing σ", TOLERANCE);
   // An image entry past the largest number is taken from A shifted down; its direction is all U needs.
-  close(
+  expectMatrixClose(
     matrix(spilledBeside('=MPOLAR({1.5E308,1.5E308;1.5E308,1.5E308;1,-1},"U")', [[]])),
     [
       [0.5, 0.5],
@@ -258,14 +240,14 @@ it("answers a subnormal matrix's root, logarithm and polar factor as its unit-sc
   const [smallest, rootOfSmallest] = [5e-324, 2 ** -537];
   const unitRoot = matrix(spilledBeside("=MSQRTM({1,1;-1,1})", [[]]));
   const tinyRoot = matrix(spilledBeside("=MSQRTM({5E-324,5E-324;-5E-324,5E-324})", [[]]));
-  close(
+  expectMatrixClose(
     tinyRoot.map((row) => row.map((value) => value / rootOfSmallest)),
     unitRoot,
     "subnormal root",
     TOLERANCE,
   );
   const unitLog = matrix(spilledBeside("=MLOGM({1,1;-1,1})", [[]]));
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MLOGM({5E-324,5E-324;-5E-324,5E-324})", [[]])),
     unitLog.map((row, i) => row.map((value, j) => value + (i === j ? Math.log(smallest) : 0))),
     "subnormal log",
@@ -276,13 +258,13 @@ it("answers a subnormal matrix's root, logarithm and polar factor as its unit-sc
     [1, 1],
     [1, 2],
   ];
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MSQRTM({5E-324,5E-324;5E-324,1E-323})", [[]])).map((row) => row.map((value) => value / rootOfSmallest)),
     b.map((row, i) => row.map((value, j) => (value + (i === j ? 1 : 0)) / Math.sqrt(5))),
     "subnormal SPD root",
     TOLERANCE,
   );
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MLOGM({5E-324,5E-324;5E-324,1E-323})", [[]])),
     matrix(spilledBeside("=MLOGM({1,1;1,2})", [[]])).map((row, i) => row.map((value, j) => value + (i === j ? Math.log(smallest) : 0))),
     "subnormal SPD log",
@@ -298,7 +280,7 @@ it("answers a subnormal matrix's root, logarithm and polar factor as its unit-sc
   [
     ['=MPOLAR({5E-324,5E-324;0,5E-324},"U")', '=MPOLAR({1,1;0,1},"U")'],
     ['=MPOLAR({5E-324,0;5E-324,5E-324},"U")', '=MPOLAR({1,0;1,1},"U")'],
-  ].forEach(([tiny = "", unit = ""]) => close(matrix(spilledBeside(tiny, [[]])), matrix(spilledBeside(unit, [[]])), tiny, TOLERANCE));
+  ].forEach(([tiny = "", unit = ""]) => expectMatrixClose(matrix(spilledBeside(tiny, [[]])), matrix(spilledBeside(unit, [[]])), tiny, TOLERANCE));
 });
 
 it("keeps small logarithms near 1, and a standard pair the Schur iteration would split", () => {
@@ -314,7 +296,7 @@ it("keeps small logarithms near 1, and a standard pair the Schur iteration would
   });
   // The pair's off-diagonal entries are far below rounding of its diagonal, so the iteration deflates it to -1, -1.
   const root = matrix(spilledBeside("=MSQRTM({-1,1E-150;-1E-150,-1})", [[]]));
-  close(
+  expectMatrixClose(
     root,
     [
       [5e-151, 1],
@@ -324,7 +306,7 @@ it("keeps small logarithms near 1, and a standard pair the Schur iteration would
     TOLERANCE,
   );
   assert.ok(Math.abs((root[0]?.[0] ?? 0) - 5e-151) <= TOLERANCE * 5e-151, "standard pair root's diagonal");
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MLOGM({-1,1E-150;-1E-150,-1})", [[]])),
     [
       [0, Math.PI],
@@ -340,7 +322,7 @@ it("keeps small logarithms near 1, and a standard pair the Schur iteration would
     [0, 1, 2],
   ];
   const coupledRoot = matrix(matrixSquareRoot(coupled), "coupled pair");
-  close(product(coupledRoot, coupledRoot), coupled, "coupled pair", PROPERTY_TOLERANCE);
+  expectMatrixClose(product(coupledRoot, coupledRoot), coupled, "coupled pair", PROPERTY_TOLERANCE);
 });
 
 it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of the range", () => {
@@ -350,7 +332,7 @@ it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of th
     [-1.5e-323, -1],
   ];
   const nearNegativeRoot = matrix(matrixSquareRoot(nearNegative), "near-negative pair");
-  close(product(nearNegativeRoot, nearNegativeRoot), nearNegative, "near-negative pair", PROPERTY_TOLERANCE);
+  expectMatrixClose(product(nearNegativeRoot, nearNegativeRoot), nearNegative, "near-negative pair", PROPERTY_TOLERANCE);
   // A pair near the positive axis whose b/μ overflows while arg λ is tiny: the upper or lower entry stays b.
   const nearPositive: [string, number, number][] = [
     ["=MLOGM({1,1E300;-1E-320,1})", 0, 1],
@@ -361,7 +343,7 @@ it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of th
     assert.ok(Math.abs(value - 1e300) <= TOLERANCE * 1e300, `${formula}: ${value}`);
   });
   // θ subnormal beside μ = 1: μ/θ overflows, so arg λ/μ must come from the general form.
-  close(
+  expectMatrixClose(
     matrix(spilledBeside("=MLOGM({1E-310,1;-1,1E-310})", [[]])),
     [
       [0, Math.PI / 2],
@@ -392,7 +374,7 @@ it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of th
     [-1e307, -5e307],
   ];
   const farLeftRoot = matrix(matrixSquareRoot(farLeft), "far-left pair");
-  close(product(farLeftRoot, farLeftRoot), farLeft, "far-left pair", PROPERTY_TOLERANCE);
+  expectMatrixClose(product(farLeftRoot, farLeftRoot), farLeft, "far-left pair", PROPERTY_TOLERANCE);
   // A pair whose b/μ overflows while α is normal: (B − θI)/(2α) directly (scipy: α 4.55087698E-6, entry 1.09868933E305).
   const steep: [string, number, number][] = [
     ["=MSQRTM({-1E-10,1E300;-1E-320,-1E-10})", 0, 1],
@@ -446,8 +428,8 @@ it("keeps √A·√A = A and e^log(A) = A on generated matrices", () => {
     const a = randomSquare(random);
     const label = `${literal(a)} (seed ${SEED})`;
     const root = matrix(matrixSquareRoot(a), `sqrt ${label}`);
-    close(product(root, root), a, `sqrt ${label}`, PROPERTY_TOLERANCE, largest(a));
-    close(matrix(matrixExponential(matrix(matrixLogarithm(a), `log ${label}`)), `exp ${label}`), a, `log ${label}`, PROPERTY_TOLERANCE, largest(a));
+    expectMatrixClose(product(root, root), a, `sqrt ${label}`, PROPERTY_TOLERANCE, largest(a));
+    expectMatrixClose(matrix(matrixExponential(matrix(matrixLogarithm(a), `log ${label}`)), `exp ${label}`), a, `log ${label}`, PROPERTY_TOLERANCE, largest(a));
   });
 });
 
@@ -460,8 +442,8 @@ it("keeps A = U·P or P·U with U's columns or rows orthonormal and P symmetric 
     const polar = polarDecomposition(a, side);
     assert.ok("u" in polar, label);
     const p = matrix(polar.p(), label);
-    close(side === "right" ? product(polar.u, p) : product(p, polar.u), a, label, PROPERTY_TOLERANCE, largest(a));
+    expectMatrixClose(side === "right" ? product(polar.u, p) : product(p, polar.u), a, label, PROPERTY_TOLERANCE, largest(a));
     checkOrthonormal(polar.u, label);
-    close(transpose(p), p, `${label} symmetric`, PROPERTY_TOLERANCE);
+    expectMatrixClose(transpose(p), p, `${label} symmetric`, PROPERTY_TOLERANCE);
   });
 });

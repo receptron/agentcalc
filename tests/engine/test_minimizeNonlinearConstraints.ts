@@ -4,7 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assertLandsOn, field, isNumbers, LOCATION_TOLERANCE, NO_ROWS, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { assertLandsOn, expectAsNearAsScipy, hasScipyRuns, LOCATION_TOLERANCE, NO_ROWS, spilled, type ScipyRuns } from "./minimizeConstraintsShared.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
 import { isObject } from "./referenceTableCase.ts";
@@ -12,17 +13,10 @@ import { constraintAnswer } from "../../src/engine/functions/minimize-constraint
 import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
-// How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
-const OBJECTIVE_SLACK = 1e-9;
-
-interface FeasibleCase {
+interface FeasibleCase extends ScipyRuns {
   formula: string;
   infeasible: false;
   engine_error?: string;
-  x_best: number[];
-  fun_best: number;
-  x_default: number[];
-  fun_default: number;
 }
 
 interface InfeasibleCase {
@@ -35,18 +29,8 @@ const isReferenceCase = (value: unknown): value is FeasibleCase | InfeasibleCase
   if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
   if (field(value, "engine_error") !== undefined && typeof field(value, "engine_error") !== "string") return false;
   if (field(value, "infeasible") === true) return true;
-  return (
-    field(value, "infeasible") === false &&
-    isNumbers(field(value, "x_best")) &&
-    typeof field(value, "fun_best") === "number" &&
-    isNumbers(field(value, "x_default")) &&
-    typeof field(value, "fun_default") === "number"
-  );
+  return hasScipyRuns(value);
 };
-
-/** Whether `found` sits at scipy's default answer or nearer the tight one, plus `slack`. */
-const asNearAsScipy = (found: number, best: number, scipyDefault: number, slack: number): boolean =>
-  Math.abs(found - best) <= Math.abs(scipyDefault - best) + slack * scale(best);
 
 describe("MINIMIZE with LAMBDA constraints agrees with scipy's SLSQP", () => {
   referenceCases("minimize-nonlinear-reference.json", isReferenceCase).forEach((reference) => {
@@ -60,14 +44,7 @@ describe("MINIMIZE with LAMBDA constraints agrees with scipy's SLSQP", () => {
         assert.deepEqual(answer, ["#N/A"]);
         return;
       }
-      assert.ok(isNumbers(answer), String(answer));
-      const size = reference.x_best.length;
-      const [x, value] = [answer.slice(0, size), answer[size] ?? Number.NaN];
-      const context = `x ${String(x)}, f ${value} against scipy's default ${String(reference.x_default)}, ${reference.fun_default}`;
-      assert.ok(asNearAsScipy(value, reference.fun_best, reference.fun_default, OBJECTIVE_SLACK), context);
-      x.forEach((entry, at) => {
-        assert.ok(asNearAsScipy(entry, reference.x_best[at] ?? Number.NaN, reference.x_default[at] ?? Number.NaN, LOCATION_TOLERANCE), context);
-      });
+      expectAsNearAsScipy(reference, answer);
     });
   });
 });

@@ -14,6 +14,7 @@ import { centred, descend, ridgeWeights } from "../../src/engine/functions/penal
 import { alphaGrid, foldsOf, pathFits } from "../../src/engine/functions/elastic-net-path-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 
 // Ridge is closed form on both sides.
 const RIDGE_TOLERANCE = 1e-9;
@@ -65,9 +66,6 @@ interface CvCase {
 
 type AnyCase = FitCase | PathCase | CvCase;
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isMatrix = (value: unknown): value is Matrix => Array.isArray(value) && value.every(isNumbers);
 const numbers = (value: object, names: readonly string[]): boolean => names.every((name) => typeof field(value, name) === "number");
 const isKind = (value: unknown): value is Kind => value === "ridge" || value === "lasso" || value === "enet";
 

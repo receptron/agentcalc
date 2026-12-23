@@ -5,8 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { leftoverAnswer } from "../../src/engine/leftoverExpression.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { quotedFormula, QUOTED_FORMULA_CELLS, UNKNOWN_NAMES } from "./quotedFormulas.ts";
+import { calculated, quotedFormula, UNKNOWN_NAMES } from "./quotedFormulas.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 
 /** The message `leftoverAnswer` throws for `expr`, or undefined when it answers. */
@@ -51,13 +50,6 @@ describe("leftoverAnswer", () => {
     assert.equal(leftoverAnswer('"abc" + "'), '"abc" + "');
   });
 });
-
-/** The answer and every error message of `formula` in A1, beside the cells the generated formulas read. */
-function calculated(formula: string): { value: unknown; messages: string[] } {
-  const row = QUOTED_FORMULA_CELLS.map((cell, column) => (column === 0 ? { v: formula } : cell));
-  const sheet = new SpreadsheetEngine().calculate({ name: "S", data: [row] });
-  return { value: sheet.data[0]?.[0], messages: sheet.errors.map((error) => error.error) };
-}
 
 describe("a formula starting and ending with quoted text", () => {
   it("answers #NAME? for an unknown name, as in Excel", () => {

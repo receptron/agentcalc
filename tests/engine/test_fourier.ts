@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { seededRandom, type Random } from "./seededRandom.ts";
+import { isToleranceCase } from "./fixtureGuards.ts";
+import { type Random, runSeededChecks, seededRandom } from "./seededRandom.ts";
 import { fourierTransform, type ComplexSeries, type TransformWork } from "../../src/engine/functions/fft-math.ts";
 import { detrended, periodogram } from "../../src/engine/functions/periodogram-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -36,13 +37,7 @@ interface ReferenceCase {
   tolerance: number;
 }
 
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "tolerance") === "number" &&
-  Array.isArray(Reflect.get(value, "column")) &&
-  Array.isArray(Reflect.get(value, "expected"));
+const isReferenceCase = (value: unknown): value is ReferenceCase => isToleranceCase(value, ["column", "expected"]);
 
 const largestDifference = (actual: unknown[][], expected: number[][]): number => {
   assert.equal(actual.length, expected.length, "the same number of rows");
@@ -263,10 +258,7 @@ describe("generated series", () => {
 
   it(`transform, invert and measure power as the properties say (seed ${baseSeed})`, () => {
     console.log(`fourier seed ${baseSeed}`);
-    Array.from({ length: GENERATED_CASES }, (_, offset) => baseSeed + offset).forEach((seed) => {
-      const random = seededRandom(seed);
-      CHECKS.forEach((check) => check(random, `seed ${seed} ${check.name}`));
-    });
+    runSeededChecks(baseSeed, GENERATED_CASES, CHECKS);
   });
 });
 

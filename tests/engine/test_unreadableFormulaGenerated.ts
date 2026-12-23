@@ -4,8 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { quotedFormula, QUOTED_FORMULA_CELLS } from "./quotedFormulas.ts";
+import { calculated, quotedFormula } from "./quotedFormulas.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const seed = Number(process.env["UNREADABLE_FORMULA_SEED"] ?? Date.now() % 1_000_000);
@@ -31,13 +30,6 @@ const BREAKS: readonly ((random: Random, body: string) => string)[] = [
   (_random, body) => `${body}&"open`,
   (_random, body) => `${body})`,
 ];
-
-/** The answer and error messages of `formula` in A1, beside the cells the generated formulas read. */
-function calculated(formula: string): { value: unknown; messages: string[] } {
-  const row = QUOTED_FORMULA_CELLS.map((cell, column) => (column === 0 ? { v: formula } : cell));
-  const sheet = new SpreadsheetEngine().calculate({ name: "S", data: [row] });
-  return { value: sheet.data[0]?.[0], messages: sheet.errors.map((error) => error.error) };
-}
 
 describe(`generated formulas Excel cannot read (seed ${seed}; rerun with UNREADABLE_FORMULA_SEED=${seed})`, () => {
   it("are #ERROR!, refused as unreadable, where the formula unbroken is not refused", () => {

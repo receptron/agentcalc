@@ -25,6 +25,8 @@ import {
 } from "./rational-polynomial-math";
 import { childrenOf, type Expr } from "./symbolic-expression";
 import { agreesWithEngine, constantValue, floatOf, keepsWhole, STEP_ERROR } from "./symbolic-float";
+import { remainderBudget, type RemainderBudget } from "./rational-coprime-math";
+import { keepsRestriction, restrictionOf } from "./symbolic-ratio-restriction";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -207,19 +209,49 @@ const isSum = (node: Expr): boolean => node.kind === "arithmetic" && (node.opera
  */
 const unprovenConstant = (read: Read): Read => (read !== null && read !== DISAGREES && constantOf(read) !== null ? DISAGREES : read);
 
-/** The ratio reader, and which parts hold a part with x read as a constant that no identity shows to be one. */
+/**
+ * The ratio reader for the rules, which reads a part only where its ratio's reduced divisor keeps every point the part is
+ * an error at (symbolic-ratio-restriction.ts); the exact ratio wherever it is one, for telling a part that is 0
+ * wherever it has a value; and which parts hold a part with x read as a constant that no identity shows to be one.
+ */
 export interface RatioReading {
+  // A ratio only where its reduced divisor keeps every point the part is an error at; the other reads any exact ratio.
   read: RatioReader;
+  readUnrestricted: RatioReader;
+  // A part holding a sum with x read as a constant that no identity the engine keeps shows to be one: no text may use it.
   disagrees: (node: Expr) => boolean;
+  // The exact-remainder work left to the restriction checks, shared by every part one reading reads.
+  budget: RemainderBudget;
+}
+
+/** Whether the node reads exactly with a constant divisor, the shape a constant or a polynomial needs before its proof. */
+export const hasConstantDivisor = (read: RatioReader, node: Expr): boolean => read(node)?.bottom.length === 1;
+
+const wholeExponentOf =
+  (read: RatioReader) =>
+  (exponent: Expr): bigint | null => {
+    const ratio = read(exponent);
+    return ratio === null ? null : wholeValue(ratio);
+  };
+
+/** The reader that declines a ratio whose reduced divisor drops a point where the part is an error. */
+function restricted(readUnrestricted: RatioReader, hasX: (node: Expr) => boolean, maxDegree: number, budget: RemainderBudget): RatioReader {
+  const reading = { isVarying: hasX, read: readUnrestricted, wholeExponent: wholeExponentOf(readUnrestricted), maxDegree };
+  const restriction = restrictionOf(reading, childrenOf);
+  return memoised((node) => {
+    const ratio = readUnrestricted(node);
+    return ratio === null || !keepsRestriction(ratio, restriction(node), budget) ? null : ratio;
+  });
 }
 
 /**
  * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part from numbers alone is read
  * exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as long
  * as the part as a whole agrees; a part with x the engine has one constant for is read through its parts and checked
- * the same way. A part the engine answers an error for is read as nothing.
+ * the same way. A part the engine answers an error for is read as nothing. The restricted reading declines a part
+ * holding a divisor or power base past `maxDivisorDegree`, the largest a rule integrates.
  */
-export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
+export function ratioReading(isX: (node: Expr) => boolean, maxDivisorDegree: number): RatioReading {
   const hasX = memoised((node: Expr): boolean => isX(node) || childrenOf(node).some(hasX));
   const exact: Reader = memoised((node) => readStep(isX, { read: exact, checksWhole: false })(node));
   const read: Reader = memoised((node) => {
@@ -232,11 +264,10 @@ export function ratioReading(isX: (node: Expr) => boolean): RatioReading {
     return hasX(node) && isSum(node) ? unprovenConstant(step) : step;
   });
   const disagrees = memoised((node: Expr): boolean => read(node) === DISAGREES || childrenOf(node).some(disagrees));
-  return {
-    read: (node) => {
-      const result = read(node);
-      return result === DISAGREES ? null : result;
-    },
-    disagrees,
+  const readUnrestricted = (node: Expr): Ratio | null => {
+    const result = read(node);
+    return result === DISAGREES ? null : result;
   };
+  const budget = remainderBudget();
+  return { read: restricted(readUnrestricted, hasX, maxDivisorDegree, budget), readUnrestricted, disagrees, budget };
 }

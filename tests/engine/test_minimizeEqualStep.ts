@@ -9,7 +9,8 @@ import { identityFactor } from "../../src/engine/functions/ldl-factor-math.ts";
 import type { VariableBound } from "../../src/engine/functions/linear-program-math.ts";
 import { subproblemStep, type Step } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { field, isNumbers, LOCATION_TOLERANCE, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { LOCATION_TOLERANCE, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
 interface EqualStepCase {

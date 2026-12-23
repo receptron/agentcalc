@@ -12,6 +12,7 @@ import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts
 import type { CellValue } from "../../src/engine/types.ts";
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { tallKeptSvd } from "../../src/engine/functions/svd-math.ts";
+import { isNumbers, isStringGrid } from "./fixtureGuards.ts";
 
 interface IterativeCase {
   formula: string;
@@ -33,9 +34,6 @@ interface RidgeCase {
   intercept: number;
 }
 
-const isStringGrid = (value: unknown): value is string[][] =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "string"));
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const isIterativeCase = (value: unknown): value is IterativeCase =>
   typeof value === "object" &&
   value !== null &&

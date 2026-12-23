@@ -11,12 +11,14 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { rationalBody } from "./generatedRatios.ts";
 import {
   baseSeed,
   closeTo,
   coefficient,
   derivativeMatches,
   difference,
+  expectGeneratedIntegral,
   FUNCTIONS,
   generatedBody,
   integralMatches,
@@ -47,10 +49,14 @@ const isIntegralCase = (value: unknown): value is IntegralCase =>
 
 const cases = referenceCases("symbolic-integral-reference.json", isIntegralCase);
 
+// A ratio whose reduced divisor loses a distinct zero is declined, though the zero is not real (#405).
+const CANCELLED_FACTOR = new Set(["(x^2 + 1)/(x^4 - 1)"]);
+
 describe("INTEG.TEXT agrees with sympy's integrate on every interval", () => {
   cases.forEach(({ body, intervals }) => {
     it(body, () => {
       const text = integralOf(body);
+      if (CANCELLED_FACTOR.has(body)) return assert.equal(text, "#N/A", body);
       assert.ok(typeof text === "string" && !text.startsWith("#"), `${body}: ${String(text)}`);
       intervals.forEach(([a, b, expected]) => {
         const actual = difference(text, a, b);
@@ -109,7 +115,9 @@ describe("INTEG.TEXT's text", () => {
   });
 
   it("reads -x^2 as Excel does, (-x)^2", () => {
-    assert.equal(integralOf("(x + 1)/(-x^2 - 1)"), "LN(ABS(x - 1))");
+    // (x + 1)/(x^2 - 1): reading it as 1/(x − 1) would drop the body's #DIV/0! at −1 (#405).
+    assert.equal(integralOf("(x + 1)/(-x^2 - 1)"), "#N/A");
+    assert.equal(integralOf("1/(-x^2 - 1)"), "1/2*LN(ABS(x - 1)) - 1/2*LN(ABS(x + 1))");
   });
 });
 
@@ -388,7 +396,7 @@ const linear = (random: Random): string => `(${pick(random, SMALL)}*x + ${pick(r
 const polynomial = (random: Random): string => `(${coefficient(random)}*x^${pick(random, [1, 2, 3])} + ${coefficient(random)}*x + ${coefficient(random)})`;
 
 const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
-  (random) => `x^${pick(random, [0, 1, 2, 3, 4])}`,
+  (random) => `x^${pick(random, [1, 2, 3, 4])}`,
   (random) => `${linear(random)}^${pick(random, [2, 3, 5])}`,
   (random) => `${pick(random, FUNCTIONS)}(${linear(random)})`,
   (random) => `${polynomial(random)}*${pick(random, FUNCTIONS)}(${linear(random)}/2)`,
@@ -441,14 +449,7 @@ const INTERIOR = 0.99;
 
 describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("inside the rules: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
-    forTrials(baseSeed, 60, (random) => {
-      const body = generatedBody(random, ENTIRE_SHAPES);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed, 60, (random) => expectGeneratedIntegral(random, ENTIRE_SHAPES));
   });
 
   // The generated bodies skip terms that add up to a constant, so two such sums the rules integrate term by term are kept here.
@@ -477,10 +478,12 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
     });
   });
 
-  it("ratios of polynomials: always integrated, with F' = f away from the poles", () => {
+  // A top sharing a factor with the divisor cancels a point where the body is an error, so that ratio is declined (#405).
+  it("ratios of polynomials: integrated unless the reduced divisor loses a distinct zero, with F' = f away from the poles", () => {
     forTrials(baseSeed + 1, 40, (random) => {
-      const body = rationalBody(random);
+      const { body, cancels } = rationalBody(random);
       const text = integralOf(body);
+      if (cancels) return assert.equal(text, "#N/A", `seed ${baseSeed}: ${body}`);
       assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
       [point(random), point(random)].forEach((at) => assert.ok(derivativeMatches(body, text, at), `seed ${baseSeed}: ${body}: F' of ${text} at ${at}`));
     });
@@ -500,12 +503,6 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
     });
   });
 });
-
-// Generated ratios: a polynomial over a product of linear and quadratic factors.
-const factor = (random: Random): string =>
-  random() < 0.5 ? `(x - ${pick(random, SMALL)})` : `(x^2 + ${pick(random, SMALL)}*x + ${pick(random, [1, 2, 3, 5])})`;
-const rationalBody = (random: Random): string =>
-  `${polynomial(random)}/(${Array.from({ length: 1 + Math.floor(random() * 3) }, () => factor(random)).join("*")})`;
 
 // Generated trees over everything DERIV.TEXT reads, steps and comparisons included.
 const TREE_DEPTH = 3;
@@ -536,14 +533,7 @@ function finiteAcross(body: string, a: number, b: number): boolean {
 
 describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("TAN, COT, SEC and CSC of a linear u: always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
-    forTrials(baseSeed + 5, 60, (random) => {
-      const body = generatedBody(random, [tangentCall, (inner) => `${tangentCall(inner)}^2`]);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 5, 60, (random) => expectGeneratedIntegral(random, [tangentCall, (inner) => `${tangentCall(inner)}^2`]));
   });
 
   it("TAN, COT, SEC and CSC on any branch: the text has a value wherever the body does, and F' = f there", () => {
@@ -576,14 +566,7 @@ const secantPartsBody = (random: Random): string =>
 
 describe(`generated polynomial times SEC², CSC², SEC·TAN, CSC·COT and TANH² bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
-    forTrials(baseSeed + 7, 60, (random) => {
-      const body = generatedBody(random, [secantPartsBody]);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 7, 60, (random) => expectGeneratedIntegral(random, [secantPartsBody]));
   });
 });
 
@@ -662,14 +645,7 @@ const SIGNED_SHAPES: readonly ((random: Random) => string)[] = [
 
 describe(`generated bodies with a unary minus or a trailing constant (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
-    forTrials(baseSeed + 8, 60, (random) => {
-      const body = generatedBody(random, SIGNED_SHAPES);
-      const text = integralOf(body);
-      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
-      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
-      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
-    });
+    forTrials(baseSeed + 8, 60, (random) => expectGeneratedIntegral(random, SIGNED_SHAPES));
   });
 });
 

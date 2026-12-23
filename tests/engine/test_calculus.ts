@@ -12,6 +12,8 @@ import { referenceCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { gradient, trapezoidArea } from "../../src/engine/functions/calculus-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { isNumbers } from "./fixtureGuards.ts";
+import { isObject } from "./referenceTableCase.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
 const GENERATED_SERIES = 200;
@@ -24,8 +26,6 @@ interface ReferenceCase {
   values: string[];
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isNumbers = (value: unknown): boolean => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&
   typeof Reflect.get(value, "formula") === "string" &&

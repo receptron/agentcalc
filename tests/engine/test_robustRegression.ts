@@ -20,6 +20,8 @@ import { withConstantColumn } from "../../src/engine/functions/irls-math.ts";
 import { normOf } from "../../src/engine/functions/rlm-norms.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 
 // The same iteration in another order of floating-point operations.
 const SAME_ITERATION = 1e-9;
@@ -63,10 +65,7 @@ interface QuantregCase {
   prediction: (number | null)[][];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const isMaybeNumbers = (value: unknown): value is (number | null)[] => Array.isArray(value) && value.every((cell) => cell === null || typeof cell === "number");
-const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isCommon = (value: unknown, kind: string): value is object =>
   isObject(value) && field(value, "kind") === kind && isNumbers(field(value, "ys")) && isMatrix(field(value, "xs"));
 const isStatsmodelsFit = (value: unknown): value is StatsmodelsFit =>
@@ -96,15 +95,6 @@ const LETTER_A = 65;
 const columnLetter = (index: number): string => String.fromCodePoint(LETTER_A + index);
 const rowsOf = (ys: number[], xs: number[][]): number[][] => ys.map((y, row) => [y, ...(xs[row] ?? [])]);
 const ranges = (ys: number[], xs: number[][]): string => `A1:A${ys.length}, B1:${columnLetter(xs[0]?.length ?? 0)}${ys.length}`;
-
-const numberAt = (table: CellValue[][], row: number, col: number): number => {
-  const cell = table[row]?.[col];
-  assert.equal(typeof cell, "number", `cell ${row},${col} is ${String(cell)}`);
-  return typeof cell === "number" ? cell : Number.NaN;
-};
-
-const near = (actual: number, expected: number, tolerance: number, label: string): void =>
-  assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
 
 /** A reference value, or #DIV/0! where statsmodels answers NaN. */
 function expectCell(table: CellValue[][], row: number, col: number, expected: number | null, label: string): void {

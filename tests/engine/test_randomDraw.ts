@@ -10,6 +10,8 @@ import { readFileSync } from "node:fs";
 import { sobolDirections, SOBOL_DIMENSIONS } from "../../src/engine/functions/qmc-math.ts";
 import { NUM_ERROR, VALUE_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { isNumbers } from "./fixtureGuards.ts";
+import { isObject } from "./referenceTableCase.ts";
 
 interface DrawCase {
   family: string;
@@ -24,8 +26,6 @@ interface PointCase {
   points: number[][];
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
 const isDrawCase = (value: unknown): value is DrawCase =>
   isObject(value) && typeof Reflect.get(value, "family") === "string" && isNumbers(Reflect.get(value, "params")) && isNumbers(Reflect.get(value, "draws"));
 const isPointCase = (value: unknown): value is PointCase =>

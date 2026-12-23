@@ -11,11 +11,8 @@ import {
   expectClose,
   expectTwoBlockCase,
   exactSpill,
-  field,
   firstCell,
   isCells,
-  isMatrix,
-  isNumbers,
   isTwoBlockCase,
   keptRows,
   numbersOf,
@@ -26,6 +23,7 @@ import {
   type Cells,
   type TwoBlockCase,
 } from "./latentSheet.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { CCA_METHOD, countBound, PLS_METHOD } from "../../src/engine/functions/pls-math.ts";
 import { isObject } from "./referenceTableCase.ts";

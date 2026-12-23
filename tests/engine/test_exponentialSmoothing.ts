@@ -18,6 +18,7 @@ import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts"
 import type { CellValue } from "../../src/engine/types.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 
 // Arithmetic in another order than statsmodels' (its Cython loops, numpy's sums) leaves rounding of this size.
 const TIGHT = 1e-9;
@@ -99,8 +100,6 @@ interface NormalsCase {
   values: number[];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
 const isTable = (value: unknown): value is (number | null)[][] =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => cell === null || typeof cell === "number"));
 const hasNumbers = (value: object, names: readonly string[]): boolean => names.every((name) => isNumbers(field(value, name)));

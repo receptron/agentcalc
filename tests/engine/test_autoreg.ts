@@ -14,6 +14,7 @@ import { MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 import { minimumNormSolution } from "../../src/engine/functions/pseudo-inverse-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { isNumbers, isStrings } from "./fixtureGuards.ts";
 
 // Both sides solve the same least squares by different factorisations.
 const TOLERANCE = 1e-9;
@@ -27,9 +28,6 @@ interface ReferenceCase {
   params: number[];
   forecasts: number[];
 }
-
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((cell) => typeof cell === "string");
 
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&

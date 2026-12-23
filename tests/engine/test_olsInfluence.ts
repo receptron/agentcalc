@@ -8,18 +8,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { seededRandom, type Random } from "./seededRandom.ts";
+import { noisyLinearRows, numbers, SAMPLE } from "./olsSamples.ts";
+import { seededRandom } from "./seededRandom.ts";
 import { expectTable, isClose, summaryCases } from "./summaryTable.ts";
 import { INFLUENCE_HEADER, influenceRow } from "../../src/engine/functions/ols-influence-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
 
 const cases = summaryCases("ols-influence-reference.json");
-const SAMPLE = [1, 3, 4, 6, 8, 9, 11, 12].map((x, index) => [[2, 5, 4, 9, 7, 12, 10, 15][index] ?? 0, x]);
 // The issue writes its figures to six decimals.
 const ISSUE_DIGITS = 5e-7;
 const PROPERTY_TOLERANCE = 1e-8;
-const numbers = (row: CellValue[] | undefined): number[] => (row ?? []).map((cell) => (typeof cell === "number" ? cell : Number.NaN));
 
 describe("against statsmodels", () => {
   it("answers summary_frame for every case of the fixture", () => {
@@ -84,14 +82,6 @@ describe("the rules", () => {
 const baseSeed = Number(process.env["OLS_INFLUENCE_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 12;
 
-/** n rows of y and `width` x columns, y linear in x plus noise. */
-function generated(random: Random, n: number, width: number): number[][] {
-  return Array.from({ length: n }, () => {
-    const xs = Array.from({ length: width }, () => Math.round((random() * 60 - 20) * 10) / 10);
-    return [xs.reduce((sum, x, index) => sum + x * (index + 1), 3) + (random() - 0.5) * 8, ...xs];
-  });
-}
-
 const lastColumn = (width: number): string => String.fromCodePoint(("A".codePointAt(0) ?? 0) + width);
 const rangeOf = (n: number, width: number): string => `A1:A${n},B1:${lastColumn(width)}${n}`;
 const fittedAt = (rows: number[][], width: number, at: number[][]): number[] =>
@@ -108,7 +98,7 @@ describe(`generated data (seed ${baseSeed}; rerun with OLS_INFLUENCE_SEED=${base
     const random = seededRandom(baseSeed);
     Array.from({ length: TRIALS }).forEach(() => {
       const width = 1 + Math.floor(random() * 2);
-      const rows = generated(random, width + 5 + Math.floor(random() * 6), width);
+      const rows = noisyLinearRows(random, width + 5 + Math.floor(random() * 6), width);
       const table = spilledBeside(`=OLS.INFLUENCE(${rangeOf(rows.length, width)})`, rows)
         .slice(1)
         .map(numbers);

@@ -3,16 +3,16 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { SpreadsheetEngine, type CellValue } from "../../src/engine/index.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 import { augmentedDickeyFuller } from "../../src/engine/functions/adf-math.ts";
 import { mackinnonCriticalValues, mackinnonProbability, type AdfRegression } from "../../src/engine/functions/mackinnon-math.ts";
 import { crossCorrelation, partialAutocorrelation, type PacfMethod } from "../../src/engine/functions/time-series-diagnostics-math.ts";
 import { autocorrelation } from "../../src/engine/functions/time-series-math.ts";
+import { assertRelativelyClose } from "./closeness.ts";
+import { listedCases } from "./referenceFixture.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
-const RELATIVE_TOLERANCE = 1e-9;
 const REGRESSIONS: AdfRegression[] = ["c", "ct", "ctt", "n"];
 
 interface ReferenceCase {
@@ -34,8 +34,7 @@ interface ReferenceCase {
 }
 
 const isReferenceCase = (value: unknown): value is ReferenceCase => typeof value === "object" && value !== null && "fn" in value && "expected" in value;
-const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/time-series-diagnostics-reference.json", import.meta.url), "utf8"));
-const REFERENCE: ReferenceCase[] = Array.isArray(parsed) ? parsed.filter(isReferenceCase) : [];
+const REFERENCE: ReferenceCase[] = listedCases("time-series-diagnostics-reference.json", isReferenceCase);
 
 const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
 
@@ -59,11 +58,6 @@ function spilledFromRow(formula: (range: string) => string, values: StoredCellVa
   return (sheet?.data ?? []).slice(2).filter((row) => row.some((cell) => cell !== ""));
 }
 
-const close = (actual: CellValue | undefined, expected: number, label: string, tolerance = RELATIVE_TOLERANCE): void => {
-  const error = Math.abs(Number(actual) - expected) / Math.max(Math.abs(expected), 1);
-  assert.ok(typeof actual === "number" && error <= tolerance, `${label}: ${String(actual)} vs ${expected}`);
-};
-
 const word = (text: string | null | undefined): string => (text === null || text === undefined ? "" : `"${text}"`);
 const optional = (value: number | string | null | undefined): string =>
   value === null || value === undefined ? "" : typeof value === "string" ? `"${value}"` : String(value);
@@ -72,7 +66,7 @@ const optional = (value: number | string | null | undefined): string =>
 function matchesColumn(answer: CellValue[][], reference: ReferenceCase, column: number, label: string): void {
   const expected = Array.isArray(reference.expected) ? reference.expected : [];
   assert.equal(answer.length, expected.length, label);
-  expected.forEach((value, row) => close(answer[row]?.[column], value, `${label} row ${row}`));
+  expected.forEach((value, row) => assertRelativelyClose(answer[row]?.[column], value, `${label} row ${row}`));
 }
 
 const checkPacf = (reference: ReferenceCase, label: string): void =>
@@ -103,11 +97,11 @@ function checkAdf(reference: ReferenceCase, label: string): void {
 function checkMackinnon(reference: ReferenceCase, label: string): void {
   const regression = reference.regression ?? "c";
   if (reference.fn === "MACKINNONP") {
-    close(mackinnonProbability(reference.stat ?? 0, regression), Number(reference.expected), label);
+    assertRelativelyClose(mackinnonProbability(reference.stat ?? 0, regression), Number(reference.expected), label);
     return;
   }
   const expected = Array.isArray(reference.expected) ? reference.expected : [];
-  mackinnonCriticalValues(regression, reference.nobs ?? 1).forEach((value, index) => close(value, expected[index] ?? 0, `${label} [${index}]`));
+  mackinnonCriticalValues(regression, reference.nobs ?? 1).forEach((value, index) => assertRelativelyClose(value, expected[index] ?? 0, `${label} [${index}]`));
 }
 
 /** A case statsmodels refuses: the one error cell the engine answers. */
@@ -131,7 +125,7 @@ function checkGranger(reference: ReferenceCase, label: string): void {
   if (refused(answer, reference, label)) return;
   const expected = Array.isArray(reference.expected) ? reference.expected : [];
   assert.equal(answer.length - 1, expected.length / GRANGER_COLUMNS, label);
-  expected.forEach((value, at) => close(answer[1 + Math.floor(at / GRANGER_COLUMNS)]?.[at % GRANGER_COLUMNS], value, `${label} [${at}]`));
+  expected.forEach((value, at) => assertRelativelyClose(answer[1 + Math.floor(at / GRANGER_COLUMNS)]?.[at % GRANGER_COLUMNS], value, `${label} [${at}]`));
 }
 
 describe("against statsmodels", () => {
@@ -287,7 +281,7 @@ describe("the argument rules", () => {
       const lag = searched[2]?.[1];
       assert.ok(typeof lag === "number" && lag <= 3, `${autolag} lag ${String(lag)}`);
       const fixed = spilled(([range]) => `=ADFULLER(${range},${lag},"n","none")`, [series]);
-      close(searched[0]?.[1], typeof fixed[0]?.[1] === "number" ? fixed[0][1] : NaN, `${autolag} statistic`);
+      assertRelativelyClose(searched[0]?.[1], typeof fixed[0]?.[1] === "number" ? fixed[0][1] : NaN, `${autolag} statistic`);
     });
   });
 
@@ -399,7 +393,12 @@ describe(`generated series (seed ${seed})`, () => {
         answers
           .slice(1)
           .forEach((value, index) =>
-            close(value, yuleWalkerLast(values, index + 1, method === "ywadjusted"), `seed ${seed} ${method} lag ${index + 1}`, PROPERTY_TOLERANCE),
+            assertRelativelyClose(
+              value,
+              yuleWalkerLast(values, index + 1, method === "ywadjusted"),
+              `seed ${seed} ${method} lag ${index + 1}`,
+              PROPERTY_TOLERANCE,
+            ),
           );
       });
     });
@@ -416,10 +415,10 @@ describe(`generated series (seed ${seed})`, () => {
           columns.map((left) => columns.map((right) => left.reduce((sum, v, row) => sum + v * (right[row] ?? 0), 0))),
           columns.map((column) => column.reduce((sum, v, row) => sum + v * (ys[row] ?? 0), 0)),
         );
-        close(answers[lag], direct.at(-1) ?? 0, `seed ${seed} ols lag ${lag}`, PROPERTY_TOLERANCE);
+        assertRelativelyClose(answers[lag], direct.at(-1) ?? 0, `seed ${seed} ols lag ${lag}`, PROPERTY_TOLERANCE);
       });
       const yw = partialAutocorrelation(values, 1, "ywmle");
-      close(Array.isArray(yw) ? yw[1] : undefined, Number(autocorrelation(values, 1)), `seed ${seed} ywmle lag 1`, PROPERTY_TOLERANCE);
+      assertRelativelyClose(Array.isArray(yw) ? yw[1] : undefined, Number(autocorrelation(values, 1)), `seed ${seed} ywmle lag 1`, PROPERTY_TOLERANCE);
     });
   });
 
@@ -427,7 +426,7 @@ describe(`generated series (seed ${seed})`, () => {
     series.forEach((values) => {
       const answers = crossCorrelation(values, values, values.length, false);
       assert.ok(Array.isArray(answers), `seed ${seed}`);
-      answers.forEach((value, lag) => close(value, Number(autocorrelation(values, lag)), `seed ${seed} lag ${lag}`, PROPERTY_TOLERANCE));
+      answers.forEach((value, lag) => assertRelativelyClose(value, Number(autocorrelation(values, lag)), `seed ${seed} lag ${lag}`, PROPERTY_TOLERANCE));
     });
   });
 
@@ -444,7 +443,7 @@ describe(`generated series (seed ${seed})`, () => {
         const terms = { n: [], c: [ys.map(() => 1)], ct: [ys.map(() => 1), trend], ctt: [ys.map(() => 1), trend, trend.map((t) => t * t)] }[regression];
         const lagged = Array.from({ length: lags }, (_, j) => differences.slice(lags - j - 1, differences.length - j - 1));
         const { t } = leastSquares(ys, [values.slice(lags, values.length - 1), ...lagged, ...terms]);
-        close(summary[0]?.[1], t[0] ?? 0, `seed ${seed} ${regression}`, PROPERTY_TOLERANCE);
+        assertRelativelyClose(summary[0]?.[1], t[0] ?? 0, `seed ${seed} ${regression}`, PROPERTY_TOLERANCE);
         const scaled = augmentedDickeyFuller(
           values.map((v) => v * 2 ** 600),
           lags,
@@ -459,7 +458,12 @@ describe(`generated series (seed ${seed})`, () => {
           regression,
           "none",
         );
-        close(Array.isArray(shifted) ? shifted[0]?.[1] : undefined, Number(summary[0]?.[1]), `seed ${seed} ${regression} shifted`, PROPERTY_TOLERANCE);
+        assertRelativelyClose(
+          Array.isArray(shifted) ? shifted[0]?.[1] : undefined,
+          Number(summary[0]?.[1]),
+          `seed ${seed} ${regression} shifted`,
+          PROPERTY_TOLERANCE,
+        );
       });
     });
   });

@@ -6,9 +6,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
-import { referenceCases } from "./referenceFixture.ts";
-import { isObject } from "./referenceTableCase.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
+import { isNear as close } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { MAX_BVP_EVALUATIONS, meshFits, solveBvp } from "../../src/engine/functions/bvp-math.ts";
 import { sparseLu, sparseSolve } from "../../src/engine/functions/sparse-lu-math.ts";
@@ -20,27 +20,7 @@ const TOL_SHARE = 1e-2;
 
 const baseSeed = Number(process.env["ODE_BVP_SEED"] ?? Date.now() % 1_000_000);
 
-interface ReferenceCase {
-  formula: string;
-  rows: number[][] | null;
-  tol: number;
-}
-
-const isRows = (value: unknown): value is number[][] =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number"));
-
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "tol") === "number" &&
-  (Reflect.get(value, "rows") === null || isRows(Reflect.get(value, "rows")));
-
-const cases = referenceCases("ode-bvp-reference.json", isReferenceCase);
-
-const spilled = (formula: string): unknown[][] => spilledBeside(formula, [[""]]);
-
-const close = (actual: unknown, expected: number, tolerance: number): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));
+const cases = odeCases("ode-bvp-reference.json", "tol");
 
 describe("ODE.BVP agrees with scipy's solve_bvp", () => {
   cases.forEach(({ formula, rows, tol }) => {
@@ -49,11 +29,7 @@ describe("ODE.BVP agrees with scipy's solve_bvp", () => {
       if (rows === null) return assert.deepEqual(answer, [["#NUM!"]]);
       assert.equal(answer.length, rows.length, "a row per mesh point");
       answer.forEach((row, r) => assert.equal(row.length, rows[r]?.length, `row ${r}'s width`));
-      rows.forEach((row, r) =>
-        row.forEach((expected, c) =>
-          assert.ok(close(answer[r]?.[c], expected, TOL_SHARE * tol), `row ${r} column ${c}: ${String(answer[r]?.[c])} vs ${expected}`),
-        ),
-      );
+      expectRowsAgree(answer, rows, TOL_SHARE * tol);
     });
   });
 });

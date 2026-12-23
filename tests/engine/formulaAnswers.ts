@@ -2,13 +2,21 @@
 
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, DefinedNameSpec, StoredCellValue } from "../../src/engine/types.ts";
 import type { SparklineCell } from "../../src/engine/sparklineCells.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { cellAt } from "./cellAccess.ts";
 
 /** What `formula` answers alone in A1. */
 export const formulaValue = (formula: string): CellValue =>
   cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] } satisfies SheetData).data, 0, 0);
+
+/** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */
+export const errorCodeOf = (formula: string): string | null => {
+  const value = formulaValue(formula);
+  if (isSpreadsheetErrorValue(value)) return value.code;
+  return typeof value === "string" && value.startsWith("#") ? value : null;
+};
 
 /** The chart a sheet shows for `formula`, alone in its first cell. */
 export const shownChart = (formula: string): SparklineCell["chart"]["values"] | undefined =>
@@ -23,6 +31,12 @@ export const textOf = (value: number | string, code: string): CellValue => {
 /** Each formula, alone in A1, answers its expected value. */
 export const expectAll = (cases: readonly (readonly [string, unknown])[]): void =>
   cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
+
+/** What `formula` answers in A1 of a sheet defining `names`. */
+export const answerWithNames = (formula: string, names: DefinedNameSpec[]): CellValue => {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }]], names }]);
+  return sheet?.data[0]?.[0] ?? null;
+};
 
 /** What `formula` answers in B1 beside `column` in column A. */
 export function answerBeside(column: readonly number[], formula: string): CellValue {
