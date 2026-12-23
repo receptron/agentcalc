@@ -17,6 +17,8 @@ import {
   tailMassPer,
   normalHazard,
   tailRatio,
+  truncatedNormalLogCdf,
+  truncatedNormalLogCdfAtMiddle,
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
 } from "../../src/engine/functions/truncnorm-mass-math.ts";
@@ -85,6 +87,7 @@ const QUANTILES = listOf("quantiles").filter(isQuantileRow);
 const EXTREMES = listOf("extremes").filter(isExtremeRow);
 const FITS = listOf("fits").filter(isFitRow);
 const HELD_FITS = listOf("heldFits").filter((row): row is FitRow & { held: number } => isFitRow(row) && hasNumbers(row, ["held"]));
+const LOG_CDFS = listOf("logCdfs").filter((row): row is { x: number; a: number; b: number; value: number } => hasNumbers(row, ["x", "a", "b", "value"]));
 const TAIL_PARTS = listOf("tailParts").filter((row): row is { x: number; y: number; value: number } => hasNumbers(row, ["x", "y", "value"]));
 
 const unitsOff = (found: number, expected: number): number => Math.abs(found - expected) / (Math.abs(expected) * UNIT);
@@ -371,6 +374,45 @@ describe("truncnorm at the doubles' extremes", () => {
       [...doublesFrom(a, SWEEP), ...doublesFrom(upperEnd, SWEEP).filter((y) => y <= b)].forEach((y) => {
         const { cdf, sf } = truncatedNormalTails(y, a, b);
         assert.ok(cdf >= 0 && cdf <= 1 && sf >= 0 && sf <= 1, `${JSON.stringify([y, a, b])}: ${cdf}, ${sf}`);
+      });
+    });
+  });
+});
+
+describe("truncnorm's ln CDF where the CDF is subnormal", () => {
+  it("has ln CDF within a few units of mpmath's where the CDF is subnormal or below the doubles", () => {
+    assert.ok(LOG_CDFS.length > 0);
+    LOG_CDFS.forEach(({ x, a, b, value }) => {
+      const found = truncatedNormalLogCdf(x, a, b);
+      assert.ok(isWithinUnits(found, value, TAIL_UNITS), `${JSON.stringify([x, a, b])}: ${found} against ${value}`);
+    });
+  });
+
+  it("answers a quantile at a subnormal q as mpmath does, and one just above the subnormals to the double", () => {
+    const rows = EXTREMES.filter(({ kind, x }) => kind === "ppf" && x < 2 ** -1000);
+    assert.ok(rows.some(({ x }) => x < 2 ** -1022) && rows.some(({ x }) => x >= 2 ** -1022));
+    rows.forEach((row) => {
+      const found = viaDist("ppf", row.x, row.a, row.b);
+      const exact = row.x >= 2 ** -1022 && row.a === -40;
+      assert.ok(exact ? found === row.value : isWithinUnits(found, row.value, QUANTILE_UNITS), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
+    });
+  });
+
+  it("has ln CDF agree with the CDF's log where that is normal, and its middle between its ends' over consecutive doubles", () => {
+    [
+      { a: -40, b: 0.1 },
+      { a: -100, b: -1 },
+      { a: 1e-300, b: 1 },
+    ].forEach(({ a, b }) => {
+      const ys = doublesFrom(a, SWEEP);
+      ys.forEach((y) => {
+        const { cdf } = truncatedNormalTails(y, a, b);
+        if (cdf >= 2 ** -900) assert.ok(isWithinUnits(truncatedNormalLogCdf(y, a, b), Math.log(cdf), TAIL_UNITS));
+      });
+      ys.slice(1).forEach((high, at) => {
+        const low = ys[at] ?? a;
+        const middle = truncatedNormalLogCdfAtMiddle(low, high, a, b);
+        assert.ok(middle >= truncatedNormalLogCdf(low, a, b) && middle <= truncatedNormalLogCdf(high, a, b), JSON.stringify([low, high, a, b]));
       });
     });
   });

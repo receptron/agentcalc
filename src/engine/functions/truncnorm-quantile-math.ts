@@ -13,6 +13,8 @@ import {
   isFlatInterval,
   massUnit,
   tailMassPer,
+  truncatedNormalLogCdf,
+  truncatedNormalLogCdfAtMiddle,
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
 } from "./truncnorm-mass-math";
@@ -28,6 +30,9 @@ const [LOWER_QUARTER, UPPER_QUARTER] = [0.25, 0.75];
 // A flat interval lies within a small fraction of 0, so scaled by this its ends and steps are normal numbers, and its
 // quantile is rounded to a subnormal once, at the end.
 const FLAT_SCALE = 2 ** 600;
+// Below this q, the smallest normal double, the CDF is solved in logs: a subnormal target and the measure near its root
+// carry too few digits to place it. Above, the CDF itself keeps more digits than its log would.
+const LOG_TARGET_BELOW = 2 ** -1022;
 
 /** A measure of y, increasing (1) or decreasing (−1), the value it must reach, the measure halfway between adjacent
  *  doubles, and whether it is the mass from 0. */
@@ -100,8 +105,19 @@ function tailEquation(q: number, a: number, b: number, isLower: boolean): Equati
   };
 }
 
-/** The CDF at q from the lower part, the SF at 1 − q from the upper; across 0 the mass from 0 where y is near 0. */
+/** ln CDF solved for ln q, for a q so small that the CDF itself would be rounded near the subnormals. */
+const logCdfEquation = (q: number, a: number, b: number): Equation => ({
+  measure: (y) => truncatedNormalLogCdf(y, a, b),
+  atMiddle: (low, high) => truncatedNormalLogCdfAtMiddle(low, high, a, b),
+  direction: 1,
+  target: Math.log(q),
+  fromZero: false,
+});
+
+/** The CDF at q from the lower part, in logs for a tiny q; the SF at 1 − q from the upper; across 0 the mass from 0
+ *  where y is near 0. */
 function equationOf(q: number, a: number, b: number): Equation {
+  if (q < LOG_TARGET_BELOW) return logCdfEquation(q, a, b);
   if (!(a < 0 && b > 0)) return tailEquation(q, a, b, q <= HALF);
   const halves = halvesOf(a, b);
   const total = halves.below + halves.above;

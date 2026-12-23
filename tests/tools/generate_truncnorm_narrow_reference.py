@@ -114,6 +114,29 @@ EXTREMES = [
     ("cdf", -(2**-8) + 2**-61, -(2**-8), 1.0),
     ("sf", 2**-8 - 2**-61, -1.0, 2**-8),
     ("ppf", 2.52277e-19, -(2**-8), 1.0),
+    # Subnormal q, whose CDF near the root is solved in logs: across 0, below 0, a vast lower half, an interval symmetric
+    # about 0, a root within a unit of a tiny positive end, and positive roots where the lower end is a negative
+    # subnormal; then normal q just above the subnormals, solved by the CDF itself.
+    ("ppf", SMALLEST, -40.0, 0.1),
+    ("ppf", SMALLEST, -100.0, -1.0),
+    ("ppf", 1e-310, -100.0, -1.0),
+    ("ppf", 1e-320, -1e60, -1.0),
+    ("ppf", SMALLEST, -38.5, 38.5),
+    ("ppf", 1e-320, 1e-300, 1.0),
+    ("ppf", 1e-320, -SMALLEST, 10.0),
+    ("ppf", 1e-310, -1e-322, 1.0),
+    ("ppf", 2.5e-308, -100.0, -1.0),
+    ("ppf", 3e-308, -40.0, 0.1),
+]
+# ln CDF (x, a, b) where the CDF is subnormal or below the doubles: across 0, below 0 by the mirror's SF, a part narrower
+# than the flat width at a tiny positive end and at a far negative one, and a CDF of e^−4950 that rounds to 0.
+LOG_CDFS = [
+    (-38.48341816552419, -40.0, 0.1),
+    (-38.51520294644469, -100.0, -1.0),
+    (-39.99999999999999, -40.0, 0.1),
+    (1.0000000000000002e-300, 1e-300, 1.0),
+    (-99.99999999999999, -100.0, -1.0),
+    (-50.0, -100.0, -1.0),
 ]
 # mpmath's erfc overflows a float past about 1e154; well before that Q's asymptotic series serves.
 ASYMPTOTIC_FROM = 10**6
@@ -312,6 +335,7 @@ def main():
     fits = [fit_case(sample) for sample in FIT_SAMPLES]
     held = [held_case(sample, loc) for sample, loc in FIT_HELD]
     tail_parts = [{"x": x, "y": y, "value": float(mass(x, y) / min(1, y - x))} for x, y in TAIL_PARTS]
+    log_cdfs = [{"x": x, "a": a, "b": b, "value": float(mpmath.log(mass(a, x) / mass(a, b)))} for x, a, b in LOG_CDFS]
     payload = {
         "mpmath": mpmath.__version__,
         "seed": SEED,
@@ -322,9 +346,10 @@ def main():
         "fits": fits,
         "heldFits": held,
         "tailParts": tail_parts,
+        "logCdfs": log_cdfs,
     }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")
-    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held) + len(tail_parts)
+    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held) + len(tail_parts) + len(log_cdfs)
     print(f"{count} cases -> {FIXTURE}")
 
 
