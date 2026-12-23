@@ -324,7 +324,7 @@ function keepsHeldPeak(values: number[], loc: number, { scale, unit, scaledLogli
 
 /** truncnorm with loc held at or past an end of the data, its scale solved in one dimension (truncnorm-held-fit-math).
  *  It answers only where the cut its doubles form keeps the peak's loglik to within HELD_LOGLIK_SHARE per value; data
- *  whose spread overflows are no fit, as for every family. */
+ *  whose spread overflows are no fit, as the standardising refuses them. */
 function heldOutsideTruncnorm(values: number[], loc: number): FamilyParameters | null {
   const peak = standardised(values) === null ? null : heldTruncnormPeak(values, loc);
   return peak !== null && keepsHeldPeak(values, loc, peak) ? truncnormCut(loc, peak.scale, values) : null;

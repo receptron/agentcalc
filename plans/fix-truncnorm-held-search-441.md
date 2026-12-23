@@ -14,20 +14,19 @@ data ranges away, measured from the farther end, so a held loc just past the nea
   its slope is q's mean under the density less its sample mean, which falls as κ grows, and the peak is that slope's
   root, bracketed and bisected in log κ.
   - At κ = 0 the slope is the uniform's, a difference of terms far larger than itself near the uniform limit, so it is
-    summed exactly, from distances each exact as a pair, in running sums whose storage stays bounded however long the
+    summed exactly over its representable terms (a product far below the rest may round), from distances each exact as a pair, in running sums whose storage stays bounded however long the
     sample. Its sign decides whether a peak exists; it is exactly 0 where the mean square is the uniform's.
   - The units are the width's binary exponent, so data a power of two apart are the same doubles to the solver,
     wherever scaling to them is exact.
   - Permitted forms, everything else `#NUM!`: data and loc that scale to those units exactly, and a slope at κ = 0 of
-    at least 2^-960 there, and a root κ of at least 2^-960 there, so that no product of the solve reaches the
-    subnormals. Data whose variance rounds to zero are refused before the solve, as for every family. This is conservative: some refused
+    at least 2^-960 there, and a positive slope at κ = 2^-960 there (so the root lies above it), so that κ and the slope keep their digits; a far smaller product such as a tiny d² may still round, harmlessly. Data whose variance rounds to zero are refused before the solve, by the standardising path. This is conservative: some refused
     samples have a peak a finer arithmetic would find. It replaced case-by-case guards for tiny gaps and lossy
     scaling after three review rounds each found one more case.
   - At a gentle tilt the slope is that plus its change, ∫(q − q̄₀)·t / ∫(1 + t) with t = expm1(−κ·q).
   - At a steep tilt, E[d²] and E[d] over panels of one unit of κ·q each, d's mean taken directly.
   - Extremes are taken by reduction, so a long sample is not spread into a call.
 - `shaped-fits.ts`: a held loc at or past an end takes this solve; `HELD_REACH` is gone. Data whose spread overflows
-  are no fit, as for every family. The fit answers only where the cut formed in doubles keeps the peak's loglik to
+  are no fit, as the standardising path refuses them. The fit answers only where the cut formed in doubles keeps the peak's loglik to
   `HELD_LOGLIK_SHARE` per value. A loc inside the data keeps the climb.
 
 ## Decision

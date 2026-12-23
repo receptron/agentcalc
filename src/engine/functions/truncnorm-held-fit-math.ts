@@ -25,8 +25,8 @@ const BISECTIONS = 64;
  *  or the tilts beside it, may lie among the subnormals, where products lose their digits. Conservative: refused
  *  slopes include some a finer arithmetic would resolve. */
 const SMALLEST_SLOPE = 2 ** -960;
-/** log2 of the least κ the solve answers, in the same units: below, κ and its products with d keep too few digits. */
-const SMALLEST_KAPPA_EXPONENT = -960;
+/** The least κ the solve answers, in the same units: below, κ and its products with d keep too few digits. */
+const SMALLEST_KAPPA = 2 ** -960;
 
 function legendreRule(): GaussRule {
   const rule = gaussRule("legendre", NODES, 0);
@@ -206,8 +206,10 @@ export function heldTruncnormPeak(values: number[], loc: number): HeldPeak | nul
   const unit = 2 ** -scaleExponent([largest(data) - smallest(data)]);
   const sample = Number.isFinite(unit) ? heldSample(data, held, unit) : null;
   if (sample === null || !(sample.uniformSlope >= SMALLEST_SLOPE)) return null;
+  // The slope falls as κ grows, so its sign at the least κ says on which side of it the root lies.
+  if (!(atKappa(SMALLEST_KAPPA, sample).slope > 0)) return null;
   const exponent = rootExponent(sample);
-  if (exponent === null || exponent < SMALLEST_KAPPA_EXPONENT) return null;
+  if (exponent === null) return null;
   // 1/κ may overflow where its root does not.
   const [scale, scaledLoglik] = [2 ** (-(exponent + 1) / 2) / unit, loglikAt(2 ** exponent, sample, values.length)];
   return Number.isFinite(scale) && scale > 0 && Number.isFinite(scaledLoglik) ? { scale, unit, scaledLoglik } : null;

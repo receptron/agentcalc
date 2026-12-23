@@ -180,7 +180,7 @@ describe("DIST.FIT's truncnorm refusals with a held loc", () => {
     assert.equal(SHAPED_FITTERS.truncnorm(ISSUE, 2e10), null);
   });
 
-  it("answers #NUM! where the data's spread overflows, as every family does", () => {
+  it("answers #NUM! where the data's spread overflows, as the standardising refuses it", () => {
     assert.equal(SHAPED_FITTERS.truncnorm([0, 0, 0, 2e154], 0), null);
     assert.equal(SHAPED_FITTERS.truncnorm([-1.7e308, 1.7e308], 1.7e308), null);
   });
@@ -255,21 +255,23 @@ describe("DIST.FIT's truncnorm held at or past an end: the solve's floors", () =
         ),
         null,
       );
+      const hair = [-0.5, 0.5, 0, 0, 0, 2.060819518985082e-289].map((x) => sign * x);
+      assert.equal(SHAPED_FITTERS.truncnorm(hair, sign * 2), null, "a root just below 2^-960");
     });
   });
 
   it("answers at a slope of exactly 2^-960 in the solver's units: a floor, not a strict bound", () => {
     [1, -1].forEach((sign) => {
       [
-        [0, 0, sign],
-        [0, 0, sign * 1.5],
-      ].forEach((values) => {
-        assert.notEqual(SHAPED_FITTERS.truncnorm(values, -sign * 3 * 2 ** -960), null, JSON.stringify(values));
+        [1, 3],
+        [1.5, 2],
+      ].forEach(([width, gaps]) => {
+        assert.notEqual(SHAPED_FITTERS.truncnorm([0, 0, sign * width], -sign * gaps * 2 ** -960), null, `${width}`);
       });
     });
   });
 
-  it("answers #NUM! where the data's variance rounds to zero, before the solve: a limit of the standardising", () => {
+  it("answers #NUM! where the data's variance rounds to zero, before the solve, as the standardising refuses it", () => {
     const narrow = 2 ** -540;
     [1, -1].forEach((sign) => {
       assert.equal(SHAPED_FITTERS.truncnorm([0, 0, 0, sign * narrow], 0), null);
