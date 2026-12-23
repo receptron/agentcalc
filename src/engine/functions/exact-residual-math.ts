@@ -11,9 +11,7 @@ import type { Matrix } from "./matrix-math";
 import { scaleExponent } from "./equilibration";
 import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { dyadicPiecesSum, dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
-
-// Veltkamp's splitter for doubles, 2^27 + 1: it cuts a 53-bit mantissa into two halves whose products are exact.
-const SPLITTER = 134217729;
+import { twoProduct } from "./double-double-math";
 
 /** The partials, smallest first and none overlapping, whose exact sum is that of `partials` and `term`. */
 function withTerm(partials: readonly number[], term: number): number[] {
@@ -48,20 +46,6 @@ export function exactSum(terms: readonly number[]): number {
   return roundedPartials(partials, partials.length - 2, partials[partials.length - 1] ?? 0);
 }
 
-function halves(value: number): [number, number] {
-  const spread = SPLITTER * value;
-  const high = spread - (spread - value);
-  return [high, value - high];
-}
-
-/** u·v as [rounded product, exact rounding error], for u and v whose halves' products are all normal numbers. */
-function dekkerProduct(u: number, v: number): [number, number] {
-  const product = u * v;
-  const [uHigh, uLow] = halves(u);
-  const [vHigh, vLow] = halves(v);
-  return [product, uHigh * vHigh - product + uHigh * vLow + uLow * vHigh + uLow * vLow];
-}
-
 /** A product's exact value as two doubles times 2^power. */
 interface ScaledProduct {
   parts: [number, number];
@@ -70,7 +54,7 @@ interface ScaledProduct {
 
 function scaledProduct(u: number, v: number): ScaledProduct {
   const [uPower, vPower] = [scaleExponent([u]), scaleExponent([v])];
-  return { parts: dekkerProduct(timesPowerOfTwo(u, -uPower), timesPowerOfTwo(v, -vPower)), power: uPower + vPower };
+  return { parts: twoProduct(timesPowerOfTwo(u, -uPower), timesPowerOfTwo(v, -vPower)), power: uPower + vPower };
 }
 
 /** A term of a sum: value · 2^power, exactly. */
@@ -86,7 +70,7 @@ const plain = (value: number): boolean => Math.abs(value) <= PLAIN_LIMIT && Math
 
 function piecesOf(start: number, pairs: readonly (readonly [number, number])[]): Piece[] {
   const products = pairs.flatMap(([left, right]): Piece[] => {
-    const { parts, power } = plain(left) && plain(right) ? { parts: dekkerProduct(left, right), power: 0 } : scaledProduct(left, right);
+    const { parts, power } = plain(left) && plain(right) ? { parts: twoProduct(left, right), power: 0 } : scaledProduct(left, right);
     return parts.map((part): Piece => [part, power]);
   });
   return [[start, 0] satisfies Piece, ...products].filter(([value]) => value !== 0);
@@ -119,7 +103,7 @@ function plainTerms(start: number, u: readonly number[], v: readonly number[]): 
     const right = v[at] ?? 0;
     if (left === 0 || right === 0) return true;
     if (!plain(left) || !plain(right)) return false;
-    terms.push(...dekkerProduct(left, right));
+    terms.push(...twoProduct(left, right));
     return true;
   });
   return allPlain ? terms : undefined;
@@ -183,7 +167,7 @@ export function roundedSum(pieces: readonly Piece[]): number {
 
 /** u·v's two exact parts, for scaled u and v whose mantissas lie near 1. */
 export const productPieces = (u: ScaledNumber, v: ScaledNumber): Piece[] =>
-  dekkerProduct(u.mantissa, v.mantissa).map((part): Piece => [part, u.exponent + v.exponent]);
+  twoProduct(u.mantissa, v.mantissa).map((part): Piece => [part, u.exponent + v.exponent]);
 
 /** start + Σₖ uₖ·vₖ for finite values, rounded once to 53 bits and kept scaled. */
 export function scaledSumOfProducts(start: number, u: readonly number[], v: readonly number[]): ScaledNumber {
