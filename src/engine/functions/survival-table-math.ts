@@ -30,7 +30,7 @@ export function hazardTable(steps: readonly HazardStep[]): CellArray | Spreadshe
 }
 
 /** Each group's first label, in order of first appearance. */
-function distinctLabels(labels: readonly CellValue[]): CellValue[] {
+export function distinctLabels(labels: readonly CellValue[]): CellValue[] {
   const { numbers } = groupNumbers(labels);
   const firsts = new Map<number, CellValue>();
   labels.forEach((label, at) => {
@@ -41,8 +41,8 @@ function distinctLabels(labels: readonly CellValue[]): CellValue[] {
 }
 
 /** Each group's subjects, in one pass. */
-function subjectsByGroup({ subjects, groupCount }: Cohort): Cohort["subjects"][] {
-  const groups: Cohort["subjects"][] = Array.from({ length: groupCount }, () => []);
+export function subjectsByGroup<T extends { group: number }>({ subjects, groupCount }: { subjects: readonly T[]; groupCount: number }): T[][] {
+  const groups: T[][] = Array.from({ length: groupCount }, () => []);
   subjects.forEach((subject) => groups[subject.group]?.push(subject));
   return groups;
 }

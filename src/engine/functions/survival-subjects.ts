@@ -17,7 +17,7 @@ export interface Cohort {
 }
 
 /** A duration: a number at or above 0; below 0 #NUM!, anything else #VALUE!. */
-function durationOf(cell: CellValue): Read<number> {
+export function durationOf(cell: CellValue): Read<number> {
   if (typeof cell !== "number") return VALUE_ERROR;
   return cell >= 0 ? cell : NUM_ERROR;
 }
