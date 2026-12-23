@@ -24,12 +24,14 @@ const UNSIGNED_NUMBER_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
 const SMALLEST_NORMAL = 2 ** -1022;
 // Excel's own limit on nesting; deeper brackets may exhaust the evaluator's stack, so such a formula keeps its path.
 const MAX_BRACKET_DEPTH = 64;
+// A longer fallback may hold operator chains whose evaluation on main exhausts the stack; such a fallback keeps its path.
+const MAX_FALLBACK_LENGTH = 128;
 const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;
 const DRAW = /\bRAND\s*\(\s*\)/i;
 const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?/gi;
 const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
-// A bracket groups only right after one of these or at the start; after anything else (a name, a bracket, a reference
-// and a space) it may call a value, so it counts as a call.
+// An opening bracket groups only at the start or where the last character before it, spaces aside, is one of these;
+// after anything else (a name, a reference, a closing bracket) it may call a value, so it counts as a call.
 const GROUP_OPENERS = new Set([..."(+-*/^&=<>,;"]);
 const CALL_THROUGH_A_VALUE = /\)\s*\(/;
 // The evaluator dispatches some calls by patterns that stop at a line break, so a formula holding one keeps its path.
@@ -110,7 +112,7 @@ const isArithmeticOfDraws = (text: string): boolean => text !== "" && ARITHMETIC
 /** The base of `text` when it is an OFFSET of one unqualified cell by displacements that draw (no height or width). */
 function drawnOffsetBase(text: string): string | null {
   const open = text.indexOf("(");
-  if (!OFFSET_CALL.test(text) || closingBrackets(blankedLiterals(text))[open] !== text.length - 1) return null;
+  if (text.length > MAX_FALLBACK_LENGTH || !OFFSET_CALL.test(text) || closingBrackets(blankedLiterals(text))[open] !== text.length - 1) return null;
   const [base = "", rows = "", cols = "", ...rest] = parseFunctionArgs(text.slice(open + 1, -1)).map((arg) => arg.trim());
   if (rest.length > 0 || !ONE_UNQUALIFIED_CELL.test(base) || !isArithmeticOfDraws(rows) || !isArithmeticOfDraws(cols)) return null;
   return DRAW.test(`${rows},${cols}`) ? base : null;
