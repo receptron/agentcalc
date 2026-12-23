@@ -384,6 +384,38 @@ function errorCodeOf(value: unknown): string | null {
 const baseSeed = Number(process.env["SYMBOLIC_SEED"] ?? Date.now() % 1_000_000);
 const FACTORIALS = [1, 1, 2, 6];
 const DERIVATIVE_AGREEMENT = 1e-8;
+// A heuristic allowance: a derivative's text can cancel terms of the size of the lower derivatives (not of f itself,
+// whose constant part the text drops), and a few dozen roundings of those stay well inside this many epsilons.
+const CANCELLATION_EPSILONS = 64;
+
+/** Whether DERIV.TEXT's value of the order-th derivative agrees with TAYLOR's, given the derivatives k!·c_k at x0. */
+function agreesWithTaylor(value: unknown, derivatives: readonly number[], order: number): boolean {
+  const expected = derivatives[order] ?? Number.NaN;
+  const relative = DERIVATIVE_AGREEMENT * Math.max(1, Math.abs(expected));
+  const cancelled = CANCELLATION_EPSILONS * Number.EPSILON * Math.max(1, ...derivatives.slice(1, order).map(Math.abs));
+  return typeof value === "number" && Math.abs(value - expected) <= Math.max(relative, cancelled);
+}
+
+describe("the generated check's agreement between DERIV.TEXT and TAYLOR", () => {
+  const derivativesAt = (body: string, x0: number): number[] =>
+    spilledBeside(`=TAYLOR(LAMBDA(x, ${body}), ${x0}, 3)`, [[""]]).map(([value], k) => Number(value) * (FACTORIALS[k] ?? 1));
+
+  it("accepts rounding left where the text's terms cancel to 0 at the size of e^25 (#465)", () => {
+    const body = "(EXP(LN(3 + (x)^2)))*(EXP((5)^2))";
+    const derivatives = derivativesAt(body, -0.72);
+    assert.equal(derivatives[3], 0);
+    assert.ok(agreesWithTaylor(valueOfText(derivativeText(body, 3), -0.72), derivatives, 3));
+  });
+
+  it("rejects a lost derivative beside a large constant the text drops", () => {
+    const body = "EXP((5)^2) + (COS(x))^2";
+    const derivatives = derivativesAt(body, -0.86);
+    const value = valueOfText(derivativeText(body, 3), -0.86);
+    assert.ok(agreesWithTaylor(value, derivatives, 3));
+    assert.ok(!agreesWithTaylor(0, derivatives, 3));
+    assert.ok(!agreesWithTaylor(value, [...derivatives.slice(0, 3), 0], 3));
+  });
+});
 
 describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${baseSeed})`, () => {
   it("DERIV.TEXT re-evaluated at x0 matches TAYLOR's k!·coefficient for orders 1 to 3", () => {
@@ -402,13 +434,7 @@ describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${ba
       const derivatives = column.map((coefficient, k) => Number(coefficient) * (FACTORIALS[k] ?? 1));
       [1, 2, 3].forEach((order) => {
         const value = valueOfText(derivativeText(body, order), x0);
-        const expected = derivatives[order] ?? Number.NaN;
-        // The text's terms are of the size of the lower derivatives and cancel to this one, so its rounding is theirs.
-        const scale = Math.max(1, ...derivatives.slice(0, order + 1).map(Math.abs));
-        assert.ok(
-          typeof value === "number" && Math.abs(value - expected) <= DERIVATIVE_AGREEMENT * scale,
-          `${body} order ${order} at ${x0}: ${String(value)} vs ${expected}`,
-        );
+        assert.ok(agreesWithTaylor(value, derivatives, order), `${body} order ${order} at ${x0}: ${String(value)} vs ${derivatives[order]}`);
       });
     });
   });

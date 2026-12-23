@@ -13,9 +13,12 @@ the error against the result instead of against the terms that cancelled to it.
 
 ## Fix (test only)
 
-Scale the tolerance by the largest of |f|, |f'|, …, |f⁽ᵏ⁾| at x0 (from TAYLOR's own coefficients), the size of the
-terms the k-th derivative's text cancels. A wrong derivative is off by the size of those terms, so it still fails.
+Keep the relative bound, and allow besides it 64 epsilons of the largest lower derivative of positive order,
+|f'|, …, |f⁽ᵏ⁻¹⁾| at x0 (from TAYLOR's own coefficients): a heuristic for the size of the terms the k-th derivative's
+text can cancel. f itself is left out, as its constant part (`EXP(5^2) + COS(x)^2`) never reaches the text. Codex
+round 1 showed that scaling 1e-8 by |f| let a lost derivative pass beside such a constant.
 
 ## Verified
 
-The failing seed passes; a sweep over many seeds passes; a derivative text deliberately perturbed fails.
+The failing seed passes; a sweep over many seeds passes; deterministic checks accept #465's rounding and reject a
+lost third derivative beside a large constant.
