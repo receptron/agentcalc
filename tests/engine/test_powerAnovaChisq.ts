@@ -174,7 +174,9 @@ describe("POWER.ANOVA's and POWER.CHISQ's solves", () => {
     near(one("=POWER.CHISQ(, 3e-308, , 0.8)"), 1.6174939988890434e154, TIGHT_TOLERANCE, "effect");
     near(one("=POWER.CHISQ(1.5e154, 3e-308)"), 0.7383022676597948, POWER_TOLERANCE, "power");
   });
+});
 
+describe("POWER.ANOVA's and POWER.CHISQ's solves at their limits", () => {
   it("answer #NUM! at once where the F critical value cannot be had, for the power and for an effect size", () => {
     assert.equal(one("=POWER.ANOVA(0.3, 2.001)"), "#NUM!");
     const counted = { calls: 0 };
@@ -185,7 +187,21 @@ describe("POWER.ANOVA's and POWER.CHISQ's solves", () => {
     const design: TestDesign = { alpha: 0.05, ratio: 1, alternative: "two-sided" };
     assert.deepEqual(cellsAnswer({ effect: null, nobs: 2.001, power: 0.8 }, design, counting, 2, 4), NUM_ERROR);
     assert.equal(counted.calls, 1);
-    assert.ok(typeof cellsAnswer({ effect: null, nobs: 2.3, power: 0.838 }, design, counting, 2, 4) === "number");
+    assert.ok(typeof cellsAnswer({ effect: null, nobs: 50, power: 0.8 }, design, counting, 2, 4) === "number");
+  });
+
+  it("take the critical value from the lower tail for an alpha above one half", () => {
+    // scipy 1.18.1: brentq of ncx2.cdf(chi2.isf(1 − 2^-52, 1), 1, λ) and ncf.cdf(f.isf(1 − 2^-52, 1, 18), 1, 18, λ) = 2^-53, then √(λ / 20).
+    near(one("=POWER.CHISQ(, 20, 1 - 2^-52, 1 - 2^-53)"), 0.2632768847734156, TIGHT_TOLERANCE, "chisq");
+    near(one("=POWER.ANOVA(, 20, 1 - 2^-52, 1 - 2^-53)"), 0.2632768847734158, TIGHT_TOLERANCE, "anova");
+  });
+
+  it("refuse a target closer to alpha than the critical value resolves, for n and for an effect size", () => {
+    assert.equal(one("=POWER.CHISQ(, 20, 0.2, 0.2 + 2^-54, 3)"), "#NUM!");
+    assert.equal(one("=POWER.ANOVA(, 20, 0.1, 0.1 + 2^-54, 4)"), "#NUM!");
+    assert.equal(one("=POWER.CHISQ(1e-10, , , 0.05 + 2^-53)"), "#NUM!");
+    assert.ok(typeof one("=POWER.CHISQ(, 20, 0.05, 0.05 + 1e-6)") === "number");
+    assert.equal(one("=POWER.CHISQ(0.3, 50, , 0.05)"), "#VALUE!");
   });
 
   it("search n up to the largest number, and no further", () => {

@@ -7,7 +7,7 @@
 
 import { cappedStudentUpperQuantile, normalCdf, normalUpperQuantile, studentUpperTail } from "./distribution-math";
 import { noncentralTCdf } from "./noncentral-t-math";
-import { chiSquareUpperQuantile, fUpperQuantile } from "./distribution-families-math";
+import { chiSquareQuantile, chiSquareUpperQuantile, fQuantile, fUpperQuantile } from "./distribution-families-math";
 import { noncentralChiSquareTail, noncentralFTail } from "./noncentral-tails-math";
 import { SMALLEST_NORMAL } from "../decimalText";
 
@@ -84,21 +84,21 @@ function powerFromSmallerTail(tail: (lower: boolean) => number): number {
   return Number.isNaN(lower) ? upper : 1 - lower;
 }
 
-// From a power of one half up, 1 − power is the smaller tail and holds the digits.
+// From one half up, 1 − p is the smaller of p and its complement and holds the digits: for a power, and for alpha when inverting a tail.
 export const MISS_FROM = 0.5;
 
 /** FTestAnovaPower's power at noncentrality λ (1 − power, summed directly, when `miss`): the noncentral F past the critical value, k − 1 and N − k degrees of freedom; NaN for N ≤ k. */
 export function anovaPowerAt(noncentrality: number, nobs: number, alpha: number, groups: number, miss = false): number {
   const [numerator, denominator] = [groups - 1, nobs - groups];
   if (!(denominator > 0)) return Number.NaN;
-  const critical = fUpperQuantile(alpha, numerator, denominator);
+  const critical = alpha < MISS_FROM ? fUpperQuantile(alpha, numerator, denominator) : fQuantile(1 - alpha, numerator, denominator);
   return levelled(noncentrality, alpha, miss, (lower) => noncentralFTail(critical, numerator, denominator, noncentrality, lower));
 }
 
 /** GofChisquarePower's power at noncentrality λ (1 − power when `miss`): the noncentral chi-square past the critical value, bins − 1 degrees of freedom; n enters only through λ. */
 export function chiSquarePowerAt(noncentrality: number, _nobs: number, alpha: number, bins: number, miss = false): number {
   const df = bins - 1;
-  const critical = chiSquareUpperQuantile(alpha, df);
+  const critical = alpha < MISS_FROM ? chiSquareUpperQuantile(alpha, df) : chiSquareQuantile(1 - alpha, df);
   return levelled(noncentrality, alpha, miss, (lower) => noncentralChiSquareTail(critical, df, noncentrality, lower));
 }
 

@@ -108,11 +108,21 @@ function cellsArg(args: string[], context: FunctionContext): Read<number> {
 /** A power (1 − power when `miss`) at a noncentrality, total n, level and count of groups or bins. */
 type CellsPower = (noncentrality: number, nobs: number, alpha: number, cells: number, miss: boolean) => number;
 
+// A target this close above alpha (relative to the smaller of alpha and 1 − alpha, the tail the critical value comes from) is within its rounding, so the noncentrality it asks for is not resolved.
+const ALPHA_RESOLUTION = 1e-9;
+
 // Any noncentrality the mixtures sum in a few terms: NaN power there is a critical value that cannot be had at this n, for every effect size.
 const PROBE_NONCENTRALITY = 1;
 
+/** Whether a solve asks for a power within ALPHA_RESOLUTION of alpha, above or below it; other malformed questions are left to solvePower. */
+function unresolvedTarget({ effect, nobs, power }: PowerQuestion, alpha: number): boolean {
+  const solving = power !== null && (effect === null) !== (nobs === null);
+  return solving && power - alpha < ALPHA_RESOLUTION * Math.min(alpha, 1 - alpha);
+}
+
 /** The question solved: at a fixed n the power depends on the effect size only through λ = effect² n, so an effect size is solved as λ and answered from it, which keeps a large n from starting the search at a huge λ. */
 export function cellsAnswer(question: PowerQuestion, design: TestDesign, powerOf: CellsPower, cells: number, smallestNobs: number): number | SpreadsheetError {
+  if (unresolvedTarget(question, design.alpha)) return NUM_ERROR;
   const byEffect =
     (miss: boolean): PowerOf =>
     (effect, nobs, { alpha }) =>
