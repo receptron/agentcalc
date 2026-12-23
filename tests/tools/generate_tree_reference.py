@@ -34,6 +34,7 @@ SORT_OUT = OUT.with_name("tree-sort-reference.json")
 ENTROPY_OUT = OUT.with_name("tree-entropy-reference.json")
 LN_DIGITS = 60
 ENTROPY_MAX_ROWS = 60
+IMPORTANCE_SEED = 12
 CONSTANT_PAIR_SEEDS = 6
 # The counts at which macOS libm's log was found an ulp off; kept whatever the generating host's libm does.
 PINNED_ENTROPY_COUNTS = [[14, 23], [23, 14]]
@@ -171,6 +172,12 @@ def settings():
     add("max_depth 1 min_leaf 7", x, y, "entropy", max_depth=1, min_leaf=7)
     rx, ry = regression(50, 2, levels=4)
     add("regression min_leaf 4 depth 3", rx, ry, "squared_error", max_depth=3, min_leaf=4)
+    # A position too near the start is passed over without moving the sums, which decides the direction of the next update.
+    skipped = [10000000.1, 10000000.4, 10000000.8, 10000000.4, 10000000.1, 10000000.8, 10000000.5]
+    add("min_leaf skips before updating", [[0], [1], [1], [1], [2], [3], [3]], skipped, "squared_error", max_depth=1, min_leaf=2)
+    # Eight features, so the importances are normalised by numpy's pairwise sum rather than a running one.
+    r = np.random.RandomState(IMPORTANCE_SEED)
+    add("eight features", r.randint(10, size=(32, 8)).tolist(), r.randint(3, size=32).tolist())
 
 
 def small():

@@ -12,8 +12,9 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { featureImportances, fitTree, leafOf, LEAF, toFloat32, type TreeNode } from "../../src/engine/functions/tree-math.ts";
 import { TREE_CRITERIA, type TreeCriterion } from "../../src/engine/functions/tree-criterion-math.ts";
 import { simultaneousSort } from "../../src/engine/functions/tree-sort-math.ts";
-import { treePrediction, treeTable } from "../../src/engine/functions/tree-table-math.ts";
-import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { treePrediction, treeTable, type FittedTree } from "../../src/engine/functions/tree-table-math.ts";
+import { NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { MAX_TEXT_LENGTH } from "../../src/engine/textLengthCap.ts";
 
 type Label = number | string;
 
@@ -262,6 +263,13 @@ const TRAINING: StoredCellValue[][] = [
 const CHAIN_ROWS = 2500;
 // Each row its own class: a full tree holds more shares than a fit is allowed, and with min_leaf 2 the charge, rounded down, is one share below the budget.
 const MANY_CLASSES = 4097;
+// The deepest max_depth whose most nodes, times MANY_CLASSES, stay within the budget.
+const BUDGET_DEPTH = 11;
+// A spine of conditions `x1 <= 5`, seven characters each with five between, is exactly a cell's 32,767 characters long.
+const LIMIT_SPINE_DEPTH = 2731;
+const SPINE_THRESHOLD = 5;
+// One character longer as a condition: `x1 <= 10`.
+const LONGER_THRESHOLD = 10;
 // A side whose square is the sheet's cell limit.
 const SHEET_SIDE = 1024;
 // The fewest leaves, nodes and features whose tables, header included, pass the sheet's cells.
@@ -334,6 +342,15 @@ describe("TREE's defaults and class names", () => {
     ]);
   });
 
+  it("rounds the known x to float32 when it predicts at them", () => {
+    // The second value lies on the threshold, and float32 rounds it up past it, as scikit-learn's cast does.
+    const rows: StoredCellValue[][] = [
+      [4 + 2 ** -21, 0],
+      [4 + 3 * 2 ** -22, 1],
+    ];
+    assert.deepEqual(answer("=TREE.PREDICT(A1:A2,B1:B2)", rows), [[0], [1]]);
+  });
+
   it("answers a one-node tree for one class, with probability 1", () => {
     const rows: StoredCellValue[][] = [
       [1, "z"],
@@ -366,6 +383,16 @@ describe("TREE's and TREE.PREDICT's refusals", () => {
       ['=TREE(A1:B6,C1:C6,,,"squared_error")', "#VALUE!"],
       ['=TREE.PREDICT(A1:B6,A1:A6,,,,"squared_error","proba")', "#VALUE!"],
       ['=TREE.PREDICT(A1:B6,C1:C6,,0,,,"nodes")', "#VALUE!"],
+      ["=TREE.PREDICT(A1:B6,C1:C6,A1:A2,0)", "#NUM!"],
+      ['=TREE(A1:B6,C1:C3,,,,"leaves")', "#VALUE!"],
+      ['=TREE(A1:B6,C1:C3,,,"gin")', "#REF!"],
+      ['=TREE({"";""},{1;2},,,"gin")', "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,1/0,0)", "#DIV/0!"],
+      ["=TREE(A1:B6,C1:C6,0,1/0)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,0,,,1/0)", "#NUM!"],
+      ["=TREE(A1:B6,C1:C6,,1/0,,,-1)", "#DIV/0!"],
+      ['=TREE({1;1E+39},{"a";"b"},,,"squared_error")', "#NUM!"],
+      ['=TREE.PREDICT(A1:B6,A1:A6,A1:A2,,,"squared_error","proba")', "#REF!"],
       ["=TREE.PREDICT(A1:B6,C1:C6,A1:A2)", "#REF!"],
       ["=TREE(A1:B6,C1:C3)", "#REF!"],
       ["=TREE({1;1E+39},{1;2})", "#NUM!"],
@@ -408,6 +435,8 @@ describe("TREE's limits", () => {
     assert.deepEqual(answer(formulaWith(","), rows), [["#NUM!"]]);
     assert.deepEqual(answer(formulaWith("1,"), rows), oneNode);
     assert.deepEqual(answer(formulaWith(",2"), rows), oneNode);
+    assert.deepEqual(answer(formulaWith(`${BUDGET_DEPTH},`), rows), oneNode);
+    assert.deepEqual(answer(formulaWith(`${BUDGET_DEPTH + 1},`), rows), [["#NUM!"]]);
   });
 
   it("answers #NUM! for a table past the sheet's cells, its header row counted, before reading a node's rows", () => {
@@ -459,5 +488,34 @@ describe("TREE's entropy with ln correctly rounded", () => {
       const [root] = fitTree({ x: y.map(() => [0]), y, width: counts.length }, { criterion: "entropy", maxDepth: Infinity, minLeaf: 1, seed: 0 });
       assert.equal(root?.impurity, impurity);
     });
+  });
+});
+
+const leafAt = (depth: number): TreeNode => ({ depth, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, samples: 1, impurity: 0, value: [0] });
+
+/** A leaf whose rows must not be read: a rule's row built for it fails the test. */
+const unreadLeafAt = (depth: number): TreeNode => ({
+  ...{ depth, left: LEAF, right: LEAF, feature: LEAF, threshold: Number.NaN, impurity: 0, value: [0] },
+  get samples(): number {
+    throw new Error("an overlong rule's row built");
+  },
+});
+
+/** A left spine of `depth` splits on x1, its root at `rootThreshold`, then its deepest leaf and the right leaves, in preorder. */
+function spine(depth: number, rootThreshold: number, deepest: TreeNode): FittedTree {
+  const branch = (at: number): TreeNode => ({
+    ...{ depth: at, left: at + 1, right: 2 * depth - at, feature: 0, threshold: at === 0 ? rootThreshold : SPINE_THRESHOLD },
+    ...{ samples: 1, impurity: 0, value: [0] },
+  });
+  const rights = Array.from({ length: depth }, (_, step) => leafAt(depth - step));
+  return { nodes: [...Array.from({ length: depth }, (_, at) => branch(at)), deepest, ...rights], classes: null, features: 1 };
+}
+
+describe("TREE's rule length limit", () => {
+  it("writes a rule of exactly a cell's length and refuses one character more before building its row", () => {
+    const atLimit = treeTable(spine(LIMIT_SPINE_DEPTH, SPINE_THRESHOLD, leafAt(LIMIT_SPINE_DEPTH)), "rules");
+    assert.ok(Array.isArray(atLimit));
+    assert.equal(String(atLimit[1]?.[1]).length, MAX_TEXT_LENGTH);
+    assert.equal(treeTable(spine(LIMIT_SPINE_DEPTH, LONGER_THRESHOLD, unreadLeafAt(LIMIT_SPINE_DEPTH)), "rules"), VALUE_ERROR);
   });
 });
