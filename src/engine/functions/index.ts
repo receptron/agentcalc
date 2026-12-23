@@ -81,6 +81,7 @@ import "./repeated-measures";
 import "./multivariate-tests";
 import "./mixedlm";
 import "./econometrics";
+import "./did";
 import "./count-tests";
 import "./odds-ratio";
 import "./robust-statistics";
