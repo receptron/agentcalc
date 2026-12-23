@@ -48,12 +48,18 @@ const spectrogramHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(mode) ? mode : spectrogram(series.values, plan, mode);
 };
 
-const dwtHandler: FunctionHandler = (args, context) => {
+/** The series and the wavelet DWT and WAVEDEC read first. */
+function seriesWithWavelet(args: string[], context: FunctionContext): Read<{ values: number[]; name: WaveletName }> {
   const series = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
   const name = waveletArg(args, context, 1);
-  if (isSpreadsheetErrorValue(name)) return name;
-  const { approximation, detail } = dwt(series.values, name);
+  return isSpreadsheetErrorValue(name) ? name : { values: series.values, name };
+}
+
+const dwtHandler: FunctionHandler = (args, context) => {
+  const read = seriesWithWavelet(args, context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { approximation, detail } = dwt(read.values, read.name);
   return coefficientGrid([approximation, detail]);
 };
 
@@ -70,13 +76,11 @@ const idwtHandler: FunctionHandler = (args, context) => {
 };
 
 const wavedecHandler: FunctionHandler = (args, context) => {
-  const series = seriesArg(args, context, 0);
-  if (isSpreadsheetErrorValue(series)) return series;
-  const name = waveletArg(args, context, 1);
-  if (isSpreadsheetErrorValue(name)) return name;
-  const level = levelArg(args, context, series.values.length, name);
+  const read = seriesWithWavelet(args, context);
+  if (isSpreadsheetErrorValue(read)) return read;
+  const level = levelArg(args, context, read.values.length, read.name);
   if (isSpreadsheetErrorValue(level)) return level;
-  const arrays = wavedec(series.values, name, level);
+  const arrays = wavedec(read.values, read.name, level);
   return coefficientGrid(arrays);
 };
 

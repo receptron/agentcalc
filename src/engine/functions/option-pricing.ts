@@ -20,22 +20,24 @@ const OPTION_AT = 7;
 const STEPS_AT = 7;
 const EXERCISE_AT = 8;
 
-/** The numbers at `positions`, then the dividend yield (left out, 0): the first error among them is the answer. */
-function numbersWithDividend(args: string[], context: FunctionContext, positions: readonly number[]): Read<{ numbers: number[]; dividend: number }> {
-  const numbers = allRead(positions.map((at) => numberArg(args, context, at)));
+type OptionType = OptionTerms["type"];
+
+/** The option type, the five numbers after it, then the dividend yield (left out, 0): the first error among them is the answer. */
+function typedTerms(args: string[], context: FunctionContext): Read<{ type: OptionType; numbers: number[]; dividend: number }> {
+  const type = wordArg(args, context, 0, OPTION_TYPES, "call");
+  if (isSpreadsheetErrorValue(type)) return type;
+  const numbers = allRead(TERM_PLACES.map((at) => numberArg(args, context, at)));
   if (isSpreadsheetErrorValue(numbers)) return numbers;
   const dividend = optionalNumberArg(args, context, DIVIDEND_AT, 0);
-  return isSpreadsheetErrorValue(dividend) ? dividend : { numbers, dividend };
+  return isSpreadsheetErrorValue(dividend) ? dividend : { type, numbers, dividend };
 }
 
 /** The option written as type, S, K, T, r, σ, [q]; terms that cannot be priced #NUM!. */
 function optionArg(args: string[], context: FunctionContext): Read<OptionTerms> {
-  const type = wordArg(args, context, 0, OPTION_TYPES, "call");
-  if (isSpreadsheetErrorValue(type)) return type;
-  const read = numbersWithDividend(args, context, TERM_PLACES);
+  const read = typedTerms(args, context);
   if (isSpreadsheetErrorValue(read)) return read;
   const [spot = 0, strike = 0, years = 0, rate = 0, vol = 0] = read.numbers;
-  const option = { type, spot, strike, years, rate, vol, dividend: read.dividend };
+  const option = { type: read.type, spot, strike, years, rate, vol, dividend: read.dividend };
   return isPriceable(option) ? option : NUM_ERROR;
 }
 
@@ -49,12 +51,10 @@ const blackScholesHandler: FunctionHandler = (args, context) => {
 
 // IMPLIEDVOL(type, price, S, K, T, r, [q]): the terms after the price, with no volatility.
 const impliedVolHandler: FunctionHandler = (args, context) => {
-  const type = wordArg(args, context, 0, OPTION_TYPES, "call");
-  if (isSpreadsheetErrorValue(type)) return type;
-  const read = numbersWithDividend(args, context, TERM_PLACES);
+  const read = typedTerms(args, context);
   if (isSpreadsheetErrorValue(read)) return read;
   const [price = 0, spot = 0, strike = 0, years = 0, rate = 0] = read.numbers;
-  return impliedVolatility({ type, spot, strike, years, rate, dividend: read.dividend }, price);
+  return impliedVolatility({ type: read.type, spot, strike, years, rate, dividend: read.dividend }, price);
 };
 
 // BINOMIAL.OPTION(type, S, K, T, r, σ, [q], [steps], [exercise])

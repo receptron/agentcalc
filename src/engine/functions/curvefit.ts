@@ -5,7 +5,6 @@
  * curvefit-math.ts.
  */
 
-import { isCellArray } from "../cellArray";
 import { parseLambda } from "../nameBinding";
 import { isRangeNumber } from "../numericCoercion";
 import { stripOuterParens } from "../outerParens";
@@ -15,6 +14,7 @@ import type { FormulaValue } from "../types";
 import { curveFitTable } from "./curvefit-math";
 import { curveAt, CURVE_MODELS, MODEL_NAMES, type ModelName } from "./curvefit-models";
 import { defaultStart } from "./curvefit-starts";
+import { answeredNumbers } from "./lambda-numbers";
 import { tableCallee } from "./let-lambda";
 import { leastSquares } from "./levenberg-marquardt";
 import { gridArg } from "./linest";
@@ -47,13 +47,10 @@ function curveData(args: string[], context: FunctionContext): Read<CurveData> {
 
 /** What a LAMBDA answers for x: one number per x, or one number for every x; an error is itself, anything else #VALUE!. */
 function curveValues(value: FormulaValue, count: number): Read<number[]> {
-  if (isSpreadsheetErrorValue(value)) return value;
-  const cells = isCellArray(value) ? value.flat() : [value];
-  const error = cells.find(isSpreadsheetErrorValue);
-  if (error) return error;
-  const numbers = cells.filter((cell) => typeof cell === "number");
-  if (numbers.length !== cells.length || (cells.length !== count && cells.length !== 1)) return VALUE_ERROR;
-  return cells.length === count ? numbers : Array.from({ length: count }, () => numbers[0] ?? 0);
+  const numbers = answeredNumbers(value);
+  if (isSpreadsheetErrorValue(numbers)) return numbers;
+  if (numbers.length !== count && numbers.length !== 1) return VALUE_ERROR;
+  return numbers.length === count ? numbers : Array.from({ length: count }, () => numbers[0] ?? 0);
 }
 
 /** A LAMBDA(x, p1, …, curve), called with x as one column: the parameters after x, starting from 1s as scipy's do. */
