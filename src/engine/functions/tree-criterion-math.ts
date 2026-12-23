@@ -82,7 +82,7 @@ export function updateCriterion(state: CriterionState, newPos: number): void {
   state.pos = newPos;
 }
 
-/** log₂ x as scikit-learn takes it, ln x / ln 2, with ln x correctly rounded as the C library rounds it (Math.log can be an ulp off). */
+/** log₂ x as scikit-learn takes it, ln x / ln 2, with ln x correctly rounded; Math.log and some C libraries (macOS's) can be an ulp off. */
 function log2(state: CriterionState, x: number): number {
   const known = state.logs.get(x);
   if (known !== undefined) return known / Math.LN2;

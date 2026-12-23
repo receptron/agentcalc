@@ -57,35 +57,24 @@ interface StackRecord {
 /** scikit-learn's X dtype: a double rounded to float32. */
 export const toFloat32 = (value: number): number => Math.fround(value);
 
-function splitterFor(data: TreeData, options: TreeOptions): SplitterState {
+function criterionFor(data: TreeData, criterion: TreeCriterion): CriterionState {
   const rows = data.y.length;
+  const samples = Array.from({ length: rows }, (_, row) => row);
+  const sums = { total: [], left: [], right: [], squaresTotal: 0 };
+  const counts = { start: 0, end: rows, pos: 0, countNode: 0, countLeft: 0, countRight: 0 };
+  return { criterion, y: data.y, width: data.width, samples, rows, ...sums, ...counts, logs: new Map<number, number>() };
+}
+
+function splitterFor(data: TreeData, options: TreeOptions): SplitterState {
   const features = data.x[0]?.length ?? 0;
-  const criterion: CriterionState = {
-    ...{ criterion: options.criterion, y: data.y, width: data.width, samples: Array.from({ length: rows }, (_, row) => row), rows },
-    ...{
-      start: 0,
-      end: rows,
-      pos: 0,
-      total: [],
-      left: [],
-      right: [],
-      squaresTotal: 0,
-      countNode: 0,
-      countLeft: 0,
-      countRight: 0,
-      logs: new Map<number, number>(),
-    },
-  };
-  const features0 = Array.from({ length: features }, (_, at) => at);
-  const random = { state: boundedIndex(mersenneTwister(options.seed), RAND_SEED_MAX) };
   return {
     x: data.x,
-    criterion,
-    features: features0,
+    criterion: criterionFor(data, options.criterion),
+    features: Array.from({ length: features }, (_, at) => at),
     constants: new Array<number>(features).fill(0),
-    values: new Array<number>(rows).fill(0),
+    values: new Array<number>(data.y.length).fill(0),
     minLeaf: options.minLeaf,
-    random,
+    random: { state: boundedIndex(mersenneTwister(options.seed), RAND_SEED_MAX) },
   };
 }
 

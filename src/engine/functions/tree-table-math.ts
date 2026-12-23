@@ -37,23 +37,44 @@ const featureName = (feature: number): string => `x${feature + 1}`;
 const predictionOf = (tree: FittedTree, node: TreeNode): CellValue =>
   tree.classes ? (tree.classes[firstLargest(node.value)] ?? NUM_ERROR) : (node.value[0] ?? NUM_ERROR);
 
-/** Each node's conditions from the root: `x2 <= 1.5` where its path goes left, `x2 > 1.5` where right. */
-function pathConditions(nodes: readonly TreeNode[]): string[][] {
-  const paths: string[][] = nodes.map(() => []);
-  nodes.forEach((node, id) => {
+/** The condition that leads into each node from its parent: `x2 <= 1.5` for a left child, `x2 > 1.5` for a right. */
+function incomingConditions(nodes: readonly TreeNode[]): string[] {
+  const conditions: string[] = nodes.map(() => ROOT_RULE);
+  nodes.forEach((node) => {
     if (node.feature === LEAF) return;
     const condition = (operator: string): string => `${featureName(node.feature)} ${operator} ${String(node.threshold)}`;
-    paths[node.left] = [...(paths[id] ?? []), condition("<=")];
-    paths[node.right] = [...(paths[id] ?? []), condition(">")];
+    conditions[node.left] = condition("<=");
+    conditions[node.right] = condition(">");
   });
-  return paths;
+  return conditions;
+}
+
+/** A rule row per leaf, walking the nodes in their (preorder) order with one path, or null once a path passes a cell's length. */
+function ruleRows(tree: FittedTree): CellValue[][] | null {
+  const incoming = incomingConditions(tree.nodes);
+  const path: string[] = [];
+  const lengths = [0];
+  const rows: CellValue[][] = [];
+  const tooLong = tree.nodes.some((node, id) => {
+    path.length = Math.max(node.depth - 1, 0);
+    lengths.length = Math.max(node.depth, 1);
+    if (node.depth > 0) {
+      const condition = incoming[id] ?? ROOT_RULE;
+      path.push(condition);
+      lengths.push((lengths[node.depth - 1] ?? 0) + condition.length + (node.depth > 1 ? AND.length : 0));
+    }
+    if ((lengths[node.depth] ?? 0) > MAX_TEXT_LENGTH) return true;
+    if (node.feature === LEAF) rows.push([id, path.join(AND) || ROOT_RULE, node.samples, node.impurity, predictionOf(tree, node)]);
+    return false;
+  });
+  return tooLong ? null : rows;
 }
 
 function rulesTable(tree: FittedTree): Read<CellArray> {
-  const paths = pathConditions(tree.nodes);
-  const leaves = tree.nodes.flatMap((node, id) => (node.feature === LEAF ? [{ node, id, rule: (paths[id] ?? []).join(AND) || ROOT_RULE }] : []));
-  if (leaves.some((leaf) => leaf.rule.length > MAX_TEXT_LENGTH)) return VALUE_ERROR;
-  return [RULE_HEADER, ...leaves.map(({ node, id, rule }) => [id, rule, node.samples, node.impurity, predictionOf(tree, node)])];
+  const leafCount = tree.nodes.filter((node) => node.feature === LEAF).length;
+  if (!fitsInSheet(leafCount + 1, RULE_HEADER.length)) return NUM_ERROR;
+  const rows = ruleRows(tree);
+  return rows ? [RULE_HEADER, ...rows] : VALUE_ERROR;
 }
 
 function nodesTable(tree: FittedTree): CellArray {
@@ -75,7 +96,7 @@ const sized = (table: Read<CellArray>): Read<CellArray> => (Array.isArray(table)
 export function treeTable(tree: FittedTree, part: TreePart): Read<CellArray> {
   if (part === "nodes") return sized(nodesTable(tree));
   if (part === "importance") return sized(importanceTable(tree));
-  return sized(rulesTable(tree));
+  return rulesTable(tree);
 }
 
 /** One answer per point laid out as known_y: a column, or a row when known_y is a row. */

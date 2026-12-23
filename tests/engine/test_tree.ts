@@ -148,7 +148,7 @@ describe("scikit-learn's simultaneous sort", () => {
 const A_CODE = 65;
 const column = (index: number): string => String.fromCodePoint(A_CODE + index);
 
-/** The case's data on a sheet (x, then y, then new x, each from row 1) and the spill of `call(x, y, new_x)` beside it. */
+/** The case's data on a sheet (x, then y, then new x, each from row 1) and the spill of `call(x, y, new_x)` beside it, to its last filled row. */
 function spillOf(testCase: TreeCase, call: (x: string, y: string, newX: string) => string): CellValue[][] {
   const width = testCase.x[0]?.length ?? 0;
   const height = Math.max(testCase.x.length, testCase.newX.length);
@@ -166,7 +166,9 @@ function spillOf(testCase: TreeCase, call: (x: string, y: string, newX: string) 
     ].map((v) => ({ v }));
   });
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return (sheet?.data ?? []).map((row) => row.slice(formulaColumn)).filter((row) => row.some((cell) => cell !== ""));
+  const spill = (sheet?.data ?? []).map((row) => row.slice(formulaColumn));
+  const filled = spill.map((row) => row.some((cell) => cell !== ""));
+  return spill.slice(0, filled.lastIndexOf(true) + 1);
 }
 
 const range = (from: number, width: number, rows: number): string => `${column(from)}1:${column(from + width - 1)}${rows}`;
@@ -234,12 +236,12 @@ describe("TREE.PREDICT against scikit-learn 1.10", () => {
   CASES.forEach((testCase) => {
     it(testCase.name, () => {
       assert.deepEqual(
-        spillOf(testCase, predictFormula(testCase, "predict")).map((row) => row[0]),
-        testCase.predict,
+        spillOf(testCase, predictFormula(testCase, "predict")),
+        testCase.predict.map((label) => [label]),
       );
       assert.deepEqual(
-        spillOf(testCase, predictFormula(testCase, "leaf")).map((row) => row[0]),
-        testCase.apply,
+        spillOf(testCase, predictFormula(testCase, "leaf")),
+        testCase.apply.map((leaf) => [leaf]),
       );
       const proba = spillOf(testCase, predictFormula(testCase, "proba"));
       if (testCase.proba === null) assert.deepEqual(proba, [["#VALUE!"]]);
@@ -256,6 +258,10 @@ const TRAINING: StoredCellValue[][] = [
   [5, "", "a"],
   [6, 1, "b"],
 ];
+// A chain this long splits once per row, and its deepest rules pass a cell's 32,767 characters.
+const CHAIN_ROWS = 2500;
+// Each of these rows its own class, so a full tree holds more shares than a fit is allowed.
+const MANY_CLASSES = 3000;
 const answer = (formula: string, rows: StoredCellValue[][] = TRAINING): CellValue[][] => spilledBeside(formula, rows);
 
 describe("TREE and TREE.PREDICT as formulas", () => {
@@ -277,6 +283,15 @@ describe("TREE and TREE.PREDICT as formulas", () => {
       [1.2, 3.8, "", ""],
     ];
     assert.deepEqual(answer("=TREE.PREDICT(A1:D1,A2:D2,A3:B3)", rows), [[0, 1]]);
+  });
+
+  it("fits a classifier over numeric labels when the criterion is left out, so an even node predicts its first class", () => {
+    const rows: StoredCellValue[][] = [
+      [1, 0],
+      [1, 1],
+    ];
+    assert.deepEqual(answer("=TREE.PREDICT(A1:A2,B1:B2)", rows), [[0], [0]]);
+    assert.deepEqual(answer('=TREE.PREDICT(A1:A2,B1:B2,,,,"squared_error")', rows), [[0.5], [0.5]]);
   });
 
   it("answers a one-node tree for one class, with probability 1", () => {
@@ -315,17 +330,54 @@ describe("TREE's and TREE.PREDICT's refusals", () => {
       ["=TREE({1;1E+39},{1;2})", "#NUM!"],
       ["=TREE.PREDICT({1;2},{1;2},{1E+39})", "#NUM!"],
       ['=TREE({"";""},{1;2})', "#NUM!"],
+      ['=TREE({1;2},{1E+200;2},,,"squared_error")', "#NUM!"],
+      ['=TREE({1;2},{"a";"b"},0,,"gin")', "#VALUE!"],
+      ['=TREE({1;2},{"a";"b"},0,,,"leaves")', "#VALUE!"],
     ];
     refusals.forEach(([formula, error]) => assert.deepEqual(answer(formula), [[error]], formula));
   });
 
-  it("reads a share below 1 as min_leaf of the rows, rounded up, and takes a seed up to 2^32 − 1", () => {
+  it("reads a share below 1 as min_leaf of the rows kept, rounded up, and takes a seed up to 2^32 − 1", () => {
     assert.deepEqual(answer("=TREE(A1:B6,C1:C6,,0.4)"), answer("=TREE(A1:B6,C1:C6,,2)"));
+    assert.deepEqual(answer("=TREE(A1:B6,C1:C6,,0.41)"), answer("=TREE(A1:B6,C1:C6,,3)"));
+    assert.equal(answer("=TREE(A1:B6,C1:C6,,0.41)").length, 2);
     assert.deepEqual(answer("=TREE(A1:B6,C1:C6,,,,,4294967295)").length, 3);
   });
 
   it("reads friedman_mse as squared_error and log_loss as entropy", () => {
     assert.deepEqual(answer('=TREE(A1:A6,B1:B6,,,"friedman_mse","nodes")'), answer('=TREE(A1:A6,B1:B6,,,"squared_error","nodes")'));
     assert.deepEqual(answer('=TREE(A1:B6,C1:C6,,,"log_loss","nodes")'), answer('=TREE(A1:B6,C1:C6,,,"ENTROPY","nodes")'));
+  });
+});
+
+describe("TREE's limits", () => {
+  it("answers #VALUE! for a rule past a cell's length, without building the longer ones", () => {
+    const rows: StoredCellValue[][] = Array.from({ length: CHAIN_ROWS }, (_, row) => [row, row % 2]);
+    assert.deepEqual(answer(`=TREE(A1:A${CHAIN_ROWS},B1:B${CHAIN_ROWS})`, rows), [["#VALUE!"]]);
+    assert.equal(answer(`=TREE(A1:A${CHAIN_ROWS},B1:B${CHAIN_ROWS},,,,"nodes")`, rows).length, 2 * CHAIN_ROWS);
+  });
+
+  it("answers #NUM! when the classes' shares at every node would pass what a fit holds", () => {
+    const rows: StoredCellValue[][] = Array.from({ length: MANY_CLASSES }, (_, row) => [row, row]);
+    assert.deepEqual(answer(`=TREE(A1:A${MANY_CLASSES},B1:B${MANY_CLASSES},,,,"importance")`, rows), [["#NUM!"]]);
+  });
+});
+
+interface EntropyCase {
+  counts: number[];
+  impurity: number;
+}
+
+const isEntropyCase = (value: unknown): value is EntropyCase =>
+  typeof value === "object" && value !== null && isNumbers(field(value, "counts")) && typeof field(value, "impurity") === "number";
+
+describe("TREE's entropy with ln correctly rounded", () => {
+  // At these counts this platform's libm log is an ulp off, so scikit-learn's impurity there differs in the last bit.
+  referenceCases("tree-entropy-reference.json", isEntropyCase).forEach(({ counts, impurity }) => {
+    it(`takes the rounded ln at counts ${counts.join(", ")}`, () => {
+      const y = counts.flatMap((count, label) => new Array<number>(count).fill(label));
+      const [root] = fitTree({ x: y.map(() => [0]), y, width: counts.length }, { criterion: "entropy", maxDepth: Infinity, minLeaf: 1, seed: 0 });
+      assert.equal(root?.impurity, impurity);
+    });
   });
 });

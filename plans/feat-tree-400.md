@@ -4,7 +4,7 @@
 
 Add `TREE(known_x, known_y, [max_depth], [min_leaf], [criterion], [part], [seed])` and
 `TREE.PREDICT(known_x, known_y, [new_x], [max_depth], [min_leaf], [criterion], [output], [seed])`, matching scikit-learn 1.10's
-`DecisionTreeClassifier` / `DecisionTreeRegressor(criterion, max_depth, min_samples_leaf, random_state=seed)` node for node.
+`DecisionTreeClassifier` / `DecisionTreeRegressor(criterion, max_depth, min_samples_leaf, random_state=seed)` node for node (entropy aside on platforms whose libm log is not correctly rounded).
 
 ## Decisions (Codex consult)
 
@@ -17,7 +17,10 @@ Add `TREE(known_x, known_y, [max_depth], [min_leaf], [criterion], [part], [seed]
 - Ties: reproduce sklearn rather than declare a rule. The splitter's xorshift draw (seeded from numpy's RandomState(seed)),
   the constant-feature bookkeeping carried between nodes, sklearn's introsort of each feature, its forward/reverse sum
   updates and its float32 X are all reproduced, so features of equal improvement resolve as sklearn resolves them.
-- Entropy's ln is the correctly rounded one (double-double log), as the C library's, where V8's Math.log can be an ulp off.
+- Entropy's ln is the correctly rounded one (double-double log). V8's Math.log and macOS's libm can each be an ulp off, so
+  scikit-learn on macOS can break an entropy near-tie differently; that platform difference is documented, not matched.
+- A fit refuses (#NUM!) when classes × nodes would pass a fixed budget, and the rules walk refuses (#VALUE!) as soon as
+  one path passes a cell's length, so neither builds what it cannot return.
 
 ## Files
 

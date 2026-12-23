@@ -22,6 +22,7 @@ import json
 import math
 import random
 import warnings
+from decimal import Decimal, getcontext
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,9 @@ from sklearn.utils._sorting import _py_simultaneous_sort
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "tree-reference.json"
 SORT_OUT = OUT.with_name("tree-sort-reference.json")
+ENTROPY_OUT = OUT.with_name("tree-entropy-reference.json")
+LN_DIGITS = 60
+ENTROPY_MAX_ROWS = 60
 GAS = float("inf")
 SEED = 400
 CLASSIFIERS = {"gini", "entropy", "log_loss"}
@@ -228,6 +232,34 @@ def adversary(n):
     return [float(frozen[0] if v == GAS else v) for v in value]
 
 
+def rounded_ln(x):
+    getcontext().prec = LN_DIGITS
+    return float(Decimal(x).ln())
+
+
+def entropy_of(counts, ln):
+    n = sum(counts)
+    entropy = 0.0
+    for k in counts:
+        if k > 0:
+            p = k / n
+            entropy -= p * (ln(p) / math.log(2.0))
+    return entropy
+
+
+def entropies():
+    """Two-class entropies, as _criterion.pyx sums them, with ln correctly rounded, at the counts where this platform's
+    libm log is not; scikit-learn's own impurity there follows that libm, so the engine is checked against the rounded ln."""
+    out = []
+    for n in range(2, ENTROPY_MAX_ROWS + 1):
+        for k in range(1, n):
+            counts = [k, n - k]
+            if entropy_of(counts, math.log) != entropy_of(counts, rounded_ln):
+                out.append({"counts": counts, "impurity": entropy_of(counts, rounded_ln)})
+    assert out, "every libm log here is correctly rounded; pick counts another way"
+    ENTROPY_OUT.write_text(json.dumps({"cases": out}) + "\n")
+
+
 def sorts():
     arrays = [adversary(64), adversary(200), [float(rng.randrange(7)) for _ in range(300)], [float(k % 13) for k in range(97)]]
     out = []
@@ -247,6 +279,7 @@ settings()
 small()
 regression_order()
 sorts()
+entropies()
 assert all(math.isfinite(v) for case in cases for v in case["tree"]["impurity"])
 OUT.write_text(json.dumps({"cases": cases}, indent=1) + "\n")
 print(f"wrote {len(cases)} cases to {OUT}")

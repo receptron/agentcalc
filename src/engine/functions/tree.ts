@@ -16,8 +16,10 @@ import { TREE_OUTPUTS, TREE_PARTS, treePrediction, treeTable, type FittedTree } 
 import { wordArg } from "./wordArg";
 
 const CRITERION_WORDS = ["gini", "entropy", "log_loss", "squared_error", "friedman_mse"] as const;
-// The seed scikit-learn's random_state takes when none is given, as KMEANS and MCD, so a formula answers the same each time.
+// scikit-learn draws a fresh seed when random_state is None; a formula takes 0, as KMEANS and MCD, to answer the same each time.
 const DEFAULT_SEED = 0;
+// Each node keeps a share per class, so classes × nodes (at most 2·rows − 1) is what a fit holds; past this it is #NUM!.
+const MAX_TREE_VALUES = 2 ** 24;
 const DEFAULT_MIN_LEAF = 1;
 
 /** Where a call's tree arguments stand: TREE.PREDICT has new_x third, which moves the rest one place on. */
@@ -90,7 +92,7 @@ function targetsOf(data: ClassData, criterion: TreeCriterion): Read<{ y: number[
 
 const isFinitelyFitted = (tree: FittedTree): boolean => tree.nodes.every((node) => Number.isFinite(node.impurity) && node.value.every(Number.isFinite));
 
-/** The data read and the tree fitted: #NUM! for no complete row or a value past float32 or a sum past a double. */
+/** The data read and the tree fitted: #NUM! for no complete row, a value past float32, a sum past a double or too many class shares to hold. */
 function fittedTree(args: string[], context: FunctionContext, places: Places): Read<{ tree: FittedTree; data: ClassData }> {
   const data = classData(cellGrid(args, context, Y_INDEX), cellGrid(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
@@ -101,6 +103,7 @@ function fittedTree(args: string[], context: FunctionContext, places: Places): R
   if (isSpreadsheetErrorValue(x)) return x;
   if (isSpreadsheetErrorValue(targets)) return targets;
   const width = targets.classes ? targets.classes.length : 1;
+  if (width * (2 * x.length - 1) > MAX_TREE_VALUES) return NUM_ERROR;
   const tree: FittedTree = { nodes: fitTree({ x, y: targets.y, width }, options), classes: targets.classes, features: x[0]?.length ?? 0 };
   return isFinitelyFitted(tree) ? { tree, data } : NUM_ERROR;
 }
@@ -149,7 +152,7 @@ const SETTINGS =
     handler: predictHandler,
     minArgs: 2,
     maxArgs: 8,
-    description: `Predicts with a decision tree fitted as TREE fits it: ${READING}; new_x a row per point, the known x when left out; ${SETTINGS}; output "predict" (the default) each point's class or value, "proba" a header row of the classes then each point's probabilities (classification only), "leaf" the node each point reaches (not an Excel function)`,
+    description: `Predicts with a decision tree fitted as TREE fits it: ${READING}; new_x a row per point (a column per point when known_y is a row), the known x when left out; ${SETTINGS}; output "predict" (the default) each point's class or value, "proba" a header row of the classes then each point's probabilities (classification only), "leaf" the node each point reaches (not an Excel function)`,
     examples: ["TREE.PREDICT(B2:D150, E2:E150, B151:D160)", 'TREE.PREDICT(B2:D150, E2:E150, B151:D160, 3, , , "proba")'],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));
