@@ -2,7 +2,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assertLandsOn, DIFFERENCE_TOLERANCE, isNumbers, NO_ROWS, spilled } from "./minimizeConstraintsShared.ts";
+import { assertLandsOn, DIFFERENCE_TOLERANCE, NO_ROWS, spilled } from "./minimizeConstraintsShared.ts";
+import { isNumbers } from "./fixtureGuards.ts";
 import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { forwardGradient } from "../../src/engine/functions/forward-difference-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";

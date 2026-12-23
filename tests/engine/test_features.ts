@@ -10,7 +10,8 @@ import { foldNumbers } from "../../src/engine/functions/kfold-math.ts";
 import { linspaceColumns } from "../../src/engine/functions/numpy-linspace-math.ts";
 import { polynomialNames, polynomialRow, type PolynomialOptions } from "../../src/engine/functions/polynomial-features-math.ts";
 import { splineCount, splineRows, type SplineOptions } from "../../src/engine/functions/spline-features-math.ts";
-import { exactSpill, field, firstCell, isMatrix, isNumbers } from "./latentSheet.ts";
+import { exactSpill, firstCell } from "./latentSheet.ts";
+import { field, isMatrix, isNumbers, isStrings } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
@@ -49,7 +50,6 @@ interface LinspaceCase {
 const isNumbersOrNulls = (value: unknown): value is (number | null)[] =>
   Array.isArray(value) && value.every((cell) => cell === null || typeof cell === "number");
 const isExpected = (value: unknown): value is Expected => Array.isArray(value) && value.every(isNumbersOrNulls);
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((cell) => typeof cell === "string");
 const isNumberField = (value: object, name: string): boolean => typeof field(value, name) === "number";
 const isBooleanField = (value: object, name: string): boolean => typeof field(value, name) === "boolean";
 

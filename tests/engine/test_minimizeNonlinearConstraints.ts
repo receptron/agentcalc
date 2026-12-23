@@ -4,7 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assertLandsOn, field, isNumbers, LOCATION_TOLERANCE, NO_ROWS, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { assertLandsOn, LOCATION_TOLERANCE, NO_ROWS, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
 import { isObject } from "./referenceTableCase.ts";

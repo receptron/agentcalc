@@ -12,6 +12,7 @@ import { compareDistance, donorOrder, sharedSquares, unitRow } from "../../src/e
 import { UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { isStringGrid } from "./fixtureGuards.ts";
 
 interface ImputeCase {
   formula: string;
@@ -19,8 +20,6 @@ interface ImputeCase {
   values: string[][];
 }
 
-const isStringGrid = (value: unknown): value is string[][] =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "string"));
 const isImputeCase = (value: unknown): value is ImputeCase =>
   typeof value === "object" &&
   value !== null &&

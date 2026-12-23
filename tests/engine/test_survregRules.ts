@@ -8,7 +8,8 @@ import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-st
 import { tripleSum } from "../../src/engine/functions/survreg-math.ts";
 import { anyDouble, forTrials } from "./seededRandom.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { ALONE, near, nearRelative, numberAt } from "./survregAnswers.ts";
+import { ALONE, nearRelative } from "./survregAnswers.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { DISTRIBUTIONS, ERROR_LAWS } from "../../src/engine/functions/survreg-laws.ts";
 import { logistic } from "../../src/engine/functions/logit-math.ts";

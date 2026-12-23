@@ -4,7 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { exactDot } from "../../src/engine/functions/exact-residual-math.ts";
-import { field, isNumbers, LOCATION_TOLERANCE, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { LOCATION_TOLERANCE, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
 // The total miss Kraft's tests hold the rows to, and the share of max(1, |x|, |b|) each row is met to.

@@ -12,6 +12,7 @@ import { cappedStudentUpperQuantile } from "../../src/engine/functions/distribut
 import { normalPosteriorReach, type ScaleShapes } from "../../src/engine/functions/normal-posterior-reach-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 
 // The quantile and the scale each round a few times; mpmath's ends are the exact product rounded once.
 const RELATIVE_AGREEMENT = 1e-14;
@@ -38,8 +39,6 @@ type ScaleCase = EndsCase | ErrorCase;
 
 const isCellRows = (value: unknown): value is StoredCellValue[][] =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number" || cell === ""));
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
-const field = (value: object, key: string): unknown => Reflect.get(value, key);
 const isEndsCase = (value: object): value is EndsCase => isNumbers(field(value, "expected"));
 const isErrorCase = (value: object): value is ErrorCase => typeof field(value, "error") === "string";
 const RESULT_VARIANTS = [isEndsCase, isErrorCase];

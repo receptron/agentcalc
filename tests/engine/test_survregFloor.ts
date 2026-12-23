@@ -3,7 +3,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { ALONE, near, nearRelative, numberAt } from "./survregAnswers.ts";
+import { ALONE, nearRelative } from "./survregAnswers.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 import { gramInverseOf, propagatedRounding } from "../../src/engine/functions/survreg-floor.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
