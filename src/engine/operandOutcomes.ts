@@ -8,8 +8,7 @@ import { numberFromText } from "./numericCoercion";
 import { isBlankElementOperand } from "./blankOperands";
 import { splitTopLevelComparisons } from "./textComparison";
 import { stripOuterParens } from "./outerParens";
-import { invalidRefError, propagatedError, isFormulaError, type FormulaError } from "./formulaError";
-import { missingSheetOperand } from "./missingSheetOperands";
+import { propagatedError, isFormulaError, type FormulaError } from "./formulaError";
 import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import { errorAnsweredAt } from "./errorOrder";
 import { failureAsValue } from "./argumentFailure";
@@ -66,11 +65,8 @@ function operandValueCaught(operand: string, context: EvaluatorContext): CellVal
 }
 
 /** What to throw when the operand written at `at` in `expr` fails with `failure`: Excel evaluates
- *  the operands to its left first, and the first of them that errors decides (`=1/0+NA()`), unless an
- *  operand names a sheet the workbook lacks, which is #REF! on either side (`=NA()+Missing!B1`). */
+ *  the operands to its left first, and the first of them that errors decides (`=1/0+NA()`). */
 function failureAt(expr: string, at: number, failure: FormulaError, context: EvaluatorContext): FormulaError {
-  const missing = missingSheetOperand(expr, context.sheetNames);
-  if (missing !== undefined) return invalidRefError(missing);
   const answered = errorAnsweredAt(expr, at, failure.display, {
     evaluate: (operand) => operandValueCaught(operand, context),
     isNumberText: (text) => numberFromText(text, context) !== null,

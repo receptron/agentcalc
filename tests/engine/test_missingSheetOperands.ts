@@ -3,9 +3,11 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { missingSheetOperand } from "../../src/engine/missingSheetOperands.ts";
+import { answeredAheadOfMissingOperand, missingSheetOperand } from "../../src/engine/missingSheetOperands.ts";
+import { isFormulaError, propagatedError } from "../../src/engine/formulaError.ts";
+import { NA_ERROR, REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SheetData } from "../../src/engine/index.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -29,7 +31,10 @@ describe("missingSheetOperand", () => {
       ["Missing!B1+NA()", "Missing!B1"],
       ["NA()&((Missing!B1))", "Missing!B1"],
       ["NA()+'No pe'!A1", "'No pe'!A1"],
-      ["NA()*-Missing!B1:B2", "Missing!B1"],
+      ["NA()*-Missing!B1:B2", "Missing!B1:B2"],
+      ["NA()+Missing!A:A", "Missing!A:A"],
+      ["Missing!1:1*2", "Missing!1:1"],
+      ["NA()+ 'No pe' ! $A$1 : $B$2", "'No pe'!$A$1:$B$2"],
       ["SUM(1)+(Missing!B1)", "Missing!B1"],
       ['"(" & Missing!B1', "Missing!B1"],
       ["(NA()+Missing!B1", "Missing!B1"],
@@ -47,11 +52,61 @@ describe("missingSheetOperand", () => {
       'NA()+"Missing!B1"',
       "NA()+d!B1",
       "NA()+#REF!",
+      "NA():Missing!B1",
+      "D!A1:Missing!B1",
+      "Missing!B1:NA()",
+      "(Missing!B1,D!A1)",
+      "Sheet1:Missing!A1",
+      "LAMBDA(x,x)(Missing!B1)",
       "",
       "1+2",
     ];
     none.forEach((expr) => assert.equal(missingSheetOperand(expr, SHEETS), undefined, expr));
     assert.equal(missingSheetOperand("NA()+Missing!B1", undefined), undefined);
+  });
+});
+
+describe("answeredAheadOfMissingOperand", () => {
+  const outcome = (missing: string | undefined, answer: () => FormulaValue): unknown => {
+    try {
+      return answeredAheadOfMissingOperand(missing, answer);
+    } catch (failure) {
+      return isFormulaError(failure) ? failure.display : failure;
+    }
+  };
+  it("turns an error answered, thrown, or in a table into #REF! when a missing sheet is an operand", () => {
+    assert.equal(
+      outcome("Missing!B1", () => NA_ERROR),
+      REF_ERROR,
+    );
+    assert.equal(
+      outcome("Missing!B1", () => {
+        throw propagatedError("#N/A");
+      }),
+      "#REF!",
+    );
+    assert.deepEqual(
+      outcome("Missing!B1", () => [[NA_ERROR, 1]]),
+      [[REF_ERROR, 1]],
+    );
+  });
+
+  it("keeps the answer without a missing sheet, a value, and a failure that is no formula error", () => {
+    assert.equal(
+      outcome(undefined, () => NA_ERROR),
+      NA_ERROR,
+    );
+    assert.equal(
+      outcome("Missing!B1", () => 3),
+      3,
+    );
+    const plain = new Error("too many");
+    assert.equal(
+      outcome("Missing!B1", () => {
+        throw plain;
+      }),
+      plain,
+    );
   });
 });
 
@@ -74,6 +129,13 @@ describe("a missing sheet as an operand, in the engine", () => {
       "=INDEX(NA()+Missing!B1:B2,1)",
       "=ROUND(NA()+Missing!B1,0)",
       "=LET(x,NA(),x+Missing!B1)",
+      "=SORT(1/0)+Missing!B1",
+      "=INDEX(NA(),1)+Missing!B1",
+      "=Missing!B1+INDEX(NA(),1)",
+      "=税SUM(1)+Missing!B1",
+      "=NA()+Missing!A:A",
+      "=Missing!1:1&NA()",
+      "=NA()+'No pe'!A:A",
     ];
     assert.deepEqual(
       answers(formulas),
@@ -81,17 +143,31 @@ describe("a missing sheet as an operand, in the engine", () => {
     );
   });
 
-  it("keeps the first error in turn for a written #REF!, a cell holding one, and a missing sheet inside a call", () => {
+  it("keeps the first error in turn for a written #REF!, a cell holding one, a missing sheet inside a call, a range's end and a union piece", () => {
     assert.deepEqual(
-      answers(["=NA()+#REF!", "=1/0+#REF!", "=NA()+D!B2", "=NA()+SUM(Missing!B1)", "=NA()+IF(FALSE,Missing!B1,1)", "=IFERROR(NA()+Missing!B1,5)"]),
-      ["#N/A", "#DIV/0!", "#N/A", "#N/A", "#N/A", 5],
+      answers([
+        "=NA()+#REF!",
+        "=1/0+#REF!",
+        "=NA()+D!B2",
+        "=NA()+SUM(Missing!B1)",
+        "=NA()+IF(FALSE,Missing!B1,1)",
+        "=IFERROR(NA()+Missing!B1,5)",
+        '=NA()+INDIRECT("Missing!B1")',
+        "=NA()+LAMBDA(x,Missing!B1)(1)",
+        "=NA()+LAMBDA(x,x)(Missing!B1)",
+        "=NA():Missing!B1",
+        "=SUM(NA():Missing!B1)",
+        "=(1/0):Missing!B1",
+        "=(Missing!B1,D!A1)",
+      ]),
+      ["#N/A", "#DIV/0!", "#N/A", "#N/A", "#N/A", 5, "#N/A", "#N/A", "#N/A", "#N/A", "#N/A", "#DIV/0!", "#VALUE!"],
     );
   });
 });
 
-const OPERANDS = ["NA()", "1/0", "1", "D!A1", "D!B1", '"x"', "#N/A", "TRUE", "(NA()+1)", "SQRT(-1)", "-D!B1"];
+const OPERANDS = ["NA()", "1/0", "1", "D!A1", "D!B1", '"x"', "#N/A", "TRUE", "(NA()+1)", "SQRT(-1)", "-D!B1", "INDEX(NA(),1)", "SORT(1/0)"];
 const OPERATORS = ["+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">="];
-const MISSING = ["Missing!B1", "(Missing!B1)", "-Missing!B1", "'No pe'!C3"];
+const MISSING = ["Missing!B1", "(Missing!B1)", "-Missing!B1", "'No pe'!C3", "Missing!A:A"];
 const GENERATED = 300;
 const MOST_OPERANDS = 4;
 const baseSeed = Number(process.env["MISSING_SHEET_OPERAND_SEED"] ?? Date.now() % 1_000_000);
