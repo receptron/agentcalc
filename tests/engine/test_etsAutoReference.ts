@@ -52,6 +52,8 @@ const CRITERION_SHARE = 1e-9;
 const CLEAR_MARGIN = 1;
 const MODELS_HEADER = ["model", "Log Likelihood", "AIC", "AICc", "BIC"];
 const SEED = 7;
+// ETS answers no simulated bounds past this horizon; a closed-form model has no such limit.
+const SIMULATED_HORIZON_LIMIT = 1000;
 
 const formulaOf = (each: EtsAutoCase, rest: string): CellValue[][] =>
   spilledBeside(
@@ -80,7 +82,8 @@ function assertRow(row: readonly CellValue[], model: ReferenceModel): void {
   assert.ok(engine >= model.tightLlf - OBJECTIVE_SLACK * Math.abs(model.tightLlf), `${model.code}: ${engine} against ${model.tightLlf}`);
   const gain = -2 * (engine - model.tightLlf);
   near(row[2], model.aic + gain, `${model.code} AIC`);
-  near(row[3], (model.aicc ?? 0) + gain, `${model.code} AICc`);
+  if (model.aicc === null) assert.equal(row[3], "#NUM!", `${model.code} AICc`);
+  else near(row[3], model.aicc + gain, `${model.code} AICc`);
   near(row[4], model.bic + gain, `${model.code} BIC`);
 }
 
@@ -122,12 +125,25 @@ describeReference(
     assert.equal(rows.length - 1, expected.length);
     const byCode = new Map(rows.slice(1).map((row) => [String(row[0]), row]));
     expected.forEach((model) => assertRow(byCode.get(model.code) ?? [], model));
+    if (expected.length < each.models.length) {
+      const byAic = new Map(
+        formulaOf(each, ',,"aic","models"')
+          .slice(1)
+          .map((row) => [String(row[0]), row]),
+      );
+      assert.equal(byAic.size, each.models.length);
+      each.models.forEach((model) => assertRow(byAic.get(model.code) ?? [], model));
+    }
     const winner = clearWinner(each.models);
     if (winner !== null) assert.equal(rows[1]?.[0], winner);
     if (each.shape === "multiplicative" && each.y.length >= 2 * (each.period ?? 1)) {
       assertParts(each, "aicc");
       assertRowsAreEts(each, rows);
+      assert.deepEqual(formulaOf(each, `,${SIMULATED_HORIZON_LIMIT + 1}`), [["#NUM!"]]);
     }
-    if (each.shape === "walk") assert.notEqual(assertParts(each, "aic"), assertParts(each, "bic"));
+    if (each.shape === "walk") {
+      assert.notEqual(assertParts(each, "aic"), assertParts(each, "bic"));
+      assert.equal(formulaOf(each, `,${SIMULATED_HORIZON_LIMIT + 1},"bic"`).length, SIMULATED_HORIZON_LIMIT + 2);
+    }
   },
 );
