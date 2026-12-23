@@ -32,6 +32,9 @@ export interface CriterionState {
   countRight: number;
   /** The rounded natural logs taken so far, by argument. */
   logs: Map<number, number>;
+  /** The most logs the fit may take; one more marks them spent. */
+  logRoom: number;
+  logsSpent: boolean;
 }
 
 export const isClassifying = (criterion: TreeCriterion): boolean => criterion !== "squared_error";
@@ -82,20 +85,15 @@ export function updateCriterion(state: CriterionState, newPos: number): void {
   state.pos = newPos;
 }
 
-// A Map holds at most 2^24 entries, and many classes over many rows offer more shares than that; past this a log is taken afresh.
-export const MAX_KEPT_LOGS = 2 ** 20;
-
-/** ln x correctly rounded, kept in `logs` while it holds fewer than `room`. */
-export function keptLn(logs: Map<number, number>, x: number, room = MAX_KEPT_LOGS): number {
-  const known = logs.get(x);
-  if (known !== undefined) return known;
-  const ln = ddValue(ddLog(ddOf(x)));
-  if (logs.size < room) logs.set(x, ln);
-  return ln;
-}
-
 /** log₂ x as scikit-learn takes it, ln x / ln 2, with ln x correctly rounded; Math.log and some C libraries (macOS's) can be an ulp off. */
-const log2 = (state: CriterionState, x: number): number => keptLn(state.logs, x) / Math.LN2;
+function log2(state: CriterionState, x: number): number {
+  const known = state.logs.get(x);
+  if (known !== undefined) return known / Math.LN2;
+  const ln = ddValue(ddLog(ddOf(x)));
+  if (state.logs.size < state.logRoom) state.logs.set(x, ln);
+  else state.logsSpent = true;
+  return ln / Math.LN2;
+}
 
 /** The impurity of counts over `count` rows: Gini's 1 − Σp², or the entropy −Σp·log₂p. */
 function classImpurity(state: CriterionState, counts: readonly number[], count: number): number {

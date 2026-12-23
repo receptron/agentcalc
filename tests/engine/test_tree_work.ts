@@ -1,11 +1,21 @@
-// TREE's work limit: each threshold tried charges its class count, across features and nodes, and the fit stops once spent;
-// and the entropy's kept logs stay within their room.
+// TREE's work limits: each threshold tried charges its class count, each feature sorted its node's rows and each distinct
+// entropy share its log, across features and nodes, and the fit stops once one is spent; TREE.PREDICT's walk is bounded too.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { fitTree, MAX_SORTED_ROWS, MAX_SPLIT_WORK, type TreeOptions, type WorkLimits } from "../../src/engine/functions/tree-math.ts";
-import { initCriterion, keptLn, MAX_KEPT_LOGS, nodeImpurity, type CriterionState } from "../../src/engine/functions/tree-criterion-math.ts";
+import {
+  fitTree,
+  LEAF,
+  MAX_SORTED_ROWS,
+  MAX_SPLIT_WORK,
+  MAX_TREE_LOGS,
+  type TreeNode,
+  type TreeOptions,
+  type WorkLimits,
+} from "../../src/engine/functions/tree-math.ts";
+import { MAX_WALK_STEPS, TREE_OUTPUTS, treePrediction } from "../../src/engine/functions/tree-table-math.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 const distinct = (rows: number): { x: number[][]; y: number[]; width: number } => ({
   x: Array.from({ length: rows }, (_, row) => [row]),
@@ -13,7 +23,8 @@ const distinct = (rows: number): { x: number[][]; y: number[]; width: number } =
   width: rows,
 });
 const stump: TreeOptions = { criterion: "gini", maxDepth: 1, minLeaf: 1, seed: 0 };
-const thresholdsOnly = (thresholds: number): WorkLimits => ({ thresholds, sorted: MAX_SORTED_ROWS });
+const limitsWith = (limits: Partial<WorkLimits>): WorkLimits => ({ thresholds: MAX_SPLIT_WORK, sorted: MAX_SORTED_ROWS, logs: MAX_TREE_LOGS, ...limits });
+const thresholdsOnly = (thresholds: number): WorkLimits => limitsWith({ thresholds });
 
 /** y whose reads are counted per row. */
 function countedLabels(labels: readonly number[], reads: number[]): number[] {
@@ -94,17 +105,6 @@ describe("TREE's work limit across features and nodes", () => {
     assert.equal(MAX_SPLIT_WORK, 2 ** 26);
   });
 
-  it("keeps no more logs than its room, answering the same past it", () => {
-    const logs = new Map<number, number>();
-    const shares = [0.5, 0.25, 0.125];
-    const kept = shares.map((share) => keptLn(logs, share, 1));
-    assert.deepEqual(
-      kept,
-      shares.map((share) => keptLn(new Map<number, number>(), share)),
-    );
-    assert.deepEqual([...logs.keys()], [0.5]);
-  });
-
   it("answers #NUM! for a stump over as many classes as rows past the limit, yet fits the same classes at one x", () => {
     const rows = Math.floor(Math.sqrt(MAX_SPLIT_WORK)) + 1;
     assert.ok((rows - 1) * rows > MAX_SPLIT_WORK);
@@ -129,8 +129,8 @@ describe("TREE's work limit for regression and sorting", () => {
   it("charges each node's rows for every feature it sorts, refusing one row past the limit", () => {
     const data = { x: [[0], [0], [1], [1]], y: [0, 0, 1, 1], width: 2 };
     const deep: TreeOptions = { ...stump, maxDepth: Infinity };
-    assert.equal(fitTree(data, deep, { thresholds: MAX_SPLIT_WORK, sorted: 4 })?.length, 3);
-    assert.equal(fitTree(data, deep, { thresholds: MAX_SPLIT_WORK, sorted: 3 }), null);
+    assert.equal(fitTree(data, deep, limitsWith({ sorted: 4 }))?.length, 3);
+    assert.equal(fitTree(data, deep, limitsWith({ sorted: 3 })), null);
     assert.equal(MAX_SORTED_ROWS, 2 ** 25);
   });
 
@@ -141,26 +141,69 @@ describe("TREE's work limit for regression and sorting", () => {
     const data = { x, y: x.map(([value]) => (value ?? 0) % 2), width: 2 };
     const deep: TreeOptions = { ...stump, maxDepth: Infinity };
     assert.notEqual(fitTree(data, deep), null);
-    assert.equal(fitTree(data, deep, { thresholds: MAX_SPLIT_WORK, sorted: rows * group }), null);
+    assert.equal(fitTree(data, deep, limitsWith({ sorted: rows * group })), null);
   });
 
-  it("takes a log afresh, unchanged, when the kept logs are full", () => {
-    class FullLogs extends Map<number, number> {
-      override get size(): number {
-        return MAX_KEPT_LOGS;
-      }
-      override set(): this {
-        throw new Error("a full cache was written to");
-      }
-    }
-    const criterionOver = (logs: Map<number, number>): CriterionState => {
-      const y = [0, 1, 1, 1];
-      const sums = { total: [], left: [], right: [], squaresTotal: 0 };
-      const counts = { start: 0, end: y.length, pos: 0, countNode: 0, countLeft: 0, countRight: 0 };
-      const state: CriterionState = { criterion: "entropy", y, width: 2, samples: [0, 1, 2, 3], rows: y.length, ...sums, ...counts, logs };
-      initCriterion(state, 0, y.length);
-      return state;
+  it("charges every feature a node sorts, before sorting it", () => {
+    const x = [0, 1, 2, 3].map((row) => [row, row, 0]);
+    const data = { x, y: [0, 1, 10, 11], width: 1 };
+    const options: TreeOptions = { criterion: "squared_error", maxDepth: 2, minLeaf: 1, seed: 0 };
+    // The root sorts its four rows in each of three features, and each child its two rows in each of two.
+    assert.equal(fitTree(data, options, limitsWith({ sorted: 20 }))?.length, 7);
+    assert.equal(fitTree(data, options, limitsWith({ sorted: 19 })), null);
+    const reads = { count: 0 };
+    const counted = x.map((row) =>
+      row.reduce<number[]>((cells, value, column) => {
+        Object.defineProperty(cells, column, {
+          get: (): number => {
+            reads.count += 1;
+            return value;
+          },
+        });
+        return cells;
+      }, []),
+    );
+    assert.equal(fitTree({ ...data, x: counted }, options, limitsWith({ sorted: 3 })), null);
+    assert.equal(reads.count, 0);
+  });
+});
+
+describe("TREE's entropy log limit and TREE.PREDICT's walk limit", () => {
+  it("refuses an entropy fit one distinct share past the logs allowed", () => {
+    const data = { x: [[0], [1], [2], [3]], y: [0, 0, 1, 1], width: 2 };
+    const entropy: TreeOptions = { ...stump, criterion: "entropy" };
+    // The shares met: ½ at the root, then 1, ⅓ and ⅔ at the thresholds.
+    assert.equal(fitTree(data, entropy, limitsWith({ logs: 4 }))?.length, 3);
+    assert.equal(fitTree(data, entropy, limitsWith({ logs: 3 })), null);
+    assert.equal(fitTree(data, { ...entropy, criterion: "gini" }, limitsWith({ logs: 0 }))?.length, 3);
+    assert.equal(MAX_TREE_LOGS, 2 ** 20);
+  });
+
+  it("charges every point the deepest leaf, refusing a walk past the limit before taking a step", () => {
+    const leaf = (depth: number): TreeNode => ({
+      depth,
+      left: LEAF,
+      right: LEAF,
+      feature: LEAF,
+      threshold: Number.NaN,
+      samples: 1,
+      impurity: 0,
+      value: [1, 0],
+    });
+    const root: TreeNode = {
+      ...{ depth: 0, left: 1, right: 2, threshold: 0.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] },
+      get feature(): number {
+        throw new Error("the tree was walked");
+      },
     };
-    assert.equal(nodeImpurity(criterionOver(new FullLogs())), nodeImpurity(criterionOver(new Map<number, number>())));
+    const inner: TreeNode = { depth: 1, left: 3, right: 4, feature: 0, threshold: 1.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
+    const tree = { nodes: [root, leaf(1), inner, leaf(2), leaf(2)], classes: [0, 1], features: 1 };
+    const points = [[0], [1], [2], [3]];
+    const steps = 2 * points.length;
+    TREE_OUTPUTS.forEach((output) => assert.equal(treePrediction(tree, points, output, false, steps - 1), NUM_ERROR));
+    const branch: TreeNode = { depth: 0, left: 1, right: 2, feature: 0, threshold: 0.5, samples: 2, impurity: 0.5, value: [0.5, 0.5] };
+    const walked = { ...tree, nodes: [branch, leaf(1), inner, leaf(2), leaf(2)] };
+    assert.deepEqual(treePrediction(walked, points, "leaf", false, steps), [[1], [3], [4], [4]]);
+    assert.equal(MAX_WALK_STEPS, 2 ** 26);
   });
 });

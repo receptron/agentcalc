@@ -18,14 +18,17 @@ const EPSILON = Number.EPSILON;
 export const MAX_SPLIT_WORK = 2 ** 26;
 /** Each node sorts its rows once per feature drawn, so a deep tree over repeated values sorts its rows many times: past this a fit gives up. */
 export const MAX_SORTED_ROWS = 2 ** 25;
+/** Entropy takes a correctly rounded log per distinct share, each far dearer than a read, and a Map holds at most 2^24: past this a fit gives up. */
+export const MAX_TREE_LOGS = 2 ** 20;
 
-/** How much a fit may spend: class counts read at thresholds, and rows sorted. */
+/** How much a fit may spend: class counts read at thresholds, rows sorted, and distinct logs taken. */
 export interface WorkLimits {
   thresholds: number;
   sorted: number;
+  logs: number;
 }
 
-const TREE_WORK: WorkLimits = { thresholds: MAX_SPLIT_WORK, sorted: MAX_SORTED_ROWS };
+const TREE_WORK: WorkLimits = { thresholds: MAX_SPLIT_WORK, sorted: MAX_SORTED_ROWS, logs: MAX_TREE_LOGS };
 export const LEAF = -1;
 
 export interface TreeNode {
@@ -69,19 +72,20 @@ interface StackRecord {
 /** scikit-learn's X dtype: a double rounded to float32. */
 export const toFloat32 = (value: number): number => Math.fround(value);
 
-function criterionFor(data: TreeData, criterion: TreeCriterion): CriterionState {
+function criterionFor(data: TreeData, criterion: TreeCriterion, logRoom: number): CriterionState {
   const rows = data.y.length;
   const samples = Array.from({ length: rows }, (_, row) => row);
   const sums = { total: [], left: [], right: [], squaresTotal: 0 };
   const counts = { start: 0, end: rows, pos: 0, countNode: 0, countLeft: 0, countRight: 0 };
-  return { criterion, y: data.y, width: data.width, samples, rows, ...sums, ...counts, logs: new Map<number, number>() };
+  const logs = { logs: new Map<number, number>(), logRoom, logsSpent: false };
+  return { criterion, y: data.y, width: data.width, samples, rows, ...sums, ...counts, ...logs };
 }
 
 function splitterFor(data: TreeData, options: TreeOptions, limits: WorkLimits): SplitterState {
   const features = data.x[0]?.length ?? 0;
   return {
     x: data.x,
-    criterion: criterionFor(data, options.criterion),
+    criterion: criterionFor(data, options.criterion, limits.logs),
     features: Array.from({ length: features }, (_, at) => at),
     constants: new Array<number>(features).fill(0),
     values: new Array<number>(data.y.length).fill(0),
@@ -128,12 +132,12 @@ export function fitTree(data: TreeData, options: TreeOptions, limits = TREE_WORK
   const splitter = splitterFor(data, options, limits);
   const nodes: TreeNode[] = [];
   const stack: StackRecord[] = [{ start: 0, end: data.y.length, depth: 0, parent: LEAF, isLeft: false, impurity: Infinity, constants: 0 }];
-  while (stack.length > 0 && hasWork(splitter.work)) {
+  while (stack.length > 0 && hasWork(splitter)) {
     const record = stack.pop();
     const [left, right] = record ? growNode(splitter, record, nodes, options) : [];
     if (left && right) stack.push(right, left);
   }
-  return hasWork(splitter.work) ? nodes : null;
+  return hasWork(splitter) ? nodes : null;
 }
 
 /** The most nodes a fit can make: every leaf holds min_leaf rows (or is the root) and none lies deeper than max_depth. */

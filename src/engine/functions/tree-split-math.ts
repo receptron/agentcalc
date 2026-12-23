@@ -29,7 +29,7 @@ export interface SplitterState {
   work: { left: number; sortable: number };
 }
 
-export const hasWork = (work: { left: number; sortable: number }): boolean => work.left >= 0 && work.sortable >= 0;
+export const hasWork = (state: SplitterState): boolean => state.work.left >= 0 && state.work.sortable >= 0 && !state.criterion.logsSpent;
 
 /** Charges a feature's sort of the node's rows; false once the rows sorted pass the limit. */
 function spendSort(state: SplitterState, range: { start: number; end: number }): boolean {
@@ -90,7 +90,7 @@ function searchFeature(state: SplitterState, feature: number, range: { start: nu
     p.at = nextPosition(state, p.at, range.end);
     if (p.at === range.end || p.at - range.start < state.minLeaf || range.end - p.at < state.minLeaf) continue;
     state.work.left -= state.criterion.width;
-    if (state.work.left < 0) return;
+    if (!hasWork(state)) return;
     updateCriterion(state.criterion, p.at);
     const proxy = proxyImprovement(state.criterion);
     if (proxy > best.proxy) {
@@ -177,8 +177,8 @@ export function nodeSplit(
   const featureCount = state.features.length;
   const draw: Draw = { remaining: featureCount, visited: 0, foundConstants: 0, drawnConstants: 0, knownConstants, totalConstants: knownConstants };
   const best: Best = { proxy: -Infinity, feature: 0, pos: range.end, threshold: 0 };
-  while (hasWork(state.work) && keepsDrawing(draw, featureCount)) drawFeature(state, draw, range, best);
-  const split = best.pos < range.end && hasWork(state.work) ? finishSplit(state, best, range, impurity) : null;
+  while (hasWork(state) && keepsDrawing(draw, featureCount)) drawFeature(state, draw, range, best);
+  const split = best.pos < range.end && hasWork(state) ? finishSplit(state, best, range, impurity) : null;
   rememberConstants(state, draw);
   return { split, constants: draw.totalConstants };
 }

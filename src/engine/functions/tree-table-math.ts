@@ -122,10 +122,22 @@ function predictionShape(tree: FittedTree, count: number, output: TreeOutput, by
   return byRows ? [1, count] : [count, 1];
 }
 
-/** TREE.PREDICT's spill at float32 points; "proba" is #VALUE! for a regression tree, and a spill past the sheet #NUM!. */
-export function treePrediction(tree: FittedTree, points: readonly (readonly number[])[], output: TreeOutput, byRows: boolean): Read<CellArray> {
+/** Each point walks from the root to its leaf, so the points times the deepest leaf bound the walk: past this it is #NUM!. */
+export const MAX_WALK_STEPS = 2 ** 26;
+
+const deepest = (nodes: readonly TreeNode[]): number => nodes.reduce((most, node) => Math.max(most, node.depth), 0);
+
+/** TREE.PREDICT's spill at float32 points; "proba" is #VALUE! for a regression tree, and a spill past the sheet or a walk past `walkLimit` #NUM!. */
+export function treePrediction(
+  tree: FittedTree,
+  points: readonly (readonly number[])[],
+  output: TreeOutput,
+  byRows: boolean,
+  walkLimit = MAX_WALK_STEPS,
+): Read<CellArray> {
   if (output === "proba" && !tree.classes) return VALUE_ERROR;
   if (!fitsInSheet(...predictionShape(tree, points.length, output, byRows))) return NUM_ERROR;
+  if (points.length * deepest(tree.nodes) > walkLimit) return NUM_ERROR;
   const leaves = points.map((point) => leafOf(tree.nodes, point));
   if (output === "leaf") return laidOut(leaves, byRows);
   if (output === "predict" || !tree.classes) return laidOut(leafPredictions(tree, leaves), byRows);

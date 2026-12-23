@@ -24,7 +24,8 @@ Add `TREE(known_x, known_y, [max_depth], [min_leaf], [criterion], [part], [seed]
 - Each threshold tried reads every class's count, as scikit-learn's does, so the fit charges the class count per threshold
   against a fixed work limit and refuses (#NUM!) once it is spent: many classes over many distinct x is quadratic.
   Each node sorts its rows once per feature drawn, so the rows sorted have a limit of their own: a deep tree over
-  repeated values sorts the same rows at every level.
+  repeated values sorts the same rows at every level. Entropy's distinct logs, each a double-double log, are limited
+  too, and TREE.PREDICT refuses before walking when its points times the deepest leaf pass a walk limit.
 
 ## Files
 
