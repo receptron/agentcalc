@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
 import { keepsReading, readsAsOneValue, writtenValue } from "../../src/engine/aggregateCalculated.ts";
-import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
+import { functionRegistry, type FunctionContext, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { shownChart, valueBelow } from "./formulaAnswers.ts";
@@ -19,9 +19,6 @@ const DRAWS: readonly FormulaValue[] = [10, 20, 30, 40, 50];
 const valuesOf = (range: string): number[] => (range.startsWith("{") ? range.slice(1, -1).split(",").map(Number) : COLUMN);
 
 const drawsIn = (formula: string): boolean => formula === DRAW || formula === DRAWN_TABLE;
-
-// Recorded on main in B1 beside A1 = 1: the choice is decided again when the function reads it, on a later draw.
-const MAIN_CHOICE = 8;
 
 /** The answer of `formula` in B1 of a sheet holding 1 in A1 and an error in A3. */
 const beside = (formula: string): unknown =>
@@ -105,10 +102,6 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
       errors.map((error) => [error.type, error.error]),
       [["unknown", "ABS requires at least 1 argument"]],
     );
-  });
-
-  it("decides a choice again, so a table it picks answers as on main", () => {
-    assert.equal(beside("=AGGREGATE(9,6,A1,IF(RAND()<0.2,{3,4},{1,2}))"), MAIN_CHOICE);
   });
 });
 
@@ -198,5 +191,56 @@ describe("writtenValue", () => {
   it("writes nothing for a table or no value", () => {
     assert.equal(writtenValue([[1]]), null);
     assert.equal(writtenValue(undefined), null);
+  });
+});
+
+/** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn, and how many it answered. */
+function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  const queue = [...draws];
+  const drawn = { count: 0 };
+  const scripted: FunctionDefinition = { ...rand, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
+  functionRegistry.register(scripted);
+  try {
+    return { answer: valueBelow([[1], [2], [3], [4]], formula), draws: drawn.count };
+  } finally {
+    functionRegistry.register(rand);
+  }
+}
+
+describe("a choice in AGGREGATE's reference form (functions 1–13) is decided once", () => {
+  const DECIDED_LOW = [0.1, 0.9];
+  (
+    [
+      ["=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}))", 13],
+      ["=AGGREGATE(9,6,A1:A4,IF(RAND()<0.5,{1,2},{3,4}))", 13],
+      ["=AGGREGATE(9,4,A1:A4,IF(RAND()>=0.5,{1,2},{3,4}))", 17],
+      ["=AGGREGATE(9,4,A1:A4,IF(RAND()>=0.5,5,6))", 16],
+      ["=AGGREGATE(9,6,A1:A4,IF(RAND()>=0.5,{5,1},{6,1}))", 17],
+      ["=AGGREGATE(4,4,A1:A4,IF(RAND()<0.5,{9,1},{0,0}))", 9],
+      ["=AGGREGATE(3,4,A1:A4,CHOOSE(1+(RAND()<0.5),{1,2,3},{4}))", 5],
+    ] as const
+  ).forEach(([formula, answer]) => {
+    it(`${formula} answers ${answer} from the first of its draws`, () => {
+      assert.deepEqual(drawnBelow(formula, DECIDED_LOW), { answer, draws: 1 });
+    });
+  });
+
+  it("decides each choice written on its own", () => {
+    const formula = "=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}),IF(RAND()<0.5,{1,2},{3,4}))";
+    assert.deepEqual(drawnBelow(formula, [0.1, 0.9, 0.9, 0.9]), { answer: 20, draws: 2 });
+  });
+
+  it("leaves k's one reading in functions 14–19 as it was", () => {
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IF(RAND()<0.5,1,2))", DECIDED_LOW), { answer: 4, draws: 1 });
+  });
+
+  it("still reads a one-value choice again where errors are left out, as the function reads the choice itself", () => {
+    assert.equal(drawnBelow("=AGGREGATE(9,6,A1:A4,IF(RAND()>=0.5,5,6))", DECIDED_LOW).draws, 2);
+  });
+
+  it("answers a reference a choice picks as before", () => {
+    assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,A1:A2,A3))", [0.1]), { answer: 13, draws: 1 });
   });
 });
