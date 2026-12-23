@@ -41,6 +41,8 @@ MARGIN = 1e-6
 TYPES = ["full", "tied", "diag", "spherical"]
 # Responsibilities on a 2^-30 grid weight the small whole rows exactly, so only the tied total's order rounds.
 DYADIC_BITS = 30
+# scikit-learn's k-means++ trials sum each candidate's potential in chunks of this many rows.
+CHUNK_ROWS = 256
 
 
 def blobs(seed, centres, per, scale):
@@ -190,11 +192,13 @@ def exact_sum_edges():
 
 
 def trial_edges():
-    """k-means++ trials where the norm form cancels below its recompute threshold; the far row's products are exact in any order."""
+    """k-means++ trials where the norm form cancels below its recompute threshold (the far row's products are exact in any
+    order), and one whose potentials cross the 256-row chunk."""
     tables = [
         [[1e8], [1e8 + 1], [-2e8 - 1], [1e8 + 10001], [1e8 + 20001]],
         [[1e8, 3.0, 0.0, 0.0], [1e8 + 1, 3.0, 0.0, 0.0], [-2e8 - 1, -6.0, 0.0, 0.0]],
         [[1e8, 0.5, 3.0, 0.5, 7.0, 0.25, 1.0, 2.0, 1.0], [1e8 + 1, 0.0, 3.0, 0.5, 7.0, 0.0, 1.0, 2.0, 1.0], [-2e8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]],
+        [[0.0]] + [[1.0]] * 256,
     ]
     edges = []
     for rows in tables:
@@ -202,7 +206,7 @@ def trial_edges():
         norms = np.einsum("ij,ij->i", x, x)
         closest = np.full(len(rows), np.inf)
         distances = np.zeros((1, len(rows)))
-        chunks = np.zeros((1, 1))
+        chunks = np.zeros((1, -(-len(rows) // CHUNK_ROWS)))
         _kmeans_plusplus_trials_dense(x, norms, np.ones(len(rows)), x[[0]], norms[[0]], closest, distances, chunks, 1)
         edges.append({"x": rows, "norms": norms.tolist(), "candidate": 0, "distances": distances[0].tolist(), "chunks": chunks[0].tolist()})
     return edges

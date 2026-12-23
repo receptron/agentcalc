@@ -20,7 +20,7 @@ import {
   type MixtureRequest,
 } from "../../src/engine/functions/gaussian-mixture-table-math.ts";
 import { mixtureLloyd, trial } from "../../src/engine/functions/mixture-kmeans-math.ts";
-import { EM_ITERATIONS, estimated, fitMixture } from "../../src/engine/functions/gaussian-mixture-math.ts";
+import { EM_ITERATIONS, estimated, fitMixture, logSumExp } from "../../src/engine/functions/gaussian-mixture-math.ts";
 import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -269,7 +269,7 @@ const isTrialEdge = (value: unknown): value is TrialEdge =>
 
 describe("k-means++ trials, as scikit-learn evaluates them", () => {
   it("computes a distance the norm form cancels directly, over one, four and nine columns", () => {
-    const edges = fixtureList("trials", isTrialEdge);
+    const edges = fixtureList("trials", isTrialEdge).slice(0, 3);
     assert.deepEqual(
       edges.map(({ x }) => x[0]?.length),
       [1, 4, 9],
@@ -282,6 +282,14 @@ describe("k-means++ trials, as scikit-learn evaluates them", () => {
       );
       assert.deepEqual(trial({ x, norms }, candidate, []), { distances, chunks }, `${width} columns`);
     });
+  });
+
+  it("sums each candidate's potential in chunks of 256 rows, as scikit-learn's Cython does", () => {
+    const crossing = fixtureList("trials", isTrialEdge)[3];
+    assert.ok(crossing);
+    assert.equal(crossing.x.length, 257);
+    assert.deepEqual(crossing.chunks, [255, 1]);
+    assert.deepEqual(trial({ x: crossing.x, norms: crossing.norms }, crossing.candidate, []), { distances: crossing.distances, chunks: crossing.chunks });
   });
 });
 
@@ -385,6 +393,11 @@ describe("GAUSSIAN.MIXTURE's labels", () => {
   it("takes the first of components equally likely, as numpy's argmax does", () => {
     assert.equal(firstLargest([-1, -1]), 0);
     assert.equal(firstLargest([-2, -1, -1]), 1);
+  });
+
+  it("shares the sum among tied largest log-probabilities, as scipy's logsumexp does", () => {
+    assert.ok(Math.abs(logSumExp([0, 0, -Math.log(2)]) - Math.log(2.5)) <= Number.EPSILON);
+    assert.equal(logSumExp([-3, -3]), -3 + Math.log(2));
   });
 });
 
