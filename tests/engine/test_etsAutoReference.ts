@@ -93,9 +93,13 @@ const etsOf = (each: EtsAutoCase, code: string, rest: string): CellValue[][] =>
     each.y.map((value) => [value]),
   );
 
-/** The model the criterion chooses, whose summary and seeded forecast equal ETS's. */
+/** The model the criterion chooses, the least in its own column, whose summary and seeded forecast equal ETS's. */
 function assertParts(each: EtsAutoCase, criterion: string): CellValue {
-  const code = String(formulaOf(each, `,,"${criterion}","models"`)[1]?.[0]);
+  const table = formulaOf(each, `,,"${criterion}","models"`);
+  const column = MODELS_HEADER.findIndex((name) => name.toLowerCase() === criterion);
+  const scores = table.slice(1).map((row) => Number(row[column]));
+  assert.equal(scores[0], Math.min(...scores), `${criterion} ranks by its own column`);
+  const code = String(table[1]?.[0]);
   const summary = formulaOf(each, `,,"${criterion}","summary"`);
   assert.deepEqual(summary[0]?.slice(0, 2), ["model", code]);
   assert.deepEqual(summary.slice(1), etsOf(each, code, ',,"summary"'));
