@@ -123,6 +123,9 @@ def edge_cases():
     cases.append(fitted("a remote component's zero share", np.array([[0.0], [1e152]]), 2, "full", 0, edge=True))
     slow = blobs(8, [[0, 0], [1.5, 0.2], [0.1, 1.5]], 60, 1.0)
     cases += [fitted(f"stopped by max_iter {cap}, {covariance}", slow, 3, covariance, 0, edge=True, max_iter=cap) for cap in [1, 2] for covariance in TYPES]
+    wide = lambda m: np.array([[m] + [0.0] * 7, [m] + [2.0] * 7] * 16)
+    cases.append(fitted("diag's mean term summed as numpy sums a row", wide(1e5), 1, "diag", 0, edge=True))
+    cases.append(fitted("spherical's mean norm summed as numpy sums a row", wide(1e8), 1, "spherical", 0, edge=True))
     return cases
 
 

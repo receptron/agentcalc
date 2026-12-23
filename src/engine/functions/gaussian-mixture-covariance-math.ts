@@ -133,10 +133,10 @@ function tiedDistances(x: Matrix, means: Matrix, factor: Matrix): Matrix {
   });
 }
 
-/** diag: Σ mean²·prec − 2 x·(mean·prec) + x²·prec, prec the factor squared. */
+/** diag: Σ mean²·prec − 2 x·(mean·prec) + x²·prec, prec the factor squared; the first sum is numpy's row sum. */
 function diagDistances(x: Matrix, means: Matrix, factors: Matrix): Matrix {
   const precisions = factors.map((row) => row.map((value) => value * value));
-  const meanTerms = means.map((mean, k) => mean.reduce((sum, value, c) => sum + value * value * (precisions[k]?.[c] ?? 0), 0));
+  const meanTerms = means.map((mean, k) => numpySum(mean.map((value, c) => value * value * (precisions[k]?.[c] ?? 0))));
   const scaled = means.map((mean, k) => mean.map((value, c) => value * (precisions[k]?.[c] ?? 0)));
   return x.map((row) => {
     const squares = row.map((value) => value * value);
@@ -144,12 +144,13 @@ function diagDistances(x: Matrix, means: Matrix, factors: Matrix): Matrix {
   });
 }
 
-/** spherical: ‖mean‖²·prec − 2 (x·mean)·prec + ‖x‖²·prec. */
+/** spherical: ‖mean‖²·prec − 2 (x·mean)·prec + ‖x‖²·prec; ‖mean‖² is numpy's row sum. */
 function sphericalDistances(x: Matrix, means: Matrix, factors: Matrix): Matrix {
   const precisions = factors.map((row) => (row[0] ?? 0) * (row[0] ?? 0));
+  const meanNorms = means.map((mean) => numpySum(mean.map((value) => value * value)));
   return x.map((row) => {
     const norm = squaredNorm(row);
-    return means.map((mean, k) => squaredNorm(mean) * (precisions[k] ?? 0) - 2 * (dot(row, mean) * (precisions[k] ?? 0)) + norm * (precisions[k] ?? 0));
+    return means.map((mean, k) => (meanNorms[k] ?? 0) * (precisions[k] ?? 0) - 2 * (dot(row, mean) * (precisions[k] ?? 0)) + norm * (precisions[k] ?? 0));
   });
 }
 
