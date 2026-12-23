@@ -5,36 +5,18 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
-import { referenceCases } from "./referenceFixture.ts";
-import { isObject } from "./referenceTableCase.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
+import { isNear } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { solveOde, type OdeOptions } from "../../src/engine/functions/ode-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { isMatrix } from "./fixtureGuards.ts";
 
 // The engine and scipy take the same steps; rows must agree within this share of the case's rtol, or the floor.
 const RTOL_SHARE = 1e-3;
 const AGREEMENT_FLOOR = 1e-9;
 
-interface ReferenceCase {
-  formula: string;
-  rows: number[][] | null;
-  rtol: number;
-}
-
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "rtol") === "number" &&
-  (Reflect.get(value, "rows") === null || isMatrix(Reflect.get(value, "rows")));
-
-const cases = referenceCases("ode-event-reference.json", isReferenceCase);
-
-const spilled = (formula: string): unknown[][] => spilledBeside(formula, [[""]]);
-
-const close = (actual: unknown, expected: number, tolerance: number): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));
+const cases = odeCases("ode-event-reference.json", "rtol");
 
 describe("ODE.SOLVE's events agree with scipy's solve_ivp", () => {
   cases.forEach(({ formula, rows, rtol }) => {
@@ -43,9 +25,7 @@ describe("ODE.SOLVE's events agree with scipy's solve_ivp", () => {
       if (rows === null) return assert.deepEqual(answer, [["#N/A"]]);
       assert.equal(answer.length, rows.length, "the same rows, so the same steps and events");
       const agreement = Math.max(AGREEMENT_FLOOR, RTOL_SHARE * rtol);
-      rows.forEach((row, r) =>
-        row.forEach((expected, c) => assert.ok(close(answer[r]?.[c], expected, agreement), `row ${r} column ${c}: ${String(answer[r]?.[c])} vs ${expected}`)),
-      );
+      expectRowsAgree(answer, rows, agreement);
     });
   });
 });
@@ -54,7 +34,7 @@ describe("closed forms", () => {
   it("a projectile thrown up at 10 lands at 20/9.81, where the answer ends", () => {
     const rows = spilled("=ODE.SOLVE(LAMBDA(t, y, HSTACK(INDEX(y, 2), -9.81)), {0, 100}, {0, 10}, , , 1E-10, 1E-12, LAMBDA(t, y, INDEX(y, 1)), , -1)");
     const [t, height, speed] = rows.at(-1) ?? [];
-    assert.ok(close(t, 20 / 9.81, 1e-12) && close(height, 0, 1e-12) && close(speed, -10, 1e-12), String(rows.at(-1)));
+    assert.ok(isNear(t, 20 / 9.81, 1e-12) && isNear(height, 0, 1e-12) && isNear(speed, -10, 1e-12), String(rows.at(-1)));
   });
 
   it("finds the event time to brentq's 4ε, not its default absolute tolerance", () => {
@@ -68,10 +48,10 @@ describe("closed forms", () => {
         `=ODE.SOLVE(LAMBDA(t, y, HSTACK(INDEX(y, 2), -INDEX(y, 1))), {0, 10}, {1, 0}, , "DOP853", 1E-10, 1E-12, LAMBDA(t, y, INDEX(y, 1)), FALSE, ${direction})`,
       ).map(([t]) => t);
     const expected = [0.5, 1.5, 2.5].map((k) => k * Math.PI);
-    zeros(0).forEach((t, k) => assert.ok(close(t, expected[k] ?? NaN, 1e-9), String(t)));
+    zeros(0).forEach((t, k) => assert.ok(isNear(t, expected[k] ?? NaN, 1e-9), String(t)));
     assert.equal(zeros(0).length, expected.length);
     assert.deepEqual(zeros(1).length, 1);
-    assert.ok(close(zeros(1)[0], 1.5 * Math.PI, 1e-9));
+    assert.ok(isNear(zeros(1)[0], 1.5 * Math.PI, 1e-9));
     assert.deepEqual(zeros(-1).length, 2);
   });
 });
@@ -111,7 +91,7 @@ describe(`generated problems (seed ${baseSeed}; rerun with ODE_EVENT_SEED=${base
       const rows = solveOde((_t, y) => [rate * (y[0] ?? 0)], 0, 100, [start], options);
       assert.ok(!isSpreadsheetErrorValue(rows));
       const last = rows.at(-1);
-      assert.ok(close(last?.t, Math.log(level / start) / rate, 1e-8) && close(last?.y[0], level, 1e-9), `${rate} ${start} ${level}`);
+      assert.ok(isNear(last?.t, Math.log(level / start) / rate, 1e-8) && isNear(last?.y[0], level, 1e-9), `${rate} ${start} ${level}`);
     });
   });
 

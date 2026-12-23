@@ -6,14 +6,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
-import { referenceCases } from "./referenceFixture.ts";
-import { isObject } from "./referenceTableCase.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
+import { isNear } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { MAX_BVP_EVALUATIONS, meshFits, solveBvp } from "../../src/engine/functions/bvp-math.ts";
 import { sparseLu, sparseSolve } from "../../src/engine/functions/sparse-lu-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { isMatrix } from "./fixtureGuards.ts";
 
 // The engine eliminates in another order than SuperLU, so Newton's iterates differ by rounding; rows must agree
 // within this share of the case's tolerance.
@@ -21,24 +20,7 @@ const TOL_SHARE = 1e-2;
 
 const baseSeed = Number(process.env["ODE_BVP_SEED"] ?? Date.now() % 1_000_000);
 
-interface ReferenceCase {
-  formula: string;
-  rows: number[][] | null;
-  tol: number;
-}
-
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "tol") === "number" &&
-  (Reflect.get(value, "rows") === null || isMatrix(Reflect.get(value, "rows")));
-
-const cases = referenceCases("ode-bvp-reference.json", isReferenceCase);
-
-const spilled = (formula: string): unknown[][] => spilledBeside(formula, [[""]]);
-
-const close = (actual: unknown, expected: number, tolerance: number): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));
+const cases = odeCases("ode-bvp-reference.json", "tol");
 
 describe("ODE.BVP agrees with scipy's solve_bvp", () => {
   cases.forEach(({ formula, rows, tol }) => {
@@ -47,11 +29,7 @@ describe("ODE.BVP agrees with scipy's solve_bvp", () => {
       if (rows === null) return assert.deepEqual(answer, [["#NUM!"]]);
       assert.equal(answer.length, rows.length, "a row per mesh point");
       answer.forEach((row, r) => assert.equal(row.length, rows[r]?.length, `row ${r}'s width`));
-      rows.forEach((row, r) =>
-        row.forEach((expected, c) =>
-          assert.ok(close(answer[r]?.[c], expected, TOL_SHARE * tol), `row ${r} column ${c}: ${String(answer[r]?.[c])} vs ${expected}`),
-        ),
-      );
+      expectRowsAgree(answer, rows, TOL_SHARE * tol);
     });
   });
 });
@@ -62,7 +40,7 @@ describe("closed forms", () => {
       "=ODE.BVP(LAMBDA(x, y, HSTACK(INDEX(y, 2), -INDEX(y, 1))), LAMBDA(ya, yb, HSTACK(INDEX(ya, 1), INDEX(yb, 1) - 1)), SEQUENCE(11, 1, 0, 0.1), 0, 1E-8)",
     );
     rows.forEach(([x, y, slope]) => {
-      assert.ok(typeof x === "number" && close(y, Math.sin(x) / Math.sin(1), 1e-8) && close(slope, Math.cos(x) / Math.sin(1), 1e-7), String(x));
+      assert.ok(typeof x === "number" && isNear(y, Math.sin(x) / Math.sin(1), 1e-8) && isNear(slope, Math.cos(x) / Math.sin(1), 1e-7), String(x));
     });
   });
 
@@ -71,7 +49,7 @@ describe("closed forms", () => {
     assert.equal(rows.length, 3);
     rows.forEach((row, j) => {
       assert.equal(row.length, 2);
-      assert.ok(close(row[0], j / 2, 1e-15) && close(row[1], (j / 2) ** 2 / 2, 1e-12), String(row));
+      assert.ok(isNear(row[0], j / 2, 1e-15) && isNear(row[1], (j / 2) ** 2 / 2, 1e-12), String(row));
     });
   });
 
@@ -81,7 +59,7 @@ describe("closed forms", () => {
       rows.map(([x]) => x),
       [0, 1, 3],
     );
-    rows.forEach(([x, y, slope]) => assert.ok(typeof x === "number" && close(y, 2 - 2 * x, 1e-10) && close(slope, -2, 1e-10), String(x)));
+    rows.forEach(([x, y, slope]) => assert.ok(typeof x === "number" && isNear(y, 2 - 2 * x, 1e-10) && isNear(slope, -2, 1e-10), String(x)));
   });
 });
 

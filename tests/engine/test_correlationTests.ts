@@ -10,15 +10,13 @@ import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { isClose } from "./scipyReference.ts";
 import { seededRandom, pick, type Random } from "./seededRandom.ts";
 import { correlationTail, kendallExactTail } from "../../src/engine/functions/correlation-tests-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 const RELATIVE_TOLERANCE = 1e-9;
-const ABSOLUTE_FLOOR = 1e-300;
-
-const isClose = (actual: unknown, expected: number, tolerance = RELATIVE_TOLERANCE, floor = ABSOLUTE_FLOOR): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
 
 /** A fixture value: a number written in full, or an error's text. */
 const matches = (actual: CellValue | undefined, expected: string): boolean =>
@@ -36,7 +34,6 @@ interface MatrixCase {
   values: string[][];
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 const isColumnsOf =
   (isCell: (cell: unknown) => boolean) =>
   (value: unknown): boolean =>

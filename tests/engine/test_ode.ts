@@ -6,37 +6,19 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
-import { referenceCases } from "./referenceFixture.ts";
-import { isObject } from "./referenceTableCase.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { expectRowsAgree, odeCases, spilled } from "./odeReference.ts";
+import { isNear } from "./tableNumbers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { MAX_EVALUATIONS, solveOde, timesFit, type OdeMethod } from "../../src/engine/functions/ode-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { isMatrix } from "./fixtureGuards.ts";
 
 // scipy and the engine take the same steps; what is left is rounding, which an error norm at rounding level
 // carries into the next step's size. Rows must agree within this share of the case's rtol, or the floor.
 const RTOL_SHARE = 1e-3;
 const AGREEMENT_FLOOR = 1e-9;
 
-interface ReferenceCase {
-  formula: string;
-  rows: number[][] | null;
-  rtol: number;
-}
-
-const isReferenceCase = (value: unknown): value is ReferenceCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "rtol") === "number" &&
-  (Reflect.get(value, "rows") === null || isMatrix(Reflect.get(value, "rows")));
-
-const cases = referenceCases("ode-reference.json", isReferenceCase);
-
-const spilled = (formula: string): unknown[][] => spilledBeside(formula, [[""]]);
-
-const close = (actual: unknown, expected: number, tolerance: number): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));
+const cases = odeCases("ode-reference.json", "rtol");
 
 describe("ODE.SOLVE agrees with scipy's solve_ivp", () => {
   cases.forEach(({ formula, rows, rtol }) => {
@@ -45,9 +27,7 @@ describe("ODE.SOLVE agrees with scipy's solve_ivp", () => {
       if (rows === null) return assert.deepEqual(answer, [["#NUM!"]]);
       assert.equal(answer.length, rows.length, "the same number of rows, so the same steps");
       const agreement = Math.max(AGREEMENT_FLOOR, RTOL_SHARE * rtol);
-      rows.forEach((row, r) =>
-        row.forEach((expected, c) => assert.ok(close(answer[r]?.[c], expected, agreement), `row ${r} column ${c}: ${String(answer[r]?.[c])} vs ${expected}`)),
-      );
+      expectRowsAgree(answer, rows, agreement);
     });
   });
 });
@@ -55,10 +35,10 @@ describe("ODE.SOLVE agrees with scipy's solve_ivp", () => {
 describe("closed forms", () => {
   it("decay and the harmonic oscillator at tight tolerances", () => {
     const decay = spilled("=ODE.SOLVE(LAMBDA(t, y, -0.5*y), {0, 10}, 2, SEQUENCE(11, 1, 0), , 1E-10, 1E-12)");
-    decay.forEach(([t, y]) => assert.ok(typeof t === "number" && close(y, 2 * Math.exp(-t / 2), 1e-8), `${String(t)} ${String(y)}`));
+    decay.forEach(([t, y]) => assert.ok(typeof t === "number" && isNear(y, 2 * Math.exp(-t / 2), 1e-8), `${String(t)} ${String(y)}`));
     const oscillator = spilled('=ODE.SOLVE(LAMBDA(t, y, HSTACK(INDEX(y, 2), -INDEX(y, 1))), {0, 6}, {1, 0}, {1;2;3;6}, "DOP853", 1E-10, 1E-12)');
     oscillator.forEach(([t, position, velocity]) => {
-      assert.ok(typeof t === "number" && close(position, Math.cos(t), 1e-8) && close(velocity, -Math.sin(t), 1e-8), String(t));
+      assert.ok(typeof t === "number" && isNear(position, Math.cos(t), 1e-8) && isNear(velocity, -Math.sin(t), 1e-8), String(t));
     });
   });
 
@@ -68,7 +48,7 @@ describe("closed forms", () => {
       rows.map(([t]) => t),
       [1, 0.5, 0],
     );
-    rows.forEach(([t, y]) => assert.ok(typeof t === "number" && close(y, Math.exp(t), 1e-8)));
+    rows.forEach(([t, y]) => assert.ok(typeof t === "number" && isNear(y, Math.exp(t), 1e-8)));
   });
 });
 
@@ -148,7 +128,7 @@ describe(`generated problems (seed ${baseSeed}; rerun with ODE_SEED=${baseSeed})
           rows.map(({ t }) => t),
           times,
         );
-        rows.forEach(({ t, y }) => assert.ok(close(y[0], start * Math.exp(rate * t), 1e-7), `${method} ${rate} ${start} ${t}`));
+        rows.forEach(({ t, y }) => assert.ok(isNear(y[0], start * Math.exp(rate * t), 1e-7), `${method} ${rate} ${start} ${t}`));
       });
     });
   });

@@ -6,6 +6,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { isObject } from "./referenceTableCase.ts";
+import { isNear } from "./tableNumbers.ts";
 import type { Random } from "./seededRandom.ts";
 
 export type Cells = (number | string)[][];
@@ -41,19 +42,25 @@ export function exactSpill(formula: string, rows: SheetRows, height: number, wid
 
 export const firstCell = (formula: string, rows: SheetRows): CellValue => spilledBlock(formula, rows, 1, 1)[0]?.[0] ?? "";
 
-/** Every number within `tolerance` of the expected, relative to the larger of 1 and its magnitude. */
-export function expectClose(actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void {
+/** As many rows as expected, and every expected number matched, by `matches`, by the cell in its place. */
+export function expectEachCell(
+  actual: readonly (readonly CellValue[])[],
+  expected: readonly (readonly number[])[],
+  label: string,
+  matches: (cell: CellValue | undefined, value: number) => boolean,
+): void {
   assert.equal(actual.length, expected.length, `${label}: rows`);
   expected.forEach((row, r) =>
     row.forEach((value, c) => {
       const cell = actual[r]?.[c];
-      assert.ok(
-        typeof cell === "number" && Math.abs(cell - value) <= tolerance * Math.max(1, Math.abs(value)),
-        `${label} [${r}][${c}]: ${String(cell)} vs ${value}`,
-      );
+      assert.ok(matches(cell, value), `${label} [${r}][${c}]: ${String(cell)} vs ${value}`);
     }),
   );
 }
+
+/** Every number within `tolerance` of the expected, relative to the larger of 1 and its magnitude. */
+export const expectClose = (actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void =>
+  expectEachCell(actual, expected, label, (cell, value) => isNear(cell, value, tolerance));
 
 /** The block's numbers, after checking every cell holds one (a cell past the spill reads as blank). */
 export const numbersOf = (block: CellValue[][]): number[][] =>

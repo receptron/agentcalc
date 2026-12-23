@@ -14,6 +14,7 @@ import { residualChangeSign } from "../../src/engine/functions/dyadic-sum-math.t
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { isNumbers } from "./fixtureGuards.ts";
+import { isNear } from "./tableNumbers.ts";
 
 // scipy's bvls and nnls stop at their own rounding; relative to max(1, |value|).
 const PINNED = 1e-9;
@@ -42,8 +43,7 @@ const isReferenceCase = (value: unknown): value is ReferenceCase =>
 
 const cases = referenceCases("bounded-least-squares-reference.json", isReferenceCase);
 const spilled = (formula: string): CellValue[] => spilledBeside(formula, [[""]]).flat();
-const near = (actual: CellValue | undefined, expected: number): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= PINNED * Math.max(1, Math.abs(expected));
+const near = (actual: CellValue | undefined, expected: number): boolean => isNear(actual, expected, PINNED);
 
 function checkReference(each: ReferenceCase): void {
   const answer = spilled(each.formula);

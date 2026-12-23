@@ -10,3 +10,9 @@ export function referenceCases<T>(fileName: string, isCase: (value: unknown) => 
   assert.ok(Array.isArray(cases) && cases.length > 0 && cases.every(isCase), `${fileName} holds cases`);
   return cases.filter(isCase);
 }
+
+/** The entries of `fixtures/<fileName>`, a top-level list, that `isCase` accepts; any other entry is skipped. */
+export function listedCases<T>(fileName: string, isCase: (value: unknown) => value is T): T[] {
+  const parsed: unknown = JSON.parse(readFileSync(new URL(`./fixtures/${fileName}`, import.meta.url), "utf8"));
+  return Array.isArray(parsed) ? parsed.filter(isCase) : [];
+}
