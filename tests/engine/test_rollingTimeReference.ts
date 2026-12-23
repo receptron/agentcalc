@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeReference, isCellList, pandasReference, tableAnswer } from "./pandasReference.ts";
+import { agreesWithPandas, describeReference, isCellList, pandasReference, tableAnswer } from "./pandasReference.ts";
 
 interface RollingTimeCase {
   window: string;
@@ -58,8 +58,6 @@ function expectedAt(each: RollingTimeCase, point: number): CellValue | undefined
   return expected === "#N/A" ? TOO_FEW_POINTS[each.function] : expected;
 }
 
-const agrees = (actual: CellValue | undefined, expected: CellValue | undefined): boolean =>
-  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
 
 describeReference(
   "ROLLING over a duration against pandas",
@@ -73,7 +71,7 @@ describeReference(
     assert.equal(answers.length, each.values.length, JSON.stringify(answers));
     answers.forEach((answer, point) => {
       const expected = expectedAt(each, point);
-      assert.ok(agrees(answer, expected), `point ${point}: ${String(answer)} vs ${String(expected)}`);
+      assert.ok(agreesWithPandas(answer, expected), `point ${point}: ${String(answer)} vs ${String(expected)}`);
     });
   },
 );

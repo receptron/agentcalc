@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { closeToPandas, describeColumnReference, isCellList, isNumberList, pandasReference } from "./pandasReference.ts";
+import { agreesWithPandas, describeColumnReference, isCellList, isNumberList, pandasReference } from "./pandasReference.ts";
 
 interface QuantileCase {
   function: "QUANTILE";
@@ -58,12 +58,10 @@ const columnLiteral = (numbers: readonly number[]): string => `{${numbers.join("
 const quantilesOf = (fractions: readonly [number, number][]): string =>
   `${columnLiteral(fractions.map(([numerator]) => numerator))}/${columnLiteral(fractions.map(([, denominator]) => denominator))}`;
 
-const agrees = (actual: CellValue | undefined, expected: number | string | null): boolean =>
-  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
 
 const assertAgrees = (answers: CellValue[], expected: readonly (number | string | null)[]): void => {
   assert.equal(answers.length, expected.length, JSON.stringify(answers));
-  expected.forEach((cell, point) => assert.ok(agrees(answers[point], cell), `point ${point}: ${String(answers[point])} vs ${String(cell)}`));
+  expected.forEach((cell, point) => assert.ok(agreesWithPandas(answers[point], cell), `point ${point}: ${String(answers[point])} vs ${String(cell)}`));
 };
 
 describeColumnReference(
