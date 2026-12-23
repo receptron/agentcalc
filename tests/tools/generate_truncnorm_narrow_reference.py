@@ -7,7 +7,8 @@
 At 400 bits the mass of [lo, hi] is Q(lo) − Q(hi) on a half-line, Q(x) = erfc(x/√2)/2, and 1 − Q(−a) − Q(b) across 0,
 so a narrow interval keeps its digits. The CDF and SF at y are the masses of [a, y] and [y, b] over that of [a, b], the
 PDF φ(y) over it, and the quantile at q is bisected in y over [a, b] to far past a double's digits. Python's float of
-an mpf rounds correctly, and every input is a double.
+an mpf rounds a normal value correctly; a subnormal root is rounded to its grid in mpmath (extreme_case), since the
+bisected value is itself rounded once already. Every input is a double.
 
 Writes tests/engine/fixtures/truncnorm-narrow-reference.json, which tests/engine/test_truncnormNarrow.ts compares
 DIST's truncnorm against.
@@ -47,6 +48,7 @@ PPF_EXAMPLES = [(1 - 2**-53, -0.00390625, 0.001953125), (1e-20, 0.05859375, 10.0
 # past exp's range, a representable subnormal tail, the median of a nearly symmetric interval, intervals a subnormal
 # or two wide, and each one's mirror.
 SMALLEST = 5e-324
+SMALLEST_NORMAL = 2.0**-1022
 ROOT_MAX = 1.3407807929942596e154
 MAX_DOUBLE = 1.7976931348623157e308
 NEXT_BELOW_MAX = 1.7976931348623155e308
@@ -114,6 +116,32 @@ EXTREMES = [
     ("cdf", -(2**-8) + 2**-61, -(2**-8), 1.0),
     ("sf", 2**-8 - 2**-61, -1.0, 2**-8),
     ("ppf", 2.52277e-19, -(2**-8), 1.0),
+    # Subnormal q. Where a ≤ -1 the CDF near the root is solved in logs: across 0, below 0, a vast lower half, an
+    # interval symmetric about 0, and one whose root is the upper of its two neighbouring doubles. Where a > -1 the CDF
+    # itself answers: a root within a unit of a tiny positive end, and positive roots where the lower end is a negative
+    # subnormal. Then normal q from the smallest one up, solved by the CDF itself.
+    ("ppf", SMALLEST, -40.0, 0.1),
+    ("ppf", SMALLEST, -100.0, -1.0),
+    ("ppf", 1e-310, -100.0, -1.0),
+    ("ppf", 1e-320, -1e60, -1.0),
+    ("ppf", SMALLEST, -38.5, 38.5),
+    ("ppf", 4 * SMALLEST, -200.0, -50.0),
+    ("ppf", 1e-320, 1e-300, 1.0),
+    ("ppf", 1e-320, -SMALLEST, 10.0),
+    ("ppf", 2 * SMALLEST, -SMALLEST, 10.0),
+    ("ppf", 1e-310, -1e-322, 1.0),
+    ("ppf", SMALLEST_NORMAL, -37.446999999999996, 1.0),
+    ("ppf", 2.5e-308, -100.0, -1.0),
+    ("ppf", 3e-308, -40.0, 0.1),
+]
+# ln CDF (x, a, b) where the CDF is subnormal or below the doubles, a ≤ -1: across 0, below 0 by the mirror's SF, one
+# double above a far lower end, and a CDF of about e^-1253 that rounds to 0.
+LOG_CDFS = [
+    (-38.48341816552419, -40.0, 0.1),
+    (-38.51520294644469, -100.0, -1.0),
+    (-39.99999999999999, -40.0, 0.1),
+    (-99.99999999999999, -100.0, -1.0),
+    (-50.0, -100.0, -1.0),
 ]
 # mpmath's erfc overflows a float past about 1e154; well before that Q's asymptotic series serves.
 ASYMPTOTIC_FROM = 10**6
@@ -239,6 +267,9 @@ def extreme_case(kind, x, a, b):
     total = mass(a, b)
     if kind == "ppf":
         value = quantile(x, a, b, total, EXTREME_BISECTIONS)
+        # A subnormal root is rounded to its grid in mpmath, as float() of a wider value may round it twice.
+        if abs(value) < SMALLEST_NORMAL:
+            return {"kind": kind, "x": x, "a": a, "b": b, "value": float(mpmath.nint(value / SMALLEST)) * SMALLEST}
     elif kind == "pdf":
         value = mpmath.exp(-mpmath.mpf(x) ** 2 / 2) / mpmath.sqrt(2 * mpmath.pi) / total
     else:
@@ -312,6 +343,7 @@ def main():
     fits = [fit_case(sample) for sample in FIT_SAMPLES]
     held = [held_case(sample, loc) for sample, loc in FIT_HELD]
     tail_parts = [{"x": x, "y": y, "value": float(mass(x, y) / min(1, y - x))} for x, y in TAIL_PARTS]
+    log_cdfs = [{"x": x, "a": a, "b": b, "value": float(mpmath.log(mass(a, x) / mass(a, b)))} for x, a, b in LOG_CDFS]
     payload = {
         "mpmath": mpmath.__version__,
         "seed": SEED,
@@ -322,9 +354,10 @@ def main():
         "fits": fits,
         "heldFits": held,
         "tailParts": tail_parts,
+        "logCdfs": log_cdfs,
     }
     FIXTURE.write_text(json.dumps(payload, indent=1) + "\n")
-    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held) + len(tail_parts)
+    count = len(examples) + len(drawn) + len(quantiles) + len(extremes) + len(fits) + len(held) + len(tail_parts) + len(log_cdfs)
     print(f"{count} cases -> {FIXTURE}")
 
 

@@ -17,6 +17,8 @@ import {
   tailMassPer,
   normalHazard,
   tailRatio,
+  truncatedNormalLogCdf,
+  truncatedNormalLogCdfAtMiddle,
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
 } from "../../src/engine/functions/truncnorm-mass-math.ts";
@@ -85,6 +87,7 @@ const QUANTILES = listOf("quantiles").filter(isQuantileRow);
 const EXTREMES = listOf("extremes").filter(isExtremeRow);
 const FITS = listOf("fits").filter(isFitRow);
 const HELD_FITS = listOf("heldFits").filter((row): row is FitRow & { held: number } => isFitRow(row) && hasNumbers(row, ["held"]));
+const LOG_CDFS = listOf("logCdfs").filter((row): row is { x: number; a: number; b: number; value: number } => hasNumbers(row, ["x", "a", "b", "value"]));
 const TAIL_PARTS = listOf("tailParts").filter((row): row is { x: number; y: number; value: number } => hasNumbers(row, ["x", "y", "value"]));
 
 const unitsOff = (found: number, expected: number): number => Math.abs(found - expected) / (Math.abs(expected) * UNIT);
@@ -373,6 +376,103 @@ describe("truncnorm at the doubles' extremes", () => {
         assert.ok(cdf >= 0 && cdf <= 1 && sf >= 0 && sf <= 1, `${JSON.stringify([y, a, b])}: ${cdf}, ${sf}`);
       });
     });
+  });
+});
+
+/** Intervals whose lower end is far enough out that a subnormal q is solved in logs. */
+const LOG_TAILS = [
+  { a: -40, b: 0.1 },
+  { a: -100, b: -1 },
+  { a: -38.5, b: 38.5 },
+  { a: -100, b: 0.4 },
+  { a: -200, b: 13 / 300 },
+];
+// Doubles below the y where the CDF crosses 2^-960 at which the switch sweep starts.
+const SWITCH_SPAN = 20;
+
+describe("truncnorm's ln CDF where the CDF is subnormal", () => {
+  it("has ln CDF within a few units of mpmath's where the CDF is subnormal or below the doubles", () => {
+    assert.ok(LOG_CDFS.length > 0);
+    LOG_CDFS.forEach(({ x, a, b, value }) => {
+      const found = truncatedNormalLogCdf(x, a, b);
+      assert.ok(isWithinUnits(found, value, TAIL_UNITS), `${JSON.stringify([x, a, b])}: ${found} against ${value}`);
+    });
+  });
+
+  it("answers a quantile at a subnormal q, and one just above the subnormals, as mpmath's double where a ≤ -1", () => {
+    const rows = EXTREMES.filter(({ kind, x }) => kind === "ppf" && x < 2 ** -1000);
+    assert.ok(rows.some(({ x }) => x < 2 ** -1022) && rows.some(({ x }) => x >= 2 ** -1022));
+    assert.ok(rows.filter(({ a }) => a <= -1).length > 0);
+    rows.forEach((row) => {
+      const found = viaDist("ppf", row.x, row.a, row.b);
+      const exact = row.a <= -1;
+      assert.ok(exact ? found === row.value : isWithinUnits(found, row.value, QUANTILE_UNITS), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
+    });
+  });
+
+  it("has ln CDF and its middle agree with the plain logs where those are normal, and keep both branches, across the switch", () => {
+    const counts = { pointNormal: 0, pointRouted: 0, middleNormal: 0, middleRouted: 0, middleInside: 0 };
+    LOG_TAILS.forEach(({ a, b }) => {
+      const start = Array.from({ length: SWITCH_SPAN }).reduce<number>((y) => nextAfter(y, -Infinity), truncnorm.ppf(2 ** -960, [a, b]));
+      const ys = doublesFrom(start, SWEEP);
+      ys.slice(1).forEach((high, at) => {
+        const low = ys[at] ?? a;
+        const [atLow, atHigh] = [truncatedNormalLogCdf(low, a, b), truncatedNormalLogCdf(high, a, b)];
+        const middle = truncatedNormalLogCdfAtMiddle(low, high, a, b);
+        assert.ok(middle >= atLow && middle <= atHigh, JSON.stringify([low, high, a, b]));
+        const [{ cdf }, plainMiddle] = [truncatedNormalTails(low, a, b), truncatedNormalTailsAtMiddle(low, high, a, b).cdf];
+        if (cdf >= 2 ** -960) {
+          counts.pointNormal += 1;
+          assert.equal(atLow, Math.log(cdf));
+        } else counts.pointRouted += 1;
+        if (plainMiddle >= 2 ** -960) {
+          counts.middleNormal += 1;
+          assert.equal(middle, Math.log(plainMiddle));
+        } else {
+          counts.middleRouted += 1;
+          if (middle > atLow && middle < atHigh) counts.middleInside += 1;
+        }
+      });
+    });
+    assert.ok(
+      Object.values(counts).every((count) => count > 0),
+      JSON.stringify(counts),
+    );
+  });
+
+  it("answers a quantile that never falls as q rises through the subnormals and across the smallest normal", () => {
+    const [step, normal] = [Number.MIN_VALUE, 2 ** -1022];
+    const qs = [...Array.from({ length: SWEEP }, (_, k) => normal + (k - SWEEP / 2) * step), ...Array.from({ length: 75 }, (_, e) => 2 ** (e - 1074))];
+    qs.sort((p, q) => p - q);
+    [...LOG_TAILS, { a: 0, b: 1 }, { a: -3e-308, b: 10 }, { a: -step, b: 10 }].forEach(({ a, b }) => {
+      const ys = qs.map((q) => truncnorm.ppf(q, [a, b]));
+      ys.slice(1).forEach((y, at) => assert.ok(y >= (ys[at] ?? a), JSON.stringify([qs[at + 1], a, b])));
+    });
+  });
+});
+
+describe("truncnorm's ln CDF outside its routes and at huge probes", () => {
+  it("answers NaN for ln CDF below 2^-960 with a lower end above -1, which its routes do not cover", () => {
+    assert.ok(Number.isNaN(truncatedNormalLogCdf(1e-320, 0, 1)));
+    assert.ok(Number.isNaN(truncatedNormalLogCdfAtMiddle(0, Number.MIN_VALUE, 0, 1)));
+    assert.equal(truncatedNormalLogCdf(0.5, 0, 1), Math.log(truncatedNormalTails(0.5, 0, 1).cdf));
+  });
+
+  it("switches ln CDF and its middle to NaN exactly where the CDF drops below 2^-960 with a lower end above -1", () => {
+    const [b, low] = [2 ** -61, 2 ** -1021];
+    const below = low - Number.MIN_VALUE;
+    assert.equal(truncatedNormalLogCdf(low, 0, b), Math.log(2 ** -960));
+    assert.ok(Number.isNaN(truncatedNormalLogCdf(below, 0, b)));
+    assert.equal(truncatedNormalLogCdfAtMiddle(low, nextAfter(low, Infinity), 0, b), Math.log(2 ** -960));
+    assert.ok(Number.isNaN(truncatedNormalLogCdfAtMiddle(below - Number.MIN_VALUE, below, 0, b)));
+  });
+
+  it("has ln CDF finite or -Infinity, never NaN, at huge negative probes", () => {
+    [-1.5e154, -1e200, -1e308].forEach((y) => {
+      const found = truncatedNormalLogCdf(y, -1e308, 1);
+      assert.ok(!Number.isNaN(found) && found < 0, `${y}: ${found}`);
+    });
+    assert.ok(Math.abs(truncatedNormalLogCdf(-1.5e154, -1e308, 1) / -1.125e308 - 1) < 1e-12);
   });
 });
 
