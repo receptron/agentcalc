@@ -91,7 +91,7 @@ describe("the cumulative incidence at its edges", () => {
   it("keeps a finite variance where everyone at risk has an event of different causes", () => {
     assert.deepEqual(spilledBeside("=CUMINC({1,1},{1,2})", SHEET)[1]?.slice(0, 6), [1, 2, 1, 1, 0.5, 0.125]);
   });
-  it("is exactly 1, with variance 0 and no interval, once every subject has had the cause", () => {
+  it("is exactly 1, with variance 0 and no interval, once everyone still at risk has the cause and no other cause came before", () => {
     const [step] = cumulativeIncidence(subjectsOf([1, 1, 1], ["cause", "cause", "cause"]));
     assert.deepEqual(step, { time: 1, atRisk: 3, events: 3, competing: 0, incidence: 1, variance: 0, lower: null, upper: null });
     const after = spilledBeside("=CUMINC({1,2,3,3,4,4,4},{1,0,1,1,1,1,1})", SHEET).at(-1);
@@ -245,12 +245,33 @@ describe("GRAY.TEST where cmprsk's sums meet their edges", () => {
     orders.forEach((order) => assertTest(grayTest(labelled(rows(2000), order), 3), 0.00062454720484074922, 0.99968777514990614));
     orders.forEach((order) => assert.deepEqual(grayTest(labelled(rows(4000), order), 3), DIV_ZERO_ERROR, order.join("")));
   });
+});
+
+describe("GRAY.TEST's refusals", () => {
+  it("refuses a covariance whose terms cancel exactly, which rounding alone leaves non-zero", () => {
+    const repeated = (count: number, duration: number, exit: Exit, group: number): CompetingSubject[] =>
+      Array.from({ length: count }, () => ({ duration, exit, group }));
+    const before = [...repeated(12, 1, "competing", 0), ...repeated(2, 2, "censored", 0)];
+    const causeInBoth = [
+      ...before,
+      ...repeated(1, 3, "cause", 0),
+      ...repeated(1, 4, "censored", 0),
+      ...repeated(7, 3, "cause", 1),
+      ...repeated(1, 4, "censored", 1),
+    ];
+    const causeInOne = [...before, ...repeated(2, 4, "censored", 0), ...repeated(8, 3, "cause", 1)];
+    assert.deepEqual(grayTest(causeInBoth, 2), DIV_ZERO_ERROR);
+    assert.deepEqual(grayTest(causeInOne, 2), DIV_ZERO_ERROR);
+  });
   it("refuses past its work limit, and an absent cause before that", () => {
     const groups = (count: number, exit: Exit): CompetingSubject[] => Array.from({ length: count }, (_unused, at) => ({ duration: at + 1, exit, group: at }));
     assert.ok("chisq" in grayTest(groups(99, "cause"), 99));
     assert.deepEqual(grayTest(groups(100, "cause"), 100), NUM_ERROR);
     assert.deepEqual(grayTest(groups(100, "competing"), 100), DIV_ZERO_ERROR);
   });
+});
+
+describe("GRAY.TEST's other answers", () => {
   it("answers a negative statistic, as cmprsk does, where its tie correction leaves the covariance indefinite", () => {
     const rows: [number, Exit, string][] = [
       ...Array.from({ length: 9 }, (): [number, Exit, string] => [1, "competing", "A"]),

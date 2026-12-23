@@ -20,7 +20,7 @@ cause's cumulative incidence is the same in every group.
   multiplied by zero; it is left out, so the variance stays finite where lifelines and scikit-survival have NaN.
 - GRAY.TEST spills `chisq`, `pvalue`, `df` for the given cause, as cmprsk's `cuminc(...)$Tests` (rho = 0, no strata), ties
   corrected as cmprsk corrects them. The statistic is taken in orthonormal contrasts, so the rank rule does not depend on the
-  groups' order. Fewer than two groups, an absent cause, or a singular covariance is `#DIV/0!`; past a work limit `#NUM!`.
+  groups' order. Fewer than two groups, an absent cause, or a covariance whose smallest singular value does not clear 1e-7 times both its largest and the magnitude of the terms that built it is `#DIV/0!`; past a work limit `#NUM!`.
 
 ## References
 
