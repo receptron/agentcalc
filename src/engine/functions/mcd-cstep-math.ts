@@ -2,12 +2,13 @@
  * scikit-learn 1.10's concentration steps for the minimum covariance determinant (`_c_step` and
  * `select_candidates` in sklearn/covariance/_robust_covariance.py): from a start, keep the h rows nearest
  * the current location in the current covariance's Mahalanobis distance, refit, and repeat while the log
- * determinant falls. Ties at the h-th distance keep the earlier row. Pure.
+ * determinant falls. Ties at the h-th distance keep the row met first in the rows a step looks at. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { dot } from "./linear-algebra-math";
-import { inverse, type Matrix } from "./matrix-math";
+import type { Matrix } from "./matrix-math";
+import { isSingularSupport, pseudoInverse } from "./mcd-precision-math";
 import { logDeterminant } from "./mixedlm-likelihood-math";
 import { permutation } from "./sample-math";
 
@@ -50,7 +51,7 @@ export function squaredDistances(rows: readonly (readonly number[])[], location:
   });
 }
 
-/** The indices of the `count` smallest distances, ascending by index; a tie keeps the earlier row. */
+/** The indices of the `count` smallest distances, ascending by index; a tie keeps the earlier index. */
 export function nearest(distances: readonly number[], count: number): number[] {
   const order = distances.map((_, index) => index).sort((a, b) => (distances[a] ?? 0) - (distances[b] ?? 0) || a - b);
   return order.slice(0, count).sort((a, b) => a - b);
@@ -61,6 +62,7 @@ function fitted(rows: Matrix, support: number[]): Read<Omit<Estimate, "distances
   const chosen = support.map((index) => rows[index] ?? []);
   const location = meanOf(chosen);
   const covariance = biasedCovariance(chosen, location);
+  if (isSingularSupport(chosen, covariance)) return NUM_ERROR;
   const logDet = logDeterminant(covariance);
   return logDet === null || !Number.isFinite(logDet) ? NUM_ERROR : { location, covariance, logDet, support };
 }
@@ -70,7 +72,7 @@ type Read<T> = T | SpreadsheetError;
 /** The h rows a start picks: the given ones, or those nearest its location. */
 function startSupport(rows: Matrix, size: number, start: Start): Read<number[]> {
   if (Array.isArray(start)) return start;
-  const precision = inverse(start.covariance);
+  const precision = pseudoInverse(start.covariance);
   return isSpreadsheetErrorValue(precision) ? precision : nearest(squaredDistances(rows, start.location, precision), size);
 }
 
@@ -90,7 +92,7 @@ interface Stepping {
 
 /** One step: the h rows nearest `current` in its covariance, refitted. */
 function stepped(rows: Matrix, size: number, state: Stepping): Read<Stepping> {
-  const precision = inverse(state.current.covariance);
+  const precision = pseudoInverse(state.current.covariance);
   if (isSpreadsheetErrorValue(precision)) return precision;
   const distances = squaredDistances(rows, state.current.location, precision);
   const next = fitted(rows, nearest(distances, size));

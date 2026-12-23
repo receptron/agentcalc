@@ -13,7 +13,8 @@ column the two ends of the shortest half can lie equally far from its middle, an
 keeps follows numpy's argsort order: those rows are recorded as rawEdgeTies. Cases cover the one-column
 path, the path up to 500 rows (a table whose seeds 0 and 1 reach different supports among them), the path
 past 500 rows below and at 1500, and past 1500, with outliers planted and without; a support fraction
-leaving p or fewer rows is not drawn, as its covariance is singular and the engine refuses it.
+leaving p or fewer rows is not drawn, as its covariance is singular and the engine refuses it. One case
+puts a column of tiny values beside whole numbers, where pinvh drops the small direction.
 Regenerate with:  uv run tests/tools/generate_mcd_reference.py
 """
 
@@ -99,6 +100,10 @@ for width in (1, 2, 3, 5):
 seed_sensitive = table(60, 3, 0)
 case(seed_sensitive, 0, None)
 case(seed_sensitive, 1, None)
+
+# A column of values around 1e-9 beside one of whole numbers: the covariance's small direction is below pinvh's cutoff, which
+# drops it, so the spike in row 4 is not an outlier to scikit-learn.
+case([[i, (10 if i == 4 else i % 2) * 1e-9] for i in range(10)], 0, 1.0)
 
 for rows, width in ((501, 2), (900, 3), (1500, 2), (1501, 2)):
     case(table(rows, width, rows // 10), rng.randrange(2**32), None)

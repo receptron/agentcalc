@@ -6,7 +6,9 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareCdf, chiSquareQuantile, chiSquareUpperQuantile } from "./distribution-families-math";
-import { inverse, type Matrix } from "./matrix-math";
+import type { Matrix } from "./matrix-math";
+import { isTooLargeToLayOut } from "./completeRows";
+import { isSingularSupport, pseudoInverse } from "./mcd-precision-math";
 import { bestRuns, biasedCovariance, meanOf, randomStarts, squaredDistances, type Estimate, type Scatter } from "./mcd-cstep-math";
 import { permutation } from "./sample-math";
 
@@ -68,15 +70,23 @@ function shortestHalfCentre(sorted: readonly number[], size: number): number {
   return average(centres);
 }
 
-/** A one-column raw fit at `location` resting on `support`: the support's variance, and distances in it. */
-function columnFit(values: readonly number[], location: number, support: boolean[]): RawFit {
-  const variance = biasedVariance(values.filter((_, index) => support[index]));
-  const precision = variance > 0 ? 1 / variance : 0;
+/** A one-column raw fit at `location` resting on `support`: the support's variance, and distances in it; #NUM! when the support is constant. */
+function columnFit(values: readonly number[], location: number, support: boolean[]): Read<RawFit> {
+  const kept = values.filter((_, index) => support[index]);
+  const variance = biasedVariance(kept);
+  if (
+    isSingularSupport(
+      kept.map((value) => [value]),
+      [[variance]],
+    )
+  )
+    return NUM_ERROR;
+  const precision = 1 / variance;
   return { location: [location], covariance: [[variance]], support, distances: values.map((value) => (value - location) ** 2 * precision) };
 }
 
 /** fast_mcd for one column: the h values nearest the shortest half's middle, or every value about the mean when h is n. */
-function oneColumnFit(values: readonly number[], size: number): RawFit {
+function oneColumnFit(values: readonly number[], size: number): Read<RawFit> {
   if (size >= values.length)
     return columnFit(
       values,
@@ -116,6 +126,7 @@ interface Layout {
 function subsetStarts(rows: Matrix, layout: Layout, nextWord: () => number): Read<Scatter[]> {
   const shuffled = permutation(rows.length, nextWord);
   const subsetSize = Math.ceil(layout.subsetRows * (layout.size / rows.length));
+  if (subsetSize <= (rows[0]?.length ?? 0)) return NUM_ERROR;
   const trials = Math.max(MIN_SUBSET_TRIALS, Math.floor(TOTAL_SUBSET_TRIALS / layout.subsets));
   const starts: Scatter[] = [];
   const failed = Array.from({ length: layout.subsets }, (_, at) => at).find((at) => {
@@ -189,17 +200,19 @@ export function reweighted(rows: Matrix, raw: RawFit): Read<McdFit> {
   const chosen = rows.filter((_, index) => support[index]);
   const location = meanOf(chosen);
   const scale = consistencyFactor(width, 1 - REWEIGHT_TAIL);
+  if (chosen.length <= width) return NUM_ERROR;
   const covariance = biasedCovariance(chosen, location).map((row) => row.map((value) => value * scale));
-  const precision = chosen.length > width ? inverse(covariance) : NUM_ERROR;
+  const precision = isSingularSupport(chosen, covariance) ? NUM_ERROR : pseudoInverse(covariance);
   if (isSpreadsheetErrorValue(precision)) return precision;
   return { location, covariance, support, distances: squaredDistances(rows, location, precision) };
 }
 
-/** MinCovDet(support_fraction, random_state).fit over `rows`; #NUM! for fewer than two rows, a support of no rows, or a
- *  singular covariance on the way. */
+/** MinCovDet(support_fraction, random_state).fit over `rows`; #NUM! for fewer than two rows, a support of p rows or fewer, a
+ *  covariance too large to lay out, or a singular support on the way. */
 export function minCovDet(rows: Matrix, fraction: number | null, nextWord: () => number): Read<McdFit> {
-  const size = supportSize(rows.length, rows[0]?.length ?? 0, fraction);
-  if (rows.length < 2 || size < 1) return NUM_ERROR;
+  const width = rows[0]?.length ?? 0;
+  const size = supportSize(rows.length, width, fraction);
+  if (rows.length < 2 || size <= width || isTooLargeToLayOut(width, width)) return NUM_ERROR;
   const raw = rawMcd(rows, size, nextWord);
   return isSpreadsheetErrorValue(raw) ? raw : reweighted(rows, raw);
 }

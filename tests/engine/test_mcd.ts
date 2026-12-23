@@ -6,9 +6,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { minCovDet, rawMcd, supportSize } from "../../src/engine/functions/mcd-math.ts";
+import { minCovDet, rawMcd, REWEIGHT_TAIL, supportSize } from "../../src/engine/functions/mcd-math.ts";
 import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
-import type { CellValue } from "../../src/engine/types.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
+import { chiSquareUpperQuantile } from "../../src/engine/functions/distribution-families-math.ts";
+import { nearest } from "../../src/engine/functions/mcd-cstep-math.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // The engine sums in another order than numpy; a near-singular covariance of a few rows magnifies that in the distances.
 const VALUE_TOLERANCE = 1e-9;
@@ -93,7 +96,7 @@ describe("MCD against scikit-learn's MinCovDet", () => {
 });
 
 // A planted outlier in row 6 of a tight cloud.
-const TABLE: CellValue[][] = [
+const TABLE: StoredCellValue[][] = [
   [1.02, 2.11],
   [0.95, 1.98],
   [1.1, 2.03],
@@ -106,14 +109,19 @@ const TABLE: CellValue[][] = [
   [1.01, 2.01],
 ];
 
-const fitOf = (rows: readonly CellValue[][]): ReturnType<typeof minCovDet> =>
-  minCovDet(
-    rows.filter((row) => row.every((cell) => typeof cell === "number")).map((row) => row.flatMap((cell) => (typeof cell === "number" ? [cell] : []))),
-    null,
-    mersenneTwister(0),
-  );
+const numbersOf = (rows: readonly StoredCellValue[][]): number[][] =>
+  rows.filter((row) => row.every((cell) => typeof cell === "number")).map((row) => row.flatMap((cell) => (typeof cell === "number" ? [cell] : [])));
 
-describe("MCD's parts and arguments", () => {
+const fitOf = (rows: readonly StoredCellValue[][], fraction: number | null = null): ReturnType<typeof minCovDet> =>
+  minCovDet(numbersOf(rows), fraction, mersenneTwister(0));
+
+const seedCase = (seed: number): McdCase => {
+  const found = cases.find(({ rows, seed: caseSeed }) => rows.length === 60 && (rows[0]?.length ?? 0) === 3 && caseSeed === seed);
+  assert.ok(found);
+  return found;
+};
+
+describe("MCD's parts", () => {
   it("spills the covariance by default, the location as a row, and columns beside the rows", () => {
     const fit = fitOf(TABLE);
     assert.ok("location" in fit);
@@ -121,31 +129,77 @@ describe("MCD's parts and arguments", () => {
     assert.deepEqual(spilledBeside('=MCD(A1:B10, "location")', TABLE), [fit.location]);
     assert.deepEqual(spilledColumnBeside('=MCD(A1:B10, "distance")', TABLE), fit.distances.map(Math.sqrt));
     assert.deepEqual(spilledColumnBeside('=MCD(A1:B10, "support")', TABLE), fit.support);
-    const outliers = spilledColumnBeside('=MCD(A1:B10, "OUTLIERS")', TABLE);
-    assert.deepEqual(outliers, [false, false, false, false, false, true, false, false, false, false]);
+    assert.deepEqual(spilledColumnBeside('=MCD(A1:B10, "OUTLIERS")', TABLE), [false, false, false, false, false, true, false, false, false, false]);
   });
 
-  it("leaves out a row with a blank or text and answers it blank, and takes seed 0 when left out", () => {
-    const gapped = TABLE.map((row, at) => (at === 2 ? [row[0] ?? "", "x"] : row));
+  it("follows the seed, and flags outliers by the final distance, apart from the support", () => {
+    const cutoff = chiSquareUpperQuantile(REWEIGHT_TAIL, 3);
+    [0, 1].forEach((seed) => {
+      const reference = seedCase(seed);
+      assert.deepEqual(spilledColumnBeside(`=MCD(A1:C60, "support", ${seed})`, reference.rows), reference.support, `seed ${seed}`);
+      const flagged = reference.distances.map((distance) => !(distance < cutoff));
+      assert.deepEqual(spilledColumnBeside(`=MCD(A1:C60, "outliers", ${seed})`, reference.rows), flagged, `seed ${seed}`);
+    });
+    const reference = seedCase(0);
+    assert.ok(reference.support.some((kept, row) => kept && !(Number(reference.distances[row]) < cutoff)));
+  });
+
+  it("leaves out a row with a blank or text and answers it blank, takes seed 0 when left out, and reads a fraction", () => {
+    const gapped = TABLE.map((row, at) => (at === 2 ? [row[0] ?? "", "x"] : at === 7 ? ["", row[1] ?? ""] : row));
     const fit = fitOf(gapped);
     assert.ok("location" in fit);
     const distances = spilledColumnBeside('=MCD(A1:B10, "distance")', gapped);
-    assert.equal(distances[2], "");
+    assert.deepEqual([distances[2], distances[7]], ["", ""]);
     assert.deepEqual(
-      distances.filter((_, at) => at !== 2),
+      distances.filter((_, at) => at !== 2 && at !== 7),
       fit.distances.map(Math.sqrt),
     );
     assert.deepEqual(spilledBeside("=MCD(A1:B10, , 0)", TABLE), spilledBeside("=MCD(A1:B10)", TABLE));
+    const fraction = fitOf(TABLE, 0.8);
+    assert.ok("location" in fraction);
+    assert.deepEqual(spilledBeside('=MCD(A1:B10, "location", , 0.8)', TABLE), [fraction.location]);
   });
 
-  it("refuses a bad part, seed or fraction, too few rows and a singular support", () => {
+  it("keeps the earlier row when two tie at a support's edge", () => {
+    assert.deepEqual(nearest([0, 1, 1], 2), [0, 1]);
+    assert.deepEqual(nearest([1, 1, 0], 2), [0, 2]);
+  });
+});
+
+describe("MCD's refusals", () => {
+  it("refuses a bad part, a seed that is not a whole number from 0 to 2^32 − 1, and a fraction outside (0, 1]", () => {
     assert.deepEqual(spilledBeside('=MCD(A1:B10, "centre")', TABLE), [["#VALUE!"]]);
-    assert.deepEqual(spilledBeside("=MCD(A1:B10, , -1)", TABLE), [["#NUM!"]]);
+    ["-1", "1.2", "-0.5", "2^32", "2^32 - 0.1"].forEach((seed) => assert.deepEqual(spilledBeside(`=MCD(A1:B10, , ${seed})`, TABLE), [["#NUM!"]], seed));
+    assert.equal(typeof spilledBeside("=MCD(A1:B10, , 2^32 - 1)", TABLE)[0]?.[0], "number");
     assert.deepEqual(spilledBeside("=MCD(A1:B10, , , 0)", TABLE), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=MCD(A1:B10, , , 1.5)", TABLE), [["#NUM!"]]);
-    assert.deepEqual(spilledBeside("=MCD(A1:B1)", TABLE), [["#NUM!"]]);
-    // 0.2 of ten rows is a support of two points in two columns: its covariance is singular.
-    assert.deepEqual(spilledBeside("=MCD(A1:B10, , , 0.2)", TABLE), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=MCD(A1:B10, , NA())", TABLE), [["#N/A"]]);
+  });
+
+  it("refuses too few rows, a support of p rows or fewer, and singular supports before fitting them", () => {
+    assert.deepEqual(spilledBeside("=MCD(A1:B1)", TABLE), [["#NUM!"]]);
+    // 0.2 of ten rows is a support of two points in two columns.
+    assert.deepEqual(spilledBeside("=MCD(A1:B10, , , 0.2)", TABLE), [["#NUM!"]]);
+    const wide = [Array.from({ length: 300 }, (_, at) => at), Array.from({ length: 300 }, (_, at) => at * at)];
+    assert.deepEqual(minCovDet(wide, null, mersenneTwister(0)), NUM_ERROR);
+    assert.deepEqual(
+      minCovDet(
+        [
+          [0, 0],
+          [1, 13],
+          [2, 26],
+        ],
+        1,
+        mersenneTwister(0),
+      ),
+      NUM_ERROR,
+    );
+    assert.deepEqual(minCovDet([[0.1], [0.1], [0.1]], null, mersenneTwister(0)), NUM_ERROR);
+  });
+
+  it("refuses a raw covariance numpy's allclose puts at 0 when rows are left out, and answers it when none are", () => {
+    const tiny = Array.from({ length: 10 }, (_, at) => [at * 1e-5]);
+    assert.deepEqual(minCovDet(tiny, null, mersenneTwister(0)), NUM_ERROR);
+    assert.ok("location" in minCovDet(tiny, 1, mersenneTwister(0)));
   });
 });
