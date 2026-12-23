@@ -64,9 +64,10 @@ const BLANKED_TEXT_LITERAL = /"_*"/g;
 const LITERAL_PUNCTUATION = /^[\d.,;+\-*/^&=<>%(){}\s]*$/;
 
 /** Whether `blanked` (string literals blanked) is only literals, operators and allowlisted call openings: any other
- *  token (a bracket, a glued name, a sheet or error sign) may be read by the evaluator as a reference or a call. */
+ *  token (a bracket, a glued name, a sheet or error sign) may be read by the evaluator as a reference or a call. A text
+ *  literal stands as a digit, so a name glued to it is no allowlisted opening either. */
 const writesOnlyLiteralsAndCalls = (blanked: string): boolean =>
-  LITERAL_PUNCTUATION.test(blanked.replace(BLANKED_TEXT_LITERAL, "").replace(CELL_FREE_CALL_OPEN, "(").replace(LOGICAL_WORD, ""));
+  LITERAL_PUNCTUATION.test(blanked.replace(BLANKED_TEXT_LITERAL, "0").replace(CELL_FREE_CALL_OPEN, "(").replace(LOGICAL_WORD, ""));
 
 /** Whether a call written at `written` in `text` is one of `CELL_FREE_CALLS` given an argument count it takes. */
 function isCellFreeCall(text: string, blanked: string, written: WrittenName): boolean {

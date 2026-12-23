@@ -193,6 +193,9 @@ describe("isCellFreeChoice", () => {
       "1IF(TRUE,1,2)",
       "IF(TRUE,'x',1)",
       "IF(1E5>0,1,2)",
+      'IF(""NOT(),1,2)',
+      'IF("x"AND(),1,2)',
+      'IF(""CHOOSE(1),1,2)',
     ].forEach((text) => assert.equal(isCellFreeChoice(text), false, text));
   });
 });
@@ -355,6 +358,29 @@ describe("a choice AGGREGATE's functions 1–13 read ahead where its syntax may 
         [[10, 11]],
         String(choice),
       );
+    });
+    [
+      ['IF(""NOT(),1,2)', "NOT requires at least 1 argument"],
+      ['IF("x"AND(),1,2)', "AND requires at least 1 argument"],
+      ['IF(""CHOOSE(1),1,2)', "CHOOSE requires at least 2 arguments"],
+    ].forEach(([choice, failure]) => {
+      const sheet = sheetOf([row(`=[AGGREGATE(9,4,C1,${choice})]`, '=IFERROR(SPARKLINE(B2#),"")', "=SEQUENCE(2)"), row("", "=SEQUENCE(1,2,10)")]);
+      assert.deepEqual(
+        sheet.data.map((cells) => cells.slice(0, 3).map(String)),
+        [
+          ["#ERROR!", "", "#SPILL!"],
+          ["", "10", "11"],
+        ],
+        choice,
+      );
+      assert.deepEqual(
+        sheet.sparklines?.map(({ chart }) => chart.values),
+        [[10, 11]],
+        choice,
+      );
+      ["Missing!A1", "A1"].forEach((reference) => {
+        assert.deepEqual(errorsOf([row(`=[AGGREGATE(9,4,${reference},${choice})]`)]), [["unknown", failure]], `${reference} ${choice}`);
+      });
     });
     [4, 6].forEach((option) => {
       assert.deepEqual(errorsOf([row(`=AGGREGATE(9,${option},Missing!A1,IF([ABS()],1,2))`)]), [["unknown", "ABS requires at least 1 argument"]]);
