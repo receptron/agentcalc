@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { referenceCases } from "./referenceFixture.ts";
 import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
-import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
+import { spilledBeside, spilledBlockBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { lbfgsb, type ValueAndGradient } from "../../src/engine/functions/lbfgsb-math.ts";
 import {
@@ -101,6 +101,13 @@ const assertClose = (actual: readonly number[], expected: readonly number[], wha
   assert.equal(actual.length, expected.length, `${what}: length`);
   actual.forEach((value, i) => assert.ok(close(value, expected[i] ?? NaN), `${what}[${i}]: ${value} vs ${expected[i]}`));
 };
+
+/** The cells as numbers, failing unless every one is a number. */
+function numbersOf(cells: readonly CellValue[], what: string): number[] {
+  const values = cells.filter((cell): cell is number => typeof cell === "number");
+  assert.equal(values.length, cells.length, `${what}: every cell a number`);
+  return values;
+}
 
 const isActivation = (word: string): word is Activation => ACTIVATIONS.some((each) => each === word);
 const activationOf = (word: string): Activation => {
@@ -257,20 +264,14 @@ describe("MLP and MLP.PREDICT as formulas", () => {
       const predicted = spilledColumnBeside(`=MLP.PREDICT(${x},${y},${hiddenOf(c)},${w},${newX},${settings},"predict"${task})`, rows);
       const expected = c.predict.map((value) => (asText ? (TEXT_CLASSES[value] ?? "") : value));
       assert.equal(predicted.length, expected.length, "predict length");
-      if (c.task === "regression") assertClose(predicted.map(Number), expected.map(Number), "predict");
+      if (c.task === "regression") assertClose(numbersOf(predicted, "predict"), expected.map(Number), "predict");
       else assert.deepEqual(predicted, expected);
       if (!c.proba) return;
-      const proba = spilledBeside(`=MLP.PREDICT(${x},${y},${hiddenOf(c)},${w},${newX},${settings},"proba")`, rows);
+      const proba = spilledBlockBeside(`=MLP.PREDICT(${x},${y},${hiddenOf(c)},${w},${newX},${settings},"proba")`, rows);
       const width = c.proba[0]?.length ?? 0;
       assert.equal(proba.length, c.proba.length + 1, "proba height");
-      proba.forEach((row, i) =>
-        assert.ok(
-          row.slice(width).every((cell) => cell === ""),
-          `proba row ${i} width`,
-        ),
-      );
-      assert.deepEqual(proba[0]?.slice(0, width), TEXT_CLASSES.slice(0, width));
-      proba.slice(1).forEach((row, i) => assertClose(row.slice(0, width).map(Number), c.proba?.[i] ?? [], `proba row ${i}`));
+      assert.deepEqual(proba[0], TEXT_CLASSES.slice(0, width));
+      proba.slice(1).forEach((row, i) => assertClose(numbersOf(row, `proba row ${i}`), c.proba?.[i] ?? [], `proba row ${i}`));
     });
   });
 
@@ -282,10 +283,10 @@ describe("MLP and MLP.PREDICT as formulas", () => {
     const call = (part: string): CellValue[] => spilledColumnBeside(`=MLP(${x},${y},${hiddenOf(first)},${w},"${first.activation}"${part})`, rows);
     const weights = call("");
     assert.equal(weights.length, first.trained.length);
-    assertClose(weights.map(Number), first.trained, "weights");
+    assertClose(numbersOf(weights, "weights"), first.trained, "weights");
     const loss = call(',"loss"');
     assert.equal(loss.length, 1);
-    assertClose(loss.map(Number), [first.loss], "loss");
+    assertClose(numbersOf(loss, "loss"), [first.loss], "loss");
     assert.deepEqual(call(',"n_iter"'), [first.n_iter]);
     assert.deepEqual(call(',"converged"'), [first.converged]);
   });
@@ -453,6 +454,13 @@ describe("MLP.PREDICT's decisions", () => {
     assert.deepEqual(predicted, points);
   });
 
+  it("decodes batch by batch, and stops at the first batch with an output that is not finite", () => {
+    const regression = networkOf(1, [1], null, "identity");
+    const points: number[][] = Array.from({ length: 1025 }, () => [1e300]);
+    Object.defineProperty(points, 1024, { get: () => assert.fail("the second batch should not be read") });
+    assert.deepEqual(mlpPrediction(fitAt([1e300, 1e300, 0, 0]), regression, null, points, "predict", false), NUM_ERROR);
+  });
+
   it("checks the spill's size before any inference", () => {
     const three = networkOf(1, [1], ["a", "b", "c"], "relu");
     const tall = new Array<number[]>(Math.floor(MAX_TABLE_CELLS / 3));
@@ -493,5 +501,6 @@ describe("L-BFGS-B's NaN gradient, as scipy's projgr reports it", () => {
     assert.equal(fit.converged, false);
     assert.equal(fit.iterations, 0);
     assert.ok(Number.isNaN(fit.loss));
+    assert.deepEqual(answer('=MLP({1E308;-1},{1;0},1,{2,1,0,-40},,"converged")', [[0]]), [["#NUM!"]]);
   });
 });

@@ -12,7 +12,7 @@ import { firstLargest } from "./class-scores-math";
 import { sortedCodes, type ClassData } from "./class-data-math";
 import type { Matrix } from "./matrix-math";
 import type { Label } from "./metric-pairs-math";
-import { MAX_ITERATIONS, fitMlp, outputs, parameterCount, type Activation, type MlpFit, type Network } from "./mlp-math";
+import { MAX_ITERATIONS, decodedOutputs, fitMlp, parameterCount, type Activation, type MlpFit, type Network } from "./mlp-math";
 import { oversizedLineOf } from "./oversizedBlock";
 import type { Read } from "./table-args";
 
@@ -150,9 +150,9 @@ export function mlpPrediction(fit: MlpFit, network: Network, classes: Label[] | 
   const proba = output === "proba" && classes !== null;
   const fits = proba ? fitsInSheet(points.length + 1, classes.length) : fitsInSheet(byRows ? 1 : points.length, byRows ? points.length : 1);
   if (!fits) return NUM_ERROR;
-  const out = outputs(points, network, fit.weights);
-  if (!out.every((row) => row.every(Number.isFinite))) return NUM_ERROR;
-  if (proba) return [classes, ...out.map((row) => probabilities(row, classes))];
-  const predictions = out.map((row) => predictionOf(row, classes));
-  return byRows ? [predictions] : predictions.map((value) => [value]);
+  const cellsOf = (row: number[]): CellValue[] => (proba ? probabilities(row, classes) : [predictionOf(row, classes)]);
+  const decoded = decodedOutputs(points, network, fit.weights, (out) => (out.every((row) => row.every(Number.isFinite)) ? out.map(cellsOf) : undefined));
+  if (!decoded) return NUM_ERROR;
+  if (proba) return [classes, ...decoded];
+  return byRows ? [decoded.map(([value]) => value ?? "")] : decoded;
 }

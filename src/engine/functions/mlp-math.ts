@@ -167,9 +167,16 @@ export function fitMlp(x: Matrix, y: Matrix, network: Network, start: number[], 
 // Points pass forward this many at a time, so a prediction holds a bounded slice of every layer.
 const PREDICTION_BATCH = 1024;
 
-/** The output layer's activations at each point. */
-export function outputs(points: Matrix, network: Network, weights: number[]): Matrix {
+/** Each batch's output-layer activations through `decode` as soon as they are computed, so one batch's scores are
+ *  held at a time; undefined from the first batch `decode` refuses, before the next is computed. */
+export function decodedOutputs<T>(points: Matrix, network: Network, weights: number[], decode: (out: Matrix) => T[] | undefined): T[] | undefined {
   const layers = unpacked(weights, network.sizes);
-  const batches = Array.from({ length: Math.ceil(points.length / PREDICTION_BATCH) }, (_, b) => points.slice(b * PREDICTION_BATCH, (b + 1) * PREDICTION_BATCH));
-  return batches.flatMap((batch) => forward(batch, layers, network).at(-1) ?? []);
+  const starts = Array.from({ length: Math.ceil(points.length / PREDICTION_BATCH) }, (_, b) => b * PREDICTION_BATCH);
+  const decoded: T[] = [];
+  const refused = starts.some((start) => {
+    const batch = decode(forward(points.slice(start, start + PREDICTION_BATCH), layers, network).at(-1) ?? []);
+    batch?.forEach((value) => decoded.push(value));
+    return batch === undefined;
+  });
+  return refused ? undefined : decoded;
 }
