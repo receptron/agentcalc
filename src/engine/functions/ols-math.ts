@@ -8,7 +8,7 @@
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { fUpper } from "./distribution-families-math";
-import { normalUpperQuantile, normalUpperTail, studentUpperTail } from "./distribution-math";
+import { doubledStudentTail, normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 import { dot } from "./projection";
 
@@ -48,22 +48,22 @@ export function numberOr(cell: CellValue | undefined): Read<number> {
 const repeated = (cell: CellValue, count: number): CellValue[] => Array.from({ length: count }, () => cell);
 
 /** The reference's interval half-width for a standard error (its upper quantile times the error, from logs where a t
- *  quantile is past the largest double) and its upper tail. */
-const referenceOf = (reference: number | "normal"): { reach: (error: number) => number; tail: (statistic: number) => number } =>
+ *  quantile is past the largest double) and twice its upper tail, the t's doubled before a subnormal last rounding. */
+const referenceOf = (reference: number | "normal"): { reach: (error: number) => number; twoTails: (statistic: number) => number } =>
   reference === "normal"
-    ? { reach: (error) => normalUpperQuantile(TAIL_SHARE) * error, tail: normalUpperTail }
-    : { reach: (error) => studentReach(upperCritical(TAIL_SHARE, reference), error), tail: (statistic) => studentUpperTail(statistic, reference) };
+    ? { reach: (error) => normalUpperQuantile(TAIL_SHARE) * error, twoTails: (statistic) => 2 * normalUpperTail(statistic) }
+    : { reach: (error) => studentReach(upperCritical(TAIL_SHARE, reference), error), twoTails: (statistic) => doubledStudentTail(statistic, reference) };
 
 /** t (or z), its two-sided p and the interval for one coefficient with standard error `error`; a
  *  standard error of 0 (a perfect fit) leaves t and p without a value: #NUM!, as LINEST's F. */
 export function inference(coefficient: number, error: Read<number>, reference: Reference): CellValue[] {
   if (isSpreadsheetErrorValue(error)) return repeated(error, TESTED_CELLS);
   if (isSpreadsheetErrorValue(reference)) return repeated(reference, TESTED_CELLS);
-  const { reach, tail } = referenceOf(reference);
+  const { reach, twoTails } = referenceOf(reference);
   const interval = endsAround(coefficient, reach(error), (end) => end);
   if (error === 0) return [NUM_ERROR, NUM_ERROR, ...interval];
   const t = coefficient / error;
-  return [t, 2 * tail(Math.abs(t)), ...interval];
+  return [t, twoTails(Math.abs(t)), ...interval];
 }
 
 /** One row of the coefficient table: name, coefficient, standard error, t, p and the interval. A
