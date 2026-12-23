@@ -21,12 +21,14 @@ import {
   type Network,
 } from "../../src/engine/functions/mlp-math.ts";
 import {
+  hiddenSizes,
   isWithinBounds,
   MAX_WEIGHTS,
   MAX_WORK,
   mlpPrediction,
   networkOf,
   plannedFit,
+  startingWeights,
   workOf,
   type Outcome,
 } from "../../src/engine/functions/mlp-table-math.ts";
@@ -319,6 +321,25 @@ describe("MLP's arguments and refusals", () => {
     assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,{1,1;1,1},${WEIGHTS})`), [["#VALUE!"]]);
     assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,"two",${WEIGHTS})`), [["#VALUE!"]]);
     ["0", "1.5", "257", "{1,1,1,1,1,1,1,1,1}"].forEach((hidden) => assert.deepEqual(answer(`=MLP(A1:B5,C1:C5,${hidden},${WEIGHTS})`), [["#NUM!"]], hidden));
+    assert.deepEqual(hiddenSizes([[256]]), [256]);
+    assert.deepEqual(hiddenSizes([[1, 1, 1, 1, 1, 1, 1, 1]]), [1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  it("takes starting weights only as one row or column, refusing a rectangle of the right count with #VALUE!", () => {
+    const nine = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    assert.deepEqual(startingWeights([nine], nine.length), nine);
+    assert.deepEqual(
+      startingWeights(
+        nine.map((weight) => [weight]),
+        nine.length,
+      ),
+      nine,
+    );
+    assert.deepEqual(startingWeights([nine.slice(0, 3), nine.slice(3, 6), nine.slice(6)], nine.length), VALUE_ERROR);
+  });
+
+  it("predicts the known rows in order when new_x is left out", () => {
+    assert.deepEqual(answer("=MLP.PREDICT({-1;1},{0;1},1,{1,1,0,0})", [[0]]), [[0], [1]]);
   });
 
   it("refuses starting weights of another count, or with a blank or a text, with #VALUE!, and passes on an error", () => {
@@ -502,5 +523,6 @@ describe("L-BFGS-B's NaN gradient, as scipy's projgr reports it", () => {
     assert.equal(fit.iterations, 0);
     assert.ok(Number.isNaN(fit.loss));
     assert.deepEqual(answer('=MLP({1E308;-1},{1;0},1,{2,1,0,-40},,"converged")', [[0]]), [["#NUM!"]]);
+    assert.deepEqual(answer('=MLP({0;1},{0;1},1,{0,0,0,60},,"converged")', [[0]]), [[false]]);
   });
 });
