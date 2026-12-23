@@ -14,7 +14,9 @@ import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { scaledOnce } from "./scaled-once-math";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
+import { studentCdfAboveMedian } from "./student-cdf-pair-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -33,8 +35,15 @@ export const normalDensity = (z: number): number => Math.exp(-0.5 * z * z) / SQR
 /** P(Z > z) for the standard normal, times `scale` (a power of 2) where an inverse asks for it. erfc(x) is
  *  Q(1/2, x²), so the upper tail is half of it. */
 export function normalUpperTail(z: number, scale = 1): number {
-  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  const half = halvedGammaTail(z, scale);
   return z >= 0 ? half : scale - half;
+}
+
+/** ½ · Q(½, z²/2) · scale; where that is subnormal and the scale is 2 or more, the ½ goes into the gamma's own scale
+ *  instead, so it is not halved after rounding. A normal answer is main's. */
+function halvedGammaTail(z: number, scale: number): number {
+  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  return half < SMALLEST_NORMAL && scale >= 2 ? regularizedGammaUpper(0.5, 0.5 * z * z, scale / 2) : half;
 }
 
 /** P(Z ≤ z) as main computed it for every z, through the incomplete gamma: tens of units off at ordinary z. */
@@ -127,6 +136,13 @@ export function studentDensity(t: number, df: number): number {
  *  x = ν / (ν + t²) = r / (1 + r), r = ν / t². It goes through ln r, so t² never overflows and 1 − x keeps its digits
  *  for a small t. */
 export function studentUpperTail(t: number, df: number, scale = 1): number {
+  if (t < 0 && t > Number.NEGATIVE_INFINITY && !(df >= LARGE_DF) && !isCentralMassRoute(df)) return scale * studentCdfAboveMedian(-t, df);
+  return studentUpperTailFromBeta(t, df, scale);
+}
+
+/** `studentUpperTail` with 1 − tail for a t < 0 in place of the paired series: some units of the last place off, at a
+ *  small fraction of the cost, for an integrand evaluated at every node. */
+function studentUpperTailFromBeta(t: number, df: number, scale = 1): number {
   if (t === 0) return HALF_TAIL * scale;
   if (df >= LARGE_DF) return largeDfUpperTail(t, df, scale);
   if (t < 0 && isCentralMassRoute(df)) return scale * (HALF_TAIL + studentCentralMass(-t, df));
@@ -151,6 +167,11 @@ export function studentTwoTail(t: number, df: number): number {
   return studentTailBeta(t, df, 1);
 }
 
+/** A two-sided p, 2·P(T > t) for t ≥ 0, as the callers had it wherever it is normal; below the normals the tail is
+ *  asked for doubled, so it is rounded once. */
+export const doubledStudentTail = (t: number, df: number): number => scaledOnce(TWO_SIDES, (scale) => studentUpperTail(t, df, scale));
+const TWO_SIDES = 2;
+
 /** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8: the normal tail at
  *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
  *  fraction loses digits as ν grows (and overflows to NaN near the largest number). The root is
@@ -162,6 +183,9 @@ function largeDfUpperTail(t: number, df: number, scale = 1): number {
 
 /** P(T ≤ t). */
 export const studentCdf = (t: number, df: number): number => studentUpperTail(-t, df);
+
+/** P(T ≤ t) as `studentUpperTailFromBeta` gives it, for an integrand. */
+export const studentCdfFromBeta = (t: number, df: number): number => studentUpperTailFromBeta(-t, df);
 
 /** The equation a quantile solves: measure(t) = target, where the measure falls (the upper tail) or rises (the
  *  mass between 0 and t) as t grows. Both sides are `scale` times the probability they stand for; `rule` brackets t. */
@@ -302,4 +326,5 @@ export function welchT(first: SampleSummary, second: SampleSummary): TStatistic 
 }
 
 /** The p-value of a t statistic: one tail, or both. */
-export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number => tails * studentUpperTail(Math.abs(t), df);
+export const tTestProbability = ({ t, df }: TStatistic, tails: 1 | 2): number =>
+  tails === 1 ? studentUpperTail(Math.abs(t), df) : doubledStudentTail(Math.abs(t), df);
