@@ -44,7 +44,7 @@ import {
   ZERO,
   type RationalPolynomial,
 } from "./rational-polynomial-math";
-import { floatOf, powerParts } from "./symbolic-float";
+import { floatOf, keptWhole, powerParts } from "./symbolic-float";
 import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
@@ -113,6 +113,9 @@ function exactConstant(context: Context, node: Expr): Fraction | null {
   if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
   return written(divide(top, bottom));
 }
+
+/** An exponent read exactly, null where it is whole but the engine's is not. */
+const exponentConstant = (context: Context, exponent: Expr): Fraction | null => keptWhole(exactConstant(context, exponent), floatOf(exponent));
 
 /** A polynomial in x read with exact coefficients, else null. */
 function exactPolynomial(context: Context, node: Expr): Polynomial | null {
@@ -310,7 +313,7 @@ const SQUARE = fraction(2n);
 
 /** ∫ TAN, SEC, CSC, COT or TANH of a linear u, squared: sign·call(u)/a, less x for TAN and COT, from x for TANH; else null. */
 function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr | null {
-  const n = exactConstant(context, exponent);
+  const n = exponentConstant(context, exponent);
   const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
   const rule = base.kind === "call" ? squareAntiderivative(base.name.toUpperCase()) : null;
   const slope = u === undefined || rule === null || n === null || !isZero(subtract(n, SQUARE)) ? null : slopeOf(context, u);
@@ -332,7 +335,7 @@ interface SecantFactor {
 /** SEC, CSC, TAN or COT of a linear u, or SEC or CSC of one squared, as its names and u; else null. */
 function secantFactorOf(context: Context, node: Expr): SecantFactor | null {
   const [base, exponent] = powerParts(node) ?? [node, null];
-  const n = exponent === null ? ONE : exactConstant(context, exponent);
+  const n = exponent === null ? ONE : exponentConstant(context, exponent);
   const name = base.kind === "call" && base.args.length === 1 ? base.name.toUpperCase() : "";
   const [u] = base.kind === "call" ? base.args : [];
   const line = u === undefined ? null : exactPolynomial(context, u);
@@ -399,7 +402,7 @@ function substitutionTools(context: Context): SubstitutionTools {
     algebra: context.algebra,
     mentions: context.mentions,
     polynomialOf: (node) => exactPolynomial(context, node),
-    constantOf: (node) => exactConstant(context, node),
+    exponentOf: (node) => exponentConstant(context, node),
     isExponentialBase: (base) => isExponentialBase(context, base),
     rest: (varying, taken) => {
       const rest = productOf(
@@ -466,7 +469,7 @@ function exponentialOfLinear(context: Context, base: Expr, exponent: Expr): Expr
 
 /** ∫ base^exponent: an exact constant exponent, or an exponent in x over a constant base. */
 function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
-  const n = exactConstant(context, exponent);
+  const n = exponentConstant(context, exponent);
   if (n !== null) return powerOfLinear(context, base, exponent, n);
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
@@ -540,7 +543,7 @@ function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
 /** SIN(u) or COS(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
 function trigFactorOf(context: Context, node: Expr): TrigFactor | null {
   const [base, exponent] = powerParts(node) ?? [node, null];
-  const power = exponent === null ? ONE : exactConstant(context, exponent);
+  const power = exponent === null ? ONE : exponentConstant(context, exponent);
   const kind = callName(base);
   const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
   const line = u === undefined ? null : exactPolynomial(context, u);
