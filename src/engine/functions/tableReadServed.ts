@@ -3,7 +3,7 @@
  * the same text is answered from the table, so the calculation runs once (a draw is taken once).
  */
 
-import type { FunctionContext } from "../registry";
+import { answersTable, type FunctionContext } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { stripOuterParens } from "../outerParens";
 import type { CellValue } from "../types";
@@ -20,14 +20,14 @@ function firstReadOf<T>(text: string, answer: T | undefined, read: ((formula: st
 }
 
 /** `context` with the next reading of `arg` as one value (`evaluateFormula`) or as values keeping blanks answered from
- *  `grid`, the table that reading of `arg` gave (`gridArg`): one value from a one-cell table, values from a table of
- *  numbers (a blank element or a text may read otherwise). A reference is read as written: reading it calculates
- *  nothing, and its blank cell is "" in the table but 0 as one value. */
+ *  `grid`, the table that reading of `arg` gave (`gridArg`). One value comes from a one-cell table. Values come only
+ *  for a table expression, which that reading calculates to the same cells (blank elements as 0); for anything else
+ *  it calculates nothing. A reference is read as written: its blank cell is "" in the table but 0 as one value. */
 export function withTableRead(context: FunctionContext, arg: string, grid: CellValue[][]): FunctionContext {
   const text = arg.trim();
   if (isSoleReference(stripOuterParens(text))) return context;
   const cells = grid.flat();
-  const values = cells.length > 0 && cells.every((cell) => typeof cell === "number") ? cells : undefined;
+  const values = answersTable(text) ? cells : undefined;
   return {
     ...context,
     evaluateFormula: firstReadOf(text, cells.length === 1 ? cells[0] : undefined, context.evaluateFormula) ?? context.evaluateFormula,

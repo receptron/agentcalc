@@ -58,13 +58,16 @@ describe("each argument calculated once", () => {
     ["RANDBETWEEN", '=GLM(B1:B6,C1:C6,"binomial",,,,,IF(RANDBETWEEN(1,2)>0,3))'],
     ["RANDARRAY", '=GLM(B1:B6,C1:C6,"binomial",,,,,RANDARRAY(1,1,3,3,TRUE))'],
     ["SEQUENCE", '=GLM(B1:B6,C1:C6,"binomial",,,,,SEQUENCE(1)+2)'],
+    ["RANDARRAY", "=TREND(A1:A6,C1:C6,RANDARRAY(1,1)>0)"],
+    ["RAND", "=TREND(A1:A6,C1:C6,SORT(RAND()>0))"],
+    ["RAND", '=TREND(A1:A6,C1:C6,HSTACK(RAND()&""))'],
   ];
   cases.forEach(([counted, formula]) => {
     it(`${counted} in ${formula}`, () => assert.equal(calls(counted, formula), 1));
   });
 });
 
-describe("a drawn argument answers as one bound by LET, and later draws follow it", () => {
+describe("a drawn number answers as one bound by LET, and later draws follow it", () => {
   const cases: readonly (readonly [string, string])[] = [
     ['=TREND(A1:A6,C1:C6,RAND())&"|"&RAND()', '=LET(d,RAND(),TREND(A1:A6,C1:C6,d))&"|"&RAND()'],
     ['=TREND(RANDARRAY(6),C1:C6,2)&"|"&RAND()', '=LET(y,RANDARRAY(6),TREND(y,C1:C6,2))&"|"&RAND()'],
@@ -88,6 +91,12 @@ describe("one value read as before", () => {
     ["=TREND(A1:A6,C1:C6,{2})", 3.5],
     ["=TREND(SEQUENCE(6)-1,C1:C6,2)", 2.5],
     ['=INDEX(GLM(B1:B6,C1:C6,"binomial",,,,,"x"),2,2)', "#VALUE!"],
+    ['=INDEX(GLM(B1:B6,C1:C6,"binomial",,,,,""),2,2)', "#VALUE!"],
+    ['=INDEX(GLM(B1:B6,C1:C6,"binomial",,,,,E1),2,2)', "#NUM!"],
+    ["=TREND(2,,2)", "#VALUE!"],
+    ["=TREND(LAMBDA(x,x)(2),,2)", "#VALUE!"],
+    ["=TREND(A1,2,2)", "#REF!"],
+    ["=TREND(2,A1,2)", "#REF!"],
   ];
   cases.forEach(([formula, expected]) => {
     it(formula, () => assert.equal(answer(formula), expected));
