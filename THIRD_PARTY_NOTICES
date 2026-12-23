@@ -692,8 +692,12 @@ licensed under the BSD 3-Clause License:
   sklearn/tree/_partitioner.pyx and our_rand_r in sklearn/utils/_random.pxd
 - src/engine/functions/tree-math.ts, from DepthFirstTreeBuilder, apply and compute_feature_importances in
   sklearn/tree/_tree.pyx
+- src/engine/functions/svm-kernel-math.ts's gamma and svm-table-math.ts, from BaseLibSVM.fit (gamma, the two-class
+  sign flip) and BaseSVC (predict, decision_function) in sklearn/svm/_base.py and copy_intercept in
+  sklearn/svm/src/libsvm/libsvm_helper.c
+- src/engine/functions/svm-math.ts's ovrDecision, from _ovr_decision_function in sklearn/utils/multiclass.py
 
-The ported code was translated from Cython to TypeScript.
+The ported code was translated from Cython and Python to TypeScript.
 
 scikit-learn's COPYING:
 
@@ -789,3 +793,52 @@ Copyright 2022 Nixtla, licensed under the Apache License 2.0 (its text is given 
 
 The ported code was translated from C++ and Python to TypeScript (and from C++ to Python for the generator) and
 adapted to this engine.
+
+======================================================================
+
+This package also includes code ported from LIBSVM as scikit-learn 1.10.0 vendors and modifies it
+(sklearn/svm/src/libsvm/svm.cpp), Copyright (c) 2000-2009 Chih-Chung Chang and Chih-Jen Lin, licensed under the
+BSD 3-Clause License:
+
+- src/engine/functions/svm-solver-math.ts, from Solver (Solve, select_working_set, do_shrinking, be_shrunk,
+  reconstruct_gradient, calculate_rho and swap_index)
+- src/engine/functions/svm-kernel-math.ts, from Kernel (kernel_linear, kernel_poly, kernel_rbf, k_function) and powi
+- src/engine/functions/svm-math.ts, from solve_c_svc, solve_epsilon_svr, svm_train_one, svm_group_classes, svm_train
+  and svm_predict_values
+
+The ported code was translated from C++ to TypeScript.
+
+LIBSVM's copyright notice:
+
+----------------------------------------------------------------------
+Copyright (c) 2000-2009 Chih-Chung Chang and Chih-Jen Lin
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither name of copyright holders nor the names of its contributors
+may be used to endorse or promote products derived from this software
+without specific prior written permission.
+
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+----------------------------------------------------------------------

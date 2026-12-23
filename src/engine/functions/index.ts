@@ -167,6 +167,7 @@ import "./quadratic-programming";
 import "./classifiers";
 import "./tree";
 import "./bayes";
+import "./svm";
 import "./date";
 import "./date-text";
 import "./day-count";
