@@ -119,7 +119,7 @@ EXTREMES = [
     # Subnormal q. Where a ≤ -1 the CDF near the root is solved in logs: across 0, below 0, a vast lower half, an
     # interval symmetric about 0, and one whose root is the upper of its two neighbouring doubles. Where a > -1 the CDF
     # itself answers: a root within a unit of a tiny positive end, and positive roots where the lower end is a negative
-    # subnormal. Then normal q just above the subnormals, solved by the CDF itself.
+    # subnormal. Then normal q from the smallest one up, solved by the CDF itself.
     ("ppf", SMALLEST, -40.0, 0.1),
     ("ppf", SMALLEST, -100.0, -1.0),
     ("ppf", 1e-310, -100.0, -1.0),
@@ -130,6 +130,7 @@ EXTREMES = [
     ("ppf", 1e-320, -SMALLEST, 10.0),
     ("ppf", 2 * SMALLEST, -SMALLEST, 10.0),
     ("ppf", 1e-310, -1e-322, 1.0),
+    ("ppf", SMALLEST_NORMAL, -37.446999999999996, 1.0),
     ("ppf", 2.5e-308, -100.0, -1.0),
     ("ppf", 3e-308, -40.0, 0.1),
 ]
