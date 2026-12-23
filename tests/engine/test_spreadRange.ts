@@ -198,10 +198,12 @@ describe("the spread where its plain arithmetic holds", () => {
   it("is the compensated sum's answer, correctly rounded here, where the plain squares and their sum are normal doubles", () => {
     assert.equal(formulaValue("=STDEV.S(1E146,2E146,8E146)"), 3.785938897200182e146);
     assert.equal(formulaValue("=STDEV.S(1E-146,2E-146,1.5E-145)"), 7.810249675906654e-146);
-    const sample = [1, 2, 4, 4, 6];
     const shift = 490;
     const stdevS = (values: number[]): unknown => answerBeside(values, `=STDEV.S(A1:A${values.length})`);
-    assert.equal(stdevS(sample.map((x) => x * 2 ** shift)), Number(stdevS(sample)) * 2 ** shift, "past Dekker's range, the in-range answer shifted");
+    const smallSquaresLostInOrder = [1, -1, ...Array.from({ length: 7 }, () => [2 ** -27, -(2 ** -27)]).flat(), 0];
+    [[1, 2, 4, 4, 6], smallSquaresLostInOrder].forEach((sample) =>
+      assert.equal(stdevS(sample.map((x) => x * 2 ** shift)), Number(stdevS(sample)) * 2 ** shift, `past Dekker's range, ${sample.join(",")}'s answer shifted`),
+    );
   });
 });
 

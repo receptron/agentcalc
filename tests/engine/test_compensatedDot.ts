@@ -153,13 +153,16 @@ describe("compensatedDot beside entries past Dekker's range", () => {
     assert.equal(compensatedDot([p, Number.MAX_VALUE, -Number.MAX_VALUE], [1, 1, 1]), p);
     assert.equal(compensatedDot([Number.MAX_VALUE, p, -Number.MAX_VALUE], [1, 1, 1]), p);
   });
+});
 
+describe("compensatedDot at the top of the range", () => {
   it("sums in order only where the carried total is not finite", () => {
     assert.equal(compensatedDot([2 ** 600, 3, 2 ** -600], [2 ** 400, 5, 7]), 2 ** 1000);
     assert.equal(compensatedDot([2 ** 1000, 3], [2 ** 10, 5]), 2 ** 1010);
     assert.equal(compensatedDot([2 ** 1000, 3], [2 ** 30, 5]), Number.POSITIVE_INFINITY);
     assert.ok(Number.isNaN(compensatedDot([2 ** 1000, -(2 ** 1000)], [2 ** 30, 2 ** 30])));
     assert.equal(compensatedDot([], []), 0);
+    assert.equal(compensatedDot([Number.MAX_VALUE, 2 ** 969, 2 ** 969], [1, 1, 1]), Number.MAX_VALUE, "finite products, a carry that overflows");
   });
 });
 
