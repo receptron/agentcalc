@@ -60,14 +60,18 @@ export function riskSteps(subjects: readonly GroupedSubject[], groupCount: numbe
   return steps.filter(({ events }) => sum(events) > 0);
 }
 
+/** Each time with an event among subjects of one group, in order, with the subjects at risk just before it and the events at it. */
+export const singleGroupSteps = (subjects: readonly Subject[]): { time: number; atRisk: number; events: number }[] =>
+  riskSteps(
+    subjects.map(({ duration, event }) => ({ duration, event, group: 0 })),
+    1,
+  ).map(({ time, atRisk: [atRisk = 0], events: [events = 0] }) => ({ time, atRisk, events }));
+
 /** The Kaplan-Meier curve: a step per time with an event, survival the product of 1 - d/n, its
  *  standard error Greenwood's S·sqrt(Σ d/(n(n-d))). */
 export function kaplanMeier(subjects: readonly Subject[]): SurvivalStep[] {
   const state = { survival: 1, greenwood: 0 };
-  return riskSteps(
-    subjects.map(({ duration, event }) => ({ duration, event, group: 0 })),
-    1,
-  ).map(({ time, atRisk: [atRisk = 0], events: [events = 0] }) => {
+  return singleGroupSteps(subjects).map(({ time, atRisk, events }) => {
     state.survival *= 1 - events / atRisk;
     state.greenwood += atRisk === events ? Number.POSITIVE_INFINITY : events / (atRisk * (atRisk - events));
     const stdErr = Number.isFinite(state.greenwood) ? state.survival * Math.sqrt(state.greenwood) : null;

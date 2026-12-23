@@ -14,7 +14,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import type { CellValue } from "../types";
 import type { Family } from "./glm-families";
 import type { Link } from "./glm-links";
-import { identified, linear, settled, type LogitFit } from "./logit-math";
+import { etasAt, identified, settled, type LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
@@ -48,8 +48,6 @@ export interface GlmFit extends LogitFit {
   means: number[];
   scale: number;
 }
-
-const etasAt = (design: readonly number[][], beta: readonly number[]): number[] => (design[0] ?? []).map((_, row) => linear(design, beta, row));
 
 /** The IRLS weights w / (V(μ)·g′(μ)²) at the means. */
 const irlsWeights = ({ family, link }: GlmModel, weights: readonly number[], means: readonly number[]): number[] =>
