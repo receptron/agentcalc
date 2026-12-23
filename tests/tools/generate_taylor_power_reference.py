@@ -11,6 +11,8 @@ Prints each case's coefficients as repr(float(...)), so the literals round-trip.
 Run with:  uv run tests/tools/generate_taylor_power_reference.py
 """
 
+import math
+
 import mpmath
 
 PRECISION_BITS = 8000
@@ -51,8 +53,15 @@ def inverse_hyperbolic(u, sign):
     return ln_series([x + y for x, y in zip(u, root)])
 
 
+def nearest_double(c):
+    """Below the normal numbers, c in whole steps of 2^-1074 first: float() rounds to 53 bits before it scales."""
+    if abs(c) >= mpmath.ldexp(1, -1022):
+        return float(c)
+    return math.copysign(float(mpmath.nint(mpmath.ldexp(abs(c), 1074))) * 2.0**-1074, -1 if c < 0 else 1)
+
+
 def show(label, coefficients):
-    print(label, "[" + ", ".join(repr(float(c)) for c in coefficients) + "]")
+    print(label, "[" + ", ".join(repr(nearest_double(c)) for c in coefficients) + "]")
 
 
 POWERS = [
@@ -99,6 +108,12 @@ POWERS = [
     ("[1+2^-52, 1e300]^-1e18", [1 + 2.0**-52, 1e300], -1e18),
     ("[-1, 1]^-1025", [-1, 1], -1025),
     ("[9, 9*2^-1074]^0.5", [9, 9 * 2.0**-1074], 0.5),
+    ("issue 503: [1e308, 0, 5e307]^-1", [1e308, 0, 5e307], -1),
+    ("[1e308, 0, 5e307, 0, 1e308]^-1", [1e308, 0, 5e307, 0, 1e308], -1),
+    ("[1e308, 5e307, 1e308, 1e307]^-1", [1e308, 5e307, 1e308, 1e307], -1),
+    ("[1e308, 0, 5e307]^-1.0000001", [1e308, 0, 5e307], -1.0000001),
+    ("[-1e308, 0, 5e307]^-1", [-1e308, 0, 5e307], -1),
+    ("[1e300, 0, 1e300]^-1.03", [1e300, 0, 1e300], -1.03),
 ]
 FUNCTIONS = [
     ("ACOSH(1E154+1E153x+5E151x^2)", [1e154, 1e153, 5e151, 0, 0, 0], -1),

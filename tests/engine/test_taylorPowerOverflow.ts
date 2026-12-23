@@ -255,3 +255,26 @@ describe("a coefficient that is 0 or below the normal numbers beside others", ()
     assert.deepEqual(powerSeries([1e308, 0, 1e-200], 0.5), [1e154, 0, 0]);
   });
 });
+
+describe("a start whose power is below the normal numbers (#503)", () => {
+  // generate_taylor_power_reference.py; main answered 0 or #NUM! past the constant, as k·a_0 overflowed and the exact
+  // route was left to a start whose power is normal.
+  it("answers each coefficient correctly rounded where the plain recurrence overflows", () => {
+    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1), [1e-308, 0, -5e-309]);
+    assert.deepEqual(powerSeries([1e308, 0, 5e307, 0, 1e308], -1), [1e-308, 0, -5e-309, 0, -7.5e-309]);
+    assert.deepEqual(powerSeries([1e308, 5e307, 1e308, 1e307], -1), [1e-308, -5e-309, -7.5e-309, 7.75e-309]);
+    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -4.9996459144337e-309]);
+    assert.deepEqual(powerSeries([-1e308, 0, 5e307], -1), [-1e-308, 0, -5e-309]);
+  });
+
+  it("keeps the plain series where no step loses precision", () => {
+    assert.deepEqual(powerSeries([1e300, 0, 1e300], -1.03), [9.9999999999998e-310, 0, -1.02999999999998e-309]);
+    assert.deepEqual(powerSeries([1e308, 0, 1e-300], 0), [1, 0, 0]);
+  });
+
+  it("scales the subnormal coefficient back instead of a silent 0", () => {
+    const spill = spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+5E307*x^2)^(-1)*1E308),0,2)", [[0]]);
+    assert.deepEqual(spill, [1e-308 * 1e308, 0, -5e-309 * 1e308]);
+    assert.ok(Math.abs(Number(spill[2]) + 0.5) < 1e-15, JSON.stringify(spill));
+  });
+});

@@ -167,7 +167,7 @@ export function numeratorsOf(terms: readonly Dyadic[], exponent: Dyadic, factori
   return built(terms.length, ONE, numeratorAt);
 }
 
-/** a^r's coefficients p_0 · N_k / (k!·a_0^k), for a_0 ≠ 0 with a finite, normal a_0^r, and every coefficient and r
+/** a^r's coefficients p_0 · N_k / (k!·a_0^k), for a_0 ≠ 0 with a finite, nonzero a_0^r, and every coefficient and r
  *  finite. For a positive a_0 and 2r a whole number up to the limit, p_0·N_k/(k!·a_0^k) is rounded as the root of its
  *  square, exactly, so a tie is one. */
 export function exactPowerSeries(a: readonly number[], r: number): number[] {

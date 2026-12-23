@@ -120,14 +120,13 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
- *  power is not finite answers null; one whose power is 0 or subnormal, or a term that is not finite, leaves the plain
- *  series. */
+ *  power is not finite answers null; one whose power is 0, or a term that is not finite, leaves the plain series. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
   if (!plain.lost) return plain.series;
-  const exactlyWorkable = isNormal(p0) && Number.isFinite(r) && a.every(Number.isFinite);
+  const exactlyWorkable = p0 !== 0 && Number.isFinite(r) && a.every(Number.isFinite);
   return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
 }
 
