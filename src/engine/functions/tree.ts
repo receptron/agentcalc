@@ -9,7 +9,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { classData, pointsOf, sortedCodes, type ClassData } from "./class-data-math";
 import { sampleSeed } from "./sample-math";
-import { cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
+import { cellBlock, isLeftOut, numberArg, type Read } from "./table-args";
 import { isClassifying, type TreeCriterion } from "./tree-criterion-math";
 import { fitTree, mostNodes, toFloat32, type TreeOptions } from "./tree-math";
 import { TREE_OUTPUTS, TREE_PARTS, treePrediction, treeTable, type FittedTree } from "./tree-table-math";
@@ -94,7 +94,7 @@ const isFinitelyFitted = (tree: FittedTree): boolean => tree.nodes.every((node) 
 
 /** The data read and the tree fitted: #NUM! for no complete row, a value past float32, a sum past a double, too many class shares to hold or too much work. */
 function fittedTree(args: string[], context: FunctionContext, places: Places): Read<{ tree: FittedTree; data: ClassData }> {
-  const data = classData(cellGrid(args, context, Y_INDEX), cellGrid(args, context, X_INDEX));
+  const data = classData(cellBlock(args, context, Y_INDEX), cellBlock(args, context, X_INDEX));
   if (isSpreadsheetErrorValue(data)) return data;
   if (data.rows.length === 0) return NUM_ERROR;
   const options = optionsArg(args, context, places, data.rows.length);
@@ -121,7 +121,7 @@ const treeHandler: FunctionHandler = (args, context) => {
 /** The points to predict at, float32: new_x read as LDA reads it, or the training rows when left out. */
 function pointsArg(args: string[], context: FunctionContext, data: ClassData): Read<number[][]> {
   if (isLeftOut(args, NEW_INDEX)) return float32Rows(data.rows);
-  const points = pointsOf(cellGrid(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
+  const points = pointsOf(cellBlock(args, context, NEW_INDEX), data.rows[0]?.length ?? 0, data.byRows);
   return isSpreadsheetErrorValue(points) ? points : float32Rows(points);
 }
 

@@ -13,7 +13,7 @@ import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, typ
 import { coxSubjects } from "./cox-subjects";
 import { defaultNames } from "./ols-math";
 import { finiteOrDivZero } from "./tested-coefficients-math";
-import { booleanArg, cellGrid, isLeftOut } from "./table-args";
+import { booleanArg, cellBlock, cellGrid, isLeftOut } from "./table-args";
 import { wordArg } from "./wordArg";
 
 type Read<T> = T | SpreadsheetError;
@@ -76,7 +76,7 @@ function survivalTable(model: CoxModel, points: number[][]): CellValue[][] {
 const predictHandler: FunctionHandler = (args, context) => {
   const model = modelOf(args, context, false, null, null);
   if (isSpreadsheetErrorValue(model)) return model;
-  const points = pointsOf(cellGrid(args, context, 3), model.names.length, false);
+  const points = pointsOf(cellBlock(args, context, 3), model.names.length, false);
   if (isSpreadsheetErrorValue(points)) return points;
   if (points.length === 0) return CALC_ERROR;
   const part = wordArg(args, context, 4, PREDICT_PARTS, "hazard_ratio");
