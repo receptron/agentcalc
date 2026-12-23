@@ -1,6 +1,7 @@
 // The checks INTEG.TEXT's engine suites share: the text re-entered as a LAMBDA, F' = f through DERIV.TEXT, F(b) − F(a)
 // against INTEGRATE, and the seeded bodies' coefficients and points (rerun with INTEG_SEED=<seed>).
 
+import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
@@ -74,3 +75,13 @@ export const POINT_RANGE = 4;
 export const point = (random: Random): number => Math.round((random() * 2 - 1) * POINT_RANGE * 100) / 100;
 
 export const baseSeed = Number(process.env["INTEG_SEED"] ?? Date.now() % 1_000_000);
+
+/** A body generated from `shapes` is integrated: F' = f at one point, and F(b) − F(a) = INTEGRATE between two. */
+export function expectGeneratedIntegral(random: Random, shapes: readonly ((random: Random) => string)[]): void {
+  const body = generatedBody(random, shapes);
+  const text = integralOf(body);
+  assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+  const [a, b] = [point(random), point(random)];
+  assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+  assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+}

@@ -26,6 +26,10 @@ const RELATIVE_TOLERANCE = 1e-9;
 /** Whether a calculated number matches pandas' at a relative error of 1e-9 (absolute near 0). */
 export const closeToPandas = (actual: number, expected: number): boolean => Math.abs(actual - expected) <= RELATIVE_TOLERANCE * Math.max(1, Math.abs(expected));
 
+/** A number within pandas' tolerance of an expected number; anything else exactly the expected value. */
+export const agreesWithPandas = (actual: unknown, expected: unknown): boolean =>
+  typeof expected === "number" && typeof actual === "number" ? closeToPandas(actual, expected) : actual === expected;
+
 /** One test per fixture case, named by `name`, under a suite titled with the fixture's seed. */
 export function describeReference<Case>(title: string, reference: PandasReference<Case>, name: (each: Case) => string, check: (each: Case) => void): void {
   describe(`${title} (seed ${reference.seed})`, () => {

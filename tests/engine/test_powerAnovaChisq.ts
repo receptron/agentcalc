@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { isPowerCase, one, POWER_TOLERANCE, SOLVED_TOLERANCE } from "./powerReference.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { anovaPower, anovaPowerAt, chiSquarePower, type TestDesign } from "../../src/engine/functions/power-analysis-math.ts";
@@ -15,9 +15,6 @@ import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { MAX_MIXTURE_TERMS, noncentralChiSquareTail, noncentralFTail, poissonMixture } from "../../src/engine/functions/noncentral-tails-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
-// statsmodels' power is good to the last digits; its solved n and effect sizes stop at its root finder's tolerance.
-const POWER_TOLERANCE = 1e-12;
-const SOLVED_TOLERANCE = 2e-5;
 // A lower tail of 2^-53 summed in doubles, checked against scipy's root of its own sum.
 const LOWER_TAIL_TOLERANCE = 1e-9;
 // The engine bisects to neighbouring doubles; these references are brentq roots of statsmodels' power at a 1e-15 tolerance.
@@ -28,21 +25,6 @@ const RESOLVED_TOLERANCE = 1e-6;
 /** actual / expected within RESOLVED_TOLERANCE of 1, for answers far below 1 where an absolute tolerance would accept anything near 0. */
 const ratioNear = (actual: CellValue, expected: number, label: string): void =>
   assert.ok(typeof actual === "number" && Math.abs(actual / expected - 1) <= RESOLVED_TOLERANCE, `${label}: ${String(actual)} vs ${expected}`);
-
-const one = (formula: string): CellValue => spilledBeside(formula, [[""]])[0]?.[0] ?? "";
-
-interface PowerCase {
-  formula: string;
-  expected: number;
-  solved: boolean;
-}
-
-const isPowerCase = (value: unknown): value is PowerCase =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "formula") === "string" &&
-  typeof Reflect.get(value, "expected") === "number" &&
-  typeof Reflect.get(value, "solved") === "boolean";
 
 const near = (actual: CellValue | number, expected: number, tolerance: number, label: string): void =>
   assert.ok(

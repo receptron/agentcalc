@@ -2,10 +2,11 @@
 // in a place Excel evaluates. Numbers and text keep to operators that take them, so no error other than
 // #NAME? can arise: Excel answers #NAME? exactly when a name is written.
 
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { pick, type Random } from "./seededRandom.ts";
 
 /** The cells the formulas read: B1 a number, C1 a text, D1 empty, E1 a logical. */
-export const QUOTED_FORMULA_CELLS = [{ v: "" }, { v: 5 }, { v: "t" }, { v: "" }, { v: true }];
+const QUOTED_FORMULA_CELLS = [{ v: "" }, { v: 5 }, { v: "t" }, { v: "" }, { v: true }];
 
 export const UNKNOWN_NAMES: readonly string[] = ["FOO", "BAR_X", "税率", "Q.R", "_ZZ"];
 
@@ -68,4 +69,11 @@ export function quotedFormula(random: Random, name: string | undefined): string 
   const right = compared ? `${pick(random, COMPARISONS)}${textExpression(random, 0, slot === 1 ? name : undefined)}` : "";
   const wrapped = random() < QUOTED_ENDS_SHARE ? `${pick(random, LITERALS)}&${body}&${pick(random, LITERALS)}` : body;
   return `=${wrapped}${right}`;
+}
+
+/** The answer and every error message of `formula` in A1, beside the cells the generated formulas read. */
+export function calculated(formula: string): { value: unknown; messages: string[] } {
+  const row = QUOTED_FORMULA_CELLS.map((cell, column) => (column === 0 ? { v: formula } : cell));
+  const sheet = new SpreadsheetEngine().calculate({ name: "S", data: [row] });
+  return { value: sheet.data[0]?.[0], messages: sheet.errors.map((error) => error.error) };
 }
