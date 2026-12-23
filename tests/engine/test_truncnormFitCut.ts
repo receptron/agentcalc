@@ -103,17 +103,38 @@ describe("DIST.FIT's truncnorm answers only a peak its restore keeps", () => {
       });
     });
   });
+});
 
-  it("answers the same fit in doubled units, the scale doubled, where a far held loc is near the cut's resolution", () => {
+describe("DIST.FIT's truncnorm across units and a held loc's reach", () => {
+  it("answers the same fit in doubled units, the scale doubled, with a held loc far but within reach", () => {
     const values = [0, 0.1, 0.2, 1];
-    const fit = SHAPED_FITTERS.truncnorm(values, -13000000);
+    const fit = SHAPED_FITTERS.truncnorm(values, -130000);
     const doubled = SHAPED_FITTERS.truncnorm(
       values.map((x) => 2 * x),
-      -26000000,
+      -260000,
     );
     assert.ok(fit !== null && doubled !== null);
     assert.deepEqual(doubled.shapes, fit.shapes);
     assert.equal(doubled.scale, 2 * fit.scale);
+  });
+
+  it("refuses a held loc beyond reach of the data, in any units", () => {
+    [
+      { values: [0, 0.1, 0.2, 1], held: -13000000 },
+      { values: [0, 0.498, 0.498, 0.498, 0.498, 0.498, 1], held: -3049000000 },
+      { values: [0, ...Array.from({ length: 18 }, () => 5e-7), 1], held: -4402000000 },
+    ].forEach(({ values, held }) =>
+      [1, 2].forEach((unit) =>
+        assert.equal(
+          SHAPED_FITTERS.truncnorm(
+            values.map((x) => x * unit),
+            held * unit,
+          ),
+          null,
+          `${held} in units of ${unit}`,
+        ),
+      ),
+    );
   });
 
   it(`decides alike in units a power of two apart (seed ${seed})`, () =>

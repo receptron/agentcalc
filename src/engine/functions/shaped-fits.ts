@@ -61,9 +61,11 @@ const PARETO_START_SHAPES = [-0.5, 0, 0.5];
 const TRIANG_START_MODES = [0.05, 0.5, 0.95];
 /** triang's first support reaches this share of the range past the data at each end. */
 const TRIANG_MARGIN = 0.01;
-/** A truncnorm fit's loglik, or its cut's span, may be off by this share per value before it is no peak: far above
- *  rounding, far below a change in AIC that could matter. */
+/** A truncnorm fit's loglik may be off by this share per value before it is no peak: far above rounding, far below a
+ *  change in AIC that could matter. */
 const TRUNCNORM_LOGLIK_SHARE = 1e-6;
+/** A held loc farther than this many ranges from the data leaves truncnorm's climb short of its peak; checked out to here. */
+const HELD_REACH = 1e6;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
 
@@ -281,19 +283,21 @@ const truncnormLoglik = (fit: FamilyParameters, values: number[]): number => num
 /** Whether two logliks differ by no more than TRUNCNORM_LOGLIK_SHARE per value: a gap that units cannot change. */
 const agrees = (loglik: number, other: number, count: number): boolean => Math.abs(loglik - other) <= TRUNCNORM_LOGLIK_SHARE * count;
 
-/** Whether the doubles hold the cut finely enough: a and b each round by a unit of their size, which moves the loglik by n
- *  times that unit's share of the width, held to the same share per value. A far loc leaves them too coarse. */
-function isResolvedCut({ shapes: [a = Number.NaN, b = Number.NaN] }: FamilyParameters): boolean {
-  return Number.EPSILON * Math.max(Math.abs(a), Math.abs(b)) <= TRUNCNORM_LOGLIK_SHARE * (b - a);
+/** Whether a held loc lies farther from the data than HELD_REACH ranges, where the climb from the data's scale is not
+ *  known to reach the peak; within it a and b round by far less than TRUNCNORM_LOGLIK_SHARE of their gap. */
+function isFarHeld(held: number | null, values: number[]): boolean {
+  const [least, most] = [smallest(values), largest(values)];
+  return held !== null && Math.max(Math.abs(held - least), Math.abs(held - most)) > HELD_REACH * (most - least);
 }
 
-/** truncnorm in the user's units, a held loc as given and the cut formed again there. It answers only where that cut spans
- *  the range as the doubles hold it and a free loc keeps the climb's loglik (a held one was searched rounded, so its own is
- *  the truer): a restore that lost the peak, a free loc rounded or a far loc's coarse cut, is no fit. */
+/** truncnorm in the user's units, a held loc as given and the cut formed again there. It answers only where a held loc is
+ *  within reach and a free loc keeps the climb's loglik (a held one was searched rounded, so its own is the truer): a
+ *  climb from too far, or a restore that lost the peak, is no fit. */
 function finishedTruncnorm({ fit, loglik }: Climbed, values: number[], held: number | null): FamilyParameters | null {
+  if (isFarHeld(held, values)) return null;
   const cut = truncnormCut(held ?? fit.loc, fit.scale, values);
   const keepsClimb = held !== null || agrees(truncnormLoglik(cut, values), loglik, values.length);
-  return isResolvedCut(cut) && keepsClimb ? cut : null;
+  return keepsClimb ? cut : null;
 }
 
 /** truncnorm's a and b put at the smallest and largest value for the loc and scale searched, and again in the user's units. */
