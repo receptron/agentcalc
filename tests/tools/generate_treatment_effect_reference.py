@@ -10,7 +10,7 @@ row is TreatmentEffectResults' effect, sd, statistic, pvalue and conf_int() for 
 
 statsmodels clips the propensity to [0.01, 0.99] (ipw, aipw) or [0.001, 0.999] (ipw_ra) inside its variance moments
 only; the CASES samples keep their propensities inside [0.01, 0.99], so the clip never acts there. The STEEP_CASES
-samples have propensities outside those bounds; for them every method's rows come from the sandwich below, formed with
+samples each have a propensity outside [0.001, 0.999], so both clips would act; for them every method's rows come from the sandwich below, formed with
 statsmodels' moments evaluated with np.clip leaving the propensities as they are (its point estimates never clip).
 
 statsmodels' _IPWRAGMM.momcond takes the propensity parameters as params[-6:], so ipw_ra's results run only with five
@@ -46,9 +46,11 @@ SEED = 20261224
 CASES = 30
 STEEP_CASES = 6
 STEEP_WIDTH = 2
-STEEP_SLOPE = 2.5
+STEEP_SLOPE = 4
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "treatment-effect-reference.json"
 BOUNDS = (0.01, 0.99)
+IPWRA_BOUNDS = (0.001, 0.999)
+FAR_FROM_SEPARATED = 1e-9
 SLICE = "ps = params[-6:]"
 UNPATCHED_WIDTH = 5
 METHODS = {"ipw": "ipw", "ra": "ra", "aipw": "aipw", "ipwra": "ipw_ra"}
@@ -89,7 +91,7 @@ def draw(rng):
 
 
 def draw_steep(rng):
-    """A sample with propensities outside BOUNDS, its logit not separated and every arm large enough to regress."""
+    """A sample with a propensity outside IPWRA_BOUNDS, its logit not separated and every arm large enough to regress."""
     while True:
         n = int(rng.integers(60, 90))
         xs = rng.normal(size=(n, STEEP_WIDTH))
@@ -100,7 +102,8 @@ def draw_steep(rng):
             continue
         selection = sm.Logit(ts, design).fit(disp=0)
         p = selection.predict()
-        if selection.mle_retvals["converged"] and (p.min() < BOUNDS[0] or p.max() > BOUNDS[1]) and 1e-6 < p.min() and p.max() < 1 - 1e-6:
+        crosses = p.min() < IPWRA_BOUNDS[0] or p.max() > IPWRA_BOUNDS[1]
+        if selection.mle_retvals["converged"] and crosses and FAR_FROM_SEPARATED < p.min() and p.max() < 1 - FAR_FROM_SEPARATED:
             return ys, ts, xs, design, selection
 
 

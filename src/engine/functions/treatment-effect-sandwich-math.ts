@@ -4,18 +4,23 @@
  * HC0 sandwich G⁻¹ S G⁻ᵀ / n with S the moments' covariance. statsmodels differentiates the moments numerically; here
  * each observation's Jacobian is written out and summed in place. A contrast's variance is taken from each
  * observation's influence, c·G⁻¹(ψᵢ − ψ̄), before squaring, so that one POM's error does not come from subtracting
- * covariances far larger than it. Parameters are laid out POM0, POM1, then the blocks of `Layout`.
+ * covariances far larger than it. Each arm's outcomes come in that arm's own units, 2^exponent: the equations are
+ * equivariant in each arm's outcomes apart, so each POM's influence is in its arm's units, and units are brought
+ * together only when a contrast combines them. Parameters are laid out POM0, POM1, then the blocks of `Layout`.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Method, Propensity, Weighted } from "./treatment-effect-weights-math";
 
-/** One observation: its design row (the constant first), outcome, whether it is treated, its propensity, the two arm
- *  regressions' predictions, its population share, its IPW weight and its arm regression's weight. */
+/** One observation: its logit design row and each arm regression's (the constant first), outcome (in its arm's
+ *  units), whether it is treated, its propensity, the two arm regressions' predictions, its population share, its IPW
+ *  weight and its arm regression's weight. */
 export interface Observation {
   z: number[];
+  zArms: readonly [control: number[], treated: number[]];
   y: number;
   treated: boolean;
   propensity: Propensity;
@@ -83,14 +88,15 @@ function addArm(target: Target, layout: Layout, o: Observation): void {
   const at = o.treated ? layout.treated : layout.control;
   if (at === null) return;
   const [weight, slope] = o.armWeight;
+  const z = o.zArms[Number(o.treated)];
   const residual = o.y - o.predictions[Number(o.treated)];
   place(
     target,
     at,
-    o.z.map((x) => weight * residual * x),
+    z.map((x) => weight * residual * x),
   );
-  addOuter(target, [at, at], [o.z, o.z], -weight);
-  if (layout.logit !== null) addOuter(target, [at, layout.logit], [o.z, o.z], slope * spread(o.propensity) * residual);
+  addOuter(target, [at, at], [z, z], -weight);
+  if (layout.logit !== null) addOuter(target, [at, layout.logit], [z, o.z], slope * spread(o.propensity) * residual);
 }
 
 /** IPW's: w(y − POMₜ) for the row's own arm t, the weighted mean's equation. */
@@ -108,8 +114,8 @@ function addRegressionMeans(target: Target, layout: Layout, pom: readonly number
   place(target, 0, [o.share * (o.predictions[0] - (pom[0] ?? 0)), o.share * (o.predictions[1] - (pom[1] ?? 0))]);
   addOuter(target, [0, 0], [[1, 0], [1]], -o.share);
   addOuter(target, [1, 1], [[1], [1]], -o.share);
-  addOuter(target, [0, layout.control ?? 0], [[1], o.z], o.share);
-  addOuter(target, [1, layout.treated ?? 0], [[1], o.z], o.share);
+  addOuter(target, [0, layout.control ?? 0], [[1], o.zArms[0]], o.share);
+  addOuter(target, [1, layout.treated ?? 0], [[1], o.zArms[1]], o.share);
 }
 
 /** AIPW's arm means at a row: each arm's prediction, the row's own arm's corrected by its residual over the
@@ -127,8 +133,8 @@ function addAugmentedMeans(target: Target, layout: Layout, pom: readonly number[
   place(target, 0, [means[0] - (pom[0] ?? 0), means[1] - (pom[1] ?? 0)]);
   addOuter(target, [0, 0], [[1, 0], [1]], -1);
   addOuter(target, [1, 1], [[1], [1]], -1);
-  addOuter(target, [0, layout.control ?? 0], [[1], o.z], o.treated ? 1 : 1 - 1 / q);
-  addOuter(target, [1, layout.treated ?? 0], [[1], o.z], o.treated ? 1 - 1 / p : 1);
+  addOuter(target, [0, layout.control ?? 0], [[1], o.zArms[0]], o.treated ? 1 : 1 - 1 / q);
+  addOuter(target, [1, layout.treated ?? 0], [[1], o.zArms[1]], o.treated ? 1 - 1 / p : 1);
   addOuter(target, [Number(o.treated), layout.logit ?? 0], [[1], o.z], o.treated ? (-residual * q) / p : (residual * p) / q);
 }
 
@@ -161,17 +167,28 @@ function influences(moments: readonly number[][], jacobian: Matrix): number[][] 
   });
 }
 
-/** The standard error of Σ cⱼ·POMⱼ: the root of the summed squared influences, over n, each influence divided by
- *  the largest first so that small ones are not squared away. */
-function errorOf(influence: readonly number[][], contrast: readonly number[]): number {
-  const each = influence.map((row) => dot(contrast, row));
-  const largest = each.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  if (largest === 0) return 0;
-  return (largest * Math.sqrt(each.reduce((sum, value) => sum + (value / largest) ** 2, 0))) / influence.length;
+const largestOf = (values: readonly number[]): number => values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+
+/** The standard error of Σ cⱼ·POMⱼ, each POM's influences in its arm's units: √(Σᵢ IFᵢ²) / n in the units of the
+ *  larger arm that takes part, each IFᵢ divided by the largest before squaring so that small ones are not lost. */
+function errorOf(influence: readonly number[][], contrast: readonly number[], exponents: readonly number[]): ScaledNumber {
+  const exponent = Math.max(...exponents.filter((_, arm) => contrast[arm] !== 0));
+  const inUnits = contrast.map((c, arm) => timesPowerOfTwo(c, (exponents[arm] ?? 0) - exponent));
+  const each = influence.map((row) => dot(inUnits, row));
+  const largest = largestOf(each);
+  if (largest === 0) return { mantissa: 0, exponent };
+  return { mantissa: (largest * Math.sqrt(each.reduce((sum, value) => sum + (value / largest) ** 2, 0))) / influence.length, exponent };
 }
 
-/** The standard errors of the effect (POM1 − POM0), POM0 and POM1; #NUM! when G is singular or one is not finite. */
-export function standardErrors(method: Method, layout: Layout, pom: readonly number[], observations: readonly Observation[]): number[] | SpreadsheetError {
+/** The standard errors of the effect (POM1 − POM0), POM0 and POM1, the arms' outcomes in units 2^exponents; #NUM!
+ *  when G is singular or one is not finite. */
+export function standardErrors(
+  method: Method,
+  layout: Layout,
+  pom: readonly number[],
+  observations: readonly Observation[],
+  exponents: readonly [number, number],
+): ScaledNumber[] | SpreadsheetError {
   const jacobian = Array.from({ length: layout.size }, () => new Array<number>(layout.size).fill(0));
   const moments = observations.map((o) => momentsOf(method, layout, pom, o, jacobian));
   const influence = influences(moments, jacobian);
@@ -181,6 +198,6 @@ export function standardErrors(method: Method, layout: Layout, pom: readonly num
     [1, 0],
     [0, 1],
   ];
-  const errors = contrasts.map((contrast) => errorOf(influence, contrast));
-  return errors.every(Number.isFinite) ? errors : NUM_ERROR;
+  const errors = contrasts.map((contrast) => errorOf(influence, contrast, exponents));
+  return errors.every((error) => Number.isFinite(error.mantissa)) ? errors : NUM_ERROR;
 }

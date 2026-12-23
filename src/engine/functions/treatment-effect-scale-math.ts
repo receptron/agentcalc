@@ -1,0 +1,90 @@
+/**
+ * The units TREATMENT.EFFECT fits in. With a constant in every model, predictions do not depend on where a covariate
+ * starts or on its units, and each arm's POM moves with that arm's outcomes alone. So each covariate is brought near 1,
+ * centred and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows;
+ * and each arm's outcomes are taken about the arm's first outcome (its origin, so a constant arm leaves exact zeros)
+ * and brought near 1 in their own units. Every scaling is by a power of two, so exact, and the answers are carried
+ * back as scaled numbers, so that z, p and the interval can be formed before any rounding into y's units.
+ */
+
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+
+/** Each arm's outcomes as the fit sees them. */
+export interface ArmOutcomes {
+  /** Each arm's first outcome, in y's units. */
+  origins: [control: number, treated: number];
+  /** The power of two each arm's deviations are in. */
+  exponents: [control: number, treated: number];
+  /** Each row's outcome less its arm's origin, in its arm's units. */
+  deviations: number[];
+}
+
+const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** The power of two nearest below the values' largest magnitude, 0 for values all 0. */
+export function exponentOf(values: readonly number[]): number {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  return largest > 0 ? Math.floor(Math.log2(largest)) : 0;
+}
+
+const scaledBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
+const nearOne = (values: readonly number[]): number[] => scaledBy(values, exponentOf(values));
+
+/** A covariate brought near 1 first, so that its sum cannot overflow, then centred on its mean and brought near 1. */
+export function preparedColumn(column: readonly number[]): number[] {
+  const scaled = nearOne(column);
+  const centre = mean(scaled);
+  return nearOne(scaled.map((x) => x - centre));
+}
+
+const rowsIn = (ts: readonly number[], arm: number): number[] => ts.flatMap((t, row) => (t === arm ? [row] : []));
+
+/** One arm's regression columns at every row: the constant, then each covariate centred on the arm's rows and brought
+ *  near 1 by the arm's rows. */
+export function armColumns(columns: readonly number[][], ts: readonly number[], arm: number): number[][] {
+  const rows = rowsIn(ts, arm);
+  const centred = columns.map((column) => {
+    const centre = mean(rows.map((row) => column[row] ?? 0));
+    return column.map((x) => x - centre);
+  });
+  const scaled = centred.map((column) => scaledBy(column, exponentOf(rows.map((row) => column[row] ?? 0))));
+  return [ts.map(() => 1), ...scaled];
+}
+
+/** One arm's outcomes about its first, near 1, with the power of two they are in. */
+function armDeviations(ys: readonly number[]): { origin: number; exponent: number; deviations: number[] } {
+  const scale = exponentOf(ys);
+  const origin = ys[0] ?? 0;
+  const centred = scaledBy(ys, scale).map((y) => y - timesPowerOfTwo(origin, -scale));
+  const second = exponentOf(centred);
+  return { origin, exponent: scale + second, deviations: scaledBy(centred, second) };
+}
+
+export function armOutcomes(ys: readonly number[], ts: readonly number[]): ArmOutcomes {
+  const arms = [0, 1].map((arm) => ({ rows: rowsIn(ts, arm), ...armDeviations(rowsIn(ts, arm).map((row) => ys[row] ?? 0)) }));
+  const deviations = new Array<number>(ys.length).fill(0);
+  arms.forEach((arm) => arm.rows.forEach((row, k) => (deviations[row] = arm.deviations[k] ?? 0)));
+  const [control, treated] = [arms[0], arms[1]];
+  return { origins: [control?.origin ?? 0, treated?.origin ?? 0], exponents: [control?.exponent ?? 0, treated?.exponent ?? 0], deviations };
+}
+
+const scaled = (value: number): ScaledNumber => ({ mantissa: timesPowerOfTwo(value, -exponentOf([value])), exponent: exponentOf([value]) });
+
+/** The sum of scaled numbers, added in order in the units of the largest exponent among them. */
+function sumOf(terms: readonly ScaledNumber[]): ScaledNumber {
+  const exponents = terms.filter((term) => term.mantissa !== 0).map((term) => term.exponent);
+  const exponent = exponents.length > 0 ? Math.max(...exponents) : 0;
+  return { mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term.mantissa, term.exponent - exponent), 0), exponent };
+}
+
+/** The effect, POM0 and POM1 from the POMs about each arm's origin: each POM its origin plus its own, the effect the
+ *  origins' difference plus theirs. */
+export function estimatesOf({ origins: [control, treated], exponents: [x0, x1] }: ArmOutcomes, [d0 = 0, d1 = 0]: readonly number[]): ScaledNumber[] {
+  const [o0, o1] = [scaled(control), scaled(treated)];
+  const negative = (term: ScaledNumber): ScaledNumber => ({ mantissa: -term.mantissa, exponent: term.exponent });
+  const [p0, p1] = [
+    { mantissa: d0, exponent: x0 },
+    { mantissa: d1, exponent: x1 },
+  ];
+  return [sumOf([o1, negative(o0), p1, negative(p0)]), sumOf([o0, p0]), sumOf([o1, p1])];
+}

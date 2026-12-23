@@ -11,8 +11,9 @@ import type { CellValue } from "../types";
 import { labelledRows } from "./econometric-table-math";
 import { regressionData } from "./linest-math";
 import { gridArg } from "./linest";
-import { inference, NORMAL_HEADER } from "./ols-math";
+import { NORMAL_HEADER } from "./ols-math";
 import { isBinaryOutcome } from "./logit-math";
+import { scaledInference } from "./treatment-effect-inference-math";
 import { treatmentEffect, type TreatmentData, type TreatmentEffect } from "./treatment-effect-math";
 import { METHODS, PARTS, type Method, type Part } from "./treatment-effect-weights-math";
 import type { Read } from "./table-args";
@@ -50,10 +51,12 @@ function choiceOf(args: string[], context: FunctionContext): Read<{ method: Meth
   return method === "aipw" && part !== "ate" ? VALUE_ERROR : { method, part };
 }
 
-/** The effect, POM0 and POM1 rows, each with its standard error, z, p and interval. */
-function effectRows(part: Part, { estimates, errors }: TreatmentEffect): CellValue[][] {
+/** The effect, POM0 and POM1 rows, each with its standard error, z, p and interval; #NUM! when one is not finite. */
+function effectRows(part: Part, { estimates, errors }: TreatmentEffect): Read<CellValue[][]> {
   const names = [part.toUpperCase(), "POM0", "POM1"];
-  return estimates.map((value, at) => [names[at] ?? "", value, errors[at] ?? 0, ...inference(value, errors[at] ?? 0, "normal")]);
+  const rows = estimates.map((estimate, at) => scaledInference(estimate, errors[at] ?? { mantissa: 0, exponent: 0 }));
+  const failed = rows.find(isSpreadsheetErrorValue);
+  return failed ?? rows.map((row, at) => [names[at] ?? "", ...(isSpreadsheetErrorValue(row) ? [] : row)]);
 }
 
 // TREATMENT.EFFECT(y, treat, covariates, [method], [part])
@@ -64,7 +67,9 @@ const treatmentEffectHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(choice)) return choice;
   const fit = treatmentEffect(data, choice.method, choice.part);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  return [["", ...NORMAL_HEADER], ...effectRows(choice.part, fit), ...labelledRows([["No. Observations", data.ys.length]])];
+  const rows = effectRows(choice.part, fit);
+  if (isSpreadsheetErrorValue(rows)) return rows;
+  return [["", ...NORMAL_HEADER], ...rows, ...labelledRows([["No. Observations", data.ys.length]])];
 };
 
 functionRegistry.register({

@@ -1,19 +1,18 @@
 /**
  * TREATMENT.EFFECT's estimates: statsmodels' TreatmentEffect(OLS(y, X), treat, results_select=Logit(treat, X).fit())
  * with its ipw, ra, aipw and ipw_ra closed forms. The propensity is the logit of treat on a constant and the
- * covariates; RA, AIPW and IPWRA fit y on the same design in each arm (IPWRA weighting each arm to the part's
- * population). With a constant in every model, predictions do not depend on where the covariates start or on their
- * units, and each POM moves with its own arm's outcomes, so each covariate is centred and brought near 1, and each arm's
- * outcomes are taken about their own mean and brought near 1, by powers of two, and the answers carried back: rounding
- * then depends on neither. The rules for the weights and the standard errors live beside this file.
+ * covariates; RA, AIPW and IPWRA fit y on a constant and the covariates in each arm (IPWRA weighting each arm to the
+ * part's population). The units it fits in live in treatment-effect-scale-math.ts, the weights and the standard errors
+ * beside them.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fitRegression } from "./linest-math";
 import { etasAt, fitLogit, logistic } from "./logit-math";
 import { dot } from "./projection";
-import { timesPowerOfTwo } from "./scaledNumber";
+import type { ScaledNumber } from "./scaledNumber";
 import { augmentedMeans, layoutOf, standardErrors, type Observation } from "./treatment-effect-sandwich-math";
+import { armColumns, armOutcomes, estimatesOf, preparedColumn } from "./treatment-effect-scale-math";
 import { armWeight, inverseWeight, populationShares, type Method, type Part, type Propensity } from "./treatment-effect-weights-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -25,52 +24,19 @@ export interface TreatmentData {
   columns: number[][];
 }
 
-/** The effect (ATE, ATT or ATC), POM0 and POM1, each with its standard error. */
+/** The effect (ATE, ATT or ATC), POM0 and POM1, each with its standard error, as scaled numbers in y's units. */
 export interface TreatmentEffect {
-  estimates: number[];
-  errors: number[];
+  estimates: ScaledNumber[];
+  errors: ScaledNumber[];
 }
 
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-/** The power of two nearest below the values' largest magnitude, 0 for values all 0. */
-function exponentOf(values: readonly number[]): number {
-  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  return largest > 0 ? Math.floor(Math.log2(largest)) : 0;
-}
-
-const scaledBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
-const nearOne = (values: readonly number[]): number[] => scaledBy(values, exponentOf(values));
-
-/** A covariate brought near 1 first, so that its sum cannot overflow, then centred on its mean and brought near 1. */
-function preparedColumn(column: readonly number[]): number[] {
-  const scaled = nearOne(column);
-  const centre = mean(scaled);
-  return nearOne(scaled.map((x) => x - centre));
-}
-
-/** The outcomes as the fit sees them: each arm's about its own mean (its origin), all brought near 1 twice, once
- *  before the means are taken (`scale`) and once after (`deviationScale`). */
-interface Outcome {
-  origins: [number, number];
-  scale: number;
-  deviationScale: number;
-  deviations: number[];
-}
-
-function outcomeOf(ys: readonly number[], ts: readonly number[]): Outcome {
-  const scale = exponentOf(ys);
-  const scaled = scaledBy(ys, scale);
-  const [control = 0, treated = 0] = [0, 1].map((arm) => mean(scaled.filter((_, i) => ts[i] === arm)));
-  const centred = scaled.map((y, i) => y - (ts[i] === 1 ? treated : control));
-  const deviationScale = exponentOf(centred);
-  return { origins: [control, treated], scale, deviationScale, deviations: scaledBy(centred, deviationScale) };
-}
-
-/** The design by columns and by rows. */
+/** The logit's design by columns and by rows, and each arm regression's by rows. */
 interface Design {
   design: number[][];
   rows: number[][];
+  armRows: [control: number[][], treated: number[][]];
 }
 
 /** Each row's propensity and its two arm predictions. */
@@ -79,10 +45,14 @@ interface FittedModels {
   predictions: [number, number][];
 }
 
-/** The design: 1, then each covariate prepared, by columns and by rows. */
-function designOf(columns: readonly number[][], rows: number): Design {
-  const design = [new Array<number>(rows).fill(1), ...columns.map(preparedColumn)];
-  return { design, rows: Array.from({ length: rows }, (_, row) => design.map((column) => column[row] ?? 0)) };
+const byRows = (columns: readonly number[][], rows: number): number[][] => Array.from({ length: rows }, (_, row) => columns.map((column) => column[row] ?? 0));
+
+/** The design: 1, then each covariate prepared; and each arm's basis. */
+function designOf(columns: readonly number[][], ts: readonly number[]): Design {
+  const prepared = columns.map(preparedColumn);
+  const design = [ts.map(() => 1), ...prepared];
+  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(prepared, ts, arm), ts.length));
+  return { design, rows: byRows(design, ts.length), armRows: [control ?? [], treated ?? []] };
 }
 
 /** Each row's propensity, p and 1 − p from opposite sides of the logistic; #NUM! when the logit is separated or does
@@ -106,18 +76,19 @@ function armFit(rows: readonly number[][], ys: readonly number[], weights: reado
   return fit.kept.every(Boolean) ? [fit.intercept, ...fit.coefficients] : NUM_ERROR;
 }
 
-/** Each row's predictions from the control arm's fit and the treated arm's, each arm fitted with its rows' weights. */
-function armPredictions(rows: number[][], ys: readonly number[], arms: readonly { treated: boolean; weight: number }[]): Read<[number, number][]> {
+/** Each row's predictions from the control arm's fit and the treated arm's, each arm fitted in its own basis with its
+ *  rows' weights. */
+function armPredictions(armRows: Design["armRows"], ys: readonly number[], arms: readonly { treated: boolean; weight: number }[]): Read<[number, number][]> {
   const fits = [false, true].map((treated) =>
     armFit(
-      rows,
+      armRows[Number(treated)],
       ys,
       arms.map((arm) => (arm.treated === treated ? arm.weight : null)),
     ),
   );
   const [control, treated] = fits;
   if (!control || !treated || isSpreadsheetErrorValue(control) || isSpreadsheetErrorValue(treated)) return NUM_ERROR;
-  return rows.map((row) => [dot(row, control), dot(row, treated)]);
+  return ys.map((_, row) => [dot(armRows[0][row] ?? [], control), dot(armRows[1][row] ?? [], treated)]);
 }
 
 /** What a method fits besides the means: the propensities (all ½ for RA, which has none) and the arm predictions
@@ -126,7 +97,7 @@ function fittedModels(method: Method, part: Part, data: TreatmentData, design: D
   const propensity = method === "ra" ? data.ts.map(() => ({ p: 1 / 2, q: 1 / 2 })) : propensities(data.ts, design.design);
   if (isSpreadsheetErrorValue(propensity)) return propensity;
   const arms = propensity.map((at, i) => ({ treated: data.ts[i] === 1, weight: armWeight(method, part, data.ts[i] === 1, at)[0] }));
-  const predictions = method === "ipw" ? data.ys.map((): [number, number] => [0, 0]) : armPredictions(design.rows, data.ys, arms);
+  const predictions = method === "ipw" ? data.ys.map((): [number, number] => [0, 0]) : armPredictions(design.armRows, data.ys, arms);
   return isSpreadsheetErrorValue(predictions) ? predictions : { propensity, predictions };
 }
 
@@ -139,7 +110,8 @@ function observationsOf(method: Method, part: Part, data: TreatmentData, design:
     const [treated, propensity] = [data.ts[i] === 1, models.propensity[i] ?? { p: 1 / 2, q: 1 / 2 }];
     const predictions = models.predictions[i] ?? [0, 0];
     const weights = { inverseWeight: inverseWeight(part, treated, propensity), armWeight: armWeight(method, part, treated, propensity) };
-    return { z, y: data.ys[i] ?? 0, treated, propensity, predictions, share: shares[i] ?? 0, ...weights };
+    const zArms: Observation["zArms"] = [design.armRows[0][i] ?? [], design.armRows[1][i] ?? []];
+    return { z, zArms, y: data.ys[i] ?? 0, treated, propensity, predictions, share: shares[i] ?? 0, ...weights };
   });
 }
 
@@ -164,25 +136,14 @@ function meansOf(method: Method, observations: readonly Observation[]): number[]
   return [0, 1].map((arm) => mean(means.map((each) => each[arm] ?? 0)));
 }
 
-/** The effect, POM0 and POM1 in y's units from those about each arm's origin; #NUM! where one is not finite. */
-function restored({ origins: [control, treated], scale, deviationScale }: Outcome, [pom0, pom1]: number[], errors: number[]): Read<TreatmentEffect> {
-  const fromDeviations = (value: number): number => timesPowerOfTwo(value, deviationScale);
-  const estimates = [treated - control + fromDeviations((pom1 ?? 0) - (pom0 ?? 0)), control + fromDeviations(pom0 ?? 0), treated + fromDeviations(pom1 ?? 0)];
-  const answer = {
-    estimates: estimates.map((value) => timesPowerOfTwo(value, scale)),
-    errors: errors.map((error) => timesPowerOfTwo(error, scale + deviationScale)),
-  };
-  return [...answer.estimates, ...answer.errors].every(Number.isFinite) ? answer : NUM_ERROR;
-}
-
-/** The effect, POM0 and POM1 under a method and part with their standard errors, in y's units; #NUM! where a model
- *  the method uses cannot be fitted or the answer is not finite. */
+/** The effect, POM0 and POM1 under a method and part with their standard errors, as scaled numbers in y's units;
+ *  #NUM! where a model the method uses cannot be fitted or an error is not finite. */
 export function treatmentEffect(data: TreatmentData, method: Method, part: Part): Read<TreatmentEffect> {
-  const outcome = outcomeOf(data.ys, data.ts);
-  const design = designOf(data.columns, data.ys.length);
-  const observations = observationsOf(method, part, { ...data, ys: outcome.deviations }, design);
+  const outcomes = armOutcomes(data.ys, data.ts);
+  const design = designOf(data.columns, data.ts);
+  const observations = observationsOf(method, part, { ...data, ys: outcomes.deviations }, design);
   if (isSpreadsheetErrorValue(observations)) return observations;
   const poms = meansOf(method, observations);
-  const errors = standardErrors(method, layoutOf(method, design.design.length), poms, observations);
-  return isSpreadsheetErrorValue(errors) ? errors : restored(outcome, poms, errors);
+  const errors = standardErrors(method, layoutOf(method, design.design.length), poms, observations, outcomes.exponents);
+  return isSpreadsheetErrorValue(errors) ? errors : { estimates: estimatesOf(outcomes, poms), errors };
 }

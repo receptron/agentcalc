@@ -214,18 +214,64 @@ describe("TREATMENT.EFFECT at the edges of the doubles", () => {
   });
 });
 
+/** Three controls then three treated, with their outcomes and one covariate. */
+const sixRows = (ys: readonly number[], xs: readonly number[]): StoredCellValue[][] => ys.map((y, i) => [y, Number(i >= 3), xs[i] ?? 0]);
+const ATE_METHODS = ["ipw", "ra", "aipw", "ipwra"];
+const sixRowFormula = (method: string): string => `=TREATMENT.EFFECT(A1:A6,B1:B6,C1:C6,"${method}")`;
+
 describe("TREATMENT.EFFECT's offsets and units", () => {
-  const sixRows = (ys: readonly number[], xs: readonly number[]): StoredCellValue[][] => ys.map((y, i) => [y, Number(i >= 3), xs[i] ?? 0]);
-  const methods = ["ipw", "ra", "aipw", "ipwra"];
-  const formulaFor = (method: string): string => `=TREATMENT.EFFECT(A1:A6,B1:B6,C1:C6,"${method}")`;
+  const [methods, formulaFor] = [ATE_METHODS, sixRowFormula];
 
   it("gives a constant outcome no effect, no error, and no z or p", () => {
-    const rows = [0, 0, 1, 1, 1, 0, 1].map((t, i): StoredCellValue[] => [10, t, i + 1]);
-    methods.forEach((method) => {
-      const answer = spilledBeside(`=TREATMENT.EFFECT(A1:A7,B1:B7,C1:C7,"${method}")`, rows);
-      assert.deepEqual(answer[1]?.slice(0, 5), ["ATE", 0, 0, "#NUM!", "#NUM!"], method);
-      assert.deepEqual(answer[3]?.slice(1, 3), [10, 0], method);
+    const sevenRows = [0, 0, 1, 1, 1, 0, 1].map((t, i): StoredCellValue[] => [10, t, i + 1]);
+    // 0.1 is not a double, and every third row treated leaves sums of it that round differently in the two arms.
+    const fortyTwoRows = Array.from({ length: 42 }, (_, i): StoredCellValue[] => [0.1, Number(i % 3 === 0), i + 1]);
+    [sevenRows, fortyTwoRows].forEach((rows) =>
+      methods.forEach((method) => {
+        const answer = spilledBeside(`=TREATMENT.EFFECT(A1:A${rows.length},B1:B${rows.length},C1:C${rows.length},"${method}")`, rows);
+        assert.deepEqual(answer[1]?.slice(0, 5), ["ATE", 0, 0, "#NUM!", "#NUM!"], `${method} ${rows.length}`);
+        assert.deepEqual(answer[3]?.slice(1, 3), [rows[0]?.[0], 0], `${method} ${rows.length}`);
+      }),
+    );
+  });
+
+  it("fits each arm in its own basis: a covariate nearly constant within each arm keeps RA's error", () => {
+    const spread = 2 ** -25;
+    const xs = [-1 - spread, -1, -1 + spread, 1 - spread, 1, 1 + spread];
+    const expected = Math.sqrt(2 / 3 + 1 / (2 * spread * spread));
+    [xs, xs.map((x) => 3 * x)].forEach((covariate) => {
+      const answer = spilledBeside(formulaFor("ra"), sixRows([1, -2, 1, 43e6, 43e6, 43e6], covariate));
+      assert.ok(close(answer[1]?.[2], expected), JSON.stringify(answer[1]));
     });
+  });
+});
+
+describe("TREATMENT.EFFECT at the ends of the doubles", () => {
+  const [methods, formulaFor] = [ATE_METHODS, sixRowFormula];
+  it("keeps each arm's digits when the arms' outcomes are hundreds of orders apart", () => {
+    const small = 1e-150;
+    methods.forEach((method) => {
+      const plain = spilledBeside(formulaFor(method), sixRows([0, 0, 0, 1, 3, 2], [1, 2, 3, 1, 2, 3]))[3];
+      const apart = spilledBeside(formulaFor(method), sixRows([1e200, 1e200, 1e200, small, 3 * small, 2 * small], [1, 2, 3, 1, 2, 3]))[3];
+      assert.ok(close(Number(apart?.[1]) / small, plain?.[1]) && close(Number(apart?.[2]) / small, plain?.[2]), `${method} ${JSON.stringify(apart)}`);
+      assert.ok(close(apart?.[3], plain?.[3]) && close(apart?.[4], plain?.[4]), method);
+    });
+  });
+
+  it("forms z, p and the interval before rounding into y's units", () => {
+    const ys = [1, 2, 1, 1, 3, 2];
+    const plain = spilledBeside(formulaFor("ipw"), sixRows(ys, [1, 2, 3, 1, 2, 3]))[1];
+    const tiny = spilledBeside(
+      formulaFor("ipw"),
+      sixRows(
+        ys.map((y) => y * Number.MIN_VALUE),
+        [1, 2, 3, 1, 2, 3],
+      ),
+    )[1];
+    assert.ok(close(tiny?.[3], plain?.[3]) && close(tiny?.[4], plain?.[4]), JSON.stringify(tiny));
+    const huge = spilledBeside(formulaFor("ipw"), sixRows([1.7e308, -1.7e308, 1.7e308, 0, 0, 0], [1, 2, 3, 1, 2, 3]))[1];
+    assert.equal(huge?.[5], "#NUM!");
+    assert.ok(typeof huge?.[6] === "number" && huge[6] > 1e308, JSON.stringify(huge));
   });
 
   it("keeps the effect and its error under an offset larger than the outcomes' spread", () => {
