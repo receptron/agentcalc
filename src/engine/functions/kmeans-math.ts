@@ -6,6 +6,7 @@
  * Without starting centres, scikit-learn's greedy k-means++ chooses them from a Mersenne Twister stream.
  */
 
+import { squaredDistance } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
 // scikit-learn's default max_iter.
@@ -18,8 +19,6 @@ export interface KMeansFit {
   centers: Matrix;
   inertia: number;
 }
-
-const squaredDistance = (u: readonly number[], v: readonly number[]): number => u.reduce((sum, value, index) => sum + (value - (v[index] ?? 0)) ** 2, 0);
 
 interface Nearest {
   index: number;

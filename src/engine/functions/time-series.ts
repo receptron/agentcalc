@@ -12,6 +12,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../
 import type { CellValue, FormulaValue } from "../types";
 import { autocorrelation, decomposition, exponentialAverage, type DecompositionModel } from "./time-series-math";
 import { numberArg } from "./table-args";
+import { notALineReference } from "./lineReference";
 
 export interface Series {
   values: number[];
@@ -22,6 +23,8 @@ export interface Series {
 /** The series an argument holds: one row or one column of numbers. */
 export function seriesArg(args: string[], context: FunctionContext, index: number): Series | SpreadsheetError {
   const arg = requiredArg(context, args, index);
+  const notALine = notALineReference(arg, context);
+  if (notALine) return notALine;
   const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
   const isRow = grid.length === 1;
   if (!isRow && !grid.every((row) => row.length === 1)) return VALUE_ERROR;
@@ -29,6 +32,14 @@ export function seriesArg(args: string[], context: FunctionContext, index: numbe
   const error = cells.find(isSpreadsheetErrorValue);
   if (error) return error;
   return cells.every(holdsNumber) ? { values: cells.map(toNumber), isRow } : VALUE_ERROR;
+}
+
+/** The x series in the first argument and the y series in the second, x read first. */
+export function xySeriesArgs(args: string[], context: FunctionContext): { xs: Series; ys: Series } | SpreadsheetError {
+  const xs = seriesArg(args, context, 0);
+  if (isSpreadsheetErrorValue(xs)) return xs;
+  const ys = seriesArg(args, context, 1);
+  return isSpreadsheetErrorValue(ys) ? ys : { xs, ys };
 }
 
 /** Values per point laid out as the series was: a row, or a column. */

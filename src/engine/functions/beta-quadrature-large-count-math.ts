@@ -26,6 +26,7 @@ import {
   pointAtLogit,
   pointAtX,
   RELATIVE_TOLERANCE,
+  scaledPoint,
   sortedUnique,
   SPREADS,
   spreadOf,
@@ -57,15 +58,6 @@ export const cdfAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => r
 /** P(X > x) for X ~ shape. */
 export const upperTailAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => regularizedAt(point.logComplement, point.logX, beta, alpha);
 
-/** The point e^u·x, or null past 1. */
-export function scaledPoint(point: UnitPoint, u: number): UnitPoint | null {
-  const logX = u + point.logX;
-  if (logX >= 0) return null;
-  // ln(1 − x): log1p keeps a tiny x, which 1 − x would round away; near 1, expm1 keeps the small complement.
-  const logComplement = logX < -Math.LN2 ? Math.log1p(-Math.exp(logX)) : Math.log(-Math.expm1(logX));
-  return { x: Math.exp(logX), logX, logComplement };
-}
-
 /** The density of t = logit(x), x^α (1 − x)^β / B(α, β): near the mean of two large shapes by Stirling's form, whose
  *  logarithms do not cancel as the terms here do. */
 function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: number): number {
@@ -90,18 +82,45 @@ const scaledLogits = (b: BetaShape, logScale: number): number[] =>
 const UNDERFLOW_LIFT = 2 ** 64;
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted. */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number {
-  const value = integratedOverBeta(a, b, g, logScale);
+/** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted, with
+ *  the same breaks. `peakBreaks` adds the product peak's (`productPeakBreaks`). */
+function liftedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, peakBreaks: boolean): number {
+  const value = integratedOverBeta(a, b, g, logScale, peakBreaks);
   if (!(Math.abs(value) < SMALLEST_NORMAL)) return value;
-  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale) / UNDERFLOW_LIFT;
+  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, logScale, peakBreaks) / UNDERFLOW_LIFT;
+}
+
+export const overBeta = (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale = 0): number => liftedOverBeta(a, b, g, logScale, false);
+
+/** P(pB > pA) = ∫ A's density · P(pB > x): only here is the integrand the densities' product deep in both tails, so
+ *  only here are the product peak's breaks added. A loss or a distribution weights A's bulk, and the extra pieces
+ *  only split their tolerance. */
+export const overBetaUpperTail = (a: BetaShape, b: BetaShape): number => liftedOverBeta(a, b, (point) => upperTailAt(point, b), 0, true);
+
+/** Arms whose means lie within this many of their summed spreads keep the product's peak among their own breaks. */
+const APART_SPREADS = 3;
+
+/** Breaks about where two near-normal arms' densities multiply to their peak, B's scaled by 1/scale: between two narrow
+ *  arms far apart, B below A, that peak lies deep in both tails, inside one wide piece of either arm's own breaks. Arms closer
+ *  than `APART_SPREADS` get none, as each extra piece also splits the adaptive tolerance and multiplies the work. */
+function productPeakBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
+  const armA = { mean: meanOf(a), spread: spreadOf(a) };
+  const armB = { mean: meanOf(b) / scale, spread: spreadOf(b) / scale };
+  // With B above A the integrand is A's own bulk times a g near its limit, and extra pieces only split the tolerance.
+  if (!(armA.mean - armB.mean > APART_SPREADS * (armA.spread + armB.spread))) return [];
+  // Weighted by the spreads' ratio rather than the variances, whose product underflows for arms of 1E100 trials.
+  const [narrow, wide] = armA.spread <= armB.spread ? [armA, armB] : [armB, armA];
+  const ratioSquared = (narrow.spread / wide.spread) ** 2;
+  const peak = (narrow.mean + wide.mean * ratioSquared) / (1 + ratioSquared);
+  const spread = narrow.spread / Math.sqrt(1 + ratioSquared);
+  return SPREADS.map((k) => peak + k * spread).filter((x) => x > 0 && x < 1);
 }
 
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
-function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number): number {
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, logScale: number, peakBreaks: boolean): number {
   const scale = Math.exp(logScale);
-  const interior = interiorBreaks(a, b, scale);
+  const interior = [...interiorBreaks(a, b, scale), ...(peakBreaks ? productPeakBreaks(a, b, scale) : [])];
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
@@ -161,4 +180,13 @@ const lossCeiling = ({ alpha, beta }: BetaShape): number => betaMeanWithoutOverf
 
 // The large route keeps its loss as it was: its ceiling and conditional loss are measured in the arms' own orientation.
 
-export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss, lossCeiling, splitsLossAtHalf: false };
+export const LARGE_COUNT_QUADRATURE: BetaQuadrature = {
+  overBeta,
+  overBetaUpperTail,
+  cdfAt,
+  upperTailAt,
+  scaledPoint,
+  conditionalLoss,
+  lossCeiling,
+  splitsLossAtHalf: false,
+};

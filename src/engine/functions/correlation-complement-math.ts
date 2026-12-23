@@ -8,6 +8,7 @@
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { bitLength, dyadicOf, roundedToDouble } from "./dyadic-sum-math";
+import { integerRoot } from "./exactRational";
 import type { NumericPairs } from "./numericPairs";
 
 const MIN_PAIRS = 2;
@@ -53,23 +54,13 @@ function roundedWithSticky(integer: bigint, inexact: boolean, power: number): nu
   return roundedToDouble(inexact ? { integer: integer * 2n + 1n, power: power - 1 } : { integer, power });
 }
 
-/** ⌊√value⌋ by Newton's steps from above, which fall to it and then stop falling. */
-function integerSquareRoot(value: bigint): bigint {
-  if (value < 2n) return value;
-  const step = (guess: bigint): bigint => {
-    const next = (guess + value / guess) >> 1n;
-    return next >= guess ? guess : step(next);
-  };
-  return step(1n << BigInt(Math.ceil(bitLength(value) / 2)));
-}
-
 /** √(numerator / denominator), both positive or the numerator 0, rounded once to a double. */
 export function roundedRootRatio(numerator: bigint, denominator: bigint): number {
   if (numerator === 0n) return 0;
   const shift = Math.ceil(quotientShift(numerator, denominator) / 2) + QUOTIENT_BITS;
   const scaled = numerator << BigInt(2 * shift);
   const quotient = scaled / denominator;
-  const root = integerSquareRoot(quotient);
+  const root = integerRoot(quotient);
   return roundedWithSticky(root, root * root !== quotient || quotient * denominator !== scaled, -shift);
 }
 

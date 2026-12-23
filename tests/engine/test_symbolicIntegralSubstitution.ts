@@ -57,16 +57,14 @@ describe("INTEG.TEXT's substitution rule", () => {
 });
 
 describe("INTEG.TEXT's substitution rule, read against the engine", () => {
-  it("keeps the logarithm where e + 1 is exactly 0 and the engine has a rounding-sized number, and an exponent near −1 it reads alike", () => {
-    [`(x + 1)^(-1 + ${ROUNDING_SIZED})`, `x^3/(x^4 + 2)^(1 + ${ROUNDING_SIZED})`].forEach((body) => {
-      const text = String(integralOf(body));
-      assert.ok(text.startsWith("LN(") || text.startsWith("1/4*LN("), `${body}: ${text}`);
-      [0.5, 1.5, 3].forEach((at) => assert.ok(derivativeMatches(body, text, at), `${body}: F' of ${text} at ${at}`));
-    });
+  it("reads an exponent whole only where the engine's is whole too, so the text has no value where the body has none", () => {
+    // The engine's exponent is a rounding away from the whole one, so a negative base has no power there.
+    [`(x + 1)^(-1 + ${ROUNDING_SIZED})`, `x^3/(x^4 + 2)^(1 + ${ROUNDING_SIZED})`, "(x - 1)^(50.3 - 0.2 - 0.1)", "POWER(x - 1, 50.3 - 0.2 - 0.1)"].forEach(
+      (body) => assert.equal(integralOf(body), "#N/A", body),
+    );
     assert.equal(integralOf("(x + 1)^-0.9999"), "10000*((x + 1)*(x + 1)^-0.9999)");
-    // The engine's exponent is just below 50, not whole, so the compact text stands rather than an expansion.
-    assert.equal(integralOf("(x - 1)^(50.3 - 0.2 - 0.1)"), "1/51*(x - 1)^51");
-    assert.equal(integralOf("POWER(x - 1, 50.3 - 0.2 - 0.1)"), "1/51*(x - 1)^51");
+    assert.equal(integralOf("(x - 1)^(50.5 - 0.5)"), "1/51*(x - 1)^51");
+    assert.equal(integralOf("POWER(x - 1, 50.5 - 0.5)"), "1/51*(x - 1)^51");
   });
 
   it("has a value wherever the body does, g crossing 0 included", () => {

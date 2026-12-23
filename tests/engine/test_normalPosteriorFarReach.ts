@@ -6,7 +6,12 @@ import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
-import { cappedStudentUpperQuantile, isCappedStudentRootPastCap, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
+import {
+  cappedStudentCritical,
+  cappedStudentUpperQuantile,
+  isCappedStudentCriticalPastCap,
+  studentCritical,
+} from "../../src/engine/functions/distribution-math.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { farCriticalDistance } from "../../src/engine/functions/far-critical-distance-math.ts";
 import { forTrials } from "./seededRandom.ts";
@@ -90,13 +95,12 @@ const cases = referenceCases("bayes-normal-far-critical-reference.json", isFarCa
 const answers = (formula: string, data: StoredCellValue[][]): unknown[] => spilledBeside(formula, data).flat();
 const close = (found: unknown, expected: number, tolerance: number): boolean =>
   typeof found === "number" && Math.abs(found - expected) <= tolerance * Math.abs(expected);
-const searchTail = ({ level }: PlacedCase): number => (1 - level) / 2;
 const dfOf = ({ prior }: PlacedCase): number => 2 * prior[2];
 
-/** What the search's own path answers: its capped critical value times #304's reach, as main computed it. */
+/** What the search's own path answers: its capped critical value from the level, times #304's reach. */
 function searchAnswer(reference: AnswerCase): unknown[] {
   const [mean, kappa, alpha, beta] = reference.prior;
-  const reach = normalPosteriorReach(cappedStudentUpperQuantile(searchTail(reference), dfOf(reference)), { alpha, kappa, beta });
+  const reach = normalPosteriorReach(cappedStudentCritical(reference.level, dfOf(reference)), { alpha, kappa, beta });
   return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : ["#NUM!"];
 }
 
@@ -111,8 +115,8 @@ const sameBits = (found: unknown[], expected: unknown[]): boolean =>
   found.length === expected.length && found.every((value, index) => Object.is(value, expected[index]));
 const routesDiffer = (reference: AnswerCase): boolean => !sameBits(logAnswer(reference), searchAnswer(reference));
 
-/** The root of the search's own equation on its rounded tail, found by the uncapped search: NaN past the largest double. */
-const uncappedRoot = (reference: PlacedCase): number => studentUpperQuantile(searchTail(reference), dfOf(reference));
+/** The root of the level-based equation, the mass P(0 < T < t) = level/2, by the uncapped search: NaN past the largest double. */
+const uncappedRoot = (reference: PlacedCase): number => studentCritical(reference.level, dfOf(reference));
 const isRootPastCap = (root: number): boolean => !(root <= BRACKET_CAP);
 const isAmbiguousRoot = (root: number): boolean => Math.abs(root / BRACKET_CAP - 1) < AMBIGUOUS_ROOT;
 
@@ -132,12 +136,20 @@ function withinEdgeBound(found: unknown[], { prior, edgeOffset, edgeBound }: Ans
   return sameBits(found.slice(0, 4), prior) && found[4] === prior[0] - reach && Math.abs(offset - edgeOffset) <= edgeBound;
 }
 
+const isTrueHalfWidth = (found: unknown[], reference: AnswerCase): boolean =>
+  reference.edgeOffset === undefined ? agrees(found, reference.expected) : withinEdgeBound(found, reference);
 /** The true half-width, as mpmath has it or within the edge bound, and where the two routes' bits differ, the log route's. */
 const matchesLogRoute = (found: unknown[], reference: AnswerCase): boolean =>
-  (reference.edgeOffset === undefined ? agrees(found, reference.expected) : withinEdgeBound(found, reference)) &&
-  (!routesDiffer(reference) || sameBits(found, logAnswer(reference)));
-const matches = (found: unknown[], reference: AnswerCase): boolean =>
-  expectedAnswer(reference) === "mpmath" ? matchesLogRoute(found, reference) : sameBits(found, searchAnswer(reference));
+  isTrueHalfWidth(found, reference) && (!routesDiffer(reference) || sameBits(found, logAnswer(reference)));
+/** Below the cap the search's bits; below a level of ½, where it now solves from the exact level rather than a rounded
+ *  tail, the true half-width too. From ½ up its error is the tail's own at a tiny ν. */
+const searchMatches = (found: unknown[], reference: AnswerCase): boolean =>
+  sameBits(found, searchAnswer(reference)) && (reference.level >= HALF || isTrueHalfWidth(found, reference));
+/** A search root within its own steps of the cap may answer by either route, each then the true half-width. */
+const matches = (found: unknown[], reference: AnswerCase): boolean => {
+  if (isAmbiguousRoot(uncappedRoot(reference))) return isTrueHalfWidth(found, reference);
+  return expectedAnswer(reference) === "mpmath" ? matchesLogRoute(found, reference) : searchMatches(found, reference);
+};
 const caseOf = (formula: string): FarCase | undefined => cases.find((reference) => reference.formula === formula);
 
 describe("BAYES.NORMAL near, at or past the search's cap, against mpmath", () => {
@@ -189,7 +201,6 @@ describe("BAYES.NORMAL near, at or past the search's cap, against mpmath", () =>
     );
     (["mpmath", "search"] as const).forEach((answer) => assert.ok(answered.some((reference) => expectedAnswer(reference) === answer)));
     assert.ok(cases.filter(isErrorCase).every((reference) => reference.place === "past"));
-    assert.ok(answered.every((reference) => !isAmbiguousRoot(uncappedRoot(reference))));
     (["past", "below"] satisfies Place[]).forEach((place) => {
       const hard = answered.filter((reference) => reference.place === place && Math.abs(reference.distance) < HUNT_REACH);
       assert.ok(hard.length >= HUNT_SIDE_COUNT && hard.some(routesDiffer), place);
@@ -234,7 +245,7 @@ const isDirectPin = (value: unknown): value is DirectPin =>
 const directPins = referenceCases("bayes-normal-far-distance-reference.json", isDirectPin);
 // Within the band the log route answers on either side, exempt from keeping the search's bits; mpmath's distance decides.
 const takesLogRouteAt = ({ alpha, level, distance }: DirectPin): boolean =>
-  Math.abs(distance) <= DISTANCE_AMBIGUITY || distance > 0 || isRootPastCap(studentUpperQuantile((1 - level) / 2, 2 * alpha));
+  Math.abs(distance) <= DISTANCE_AMBIGUITY || distance > 0 || isRootPastCap(studentCritical(level, 2 * alpha));
 const matchesPin = (found: Read<number[]>, pin: DirectPin, search: number): boolean => {
   if (pin.reach === undefined) return found === NUM_ERROR;
   if (!Array.isArray(found)) return false;
@@ -249,7 +260,7 @@ describe("the pair-worked distance at its reachable extremes, given to the engin
     it(`${label}: mpmath's distance, and the answer of its side`, () => {
       assert.ok(Math.abs(farCriticalDistance(level, df) - distance) <= DISTANCE_AMBIGUITY / PAIR_ERROR_ROOM, label);
       const found = normalPosterior([], { mean: 0, kappa: 1, alpha, beta }, level);
-      const search = normalPosteriorReach(cappedStudentUpperQuantile((1 - level) / 2, df), { alpha, kappa: 1, beta });
+      const search = normalPosteriorReach(cappedStudentCritical(level, df), { alpha, kappa: 1, beta });
       assert.ok(matchesPin(found, pin, search), label);
     });
   });
@@ -304,32 +315,32 @@ describe("farShapeDifference", () => {
   });
 });
 
-describe("isCappedStudentRootPastCap", () => {
-  const sameSide = (q: number, df: number, label: string): void => {
-    const root = studentUpperQuantile(q, df);
+describe("isCappedStudentCriticalPastCap", () => {
+  const sameSide = (level: number, df: number, label: string): void => {
+    const root = studentCritical(level, df);
     if (isAmbiguousRoot(root)) return;
-    assert.equal(isCappedStudentRootPastCap(q, df), isRootPastCap(root), label);
+    assert.equal(isCappedStudentCriticalPastCap(level, df), isRootPastCap(root), label);
   };
 
   it("agrees with the uncapped search on which side of the cap the root lies", () => {
     forTrials(baseSeed, 300, (random) => {
-      const [q, df] = [random() * HALF, 10 ** (-random() * DECADES_OF_DF)];
-      sameSide(q, df, `seed ${baseSeed}: ${JSON.stringify([q, df])}`);
+      const [level, df] = [random(), 10 ** (-random() * DECADES_OF_DF)];
+      sameSide(level, df, `seed ${baseSeed}: ${JSON.stringify([level, df])}`);
     });
-    cases.forEach((reference) => sameSide(searchTail(reference), dfOf(reference), reference.formula));
+    cases.forEach((reference) => sameSide(reference.level, dfOf(reference), reference.formula));
   });
 
-  it("is false at the median and past it", () => {
-    assert.equal(isCappedStudentRootPastCap(HALF, 1e-20), false);
-    assert.equal(isCappedStudentRootPastCap(0.75, 1e-20), false);
-    assert.equal(isCappedStudentRootPastCap(0.025, 0.004), true);
+  it("is false where the critical value is small, and true at a tiny ν and a high level", () => {
+    assert.equal(isCappedStudentCriticalPastCap(1e-300, 1e-20), false);
+    assert.equal(isCappedStudentCriticalPastCap(HALF, 1), false);
+    assert.equal(isCappedStudentCriticalPastCap(0.95, 0.004), true);
   });
 });
 
-describe("BAYES.NORMAL's pins at main's values", () => {
+describe("BAYES.NORMAL's pins", () => {
   it("keeps the search at infinite doubled degrees of freedom", () => {
     const answer = answers('=INDEX(BAYES.NORMAL({"x"},0,1,1E308,1E308,0.1),1,6)', [[""]]);
-    assert.deepEqual(answer, [normalPosteriorReach(cappedStudentUpperQuantile(0.45, Number.POSITIVE_INFINITY), { alpha: 1e308, kappa: 1, beta: 1e308 })]);
+    assert.deepEqual(answer, [normalPosteriorReach(cappedStudentCritical(0.1, Number.POSITIVE_INFINITY), { alpha: 1e308, kappa: 1, beta: 1e308 })]);
   });
 
   it("answers #NUM! where the half-width is past the largest double, though the cap times the scale is not", () => {

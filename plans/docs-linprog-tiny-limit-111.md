@@ -2,7 +2,7 @@
 
 ## Goal
 
-Close the remainder of #111 (#358 fixed the "wrongly feasible" half) as a stated limit: the simplex's absolute 1E-9
+Close the remainder of #111 (#358 fixed the "wrongly feasible" half) as a stated limit: the simplex's absolute
 pivot and reduced-cost tolerance may read a row or a c whose entries are all below it as zero.
 
 ## Decision

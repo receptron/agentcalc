@@ -19,7 +19,8 @@ import { aggregateFunctionName, aggregateOptions, holdsNestedTotal, takesArrayAn
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { answerOverNothing, namesCell, rangesWithout, writtenReferences } from "../subtotalRanges";
+import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
+import { keepsReading, readsAsOneValue, writtenValue } from "../aggregateCalculated";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -72,23 +73,32 @@ function overArray(name: string, args: string[], context: FunctionContext, optio
 /** An element of an array constant standing for `value`. */
 const constantElement = (value: CellValue): string => (typeof value === "boolean" ? String(value).toUpperCase() : renderOperand(value));
 
-/** A calculated argument (`A1:A3*2`) with its errors gone, as an array constant; as written when
- *  the options keep errors or it answers no table. */
-function withoutErrors(arg: string, context: FunctionContext, options: AggregateOptions): string[] {
-  if (!options.skipErrors || !context.evaluateValue) return [arg];
-  const value = context.evaluateValue(arg);
-  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : [arg];
+/** A calculated one value as the function is handed it: written as that value where reading it is how the function
+ *  reads `arg` (aggregateCalculated.ts), so it is not calculated again; else `arg` as written. */
+const asHanded = (arg: string, value: FormulaValue): string[] => [(readsAsOneValue(arg) ? writtenValue(value) : null) ?? arg];
+
+/** A calculated argument (`A1:A3*2`) with its errors gone, as an array constant; as written when the options keep
+ *  errors or it answers no table. `known` is the value it was already calculated to, used where it reads as one value
+ *  and, with errors left out, where it is a table, which is written as its kept values either way. */
+function withoutErrors(arg: string, context: FunctionContext, options: AggregateOptions, known: FormulaValue | undefined): string[] {
+  const reused = known !== undefined && readsAsOneValue(arg) ? known : undefined;
+  if (!options.skipErrors || !context.evaluateValue) return reused === undefined ? [arg] : asHanded(arg, reused);
+  const value = reused ?? (isCellArray(known) ? known : context.evaluateValue(arg));
+  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : asHanded(arg, value);
   const kept = cellsOf(value).filter((cell) => !isSpreadsheetErrorValue(cell));
   return kept.length === 0 ? [] : [`{${kept.map(constantElement).join(",")}}`];
 }
 
 /** Functions 1–13 over the references cut around the cells left out, and calculated arguments
- *  with their errors gone. */
-function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
+ *  with their errors gone; `fourth` is the fourth argument's reading, when one was made. */
+function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions, fourth: FourthReading | null): FormulaValue {
   const isSkipped = skipper(options, context);
-  const refs = writtenReferences(args.slice(LEADING_ARGS)).flatMap((arg) =>
-    isSoleReference(arg.trim()) ? rangesWithout(arg.trim(), isSkipped) : withoutErrors(arg, context, options),
-  );
+  const handed = (arg: string, index: number): string[] => {
+    if (arg.trim() === "") return [];
+    if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped);
+    return withoutErrors(arg, context, options, index === K_INDEX && keepsReading(arg) ? fourth?.value : undefined);
+  };
+  const refs = args.flatMap((arg, index) => (index < LEADING_ARGS ? [] : handed(arg, index)));
   const func = functionRegistry.get(name);
   if (!func) return VALUE_ERROR;
   return refs.length === 0 ? answerOverNothing(name) : func.handler(refs, { ...context, functionName: name });
@@ -174,7 +184,7 @@ function aggregateOnce(call: AggregateCall, args: string[], fourth: FourthReadin
   const options = aggregateOptions(optionsNumber);
   if (name === null || options === null) return VALUE_ERROR;
   if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options, kValue);
-  return refusesAny(functionNumber, args, fourth, context) ? VALUE_ERROR : overReferences(name, args, context, options);
+  return refusesAny(functionNumber, args, fourth, context) ? VALUE_ERROR : overReferences(name, args, context, options, fourth);
 }
 
 const aggregateHandler: FunctionHandler = (args, context) => {

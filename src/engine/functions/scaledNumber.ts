@@ -52,6 +52,14 @@ export function normalised(scaled: ScaledNumber): ScaledNumber {
   return { mantissa: timesPowerOfTwo(mantissa, -shift), exponent: exponent + shift };
 }
 
+/** Whether a bound on `value`'s absolute error is finite and at most `limit` times its size; an exact 0 passes. */
+export function isWithinRelativeLimit(value: ScaledNumber, uncertainty: ScaledNumber, limit: number): boolean {
+  if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
+  if (uncertainty.mantissa === 0) return true;
+  if (value.mantissa === 0) return false;
+  return timesPowerOfTwo(uncertainty.mantissa / Math.abs(value.mantissa), uncertainty.exponent - value.exponent) <= limit;
+}
+
 /** The scaled number as a plain one. */
 export const plainValue = (scaled: ScaledNumber): number => timesPowerOfTwo(scaled.mantissa, scaled.exponent);
 
