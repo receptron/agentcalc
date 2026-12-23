@@ -111,7 +111,7 @@ def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
 cases = [{"kind": "placed", "arms": arms, "expected": float(placed_probability(*counts))} for arms, counts in PLACED_ARMS]
 cases.append({"kind": "narrowB", "arms": "149533581377536,149533581377536,1E26,1E26+67E10", "expected": float(narrow_b())})
 def deep_tail_reference(counts: tuple[float, float, float, float]) -> float:
-    # At 1E100 trials ln B is near 2E102, and the density's exponent cancels it to a few units: 60 digits leave none.
+    # At 1E100 trials ln B is a difference of log-gammas near 2E102, itself near −2E10: 60 digits leave none.
     with mp.workdps(HUGE_COUNT_DPS if max(counts) > HUGE_COUNT else mp.mp.dps):
         return float(deep_tail(*counts))
 

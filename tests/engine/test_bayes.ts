@@ -364,6 +364,8 @@ const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
 // agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it, and on arms far
 // apart deep in both tails.
 const PLACEMENT_ERROR_PER_DEPTH = 64;
+// main's expected loss for arms far apart, B below A; E[A] − E[B] alone is about 0.2499999995.
+const FAR_APART_LOSS = 0.24999999947358023;
 const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
   Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
 
@@ -381,6 +383,11 @@ describe("BAYES.ABTEST where an arm is placed, to the agreement a double's place
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
       assert.ok(close(found, expected, placementTolerance(arms, expected)), `${arms}: ${String(found)}`);
     });
+  });
+
+  it("keeps the expected loss beside arms far apart as main had it: only the probability takes the product's breaks", () => {
+    const [found] = answers('=BAYES.ABTEST(4.5E15,9E15,2.5E8,1E9,1,1,"expected_loss")');
+    assert.ok(close(found, FAR_APART_LOSS, QUADRATURE_AGREEMENT), String(found));
   });
 
   it("answers arms of equal trial totals, and a point beside a placed arm, within the placement bound", () => {

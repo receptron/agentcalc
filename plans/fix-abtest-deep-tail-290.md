@@ -9,13 +9,13 @@ samples that peak too coarsely.
 
 ## Approach
 
-- `integratedOverBeta` adds breaks about the peak of the product of the two near-normal arm densities
+- For the probability P(pB > pA) only (`overBetaUpperTail`; ab-test-math's `quadratureBBeatsA`), `integratedOverBeta` adds breaks about the peak of the product of the two near-normal arm densities
   (`productPeakBreaks`): the precision-weighted mean of A's mean and B's scaled mean, at the same `SPREADS` multiples
   of the product's spread, kept inside (0, 1). They join the arms' own `interiorBreaks`; the integrand is unchanged.
 - Only for arms apart: where the means lie within `APART_SPREADS` (3) of the two spreads summed, the peak is already
   among the arms' own breaks, and extra pieces only split the adaptive tolerance and multiply the work (identical
   arms took about three times the integrand calls with them).
-- Only with B below A: then the integrand, A's density times B's upper tail or loss, is the product's tail. With B
+- Only for the probability, and only with B below A: then its integrand, A's density times B's upper tail, is the product's tail. A loss or a distribution weights A's bulk; given the breaks, `(4.5E15,9E15,2.5E8,1E9,1,1,"expected_loss")` moved past 1E-9 of main. With B
   above A it is A's own bulk times a g near its limit, and the extra pieces only split the tolerance
   (`(1E10,2E120,1E10,1E120)` moved from 1 to 0.999999999999417 with them).
 - The peak and spread are weighted by the spreads' ratio, narrow over wide, not by the variances: at 1E100 trials the
@@ -31,7 +31,7 @@ samples that peak too coarsely.
 ## Verification
 
 - `deepTail` references in `bayes-placement-reference.json` from `generate_bayes_placement_reference.py` (mpmath),
-  four pairs of arms far apart, one at 1E100 trials, whose ln B the generator takes at 140 digits (60 leave none
-  after the density's exponent cancels it); the test holds them to the placement bound the other placed references
+  four pairs of arms far apart, one at 1E100 trials, whose ln B the generator takes at 140 digits: its log-gammas are
+  near 2E102 and their difference near −2E10, so 60 digits leave none; the test holds them to the placement bound the other placed references
   use.
 - Mutations: the variance-weighted peak fails the 1E100 reference; breaks for B above A fail the 1E120 winner test.
