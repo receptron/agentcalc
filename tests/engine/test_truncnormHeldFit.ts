@@ -172,13 +172,6 @@ describe("DIST.FIT's truncnorm with a held loc across units and gaps", () => {
       });
     });
   });
-
-  it("answers #NUM! for a gap past the end below 2^-960 of the width, where the slope would lose its digits", () => {
-    [1, -1].forEach((sign) => {
-      [1e-309, 1e-323, Number.MIN_VALUE].forEach((gap) => assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign], -sign * gap), null, `${gap}`));
-      assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign * 1e100], -sign * 1e-250), null);
-    });
-  });
 });
 
 describe("DIST.FIT's truncnorm refusals with a held loc", () => {
@@ -209,5 +202,44 @@ describe("DIST.FIT's truncnorm refusals with a held loc", () => {
     const values = [...Array.from({ length: 200000 }, () => 0), 1];
     assert.doesNotThrow(() => SHAPED_FITTERS.truncnorm(values, 0));
     assert.doesNotThrow(() => heldTruncnormPeak(values, 2));
+  });
+});
+
+describe("DIST.FIT's truncnorm held at or past an end: what the solve admits", () => {
+  it("answers #NUM! where the slope at the uniform limit is below 2^-960 of the squared width", () => {
+    const tiny = 2 ** -1070;
+    [1, -1].forEach((sign) => {
+      [1e-309, 1e-323, Number.MIN_VALUE].forEach((gap) => assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign], -sign * gap), null, `${gap}`));
+      assert.equal(
+        SHAPED_FITTERS.truncnorm(
+          [-0.5, 0.5, 0, 0, 0, -tiny].map((x) => sign * x),
+          -sign * 0.5,
+        ),
+        null,
+      );
+    });
+  });
+
+  it("answers #NUM! where the data or loc would round in the solver's units", () => {
+    const [w, t] = [2 ** 400, 2 ** -677];
+    [1, -1].forEach((sign) => {
+      assert.equal(SHAPED_FITTERS.truncnorm([0, 0, 0, sign * 1e100], -sign * 1e-250), null);
+      assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign * 1e100], -sign * 1e-250), null);
+      assert.equal(
+        SHAPED_FITTERS.truncnorm(
+          [-w / 2, w / 2, -5 * t, -5 * t, -5 * t, 15 * t].map((x) => sign * x),
+          -sign * 2.5 * w,
+        ),
+        null,
+      );
+    });
+  });
+
+  it("answers a gap far below the width where the slope stays clear of the subnormals, as at the end itself", () => {
+    [1, -1].forEach((sign) => {
+      const values = [0, 0, 0, sign * 1.5];
+      const [atEnd, past] = [SHAPED_FITTERS.truncnorm(values, 0), SHAPED_FITTERS.truncnorm(values, -sign * 1.25 * 2 ** -960)];
+      assert.ok(atEnd !== null && past !== null && near(past.scale, atEnd.scale, SCALE_SHARE), JSON.stringify([atEnd, past]));
+    });
   });
 });

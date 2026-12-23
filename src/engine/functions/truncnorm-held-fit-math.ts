@@ -3,8 +3,8 @@
  * loc lies at or past the largest value M, the density on [m, M] is e^(−κ·q) with q = d(d + 2g), d = M − x, g = loc − M
  * and κ = 1/(2·scale²): the square about loc less its least value, which cancels nothing however far loc lies. The
  * loglik is concave in κ, and its slope is q's mean under the density less its sample mean, which falls as κ grows: the
- * peak is that slope's root, bisected in log κ. At a gentle tilt the slope is the uniform's, summed in pairs of doubles,
- * plus its change, integrated from expm1; at a steep one, the moments of d themselves over panels. Pure.
+ * peak is that slope's root, bisected in log κ. At a gentle tilt the slope is the uniform's, summed exactly, plus its
+ * change, integrated from expm1; at a steep one, the moments of d themselves over panels. Pure.
  */
 
 import { twoProduct, twoSum, type DoubleDouble } from "./double-double-math";
@@ -21,9 +21,10 @@ const PANELS = 40;
 const BRACKET_STEP = 16;
 const MAX_BRACKET_STEPS = 140;
 const BISECTIONS = 64;
-/** A gap past the end below this, in units of a width in [1, 2), leaves the slope at κ = 0 and the tilt to the
- *  subnormals, where they lose their digits. */
-const SMALLEST_GAP = 2 ** -960;
+/** The solve answers only for a slope at κ = 0 of at least this, in units where the width is in [1, 2): a smaller one,
+ *  or the tilts beside it, may lie among the subnormals, where products lose their digits. Conservative: refused
+ *  slopes include some a finer arithmetic would resolve. */
+const SMALLEST_SLOPE = 2 ** -960;
 
 function legendreRule(): GaussRule {
   const rule = gaussRule("legendre", NODES, 0);
@@ -139,9 +140,13 @@ function uniformSlopeTimes3n(count: number, width: DoubleDouble, gap: DoubleDoub
 const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
 const largest = (values: number[]): number => values.reduce((most, x) => Math.max(most, x), -Infinity);
 
-/** The sample seen from loc at or past its largest value, scaled by `unit`; none for a loc inside the data or units
- *  that leave the doubles. */
+/** Whether x times the power of two `unit` is exact: not rounded into the subnormals or past the largest double. */
+const scalesExactly = (x: number, unit: number): boolean => (x * unit) / unit === x;
+
+/** The sample seen from loc at or past its largest value, scaled by `unit`; none for a loc inside the data, or data
+ *  or loc that the units would round. */
 function heldSample(values: number[], loc: number, unit: number): HeldSample | null {
+  if (![...values, loc].every((x) => scalesExactly(x, unit))) return null;
   const scaled = values.map((x) => x * unit);
   const [least, most, held] = [smallest(scaled), largest(scaled), loc * unit];
   const [width, gap, sums] = [ddDifference(most, least), ddDifference(held, most), sumsOfD(scaled, most)];
@@ -153,8 +158,7 @@ function heldSample(values: number[], loc: number, unit: number): HeldSample | n
     meanD: partialsSum(sums.first) / count,
     uniformSlope: uniformSlopeTimes3n(count, width, gap, sums) / (3 * count),
   };
-  const gapHeld = held === most || sample.gap >= SMALLEST_GAP;
-  return Object.values(sample).every(Number.isFinite) && sample.width > 0 && sample.gap >= 0 && gapHeld ? sample : null;
+  return Object.values(sample).every(Number.isFinite) && sample.width > 0 && sample.gap >= 0 ? sample : null;
 }
 
 /** log2 κ at the first of a run of BRACKET_STEP-order steps from `start` on which the slope has `sign`. */
@@ -199,7 +203,7 @@ export function heldTruncnormPeak(values: number[], loc: number): HeldPeak | nul
   const [data, held] = mirrored ? [values.map((x) => -x), -loc] : [values, loc];
   const unit = 2 ** -scaleExponent([largest(data) - smallest(data)]);
   const sample = Number.isFinite(unit) ? heldSample(data, held, unit) : null;
-  if (sample === null || !(sample.uniformSlope > 0)) return null;
+  if (sample === null || !(sample.uniformSlope >= SMALLEST_SLOPE)) return null;
   const exponent = rootExponent(sample);
   if (exponent === null) return null;
   // 1/κ may overflow where its root does not.
