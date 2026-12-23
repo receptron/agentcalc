@@ -42,8 +42,8 @@ interface Search {
   exists?: (values: number[], loc: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
-  /** The fit in the user's units with its shapes formed again there, where restoring the standardised ones rounds. */
-  reshaped?: (fit: FamilyParameters, values: number[]) => FamilyParameters;
+  /** The fit finished in the user's units, where restoring the standardised one rounds: null where it is no peak there. */
+  finished?: (fit: FamilyParameters, values: number[], loc: number | null) => FamilyParameters | null;
   /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks that
    *  `keeps` admits, since polishing can carry a candidate into a region with no peak. */
   spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null, loglik: number) => boolean };
@@ -142,7 +142,7 @@ function searched(search: Search): Fitter {
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
     const fit = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
-    return fit && search.reshaped ? search.reshaped(fit, values) : fit;
+    return fit && search.finished ? search.finished(fit, values, loc) : fit;
   };
 }
 
@@ -265,6 +265,29 @@ const truncnormCut = (loc: number, scale: number, values: number[]): FamilyParam
   scale,
 });
 
+const truncnormLoglik = (fit: FamilyParameters, values: number[]): number => numpySum(values.map((x) => logDensity("truncnorm", fit, x)));
+
+/** The uniform's loglik on the data's range, which truncnorm approaches as the scale grows: a peak is never below it. */
+function isAboveUniformLimit(fit: FamilyParameters, values: number[]): boolean {
+  const limit = -values.length * Math.log(largest(values) - smallest(values));
+  return truncnormLoglik(fit, values) >= limit - T_LIMIT_MARGIN * (Math.abs(limit) + values.length);
+}
+
+/** `other` where it is likelier than `one` by more than rounding (the share T_LIMIT_MARGIN of its loglik and of one per value). */
+function likelier(one: FamilyParameters | null, other: FamilyParameters | null, values: number[]): FamilyParameters | null {
+  if (one === null || other === null) return one ?? other;
+  const [mine, theirs] = [truncnormLoglik(one, values), truncnormLoglik(other, values)];
+  return theirs > mine + T_LIMIT_MARGIN * (Math.abs(mine) + values.length) ? other : one;
+}
+
+/** truncnorm in the user's units: a held loc as given, the cut formed again there, a free loc's scale fitted again at the
+ *  loc it rounded to when that is likelier, and a climb that ended below the uniform limit no peak at all. */
+function finishedTruncnorm({ loc, scale }: FamilyParameters, values: number[], held: number | null): FamilyParameters | null {
+  const cut = truncnormCut(held ?? loc, scale, values);
+  const best = held === null ? likelier(cut, SHAPED_FITTERS.truncnorm(values, cut.loc), values) : cut;
+  return best !== null && isAboveUniformLimit(best, values) ? best : null;
+}
+
 /** truncnorm's a and b put at the smallest and largest value for the loc and scale searched, and again in the user's units. */
 const truncnorm: Search = {
   family: "truncnorm",
@@ -272,7 +295,7 @@ const truncnorm: Search = {
     const { loc, scale } = locScaleVector(ownShape)(vector, held, { values, centre: 0, spread: 1 });
     return truncnormCut(loc, scale, values);
   },
-  reshaped: ({ loc, scale }, values) => truncnormCut(loc, scale, values),
+  finished: finishedTruncnorm,
   starts: locStarts(() => [[0, 0]]),
   exists: hasFiniteTruncnormPeak,
 };
