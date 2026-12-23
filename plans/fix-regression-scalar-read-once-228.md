@@ -41,5 +41,6 @@ caught is thrown again by the values reading, as it was thrown there (`SORT(1/0)
 ## Left open
 
 A choice that picks the argument (`IF(RAND()>0.5,1,2)` as new x, `CHOOSE(1,RAND())`) is read by the choice reading
-first and is still calculated twice, and so is the call under an `IFERROR` that calculates its value argument twice
+first and is still calculated twice, and so is a LET that reading writes out (`LET(v,1,REDUCE(v,{100},RANDBETWEEN))`,
+whose bare callback `evaluatesAlike` does not see; `ABS` of it draws twice without TREND) and the call under an `IFERROR` that calculates its value argument twice
 (`IFERROR(1/(RANDARRAY(1,1)>2),0)` does so without TREND); other #228 steps follow.
