@@ -1,8 +1,7 @@
 /**
- * The partial-fraction attempts of one antiderivative: each ratio worked once, at most `max` distinct ratios offered in
- * all, a declined reading's included where it is read, and a denominator in x
- * that failed once not factored again for another numerator, so a chain of sums over one denominator costs one
- * attempt. Pure but for the slots each attempt fills.
+ * The partial-fraction attempts of one antiderivative: offers are recorded past the cap, a declined reading's included
+ * where it is read, but a ratio is worked only while fewer than `max` other distinct ratios were offered before it, at
+ * most once for equal ratios, and not where its denominator in x already failed. Pure but for the slots it fills.
  */
 
 import type { RationalPolynomial } from "./rational-polynomial-math";

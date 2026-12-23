@@ -1,5 +1,5 @@
-// The partial-fraction attempts of one antiderivative: each ratio worked once, at most a fixed number offered in all,
-// a declined reading's included, and a failed denominator not worked again.
+// The partial-fraction attempts of one antiderivative: equal ratios worked once, a ratio worked only while fewer than
+// a fixed number of other distinct ratios were offered (a declined reading's included), a failed denominator not again.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
