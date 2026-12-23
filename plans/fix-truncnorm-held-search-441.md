@@ -19,7 +19,8 @@ data ranges away, measured from the farther end, so a held loc just past the nea
   - The units are the width's binary exponent, so data a power of two apart are the same doubles to the solver,
     wherever scaling to them is exact.
   - Permitted forms, everything else `#NUM!`: data and loc that scale to those units exactly, and a slope at κ = 0 of
-    at least 2^-960 there, so that no product of the solve reaches the subnormals. This is conservative: some refused
+    at least 2^-960 there, and a root κ of at least 2^-960 there, so that no product of the solve reaches the
+    subnormals. Data whose variance rounds to zero are refused before the solve, as for every family. This is conservative: some refused
     samples have a peak a finer arithmetic would find. It replaced case-by-case guards for tiny gaps and lossy
     scaling after three review rounds each found one more case.
   - At a gentle tilt the slope is that plus its change, ∫(q − q̄₀)·t / ∫(1 + t) with t = expm1(−κ·q).

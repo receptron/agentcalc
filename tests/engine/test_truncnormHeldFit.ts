@@ -206,7 +206,7 @@ describe("DIST.FIT's truncnorm refusals with a held loc", () => {
 });
 
 describe("DIST.FIT's truncnorm held at or past an end: what the solve admits", () => {
-  it("answers #NUM! where the slope at the uniform limit is below 2^-960 of the squared width", () => {
+  it("answers #NUM! where the slope at the uniform limit is below 2^-960 in the solver's units", () => {
     const tiny = 2 ** -1070;
     [1, -1].forEach((sign) => {
       [1e-309, 1e-323, Number.MIN_VALUE].forEach((gap) => assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign], -sign * gap), null, `${gap}`));
@@ -240,6 +240,40 @@ describe("DIST.FIT's truncnorm held at or past an end: what the solve admits", (
       const values = [0, 0, 0, sign * 1.5];
       const [atEnd, past] = [SHAPED_FITTERS.truncnorm(values, 0), SHAPED_FITTERS.truncnorm(values, -sign * 1.25 * 2 ** -960)];
       assert.ok(atEnd !== null && past !== null && near(past.scale, atEnd.scale, SCALE_SHARE), JSON.stringify([atEnd, past]));
+    });
+  });
+});
+
+describe("DIST.FIT's truncnorm held at or past an end: the solve's floors", () => {
+  it("answers #NUM! where the peak's κ in the solver's units is below 2^-960, a slope above the floor notwithstanding", () => {
+    const [h, t] = [0.7648780203421324, 7.290861668832613e-304];
+    [1, -1].forEach((sign) => {
+      assert.equal(
+        SHAPED_FITTERS.truncnorm(
+          [-h, h, 0, 0, 0, t].map((x) => sign * x),
+          sign * 2 ** 52,
+        ),
+        null,
+      );
+    });
+  });
+
+  it("answers at a slope of exactly 2^-960 in the solver's units: a floor, not a strict bound", () => {
+    [1, -1].forEach((sign) => {
+      [
+        [0, 0, sign],
+        [0, 0, sign * 1.5],
+      ].forEach((values) => {
+        assert.notEqual(SHAPED_FITTERS.truncnorm(values, -sign * 3 * 2 ** -960), null, JSON.stringify(values));
+      });
+    });
+  });
+
+  it("answers #NUM! where the data's variance rounds to zero, before the solve: a limit of the standardising", () => {
+    const narrow = 2 ** -540;
+    [1, -1].forEach((sign) => {
+      assert.equal(SHAPED_FITTERS.truncnorm([0, 0, 0, sign * narrow], 0), null);
+      assert.notEqual(SHAPED_FITTERS.truncnorm([0, 0, 0, sign], 0), null);
     });
   });
 });
