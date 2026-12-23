@@ -56,6 +56,7 @@ import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
+import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
 import { leftoverAnswer } from "./leftoverExpression";
 import { CALC_ERROR, isSpreadsheetErrorValue, SPILL_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
@@ -260,7 +261,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
-      if (refusedEmpty !== undefined) throw emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+      if (refusedEmpty !== undefined) {
+        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+        refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
+        throw refusal;
+      }
       const args = argumentsAsReferences(normalizedFuncName, handedArguments(emptyArgumentsAsRead(normalizedFuncName, writtenArgs), func), context);
 
       // Validate argument count
@@ -286,57 +292,64 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             ),
           ),
       );
-      if (rangeError !== undefined) throw propagatedError(rangeError);
+      if (rangeError !== undefined) {
+        refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
+        throw propagatedError(rangeError);
+      }
       const readers = withComputedRanges(context, ranges);
       const readAhead: ReadAhead = new Map();
-      const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
-      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) return VALUE_ERROR;
+      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) {
+        refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
+        return VALUE_ERROR;
+      }
 
       // Execute function with context. Only a function that says it may answer a table answers one.
-      const result = finiteAnswer(
-        func.handler(args, {
-          functionName: normalizedFuncName,
-          getCellValue: context.getCellValue,
-          getRangeValues: context.getRangeValues,
-          getRangeValuesRaw: readers.getRangeValuesRaw,
-          getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
-          getFilledRangeValues: context.getFilledRangeValues,
-          getCriteriaRangeCells: readers.getCriteriaRangeCells,
-          getSparseRangeValues: context.getSparseRangeValues,
-          getRowLocalExpression: context.getRowLocalExpression,
-          countFilledCells: context.countFilledCells,
-          evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
-          evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
-          evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
-          getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-          getRangeNumbersKeepingBlanks: context.getRangeNumbersKeepingBlanks,
-          evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
-          evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
-          evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
-          getRangeGrid: readers.getRangeGrid,
-          getRangeGridCells: context.getRangeGridCells,
-          valueOnlyRange: context.valueOnlyRange,
-          isCellEmpty: context.isCellEmpty,
-          isBlankReference: (arg) => {
-            const ref = loneReference(arg);
-            return ref !== null && context.isCellEmpty?.(ref) === true;
-          },
-          preferDDMMYYYY: context.preferDDMMYYYY,
-          monthFirstDates: context.monthFirstDates,
-          currentCell: context.currentCell,
-          currentSheet: context.currentSheet,
-          cellFormula: context.cellFormula,
-          answeringFormula: context.answeringFormula,
-          cellFormat: context.cellFormat,
-          shownFormatAt: context.shownFormatAt,
-          sheetNames: context.sheetNames,
-          spillAreaOf: context.spillAreaOf,
-          rowHiding: context.rowHiding,
-          pivotTableAt: context.pivotTableAt,
-          drawSparkline: context.drawSparkline,
-          attachFormat: context.attachFormat,
-          refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
-        }),
+      const result = answeredAheadOfMissingSheet(normalizedFuncName, args, failsWhole, () =>
+        finiteAnswer(
+          func.handler(args, {
+            functionName: normalizedFuncName,
+            getCellValue: context.getCellValue,
+            getRangeValues: context.getRangeValues,
+            getRangeValuesRaw: readers.getRangeValuesRaw,
+            getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
+            getFilledRangeValues: context.getFilledRangeValues,
+            getCriteriaRangeCells: readers.getCriteriaRangeCells,
+            getSparseRangeValues: context.getSparseRangeValues,
+            getRowLocalExpression: context.getRowLocalExpression,
+            countFilledCells: context.countFilledCells,
+            evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
+            evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
+            evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
+            getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+            getRangeNumbersKeepingBlanks: context.getRangeNumbersKeepingBlanks,
+            evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+            evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
+            evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
+            getRangeGrid: readers.getRangeGrid,
+            getRangeGridCells: context.getRangeGridCells,
+            valueOnlyRange: context.valueOnlyRange,
+            isCellEmpty: context.isCellEmpty,
+            isBlankReference: (arg) => {
+              const ref = loneReference(arg);
+              return ref !== null && context.isCellEmpty?.(ref) === true;
+            },
+            preferDDMMYYYY: context.preferDDMMYYYY,
+            monthFirstDates: context.monthFirstDates,
+            currentCell: context.currentCell,
+            currentSheet: context.currentSheet,
+            cellFormula: context.cellFormula,
+            answeringFormula: context.answeringFormula,
+            cellFormat: context.cellFormat,
+            shownFormatAt: context.shownFormatAt,
+            sheetNames: context.sheetNames,
+            spillAreaOf: context.spillAreaOf,
+            rowHiding: context.rowHiding,
+            pivotTableAt: context.pivotTableAt,
+            drawSparkline: context.drawSparkline,
+            attachFormat: context.attachFormat,
+            refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
+          }),
+        ),
       );
       if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
       return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName));

@@ -45,8 +45,13 @@ interface OpenBracket {
   readonly inherited: boolean;
 }
 
-const holdsBack = ({ name, argument, inherited }: OpenBracket): boolean =>
-  inherited || HOLDS_EVERY_ARGUMENT.has(name) || ARGUMENT_READ_WHEN_NEEDED.get(name) === argument;
+/** Whether a call to `name` reads its argument at `place` (counted from 0) only when it needs it. */
+export const readsArgumentWhenNeeded = (name: string, place: number): boolean => {
+  const upper = name.toUpperCase();
+  return HOLDS_EVERY_ARGUMENT.has(upper) || ARGUMENT_READ_WHEN_NEEDED.get(upper) === place;
+};
+
+const holdsBack = ({ name, argument, inherited }: OpenBracket): boolean => inherited || readsArgumentWhenNeeded(name, argument);
 
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHARACTER = /[\w.]/;
