@@ -3,18 +3,22 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
-import { readsAsOneValue, writtenValue } from "../../src/engine/aggregateCalculated.ts";
+import { drawsNoChart, readsAsOneValue, writtenValue } from "../../src/engine/aggregateCalculated.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { valueBelow } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const COLUMN = [1, 2, 3, 4];
 const DRAW = "RAND()";
+const DRAWN_TABLE = "HSTACK(RAND(),1/0,2)";
 const DRAWS: readonly FormulaValue[] = [10, 20, 30, 40, 50];
 
 /** What a range or an array constant such as `{1,2}` holds. */
 const valuesOf = (range: string): number[] => (range.startsWith("{") ? range.slice(1, -1).split(",").map(Number) : COLUMN);
+
+const drawsIn = (formula: string): boolean => formula === DRAW || formula === DRAWN_TABLE;
 
 /** One call of AGGREGATE over `args`, `RAND()` answering `draws` in turn: its answer and every reader drawing. */
 function callOf(args: string[], draws: readonly FormulaValue[] = DRAWS): { answer: unknown; draws: string[] } {
@@ -31,8 +35,8 @@ function callOf(args: string[], draws: readonly FormulaValue[] = DRAWS): { answe
     getRangeValues: valuesOf,
     getRangeValuesKeepingBlanks: valuesOf,
     getRangeGrid: () => COLUMN.map((value) => [value]),
-    evaluateFormula: (formula) => (formula === DRAW ? scalar(draw("formula")) : written(formula)),
-    evaluateValue: (formula) => (formula === DRAW ? draw("value") : written(formula)),
+    evaluateFormula: (formula) => (drawsIn(formula) ? scalar(draw("formula")) : written(formula)),
+    evaluateValue: (formula) => (drawsIn(formula) ? draw("value") : written(formula)),
   };
   return { answer: functionRegistry.get("AGGREGATE")?.handler(args, context), draws: drawn };
 }
@@ -68,7 +72,15 @@ describe("AGGREGATE's reference form calculates a computed argument once", () =>
 
   it("a table drawn with errors left out is summed from that one draw", () => {
     const draws = [[[1, DIV_ZERO_ERROR, 2]], [[100]]];
-    assert.deepEqual(callOf(["9", "6", "A1:A4", DRAW], draws), { answer: 13, draws: ["value"] });
+    assert.deepEqual(callOf(["9", "6", "A1:A4", DRAWN_TABLE], draws), { answer: 13, draws: ["value"] });
+  });
+
+  it("draws a chart again, so the cell shows the chart drawn last", () => {
+    [1, 4, 6].forEach((option) => {
+      const formula = `=IF(AGGREGATE(3,${option},SPARKLINE({1,2}),SPARKLINE({3,4})),"","")`;
+      const { sparklines } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
+      assert.deepEqual(sparklines?.[0]?.chart.values, [3, 4], formula);
+    });
   });
 });
 
@@ -122,6 +134,17 @@ describe("readsAsOneValue", () => {
       "K()",
       "ABS(A1#)",
     ].forEach((text) => assert.equal(readsAsOneValue(text), false, text));
+  });
+});
+
+describe("drawsNoChart", () => {
+  it("holds for references, logicals and built-ins reading no formula text from cells", () => {
+    ["RAND()", "A1:A3*2", "HSTACK(RAND(),TRUE)", 'LEN("SPARKLINE(1)")', ""].forEach((text) => assert.equal(drawsNoChart(text), true, text));
+  });
+  it("fails for a chart, a name a call may invoke, a database function or a name of no built-in", () => {
+    ["SPARKLINE({1,2})", "LEN(sparkline(A1))", "BYROW(A1:A2,SPARKLINE)", "MAP(A1:A2,f)", "DSUM(A1:B3,1,C1:C2)", "f(1)"].forEach((text) =>
+      assert.equal(drawsNoChart(text), false, text),
+    );
   });
 });
 

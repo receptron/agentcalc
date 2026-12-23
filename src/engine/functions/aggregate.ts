@@ -20,7 +20,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
-import { readsAsOneValue, writtenValue } from "../aggregateCalculated";
+import { drawsNoChart, readsAsOneValue, writtenValue } from "../aggregateCalculated";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -96,7 +96,7 @@ function overReferences(name: string, args: string[], context: FunctionContext, 
   const handed = (arg: string, index: number): string[] => {
     if (arg.trim() === "") return [];
     if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped);
-    return withoutErrors(arg, context, options, index === K_INDEX ? fourth?.value : undefined);
+    return withoutErrors(arg, context, options, index === K_INDEX && drawsNoChart(arg) ? fourth?.value : undefined);
   };
   const refs = args.flatMap((arg, index) => (index < LEADING_ARGS ? [] : handed(arg, index)));
   const func = functionRegistry.get(name);

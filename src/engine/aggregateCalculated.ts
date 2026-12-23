@@ -5,6 +5,8 @@
  */
 
 import { calledNames } from "./answersAlike";
+import { isBareName, writtenNames } from "./calledText";
+import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
 import { answersTable, functionRegistry } from "./registry";
 import { isUnion } from "./referenceAreas";
@@ -48,6 +50,15 @@ export function readsAsOneValue(text: string): boolean {
   if (names.length === 0 || REFERENCE_SIGN.test(blanked) || isUnion(written) || answersTable(written)) return false;
   return names.every(answersNoReference);
 }
+
+/** Whether a reading of `text` may be handed on: it names no chart drawer, no name a call may invoke, and calls only
+ *  built-ins reading no formula text from cells, since the chart drawn last is the one the sheet shows. */
+export const drawsNoChart = (text: string): boolean =>
+  writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    if (isBareName(written) || name === DRAWS_A_CHART) return false;
+    return written.callOpen === -1 || keptCall(name);
+  });
 
 /** `value` written as the operand that reads as it: a number, text, logical or error; null for a table or none. */
 export function writtenValue(value: FormulaValue | undefined): string | null {
