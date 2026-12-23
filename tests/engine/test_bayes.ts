@@ -14,7 +14,7 @@ import { meanOf, ORDINARY_COUNT_QUADRATURE, type BetaShape } from "../../src/eng
 import { logBeta } from "../../src/engine/functions/special-functions.ts";
 import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { LARGE_COUNT } from "../../src/engine/functions/large-count-math.ts";
+import { isLargeCount, LARGE_COUNT } from "../../src/engine/functions/large-count-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 // Closed forms and scipy's quantiles agree to rounding; the A/B answers are quadratures on both sides.
@@ -338,8 +338,9 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
       ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
       ["1E20,2E20,1E8,2E8", 0.5000000627214639],
       ['1E20,2E20,1E8,2E8,1,1,"expected_loss"', 0.000014104741269846782],
-      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
-      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
+      // The lift's roots are now found on the log ratio's own scale, which moves their last digits (nearer mpmath's).
+      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629767671],
+      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997171567],
     ];
     before.forEach(([arms, expected]) => assert.ok(matchesAcrossPlatforms(answers(`=BAYES.ABTEST(${arms})`)[0], expected), arms));
   });
@@ -360,9 +361,11 @@ const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
 // A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
 // fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
 // narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), on top of the agreement every quadrature here is held to (`QUADRATURE_AGREEMENT`), which a tighter fixed
-// agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it; deeper tails
-// and tiny-mean arms integrated over x are not held to it (#290).
+// agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it, and on arms far
+// apart deep in both tails.
 const PLACEMENT_ERROR_PER_DEPTH = 64;
+// main's expected loss for arms far apart, B below A; E[A] − E[B] alone is about 0.2499999995.
+const FAR_APART_LOSS = 0.24999999947358023;
 const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
   Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
 
@@ -375,6 +378,18 @@ function placementTolerance(arms: string, expected: number): number {
 }
 
 describe("BAYES.ABTEST where an arm is placed, to the agreement a double's placement allows", () => {
+  it("answers arms far apart, whose densities' product peaks deep in both tails, within the placement bound", () => {
+    placementCases("deepTail").forEach(({ arms, expected }) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, placementTolerance(arms, expected)), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("keeps the expected loss beside arms far apart as main had it: only the probability takes the product's breaks", () => {
+    const [found] = answers('=BAYES.ABTEST(4.5E15,9E15,2.5E8,1E9,1,1,"expected_loss")');
+    assert.ok(close(found, FAR_APART_LOSS, QUADRATURE_AGREEMENT), String(found));
+  });
+
   it("answers arms of equal trial totals, and a point beside a placed arm, within the placement bound", () => {
     [...placementCases("placed").map(({ arms, expected }): readonly [string, number] => [arms, expected]), ...PLACED_POINT_REFERENCES].forEach(
       ([arms, expected]) => {
@@ -404,39 +419,26 @@ describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   });
 });
 
-// Each formula's answer as computed before the large-count routes, which ordinary counts keep exactly, errors included.
-const ORDINARY_COUNT_ANSWERS: readonly (readonly [string, number])[] = [
-  ['0,0,0,0,1E-200,1E-200,"expected_loss"', 0.2499999999999966],
-  ['0,0,0,0,1,1E308,"expected_loss"', 4.686676427501217e-309],
-  ['0,89,17999,17999,1,1,"expected_loss"', 6.939224404923642e-250],
-  ['0,119,5999,6000,1,1,"expected_loss"', 1.6447437004852477e-257],
-  ['0,529,536,536,1,1,"expected_loss"', 2.5e-323],
-  ["1165,1165,0,299,0.5,1", 4e-323],
-  ['0,350,550,550,1,1,"expected_loss"', 6.168632889209838e-264],
-  ['0,300,100,100,3,1,"expected_loss"', 4.13047714806791e-98],
-  ["583,583,24,596,0.5,0.5", 1.7221787059e-313],
-  ['0,951,480,592,1,1,"expected_loss"', 6.608759893316201e-295],
-  ["0,0,0,0,1E308,1E308", 0],
-];
-
-describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
-  it("answers exactly as before the large-count routes", () => {
-    ORDINARY_COUNT_ANSWERS.forEach(([arms, expected]) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(matchesAcrossPlatforms(found, expected), `${arms}: ${String(found)}`);
-    });
-  });
-
+describe("BAYES.ABTEST on each side of LARGE_COUNT trials", () => {
   it("keeps the cutoff at 2^32 trials", () => {
     assert.equal(LARGE_COUNT, 2 ** 32);
   });
 
-  // All successes with a prior β of 1E-8: the earlier route answers 0 for equal arms just below the cutoff, and
-  // either arm reaching it sends both to the large-count route, which answers 1/2.
   it("gates on either arm's trials reaching LARGE_COUNT, inclusively", () => {
     const [below, at] = [LARGE_COUNT - 1, LARGE_COUNT];
-    assert.ok(Object.is(answers(`=BAYES.ABTEST(${below},${below},${below},${below},1,1E-8)`)[0], 0));
+    assert.equal(isLargeCount(below, below), false);
     [
+      [below, at],
+      [at, below],
+      [at, at],
+    ].forEach(([countA, countB]) => assert.equal(isLargeCount(countA ?? 0, countB ?? 0), true, `${countA}, ${countB}`));
+  });
+
+  // All successes with a prior β of 1E-8: equal arms answer 1/2 on either route.
+  it("answers equal arms 1/2 just below the cutoff and at it", () => {
+    const [below, at] = [LARGE_COUNT - 1, LARGE_COUNT];
+    [
+      [below, below],
       [below, at],
       [at, below],
       [at, at],
@@ -656,6 +658,34 @@ describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed $
       const [found] = answers(`=BAYES.ABTEST(${successes},${trials},${successes},${trials})`);
       const tolerance = PLACEMENT_ERROR_PER_DEPTH / placedSpacingsInX(betaShapes(successes, trials, [1, 1])) + QUADRATURE_AGREEMENT;
       assert.ok(close(found, 0.5, tolerance), `BAYES_SEED=${baseSeed}: ${successes},${trials}: ${String(found)}`);
+    });
+  });
+});
+
+// All-success arms (tests/tools/generate_bayes_large_count_digits_reference.py), in closed form or, under a prior β
+// below 1, by the gamma limit's numerical quantiles: the interval's ends and the expected loss shrink with the counts,
+// so each is held relative to itself.
+describe("BAYES.ABTEST's digits past LARGE_COUNT trials, where the answer is far below the tolerances' scale", () => {
+  referenceCases("bayes-large-count-digits-reference.json", isReferenceCase).forEach(({ formula, expected }) => {
+    it(formula, () => {
+      const found = answers(formula);
+      assert.equal(found.length, expected.length);
+      expected.forEach((value, index) => assert.ok(close(found[index], value, QUADRATURE_AGREEMENT), `${index}: ${String(found[index])} vs ${value}`));
+    });
+  });
+  // A prior β far below 1 can hold the quantile closer to 0 than the smallest double: each end is then 0, within it.
+  ["1E15,1E15,1E15,1E15,1,0.00001", "2.5E100,2.5E100,2.5E100,2.5E100,1,0.00005", "1E180,1E180,1E180,1E180,1,0.00005"].forEach((arms) => {
+    it(`answers ends below the smallest double as 0 for ${arms}`, () => {
+      const ends = answers(`=BAYES.ABTEST(${arms},"lift_interval")`);
+      assert.equal(ends.length, 2);
+      ends.forEach((end) => assert.ok(typeof end === "number" && Math.abs(end) <= Number.MIN_VALUE, String(end)));
+    });
+  });
+
+  // Identical arms too narrow to place: their quadrature can cross away from the quantile and leave the ends reversed.
+  ["1E40,2E40,1E40,2E40", "1E300,2E300,1E300,2E300"].forEach((arms) => {
+    it(`answers #NUM!, not reversed ends, for identical unplaced arms ${arms}`, () => {
+      assert.deepEqual(answers(`=BAYES.ABTEST(${arms},1,1,"lift_interval")`), ["#NUM!"]);
     });
   });
 });

@@ -6,7 +6,8 @@
  * keeps the highest peak. Where the likelihood has
  * no maximum (genpareto's c below −1 or genextreme's above 1 let one density grow without bound), the
  * fit is #NUM!. truncnorm's a and b follow from loc and scale: the likelihood is highest with the cut at
- * the smallest and largest value, so only loc and scale are searched.
+ * the smallest and largest value, so only loc and scale are searched; where its peak is at an infinite scale
+ * (truncnorm-fit-limit-math) the fit is #NUM! too.
  */
 
 import { percentileInclusive } from "./analysis-math";
@@ -16,6 +17,7 @@ import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
 import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
+import { hasFiniteTruncnormPeak } from "./truncnorm-fit-limit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 
@@ -36,6 +38,8 @@ interface Search {
   bounds?: (held: number | null) => Box;
   /** Where the likelihood has a proper peak, given the parameters on the data searched; a climb that ends elsewhere does not count. */
   regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
+  /** Whether the likelihood has a peak at all, judged on the data and held loc as given, before standardising rounds them. */
+  exists?: (values: number[], loc: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
   /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks that
@@ -131,6 +135,7 @@ function polishedClimb(search: Search, { family, keeps }: NonNullable<Search["sp
 function searched(search: Search): Fitter {
   return (values, loc) => {
     if (!(largest(values) > smallest(values))) return null;
+    if (search.exists && !search.exists(values, loc)) return null;
     if (search.spike) return polishedClimb(search, search.spike, values, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
@@ -257,6 +262,7 @@ const truncnorm: Search = {
     return { shapes: [(smallest(values) - loc) / scale, (largest(values) - loc) / scale], loc, scale };
   },
   starts: locStarts(() => [[0, 0]]),
+  exists: hasFiniteTruncnormPeak,
 };
 
 /** pareto.fit(floc=loc): scale the smallest value less loc, b = n / Σ log((x − loc) / scale). */

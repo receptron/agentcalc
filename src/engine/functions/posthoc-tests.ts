@@ -30,7 +30,7 @@ const MAX_GROUPS = 255;
 const NO_ADJUSTMENT = "none";
 const ADJUSTMENTS = [NO_ADJUSTMENT, ...ADJUST_METHOD_NAMES];
 
-/** (range1, range2, …, [p_adjust]): "none" (the default) or a method PADJUST knows. */
+/** (range1, range2, …, [p_adjust]): "none" (the default) or one of PADJUST's p-value adjustments, not its local FDR. */
 const rankTest = (rule: typeof dunn): FunctionHandler =>
   overGroupsWithWord(ADJUSTMENTS, NO_ADJUSTMENT, (groups, word) => rule(groups, word === NO_ADJUSTMENT ? null : adjustMethod(word)));
 
@@ -45,7 +45,8 @@ const nemenyiHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(blocks) ? blocks : nemenyi(blocks);
 };
 
-const ADJUST_NOTE = 'p_adjust "none" (the default, as scikit-posthocs) or a method PADJUST takes ("holm", "bonferroni", "bh", …), applied over the pairs';
+const ADJUST_NOTE =
+  'p_adjust "none" (the default, as scikit-posthocs) or one of PADJUST\'s p-value adjustments ("holm", "bonferroni", "bh", …; not its local FDR), applied over the pairs';
 
 const POSTHOC_TESTS = [
   {
