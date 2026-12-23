@@ -1,7 +1,8 @@
 // ETS.AUTO against statsmodels' ETSModel over the models statsforecast's AutoETS tries, as
 // tests/tools/generate_ets_auto_reference.py fitted them: the same models are tried, each fit reaches at least
 // the refined statsmodels log-likelihood, its criteria follow from it, and where the refined fits leave a clear winner
-// the engine picks it; on the seasonal multiplicative series the chosen model's summary and seeded forecast are ETS's.
+// the engine picks it; on the seasonal multiplicative series every row equals ETS's summary and the chosen model's
+// parts are ETS's, and on the walk AIC and BIC choose different models whose parts are ETS's.
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -83,17 +84,31 @@ function assertRow(row: readonly CellValue[], model: ReferenceModel): void {
   near(row[4], model.bic + gain, `${model.code} BIC`);
 }
 
-/** The chosen model's summary and seeded forecast equal ETS's for the first model listed. */
-function assertParts(each: EtsAutoCase, code: string): void {
-  const ets = (rest: string): CellValue[][] =>
-    spilledBeside(
-      `=ETS(A1:A${each.y.length},"${code}",${each.period === null ? "" : String(each.period)}${rest})`,
-      each.y.map((value) => [value]),
-    );
-  const summary = formulaOf(each, ',,,"summary"');
+const etsOf = (each: EtsAutoCase, code: string, rest: string): CellValue[][] =>
+  spilledBeside(
+    `=ETS(A1:A${each.y.length},"${code}",${each.period === null ? "" : String(each.period)}${rest})`,
+    each.y.map((value) => [value]),
+  );
+
+/** The model the criterion chooses, whose summary and seeded forecast equal ETS's. */
+function assertParts(each: EtsAutoCase, criterion: string): CellValue {
+  const code = String(formulaOf(each, `,,"${criterion}","models"`)[1]?.[0]);
+  const summary = formulaOf(each, `,,"${criterion}","summary"`);
   assert.deepEqual(summary[0]?.slice(0, 2), ["model", code]);
-  assert.deepEqual(summary.slice(1), ets(',,"summary"'));
-  assert.deepEqual(formulaOf(each, `,3,,"forecast",${SEED}`), ets(`,3,"forecast",${SEED}`));
+  assert.deepEqual(summary.slice(1), etsOf(each, code, ',,"summary"'));
+  assert.deepEqual(formulaOf(each, `,3,"${criterion}","forecast",${SEED}`), etsOf(each, code, `,3,"forecast",${SEED}`));
+  return code;
+}
+
+const CRITERION_LABELS = ["Log Likelihood", "AIC", "AICc", "BIC"];
+
+/** Every row's log-likelihood and criteria equal ETS's own summary for that model. */
+function assertRowsAreEts(each: EtsAutoCase, rows: readonly CellValue[][]): void {
+  rows.slice(1).forEach((row) => {
+    const summary = etsOf(each, String(row[0]), ',,"summary"');
+    const reported = CRITERION_LABELS.map((label) => summary.find((line) => line[0] === label)?.[1]);
+    assert.deepEqual(row.slice(1, 5), reported, String(row[0]));
+  });
 }
 
 describeReference(
@@ -109,6 +124,10 @@ describeReference(
     expected.forEach((model) => assertRow(byCode.get(model.code) ?? [], model));
     const winner = clearWinner(each.models);
     if (winner !== null) assert.equal(rows[1]?.[0], winner);
-    if (each.shape === "multiplicative" && each.y.length >= 2 * (each.period ?? 1)) assertParts(each, String(rows[1]?.[0]));
+    if (each.shape === "multiplicative" && each.y.length >= 2 * (each.period ?? 1)) {
+      assertParts(each, "aicc");
+      assertRowsAreEts(each, rows);
+    }
+    if (each.shape === "walk") assert.notEqual(assertParts(each, "aic"), assertParts(each, "bic"));
   },
 );

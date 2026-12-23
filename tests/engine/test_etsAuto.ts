@@ -126,6 +126,11 @@ describe("ETS.AUTO's answer", () => {
     assert.deepEqual(auto([1, "", 3, 4]), [["#VALUE!"]]);
   });
 
+  it("reads period 1 as no period, and refuses a seed that is not a whole number from 0 below 2^32", () => {
+    assert.deepEqual(auto(positive, ",1"), auto(positive));
+    ["-1", "0.5", "4294967296"].forEach((seed) => assert.deepEqual(auto(positive, `,,,,,${seed}`), [["#NUM!"]], seed));
+  });
+
   it("is #NUM! when no model fits so few points", () => {
     assert.deepEqual(auto([5]), [["#NUM!"]]);
   });
