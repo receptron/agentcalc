@@ -7,8 +7,9 @@
  * plus its change, integrated from expm1; at a steep one, the moments of d themselves over panels. Pure.
  */
 
-import { ddAdd, ddMultiply, ddOf, ddValue, twoSum, type DoubleDouble } from "./double-double-math";
-import { exactDot } from "./exact-residual-math";
+import { twoProduct, twoSum, type DoubleDouble } from "./double-double-math";
+import { exactSum, partialsSum, withTerm } from "./exact-residual-math";
+import { scaleExponent } from "./equilibration";
 import { gaussRule, type GaussRule } from "./gauss-nodes-math";
 
 const HALF = 0.5;
@@ -20,9 +21,9 @@ const PANELS = 40;
 const BRACKET_STEP = 16;
 const MAX_BRACKET_STEPS = 140;
 const BISECTIONS = 64;
-/** Pairs of doubles leave about this share of the terms' sizes, per term, in the slope at κ = 0; within it the sign is
- *  settled by an exact sum. */
-const PAIR_SHARE = 2 ** -100;
+/** A gap past the end below this, in units of a width in [1, 2), leaves the slope at κ = 0 and the tilt to the
+ *  subnormals, where they lose their digits. */
+const SMALLEST_GAP = 2 ** -960;
 
 function legendreRule(): GaussRule {
   const rule = gaussRule("legendre", NODES, 0);
@@ -101,48 +102,38 @@ const ddDifference = (p: number, q: number): DoubleDouble => {
   return { hi, lo };
 };
 
-/** Σd and Σd² in pairs of doubles. */
-function sumsOfD(ds: DoubleDouble[]): { first: DoubleDouble; square: DoubleDouble } {
-  return ds.reduce((acc, d) => ({ first: ddAdd(acc.first, d), square: ddAdd(acc.square, ddMultiply(d, d)) }), { first: ddOf(0), square: ddOf(0) });
-}
-
-/** Per value, the products whose sum is its share of 3n times the slope at κ = 0: w² − 3d² + 3g·(w − 2d), each of w,
- *  d and g exact as a pair and each factor 3 as three copies, so that every product is of two doubles. */
-function slopeProducts(d: DoubleDouble, w: DoubleDouble, g: DoubleDouble): [number, number][] {
-  const square: [number, number][] = [
-    [-d.hi, d.hi],
-    [-2 * d.hi, d.lo],
-    [-d.lo, d.lo],
-  ];
-  const offset: [number, number][] = [
-    [g.hi, w.hi],
-    [g.hi, w.lo],
-    [g.lo, w.hi],
-    [g.lo, w.lo],
-    [-2 * g.hi, d.hi],
-    [-2 * g.hi, d.lo],
-    [-2 * g.lo, d.hi],
-    [-2 * g.lo, d.lo],
-  ];
-  const tripled = [...square, ...offset];
-  return [[w.hi, w.hi], [2 * w.hi, w.lo], [w.lo, w.lo], ...tripled, ...tripled, ...tripled];
-}
-
-/** The slope at κ = 0 times 3n, n·w² − 3Σd² + 3g·(n·w − 2Σd), rounded once: a difference of terms far larger than
- *  itself near the uniform, summed in pairs of doubles, and exactly where those leave its sign in doubt. */
-function uniformSlopeTimes3n(ds: DoubleDouble[], width: DoubleDouble, gap: DoubleDouble): number {
-  const [n, sums] = [ddOf(ds.length), sumsOfD(ds)];
-  const spread = ddAdd(ddMultiply(n, ddMultiply(width, width)), ddMultiply(ddOf(-3), sums.square));
-  const offset = ddAdd(ddMultiply(n, width), ddMultiply(ddOf(-2), sums.first));
-  const paired = ddValue(ddAdd(spread, ddMultiply(ddMultiply(ddOf(3), gap), offset)));
-  const [w, g] = [ddValue(width), ddValue(gap)];
-  const size = ds.length * (w * w + 3 * Math.abs(g) * w) + 3 * ddValue(sums.square) + 6 * Math.abs(g) * ddValue(sums.first);
-  if (Math.abs(paired) > PAIR_SHARE * ds.length * size) return paired;
-  const products = ds.flatMap((d) => slopeProducts(d, width, gap));
-  return exactDot(
-    products.map(([u]) => u),
-    products.map(([, v]) => v),
+/** Σd and Σd² as exact running sums, each d = most − x exact as a pair: their storage stays bounded however long the
+ *  sample. */
+function sumsOfD(scaled: number[], most: number): { first: number[]; square: number[] } {
+  return scaled.reduce<{ first: number[]; square: number[] }>(
+    (acc, x) => {
+      const d = ddDifference(most, x);
+      const parts = [...twoProduct(d.hi, d.hi), ...twoProduct(2 * d.hi, d.lo), ...twoProduct(d.lo, d.lo)];
+      return { first: [d.hi, d.lo].reduce(withTerm, acc.first), square: parts.reduce(withTerm, acc.square) };
+    },
+    { first: [], square: [] },
   );
+}
+
+/** p·q exactly, as the parts of each product of their halves. */
+const pairProduct = (p: DoubleDouble, q: DoubleDouble): number[] => [
+  ...twoProduct(p.hi, q.hi),
+  ...twoProduct(p.hi, q.lo),
+  ...twoProduct(p.lo, q.hi),
+  ...twoProduct(p.lo, q.lo),
+];
+
+/** The slope at κ = 0 times 3n, n·w² + 3n·g·w − 3Σd² − 6g·Σd, rounded once from exact terms: near the uniform it is a
+ *  difference of terms far larger than itself, and exactly 0 where the sample's mean square is the uniform's. */
+function uniformSlopeTimes3n(count: number, width: DoubleDouble, gap: DoubleDouble, sums: { first: number[]; square: number[] }): number {
+  const tripled = sums.first.flatMap((partial) => twoProduct(-3, partial));
+  const terms = [
+    ...pairProduct(width, width).flatMap((part) => twoProduct(count, part)),
+    ...pairProduct(gap, width).flatMap((part) => twoProduct(3 * count, part)),
+    ...sums.square.flatMap((partial) => twoProduct(-3, partial)),
+    ...tripled.flatMap((part) => pairProduct({ hi: 2 * gap.hi, lo: 2 * gap.lo }, { hi: part, lo: 0 })),
+  ];
+  return exactSum(terms);
 }
 
 const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
@@ -153,16 +144,17 @@ const largest = (values: number[]): number => values.reduce((most, x) => Math.ma
 function heldSample(values: number[], loc: number, unit: number): HeldSample | null {
   const scaled = values.map((x) => x * unit);
   const [least, most, held] = [smallest(scaled), largest(scaled), loc * unit];
-  const [width, gap, ds] = [ddDifference(most, least), ddDifference(held, most), scaled.map((x) => ddDifference(most, x))];
-  const [count, sums] = [scaled.length, sumsOfD(ds)];
+  const [width, gap, sums] = [ddDifference(most, least), ddDifference(held, most), sumsOfD(scaled, most)];
+  const count = scaled.length;
   const sample = {
-    width: ddValue(width),
-    gap: ddValue(gap),
-    meanSquare: ddValue(sums.square) / count,
-    meanD: ddValue(sums.first) / count,
-    uniformSlope: uniformSlopeTimes3n(ds, width, gap) / (3 * count),
+    width: width.hi + width.lo,
+    gap: gap.hi + gap.lo,
+    meanSquare: partialsSum(sums.square) / count,
+    meanD: partialsSum(sums.first) / count,
+    uniformSlope: uniformSlopeTimes3n(count, width, gap, sums) / (3 * count),
   };
-  return Object.values(sample).every(Number.isFinite) && sample.width > 0 && sample.gap >= 0 ? sample : null;
+  const gapHeld = held === most || sample.gap >= SMALLEST_GAP;
+  return Object.values(sample).every(Number.isFinite) && sample.width > 0 && sample.gap >= 0 && gapHeld ? sample : null;
 }
 
 /** log2 κ at the first of a run of BRACKET_STEP-order steps from `start` on which the slope has `sign`. */
@@ -205,7 +197,7 @@ function loglikAt(kappa: number, sample: HeldSample, count: number): number {
 export function heldTruncnormPeak(values: number[], loc: number): HeldPeak | null {
   const mirrored = loc <= smallest(values);
   const [data, held] = mirrored ? [values.map((x) => -x), -loc] : [values, loc];
-  const unit = 2 ** -Math.round(Math.log2(largest(data) - smallest(data)));
+  const unit = 2 ** -scaleExponent([largest(data) - smallest(data)]);
   const sample = Number.isFinite(unit) ? heldSample(data, held, unit) : null;
   if (sample === null || !(sample.uniformSlope > 0)) return null;
   const exponent = rootExponent(sample);

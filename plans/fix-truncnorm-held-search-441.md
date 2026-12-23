@@ -14,8 +14,10 @@ data ranges away, measured from the farther end, so a held loc just past the nea
   its slope is q's mean under the density less its sample mean, which falls as κ grows, and the peak is that slope's
   root, bracketed and bisected in log κ.
   - At κ = 0 the slope is the uniform's, a difference of terms far larger than itself near the uniform limit, so it is
-    summed in pairs of doubles from distances each exact as a pair, and exactly where the pairs leave its sign in
-    doubt. Its sign decides whether a peak exists.
+    summed exactly, from distances each exact as a pair, in running sums whose storage stays bounded however long the
+    sample. Its sign decides whether a peak exists; it is exactly 0 where the mean square is the uniform's.
+  - The units are the width's binary exponent, so data a power of two apart are the same doubles to the solver.
+  - A gap past the end that is positive but below 2^-960 of the width is no fit: the slope there would be subnormal.
   - At a gentle tilt the slope is that plus its change, ∫(q − q̄₀)·t / ∫(1 + t) with t = expm1(−κ·q).
   - At a steep tilt, E[d²] and E[d] over panels of one unit of κ·q each, d's mean taken directly.
   - Extremes are taken by reduction, so a long sample is not spread into a call.

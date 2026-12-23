@@ -143,11 +143,15 @@ describe("DIST.FIT's truncnorm with loc held at or past an end of the data", () 
 
 describe("DIST.FIT's truncnorm with a held loc across units and gaps", () => {
   it("decides alike in units powers of two apart where the cut is near the edge of keeping the peak", () => {
-    [30000225.99169445, 99999988.06437664, 99999989.56437664].forEach((loc) => {
-      const fit = SHAPED_FITTERS.truncnorm(ISSUE, loc);
+    const halfRoot = 1.414213562373095 / 2;
+    [
+      ...[30000225.99169445, 99999988.06437664, 99999989.56437664].map((loc) => ({ values: ISSUE, loc })),
+      { values: [0, ...Array.from({ length: 6 }, () => halfRoot), 2 * halfRoot], loc: 1112800025.328 },
+    ].forEach(({ values, loc }) => {
+      const fit = SHAPED_FITTERS.truncnorm(values, loc);
       [2, 2 ** 400, 2 ** -400].forEach((unit) => {
         const scaled = SHAPED_FITTERS.truncnorm(
-          ISSUE.map((x) => x * unit),
+          values.map((x) => x * unit),
           loc * unit,
         );
         assert.equal(scaled === null, fit === null, `${loc} in units of ${unit}`);
@@ -156,12 +160,23 @@ describe("DIST.FIT's truncnorm with a held loc across units and gaps", () => {
     });
   });
 
-  it("answers a scale past the root of the largest double's reciprocal, for a subnormal gap", () => {
+  it("answers the near-uniform scale for a tiny gap, past the root of the largest double's reciprocal", () => {
     [1, -1].forEach((sign) => {
-      const gap = 1e-309;
-      const fit = SHAPED_FITTERS.truncnorm([0, 0, sign], -sign * gap);
-      // Near the uniform limit κ is 15g/4: the uniform slope g/3 over the limiting variance of d², 4/45.
-      assert.ok(fit !== null && near(fit.scale, Math.sqrt(2 / (15 * gap)), SCALE_SHARE * 100), JSON.stringify(fit));
+      // Near the uniform limit κ is 15g/(4w³): the uniform slope gw/3 over the limiting variance of d², 4w⁴/45.
+      [
+        { values: [0, 0, sign], gap: 1e-280, width: 1 },
+        { values: [0, 0, 0, 0, 0, 0, 0.33, 0.33, 0.33].map((x) => sign * x), gap: 1e-29, width: 0.33 },
+      ].forEach(({ values, gap, width }) => {
+        const fit = SHAPED_FITTERS.truncnorm(values, -sign * gap);
+        assert.ok(fit !== null && near(fit.scale, Math.sqrt((2 * width ** 3) / (15 * gap)), SCALE_SHARE * 100), `${gap}: ${JSON.stringify(fit)}`);
+      });
+    });
+  });
+
+  it("answers #NUM! for a gap past the end below 2^-960 of the width, where the slope would lose its digits", () => {
+    [1, -1].forEach((sign) => {
+      [1e-309, 1e-323, Number.MIN_VALUE].forEach((gap) => assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign], -sign * gap), null, `${gap}`));
+      assert.equal(SHAPED_FITTERS.truncnorm([0, 0, sign * 1e100], -sign * 1e-250), null);
     });
   });
 });
@@ -183,6 +198,11 @@ describe("DIST.FIT's truncnorm refusals with a held loc", () => {
       assert.equal(heldTruncnormPeak(values, 0), null);
       assert.equal(SHAPED_FITTERS.truncnorm(values, 0), null);
     });
+  });
+
+  it("decides an exactly uniform long sample with storage that does not grow with it", () => {
+    const values = Array.from({ length: 60000 }, (_, at) => (at % 3 === 0 ? 0.33 : 0));
+    assert.equal(heldTruncnormPeak(values, 0), null);
   });
 
   it("takes a sample too long to spread into a call", () => {
