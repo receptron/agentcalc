@@ -1,0 +1,256 @@
+// GAUSSIAN.MIXTURE, which Excel and Google Sheets do not have. Checked against scikit-learn 1.10.0's GaussianMixture
+// (fixtures/gaussian-mixture-reference.json, from tests/tools/generate_gaussian_mixture_reference.py): labels,
+// convergence and iteration counts exactly, the rest to a tolerance. Then the argument rules, the limits and the
+// k-means start's edges.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
+import { fitMixture } from "../../src/engine/functions/gaussian-mixture-math.ts";
+import { COVARIANCE_TYPES, precisionCholesky, type CovarianceType } from "../../src/engine/functions/gaussian-mixture-covariance-math.ts";
+import { MAX_MIXTURE_WORK, mixtureTable, mixtureWork } from "../../src/engine/functions/gaussian-mixture-table-math.ts";
+import { lloyd } from "../../src/engine/functions/kmeans-math.ts";
+import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+
+// EM iterates, and BLAS and the engine add the same terms in different orders, so each step's rounding differs a little.
+const RELATIVE = 1e-8;
+const ABSOLUTE = 1e-10;
+
+type Matrix = number[][];
+
+interface MixtureCase {
+  name: string;
+  x: Matrix;
+  k: number;
+  covariance: CovarianceType;
+  seed: number;
+  labels: number[];
+  proba: Matrix;
+  means: Matrix;
+  covariances: Matrix;
+  weights: number[];
+  bic: number;
+  aic: number;
+  score: number;
+  converged: boolean;
+  n_iter: number;
+  max_iter: number;
+}
+
+const isCovariance = (value: unknown): value is CovarianceType => COVARIANCE_TYPES.some((type) => type === value);
+const isMixtureCase = (value: unknown): value is MixtureCase =>
+  isObject(value) &&
+  ["x", "proba", "means", "covariances"].every((name) => isMatrix(field(value, name))) &&
+  ["labels", "weights"].every((name) => isNumbers(field(value, name))) &&
+  ["k", "seed", "bic", "aic", "score", "n_iter", "max_iter"].every((name) => typeof field(value, name) === "number") &&
+  isCovariance(field(value, "covariance")) &&
+  typeof field(value, "converged") === "boolean" &&
+  typeof field(value, "name") === "string";
+
+const allCases = referenceCases("gaussian-mixture-reference.json", isMixtureCase);
+const fullRuns = allCases.filter(({ max_iter }) => max_iter === 100);
+
+const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const rangeOf = (rows: readonly (readonly unknown[])[]): string => `P!A1:${COLUMN_LETTERS.charAt((rows[0]?.length ?? 1) - 1)}${rows.length}`;
+type Cells = readonly (readonly StoredCellValue[])[];
+const sheetOf = (name: string, rows: Cells): SheetData => ({ name, data: rows.map((row) => row.map((v) => ({ v }))) });
+
+/** What `formula` answers from F!A1, its spill kept whole, with `p` as sheet P. */
+function spillOf(formula: string, p: Cells): CellValue[][] {
+  return new SpreadsheetEngine().calculateWorkbook([sheetOf("P", p), sheetOf("F", [[formula]])]).at(-1)?.data ?? [];
+}
+const valueOf = (formula: string, p: Cells): CellValue => spillOf(formula, p)[0]?.[0] ?? "";
+
+const near = (got: unknown, want: number): boolean => typeof got === "number" && Math.abs(got - want) <= ABSOLUTE + RELATIVE * Math.abs(want);
+
+function expectClose(actual: readonly (readonly unknown[])[], expected: readonly (readonly number[])[], label: string): void {
+  assert.equal(actual.length, expected.length, `${label}: rows`);
+  expected.forEach((row, r) => {
+    assert.equal(actual[r]?.length, row.length, `${label}: row ${r} width`);
+    row.forEach((want, c) => assert.ok(near(actual[r]?.[c], want), `${label} [${r},${c}]: ${String(actual[r]?.[c])} vs ${want}`));
+  });
+}
+
+const formulaOf = ({ x, k, covariance, seed }: MixtureCase, part: string): string =>
+  `=GAUSSIAN.MIXTURE(${rangeOf(x)}, ${k}, "${covariance}", "${part}", ${seed})`;
+
+describe("GAUSSIAN.MIXTURE against scikit-learn's GaussianMixture", () => {
+  it("answers every part of every case through the formula", () => {
+    fullRuns.forEach((reference) => {
+      const { x, name } = reference;
+      assert.deepEqual(
+        spillOf(formulaOf(reference, "labels"), x).map((row) => row[0]),
+        reference.labels,
+        `${name}: labels`,
+      );
+      expectClose(spillOf(formulaOf(reference, "proba"), x), reference.proba, `${name}: proba`);
+      expectClose(spillOf(formulaOf(reference, "means"), x), reference.means, `${name}: means`);
+      expectClose(spillOf(formulaOf(reference, "covariances"), x), reference.covariances, `${name}: covariances`);
+      expectClose(
+        spillOf(formulaOf(reference, "weights"), x),
+        reference.weights.map((weight) => [weight]),
+        `${name}: weights`,
+      );
+      ["bic", "aic", "score"].forEach((part) => assert.ok(near(valueOf(formulaOf(reference, part), x), Number(field(reference, part))), `${name}: ${part}`));
+      assert.equal(valueOf(formulaOf(reference, "converged"), x), reference.converged, `${name}: converged`);
+      assert.equal(valueOf(formulaOf(reference, "n_iter"), x), reference.n_iter, `${name}: n_iter`);
+    });
+  });
+
+  it("keeps the last M-step's parameters and reports no convergence when max_iter stops the fit", () => {
+    const capped = allCases.filter(({ max_iter }) => max_iter < 100);
+    assert.ok(capped.length > 0 && capped.every(({ converged }) => !converged));
+    capped.forEach((reference) => {
+      const fit = fitMixture(reference.x, reference.k, reference.covariance, mersenneTwister(reference.seed), reference.max_iter);
+      assert.ok(fit, reference.name);
+      assert.equal(fit.converged, false);
+      assert.equal(fit.iterations, reference.n_iter);
+      expectClose(fit.means, reference.means, `${reference.name}: means`);
+      expectClose(fit.covariances, reference.covariances, `${reference.name}: covariances`);
+    });
+  });
+
+  it("covers every covariance type, both seeds, one column, one component and duplicate rows past k's distinct rows", () => {
+    assert.deepEqual(new Set(fullRuns.map(({ covariance }) => covariance)), new Set(COVARIANCE_TYPES));
+    assert.ok(fullRuns.some(({ x }) => x[0]?.length === 1));
+    assert.ok(fullRuns.some(({ k }) => k === 1));
+    assert.ok(fullRuns.some(({ x, k }) => new Set(x.map((row) => row.join())).size < k));
+  });
+});
+
+interface LloydEdge {
+  x: Matrix;
+  init: Matrix;
+  centers: Matrix;
+  labels: number[];
+}
+const isLloydEdge = (value: unknown): value is LloydEdge =>
+  isObject(value) && ["x", "init", "centers"].every((name) => isMatrix(field(value, name))) && isNumbers(field(value, "labels"));
+
+/** The Lloyd edges the generator writes beside the cases. */
+function lloydEdges(): LloydEdge[] {
+  const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/gaussian-mixture-reference.json", import.meta.url), "utf8"));
+  const edges: unknown = isObject(parsed) ? field(parsed, "lloyd") : undefined;
+  assert.ok(Array.isArray(edges) && edges.length > 0 && edges.every(isLloydEdge));
+  return edges.filter(isLloydEdge);
+}
+
+const columnMeans = (rows: Matrix): number[] => (rows[0] ?? []).map((_, c) => rows.reduce((sum, row) => sum + (row[c] ?? 0), 0) / rows.length);
+const shifted = (rows: Matrix, by: readonly number[], sign: number): Matrix => rows.map((row) => row.map((value, c) => value + sign * (by[c] ?? 0)));
+
+describe("the k-means start's empty clusters, as scikit-learn's KMeans leaves them", () => {
+  it("skips relocation when every row sits on its centre, and places the empty cluster at the largest one's sum or mean", () => {
+    lloydEdges().forEach(({ x, init, centers, labels }) => {
+      const mean = columnMeans(x);
+      const fit = lloyd(shifted(x, mean, -1), shifted(init, mean, -1), { tolerance: 0, sklearnEmpty: true });
+      assert.deepEqual(fit.labels, labels);
+      expectClose(shifted(fit.centers, mean, 1), centers, `from ${JSON.stringify(init)}`);
+    });
+  });
+});
+
+const BLOBS: Matrix = [
+  [0, 0.1],
+  [0.2, -0.1],
+  [-0.1, 0.3],
+  [5, 5.2],
+  [5.3, 4.9],
+  [4.8, 5.1],
+];
+
+describe("GAUSSIAN.MIXTURE's arguments", () => {
+  it("answers labels by default, from 0, blank beside a row left out", () => {
+    const table: StoredCellValue[][] = [...BLOBS.slice(0, 3), ["x", 1], ...BLOBS.slice(3)];
+    const labels = spillOf(`=GAUSSIAN.MIXTURE(P!A1:B7, 2)`, table).map((row) => row[0]);
+    assert.equal(labels[3], "");
+    assert.deepEqual(new Set(labels.filter((label) => label !== "")), new Set([0, 1]));
+    const proba = spillOf(`=GAUSSIAN.MIXTURE(P!A1:B7, 2, , "proba")`, table);
+    assert.deepEqual(proba[3], ["", ""]);
+  });
+
+  it("takes seed 0 when it is left out, and truncates a seed as KMEANS does", () => {
+    const answer = (seed: string): CellValue[][] => spillOf(`=GAUSSIAN.MIXTURE(P!A1:B6, 2, "diag", "means"${seed})`, BLOBS);
+    assert.deepEqual(answer(""), answer(", 0"));
+    assert.deepEqual(answer(", 0.9"), answer(", 0"));
+  });
+
+  it("refuses what scikit-learn refuses, and words it does not know", () => {
+    const answer = (args: string, p: Cells = BLOBS): CellValue => valueOf(`=GAUSSIAN.MIXTURE(${args})`, p);
+    assert.equal(answer("P!A1:B6, 0"), "#NUM!");
+    assert.equal(answer("P!A1:B6, 7"), "#NUM!");
+    assert.equal(answer("P!A1:B1, 1"), "#NUM!");
+    assert.equal(answer("P!A1:B6, 2, , , -1"), "#NUM!");
+    assert.equal(answer("P!A1:B6, 2, , , 2^32"), "#NUM!");
+    assert.equal(answer('P!A1:B6, 2, "fll"'), "#VALUE!");
+    assert.equal(answer('P!A1:B6, 2, , "label"'), "#VALUE!");
+    assert.equal(typeof answer("P!A1:B6, 6"), "number");
+    assert.equal(answer("P!A1:B2, 1, , , 1"), 0);
+  });
+
+  it("answers an error cell in data, then k's error, before anything else", () => {
+    const withError: StoredCellValue[][] = [
+      [1, 2],
+      [3, "#DIV/0!"],
+      [5, 6],
+    ];
+    assert.equal(valueOf('=GAUSSIAN.MIXTURE(P!A1:B3, 1/0, "fll")', withError), "#DIV/0!");
+    assert.equal(valueOf('=GAUSSIAN.MIXTURE(P!A1:B6, NA(), "fll")', BLOBS), "#N/A");
+  });
+
+  it("is #NUM! for a covariance that is not finite or not positive definite", () => {
+    const huge: Matrix = [[1e200], [2e200], [-3e200]];
+    COVARIANCE_TYPES.forEach((type) => assert.equal(valueOf(`=GAUSSIAN.MIXTURE(P!A1:A3, 1, "${type}")`, huge), "#NUM!", type));
+    assert.equal(
+      precisionCholesky(
+        "full",
+        [
+          [1, 2],
+          [2, 1],
+        ],
+        2,
+      ),
+      undefined,
+    );
+    assert.equal(
+      precisionCholesky(
+        "tied",
+        [
+          [1, 0],
+          [0, 0],
+        ],
+        2,
+      ),
+      undefined,
+    );
+    assert.equal(precisionCholesky("diag", [[1, 0]], 2), undefined);
+    assert.equal(precisionCholesky("spherical", [[-1]], 1), undefined);
+  });
+});
+
+describe("GAUSSIAN.MIXTURE's limits", () => {
+  const data = { rows: BLOBS, kept: BLOBS.map((_, index) => index), height: BLOBS.length, width: 2 };
+  const request = { data, count: 2, type: "full" as const, part: "weights" as const, nextWord: (): number => 0 };
+
+  it("plans every iteration's work before fitting, and refuses a fit past the limit", () => {
+    const work = mixtureWork("full", BLOBS.length, 2, 2);
+    assert.ok(Array.isArray(mixtureTable({ ...request, nextWord: mersenneTwister(0) }, work)));
+    assert.deepEqual(mixtureTable({ ...request, nextWord: mersenneTwister(0) }, work - 1), NUM_ERROR);
+    assert.equal(mixtureWork("full", 10, 3, 2), 10 * 3 * 2 * (300 + 1 + 2 + 1) + 101 * (10 * 3 * 4 + 3 * 8));
+    assert.equal(mixtureWork("tied", 10, 3, 2), 10 * 3 * 2 * (300 + 1 + 2 + 1) + 101 * (10 * 3 * 2 + 13 * 4 + 8));
+    assert.equal(mixtureWork("diag", 10, 3, 2), 10 * 3 * 2 * (300 + 1 + 2 + 1) + 101 * (10 * 3 * 2));
+    assert.ok(MAX_MIXTURE_WORK === 2 ** 28);
+    assert.equal(valueOf("=GAUSSIAN.MIXTURE(SEQUENCE(3000), 3000)", [[0]]), "#NUM!");
+  });
+
+  it("refuses a probability table too large to lay out before fitting", () => {
+    const tall = { ...data, height: 2 ** 26 + 1 };
+    assert.deepEqual(mixtureTable({ ...request, data: tall, part: "proba" }), NUM_ERROR);
+    assert.ok(Array.isArray(mixtureTable({ ...request, data: tall, nextWord: mersenneTwister(0) })));
+  });
+});

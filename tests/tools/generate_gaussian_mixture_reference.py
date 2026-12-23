@@ -1,0 +1,129 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["scikit-learn==1.10.0", "numpy==2.5.2", "scipy==1.18.1"]
+# ///
+"""GAUSSIAN.MIXTURE against scikit-learn 1.10.0: writes tests/engine/fixtures/gaussian-mixture-reference.json.
+
+Run: uv run tests/tools/generate_gaussian_mixture_reference.py
+
+Each case is a table of rows, k, a covariance type and a seed, fitted as GaussianMixture(n_components=k, covariance_type,
+init_params="kmeans", random_state=seed) with the other settings at their defaults, on one thread. It records predict,
+predict_proba, means_, covariances_ (full stacked as k blocks of d x d), weights_, bic, aic, score, converged_ and n_iter_.
+An ordinary case is kept only where no step's change of the lower bound sits within MARGIN of tol and no row's two
+largest probabilities sit within MARGIN of each other, so rounding cannot move the stop or a label; the named edge
+cases (duplicate rows past k's distinct rows, fits stopped by a max_iter of 1 or 2, which the engine's fit takes as a
+parameter the formula does not offer). It also writes two KMeans fits from given centres that pin how an empty
+cluster is placed when relocation is skipped. are kept whatever their margins.
+"""
+
+import json
+import warnings
+from pathlib import Path
+
+import numpy as np
+from sklearn.cluster import KMeans
+from sklearn.mixture import GaussianMixture
+from threadpoolctl import threadpool_limits
+
+OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "gaussian-mixture-reference.json"
+TOL = 1e-3
+MARGIN = 1e-6
+TYPES = ["full", "tied", "diag", "spherical"]
+
+
+def blobs(seed, centres, per, scale):
+    rng = np.random.RandomState(seed)
+    return np.vstack([rng.normal(c, scale, size=(per, len(c))) for c in centres])
+
+
+def has_margin(model, proba):
+    changes = np.abs(np.diff(np.concatenate([[-np.inf], model.lower_bounds_])))
+    near_stop = np.any(np.abs(changes[1:] - TOL) < MARGIN)
+    top = np.sort(proba, axis=1)
+    near_tie = proba.shape[1] > 1 and np.any(top[:, -1] - top[:, -2] < MARGIN)
+    return not (near_stop or near_tie)
+
+
+def fitted(name, x, k, covariance, seed, edge=False, max_iter=100):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = GaussianMixture(n_components=k, covariance_type=covariance, random_state=seed, max_iter=max_iter).fit(x)
+    proba = model.predict_proba(x)
+    if not edge and not has_margin(model, proba):
+        return None
+    covariances = model.covariances_
+    if covariance == "full":
+        covariances = covariances.reshape(-1, x.shape[1])
+    elif covariance == "spherical":
+        covariances = covariances.reshape(-1, 1)
+    return {
+        "name": name,
+        "x": x.tolist(),
+        "k": k,
+        "covariance": covariance,
+        "seed": seed,
+        "labels": model.predict(x).tolist(),
+        "proba": proba.tolist(),
+        "means": model.means_.tolist(),
+        "covariances": np.asarray(covariances).tolist(),
+        "weights": model.weights_.tolist(),
+        "bic": model.bic(x),
+        "aic": model.aic(x),
+        "score": model.score(x),
+        "converged": bool(model.converged_),
+        "n_iter": int(model.n_iter_),
+        "max_iter": max_iter,
+    }
+
+
+def ordinary_cases():
+    tables = [
+        ("three blobs", blobs(1, [[0, 0], [5, 5], [0, 6]], 30, 1.0), 3),
+        ("overlapping pair", blobs(2, [[0, 0], [1.5, 0.5]], 40, 1.0), 2),
+        ("one column", blobs(3, [[-2], [3]], 25, 0.8), 2),
+        ("three columns", blobs(4, [[0, 0, 0], [4, 4, 0], [0, 4, 4]], 20, [1.0, 0.5, 2.0]), 3),
+        ("one component", blobs(5, [[1, 2]], 30, 1.5), 1),
+        ("far from origin", blobs(6, [[1000, -500], [1004, -497]], 25, 1.0), 2),
+        ("many components", blobs(7, [[0, 0], [3, 0], [0, 3], [3, 3], [6, 6]], 12, 0.6), 5),
+    ]
+    cases = []
+    for name, x, k in tables:
+        for covariance in TYPES:
+            for seed in [0, 42]:
+                case = fitted(f"{name}, {covariance}, seed {seed}", x, k, covariance, seed)
+                if case:
+                    cases.append(case)
+    return cases
+
+
+def edge_cases():
+    duplicates = np.array([[0.0, 0.0]] * 4 + [[1.0, 1.0]] * 4 + [[5.0, 5.0]] * 2)
+    cases = [fitted("duplicates past the distinct rows", duplicates, 4, "diag", 0, edge=True)]
+    slow = blobs(8, [[0, 0], [1.5, 0.2], [0.1, 1.5]], 60, 1.0)
+    cases += [fitted(f"stopped by max_iter {cap}, {covariance}", slow, 3, covariance, 0, edge=True, max_iter=cap) for cap in [1, 2] for covariance in TYPES]
+    return cases
+
+
+def lloyd_edges():
+    """KMeans(tol=0) from given centres where a cluster empties while every row sits on its centre: relocation is
+    skipped and the empty cluster takes the largest cluster's centre, its sum (in KMeans's centred coordinates) when it
+    comes before that cluster, its mean when after."""
+    x = np.array([[2.0], [2.0], [7.0]])
+    edges = []
+    for init in ([[100.0], [2.0], [7.0]], [[2.0], [7.0], [100.0]]):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = KMeans(n_clusters=3, init=np.array(init), n_init=1, tol=0).fit(x)
+        edges.append({"x": x.tolist(), "init": init, "centers": model.cluster_centers_.tolist(), "labels": model.labels_.tolist()})
+    return edges
+
+
+def main():
+    with threadpool_limits(1):
+        cases = ordinary_cases() + edge_cases()
+        lloyd = lloyd_edges()
+    OUT.write_text(json.dumps({"cases": cases, "lloyd": lloyd}) + "\n")
+    print(f"wrote {len(cases)} cases to {OUT}")
+
+
+main()
