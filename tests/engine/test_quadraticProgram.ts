@@ -16,6 +16,7 @@ import { checkAgainstExact } from "./quadraticProgramVerdict.ts";
 import { solveQuadraticProgram, type QuadraticOptimum, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { isNumbers } from "./fixtureGuards.ts";
 
 // Clarabel stops at its own tolerance; relative to max(1, |value|). Its x is looser than its objective: where the
 // objective is flat to first order, an objective error δ leaves x off by about √δ.
@@ -35,7 +36,6 @@ interface ReferenceCase {
   unique?: boolean;
 }
 
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&
   typeof Reflect.get(value, "formula") === "string" &&

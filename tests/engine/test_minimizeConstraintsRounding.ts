@@ -8,9 +8,11 @@ import { constrainedMinimum } from "../../src/engine/functions/slsqp-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { LinearRows } from "../../src/engine/functions/linear-program-math.ts";
-import { field, isNumbers, scale } from "./minimizeConstraintsShared.ts";
+import { scale } from "./minimizeConstraintsShared.ts";
+import { field, isNumbers } from "./fixtureGuards.ts";
 import { dot, times } from "./quadraticProgramGenerator.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
 
 // Kraft's absolute accuracy: his tests cannot tell two points whose f differ by less.
 const KRAFT_ACCURACY = 1e-6;
@@ -33,7 +35,6 @@ interface RoundingCase {
   equalities: LinearRows;
 }
 
-const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
 const isTable = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isSide = (value: unknown): value is Side => value === null || typeof value === "number";
 const isBound = (value: unknown): boolean => isObject(value) && isSide(field(value, "lower")) && isSide(field(value, "upper"));

@@ -17,6 +17,7 @@ import { singularValueDecomposition } from "../../src/engine/functions/svd-math.
 import { evaluationBudget, leastSquares, type LeastSquaresFit, type ResidualsAt } from "../../src/engine/functions/levenberg-marquardt.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { isNumbers, isStrings } from "./fixtureGuards.ts";
 
 // The engine settles tighter than scipy's defaults, so its estimates sit at the converged optimum; scipy's
 // standard errors come from a one-sided Jacobian, the engine's from a central one.
@@ -36,9 +37,6 @@ interface ReferenceCase {
   defaultSum: number;
   optimumSum: number;
 }
-
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((cell) => typeof cell === "string");
 
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&

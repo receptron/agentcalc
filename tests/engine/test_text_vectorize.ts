@@ -22,7 +22,8 @@ import {
   type CountMatrix,
 } from "../../src/engine/functions/text-vectorize-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { exactSpill, field, firstCell } from "./latentSheet.ts";
+import { exactSpill, firstCell } from "./latentSheet.ts";
+import { field, isStrings } from "./fixtureGuards.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -48,7 +49,6 @@ interface VectorizeCase {
   topTerms?: string[][] | null;
 }
 
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((cell) => typeof cell === "string");
 const isPair = <T>(value: unknown, isFirst: (first: unknown) => first is T): value is [T, number] =>
   Array.isArray(value) && value.length === 2 && isFirst(value[0]) && typeof value[1] === "number";
 const isText = (value: unknown): value is string => typeof value === "string";

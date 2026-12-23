@@ -12,6 +12,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials } from "./seededRandom.ts";
 import { MAX_EVALUATIONS, solveOde, timesFit, type OdeMethod } from "../../src/engine/functions/ode-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { isMatrix } from "./fixtureGuards.ts";
 
 // scipy and the engine take the same steps; what is left is rounding, which an error norm at rounding level
 // carries into the next step's size. Rows must agree within this share of the case's rtol, or the floor.
@@ -24,14 +25,11 @@ interface ReferenceCase {
   rtol: number;
 }
 
-const isRows = (value: unknown): value is number[][] =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number"));
-
 const isReferenceCase = (value: unknown): value is ReferenceCase =>
   isObject(value) &&
   typeof Reflect.get(value, "formula") === "string" &&
   typeof Reflect.get(value, "rtol") === "number" &&
-  (Reflect.get(value, "rows") === null || isRows(Reflect.get(value, "rows")));
+  (Reflect.get(value, "rows") === null || isMatrix(Reflect.get(value, "rows")));
 
 const cases = referenceCases("ode-reference.json", isReferenceCase);
 

@@ -12,6 +12,7 @@ import { polarDecomposition, POLAR_SIDES } from "../../src/engine/functions/pola
 import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { isMatrix } from "./fixtureGuards.ts";
 
 // The worst case lies within a few hundred ε of scipy relative to the answer's largest entry; scipy's own logm
 // is the less exact of the two there (log of a 1×1 matrix).
@@ -31,9 +32,6 @@ interface ReferenceCase {
   expected: Matrix | typeof NUM;
   unique?: boolean;
 }
-
-const isMatrix = (value: unknown): value is Matrix =>
-  Array.isArray(value) && value.every((row: unknown) => Array.isArray(row) && row.every((cell: unknown) => typeof cell === "number"));
 
 const isCase = (value: unknown): value is ReferenceCase =>
   typeof value === "object" &&

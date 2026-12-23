@@ -3,7 +3,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { ALONE, nearRelative, numberAt } from "./survregAnswers.ts";
+import { ALONE, nearRelative } from "./survregAnswers.ts";
+import { numberAt } from "./tableNumbers.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const MIDDLE = 1598;

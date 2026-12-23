@@ -4,17 +4,15 @@
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { isObject } from "./referenceTableCase.ts";
 import type { Random } from "./seededRandom.ts";
 
 export type Cells = (number | string)[][];
 type SheetRows = readonly (readonly StoredCellValue[])[];
 
-export const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-export const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 export const isCells = (value: unknown): value is Cells =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number" || typeof cell === "string"));
-export const field = (value: object, name: string): unknown => Reflect.get(value, name);
 
 const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const letter = (index: number): string => COLUMN_LETTERS.charAt(index);

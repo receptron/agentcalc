@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { describeReference, pandasReference } from "./pandasReference.ts";
+import { isNumbers } from "./fixtureGuards.ts";
 
 const TOLERANCE = 1e-10;
 
@@ -14,9 +15,8 @@ interface RateChangeCase {
   [key: string]: unknown;
 }
 
-const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((item) => typeof item === "number");
 const isRateChangeCase = (value: unknown): value is RateChangeCase =>
-  typeof value === "object" && value !== null && "function" in value && typeof value.function === "string" && "x" in value && isNumberList(value.x);
+  typeof value === "object" && value !== null && "function" in value && typeof value.function === "string" && "x" in value && isNumbers(value.x);
 const recordOf = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {});
 
 /** An argument as the formula writes it: quoted for a word, TRUE or FALSE for a flag, left out for anything else. */
@@ -39,7 +39,7 @@ function check(each: RateChangeCase): void {
     each.x.map((value) => [value]),
   );
   if (typeof each["error"] === "string") return assert.deepEqual(answer, [[each["error"]]]);
-  const expected = isNumberList(each["values"]) ? each["values"] : [];
+  const expected = isNumbers(each["values"]) ? each["values"] : [];
   const scale = Math.max(1, ...expected.map(Math.abs));
   assert.equal(answer.length, expected.length);
   answer.forEach((row, at) => {

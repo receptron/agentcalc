@@ -14,6 +14,8 @@ import { coxSubjects } from "../../src/engine/functions/cox-subjects.ts";
 import { survivalCurves } from "../../src/engine/functions/cox-math.ts";
 import { NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
+import { near, numberAt } from "./tableNumbers.ts";
 
 // The same Newton iteration in another order of floating-point operations.
 const SAME_ITERATION = 1e-9;
@@ -36,9 +38,6 @@ interface CoxCase {
   survival?: number[][];
 }
 
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
 const isCoxCase = (value: unknown): value is CoxCase =>
   isObject(value) &&
   isNumbers(field(value, "durations")) &&
@@ -65,15 +64,6 @@ function sheetOf(reference: Pick<CoxCase, "durations" | "events" | "xs" | "strat
   ]);
   return { rows, args: `A1:A${n}, B1:B${n}, C1:${columnLetter(k + 1)}${n}` };
 }
-
-const numberAt = (table: CellValue[][], row: number, col: number): number => {
-  const cell = table[row]?.[col];
-  assert.equal(typeof cell, "number", `cell ${row},${col} is ${String(cell)}`);
-  return typeof cell === "number" ? cell : Number.NaN;
-};
-
-const near = (actual: number, expected: number, tolerance: number, label: string): void =>
-  assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
 
 const strataRange = (reference: CoxCase): string => {
   const n = reference.durations.length;
