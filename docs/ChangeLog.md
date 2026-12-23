@@ -3,6 +3,13 @@
 ## Unreleased
 
 - Fixed: a reference to a sheet the workbook lacks, standing alone as an operand of a cell's formula (perhaps in brackets or after a sign, written as one sheet with a cell, range, column or row and no spaces), is `#REF!` on either side of an operator, as an argument a call always reads is since [#112](https://github.com/receptron/agentcalc/issues/112): `=NA()+Missing!B1`, `=NA()&Missing!B1`, `=NA()=Missing!B1` and `=(NA()+1)*-Missing!B1` are `#REF!`, where they were `#N/A`, so an operator answers as its named function (`ADD`, `EQ`) does for the reference written alone; `=INDEX(NA(),1)+Missing!B1` and `=NA()+Missing!A:A` are `#REF!`, where they were `#N/A` and `#ERROR!`. Anything else keeps the first error in turn: a written `#REF!`, a cell holding an error, a reference inside a call's argument or reached through a call, an operand with more in it, an end of a range operator, a piece of a union, and every operand of a formula holding a structured reference or another workbook's reference, so `=NA()+#REF!`, `=NA()+SUM(Missing!B1)`, `=ROUND(NA()+Missing!B1,0)`, `=NA()+INDIRECT("Missing!B1")` and `=NA():Missing!B1` are still `#N/A` ([#434](https://github.com/receptron/agentcalc/issues/434)).
+- Fixed: the centred sums behind the correlations, covariances, regressions and `MAHALANOBIS`'s rank check keep each
+  ordinary product's rounding error when another entry is far outside the ordinary range; one such entry used to send
+  the whole sum to a plain sum in order. A far product is carried exactly where its error lies on the grid of doubles
+  and rounded once where it does not, and the sum is taken in order only when the carried one overflows. An exactly
+  dependent table with a far pair among ordinary entries now answers `MAHALANOBIS` `#NUM!`, and `STDEV`, `VAR`, `DEVSQ`
+  and the covariances of data past 2^±480 answer as the same data scaled into range would, shifted back, wherever that scaling is exact along the way, where they
+  answered the plain sum's rounding, which #329 had kept ([#482](https://github.com/receptron/agentcalc/issues/482)).
 - Documented: `DIST.FIT` with t, genpareto, genextreme or truncnorm answers `#NUM!` for a sample whose standard
   deviation overflows a double, as it did, now by an explicit check
   ([#483](https://github.com/receptron/agentcalc/issues/483)).
