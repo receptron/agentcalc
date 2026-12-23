@@ -7,7 +7,7 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { chiSquareUpper, fCdf, fUpper } from "./distribution-families-math";
+import { chiSquareUpper, fTwoSided, fUpper } from "./distribution-families-math";
 import { fitRegression, orthogonalise, type RegressionData } from "./linest-math";
 import { scaledRegression } from "./linestScale";
 import { dot, projectedOut } from "./projection";
@@ -37,7 +37,6 @@ export interface GoldfeldQuandtOptions {
 }
 
 const MIN_POWER = 2;
-const TWO_SIDES = 2;
 
 /** y on a constant and `columns`: the residual sum of squares, the residual degrees of freedom (n less
  *  the rank), and the sum of squares the last `last` columns add after the rest. A column of those left
@@ -102,7 +101,7 @@ const rowOrder = ({ ys, columns }: RegressionData, sortColumn: number | null): n
 function goldfeldQuandtP(f: number, first: number, second: number, alternative: GoldfeldQuandtAlternative): number {
   if (alternative === "increasing") return fUpper(f, first, second);
   if (alternative === "decreasing") return fUpper(1 / f, second, first);
-  return TWO_SIDES * Math.min(fCdf(f, second, first), fUpper(f, second, first));
+  return fTwoSided(f, second, first);
 }
 
 /** GOLDFELDQUANDT.TEST: the ratio of the residual variances of the rows after the split (and the rows

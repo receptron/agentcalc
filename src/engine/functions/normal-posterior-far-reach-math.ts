@@ -32,14 +32,14 @@ export function sideOfCap(level: number, df: number, logCritical: number): numbe
   return sideOfDistance(farCriticalDistance(level, df));
 }
 
-/** The level, and whether the search's own measure, on its rounded tail (1 − level)/2, puts its root past the cap. */
+/** The level, and whether the search's own measure, on its mass target level/2 where q is central (otherwise its tail), puts its root past the cap. */
 export interface PosteriorLevel {
   level: number;
   searchPastCap: () => boolean;
 }
 
 /** Whether the log route answers: past the cap, or below it where the search would answer its cap; and where the side
- *  is undecided, since t is then the cap within the log route's rounding, while the search's rounded tail may be ½. */
+ *  is undecided, since t is then the cap within the log route's rounding. */
 export const takesLogRoute = (side: number, searchPastCap: () => boolean): boolean => side >= 0 || searchPastCap();
 
 /** The half-width where the log route is taken: t past the cap by the exact level, within DISTANCE_AMBIGUITY of it on

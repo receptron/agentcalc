@@ -9,14 +9,12 @@
  * where Φ(z) is within that of halfway between two, and there one of the two. Pure.
  */
 
-import { ddAdd, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDouble } from "./double-double-math";
+import { ddAdd, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, productError, type DoubleDouble } from "./double-double-math";
 import { INV_ROOT_TWO_PI, SERIES_TERMS } from "./normal-cdf-excess-math";
 
 const MEDIAN_MASS = 0.5;
 const TAIL_SHARE = 2 ** -107;
 const ROOT_TWO_PI = Math.sqrt(2 * Math.PI);
-// Veltkamp's splitter for doubles: 2^27 + 1, as in double-double-math.
-const SPLITTER = 134217729;
 
 /** 1/n! for n below SERIES_TERMS, each from the last, as double-doubles. */
 const INVERSE_FACTORIALS = Array.from({ length: SERIES_TERMS - 1 }).reduce<DoubleDouble[]>(
@@ -27,17 +25,6 @@ const INVERSE_FACTORIALS = Array.from({ length: SERIES_TERMS - 1 }).reduce<Doubl
 const COEFFICIENTS = INVERSE_FACTORIALS.map((inverse, n) => ddDivideBy(inverse, 2 * n + 1));
 const COEFFICIENT_HIS = Float64Array.from(COEFFICIENTS, ({ hi }) => hi);
 const COEFFICIENT_LOS = Float64Array.from(COEFFICIENTS, ({ lo }) => lo);
-
-/** The rounding error of p·q, given its double `product` (Dekker's TwoProduct, without the pair it allocates). */
-function productError(p: number, q: number, product: number): number {
-  const scaledP = SPLITTER * p;
-  const pHigh = scaledP - (scaledP - p);
-  const scaledQ = SPLITTER * q;
-  const qHigh = scaledQ - (scaledQ - q);
-  const pLow = p - pHigh;
-  const qLow = q - qHigh;
-  return pHigh * qHigh - product + pHigh * qLow + pLow * qHigh + pLow * qLow;
-}
 
 /** The rounding error of p + q, given its double `sum` (Knuth's TwoSum, without the pair). */
 function sumError(p: number, q: number, sum: number): number {
