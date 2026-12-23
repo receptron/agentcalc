@@ -15,6 +15,7 @@ import { referenceBlanksMarked } from "./boundBlank";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import { blockCompleteRows, type CellBlock } from "./cellBlock";
+import { gridUnlessOversized } from "./oversizedBlock";
 import type { CompleteRows } from "./completeRows";
 
 export type Read<T> = T | SpreadsheetError;
@@ -70,6 +71,18 @@ export function isOneCellReference(arg: string): boolean {
 export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
   const arg = requiredArg(context, args, index).trim();
   return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
+}
+
+/** A table argument as `cellGrid` reads it, except a reference too large to lay out, kept as its stored cells. */
+export function cellGridUnlessOversized(args: string[], context: FunctionContext, index: number): CellBlock {
+  const arg = requiredArg(context, args, index).trim();
+  const bounds = isGridReference(arg) ? parseRangeBounds(arg) : null;
+  const size = bounds && { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
+  return gridUnlessOversized(
+    size,
+    () => context.getSparseRangeValues?.(arg),
+    () => cellGrid(args, context, index),
+  );
 }
 
 /** A table argument as `cellGrid` reads it, except that a reference reaching past the sheet is kept as its stored

@@ -44,6 +44,10 @@ function callOf(name: string, args: string[], first: ReadonlyMap<string, CellVal
       reads.push(range);
       return grids.get(range) ?? [];
     },
+    getSparseRangeValues: (range) => {
+      reads.push(`stored ${range}`);
+      return null;
+    },
     evaluateFormula: (formula) => (formula === "FALSE" ? false : 0),
   };
   return { answer: functionRegistry.get(name)?.handler(args, context), reads };
