@@ -14,6 +14,10 @@ import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./whol
 import type { WrittenCell } from "./cellFormatting";
 import type { ResolvedSheetRef } from "./openSheetTypes";
 import { rangeReaders } from "./rangeReading";
+import { withUnreadFallbacksAsBase, type FallbackReading } from "./drawingFallback";
+import { xlookupFinds } from "./functions/xlookup";
+import { closingBracket } from "./referenceCalls";
+import { soleCell } from "./blankChoice";
 import type { ReadTrace } from "./readTrace";
 import type { ProbeJournal, ReadArea } from "./spillProbe";
 import type { newSparklineRecord } from "./sparklineCells";
@@ -161,6 +165,16 @@ export function sheetEvaluation(sources: EvaluationSources) {
     ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
   ];
 
+  // How a cell's formula learns that its XLOOKUP finds its value, its blank lookup cell read as XLOOKUP reads it.
+  const fallbackReading = (): FallbackReading => {
+    const context = evaluationContext();
+    const isBlankReference = (arg: string): boolean => {
+      const cell = soleCell(arg);
+      return cell !== null && isCellEmpty(cell);
+    };
+    return { closeOf: closingBracket, finds: (args) => xlookupFinds(args, { ...context, functionName: "XLOOKUP", isBlankReference }) };
+  };
+
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
@@ -173,7 +187,11 @@ export function sheetEvaluation(sources: EvaluationSources) {
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot });
+    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, fallbackReading()), {
+      ...evaluationContext(),
+      refusesTable,
+      rootEvaluation: evaluateAtRoot,
+    });
     return { value, refusal: found.refusal };
   };
   // A formula standing for a cell's whole formula (one element of it over arrays), evaluated as the cell's formula is.

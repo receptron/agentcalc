@@ -1,66 +1,73 @@
 /**
- * XLOOKUP's if_not_found is read only when nothing matches. A one-cell OFFSET that draws, written as the whole of it, is
- * left as written by the reading ahead of reference calls, so it draws only when XLOOKUP reads it, in its turn; XLOOKUP
- * then reads it as the reference it names, a blank cell kept blank, as it reads the reference resolved ahead.
+ * XLOOKUP reads its if_not_found only when nothing matches. A cell's formula whose XLOOKUP surely finds its value has a
+ * drawing one-cell OFFSET written as that fallback replaced by the OFFSET's base before anything reads ahead, so the
+ * unread fallback draws nothing. Only a shape whose lookup and fallback are decided without a draw or a reference read
+ * ahead is taken; any other formula is left as written. Pure: the bracket closing and the lookup are injected.
  */
 
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
-import { enclosingCalls } from "./pieceByPieceCalls";
+import { enclosingCalls, namesPieceByPieceCall } from "./pieceByPieceCalls";
 import { isOneCellReference } from "./functions/table-args";
 import { isSoleReference } from "./spillCandidate";
-import { answersTable } from "./registry";
 import { besideRangeOperator } from "./rangeOperandValues";
-import { codeUnits } from "./codeUnits";
 
-const IF_NOT_FOUND_AT = 3;
-const ONE_CELL_OFFSET_ARGUMENTS = 3;
+const XLOOKUP_ARGUMENTS_WITH_FALLBACK = 4;
+const XLOOKUP_CALL = /(?<![\w.$])XLOOKUP\s*\(/gi;
 const OFFSET_CALL = /^OFFSET\s*\(/i;
-const XLOOKUP_CALL_ENDING = /XLOOKUP\s*\($/i;
+const LITERAL_VALUE = /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?|"(?:[^"]|"")*"|TRUE|FALSE)$/i;
+const DRAW = /\bRAND(?:BETWEEN)?\s*\(/i;
+const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|\bRANDBETWEEN\s*\(|(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?/gi;
+const ARITHMETIC_LEFT = /^[\s+\-*/^(),]*$/;
 
-/** What the predicates read with: the `)` closing the `(` at `open` of literal-blanked text, or -1, and whether text draws. */
+/** What the rewriting reads with: the `)` closing the `(` at `open` of literal-blanked text (or -1), and whether
+ *  XLOOKUP with these arguments finds its lookup value. */
 export interface FallbackReading {
   readonly closeOf: (blanked: string, open: number) => number;
-  readonly draws: (text: string) => boolean;
+  readonly finds: (args: string[]) => boolean;
 }
 
-/** Whether XLOOKUP's arguments are a lookup value that is no table and lookup and return ranges written as references. */
-const looksUpOneValueInRanges = ([value = "", lookup = "", returned = ""]: string[]): boolean =>
-  !answersTable(value.trim()) && isSoleReference(lookup.trim()) && isSoleReference(returned.trim());
+/** Whether a displacement is built of numbers, arithmetic, RAND and RANDBETWEEN alone: no reference, no name. */
+const isArithmeticOfDraws = (text: string): boolean => text !== "" && ARITHMETIC_LEFT.test(text.replace(DRAW_OR_NUMBER, ""));
 
-/** Whether `text` is one OFFSET call of one cell (no height or width) of a cell, that draws. */
-function isDrawingOneCellOffset(text: string, reading: FallbackReading): boolean {
+/** The base of `text` when it is an OFFSET of one written cell by drawn displacements (no height or width), else null. */
+function drawnOffsetBase(text: string, reading: FallbackReading): string | null {
   const open = text.indexOf("(");
-  if (!OFFSET_CALL.test(text) || reading.closeOf(blankedLiterals(text), open) !== text.length - 1) return false;
-  const offsetArgs = parseFunctionArgs(text.slice(open + 1, -1));
-  return offsetArgs.length <= ONE_CELL_OFFSET_ARGUMENTS && isOneCellReference((offsetArgs[0] ?? "").trim()) && reading.draws(text);
+  if (!OFFSET_CALL.test(text) || reading.closeOf(blankedLiterals(text), open) !== text.length - 1) return null;
+  const [base = "", rows = "", cols = "", ...rest] = parseFunctionArgs(text.slice(open + 1, -1)).map((arg) => arg.trim());
+  if (rest.length > 0 || !isOneCellReference(base)) return null;
+  return isArithmeticOfDraws(rows) && isArithmeticOfDraws(cols) && DRAW.test(`${rows},${cols}`) ? base : null;
 }
 
-/** Whether XLOOKUP's arguments as written hold back their if_not_found: a drawing one-cell OFFSET, the lookup reading
- *  one value in written ranges. */
-export const holdsDrawingFallback = (args: string[], reading: FallbackReading): boolean =>
-  looksUpOneValueInRanges(args) && isDrawingOneCellOffset(args[IF_NOT_FOUND_AT]?.trim() ?? "", reading);
+/** Whether XLOOKUP's lookup value is a literal or one written cell, and its lookup and return arrays written references. */
+const looksUpOneValueInRanges = ([value = "", lookup = "", returned = ""]: string[]): boolean =>
+  (LITERAL_VALUE.test(value.trim()) || isOneCellReference(value.trim())) && isSoleReference(lookup.trim()) && isSoleReference(returned.trim());
 
-/** The argument of the call opened at `open` of literal-blanked text that position `at` is in, counted from 0. */
-function argumentIndexAt(blanked: string, open: number, at: number): number {
-  const depth = { value: 0, commas: 0 };
-  codeUnits(blanked.slice(open + 1, at)).forEach((char) => {
-    if (char === "(" || char === "{") depth.value += 1;
-    else if (char === ")" || char === "}") depth.value -= 1;
-    else if (char === "," && depth.value === 0) depth.commas += 1;
-  });
-  return depth.commas;
+/** The arguments of the XLOOKUP call written as `text`, its fallback as its base, when it holds an unread drawing
+ *  fallback; else null. */
+function withFallbackAsBase(text: string, reading: FallbackReading): string[] | null {
+  const args = parseFunctionArgs(text);
+  if (args.length !== XLOOKUP_ARGUMENTS_WITH_FALLBACK || !looksUpOneValueInRanges(args)) return null;
+  const base = drawnOffsetBase(args[XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1]?.trim() ?? "", reading);
+  if (base === null || !reading.finds(args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1))) return null;
+  return [...args.slice(0, XLOOKUP_ARGUMENTS_WITH_FALLBACK - 1), base];
 }
 
-/** Whether the call starting at `at` of `formula` is the held if_not_found of an XLOOKUP that is its only enclosing call,
- *  stands beside no range operator, and holds it back (holdsDrawingFallback). */
-export function isHeldFallbackAt(formula: string, at: number, reading: FallbackReading): boolean {
+/** `formula` (a cell's whole formula) with the call at `start`, opened at `open`, rewritten when it is an XLOOKUP
+ *  standing in no call and beside no range operator whose drawing fallback goes unread. */
+function rewrittenAt(formula: string, start: number, open: number, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
-  const calls = enclosingCalls(blanked, at);
-  if (calls.length !== 1 || calls[0] !== "XLOOKUP") return false;
-  const open = blanked.lastIndexOf("(", at);
-  const start = XLOOKUP_CALL_ENDING.exec(blanked.slice(0, open + 1))?.index ?? -1;
   const close = reading.closeOf(blanked, open);
-  if (start === -1 || close === -1 || besideRangeOperator(formula, start, close + 1)) return false;
-  return argumentIndexAt(blanked, open, at) === IF_NOT_FOUND_AT && holdsDrawingFallback(parseFunctionArgs(formula.slice(open + 1, close)), reading);
+  if (close === -1 || enclosingCalls(blanked, start).length > 0 || besideRangeOperator(formula, start, close + 1)) return formula;
+  const args = withFallbackAsBase(formula.slice(open + 1, close), reading);
+  return args === null ? formula : `${formula.slice(0, open + 1)}${args.join(",")}${formula.slice(close)}`;
+}
+
+/** A cell's whole formula with each unread drawing fallback of an XLOOKUP that finds its value written as its base;
+ *  a formula naming a choosing call or LET is left as written, its pieces read in their turn. */
+export function withUnreadFallbacksAsBase(formula: string, reading: FallbackReading): string {
+  const blanked = blankedLiterals(formula);
+  if (namesPieceByPieceCall(blanked)) return formula;
+  const starts = [...blanked.matchAll(XLOOKUP_CALL)];
+  return starts.reduceRight((text, match) => rewrittenAt(text, match.index, match.index + match[0].length - 1, reading), formula);
 }

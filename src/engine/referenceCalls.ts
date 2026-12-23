@@ -40,7 +40,6 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
-import { isHeldFallbackAt, type FallbackReading } from "./drawingFallback";
 import { readKeeping } from "./computedRangeReads";
 import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
@@ -465,9 +464,6 @@ const handsAnewByName = (blanked: string): boolean => namesHandedAlone(blanked).
 
 const isWorkbookFunction = (name: string): boolean => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name);
 
-/** How XLOOKUP's drawing if_not_found is told (drawingFallback.ts). */
-export const FALLBACK_READING: FallbackReading = { closeOf: closingBracket, draws: (text) => !answersAlikeAhead(text) };
-
 /** How resolveOffsetAndIndirect reads: a reference a call answers, and the range of a call that is the whole formula. */
 interface CallReading {
   readonly referenceOf?: ReferenceOf;
@@ -487,7 +483,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
-    if (close === -1 || isHeldFallbackAt(text, match.index ?? 0, FALLBACK_READING)) return text;
+    if (close === -1) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
