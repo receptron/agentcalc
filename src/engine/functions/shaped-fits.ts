@@ -69,10 +69,10 @@ const HELD_REACH = 1e6;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
 
-/** The data by their spread, about their mean or a given centre. */
+/** The data by their spread, about their mean or a given centre; none where the spread is 0 or overflows a double. */
 function standardised(values: number[], about: number | null = null): Standardised | null {
   const [centre, spread] = [about ?? numpyMean(values), numpyStd(values)];
-  return spread > 0 ? { values: values.map((x) => (x - centre) / spread), centre, spread } : null;
+  return spread > 0 && Number.isFinite(spread) ? { values: values.map((x) => (x - centre) / spread), centre, spread } : null;
 }
 
 const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
