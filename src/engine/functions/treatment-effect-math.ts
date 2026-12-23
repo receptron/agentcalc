@@ -30,15 +30,19 @@ export interface TreatmentEffect {
   errors: ScaledNumber[];
 }
 
-/** The logit's design by columns and by rows, and each arm regression's by rows. */
+/** The logit's design by columns and by rows, the covariates, and the arms' rows the predictions are needed at. */
 interface Design {
   design: number[][];
   rows: number[][];
-  armRows: [control: number[][], treated: number[][]];
+  columns: readonly number[][];
+  needed: boolean[];
 }
 
-/** Each arm regression's coefficients and its predictions at every row. */
+type ArmRows = [control: number[][], treated: number[][]];
+
+/** Each arm regression's basis by rows, its coefficients and its predictions at every row. */
 interface ArmFits {
+  armRows: ArmRows;
   coefficients: [control: number[], treated: number[]];
   predictions: [number, number][];
 }
@@ -53,12 +57,16 @@ const byRows = (columns: readonly number[][], rows: number): number[][] => Array
 /** The logit's design: 1, then each covariate prepared. */
 const logitDesignOf = (columns: readonly number[][], ts: readonly number[]): number[][] => [ts.map(() => 1), ...columns.map(preparedColumn)];
 
-/** The logit's design and each arm's basis, needed at the part's population. */
+/** The logit's design, with the rows each arm's predictions are needed at: its own and the part's population. */
 function designOf(columns: readonly number[][], ts: readonly number[], part: Part): Design {
   const design = logitDesignOf(columns, ts);
-  const needed = populationShares(part, ts).map((share) => share > 0);
-  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(columns, ts, arm, needed), ts.length));
-  return { design, rows: byRows(design, ts.length), armRows: [control ?? [], treated ?? []] };
+  return { design, rows: byRows(design, ts.length), columns, needed: populationShares(part, ts).map((share) => share > 0) };
+}
+
+/** Each arm's basis by rows, centred as the arm's fit weights its rows. */
+function armRowsOf(design: Design, ts: readonly number[], weights: readonly number[]): ArmRows {
+  const [control, treated] = [0, 1].map((arm) => byRows(armColumns(design.columns, ts, arm, design.needed, weights), ts.length));
+  return [control ?? [], treated ?? []];
 }
 
 /** Each row's propensity, p and 1 − p from opposite sides of the logistic; #NUM! when the logit is separated or does
@@ -99,7 +107,7 @@ function armFit(rows: readonly number[][], ys: readonly number[], weights: reado
 
 /** Each row's predictions from the control arm's fit and the treated arm's, each arm fitted in its own basis with its
  *  rows' weights. */
-function armPredictions(armRows: Design["armRows"], ys: readonly number[], arms: readonly { treated: boolean; weight: number }[]): Read<ArmFits> {
+function armPredictions(armRows: ArmRows, ys: readonly number[], arms: readonly { treated: boolean; weight: number }[]): Read<ArmFits> {
   const fits = [false, true].map((treated) =>
     armFit(
       armRows[Number(treated)],
@@ -110,7 +118,7 @@ function armPredictions(armRows: Design["armRows"], ys: readonly number[], arms:
   const [control, treated] = fits;
   if (!control || !treated || isSpreadsheetErrorValue(control) || isSpreadsheetErrorValue(treated)) return NUM_ERROR;
   const predictions = ys.map((_, row): [number, number] => [dot(armRows[0][row] ?? [], control), dot(armRows[1][row] ?? [], treated)]);
-  return { coefficients: [control, treated], predictions };
+  return { armRows, coefficients: [control, treated], predictions };
 }
 
 /** What a method fits besides the means: the propensities (all ½ for RA, which has none) and the arm predictions
@@ -121,8 +129,20 @@ function fittedModels(method: Method, part: Part, data: TreatmentData, design: D
   const arms = propensity.map((at, i) => ({ treated: data.ts[i] === 1, weight: armWeight(method, part, data.ts[i] === 1, at)[0] }));
   const fits =
     method === "ipw"
-      ? { coefficients: [[], []] satisfies ArmFits["coefficients"], predictions: data.ys.map((): [number, number] => [0, 0]) }
-      : armPredictions(design.armRows, data.ys, arms);
+      ? {
+          armRows: [[], []] satisfies ArmRows,
+          coefficients: [[], []] satisfies ArmFits["coefficients"],
+          predictions: data.ys.map((): [number, number] => [0, 0]),
+        }
+      : armPredictions(
+          armRowsOf(
+            design,
+            data.ts,
+            arms.map((arm) => arm.weight),
+          ),
+          data.ys,
+          arms,
+        );
   return isSpreadsheetErrorValue(fits) ? fits : { propensity, ...fits };
 }
 
@@ -133,7 +153,7 @@ function observationsOf(method: Method, part: Part, data: TreatmentData, design:
     const [treated, propensity] = [data.ts[i] === 1, models.propensity[i] ?? { p: 1 / 2, q: 1 / 2 }];
     const predictions = models.predictions[i] ?? [0, 0];
     const weights = { inverseWeight: inverseWeight(part, treated, propensity), armWeight: armWeight(method, part, treated, propensity) };
-    const zArms: Observation["zArms"] = [design.armRows[0][i] ?? [], design.armRows[1][i] ?? []];
+    const zArms: Observation["zArms"] = [models.armRows[0][i] ?? [], models.armRows[1][i] ?? []];
     return { z, zArms, y: data.ys[i] ?? 0, treated, propensity, predictions, share: shares[i] ?? 0, ...weights };
   });
 }

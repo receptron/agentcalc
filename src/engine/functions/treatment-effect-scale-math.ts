@@ -1,7 +1,7 @@
 /**
  * The units TREATMENT.EFFECT fits in. With a constant in every model, predictions do not depend on where a covariate
  * starts or on a power-of-two change of its units, and each arm's POM moves with that arm's outcomes alone. So each covariate is brought near 1,
- * centred (its mean taken of the deviations from an observed value) and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows;
+ * centred (its mean taken of the deviations from an observed value) and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows as its fit weights them;
  * and each arm's outcomes are taken about the arm's first outcome (its origin, so a constant arm leaves exact zeros)
  * and brought near 1 in their own units. Every scaling is by a power of two, so exact, and the answers are carried
  * back as scaled numbers, so that z, p and the interval can be formed before any rounding into y's units.
@@ -20,8 +20,6 @@ export interface ArmOutcomes {
   deviations: number[];
 }
 
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
-
 /** The power of two at or below the values' largest magnitude, 0 for values all 0. Math.log2 can round up to the next
  *  integer just below a power of two, and dividing by a power above the largest would round small values away. */
 export function exponentOf(values: readonly number[]): number {
@@ -36,12 +34,21 @@ const nearOne = (values: readonly number[]): number[] => scaledBy(values, expone
 
 const rowsIn = (ts: readonly number[], arm: number): number[] => ts.flatMap((t, row) => (t === arm ? [row] : []));
 
-/** A column centred on the mean of some of its rows. The mean is taken of the deviations from the first of those rows,
- *  which are exact for close values, so that a sum of large values cannot lose the differences between them. */
-function centredOn(column: readonly number[], rows: readonly number[]): number[] {
-  const origin = column[rows[0] ?? 0] ?? 0;
+const UNWEIGHTED = (): number => 1;
+
+/** The first of the rows with the largest weight. */
+const heaviestOf = (rows: readonly number[], weightOf: (row: number) => number): number =>
+  rows.reduce((best, row) => (weightOf(row) > weightOf(best) ? row : best), rows[0] ?? 0);
+
+/** A column centred on the weighted mean of some of its rows. The mean is taken of the deviations from the heaviest of
+ *  those rows, which are exact for close values, so that a sum of large values cannot lose the differences between
+ *  them; and it is weighted as the fit is, so that rows of vanishing weight cannot leave the fit's constant and slope
+ *  entangled. */
+function centredOn(column: readonly number[], rows: readonly number[], weightOf: (row: number) => number = UNWEIGHTED): number[] {
+  const origin = column[heaviestOf(rows, weightOf)] ?? 0;
   const deviations = column.map((x) => x - origin);
-  const centre = mean(rows.map((row) => deviations[row] ?? 0));
+  const total = rows.reduce((sum, row) => sum + weightOf(row), 0);
+  const centre = rows.reduce((sum, row) => sum + weightOf(row) * (deviations[row] ?? 0), 0) / total;
   return deviations.map((d) => d - centre);
 }
 
@@ -56,13 +63,21 @@ export function preparedColumn(column: readonly number[]): number[] {
 }
 
 /** One arm's regression columns at every row: the constant, then each covariate as given brought near 1, centred on
- *  the arm's rows (not the pooled mean first, whose rounding can merge the arm's close values) and brought near 1 by
- *  the arm's rows. A row the arm's predictions are not needed at (neither the arm's own nor in the population) takes
- *  the arm's first value instead, so that a far value there cannot overflow the basis or shrink the arm's own. */
-export function armColumns(columns: readonly number[][], ts: readonly number[], arm: number, needed: readonly boolean[]): number[][] {
+ *  the arm's rows weighted as the arm's fit weights them (not the pooled mean first, whose rounding can merge the arm's
+ *  close values) and brought near 1 by the arm's rows. A row the arm's predictions are not needed at (neither the arm's
+ *  own nor in the population) takes the arm's first value instead, so that a far value there cannot overflow the basis
+ *  or shrink the arm's own. */
+export function armColumns(
+  columns: readonly number[][],
+  ts: readonly number[],
+  arm: number,
+  needed: readonly boolean[],
+  weights: readonly number[],
+): number[][] {
   const rows = rowsIn(ts, arm);
   const usedAt = (column: readonly number[]): number[] => column.map((x, row) => (needed[row] === true || ts[row] === arm ? x : (column[rows[0] ?? 0] ?? 0)));
-  const centred = columns.map((column) => centredOn(nearOne(usedAt(column)), rows));
+  const weightOf = (row: number): number => weights[row] ?? 0;
+  const centred = columns.map((column) => centredOn(nearOne(usedAt(column)), rows, weightOf));
   const scaled = centred.map((column) => scaledBy(column, exponentOf(rows.map((row) => column[row] ?? 0))));
   return [ts.map(() => 1), ...scaled];
 }

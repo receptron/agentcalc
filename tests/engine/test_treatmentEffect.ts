@@ -522,6 +522,30 @@ describe("TREATMENT.EFFECT averaging far predictions", () => {
   });
 });
 
+describe("TREATMENT.EFFECT where IPWRA's weights all but vanish on part of an arm", () => {
+  const ys = [0.5, 0.5, 0.5, 0.5, 0, 1, 2, 2, 4];
+  const ts = [0, 0, 0, 0, 1, 1, 1, 1, 1];
+  const QUARTERS = 4;
+  const [LEVEL_VARIANCE, SMALL_LEVEL_VARIANCE, CONTROL_X_SPREAD] = [2 / 9, 1 / 2, 2.75 / 16];
+  const analyticError = (far: number): number => {
+    const reach = 1 / (QUARTERS * far);
+    return Math.sqrt((1 + reach) ** 2 * LEVEL_VARIANCE + reach ** 2 * SMALL_LEVEL_VARIANCE + (2 / far) ** 2 * CONTROL_X_SPREAD);
+  };
+
+  it("gives the analytic error for the ATC and, with the labels swapped, the ATT", () => {
+    [56, 60, 120].forEach((far) => {
+      const columns = [[-1, -1, 0, 1, 0, 0, 0, far, far]];
+      const atc = treatmentEffect({ ys, ts, columns }, "ipwra", "atc");
+      const att = treatmentEffect({ ys, ts: ts.map((t) => 1 - t), columns }, "ipwra", "att");
+      [atc, att].forEach((answer) => {
+        assert.ok(!isSpreadsheetErrorValue(answer), String(far));
+        const error = answer.errors[0];
+        assert.ok(error !== undefined && close(error.mantissa * 2 ** error.exponent, analyticError(far)), `${far} ${JSON.stringify(error)}`);
+      });
+    });
+  });
+});
+
 describe("TREATMENT.EFFECT on a near-collinear design", () => {
   const ys = [1, -1, -1, 1, 1.4, 1.4, 1.4, 1.4];
   const ts = [0, 0, 0, 0, 1, 1, 1, 1];

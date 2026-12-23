@@ -17,7 +17,7 @@ Two PRs, each revertable on its own: PR 1 PROPENSITY and TREATMENT.EFFECT ("Part
   subtracting covariances and small influences are not squared away. statsmodels
   differentiates numerically, so the reference agrees to about six significant digits rather than to rounding.
 - Scale: each covariate brought near 1, centred, and brought near 1 again; each arm regression in its own basis, the
-  covariates centred on that arm's rows; each arm's outcomes taken about the arm's first outcome (its origin) and
+  covariates centred on that arm's rows as its fit weights them; each arm's outcomes taken about the arm's first outcome (its origin) and
   brought near 1 in that arm's own units, all by powers of two. Each POM is its arm's origin plus its estimate about
   it, the effect the origins' difference plus the estimates' difference, held as scaled numbers; z, p and the interval
   are formed from those before rounding into y's units. An estimate or error that is not finite there is #NUM!.
