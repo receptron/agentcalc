@@ -216,5 +216,12 @@ import "./graph-flows";
 import "./geometry";
 import "./concentration";
 import "./control-chart";
+import "./trend-tests";
+import "./sample-shape";
+import "./forecast-evaluation";
+import "./croston";
+import "./conformal";
+import "./anomaly";
+import "./method-comparison";
 
 export { functionRegistry } from "../registry";
