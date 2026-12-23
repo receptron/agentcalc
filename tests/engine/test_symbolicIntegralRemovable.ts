@@ -128,6 +128,7 @@ describe("INTEG.TEXT of a divisor or sum past the degree a rule integrates whole
     answersWithinBound(`EXP((${top})/${sharing})+EXP((${other})/${sharing})`, "#N/A");
     const distinct = (i: number): string => `EXP(((x+1)^30*x^30+${String(i)}*x)/((x+2)^29*x+12345678912345*x^30))`;
     answersWithinBound(Array.from({ length: DISTINCT_ARGUMENTS }, (_, i) => distinct(i + 1)).join("+"), "#N/A");
+    answersWithinBound(Array.from({ length: DISTINCT_ARGUMENTS }, (_, i) => distinct(i + 1).slice("EXP(".length, -1)).join("+EXP(x)+"), "#N/A");
   });
 
   it("declines a part holding more distinct divisors or bases than the restriction keeps", () => {

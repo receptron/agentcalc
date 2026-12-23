@@ -95,4 +95,14 @@ describe("rational-coprime-math remainder budget", () => {
     assert.equal(commonFactor(a, b, budget), null);
     assert.deepEqual(commonFactor(poly(0n, 1n), b, budget), poly(1n));
   });
+
+  it("stops a check at the coefficient bound, so one dense check leaves the budget to the next", () => {
+    const budget = remainderBudget();
+    const dense = (degree: number, phase: number): RationalPolynomial => [
+      fraction(0n),
+      ...Array.from({ length: degree }, (_, k) => fraction(BigInt(Math.floor(DENSE_SCALE * (1.2 + Math.sin(k + phase)))))),
+    ];
+    assert.equal(boundedGcd(dense(DENSE_TOP_DEGREE, 0), dense(DENSE_BOTTOM_DEGREE, 1), budget), null);
+    assert.deepEqual(boundedGcd(poly(-1n, 0n, 1n), poly(1n, 1n), budget), poly(1n, 1n));
+  });
 });

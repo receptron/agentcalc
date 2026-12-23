@@ -4,8 +4,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fraction, polyAdd, polyMultiply, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
-import { remainderBudget } from "../../src/engine/functions/rational-coprime-math.ts";
+import { commonFactor, remainderBudget } from "../../src/engine/functions/rational-coprime-math.ts";
 import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
+import { ratioReading } from "../../src/engine/functions/symbolic-rational-reader.ts";
 import { joined, keepsRestriction, splitsSum, TOO_WIDE, zerosOf, type RatioParts } from "../../src/engine/functions/symbolic-ratio-restriction.ts";
 
 const poly = (...coefficients: number[]): RationalPolynomial => coefficients.map((c) => fraction(BigInt(c)));
@@ -68,14 +69,21 @@ const [LEFT, RIGHT] = [store.variable("a"), store.variable("b")];
 const SUM = store.arithmetic("+", LEFT, RIGHT);
 
 /** splitsSum of a + b, each read as given, the sum's restricted reading declined unless `kept`. */
-function splits(left: RatioParts | null, right: RatioParts | null, sum: RatioParts | null, kept = false, node: Expr = SUM): boolean {
+function splits(
+  left: RatioParts | null,
+  right: RatioParts | null,
+  sum: RatioParts | null,
+  kept = false,
+  node: Expr = SUM,
+  budget = remainderBudget(),
+): boolean {
   const unrestricted = new Map<Expr, RatioParts | null>([
     [LEFT, left],
     [RIGHT, right],
     [SUM, sum],
   ]);
   return splitsSum(
-    { read: (part) => (kept ? (unrestricted.get(part) ?? null) : null), readUnrestricted: (part) => unrestricted.get(part) ?? null, budget: remainderBudget() },
+    { read: (part) => (kept ? (unrestricted.get(part) ?? null) : null), readUnrestricted: (part) => unrestricted.get(part) ?? null, budget },
     node,
   );
 }
@@ -93,6 +101,12 @@ describe("splitsSum", () => {
   it("splits where the terms share no zero or the sum keeps the shared ones, and not otherwise", () => {
     assert.equal(splits(over(ONE, X), over(ONE, X_PLUS_1), over(poly(1, 2), poly(0, 1, 1))), true);
     assert.equal(splits(over(ONE, X_PLUS_1), over(ONE, X_PLUS_1), over(poly(2), X_PLUS_1)), true);
+    assert.equal(splits(over(ONE, X_PLUS_1), over(ONE, X_PLUS_1), over(poly(2), X_PLUS_1), false, SUM, { work: 0 }), false);
+    const [split, direct] = [remainderBudget(), remainderBudget()];
+    splits(over(ONE, X_PLUS_1), over(ONE, X_PLUS_1), over(poly(2), X_PLUS_1), false, SUM, split);
+    commonFactor(X_PLUS_1, X_PLUS_1, direct);
+    keepsRestriction(over(poly(2), X_PLUS_1), [X_PLUS_1], direct);
+    assert.equal(split.work, direct.work);
     assert.equal(splits(over(poly(1, 0, 1), X), over(poly(-1), X), over(X_SQUARED, X)), false);
     assert.equal(splits(over([], X), over(ONE, X), over(ONE, X)), true);
     assert.equal(splits(null, over(ONE, X), over(ONE, X)), false);
@@ -103,5 +117,21 @@ describe("splitsSum", () => {
     assert.equal(splits(over(ONE, wide), over(ONE, narrow), over(ONE, ONE)), false);
     assert.equal(splits(over(wide, narrow), over(ONE, ONE), over(polyAdd(wide, narrow), narrow)), false);
     assert.equal(splits(over(ONE, ONE), over(wide, narrow), over(polyAdd(wide, narrow), narrow)), false);
+  });
+});
+
+describe("ratioReading's remainder budget", () => {
+  const x = store.variable("x");
+  const isX = (node: Expr): boolean => node.kind === "variable" && node.name === "x";
+  const ratio = (power: number): Expr => store.arithmetic("/", x, store.arithmetic("^", x, store.number(power)));
+
+  it("draws one budget down across every part it reads, and declines once it is spent", () => {
+    const reading = ratioReading(isX, MAX_DEGREE);
+    const full = reading.budget.work;
+    assert.notEqual(reading.read(ratio(2)), null);
+    assert.ok(reading.budget.work < full);
+    reading.budget.work = 0;
+    assert.equal(reading.read(ratio(3)), null);
+    assert.notEqual(ratioReading(isX, MAX_DEGREE).read(ratio(3)), null);
   });
 });
