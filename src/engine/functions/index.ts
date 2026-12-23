@@ -218,5 +218,6 @@ import "./concentration";
 import "./control-chart";
 import "./trend-tests";
 import "./sample-shape";
+import "./forecast-evaluation";
 
 export { functionRegistry } from "../registry";
