@@ -80,9 +80,10 @@ function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | 
   return -1;
 }
 
-/** The kinds of the large groups read so far inside one top-level group's content, by index in that content, and
- *  `base`, where the tokens a read holds start in it. A group there can be read again by the chains around it (by every
- *  level of a left nest), so its kind is remembered; the formula's own chains read each operand once and remember nothing (`kinds` undefined). */
+/** The kinds of the large groups read so far, by the index of their `(` in the tokens the map started on, and `base`,
+ *  where the tokens a read holds start in them. A group can be read again by the chains around it (by every level of a
+ *  left nest), so `rangeChains` keeps one map for all the formula's chains; other readers start one per top-level group's
+ *  content (`kinds` undefined until then). */
 interface Reading {
   readonly kinds: Map<number, OperandKind> | undefined;
   readonly base: number;
@@ -300,9 +301,9 @@ function paired(operands: readonly RangeOperand[]): RangeOperand[] {
 
 /** Each run of operands joined by `:` among `tokens`, left to right, with its operands read; a span of sheets read as
  *  one operand may leave a run of one. */
-function operandRuns(tokens: readonly FormulaToken[], reading: Reading): RangeChain[] {
+function operandRuns(tokens: readonly FormulaToken[], reading: Reading, from = 0): RangeChain[] {
   const runs: RangeChain[] = [];
-  let reached = -1;
+  let reached = from - 1;
   tokens.forEach((token, index) => {
     if (index <= reached || !isOther(token, RANGE_OPERATOR)) return;
     const extents = chainExtents(tokens, index);
@@ -321,7 +322,8 @@ function operandRuns(tokens: readonly FormulaToken[], reading: Reading): RangeCh
 }
 
 /** Every range chain among `tokens`, left to right, each with its operands read. */
-export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] => operandRuns(tokens, TOP_READING).filter((chain) => chain.operands.length > 1);
+export const rangeChains = (tokens: readonly FormulaToken[]): RangeChain[] =>
+  operandRuns(tokens, { kinds: new Map(), base: 0 }).filter((chain) => chain.operands.length > 1);
 
 /** Whether `run` is the whole of tokens `length` long. */
 const isWholeRun = (run: RangeChain, length: number): boolean => run.operands[0]?.first === 0 && run.operands.at(-1)?.last === length - 1;
@@ -351,6 +353,16 @@ export function loneSheetSpans(tokens: readonly FormulaToken[]): Extent[] {
   return [...fromRuns, ...quoted].toSorted((left, right) => left.first - right.first);
 }
 
+/** Where the scan for a run covering all of `content` may start: past its first operand `alone`, a bracket group whose
+ *  kind `reading` already holds, when no `{` or `}` stands in it, since a run begun inside a group whose brackets all
+ *  pair inside it starts after its first token and ends inside it; else at the start, as the scan that fills the
+ *  memo inner group first and so keeps the stack shallow. */
+function wholeRunStart(content: readonly FormulaToken[], alone: Extent | undefined, reading: Reading): number {
+  if (alone === undefined || !isOther(content[0], "(") || reading.kinds?.has(reading.base) !== true) return 0;
+  const crosses = content.slice(0, alone.last + 1).some((token) => isOther(token, "{") || isOther(token, "}"));
+  return crosses ? 0 : alone.last + 1;
+}
+
 /** The operands of `tokens` when the whole of them is one operand (perhaps bracketed) or one range chain, rows and
  *  columns paired; null otherwise. Spaces at either end are left out. */
 function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): RangeOperand[] | null {
@@ -362,7 +374,7 @@ function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): Range
   const alone = operandStartingAt(content, 0);
   if (alone?.last === content.length - 1) return [settledKind(unpairedOperand(content, alone, inner), false)];
   // Read here rather than in a helper: a chain nested in its operand recurses through this frame once per level.
-  const chain = operandRuns(content, inner).find((run) => isWholeRun(run, content.length));
+  const chain = operandRuns(content, inner, wholeRunStart(content, alone, inner)).find((run) => isWholeRun(run, content.length));
   return chain === undefined ? null : [...chain.operands];
 }
 
