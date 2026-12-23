@@ -11,8 +11,9 @@ import { pointsArg } from "./arima";
 import { sortedLabels } from "./classification-metrics-math";
 import { JT_ALTERNATIVES, jonckheereTerpstra } from "./jonckheere-math";
 import { mannKendall, MK_VARIANTS, type MkResult, type MkVariant } from "./mann-kendall-math";
-import { labelsOf, metricPairs, numbersOf } from "./metric-pairs-math";
-import { cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
+import { labelsOf, numbersOf } from "./metric-pairs-math";
+import { metricPairsArg } from "./metricPairsArg";
+import { isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const VARIANT_AT = 1;
@@ -74,7 +75,7 @@ const mannKendallHandler: FunctionHandler = (args, context) => {
 
 /** The values and each one's group as its place among the labels in SORT's order; fewer than two groups is #NUM!. */
 function groupedValues(args: string[], context: FunctionContext): Read<{ values: number[]; groups: number[]; count: number }> {
-  const pairs = metricPairs(cellGrid(args, context, 0).flat(), cellGrid(args, context, 1).flat());
+  const pairs = metricPairsArg(args, context);
   if (isSpreadsheetErrorValue(pairs)) return pairs;
   const values = numbersOf(pairs.actual);
   if (isSpreadsheetErrorValue(values)) return values;
