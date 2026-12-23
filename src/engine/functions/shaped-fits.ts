@@ -43,7 +43,7 @@ interface Search {
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
   /** The fit finished in the user's units, where restoring the standardised one rounds: null where it is no peak there. */
-  finished?: (fit: FamilyParameters, values: number[], loc: number | null) => FamilyParameters | null;
+  finished?: (climb: Climbed, values: number[], loc: number | null) => FamilyParameters | null;
   /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks that
    *  `keeps` admits, since polishing can carry a candidate into a region with no peak. */
   spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null, loglik: number) => boolean };
@@ -99,10 +99,17 @@ function climbing(search: Search, data: Standardised, held: number | null) {
   };
 }
 
-function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
+/** The climb's peak in the user's units, with the loglik it had on the standardised data, there in the user's units too. */
+interface Climbed {
+  fit: FamilyParameters;
+  loglik: number;
+}
+
+function climbed(search: Search, data: Standardised, held: number | null): Climbed | null {
   const { likelihood, admissible } = climbing(search, data, held);
   const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), admissible);
-  return best === null ? null : restored(search.unpack(best, held, data), data);
+  if (best === null) return null;
+  return { fit: restored(search.unpack(best, held, data), data), loglik: likelihood(best) - data.values.length * Math.log(data.spread) };
 }
 
 /** Every finite admissible climb, converged or not (polishing settles one still rising), in the user's units. A held
@@ -141,8 +148,9 @@ function searched(search: Search): Fitter {
     if (search.spike) return polishedClimb(search, search.spike, values, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
-    const fit = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
-    return fit && search.finished ? search.finished(fit, values, loc) : fit;
+    const climb = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
+    if (climb === null) return null;
+    return search.finished ? search.finished(climb, values, loc) : climb.fit;
   };
 }
 
@@ -267,25 +275,22 @@ const truncnormCut = (loc: number, scale: number, values: number[]): FamilyParam
 
 const truncnormLoglik = (fit: FamilyParameters, values: number[]): number => numpySum(values.map((x) => logDensity("truncnorm", fit, x)));
 
+/** Whether two logliks agree to rounding: the share T_LIMIT_MARGIN of the first's size and of one per value. */
+const agrees = (loglik: number, other: number, count: number): boolean => Math.abs(loglik - other) <= T_LIMIT_MARGIN * (Math.abs(other) + count);
+
 /** The uniform's loglik on the data's range, which truncnorm approaches as the scale grows: a peak is never below it. */
-function isAboveUniformLimit(fit: FamilyParameters, values: number[]): boolean {
+function isBelowUniformLimit(loglik: number, values: number[]): boolean {
   const limit = -values.length * Math.log(largest(values) - smallest(values));
-  return truncnormLoglik(fit, values) >= limit - T_LIMIT_MARGIN * (Math.abs(limit) + values.length);
+  return loglik < limit && !agrees(loglik, limit, values.length);
 }
 
-/** `other` where it is likelier than `one` by more than rounding (the share T_LIMIT_MARGIN of its loglik and of one per value). */
-function likelier(one: FamilyParameters | null, other: FamilyParameters | null, values: number[]): FamilyParameters | null {
-  if (one === null || other === null) return one ?? other;
-  const [mine, theirs] = [truncnormLoglik(one, values), truncnormLoglik(other, values)];
-  return theirs > mine + T_LIMIT_MARGIN * (Math.abs(mine) + values.length) ? other : one;
-}
-
-/** truncnorm in the user's units: a held loc as given, the cut formed again there, a free loc's scale fitted again at the
- *  loc it rounded to when that is likelier, and a climb that ended below the uniform limit no peak at all. */
-function finishedTruncnorm({ loc, scale }: FamilyParameters, values: number[], held: number | null): FamilyParameters | null {
-  const cut = truncnormCut(held ?? loc, scale, values);
-  const best = held === null ? likelier(cut, SHAPED_FITTERS.truncnorm(values, cut.loc), values) : cut;
-  return best !== null && isAboveUniformLimit(best, values) ? best : null;
+/** truncnorm in the user's units, a held loc as given and the cut formed again there. It answers only where that keeps the
+ *  climb's loglik to rounding, a restore that lost the peak (a rounded free loc, a cut too fine for the doubles) being no
+ *  fit, and only where it is not below the uniform limit, which a climb short of the peak, as from a far held loc, is. */
+function finishedTruncnorm({ fit, loglik }: Climbed, values: number[], held: number | null): FamilyParameters | null {
+  const cut = truncnormCut(held ?? fit.loc, fit.scale, values);
+  const kept = truncnormLoglik(cut, values);
+  return agrees(kept, loglik, values.length) && !isBelowUniformLimit(kept, values) ? cut : null;
 }
 
 /** truncnorm's a and b put at the smallest and largest value for the loc and scale searched, and again in the user's units. */

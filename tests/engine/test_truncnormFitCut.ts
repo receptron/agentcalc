@@ -1,6 +1,6 @@
 // DIST.FIT's truncnorm finished in the user's units: a held loc as given, a and b the smallest and largest value
-// standardised by the fit's own loc and scale (so the loglik is finite), never below the uniform limit, and a free loc's
-// scale no less likely than a refit at that loc. Generated cases print their seed; rerun one with TRUNCNORM_CUT_SEED=<seed>.
+// standardised by the fit's own loc and scale (so the loglik is finite), and an answer only where that keeps the climb's
+// peak and is not below the uniform limit; a restore that lost the peak is #NUM!. Generated cases print their seed; rerun one with TRUNCNORM_CUT_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -15,8 +15,14 @@ const OFFSET_DIGITS = 12;
 const HELD_SHARE = 0.3;
 // A peak beats the uniform limit; rounding may tie them, by at most this share of the limit's size and of one per value.
 const LIMIT_SHARE = 1e-9;
+const [HALF, DOUBLE] = [0.5, 2];
 
 const loglik = (fit: FamilyParameters, values: number[]): number => values.reduce((sum, x) => sum + logDensity("truncnorm", fit, x), 0);
+const cutAt = (values: number[], loc: number, scale: number): FamilyParameters => ({
+  shapes: [(Math.min(...values) - loc) / scale, (Math.max(...values) - loc) / scale],
+  loc,
+  scale,
+});
 const uniformLimit = (values: number[]): number => -values.length * Math.log(Math.max(...values) - Math.min(...values));
 const isAboveLimit = (fit: FamilyParameters, values: number[]): boolean =>
   loglik(fit, values) >= uniformLimit(values) - LIMIT_SHARE * (Math.abs(uniformLimit(values)) + values.length);
@@ -48,23 +54,39 @@ describe("DIST.FIT's truncnorm cut", () => {
     assert.ok(fitted.count > 0);
   });
 
-  it("refuses a climb that ends far below the uniform limit, as a far held loc leaves it", () => {
+  it("answers a far held loc's fit only as a peak in the user's units, never one a halved or doubled scale beats", () => {
     [
       { values: [0, 0, 0, 0.5, 1], held: -1e15 },
+      { values: [0, 0, 0, 0, 1], held: -8.1e14 },
+      { values: [0, 0.3, 0.35, 0.4, 0.4, 0.45, 0.5, 1], held: -6.8e14 },
       { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 2e14 },
+      { values: [0, 1, 1, 1.5, 1.5, 2, 2, 3], held: 1e14 },
     ].forEach(({ values, held }) => {
       const fit = SHAPED_FITTERS.truncnorm(values, held);
-      assert.ok(fit === null || isAboveLimit(fit, values), JSON.stringify([held, fit]));
+      if (fit === null) return;
+      const peak = loglik(fit, values);
+      assert.ok(isAboveLimit(fit, values), JSON.stringify([held, fit]));
+      [HALF, DOUBLE].forEach((factor) => assert.ok(loglik(cutAt(values, held, fit.scale * factor), values) <= peak, JSON.stringify([held, fit, factor])));
     });
   });
 
-  it("refits the scale at a free loc that rounded, where that is likelier", () => {
+  it("answers a free loc that rounds in the restore only where no neighbouring held loc is likelier", () => {
     const base = 2 ** 52;
-    const values = [base, ...Array.from({ length: 60 }, () => base + 1), ...Array.from({ length: 20 }, () => base + 2)];
-    const free = SHAPED_FITTERS.truncnorm(values, null);
-    assert.ok(free !== null);
-    const held = SHAPED_FITTERS.truncnorm(values, free.loc);
-    assert.ok(held !== null && loglik(free, values) >= loglik(held, values) - LIMIT_SHARE * Math.abs(loglik(held, values)));
+    [
+      [0, ...Array.from({ length: 60 }, () => 1), ...Array.from({ length: 20 }, () => 2)],
+      [0, 1, 1, 1, 1, 1, 1, 1, 2, 2],
+    ].forEach((offsets) => {
+      const values = offsets.map((offset) => base + offset);
+      const free = SHAPED_FITTERS.truncnorm(values, null);
+      if (free === null) return;
+      [base, base + 1, base + 2].forEach((loc) => {
+        const held = SHAPED_FITTERS.truncnorm(values, loc);
+        assert.ok(
+          held === null || loglik(free, values) >= loglik(held, values) - LIMIT_SHARE * Math.abs(loglik(held, values)),
+          `${offsets.join(",")} at ${loc}`,
+        );
+      });
+    });
   });
 
   it("keeps a held loc bit for bit where standardising rounds it", () => {
