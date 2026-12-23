@@ -142,9 +142,9 @@ describe("chosenReading", () => {
     assert.equal(read("IF(TRUE,1,2,3)"), null);
   });
 
-  it("names IFERROR's or IFNA's first argument when it is a blank element, which is no error", () => {
-    assert.deepEqual(read("IFERROR(BLANK,1)"), { kind: "argument", text: "BLANK" });
-    assert.deepEqual(read("IFNA( BLANK ,1)"), { kind: "argument", text: "BLANK" });
+  it("names IFERROR's or IFNA's first argument when it is a blank element, which is no error, noting it answered one", () => {
+    assert.deepEqual(read("IFERROR(BLANK,1)"), { kind: "argument", text: "BLANK", answeredBlank: true });
+    assert.deepEqual(read("IFNA( BLANK ,1)"), { kind: "argument", text: "BLANK", answeredBlank: true });
     assert.deepEqual(read("IFERROR(NA(),BLANK)"), { kind: "argument", text: "BLANK" });
     assert.deepEqual(read("IFERROR(1,BLANK)"), { kind: "value", value: 1 });
     assert.deepEqual(read("IF(BLANK,1,2)"), { kind: "argument", text: "2" });

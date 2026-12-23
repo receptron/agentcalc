@@ -14,8 +14,9 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 /** The chosen argument as written, or the one value the call answers. `unreached` is the text read again in its place: a
  *  LET's own text, since its calculation with the names written in is read only to find a reference and does not
  *  calculate alike (an omitted binding, bound text, a union), or a choice or picker call whose decision does not settle
- *  its value; the reference or error code reached gives only the argument's identity. */
-export type ChosenReading = { kind: "argument"; text: string; unreached?: string } | { kind: "value"; value: CellValue };
+ *  its value; the reference or error code reached gives only the argument's identity. `answeredBlank`: a catcher's
+ *  argument that answered a blank element while deciding, which a reader taking it as a value may take as that blank. */
+export type ChosenReading = { kind: "argument"; text: string; unreached?: string; answeredBlank?: true } | { kind: "value"; value: CellValue };
 
 /** A call's arguments as read by place, each evaluated at most once: its one value as the function
  *  reads it, or whether it answers a table. */
@@ -84,6 +85,12 @@ function decided(outcomeOf: OutcomeOf, written: string[], read: ReadArgument, ki
   }
 }
 
+/** A catcher's first argument, which answered a blank element while deciding. */
+const caughtBlank = (text: string): ChosenReading => {
+  const chosen = chosenText(text);
+  return chosen.kind === "argument" ? { ...chosen, answeredBlank: true } : chosen;
+};
+
 /** The functions answering their first argument's value unless it is an error: a blank is none, so one
  *  whose first argument is a blank element answers with that argument, as IF answers with the one it chooses. */
 const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
@@ -100,5 +107,5 @@ export function chosenReading(text: string, sources: ChoosingSources): ChosenRea
   const outcome = decided(outcomeOf, call.args, read, kind);
   if (outcome === null) return null;
   if ("at" in outcome) return chosenText(call.args[outcome.at] ?? "");
-  return CATCHERS.has(call.name) && placed.isBlankElement(0) ? chosenText(call.args[0] ?? "") : { kind: "value", value: outcome.value };
+  return CATCHERS.has(call.name) && placed.isBlankElement(0) ? caughtBlank(call.args[0] ?? "") : { kind: "value", value: outcome.value };
 }
