@@ -72,7 +72,8 @@ import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
-import { callsNothing } from "./valueCallRangeEnd";
+import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -93,6 +94,8 @@ function matchOverArrayCall(funcName: string, argsStr: string, formula: string, 
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
     evaluate: failureAsValue(context.evaluateFormula),
+    namesKnownSheets: (text) =>
+      namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null),
   });
 }
 

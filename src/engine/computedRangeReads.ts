@@ -64,7 +64,8 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 const mayHandCallback = (arg: string): boolean => writtenNames(arg).some((written) => isBareName(written) || written.name.toUpperCase() === "LAMBDA");
 
 /** Keeps a one-cell call operand's value, calculated to decide how the call `name` is lifted, for the call's own
- *  reading of it: only where its text is written once in the call (an operand written again, alone or inside another
+ *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
+ *  once in the call (an operand written again, alone or inside another
  *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
  *  function reads criteria formulas through the same readers), its value is no error (the call's own reading reports
  *  the failure behind one), and `keepsOperand` permits it. */
@@ -74,7 +75,7 @@ export const operandKeeper =
     const key = keptKey(text);
     const others = args.filter((arg) => keptKey(arg) !== key);
     const lone = isCellArray(value) ? value[0]?.[0] : value;
-    if (!keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
+    if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
     if (!isSpreadsheetErrorValue(lone) && keepsOperand(text)) values.set(key, value);
   };
 

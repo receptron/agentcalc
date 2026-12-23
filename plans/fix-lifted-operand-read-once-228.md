@@ -23,7 +23,7 @@ element's call.
   inside a larger argument (`ABS(RANDARRAY(1,1)+1)`) is read again as part of that argument. It is kept only where
   its text is written once in the call: an operand written again, as a whole argument or inside another
   (`ROUND(R,R+1)`), draws on its own as on main, since the map is keyed by text. Not where another argument may hand
-  a callback (`LAMBDA(…)` or a bare name): the call evaluates the body through the same readers, with names written
+  a callback (`LAMBDA(…)` or any bare name, a LET's local name included, so `ROUND(R,LET(x,1,x))` draws twice): the call evaluates the body through the same readers, with names written
   in, so a body may come to read like the operand (`MAKEARRAY(R,1,LAMBDA(i,j,RANDARRAY(j,j,2,3,TRUE)))`). Not in a
   Database function, which reads criteria formulas through the same readers per record. Not where its value is an
   error (the failure behind it, its message and kind in the sheet's errors, is reported only by the call's own
@@ -31,6 +31,9 @@ element's call.
   makes.
 - The Analysis ToolPak logical check (`refusesLogicalAhead`) reads through the same readers, so `EDATE`, `WORKDAY`
   and `MROUND` find the kept value and still refuse a logical one.
+- `matchCallOverArray` leaves a text or logical match type naming a sheet the workbook lacks (or any sheet, where the
+  sheets are unknown) to the call, whose reading reports the missing sheet's #REF!; a numeric one is rewritten as on
+  main.
 - `matchCallOverArray` writes a text match type as a string literal and a logical one as itself; MATCH reads them
   as it reads any. An error, a table or a blank is still left to the call. A rewritten type equal to the written one
   ends the rewrite.

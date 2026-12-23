@@ -60,6 +60,7 @@ const call = (overrides: Partial<MatchCall>): MatchCall => ({
   args: ["A1:A2", "D1:D3", "2"],
   liftsAt: (place) => place === 0,
   evaluate: (arg) => Number(arg),
+  namesKnownSheets: () => true,
   ...overrides,
 });
 

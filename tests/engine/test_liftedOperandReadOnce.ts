@@ -201,8 +201,14 @@ describe("MATCH's match type over an array of lookup values", () => {
   });
 
   it("keeps a match type that is no number, text or logical value as written", () => {
-    const call = (value: FormulaValue, matchType = "F1"): string | null =>
-      matchCallOverArray({ name: "MATCH", args: ["{2}", "{1;3}", matchType], liftsAt: (place) => place === 0, evaluate: () => value });
+    const call = (value: FormulaValue, matchType = "F1", namesKnownSheets = true): string | null =>
+      matchCallOverArray({
+        name: "MATCH",
+        args: ["{2}", "{1;3}", matchType],
+        liftsAt: (place) => place === 0,
+        evaluate: () => value,
+        namesKnownSheets: () => namesKnownSheets,
+      });
     assert.equal(call("1"), 'MATCH({2},{1;3},"1")');
     assert.equal(call(true), "MATCH({2},{1;3},(true))");
     assert.equal(call("1", '"1"'), null);
@@ -210,6 +216,28 @@ describe("MATCH's match type over an array of lookup values", () => {
     assert.equal(call(DIV_ZERO_ERROR), null);
     assert.equal(call([[1]]), null);
     assert.equal(call(Number.NaN), null);
+    assert.equal(call("1", "F1", false), null);
+    assert.equal(call(2, "F1", false), "MATCH({2},{1;3},1)");
+  });
+
+  it("leaves a text or logical match type naming a missing sheet to the call, which answers and reports as on main", () => {
+    const reported = [["Invalid reference: Missing!A1", "invalid_ref"]];
+    ['IFERROR(Missing!A1,"1")', "IFERROR(Missing!A1,TRUE)"].forEach((matchType) => {
+      (
+        [
+          ["{2}", [["#REF!"]], reported],
+          ["{2;3}", [["#REF!"], ["#REF!"]], []],
+        ] as const
+      ).forEach(([lookup, cells, errors]) => {
+        const { answer } = countedIn(`=MATCH(${lookup},{1;3},${matchType})`);
+        assert.deepEqual(answer.cells, cells, matchType);
+        assert.deepEqual(
+          answer.errors.map(({ error, type }) => [error, type]),
+          errors,
+          matchType,
+        );
+      });
+    });
   });
 
   it("answers a text match type that is no number as before", () => {
