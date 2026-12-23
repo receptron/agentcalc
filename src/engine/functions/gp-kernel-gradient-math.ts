@@ -5,7 +5,8 @@
  * amplitude, each formula as scikit-learn writes it. Pure.
  */
 
-import { correlations, scaled, squaredDistance, type Adjustable, type KernelSettings } from "./gp-kernel-math";
+import { correlations, scaled, type Adjustable, type KernelSettings } from "./gp-kernel-math";
+import { squaredDistance } from "./linear-algebra-math";
 import { rationalTerms, type RationalTerms } from "./gp-rational-gradient-math";
 import type { Matrix } from "./matrix-math";
 

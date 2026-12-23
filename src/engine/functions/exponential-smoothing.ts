@@ -5,10 +5,10 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { ETS_CRITERIA, etsCandidateSpecs, fitCandidates, rankedCandidates, type EtsCandidate, type EtsCriterion } from "./ets-auto-math";
 import type { CellValue, FormulaValue } from "../types";
-import { fitted, horizonArg, pointsArg } from "./arima";
+import { completePointsArg, fitted, horizonArg } from "./arima";
 import { enoughPoints } from "./arima-args-math";
 import { etsForecastTable, etsSummaryTable, reachesHorizon } from "./ets-forecast-math";
 import { fitEts } from "./ets-fit-math";
@@ -34,14 +34,6 @@ const DEFAULT_THETA = 2;
 const MAX_SEED = 2 ** 32 - 1;
 const THETA_HEADER = ["forecast", "lower", "upper"];
 
-/** The series: every point a number (a blank or #N/A point is #VALUE!). */
-function seriesArg(args: string[], context: FunctionContext): Read<number[]> {
-  const points = pointsArg(args, context);
-  if (isSpreadsheetErrorValue(points)) return points;
-  const values = points.values.filter((value): value is number => value !== null);
-  return values.length === points.values.length ? values : VALUE_ERROR;
-}
-
 /** A period that may be left out. */
 const periodArg = (args: string[], context: FunctionContext, at: number): Read<number | undefined> =>
   isLeftOut(args, at) ? undefined : optionalNumberArg(args, context, at, 0);
@@ -64,18 +56,33 @@ function etsAnswer(spec: EtsSpec, values: number[], part: Part, horizon: number,
 /** A whole seed numpy's RandomState accepts (0 to 2³² − 1); #NUM! otherwise. */
 const seedOf = (value: number): Read<number> => (Number.isInteger(value) && value >= 0 && value <= MAX_SEED ? value : NUM_ERROR);
 
-// ETS(values, model, [period], [horizon], [part], [seed])
-const etsHandler: FunctionHandler = (args, context) => {
-  const values = seriesArg(args, context);
+interface ModelArgs {
+  values: number[];
+  code: string;
+  period: number | undefined;
+  horizon: number;
+  part: Part;
+}
+
+/** ETS's and HOLTWINTERS' first five arguments, read in order: the series, the model code, period, horizon and part. */
+function modelArgs(args: string[], context: FunctionContext, codes: readonly string[], fallback: string): Read<ModelArgs> {
+  const values = completePointsArg(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
-  const code = wordArg(args, context, 1, ETS_CODES, "ann");
+  const code = wordArg(args, context, 1, codes, fallback);
   if (isSpreadsheetErrorValue(code)) return code;
   const period = periodArg(args, context, 2);
   if (isSpreadsheetErrorValue(period)) return period;
   const horizon = horizonArg(args, context, 3);
   if (isSpreadsheetErrorValue(horizon)) return horizon;
   const part = wordArg(args, context, 4, PARTS, "forecast");
-  if (isSpreadsheetErrorValue(part)) return part;
+  return isSpreadsheetErrorValue(part) ? part : { values, code, period, horizon, part };
+}
+
+// ETS(values, model, [period], [horizon], [part], [seed])
+const etsHandler: FunctionHandler = (args, context) => {
+  const read = modelArgs(args, context, ETS_CODES, "ann");
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { values, code, period, horizon, part } = read;
   const seed = optionalNumberArg(args, context, 5, DEFAULT_SEED);
   if (isSpreadsheetErrorValue(seed)) return seed;
   const spec = etsSpecOf(code, period);
@@ -128,7 +135,7 @@ function autoOptions(args: string[], context: FunctionContext): Read<AutoOptions
 
 // ETS.AUTO(values, [period], [horizon], [criterion], [part], [seed])
 const etsAutoHandler: FunctionHandler = (args, context) => {
-  const values = seriesArg(args, context);
+  const values = completePointsArg(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
   const options = autoOptions(args, context);
   if (isSpreadsheetErrorValue(options)) return options;
@@ -145,16 +152,9 @@ function holtWintersAnswer(spec: HwSpec, values: number[], part: Part, horizon: 
 
 // HOLTWINTERS(values, [model], [period], [horizon], [part])
 const holtWintersHandler: FunctionHandler = (args, context) => {
-  const values = seriesArg(args, context);
-  if (isSpreadsheetErrorValue(values)) return values;
-  const code = wordArg(args, context, 1, HW_CODES, "nn");
-  if (isSpreadsheetErrorValue(code)) return code;
-  const period = periodArg(args, context, 2);
-  if (isSpreadsheetErrorValue(period)) return period;
-  const horizon = horizonArg(args, context, 3);
-  if (isSpreadsheetErrorValue(horizon)) return horizon;
-  const part = wordArg(args, context, 4, PARTS, "forecast");
-  if (isSpreadsheetErrorValue(part)) return part;
+  const read = modelArgs(args, context, HW_CODES, "nn");
+  if (isSpreadsheetErrorValue(read)) return read;
+  const { values, code, period, horizon, part } = read;
   const spec = hwSpecOf(code, period);
   if (isSpreadsheetErrorValue(spec)) return spec;
   return unfit(values, isMultiplicativeHw(spec), leastPoints(spec)) ?? holtWintersAnswer(spec, values, part, horizon);
@@ -176,7 +176,7 @@ const thetaPeriod = (period: number | undefined, points: number): Read<number | 
 
 // THETA(values, [period], [horizon], [theta], [part])
 const thetaHandler: FunctionHandler = (args, context) => {
-  const values = seriesArg(args, context);
+  const values = completePointsArg(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
   const period = periodArg(args, context, 1);
   if (isSpreadsheetErrorValue(period)) return period;

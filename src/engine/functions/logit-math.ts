@@ -52,6 +52,9 @@ export const logistic = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-
 export const linear = (design: readonly number[][], beta: readonly number[], row: number): number =>
   design.reduce((sum, column, j) => sum + (column[row] ?? 0) * (beta[j] ?? 0), 0);
 
+/** The linear predictor η at every row of the column-major design. */
+export const etasAt = (design: readonly number[][], beta: readonly number[]): number[] => (design[0] ?? []).map((_, row) => linear(design, beta, row));
+
 /** Σ y·η − ln(1 + e^η) over the observations. */
 const logLikelihoodAt = ({ ys, design }: LogitData, beta: readonly number[]): number =>
   ys.reduce((sum, y, row) => {

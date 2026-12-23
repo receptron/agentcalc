@@ -5,9 +5,9 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
-import { fitted, horizonArg, pointsArg } from "./arima";
+import { completePointsArg, fitted, horizonArg } from "./arima";
 import { arimaSpecOf, enoughPoints, leastPoints, trendNames, withTrend, type Trend } from "./arima-args-math";
 import {
   differenced,
@@ -169,10 +169,8 @@ function autoAnswer(values: number[], chosen: Fitted, label: string, part: Exclu
 
 /** The series with no point missing; a missing point is #VALUE!, since the tests that pick d and D need them all. */
 function completeSeries(args: string[], context: FunctionContext): Read<number[]> {
-  const points = pointsArg(args, context);
-  if (isSpreadsheetErrorValue(points)) return points;
-  const values = points.values.filter((value): value is number => value !== null);
-  if (values.length !== points.values.length) return VALUE_ERROR;
+  const values = completePointsArg(args, context);
+  if (isSpreadsheetErrorValue(values)) return values;
   return enoughPoints(values, 1) ?? values;
 }
 

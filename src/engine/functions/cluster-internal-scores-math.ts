@@ -7,6 +7,7 @@
 import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { Distance } from "./distance-metrics-math";
 import type { LabelClasses } from "./label-classes-math";
+import { squaredDistance } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
 export interface LabelledRows {
@@ -45,8 +46,6 @@ export function silhouetteSamples(labelled: LabelledRows, distance: Distance): n
   if (all.flat().some(Number.isNaN)) return DIV_ZERO_ERROR;
   return all.map((sums, at) => silhouetteOf(sums, labelled.labels.classes[at] ?? 0, labelled.labels.sizes));
 }
-
-const squaredDistance = (u: readonly number[], v: readonly number[]): number => u.reduce((sum, value, index) => sum + (value - (v[index] ?? 0)) ** 2, 0);
 
 const meanOf = (rows: Matrix): number[] =>
   Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.reduce((sum, row) => sum + (row[column] ?? 0), 0) / rows.length);
