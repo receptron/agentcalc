@@ -8,8 +8,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { errorCodeOf, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { expectOverGrid, formulaFor, isGridCase, near } from "./specialFunctionGrid.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -35,11 +36,7 @@ interface ClassicalCase {
   source?: string;
 }
 
-const isClassicalCase = (value: unknown): value is ClassicalCase =>
-  isObject(value) &&
-  typeof Reflect.get(value, "function") === "string" &&
-  Array.isArray(Reflect.get(value, "args")) &&
-  ["number", "string"].includes(typeof Reflect.get(value, "expected"));
+const isClassicalCase = (value: unknown): value is ClassicalCase => isGridCase(value);
 
 interface RuleCase {
   family: string;
@@ -70,17 +67,10 @@ const LOOSER: Readonly<Record<string, number>> = { SPHBESSELJ: 2e-14, SPHBESSELY
 const POLYNOMIALS = new Set(["HERMITE", "LAGUERRE", "CHEBYSHEVT", "CHEBYSHEVU", "GEGENBAUER", "JACOBIP"]);
 const POLYNOMIAL_PER_DEGREE = 2e-15;
 const RULE_TOLERANCE = 1e-12;
-const COLUMNS = ["A1", "B1", "C1", "D1"];
-const IDENTITY_TOLERANCE = 1e-12;
 // The Hankel expansion against mpmath, relative to the functions' amplitude 1/x.
 const HANKEL_TOLERANCE = 1e-14;
 const MOST_NODES = 20;
 const LAGUERRE_ALPHAS = [0, 0.5, 2.5];
-
-const near = (actual: number, expected: number, scale = Math.abs(expected)): boolean =>
-  Math.abs(actual - expected) <= IDENTITY_TOLERANCE * Math.max(scale, Number.MIN_VALUE);
-
-const formulaFor = (testCase: ClassicalCase): string => `=${testCase.function}(${testCase.args.map((_, index) => COLUMNS[index]).join(",")})`;
 
 function allowance(testCase: ClassicalCase): number {
   const degree = Number(testCase.args[0]);
@@ -99,15 +89,12 @@ describe("the classical special functions against scipy.special (and mpmath wher
   const cases = referenceCases("special-functions-classical-reference.json", isClassicalCase);
   [...new Set(cases.map((testCase) => testCase.function))].forEach((name) => {
     it(`${name} over its grid`, () =>
-      cases
-        .filter((testCase) => testCase.function === name)
-        .forEach((testCase) => {
-          const actual = spilledBeside(formulaFor(testCase), [testCase.args])[0]?.[0];
-          assert.ok(
-            closeEnough(testCase, actual),
-            `${name}(${testCase.args.join(", ")}): ${String(actual)} vs ${String(testCase.expected)} (${testCase.source ?? "scipy"})`,
-          );
-        }));
+      expectOverGrid(
+        name,
+        cases.filter((testCase) => testCase.function === name),
+        formulaFor,
+        closeEnough,
+      ));
   });
 
   it("GAUSSNODES spills each rule's nodes and weights, nodes ascending", () => {
@@ -129,13 +116,6 @@ describe("the classical special functions against scipy.special (and mpmath wher
   });
 });
 
-/** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */
-const errorOf = (formula: string): string | null => {
-  const value = formulaValue(formula);
-  if (isSpreadsheetErrorValue(value)) return value.code;
-  return typeof value === "string" && value.startsWith("#") ? value : null;
-};
-
 describe("the classical special functions' domains", () => {
   it("answers #NUM! at a pole and where scipy overflows", () => {
     [
@@ -146,18 +126,18 @@ describe("the classical special functions' domains", () => {
       "=SPHBESSELY(300, 1E-3)",
       '=AIRY(110, "Bi")',
       '=AIRY(110, "Bip")',
-    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    ].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula));
     ["=ERFCX(-27)", '=SHICHI(720, "Shi")', "=HERMITE(400, 100)", "=ERFINV(1)", "=ERFINV(-1)", "=ERFCINV(0)", "=ERFCINV(2)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
   });
 
   it("answers #NUM! outside the real domain and for a degree that is not whole", () => {
     ["=ERFINV(1.5)", "=ERFINV(-1.0001)", "=ERFCINV(-0.1)", "=ERFCINV(2.1)", "=SPHBESSELJ(-1, 2)", "=SPHBESSELJ(1.5, 2)", "=SPHBESSELY(2.5, 2)"].forEach(
-      (formula) => assert.equal(errorOf(formula), "#NUM!", formula),
+      (formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
     ["=HERMITE(-1, 0.5)", "=HERMITE(2.5, 0.5)", "=CHEBYSHEVT(-2, 0.5)", "=CHEBYSHEVU(1E7, 0.5)", "=LAGUERRE(3, 0.5, -1)", "=GEGENBAUER(3, -0.5, 0.3)"].forEach(
-      (formula) => assert.equal(errorOf(formula), "#NUM!", formula),
+      (formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula),
     );
     [
       "=JACOBIP(3, -1, 0.5, 0.3)",
@@ -165,8 +145,8 @@ describe("the classical special functions' domains", () => {
       '=GAUSSNODES("legendre", 0)',
       '=GAUSSNODES("legendre", 2.5)',
       '=GAUSSNODES("hermite", 1001)',
-    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
-    assert.equal(errorOf('=GAUSSNODES("laguerre", 3, -1)'), "#NUM!");
+    ].forEach((formula) => assert.equal(errorCodeOf(formula), "#NUM!", formula));
+    assert.equal(errorCodeOf('=GAUSSNODES("laguerre", 3, -1)'), "#NUM!");
   });
 
   it("answers the known values", () => {
@@ -227,7 +207,7 @@ describe("the classical special functions at the edges of a double's range", () 
 
   it("refuses a parameter past 1E+6", () =>
     ["=JACOBIP(2, 1E+110, 1E+110, 0)", "=JACOBIP(1, 0, 1000001, 0)", "=GEGENBAUER(2, 1E+308, 0)", "=LAGUERRE(1, 1E+20, 1E+20)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#NUM!", formula),
+      assert.equal(errorCodeOf(formula), "#NUM!", formula),
     ));
 
   it("answers far into the tails (mpmath 1.3.0)", () => {
@@ -239,8 +219,8 @@ describe("the classical special functions at the edges of a double's range", () 
     assert.ok(close(formulaValue('=AIRY(-1E+12, "Bi")'), -0.0003661713874892549, 1e-9), String(formulaValue('=AIRY(-1E+12, "Bi")')));
     assert.ok(close(formulaValue("=AIRY(-1E+13)"), -0.000226443300895512, 1e-8), String(formulaValue("=AIRY(-1E+13)")));
     assert.equal(formulaValue("=AIRY(1E+210)"), 0);
-    assert.equal(errorOf('=AIRY(1E+210, "Bi")'), "#NUM!");
-    assert.equal(errorOf("=AIRY(-1E+15)"), "#NUM!");
+    assert.equal(errorCodeOf('=AIRY(1E+210, "Bi")'), "#NUM!");
+    assert.equal(errorCodeOf("=AIRY(-1E+15)"), "#NUM!");
     assert.equal(formulaValue("=FRESNEL(1.34078079299425E+154)"), 0.5);
     assert.ok(close(formulaValue("=GEGENBAUER(2, -0.25, 2E+154)"), -1.5e308), String(formulaValue("=GEGENBAUER(2, -0.25, 2E+154)")));
   });
@@ -248,9 +228,9 @@ describe("the classical special functions at the edges of a double's range", () 
   it("caps a spherical Bessel order at 1,000,000 and refuses a left-out Gauss family", () => {
     assert.equal(formulaValue("=SPHBESSELJ(1000000, 0)"), 0);
     assert.equal(formulaValue("=SPHBESSELJ(1000000, 2000)"), 0);
-    assert.equal(errorOf("=SPHBESSELJ(1000001, 0)"), "#NUM!");
-    assert.equal(errorOf("=GAUSSNODES(, 2)"), "#VALUE!");
-    assert.equal(errorOf('=GAUSSNODES("laguerre", 2, 171)'), "#NUM!");
+    assert.equal(errorCodeOf("=SPHBESSELJ(1000001, 0)"), "#NUM!");
+    assert.equal(errorCodeOf("=GAUSSNODES(, 2)"), "#VALUE!");
+    assert.equal(errorCodeOf('=GAUSSNODES("laguerre", 2, 171)'), "#NUM!");
   });
 });
 
@@ -304,7 +284,7 @@ describe("the classical special functions where a step nears the end of a double
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
     assert.equal(formulaValue('=INDEX(GAUSSNODES("legendre", 45), 23, 1)'), 0);
     assert.equal(formulaValue('=INDEX(GAUSSNODES("hermite", 7), 4, 1)'), 0);
-    assert.equal(errorOf('=1/INDEX(GAUSSNODES("legendre", 45), 23, 1)'), "#DIV/0!");
+    assert.equal(errorCodeOf('=1/INDEX(GAUSSNODES("legendre", 45), 23, 1)'), "#DIV/0!");
   });
 });
 
@@ -373,16 +353,16 @@ describe("the classical special functions' arguments", () => {
     assert.equal(formulaValue('=AIRY(1, "bi")'), formulaValue('=AIRY(1, "Bi")'));
     assert.equal(formulaValue('=FRESNEL(1, "c")'), formulaValue('=FRESNEL(1, "C")'));
     ['=AIRY(1, "Ci")', '=FRESNEL(1, "Si")', '=SICI(1, "Shi")', "=SHICHI(1, 2)", '=GAUSSNODES("chebyshev", 3)', "=GAUSSNODES(1, 3)"].forEach((formula) =>
-      assert.equal(errorOf(formula), "#VALUE!", formula),
+      assert.equal(errorCodeOf(formula), "#VALUE!", formula),
     );
   });
 
   it("propagates an argument's error and refuses text that is not a number", () => {
-    assert.equal(errorOf("=AIRY(NA())"), "#N/A");
-    assert.equal(errorOf('=DAWSON("x")'), "#VALUE!");
-    assert.equal(errorOf("=JACOBIP(3, 1/0, 0, 0.5)"), "#DIV/0!");
-    assert.equal(errorOf('=LAGUERRE(3, 0.5, "a")'), "#VALUE!");
-    assert.equal(errorOf('=GAUSSNODES("legendre", NA())'), "#N/A");
+    assert.equal(errorCodeOf("=AIRY(NA())"), "#N/A");
+    assert.equal(errorCodeOf('=DAWSON("x")'), "#VALUE!");
+    assert.equal(errorCodeOf("=JACOBIP(3, 1/0, 0, 0.5)"), "#DIV/0!");
+    assert.equal(errorCodeOf('=LAGUERRE(3, 0.5, "a")'), "#VALUE!");
+    assert.equal(errorCodeOf('=GAUSSNODES("legendre", NA())'), "#N/A");
   });
 
   it("spills element by element over an array; GAUSSNODES spills its rule", () => {
@@ -396,7 +376,7 @@ describe("the classical special functions' arguments", () => {
 
   it("is refused with too few or too many arguments", () => {
     ["=AIRY()", '=AIRY(1, "Ai", 1)', "=DAWSON(1, 2)", "=JACOBIP(1, 2, 3)", '=GAUSSNODES("legendre")', '=GAUSSNODES("laguerre", 2, 0, 1)'].forEach((formula) =>
-      assert.equal(errorOf(formula), "#ERROR!", formula),
+      assert.equal(errorCodeOf(formula), "#ERROR!", formula),
     );
   });
 });
