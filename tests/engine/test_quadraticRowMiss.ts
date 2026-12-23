@@ -65,6 +65,22 @@ describe("meetsEveryRowAtScale", () => {
     assert.equal(meetsEveryRowAtScale([row([1, 0], 0, true)], [1.1e-10, 1]), false);
   });
 
+  it("sums a wide row's coefficient sizes without losing their low bits", () => {
+    // 128 coefficients just off 2^-8 sum to 1.5 ± 2^-46 only when summed exactly; the miss sits between the two cutoffs.
+    const wide = (sign: number): boolean =>
+      meetsEveryRowAtScale(
+        [row([1, ...Array<number>(128).fill(2 ** -8 + sign * 2 ** -53), 0], 0, true)],
+        [1.5e-10 + sign * 24 * 2 ** -85, ...Array<number>(128).fill(0), 1],
+      );
+    assert.equal(wide(1), true);
+    assert.equal(wide(-1), false);
+  });
+
+  it("rejects a miss its right side's size could hide below the smallest normal double", () => {
+    assert.equal(meetsEveryRowAtScale([row([1], 1, true)], [1.0000000002]), false);
+    assert.equal(meetsEveryRowAtScale([row([1], 2 ** 1023, true)], [1.0000000002 * 2 ** 1023]), false);
+  });
+
   it("decides a row the same at every power-of-two scale, at the ends of the doubles too", () => {
     [1e308, 1, 5e-324].forEach((size) => {
       assert.equal(meetsEveryRowAtScale([row([size, size], 0, true)], [0, 0]), true, String(size));

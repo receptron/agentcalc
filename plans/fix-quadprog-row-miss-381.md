@@ -28,3 +28,10 @@ The check shifts each row and x by powers of two to entries near 1 before compar
 sizes overflow when summed, or whose products underflow, is decided as at any other scale (an exact optimum at 0 of a
 row of 1E308s is answered again). The docs say that x's largest entry is taken over every variable, even one with no
 coefficient in the row.
+
+## Review rounds 2 to 4
+
+The miss is summed exactly (`sumOfProducts`) and the coefficient sizes too (`exactSum`), so a wide row's cutoff moves
+by a few units of the allowance's last place at most, and the docs say a miss that close may go either way. The row is
+shifted by its coefficients alone, so its right side cannot push the comparison below the normal doubles; a row with
+no coefficient is decided by its right side's sign. `solveQuadraticProgramWithMultipliers` says it skips the check.
