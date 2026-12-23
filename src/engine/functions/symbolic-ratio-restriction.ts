@@ -5,7 +5,7 @@
  * zero of each, so the text is an error wherever the body is. Pure.
  */
 
-import { commonFactor } from "./rational-coprime-math";
+import { commonFactor, type RemainderBudget } from "./rational-coprime-math";
 import { monic, polyDivide, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
 
@@ -42,10 +42,10 @@ export const zerosOf = (p: RationalPolynomial, maxDegree: number): Restriction =
 };
 
 /** Whether every zero of `p` is one of `divisor`: the zeros they share are taken out of p until none is left. */
-function zerosWithin(p: RationalPolynomial, divisor: RationalPolynomial): boolean {
+function zerosWithin(p: RationalPolynomial, divisor: RationalPolynomial, budget: RemainderBudget): boolean {
   if (isConstant(p)) return true;
-  const shared = commonFactor(p, divisor);
-  return shared === null || isConstant(shared) ? false : zerosWithin(quotientOf(p, shared), divisor);
+  const shared = commonFactor(p, divisor, budget);
+  return shared === null || isConstant(shared) ? false : zerosWithin(quotientOf(p, shared), divisor, budget);
 }
 
 /**
@@ -53,23 +53,24 @@ function zerosWithin(p: RationalPolynomial, divisor: RationalPolynomial): boolea
  * that ratio an error wherever the part is. A zero without a real root counts too, as the engine's rounded divisor can
  * still be 0 there, and a check the bounded work cannot settle declines.
  */
-export function keepsRestriction(ratio: RatioParts, restriction: Restriction): boolean {
+export function keepsRestriction(ratio: RatioParts, restriction: Restriction, budget: RemainderBudget): boolean {
   if (restriction === TOO_WIDE) return false;
   if (restriction.length === 0) return true;
-  const reduced = reducedDivisor(ratio);
-  return reduced !== null && restriction.every((p) => zerosWithin(p, reduced));
+  const reduced = reducedDivisor(ratio, budget);
+  return reduced !== null && restriction.every((p) => zerosWithin(p, reduced, budget));
 }
 
 /** The ratio's divisor without the zeros its top shares, a constant for the zero ratio (gcd(0, b) is b). */
-function reducedDivisor(ratio: RatioParts): RationalPolynomial | null {
-  const shared = commonFactor(ratio.top, ratio.bottom);
+function reducedDivisor(ratio: RatioParts, budget: RemainderBudget): RationalPolynomial | null {
+  const shared = commonFactor(ratio.top, ratio.bottom, budget);
   return shared === null ? null : quotientOf(ratio.bottom, shared);
 }
 
-/** The two readings of a part: as a ratio for the rules, and as its exact ratio wherever it is one. */
+/** The two readings of a part, as a ratio for the rules and as its exact ratio, and the call's remainder budget. */
 export interface SumReading {
   read: (node: Expr) => RatioParts | null;
   readUnrestricted: (node: Expr) => RatioParts | null;
+  budget: RemainderBudget;
 }
 
 /**
@@ -85,9 +86,9 @@ export function splitsSum(reading: SumReading, node: Expr): boolean {
   if (!isSumNode || sum === null || reading.read(node) !== null) return true;
   const [left, right] = [reading.readUnrestricted(node.left), reading.readUnrestricted(node.right)];
   if (left === null || right === null) return false;
-  const [a, b] = [reducedDivisor(left), reducedDivisor(right)];
-  const shared = a === null || b === null ? null : commonFactor(a, b);
-  return shared !== null && (isConstant(shared) || keepsRestriction(sum, [monic(shared)]));
+  const [a, b] = [reducedDivisor(left, reading.budget), reducedDivisor(right, reading.budget)];
+  const shared = a === null || b === null ? null : commonFactor(a, b, reading.budget);
+  return shared !== null && (isConstant(shared) || keepsRestriction(sum, [monic(shared)], reading.budget));
 }
 
 /** A whole exponent's value when the exponent reads as one, else null. */

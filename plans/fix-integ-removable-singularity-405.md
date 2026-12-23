@@ -12,17 +12,18 @@ Decline such a reading rather than write the divisor back into the text (B(i)):
 - Each part carries a restriction: the monic polynomials of every divisor's top and of every base raised to a whole
   power from 0 down inside it (`symbolic-ratio-restriction.ts`, pure). A ratio keeps it where each one's zeros all lie
   in the reduced divisor, tested by taking shared factors out, so no square-free form is worked out. A divisor or base
-  past `MAX_FRACTION_DEGREE` declines the part.
+  past `MAX_FRACTION_DEGREE`, or more than that many distinct divisors and bases, declines the part.
 - A ratio is kept only where that is PROVED within bounded work (`rational-coprime-math.ts`, pure): each gcd is settled
   modulo a prime first, where a constant gcd proves coprimality, and otherwise by the exact remainders while their
-  coefficients stay within `MAX_REMAINDER_BITS`; past it the check is inconclusive and the part declines. This replaced
-  two rounds of patching the cost case by case (review rounds 1–3).
+  coefficients stay within `MAX_REMAINDER_BITS` and a budget shared by every check of one call lasts
+  (`MAX_REMAINDER_WORK`); past either the check is inconclusive and the part declines. This replaced patching the cost
+  case by case (review rounds 1–4). A constant or polynomial reader rejects a nonconstant divisor before any proof.
 - The rules read a part as a ratio or polynomial only where the ratio's reduced divisor has every zero of the
   restriction. Any nonconstant leftover declines, a factor with no real zero included: the engine's rounded divisor can
   be 0 where the exact one has no real zero (`((x-1)^2+1000*x+1E-14-1000*x)` at 1).
 - #246's zero-part detection keeps the unrestricted reading, so a sum holding a part that is 0 wherever it has a value
-  falls to the sum rule and keeps that part as written (`0/x + 1/2*x^2`); its other terms are then integrated one by
-  one, so terms that cancel in doubles (`0/x + 1E14 + x^2 - 1E14`) can lose a small one. A sum read as one ratio and
+  falls back to the sum rule where its whole reading is declined and keeps that part as written (`0/x + 1/2*x^2`;
+  `0/x + 1/x` keeps the zero whole and is `LN(ABS(x))`); its other terms are then integrated one by one, so terms that cancel in doubles (`0/x + 1E14 + x^2 - 1E14`) can lose a small one. A sum read as one ratio and
   declined is split where its terms' reduced divisors share no zero, or where its ratio keeps the shared ones; so
   `1/x + x - 1/x` is `#N/A` rather than `LN - LN`, which loses the small terms and is an error where the engine's
   rounded divisor is not 0, while `0/x^31 + x`, `1/x^16 + 1/x^17` and `1/x^16 + 1/(x+1)^16` split as on main. A sum not

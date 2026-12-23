@@ -3,7 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { fraction, polyMultiply, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
+import { fraction, polyAdd, polyMultiply, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
+import { remainderBudget } from "../../src/engine/functions/rational-coprime-math.ts";
 import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { joined, keepsRestriction, splitsSum, TOO_WIDE, zerosOf, type RatioParts } from "../../src/engine/functions/symbolic-ratio-restriction.ts";
 
@@ -39,26 +40,26 @@ describe("symbolic-ratio-restriction", () => {
   });
 
   it("keeps a ratio only where its reduced divisor has every zero", () => {
-    assert.equal(keepsRestriction({ top: X, bottom: X }, [X]), false);
-    assert.equal(keepsRestriction({ top: poly(1), bottom: X }, [X]), true);
-    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X]), true);
-    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X_SQUARED]), true);
-    assert.equal(keepsRestriction({ top: X, bottom: poly(0, -1, 1) }, [X_SQUARED, poly(-1, 1)]), false);
-    assert.equal(keepsRestriction({ top: poly(1, 0, 1), bottom: poly(1, 0, 1) }, [poly(1, 0, 1)]), false);
-    assert.equal(keepsRestriction({ top: [], bottom: X }, [X]), false);
-    assert.equal(keepsRestriction({ top: [], bottom: ONE }, []), true);
-    assert.equal(keepsRestriction({ top: poly(3), bottom: ONE }, TOO_WIDE), false);
+    assert.equal(keepsRestriction({ top: X, bottom: X }, [X], remainderBudget()), false);
+    assert.equal(keepsRestriction({ top: poly(1), bottom: X }, [X], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: X, bottom: X_SQUARED }, [X_SQUARED], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: X, bottom: poly(0, -1, 1) }, [X_SQUARED, poly(-1, 1)], remainderBudget()), false);
+    assert.equal(keepsRestriction({ top: poly(1, 0, 1), bottom: poly(1, 0, 1) }, [poly(1, 0, 1)], remainderBudget()), false);
+    assert.equal(keepsRestriction({ top: [], bottom: X }, [X], remainderBudget()), false);
+    assert.equal(keepsRestriction({ top: [], bottom: ONE }, [], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: poly(3), bottom: ONE }, TOO_WIDE, remainderBudget()), false);
   });
 
   it("keeps a ratio past the degree a rule integrates, and declines one the bounded work cannot settle", () => {
     const wide = [...Array.from({ length: WIDE_DEGREE }, () => fraction(0n)), fraction(1n)];
-    assert.equal(keepsRestriction({ top: poly(1), bottom: wide }, [X]), true);
-    assert.equal(keepsRestriction({ top: X, bottom: wide }, [wide]), true);
-    assert.equal(keepsRestriction({ top: poly(1, 1), bottom: polyMultiply(wide, poly(1, 1)) }, [poly(1, 1)]), false);
+    assert.equal(keepsRestriction({ top: poly(1), bottom: wide }, [X], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: X, bottom: wide }, [wide], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: poly(1, 1), bottom: polyMultiply(wide, poly(1, 1)) }, [poly(1, 1)], remainderBudget()), false);
     const [top, bottom] = [denseWithZeroAt0(TOP_DEGREE, 0), denseWithZeroAt0(BOTTOM_DEGREE, 1)];
-    assert.equal(keepsRestriction({ top, bottom }, [X]), false);
-    assert.equal(keepsRestriction({ top, bottom }, []), true);
-    assert.equal(keepsRestriction({ top: poly(1), bottom }, [top]), false);
+    assert.equal(keepsRestriction({ top, bottom }, [X], remainderBudget()), false);
+    assert.equal(keepsRestriction({ top, bottom }, [], remainderBudget()), true);
+    assert.equal(keepsRestriction({ top: poly(1), bottom }, [top], remainderBudget()), false);
   });
 });
 
@@ -73,7 +74,10 @@ function splits(left: RatioParts | null, right: RatioParts | null, sum: RatioPar
     [RIGHT, right],
     [SUM, sum],
   ]);
-  return splitsSum({ read: (part) => (kept ? (unrestricted.get(part) ?? null) : null), readUnrestricted: (part) => unrestricted.get(part) ?? null }, node);
+  return splitsSum(
+    { read: (part) => (kept ? (unrestricted.get(part) ?? null) : null), readUnrestricted: (part) => unrestricted.get(part) ?? null, budget: remainderBudget() },
+    node,
+  );
 }
 
 describe("splitsSum", () => {
@@ -97,5 +101,7 @@ describe("splitsSum", () => {
   it("declines where the bounded work cannot settle the shared zeros", () => {
     const [wide, narrow] = [denseWithZeroAt0(TOP_DEGREE, 0), denseWithZeroAt0(BOTTOM_DEGREE, 1)];
     assert.equal(splits(over(ONE, wide), over(ONE, narrow), over(ONE, ONE)), false);
+    assert.equal(splits(over(wide, narrow), over(ONE, ONE), over(polyAdd(wide, narrow), narrow)), false);
+    assert.equal(splits(over(ONE, ONE), over(wide, narrow), over(polyAdd(wide, narrow), narrow)), false);
   });
 });

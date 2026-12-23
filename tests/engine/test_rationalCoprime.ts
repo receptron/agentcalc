@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fraction, polyGcd, polyMultiply, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
-import { boundedGcd, commonFactor, provedCoprime } from "../../src/engine/functions/rational-coprime-math.ts";
+import { boundedGcd, commonFactor, provedCoprime, remainderBudget } from "../../src/engine/functions/rational-coprime-math.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const PRIME = 67108859n;
@@ -39,7 +39,7 @@ describe("rational-coprime-math", () => {
         [polyMultiply(a, shared), b],
         [a, polyMultiply(b, shared)],
       ].forEach(([left, right]) => {
-        const answer = commonFactor(left, right);
+        const answer = commonFactor(left, right, remainderBudget());
         if (answer !== null || coefficients === SMALL_COEFFICIENTS) assert.deepEqual(answer, polyGcd(left, right));
       });
     });
@@ -60,22 +60,39 @@ describe("rational-coprime-math", () => {
       fraction(0n),
       ...Array.from({ length: degree }, (_, k) => fraction(BigInt(Math.floor(DENSE_SCALE * (1.2 + Math.sin(k + phase)))))),
     ];
-    assert.equal(boundedGcd(dense(DENSE_TOP_DEGREE, 0), dense(DENSE_BOTTOM_DEGREE, 1)), null);
-    assert.equal(commonFactor(dense(DENSE_TOP_DEGREE, 0), dense(DENSE_BOTTOM_DEGREE, 1)), null);
-    assert.deepEqual(commonFactor(dense(DENSE_TOP_DEGREE, 0), poly(1n, 1n)), poly(1n));
+    assert.equal(boundedGcd(dense(DENSE_TOP_DEGREE, 0), dense(DENSE_BOTTOM_DEGREE, 1), remainderBudget()), null);
+    assert.equal(commonFactor(dense(DENSE_TOP_DEGREE, 0), dense(DENSE_BOTTOM_DEGREE, 1), remainderBudget()), null);
+    assert.deepEqual(commonFactor(dense(DENSE_TOP_DEGREE, 0), poly(1n, 1n), remainderBudget()), poly(1n));
     // Coprime past the bound: only the prime settles it.
     const [top, bottom] = [
       [fraction(1n), ...dense(DENSE_TOP_DEGREE, 0).slice(1)],
       [fraction(1n), ...dense(DENSE_BOTTOM_DEGREE, 1).slice(1)],
     ];
-    assert.equal(boundedGcd(top, bottom), null);
-    assert.deepEqual(commonFactor(top, bottom), poly(1n));
+    assert.equal(boundedGcd(top, bottom, remainderBudget()), null);
+    assert.deepEqual(commonFactor(top, bottom, remainderBudget()), poly(1n));
   });
 
   it("does not prove coprimality where the prime divides a denominator or a leading coefficient", () => {
     assert.equal(provedCoprime([fraction(1n, PRIME), fraction(1n)], poly(1n, 1n)), false);
     assert.equal(provedCoprime(poly(1n, PRIME), poly(0n, 1n)), false);
-    assert.deepEqual(commonFactor(poly(1n, PRIME), poly(0n, 1n)), poly(1n));
-    assert.deepEqual(commonFactor(poly(PRIME, PRIME), poly(1n, 1n)), poly(1n, 1n));
+    assert.deepEqual(commonFactor(poly(1n, PRIME), poly(0n, 1n), remainderBudget()), poly(1n));
+    assert.deepEqual(commonFactor(poly(PRIME, PRIME), poly(1n, 1n), remainderBudget()), poly(1n, 1n));
+  });
+});
+
+describe("rational-coprime-math remainder budget", () => {
+  it("shares one budget across every gcd of a call, and answers null once it is spent", () => {
+    const budget = remainderBudget();
+    const [a, b] = [poly(-1n, 0n, 1n), poly(1n, 1n)];
+    assert.deepEqual(boundedGcd(a, b, budget), poly(1n, 1n));
+    const spent = remainderBudget().work - budget.work;
+    assert.ok(spent > 0);
+    budget.work = spent - 1;
+    assert.equal(boundedGcd(a, b, budget), null);
+    budget.work = spent;
+    assert.deepEqual(boundedGcd(a, b, budget), poly(1n, 1n));
+    assert.equal(budget.work, 0);
+    assert.equal(commonFactor(a, b, budget), null);
+    assert.deepEqual(commonFactor(poly(0n, 1n), b, budget), poly(1n));
   });
 });

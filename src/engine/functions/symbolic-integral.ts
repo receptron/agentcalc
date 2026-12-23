@@ -45,7 +45,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { floatOf, keptWhole, powerParts } from "./symbolic-float";
-import { ratioReading, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { hasConstantDivisor, ratioReading, type Ratio, type RatioReading } from "./symbolic-rational-reader";
 import { splitsSum } from "./symbolic-ratio-restriction";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
@@ -88,15 +88,10 @@ const MAX_FRACTION_DEGREE = 30;
 const MAX_FRACTION_RATIOS = 16;
 const MINUS_ONE = fraction(-1n);
 
-interface Context {
+interface Context extends RatioReading {
   algebra: ExactWriter;
   x: Expr;
   mentions: (node: Expr) => boolean;
-  // A ratio only where its reduced divisor keeps every point the part is an error at; the other reads any exact ratio.
-  read: RatioReader;
-  readUnrestricted: RatioReader;
-  // A part holding a sum with x read as a constant that no identity the engine keeps shows to be one: no text may use it.
-  disagrees: (node: Expr) => boolean;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
   failedDenominators: Set<string>;
@@ -110,7 +105,7 @@ type Integrate = (node: Expr) => Expr | null;
 
 /** A node free of x read as one exact fraction below 10^15 in numerator and denominator, else null. */
 function exactConstant(context: Context, node: Expr): Fraction | null {
-  const ratio = context.read(node);
+  const ratio = hasConstantDivisor(context.readUnrestricted, node) ? context.read(node) : null;
   const [top = fraction(0n)] = ratio?.top ?? [];
   const [bottom] = ratio?.bottom ?? [];
   if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
@@ -122,7 +117,7 @@ const exponentConstant = (context: Context, exponent: Expr): Fraction | null => 
 
 /** A polynomial in x read with exact coefficients, else null. */
 function exactPolynomial(context: Context, node: Expr): Polynomial | null {
-  const ratio = context.read(node);
+  const ratio = hasConstantDivisor(context.readUnrestricted, node) ? context.read(node) : null;
   const [divisor] = ratio?.bottom ?? [];
   if (ratio === null || divisor === undefined || ratio.bottom.length !== 1) return null;
   const polynomial = polyScale(ratio.top, divide(ONE, divisor));

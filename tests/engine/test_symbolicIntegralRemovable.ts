@@ -17,6 +17,9 @@ function sameDefinedness(body: string, text: string, points: readonly number[]):
 const BOUNDED_WORK_MS = 5000;
 const READER_DEGREE = 60;
 const RULE_DEGREE = 30;
+const DISTINCT_ARGUMENTS = 96;
+// The restriction keeps at most this many distinct divisors and bases; one more declines the part.
+const MAX_RESTRICTION_COUNT = 30;
 
 /** A polynomial of `degree` with coefficients near 10^13, drawn from `phase`, with a constant 1 unless `zeroAt0`. */
 const densePolynomial = (degree: number, phase: number, zeroAt0 = false): string =>
@@ -123,6 +126,15 @@ describe("INTEG.TEXT of a divisor or sum past the degree a rule integrates whole
     const sharing = `(${densePolynomial(RULE_DEGREE, 1, true)})`;
     const [top, other] = [densePolynomial(READER_DEGREE, 0, true), densePolynomial(READER_DEGREE, 2, true)];
     answersWithinBound(`EXP((${top})/${sharing})+EXP((${other})/${sharing})`, "#N/A");
+    const distinct = (i: number): string => `EXP(((x+1)^30*x^30+${String(i)}*x)/((x+2)^29*x+12345678912345*x^30))`;
+    answersWithinBound(Array.from({ length: DISTINCT_ARGUMENTS }, (_, i) => distinct(i + 1)).join("+"), "#N/A");
+  });
+
+  it("declines a part holding more distinct divisors or bases than the restriction keeps", () => {
+    const zeroPowers = (count: number): string =>
+      Array.from({ length: count }, (_, i) => `(x^${String(1 + (i % 6))}*(x+1)^${String(1 + Math.floor(i / 6))})^0`).join("*");
+    assert.equal(integralOf(`${zeroPowers(MAX_RESTRICTION_COUNT)}/(x*(x+1))`), "LN(ABS(x)) - LN(ABS(x + 1))");
+    assert.equal(integralOf(`${zeroPowers(MAX_RESTRICTION_COUNT + 1)}/(x*(x+1))`), "#N/A");
   });
 
   it("declines a wide sum whose terms cancel a divisor between them", () => {
