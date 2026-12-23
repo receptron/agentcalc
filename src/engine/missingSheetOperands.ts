@@ -53,10 +53,21 @@ export function missingSheetOperand(written: string, sheetNames: readonly string
   const tokens = formulaTokens(written);
   if (tokens.some((token) => token.kind === "other" && token.text === "[")) return undefined;
   const start: Split = { depth: 0, operands: [[]] };
-  return tokens
-    .reduce(splitAfter, start)
-    .operands.map((pieces) => missingReferenceAlone(pieces.join(""), sheetNames))
+  const operands = tokens.reduce(splitAfter, start).operands.map((pieces) => pieces.join(""));
+  const ends = rangeEnds(operands);
+  return operands
+    .map((operand, at) => (ends[at] === true ? undefined : missingReferenceAlone(operand, sheetNames)))
     .find((reference) => reference !== undefined);
+}
+
+/** For each operand, whether it ends a range: the last operand before it with text, its signs passed over, ends in `:`. */
+function rangeEnds(operands: readonly string[]): boolean[] {
+  const ends: boolean[] = [];
+  operands.forEach((_, at) => {
+    const before = operands[at - 1]?.trim();
+    ends.push(before === undefined ? false : before === "" ? (ends[at - 1] ?? false) : before.endsWith(":"));
+  });
+  return ends;
 }
 
 const asRefError = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? REF_ERROR : value);
