@@ -132,16 +132,22 @@ export function lossAndGradient(x: Matrix, y: Matrix, network: Network, weights:
   const out = activations.at(-1) ?? [];
   const penalty = layers.coefs.reduce((sum, coef) => sum + dot(coef.flat(), coef.flat()), 0);
   const value = dataLoss(y, out, network.output) + (0.5 * ALPHA * penalty) / x.length;
-  const grads: Layers = { coefs: [], intercepts: [] };
-  layers.coefs.reduceRight<Matrix>(
-    (delta, coef, i) => {
-      const { coef: coefGrad, intercept } = layerGradient(activations[i] ?? [], delta, coef);
-      Object.assign(grads, { coefs: [coefGrad, ...grads.coefs], intercepts: [intercept, ...grads.intercepts] });
-      return i > 0 ? deltaBelow(delta, coef, activations[i] ?? [], network.hidden) : delta;
-    },
-    out.map((row, i) => row.map((p, c) => p - (y[i]?.[c] ?? 0))),
-  );
+  const start: Backward = { delta: out.map((row, i) => row.map((p, c) => p - (y[i]?.[c] ?? 0))), grads: { coefs: [], intercepts: [] } };
+  const { grads } = layers.coefs.reduceRight<Backward>((step, coef, i) => backStep(step, coef, activations[i] ?? [], i > 0 ? network.hidden : null), start);
   return { value, gradient: packed(grads) };
+}
+
+/** The backward pass so far: the delta at the layer reached, and the gradients of the layers above it. */
+interface Backward {
+  delta: Matrix;
+  grads: Layers;
+}
+
+/** One layer back: its gradients, and the delta below it unless `hidden` is null at the input. */
+function backStep({ delta, grads }: Backward, coef: Matrix, input: Matrix, hidden: Activation | null): Backward {
+  const { coef: coefGrad, intercept } = layerGradient(input, delta, coef);
+  const below = hidden === null ? delta : deltaBelow(delta, coef, input, hidden);
+  return { delta: below, grads: { coefs: [coefGrad, ...grads.coefs], intercepts: [intercept, ...grads.intercepts] } };
 }
 
 export interface MlpFit {
