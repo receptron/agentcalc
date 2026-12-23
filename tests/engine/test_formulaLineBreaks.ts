@@ -1,0 +1,106 @@
+// A line break in a formula (Alt+Enter in Excel's formula bar) reads as a space, as Excel reads it; inside a text
+// literal or a quoted sheet name it is a character. Before, a break inside a call overflowed the stack (#ERROR!) and
+// one outside a call turned the cell into text. Then the rule both ways, and every formula below written with its
+// spaces as line breaks answering as with spaces, over generated choices that print their seed; rerun them with
+// LINE_BREAK_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { lineBreaksAsSpaces } from "../../src/engine/lineBreaks.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+interface Answer {
+  value: CellValue | undefined;
+  errors: unknown;
+}
+
+/** A1's answer and the errors on a sheet S whose A1 holds `formula`, beside `rows` below it. */
+function answerOf(formula: string, rows: (string | number)[][] = []): Answer {
+  const data = [[{ v: formula }], ...rows];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, names: [{ name: "TWICE", refersTo: "=LAMBDA(x,\nx*2)" }] }]);
+  return { value: sheet?.data[0]?.[0], errors: sheet?.errors ?? [] };
+}
+
+describe("a formula broken over lines", () => {
+  it("reads a line break inside a call as a space", () => {
+    assert.equal(answerOf("=XLOOKUP(\n2,{1;2;3},{4;5;6})").value, 5);
+    assert.equal(answerOf("=XLOOKUP(2,{1;2;3},{4;5;6}\n)").value, 5);
+    assert.equal(answerOf("=SUM(\n1,\n2)").value, 3);
+    assert.equal(answerOf("=SUM(1,\r\n2)").value, 3);
+    assert.equal(answerOf("=LET(\nx,1,\nx+1)").value, 2);
+    assert.equal(answerOf("=INDEX(\n{4;5;6},\n2)").value, 5);
+    assert.deepEqual(answerOf("=SUM(\n1,\n2)").errors, []);
+  });
+  it("reads a line break between operands, or after the formula, as a space", () => {
+    assert.equal(answerOf("=1+\n2").value, 3);
+    assert.equal(answerOf("=(1+\n2)").value, 3);
+    assert.equal(answerOf("=SUM(1,2)\n").value, 3);
+    assert.equal(answerOf("=1\r+2").value, 3);
+    assert.equal(answerOf("=\nA2", [[7]]).value, 7);
+  });
+  it("keeps a line break inside a text literal as a character", () => {
+    assert.equal(answerOf('="a\nb"').value, "a\nb");
+    assert.equal(answerOf('=LEN(\n"a\r\nb")').value, 4);
+    assert.equal(answerOf('=IF(A2>0,\n"yes\nno",\n"n")', [[1]]).value, "yes\nno");
+  });
+  it("reads a defined name's formula broken over lines", () => assert.equal(answerOf("=TWICE(\n3)").value, 6));
+  it("still reads a break between two references as their intersection, as a space is", () => {
+    const rows = [
+      [1, 2],
+      [3, 4],
+    ];
+    assert.equal(answerOf("=SUM(A2:B3\nB2:B3)", rows).value, answerOf("=SUM(A2:B3 B2:B3)", rows).value);
+  });
+});
+
+describe("lineBreaksAsSpaces", () => {
+  it("turns each break outside quotes into one space, a CR LF pair included", () => {
+    assert.equal(lineBreaksAsSpaces("SUM(\n1,\r\n2,\r3)"), "SUM( 1, 2, 3)");
+    assert.equal(lineBreaksAsSpaces("1+\n\n2"), "1+  2");
+  });
+  it("leaves the breaks inside a text literal or a quoted sheet name, a doubled quote kept inside", () => {
+    assert.equal(lineBreaksAsSpaces('"a\nb"&\n"c""\nd"'), '"a\nb"& "c""\nd"');
+    assert.equal(lineBreaksAsSpaces("'My\nSheet'!A1+\n1"), "'My\nSheet'!A1+ 1");
+    assert.equal(lineBreaksAsSpaces("\"it's\n\"&\n'S'!A1"), "\"it's\n\"& 'S'!A1");
+  });
+  it("leaves an unclosed quote's rest as it is, and a formula without a break unchanged", () => {
+    assert.equal(lineBreaksAsSpaces('1&"a\nb'), '1&"a\nb');
+    assert.equal(lineBreaksAsSpaces(""), "");
+    const plain = "SUM( 1, 2)";
+    assert.equal(lineBreaksAsSpaces(plain), plain);
+  });
+});
+
+const SEED = Number(process.env["LINE_BREAK_SEED"] ?? Date.now() % 1_000_000);
+const CASES = 60;
+// Formulas whose spaces all lie outside quotes, so each may be written as a line break.
+const SPACED = [
+  "=SUM( 1, 2 )",
+  "=XLOOKUP( 2, {1;2;3}, {4;5;6} )",
+  "=LET( x, A2, y, x * 2, x + y )",
+  '=IF( A2 > 0, "pos", "neg" )',
+  "=INDEX( A2:B3, 2, 1 ) & B2",
+  "=MATCH( 3, A2:A3, 0 )",
+  "=SUMPRODUCT( A2:A3, B2:B3 ) ^ 2",
+  "=1 + 2 * ( 3 - A2 )",
+  '=TEXTJOIN( "-", TRUE, A2:B3 )',
+  "=TWICE( A2 ) + 1",
+];
+const BREAKS = ["\n", "\r\n", "\r", " \n", "\n\n"];
+
+describe("a formula with its spaces written as line breaks", () => {
+  it(`answers as with the spaces (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    const rows = [
+      [1, 2],
+      [3, 4],
+    ];
+    Array.from({ length: CASES }).forEach(() => {
+      const spaced = pick(random, SPACED);
+      const broken = spaced.replaceAll(" ", () => (random() < 0.5 ? pick(random, BREAKS) : " "));
+      assert.deepEqual(answerOf(broken, rows).value, answerOf(spaced, rows).value, JSON.stringify(broken));
+    });
+  });
+});
