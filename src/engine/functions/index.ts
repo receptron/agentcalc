@@ -216,5 +216,6 @@ import "./graph-flows";
 import "./geometry";
 import "./concentration";
 import "./control-chart";
+import "./trend-tests";
 
 export { functionRegistry } from "../registry";
