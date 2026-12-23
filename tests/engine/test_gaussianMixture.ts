@@ -20,7 +20,7 @@ import {
   type MixtureRequest,
 } from "../../src/engine/functions/gaussian-mixture-table-math.ts";
 import { mixtureLloyd, trial } from "../../src/engine/functions/mixture-kmeans-math.ts";
-import { EM_ITERATIONS, estimated } from "../../src/engine/functions/gaussian-mixture-math.ts";
+import { EM_ITERATIONS, estimated, fitMixture } from "../../src/engine/functions/gaussian-mixture-math.ts";
 import { mersenneTwister } from "../../src/engine/functions/mt19937.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -409,5 +409,13 @@ describe("GAUSSIAN.MIXTURE's limits", () => {
     const unused = (): number => assert.fail("the fit should not start");
     assert.deepEqual(mixtureTable({ ...request, data: tall, part: "proba", nextWord: unused }), NUM_ERROR);
     assert.ok(Array.isArray(mixtureTable({ ...request, data: tall, nextWord: mersenneTwister(0) })));
+  });
+
+  it("refuses an iteration cap the work was not planned for before fitting, and starts one from 1 to max_iter", () => {
+    const unused = (): number => assert.fail("the fit should not start");
+    [0, -1, 1.5, EM_ITERATIONS + 1, 2 ** 32, NaN, Infinity].forEach((iterations) =>
+      assert.equal(fitMixture(BLOBS, 2, "full", unused, iterations), undefined, String(iterations)),
+    );
+    [1, EM_ITERATIONS].forEach((iterations) => assert.throws(() => fitMixture(BLOBS, 2, "full", unused, iterations), String(iterations)));
   });
 });

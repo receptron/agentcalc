@@ -105,9 +105,13 @@ function emIteration(x: Matrix, state: EmState, type: CovarianceType): EmState {
   return { parameters, bound: e.meanLogLikelihood, converged, iterations: state.iterations + 1, failed: false };
 }
 
-/** The mixture fitted from the k-means start in at most `iterations` EM steps (max_iter); undefined when a covariance
- *  is ill-defined at any step. */
+/** Whether `iterations` is a cap the work bound was charged for: a whole number from 1 to EM_ITERATIONS. */
+const isIterationCap = (iterations: number): boolean => Number.isInteger(iterations) && iterations >= 1 && iterations <= EM_ITERATIONS;
+
+/** The mixture fitted from the k-means start in at most `iterations` EM steps (max_iter); undefined for any other cap
+ *  than isIterationCap's, or when a covariance is ill-defined at any step. */
 export function fitMixture(rows: Matrix, count: number, type: CovarianceType, nextWord: () => number, iterations = EM_ITERATIONS): MixtureFit | undefined {
+  if (!isIterationCap(iterations)) return undefined;
   const start = estimated(rows, kMeansStart(rows, count, nextWord), type);
   if (!start) return undefined;
   const initial = { ...start, weights: start.weights.map((value) => value / rows.length) };

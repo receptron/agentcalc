@@ -192,7 +192,7 @@ def exact_sum_edges():
 def trial_edges():
     """k-means++ trials where the norm form cancels below its recompute threshold; the far row's products are exact in any order."""
     tables = [
-        [[1e8], [1e8 + 1], [-2e8 - 1]],
+        [[1e8], [1e8 + 1], [-2e8 - 1], [1e8 + 10001], [1e8 + 20001]],
         [[1e8, 3.0, 0.0, 0.0], [1e8 + 1, 3.0, 0.0, 0.0], [-2e8 - 1, -6.0, 0.0, 0.0]],
         [[1e8, 0.5, 3.0, 0.5, 7.0, 0.25, 1.0, 2.0, 1.0], [1e8 + 1, 0.0, 3.0, 0.5, 7.0, 0.0, 1.0, 2.0, 1.0], [-2e8, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]],
     ]
