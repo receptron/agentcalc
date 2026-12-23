@@ -220,5 +220,6 @@ import "./trend-tests";
 import "./sample-shape";
 import "./forecast-evaluation";
 import "./croston";
+import "./conformal";
 
 export { functionRegistry } from "../registry";
