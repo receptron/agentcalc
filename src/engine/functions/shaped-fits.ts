@@ -14,7 +14,7 @@ import { percentileInclusive } from "./analysis-math";
 import { twoSum } from "./double-double-math";
 import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
-import { numpySum } from "./numpy-sum";
+import { numpyMean, numpySum } from "./numpy-sum";
 import { sampleStandardised, type Standardised } from "./sampleStandardised";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
 import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
