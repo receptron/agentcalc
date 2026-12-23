@@ -9,18 +9,21 @@ be a line).
 
 ## Change
 
-- `src/engine/functions/oversizedBlock.ts` (pure): `gridUnlessOversized` keeps the stored cells of a reference past the
-  engine's layout cap (`isTooLargeToLayOut`) and lays out every other one exactly as before; `oversizedLineOf` is
-  `#VALUE!` for such a block (it can never be one row or one column); `laidOutRows` is `#NUM!` for it, the engine's
-  answer wherever a table is too large to lay out (`alignedRows`, `blockCompleteRows`).
-- `table-args.ts`: `cellGridUnlessOversized` reads an argument that way.
+- `src/engine/functions/oversizedBlock.ts` (pure): `gridUnlessOversized` reads the stored cells of a reference only
+  when its written size passes the engine's layout cap (`isTooLargeToLayOut`), keeps them when they have no fillers,
+  and lays out every other reference exactly as before, without reading it twice; `oversizedLineOf` is `#VALUE!` for
+  such a block (it can never be one row or one column); `laidOutRows` is `#NUM!` for it.
+- `table-args.ts`: `cellGridUnlessOversized` reads an argument that way, sizing it from its written bounds; a name or
+  other reference with no bounds is laid out as before.
 - `repeated-measures.ts`, `multivariate-tests.ts`: the five handlers read through it. The first error cell
   (`blockFirstError`) and every check before the table is read keep their order.
 
 ## Decision
 
-A table too large to lay out answers `#NUM!` rather than whatever the dense read would answer over its stored rows:
-the dense read cannot run there, and `#NUM!` is what the other readers of such a table answer.
+A table too large to lay out answers `#NUM!`, after every earlier check of its function, rather than whatever the dense
+read would answer over its stored rows: the dense read cannot run there. These handlers use the same cap as
+`alignedRows` and `blockCompleteRows`, which answer `#NUM!` past it too, though `blockCompleteRows` does so only where a
+complete row survives.
 
 ## Left out
 

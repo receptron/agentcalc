@@ -1,8 +1,8 @@
 /**
  * A table argument laid out row by row, except a reference holding more places than the engine lays out
  * (completeRows.ts), which is kept as its stored cells (sparseCells.ts). Such a block still answers its first error
- * cell (cellBlock.ts); it is never one row or one column, so read as a line it is #VALUE!, and read as a table it is
- * #NUM!, as the engine answers wherever a table is too large to lay out. Pure.
+ * cell (cellBlock.ts); it is never one row or one column, so read as a line it is #VALUE!; read as a table it is #NUM!,
+ * the cap's answer, after every earlier check of its reader. Pure.
  */
 
 import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -13,11 +13,17 @@ import { isTooLargeToLayOut } from "./completeRows";
 
 const isOversized = (block: CellBlock): block is SparseGrid => !Array.isArray(block);
 
-/** The stored cells when they stand for a block too large to lay out and hold no filler (a value at every place not
- *  kept, whose first error cell `blockFirstError` would miss); else the block laid out. */
-export function gridUnlessOversized(stored: SparseGrid | null | undefined, layOut: () => CellArray): CellBlock {
-  const rows = stored && stored.columns > 0 ? stored.size / stored.columns : 0;
-  return stored && stored.fillers === undefined && isTooLargeToLayOut(rows, stored.columns) ? stored : layOut();
+/** A reference's height and width, as written. */
+export interface ReferenceSize {
+  rows: number;
+  columns: number;
+}
+
+/** The stored cells of a reference too large to lay out, read only then and kept only without fillers (a value at
+ *  every place not kept, whose first error cell `blockFirstError` would miss); every other block laid out. */
+export function gridUnlessOversized(size: ReferenceSize | null, readStored: () => SparseGrid | null | undefined, layOut: () => CellArray): CellBlock {
+  const stored = size && isTooLargeToLayOut(size.rows, size.columns) ? readStored() : null;
+  return stored && stored.fillers === undefined ? stored : layOut();
 }
 
 /** The block as one row or one column through `lineOf`; #VALUE! for a block too large to lay out. */

@@ -7,10 +7,12 @@ import assert from "node:assert/strict";
 import { gridUnlessOversized, laidOutRows, oversizedLineOf } from "../../src/engine/functions/oversizedBlock.ts";
 import { isTooLargeToLayOut } from "../../src/engine/functions/completeRows.ts";
 import type { SparseGrid } from "../../src/engine/sparseCells.ts";
-import { NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellArray, CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
+import "../../src/engine/index.ts";
+import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 
 const COLUMNS = 16384;
 const LAID_OUT: CellArray = [[1, 2]];
@@ -18,29 +20,39 @@ const lastLaidOutRows = (): number => {
   const rows = Array.from({ length: COLUMNS }, (_, at) => at + 1).find((count) => isTooLargeToLayOut(count, COLUMNS));
   return (rows ?? 1) - 1;
 };
-const stored = (rows: number, columns = COLUMNS, extra: Partial<SparseGrid> = {}): SparseGrid => ({
-  size: rows * columns,
-  columns,
-  places: [0],
-  values: [1],
-  ...extra,
-});
-const read = (grid: SparseGrid | null | undefined): CellArray | SparseGrid => gridUnlessOversized(grid, () => LAID_OUT);
+const stored = (rows: number, extra: Partial<SparseGrid> = {}): SparseGrid => ({ size: rows * COLUMNS, columns: COLUMNS, places: [0], values: [1], ...extra });
 const flatLine = (grid: CellArray): CellValue[] => grid.flat();
 
+/** gridUnlessOversized over a reference of `rows` rows (none: no size), its stored read giving `grid`, and whether
+ *  that read was asked for. */
+function readOf(rows: number | null, grid: SparseGrid | null | undefined): { block: CellArray | SparseGrid; storedRead: boolean } {
+  let storedRead = false;
+  const block = gridUnlessOversized(
+    rows === null ? null : { rows, columns: COLUMNS },
+    () => {
+      storedRead = true;
+      return grid;
+    },
+    () => LAID_OUT,
+  );
+  return { block, storedRead };
+}
+
 describe("gridUnlessOversized", () => {
-  it("lays out a reference with no stored read, one at the cap, one with no columns and one with fillers", () => {
-    const atCap = lastLaidOutRows();
+  const atCap = lastLaidOutRows();
+
+  it("lays out a reference of no known size or one at the cap without reading its stored cells", () => {
     assert.ok(atCap > 0 && !isTooLargeToLayOut(atCap, COLUMNS) && isTooLargeToLayOut(atCap + 1, COLUMNS));
-    [null, undefined, stored(atCap), stored(atCap + 1, 0), stored(atCap + 1, COLUMNS, { fillers: [""] })].forEach((grid) => assert.equal(read(grid), LAID_OUT));
+    [null, atCap].forEach((rows) => assert.deepEqual(readOf(rows, stored(atCap + 1)), { block: LAID_OUT, storedRead: false }));
   });
 
-  it("keeps the stored cells of a block one row past the cap, without laying it out", () => {
-    const grid = stored(lastLaidOutRows() + 1);
-    assert.equal(
-      gridUnlessOversized(grid, () => assert.fail("laid out")),
-      grid,
-    );
+  it("keeps the stored cells of a reference one row past the cap", () => {
+    const grid = stored(atCap + 1);
+    assert.deepEqual(readOf(atCap + 1, grid), { block: grid, storedRead: true });
+  });
+
+  it("lays out a reference past the cap that has no stored read or whose stored read has fillers", () => {
+    [null, undefined, stored(atCap + 1, { fillers: [""] })].forEach((grid) => assert.equal(readOf(atCap + 1, grid).block, LAID_OUT));
   });
 });
 
@@ -108,5 +120,79 @@ describe("the repeated-measures and multivariate tests on a block too large to l
       answersOf(formulas, sheet),
       formulas.map(() => NA_ERROR.code),
     );
+  });
+});
+
+const FLAGGED = [
+  `ANOVA.RM(${BLOCK},${BLOCK},${BLOCK},,1/0)`,
+  `MANOVA(${BLOCK},${COLUMN},1/0)`,
+  `BOXM.TEST(${BLOCK},${COLUMN},1/0)`,
+  `HOTELLING.TEST(${BLOCK},${BLOCK},1/0)`,
+  `MAUCHLY.TEST(${BLOCK},1/0)`,
+];
+const SECOND_SHEET: SheetData = { name: "T", data: [[{ v: 1 }], [{ v: "=NA()" }], [{ v: "=1/0" }]] };
+
+describe("the order of their checks on a block too large to lay out", () => {
+  it("answers a flag's error before the block's shape or size, as a small block does", () => {
+    assert.deepEqual(
+      answersOf(FLAGGED),
+      FLAGGED.map(() => DIV_ZERO_ERROR.code),
+    );
+    const small = FLAGGED.map((formula) => formula.replaceAll(BLOCK, "S!A1:B3").replaceAll(COLUMN, "S!A1:A3"));
+    assert.deepEqual(
+      answersOf(small),
+      FLAGGED.map(() => DIV_ZERO_ERROR.code),
+    );
+  });
+
+  it("answers the first of two error cells in reading order, before the flag", () => {
+    const sheet: SheetData[] = [{ name: "S", data: [...ROWS, [{ v: 1 }, { v: "=1/0" }], [{ v: "=NA()" }, { v: 2 }]] }];
+    assert.deepEqual(
+      answersOf(FLAGGED, sheet),
+      FLAGGED.map(() => DIV_ZERO_ERROR.code),
+    );
+    const flaggedTrue = FLAGGED.map((formula) => formula.replace("1/0)", "TRUE)"));
+    assert.deepEqual(
+      answersOf(flaggedTrue, sheet),
+      FLAGGED.map(() => DIV_ZERO_ERROR.code),
+    );
+  });
+
+  it("answers an error in the second argument after clean oversized data", () => {
+    const formulas = [`MANOVA(${BLOCK},T!A1:A1048576)`, `BOXM.TEST(${BLOCK},T!A1:A1048576)`, `HOTELLING.TEST(${BLOCK},T!A1:XFD262144)`];
+    assert.deepEqual(
+      answersOf(formulas, [...SHEET, SECOND_SHEET]),
+      formulas.map(() => NA_ERROR.code),
+    );
+  });
+});
+
+/** A context whose references are small and whose stored-cell reader must not be asked. */
+function smallContext(name: string): FunctionContext {
+  return {
+    functionName: name,
+    getCellValue: () => 0,
+    getRangeValues: () => [],
+    getRangeGrid: () => [
+      [1, 2],
+      [3, 5],
+    ],
+    getSparseRangeValues: (range) => assert.fail(`stored cells of ${range} read`),
+    evaluateFormula: () => false,
+  };
+}
+
+describe("a reference within the cap", () => {
+  const calls: readonly (readonly [string, string[]])[] = [
+    ["ANOVA.RM", ["A1:A2", "B1:B2", "C1:C2"]],
+    ["MANOVA", ["A1:B2", "C1:C2"]],
+    ["BOXM.TEST", ["A1:B2", "C1:C2"]],
+    ["HOTELLING.TEST", ["A1:B2", "C1:D2"]],
+    ["MAUCHLY.TEST", ["A1:B2"]],
+  ];
+  calls.forEach(([name, args]) => {
+    it(`${name} lays it out without reading its stored cells`, () => {
+      assert.ok(functionRegistry.get(name)?.handler(args, smallContext(name)) !== undefined);
+    });
   });
 });

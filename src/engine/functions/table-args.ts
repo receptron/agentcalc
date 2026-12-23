@@ -76,8 +76,13 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
 /** A table argument as `cellGrid` reads it, except a reference too large to lay out, kept as its stored cells. */
 export function cellGridUnlessOversized(args: string[], context: FunctionContext, index: number): CellBlock {
   const arg = requiredArg(context, args, index).trim();
-  const stored = isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null;
-  return gridUnlessOversized(stored, () => cellGrid(args, context, index));
+  const bounds = isGridReference(arg) ? parseRangeBounds(arg) : null;
+  const size = bounds && { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
+  return gridUnlessOversized(
+    size,
+    () => context.getSparseRangeValues?.(arg),
+    () => cellGrid(args, context, index),
+  );
 }
 
 /** A table argument as `cellGrid` reads it, except that a reference reaching past the sheet is kept as its stored
