@@ -21,6 +21,7 @@ const DIRECTION_TOLERANCE = 1e-10;
 const NMF_TOLERANCE = 1e-9;
 const NMF_ERROR_TOLERANCE = 1e-6;
 const SOLVE_TOLERANCE = 1e-12;
+const PADDING_ROWS = 6;
 const SMALLEST_SUBNORMAL = 2 ** -1074;
 
 interface SvdCase {
@@ -206,7 +207,9 @@ describe("columns too small for the sweeps to turn", () => {
     const along = Math.abs(dotOf(columnOf(svd.u, 1), [0, Math.SQRT1_2, Math.SQRT1_2]));
     assert.ok(1 - along <= Number.EPSILON, `u1 is ${1 - along} off (0,1,1)/√2`);
   });
+});
 
+describe("kept and completed directions beside rows of zeros, and their order", () => {
   it("resolves the same direction with a row of zeros below", () => {
     const tiny = 2 ** -60;
     const matrix = [
@@ -217,6 +220,28 @@ describe("columns too small for the sweeps to turn", () => {
     const padded = [...matrix, [0, 0]];
     [matrix, padded].forEach((table) => assert.ok(Math.abs(solvedSecond(table, columnOf(table, 1)) - 1) <= SOLVE_TOLERANCE));
     assert.deepEqual(columnOf(svdOf(padded).u, 1).slice(0, matrix.length), columnOf(svdOf(matrix).u, 1));
+  });
+
+  it("completes a spent column whether or not rows of zeros follow", () => {
+    const matrix = [
+      [1, 4 * Number.MIN_VALUE],
+      [0, 0],
+      [0, 2 ** -1023],
+    ];
+    const padded = [...matrix, ...Array.from({ length: PADDING_ROWS }, () => [0, 0])];
+    [matrix, padded].forEach((table) => assert.deepEqual(columnOf(svdOf(table).u, 1).slice(0, matrix.length), [0, 1, 0]));
+  });
+
+  it("orders two columns whose shifted lengths round to one unit by their own lengths", () => {
+    const small = 2 ** -51;
+    const svd = svdOf([
+      [2 ** 1023, 0, 0],
+      [0, small, 0],
+      [0, 0, small],
+      [0, 0, small],
+    ]);
+    assert.deepEqual(svd.values, [2 ** 1023, Math.SQRT2 * small, small]);
+    assert.deepEqual(columnOf(svd.v, 1), [0, 0, 1]);
   });
 
   it("completes a direction off a kept vector that comes after it", () => {

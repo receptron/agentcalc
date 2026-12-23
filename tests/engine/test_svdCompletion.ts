@@ -62,8 +62,8 @@ const entry = (random: Random, kind: number): number =>
 
 const HALF_EPSILON = Number.EPSILON / 2;
 
-/** A block of entries near ε in size beside a 1: Jacobi stops rotating before the block's columns are orthogonal, so
- *  the vectors before a completed one can be far from orthonormal. */
+/** A block of entries near ε in size beside a 1: its singular values sit at or below σmax·ε, where U mixes vectors the
+ *  sweeps kept with completions. */
 function nearEpsilonBlock(random: Random): Matrix {
   const size = 3 + Math.floor(random() * NEAR_EPSILON_SIZES);
   return Array.from({ length: size }, (_, row) =>
@@ -198,15 +198,15 @@ describe("a tall table whose rows all tie", () => {
   });
 });
 
-/** Rows near ε in size, two runs of them past the cap, beside a 1: the vectors before the completed one are far from
- *  orthonormal, so the projection reaches their complement only from some coordinates. */
+/** Rows near ε in size, two runs of them past the cap, beside a 1: the completion's projection reaches the complement
+ *  only from some coordinates. */
 function correlatedNearEpsilon(): Matrix {
   const run = 33;
   const repeated = (row: number[]): Matrix => Array.from({ length: run }, () => [...row]);
   return [[1, 0, 0, 0], ...repeated([0, 0.14 * Number.EPSILON, 0.2 * Number.EPSILON, 0]), ...repeated([0, 0.14 * Number.EPSILON, 0, 0]), [0, 0, 0, 0]];
 }
 
-/** The largest |qᵢ·qⱼ − δᵢⱼ| over the completed columns i of `q` (those whose σ is at or below σmax·ε) and every j. */
+/** The largest |qᵢ·qⱼ − δᵢⱼ| over the columns i of `q` whose σ is at or below σmax·ε (kept or completed) and every j. */
 function completedDeparture(q: Matrix, values: readonly number[]): number {
   const columns = values.map((_, index) => column(q, index));
   const floor = (values[0] ?? 0) * Number.EPSILON;
@@ -217,7 +217,7 @@ function completedDeparture(q: Matrix, values: readonly number[]): number {
   );
 }
 
-describe("a completion off vectors far from orthonormal, in a table longer than the cap", () => {
+describe("a completion beside vectors near ε in size, in a table longer than the cap", () => {
   it("is a unit vector orthogonal to every other column of U for the tall table", () => {
     const svd = singularValueDecomposition(correlatedNearEpsilon());
     assert.ok(!isSpreadsheetErrorValue(svd));
@@ -272,7 +272,7 @@ const FIXTURES: readonly (readonly [string, Matrix, readonly number[]])[] = [
     [1],
   ],
   [
-    "vectors near ε in size, far from orthogonal",
+    "vectors near ε in size",
     [
       [1, 0, 0, 0],
       [0, HALF_EPSILON, 2 * HALF_EPSILON, 0],
