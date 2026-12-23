@@ -1,6 +1,6 @@
 /**
  * The units TREATMENT.EFFECT fits in. With a constant in every model, predictions do not depend on where a covariate
- * starts or on its units, and each arm's POM moves with that arm's outcomes alone. So each covariate is brought near 1,
+ * starts or on a power-of-two change of its units, and each arm's POM moves with that arm's outcomes alone. So each covariate is brought near 1,
  * centred (its mean taken of the deviations from an observed value) and brought near 1 again; each arm regression has its own basis, the covariates centred on that arm's rows;
  * and each arm's outcomes are taken about the arm's first outcome (its origin, so a constant arm leaves exact zeros)
  * and brought near 1 in their own units. Every scaling is by a power of two, so exact, and the answers are carried

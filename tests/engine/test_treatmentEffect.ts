@@ -5,8 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { fittedPropensities, propensityScores, treatmentEffect } from "../../src/engine/functions/treatment-effect-math.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { fittedPropensities, propensityScores, treatmentEffect, type TreatmentEffect } from "../../src/engine/functions/treatment-effect-math.ts";
 import { METHODS } from "../../src/engine/functions/treatment-effect-weights-math.ts";
 import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
@@ -381,10 +381,29 @@ describe("TREATMENT.EFFECT and PROPENSITY at a large origin", () => {
   const shifted = xs.map((x) => x + 8000000000004000);
 
   it("keeps the scores and estimates when an exact shift leaves the covariate's values close together", () => {
+    assert.ok(Array.isArray(propensityScores(ts, [xs])));
+    METHODS.forEach((method) => assert.ok(!isSpreadsheetErrorValue(treatmentEffect({ ys, ts, columns: [xs] }, method, "ate")), method));
     assert.deepEqual(propensityScores(ts, [shifted]), propensityScores(ts, [xs]));
     METHODS.forEach((method) =>
       assert.deepEqual(treatmentEffect({ ys, ts, columns: [shifted] }, method, "ate"), treatmentEffect({ ys, ts, columns: [xs] }, method, "ate"), method),
     );
+  });
+});
+
+describe("TREATMENT.EFFECT on a near-collinear design", () => {
+  const ys = [1, -1, -1, 1, 1.4, 1.4, 1.4, 1.4];
+  const ts = [0, 0, 0, 0, 1, 1, 1, 1];
+  const xs = [1, 1, -1, -1, 1, 1, -1, -1];
+  const hs = [1, -1, 1, -1, 3, 1, 3, 1];
+  const nearX = (unit: number): number[] => xs.map((x, i) => unit * (x + 2 ** -25 * (hs[i] ?? 0)));
+  const raAt = (unit: number): TreatmentEffect | SpreadsheetError => treatmentEffect({ ys, ts, columns: [xs, nearX(unit)] }, "ra", "ate");
+
+  it("gives RA's analytic error, and the same digits for a power-of-two change of units", () => {
+    const plain = raAt(1);
+    assert.ok(!isSpreadsheetErrorValue(plain));
+    const error = plain.errors[0];
+    assert.ok(error !== undefined && close(error.mantissa * 2 ** error.exponent, Math.SQRT1_2), JSON.stringify(error));
+    assert.deepEqual(raAt(4), plain);
   });
 });
 
