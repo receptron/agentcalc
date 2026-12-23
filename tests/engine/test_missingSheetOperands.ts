@@ -82,6 +82,12 @@ describe("missingSheetOperand, where no operand stands alone on a missing sheet"
       "NA(): - (Missing!A1)",
       "NA():--Missing!A1",
       "NA()+Missing!A1+[1]D!A1",
+      "NA()+Missing!A1+'[1]Data Sheet'!A1",
+      "NA()+@-Missing!A1",
+      "NA():@-Missing!A1",
+      "NA():.-Missing!A1",
+      "NA():.+Missing!A1",
+      "@Missing!A1",
       "NA()+'[Book.xlsx]D'!A1",
       "NA()+'[1]Data Sheet'!A1",
       "NA()+[1]D!A1",
@@ -217,6 +223,11 @@ const KEPT: readonly (readonly [string, CellValue])[] = [
   ["=(1/0):-Missing!B1", "#DIV/0!"],
   ["=1:-Missing!A1", "#VALUE!"],
   ["=NA(): - (Missing!A1)", "#N/A"],
+  ["=NA()+@-Missing!A1", "#N/A"],
+  ["=NA():@-Missing!A1", "#N/A"],
+  ["=1:@-Missing!A1", "#VALUE!"],
+  ["=NA()+Missing!A1+'[1]Data Sheet'!A1", "#N/A"],
+  ["=NA():.-Missing!A1", "#N/A"],
 ];
 
 describe("a missing sheet that is not an operand standing alone, in the engine", () => {

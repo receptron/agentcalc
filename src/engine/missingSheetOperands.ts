@@ -51,24 +51,31 @@ function missingReferenceAlone(operand: string, sheetNames: readonly string[]): 
 export function missingSheetOperand(written: string, sheetNames: readonly string[] | undefined): string | undefined {
   if (sheetNames === undefined || !written.includes("!")) return undefined;
   const tokens = formulaTokens(written);
-  if (tokens.some((token) => token.kind === "other" && token.text === "[")) return undefined;
+  if (tokens.some(holdsBracket)) return undefined;
   const start: Split = { depth: 0, operands: [[]] };
   const operands = tokens.reduce(splitAfter, start).operands.map((pieces) => pieces.join(""));
-  const ends = rangeEnds(operands);
+  const afterValue = followsValue(operands);
   return operands
-    .map((operand, at) => (ends[at] === true ? undefined : missingReferenceAlone(operand, sheetNames)))
+    .map((operand, at) => (afterValue[at] === true ? missingReferenceAlone(operand, sheetNames) : undefined))
     .find((reference) => reference !== undefined);
 }
 
-/** For each operand, whether it ends a range: the last operand before it with text, its signs passed over, ends in `:`. */
-function rangeEnds(operands: readonly string[]): boolean[] {
-  const ends: boolean[] = [];
+// What a value can end with, so the operator after it is a binary one: a name, number, error, bracket, text or percent.
+const VALUE_END = /[\p{L}\p{N}_)"}%!?]$/u;
+
+/** For each operand, whether it starts the formula or follows a value, its signs passed over; anything else (`:`, `:.`,
+ *  `@`) binds it to another operator. */
+function followsValue(operands: readonly string[]): boolean[] {
+  const follows: boolean[] = [];
   operands.forEach((_, at) => {
     const before = operands[at - 1]?.trim();
-    ends.push(before === undefined ? false : before === "" ? (ends[at - 1] ?? false) : before.endsWith(":"));
+    follows.push(before === undefined ? true : before === "" ? (follows[at - 1] ?? true) : VALUE_END.test(before));
   });
-  return ends;
+  return follows;
 }
+
+/** Whether `token` holds a `[`: a structured reference, or another workbook's name quoted or not. */
+const holdsBracket = (token: FormulaToken): boolean => (token.kind === "other" || token.kind === "sheet") && token.text.includes("[");
 
 const asRefError = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? REF_ERROR : value);
 
