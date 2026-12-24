@@ -1,7 +1,7 @@
 /**
  * The array operands a choosing call's decision calculated (`RANDARRAY(1,A2)` in `IF(RANDARRAY(1,A2)<0.2,1,2)`), noted
  * while it decides. A decision a table settles leaves the call to be taken element by element, which calculates those
- * operands again: they are then kept for the cell being calculated (readAheadValues.ts) and taken there, so an operand
+ * operands again: they are then kept in the reader's scope (readAheadValues.ts) and taken there, so an operand
  * that draws is drawn once. A decision one value settles keeps nothing, as the call is not taken over its operands.
  */
 import type { CellCoordinates } from "./cellCoordinates";
@@ -39,9 +39,9 @@ const keyOf = (text: string): string => readAheadKey("OPERAND", [text], 0);
 const isManyCellTable = (value: FormulaValue): boolean => isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1);
 
 /** Keeps the operands a decision noted that answered tables of more than one cell, for the call's own calculation over
- *  them to take. A one-cell answer is left out: the call over it is read again by its own function, which reads it anew. */
-export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[]): void =>
-  noted.filter(({ value }) => isManyCellTable(value)).forEach(({ text, value }) => keepReadAhead(cell, keyOf(text), value));
+ *  them to take, where the reader's argument is the choice `choice` itself (readAheadValues.ts). A one-cell answer is left out: the call over it is read again by its own function, which reads it anew. */
+export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void =>
+  noted.filter(({ value }) => isManyCellTable(value)).forEach(({ text, value }) => keepReadAhead(cell, keyOf(text), value, choice));
 
 /** An operand's value kept by a decision, taken now; undefined when none is kept for it. */
 export const takeDecidingOperand = (cell: CellCoordinates | undefined, text: string): { value: FormulaValue } | undefined => takeReadAhead(cell, keyOf(text));

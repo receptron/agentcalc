@@ -13,9 +13,14 @@ reaches still drew twice.
 
 - `decidingOperands.ts` (new): while `chosenOf` decides, every call operand `arrayEvaluation.ts`'s `callValue`
   calculates is noted for that decision (the innermost, when decisions nest). When the decision gives up (null), the
-  operands noted that answered tables of more than one cell are kept in the read-ahead scope (`readAheadValues.ts`)
-  under their text; `callValue` takes one kept for its operand before calculating it. A decision one value settles keeps
-  nothing, since the call is not then taken over its operands.
+  operands noted that answered tables of more than one cell are kept under their text (`readAheadValues.ts`), and
+  `callValue` takes one kept for its operand before calculating it. A decision one value settles keeps nothing, since
+  the call is not then taken over its operands.
+- The store's rule from #572 holds unchanged: a value is kept only in the scope a reader opens around its deciding and
+  calculating of one argument, and only where that argument is the choice itself; it is taken in that scope only.
+  `statistical.ts` (SUM, COUNT, AGGREGATE and the other list readers) now opens that scope around an argument written
+  as a choosing call, beside `referenced`, ROWS / COLUMNS and AREAS, which already did. Other arguments are read
+  without one, so a chain of cells through them costs no more stack.
 - A one-cell answer is left out: there the call over its operands answers one value and is read again by its own
   function, which calculates the operand anew, so a value kept would be taken by the wrong reading.
 

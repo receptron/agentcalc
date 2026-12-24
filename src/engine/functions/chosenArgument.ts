@@ -146,7 +146,7 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   const placed = (args: string[]): PlacedArguments => placedArguments(args, (text) => notingOperands(operands, () => evaluateDeciding(text)));
   const reading = chosenReading(arg, { placed, decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression });
   // Undecided once it has calculated an argument, the call is taken over its operands, which then take what was calculated.
-  if (reading === null) keepDecidingOperands(context.currentCell, operands);
+  if (reading === null) keepDecidingOperands(context.currentCell, operands, arg);
   return reading;
 }
 

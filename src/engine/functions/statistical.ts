@@ -2,6 +2,7 @@
  * Statistical Functions
  */
 
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import type { DateOrder } from "../timeText";
 
 import { alignedValueRange } from "../alignedRange";
@@ -72,6 +73,19 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
+const OPENS_WITH_CHOICE = /^\s*(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)\s*\(/i;
+
+/** `argumentValues` of a choosing call, its deciding and calculating sharing one scope (readAheadValues.ts). Only a choice
+ *  keeps anything there, so other arguments are read without one and cost no more stack. */
+function choiceArgumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    return argumentValues(arg, context, readRange);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
 const EMPTY_ARGUMENT_VALUES: Readonly<Record<EmptyListReading, ArgumentValue[]>> = {
   zero: [{ value: 0, isScalar: true }],
   valueError: [{ value: VALUE_ERROR, isScalar: true }],
@@ -81,7 +95,8 @@ const EMPTY_ARGUMENT_VALUES: Readonly<Record<EmptyListReading, ArgumentValue[]>>
 export const collectArgumentValues = (args: string[], context: FunctionContext, readRange: RangeGetter): ArgumentValue[] =>
   args.flatMap((rawArg) => {
     const arg = rawArg?.trim();
-    return arg ? argumentValues(arg, context, readRange) : EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
+    if (!arg) return EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
+    return OPENS_WITH_CHOICE.test(arg) ? choiceArgumentValues(arg, context, readRange) : argumentValues(arg, context, readRange);
   });
 
 /** The numbers an aggregate reads from its arguments, or the first error among them in argument
