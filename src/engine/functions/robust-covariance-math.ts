@@ -3,8 +3,9 @@
  * `get_robustcov_results`: the sandwich (XᵀX)⁻¹ Xᵀ diag(ω) X (XᵀX)⁻¹, ω each residual squared, times
  * n / df for HC1, over 1 − h for HC2 and (1 − h)² for HC3, h the observation's leverage. It is built
  * from LINEST's own orthogonalisation, design = basis·R with an unnormalised orthogonal basis of
- * squared lengths D, so (XᵀX)⁻¹ = R⁻¹D⁻¹R⁻ᵀ and h = Σⱼ basisⱼ² / Dⱼ. The middle is the Gram matrix of each
- * observation's score in the coefficients' coordinates, so a variance is a sum of squares.
+ * squared lengths D, so (XᵀX)⁻¹ = R⁻¹D⁻¹R⁻ᵀ and h = Σⱼ basisⱼ² / Dⱼ. Where the caller's score source allows it and
+ * the design is within the exact scores' work budget, the middle is instead the Gram matrix of each observation's exact
+ * score in the coefficients' coordinates, so a variance is a sum of squares.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -12,8 +13,8 @@ import type { CellValue } from "../types";
 import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import { affordableExactDesign, coefficientScores, designRows, givenResiduals, refittedResiduals } from "./exact-scores-math";
-import { floatingScores, isSingularToRounding, scaledRows, weightedGram } from "./score-rows-math";
+import { coefficientScores, designRows, exactScoreInputs, GIVEN_RESIDUALS, type ScoreSource } from "./exact-scores-math";
+import { isSingularToRounding, unitWeights, weightedGram } from "./score-rows-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -28,15 +29,28 @@ export const LEVERAGE_ROUNDING = 1e-10;
 export const leverages = (basis: readonly number[][], squaredLengths: readonly number[], count: number): number[] =>
   Array.from({ length: count }, (_, row) => basis.reduce((sum, column, j) => sum + (column[row] ?? 0) ** 2 / (squaredLengths[j] ?? 1), 0));
 
-/** ω for each observation's score, which carries its residual already: 1 for HC0, n/df for HC1, and 1/(1 − h) or its
- *  square for HC2 and HC3; HC2 and HC3 with a leverage of 1 have none: #NUM!. */
-function scoreWeights(hats: readonly number[], type: RobustType, df: number): Read<number[]> {
-  if (type === "hc0") return hats.map(() => 1);
-  if (type === "hc1") return hats.map(() => hats.length / df);
+/** ω for each observation; HC2 and HC3 with a leverage of 1 have none: #NUM!. */
+function residualWeights(residuals: readonly number[], hats: readonly number[], type: RobustType, df: number): Read<number[]> {
+  const squares = residuals.map((residual) => residual * residual);
+  if (type === "hc0") return squares;
+  if (type === "hc1") return squares.map((square) => (square * residuals.length) / df);
   if (hats.some((hat) => 1 - hat <= LEVERAGE_ROUNDING)) return NUM_ERROR;
   const power = type === "hc2" ? 1 : 2;
-  return hats.map((hat) => 1 / (1 - hat) ** power);
+  return squares.map((square, row) => square / (1 - (hats[row] ?? 0)) ** power);
 }
+
+/** The sandwich's middle in the basis' coordinates: Σᵢ ωᵢ basisⱼᵢ basisₗᵢ / (Dⱼ Dₗ). */
+const middle = (basis: readonly number[][], squaredLengths: readonly number[], weights: readonly number[]): number[][] =>
+  basis.map((left, j) =>
+    basis.map(
+      (right, l) =>
+        dot(
+          left.map((value, row) => value * (weights[row] ?? 0)),
+          right,
+        ) /
+        ((squaredLengths[j] ?? 1) * (squaredLengths[l] ?? 1)),
+    ),
+  );
 
 /** A·M·Aᵀ. */
 export function congruent(a: readonly number[][], m: readonly number[][]): number[][] {
@@ -53,25 +67,24 @@ export function congruent(a: readonly number[][], m: readonly number[][]): numbe
 }
 
 /** The robust covariance of the kept coefficients, in the design's order; no residual degrees of freedom, or HC2 and HC3
- *  with a leverage of 1, is #NUM!. Each observation's score is taken into the coefficients' coordinates before its outer
- *  product: exactly where the design can be read so within the work budget, of the response's refitted residuals where
- *  `ys` (the response whose least-squares residuals these are) is given; else in doubles from the basis' coordinates. */
+ *  with a leverage of 1, is #NUM!. Where `source` allows exact scores and the design is within their work budget, the
+ *  middle is the Gram matrix of each observation's exact score in the coefficients' coordinates, weighted by ω with the
+ *  residual already in the score; else in the basis' coordinates in doubles. */
 export function robustCovariance(
   design: number[][],
   residuals: readonly number[],
   withConstant: boolean,
   type: RobustType,
-  ys?: readonly number[],
+  source: ScoreSource = GIVEN_RESIDUALS,
 ): Read<number[][]> {
   const { basis, squaredLengths, r, kept } = orthogonalise(design, withConstant);
   const df = residuals.length - basis.length;
   if (df <= 0) return NUM_ERROR;
-  const weights = scoreWeights(leverages(basis, squaredLengths, residuals.length), type, df);
+  const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
+  const weights = residualWeights(inputs === null ? residuals : unitWeights(residuals.length), leverages(basis, squaredLengths, residuals.length), type, df);
   if (isSpreadsheetErrorValue(weights)) return weights;
-  const exact = affordableExactDesign(design, kept, residuals.length, ys ?? residuals, ys !== undefined);
-  if (exact === null) return weightedGram(scaledRows(floatingScores(basis, squaredLengths, residuals, unitUpperInverse(r))), weights, basis.length, 1);
-  const factors = ys === undefined ? givenResiduals(residuals) : refittedResiduals(exact, ys);
-  return weightedGram(coefficientScores(exact, designRows(exact, factors)), weights, basis.length, 1);
+  if (inputs === null) return congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
+  return weightedGram(coefficientScores(inputs.exact, designRows(inputs.exact, inputs.factors)), weights, basis.length, 1);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
@@ -97,8 +110,7 @@ export const designOf = ({ ys, columns }: RegressionData, withConstant: boolean,
   withConstant ? [constant ? [...constant] : ys.map(() => 1), ...columns] : columns;
 
 /** A covariance of the kept coefficients from the design, the residuals and whether there is a constant. */
-/** A covariance of the fit of `ys` on the design, whose least-squares residuals `residuals` are. */
-export type CovarianceOf = (design: number[][], residuals: readonly number[], withConstant: boolean, ys: readonly number[]) => Read<number[][]>;
+export type CovarianceOf = (design: number[][], residuals: readonly number[], withConstant: boolean, source: ScoreSource) => Read<number[][]>;
 
 /** A robust covariance and the most restrictions its Wald F can test: a cluster covariance has rank at
  *  most G − 1, so it cannot test more. */
@@ -109,7 +121,7 @@ export interface RobustCovariance {
 
 /** HC0–HC3's covariance, which can test every coefficient. */
 export const hcCovariance = (type: RobustType): RobustCovariance => ({
-  covarianceOf: (design, residuals, withConstant, ys) => robustCovariance(design, residuals, withConstant, type, ys),
+  covarianceOf: (design, residuals, withConstant, source) => robustCovariance(design, residuals, withConstant, type, source),
   waldRank: Infinity,
 });
 
@@ -130,16 +142,16 @@ export function robustF(coefficients: readonly number[], covariance: Read<number
 /** LINEST's table with stats, its standard errors and F made robust: each kept coefficient's error the
  *  square root of its robust variance, F the Wald test of every coefficient but the constant; a
  *  covariance with no value puts its error in both. A variable left out keeps its 0. `design` is the
- *  fitted one, the constant's column first, and `ys` the response fitted on it. */
+ *  fitted one, the constant's column first, and `source` where its exact scores come from. */
 export function robustLinestTable(
   table: CellValue[][],
   fit: Regression,
   design: number[][],
-  ys: readonly number[],
+  source: ScoreSource,
   { covarianceOf, waldRank }: RobustCovariance,
 ): CellValue[][] {
   const kept = linestPlaces(fit).filter((place) => place.kept);
-  const covariance = covarianceOf(design, fit.residuals, fit.withConstant, ys);
+  const covariance = covarianceOf(design, fit.residuals, fit.withConstant, source);
   const errors = [...(table[1] ?? [])];
   kept.forEach((place, index) => {
     errors[place.column] = isSpreadsheetErrorValue(covariance) ? covariance : Math.sqrt(covariance[index]?.[index] ?? 0);

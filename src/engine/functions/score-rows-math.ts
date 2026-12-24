@@ -2,14 +2,13 @@
  * The middle of a sandwich covariance as the Gram matrix of rows in the coefficients' coordinates, where a variance is
  * a sum of squares. Cluster sums its factor-weighted design rows within each group and HAC over every run of up to
  * L + 1 neighbours, exactly, before exact-scores-math.ts takes them into those coordinates; HC uses each
- * observation's own row. Past the exact scores' budget, each observation's score is taken into those coordinates in
- * doubles and the group and run sums are exact sums of those doubles. Pure.
+ * observation's own row. Pure.
  */
 
 import { ROUNDING_ALLOWANCE } from "./collinearity";
 import type { DesignSums } from "./exact-scores-math";
 import { compensatedDot } from "./compensatedDot";
-import { exactSum, partialsSum, productPieces, roundedSum, scaledOf, withTerm } from "./exact-residual-math";
+import { productPieces, roundedSum, scaledOf } from "./exact-residual-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 const zeros = (size: number): bigint[] => Array.from({ length: size }, () => 0n);
@@ -39,47 +38,6 @@ export function windowSums({ rows, power, denominator }: DesignSums, span: numbe
   });
   return { rows: runs, power, denominator };
 }
-
-/** Each observation's score in the coefficients' coordinates, in doubles: R⁻¹ times basisⱼᵢ eᵢ / Dⱼ, each entry a
- *  compensated dot, so a group's or run's scores can be summed in those coordinates. */
-export const floatingScores = (
-  basis: readonly number[][],
-  squaredLengths: readonly number[],
-  residuals: readonly number[],
-  inverse: readonly number[][],
-): number[][] =>
-  residuals.map((residual, row) => {
-    const own = basis.map((column, j) => ((column[row] ?? 0) * residual) / (squaredLengths[j] ?? 1));
-    return inverse.map((weights) => compensatedDot(weights, own));
-  });
-
-/** The rows' exact sum in each coordinate, rounded once, so scores that cancel do so without rounding. */
-const exactRowSum = (rows: readonly (readonly number[])[], size: number): number[] =>
-  Array.from({ length: size }, (_, c) => exactSum(rows.map((row) => row[c] ?? 0)));
-
-/** Rows of doubles summed within each group. */
-export function floatingGroupSums(rows: readonly number[][], groups: readonly number[], count: number, size: number): number[][] {
-  const members = Array.from({ length: count }, (): number[][] => []);
-  rows.forEach((row, at) => members[groups[at] ?? 0]?.push(row));
-  return members.map((group) => exactRowSum(group, size));
-}
-
-/** Rows of doubles summed over every run of up to `span` neighbours that holds one, each coordinate's exact running sum
- *  (Shewchuk's partials) taking the next row's value and the first's away, so each run is its exact sum rounded once. */
-export function floatingWindowSums(rows: readonly number[][], span: number, size: number): number[][] {
-  const state = { partials: Array.from({ length: size }, (): number[] => []) };
-  return Array.from({ length: rows.length + span - 1 }, (_, end) => {
-    const [incoming, outgoing] = [rows[end], rows[end - span]];
-    state.partials = state.partials.map((partials, c) => {
-      const added = incoming ? withTerm(partials, incoming[c] ?? 0) : partials;
-      return outgoing ? withTerm(added, -(outgoing[c] ?? 0)) : added;
-    });
-    return state.partials.map(partialsSum);
-  });
-}
-
-/** Rows of doubles as scaled numbers, for the Gram matrix. */
-export const scaledRows = (rows: readonly number[][]): ScaledNumber[][] => rows.map((row) => row.map((value) => scaledOf(value)));
 
 const ZERO_SCORE: ScaledNumber = { mantissa: 0, exponent: 0 };
 

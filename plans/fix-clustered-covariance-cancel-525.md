@@ -9,18 +9,20 @@ cancel was lost: DID's constant in the issue's design had standard error 0 and `
 
 ## Change
 
-The middle of every sandwich is the Gram matrix of rows in the coefficients' coordinates, so every variance is a sum
-of squares. Within a work budget each row is an exact quotient of whole numbers, correctly rounded; past it, each
-observation's score is taken into those coordinates in doubles and summed there exactly.
+For unweighted fits within a work budget, the middle of the sandwich is the Gram matrix of rows in the
+coefficients' coordinates, so every variance is a sum of squares, each row an exact quotient of whole numbers,
+correctly rounded. Weighted fits and designs past the budget keep main's arithmetic, verbatim; #595 carries them.
 
 - `exact-scores-math.ts` reads each design column and the residuals bit for bit as whole numbers at one power of
   two, the column's lowest set bit, so whole-number data stays short. XᵀX of those whole numbers, G, is reduced by
   fraction-free Gauss-Jordan to det(G) and adj(G), exactly.
-- Where the caller gives the response whose least-squares residuals these are (OLS and WLS's fitted or whitened y,
-  PANELOLS's within y, DID's y in its fitted units), `refittedResiduals` replaces the rounded residuals by the exact
-  fit's: numerators det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ over det(G). A residual, or a group's residuals, that the exact
-  fit makes 0 or cancel are then so, however the fitted doubles rounded. IV2SLS's residuals are structural (y less
-  the endogenous columns, not the projected ones), so they are used as given.
+- Each caller names a `ScoreSource`. OLS, PANELOLS (its within y) and DID (y in its fitted units) give the response,
+  and `refittedResiduals` replaces the rounded residuals by the exact fit's: numerators det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ
+  over det(G). A residual, or a group's residuals, that the exact fit makes 0 or cancel are then so, however the
+  fitted doubles rounded. IV2SLS's residuals are structural (y less the endogenous columns, not the projected ones),
+  so they are used as given. WLS (and the fits built on it) gives none: its whitened products √wᵢ·xᵢ and √wᵢ·yᵢ round
+  before they reach the covariance, so an exact refit of those doubles is not the weighted fit's, and it keeps main's
+  arithmetic.
 - Each observation's residual times its design row is an exact whole-number row. Cluster (`groupSums`) sums those
   rows within each group, and HAC (`windowSums`) over every run of up to L + 1 neighbours, the ends' shorter runs
   included, each run the previous one with its next row added and its first taken away. A pair l apart shares
@@ -39,16 +41,13 @@ observation's score is taken into those coordinates in doubles and summed there 
   the normal doubles, or a coordinate that spans more, is summed from each product's exact pieces and rounded once.
   A middle near the largest double does not overflow on the way, and rows whose scores are parallel give a matrix of
   rank one to rounding however many rows there are.
-- The exact path has a work budget. `isExactAffordable` estimates the BigInt work, the elimination of G, the refitted
-  residuals, the scores' products and the Gram entries, from the column count, the bits of the widest whole number
-  (`columnBits`, read from the doubles without forming BigInts), the residuals' or response's bits and the count of
-  rows of sums. Past the budget, `floatingScores` takes each observation's score from the basis' coordinates into the
-  coefficients' by R⁻¹ in doubles (a compensated dot per entry); cluster sums them within each group and HAC over
-  each run exactly (`floatingGroupSums`, `floatingWindowSums`, Shewchuk's partials, a run rolled by adding and
-  removing a term), and `weightedGram` takes their outer products. Every variance is still a sum of squares, and an
-  independent block of columns cannot move the others' variances by its units.
+- The exact path has a work budget. `isExactAffordable` estimates the BigInt work, XᵀX of the whole numbers over every
+  row, the elimination of G, the refitted residuals, the scores' products and the Gram entries, from the column count,
+  the bits of the widest whole number (`columnBits`, read from the doubles without forming BigInts), the residuals' or
+  response's bits and the count of rows of sums. Past the budget the covariance is main's, verbatim: the scores in the
+  basis' coordinates and the congruence by R⁻¹.
 - `waldF` reads the tested block as correlations and eliminates the largest remaining pivot first
-  (`isSingularToRounding`). A pivot within rounding of 1 makes the block singular, and so does a variance that is
+  (`isSingularToRounding`). A pivot within the rounding of the unit diagonal makes the block singular, and so does a variance that is
   not positive. Read as correlations, the block's own scale can neither overflow nor underflow the test.
 
 ## Scope
@@ -59,16 +58,16 @@ finite-difference Hessian and score covariance, a different computation, and is 
 
 ## Verification
 
-- Old and new were compared with exact rational sandwiches over generated designs, the residuals given and refitted
-  from the response, and the fallback reached by an independent block of columns: every family is within rounding of
-  the exact value, HC2 and HC3 within the leverages' own rounding.
+- New and exact rational sandwiches were compared over generated designs, the residuals given and refitted from the
+  response: every family is within rounding of the exact value, HC2 and HC3 within the leverages' own rounding.
+- The doubles path was compared with main's code over generated designs, with the source set to the doubles and with
+  designs past the budget: every HC, cluster and HAC result is identical.
 - `tests/tools/generate_covariance_cancellation_reference.py` writes exact diagonals for cell-dummy designs with
   tiny and large residuals in two or three clusters, the issue's case first. `tests/engine/test_covarianceCancellation.ts`
   checks HC0-HC3, cluster and HAC against them, and DID's clustered constant against √1.75·e. Main's code fails
-  all three tests. The same cases with an independent block appended, which takes the design past the budget, keep
-  their HC0, cluster and HAC diagonals; the previous head failed that test.
+  all three tests. A weighted perfect fit and a past-budget design whose groups' residuals cancel answer as main.
 - The same suite keeps what held on main. A cluster whose scores cancel exactly, at any x offset or at a constant
-  x, has error 0. HC's constant that is a mean of identical outcomes has error 0. A clustered Wald test whose group
+  x, has error 0. HC0, HC1 and HC3's constant that is a mean of identical outcomes has error 0 (HC2 did not hold on main). A clustered Wald test whose group
   scores have rank 1 is `#NUM!` at several x ranges. HAC scores near the largest double give a finite middle, and a
   small cross term beside them survives.
 - `tests/engine/test_covarianceExactScores.ts` checks the following:
@@ -88,12 +87,12 @@ finite-difference Hessian and score covariance, a different computation, and is 
   - Refitted residuals orthogonal to every column exactly, and none for a response in the columns' span.
   - The quotient correctly rounded over generated whole numbers of any length and range, half a unit measured at
     the answer's own exponent.
-  - The run and group sums against direct sums, exact and in doubles.
+  - The run and group sums against direct sums.
   - The Gram matrix's shifted and exact-piece paths, coordinates far apart in scale, and a rank-one Gram matrix from
     parallel rows.
   - `columnBits` against `wholeColumn` over generated columns, and the budget on a small and a wide design.
   - The rounding test.
 - Cost: the scores are BigInt arithmetic. Per row it grows with the square of the column count, so HC and HAC with
-  few lags cost a constant factor over main's doubles on large fits; the budget bounds the factor. Past the budget
-  the doubles path costs a small factor over main for HC and cluster, and less than main for HAC with many lags. The
-  timing is in the PR thread, pinned to its commit.
+  few lags cost a constant factor over main's doubles on large fits; the budget bounds the factor. The Gram matrix's
+  exact-piece path for a coordinate spanning more than the shared range is outside the budget (#595). The timing is
+  in the PR thread, pinned to its commit.

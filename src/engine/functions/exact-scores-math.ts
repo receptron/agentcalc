@@ -157,19 +157,23 @@ export interface ExactInputs {
   refitted: boolean;
 }
 
-/** Whether the exact scores, over `sumRows` rows of sums, are within the work budget: G's entries have at most twice a
- *  column's bits plus log₂ n, and its determinant and adjugate k times that; a refitted residual's numerator is as wide
- *  as the determinant beside the response's bits. Each score is k² products of the adjugate's width by its sum's. */
+/** Whether the exact scores, over `sumRows` rows of sums, are within the work budget: XᵀX of the whole numbers is n
+ *  products per entry of two columns' widths; G's entries have at most twice a column's bits plus log₂ n, and its
+ *  determinant and adjugate k times that; a refitted residual's numerator is as wide as the determinant beside the
+ *  response's bits, and so is each row of the design times its factor. Each score is k² products of the adjugate's
+ *  width by its sum's. */
 export function isExactAffordable({ columns, factors, refitted }: ExactInputs, sumRows: number): boolean {
   const size = columns.length;
   const count = factors.length;
   const widest = columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
   const determinantBits = size * (2 * widest + Math.log2(count + 1));
   const factorBits = columnBits(factors) + (refitted ? determinantBits + widest : 0);
-  const [determinantWords, sumWords] = [wordsOf(determinantBits), wordsOf(widest + factorBits + Math.log2(count + 1))];
-  const refitting = refitted ? count * size * determinantWords : 0;
+  const [columnWords, determinantWords, factorWords] = [wordsOf(widest), wordsOf(determinantBits), wordsOf(factorBits)];
+  const sumWords = wordsOf(widest + factorBits + Math.log2(count + 1));
+  const gram = count * size ** 2 * columnWords ** 2;
+  const rows = count * size * columnWords * (factorWords + (refitted ? determinantWords : 0));
   const scores = SCORE_COST * sumRows * size ** 2 * determinantWords * sumWords + GRAM_COST * sumRows * size ** 2;
-  return ELIMINATION_PRODUCTS * size ** 3 * determinantWords ** 2 + refitting + scores <= EXACT_WORK_BUDGET;
+  return gram + ELIMINATION_PRODUCTS * size ** 3 * determinantWords ** 2 + rows + scores <= EXACT_WORK_BUDGET;
 }
 
 /** The kept columns of the design read exactly, with G reduced, where that is within the work budget for `sumRows`
@@ -183,6 +187,19 @@ export function affordableExactDesign(
 ): ExactDesign | null {
   const columns = design.filter((_, column) => kept[column]);
   return isExactAffordable({ columns, factors, refitted }, sumRows) ? exactDesign(columns.map(wholeColumn)) : null;
+}
+
+/** Where a covariance's exact scores come from: the response whose least-squares residuals the caller passes, refitted
+ *  exactly; the residuals as given (IV's structural residuals); or none, the doubles' arithmetic throughout (a weighted
+ *  fit, whose whitened products round before they reach here, so no exact refit is the fit's). */
+export type ScoreSource = { kind: "refit"; ys: readonly number[] } | { kind: "given" } | { kind: "doubles" };
+
+export const GIVEN_RESIDUALS: ScoreSource = { kind: "given" };
+
+/** The exact design and the factors its scores are formed from. */
+export interface ExactScoreInputs {
+  exact: ExactDesign;
+  factors: ExactFactors;
 }
 
 /** The residuals as given, read exactly over a denominator of 1. */
@@ -227,3 +244,16 @@ export const coefficientScores = (design: ExactDesign, { rows, power, denominato
       scaledQuotient(sumOfProducts(weights, sums), design.determinant * denominator, power - (design.columns[c]?.power ?? 0)),
     ),
   );
+
+/** What a covariance's exact scores are formed from: null where the source is the doubles, the design is past the work
+ *  budget for `sumRows` rows of sums, or G is exactly singular. */
+export function exactScoreInputs(
+  fit: { design: readonly number[][]; kept: readonly boolean[]; residuals: readonly number[]; source: ScoreSource },
+  sumRows: number,
+): ExactScoreInputs | null {
+  const { design, kept, residuals, source } = fit;
+  if (source.kind === "doubles") return null;
+  const exact = affordableExactDesign(design, kept, sumRows, source.kind === "refit" ? source.ys : residuals, source.kind === "refit");
+  if (exact === null) return null;
+  return { exact, factors: source.kind === "refit" ? refittedResiduals(exact, source.ys) : givenResiduals(residuals) };
+}

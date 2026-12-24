@@ -52,7 +52,7 @@ export function baseCovariance(
   if (type.kind === "unadjusted") return scaled(inverseNormal(design, withConstant), dot([...residuals], [...residuals]) / divisor);
   const rule: ScoreRule =
     type.kind === "robust" ? { kind: "hac", maxLags: 0, corrected: false } : { kind: "cluster", groups: type.groups, count: type.count, corrected: false };
-  return scoreCovariance(design, residuals, withConstant, rule, ys ?? undefined);
+  return scoreCovariance(design, residuals, withConstant, rule, ys === null ? { kind: "given" } : { kind: "refit", ys });
 }
 
 /** A covariance times a factor, its error kept. */

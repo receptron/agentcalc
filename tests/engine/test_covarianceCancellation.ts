@@ -1,7 +1,7 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525): every variance is a sum of
-// squares in the coefficients' coordinates, the scores formed exactly before they are rounded within the work budget
-// and summed exactly in those coordinates past it. The reference diagonals are exact rationals from
-// tests/tools/generate_covariance_cancellation_reference.py.
+// squares in the coefficients' coordinates, the scores formed exactly before they are rounded, within the exact
+// scores' work budget; past it, and for a weighted fit, the arithmetic is main's. The reference diagonals are exact
+// rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -60,23 +60,25 @@ function assertNear(found: number[], expected: number[] | undefined, tolerance: 
 
 const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups, count: new Set(groups).size });
 
-// A block of this many columns, each one observation at this value, independent of the case's columns: it changes
-// neither the case's variances nor its uncorrected factors, but its units take the design past the exact scores' budget.
-const BLOCK_SIZE = 26;
+// Past the exact scores' budget, and for a weighted fit, the covariance is main's: a perfect fit and groups whose
+// residuals cancel give errors of 0 there, as on main.
+const PERFECT_WLS_ROWS = [3, 3, 3, 3].map((y, row) => [y, row < 2 ? 0 : 1, row + 1, (row % 2) + 1]);
+const WLS_RULES = ['"hc0"', '"hac:1"', '"cluster",D1:D4'];
+// Each triple's residuals [1, −2, 1] have both moments 0; a diagonal block of this size and value takes the design past
+// the budget without touching the triples.
+const CANCELLING_TRIPLE = [
+  [2, 1, 0],
+  [-1, 1, 1],
+  [2, 1, 2],
+];
+const BLOCK_SIZE = 30;
 const BLOCK_VALUE = 0.1;
 
-/** The case with the independent block appended: zero rows and zero residuals for the case's columns, group 0. */
-function withIndependentBlock({ columns, residuals, groups }: Case): { columns: number[][]; residuals: number[]; groups: number[] } {
-  const count = residuals.length;
-  const padding = Array.from({ length: BLOCK_SIZE }, () => 0);
-  const block = Array.from({ length: BLOCK_SIZE }, (_, j) => Array.from({ length: count + BLOCK_SIZE }, (_cell, i) => (i === count + j ? BLOCK_VALUE : 0)));
-  return { columns: [...columns.map((column) => [...column, ...padding]), ...block], residuals: [...residuals, ...padding], groups: [...groups, ...padding] };
-}
-
-/** The case's own factor on its cluster or HAC reference: G/(G − 1)·(n − 1)/(n − k), or n/(n − k). */
-function referenceFactor({ columns, residuals, groups }: Case, kind: "cluster" | "hac"): number {
-  const [n, k, count] = [residuals.length, columns.length, new Set(groups).size];
-  return kind === "cluster" ? (count / (count - 1)) * ((n - 1) / (n - k)) : n / (n - k);
+/** Two cancelling triples in one group, then a diagonal block of zero outcomes in another. */
+function pastBudgetRows(): number[][] {
+  const triples = [...CANCELLING_TRIPLE, ...CANCELLING_TRIPLE].map((row) => [...row, ...Array.from({ length: BLOCK_SIZE }, () => 0), 1]);
+  const block = Array.from({ length: BLOCK_SIZE }, (_, j) => [0, 0, 0, ...Array.from({ length: BLOCK_SIZE }, (_cell, l) => (l === j ? BLOCK_VALUE : 0)), 2]);
+  return [...triples, ...block];
 }
 
 describe("a sandwich covariance beside cancelling terms (#525)", () => {
@@ -115,29 +117,19 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
   });
 });
 
-describe("a sandwich covariance past the exact scores' work budget (#525)", () => {
-  it("keeps the variances beside cancelling terms when an independent block's units take the design to doubles", () => {
-    CASES.forEach((entry, index) => {
-      const wide = withIndependentBlock(entry);
-      const own = (covariance: unknown, label: string): number[] => diagonalOf(covariance, label).slice(0, entry.columns.length);
-      assertNear(
-        own(robustCovariance(wide.columns, wide.residuals, false, "hc0"), `${index} hc0`),
-        entry.diagonals["hc0"],
-        RELATIVE_TOLERANCE.plain,
-        `case ${index} hc0`,
-      );
-      const cluster = scoreCovariance(wide.columns, wide.residuals, false, {
-        kind: "cluster",
-        groups: wide.groups,
-        count: new Set(wide.groups).size,
-        corrected: false,
-      });
-      const clusterReference = entry.diagonals["cluster"]?.map((value) => value / referenceFactor(entry, "cluster"));
-      assertNear(own(cluster, `${index} cluster`), clusterReference, RELATIVE_TOLERANCE.plain, `case ${index} cluster`);
-      const hac = scoreCovariance(wide.columns, wide.residuals, false, { kind: "hac", maxLags: HAC_LAGS, corrected: false });
-      const hacReference = entry.diagonals["hac"]?.map((value) => value / referenceFactor(entry, "hac"));
-      assertNear(own(hac, `${index} hac`), hacReference, RELATIVE_TOLERANCE.plain, `case ${index} hac`);
+describe("a weighted fit, or a design past the exact scores' work budget, as main (#525)", () => {
+  it("answers a weighted perfect fit's errors 0, as the doubles' arithmetic does", () => {
+    WLS_RULES.forEach((rule) => {
+      const [, constant, slope] = spilledBeside(`=WLS(A1:A4,B1:B4,C1:C4,TRUE,FALSE,FALSE,${rule})`, PERFECT_WLS_ROWS);
+      assert.deepEqual([constant?.[2], constant?.[3], slope?.[2], slope?.[3]], [0, "#NUM!", 0, "#NUM!"], rule);
     });
+  });
+
+  it("answers groups whose residuals cancel an error of 0 past the budget, as the doubles' arithmetic does", () => {
+    const rows = pastBudgetRows();
+    const n = rows.length;
+    const [, first] = spilledBeside(`=OLS(A1:A${n},B1:AG${n},FALSE,FALSE,"cluster",AH1:AH${n})`, rows);
+    assert.deepEqual([first?.[2], first?.[3]], [0, "#NUM!"]);
   });
 });
 

@@ -39,11 +39,11 @@
 - Fixed: a clustered, HAC or heteroskedasticity-robust standard error far smaller than the outcomes cancelled to 0, so
   t and p answered `#NUM!` (`PANELOLS`, `IV2SLS`, `DID` and the regressions' robust options). Every variance is now
   a sum of squares in the coefficients' coordinates: each score, or cluster's group sum and HAC's sum over a run of
-  L + 1 neighbours, is taken into those coordinates before its outer product. Where the design is small enough, the
-  scores are exact quotients of whole numbers, correctly rounded, formed from the design and the response's exact
-  residuals (IV's structural residuals as given), so a score the exact fit makes 0 stays 0, a small one keeps its
-  digits, and no step leaves the number range where the answer does not. Past that size the scores are taken into
-  those coordinates in doubles and summed exactly there. A robust Wald test whose covariance is singular to rounding
+  L + 1 neighbours, is taken into those coordinates before its outer product. For unweighted fits small enough for
+  exact arithmetic, the scores are exact quotients of whole numbers, correctly rounded, formed from the design and
+  the response's exact residuals (IV's structural residuals as given), so a score the exact fit makes 0 stays 0, a
+  small one keeps its digits, and no step leaves the number range where the answer does not. Weighted fits and
+  larger designs keep the previous arithmetic ([#595](https://github.com/receptron/agentcalc/issues/595)). A robust Wald test whose covariance is singular to rounding
   is `#NUM!`. In the issue's design `DID`'s clustered constant has the exact error √1.75·2^-30 instead of 0
   ([#525](https://github.com/receptron/agentcalc/issues/525)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).

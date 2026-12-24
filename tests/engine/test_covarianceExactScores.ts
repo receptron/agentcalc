@@ -1,5 +1,5 @@
-// A sandwich covariance's scores are exact before they are rounded (#525), from the response's exact residuals where
-// it is given: a small genuine one survives, a structural zero stays 0 however the fitted residuals round, and neither
+// For an unweighted fit within the work budget, a sandwich covariance's scores are exact before they are rounded
+// (#525), from the response's exact residuals where it is given: a small genuine one survives, a structural zero stays 0 however the fitted residuals round, and neither
 // a reciprocal, a group sum nor a weighted square leaves the number range on the way. The Wald test reads its block as
 // correlations, largest pivot first, and parallel scores give it a block singular to rounding.
 

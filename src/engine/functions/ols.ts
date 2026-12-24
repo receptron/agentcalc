@@ -59,7 +59,10 @@ function olsFit({ data, withConstant, yName, names }: OlsData, choice: Covarianc
   const fit = fitRegression(scaled.data, withConstant);
   const classic = linestTable(fit, scaled.data, true);
   const { robust, normal } = choice;
-  const table = unscaledTable(robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), scaled.data.ys, robust) : classic, scaled);
+  const table = unscaledTable(
+    robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), { kind: "refit", ys: scaled.data.ys }, robust) : classic,
+    scaled,
+  );
   const summarised = { table, residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant, yName, names };
   return normal ? { ...summarised, normal } : summarised;
 }

@@ -5,15 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { columnBits, exactDesign, isExactAffordable, refittedResiduals, scaledQuotient, wholeColumn } from "../../src/engine/functions/exact-scores-math.ts";
-import {
-  floatingGroupSums,
-  floatingWindowSums,
-  groupSums,
-  isSingularToRounding,
-  weightedGram,
-  windowSums,
-} from "../../src/engine/functions/score-rows-math.ts";
-import { exactSum } from "../../src/engine/functions/exact-residual-math.ts";
+import { groupSums, isSingularToRounding, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { bitLength, dyadicOf } from "../../src/engine/functions/dyadic-sum-math.ts";
 
@@ -26,8 +18,6 @@ const LARGEST_SIZE = 4;
 const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
 const LONGEST_QUOTIENT_BITS = 3000;
-// Beside a term this large a plain sum drops 1 and small terms; an exact one keeps them.
-const CANCELLING_LARGE = 2 ** 80;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
 // The quotient Codex measured 2.2 units off when each whole number was rounded before the division; Python's
@@ -177,19 +167,6 @@ describe("score rows summed exactly (#525)", () => {
 
   it("sums the rows within each group", () => {
     assert.deepEqual(groupSums(asSums([5, -5, 7, 1]), [0, 0, 1, 1], 2, 1).rows, [[0n], [8n]]);
-    assert.deepEqual(floatingGroupSums([[CANCELLING_LARGE], [1], [-CANCELLING_LARGE], [2]], [0, 0, 0, 1], 2, 1), [[1], [2]]);
-  });
-
-  it("sums doubles' windows exactly, each rounded once, however their terms cancel", () => {
-    const next = streamFrom(SEED);
-    Array.from({ length: CASES }).forEach(() => {
-      const count = 1 + Math.floor(next() * 12);
-      const span = 1 + Math.floor(next() * 5);
-      const rows = randomColumn(next, count).map((value) => [value * (next() < 0.5 ? CANCELLING_LARGE : 1)]);
-      floatingWindowSums(rows, span, 1).forEach((window, end) => {
-        assert.equal(window[0], exactSum(rows.slice(Math.max(0, end - span + 1), end + 1).map((row) => row[0] ?? 0)), `window ending ${end} of ${span}`);
-      });
-    });
   });
 });
 
