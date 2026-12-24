@@ -20,15 +20,40 @@ function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolea
   if (spacesSplitAName(call)) return false;
   const tokens = spokenTokens(call);
   const depths = braceDepths(tokens);
-  return depths !== null && tokens.every((_, at) => isPermittedToken(tokens, at, depths, isBuiltIn)) && tokens.some((_, at) => namesDraw(tokens, at));
+  if (depths === null) return false;
+  const scan: Scan = { tokens, depths, callees: enclosingCallees(tokens), isBuiltIn };
+  return tokens.every((_, at) => isPermittedToken(scan, at)) && tokens.some((_, at) => namesDraw(tokens, at));
+}
+
+/** A call's tokens, how deep in array constants each stands and the call whose bracket holds each. */
+interface Scan {
+  readonly tokens: readonly FormulaToken[];
+  readonly depths: readonly number[];
+  readonly callees: readonly string[];
+  readonly isBuiltIn: (name: string) => boolean;
+}
+
+/** The name of the call whose bracket holds each token, in one pass; "" outside any call's bracket. */
+function enclosingCallees(tokens: readonly FormulaToken[]): string[] {
+  const open: string[] = [];
+  return tokens.map((token, at) => {
+    const callee = open.at(-1) ?? "";
+    if (token.text === "(") open.push(tokens[at - 1]?.kind === "word" ? (tokens[at - 1]?.text.toUpperCase() ?? "") : "");
+    if (token.text === ")") open.pop();
+    return callee;
+  });
 }
 
 /** Whether a space stands between a name and its `(` or beside a `!`, where the evaluator reads no call or reference. */
-const spacesSplitAName = (text: string): boolean =>
-  evaluatorFormTokens(text).some(
-    (token, at, tokens) =>
-      isSpace(token) && ((tokens[at - 1]?.kind === "word" && tokens[at + 1]?.text === "(") || tokens[at - 1]?.text === "!" || tokens[at + 1]?.text === "!"),
-  );
+function spacesSplitAName(text: string): boolean {
+  const tokens = evaluatorFormTokens(text);
+  const nextSpoken = tokens.reduceRight<number[]>((after, token, at) => ((after[at] = isSpace(token) ? (after[at + 1] ?? tokens.length) : at), after), []);
+  return tokens.some((token, at) => {
+    if (!isSpace(token)) return false;
+    const [before, next] = [tokens[at - 1], tokens[nextSpoken[at] ?? tokens.length]];
+    return (before?.kind === "word" && next?.text === "(") || before?.text === "!" || next?.text === "!";
+  });
+}
 
 const isSpace = (token: FormulaToken): boolean => token.kind === "other" && token.text.trim() === "";
 
@@ -40,7 +65,7 @@ const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
 const CELL = /^\$?[A-Z]+\$?\d+$/i;
 const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", "sheet"]);
 
-function isPermittedToken(tokens: readonly FormulaToken[], at: number, depths: readonly number[], isBuiltIn: (name: string) => boolean): boolean {
+function isPermittedToken({ tokens, depths, callees, isBuiltIn }: Scan, at: number): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
   if (kind === "word" && RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other")) return false;
   if ((depths[at] ?? 0) > 0 && text !== "}") return isConstantToken(tokens[at]);
@@ -48,7 +73,8 @@ function isPermittedToken(tokens: readonly FormulaToken[], at: number, depths: r
   if (kind === "sheet") return tokens[at + 1]?.text === "!" && isWrittenSheetPrefix(`${text}!`);
   if (text === "!") return isSheetBefore(tokens, at) && isCellAt(tokens, at + 1);
   if (kind === "other") return OPERATORS.has(text);
-  return kind === "word" && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
+  const handed = isHandedToHelper(tokens, at, callees[at] ?? "");
+  return kind === "word" && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn, handed);
 }
 
 /** How deep in array constants each token stands, or null when a brace closes none. */
@@ -87,12 +113,20 @@ function wordPlace(tokens: readonly FormulaToken[], at: number): WordPlace {
   return previous === "!" || previous === ":" || next === ":" || next === "!" ? "reference" : "alone";
 }
 
-function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: string) => boolean): boolean {
+/** Whether `word` is PERMITTED in `place`; a function's name standing alone only when `handed` to a helper that calls it. */
+function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: string) => boolean, handed: boolean): boolean {
   const isBuiltInWord = (): boolean => ASCII_NAME.test(word) && isBuiltIn(word) && !BINDS_NAMES.test(word);
   if (place === "called") return isBuiltInWord();
   if (place === "sheet") return isWrittenSheetPrefix(`${word}!`);
-  return isCell(word) || (place === "alone" && (isLogicalName(word) || isBuiltInWord()));
+  return isCell(word) || (place === "alone" && (isLogicalName(word) || (handed && isBuiltInWord())));
 }
+
+// The helpers that call a function handed to them by name; anywhere else a function's name is read as a value.
+const CALLS_HANDED_FUNCTION = new Set(["MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY"]);
+
+/** Whether the word at `at` is a whole argument of a helper that calls it (`REDUCE(1,{100},RANDBETWEEN)`). */
+const isHandedToHelper = (tokens: readonly FormulaToken[], at: number, callee: string): boolean =>
+  CALLS_HANDED_FUNCTION.has(callee) && [",", "("].includes(tokens[at - 1]?.text ?? "") && [",", ")"].includes(tokens[at + 1]?.text ?? "");
 
 // The registry folds case past ASCII (`ABſ` finds ABS) where the evaluator calls no such name.
 const ASCII_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
