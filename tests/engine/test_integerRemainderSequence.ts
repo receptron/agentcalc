@@ -157,6 +157,8 @@ describe("integer-remainder-sequence-math", () => {
 
 const DENSE_LENGTH = 61;
 const LONG_PAIRS = 400;
+const RECIPROCAL_TERMS = 2000;
+const RECIPROCAL_BASE = 999999;
 const HUGE = 1e150;
 const generator = { state: 505 };
 /** A linear congruential draw of coefficients, the even ones near 1e150 and the odd ones below 1e5. */
@@ -188,6 +190,17 @@ describe("the issue's dense degree-60 cells answer", () => {
     const shifted = (k: number): bigint[] => [...Array.from({ length: k }, () => 0n), ...shared];
     const sum = [0, 256, 384, 448, 480, 496, 504, 508, 510].map(shifted).reduce((p, q) => integerSum(p, q), []);
     assert.equal(answerOf(`=COLUMNS(POLYGCD({${shifted(511).join(",")}},{${sum.join(",")}}))`), shared.length);
+    const twiceAndSum = integerSum(
+      shifted(511).map((c) => 2n * c),
+      sum,
+    );
+    const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
+    assert.equal(polyGcd(asFractions(shifted(511)), asFractions(twiceAndSum)).length, shared.length);
+  });
+  it("the gcd of a long polynomial of distinct denominators with 1 is 1", () => {
+    const reciprocals = Array.from({ length: RECIPROCAL_TERMS }, (_, i) => fraction(1n, BigInt(RECIPROCAL_BASE - 2 * i)));
+    assert.deepEqual(polyGcd(reciprocals, [fraction(1n)]), [fraction(1n)]);
+    assert.deepEqual(polyGcd(reciprocals, []), polyGcd(reciprocals, reciprocals));
   });
   it("POLYGCD of two long polynomials whose difference is short is 1", () => {
     const tail = Array.from({ length: LONG_PAIRS - 1 }, () => [1, "1E+150"]).flat();

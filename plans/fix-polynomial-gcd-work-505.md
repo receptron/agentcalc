@@ -9,6 +9,10 @@ reducing those fractions (a big-integer gcd per coefficient per step) dominates 
 
 ## Change
 
+- The integer route takes inputs of at most 61 coefficients (`INTEGER_ROUTE_MOST_TERMS`): the degree APART and
+  POLYFACTOR accept, and the issue's case. Longer inputs keep Euclid's algorithm over the rationals, as on main, since
+  long sparse inputs keep cheap quotients there that the integer route's scaling and common denominator lose.
+
 - `integer-remainder-sequence-math.ts` (new, pure): pseudo-division, scaling each coefficient by lc(b) only when a
   step reads or changes it (so a long dividend over a divisor with leading coefficient ±1 costs steps times the
   divisor's length, not the dividend's); a reduced remainder for the gcd, which scales only where lc(b) does not divide

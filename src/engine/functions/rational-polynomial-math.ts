@@ -77,18 +77,37 @@ function integerForm(p: RationalPolynomial): { integers: bigint[]; scale: Fracti
 /** integers·factor as fractions in lowest terms. */
 const scaledIntegers = (integers: readonly bigint[], factor: Fraction): Fraction[] => trim(integers.map((c) => multiply(fraction(c), factor)));
 
-/** The monic greatest common divisor; gcd(0, 0) = 0. Worked over the integers (integer-remainder-sequence-math.ts): over
- *  the rationals each remainder's coefficients swell into fractions whose reduction dominates the work. */
+// The longest input the integer route takes: APART's and POLYFACTOR's degree cap, where dense rational Euclid stalls. Past
+// it long sparse inputs keep Euclid's cheap quotients, which the integer route's scaling and common denominator lose.
+const INTEGER_ROUTE_MOST_TERMS = 61;
+
+/** Whether the gcd of a and b is worked over the integers. */
+const takesIntegerRoute = (a: RationalPolynomial, b: RationalPolynomial): boolean => Math.max(a.length, b.length) <= INTEGER_ROUTE_MOST_TERMS;
+
+/** The monic greatest common divisor; gcd(0, 0) = 0. Up to the integer route's length worked over the integers
+ *  (integer-remainder-sequence-math.ts), as over the rationals each remainder's coefficients swell into fractions whose
+ *  reduction dominates the work; past it by Euclid's algorithm over the rationals. */
 export function polyGcd(a: RationalPolynomial, b: RationalPolynomial): Fraction[] {
+  return takesIntegerRoute(a, b) ? integerGcd(a, b) : rationalGcd(a, b);
+}
+
+function rationalGcd(a: RationalPolynomial, b: RationalPolynomial): Fraction[] {
+  const state = { a: monic(a), b: monic(b) };
+  while (state.b.length > 0) [state.a, state.b] = [state.b, monic(polyDivide(state.a, state.b).remainder)];
+  return state.a;
+}
+
+function integerGcd(a: RationalPolynomial, b: RationalPolynomial): Fraction[] {
   const common = primitiveGcd(integerForm(a).integers, integerForm(b).integers);
   return common.length === 0 ? [] : scaledIntegers(common, fraction(1n, common.at(-1) ?? 1n));
 }
 
 /** s and t with s·a + t·b = gcd(a, b) (monic), for a and b not both zero: from the subresultant sequence over the
- *  integers, scaled back, or Euclid's over the rationals where that sequence declines. Both give the cofactors of least
+ *  integers, scaled back, or Euclid's over the rationals past the integer route's length or where that sequence
+ *  declines. Both give the cofactors of least
  *  degree, and where a and b are multiples of each other both take s = 0 and t = 1/lc(b). */
 export function polyExtendedGcd(a: RationalPolynomial, b: RationalPolynomial): { s: Fraction[]; t: Fraction[]; gcd: Fraction[] } {
-  return integerExtendedGcd(a, b) ?? rationalExtendedGcd(a, b);
+  return (takesIntegerRoute(a, b) ? integerExtendedGcd(a, b) : null) ?? rationalExtendedGcd(a, b);
 }
 
 /** The subresultant route, with a and b swapped so the first has the higher degree; null where it declines. */
