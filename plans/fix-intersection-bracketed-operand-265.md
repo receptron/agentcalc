@@ -10,7 +10,8 @@ bare reference runs, and nothing earlier drops brackets around a reference alone
 
 `referenceIntersections.ts`: a reference run is taken with every pair of brackets around it (spaces inside allowed) that
 only groups, and chains are built over these operands, at least one space between two; the chain is written as its
-overlap, brackets gone, replacing the bare chains inside it. Only a chain whose every operand writes an area is written
+overlap, brackets gone, replacing the bare chains inside it. A chain inside square brackets (a table's column label) or right after a
+workbook's `]` is left to the bare pass. Only a chain whose every operand writes an area is written
 so; any other chain is left to main's reading of its bare runs (`(1) $A$1:B2 B1` stays `(1) B1`, as on main). A `(` does not
 only group when a `)` stands right before it (an invocation), when the pair is itself invoked (`(A1)(B1)`), or when a word
 stands before it with no space between, or across spaces but naming a registered function (`SUM (A1)`; the calculator

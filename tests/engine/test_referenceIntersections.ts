@@ -92,6 +92,7 @@ describe("intersectedArea", () => {
   });
 });
 
+const DEEP_BRACKETS = 20_000;
 const CALLED = new Set(["SUM", "LOG10", "ABS", "INDEX", "LAMBDA"]);
 const written = (body: string): string => withIntersectionsWritten(body, SHEET, undefined, (name) => CALLED.has(name.toUpperCase()));
 
@@ -154,16 +155,26 @@ describe("withIntersectionsWritten over brackets", () => {
   });
 
   it("leaves brackets that call, invoke or stand beside @, # or another operator, and a chain with an operand that writes no area as on main", () => {
-    ["SUM (A1) B1", "LOG10 (A3) A1:A3", "( A1 )A1", "(A1)B1", "A1(B1) C1"].forEach((body) => assert.equal(written(body), body, body));
+    ["SUM (A1) B1", "LOG10 (A3) A1:A3", "( A1 )A1", "(A1)B1", "A1(B1) C1", "SUM\t(A1) B1", "T[(A1) B1]", "[(A1) B1]", "[Book]S!A1 (B1)"].forEach((body) =>
+      assert.equal(written(body), body, body),
+    );
     ["A2 (A1:A3)", "x (A1)"].forEach((body) => assert.equal(withIntersectionsWritten(body, SHEET), body, `${body} without the registry`));
     [
       ["ROWS((1) $A$1:B2 B1)", "ROWS((1) B1)"],
       ["(x) A1", "(x) A1"],
       ["((B2)) A:A  (#REF!)", "((B2)) A:A  (#REF!)"],
+      ["T[(A1) B1]+(A1:B2) B2", "T[(A1) B1]+B2"],
+      ["A1:B2 B2 (A1:B3)", "B2"],
+      ["(A1:C3) A1:B2 B2", "B2"],
     ].forEach(([body = "", asOnMain = ""]) => assert.equal(written(body), asOnMain, body));
     ["SUM(A1) B1", "LAMBDA(x,x)(A1) B1", "A1 (A1)(B1)", "@(A1:B2) B1", "(A1:B2)# B1", "(A1)% B1", "(A1)+(B1)", "(A1 + B1) C1"].forEach((body) =>
       assert.equal(written(body), body, body),
     );
+  });
+
+  it("writes a reference under brackets deeper than the call stack goes", () => {
+    const depth = DEEP_BRACKETS;
+    assert.equal(written(`SUM(${"(".repeat(depth)}A1:B2${")".repeat(depth)} B2)`), "SUM(B2)");
   });
 });
 

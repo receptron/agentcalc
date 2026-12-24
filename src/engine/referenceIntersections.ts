@@ -120,11 +120,13 @@ export function areaText(area: WrittenArea): string {
 const onlySpacesBetween = (tokens: readonly FormulaToken[], end: number, start: number): boolean =>
   start > end + 1 && tokens.slice(end + 1, start).every(isSpace);
 
-/** The index of the nearest token from `at` on, stepping by `step`, that is not a space; -1 or past the end for none. */
-function solidFrom(tokens: readonly FormulaToken[], at: number, step: 1 | -1): number {
+const isBlank = (token: FormulaToken): boolean => token.kind === "other" && token.text.trim() === "";
+
+/** The index of the nearest token from `at` on, stepping by `step`, that `skips` passes over; -1 or past the end for none. */
+function solidFrom(tokens: readonly FormulaToken[], at: number, step: 1 | -1, skips = isSpace): number {
   let index = at;
   // A scan in place: slicing the prefix for every run made the pass quadratic in a formula's length.
-  while (index >= 0 && index < tokens.length && isSpace(tokens[index])) index += step;
+  for (let token = tokens[index]; token !== undefined && skips(token); token = tokens[index]) index += step;
   return index;
 }
 
@@ -133,18 +135,25 @@ type IsFunctionName = (name: string) => boolean;
 /** Whether the `(` at `at` only groups: no invocation's `)` right before it, and no word before it but one spaced
  *  off that names no function (`A1 (B2)`), since the evaluator reads `SUM (A1)` as a call. */
 function onlyGroups(tokens: readonly FormulaToken[], at: number, isFunctionName: IsFunctionName): boolean {
-  const before = tokens[solidFrom(tokens, at - 1, -1)];
+  const before = tokens[solidFrom(tokens, at - 1, -1, isBlank)];
   if (isOther(tokens[at - 1], CLOSE)) return false;
   return before?.kind !== "word" || (isSpace(tokens[at - 1]) && !isFunctionName(before.text));
 }
 
-/** The operand a run stands as: the run with every pair of brackets around it, spaces aside, that only groups. */
-function operandOf(tokens: readonly FormulaToken[], run: [number, number], isFunctionName: IsFunctionName, outer = run): Operand {
+/** The pair of brackets right around `outer`, spaces aside, when it only groups; null for none. */
+function groupingAround(tokens: readonly FormulaToken[], outer: [number, number], isFunctionName: IsFunctionName): [number, number] | null {
   const open = solidFrom(tokens, outer[0] - 1, -1);
   const close = solidFrom(tokens, outer[1] + 1, 1);
   const invoked = isOther(tokens[close + 1], OPEN);
-  if (!isOther(tokens[open], OPEN) || !isOther(tokens[close], CLOSE) || invoked || !onlyGroups(tokens, open, isFunctionName)) return { outer, inner: run };
-  return operandOf(tokens, run, isFunctionName, [open, close]);
+  return isOther(tokens[open], OPEN) && isOther(tokens[close], CLOSE) && !invoked && onlyGroups(tokens, open, isFunctionName) ? [open, close] : null;
+}
+
+/** The operand a run stands as: the run with every pair of brackets around it, spaces aside, that only groups. */
+function operandOf(tokens: readonly FormulaToken[], run: [number, number], isFunctionName: IsFunctionName): Operand {
+  let outer = run;
+  // A loop, not recursion: a deeply bracketed reference would otherwise exhaust the stack.
+  for (let around = groupingAround(tokens, outer, isFunctionName); around !== null; around = groupingAround(tokens, outer, isFunctionName)) outer = around;
+  return { outer, inner: run };
 }
 
 /** The operands grouped into chains, each operand after a chain's first standing only spaces after the one before. */
@@ -164,8 +173,8 @@ const BINDS_AFTER = [":", "!", "#"];
 
 /** The nearest token before `first` and after `last` that is not a space. */
 const neighboursBeyondSpaces = (tokens: readonly FormulaToken[], first: number, last: number): (FormulaToken | undefined)[] => [
-  tokens.slice(0, first).findLast((token) => !isSpace(token)),
-  tokens.slice(last + 1).find((token) => !isSpace(token)),
+  tokens[solidFrom(tokens, first - 1, -1)],
+  tokens[solidFrom(tokens, last + 1, 1)],
 ];
 
 /** Whether a chain's ends stand free of an operator that binds tighter than the space, so the chain is the operand. */
@@ -205,6 +214,40 @@ function chainTexts(
 
 const isGrouped = ({ outer, inner }: Operand): boolean => outer[0] !== inner[0];
 
+/** For each token, whether it stands inside square brackets (a table's column label or a workbook's name). */
+function insideSquareBrackets(tokens: readonly FormulaToken[]): boolean[] {
+  let depth = 0;
+  return tokens.map((token) => {
+    if (isOther(token, "]")) depth = Math.max(0, depth - 1);
+    const inside = depth > 0;
+    if (isOther(token, "[")) depth += 1;
+    return inside;
+  });
+}
+
+interface ChainWritten {
+  first: number;
+  last: number;
+  text: string;
+}
+
+/** The grouped chains to write, by span: all-area ones outside square brackets and with no workbook prefix before. */
+function groupedSpans(
+  tokens: readonly FormulaToken[],
+  runs: readonly [number, number][],
+  formulaSheet: string,
+  isFunctionName: IsFunctionName,
+): ChainWritten[] {
+  const bracketed = insideSquareBrackets(tokens);
+  const chains = spaceChains(
+    tokens,
+    runs.map((run) => operandOf(tokens, run, isFunctionName)),
+  ).filter((chain) => chain.some(isGrouped));
+  return chainTexts(tokens, chains, formulaSheet).flatMap(({ first, last, text }) =>
+    text === null || bracketed[first] || isOther(tokens[first - 1], "]") ? [] : [{ first, last, text }],
+  );
+}
+
 /** `body` (a formula without its `=`) with each intersection of written references written as its overlap. A chain
  *  with a bracketed operand replaces the bare chains inside it only where every operand writes an area; anywhere else the
  *  bare runs are chained as they stand. */
@@ -212,17 +255,27 @@ export function withIntersectionsWritten(body: string, formulaSheet: string, rea
   if (!body.includes(INTERSECTION_SPACE)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const runs = referenceRuns(tokens);
-  const replacements: Replacements = new Map();
-  const bare = runs.map((run) => ({ outer: run, inner: run }));
-  chainTexts(tokens, spaceChains(tokens, bare), formulaSheet).forEach(({ first, last, text }) => text !== null && replacements.set(first, { last, text }));
-  const grouped = spaceChains(
+  const bare = chainTexts(
     tokens,
-    runs.map((run) => operandOf(tokens, run, isFunctionName)),
-  ).filter((chain) => chain.some(isGrouped));
-  chainTexts(tokens, grouped, formulaSheet).forEach(({ first, last, text }) => {
-    if (text === null) return;
-    [...replacements.keys()].filter((at) => at >= first && at <= last).forEach((at) => replacements.delete(at));
-    replacements.set(first, { last, text });
-  });
+    spaceChains(
+      tokens,
+      runs.map((run) => ({ outer: run, inner: run })),
+    ),
+    formulaSheet,
+  );
+  const grouped = groupedSpans(tokens, runs, formulaSheet, isFunctionName);
+  const covered = coveredBy(grouped);
+  const replacements: Replacements = new Map(grouped.map(({ first, last, text }) => [first, { last, text }]));
+  bare.forEach(({ first, last, text }) => text !== null && !covered(first) && replacements.set(first, { last, text }));
   return replacements.size === 0 ? body : withRunsReplaced(tokens, replacements);
+}
+
+/** Whether a token index falls in one of `spans`, asked in rising order: spans and questions both rise, so one pass. */
+function coveredBy(spans: readonly ChainWritten[]): (at: number) => boolean {
+  let next = 0;
+  return (at) => {
+    while (next < spans.length && (spans[next]?.last ?? at) < at) next += 1;
+    const span = spans[next];
+    return span !== undefined && span.first <= at;
+  };
 }
