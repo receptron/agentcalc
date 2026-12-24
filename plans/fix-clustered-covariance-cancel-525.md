@@ -12,8 +12,14 @@ cancel was lost: DID's constant in the issue's design had standard error 0 and `
 - `coefficientScores` (robust-covariance-math.ts): each observation's basis row over D, times its factor (the
   residual for the score rules, 1 for HC), taken into the coefficients' coordinates by R⁻¹.
 - HC: the covariance is Σ ωᵢ uᵢ uᵢᵀ over those rows.
-- Cluster and HAC: the same group sums and lag products, formed from the coefficient-coordinate scores. They need no
-  congruence afterwards, so a cluster variance is a sum of squares.
+- Cluster and HAC: the middle is Σ gg̃ᵀ over rows g. For cluster a row is a group's sum of basis scores. For HAC it is
+  the sum over a run of up to L + 1 neighbours, the ends' shorter runs included, and the factor carries 1/(L + 1). A
+  pair l apart shares L + 1 − l runs, so this is the Bartlett kernel. Each row's coordinates are summed exactly
+  (`exactPartials`) and taken into the coefficients' coordinates by R⁻¹ in one compensated dot product
+  (`partialsIntoCoefficients`). A group whose scores cancel exactly gives a zero row, and one that nearly cancels
+  keeps its digits.
+- `scaledGram` brings each coefficient coordinate near 1 by a power of two while the squares are summed, so a
+  middle the answer can hold does not overflow on the way.
 
 ## Scope
 
@@ -30,3 +36,5 @@ finite-difference Hessian and score covariance, a different computation, and is 
   tiny and large residuals in two or three clusters, the issue's case first. `tests/engine/test_covarianceCancellation.ts`
   checks HC0-HC3, cluster and HAC against them, and DID's clustered constant against √1.75·e. Main's code fails
   all three tests.
+- The same suite keeps three things that held on main: a cluster whose scores cancel exactly has error 0, a clustered
+  Wald test whose group scores have rank 1 is `#NUM!`, and HAC scores near the largest double give a finite middle.

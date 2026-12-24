@@ -1,5 +1,5 @@
-// A sandwich covariance keeps a small variance beside larger terms that cancel (#525): each score is taken into the
-// coefficients' coordinates before it is summed, so every variance is a sum of squares. The reference diagonals are
+// A sandwich covariance keeps a small variance beside larger terms that cancel (#525): every variance is a sum of
+// squares in the coefficients' coordinates, cluster's and HAC's rows summed exactly first. The reference diagonals are
 // exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
@@ -15,6 +15,11 @@ const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 const RELATIVE_TOLERANCE = { plain: 1e-13, leveraged: 1e-6 };
 const HAC_LAGS = 1;
 const ISSUE_SMALL = 2 ** -30;
+const GROUP_SIZE = 3;
+const LARGE_OFFSET = 2 ** 40;
+// Scores of ±1e154 in a window of two cancel; alone at the ends each squares to 1e308 over the window's 2.
+const HALF_LARGE = 5e153;
+const LARGE_VARIANCE = 1e308;
 // The issue's constant: half the first cell's residual in each of two clusters, times CRV1's 2·7/4.
 const ISSUE_CONSTANT_ERROR = Math.sqrt(1.75) * ISSUE_SMALL;
 
@@ -67,6 +72,32 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
       const hac = diagonalOf(scoreCovariance(entry.columns, entry.residuals, false, { kind: "hac", maxLags: HAC_LAGS, corrected: true }), `${index} hac`);
       assertNear(hac, entry.diagonals["hac"], RELATIVE_TOLERANCE.plain, `case ${index} hac`);
     });
+  });
+
+  it("gives a cluster whose scores cancel exactly an error of 0, at any x offset", () => {
+    [0, LARGE_OFFSET].forEach((offset) => {
+      const rows = [2, -1, 2, 2, -1, 2].map((y, row) => [y, offset + (row % GROUP_SIZE), row < GROUP_SIZE ? 1 : 2]);
+      const [, constant, slope] = spilledBeside('=OLS(A1:A6,B1:B6,TRUE,FALSE,"cluster",C1:C6)', rows);
+      assert.deepEqual([constant?.[2], slope?.[2], constant?.[3]], [0, 0, "#NUM!"], `offset ${offset}`);
+    });
+  });
+
+  it("answers #NUM! for a clustered Wald test whose group scores have rank 1", () => {
+    const residuals = [1, -2, 1, 1, 0, 2, -1, 0, -2];
+    [7, 10].forEach((first) => {
+      const rows = residuals.map((residual, row) => [1 + residual, 1, first + (row % GROUP_SIZE), Math.floor(row / GROUP_SIZE) + 1]);
+      const table = spilledBeside('=OLS(A1:A9,B1:C9,FALSE,FALSE,"cluster",D1:D9)', rows);
+      assert.equal(table.find((row) => row[0] === "F-statistic")?.[1], "#NUM!", `x from ${first}`);
+    });
+  });
+
+  it("sums HAC's scores near the largest double without overflowing on the way", () => {
+    const design = [
+      [1, 1, 1, 1],
+      [3, 3, 4, 4],
+    ];
+    const covariance = scoreCovariance(design, [HALF_LARGE, -HALF_LARGE, 0, 0], true, { kind: "hac", maxLags: HAC_LAGS, corrected: false });
+    assert.equal(diagonalOf(covariance, "hac")[0], LARGE_VARIANCE);
   });
 
   it("answers DID's clustered constant error, t and p where the first cell's residuals are tiny", () => {

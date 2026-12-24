@@ -3,9 +3,10 @@
 ## Unreleased
 
 - Fixed: a clustered, HAC or heteroskedasticity-robust standard error far smaller than the outcomes cancelled to 0, so
-  t and p answered `#NUM!` (`PANELOLS`, `IV2SLS`, `DID` and the regressions' robust options). Each score is now
-  taken into the coefficients' coordinates before it is summed, so every variance is a sum of squares: in the issue's
-  design `DID`'s clustered constant has the exact error √1.75·2^-30 instead of 0
+  t and p answered `#NUM!` (`PANELOLS`, `IV2SLS`, `DID` and the regressions' robust options). Every variance is now
+  a sum of squares in the coefficients' coordinates: HC's scores, and cluster's group sums and HAC's window sums, each
+  summed exactly and then transformed, so a group whose scores cancel still adds nothing. In the issue's design `DID`'s
+  clustered constant has the exact error √1.75·2^-30 instead of 0
   ([#525](https://github.com/receptron/agentcalc/issues/525)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).
 - Fixed: `HAMILTON.FILTER` refined its fit by projecting the residuals as rounded, so a tiny trend beside large targets took their rounding for a correction: `=HAMILTON.FILTER({0;0;0;0;1;7.77156117237609E-16;-1;0},4,1)` gave a trend of 1.8041124150158774E-16 where the targets' mean, and now the trend, is 1.9428902930940225E-16. The residual is now carried with each difference's exact rounding error and its projection weights are summed with both parts compensated, so the refinement no longer takes the differences' rounding for a correction ([#494](https://github.com/receptron/agentcalc/issues/494)).
