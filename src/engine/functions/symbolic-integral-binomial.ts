@@ -6,8 +6,22 @@
  */
 
 import { binomialIntegral, type BinomialIntegral, type RadicalTerm } from "./binomial-fraction-math";
+import { hermiteReduction, type RationalTerm } from "./hermite-reduction-math";
 import type { Fraction } from "./rational-math";
-import { fraction, isZero, ONE, type RationalPolynomial } from "./rational-polynomial-math";
+import {
+  divide,
+  fraction,
+  isZero,
+  leading,
+  ONE,
+  polyDerivative,
+  polyDivide,
+  polyGcd,
+  polyPower,
+  polyScale,
+  polySubtract,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
 import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
 import { fractionExpr } from "./symbolic-integral-table";
@@ -103,11 +117,14 @@ function realTerms(written: Written, denominator: RationalPolynomial): Expr[] | 
   return logAbs === null || ratio === null ? null : [...logAbs, ...ratio];
 }
 
+/** Whether D is a·xⁿ + b with nothing between its end coefficients. */
+const isBinomial = (denominator: RationalPolynomial): boolean => denominator.slice(1, -1).every(isZero);
+
 /** ∫p/D for a binomial D = a·xⁿ + b (n ≥ 3, deg p < n); else null. */
 export function binomialFractionText(tools: BinomialTools, p: RationalPolynomial, denominator: RationalPolynomial): Expr | null {
   const n = denominator.length - 1;
   const [b = ONE, a = ONE] = [denominator[0], denominator[n]];
-  if (denominator.slice(1, n).some((c) => !isZero(c))) return null;
+  if (!isBinomial(denominator)) return null;
   const integral = binomialIntegral(p, a, b, n);
   if (integral === null) return null;
   const written: Written = { tools, integral };
@@ -117,4 +134,41 @@ export function binomialFractionText(tools: BinomialTools, p: RationalPolynomial
   if (real === null || known.length !== pairs.length) return null;
   const terms = [...real, ...known.flat()];
   return terms.length === 0 ? tools.algebra.number(0) : balancedSum(tools.algebra, terms);
+}
+
+/** N/Dᵏ over the body's D; null where N cannot be written. */
+function rationalTermExpr(tools: BinomialTools, denominator: Expr, term: RationalTerm): Expr | null {
+  const top = tools.polynomial(term.numerator);
+  const below = term.power === 1 ? denominator : tools.algebra.power(denominator, tools.algebra.number(term.power));
+  return top === null ? null : tools.algebra.divide(top, below);
+}
+
+/** ∫p/Dᵐ for a binomial D (n ≥ 3, deg p < n, m ≥ 2): Hermite's rational part Σ Nₖ/Dᵏ, then ∫r/D by the rule above; else null. */
+export function binomialPowerText(tools: BinomialTools, p: RationalPolynomial, denominator: RationalPolynomial, power: number): Expr | null {
+  const reduced = isBinomial(denominator) ? hermiteReduction(p, denominator, power) : null;
+  const d = tools.polynomial(denominator);
+  if (reduced === null || d === null) return null;
+  const rational = reduced.rational.map((term) => rationalTermExpr(tools, d, term));
+  const rest = reduced.remainder.length === 0 ? [] : [binomialFractionText(tools, reduced.remainder, denominator)];
+  const terms = [...rational, ...rest];
+  const known = terms.filter((term): term is Expr => term !== null);
+  if (known.length !== terms.length) return null;
+  return known.length === 0 ? tools.algebra.number(0) : balancedSum(tools.algebra, known);
+}
+
+/** D as c·Bᵐ, m ≥ 2, for a binomial B: B is D over gcd(D, D′), checked by expanding back; else null. */
+function binomialPowerOf(denominator: RationalPolynomial): { base: Fraction[]; power: number; scale: Fraction } | null {
+  const repeated = polyGcd(denominator, polyDerivative(denominator));
+  if (repeated.length < 2) return null;
+  const base = polyDivide(denominator, repeated).quotient;
+  const power = (denominator.length - 1) / (base.length - 1);
+  if (!Number.isInteger(power) || !isBinomial(base)) return null;
+  const scale = divide(leading(denominator), leading(polyPower(base, power)));
+  return polySubtract(polyScale(polyPower(base, power), scale), denominator).length === 0 ? { base, power, scale } : null;
+}
+
+/** ∫p/D for D = c·Bᵐ, B a binomial (n ≥ 3), m ≥ 2, deg p < deg D: the reducible binomials APART splits apart; else null. */
+export function binomialPowerRatioText(tools: BinomialTools, p: RationalPolynomial, denominator: RationalPolynomial): Expr | null {
+  const split = binomialPowerOf(denominator);
+  return split === null ? null : binomialPowerText(tools, polyScale(p, divide(ONE, split.scale)), split.base, split.power);
 }
