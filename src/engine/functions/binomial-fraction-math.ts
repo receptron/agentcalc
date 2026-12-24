@@ -4,9 +4,9 @@
  * for s = 1 and even for s = −1. The residue at x = R·tₖ is Cₖ = −Σⱼ pⱼ·R^(j+1)·e^(iπ(j+1)k/n)/(n·b), so the integral
  * is Σₖ Cₖ·ln(t − tₖ) up to a constant:
  * - a pair tₖ, t̄ₖ (0 < k < n), Cₖ = Aₖ + iBₖ, gives Aₖ·ln qₖ − 2Bₖ·atan((t − cos θₖ)/sin θₖ), qₖ = (t − cos θₖ)² + sin² θₖ;
- * - the real roots' ln|t ∓ 1| are written through ln|a·xⁿ + b| = Σ ln|t − tₖ| + Σ ln qₖ + const, the denominator the
- *   body has a value wherever it does: one real root (n odd) as C·(ln|D| − Σ ln qₖ), two (n even, s = −1) as
- *   H·(ln|D| − Σ ln qₖ) + G·ln|(t − 1)/(t + 1)|, H and G the half sum and half difference of C at 1 and at −1.
+ * - the real roots' ln|t ∓ 1| are written through ln|a·xⁿ + b| = Σ ln|t − tₖ| + Σ ln qₖ + const, which keeps a lone
+ *   real root's log finite where D rounds to no 0: one real root (n odd) as C·(ln|D| − Σ ln qₖ), two (n even, s = −1)
+ *   as H·(ln|D| − Σ ln qₖ) + G·ln|(t − 1)/(t + 1)|, H and G the half sum and half difference of C at 1 and at −1.
  * Every number is a sum of exact fractions times R^e and COS or SIN of a rational multiple of π, the angle index reduced
  * exactly, so which roots are real and which terms vanish is decided in integers. Pure.
  */

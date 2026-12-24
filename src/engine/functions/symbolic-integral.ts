@@ -41,6 +41,7 @@ import {
   ONE,
   polyDerivative,
   polyDivide,
+  polyGcd,
   polyScale,
   subtract,
   trim,
@@ -265,10 +266,13 @@ function partialFractionTerm(context: Context, term: PartialFraction): Expr | nu
 
 const binomialTools = (context: Context): BinomialTools => ({ algebra: context.algebra, x: context.x, polynomial: (p) => polynomialExpr(context, p) });
 
-/** ∫N/D for D = a·xⁿ + b whole, its polynomial part by the power rule; else null. */
+/** ∫N/D for D, reduced, = a·xⁿ + b within MAX_FRACTION_DEGREE, its polynomial part by the power rule; else null. */
 function binomialRatio(context: Context, { top, bottom }: Ratio): Expr | null {
+  if (bottom.length - 1 > MAX_FRACTION_DEGREE) return null;
   const { quotient, remainder } = polyDivide(top, bottom);
-  const [polynomialPart, rest] = [polynomialExpr(context, integratedPolynomial(quotient)), binomialFractionText(binomialTools(context), remainder, bottom)];
+  const common = polyGcd(remainder, bottom);
+  const [numerator, base] = [polyDivide(remainder, common).quotient, polyDivide(bottom, common).quotient];
+  const [polynomialPart, rest] = [polynomialExpr(context, integratedPolynomial(quotient)), binomialFractionText(binomialTools(context), numerator, base)];
   return polynomialPart === null || rest === null ? null : context.algebra.add(polynomialPart, rest);
 }
 

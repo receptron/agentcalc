@@ -1,11 +1,12 @@
 // INTEG.TEXT's rule for p/(a·xⁿ + b), n ≥ 3 (symbolic-integral-binomial.ts): its text, the answers it leaves to the
-// earlier rules, its value where the body has one (a rounded real root included), F′ = f and INTEGRATE over generated
+// earlier rules, its value at a rounded real root, F′ = f and INTEGRATE over generated
 // binomials, and the shapes it declines. Rerun with INTEG_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { answerBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { baseSeed, coefficient, derivativeMatches, integralMatches, integralOf, point, valueAt } from "./symbolicIntegralChecks.ts";
+import { baseSeed, coefficient, derivativeMatches, integralMatches, integralOf, point } from "./symbolicIntegralChecks.ts";
 
 const ODD_DEGREES = [3, 5, 7];
 const EVEN_DEGREES = [4, 6, 8];
@@ -38,11 +39,19 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
     assert.equal(integralOf("1/(x^2 - 2)"), "LN(ABS((2*x - SQRT(8))/(2*x + SQRT(8))))/SQRT(8)");
   });
 
-  it("has a value at the double nearest a real root where the body has one", () => {
-    const root = -Math.cbrt(2);
-    const text = String(integralOf("1/(x^3 + 2)"));
-    assert.equal(typeof valueAt("1/(x^3 + 2)", root), "number");
-    assert.equal(typeof valueAt(text, root), "number");
+  it("has a value at the double nearest a lone real root, and inherits the quadratic's limit at two", () => {
+    const text = (body: string): string => String(integralOf(body));
+    const at = (x: number, body: string): unknown => answerBeside([x], `=LAMBDA(x, ${body})(A1)`);
+    assert.equal(typeof at(-Math.cbrt(3), "1/(x^3 + 3)"), "number");
+    assert.equal(typeof at(-Math.cbrt(3), text("1/(x^3 + 3)")), "number");
+    // As for 1/(x^2 - 2), t rounds to 1 there, so the text is an error where the body is not.
+    assert.equal(at(2 ** (1 / 4), text("1/(x^4 - 2)")), "#NUM!");
+    assert.equal(at(Math.SQRT2, text("1/(x^2 - 2)")), "#NUM!");
+  });
+
+  it("reduces the ratio before it, and keeps the degree cap across split divisors", () => {
+    assert.equal(integralOf("(x^7 + 1)/(x^7 + 1)^2"), integralOf("1/(x^7 + 1)"));
+    assert.equal(integralOf("1/(x^16 - 2)/(x^16 + 2)"), "#N/A");
   });
 
   it(`differentiates back to the body and agrees with INTEGRATE (seed ${baseSeed})`, () => {
