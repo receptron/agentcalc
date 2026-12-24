@@ -25,6 +25,7 @@ import { closingBracket, indexCallReference, resolvedCall } from "../referenceCa
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
+import { isDrawnTableExpression } from "../drawnTableExpression";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -140,7 +141,8 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
   const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
-  return chosenReading(arg, { placed: (args) => placedArguments(args, evaluateDeciding), decidingKind, mayAnswerTable: answersTable, takesArgumentCount });
+  const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
+  return chosenReading(arg, { placed, decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression });
 }
 
 /** The argument `arg` is read as, written in its place: what a choosing call or LET chooses, the reference
