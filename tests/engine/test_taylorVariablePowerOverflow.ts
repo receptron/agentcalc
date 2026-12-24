@@ -22,6 +22,7 @@ const RELATIVE_TOLERANCE = 2 ** -44;
 const ROUTE_TOLERANCE = 2 ** -36;
 const MOST_ANSWERED = 0.95;
 const START_POWERS = [0, 1, 2];
+const BOTH_VARYING = { base: false, exponent: false };
 // Larger later coefficients make the plain route cancel past the tolerance, so it is no longer a check.
 const LATER_DECADES = [-3, -1, 0];
 
@@ -128,7 +129,7 @@ describe("TAYLOR's factored variable power on ordinary series", () => {
     const answered = forTrialsCount(SEED, TRIALS, (random) => {
       const length = 2 + Math.floor(random() * (LONGEST - 1));
       const [base, exponent] = [seriesOf(random, 1 / 2 + random() * 2, length), seriesOf(random, pick(random, START_POWERS), length)];
-      const [plain, factored] = [power(base, exponent), recoveredVariablePower(base, exponent)];
+      const [plain, factored] = [power(base, exponent, BOTH_VARYING), recoveredVariablePower(base, exponent)];
       const label = `seed ${SEED}: ${JSON.stringify([base, exponent])}`;
       assert.ok(Array.isArray(plain), label);
       if (factored === null) return false;

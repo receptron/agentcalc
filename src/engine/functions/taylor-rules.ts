@@ -156,7 +156,6 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   LOG: ([a, base], walk) => logarithm(a, base ?? constantSeries(10, walk.length)),
   LOG10: ([a], walk) => logarithm(a, constantSeries(10, walk.length)),
   SQRT: ([a]) => (a === undefined ? VALUE_ERROR : orNum(powerSeries(a, 1 / 2))),
-  POWER: ([base, exponent]) => (base === undefined || exponent === undefined ? VALUE_ERROR : power(base, exponent)),
   SIN: trigonometric((sine) => sine),
   COS: trigonometric((_sine, cosine) => cosine),
   TAN: TAN_RULE,
@@ -229,9 +228,22 @@ function logarithm(a: Series | undefined, base: Series): Outcome {
   return lnA === null || lnBase === null ? NUM_ERROR : orNum(divideSeries(lnA, lnBase));
 }
 
+/** Whether each side of a power is constant near x0, not merely to the order kept. */
+export interface PowerSteadiness {
+  base: boolean;
+  exponent: boolean;
+}
+
 /** base^exponent: a constant exponent by the power recurrence, otherwise EXP(exponent·LN(base)). */
-export function power(base: Series, exponent: Series): Outcome {
-  if (isConstantSeries(exponent)) return orNum(powerSeries(base, exponent[0] ?? 0));
+export function power(base: Series, exponent: Series, steadiness: PowerSteadiness): Outcome {
+  if (isConstantSeries(exponent) && constantPowerHolds(base, steadiness)) return orNum(powerSeries(base, exponent[0] ?? 0));
   const lnBase = lnSeries(base);
   return lnBase === null ? NUM_ERROR : expSeries(multiplySeries(exponent, lnBase));
 }
+
+/** Whether an exponent whose series looks constant may take the power recurrence: one varying past the order kept
+ *  leaves base^exponent analytic only for a base above 0 at x0, or a constant one that evaluates to 0; a base below 0
+ *  has no real power on a side of x0, and a varying one meeting 0 changes sign there or, touching 0, carries a
+ *  logarithmic term ((x²)^(x³) = EXP(x³·LN x²)). */
+const constantPowerHolds = (base: Series, steadiness: PowerSteadiness): boolean =>
+  steadiness.exponent || (base[0] ?? 0) > 0 || (steadiness.base && base[0] === 0);
