@@ -7,8 +7,7 @@
 
 import type { DesignSums } from "./exact-scores-math";
 import { compensatedDot } from "./compensatedDot";
-import { compensatedSum } from "./multivariate-sample-math";
-import { productPieces, roundedSum, scaledOf } from "./exact-residual-math";
+import { partialsSum, productPieces, roundedSum, scaledOf, withTerm, type Piece } from "./exact-residual-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 const zeros = (size: number): bigint[] => Array.from({ length: size }, () => 0n);
@@ -106,17 +105,15 @@ interface PiecesBudget {
 const piecesEntry = (left: GramSide, right: GramSide, j: number, l: number): number =>
   roundedSum(left.rows.flatMap((row, i) => productPieces(entryAt(row, j), entryAt(right.rows[i] ?? [], l))));
 
-/** Σᵢ left[i][j]·right[i][l] in floating point at the largest product's power, each product's exponent kept apart: no
- *  product leaves the number range, though terms cancelling past a double's span lose what lies beneath them. */
+/** Σᵢ left[i][j]·right[i][l] from each product's exact pieces shifted to the largest one's power and summed into exact
+ *  partials, rounded once; no product leaves the number range, and only a piece below the shift's range is dropped. */
 function scaledEntry(left: GramSide, right: GramSide, j: number, l: number): number {
-  const products = left.rows.map((row, i) => {
-    const [u, v] = [entryAt(row, j), entryAt(right.rows[i] ?? [], l)];
-    return { mantissa: u.mantissa * v.mantissa, exponent: u.exponent + v.exponent };
-  });
-  const nonzero = products.filter(({ mantissa }) => mantissa !== 0);
-  const power = nonzero.reduce((largest, { exponent }) => Math.max(largest, exponent), -Infinity);
-  if (nonzero.length === 0) return 0;
-  return timesPowerOfTwo(compensatedSum(nonzero.map(({ mantissa, exponent }) => timesPowerOfTwo(mantissa, exponent - power))), power);
+  const pieces = left.rows.flatMap((row, i) => productPieces(entryAt(row, j), entryAt(right.rows[i] ?? [], l))).filter(([value]) => value !== 0);
+  if (pieces.length === 0) return 0;
+  const power = pieces.reduce((largest, [, own]) => Math.max(largest, own), -Infinity);
+  const partials = pieces.reduce<number[]>((sum, [value, own]) => withTerm(sum, timesPowerOfTwo(value, own - power)), []);
+  const restored = timesPowerOfTwo(partialsSum(partials), power);
+  return Math.abs(restored) >= SMALLEST_NORMAL ? restored : roundedSum(partials.map((value): Piece => [value, power]));
 }
 
 /** The entry from exact pieces where the budget still holds its rows, charged to it; else in scaled floating point. */

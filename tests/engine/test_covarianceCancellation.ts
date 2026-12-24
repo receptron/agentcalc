@@ -98,6 +98,10 @@ const UNDERFLOW_SHIFT = 13;
 const AMPLIFIED_POWERS = [-240, -273, -32, -580, -1000];
 // The slopes whose HC0 variances amplifiedRows keeps positive.
 const AMPLIFIED_SLOPES = 2;
+// y/16 pairs ±2^-543·v whose squares sum, over HALFWAY_VALUES, to half the smallest double exactly.
+const HALFWAY_UNIT = 2 ** -539;
+const HALFWAY_VALUES = [1, 2, 3, 13, 29];
+const HALFWAY_ROWS = 16;
 // Few enough rows that every Gram entry is summed from exact pieces.
 const FEW_ROWS = 16;
 const CODE_OF_A = "A".charCodeAt(0);
@@ -251,11 +255,26 @@ const assertClose = (actual: readonly number[], expected: readonly number[], lab
     assert.ok(Math.abs((actual[j] ?? 0) - error) <= RELATIVE_TOLERANCE.plain * error, `${label} ${j}: ${actual[j]} vs ${error}`);
   });
 
+/** WLS's HC0 error with unit weights and no constant over `count` rows: x is 1 on the first rows, y pairs ±HALFWAY_UNIT·v
+ *  there for each v, so the fit is 0 and the variance Σ(y/16)², then a row of x 0 and y 1 that adds no score. */
+function halfwayError(values: readonly number[], count: number): CellValue {
+  const ys = values.flatMap((value) => [HALFWAY_UNIT * value, -HALFWAY_UNIT * value]);
+  const rows = Array.from({ length: count }, (_, i) => [i === HALFWAY_ROWS ? 1 : (ys[i] ?? 0), i < HALFWAY_ROWS ? 1 : 0, 1]);
+  return spilledBeside(`=WLS(A1:A${count},B1:B${count},C1:C${count},FALSE,FALSE,FALSE,"hc0")`, rows)[1]?.[2] ?? "";
+}
+
 describe("a sandwich whose Gram matrix is past the pieces budget, from the exact scores still (#595)", () => {
   it("keeps HC0's errors where the doubles' middle underflows, at any count of rows of 0", () => {
     [TINY_COLUMNS.b, TINY_COLUMNS.b * 2 ** UNDERFLOW_SHIFT].forEach((b) => {
       const rows = tinyRows(b);
       assertClose(paddedErrors(rows, PIECES_ROW_BUDGET, '"hc0"'), paddedErrors(rows, FEW_ROWS, '"hc0"'), `b ${b}`);
+    });
+  });
+
+  it("rounds a variance at half the smallest double once, above it up and at it to even, either side of the budget", () => {
+    [PIECES_ROW_BUDGET, PIECES_ROW_BUDGET + 1].forEach((count) => {
+      assert.equal(halfwayError([...HALFWAY_VALUES, 2 ** -31], count), Math.sqrt(Number.MIN_VALUE), `above, ${count} rows`);
+      assert.equal(halfwayError(HALFWAY_VALUES, count), 0, `at, ${count} rows`);
     });
   });
 
