@@ -326,17 +326,18 @@ function missingSheetChecked(
   return missingSheetBehindError(name, args, reference, (arg) => namesMissingSheet(arg, context.sheetNames)) === undefined ? reference : REF_ERROR;
 }
 
-/** area_num as a number or its error, 1 when left out; its value is put in `areaRead` when one is given. */
-function areaNumberAt(args: string[], context: EvaluatorContext, areaRead?: { value?: CellValue }): number | SpreadsheetError | undefined {
+/** area_num as a number or its error, 1 when left out; its value is pushed to `areaRead` when one is given. */
+function areaNumberAt(args: string[], context: EvaluatorContext, areaRead?: CellValue[]): number | SpreadsheetError | undefined {
   const text = args[INDEX_AREA_ARGUMENT];
   if (areaRead === undefined || text === undefined || text.trim() === "") return numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
-  areaRead.value = valueOf(text, context);
-  return numberOrError(areaRead.value, context);
+  const value = valueOf(text, context);
+  areaRead.push(value);
+  return numberOrError(value, context);
 }
 
 /** The area INDEX(reference, row, [column], [area_num]) picks from: area_num's area of a union, the
  *  first when left out; its error, #VALUE! below 1 and #REF! past the last. Null for no reference. */
-function indexedReference(args: string[], context: EvaluatorContext, areaRead?: { value?: CellValue }): string | SpreadsheetError | null {
+function indexedReference(args: string[], context: EvaluatorContext, areaRead?: CellValue[]): string | SpreadsheetError | null {
   const areas = unionPieces(args[0] ?? "");
   if (areas === null || args.length > INDEX_MOST_ARGUMENTS) return null;
   const areaNumber = areaNumberAt(args, context, areaRead);
@@ -361,11 +362,11 @@ const indexReference = (args: string[], context: EvaluatorContext, pick: IndexPi
 
 function pickedIndexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
   const lifts = args.length >= 2 && liftsOverPositions(args);
-  const areaRead: { value?: CellValue } = {};
+  const areaRead: CellValue[] = [];
   const reference = indexedReference(args, context, lifts ? areaRead : undefined);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   // Read for its error only, the area is calculated again when INDEX is taken element by element: that takes this value.
-  if (areaRead.value !== undefined) keepReadAhead(context.currentCell, readAheadKey("INDEX", args, INDEX_AREA_ARGUMENT), areaRead.value);
+  areaRead.forEach((value) => keepReadAhead(context.currentCell, readAheadKey("INDEX", args, INDEX_AREA_ARGUMENT), value));
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!bounds || args.length < 2 || lifts) return null;
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];

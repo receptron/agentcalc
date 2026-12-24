@@ -15,12 +15,12 @@ describe("values read ahead for the cell being calculated", () => {
     assert.equal(takeReadAhead(cell, key), undefined);
   });
 
-  it("keep an error, a logical and a blank as values", () => {
+  it("keep an error, a logical and empty text as values", () => {
     const cell = { row: 1, col: 0 };
-    [spreadsheetError("#REF!"), false, null].forEach((value) => keepReadAhead(cell, key, value));
+    [spreadsheetError("#REF!"), false, ""].forEach((value) => keepReadAhead(cell, key, value));
     assert.deepEqual(takeReadAhead(cell, key), { value: spreadsheetError("#REF!") });
     assert.deepEqual(takeReadAhead(cell, key), { value: false });
-    assert.deepEqual(takeReadAhead(cell, key), { value: null });
+    assert.deepEqual(takeReadAhead(cell, key), { value: "" });
   });
 
   it("belong to one cell object, so another cell or a later calculation of the same cell takes none", () => {
