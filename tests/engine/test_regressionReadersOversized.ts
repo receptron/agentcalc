@@ -117,7 +117,8 @@ describe("the other readers on a reference too large to lay out, on an empty she
   });
 
   it("still answers a reference to a missing sheet as before", () => {
-    assert.deepEqual(onEmpty("=OLS({1;2;3},Missing!A1:XFD262144)"), REF_ERROR.code);
+    assert.deepEqual(onEmpty("=VIF(Missing!A1:XFD262144)"), REF_ERROR.code);
+    assert.deepEqual(onEmpty("=VIF(@)"), NUM_ERROR.code);
   });
 });
 
@@ -179,15 +180,16 @@ describe("the fits on a reference too large to lay out, as tall as known_y (#450
     });
     assert.deepEqual(did(tallSheet(false, [...treated, [6, 3, "=1/0"]]), `${wide},1`), DIV_ZERO_ERROR.code);
     assert.deepEqual(did(tallSheet(false, treated), `T!B1:XFD${TALL + 1},1`), NA_ERROR.code);
+    assert.deepEqual(did(tallSheet(false, treated), `T!B1:B${TALL},T!B1:B${TALL},,${wide}`), VALUE_ERROR.code);
   });
 });
 
 describe("TREND's new x and the layout cap (#450)", () => {
-  // The draws main takes for each: reading new x's size first must not add one.
-  const cases: readonly (readonly [string, number])[] = [
-    ["IF(SUM(LHS(1,1))>0.5,5,7)", 3],
-    ["IF(SUM(LHS(1,1))>0.5,S!A1:A2,S!B1:B2)", 1],
-    ["IF(SUM(SAMPLE({1,2},1))>1,{5;6},{7;8})", 2],
+  // What main answers for each, and the draws it takes: reading new x's size first must not add one.
+  const cases: readonly (readonly [string, string, number])[] = [
+    ["IF(SUM(LHS(1,1))>0.5,5,7)", "7", 3],
+    ["IF(SUM(LHS(1,1))>0.5,S!A1:A2,S!B1:B2)", "4", 1],
+    ["IF(SUM(SAMPLE({1,2},1))>1,{5;6},{7;8})", "11", 2],
   ];
   const answerIn = (formula: string): CellValue =>
     answerOn(
@@ -203,11 +205,12 @@ describe("TREND's new x and the layout cap (#450)", () => {
     );
   const firstDraws = (): number[] => String(answerIn('=RAND()&"|"&RAND()&"|"&RAND()&"|"&RAND()')).split("|").map(Number);
 
-  it("resolves a chosen new x once, taking no draw more than main", () => {
-    cases.forEach(([newX, mainDraws]) => {
-      const joined = String(answerIn(`=LET(t,TREND({1;2;3},{1;2;3},${newX}),r,RAND(),IFERROR(SUM(t),"e")&"|"&r)`));
-      const draws = firstDraws().indexOf(Number(joined.split("|")[1]));
-      assert.ok(draws >= 0 && draws <= mainDraws, `${newX}: ${draws} draws`);
+  it("resolves a chosen new x once: main's answer, its decision drawn, no draw more than main", () => {
+    cases.forEach(([newX, mainAnswer, mainDraws]) => {
+      const [answered, drawn] = String(answerIn(`=LET(t,TREND({1;2;3},{1;2;3},${newX}),r,RAND(),IFERROR(SUM(t),"e")&"|"&r)`)).split("|");
+      const draws = firstDraws().indexOf(Number(drawn));
+      assert.equal(answered, mainAnswer, newX);
+      assert.ok(draws >= 1 && draws <= mainDraws, `${newX}: ${draws} draws`);
     });
   });
 });
