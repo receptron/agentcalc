@@ -248,6 +248,15 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
 });
 
 describe("MINIMIZE: the augmented step beside a met row", () => {
+  it("goes on where a bound stops part of taking that rounding back, as scipy does", () => {
+    // x86_64 scipy 1.18.1: status 0 at x ≈ (0.941798, 0, 0).
+    const [x, y, z] = spilled(
+      "=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0,0},{0,-2,0},2,,,,,,LAMBDA(p,HSTACK(1-0.12*INDEX(p,1)-INDEX(p,1)^2-2*INDEX(p,2),INDEX(p,2)+INDEX(p,3))))",
+    );
+    const near = (value: unknown, target: number): boolean => typeof value === "number" && Math.abs(value - target) <= 1e-8;
+    assert.ok(near(x, 0.94179846591) && near(y, 0) && near(z, 0), `x = ${String(x)}, y = ${String(y)}, z = ${String(z)}`);
+  });
+
   it("goes on where the solve leaves a met row a rounding off, as scipy does", () => {
     // x86_64 scipy 1.18.1: status 0 at x ≈ (0.941798, 0).
     const [x, y] = spilled("=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0},{0,-2},2,,,,,,LAMBDA(p,HSTACK(1-0.12*INDEX(p,1)-INDEX(p,1)^2-1*INDEX(p,2),INDEX(p,2))))");

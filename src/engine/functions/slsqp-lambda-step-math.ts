@@ -88,7 +88,7 @@ function settledStep(input: SubproblemInput, solved: Step, weight: number): Step
   const n = input.gradient.length;
   const face = wholeRelaxation(input);
   if (face && relaxingForce(input, face) >= weight * weight) return face;
-  const d = clippedStep(ontoMetRows(input, clippedStep(solved.d.slice(0, n), input.box)), input.box);
+  const d = ontoMetRows(input, clippedStep(solved.d.slice(0, n), input.box));
   const progress = leastProgress(input, d);
   if (progress > 0 && keepsMetRows(input, d)) return { ...relaxedStep(solved, n, Math.max(Math.min(Math.max(solved.d[n] ?? 0, 0), 1), 1 - progress)), d };
   if (face === undefined) return REFUSED;
@@ -116,14 +116,34 @@ const keepsMetRows = (input: SubproblemInput, d: number[]): boolean =>
   ) &&
   input.equalityValues.every((value, i) => value !== 0 || Math.abs(dotRow(input.equalityGradients[i], d)) <= roundingOf(input.equalityGradients[i] ?? [], d));
 
-/** d with the solve's residual on each row the relaxation leaves whole taken back onto that row, so a solver's
- *  rounding there neither discards a real step nor lends a stuck one progress. */
+/** d with the solve's residual on each row the relaxation leaves whole taken back onto that row, along the coordinates
+ *  the box still lets move that way, so a solver's rounding there neither discards a real step nor lends a stuck one
+ *  progress. */
 const ontoMetRows = (input: SubproblemInput, d: number[]): number[] =>
-  metRows(input).reduce((step, { value, row }) => {
-    const excess = value + dotRow(row, step);
-    const norm = dotRow(row, row);
-    return excess > 0 && norm > 0 ? step.map((e, k) => e - (excess / norm) * (row[k] ?? 0)) : step;
-  }, d);
+  metRows(input).reduce((step, { value, row }) => ontoRow(value, row, step, input.box, d.length), d);
+
+/** d moved back onto value + row·d ≤ 0 along its movable coordinates, again where a bound stops one, at most once per
+ *  coordinate. */
+function ontoRow(value: number, row: number[], d: number[], box: readonly VariableBound[], passes: number): number[] {
+  const excess = value + dotRow(row, d);
+  const movable = row.map((entry, k) => (canLower(entry, d[k] ?? 0, box[k]) ? entry : 0));
+  const norm = dotRow(movable, movable);
+  if (!(excess > 0) || norm === 0 || passes === 0) return d;
+  return ontoRow(
+    value,
+    row,
+    clippedStep(
+      d.map((e, k) => e - (excess / norm) * (movable[k] ?? 0)),
+      box,
+    ),
+    box,
+    passes - 1,
+  );
+}
+
+/** Whether moving coordinate e against a row's entry stays inside its side of the box. */
+const canLower = (entry: number, e: number, side: VariableBound | undefined): boolean =>
+  (entry > 0 && e > (side?.lower ?? -Infinity)) || (entry < 0 && e < (side?.upper ?? Infinity));
 
 /** The rows the relaxation leaves whole, each as an inequality: a met one, and a zero equality from both sides. */
 const metRows = (input: SubproblemInput): { value: number; row: number[] }[] => [
