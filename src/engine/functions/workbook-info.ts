@@ -14,14 +14,15 @@ import { classifyThrownError } from "../formulaError";
 import type { ArgumentReading } from "../referenceThroughChoice";
 import { argumentReading } from "./chosenArgument";
 import { failsAlikeAsValue } from "../scalarReferenceCall";
+import { stripOuterParens } from "../outerParens";
 import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
 
 const CATEGORY = "Information";
 
 /** What an argument that should be a reference is: its areas, or what it is instead. An error is `returned` when it is
  *  the value read: the argument's calculation answered it, or an INDEX, OFFSET or INDIRECT call over single values
- *  named it (`failsAlikeAsValue`); not when a calculation threw, a reference names a sheet the workbook lacks, or a
- *  choice, a LET or a call that may lift named the error.
+ *  written as the whole argument named it (`failsAlikeAsValue`); not when a calculation threw, a reference names a sheet
+ *  the workbook lacks, or a choice, a LET or a call that may lift named the error.
  *  `read` is the text it was read from, the reference or the operand a choice reached (a LET for one reached through it),
  *  to read again without choosing. */
 type Referenced =
@@ -52,16 +53,19 @@ function calculated(text: string, context: FunctionContext): Referenced {
   }
 }
 
-/** An error code a reference named: the value read where the call naming it answers that error as a value too. */
-const namedError = (error: SpreadsheetError, read: string, calculatedAs: string | undefined): Referenced =>
-  calculatedAs === undefined && failsAlikeAsValue(read, { answersTable, isWrittenReference: (text) => unionPieces(text) !== null })
+/** An error code a reference named: the value read where the call naming it, written as the whole argument, answers
+ *  that error as a value too. */
+const namedError = (error: SpreadsheetError, read: string, wholeArgument: boolean): Referenced =>
+  wholeArgument && failsAlikeAsValue(read, { answersTable, isWrittenReference: (text) => unionPieces(text) !== null })
     ? { kind: "error", error, returned: true, read }
     : failed(error, read);
 
 /** A reference, union or error code an argument names: its areas, read as `calculatedAs` when one is given, #REF! for a
  *  sheet that does not exist. */
-function namedAreas({ text, written, calculatedAs }: NamedReading, context: FunctionContext): Referenced {
-  if (isSpreadsheetError(text)) return namedError(spreadsheetError(text), written, calculatedAs);
+function namedAreas({ text, written, calculatedAs }: NamedReading, arg: string, context: FunctionContext): Referenced {
+  // A choice's reached operand or a LET is read again rather than taken as the argument's value.
+  const wholeArgument = calculatedAs === undefined && written === stripOuterParens(arg).trim();
+  if (isSpreadsheetError(text)) return namedError(spreadsheetError(text), written, wholeArgument);
   const areas = unionPieces(text);
   if (areas === null) return calculated(text, context);
   return onKnownSheets(areas, context) ? { kind: "areas", areas, read: calculatedAs ?? text } : failed(REF_ERROR, written);
@@ -72,7 +76,7 @@ function namedAreas({ text, written, calculatedAs }: NamedReading, context: Func
 export function referenced(arg: string, context: FunctionContext): Referenced {
   const reading = argumentReading(arg.trim(), context);
   if (reading === null) return calculated(arg.trim(), context);
-  if (reading.kind === "reference") return namedAreas(reading, context);
+  if (reading.kind === "reference") return namedAreas(reading, arg.trim(), context);
   return reading.kind === "value" ? valueRead(reading.value, arg.trim()) : calculated(reading.text, context);
 }
 
