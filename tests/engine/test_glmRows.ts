@@ -69,6 +69,11 @@ const DISPERSED_ROWS = [0.99, 1, 1.01];
 // would supply the rank the cancelling rows lack, and Gaussian identity errors past the doubles before their root.
 const COSH_SLOPE = 4.499809670330265;
 const ZERO_RANK_TAIL = [0.5, -0.5 + 2 ** -50, 0, -0.5 + 2 ** -50, 0.5];
+// The same tail with its middle outcome a negligible 2^−100 rather than 0.
+const NEGLIGIBLE_TAIL = ZERO_RANK_TAIL.map((y, row) => (row === 2 ? 2 ** -100 : y));
+// Two signed rows at ±k·s beside the zero pair at ±s, for k = 1 and 1e−15: both prefer a contrast of 0.
+const PAIRED_SHARES = [1, 1e-15];
+const PAIRED_ERRORS = [2.5000012499996878, 0.5000002499999375];
 const FIVE_X = [-2, -1, 0, 1, 2];
 const ROOTED_CASES: [number[], number][] = [
   [[0, 2 ** -536], 3 * 2 ** -199],
@@ -296,12 +301,14 @@ describe("GLM's escape refusal kept to signed cancellation", () => {
     });
   });
 
-  it("refuses a cancelling Gaussian group whose only other rank is an outcome of 0", () => {
-    ["log", "inverse"].forEach((link) =>
-      SCALES.forEach((scale) => {
-        const rows = [...FIVE_X.map((x) => [BASE_OUTCOME, 0, x]), ...ZERO_RANK_TAIL.map((y, row) => [y, scale, FIVE_X[row] ?? 0])];
-        assert.equal(spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows)[0]?.[0], "#NUM!", `${link} at ${scale}`);
-      }),
+  it("refuses a cancelling Gaussian group whose other rows are outcomes of 0 or negligible", () => {
+    [ZERO_RANK_TAIL, NEGLIGIBLE_TAIL].forEach((tail) =>
+      ["log", "inverse"].forEach((link) =>
+        SCALES.forEach((scale) => {
+          const rows = [...FIVE_X.map((x) => [BASE_OUTCOME, 0, x]), ...tail.map((y, row) => [y, scale, FIVE_X[row] ?? 0])];
+          assert.equal(spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows)[0]?.[0], "#NUM!", `${link} at ${scale}`);
+        }),
+      ),
     );
   });
 });
@@ -321,6 +328,27 @@ describe("GLM's escape refusal kept to the directions the escaping rows reach", 
       const fits = isNear(slope[1], SPANNED_SLOPE) && isNear(slope[2], SPANNED_ERRORS[0] ?? 0) && contrast[1] === 0;
       assert.ok(fits && isNear(Number(contrast[2]) * scale, SPANNED_ERRORS[1] ?? 0), `${scale}: ${JSON.stringify(table)}`);
     });
+  });
+});
+
+describe("GLM's signed rows whose means the other rows resolve", () => {
+  it("fits a Gaussian log contrast both a signed pair and a zero pair hold at 0, as main", () => {
+    PAIRED_SHARES.forEach((share) =>
+      SCALES.forEach((scale) => {
+        const rows = [
+          [0.2, 1, 0],
+          [0.2, 1, 0],
+          [-0.001, 50, share * scale],
+          [-0.001, 50, -share * scale],
+          [0, 0, scale],
+          [0, 0, -scale],
+        ];
+        const table = spilledBeside(`=GLM(A1:A6,B1:C6,"gaussian","log",FALSE)`, rows);
+        const [slope = [], contrast = []] = ["x1", "x2"].map((name) => table.find((row) => row[0] === name));
+        const fits = isNear(slope[1], SPANNED_SLOPE) && isNear(slope[2], PAIRED_ERRORS[0] ?? 0) && contrast[1] === 0;
+        assert.ok(fits && isNear(Number(contrast[2]) * scale, PAIRED_ERRORS[1] ?? 0), `${share}, ${scale}: ${JSON.stringify(table)}`);
+      }),
+    );
   });
 });
 

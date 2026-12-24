@@ -50,6 +50,10 @@ export function hatRounding(
   }, 0);
 }
 
+// The share of a row's size its predictor may carry in rounding and still resolve its mean: one past it moves that
+// mean by more than a tenth of a percent, as for signed outcomes cancelling to within their own rounding.
+export const RESOLVED_SHARE = 1e-3;
+
 /** Whether a row's mean has fallen below its outcome's rounding toward a 0 its link reaches only at an infinite
  *  predictor: there y − μ no longer carries μ, so the row's move is IRLS escaping rather than rounding. */
 export const escapesOutcome = (outcome: number, mean: number, reachesZeroMean: boolean): boolean =>

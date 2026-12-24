@@ -16,9 +16,8 @@ import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
-import { constantEntry, escapesOutcome, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
+import { constantEntry, escapesOutcome, hatRounding, predictorSettled, RESOLVED_SHARE, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { matrixRank } from "./matrix-norm-math";
 import { information, weightedRegression } from "./poisson-math";
 import { scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
@@ -105,7 +104,11 @@ const rowSizes = (data: GlmData, coefficients: readonly number[]): number[] =>
 
 /** One IRLS step from beta, solved for its increment from exactly summed scores, and the rounding each row's move
  *  carries from the working residuals and predictors it was solved from. */
-function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; rounding: (row: number) => number }> {
+function irlsStepFrom(
+  data: GlmData,
+  model: GlmModel,
+  beta: readonly number[],
+): Read<{ target: number[]; rounding: (row: number) => number; unresolved: boolean }> {
   const means = meansOf(model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(means)) return means;
   const weights = scaledIrlsWeights(model, data.weights, means).scaled;
@@ -119,11 +122,20 @@ function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): 
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
+  const escaping = means.map((mean, row) => escapesOutcome(data.ys[row] ?? 0, mean, model.link.reachesZeroMean));
+  const roundingOf = (row: number): number => hatRounding(data.design, covariance, weights, deviations, row);
   // An escaping row settles only within its share: the rounding allowance would read its steady move as noise.
-  const rounding = (row: number): number =>
-    escapesOutcome(data.ys[row] ?? 0, means[row] ?? 0, model.link.reachesZeroMean) ? 0 : hatRounding(data.design, covariance, weights, deviations, row);
-  return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
+  const rounding = (row: number): number => (escaping[row] ? 0 : roundingOf(row));
+  const room = (row: number): number => RESOLVED_SHARE * settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits);
+  const across = acrossZero(data, model, means);
+  const unresolved = across.some((crosses, row) => crosses && !(roundingOf(row) <= room(row)));
+  return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding, unresolved };
 }
+
+/** Each row whose outcome lies across 0 from its mean under a link that reaches 0 only at an infinite predictor:
+ *  signed outcomes that can cancel toward that 0, which counts never do. */
+const acrossZero = (data: GlmData, model: GlmModel, means: readonly number[]): boolean[] =>
+  means.map((mean, row) => !model.link.reachesZeroMean && (data.ys[row] ?? 0) * mean < 0);
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
  *  a mean far below the outcomes, whose own terms then decide the score. */
@@ -179,37 +191,12 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
   if (isSpreadsheetErrorValue(step)) return step;
   const target = step.target;
   const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), model.link.carriesUnits, step.rounding);
-  if (settledHere && meansInside(data, model, target)) return escapingFit(data, model, target) ? NUM_ERROR : target;
+  // A row across 0 from its mean whose predictor's rounding passes RESOLVED_SHARE is unresolved, in any units of x.
+  if (settledHere && meansInside(data, model, target)) return step.unresolved ? NUM_ERROR : target;
   const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
   // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.
   if (next === null) return model.observed === undefined ? NUM_ERROR : beta;
   return irlsFrom(data, model, next, predictorMoves(data, beta, next), remaining - 1);
-}
-
-/** Whether signed outcomes cancel below their rounding: a row escaping toward a 0 the link reaches only at an infinite
- *  predictor whose outcome lies across 0 from its mean, with the escaping rows reaching a direction the rows that keep
- *  their means and a nonzero outcome do not (an outcome of 0 favours the escape itself). Their means are then
- *  unresolved there, so the fit settles in some units of x and not in others. Outcomes of one sign, as counts, never
- *  cancel, and escaping rows inside the others' span do not decide the fit. */
-function escapingFit(data: GlmData, model: GlmModel, beta: readonly number[]): boolean {
-  const means = etasAt(data.design, beta).map(model.link.mean);
-  const escaping = means.map((mean, row) => escapesOutcome(data.ys[row] ?? 0, mean, model.link.reachesZeroMean));
-  if (!escaping.some((escapes, row) => escapes && (data.ys[row] ?? 0) * (means[row] ?? 0) < 0)) return false;
-  const resolving = escaping.map((escapes, row) => !escapes && (data.ys[row] ?? 0) !== 0);
-  return (
-    designRank(
-      data,
-      resolving.map((keeps, row) => keeps || (escaping[row] ?? false)),
-    ) > designRank(data, resolving)
-  );
-}
-
-/** The rank of the design's rows that `keep` marks; an infinite one where it cannot be found, so nothing passes it. */
-function designRank(data: GlmData, keep: readonly boolean[]): number {
-  const rows = keep.flatMap((kept, row) => (kept ? [data.design.map((column) => column[row] ?? 0)] : []));
-  if (rows.length === 0) return 0;
-  const rank = matrixRank(rows);
-  return isSpreadsheetErrorValue(rank) ? Infinity : rank;
 }
 
 /** Whether every mean at beta is inside the family's range. */

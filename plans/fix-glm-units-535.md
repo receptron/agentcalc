@@ -68,12 +68,12 @@ edge, and only rounding decided which side it landed.
   that reaches μ = 0 only at an infinite predictor (every link but identity) settles only within its share, with no
   rounding allowance, so IRLS's steady move toward the edge is not read as noise. The increment's scores sum the
   outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
-  A fit that settles with such rows is `#NUM!` only for signed cancellation: some escaping row's outcome lies across
-  0 from its mean, and the escaping rows raise the rank of the rows that keep their means with a nonzero outcome (an
-  outcome of 0 favours the escape itself, so it supplies no rank; escaping rows inside the others' span decide
-  nothing). Then the outcomes decide a coefficient they no
-  longer resolve (a group cancelling to 2^−50 fitted in some units and not others), and it is refused in every unit,
-  as main refuses it. Counts never cancel, so a Poisson or logit fit with tiny means fits as on main.
+  A fit that settles is `#NUM!` only where signed outcomes cancel past their rounding: a row whose outcome lies
+  across 0 from its mean (under a link that reaches 0 only at an infinite predictor) and whose predictor's rounding
+  bound (the same hat rounding the settle uses) passes RESOLVED_SHARE (a thousandth) of its size. That bound is in
+  predictor terms, so the refusal is the same in every unit of x. A group cancelling to 2^−50 is refused, as on main;
+  one cancelling to 2^−30 fits; rows other rows pin (a zero pair, a far row of the slope's own group) and counts fit
+  as on main. Earlier rank-based vetoes (rounds 10–13) each misread one case and are gone.
 - covarianceAt splits the dispersion into a power of two and a near-1 part. The covariance keeps that power and the
   weights' as `covarianceExponent` (even), applied to each error after its square root in `coefficientRows`, so a
   variance past the doubles whose error is not still answers. A mean above that
