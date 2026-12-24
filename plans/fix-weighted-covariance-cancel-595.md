@@ -19,7 +19,9 @@ those doubles is not the weighted fit's, and a small variance beside cancelling 
   the leverages (HC2, HC3) and the Wald F are unchanged.
 - `score-rows-math.ts`: the Gram matrix's exact-pieces route has a budget of rows (`PIECES_ROW_BUDGET`). Entries with
   a coordinate too wide to share a shift are charged before any is summed, an underflowing restore as it happens;
-  past the budget `weightedGram` answers null and the caller answers the doubles' covariance.
+  past the budget `weightedGram` answers null and the caller answers the doubles' covariance. HC's plain doubles
+  middle divides by Dⱼ·Dₗ after its products, so where it leaves the number range there, the middle is formed from
+  each residual times its basis row over its squared length instead, the Wald test still reading the plain one.
 
 ## Verification
 

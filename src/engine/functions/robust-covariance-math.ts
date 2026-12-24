@@ -54,6 +54,22 @@ const middle = (basis: readonly number[][], squaredLengths: readonly number[], w
     ),
   );
 
+/** The middle from each observation's score in the basis' coordinates, its residual times basisⱼᵢ / Dⱼ, weighted by
+ *  the type's factor alone: no product or square leaves the number range before its division. */
+function scoreMiddle(basis: readonly number[][], squaredLengths: readonly number[], residuals: readonly number[], scoreWeights: readonly number[]): number[][] {
+  const scores = basis.map((column, j) => column.map((value, row) => ((residuals[row] ?? 0) * value) / (squaredLengths[j] ?? 1)));
+  return scores.map((left) =>
+    scores.map((right) =>
+      dot(
+        left.map((value, row) => value * (scoreWeights[row] ?? 0)),
+        right,
+      ),
+    ),
+  );
+}
+
+const isFiniteMatrix = (matrix: readonly number[][]): boolean => matrix.every((row) => row.every(Number.isFinite));
+
 /** A·M·Aᵀ. */
 export function congruent(a: readonly number[][], m: readonly number[][]): number[][] {
   const am = a.map(
@@ -72,7 +88,8 @@ export function congruent(a: readonly number[][], m: readonly number[][]): numbe
  *  with a leverage of 1, is #NUM!. Where `source` allows exact scores and the design is within their work budget, the
  *  middle is the Gram matrix of each observation's exact score in the coefficients' coordinates, weighted by ω with the
  *  residual already in the score, where that Gram matrix is within its pieces budget; else in the basis' coordinates
- *  in doubles. */
+ *  in doubles. Past the pieces budget, a doubles' middle that left the number range is formed from the scores instead,
+ *  the Wald test still reading the plain one. */
 export function robustCovariance(
   design: number[][],
   residuals: readonly number[],
@@ -92,7 +109,9 @@ export function robustCovariance(
   if (inputs === null) return doubles;
   const scores = coefficientScores(inputs.exact, designRows(inputs.exact, inputs.factors));
   const gram = weightedGram(scores, scoreWeights, basis.length, 1);
-  return gram === null ? doubles : withWaldCovariance(gram, doubles);
+  if (gram !== null) return withWaldCovariance(gram, doubles);
+  if (isFiniteMatrix(doubles)) return doubles;
+  return withWaldCovariance(congruent(unitUpperInverse(r), scoreMiddle(basis, squaredLengths, residuals, scoreWeights)), doubles);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'

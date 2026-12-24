@@ -1,8 +1,9 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
-// exact scores and the design is within their work budget: every variance is then a sum of squares in the
-// coefficients' coordinates, the scores formed exactly before they are rounded; a weighted fit's from its unwhitened
-// data and weights. Past the budget, for PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference
-// diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// exact scores, the design is within their work budget and their Gram matrix within its pieces budget: every variance
+// is then a sum of squares in the coefficients' coordinates, the scores formed exactly before they are rounded; a
+// weighted fit's from its unwhitened data and weights. Past either budget, for PANELOLS with effects and for IV2SLS,
+// the arithmetic is main's (past the pieces budget, an HC middle that leaves the number range is formed from the
+// scores). The reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/clus
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { PIECES_ROW_BUDGET } from "../../src/engine/functions/score-rows-math.ts";
 
 const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // HC2 and HC3 divide by 1 − h, whose own rounding the leverages carry.
@@ -89,6 +91,9 @@ const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups,
 const SCALED_COLUMNS = { a: 2 ** 180, b: 2 ** -775, c: 2 ** -358, d: 2 ** 120 };
 const SCALED_WEIGHTS = [2 ** 236, 2 ** 240];
 const SCALED_ERROR = Math.SQRT1_2 * 2 ** -477;
+// Columns whose scores span too far to share a shift in all three Gram entries, and whose plain HC middle underflows.
+const TINY_COLUMNS = { a: 2 ** -240, b: 2 ** -273, c: 2 ** -300, d: 2 ** -720 };
+const WIDE_ENTRIES = 3;
 // A weighted perfect fit has residuals of exactly 0 however its whitened products round.
 const PERFECT_WLS_ROWS = [3, 3, 3, 3].map((y, row) => [y, row < 2 ? 0 : 1, row + 1, (row % 2) + 1]);
 const WLS_RULES = ['"hc0"', '"hac:1"', '"cluster",D1:D4'];
@@ -196,6 +201,27 @@ describe("a weighted fit's sandwich beside cancelling terms (#595)", () => {
     WLS_RULES.forEach((rule) => {
       const [, constant, slope] = spilledBeside(`=WLS(A1:A4,B1:B4,C1:C4,TRUE,FALSE,FALSE,${rule})`, PERFECT_WLS_ROWS);
       assert.deepEqual([constant?.[2], constant?.[3], slope?.[2], slope?.[3]], [0, "#NUM!", 0, "#NUM!"], rule);
+    });
+  });
+});
+
+/** OLS's HC0 errors of y on two columns with no constant, padded with rows of 0 to `count` rows. */
+function paddedErrors(count: number): CellValue[] {
+  const { a, b, c, d } = TINY_COLUMNS;
+  const [ys, first, second] = [[1, c, -c, d, -d], [a], [a, b, b, b, b]];
+  const rows = Array.from({ length: count }, (_, i) => [ys[i] ?? 0, first[i] ?? 0, second[i] ?? 0]);
+  return spilledBeside(`=OLS(A1:A${count},B1:C${count},FALSE,FALSE,"hc0")`, rows)
+    .slice(1, 3)
+    .map((row) => row[2] ?? "");
+}
+
+describe("an HC covariance past the Gram matrix's pieces budget (#595)", () => {
+  it("forms a middle that leaves the number range from the scores, within rounding of the exact errors", () => {
+    const exact = paddedErrors(Math.floor(PIECES_ROW_BUDGET / WIDE_ENTRIES));
+    const past = paddedErrors(Math.floor(PIECES_ROW_BUDGET / WIDE_ENTRIES) + 1);
+    exact.forEach((error, j) => {
+      assert.equal(typeof error, "number");
+      assert.ok(Math.abs(Number(past[j]) - Number(error)) <= RELATIVE_TOLERANCE.plain * Number(error), `${past[j]} vs ${error}`);
     });
   });
 });

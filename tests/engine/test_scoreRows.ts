@@ -26,8 +26,9 @@ const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
 // Weights alternately this power of two and its reciprocal: whole numbers twice its bits wide at the lowest one.
 const WIDE_WEIGHT = 2 ** 1000;
-// Wider than the span one coordinate's scores can share a power-of-two shift across, so its Gram entry takes pieces.
-const PAST_SHARED_SPAN = 500;
+// Wider than the span one coordinate's scores can share a power-of-two shift across, so its Gram entry takes pieces; its
+// square, restored, is below the normal doubles.
+const PAST_SHARED_SPAN = 530;
 const LONGEST_QUOTIENT_BITS = 3000;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
@@ -267,5 +268,20 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
     assert.ok(weightedGram(within, unitWeights(within.length), 1, 1) !== null);
     const past = wide(PIECES_ROW_BUDGET + 1);
     assert.equal(weightedGram(past, unitWeights(past.length), 1, 1), null);
+  });
+
+  it("charges each entry a wide coordinate enters, and each restore that underflows (#595)", () => {
+    const tiny = { mantissa: 1, exponent: -PAST_SHARED_SPAN };
+    const one = { mantissa: 1, exponent: 0 };
+    const gramOf = (count: number, row: (i: number) => ScaledNumber[]): number[][] | null => {
+      const rows = Array.from({ length: count }, (_, i) => row(i));
+      return weightedGram(rows, unitWeights(count), 2, 1);
+    };
+    const wideBeside = (i: number): ScaledNumber[] => [i % 2 === 0 ? one : tiny, one];
+    assert.ok(gramOf(PIECES_ROW_BUDGET / 2, wideBeside) !== null);
+    assert.equal(gramOf(PIECES_ROW_BUDGET / 2 + 1, wideBeside), null);
+    const underflowing = (): ScaledNumber[] => [tiny, one];
+    assert.ok(gramOf(PIECES_ROW_BUDGET, underflowing) !== null);
+    assert.equal(gramOf(PIECES_ROW_BUDGET + 1, underflowing), null);
   });
 });
