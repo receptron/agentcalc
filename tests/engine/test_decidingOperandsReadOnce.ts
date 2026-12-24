@@ -12,7 +12,6 @@ const FIRST: CellArray = [[0.1, 0.9]];
 const SECOND: CellArray = [[0.9, 0.1]];
 const UNEVEN: CellArray = [[0.8, 0.7]];
 const PINNED_SQUARE = { answer: [[4]], draws: 2 };
-const PINNED_REWRITE = { answer: [[3, 3]], draws: 2 };
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
 function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
@@ -95,9 +94,11 @@ describe("a decision's operands are taken only by their own occurrence", () => {
     );
   });
 
-  it("a choice rewritten before it is taken element by element is handed nothing, and draws as before", () => {
+  it("a choice of a reference decided by a draw is decided once, as its decision bound by LET", () => {
     const rewritten = `=AGGREGATE(14,4,A1:A4,IF(${drawn}<0.2,INDEX(A1:A4,1),2))`;
-    assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), PINNED_REWRITE);
+    const bound = `=LET(t,${drawn}<0.2,AGGREGATE(14,4,A1:A4,IF(t,INDEX(A1:A4,1),2)))`;
+    assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), drawnBelow(bound, [FIRST, UNEVEN]));
+    assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), once([[4, 3]]));
   });
 });
 
