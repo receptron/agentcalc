@@ -376,6 +376,15 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
     assert.deepEqual(spilled(hidden), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-1))"), [1, 1, 2]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,p-2))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,HSTACK(p-1,p-1)))"), [1, 1, 2]);
+  });
+
+  // scipy 1.18.1 checks a fully fixed point's rows exactly, without a Jacobian, and fails on any miss.
+  it("is #N/A with every coordinate fixed and any row missed, however little or however often repeated", () => {
+    const missed = ["HSTACK(p-2,p-2)", "p-1+1E-10", "HSTACK(p-1+1E-10,p-1+1E-10)"];
+    missed.forEach((row) => assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,,LAMBDA(p,${row}))`), ["#N/A"]));
+    ["p-0.5", "HSTACK(p-1+1E-10,p-1+1E-10)"].forEach((row) => assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,p^2),1,1,1,,,,,,LAMBDA(p,${row}))`), ["#N/A"]));
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUM(p)),{1,2},{1,2},{1,2},,,,,,,LAMBDA(p,HSTACK(INDEX(p,1)-2,INDEX(p,2)-3)))"), ["#N/A"]);
   });
 
   // Each first case is scipy's status 6 and each second its status 0 (x86_64 scipy 1.18.1); a BLAS's summation order

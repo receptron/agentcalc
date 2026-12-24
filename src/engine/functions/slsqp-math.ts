@@ -15,6 +15,7 @@ import { isLinearisationUnmet } from "./slsqp-unmet-math";
 import { isRefused, lambdaSubproblemStep } from "./slsqp-lambda-step-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
+import { freeCount } from "./slsqp-least-distance-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
@@ -344,6 +345,11 @@ function updatedCurvature(curvature: LdlFactor, s: number[], y: number[], keepsT
 
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
+/** Whether the box fixes every coordinate and some row misses at all: scipy then checks the rows exactly and solves
+ *  nothing (status: infeasible). */
+const isFixedAndMissed = (problem: ConstrainedProblem, values: Values): boolean =>
+  freeCount(problem.box, problem.start.length) === 0 && !(values.inequality.every((value) => value <= 0) && values.equality.every((value) => value === 0));
+
 const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
 
 /** A subproblem with no solution: #NUM! from the identity, which always has one, or where a constraint LAMBDA's learned
@@ -360,6 +366,7 @@ function unsolved(search: Search, state: State, last: boolean): Outcome {
 function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
   const lambdaRows = hasLambdaRows(search.problem);
+  if (lambdaRows && isFixedAndMissed(search.problem, at.values)) return NA_ERROR;
   // scipy tests the step after its search before it solves the next subproblem, which may then fail.
   if (lambdaRows && settledHolds(state) && isFeasible(search.problem, at)) return { done: convergedAt(state) };
   const step = lambdaRows ? lambdaSubproblemStep(subproblemOf(search, state)) : subproblemStep(subproblemOf(search, state));
