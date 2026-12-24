@@ -12,14 +12,18 @@ import type { CellValue, FormulaValue } from "../types";
 import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
-import { booleanArg, cellGridOf } from "./table-args";
+import { booleanArg } from "./table-args";
 import { asRegressionFailure } from "./regressionFailure";
+import { alikeReferenceOf } from "./chosenArgument";
 
 /** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table, and so is a calculation
  *  that fails (`1/0`), as its error value, read in its turn like an error cell. A formula the engine
  *  cannot read (an unknown failure) still fails the whole formula, and so does a missing sheet, through the
  *  handler's own read. The failure is answered as it came, not calculated again: a volatile one would draw twice. */
 export const gridArg = (arg: string, context: FunctionContext): CellValue[][] => gridRead(arg, context).grid;
+
+/** `arg`, or the range a slice ISREF calls a reference (TAKE, DROP) names, so its blanks are read blank. */
+const namedRange = (arg: string, context: FunctionContext): string => alikeReferenceOf(context)(arg.trim()) ?? arg;
 
 /** gridArg's table, and the failure it holds as an error cell when it caught one. */
 export interface GridRead {
@@ -31,7 +35,7 @@ export interface GridRead {
 export function gridRead(arg: string, context: FunctionContext): GridRead {
   if (!context.getRangeGrid) return { grid: [[context.evaluateFormula(arg)]], failure: null };
   try {
-    return { grid: cellGridOf(arg, context) ?? context.getRangeGrid(arg), failure: null };
+    return { grid: context.getRangeGrid(namedRange(arg, context)), failure: null };
   } catch (failure) {
     if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
     if (namesMissingSheet(arg, context.sheetNames)) return { grid: [[context.evaluateFormula(arg)]], failure: null };

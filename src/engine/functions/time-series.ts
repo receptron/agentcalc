@@ -11,8 +11,9 @@ import { functionRegistry, requiredArg, toNumber, type FunctionContext, type Fun
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { autocorrelation, decomposition, exponentialAverage, type DecompositionModel } from "./time-series-math";
-import { cellGridOf, numberArg } from "./table-args";
+import { numberArg } from "./table-args";
 import { notALineReference } from "./lineReference";
+import { alikeReferenceOf } from "./chosenArgument";
 
 export interface Series {
   values: number[];
@@ -22,10 +23,12 @@ export interface Series {
 
 /** The series an argument holds: one row or one column of numbers. */
 export function seriesArg(args: string[], context: FunctionContext, index: number): Series | SpreadsheetError {
-  const arg = requiredArg(context, args, index);
+  const written = requiredArg(context, args, index);
+  // A slice ISREF calls a reference (TAKE, DROP) is read as the range it names, its blanks blank.
+  const arg = alikeReferenceOf(context)(written.trim()) ?? written;
   const notALine = notALineReference(arg, context);
   if (notALine) return notALine;
-  const grid: CellValue[][] = cellGridOf(arg, context) ?? [[context.evaluateFormula(arg)]];
+  const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
   const isRow = grid.length === 1;
   if (!isRow && !grid.every((row) => row.length === 1)) return VALUE_ERROR;
   const cells = grid.flat();

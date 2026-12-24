@@ -1,5 +1,6 @@
-// A time series and LINEST's known and new x and y read a blank cell of a call's table as a reference's blank
-// cell, #VALUE!, not 0 (#477).
+// A time series and LINEST's known and new x and y read a TAKE or DROP slice that ISREF calls a reference as the range
+// it names, so its blank cell is #VALUE! as the range's is, not 0 (#477); a slice ISREF does not call one is read as
+// the values it answers, a blank as 0.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -55,13 +56,20 @@ describe("a blank cell of a call's table read by a series or LINEST", () => {
     });
   });
 
+  it("is read as the values a slice answers, a blank as 0, where ISREF does not call the slice a reference", () => {
+    const sheets = [seriesSheet(0)];
+    const [drawn, written] = valuesOn(sheets, ["=AUTOCORREL(TAKE(S!A1:A4,RANDBETWEEN(4,4)),1)", "=AUTOCORREL({0;5;4;9},1)"]);
+    assert.equal(drawn, written);
+    assert.equal(typeof drawn, "number");
+  });
+
   it("is #VALUE! where it was 0", () => {
     const sheets = [seriesSheet(0)];
     const formulas = [
       "=AUTOCORREL(TAKE(S!A1:A3,3),1)",
       "=LINEST(TAKE(S!A1:A2,2))",
       "=INDEX(EMA(DROP(S!A1:A4,0),0.5),1)",
-      "=INDEX(LINEST(S!A2:A4,SORT(S!A1:A3)),1)",
+      "=INDEX(LINEST(S!A2:A4,DROP(S!A1:A4,-1)),1)",
     ];
     assert.deepEqual(
       valuesOn(sheets, formulas),
