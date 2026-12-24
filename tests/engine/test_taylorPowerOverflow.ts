@@ -281,12 +281,18 @@ describe("a start whose power is below the normal numbers (#503)", () => {
 
   // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
   it("rounds a tie to even where the start has an exact root", () => {
-    // (2^820)^-1.25 = 2^-1025; the x coefficient is -1.25·2^-1025·2^-48 = -2.5 units of the least subnormal.
-    assert.deepEqual(powerSeries([2 ** 820, 2 ** 772, 1e-300], -1.25), [2 ** -1025, -2 * Number.MIN_VALUE, 0]);
+    // (2^820)^-1.25 = 2^-1025; the x coefficient is -1.25·2^-1025·2^-48 = -2.5 units of the least subnormal, and x²'s
+    // -1.25·2^-822 (main answered -Infinity there, as 2·a_0 overflowed).
+    assert.deepEqual(powerSeries([2 ** 820, 2 ** 772, 2 ** 1023], -1.25), [2 ** -1025, -2 * Number.MIN_VALUE, -1.25 * 2 ** -822]);
     // ((5·2^-215)^4)^1.25 = 3125·2^-1075 = 1562.5 units; x's coefficient is 1.25·5·2^-215.
     assert.deepEqual(powerSeries([(5 * 2 ** -215) ** 4, 1], 1.25), [1562 * Number.MIN_VALUE, 6.25 * 2 ** -215]);
     // (2^640)^(-205/128) = 2^-1025 by a 128th root; x's coefficient is -205/128·2^-1025·2^-43 = -102.5 units.
-    assert.deepEqual(powerSeries([2 ** 640, 2 ** 597, 1e-300], -205 / 128), [2 ** -1025, -102 * Number.MIN_VALUE, 0]);
+    assert.deepEqual(powerSeries([2 ** 640, 2 ** 597, 2 ** 1023], -205 / 128), [2 ** -1025, -102 * Number.MIN_VALUE, (-205 / 128) * 2 ** -642]);
+  });
+
+  it("works a subnormal start power of a whole number of halves through its exact square", () => {
+    // generate_taylor_power_reference.py; main answered -Infinity for x².
+    assert.deepEqual(powerSeries([2 ** 685, 0, 2 ** 1023], -1.5), [4.916765043723e-310, 0, -4.129611995700825e-208]);
   });
 
   it("scales the subnormal coefficient back instead of a silent 0", () => {
