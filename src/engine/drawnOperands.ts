@@ -8,6 +8,7 @@ import { mayNameReference } from "./rangeArguments";
 import { type FormulaToken } from "./formulaTokens";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isCellReferenceName, isLogicalName } from "./boundNames";
+import { isWrittenSheetPrefix } from "./sheetReference";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
@@ -32,17 +33,29 @@ function isPermittedToken(tokens: readonly FormulaToken[], at: number, isBuiltIn
   if (kind === "text" || kind === "number") return true;
   if (kind === "sheet") return tokens[at + 1]?.text === "!";
   if (kind === "other") return OPERATORS.has(text);
-  return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, tokens[at + 1]?.text, isBuiltIn);
+  return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
 }
 
-function isPermittedWord(word: string, next: string | undefined, isBuiltIn: (name: string) => boolean): boolean {
-  if (next === "(") return isBuiltIn(word) && !BINDS_NAMES.test(word);
-  if (next === "!" || isLogicalName(word) || (CELL.test(word) && isCellReferenceName(word.replaceAll("$", "")))) return true;
-  return isBuiltIn(word) && !BINDS_NAMES.test(word);
+type WordPlace = "called" | "sheet" | "reference" | "alone";
+
+/** Where the word at `at` stands: called, naming a sheet, inside a reference (after `!`, either side of `:`), or alone. */
+function wordPlace(tokens: readonly FormulaToken[], at: number): WordPlace {
+  const next = tokens[at + 1]?.text;
+  if (next === "(") return "called";
+  if (next === "!") return "sheet";
+  const previous = tokens[at - 1]?.text;
+  return previous === "!" || previous === ":" || next === ":" ? "reference" : "alone";
+}
+
+function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: string) => boolean): boolean {
+  if (place === "called") return isBuiltIn(word) && !BINDS_NAMES.test(word);
+  if (place === "sheet") return isWrittenSheetPrefix(`${word}!`);
+  const isCell = CELL.test(word) && isCellReferenceName(word.replaceAll("$", ""));
+  return isCell || (place === "alone" && (isLogicalName(word) || (isBuiltIn(word) && !BINDS_NAMES.test(word))));
 }
 
 const namesDraw = (tokens: readonly FormulaToken[], at: number): boolean =>
-  tokens[at]?.kind === "word" && tokens[at + 1]?.text !== "!" && answersAnew(tokens[at]?.text ?? "");
+  tokens[at]?.kind === "word" && wordPlace(tokens, at) !== "sheet" && answersAnew(tokens[at]?.text ?? "");
 
 /** `names`, with a built-in call that draws by its text and cannot answer a reference, whose blank cell a value would
  *  read as 0, counted as an operand too. */

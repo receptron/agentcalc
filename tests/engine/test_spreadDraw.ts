@@ -179,6 +179,12 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
       "SUM(RAND(),ABS(1)(2))+{1;2}",
       '{1;2}+RAND()&"a\\"+"&ABS(1)',
       'SUM(RAND(),N("a\\""),IFERROR(NOSUCH(),0))+{1;2}',
+      "SUM(IFERROR(Nope!NOW:NOW,0),SAMPLE({1;2;3},1))+{1;2}",
+      "SUM(IFERROR(S!RAND,0))+{1;2}",
+      "SUM(RAND(),IFERROR(S!ABS,0))+{1;2}",
+      "SUM(RAND(),IFERROR($NOSUCH!A1,0))+{1;2}",
+      "SUM(RAND(),IFERROR($LET!A1,0))+{1;2}",
+      "SUM(RAND!A1)+{1;2}",
       "SUM(RAND(),IFERROR(1ABS(1),0))+{1;2}",
       'SUM(RAND(),IFERROR("x"ABS(1),0))+{1;2}',
       "SUM(RAND(),IFERROR('S'ABS(1),0))+{1;2}",
@@ -211,6 +217,11 @@ describe("a spread draw beside a word the scan may not skip", () => {
     assert.equal(answer(spread), answer('=LET(s,SUM(RAND(),LEN("a""abc")),TEXTJOIN(",",,{0;0}+s))&"|"&RAND()'));
     const beside = '=TEXTJOIN(",",,{0;0}+RAND()+N("a""")+ABS(1))&"|"&RAND()';
     assert.equal(answer(beside), answer('=TEXTJOIN(",",,{0;0}+RAND()+N("a")+ABS(1))&"|"&RAND()'));
+  });
+
+  it("reads a function's name inside a reference as no draw", () => {
+    const now = '=TEXTJOIN(",",,{0;0}+SUM(IFERROR(Nope!NOW:NOW,0),SAMPLE({1;2;3},1)))&"|"&RAND()';
+    assert.equal(answer(now), answer('=TEXTJOIN(",",,{0;0}+SUM(IFERROR(Nope!ABS:ABS,0),SAMPLE({1;2;3},1)))&"|"&RAND()'));
   });
 
   it("draws a failing spread draw once, however many elements it fails in", () => {
