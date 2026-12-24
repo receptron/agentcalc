@@ -1,0 +1,124 @@
+# /// script
+# requires-python = ">=3.11"
+# ///
+"""Exact sandwich covariances where a small variance sits beside larger terms that cancel.
+
+Each case is a design of cell dummies (a constant, then 0/1 columns and their product) and residuals, a few of them
+far smaller than the rest, in two or three clusters. The covariances are computed in exact rationals: HC0-HC3,
+CRV1 (G/(G - 1)·(n - 1)/(n - k)) and Newey-West with one lag and n/(n - k), as statsmodels defines them. Only the
+diagonal is stored, as a float rounded once.
+
+Writes tests/engine/fixtures/covariance-cancellation-reference.json, read by tests/engine/test_covarianceCancellation.ts.
+Regenerate with:  python3 tests/tools/generate_covariance_cancellation_reference.py && yarn format
+"""
+
+import json
+import random
+from fractions import Fraction
+from pathlib import Path
+
+SEED = 525
+CASES = 40
+OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "covariance-cancellation-reference.json"
+# The issue's case: cells (treated, post) repeated in two clusters, y = 1 ± [e, 2, 3, 4].
+ISSUE_SMALL = 2.0**-30
+
+
+def transpose(a):
+    return [list(row) for row in zip(*a)]
+
+
+def product(a, b):
+    return [[sum(a[i][t] * b[t][j] for t in range(len(b))) for j in range(len(b[0]))] for i in range(len(a))]
+
+
+def inverse(m):
+    size = len(m)
+    rows = [row[:] + [Fraction(int(i == j)) for j in range(size)] for i, row in enumerate(m)]
+    for col in range(size):
+        pivot = next((r for r in range(col, size) if rows[r][col] != 0), None)
+        if pivot is None:
+            return None
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        lead = rows[col][col]
+        rows[col] = [v / lead for v in rows[col]]
+        for r in range(size):
+            if r != col and rows[r][col] != 0:
+                factor = rows[r][col]
+                rows[r] = [a - factor * b for a, b in zip(rows[r], rows[col])]
+    return [row[size:] for row in rows]
+
+
+def sandwich(bread, middle):
+    return product(product(bread, middle), bread)
+
+
+def outer_sum(vectors, weights, size):
+    return [[sum(w * v[a] * v[b] for v, w in zip(vectors, weights)) for b in range(size)] for a in range(size)]
+
+
+def covariances(columns, residuals, groups):
+    xs = transpose([[Fraction(v) for v in col] for col in columns])
+    es = [Fraction(v) for v in residuals]
+    n, k = len(xs), len(columns)
+    bread = inverse(product(transpose(xs), xs))
+    if bread is None:
+        return None
+    hats = [sum(x[a] * bread[a][b] * x[b] for a in range(k) for b in range(k)) for x in xs]
+    if any(h == 1 for h in hats):
+        return None
+    squares = [e * e for e in es]
+    weights = {
+        "hc0": squares,
+        "hc1": [s * n / (n - k) for s in squares],
+        "hc2": [s / (1 - h) for s, h in zip(squares, hats)],
+        "hc3": [s / (1 - h) ** 2 for s, h in zip(squares, hats)],
+    }
+    found = {name: sandwich(bread, outer_sum(xs, w, k)) for name, w in weights.items()}
+    labels = sorted(set(groups))
+    sums = [[sum(x[a] * e for x, e, g in zip(xs, es, groups) if g == label) for a in range(k)] for label in labels]
+    clusters = len(labels)
+    found["cluster"] = [[v * Fraction(clusters, clusters - 1) * Fraction(n - 1, n - k) for v in row] for row in sandwich(bread, outer_sum(sums, [1] * clusters, k))]
+    scores = [[x[a] * e for a in range(k)] for x, e in zip(xs, es)]
+    middle = outer_sum(scores, [1] * n, k)
+    lagged = [[sum(scores[i][a] * scores[i - 1][b] + scores[i - 1][a] * scores[i][b] for i in range(1, n)) for b in range(k)] for a in range(k)]
+    middle = [[m + Fraction(1, 2) * l for m, l in zip(mrow, lrow)] for mrow, lrow in zip(middle, lagged)]
+    found["hac"] = [[v * Fraction(n, n - k) for v in row] for row in sandwich(bread, middle)]
+    return {name: [float(m[j][j]) for j in range(k)] for name, m in found.items()}
+
+
+def issue_case():
+    cells = [(0, 0), (1, 0), (0, 1), (1, 1)]
+    offsets = [ISSUE_SMALL, 2, 3, 4]
+    rows = [(g, cell, (1 if g == 0 else -1) * off) for g in (0, 1) for cell, off in zip(cells, offsets)]
+    columns = [[1] * 8, [c[0] for _, c, _ in rows], [c[1] for _, c, _ in rows], [c[0] * c[1] for _, c, _ in rows]]
+    return columns, [e for _, _, e in rows], [g for g, _, _ in rows]
+
+
+def drawn_case(rng):
+    repeats = rng.randint(2, 4)
+    cells = [(t, p) for t in (0, 1) for p in (0, 1)]
+    rows = [cell for _ in range(repeats) for cell in cells]
+    columns = [[1] * len(rows), [t for t, _ in rows], [p for _, p in rows], [t * p for t, p in rows]]
+    residuals = [rng.choice([-1, 1]) * (2.0 ** -rng.randint(20, 60) if rng.random() < 0.4 else rng.randint(1, 9)) for _ in rows]
+    groups = [i // len(cells) % rng.randint(2, 3) for i in range(len(rows))]
+    return columns, residuals, groups
+
+
+def main():
+    rng = random.Random(SEED)
+    cases = []
+    specs = [issue_case()]
+    while len(specs) < CASES:
+        specs.append(drawn_case(rng))
+    for columns, residuals, groups in specs:
+        if len(set(groups)) < 2:
+            continue
+        found = covariances(columns, residuals, groups)
+        if found is not None:
+            cases.append({"columns": columns, "residuals": residuals, "groups": groups, "diagonals": found})
+    OUT.write_text(json.dumps({"cases": cases}, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
