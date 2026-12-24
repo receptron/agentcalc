@@ -30,9 +30,10 @@ come from (`src/engine/isOmittedAnswered.ts`, first step of `evaluateNamed`):
 - The call stays, so it answers FALSE, as before, to whatever reads it.
 
 Answers that change: an argument that reads the formula's own cell is FALSE (main's ahead reading made it a circular
-`#REF!`, though `ISOMITTED(A13)` in A13 was already FALSE); and the rest of the formula is read as with a plain argument
-in ISOMITTED (main read a choosing call written only inside it as the formula's, which broke a used FILTER or XLOOKUP
-fallback range, the #349 defect, and reordered sibling draws).
+`#REF!`, though `ISOMITTED(A13)` in A13 was already FALSE); and the evaluator's passes after the rewrite read the rest
+of the formula as with a plain argument in ISOMITTED (main read a choosing call written only inside it as the
+formula's, which broke a used FILTER or XLOOKUP fallback range, the #349 defect, and reordered sibling draws). Steps
+on the whole cell before `evaluateNamed`, such as the drawing XLOOKUP fallback's, still see the written argument.
 
 ## Scope
 
