@@ -408,6 +408,25 @@ describe("SVM's running budget", () => {
   });
 });
 
+describe("SVM's classes and data", () => {
+  it("codes the classes as SORT does, in its order and with its identity, whatever order they come in", () => {
+    const [x, y] = ["{0;1;2;3}", '{"z";"B";"a";"A"}'];
+    assert.deepEqual(answer(`=SVM(${x},${y})`, [[0]]), [[2], [3], [1], [0]]);
+    assert.deepEqual(answer(`=SVM.PREDICT(${x},${y},${x},,,,"decision")`, [[0]])[0], ["A", "B", "z"]);
+    assert.deepEqual(answer(`=SVM.PREDICT(${x},${y})`, [[0]]), [["z"], ["B"], ["A"], ["A"]]);
+  });
+
+  it("answers #NUM! when no observation is complete", () => {
+    assert.deepEqual(
+      answer("=SVM(A1:A2,B1:B2)", [
+        [0, ""],
+        [1, ""],
+      ]),
+      [["#NUM!"]],
+    );
+  });
+});
+
 describe("SVM's non-finite results", () => {
   it("answers #NUM! for a fit whose intercept overflows, as scikit-learn refuses it", () => {
     assert.deepEqual(answer('=SVM({0;1},{1E308;1E308},,,,"n_iter","regression")', [[0]]), [["#NUM!"]]);
