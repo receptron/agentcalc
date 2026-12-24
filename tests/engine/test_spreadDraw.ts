@@ -168,14 +168,37 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
       "SUM(RAND(),IFERROR(B1:NOSUCH(),0))+{1;2}",
       "SUM(RAND(),IFERROR(S!NOSUCH(),0))+{1;2}",
       "SUM(RAND(),B1:LET(ABS,1,ABS))+{1;2}",
+      "SUM(RAND(),IFERROR($NOSUCH(),0))+{1;2}",
+      "SUM(RAND(),IFERROR([NOSUCH](),0))+{1;2}",
+      "SUM(RAND(),[Sales])+{1;2}",
+      "SUM(RAND(),IFERROR(1NOSUCH(),0))+{1;2}",
+      "SUM(RAND(),IFERROR(.NOSUCH(),0))+{1;2}",
+      'SUM(RAND(),IFERROR("x"NOSUCH(),0))+{1;2}',
+      "SUM(RAND(),$LET(ABS,1,ABS))+{1;2}",
+      "SUM(RAND(),$LAMBDA(ABS,ABS)(1))+{1;2}",
+      "SUM(RAND(),ABS(1)(2))+{1;2}",
+      "SUM(RAND(),IFERROR(1ABS(1),0))+{1;2}",
+      'SUM(RAND(),IFERROR("x"ABS(1),0))+{1;2}',
+      "SUM(RAND(),IFERROR('S'ABS(1),0))+{1;2}",
     ].forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
     assert.deepEqual(marks("SUM(IFERROR(B1:RAND(),0))+{1;2}"), [
       ["call", true],
       ["constant", false],
     ]);
-    assert.deepEqual(marks("SUM(S!A1:B$2,'My Sheet'!A1,RAND(),TRUE)+{1;2}"), [
+    assert.deepEqual(marks("SUM(S!A1:B$2,'My Sheet'!$A$1,RAND(),TRUE,\"t\",1.5E+3) + {1;2}"), [
       ["call", true],
       ["constant", false],
     ]);
+  });
+});
+
+describe("a spread draw beside a word the scan may not skip", () => {
+  it("leaves a call run into another token its turn, as before", () => {
+    const caught = '=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR($NOSUCH(),0)))&"|"&RAND()';
+    assert.equal(answer(caught), answer('=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(NOSUCH(),0)))&"|"&RAND()'));
+  });
+
+  it("draws a failing spread draw once, however many elements it fails in", () => {
+    assert.equal(answer("=IFERROR(SUM({1;2}+RANDBETWEEN(5,1)),RAND())"), answer("=IFERROR(SUM({1}+RANDBETWEEN(5,1)),RAND())"));
   });
 });

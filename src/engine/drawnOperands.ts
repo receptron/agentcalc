@@ -3,31 +3,45 @@
  * answering one value is calculated once and spread over the elements, as any scalar operand is (`{1;2;3}*RAND()`).
  */
 import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
-import { answersAnew, calledNames } from "./answersAlike";
-import { blankedLiterals } from "./percentOperator";
+import { answersAnew } from "./answersAlike";
 import { mayNameReference } from "./rangeArguments";
-import { isBareName, writtenNames, type WrittenName } from "./calledText";
-import { isLogicalName } from "./boundNames";
+import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { isCellReferenceName, isLogicalName } from "./boundNames";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
- *  PERMITTED words: a built-in function called or handed over, a logical, a cell or a sheet's name. Anything else (an
- *  unknown or workbook function, a defined name, a LET or LAMBDA binding, an error literal) may hide what the text
- *  calls, so the call keeps its turn; this rejects some calls that would spread safely. */
+ *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
+ *  cell and a sheet's name. Anything else (an unknown or workbook function, a defined name, a LET or LAMBDA, an error
+ *  literal, a word run into another token) may hide what the text calls, so the call keeps its turn; this rejects some
+ *  calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  // The shared name reader skips a word after `:` or `!` as part of a reference, which here could hide a call.
-  const blanked = blankedLiterals(call).replace(/[:!]/g, "$& ");
-  const words = writtenNames(blanked);
-  return !blanked.includes("#") && words.every((written) => isPermittedWord(written, isBuiltIn)) && words.some(namesDraw);
+  const tokens = spokenTokens(call);
+  return tokens.every((_, at) => isPermittedToken(tokens, at, isBuiltIn)) && tokens.some((_, at) => namesDraw(tokens, at));
 }
 
+/** `text`'s tokens without the spaces between them. */
+const spokenTokens = (text: string): FormulaToken[] => formulaTokens(text).filter(({ kind, text: piece }) => kind !== "other" || piece.trim() !== "");
+
+const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ",", ";", "{", "}", ":", "!"]);
 const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
+const CELL = /^\$?[A-Z]+\$?\d+$/i;
+const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", "sheet"]);
 
-function isPermittedWord(written: WrittenName, isBuiltIn: (name: string) => boolean): boolean {
-  if (written.isReference || written.followedBy === "!" || isLogicalName(written.name)) return true;
-  return (written.callOpen !== -1 || isBareName(written)) && isBuiltIn(written.name) && !BINDS_NAMES.test(written.name);
+function isPermittedToken(tokens: readonly FormulaToken[], at: number, isBuiltIn: (name: string) => boolean): boolean {
+  const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
+  if (kind === "text" || kind === "number") return true;
+  if (kind === "sheet") return tokens[at + 1]?.text === "!";
+  if (kind === "other") return OPERATORS.has(text) && !(text === "(" && tokens[at - 1]?.text === ")");
+  return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, tokens[at + 1]?.text, isBuiltIn);
 }
 
-const namesDraw = (written: WrittenName): boolean => (written.callOpen !== -1 || isBareName(written)) && answersAnew(written.name);
+function isPermittedWord(word: string, next: string | undefined, isBuiltIn: (name: string) => boolean): boolean {
+  if (next === "(") return isBuiltIn(word) && !BINDS_NAMES.test(word);
+  if (next === "!" || isLogicalName(word) || (CELL.test(word) && isCellReferenceName(word.replaceAll("$", "")))) return true;
+  return isBuiltIn(word) && !BINDS_NAMES.test(word);
+}
+
+const namesDraw = (tokens: readonly FormulaToken[], at: number): boolean =>
+  tokens[at]?.kind === "word" && tokens[at + 1]?.text !== "!" && answersAnew(tokens[at]?.text ?? "");
 
 /** `names`, with a built-in call that draws by its text and cannot answer a reference, whose blank cell a value would
  *  read as 0, counted as an operand too. */
@@ -36,7 +50,7 @@ const countingDraws = (names: CallNames, isBuiltIn: (name: string) => boolean): 
   answersTable: (name, call) => names.answersTable(name, call) || (!mayNameReference(call) && drawsByText(call, isBuiltIn)),
 });
 
-const callsNothing = (text: string): boolean => calledNames(blankedLiterals(text)).length === 0;
+const callsNothing = (text: string): boolean => spokenTokens(text).every((token, at, tokens) => token.text !== "(" || tokens[at - 1]?.kind !== "word");
 
 /** The array operands of `formula`, with a drawing call `names` alone would not count marked `spreadDraw` when it is
  *  the only call in the formula read as one value: no other call is left to keep its turn before or after it, so a

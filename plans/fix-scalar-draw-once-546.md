@@ -15,9 +15,12 @@ is left whose draw, error or chart could come before or after it. Everything els
 
 `operandsSpreadingDraws` (drawnOperands.ts) scans the expression's operands again, this time also counting a call
 that draws anew by its text: RAND, RANDBETWEEN, RANDARRAY, NOW or TODAY, called or handed to a helper by name. Such a
-call must be written only in PERMITTED words: a built-in function it calls or hands over, a logical, a cell, or a
-sheet's name. It must hold no LET or LAMBDA and no error literal, and must be unable to answer a reference. Anything
-else could hide what the text calls, so a call containing it keeps its turn. This deliberately rejects some calls
+call must be written only in PERMITTED tokens: text, numbers, operators and brackets, a built-in function it calls
+or hands over, a logical, a cell, or a sheet's name, no word run into the token before it. It must hold no LET or
+LAMBDA and no error literal, and must be unable to answer a reference. Anything else could hide what the text calls,
+so a call containing it keeps its turn. The scan reads the text the evaluator holds, after defined names, LAMBDA calls,
+ISOMITTED and references are resolved: what that resolution leaves is all the formula still calls, so a call it
+removed is no barrier. This deliberately rejects some calls
 that would spread safely, after three rounds each found a new spelling past a list of what to exclude. A call is
 marked `spreadDraw` only when it is the sole call outside the table operands and the text between operands calls
 nothing.
