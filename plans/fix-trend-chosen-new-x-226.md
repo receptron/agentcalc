@@ -1,34 +1,36 @@
-# fix: TREND's chosen one new x is calculated once (part of #226)
+# fix: TREND's chosen new x is decided once (part of #226)
 
 ## Problem
 
 `trendHandler` reads new_x as a table (`gridRead`) to tell one value from many; at one value, `trendAtOneX` calculates
-the argument again as a value (`singleNewX` → `collectArgumentValues`). For a choosing call the reference-aware table
-reading and the value reading are separate calculations, so `TREND(known_y,known_x,IF(RAND()<2,5,6))` drew twice.
-
-The two readings differ on purpose for some arguments: a referenced text cell is a number as a value but not as a table
-cell, an array constant of text is #VALUE!, and an omitted LET binding reads as a blank grid but #VALUE! as a value. So
-the table reading cannot simply replace the value reading.
+the argument again as a value (`singleNewX` → `collectArgumentValues` → `chosenOf`). A choosing call was therefore
+decided twice: a draw in its condition was taken twice, and the value reading followed the second decision, so the
+answer could depend on which kind of argument the first draw chose.
 
 ## Fix
 
-`newXFromTable` (`regression.ts`) uses the one-cell table reading only where it is the value, and falls back to the
-existing path otherwise:
+`decidedNewX` (`regression.ts`) decides a choosing call (`CHOICE_OUTCOMES`) once with `chosenOf`, before anything
+else reads new_x, and TREND then reads what it chose in its place by its existing path: the chosen argument's text
+(decided again, once, if it is itself a choosing call), or the one value chosen, coerced as a scalar new x is.
 
-- a number, when the argument names no bound name and calls only built-ins that bind none (`namesNoBinding`);
-- a written text or logical, when the argument is a choice of literals with no array constant (`writesOneValue`, over
-  `isCellFreeChoice`), converted as the value path converts it.
+Permitted readings (`readsAsChosen`), each one that reads alike in its place and through the call:
 
-Both predicates live in `src/engine/functions/tableCellAsValue.ts`.
+- IF, IFS, SWITCH, CHOOSE: the chosen argument, or a chosen value that is not an array.
+- IFERROR, IFNA: the fallback argument, or a number the first argument answered. The first argument itself, and any
+  other value it answered, is read through the call as before: through the call a one-cell table's text, logical or
+  blank is `#VALUE!`, where in its place it would be coerced.
+
+Anything else is read as before, so it may still decide twice.
 
 ## Scope
 
-Only TREND's one-value new x. Left in #226: TRIMRANGE of a computed array that draws (`TRIMRANGE(IF(RAND()<2,SEQUENCE(3),1))`
-still draws twice). GROWTH, FORECAST, GLM trials, T.TEST, MAD, ROMAN, ROLLING, OLS and FIRWIN take one draw on main.
+Only TREND's new x. Left in #226: TRIMRANGE of a computed array that draws (`TRIMRANGE(IF(RAND()<2,SEQUENCE(3),1))`
+still draws twice), and a catcher whose own first argument answered a non-number.
 
 ## Verification
 
-- `tests/engine/test_trendChosenNewXOnce.ts`: one draw for each choosing call, red on main; answers pinned to main's
-  for the arguments whose readings differ; both directions of both predicates.
-- Old and new over generated TREND formulas (choices of numbers, text, logicals, blanks, references, array constants,
-  LET bindings): no answer differs.
+- `tests/engine/test_trendChosenNewXOnce.ts`: one draw for each choosing call and the reading its first draw chose in
+  both branch orders, red on main; answers pinned to main's for arguments whose readings differ (blank, referenced and
+  formula text, TAKE/DROP/XLOOKUP blanks, array constants, LET bindings, a catcher's first argument).
+- Old and new over generated TREND formulas (choices, nested choices and catchers over numbers, text, logicals, blanks,
+  references, pickers, array constants, tables, errors and LET bindings; several seeds): no answer differs.

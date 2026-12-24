@@ -18,7 +18,11 @@ import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
 import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
-import { namesNoBinding, writesOneValue } from "./tableCellAsValue";
+import { chosenOf } from "./chosenArgument";
+import { callParts } from "../unionCalls";
+import { CHOICE_OUTCOMES } from "../choiceOutcome";
+import { CATCHERS, type ChosenReading } from "../chosenReading";
+import { isCellArray } from "../cellArray";
 import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -57,25 +61,34 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
-const isBuiltInName = (name: string): boolean => functionRegistry.isBuiltIn(name);
+/** New x as its choosing calls decide it, each decided once: the argument chosen, written in its place, or the one
+ *  value chosen. Any other text, and a choice no one value decides, is itself. */
+type DecidedNewX = { readonly text: string } | { readonly value: CellValue };
 
-/** New x from its one-cell table reading, which its reading as one value would otherwise repeat (a choosing call
- *  there decided again): a number where `arg` names no binding, and text or a logical through the scalar rules where
- *  only literals can have answered it. Null where the value reading must read by its own rules. */
-function newXFromTable(arg: string, read: GridRead | null, context: FunctionContext): number | SpreadsheetError | null {
-  const only = read?.failure === null ? read.grid[0]?.[0] : undefined;
-  if (typeof only === "number") return namesNoBinding(arg, isBuiltInName) ? only : null;
-  const isLiteral = typeof only === "string" || typeof only === "boolean";
-  return isLiteral && writesOneValue(arg) ? asRegressionFailure(toScalarNumber(only, context)) : null;
+/** Whether what a choosing call chose reads alike in its place and through the call. A catcher's own first argument
+ *  does not: through the call it is read as a table cell (a text, a logical or a blank one is #VALUE! there). */
+function readsAsChosen(name: string, firstArg: string, chosen: ChosenReading): boolean {
+  if (!CATCHERS.has(name)) return chosen.kind === "argument" || !isCellArray(chosen.value);
+  return chosen.kind === "argument" ? chosen.text.trim() !== firstArg.trim() : typeof chosen.value === "number";
+}
+
+function decidedNewX(arg: string, context: FunctionContext): DecidedNewX {
+  const call = callParts(arg);
+  if (call === null || CHOICE_OUTCOMES[call.name] === undefined) return { text: arg };
+  const chosen = chosenOf(arg, context);
+  if (chosen === null || !readsAsChosen(call.name, call.args[0] ?? "", chosen)) return { text: arg };
+  return chosen.kind === "argument" ? decidedNewX(chosen.text.trim(), context) : { value: chosen.value };
 }
 
 /** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading
  *  answering its reading as values or as one value where the two agree. */
 function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRead | null): FormulaValue {
   const newXArg = requiredArg(context, args, 2);
-  const newX =
-    newXFromTable(newXArg, newXRead, context) ??
-    singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure));
+  return trendAtNewX(args, context, singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure)));
+}
+
+/** TREND at the one new x `newX` already read. */
+function trendAtNewX(args: string[], context: FunctionContext, newX: number | SpreadsheetError): FormulaValue {
   if (typeof newX !== "number") return newX;
   const grids = fitGrids(args, context);
   const dataError = fitDataError(grids);
@@ -87,13 +100,18 @@ function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRea
   return typeof withConstant === "boolean" ? trendAt(knownYs, knownXs, newX, withConstant) : withConstant;
 }
 
-/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. */
+/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. A choosing
+ *  call as new x is decided once, and what it chooses read in its place. */
 const trendHandler: FunctionHandler = (args, context) => {
-  const newXArg = args[2]?.trim();
+  const writtenNewX = args[2]?.trim();
+  const decided = writtenNewX ? decidedNewX(writtenNewX, context) : null;
+  if (decided !== null && "value" in decided) return trendAtNewX(args, context, asRegressionFailure(toScalarNumber(decided.value, context)));
+  const newXArg = decided?.text ?? writtenNewX;
+  const readArgs = decided === null ? args : args.map((arg, place) => (place === 2 ? (newXArg ?? arg) : arg));
   const read = newXArg && context.getRangeGrid ? gridRead(newXArg, context) : null;
   const grid = read?.grid ?? null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
-  return isOneValue ? trendAtOneX(args, context, read) : trendOverTable(args, context, grid);
+  return isOneValue ? trendAtOneX(readArgs, context, read) : trendOverTable(readArgs, context, grid);
 };
 
 /** A covariance argument's values: a reference's or a table's cells, or the value written (`COVAR(1,2)` pairs 1 with 2). */
