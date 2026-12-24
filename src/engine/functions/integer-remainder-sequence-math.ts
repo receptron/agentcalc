@@ -20,9 +20,9 @@ export const bigGcd = (a: bigint, b: bigint): bigint => {
   return state.a;
 };
 
-/** p over the gcd of its coefficients. */
-export function withoutContent(p: IntegerPolynomial): bigint[] {
-  const content = p.reduce((divisor, c) => bigGcd(divisor, c), 0n) || 1n;
+/** p over the gcd of its coefficients, taken from `seed` on. */
+export function withoutContent(p: IntegerPolynomial, seed = 0n): bigint[] {
+  const content = p.reduce((divisor, c) => bigGcd(divisor, c), seed) || 1n;
   return p.map((c) => c / content);
 }
 
@@ -118,7 +118,7 @@ export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint
     if (last === null) return primitive(primitiveSequenceGcd(pair.high, pair.low));
     if ("restarted" in last) {
       const [before, member] = last.restarted;
-      [pair.high, pair.low, pair.restarted] = [last.afterInput ? before : withoutContent(before), withoutContent(member), true];
+      [pair.high, pair.low, pair.restarted] = [last.afterInput ? before : withoutContent(before), withoutContent(member, lead(member)), true];
       continue;
     }
     if (!("paused" in last)) return withoutContent(last.r);

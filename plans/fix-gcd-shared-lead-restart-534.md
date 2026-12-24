@@ -22,6 +22,10 @@ the route replaced. A coprime pair of the same kind whose gcd modulo the coprima
 - Without cofactors, the sequence stops at such a member. `primitiveGcd` starts again from the last member and the
   reduced one, each without its content, except that the pair's own low member is not stripped again (it already is).
   The answer is made primitive at the end. Each restart lowers the degree, so it ends.
+- Accepted price on a pair that restarts: at most two content-gcd chains per restart, one per stripped member, the new
+  member's seeded with its own leading coefficient. The Euclid steps within a chain are not capped. A cap would run out
+  on the issue's own members and leave their leftover content to compound from restart to restart, which undoes the
+  fix.
 - `integersProvedCoprime` tries a second prime, the next below the first, where the first cannot tell.
 
 The extended gcd keeps its sequence: cofactors cannot be restarted from stripped members.
