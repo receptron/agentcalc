@@ -95,7 +95,7 @@ const multinomialPredictHandler: FunctionHandler = (args, context) => {
   const variables = model.data.rows[0]?.length ?? 0;
   const points = isLeftOut(args, 2) ? model.data.rows : pointsOf(cellBlock(args, context, 2), variables, model.data.byRows);
   if (isSpreadsheetErrorValue(points)) return points;
-  return [model.names.classes, ...points.map((point) => classProbabilities(model.fit, designRow(point, model.design.exponents.slice(1), true)))];
+  return [model.names.classes, ...points.map((point) => classProbabilities(model.fit, [1, ...point], model.design.exponents))];
 };
 
 // ORDLOGIT(known_y, known_x, [distr], [has_header], [order])

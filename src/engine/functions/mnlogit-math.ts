@@ -11,8 +11,9 @@ import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import type { Label } from "./metric-pairs-math";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
-import { testedBlocks, testedRow, type TestedBlock } from "./tested-coefficients-math";
+import { testedBlocks, testedRowInUnits, type TestedBlock } from "./tested-coefficients-math";
 
+import { scaledLinear } from "./logit-math";
 import { inColumnUnits } from "./pairScale";
 
 type Read<T> = T | SpreadsheetError;
@@ -38,7 +39,12 @@ const dot = (left: readonly number[], right: readonly number[]): number => left.
 
 /** Each class's linear predictor at a row, the reference's 0, less their log-sum-exp: log-probabilities. */
 function logProbabilities(row: readonly number[], coefficients: readonly number[][]): number[] {
-  const etas = [0, ...coefficients.map((beta) => dot(row, beta))];
+  return logShares(coefficients.map((beta) => dot(row, beta)));
+}
+
+/** The non-reference classes' linear predictors, the reference's 0 put first, less their log-sum-exp. */
+function logShares(predictors: readonly number[]): number[] {
+  const etas = [0, ...predictors];
   const top = Math.max(...etas);
   const total = top + Math.log(etas.reduce((sum, eta) => sum + Math.exp(eta - top), 0));
   return etas.map((eta) => eta - total);
@@ -132,7 +138,7 @@ export function multinomialSummary(fit: MultinomialFit, data: ClassDesign, names
     name: blockName(names.yName, names.classes[m + 1] ?? ""),
     rows: labels.map((label, j) => {
       const error = Math.sqrt(fit.covariance[m * width + j]?.[m * width + j] ?? Number.NaN);
-      return testedRow(label, inColumnUnits(beta[j] ?? 0, data.exponents, j), inColumnUnits(error, data.exponents, j), { df: null });
+      return testedRowInUnits(label, beta[j] ?? 0, error, { df: null }, data.exponents[j] ?? 0);
     }),
   }));
   const parameters = fit.coefficients.length * width;
@@ -153,5 +159,7 @@ export function multinomialCoefficients(fit: MultinomialFit, data: ClassDesign, 
   return [[names.yName, ...names.classes.slice(1)], ...columns];
 }
 
-/** Each class's probability at one design row, the reference first. */
-export const classProbabilities = (fit: MultinomialFit, row: readonly number[]): number[] => logProbabilities(row, fit.coefficients).map(Math.exp);
+/** Each class's probability at one row of x in its own units, the constant first, with the fit's exponents; the
+ *  reference class first. */
+export const classProbabilities = (fit: MultinomialFit, row: readonly number[], exponents: readonly number[]): number[] =>
+  logShares(fit.coefficients.map((beta) => scaledLinear(row, beta, exponents))).map(Math.exp);

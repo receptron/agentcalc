@@ -218,7 +218,7 @@ describe("cox-math survivalCurves", () => {
       { duration: 2, event: true, stratum: 0, x: [0] },
       { duration: 3, event: true, stratum: 0, x: [0] },
     ];
-    const { times, rows } = survivalCurves(fit, subjects, [[0]]);
+    const { times, rows } = survivalCurves(fit, subjects, [[0]], [0]);
     assert.deepEqual(times, [2, 3]);
     assert.equal(rows[0]?.[0], 1);
     near(rows[1]?.[0] ?? Number.NaN, Math.exp(-0.5), SAME_ITERATION, "second time");

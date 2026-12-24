@@ -77,7 +77,7 @@ const coxHandler: FunctionHandler = (args, context) => {
 
 /** Each point's survival at each event time: a header of "time" and the points' numbers, then a row per time. */
 function survivalTable(model: CoxModel, points: number[][]): CellValue[][] {
-  const { times, rows } = survivalCurves(model.fit, model.subjects, points);
+  const { times, rows } = survivalCurves(model.fit, model.subjects, points, model.exponents);
   const header: CellValue[] = ["time", ...points.map((_, at) => at + 1)];
   return [header, ...times.map((time, k): CellValue[] => [time].concat(rows[k] ?? []))];
 }
@@ -88,11 +88,10 @@ const predictHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(model)) return model;
   const read = pointsOf(cellBlock(args, context, 3), model.names.length, false);
   if (isSpreadsheetErrorValue(read)) return read;
-  const points = read.map((point) => scaledRow(point, model.exponents));
-  if (points.length === 0) return CALC_ERROR;
+  if (read.length === 0) return CALC_ERROR;
   const part = wordArg(args, context, 4, PREDICT_PARTS, "hazard_ratio");
   if (isSpreadsheetErrorValue(part)) return part;
-  return part === "survival" ? survivalTable(model, points) : points.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point))]);
+  return part === "survival" ? survivalTable(model, read) : read.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point, model.exponents))]);
 };
 
 [
