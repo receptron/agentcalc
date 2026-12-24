@@ -58,7 +58,7 @@ describe("tangentPowerIntegral", () => {
     );
   });
 
-  it("writes SEC and CSC terms with their partner, and ends an even power of SEC on no base integral", () => {
+  it("reduces SEC⁴ to its two weighted terms with no base integral, and leaves TAN¹ as its base integral alone", () => {
     assert.deepEqual(tangentPowerIntegral("SEC", 4), {
       terms: [
         { power: 2, coefficient: fraction(1n, 3n) },
