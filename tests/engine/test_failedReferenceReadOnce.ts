@@ -1,5 +1,5 @@
-// AGGREGATE's k that names a failed reference through INDEX, OFFSET, INDIRECT or a choice is that error: k is not
-// calculated again, so a draw inside it happens once (#279).
+// AGGREGATE's k written as one INDEX, OFFSET or INDIRECT call over single values that names a failed reference is that
+// error: k is not calculated again, so a draw inside it happens once (#279). Other forms are read again.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
