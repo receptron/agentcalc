@@ -1,6 +1,6 @@
 // INTEGRATE, ROOT and DERIVATIVE, which Excel and Google Sheets do not have. Checked against scipy 1.18.1
 // (fixtures/lambda-calculus-reference.json, from tests/tools/generate_lambda_calculus_reference.py): quad's
-// integral within the two error estimates, brentq's and the secant method's root within their tolerance, and
+// integral within the two error estimates (and quad's estimate itself where quad sums one piece), brentq's and the secant method's root within their tolerance, and
 // derivative's / hessian's value within its error estimate beside the closed form. Then the argument rules
 // both ways, the evaluation budgets, and generated properties, which print their seed; rerun one with
 // LAMBDA_CALCULUS_SEED=<seed>.
@@ -21,14 +21,18 @@ import type { WorkMeter } from "../../src/engine/workMeter.ts";
 const ROUNDING = 64 * Number.EPSILON;
 // The closed form's tolerance for a derivative, relative to its size past 1.
 const DERIVATIVE_TOLERANCE = 1e-9;
-// The rule's points per piece.
-const RULE_POINTS = 15;
+// The finite range's rule's points per piece.
+const RULE_POINTS = 21;
+// Two error estimates of one piece by the same rule agree but for the rounding of its sums.
+const SAME_RULE_AGREEMENT = 1e-6;
 
 interface IntegralCase {
   kind: "integrate";
   formula: string;
   value: number;
   abserr: number;
+  /** How many pieces quad summed. */
+  pieces: number;
 }
 
 interface RootCase {
@@ -55,7 +59,7 @@ const isNumberOrNull = (value: unknown): value is number | null => value === nul
 const isReferenceCase = (value: unknown): value is ReferenceCase => {
   if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
   const kind = field(value, "kind");
-  if (kind === "integrate") return typeof field(value, "value") === "number" && typeof field(value, "abserr") === "number";
+  if (kind === "integrate") return ["value", "abserr", "pieces"].every((key) => typeof field(value, key) === "number");
   if (kind === "root") return isNumberOrNull(field(value, "root")) && typeof field(value, "tolerance") === "number";
   return kind === "derivative" && isNumberOrNull(field(value, "value")) && isNumberOrNull(field(value, "error")) && typeof field(value, "exact") === "number";
 };
@@ -78,6 +82,7 @@ describe("INTEGRATE agrees with scipy's quad within the two error estimates", ()
       assert.ok(typeof value === "number" && typeof error === "number" && error >= 0, `${reference.formula}: ${String(value)} ${String(error)}`);
       assert.ok(Math.abs(value - reference.value) <= error + reference.abserr + ROUNDING * scale(reference.value), `${value} vs ${reference.value}`);
       assert.equal(formulaValue(reference.formula), value);
+      if (reference.pieces === 1) assert.ok(Math.abs(error - reference.abserr) <= SAME_RULE_AGREEMENT * reference.abserr, `${error} vs ${reference.abserr}`);
     });
   });
 });
