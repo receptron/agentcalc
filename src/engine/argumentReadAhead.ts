@@ -3,7 +3,9 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { keepsOperand, keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { randomCallsMade, rewindRandomCalls } from "./randomCalls";
+import type { CellCoordinates } from "./cellCoordinates";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
@@ -96,16 +98,39 @@ const keepingIn =
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
-const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
-  referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) =>
-    evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
-    !holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) &&
-    !holdsOffsetOfCalculation(arg),
-  endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
-  evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
-  sheetNames: context.sheetNames,
-});
+const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => {
+  const evaluate = keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context)));
+  const drawless = new Map<string, boolean>();
+  const readsWithoutDrawingOnce = (arg: string): boolean => drawless.get(arg) ?? keptIn(drawless, arg, readsWithoutDrawing(arg, evaluate, context.currentCell));
+  return {
+    referenceOf: boundReferenceOf(context),
+    decidedAhead: (arg) =>
+      evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
+      !holdsOffsetOfCalculation(arg) &&
+      (!holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) || readsWithoutDrawingOnce(arg)),
+    endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
+    evaluate,
+    sheetNames: context.sheetNames,
+  };
+};
+
+/** `answer`, kept in `known` for `arg`. */
+function keptIn(known: Map<string, boolean>, arg: string, answer: boolean): boolean {
+  known.set(arg, answer);
+  return answer;
+}
+
+/** Whether a choice handing a draw by name decides, read ahead, without drawing (`IF(TRUE,1/0,REDUCE(1,{9},RAND))`):
+ *  then it answers alike again, as any calculation does. One that drew has its draws taken back, for the call to make
+ *  in turn; one that may draw a chart is not tried. */
+function readsWithoutDrawing(arg: string, evaluate: (arg: string) => FormulaValue, cell: CellCoordinates | undefined): boolean {
+  if (!keepsOperand(arg)) return false;
+  const drawsBefore = randomCallsMade(cell);
+  evaluate(arg);
+  if (randomCallsMade(cell) === drawsBefore) return true;
+  rewindRandomCalls(cell, drawsBefore);
+  return false;
+}
 
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
 function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): FormulaValue {

@@ -145,7 +145,14 @@ describe("a call around a choice handing a draw by name", () => {
 // A draw handed by name and the same draw called (`RANDBETWEEN(1,100)`) make the same first draw, so a choice on either
 // reads alike through every reader: one draw where it is read, and a later RAND() the next.
 const CALLED_DRAW = "RANDBETWEEN(1,100)";
-const PARITY_CHOICES = ["IF(%D>%K,{1;2},{2;1})", "CHOOSE(1+(%D>%K),{1;2},{3;4})", "IFS(%D>%K,{2;1},TRUE,{1;2})", "SWITCH(%D>%K,TRUE,{1;2},{3;4})"];
+const PARITY_CHOICES = [
+  "IF(%D>%K,{1;2},{2;1})",
+  "CHOOSE(1+(%D>%K),{1;2},{3;4})",
+  "IFS(%D>%K,{2;1},TRUE,{1;2})",
+  "SWITCH(%D>%K,TRUE,{1;2},{3;4})",
+  "IF(%D>%K,{1;2},{#DIV/0!;2})",
+  "IF(%D<%K,{1;2},{#VALUE!;1})",
+];
 const PARITY_READERS = [
   ...READERS,
   "SUMIF(%s,1)",
@@ -156,6 +163,10 @@ const PARITY_READERS = [
   "XLOOKUP(1,%s,{8;9})",
   "XLOOKUP(ABS(1),%s,{8;9})",
   "SUMIF({1;2},1+(RAND()<0.4),%s)",
+  "SUM(TAKE(%s,1))",
+  "SUM(DROP(%s,1))",
+  "SUM(XLOOKUP(1,{1;2},%s))",
+  "ROWS(TAKE(%s,1))",
 ];
 const THRESHOLDS = [40, 50];
 
@@ -172,6 +183,27 @@ describe("a choice handing a draw by name, beside the same draw called", () => {
   });
 });
 
+// `REDUCE` answers a one-cell array, which an IF broadcasts against an array branch, so a choice mixing a scalar and an
+// array branch is set beside the same draw bound once by LET: same shape, one draw. Readers with a draw of their own are
+// left out, since the call may make it first (#596).
+const MIXED_CHOICES = ["IF(%D>50,{1;2},1)", "IF(%D<50,{1;2},1)", "IF(%D>0,1/0,{3;4})", "IF(%D>40,{1;2},#DIV/0!)"];
+const FIRST_DRAW_READERS = PARITY_READERS.filter((reader) => !reader.includes("RAND()"));
+
+describe("a choice mixing a scalar and an array branch, beside the same draw bound by LET", () => {
+  it("answers as the bound draw, through every reader it draws first in", () => {
+    FIRST_DRAW_READERS.forEach((reader) =>
+      MIXED_CHOICES.forEach((choice) => {
+        const read = reader.replace("%s", choice);
+        const bound = `=LET(d,${HANDED_DRAW},${read.replaceAll("%D", "d")})&"|"&RAND()`;
+        assert.equal(answer(`=${read.replaceAll("%D", HANDED_DRAW)}&"|"&RAND()`), answer(bound), read);
+      }),
+    );
+  });
+});
+
+// Repeated, beside a callback or another error, and with a function value that is no draw (`RAND` bare in a branch).
+const ERROR_DECIDING_FORMULAS = ["=SUMIF(%E,1,%E)", "=COUNTIFS(%E,1,%E,2)", "=SUMIF(%E,1,MAP({1;2},ABS))", "=SUMIF(%E,1,NA())", '=SUMIF(%E,1)&"|"&RAND()'];
+
 // Called, a choice that decides on an error without drawing loses it at a range place; handed, it keeps it as main does.
 describe("a choice deciding on an error before the draw it hands", () => {
   it("answers as the choice holding no draw", () => {
@@ -179,6 +211,21 @@ describe("a choice deciding on an error before the draw it hands", () => {
       const formula = written(reader, "IF(TRUE,1/0,%D)");
       assert.equal(answer(formula.replace("%D", HANDED_DRAW)), answer(formula.replace("%D", "ABS(1)")), formula);
     });
+  });
+
+  it("keeps the error where it is repeated, beside a callback or another error", () => {
+    ERROR_DECIDING_FORMULAS.forEach((template) =>
+      ["IF(TRUE,1/0,%D)", "IF(TRUE,1/0,IF(%D>0,RAND,NOW))"].forEach((choice) => {
+        const formula = template.replaceAll("%E", choice);
+        assert.equal(answer(formula.replaceAll("%D", HANDED_DRAW)), answer(formula.replaceAll("%D", "ABS(1)")), formula);
+      }),
+    );
+  });
+
+  it("keeps it with a bare function value in a branch", () => {
+    ["=COUNTIF(IF(TRUE,1/0,RAND),1)", "=COUNTIF(IF(TRUE,1/0,NOW),1)", "=LET(v,IF(TRUE,1/0,RAND),COUNTIF(v,1))"].forEach((formula) =>
+      assert.equal(answer(formula), "#DIV/0!", formula),
+    );
   });
 });
 

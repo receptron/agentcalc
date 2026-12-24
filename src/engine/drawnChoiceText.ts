@@ -8,6 +8,7 @@ import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isLogicalName } from "./boundNames";
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
+import { formulaTokens } from "./formulaTokens";
 
 // INDIRECT makes a reference from text; a LET or LAMBDA binds names that may be spelled as functions.
 const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
@@ -17,8 +18,15 @@ const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
  *  defined name are refused too; this rejects some texts that answer no reference, on purpose. */
 export function answersNoReference(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(text);
-  return !/[!'[\]]/.test(blanked) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
+  return !/[!'[\]]/.test(withoutErrorLiterals(blanked)) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
 }
+
+/** `text` without its error literals, whose `!` (`#DIV/0!`) is no sheet qualifier. */
+const withoutErrorLiterals = (text: string): string =>
+  formulaTokens(text)
+    .filter(({ kind }) => kind !== "error")
+    .map(({ text: piece }) => piece)
+    .join("");
 
 function isFunctionWord(written: WrittenName, isBuiltIn: (name: string) => boolean): boolean {
   if (written.isReference) return false;

@@ -123,12 +123,14 @@ const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): b
   !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg) && keepsOperand(arg);
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
-const keepsDrawnNames = (text: string): boolean =>
-  writtenNames(text).every(
+function keepsDrawnNames(text: string): boolean {
+  const handsDraw = handsDrawOnly(text);
+  return writtenNames(text).every(
     (written) =>
-      (!isBareName(written) || handsDrawOnly(text)) &&
+      (!isBareName(written) || handsDraw) &&
       (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
+}
 
 /** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
 export type DrawnKeys = ReadonlyMap<string, boolean>;

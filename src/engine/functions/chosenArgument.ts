@@ -117,7 +117,7 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
   const pick = functionRegistry.get(name)?.chosenArgument;
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
+  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called)) || holdsDrawnChoice(call)) return null;
   const args = parseFunctionArgs(call.slice(open + 1, -1));
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
