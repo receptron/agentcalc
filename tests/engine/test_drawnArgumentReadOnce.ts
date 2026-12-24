@@ -103,15 +103,23 @@ describe("a drawn table argument that answers an error", () => {
   });
 
   [
-    "XLOOKUP(1,#,{#N/A;4;6},99)",
-    "XLOOKUP(1,#,B1:B3,99)",
-    'SUMIF(#,">0")',
-    'AVERAGEIF(#,">0")',
-    "IFERROR(XLOOKUP(1,A1,#),5)",
-    "IFNA(XLOOKUP(1,A1,#),5)",
+    "XLOOKUP(1,D,{#N/A;4;6},99)",
+    "XLOOKUP(1,D,B1:B3,99)",
+    'SUMIF(D,">0")',
+    'AVERAGEIF(D,">0")',
+    "IFERROR(XLOOKUP(1,A1,D),5)",
+    "IFNA(XLOOKUP(1,A1,D),5)",
+    "HSTACK(1,D)",
+    "FREQUENCY(1,D)",
+    "DROP(D,1)",
   ].forEach((shape) => {
     const direct = `=${shape.replace(/\bD\b/, ERRING_DRAW)}`;
     it(`answers ${direct} as its argument bound by LET`, () =>
       assert.equal(answerOf(direct), answerOf(`=LET(t,${ERRING_DRAW},${shape.replace(/\bD\b/, "t")})`)));
+  });
+
+  it("keeps a lifted call's first operand when a later one fails", () => {
+    const failing = "XLOOKUP(1,A1,RANDARRAY(-1))";
+    assert.equal(answerOf(`=IFERROR(RANDARRAY(1),${failing})`), answerOf(`=LET(t,RANDARRAY(1),IFERROR(t,${failing}))`));
   });
 });

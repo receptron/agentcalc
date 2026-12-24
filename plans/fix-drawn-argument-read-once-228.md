@@ -16,11 +16,11 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
   `evaluateKeepingBlanks` and keeps the value, an error included, for every later reading of the call.
 - `evaluator.ts` passes the keys for each named call; the draw check runs first, so a call drawing nothing scans no
   sibling.
-- A kept error read as a table fails the call with it, as the same error written at a table place does (`LET` binds it
-  so); read as one value it is that value.
+- A kept error read as a table at one of the call's range places fails the call with it, as the same error written there
+  does (`LET` binds it so); anywhere else it is that cell.
 - `arrayEvaluation.ts`: a call operand that fails while a call is lifted hands its error to the keeper, and
   `operandKeeper` keeps the error of an operand that draws, so `IFERROR(XLOOKUP(…,drawn),…)` reads the error the lift
-  saw instead of drawing again.
+  saw instead of drawing again; when a later operand fails, the one-cell values of those read before it are kept too.
 
 ## Verification
 

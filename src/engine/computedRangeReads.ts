@@ -10,6 +10,7 @@ import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { propagatedError } from "./formulaError";
+import { rangeArgumentPlaces } from "./rangeArguments";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
@@ -80,8 +81,8 @@ const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).so
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
  *  once in the call (an operand written again, alone or inside another
  *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
- *  function reads criteria formulas through the same readers), its value is no error (the call's own reading reports
- *  the failure behind one), and `keepsOperand` permits it. */
+ *  function reads criteria formulas through the same readers), its value is no error unless it draws (the call's own
+ *  reading reports the failure behind one; a drawn one would be drawn anew), and `keepsOperand` permits it. */
 export const operandKeeper =
   (name: string, args: readonly string[], values: Map<string, FormulaValue>) =>
   (text: string, value: FormulaValue): void => {
@@ -107,14 +108,17 @@ const keepsDrawnNames = (text: string): boolean =>
     (written) => !isBareName(written) && (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
 
-const NO_KEYS: ReadonlySet<string> = new Set();
+/** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
+export type DrawnKeys = ReadonlyMap<string, boolean>;
+
+const NO_KEYS: DrawnKeys = new Map();
 
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. */
-export const drawnArgumentKeys = (name: string, args: readonly string[]): ReadonlySet<string> => {
-  const drawing = args.filter(drawsAnew);
-  if (drawing.length === 0 || !keptCall(name)) return NO_KEYS;
-  return new Set(drawing.filter((arg) => keepsDrawn(args, arg)).map(keptKey));
+export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnKeys => {
+  if (!args.some(drawsAnew) || !keptCall(name)) return NO_KEYS;
+  const places = new Set(rangeArgumentPlaces(name, args.length));
+  return new Map(args.flatMap<[string, boolean]>((arg, place) => (drawsAnew(arg) && keepsDrawn(args, arg) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
@@ -133,18 +137,19 @@ function fromValues(found: (text: string) => FormulaValue | undefined, enabled: 
   };
 }
 
-/** A table reading of a kept error fails the call with it, as the same error bound by LET and written at a table place
- *  does: read as a one-cell table it would be a cell a lookup passes over. */
-const tableOf =
-  <T>(project: (value: FormulaValue) => T) =>
-  (value: FormulaValue): T => {
-    if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
-    return project(value);
+/** `found`, for a table reading: a kept error at a range place fails the call with it, as the same error bound by LET
+ *  and written there does (read as a one-cell table a lookup would pass over it); anywhere else it is that cell. */
+const failingAtRangePlace =
+  (found: (text: string) => FormulaValue | undefined, drawnKeys: DrawnKeys) =>
+  (text: string): FormulaValue | undefined => {
+    const value = found(text);
+    if (isSpreadsheetErrorValue(value) && drawnKeys.get(keptKey(text)) === true) throw propagatedError(value.code);
+    return value;
   };
 
 /** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
  *  an error included, so no later reading of the call draws again. */
-function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: ReadonlySet<string>) {
+function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys) {
   const kept = new Map(values);
   const tried = new Set<string>();
   return (text: string): FormulaValue | undefined => {
@@ -159,15 +164,14 @@ function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, Formu
 
 // Only calls that answer tables go through evaluation in the flat range and criteria readers.
 // The one-cell table readers need shape information the ordinary evaluation already collapsed.
-export function withComputedRanges(
-  context: EvaluatorContext,
-  values: ReadonlyMap<string, FormulaValue>,
-  drawnKeys: ReadonlySet<string> = new Set(),
-): EvaluatorContext {
+export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys = NO_KEYS): EvaluatorContext {
   if (!values.size && !drawnKeys.size) return context;
   const found = keptFinder(context, values, drawnKeys);
   const whole = fromValues(found, context.evaluateValue !== undefined);
   const kept = fromValues(found, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
+  const tables = failingAtRangePlace(found, drawnKeys);
+  const wholeTable = fromValues(tables, context.evaluateValue !== undefined);
+  const keptTable = fromValues(tables, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
   return {
     ...context,
     evaluateFormula: (text) => {
@@ -176,17 +180,10 @@ export function withComputedRanges(
     },
     evaluateValue: whole(context.evaluateValue, blankElementsAsZero),
     evaluateKeepingBlanks: kept(context.evaluateKeepingBlanks, (value) => value),
-    getCalledTableKeepingBlanks: kept(context.getCalledTableKeepingBlanks, tableOf(grid)),
-    getRangeGrid: whole(
-      context.getRangeGrid,
-      tableOf((value) => grid(blankElementsAsZero(value))),
-    ),
-    getRangeValuesRaw: whole(context.getRangeValuesRaw, tableOf(rawCells), true),
-    getRangeValuesKeepingBlanks: whole(context.getRangeValuesKeepingBlanks, tableOf(rawCells), true),
-    getCriteriaRangeCells: kept(
-      context.getCriteriaRangeCells,
-      tableOf((value) => calledCriteriaCells(cellsOf(value))),
-      true,
-    ),
+    getCalledTableKeepingBlanks: keptTable(context.getCalledTableKeepingBlanks, grid),
+    getRangeGrid: wholeTable(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
+    getRangeValuesRaw: wholeTable(context.getRangeValuesRaw, rawCells, true),
+    getRangeValuesKeepingBlanks: wholeTable(context.getRangeValuesKeepingBlanks, rawCells, true),
+    getCriteriaRangeCells: keptTable(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
   };
 }

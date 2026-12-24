@@ -241,12 +241,21 @@ const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolea
   context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
 
 function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
+  const read: OperandTable[] = [];
   try {
-    return operands.map((operand) => failureHandedTo(keep, operand, () => operandTable(operand, context, errors)));
+    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors))));
+    return read;
   } catch (failure) {
-    if (isFormulaError(failure)) return null;
-    throw failure;
+    if (!isFormulaError(failure)) throw failure;
+    // The call reads its operands again on its own: one already read keeps the value it had, as a LET would bind it.
+    read.forEach((table, index) => keepOneCell(keep, operands[index], table));
+    return null;
   }
+}
+
+/** A call operand's one-cell value handed to `keep`. */
+function keepOneCell(keep: KeepOperand | undefined, operand: ArrayOperand | undefined, { shape, value }: OperandTable): void {
+  if (operand?.kind === "call" && value !== undefined && shape.rows === 1 && shape.columns === 1) keep?.(operand.text, value);
 }
 
 /** `read`, a call operand's formula error handed to `keep` as the value it fails with before it is thrown on. */
