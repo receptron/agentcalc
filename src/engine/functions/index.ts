@@ -169,6 +169,7 @@ import "./bounded-least-squares";
 import "./quadratic-programming";
 import "./classifiers";
 import "./tree";
+import "./mlp";
 import "./bayes";
 import "./date";
 import "./date-text";
