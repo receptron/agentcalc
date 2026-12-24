@@ -9,7 +9,7 @@
  */
 
 import { bitLength, dyadicOf } from "./dyadic-sum-math";
-import { normalised, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { normalised, type ScaledNumber } from "./scaledNumber";
 
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 
@@ -93,24 +93,29 @@ const SCORE_COST = 4;
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
 
 const MANTISSA_BITS = 52;
-const HALF_WORD = 2 ** 32;
+const HIGH_FRACTION_BITS = 20;
+const HALF_BITS = 32;
 const LAST_BIT_OF_HALF = 31;
-
-/** The power of a nonzero finite double's leading bit. */
-function leadingPower(value: number): number {
-  const estimate = Math.floor(Math.log2(Math.abs(value)));
-  if (timesPowerOfTwo(Math.abs(value), -estimate) < 1) return estimate - 1;
-  return timesPowerOfTwo(Math.abs(value), -estimate) >= 2 ? estimate + 1 : estimate;
-}
+const EXPONENT_MASK = 0x7ff;
+const EXPONENT_BIAS = 1023;
+const SUBNORMAL_POWER = -1074;
+const IMPLICIT_BIT = 2 ** HIGH_FRACTION_BITS;
+const BITS_VIEW = new DataView(new ArrayBuffer(8));
 
 const trailingZeros = (half: number): number => LAST_BIT_OF_HALF - Math.clz32(half & -half);
+const leadingBit = (half: number): number => LAST_BIT_OF_HALF - Math.clz32(half);
 
-/** The power of a nonzero finite double's lowest set bit, read from its 53-bit mantissa's two halves. */
-function lowestPower(value: number, leading: number): number {
-  const mantissa = timesPowerOfTwo(Math.abs(value), MANTISSA_BITS - leading);
-  const low = mantissa % HALF_WORD;
-  const zeros = low !== 0 ? trailingZeros(low) : LAST_BIT_OF_HALF + 1 + trailingZeros((mantissa - low) / HALF_WORD);
-  return leading - MANTISSA_BITS + zeros;
+/** The powers of a nonzero finite double's highest and lowest set bits, read from its bits. */
+function setBitPowers(value: number): { leading: number; lowest: number } {
+  BITS_VIEW.setFloat64(0, value);
+  const high = BITS_VIEW.getUint32(0);
+  const low = BITS_VIEW.getUint32(4);
+  const field = (high >>> HIGH_FRACTION_BITS) & EXPONENT_MASK;
+  const fractionHigh = (high & (IMPLICIT_BIT - 1)) + (field === 0 ? 0 : IMPLICIT_BIT);
+  const base = field === 0 ? SUBNORMAL_POWER : field - EXPONENT_BIAS - MANTISSA_BITS;
+  const lowest = base + (low !== 0 ? trailingZeros(low) : HALF_BITS + trailingZeros(fractionHigh));
+  const leading = base + (fractionHigh !== 0 ? HALF_BITS + leadingBit(fractionHigh) : leadingBit(low));
+  return { leading, lowest };
 }
 
 /** The powers of the values' highest and lowest set bits, the lowest no higher than 0. */
@@ -118,8 +123,8 @@ function columnSpan(values: readonly number[]): { top: number; bottom: number } 
   return values.reduce(
     (range, value) => {
       if (value === 0 || !Number.isFinite(value)) return range;
-      const leading = leadingPower(value);
-      return { top: Math.max(range.top, leading), bottom: Math.min(range.bottom, lowestPower(value, leading)) };
+      const { leading, lowest } = setBitPowers(value);
+      return { top: Math.max(range.top, leading), bottom: Math.min(range.bottom, lowest) };
     },
     { top: Number.NEGATIVE_INFINITY, bottom: 0 },
   );
