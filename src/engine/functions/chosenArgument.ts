@@ -108,20 +108,44 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
 
 const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
 
-/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
- *  written; null for any other text and for a call that may answer anew when evaluated again. */
-function pickedArgument(arg: string, context: FunctionContext): string | null {
+const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+type Pick = (args: string[], context: FunctionContext) => string | null;
+
+/** A whole call to a function answering a reference it picks (XLOOKUP): its name, the picking, and its arguments. */
+function pickingCall(arg: string): { name: string; pick: Pick; args: string[] } | null {
   const call = stripOuterParens(arg.trim());
   const name = (CALLED_NAME.exec(call)?.[1] ?? "").toUpperCase();
   const pick = functionRegistry.get(name)?.chosenArgument;
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
-  const args = parseFunctionArgs(call.slice(open + 1, -1));
+  return { name, pick, args: parseFunctionArgs(call.slice(open + 1, -1)) };
+}
+
+/** Whether the picking call's arguments a pick reads answer alike when evaluated again: one read only when needed
+ *  (XLOOKUP's if_not_found) is never evaluated by the pick, so a draw there is taken only once it is picked. */
+const picksAlike = (name: string, args: readonly string[]): boolean =>
+  isBuiltIn(name) && args.every((text, place) => readsArgumentWhenNeeded(name, place) || evaluatesAlike(text, isBuiltIn));
+
+/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
+ *  written; null for any other text and for a call whose pick, or the argument picked, may answer anew when evaluated again. */
+function pickedArgument(arg: string, context: FunctionContext): string | null {
+  const picking = pickingCall(arg);
+  if (picking === null || !picksAlike(picking.name, picking.args)) return null;
+  const { name, pick, args } = picking;
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
-  return pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  const picked = pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  return picked !== null && evaluatesAlike(picked, isBuiltIn) ? picked : null;
 }
+
+/** Whether `text` may be decided ahead of its own evaluation: it answers alike when evaluated again, or it is a
+ *  picking call whose pick does (`pickedArgument`). */
+const decidedAlikeAhead = (text: string): boolean => {
+  if (evaluatesAlike(text, isBuiltIn)) return true;
+  const picking = pickingCall(text);
+  return picking !== null && picksAlike(picking.name, picking.args);
+};
 
 /** Whether an argument is a reference to one blank cell, for a context that does not say (one built
  *  from an evaluator's, which a lookup's blank lookup value needs). */
@@ -270,9 +294,9 @@ export function argumentReading(arg: string, context: FunctionContext): Argument
   return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
 }
 
-/** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
- *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
+/** `referenceNamedBy` for a call that may be decided ahead (`decidedAlikeAhead`), null for any other: a call
+ *  whose decision holds a draw or a workbook function is never decided ahead of its own evaluation. */
 export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
-    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;
+    decidedAlikeAhead(text) ? referenceNamedBy(text, context) : null;

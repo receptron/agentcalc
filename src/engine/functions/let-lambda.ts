@@ -46,6 +46,8 @@ import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
+import { drawnDecision } from "../heldDecisions";
+import { namesMissingSheet } from "../rangeArguments";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -124,11 +126,23 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
   const union = writesUnion(written) ? unionAnsweredBy(written, (text) => valueOf(text, context)) : null;
   if (union !== null) return { name, text: union.trim() };
-  const reference = boundReference(written, context);
+  const decided = withDecisionHeld(written, context, holdings);
+  const reference = boundReference(decided, context);
   if (reference !== null) return { name, text: reference };
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
-  return { name, text: hold(shapedValueOf(written, context), holdings) };
+  return { name, text: hold(shapedValueOf(decided, context), holdings) };
+}
+
+/** `written` with a drawn decision held (heldDecisions.ts), so a choice of references is decided once and binds the
+ *  reference it chooses; `written` itself for any other text. */
+function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
+  const reader = {
+    isBuiltIn: (called: string) => functionRegistry.isBuiltIn(called),
+    namesMissingSheet: (text: string) => namesMissingSheet(text, context.sheetNames),
+  };
+  const decision = drawnDecision(written, reader);
+  return decision === null ? written : decision.decidedBy(hold(shapedValueOf(decision.decider, context), holdings));
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
