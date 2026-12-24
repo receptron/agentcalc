@@ -6,6 +6,7 @@
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
+import { blankedLiterals } from "./percentOperator";
 
 // `kept` is made on the first value kept: most evaluations keep none.
 interface Scope {
@@ -16,11 +17,12 @@ interface Scope {
 
 const scopes: Scope[] = [];
 
-const spaceless = (text: string): string => text.replace(/\s+/g, "");
+/** `text` as calls are compared: case and spaces aside, and nothing inside a text literal read as a call. */
+const comparable = (text: string): string => blankedLiterals(text).replace(/\s+/g, "").toUpperCase();
 
 /** `evaluate`, the call whose arguments are `written`, with the values read ahead while it runs kept until it ends. */
 export function withReadAheadScope<T>(cell: CellCoordinates | undefined, written: string | undefined, evaluate: () => T): T {
-  scopes.push({ cell, written: written === undefined ? undefined : spaceless(written) });
+  scopes.push({ cell, written: written === undefined ? undefined : comparable(written) });
   try {
     return evaluate();
   } finally {
@@ -33,7 +35,7 @@ export const readAheadKey = (name: string, args: readonly string[], at: number):
   [name.toUpperCase(), String(at), ...args.map((arg) => arg.trim())].join("\u0000");
 
 /** Whether the scope's call writes `call` once: written twice, a reading of one could not be told from the other's. */
-const writesOnce = (scope: Scope, call: string): boolean => scope.written === undefined || scope.written.split(spaceless(call)).length - 1 === 1;
+const writesOnce = (scope: Scope, call: string): boolean => scope.written === undefined || scope.written.split(comparable(call)).length - 1 === 1;
 
 /** Keeps `value`, read ahead for the cell being calculated by `call`, in the innermost scope; nothing outside a cell or
  *  a scope, nor where that scope's call writes `call` other than once. */

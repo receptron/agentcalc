@@ -101,5 +101,8 @@ describe("where values read ahead are kept", () => {
     assert.equal(keptIn(`${CALL},${CALL}`, CALL), undefined);
     assert.equal(keptIn(`SUM(1),ABS(${CALL})+${CALL}`, CALL), undefined);
     assert.equal(keptIn("A1:A4,2", CALL), undefined);
+    assert.equal(keptIn(`${CALL},${CALL.toLowerCase()}`, CALL), undefined);
+    assert.deepEqual(keptIn(CALL.toLowerCase(), CALL), { value: 1 });
+    assert.deepEqual(keptIn(`${CALL},"${CALL}"`, CALL), { value: 1 });
   });
 });

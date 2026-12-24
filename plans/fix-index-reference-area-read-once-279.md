@@ -12,7 +12,7 @@ area_num for its error, then sees the positions lift and leaves the call to be t
 - `readAheadValues.ts` (new): values read ahead, kept in a scope under the call's name, the argument's place and every
   argument as written; each is taken once, earliest first, and only in the innermost scope, the one that kept it,
   and a scope's values are gone when it ends. A scope inside it is another call's and takes nothing. A value is kept only
-  where the scope's call writes the INDEX call once among its arguments: written twice (`TRIMRANGE(I,I)`,
+  where the scope's call writes the INDEX call once among its arguments (case aside, text literals not read): written twice (`TRIMRANGE(I,I)`,
   `TRIMRANGE(I,SUM(I)-3)`), one reading cannot be told from the other by its text, so nothing is kept and each draws as
   on main. A scope is opened for every function call's handler
   (`evaluator.ts`), so a reader's reading of its argument and its own calculation of it pair up inside it, and for every
