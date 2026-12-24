@@ -21,6 +21,7 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
+import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrackets";
 import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
@@ -137,17 +138,31 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
   blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
- *  written as the reference, read as it is; a call that is the whole formula stays, as a cell showing
- *  it shows 0 for an empty cell. */
+ *  written as the reference, read as it is, on its own sheet where a bare written end beside it in its range chain would
+ *  take another (`withSplicedReferencesOnSheets`); a call that is the whole formula stays, as a cell showing it shows 0
+ *  for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   // A union's areas are told apart before its operands are read, so a slice in one stays as written there.
   const inList = writesList(formula);
-  return operands.reduceRight((text, { kind, start, end }) => {
+  // Probed right to left, as each probe may call a workbook function whose answers follow the order of calls.
+  const answered = operands.toReversed().flatMap(({ kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
     const operand = formula.slice(start, end);
     const reference = kind !== "call" || whole ? null : (referenceAnsweredBy(operand, context) ?? (inList ? null : slicedReferenceBy(operand, context)));
-    return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
-  }, formula);
+    return reference === null ? [] : [{ start, end, reference }];
+  });
+  const pieces: string[] = [];
+  const spliced: TextSpan[] = [];
+  const written = { from: 0, length: 0 };
+  answered.toReversed().forEach(({ start, end, reference }) => {
+    const between = formula.slice(written.from, start);
+    pieces.push(between, reference);
+    spliced.push({ start: written.length + between.length, end: written.length + between.length + reference.length });
+    written.length += between.length + reference.length;
+    written.from = end;
+  });
+  pieces.push(formula.slice(written.from));
+  return withSplicedReferencesOnSheets(pieces.join(""), spliced, context.currentSheet ?? null);
 }
 
 /** Whether `formula` is a bracketed list of more than one part (`(TAKE(A1:A2,1),A3)`), as a union is written. */

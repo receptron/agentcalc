@@ -8,12 +8,9 @@ import type { Linearised } from "./slsqp-subproblem-math";
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
 const RELAXATION_STUCK = 1e-6;
 
-/** Whether the relaxed subproblem's δ says the rows cannot be met from here. With linear rows alone that is δ near 1
- *  at a point that misses a row, as before. With a constraint LAMBDA it is any δ above 0, at any point: the
- *  subproblem answers δ = 0 wherever it meets the rows unrelaxed, and a relaxed step follows only a differenced slope,
- *  which can carry the search to a point where its stopping tests pass short of the minimum. */
-export const isLinearisationUnmet = (relaxation: number, lambdaRows: boolean, feasible: boolean): boolean =>
-  lambdaRows ? relaxation > 0 : !feasible && relaxation >= 1 - RELAXATION_STUCK;
+/** Whether, with linear rows alone, the relaxed subproblem's δ says the rows cannot be met from here: δ near 1 at a
+ *  point that misses a row. */
+export const isLinearisationUnmet = (relaxation: number, feasible: boolean): boolean => !feasible && relaxation >= 1 - RELAXATION_STUCK;
 
 // A linearised row's value at the step may miss by this many units of the last place of max(1, its terms' size) and
 // still count met: the subproblem meets rows to its own rounding, absolute near 0.
