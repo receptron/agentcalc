@@ -1,0 +1,50 @@
+// An Analysis ToolPak function refuses a logical in a number place even when an earlier argument draws: the drawing
+// argument is read once ahead, kept for the call, and the scan goes on, as for the same argument bound by LET (#228).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { answer } from "./passedReferenceSheet.ts";
+
+const SEPARATOR = "|";
+const DRAWS_SEEN = 40;
+const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
+
+/** What `formula` (no `=`) answers, and the draw a RAND() after it takes, read past an error the formula answers. */
+function measured(formula: string): [unknown, number] {
+  const written = String(answer(`=ISERROR(${formula})&"${SEPARATOR}"&RAND()`));
+  const draw = FIRST_DRAWS.indexOf(written.slice(written.lastIndexOf(SEPARATOR) + 1));
+  assert.ok(draw >= 0, `the draw after ${formula} is among the first ${DRAWS_SEEN}`);
+  return [answer(`=${formula}`), draw];
+}
+
+const DRAWING = ["RAND()*100", "ROWS(RANDARRAY(3))", "RANDBETWEEN(1,9)", "RAND()/0", "SUM(RANDARRAY(2))"];
+// `$` is the drawing argument; each logical sits in a place taking a number, but WORKDAY.INTL's weekend, which takes one.
+const CALLS = [
+  "EDATE($,TRUE)",
+  "EDATE($,1)",
+  "EOMONTH($,FALSE)",
+  "WORKDAY.INTL($,1,TRUE)",
+  "NETWORKDAYS($,TRUE)",
+  "CUMIPMT($,10,1000,1,1,TRUE)",
+];
+
+describe("a ToolPak function after a drawing argument", () => {
+  it("answers and draws as the argument bound by LET", () => {
+    CALLS.forEach((call) =>
+      DRAWING.forEach((draw) => {
+        const formula = call.replace("$", draw);
+        assert.deepEqual(measured(formula), measured(`LET(v_1,${draw},${call.replace("$", "v_1")})`), formula);
+      }),
+    );
+  });
+
+  it("refuses the logical after one draw, and answers a number place as before", () => {
+    assert.deepEqual(measured("EDATE(ROWS(RANDARRAY(3)),TRUE)"), [answer("=EDATE(3,TRUE)"), 1]);
+    assert.deepEqual(measured("EDATE(ROWS(RANDARRAY(3)),1)"), [answer("=EDATE(3,1)"), 1]);
+  });
+
+  // LET binds its names first, so its form draws here; the call reads no further than the logical.
+  it("refuses a logical ahead of the drawing argument without drawing it", () => {
+    DRAWING.forEach((draw) => assert.deepEqual(measured(`EDATE(TRUE,${draw})`), [answer("=EDATE(TRUE,1)"), 0], draw));
+  });
+});
