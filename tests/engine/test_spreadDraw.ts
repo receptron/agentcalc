@@ -197,6 +197,9 @@ const MALFORMED_SPELLINGS = [
   "SUM(IFERROR(MAKEARRAY(RAND,1,SUM),0),SAMPLE({1;2;3},1))+{1;2}",
   "SUM(IFERROR(MAKEARRAY(1,RAND),0),SAMPLE({1;2;3},1))+{1;2}",
   "SUM(IFERROR(SCAN(1,RAND),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(BYROW({1},1,RAND),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(MAP({1},RAND,ABS),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(MAP({1},RAND+1),0),SAMPLE({1;2;3},1))+{1;2}",
   "SUM(IF(FALSE,(1)RAND(),0),SAMPLE({1;2;3},1))+{0;0}",
   "{1;2}+(1)RAND()",
   "{1;2}+{1}RAND()",
@@ -312,7 +315,15 @@ describe("a spread draw beside a word the scan may not skip", () => {
 
 describe("a function handed to a helper by name", () => {
   it("marks the draw a helper calls at its function's place", () => {
-    ["MAP({1},{2},RANDBETWEEN)", "REDUCE(1,{100},RANDBETWEEN)", "BYROW({1},RAND)"].forEach((handed) =>
+    [
+      "MAP({1},RAND)",
+      "MAP({1},{2},RANDBETWEEN)",
+      "REDUCE(1,{100},RANDBETWEEN)",
+      "SCAN(1,{100},RANDBETWEEN)",
+      "BYROW({1},RAND)",
+      "BYCOL({1},RAND)",
+      "MAKEARRAY(1,2,RANDBETWEEN)",
+    ].forEach((handed) =>
       assert.deepEqual(
         marks(`SUM(${handed})+{1;2}`),
         [
