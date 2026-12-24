@@ -115,7 +115,14 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
   });
 
   it("reads a text calling a function it does not know, or a name fragment, as before", () => {
-    ['IFERROR(#N/A/FOO(1),"2")', 'IFERROR(#N/A/ FOO(1),"2")', 'IFERROR(1RAND(),"2")', 'IFERROR(.RAND(),"2")'].forEach((text) =>
+    [
+      'IFERROR(#N/A/FOO(1),"2")',
+      'IFERROR(#N/A/ FOO(1),"2")',
+      'IFERROR(1RAND(),"2")',
+      'IFERROR(.RAND(),"2")',
+      'IFERROR(RAND(1),"2")',
+      'IFERROR(NOW(1),"2")',
+    ].forEach((text) =>
       [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
     );
   });

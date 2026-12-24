@@ -5,7 +5,7 @@ import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
 import { answersAnew, calledNames, evaluatesAlike } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
-import { keepsReadingOf } from "./aggregateCalculated";
+import { keepsReadingOf, takesItsArguments } from "./aggregateCalculated";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBracket } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
@@ -84,13 +84,15 @@ export function isDrawnValue(text: string): boolean {
   return names.every(keepsReadingOf) || names.every(namesNoReference);
 }
 
-/** Whether `text` calls a drawing built-in or a workbook function, and every other call it makes is a built-in one; the
- *  calls are those `writtenNames` opens, so a fragment such as `1RAND(` is none. */
+/** Whether `text` calls a drawing built-in or a workbook function, given an argument count it takes, and every other
+ *  call it makes is a built-in one; the calls are those `writtenNames` opens, so a fragment such as `1RAND(` is none. */
 function callsADraw(text: string): boolean {
   if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
-  const called = writtenNames(text).flatMap((written) => (written.callOpen === -1 ? [] : [written.name.toUpperCase()]));
-  const known = (name: string): boolean => functionRegistry.isBuiltIn(name) || isWorkbookCall(name);
-  return called.every(known) && called.some((name) => answersAnew(name) || isWorkbookCall(name));
+  const blanked = blankedLiterals(text);
+  const calls = writtenNames(text).filter((written) => written.callOpen !== -1);
+  const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
+  const draws = (written: WrittenName): boolean => answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase());
+  return calls.every(known) && calls.some((written) => draws(written) && takesItsArguments(text, blanked, written));
 }
 
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;

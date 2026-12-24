@@ -71,15 +71,19 @@ const LITERAL_PUNCTUATION = /^[\d.,;+\-*/^&=<>%(){}\s]*$/;
 const writesOnlyLiteralsAndCalls = (blanked: string): boolean =>
   LITERAL_PUNCTUATION.test(blanked.replace(BLANKED_TEXT_LITERAL, "0").replace(CELL_FREE_CALL_OPEN, "(").replace(LOGICAL_WORD, ""));
 
-/** Whether a call written at `written` in `text` is one of `CELL_FREE_CALLS` given an argument count it takes. */
-function isCellFreeCall(text: string, blanked: string, written: WrittenName): boolean {
-  const name = written.name.toUpperCase();
-  const definition = CELL_FREE_CALLS.has(name) ? functionRegistry.get(name) : undefined;
+/** Whether the call opened at `written` in `text` (`blanked`: its literals blanked) is given an argument count its
+ *  registered function takes: one that is not never runs. */
+export function takesItsArguments(text: string, blanked: string, written: WrittenName): boolean {
+  const definition = functionRegistry.get(written.name.toUpperCase());
   const close = closingBracket(blanked, written.callOpen);
   return (
     definition !== undefined && close > written.callOpen && takesArgumentCount(definition, parseFunctionArgs(text.slice(written.callOpen + 1, close)).length)
   );
 }
+
+/** Whether a call written at `written` in `text` is one of `CELL_FREE_CALLS` given an argument count it takes. */
+const isCellFreeCall = (text: string, blanked: string, written: WrittenName): boolean =>
+  CELL_FREE_CALLS.has(written.name.toUpperCase()) && takesItsArguments(text, blanked, written);
 
 /** Whether calculating `text` has no effect but its value: it is written only with literals, operators and the
  *  choosing, logical or drawing built-ins of `CELL_FREE_CALLS`, each given an argument count it takes. It then reads no
