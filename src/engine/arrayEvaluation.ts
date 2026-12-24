@@ -3,6 +3,7 @@
  * replaced by its element there.
  */
 
+import { byElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
@@ -308,8 +309,10 @@ function evaluateOverTables(
   const shape = combinedShape(tables.map((table) => table.shape));
   const evaluateAt = (row: number, col: number): CellValue => evaluateElement(formula, operands, piecesAt(tables, row, col), context, answersBlank);
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
-  if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
-  const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
-  const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
-  return answerKeepingOneCell(table, keepsOneCell(tables, context));
+  return byElements(context.currentCell, () => {
+    if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
+    const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
+    const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
+    return answerKeepingOneCell(table, keepsOneCell(tables, context));
+  });
 }
