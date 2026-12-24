@@ -78,21 +78,26 @@ function applied(operator: string, left: Outcome, right: Outcome): Outcome {
   return Number.isFinite(result) ? result : NUM_ERROR;
 }
 
-/** Operands joined by `operators`, left to right, each read by `operand`; `left` is what is read so far. */
-function chain(cursor: Cursor, operators: string, operand: (cursor: Cursor) => Outcome, left: Outcome = operand(cursor)): Outcome {
-  const operator = takeOperator(cursor, operators);
-  return operator === undefined ? left : chain(cursor, operators, operand, applied(operator, left, operand(cursor)));
+/** Operands joined by `operators`, left to right, each read by `operand`; `first` is the first one when already read.
+ *  A loop, not a recursion, so a chain of thousands of operands reads in constant stack depth. */
+function chain(cursor: Cursor, operators: string, operand: (cursor: Cursor) => Outcome, first: Outcome = operand(cursor)): Outcome {
+  const read = { left: first, operator: takeOperator(cursor, operators) };
+  while (read.operator !== undefined) {
+    read.left = applied(read.operator, read.left, operand(cursor));
+    read.operator = takeOperator(cursor, operators);
+  }
+  return read.left;
 }
 
 const sum = (cursor: Cursor): Outcome => chain(cursor, "+-", product);
 
 const product = (cursor: Cursor): Outcome => chain(cursor, "*/", signed);
 
+/** Signs before a primary, applied from the innermost out; read in a loop, so a run of thousands keeps the stack. */
 function signed(cursor: Cursor): Outcome {
-  const sign = takeOperator(cursor, "+-");
-  if (sign === undefined) return primary(cursor);
-  const outcome = signed(cursor);
-  return sign === "-" && !isSpreadsheetErrorValue(outcome) ? unaryMinus(outcome) : outcome;
+  const signs: string[] = [];
+  for (let sign = takeOperator(cursor, "+-"); sign !== undefined; sign = takeOperator(cursor, "+-")) signs.push(sign);
+  return signs.reduceRight<Outcome>((outcome, sign) => (sign === "-" && !isSpreadsheetErrorValue(outcome) ? unaryMinus(outcome) : outcome), primary(cursor));
 }
 
 function primary(cursor: Cursor): Outcome {
@@ -113,13 +118,39 @@ function bracketed(cursor: Cursor): Outcome {
   return outcome;
 }
 
-/** `__pow(base)(exponent)`: POWER's rules, the base's error first. */
-function powerCall(cursor: Cursor): Outcome {
-  cursor.at += POWER_CALL.length;
-  expect(cursor, "(");
-  const base = bracketed(cursor);
-  expect(cursor, "(");
-  const exponent = bracketed(cursor);
+/** POWER's rules over a base and an exponent already read, the base's error first. */
+function powerOf(base: Outcome, exponent: Outcome): Outcome {
   if (isSpreadsheetErrorValue(base)) return base;
   return isSpreadsheetErrorValue(exponent) ? exponent : power(base, exponent);
+}
+
+/** How many power calls open at the cursor one inside the next's base (`__pow(__pow(…`), each taken with its `(`. */
+function openedPowerCalls(cursor: Cursor): number {
+  const opened = { count: 0 };
+  while (cursor.text.startsWith(POWER_CALL, cursor.at)) {
+    cursor.at += POWER_CALL.length;
+    expect(cursor, "(");
+    skipSpaces(cursor);
+    opened.count += 1;
+  }
+  return opened.count;
+}
+
+/** The rest of a base bracket whose first operand is `first`, then the call's `(exponent)`: the call's value. */
+function closedPowerCall(cursor: Cursor, first: Outcome): Outcome {
+  const base = chain(cursor, "+-", product, chain(cursor, "*/", signed, first));
+  expect(cursor, ")");
+  expect(cursor, "(");
+  return powerOf(base, bracketed(cursor));
+}
+
+/** `__pow(base)(exponent)`: POWER's rules, the base's error first. A chain `a^b^c` is written with each call the next
+ *  one's base, so the calls opened in a row are read in a loop, innermost first, in constant stack depth. */
+function powerCall(cursor: Cursor): Outcome {
+  const opened = openedPowerCalls(cursor);
+  const innermost = { value: closedPowerCall(cursor, signed(cursor)) };
+  Array.from({ length: opened - 1 }).forEach(() => {
+    innermost.value = closedPowerCall(cursor, innermost.value);
+  });
+  return innermost.value;
 }
