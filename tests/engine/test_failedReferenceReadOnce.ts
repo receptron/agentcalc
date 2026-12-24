@@ -69,4 +69,10 @@ describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
     assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,LET(x,,IF(ISBLANK(x),1,#N/A)))"), [[4]]);
     assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,LET(x,,INDEX(A1:A4,x)))"), [[4], [3], [2], [1]]);
   });
+  it("keeps the error a missing sheet or a calculated reference decides first", () => {
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,INDEX((A1,XX!A1),-1))"), [["#REF!"]]);
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,INDEX((A1,XX!A1),1/0))"), [["#REF!"]]);
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,OFFSET(IF(TRUE,NA(),A1),0,0))"), [["#N/A"]]);
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,OFFSET(CHOOSE(1,1/0,A1),0,0))"), [["#DIV/0!"]]);
+  });
 });

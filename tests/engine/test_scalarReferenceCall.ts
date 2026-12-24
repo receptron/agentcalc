@@ -7,6 +7,9 @@ import { failsAlikeAsValue, isSurelyOneValue } from "../../src/engine/scalarRefe
 
 /** A stand-in for the registry's table test: an array constant or a SEQUENCE call answers a table. */
 const answersTable = (text: string): boolean => text.startsWith("{") || /^SEQUENCE\(/i.test(text);
+/** A stand-in for the union test: a cell, a range, or pieces of them in brackets. */
+const isWrittenReference = (text: string): boolean => /^\(?[\w$!:]+(?:,[\w$!:]+)*\)?$/.test(text) && !/^\d+$/.test(text);
+const tests = { answersTable, isWrittenReference };
 
 describe("isSurelyOneValue", () => {
   it("accepts numbers, one cell, logical values, text and calls over them", () => {
@@ -24,7 +27,7 @@ describe("isSurelyOneValue", () => {
 describe("failsAlikeAsValue", () => {
   it("accepts one INDEX, OFFSET or INDIRECT call whose value arguments are single values", () => {
     ["INDEX(A1:A4,9)", "INDEX((A1,A2),1,1,3)", "OFFSET(A1,-9,0)", "OFFSET(A1:A2,1,,)", 'INDIRECT("zz")', " index(A1:A4,IF(RAND()>0.2,9,1)) "].forEach((call) =>
-      assert.ok(failsAlikeAsValue(call, answersTable), call),
+      assert.ok(failsAlikeAsValue(call, tests), call),
     );
   });
   it("refuses a call that may lift, a LET, a choice, another call and more after the call", () => {
@@ -40,6 +43,6 @@ describe("failsAlikeAsValue", () => {
       "INDEX(A1:A4,9)+1",
       "",
       "#REF!",
-    ].forEach((call) => assert.ok(!failsAlikeAsValue(call, answersTable), call));
+    ].forEach((call) => assert.ok(!failsAlikeAsValue(call, tests), call));
   });
 });

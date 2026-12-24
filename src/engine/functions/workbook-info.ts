@@ -54,7 +54,9 @@ function calculated(text: string, context: FunctionContext): Referenced {
 
 /** An error code a reference named: the value read where the call naming it answers that error as a value too. */
 const namedError = (error: SpreadsheetError, read: string, calculatedAs: string | undefined): Referenced =>
-  calculatedAs === undefined && failsAlikeAsValue(read, answersTable) ? { kind: "error", error, returned: true, read } : failed(error, read);
+  calculatedAs === undefined && failsAlikeAsValue(read, { answersTable, isWrittenReference: (text) => unionPieces(text) !== null })
+    ? { kind: "error", error, returned: true, read }
+    : failed(error, read);
 
 /** A reference, union or error code an argument names: its areas, read as `calculatedAs` when one is given, #REF! for a
  *  sheet that does not exist. */

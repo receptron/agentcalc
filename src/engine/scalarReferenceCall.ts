@@ -22,14 +22,25 @@ export function isSurelyOneValue(arg: string, answersTable: (text: string) => bo
   return (blanked.replace(BLANKED_TEXT, '""').match(WRITTEN_NAME) ?? []).every((name) => ONE_CELL.test(name) || LOGICAL.test(name));
 }
 
-/** Whether `written`, a reference call that named an error, answers that error calculated as a value: one INDEX,
- *  OFFSET or INDIRECT call whose arguments past the reference (INDIRECT's all) are each surely one value, so the
- *  call lifts over none of them. Anything else, a LET or a choice included, is read again. */
-export function failsAlikeAsValue(written: string, answersTable: (text: string) => boolean): boolean {
+/** How the text of a call's arguments is told: a table it may answer, a reference or union written as one. */
+export interface ArgumentTests {
+  answersTable: (text: string) => boolean;
+  isWrittenReference: (text: string) => boolean;
+}
+
+/** Whether an INDEX's or OFFSET's reference is written as a reference or union on the formula's own sheet: a calculated
+ *  one, or one naming a sheet, decides its own error first. */
+const isOwnSheetReference = (text: string, tests: ArgumentTests): boolean => !blankedLiterals(text).includes("!") && tests.isWrittenReference(text.trim());
+
+/** Whether `written`, a reference call that named an error, answers that error calculated as a value: one INDEX or
+ *  OFFSET call over a reference written on the formula's sheet, or one INDIRECT call, whose other arguments are each
+ *  surely one value, so the call lifts over none of them. Anything else, a LET or a choice included, is read again. */
+export function failsAlikeAsValue(written: string, tests: ArgumentTests): boolean {
   const text = written.trim();
   const [opening, name] = REFERENCE_CALL.exec(text) ?? [];
   if (opening === undefined || name === undefined || closingBracket(blankedLiterals(text), opening.length - 1) !== text.length - 1) return false;
   const args = parseFunctionArgs(text.slice(opening.length, -1));
-  const valueArgs = name.toUpperCase() === "INDIRECT" ? args : args.slice(1);
-  return valueArgs.every((arg) => arg.trim() === "" || isSurelyOneValue(arg, answersTable));
+  const isIndirect = name.toUpperCase() === "INDIRECT";
+  if (!isIndirect && !isOwnSheetReference(args[0] ?? "", tests)) return false;
+  return (isIndirect ? args : args.slice(1)).every((arg) => arg.trim() === "" || isSurelyOneValue(arg, tests.answersTable));
 }

@@ -10,7 +10,8 @@ first draw picked row 9, and drew twice.
 
 ## Fix
 
-- `scalarReferenceCall.ts` (pure): `failsAlikeAsValue` permits one INDEX, OFFSET or INDIRECT call whose arguments past
+- `scalarReferenceCall.ts` (pure): `failsAlikeAsValue` permits one INDEX or OFFSET call over a reference or union written
+  on the formula's sheet (a calculated one, or one naming a sheet, decides its own error first), or one INDIRECT call, whose arguments past
   the reference (INDIRECT's all) are each surely one value: every name in it a single cell or a logical value, no
   range, sheet, spill, union or table. Such a call lifts over none of them, so calculated as a value it answers the
   error it named. Anything else (a call over a range or an array, a LET, a choice) is read again as before; this
