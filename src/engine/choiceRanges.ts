@@ -19,6 +19,7 @@ import {
   referenceCallAnswer,
 } from "./referenceCalls";
 import { besideRangeOperator } from "./rangeOperandValues";
+import { withReadAheadScope } from "./readAheadValues";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
@@ -84,7 +85,8 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readsChosenCallAhead(text, blanked, start, close));
+  const readsAhead = readsChosenCallAhead(text, blanked, start, close);
+  const cell = withReadAheadScope(context.currentCell, () => chosenCell(call, caughtEvaluate(context), context, readsAhead));
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 

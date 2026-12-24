@@ -45,7 +45,7 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
-import { readAheadKey, takeReadAhead } from "./readAheadValues";
+import { readAheadKey, takeReadAhead, withReadAheadScope } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -105,7 +105,8 @@ function overArrayCall(funcName: string, argsStr: string, formula: string, conte
 function readAheadOr(funcName: string, args: string[], context: EvaluatorContext): (text: string) => FormulaValue {
   const calculated = failureAsValue(context.evaluateFormula);
   return (text) => {
-    const at = args.findIndex((arg) => arg.trim() === text.trim());
+    // The argument calculated is the last written so (INDEX's area, MATCH's match type), when two are written alike.
+    const at = args.findLastIndex((arg) => arg.trim() === text.trim());
     const taken = takeReadAhead(context.currentCell, readAheadKey(funcName, args, at));
     return taken === undefined ? calculated(text) : taken.value;
   };
@@ -342,51 +343,54 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       }
 
       // Execute function with context. Only a function that says it may answer a table answers one.
+      // Each call's own scope (readAheadValues.ts): what its reading of an argument reads ahead, its calculation of it takes.
       const result = answeredAheadOfMissingSheet(normalizedFuncName, args, failsWhole, () =>
-        finiteAnswer(
-          func.handler(args, {
-            functionName: normalizedFuncName,
-            getCellValue: context.getCellValue,
-            getRangeValues: readers.getRangeValues,
-            getRangeValuesRaw: readers.getRangeValuesRaw,
-            getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
-            getFilledRangeValues: readers.getFilledRangeValues,
-            getCriteriaRangeCells: readers.getCriteriaRangeCells,
-            getSparseRangeValues: context.getSparseRangeValues,
-            getRowLocalExpression: context.getRowLocalExpression,
-            countFilledCells: context.countFilledCells,
-            evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
-            evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
-            evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
-            getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-            getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
-            evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
-            evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
-            evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
-            getRangeGrid: readers.getRangeGrid,
-            getRangeGridCells: context.getRangeGridCells,
-            valueOnlyRange: context.valueOnlyRange,
-            isCellEmpty: context.isCellEmpty,
-            isBlankReference: (arg) => {
-              const ref = loneReference(arg);
-              return ref !== null && context.isCellEmpty?.(ref) === true;
-            },
-            preferDDMMYYYY: context.preferDDMMYYYY,
-            monthFirstDates: context.monthFirstDates,
-            currentCell: context.currentCell,
-            currentSheet: context.currentSheet,
-            cellFormula: context.cellFormula,
-            answeringFormula: context.answeringFormula,
-            cellFormat: context.cellFormat,
-            shownFormatAt: context.shownFormatAt,
-            sheetNames: context.sheetNames,
-            spillAreaOf: context.spillAreaOf,
-            rowHiding: context.rowHiding,
-            pivotTableAt: context.pivotTableAt,
-            drawSparkline: context.drawSparkline,
-            attachFormat: context.attachFormat,
-            refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
-          }),
+        withReadAheadScope(context.currentCell, () =>
+          finiteAnswer(
+            func.handler(args, {
+              functionName: normalizedFuncName,
+              getCellValue: context.getCellValue,
+              getRangeValues: readers.getRangeValues,
+              getRangeValuesRaw: readers.getRangeValuesRaw,
+              getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
+              getFilledRangeValues: readers.getFilledRangeValues,
+              getCriteriaRangeCells: readers.getCriteriaRangeCells,
+              getSparseRangeValues: context.getSparseRangeValues,
+              getRowLocalExpression: context.getRowLocalExpression,
+              countFilledCells: context.countFilledCells,
+              evaluateFormula: readAheadFirst(readAhead, failureAsValue(readers.evaluateFormula, failsWhole)),
+              evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
+              evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
+              getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+              getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
+              evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
+              evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
+              evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),
+              getRangeGrid: readers.getRangeGrid,
+              getRangeGridCells: context.getRangeGridCells,
+              valueOnlyRange: context.valueOnlyRange,
+              isCellEmpty: context.isCellEmpty,
+              isBlankReference: (arg) => {
+                const ref = loneReference(arg);
+                return ref !== null && context.isCellEmpty?.(ref) === true;
+              },
+              preferDDMMYYYY: context.preferDDMMYYYY,
+              monthFirstDates: context.monthFirstDates,
+              currentCell: context.currentCell,
+              currentSheet: context.currentSheet,
+              cellFormula: context.cellFormula,
+              answeringFormula: context.answeringFormula,
+              cellFormat: context.cellFormat,
+              shownFormatAt: context.shownFormatAt,
+              sheetNames: context.sheetNames,
+              spillAreaOf: context.spillAreaOf,
+              rowHiding: context.rowHiding,
+              pivotTableAt: context.pivotTableAt,
+              drawSparkline: context.drawSparkline,
+              attachFormat: context.attachFormat,
+              refusesTable: func.asksSpillRoom === true ? context.refusesTable : undefined,
+            }),
+          ),
         ),
       );
       if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
