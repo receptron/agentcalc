@@ -7,7 +7,7 @@
 
 import type { DesignSums } from "./exact-scores-math";
 import { compensatedDot } from "./compensatedDot";
-import { twoProduct } from "./double-double-math";
+import { twoProduct, twoSum } from "./double-double-math";
 import { productPieces, roundedSum, scaledOf, type Piece } from "./exact-residual-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
@@ -128,9 +128,8 @@ interface BandSum {
 
 function addInto(bands: Map<number, BandSum>, band: number, term: number): void {
   const running = bands.get(band) ?? { sum: 0, carry: 0 };
-  const sum = running.sum + term;
-  const back = sum - running.sum;
-  bands.set(band, { sum, carry: running.carry + (running.sum - (sum - back)) + (term - back) });
+  const [sum, error] = twoSum(running.sum, term);
+  bands.set(band, { sum, carry: running.carry + error });
 }
 
 /** Σᵢ left[i][j]·right[i][l] with Dot2's accuracy, as a shared shift has, whatever the products' range: each product's

@@ -102,6 +102,10 @@ const AMPLIFIED_SLOPES = 2;
 const HALFWAY_UNIT = 2 ** -539;
 const HALFWAY_VALUES = [1, 2, 3, 13, 29];
 const HALFWAY_ROWS = 16;
+// Scores 2^-530 times carriedScores' values on CARRIED_ROWS rows; CARRY_BITS spans the target's bits.
+const CARRIED_UNIT = 2 ** -530;
+const CARRIED_ROWS = 256;
+const CARRY_BITS = 53;
 // Few enough rows that every Gram entry is summed from exact pieces.
 const FEW_ROWS = 16;
 const CODE_OF_A = "A".charCodeAt(0);
@@ -255,12 +259,26 @@ const assertClose = (actual: readonly number[], expected: readonly number[], lab
     assert.ok(Math.abs((actual[j] ?? 0) - error) <= RELATIVE_TOLERANCE.plain * error, `${label} ${j}: ${actual[j]} vs ${error}`);
   });
 
-/** WLS's HC0 error with unit weights and no constant over `count` rows: x is 1 on the first rows, y pairs ±HALFWAY_UNIT·v
- *  there for each v, so the fit is 0 and the variance Σ(y/16)², then a row of x 0 and y 1 that adds no score. */
-function halfwayError(values: readonly number[], count: number): CellValue {
-  const ys = values.flatMap((value) => [HALFWAY_UNIT * value, -HALFWAY_UNIT * value]);
-  const rows = Array.from({ length: count }, (_, i) => [i === HALFWAY_ROWS ? 1 : (ys[i] ?? 0), i < HALFWAY_ROWS ? 1 : 0, 1]);
+/** WLS's HC0 error with unit weights and no constant over `count` rows: x is 1 on the first `ones` rows, where y is
+ *  given and sums to 0, so the fit is 0 and the variance Σ(y/ones)², then a row of x 0 and y 1 that adds no score. */
+function halfwayError(ys: readonly number[], ones: number, count: number): CellValue {
+  const rows = Array.from({ length: count }, (_, i) => [i === ones ? 1 : (ys[i] ?? 0), i < ones ? 1 : 0, 1]);
   return spilledBeside(`=WLS(A1:A${count},B1:B${count},C1:C${count},FALSE,FALSE,FALSE,"hc0")`, rows)[1]?.[2] ?? "";
+}
+
+const halfwayPairs = (values: readonly number[]): number[] => values.flatMap((value) => [HALFWAY_UNIT * value, -HALFWAY_UNIT * value]);
+
+/** Scores whose squares Sum2 adds with a carry of 2^-106 beside residuals +2^-53 and −2^-52, so adding those to the
+ *  carry one at a time loses the tie's bit: their sum is 0 and their squares' 2 + 2^-106, before 2^-1060. */
+function carriedScores(): number[] {
+  const start = [1 / 2, 2 ** -27, 2 ** -27, 2 ** -54, -(2 ** -54), 2 ** -54, -(2 ** -54), -(1 + 2 ** -26), 1 / 2];
+  const target = 2n ** 52n - 2n ** 28n - 3n;
+  const powers = Array.from({ length: CARRY_BITS + 1 }, (_, k) => k).filter((k) => k > 0 && ((target >> BigInt(CARRY_BITS - k)) & 1n) === 1n);
+  const pairs = powers.flatMap((k) => {
+    const value = 2 ** -(Math.floor(k / 2) + 1);
+    return Array.from({ length: k % 2 === 1 ? 1 : 2 }, () => [value, -value]).flat();
+  });
+  return [...start, ...pairs].map((value) => value * CARRIED_UNIT);
 }
 
 describe("a sandwich whose Gram matrix is past the pieces budget, from the exact scores still (#595)", () => {
@@ -273,8 +291,9 @@ describe("a sandwich whose Gram matrix is past the pieces budget, from the exact
 
   it("rounds a variance at half the smallest double once, above it up and at it to even, either side of the budget", () => {
     [PIECES_ROW_BUDGET, PIECES_ROW_BUDGET + 1].forEach((count) => {
-      assert.equal(halfwayError([...HALFWAY_VALUES, 2 ** -31], count), Math.sqrt(Number.MIN_VALUE), `above, ${count} rows`);
-      assert.equal(halfwayError(HALFWAY_VALUES, count), 0, `at, ${count} rows`);
+      assert.equal(halfwayError(halfwayPairs([...HALFWAY_VALUES, 2 ** -31]), HALFWAY_ROWS, count), Math.sqrt(Number.MIN_VALUE), `above, ${count} rows`);
+      assert.equal(halfwayError(halfwayPairs(HALFWAY_VALUES), HALFWAY_ROWS, count), 0, `at, ${count} rows`);
+      assert.equal(halfwayError(carriedScores(), CARRIED_ROWS, count), Math.sqrt(Number.MIN_VALUE), `carried, ${count} rows`);
     });
   });
 
