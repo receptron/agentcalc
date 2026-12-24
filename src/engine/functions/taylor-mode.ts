@@ -7,7 +7,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./symbolic-expression";
+import { childrenOf, mentionsOf, type ArithmeticOperator, type ComparisonOperator, type Expr } from "./symbolic-expression";
 import {
   addSeries,
   constantSeries,
@@ -149,15 +149,31 @@ function seriesOf(node: Expr, walk: Walk): Outcome {
       return leafSeries(point.constantValue(node.text), length);
     case "negate":
       return withSeries([node.operand], evaluate, ([a]) => negateSeries(a ?? []));
-    case "arithmetic":
-      return withSeries([node.left, node.right], evaluate, ([a, b]) => arithmetic(node.operator, a ?? [], b ?? []));
+    case "arithmetic": {
+      const operator = node.operator;
+      if (operator === "^") return poweredSeries([node.left, node.right], walk);
+      return withSeries([node.left, node.right], evaluate, ([a, b]) => arithmetic(operator, a ?? [], b ?? []));
+    }
     case "comparison":
       return withSeries([node.left, node.right], evaluate, ([a, b]) =>
         comparison(node.operator, a ?? [], b ?? [], walk.steady(node.left) && walk.steady(node.right)),
       );
     case "call":
-      return node.name === "IF" ? chosenBranch(node.args, walk) : withSeries(node.args, evaluate, (args) => calledSeries(node.name, args, length));
+      return calledNode(node.name, node.args, walk);
   }
+}
+
+function calledNode(name: string, args: Expr[], walk: Walk): Outcome {
+  if (name === "IF") return chosenBranch(args, walk);
+  if (name === "POWER") return poweredSeries(args, walk);
+  return withSeries(args, walk.evaluate, (series) => calledSeries(name, series, walk.length));
+}
+
+/** base^exponent or POWER(base, exponent), with whether each side is constant near x0, which the power rule reads. */
+function poweredSeries(operands: Expr[], { evaluate, steady }: Walk): Outcome {
+  const [base, exponent] = operands;
+  if (base === undefined || exponent === undefined) return VALUE_ERROR;
+  return withSeries([base, exponent], evaluate, ([a, b]) => power(a ?? [], b ?? [], { base: steady(base), exponent: steady(exponent) }));
 }
 
 const leafSeries = (value: number | null, length: number): Outcome => (value === null ? VALUE_ERROR : constantSeries(value, length));
@@ -167,7 +183,7 @@ function withSeries(nodes: Expr[], evaluate: (node: Expr) => Outcome, combine: (
   return isSpreadsheetErrorValue(series) ? series : combine(series);
 }
 
-function arithmetic(operator: string, a: Series, b: Series): Outcome {
+function arithmetic(operator: Exclude<ArithmeticOperator, "^">, a: Series, b: Series): Outcome {
   switch (operator) {
     case "+":
       return addSeries(a, b);
@@ -177,8 +193,6 @@ function arithmetic(operator: string, a: Series, b: Series): Outcome {
       return multiplySeries(a, b);
     case "/":
       return divideSeries(a, b) ?? NUM_ERROR;
-    default:
-      return power(a, b);
   }
 }
 
