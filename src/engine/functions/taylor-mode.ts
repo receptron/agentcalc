@@ -8,7 +8,19 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./symbolic-expression";
-import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
+import {
+  addSeries,
+  constantSeries,
+  divideSeries,
+  isConstantSeries,
+  lnSeries,
+  multiplySeries,
+  negateSeries,
+  subtractSeries,
+  underflowedExpSeries,
+  variableSeries,
+  type Series,
+} from "./taylor-series-math";
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { recoveredVariablePower } from "./taylor-variable-power-math";
@@ -42,8 +54,33 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
     return outcome;
   };
   const answer = evaluate(root);
+  const underflowed = recoveredUnderflow(root, point, evaluate);
+  if (underflowed !== null) return underflowed;
   if (!isSpreadsheetErrorValue(answer)) return answer;
   return recoveredAnswer(root, point, evaluate) ?? recoveredPower(root, point, evaluate) ?? answer;
+}
+
+/** The root EXP's, or root variable power's, series on the scaled route where its start e^{a_0} is below the normal
+ *  doubles (underflowedExpSeries), under recoveredAnswer's gate; null otherwise. Tried whatever the plain answer, which
+ *  there is a finite series of wrong zeros; only the root, since a later step would lift a coefficient's lost digits. */
+function recoveredUnderflow(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
+  const exponent = rootExponent(root, point, evaluate);
+  const series = exponent === null ? null : underflowedExpSeries(exponent);
+  return series !== null && series.every(Number.isFinite) ? series : null;
+}
+
+/** The series whose EXP the root is: an EXP's argument, or exponent·LN(base) for a power whose exponent varies, where
+ *  the operands are exact polynomials expanded at 0; null otherwise. */
+function rootExponent(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
+  const isExp = root.kind === "call" && root.name === "EXP" && permitsRecovery(root.name, root.args, point);
+  const operands = isExp ? root.args : powerOperands(root, point);
+  if (operands === null || point.x0 !== 0 || !operands.every((operand) => isExactPolynomial(operand, point.variable))) return null;
+  const args = allSeries(operands, evaluate);
+  if (isSpreadsheetErrorValue(args)) return null;
+  const [first = [], exponent = []] = args;
+  if (isExp) return first;
+  const lnBase = isConstantSeries(exponent) ? null : lnSeries(first);
+  return lnBase === null ? null : multiplySeries(exponent, lnBase);
 }
 
 /** The root power's series by the factored route, where the root is base^exponent or POWER(base, exponent) of two exact
