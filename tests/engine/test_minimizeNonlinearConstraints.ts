@@ -246,6 +246,15 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   });
 });
 
+describe("MINIMIZE: rows met only within the tolerance from the start", () => {
+  it("stops within the row's tolerance where the augmented step makes real progress, as Kraft's tests allow", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent; the exact step moves.
+    const ROW_TOLERANCE = 1e-9;
+    const [x] = spilled("=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))");
+    assert.ok(typeof x === "number" && x > 0 && 1e-10 * (1 - x * x) <= ROW_TOLERANCE, `x = ${String(x)}`);
+  });
+});
+
 describe("the search with LAMBDA constraints: its budget and a LAMBDA's errors", () => {
   it("calls no LAMBDA again once one has answered something other than numbers", () => {
     const calls = { inequalities: 0, equalities: 0 };

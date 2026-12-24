@@ -96,14 +96,15 @@ function settledStep(input: SubproblemInput, solved: Step, weight: number): Step
 }
 
 /** The least share of a missed row's value its linearisation sheds along d (1 − δ at most), read from J·d alone so
- *  progress below one rounding of the value still counts; a value within the rounding of its own J·d is no miss. */
+ *  progress below one rounding of the value still counts; a value within the rounding of its own J·d is no miss,
+ *  though with none left nothing is shown to move. */
 function leastProgress(input: SubproblemInput, d: number[]): number {
   const missed = [
     ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [{ value, row: input.inequalityGradients[j] ?? [] }] : [])),
     ...input.equalityValues.flatMap((value, i) => (value !== 0 ? [{ value, row: input.equalityGradients[i] ?? [] }] : [])),
   ];
   const resolved = missed.filter(({ value, row }) => Math.abs(value) > Number.EPSILON * dotRow(row.map(Math.abs), d.map(Math.abs)));
-  return Math.min(...resolved.map(({ value, row }) => -dotRow(row, d) / value));
+  return resolved.length === 0 ? 0 : Math.min(...resolved.map(({ value, row }) => -dotRow(row, d) / value));
 }
 
 const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
