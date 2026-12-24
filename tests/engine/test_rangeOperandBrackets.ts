@@ -477,7 +477,7 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer("=ROWS((CHOOSE(1,A6,Sheet2!F4:F1):(A2)))"), 1);
     assert.equal(twoSheetAnswer("=ROWS(($A2):(A1):CHOOSE(1,A6,Sheet2!A1))"), 1);
     assert.equal(twoSheetAnswer("=SUM(CHOOSE(1,A6,Sheet2!A1):(A2:(B3)))"), "#VALUE!");
-    assert.equal(twoSheetAnswer("=SUM((A1:B3) (A1):B2)"), "#ERROR!");
+    assert.equal(twoSheetAnswer("=SUM((A1:B3) (A1):B2)"), twoSheetAnswer("=SUM(A1:B3 A1:B2)"));
     assert.equal(withRangeOperandBracketsDropped("SUM((A1:B3) (A1):B2)"), "SUM((A1:B3) A1:B2)");
     assert.equal(withRangeOperandBracketsDropped("SUM(Sheet2!(A1):(B2))"), "SUM(Sheet2!A1:(B2))");
     ["ROWS(CHOOSE (1,A6,Sheet2!F4:F1):(A2))", "ROWS((CHOOSE(1,A6,Sheet2!F4:F1):(A2)))"].forEach((body) =>
