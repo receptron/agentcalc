@@ -54,12 +54,12 @@ export function settlementOf(name: string, arg: string, context: SettlingContext
   return operandSettlement(reading.text, arg, randomCallsMade(cell) !== drawsBefore, context);
 }
 
-/** Whether an argument read before a settled place may be evaluated ahead of the call: decided ahead, and every call
- *  or callback it names a built-in that answers alike and draws no chart, so evaluating it once more changes nothing. */
+/** Whether a value argument read before a settled place may be evaluated ahead of the call: answering no table (whose
+ *  value the call reads again) and naming only pure functions, so evaluating it once more changes nothing. */
 const readAheadOnce =
   (tests: SettlingTests) =>
   (earlier: string): boolean =>
-    tests.decidedAhead(earlier) && callsOnlyPureFunctions(earlier);
+    !tests.answersTable(earlier) && callsOnlyPureFunctions(earlier);
 
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it is decided ahead and none read as one value is an error (`readsFirstAt`). A settled argument is written
@@ -73,7 +73,8 @@ export const settlingRangeError =
     unsettled: (arg: string, place: number) => SpreadsheetErrorCode | undefined,
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
-    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, readAheadOnce(context.tests), errorOf)) return unsettled(arg, place);
+    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, context.tests.decidedAhead, errorOf, readAheadOnce(context.tests)))
+      return unsettled(arg, place);
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;
     const text = settledText(settlement, (value) => writtenValue(value));

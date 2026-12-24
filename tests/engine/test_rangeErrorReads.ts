@@ -121,6 +121,17 @@ describe("a range argument that draws and is an error, beside charts and other c
       ["MAP", "ABS"].forEach((name) => assert.equal(callsOf(name, `=${formula}`), 1, `${name} in ${formula}`)),
     );
     assert.equal(callsOf("RAND", "=MATCH(SUM(MAP({1},ABS)),RAND(),0)"), 1);
+    const mayAnswerTable = "IF(TRUE,ABS(1),{1;2})";
+    [`MATCH(${mayAnswerTable},RAND()+SUM(MAP({2},SIGN)),0)`, `XLOOKUP(${mayAnswerTable},RAND(),RAND(),SUM(MAP({2},SIGN)))`].forEach((formula) =>
+      assert.equal(callsOf("ABS", `=${formula}`), 2, formula),
+    );
+  });
+
+  it("is settled behind an earlier argument binding a name", () => {
+    ["COUNTIFS(SUM(MAP({1},LAMBDA(x,x))),1,RAND()/0,1)", "COUNTIFS(S!A1,SUM(MAP({1},LAMBDA(x,x))),RAND()/0,1)"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
+    });
   });
 
   it("fails with a calculation's error whose choice evaluates a range", () => {

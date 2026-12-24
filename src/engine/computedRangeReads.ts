@@ -1,4 +1,5 @@
 import { blankElementsAsZero } from "./blankElement";
+import { bindingScopes, isBoundAt } from "./bindingScopes";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
@@ -30,10 +31,15 @@ export const keepsValue = (text: string, keptCall: (name: string) => boolean): b
 
 const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
 
-/** Whether every call or callback `text` names is a built-in answering alike and drawing no chart, so evaluating it
- *  again changes nothing (`keepsValue` without its refusal of every bare name). */
-export const callsOnlyPureFunctions = (text: string): boolean =>
-  writtenNames(text).every((written) => (written.callOpen === -1 && !isBareName(written)) || isPureCall(written.name.toUpperCase()));
+/** Whether every call or callback `text` names is a built-in answering alike and drawing no chart, or a name a LET or
+ *  LAMBDA in it binds, so evaluating it again changes nothing (`keepsValue` without its refusal of every bare name). */
+export function callsOnlyPureFunctions(text: string): boolean {
+  const scopes = bindingScopes(text);
+  return writtenNames(text).every((written) => {
+    const name = written.name.toUpperCase();
+    return (written.callOpen === -1 && !isBareName(written)) || isBoundAt(scopes, name, written.start) || isPureCall(name);
+  });
+}
 
 /** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database
  *  function's computed criteria do (a criteria cell may draw a chart). */
