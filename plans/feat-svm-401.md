@@ -11,7 +11,8 @@ and regression.
 
 - `svm-solver-math.ts`: LIBSVM's `Solver` step for step: WSS3 with its last-candidate-wins comparisons, TAU, the
   clipping of both sign cases, G and Ḡ updates, shrinking every min(l, 1000) iterations, one unshrink near the stop,
-  gradient reconstruction by the cheaper loop, swaps, and rho from the free variables or the middle of the bounds.
+  gradient reconstruction by the cheaper loop, swaps, and rho from the free variables or the middle of the bounds (compared as LIBSVM's `min`/`max`, so a
+  NaN bound gives way to a later finite one).
   Shrinking changes the iterates, so it is ported, not dropped. `2*Q_i[j]` in both updates is formed in float, as
   LIBSVM forms it.
 - `svm-kernel-math.ts`: the Gram matrix built once and held in float32 (LIBSVM's Qfloat cache; the LRU cache changes

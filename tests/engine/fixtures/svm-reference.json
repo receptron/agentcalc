@@ -1847,6 +1847,41 @@
       "n_iter": [1],
       "predict": [1.0],
       "decision": [-0.0]
+    },
+    {
+      "name": "a kernel matrix overflowing float32, so a gradient is NaN and a later bound replaces it, classification",
+      "task": "classification",
+      "kernel": "linear",
+      "C": 1.0,
+      "gamma": "scale",
+      "x": [[1e20], [0.0], [1e20], [0.0]],
+      "y": [0.0, 0.0, 1.0, 1.0],
+      "new_x": [[0.0]],
+      "gamma_value": 4e-40,
+      "support": [0, 1, 2, 3],
+      "dual_coef": [[-1.0, -1.0, 1.0, 1.0]],
+      "intercept": [-0.0],
+      "n_support": [2, 2],
+      "n_iter": [2],
+      "predict": [1.0],
+      "decision": [-0.0]
+    },
+    {
+      "name": "a kernel matrix overflowing float32, so a gradient is NaN and a later bound replaces it, regression",
+      "task": "regression",
+      "kernel": "linear",
+      "C": 1.0,
+      "gamma": "scale",
+      "x": [[1e20], [0.0], [1e20], [0.0]],
+      "y": [0.0, 0.0, 1.0, 1.0],
+      "new_x": [[0.0]],
+      "gamma_value": 4e-40,
+      "support": [0, 1, 2, 3],
+      "dual_coef": [[-1.0, -1.0, 1.0, 1.0]],
+      "intercept": [0.6000000000000001],
+      "n_support": [4],
+      "n_iter": [2],
+      "predict": [0.6000000000000001]
     }
   ]
 }

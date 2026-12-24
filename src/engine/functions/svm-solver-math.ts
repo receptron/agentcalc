@@ -284,8 +284,9 @@ function rhoOf(s: Solver): number {
     const yG = (s.y[i] ?? 0) * (s.G[i] ?? 0);
     const upper = isUpper(s, i);
     if (!upper && !isLower(s, i)) Object.assign(bounds, { free: bounds.free + 1, sum: bounds.sum + yG });
-    else if (upper === (s.y[i] === -1)) bounds.ub = Math.min(bounds.ub, yG);
-    else bounds.lb = Math.max(bounds.lb, yG);
+    // LIBSVM's min and max keep the current bound only when it compares below or above, so a NaN gives way.
+    else if (upper === (s.y[i] === -1)) bounds.ub = bounds.ub < yG ? bounds.ub : yG;
+    else bounds.lb = bounds.lb > yG ? bounds.lb : yG;
   }
   return bounds.free > 0 ? bounds.sum / bounds.free : (bounds.ub + bounds.lb) / 2;
 }

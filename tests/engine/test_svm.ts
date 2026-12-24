@@ -14,6 +14,7 @@ import { fitSvc, ovrDecision, votedClass } from "../../src/engine/functions/svm-
 import { solveSmo, type SolverProblem, type TrainingKernel } from "../../src/engine/functions/svm-solver-math.ts";
 import { fitsBounds, isWithinBounds, MAX_ROWS, MAX_WORK, predictionWork, svmPrediction, trainedSvm } from "../../src/engine/functions/svm-table-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
 
 interface SvmCase {
   name: string;
@@ -184,6 +185,8 @@ describe("SVM against scikit-learn's SVC and SVR", () => {
         "gamma 0",
         "poly with gamma auto, regression",
         "a kernel entry that overflows float32 when doubled",
+        "a kernel matrix overflowing float32, so a gradient is NaN and a later bound replaces it, classification",
+        "a kernel matrix overflowing float32, so a gradient is NaN and a later bound replaces it, regression",
       ],
     );
     assert.ok(
@@ -394,6 +397,21 @@ describe("SVM's running budget", () => {
     assert.ok(!isSpreadsheetErrorValue(fit) && fit.model.iterations[0] === 0);
   });
 
+  it("votes a pair's zero decision to its second class, and counts it for its first one-vs-rest", () => {
+    assert.equal(votedClass(3, [0, 0, 0]), 2);
+    assert.deepEqual(ovrDecision(3, [0, 0, 0]), [2, 1, 0]);
+  });
+});
+
+describe("SVM's budget across pairs", () => {
+  it("carries one budget across every pair, so the last pair fails on what the earlier ones used", () => {
+    const kernel = trainingKernel({ kernel: "linear", gamma: 1 }, [[0], [0], [0]]);
+    const exact = { left: 90 };
+    assert.ok(fitSvc([0, 1, 2], 3, 1, kernel, exact));
+    assert.equal(exact.left, 0);
+    assert.equal(fitSvc([0, 1, 2], 3, 1, kernel, { left: 89 }), undefined);
+  });
+
   it("stops at the first pair the budget cannot finish, starting no later pair", () => {
     const base = trainingKernel({ kernel: "linear", gamma: 1 }, [[0], [1], [2]]);
     const read = new Set<number>();
@@ -401,10 +419,28 @@ describe("SVM's running budget", () => {
     assert.equal(fitSvc([0, 1, 2], 3, 1, kernel, { left: 0 }), undefined);
     assert.deepEqual([...read].sort(), [0, 1]);
   });
+});
 
-  it("votes a pair's zero decision to its second class, and counts it for its first one-vs-rest", () => {
-    assert.equal(votedClass(3, [0, 0, 0]), 2);
-    assert.deepEqual(ovrDecision(3, [0, 0, 0]), [2, 1, 0]);
+describe("SVM's prediction spill", () => {
+  const fourClasses = (): ReturnType<typeof trainedSvm> => {
+    const data = { rows: [[0], [1], [2], [3]], labels: [0, 1, 2, 3], byRows: false };
+    return trainedSvm(data, "classification", 1, { kernel: "linear", gamma: 1 });
+  };
+
+  it("counts the class header in a decision spill, refusing it before any point is read", () => {
+    const fit = fourClasses();
+    assert.ok(!isSpreadsheetErrorValue(fit));
+    const scoresFillTheSheet = MAX_TABLE_CELLS / 4;
+    const points = Array.from({ length: scoresFillTheSheet }, () => [0]);
+    Object.defineProperty(points, 0, { get: () => assert.fail("no point should be read") });
+    assert.equal(svmPrediction(fit, points, "decision", false), NUM_ERROR);
+    const fitting = svmPrediction(
+      fit,
+      Array.from({ length: scoresFillTheSheet - 1 }, () => [0]),
+      "decision",
+      false,
+    );
+    assert.ok(!isSpreadsheetErrorValue(fitting) && fitting.length === scoresFillTheSheet);
   });
 });
 
