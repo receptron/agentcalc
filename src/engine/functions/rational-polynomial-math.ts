@@ -6,6 +6,7 @@
  */
 
 import type { Fraction } from "./rational-math";
+import { primitiveGcd, subresultantCofactors } from "./integer-remainder-sequence-math";
 
 export type RationalPolynomial = readonly Fraction[];
 
@@ -72,15 +73,51 @@ export function polyDivide(a: RationalPolynomial, b: RationalPolynomial): { quot
 /** p divided by its leading coefficient; the zero polynomial stays zero. */
 export const monic = (p: RationalPolynomial): Fraction[] => (p.length === 0 ? [] : polyScale(p, divide(ONE, leading(p))));
 
-/** The monic greatest common divisor; gcd(0, 0) = 0. */
-export function polyGcd(a: RationalPolynomial, b: RationalPolynomial): Fraction[] {
-  const state = { a: monic(a), b: monic(b) };
-  while (state.b.length > 0) [state.a, state.b] = [state.b, monic(polyDivide(state.a, state.b).remainder)];
-  return state.a;
+/** p as whole numbers times a scale: p = scale·integers, the integers without a common factor. */
+function integerForm(p: RationalPolynomial): { integers: bigint[]; scale: Fraction } {
+  const common = p.reduce((multiple, q) => (multiple / bigGcd(multiple, q.denominator)) * q.denominator, 1n);
+  const whole = p.map((q) => (q.numerator * common) / q.denominator);
+  const content = whole.reduce((divisor, c) => bigGcd(divisor, c), 0n) || 1n;
+  return { integers: whole.map((c) => c / content), scale: fraction(content, common) };
 }
 
-/** s and t with s·a + t·b = gcd(a, b) (monic), for a and b not both zero. */
+/** integers·factor as fractions in lowest terms. */
+const scaledIntegers = (integers: readonly bigint[], factor: Fraction): Fraction[] => trim(integers.map((c) => multiply(fraction(c), factor)));
+
+/** The monic greatest common divisor; gcd(0, 0) = 0. Worked over the integers (integer-remainder-sequence-math.ts): over
+ *  the rationals each remainder's coefficients swell into fractions whose reduction dominates the work. */
+export function polyGcd(a: RationalPolynomial, b: RationalPolynomial): Fraction[] {
+  const common = primitiveGcd(integerForm(a).integers, integerForm(b).integers);
+  return common.length === 0 ? [] : scaledIntegers(common, fraction(1n, common.at(-1) ?? 1n));
+}
+
+/** s and t with s·a + t·b = gcd(a, b) (monic), for a and b not both zero: from the subresultant sequence over the
+ *  integers, scaled back, or Euclid's over the rationals where that sequence declines. Both give the cofactors of least
+ *  degree, which are unique. */
 export function polyExtendedGcd(a: RationalPolynomial, b: RationalPolynomial): { s: Fraction[]; t: Fraction[]; gcd: Fraction[] } {
+  return integerExtendedGcd(a, b) ?? rationalExtendedGcd(a, b);
+}
+
+/** The subresultant route, with a and b swapped so the first has the higher degree; null where it declines. */
+function integerExtendedGcd(a: RationalPolynomial, b: RationalPolynomial): { s: Fraction[]; t: Fraction[]; gcd: Fraction[] } | null {
+  if (a.length < b.length) {
+    const swapped = integerExtendedGcd(b, a);
+    return swapped === null ? null : { s: swapped.t, t: swapped.s, gcd: swapped.gcd };
+  }
+  if (b.length === 0) return null;
+  const [first, second] = [integerForm(a), integerForm(b)];
+  const sequence = subresultantCofactors(first.integers, second.integers);
+  if (sequence === null) return null;
+  const byLead = fraction(1n, sequence.r.at(-1) ?? 1n);
+  return {
+    s: scaledIntegers(sequence.s, divide(byLead, first.scale)),
+    t: scaledIntegers(sequence.t, divide(byLead, second.scale)),
+    gcd: scaledIntegers(sequence.r, byLead),
+  };
+}
+
+/** Euclid's extended algorithm over the rationals. */
+function rationalExtendedGcd(a: RationalPolynomial, b: RationalPolynomial): { s: Fraction[]; t: Fraction[]; gcd: Fraction[] } {
   const state: Record<"r0" | "r1" | "s0" | "s1" | "t0" | "t1", Fraction[]> = { r0: [...a], r1: [...b], s0: [ONE], s1: [], t0: [], t1: [ONE] };
   while (state.r1.length > 0) {
     const { quotient, remainder } = polyDivide(state.r0, state.r1);
