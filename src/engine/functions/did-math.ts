@@ -8,8 +8,11 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { isTooLargeToLayOut } from "./completeRows";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import { baseCovariance, fullRankCoefficients, residualsOf, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
+import { timesPowerOfTwo } from "./scaledNumber";
+import { exponentOf } from "./treatment-effect-scale-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -35,6 +38,9 @@ interface Design {
 
 const isBinary = (values: readonly number[]): boolean => values.every((value) => value === 0 || value === 1);
 
+/** The table's columns carried in y's units (coef, std err and the interval's ends); t and p have none. */
+const Y_UNIT_COLUMNS = [1, 2, 5, 6];
+
 /** The relative periods but the reference, in order. */
 const periodsOf = (eventTimes: readonly number[]): number[] => [...new Set(eventTimes)].filter((k) => k !== REFERENCE_PERIOD).sort((a, b) => a - b);
 
@@ -56,6 +62,9 @@ function designOf(data: DidData): Design {
   return { columns: [ones, data.treated, ...effects.columns, ...data.covariates], names: ["const", "treated", ...effects.names, ...data.names] };
 }
 
+/** The design's width, counted before it is built: an event study has two columns per period. */
+const widthOf = ({ eventTimes, covariates }: DidData): number => 2 + 2 * (eventTimes === null ? 1 : periodsOf(eventTimes).length) + covariates.length;
+
 /** What makes the data DID's: treated and post 0 or 1, relative periods whole numbers, post where and only where the
  *  period is at least 0. */
 function isDidData({ treated, post, eventTimes }: DidData): boolean {
@@ -72,15 +81,34 @@ function inferenceOf(design: number[][], residuals: readonly number[], type: Pan
   return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k), factor), degrees: type.count - 1 };
 }
 
-/** DID's table: the coefficients with t tests, then the observations, residual degrees of freedom and clusters. */
+/** A coefficient row's cells in y's units carried back by 2^exponent; one past the doubles is #NUM!. */
+const inYUnits = (row: readonly CellValue[], exponent: number): CellValue[] =>
+  row.map((cell, column) => {
+    if (typeof cell !== "number" || !Y_UNIT_COLUMNS.includes(column)) return cell;
+    const value = timesPowerOfTwo(cell, exponent);
+    return Number.isFinite(value) ? value : NUM_ERROR;
+  });
+
+/** The coefficient table, fitted with y brought near 1 by a power of two, so that squared residuals and scores can
+ *  neither overflow nor underflow, and carried back to y's units. */
+function scaledTable(data: DidData, design: Design, type: PanelCovariance): Read<CellValue[][]> {
+  const exponent = exponentOf(data.ys);
+  const ys = data.ys.map((y) => timesPowerOfTwo(y, -exponent));
+  const coefficients = fullRankCoefficients(design.columns, ys, true);
+  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
+  const { covariance, degrees } = inferenceOf(design.columns, residualsOf(ys, design.columns, coefficients), type);
+  const [header = [], ...rows] = coefficientTable("", { names: design.names, coefficients, covariance }, degrees);
+  return [header, ...rows.map((row) => inYUnits(row, exponent))];
+}
+
+/** DID's table: the coefficients with t tests, then the observations, residual degrees of freedom and clusters. A
+ *  design no wider than it is tall, or too large to lay out, is refused before it is built. */
 export function didSummary(data: DidData, type: PanelCovariance): Read<CellValue[][]> {
   if (!isDidData(data)) return NUM_ERROR;
-  const design = designOf(data);
-  if (data.ys.length <= design.columns.length) return NUM_ERROR;
-  const coefficients = fullRankCoefficients(design.columns, data.ys, true);
-  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const { covariance, degrees } = inferenceOf(design.columns, residualsOf(data.ys, design.columns, coefficients), type);
-  const table = coefficientTable("", { names: design.names, coefficients, covariance }, degrees);
+  const [n, width] = [data.ys.length, widthOf(data)];
+  if (n <= width || isTooLargeToLayOut(n, width)) return NUM_ERROR;
+  const table = scaledTable(data, designOf(data), type);
+  if (isSpreadsheetErrorValue(table)) return table;
   const clusters: [string, CellValue][] = type.kind === "clustered" ? [["No. Clusters", type.count]] : [];
-  return [...table, ...labelledRows([["No. Observations", data.ys.length], ["Df Residuals", data.ys.length - design.columns.length], ...clusters])];
+  return [...table, ...labelledRows([["No. Observations", n], ["Df Residuals", n - width], ...clusters])];
 }

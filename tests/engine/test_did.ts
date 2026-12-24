@@ -77,7 +77,7 @@ describe("DID's refusals", () => {
     ["treated other than 0 and 1", edited(3, 1, 2), "", "#NUM!"],
     ["post other than 0 and 1", edited(3, 2, 0.5), "", "#NUM!"],
     ["post disagreeing with event_time", edited(3, 2, 1 - (rows[3]?.[2] ?? 0)), ",,,E1:E48", "#NUM!"],
-    ["a relative period that is not whole", edited(3, 4, 0.5), ",,,E1:E48", "#NUM!"],
+    ["a relative period that is not whole", rows.map((row) => (row[4] === -2 ? [...row.slice(0, 4), -1.5, row[5]] : [...row])), ",,,E1:E48", "#NUM!"],
     ["text in y", edited(3, 0, "x"), "", "#VALUE!"],
     ["a blank covariate", edited(3, 5, ""), ",F1:F48", "#VALUE!"],
     ["a two-column treated", rows, "", "#VALUE!"],
@@ -93,6 +93,11 @@ describe("DID's refusals", () => {
   it("an empty treatment-period cell is #NUM!", () => {
     const noTreatedAfter = rows.filter((row) => !(row[1] === 1 && row[2] === 1));
     assert.deepEqual(answerOf(noTreatedAfter, formula("", noTreatedAfter.length)), [["#NUM!"]]);
+  });
+
+  it("a design with no more rows than columns is #NUM!", () => {
+    const oneEach = [0, 1].flatMap((treated) => [0, 1].map((post) => [treated + 2 * post, treated, post]));
+    assert.deepEqual(answerOf(oneEach, formula("", oneEach.length)), [["#NUM!"]]);
   });
 
   it("covariates or clusters of another height are #N/A", () => {
@@ -133,4 +138,29 @@ describe("DID's generated properties", () => {
         );
       });
     }));
+});
+
+describe("DID's argument order and units", () => {
+  const ys = [1, 3, 2, 5, 3, 6, 8, 9];
+  const small = ys.map((_, i) => [ys[i] ?? 0, i % 2, Number(i >= ys.length / 2), `g${i % 4}`, Number(i >= ys.length / 2) - 1, 0]);
+  const Y_UNIT_COLUMNS = [1, 2, 5, 6];
+  const scaledBy = (factor: number): StoredCellValue[][] => small.map((row) => [Number(row[0]) * factor, ...row.slice(1)]);
+
+  it("answers a cluster's error ahead of event_time's", () => {
+    assert.deepEqual(answerOf(small, "=DID(A1:A8,B1:B8,C1:C8,,D1:D7,E1:F8)"), [["#N/A"]]);
+    const oneCluster = small.map((row) => [...row.slice(0, 3), "g", ...row.slice(4)]);
+    assert.deepEqual(answerOf(oneCluster, "=DID(A1:A8,B1:B8,C1:C8,,D1:D8,E1:E7)"), [["#DIV/0!"]]);
+  });
+
+  it("carries y's units into coef, std err and the interval alone, iid and clustered", () => {
+    ["", ",,D1:D8"].forEach((rest) => {
+      const base = answerOf(small, formula(rest, ys.length));
+      [2 ** -600, 2 ** 600].forEach((factor) => {
+        const expected = base.map((row, r) =>
+          row.map((cell, c) => (r > 0 && r <= 4 && Y_UNIT_COLUMNS.includes(c) && typeof cell === "number" ? cell * factor : cell)),
+        );
+        assert.deepEqual(answerOf(scaledBy(factor), formula(rest, ys.length)), expected, `${rest} ${factor}`);
+      });
+    });
+  });
 });

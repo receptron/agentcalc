@@ -28,26 +28,28 @@ function covarianceOf(args: string[], context: FunctionContext, shape: Shape): R
   return labels.count < 2 ? DIV_ZERO_ERROR : { kind: "clustered", ...labels };
 }
 
-/** y, treated, post, the covariates and the relative periods, in argument order. */
-function dataOf(args: string[], context: FunctionContext): Read<{ data: DidData; shape: Shape }> {
+/** y, treated, post and the covariates, each read only once those before it have been read without an error. */
+function dataOf(args: string[], context: FunctionContext): Read<{ data: Omit<DidData, "eventTimes">; shape: Shape }> {
   const y = yAt(args, context, false);
   if (isSpreadsheetErrorValue(y)) return y;
-  const [treated, post] = [columnAt(args, context, TREATED_AT, y.shape), columnAt(args, context, POST_AT, y.shape)];
+  const treated = columnAt(args, context, TREATED_AT, y.shape);
   if (isSpreadsheetErrorValue(treated)) return treated;
+  const post = columnAt(args, context, POST_AT, y.shape);
   if (isSpreadsheetErrorValue(post)) return post;
   const covariates = columnsAt(args, context, COVARIATES_AT, y.shape, "x");
   if (isSpreadsheetErrorValue(covariates)) return covariates;
-  const eventTimes = isLeftOut(args, EVENT_TIME_AT) ? null : columnAt(args, context, EVENT_TIME_AT, y.shape);
-  if (isSpreadsheetErrorValue(eventTimes)) return eventTimes;
-  return { data: { ys: y.ys, treated, post, covariates: covariates.columns, names: covariates.names, eventTimes }, shape: y.shape };
+  return { data: { ys: y.ys, treated, post, covariates: covariates.columns, names: covariates.names }, shape: y.shape };
 }
 
-// DID(y, treated, post, [covariates], [cluster], [event_time])
+// DID(y, treated, post, [covariates], [cluster], [event_time]): the arguments read in order, the first that fails
+// answering.
 const didHandler: FunctionHandler = (args, context) => {
   const read = dataOf(args, context);
   if (isSpreadsheetErrorValue(read)) return read;
   const type = covarianceOf(args, context, read.shape);
-  return isSpreadsheetErrorValue(type) ? type : didSummary(read.data, type);
+  if (isSpreadsheetErrorValue(type)) return type;
+  const eventTimes = isLeftOut(args, EVENT_TIME_AT) ? null : columnAt(args, context, EVENT_TIME_AT, read.shape);
+  return isSpreadsheetErrorValue(eventTimes) ? eventTimes : didSummary({ ...read.data, eventTimes }, type);
 };
 
 functionRegistry.register({
