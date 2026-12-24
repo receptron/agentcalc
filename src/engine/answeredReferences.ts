@@ -95,6 +95,7 @@ const passingReader = (context: EvaluatorContext): PassingReader => ({
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
 const LOOKUP_CALL = /^(?:INDEX|XLOOKUP|OFFSET|INDIRECT|TAKE|DROP)\s*\(/i;
+const SLICE_CALL = /^(?:TAKE|DROP)\s*\(/i;
 // The functions answering a reference they pick or choose (blankChoice.ts).
 const REFERENCE_ANSWERING: ReadonlySet<string> = new Set(["INDEX", "XLOOKUP", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 
@@ -116,7 +117,9 @@ function chosenReferenceBy(text: string, context: EvaluatorContext): string | nu
   const call = callParts(text);
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = boundReferenceOf(context)(text);
-  return reference !== null && isSoleReference(reference) ? reference : null;
+  if (reference === null || !isSoleReference(reference)) return null;
+  // A slice reads the whole range it slices, so one reaching the formula's own cell keeps that loop's error.
+  return SLICE_CALL.test(text.trim()) && isSpreadsheetErrorValue(tableOutcomeOf(text, context)) ? null : reference;
 }
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
