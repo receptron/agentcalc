@@ -83,6 +83,11 @@ describe("INDEX over a union with an array of positions and an area that does no
     const formula = `=IFERROR(INDEX((XX!A1:A2,A3:A4),{1,2},1,${DRAWN_AREA}),RAND())`;
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
   });
+  it("a position naming a sheet the workbook lacks keeps its fallback's draws", () => {
+    const fallbackOf = (row: string, column: string): string => `=IFERROR(INDEX((A1:A2,A3:A4),${row},${column},${DRAWN_AREA}),RAND())`;
+    assert.deepEqual(drawnBelow(fallbackOf("{1,2}", "IF(TRUE,1,XX!A1)"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+    assert.deepEqual(drawnBelow(fallbackOf("IFERROR(XX!A1,1)", "{1,2}"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+  });
   it("an array, which takes no area, keeps its fallback's draws", () => {
     const formula = `=IFERROR(INDEX({1;2},{1,2},1,${DRAWN_AREA}),RAND())`;
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });

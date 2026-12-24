@@ -12,8 +12,8 @@ element's call read area_num again: the area was drawn once per element, so one 
   reference is written as a reference or union, a position is an array and the area is not written as a plain number,
   as `arrayMatchType.ts` does for MATCH's match type. A number is written as the whole area it picks (0 below the
   first, one past the last beyond it, which INDEX answers with the same errors), an error as its code, a text or a
-  logical value as itself (the shared `writtenTextOrLogical`). An area naming a sheet the workbook lacks, one that could
-  answer an array (`INDEX(A1:A2,2)`), and any call whose reference is not written as one (an array, which takes no
+  logical value as itself (the shared `writtenTextOrLogical`). A call with any argument naming a sheet the workbook lacks
+  (which fails the call before its area is read), an area that could answer an array (`INDEX(A1:A2,2)`), and any call whose reference is not written as one (an array, which takes no
   area) are read as before, per element.
 - `evaluator.ts`: the MATCH rewrite and the INDEX rewrite go through one table of calls rewritten over arrays.
 

@@ -15,13 +15,13 @@ const POSITION_PLACES = [1, 2];
 const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
 
 /** The INDEX call with its area_num written as calculated, when its reference is written as a reference or union, a
- *  position is an array, neither names a sheet the workbook lacks and the area is not written as a plain number; null
- *  to evaluate the call as written. */
+ *  position is an array, no argument names a sheet the workbook lacks (a missing sheet anywhere fails the call before
+ *  its area is read) and the area is not written as a plain number; null to evaluate the call as written. */
 export function indexCallOverArray({ name, args, liftsAt, evaluate, writableAsValue }: LiftedCall): string | null {
   const areaText = (args[AREA_PLACE] ?? "").trim();
   const areas = unionPieces(args[0] ?? "");
   if (args.length !== INDEX_ARGUMENT_COUNT || areas === null || areaText === "" || PLAIN_NUMBER.test(areaText)) return null;
-  if (!POSITION_PLACES.some(liftsAt) || liftsAt(AREA_PLACE) || ![args[0] ?? "", areaText].every(writableAsValue)) return null;
+  if (!POSITION_PLACES.some(liftsAt) || liftsAt(AREA_PLACE) || !args.every(writableAsValue)) return null;
   const written = writtenArea(evaluate(areaText), areas.length);
   return written === null || written === areaText ? null : `${name}(${[...args.slice(0, AREA_PLACE), written].join(",")})`;
 }
