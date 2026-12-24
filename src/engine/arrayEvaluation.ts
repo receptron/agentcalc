@@ -18,6 +18,7 @@ import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
+import { noteOperand, takeDecidingOperand } from "./decidingOperands";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -45,12 +46,17 @@ function rangeTable(range: string): OperandTable {
 /** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for. */
 function callValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
-  if (context.keepsOneCellTable === true && evaluateTable) {
-    const value = evaluateTable(text);
-    return { value: normalizedValue(value), isArray: isCellArray(value) };
-  }
-  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
-  return { value: normalizedValue(evaluate(text)), isArray: false };
+  const keepsOneCell = context.keepsOneCellTable === true && evaluateTable !== undefined;
+  const evaluate = keepsOneCell ? evaluateTable : (context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula);
+  const taken = takeDecidingOperand(context.currentCell, text);
+  const value = taken === undefined ? noted(text, evaluate(text)) : taken.value;
+  return { value: normalizedValue(value), isArray: keepsOneCell && isCellArray(value) };
+}
+
+/** `value`, noted for the decision under way (decidingOperands.ts). */
+function noted(text: string, value: FormulaValue): FormulaValue {
+  noteOperand({ text, value });
+  return value;
 }
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2

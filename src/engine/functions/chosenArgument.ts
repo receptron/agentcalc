@@ -26,6 +26,7 @@ import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 import { isDrawnTableExpression } from "../drawnTableExpression";
+import { keepDecidingOperands, notingOperands, type NotedOperand } from "../decidingOperands";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -141,8 +142,12 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
   const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
-  const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
-  return chosenReading(arg, { placed, decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression });
+  const operands: NotedOperand[] = [];
+  const placed = (args: string[]): PlacedArguments => placedArguments(args, (text) => notingOperands(operands, () => evaluateDeciding(text)));
+  const reading = chosenReading(arg, { placed, decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression });
+  // Undecided once it has calculated an argument, the call is taken over its operands, which then take what was calculated.
+  if (reading === null) keepDecidingOperands(context.currentCell, operands);
+  return reading;
 }
 
 /** The argument `arg` is read as, written in its place: what a choosing call or LET chooses, the reference
