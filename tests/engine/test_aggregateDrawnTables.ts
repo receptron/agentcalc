@@ -127,6 +127,9 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
       'IFERROR(.RAND(),"2")',
       'IFERROR(RAND(1),"2")',
       'IFERROR(NOW(1),"2")',
+      'IFERROR(RAND(#N/A),"2")',
+      'IFERROR(ABS(1,RAND()),"2")',
+      'IFERROR(RAND (),"2")',
     ].forEach((text) =>
       [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
     );

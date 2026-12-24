@@ -48,7 +48,9 @@ does with it, and the answer equals its `LET` form; only texts that answer alike
   beside a call that may answer one (`RANDARRAY(2)*SUM(A1:A2)`, `RANDARRAY(2)+INDEX(A1,1)`), names a LAMBDA's
   parameters or a local LET name (`MAP(RANDARRAY(2),LAMBDA(z,z))`, `LET(z,RANDARRAY(2),z)`), chooses a callable,
   draws a chart, or holds a call the evaluator refuses for an argument written empty, whose earlier operands it may
-  still read ahead (`RANDBETWEEN(RAND(),)`). Recorded in a follow-up issue.
+  still read ahead (`RANDBETWEEN(RAND(),)`), or is nested past Excel's limit of 64 brackets (the per-call scans
+  would grow with the depth). A name spaced from its bracket (`RAND ()`) is no evidence of a draw. Recorded in a
+  follow-up issue.
 - Existing differences from `LET` that this change does not touch: a drawing choice of a workbook call over a union
   (`IF(RAND()>0,2,K((A1,B1)))`, resolved by the union reading first) and a LAMBDA in brackets (`(LAMBDA(RAND()))`)
   answer as on main.

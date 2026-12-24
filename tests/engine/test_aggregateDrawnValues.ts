@@ -9,6 +9,8 @@ import { functionRegistry, type FunctionDefinition } from "../../src/engine/regi
 import { isDrawnValue } from "../../src/engine/aggregateDrawnValues.ts";
 
 const WORKBOOK_K: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, handler: () => 1 };
+// Excel's limit on nesting, counting RAND's own bracket.
+const EXCEL_NESTING = 64;
 const withK = (text: string): boolean => functionRegistry.withOverlay(new Map([["K", WORKBOOK_K]]), () => isDrawnValue(text));
 
 describe("isDrawnValue", () => {
@@ -20,6 +22,7 @@ describe("isDrawnValue", () => {
       "RANDARRAY(2)/{1,0}",
       "RANDARRAY(2,1,0,1,FALSE,)",
       'IFERROR(IFS(TRUE,RAND(),1),"2")',
+      `${"ABS(".repeat(EXCEL_NESTING - 1)}RAND()${")".repeat(EXCEL_NESTING - 1)}`,
       'IF(RANDARRAY(2)>0.5,"t",1)',
       "IF (RAND()>0,{1,2},NA())",
       "IF(RAND()>0,RANDARRAY(2),#N/A)",
@@ -63,6 +66,8 @@ describe("isDrawnValue", () => {
       'IFERROR(RANDBETWEEN(1),"2")',
       'IFERROR(RAND(#N/A),"2")',
       'IFERROR(ABS(1,RAND()),"2")',
+      'IFERROR(RAND (),"2")',
+      `${"ABS(".repeat(EXCEL_NESTING)}RAND()${")".repeat(EXCEL_NESTING)}`,
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
   });

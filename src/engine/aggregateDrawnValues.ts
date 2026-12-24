@@ -13,6 +13,7 @@ import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBrackets } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
 import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -75,16 +76,29 @@ function writesGroupedList(text: string, blanked: string): boolean {
   });
 }
 
+/** The deepest nesting of round brackets in `blanked` (literals blanked). */
+const deepestBracket = (blanked: string): number =>
+  blanked.split("").reduce(
+    (depth, char) => {
+      const at = depth.at + (char === "(" ? 1 : 0) - (char === ")" ? 1 : 0);
+      return { at, deepest: Math.max(depth.deepest, at) };
+    },
+    { at: 0, deepest: 0 },
+  ).deepest;
+
 /** Whether `text` may answer anew (it calls a drawing built-in or a workbook function, and no unknown function) and
  *  can answer only a value: it
  *  writes no range, spill, sheet or grouped list (a union) outside a workbook function's arguments, chooses no callable,
  *  draws no chart, and every other name in it is one `keepsReading` permits, or no reference is written at all, so a
- *  choice or lookup in it picks only values. Error literals are no reference sign. */
+ *  choice or lookup in it picks only values. Error literals are no reference sign; a text nested past Excel's limit is
+ *  turned away. */
 export function isDrawnValue(text: string): boolean {
   // Each error literal blanked at its width, so a name written after one (`#N/A/FOO(1)`) is still read.
   const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
-  if (!callsADraw(text, scanned) || choosesCallables(text, isFunctionValueName)) return false;
   const blanked = blankedLiterals(scanned);
+  // Past Excel's nesting limit the per-call scans below would grow with the depth; such a text keeps main's path.
+  if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return false;
+  if (!callsADraw(text, scanned) || choosesCallables(text, isFunctionValueName)) return false;
   const outside = workbookArgumentsBlanked(scanned, blanked);
   if (REFERENCE_SIGN.test(outside) || writesGroupedList(scanned, outside)) return false;
   if (writtenNames(scanned).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return false;
@@ -100,7 +114,9 @@ function callsADraw(text: string, scanned: string): boolean {
   const closes = closingBrackets(blankedLiterals(text));
   const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
   const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
-  const draws = (written: WrittenName): boolean => answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase());
+  // A name spaced from its bracket (`RAND ()`) is not called as written, so it is no evidence of a draw.
+  const draws = (written: WrittenName): boolean =>
+    written.end === written.callOpen && (answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase()));
   return calls.every((written) => known(written) && passesCountCheck(text, closes, written)) && calls.some(draws);
 }
 
