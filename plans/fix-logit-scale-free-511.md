@@ -4,8 +4,8 @@
 
 `logitDesign` divided a column by a power of two only near the ends of the double range. Newton's step test
 (`settled`) compares each coefficient step with the coefficient's own size or 1, so for x = ±1E12 the first slope
-step is already below the threshold while it moves each linear predictor by about 2/3: the fit stopped after one
-step. LOGIT.PREDICT gave 0.339/0.661 instead of 1/3, 2/3, and separated data answered probabilities.
+step is already below the threshold while it moves each linear predictor by a large share of a unit: the fit stopped after one
+step. LOGIT.PREDICT gave shares off the strata's exact ones, and separated data answered probabilities instead of `#NUM!`.
 
 ## Change
 
