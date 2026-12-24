@@ -5,13 +5,13 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { SparseGrid } from "../sparseCells";
+import { cellAt, type SparseGrid } from "../sparseCells";
 import type { CellArray, CellValue } from "../types";
 import { completeRows, firstErrorCell, isTooLargeToLayOut, type CompleteRows } from "./completeRows";
 
 export type CellBlock = CellArray | SparseGrid;
 
-const isSparse = (block: CellBlock): block is SparseGrid => !Array.isArray(block);
+export const isSparse = (block: CellBlock): block is SparseGrid => !Array.isArray(block);
 
 /** How many rows a sparse block has. */
 const sparseHeight = ({ size, columns }: SparseGrid): number => (columns === 0 ? 0 : size / columns);
@@ -21,6 +21,44 @@ export const blockFirstError = (block: CellBlock): SpreadsheetError | undefined 
   isSparse(block) ? block.values.find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell)) : firstErrorCell(block);
 
 export const blockHeight = (block: CellBlock): number => (isSparse(block) ? sparseHeight(block) : block.length);
+
+/** A block's height, its first row's width, and whether every row is that wide. */
+export interface BlockShape {
+  height: number;
+  width: number;
+  even: boolean;
+}
+
+export function blockShape(block: CellBlock): BlockShape {
+  if (isSparse(block)) return { height: sparseHeight(block), width: sparseHeight(block) === 0 ? 0 : block.columns, even: true };
+  const width = block[0]?.length ?? 0;
+  return { height: block.length, width, even: block.every((row) => row.length === width) };
+}
+
+/** The cell at a row and column of the block, a place holding none blank (""). */
+export function blockCellAt(block: CellBlock): (row: number, column: number) => CellValue {
+  if (!isSparse(block)) return (row, column) => block[row]?.[column] ?? "";
+  const at = cellAt(block);
+  return (row, column) => at(row * block.columns + column);
+}
+
+/** The block's cells in reading order, without the blank places a sparse block does not keep. */
+export const blockKeptCells = (block: CellBlock): CellValue[] => (isSparse(block) ? [...block.values] : block.flat());
+
+/** A sparse block without its first `rows` rows and first `columns` columns, its places renumbered. */
+function sparseWithout(block: SparseGrid, rows: number, columns: number): SparseGrid {
+  const width = block.columns - columns;
+  const kept = block.places.flatMap((place, at) => {
+    const [row, column] = [Math.floor(place / block.columns), place % block.columns];
+    return row >= rows && column >= columns ? [{ place: (row - rows) * width + column - columns, value: block.values[at] ?? "" }] : [];
+  });
+  const size = Math.max(0, sparseHeight(block) - rows) * width;
+  return { size, columns: width, places: kept.map(({ place }) => place), values: kept.map(({ value }) => value) };
+}
+
+/** The block without its first `rows` rows and first `columns` columns. */
+export const blockWithout = (block: CellBlock, rows: number, columns: number): CellBlock =>
+  isSparse(block) ? sparseWithout(block, rows, columns) : block.slice(rows).map((row) => row.slice(columns));
 
 /** The cells of row `row`, a place no cell is kept at blank (""). */
 export function blockRow(block: CellBlock, row: number): CellValue[] {
