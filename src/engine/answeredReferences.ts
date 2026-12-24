@@ -21,6 +21,8 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
+import { parseFunctionArgs } from "./expressionText";
+import { reachesOwnCell } from "./ownCellReach";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -118,8 +120,16 @@ function chosenReferenceBy(text: string, context: EvaluatorContext): string | nu
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = boundReferenceOf(context)(text);
   if (reference === null || !isSoleReference(reference)) return null;
-  // A slice reads the whole range it slices, so one reaching the formula's own cell keeps that loop's error.
-  return SLICE_CALL.test(text.trim()) && isSpreadsheetErrorValue(tableOutcomeOf(text, context)) ? null : reference;
+  // A slice is calculated from the whole range it cuts, so one reaching the formula's own cell keeps that loop's error.
+  return SLICE_CALL.test(text.trim()) && slicesOwnCell(text, context) ? null : reference;
+}
+
+/** Whether the range the slice `text` cuts from holds the cell being calculated; true when that range is not known. */
+function slicesOwnCell(text: string, context: EvaluatorContext): boolean {
+  const call = stripOuterParens(text.trim());
+  const [source = ""] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
+  const range = isSoleReference(source.trim()) ? source.trim() : boundReferenceOf(context)(source);
+  return range === null || reachesOwnCell(range, { cell: context.currentCell, sheet: context.currentSheet });
 }
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
@@ -134,10 +144,20 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   return operands.reduceRight((text, { kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
-    const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
+    const reference = kind !== "call" || whole || slicedInUnion(formula, start, end) ? null : referenceAnsweredBy(formula.slice(start, end), context);
     return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
   }, formula);
 }
+
+// A union's areas are told apart before its operands are read, so a slice in one stays as written there.
+const slicedInUnion = (formula: string, start: number, end: number): boolean => writesList(formula) && SLICE_CALL.test(formula.slice(start, end));
+
+/** Whether `formula` is a bracketed list of more than one part (`(TAKE(A1:A2,1),A3)`), as a union is written. */
+const writesList = (formula: string): boolean => {
+  const written = formula.trim();
+  const inner = stripOuterParens(written);
+  return inner !== written && parseFunctionArgs(inner).length > 1;
+};
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);

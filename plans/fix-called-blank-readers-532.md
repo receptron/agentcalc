@@ -14,6 +14,14 @@ argument as the reference it answers, through `alikeReferenceOf`. TAKE and DROP 
 argument and every array operand is handed over as the range, in one place. A slice whose count draws anew, or that
 ISREF does not call a reference, is read as before, since `alikeReferenceOf` refuses it.
 
+Two cases keep main's reading:
+
+- A slice cut from a range that holds the formula's own cell (`ownCellReach.ts`, pure, from the text alone). Its
+  values are calculated from the whole range, so that loop's error stays; nothing is calculated to find this out, so
+  a call that reads the reference without its cells (ISREF, ISFORMULA) reads no cell it did not read before.
+- A slice that is a member of a bracketed list (a union), whose areas are told apart before its operands are read.
+  The gap between that and the written union is #574.
+
 ## Scope
 
 The per-reader steps #477 and #410 added (seriesArg, LINEST's gridRead, the concentration functions) are left in
