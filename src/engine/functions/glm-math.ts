@@ -18,6 +18,7 @@ import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, escapesOutcome, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
+import { matrixRank } from "./matrix-norm-math";
 import { information, weightedRegression } from "./poisson-math";
 import { scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
@@ -186,21 +187,29 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
 }
 
 /** Whether signed outcomes cancel below their rounding: a row escaping toward a 0 the link reaches only at an infinite
- *  predictor whose outcome lies across 0 from its mean, with some coefficient resting only on such rows and on
- *  outcomes of 0 (which favour that escape themselves). Their means are then unresolved, so the fit settles in some
- *  units of x and not in others. Outcomes of one sign, as counts, never cancel, and rows that identify every
- *  coefficient decide it alone. */
+ *  predictor whose outcome lies across 0 from its mean, with the escaping rows reaching a direction the rows that keep
+ *  their means and a nonzero outcome do not (an outcome of 0 favours the escape itself). Their means are then
+ *  unresolved there, so the fit settles in some units of x and not in others. Outcomes of one sign, as counts, never
+ *  cancel, and escaping rows inside the others' span do not decide the fit. */
 function escapingFit(data: GlmData, model: GlmModel, beta: readonly number[]): boolean {
   const means = etasAt(data.design, beta).map(model.link.mean);
   const escaping = means.map((mean, row) => escapesOutcome(data.ys[row] ?? 0, mean, model.link.reachesZeroMean));
   if (!escaping.some((escapes, row) => escapes && (data.ys[row] ?? 0) * (means[row] ?? 0) < 0)) return false;
   const resolving = escaping.map((escapes, row) => !escapes && (data.ys[row] ?? 0) !== 0);
-  const system = information(
-    data.design.map((column) => column.filter((_, row) => resolving[row])),
-    resolving.filter(Boolean).map(() => 1),
+  return (
+    designRank(
+      data,
+      resolving.map((keeps, row) => keeps || (escaping[row] ?? false)),
+    ) > designRank(data, resolving)
   );
-  const unscaled = inverse(system);
-  return isSpreadsheetErrorValue(unscaled) || !identified(system, unscaled);
+}
+
+/** The rank of the design's rows that `keep` marks; an infinite one where it cannot be found, so nothing passes it. */
+function designRank(data: GlmData, keep: readonly boolean[]): number {
+  const rows = keep.flatMap((kept, row) => (kept ? [data.design.map((column) => column[row] ?? 0)] : []));
+  if (rows.length === 0) return 0;
+  const rank = matrixRank(rows);
+  return isSpreadsheetErrorValue(rank) ? Infinity : rank;
 }
 
 /** Whether every mean at beta is inside the family's range. */

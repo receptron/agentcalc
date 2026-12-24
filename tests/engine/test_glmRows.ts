@@ -74,6 +74,9 @@ const ROOTED_CASES: [number[], number][] = [
   [[0, 2 ** -536], 3 * 2 ** -199],
   [[-7e153, 9e153], 0.5],
 ];
+// A signed escaping row inside the span of the resolving rows, beside a contrast only outcomes of 0 pin at 0.
+const SPANNED_SLOPE = Math.log(0.2);
+const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 const closedForms = (share: number): Record<string, number> => ({ log: Math.log(share / 12), inverse: 3 / share - 1 / 4 });
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -300,6 +303,24 @@ describe("GLM's escape refusal kept to signed cancellation", () => {
         assert.equal(spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows)[0]?.[0], "#NUM!", `${link} at ${scale}`);
       }),
     );
+  });
+});
+
+describe("GLM's escape refusal kept to the directions the escaping rows reach", () => {
+  it("fits a Gaussian log contrast pinned by outcomes of 0 when the signed escaping row adds no direction", () => {
+    SCALES.forEach((scale) => {
+      const rows = [
+        [0.2, 1, 0],
+        [0.2, 1, 0],
+        [-0.001, 50, 0],
+        [0, 0, scale],
+        [0, 0, -scale],
+      ];
+      const table = spilledBeside(`=GLM(A1:A5,B1:C5,"gaussian","log",FALSE)`, rows);
+      const [slope = [], contrast = []] = ["x1", "x2"].map((name) => table.find((row) => row[0] === name));
+      const fits = isNear(slope[1], SPANNED_SLOPE) && isNear(slope[2], SPANNED_ERRORS[0] ?? 0) && contrast[1] === 0;
+      assert.ok(fits && isNear(Number(contrast[2]) * scale, SPANNED_ERRORS[1] ?? 0), `${scale}: ${JSON.stringify(table)}`);
+    });
   });
 });
 

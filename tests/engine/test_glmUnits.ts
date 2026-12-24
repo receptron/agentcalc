@@ -90,6 +90,9 @@ const INTERCEPT_ROW = 1;
 // and loses its digits.
 const FAR_SMALL_COUNTS = [1e-200, 2e-200, 3e-200];
 const FAR_LARGE_X = 1e60;
+// The reciprocal extreme: counts near 1e200 at an x near 1e−60, which the default design leaves #NUM!.
+const FAR_LARGE_COUNTS = [1e200, 2e200, 3e200];
+const FAR_SMALL_X = 1e-60;
 // Codex's rows where lowering the slope always raises the likelihood: the x = 1 group has outcomes only of 0.
 const DIVERGING_ROWS = [
   [1, 0],
@@ -405,6 +408,17 @@ describe("GLM's fits through 0 and far from 1", () => {
     const mean = FAR_SMALL_COUNTS.reduce((total, y) => total + y, 0) / FAR_SMALL_COUNTS.length;
     assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, COEFFICIENT_COLUMN), mean / FAR_LARGE_X), JSON.stringify(table[1]));
     const error = Math.sqrt(mean / FAR_SMALL_COUNTS.length) / FAR_LARGE_X;
+    assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, ERROR_COLUMN), error), JSON.stringify(table[1]));
+  });
+
+  it("works each column near 1, so counts near 1e200 at an x near 1e−60 still fit", () => {
+    const table = spilledBeside(
+      '=GLM(A1:A3,B1:B3,"poisson","identity",FALSE)',
+      FAR_LARGE_COUNTS.map((y) => [y, FAR_SMALL_X]),
+    );
+    const mean = FAR_LARGE_COUNTS.reduce((total, y) => total + y, 0) / FAR_LARGE_COUNTS.length;
+    assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, COEFFICIENT_COLUMN), mean / FAR_SMALL_X), JSON.stringify(table[1]));
+    const error = Math.sqrt(mean / FAR_LARGE_COUNTS.length) / FAR_SMALL_X;
     assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, ERROR_COLUMN), error), JSON.stringify(table[1]));
   });
 });

@@ -69,8 +69,9 @@ edge, and only rounding decided which side it landed.
   rounding allowance, so IRLS's steady move toward the edge is not read as noise. The increment's scores sum the
   outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
   A fit that settles with such rows is `#NUM!` only for signed cancellation: some escaping row's outcome lies across
-  0 from its mean, and the rows that keep their means with a nonzero outcome do not identify every coefficient (an
-  outcome of 0 favours the escape itself, so it supplies no rank). Then the outcomes decide a coefficient they no
+  0 from its mean, and the escaping rows raise the rank of the rows that keep their means with a nonzero outcome (an
+  outcome of 0 favours the escape itself, so it supplies no rank; escaping rows inside the others' span decide
+  nothing). Then the outcomes decide a coefficient they no
   longer resolve (a group cancelling to 2^−50 fitted in some units and not others), and it is refused in every unit,
   as main refuses it. Counts never cancel, so a Poisson or logit fit with tiny means fits as on main.
 - covarianceAt splits the dispersion into a power of two and a near-1 part. The covariance keeps that power and the
