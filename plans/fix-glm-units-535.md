@@ -38,6 +38,11 @@ edge, and only rounding decided which side it landed.
   scales with the move rather than with the coefficients (Gaussian inverse and log fits with widely spread weights
   had stalled above the settling room); swings compare predictor moves; where an observed model's halvings run out
   beside the edge, the last feasible iterate goes to the observed correction rather than to #NUM!.
+- Round 6: a row whose own terms vanish (a Gaussian intercept of exactly 0 at x = 0) had no settling room; each row
+  now also settles within the rounding its move carries from the step's working residuals and predictors, bounded by
+  Cauchy–Schwarz in W's inner product as √(x·H⁻¹·x)·‖δ‖_W (`settleRounding`). An absolute-value propagation instead
+  carries H's condition, which let a Gaussian inverse fit stop while Fisher scoring was still closing in. A Gamma fit's
+  log-likelihood near a perfect fit turns on its scale's rounding; the docs say so.
 - Earlier rounds tried a mean within the predictor's rounding of the edge, score stationarity relative to each
   row's room, and per-row mean settling under Fisher scoring. Review defeated each: IRLS settles true edge maxima
   far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and

@@ -16,7 +16,7 @@ import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
-import { constantEntry, predictorSettled, termSize } from "./glm-settle-math";
+import { constantEntry, predictorSettled, settleRounding, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
@@ -66,23 +66,45 @@ function meansOf({ family, link }: GlmModel, etas: readonly number[]): Read<numb
   return means.every(family.validMean) ? means : NUM_ERROR;
 }
 
-/** The weighted regression of each row's working response at η beyond η itself, (y − μ)·g′(μ), added to `offsets`:
- *  from the starting means the offset is η and the regression the whole step, and from a fit it is the increment, so
- *  the solve's rounding scales with the move rather than with the coefficients. */
-function irlsSolve(data: GlmData, model: GlmModel, etas: readonly number[], offsets: readonly number[] | null): Read<number[]> {
+/** One IRLS step from the starting means' predictor η: the weighted regression of the working response. */
+function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> {
   const means = meansOf(model, etas);
   if (isSpreadsheetErrorValue(means)) return means;
-  const residuals = means.map((mean, row) => ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
-  const working = offsets === null ? residuals.map((residual, row) => (etas[row] ?? 0) + residual) : residuals;
-  const solved = weightedRegression(data.design, irlsWeights(model, data.weights, means), working);
-  return isSpreadsheetErrorValue(solved) || offsets === null ? solved : solved.map((move, j) => (offsets[j] ?? 0) + move);
+  const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
+  return weightedRegression(data.design, irlsWeights(model, data.weights, means), working);
 }
 
-/** One IRLS step from the starting means' predictor η: the weighted regression of the working response. */
-const irlsStep = (data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> => irlsSolve(data, model, etas, null);
+/** Each row's size Σ|x·β| at the coefficients. */
+const rowSizes = (data: GlmData, coefficients: readonly number[]): number[] =>
+  data.ys.map((_, row) =>
+    termSize(
+      data.design.map((column) => column[row] ?? 0),
+      coefficients,
+    ),
+  );
 
-/** One IRLS step from beta, solved for its increment. */
-const irlsStepFrom = (data: GlmData, model: GlmModel, beta: readonly number[]): Read<number[]> => irlsSolve(data, model, etasAt(data.design, beta), beta);
+/** One IRLS step from beta, solved for its increment from exactly summed scores, and the rounding each row's move
+ *  carries from the working residuals and predictors it was solved from. */
+function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; roundings: number[] }> {
+  const means = meansOf(model, etasAt(data.design, beta));
+  if (isSpreadsheetErrorValue(means)) return means;
+  const weights = irlsWeights(model, data.weights, means);
+  const rowScores = means.map((mean, row) => (weights[row] ?? 0) * ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
+  const covariance = inverse(information(data.design, weights));
+  if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
+  const move = covariance.map((row) =>
+    dot(
+      row,
+      data.design.map((column) => exactDot(column, rowScores)),
+    ),
+  );
+  if (!move.every(Number.isFinite)) return NUM_ERROR;
+  const sizes = rowSizes(data, beta);
+  const deviations = means.map(
+    (mean, row) => Math.abs(((data.ys[row] ?? 0) - mean) * model.link.slope(mean)) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits),
+  );
+  return { target: beta.map((value, j) => value + (move[j] ?? 0)), roundings: settleRounding(data.design, covariance, weights, deviations) };
+}
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring
  *  swinging around the maximum rather than closing in on it. Both are the predictors' moves, which do not depend on
@@ -122,15 +144,10 @@ function dampedMove(
 function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: number[] | null, remaining: number): Read<number[]> {
   // Where the observed correction decides, Fisher scoring's last step is still a candidate for it to polish.
   if (remaining === 0) return model.observed === undefined ? NUM_ERROR : beta;
-  const target = irlsStepFrom(data, model, beta);
-  if (isSpreadsheetErrorValue(target)) return target;
-  const sizes = data.ys.map((_, row) =>
-    termSize(
-      data.design.map((column) => column[row] ?? 0),
-      target,
-    ),
-  );
-  const settledHere = predictorSettled(predictorMoves(data, beta, target), sizes, model.link.carriesUnits);
+  const step = irlsStepFrom(data, model, beta);
+  if (isSpreadsheetErrorValue(step)) return step;
+  const target = step.target;
+  const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), step.roundings, model.link.carriesUnits);
   if (settledHere && meansInside(data, model, target)) return target;
   const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
   // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.

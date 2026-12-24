@@ -11,7 +11,15 @@ import {
   predictorRounding,
 } from "../../src/engine/functions/glm-observed-math.ts";
 import { DEFAULT_ALPHA } from "../../src/engine/functions/glm-families.ts";
-import { constantEntry, predictorSettled, STEP_SHARE, termSize } from "../../src/engine/functions/glm-settle-math.ts";
+import {
+  constantEntry,
+  predictorSettled,
+  scaledLength,
+  settleRounding,
+  settlingSize,
+  STEP_SHARE,
+  termSize,
+} from "../../src/engine/functions/glm-settle-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
@@ -69,6 +77,11 @@ const BLOCK_SLOPE_ROW = 2;
 // Codex's Gaussian outcomes, whose IRLS weights (μ⁴ under the inverse link, μ² under the log) span many powers of ten.
 const GAUSSIAN_INVERSE_OUTCOMES = [2, 100, 5, 1];
 const GAUSSIAN_LOG_OUTCOMES = [1, 5, 1, 1000];
+// Weights spanning 1e8 carry the information matrix's inversion rounding, about 1e8·eps, into the standard errors.
+const WIDE_WEIGHT_ERROR_TOLERANCE = 1e-7;
+// A fit settled to rounding leaves the Gaussian inverse score a few hundred ulps of its terms; one stopped while
+// Fisher scoring still closes in, as an allowance carrying the weights' spread would stop it, leaves far more.
+const STATIONARY_SHARE = 1e-10;
 // Codex's successes out of MANY_TRIALS: every row has both outcomes, the last one success short of all.
 const BOTH_OUTCOME_SUCCESSES = [1e8, 9e8, 999999999];
 // Its last mean is 1e-9 below 1, so 1 − μ, and the standard errors through it, carry rounding of eps / 1e-9.
@@ -76,6 +89,15 @@ const NEAR_EDGE_ERROR_TOLERANCE = 1e-7;
 // Round 4's upper-edge rows: one failure in HUGE_TRIALS beside two interior rows.
 const HUGE_TRIALS = 1e15;
 const UPPER_EDGE_SUCCESSES = [HUGE_TRIALS - 1, 3e14, 4e14];
+// Codex's outcomes over x = 0…4: the residual [1, −2, 1, 0, 0] is orthogonal to both columns, so least squares fits
+// an intercept of exactly 0, a slope of 2, and a scale of 6 / 3.
+const ZERO_INTERCEPT_OUTCOMES = [1, 0, 5, 6, 8];
+const OLS_SLOPE = 2;
+const OLS_SCALE = 2;
+const INTERCEPT_ROW = 1;
+// Codex's counts near the smallest doubles at an x near 1e60: unscaled, XᵀWX's terms pass the largest double.
+const FAR_SMALL_COUNTS = [1e-200, 2e-200, 3e-200];
+const FAR_LARGE_X = 1e60;
 
 /** The #511 strata: x = −s in the first three rows, +s in the last three. */
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
@@ -94,12 +116,18 @@ function scaledSlope(formula: string, rowsAt: (scale: number) => number[][], slo
   return [numberAt(table, slopeRow, COEFFICIENT_COLUMN) * scale, numberAt(table, slopeRow, ERROR_COLUMN) * Math.abs(scale)];
 }
 
-function expectUnitFree(formula: string, rowsAt: (scale: number) => number[][], slopeRow: number, tolerance = RELATIVE_TOLERANCE): void {
+function expectUnitFree(
+  formula: string,
+  rowsAt: (scale: number) => number[][],
+  slopeRow: number,
+  tolerance = RELATIVE_TOLERANCE,
+  errorTolerance = tolerance,
+): void {
   const [unitSlope, unitError] = scaledSlope(formula, rowsAt, slopeRow, UNIT_SCALE);
   EDGE_SCALES.forEach((scale) => {
     const [slope, error] = scaledSlope(formula, rowsAt, slopeRow, scale);
     assert.ok(
-      isNear(slope, unitSlope, tolerance) && isNear(error, unitError, tolerance),
+      isNear(slope, unitSlope, tolerance) && isNear(error, unitError, errorTolerance),
       `${formula} at ${scale}: ${slope}, ${error} against ${unitSlope}, ${unitError}`,
     );
   });
@@ -309,7 +337,15 @@ describe("GLM's slow or edge-side fits in any units", () => {
       ["inverse", GAUSSIAN_INVERSE_OUTCOMES],
       ["log", GAUSSIAN_LOG_OUTCOMES],
     ];
-    fits.forEach(([link, ys]) => expectUnitFree(`=GLM(A1:A4,B1:B4,"gaussian","${link}")`, (scale) => scaledRows(ys, scale), SLOPE_ROW_WITH_CONSTANT));
+    fits.forEach(([link, ys]) =>
+      expectUnitFree(
+        `=GLM(A1:A4,B1:B4,"gaussian","${link}")`,
+        (scale) => scaledRows(ys, scale),
+        SLOPE_ROW_WITH_CONSTANT,
+        SETTLED_TOLERANCE,
+        WIDE_WEIGHT_ERROR_TOLERANCE,
+      ),
+    );
   });
 
   it("polishes a binomial fit whose damping runs out beside the upper edge, in any units", () => {
@@ -331,6 +367,48 @@ describe("GLM's slow or edge-side fits in any units", () => {
         const error = numberAt(spilledBeside(formula, rowsAt(scale)), 1, ERROR_COLUMN);
         assert.ok(isNear(error, unitError, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${error} against ${unitError}`);
       });
+    });
+  });
+});
+
+describe("GLM's fits through 0 and far from 1", () => {
+  it("fits a Gaussian intercept of exactly 0 as least squares does, in any units", () => {
+    const formula = "=GLM(A1:A5,B1:B5)";
+    EDGE_SCALES.forEach((scale) => {
+      const table = spilledBeside(formula, scaledRows(ZERO_INTERCEPT_OUTCOMES, scale));
+      const scaleRow = table.find((row) => row[0] === "Scale") ?? [];
+      assert.ok(Math.abs(numberAt(table, INTERCEPT_ROW, COEFFICIENT_COLUMN)) <= SETTLED_TOLERANCE, `at ${scale}: ${JSON.stringify(table[1])}`);
+      assert.ok(
+        isNear(numberAt(table, SLOPE_ROW_WITH_CONSTANT, COEFFICIENT_COLUMN) * scale, OLS_SLOPE, SETTLED_TOLERANCE),
+        `at ${scale}: ${JSON.stringify(table[2])}`,
+      );
+      assert.ok(isNear(Number(scaleRow[1]), OLS_SCALE, SETTLED_TOLERANCE), `at ${scale}: ${JSON.stringify(scaleRow)}`);
+    });
+  });
+
+  it("works each column near 1, so counts near the smallest doubles at an x near 1e60 still fit", () => {
+    const table = spilledBeside(
+      '=GLM(A1:A3,B1:B3,"poisson","identity",FALSE)',
+      FAR_SMALL_COUNTS.map((y) => [y, FAR_LARGE_X]),
+    );
+    const mean = FAR_SMALL_COUNTS.reduce((total, y) => total + y, 0) / FAR_SMALL_COUNTS.length;
+    assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, COEFFICIENT_COLUMN), mean / FAR_LARGE_X), JSON.stringify(table[1]));
+    const error = Math.sqrt(mean / FAR_SMALL_COUNTS.length) / FAR_LARGE_X;
+    assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, ERROR_COLUMN), error), JSON.stringify(table[1]));
+  });
+});
+
+describe("GLM's answers at the maximum", () => {
+  it("answers a Gaussian inverse fit whose score is 0 to rounding, though its weights spread widely", () => {
+    const table = spilledBeside('=GLM(A1:A4,B1:B4,"gaussian","inverse")', scaledRows(GAUSSIAN_INVERSE_OUTCOMES, UNIT_SCALE));
+    const [intercept, slope] = [numberAt(table, INTERCEPT_ROW, COEFFICIENT_COLUMN), numberAt(table, SLOPE_ROW_WITH_CONSTANT, COEFFICIENT_COLUMN)];
+    const terms = GAUSSIAN_INVERSE_OUTCOMES.map((y, x) => {
+      const mean = 1 / (intercept + slope * x);
+      return [-(y - mean) * mean * mean, -(y - mean) * mean * mean * x];
+    });
+    [0, 1].forEach((column) => {
+      const [sum, size] = terms.reduce(([total, magnitude], term) => [total + (term[column] ?? 0), magnitude + Math.abs(term[column] ?? 0)], [0, 0]);
+      assert.ok(Math.abs(sum) <= STATIONARY_SHARE * size, `column ${column}: ${sum} of ${size}`);
     });
   });
 });
@@ -438,18 +516,50 @@ describe("each row's gain from a small move", () => {
 
 describe("IRLS's settling and start", () => {
   it("settles each row's predictor move against its own size, and against 1 where the predictor is dimensionless", () => {
-    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME], true), true);
-    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME, 0], [TINY_OUTCOME / 2, 1], true), false);
-    assert.equal(predictorSettled([STEP_SHARE / 2], [TINY_OUTCOME], false), true);
-    assert.equal(predictorSettled([STEP_SHARE * 2], [TINY_OUTCOME], false), false);
+    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME], [0], true), true);
+    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME, 0], [TINY_OUTCOME / 2, 1], [0, 0], true), false);
+    assert.equal(predictorSettled([STEP_SHARE / 2], [TINY_OUTCOME], [0], false), true);
+    assert.equal(predictorSettled([STEP_SHARE * 2], [TINY_OUTCOME], [0], false), false);
   });
 
-  it("does not settle on a move or size that is not finite", () => {
-    assert.equal(predictorSettled([Number.NaN], [1], false), false);
-    assert.equal(predictorSettled([0], [Number.NaN], true), false);
-    assert.equal(predictorSettled([Infinity], [Infinity], true), false);
-    assert.equal(predictorSettled([0], [Infinity], false), false);
-    assert.equal(predictorSettled([-Infinity], [1], false), false);
+  it("settles a row whose terms vanish within the rounding its move carries, and no further", () => {
+    assert.equal(predictorSettled([TINY_OUTCOME], [0], [TINY_OUTCOME], true), true);
+    assert.equal(predictorSettled([2 * TINY_OUTCOME], [0], [TINY_OUTCOME], true), false);
+    assert.equal(predictorSettled([-TINY_OUTCOME], [0], [TINY_OUTCOME], true), true);
+  });
+
+  it("does not settle on a move, size or rounding that is not finite", () => {
+    assert.equal(predictorSettled([Number.NaN], [1], [0], false), false);
+    assert.equal(predictorSettled([0], [Number.NaN], [0], true), false);
+    assert.equal(predictorSettled([Infinity], [Infinity], [0], true), false);
+    assert.equal(predictorSettled([0], [Infinity], [0], false), false);
+    assert.equal(predictorSettled([-Infinity], [1], [0], false), false);
+    assert.equal(predictorSettled([0], [1], [Number.NaN], false), false);
+    assert.equal(predictorSettled([0], [1], [], false), false);
+  });
+});
+
+describe("the rounding a step's move carries", () => {
+  it("bounds a move's rounding by √(x·H⁻¹·x) times the residuals' rounding in W's norm", () => {
+    assert.ok(isNear(settleRounding([[1, 1]], [[1 / 2]], [1, 1], [1, 1])[0] ?? Number.NaN, 4 * Number.EPSILON, UNIT_SUM_ROUNDING));
+    assert.deepEqual(settleRounding([[1, 1]], [[1 / 2]], [1, 1], [0, 0]), [0, 0]);
+    assert.deepEqual(settleRounding([[1]], [[-1]], [1], [1]), [0]);
+    assert.ok(Number.isNaN(settleRounding([[1]], [[1]], [1], [Number.NaN])[0]));
+  });
+
+  it("measures a length without overflowing or underflowing its squares", () => {
+    assert.equal(scaledLength([3, 4]), 5);
+    assert.ok(isNear(scaledLength([3e200, 4e200]), 5e200, UNIT_SUM_ROUNDING));
+    assert.ok(isNear(scaledLength([3e-200, 4e-200]), 5e-200, UNIT_SUM_ROUNDING));
+    assert.equal(scaledLength([]), 0);
+    assert.equal(scaledLength([-Infinity]), Infinity);
+    assert.ok(Number.isNaN(scaledLength([Number.NaN, 1])));
+  });
+
+  it("reads a dimensionless predictor's size as at least 1", () => {
+    assert.equal(settlingSize(TINY_OUTCOME, false), 1);
+    assert.equal(settlingSize(TINY_OUTCOME, true), TINY_OUTCOME);
+    assert.ok(Number.isNaN(settlingSize(Number.NaN, true)));
   });
 
   it("sizes a predictor by its terms' magnitudes, a missing coefficient as 0", () => {
