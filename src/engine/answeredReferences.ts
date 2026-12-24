@@ -15,7 +15,6 @@ import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, drawnChoiceInPlace, referenceNamedBy } from "./functions/chosenArgument";
 import { calledNames } from "./answersAlike";
 import { handsDrawWithoutReference } from "./drawnChoiceText";
-import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { blankedLiterals } from "./percentOperator";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
@@ -25,6 +24,9 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
+import { parseFunctionArgs } from "./expressionText";
+import { slicesWrittenRange } from "./ownCellReach";
+import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -121,7 +123,15 @@ function chosenReferenceBy(text: string, context: EvaluatorContext): string | nu
   const call = callParts(text);
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = boundReferenceOf(context)(text);
-  return reference !== null && isSoleReference(reference) ? reference : null;
+  return reference === null || !isSoleReference(reference) ? null : reference;
+}
+
+/** The reference a TAKE or DROP call keeps (`SLOPE(TAKE(A1:A4,4),…)` reads A1:A4), when `slicesWrittenRange` lets
+ *  it be handed over; null for anything else. */
+function slicedReferenceBy(text: string, context: EvaluatorContext): string | null {
+  if (!slicesWrittenRange(text, { cell: context.currentCell, sheet: context.currentSheet })) return null;
+  const reference = boundReferenceOf(context)(text);
+  return reference === null || !isSoleReference(reference) ? null : reference;
 }
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
@@ -135,10 +145,13 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
  *  it shows 0 for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   const decided = operandsDecidedInOrder(formula, operands, context);
+  // A union's areas are told apart before its operands are read, so a slice in one stays as written there.
+  const inList = writesList(formula);
   return operands.reduceRight((text, { kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
     const chosen = decided.get(start);
-    const reference = kind !== "call" || whole ? null : referenceAnsweredBy(chosen ?? formula.slice(start, end), context);
+    const operand = chosen ?? formula.slice(start, end);
+    const reference = kind !== "call" || whole ? null : (referenceAnsweredBy(operand, context) ?? (inList ? null : slicedReferenceBy(operand, context)));
     const written = reference ?? (chosen === undefined ? null : `(${chosen})`);
     return written === null ? text : text.slice(0, start) + written + text.slice(end);
   }, formula);
@@ -159,6 +172,13 @@ function operandsDecidedInOrder(formula: string, operands: ArrayOperand[], conte
   return decided;
 }
 
+/** Whether `formula` is a bracketed list of more than one part (`(TAKE(A1:A2,1),A3)`), as a union is written. */
+const writesList = (formula: string): boolean => {
+  const written = formula.trim();
+  const inner = stripOuterParens(written);
+  return inner !== written && parseFunctionArgs(inner).length > 1;
+};
+
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 
@@ -166,7 +186,14 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return argumentsDecidedInOrder(name, args.map(withoutGroupingBrackets), context).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
+  return argumentsDecidedInOrder(name, args.map(withoutGroupingBrackets), context).map(
+    (arg, place) => referenceAnsweredBy(arg, context) ?? slicedArgument(name, place, arg, context) ?? arg,
+  );
+}
+
+/** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
+function slicedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string | null {
+  return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
 /** Each argument that is a drawn choice (`drawnChoiceInPlace`) written as what it chose, decided left to right while
