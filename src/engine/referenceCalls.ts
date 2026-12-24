@@ -42,7 +42,7 @@ import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
 import { readKeeping } from "./computedRangeReads";
-import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { computesAnOffsetBase, heldBackPositions, isOmittedArgumentPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -449,10 +449,10 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
 
 /** Whether the call starting at a position of `formula` is left as written for now, to be read when the piece holding it
  *  is evaluated: in a formula that, as first received (`namesChoice`), names a choosing call or LET, every call an
- *  argument read only when needed holds. A formula naming none holds none. */
+ *  argument read only when needed holds. A formula naming none holds only ISOMITTED's argument, which is never calculated. */
 function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) => boolean {
-  if (!namesChoice) return () => false;
-  const held = heldBackPositions(blankedLiterals(formula));
+  const blanked = blankedLiterals(formula);
+  const held = namesChoice ? heldBackPositions(blanked) : isOmittedArgumentPositions(blanked);
   return (at) => held[at] === true;
 }
 
