@@ -376,23 +376,28 @@ describe("the generated programs whose correct answers the allowance-based check
 });
 
 describe("the verdict at an optimum of 0, where Q·x is balanced against c (#588)", () => {
-  it("holds Q·x at an optimum of 0 to the rounding of c, which the solve balances it against, no more", () => {
+  it("holds Q·x at an optimum of 0 to the rounding of c, in an entry whose own c is 0 too, and no more", () => {
     const line: QuadraticProgramSpec = {
       q: [
-        [1, 0],
-        [0, 1],
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
       ],
-      c: [1, -1],
+      c: [1, -1, 0],
       inequalities: none,
-      equalities: { coefficients: [[1, -1]], rhs: [0] },
-      bounds: box(-1, 1, 2),
+      equalities: { coefficients: [[1, -1, 0]], rhs: [0] },
+      bounds: box(-1, 1, 3),
     };
-    const curvatureFaultsAt = (t: number): string[] => answerFaults(line, [t, t]).filter((fault) => fault.startsWith("(Q·x)"));
-    assert.deepEqual(answerFaults(line, [2 ** -46, 2 ** -46]), []);
-    assert.equal(curvatureFaultsAt(2 ** -45).length, 2);
-    assert.equal(curvatureFaultsAt(2 ** -30).length, 2);
+    const curvatureFaultsAt = (x: number[]): string[] => answerFaults(line, x).filter((fault) => fault.startsWith("(Q·x)"));
+    assert.deepEqual(answerFaults(line, [2 ** -46, 2 ** -46, 0]), []);
+    assert.deepEqual(answerFaults(line, [0, 0, 2 ** -46]), []);
+    assert.equal(curvatureFaultsAt([2 ** -45, 2 ** -45, 0]).length, 2);
+    assert.equal(curvatureFaultsAt([0, 0, 2 ** -45]).length, 1);
+    assert.equal(curvatureFaultsAt([2 ** -30, 2 ** -30, 2 ** -30]).length, 3);
   });
+});
 
+describe("the generated programs whose answers a rounded step left beside an optimum of 0 (#588)", () => {
   it("QUADPROG_SEED=765840: x₁ and x₂ a rounded step from the optimum 0 along the equality 5·x₁ − 5·x₂ + 3·x₃ = 0", () => {
     const problem: QuadraticProgramSpec = {
       q: [
@@ -407,6 +412,31 @@ describe("the verdict at an optimum of 0, where Q·x is balanced against c (#588
         { lower: -2, upper: 1 },
         { lower: -2, upper: 1 },
         { lower: -1, upper: 0 },
+      ],
+    };
+    checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
+  });
+
+  it("QUADPROG_SEED=1125: x₁ and x₃ a rounded step from the optimum 0, in entries whose own c is 0", () => {
+    const problem: QuadraticProgramSpec = {
+      q: [
+        [58, -27, -20],
+        [-27, 37, 6],
+        [-20, 6, 37],
+      ],
+      c: [0, 2, 0],
+      inequalities: {
+        coefficients: [
+          [5, 5, -4],
+          [2, -4, -2],
+        ],
+        rhs: [0, 1],
+      },
+      equalities: { coefficients: [[-5, -5, 5]], rhs: [0] },
+      bounds: [
+        { lower: -1, upper: 1 },
+        { lower: 0, upper: 0 },
+        { lower: -2, upper: 2 },
       ],
     };
     checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
