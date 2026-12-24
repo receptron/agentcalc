@@ -84,6 +84,18 @@ describe("AND, OR and XOR read a choice's decided table once", () => {
   });
 });
 
+describe("COUNTA reads a choice's decided table once", () => {
+  const choice = "IF(RANDARRAY(1,A2)<0.2,1,#N/A)";
+
+  it("counts the table beside other arguments from one draw", () => {
+    assert.deepEqual(drawnBelow(`=COUNTA(A1:A4,${choice},1)`, [FIRST, SECOND]), once([[7]]));
+  });
+
+  it("two arguments written alike draw once each", () => {
+    assert.deepEqual(drawnBelow(`=COUNTA(${choice},${choice})`, [FIRST, SECOND]), { answer: [[4]], draws: 2 });
+  });
+});
+
 describe("a decision's operands are taken only by their own occurrence", () => {
   const drawn = "RANDARRAY(1,A2)";
 
@@ -151,6 +163,9 @@ const READERS = [
   "=AND(_)",
   "=OR(_)",
   "=XOR(_)",
+  "=COUNTA(_)",
+  "=SUBTOTAL(3,_)",
+  "=SUBTOTAL(103,_)",
   "=ROW(_)",
   "=COLUMN(_)",
   "=_",

@@ -3,9 +3,11 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { callsOnlyPureFunctions, keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { randomCallsMade } from "./randomCalls";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry } from "./registry";
+import { answersTable, functionRegistry, isRangeWithNonReferenceText } from "./registry";
+import { alikeBesideDraws, type SettlingTests } from "./rangeErrorReads";
 import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
@@ -16,7 +18,7 @@ import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } 
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
-import { endsAtValueCall } from "./valueCallRangeEnd";
+import { endsAtValueCall, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** The error the argument `arg` is, read as one value, if any. */
@@ -40,8 +42,31 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
   }
 }
 
+/** `text`'s value, kept in `values` when it is no error or table, drew nothing and names only pure functions. */
+function keptWhenPure(text: string, context: EvaluatorContext, values: Map<string, FormulaValue>): CellValue {
+  const drawsBefore = randomCallsMade(context.currentCell);
+  const value = context.evaluateFormula(text);
+  const pure = randomCallsMade(context.currentCell) === drawsBefore && callsOnlyPureFunctions(text) && !answersTable(text);
+  if (pure && !isSpreadsheetErrorValue(value)) values.set(keptKey(text), value);
+  return value;
+}
+
 /** The values of arguments read ahead of a call, by their text, so the call does not evaluate them again. */
 type ReadAhead = Map<string, CellValue>;
+
+/** `errorOfArgument` for the checks ahead of a call: an argument answering alike again is evaluated once, a value
+ *  that is no error, drew nothing and names only pure functions kept in `values` under its key for the call's own
+ *  reading (a table is left to the call). */
+function errorReadOnce(context: EvaluatorContext, values: Map<string, FormulaValue>): (arg: string) => SpreadsheetErrorCode | undefined {
+  const found = new Map<string, SpreadsheetErrorCode | undefined>();
+  const reading = { ...context, evaluateFormula: (text: string) => keptWhenPure(text, context, values) };
+  return (arg) => {
+    const key = keptKey(arg);
+    if (!evaluatesAlike(key, (name) => functionRegistry.isBuiltIn(name))) return errorOfArgument(arg, context);
+    if (!found.has(key)) found.set(key, errorOfArgument(arg, reading));
+    return found.get(key);
+  };
+}
 
 const LOGICAL_LITERAL = /^\s*(TRUE|FALSE)\s*$/i;
 
@@ -103,6 +128,15 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
   sheetNames: context.sheetNames,
 });
 
+/** What settling a drawing range argument asks of a call's range reading (rangeErrorReads.ts). */
+const settlingTests = (reading: RangeReading): SettlingTests => ({
+  decidedAhead: reading.decidedAhead,
+  decidedBesideDraws: (arg) => alikeBesideDraws(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
+  answersTable,
+  isRangeChain: isRangeWithNonReferenceText,
+  namesSheet: (inner) => !namesOnlyKnownSheets(inner, () => false),
+});
+
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
 function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): FormulaValue {
   try {
@@ -118,4 +152,14 @@ function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): 
 const resolutionRangeRead = (context: EvaluatorContext, values: Map<string, FormulaValue>): ((arg: string) => FormulaValue) =>
   keepingIn(values, context, (arg) => formulaErrorAsValue(arg, rangeReader(context)));
 
-export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead, resolutionRangeRead };
+export {
+  type ReadAhead,
+  emptyArgumentError,
+  errorOfArgument,
+  rangeReadingOf,
+  readAheadFirst,
+  refusesLogicalAhead,
+  resolutionRangeRead,
+  settlingTests,
+  errorReadOnce,
+};
