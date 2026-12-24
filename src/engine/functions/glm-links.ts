@@ -18,6 +18,8 @@ export interface Link {
   slope: (mean: number) => number;
   /** η is in y's units (identity) or their inverse, rather than dimensionless. */
   carriesUnits: boolean;
+  /** μ = 0 at a finite η (identity), so a mean far below its outcome is a value rather than an escape toward it. */
+  reachesZeroMean: boolean;
 }
 
 const logit: Link = {
@@ -25,6 +27,7 @@ const logit: Link = {
   mean: (eta) => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta))),
   slope: (mean) => 1 / (mean * (1 - mean)),
   carriesUnits: false,
+  reachesZeroMean: false,
 };
 
 const probit: Link = {
@@ -32,6 +35,7 @@ const probit: Link = {
   mean: normalCdf,
   slope: (mean) => 1 / normalDensity(normalQuantile(mean)),
   carriesUnits: false,
+  reachesZeroMean: false,
 };
 
 const cloglog: Link = {
@@ -39,12 +43,13 @@ const cloglog: Link = {
   mean: (eta) => -Math.expm1(-Math.exp(eta)),
   slope: (mean) => -1 / ((1 - mean) * Math.log1p(-mean)),
   carriesUnits: false,
+  reachesZeroMean: false,
 };
 
 export const LINKS: Record<LinkName, Link> = {
-  identity: { link: (mean) => mean, mean: (eta) => eta, slope: () => 1, carriesUnits: true },
-  log: { link: Math.log, mean: Math.exp, slope: (mean) => 1 / mean, carriesUnits: false },
-  inverse: { link: (mean) => 1 / mean, mean: (eta) => 1 / eta, slope: (mean) => -1 / (mean * mean), carriesUnits: true },
+  identity: { link: (mean) => mean, mean: (eta) => eta, slope: () => 1, carriesUnits: true, reachesZeroMean: true },
+  log: { link: Math.log, mean: Math.exp, slope: (mean) => 1 / mean, carriesUnits: false, reachesZeroMean: false },
+  inverse: { link: (mean) => 1 / mean, mean: (eta) => 1 / eta, slope: (mean) => -1 / (mean * mean), carriesUnits: true, reachesZeroMean: false },
   logit,
   probit,
   cloglog,

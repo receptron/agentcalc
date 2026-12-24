@@ -38,6 +38,17 @@ const HUGE_OUTCOME = 3e76;
 const TINY_OUTCOME = 5e-308;
 const WEIGHT_SCALES = [1, 2, 3, 4, 1e-100, 1e100];
 const SQRT_THREE = Math.sqrt(3);
+// Copies of those rows: merged, each row's count multiplies a weight already near the doubles' end.
+const REPEATED_OUTCOME = 1e-307;
+const POISSON_COPIES = 7;
+const INVERSE_COPIES = 4;
+// #535's round-9 rows: a second column C symmetric in each group of B, so every row is distinct and C's slope is 0.
+const SYMMETRIC_X = [-1, 0, 1];
+const CANCELLING_TRIPLE = [0.5, -1, 0.5];
+const POSITIVE_TRIPLE = [1.5, 1, 1.5];
+// The positive triple's mean 4/3 against the base's 4: log slope·s = ln(1/3), inverse slope·s = 3/4 − 1/4.
+const TRIPLE_LOG_SLOPE = Math.log(1 / 3);
+const TRIPLE_INVERSE_SLOPE = 0.5;
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
   typeof value === "number" && Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
@@ -115,8 +126,60 @@ describe("GLM's fits whose weights pass the doubles", () => {
         `=GLM(A1:A3,B1:B3,"poisson","identity",FALSE)`,
         [1, 2, 3].map((k) => [TINY_OUTCOME * k, scale]),
       );
-      const ok = (isNear(coefficient, (2 * TINY_OUTCOME) / scale) || coefficient === 0) && isNear(error, Math.sqrt((2 * TINY_OUTCOME) / 3) / scale);
+      const ok = isNear(coefficient, (2 * TINY_OUTCOME) / scale) && isNear(error, Math.sqrt((2 * TINY_OUTCOME) / 3) / scale);
       assert.ok(ok, `${scale}: ${coefficient}, ${error}`);
+    });
+  });
+});
+
+const tripleRows = (group: readonly number[], scale: number): number[][] => [
+  ...SYMMETRIC_X.map((x) => [BASE_OUTCOME, 0, x]),
+  ...group.map((y, row) => [y, scale, SYMMETRIC_X[row] ?? 0]),
+];
+const copied = (rows: number[][], copies: number): number[][] => Array.from({ length: copies }, () => rows).flat();
+
+describe("GLM's Gaussian log and inverse fits over distinct rows", () => {
+  it("is #NUM! for a group whose mean 0 only an infinite predictor reaches, though no rows repeat", () => {
+    ["log", "inverse"].forEach((link) =>
+      SCALES.forEach((scale) =>
+        assert.equal(spilledBeside(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(CANCELLING_TRIPLE, scale))[0]?.[0], "#NUM!", `${link} at ${scale}`),
+      ),
+    );
+  });
+
+  it("still fits the same rows with a positive mean", () => {
+    SCALES.forEach((scale) => {
+      const rows = tripleRows(POSITIVE_TRIPLE, scale);
+      const [log, inverse] = ["log", "inverse"].map((link) => slopeRow(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, rows)[1]);
+      assert.ok(isNear(Number(log) * scale, TRIPLE_LOG_SLOPE) && isNear(Number(inverse) * scale, TRIPLE_INVERSE_SLOPE), `${scale}: ${log}, ${inverse}`);
+    });
+  });
+});
+
+describe("GLM's copied rows whose weights pass the doubles", () => {
+  it("answers Poisson identity's closed form over copies, its SE shrinking by the copies' root", () => {
+    WEIGHT_SCALES.forEach((scale) => {
+      const rows = copied(
+        [1, 2, 3].map((k) => [REPEATED_OUTCOME * k, scale]),
+        POISSON_COPIES,
+      );
+      const [, coefficient, error] = slopeRow(`=GLM(A1:A${rows.length},B1:B${rows.length},"poisson","identity",FALSE)`, rows);
+      const ok = isNear(coefficient, (2 * REPEATED_OUTCOME) / scale) && isNear(error, Math.sqrt((2 * REPEATED_OUTCOME) / rows.length) / scale);
+      assert.ok(ok, `${scale}: ${coefficient}, ${error}`);
+    });
+  });
+
+  it("answers Gaussian inverse's closed form over copies, its SE by the copies' residual degrees of freedom", () => {
+    WEIGHT_SCALES.forEach((scale) => {
+      const rows = copied(
+        [1, 2, 3].map((k) => [HUGE_OUTCOME * k, scale]),
+        INVERSE_COPIES,
+      );
+      const [, coefficient, error] = slopeRow(`=GLM(A1:A${rows.length},B1:B${rows.length},"gaussian","inverse",FALSE)`, rows);
+      const expected = 1 / (2 * HUGE_OUTCOME * scale);
+      // Once, SSE over 2 degrees of freedom; copied, k·SSE over 3k − 1 against k times the information.
+      const errorShare = Math.sqrt(2 / (rows.length - 1));
+      assert.ok(isNear(coefficient, expected) && isNear(error, (expected / (2 * SQRT_THREE)) * errorShare), `${scale}: ${coefficient}, ${error}`);
     });
   });
 });

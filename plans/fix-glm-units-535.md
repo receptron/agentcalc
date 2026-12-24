@@ -60,7 +60,12 @@ edge, and only rounding decided which side it landed.
   infinite predictor reaches no longer hides its move inside its residuals' rounding; the lazy hat reading runs over
   distinct rows. Swings count each merged row as many times as it stands for, so a fit without repeats is unchanged.
 - Each system's weights (first step, increment, final covariance, observed curvature) are divided by a common power
-  of two when their largest is past 2^±240, so an information sum that would pass the doubles still solves.
+  of two when their largest is past 2^±240, so an information sum that would pass the doubles still solves. Each
+  row's 1/(V·g′²) is scaled before its weight multiplies it, so a merged row's count cannot carry it past the doubles.
+- Distinct rows can hide the same escape: a row whose mean is below its outcome's rounding (|μ| < 4ε|y|) under a link
+  that reaches μ = 0 only at an infinite predictor (every link but identity) settles only within its share, with no
+  rounding allowance, so IRLS's steady move toward the edge is not read as noise. The increment's scores sum the
+  outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
 
 ## Scope
 

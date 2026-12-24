@@ -16,7 +16,7 @@ import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
-import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
+import { constantEntry, escapesOutcome, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { scaledBy, scaleExponent } from "./pairScale";
@@ -58,15 +58,19 @@ export interface GlmFit extends LogitFit {
   scale: number;
 }
 
-/** The IRLS weights w / (V(μ)·g′(μ)²) at the means. */
-const irlsWeights = ({ family, link }: GlmModel, weights: readonly number[], means: readonly number[]): number[] =>
-  means.map((mean, row) => (weights[row] ?? 1) / (family.variance(mean) * link.slope(mean) ** 2));
-
 /** Weights divided by a common power of two when the largest is far from 1, and its exponent: a weighted system's
  *  solution does not depend on that power, and its sums then neither overflow nor underflow. */
 function commonlyScaled(weights: readonly number[]): { scaled: number[]; exponent: number } {
   const exponent = scaleExponent(weights);
   return { scaled: scaledBy(weights, exponent), exponent };
+}
+
+/** The IRLS weights w / (V(μ)·g′(μ)²) at the means, divided by a common power of two, and its exponent. Each
+ *  1/(V·g′²) is scaled before w multiplies it, so a merged row's count does not carry it past the doubles. */
+function scaledIrlsWeights({ family, link }: GlmModel, weights: readonly number[], means: readonly number[]): { scaled: number[]; exponent: number } {
+  const bases = commonlyScaled(means.map((mean) => 1 / (family.variance(mean) * link.slope(mean) ** 2)));
+  const weighted = commonlyScaled(bases.scaled.map((base, row) => (weights[row] ?? 1) * base));
+  return { scaled: weighted.scaled, exponent: bases.exponent + weighted.exponent };
 }
 
 /** The inverse of a system formed from weights divided by 2^exponent, multiplied back; #NUM! when it is singular. */
@@ -86,7 +90,7 @@ function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read
   const means = meansOf(model, etas);
   if (isSpreadsheetErrorValue(means)) return means;
   const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
-  return weightedRegression(data.design, commonlyScaled(irlsWeights(model, data.weights, means)).scaled, working);
+  return weightedRegression(data.design, scaledIrlsWeights(model, data.weights, means).scaled, working);
 }
 
 /** Each row's size Σ|x·β| at the coefficients. */
@@ -103,20 +107,29 @@ const rowSizes = (data: GlmData, coefficients: readonly number[]): number[] =>
 function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; rounding: (row: number) => number }> {
   const means = meansOf(model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(means)) return means;
-  const weights = commonlyScaled(irlsWeights(model, data.weights, means)).scaled;
+  const weights = scaledIrlsWeights(model, data.weights, means).scaled;
   // The working residual is formed before its weight, which alone can pass the doubles' range.
   const residuals = means.map((mean, row) => ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const rowScores = residuals.map((residual, row) => (weights[row] ?? 0) * residual);
-  const scores = data.design.map((column) => exactDot(column, rowScores));
+  const scores = splitScores(data, model, weights, means);
   const move = covariance.map((line) => dot(line, scores));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
-  const rounding = (row: number): number => hatRounding(data.design, covariance, weights, deviations, row);
+  // An escaping row settles only within its share: the rounding allowance would read its steady move as noise.
+  const rounding = (row: number): number =>
+    escapesOutcome(data.ys[row] ?? 0, means[row] ?? 0, model.link.reachesZeroMean) ? 0 : hatRounding(data.design, covariance, weights, deviations, row);
   return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
+}
+
+/** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
+ *  a mean far below the outcomes, whose own terms then decide the score. */
+function splitScores(data: GlmData, model: GlmModel, weights: readonly number[], means: readonly number[]): number[] {
+  const slopes = means.map((mean, row) => (weights[row] ?? 0) * model.link.slope(mean));
+  const terms = [...data.ys.map((y, row) => (slopes[row] ?? 0) * y), ...means.map((mean, row) => -(slopes[row] ?? 0) * mean)];
+  return data.design.map((column) => exactDot([...column, ...column], terms));
 }
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring
@@ -221,7 +234,7 @@ function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[],
 
 /** The covariance scale·(XᵀWX)⁻¹ at the fit, or #NUM! when a coefficient is not identified. */
 function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], scale: number): Read<Matrix> {
-  const { scaled, exponent } = commonlyScaled(irlsWeights(model, data.weights, means));
+  const { scaled, exponent } = scaledIrlsWeights(model, data.weights, means);
   const fisher = information(data.design, scaled);
   const unscaled = inverse(fisher);
   if (isSpreadsheetErrorValue(unscaled) || !identified(fisher, unscaled)) return NUM_ERROR;

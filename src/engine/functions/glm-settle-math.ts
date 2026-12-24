@@ -50,6 +50,11 @@ export function hatRounding(
   }, 0);
 }
 
+/** Whether a row's mean has fallen below its outcome's rounding toward a 0 its link reaches only at an infinite
+ *  predictor: there y − μ no longer carries μ, so the row's move is IRLS escaping rather than rounding. */
+export const escapesOutcome = (outcome: number, mean: number, reachesZeroMean: boolean): boolean =>
+  !reachesZeroMean && Math.abs(mean) < RESIDUAL_ROUNDINGS * Number.EPSILON * Math.abs(outcome);
+
 /** The first column whose entries are one finite, nonzero value: the constant, in whatever units it is given. */
 export const constantEntry = (columns: readonly (readonly number[])[]): { column: number; entry: number } | null =>
   columns.reduce<{ column: number; entry: number } | null>((found, entries, column) => {
