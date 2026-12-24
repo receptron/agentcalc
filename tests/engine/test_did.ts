@@ -272,6 +272,11 @@ describe("DID's row order and extremes", () => {
     assert.deepEqual(tested(answerOf(rowsOf(ys.map((y) => y * Number.MIN_VALUE)), formula("", EIGHT))), expected);
   });
 
+  it("reads cluster labels that differ only in case as one cluster, as PANELOLS reads its groups", () => {
+    const rows = rowsOf([1, 3, 2, 5, 3, 6, 8, 9]).map((row, i) => [...row.slice(0, 3), "aaAAaaAA"[i] ?? ""]);
+    assert.deepEqual(answerOf(rows, "=DID(A1:A8,B1:B8,C1:C8,,D1:D8)"), [["#DIV/0!"]]);
+  });
+
   it("answers a post value other than 0 or 1 ahead of a later argument's error", () => {
     const rows = rowsOf([1, 3, 2, 5, 3, 6, 8, 9]).map((row, i) => (i === 0 ? [row[0] ?? 0, row[1] ?? 0, 2, row[3] ?? 0] : row));
     assert.deepEqual(answerOf(rows, "=DID(A1:A8,B1:B8,C1:C8,D1:D7)"), [["#NUM!"]]);
