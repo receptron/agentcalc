@@ -13,9 +13,9 @@ import type { CellValue } from "../types";
 import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import { rankedCovariance, type RankedCovariance } from "./exact-rank-math";
-import { coefficientScores, coordinateRows, designRows, exactScoreInputs, GIVEN_RESIDUALS, type ScoreSource } from "./exact-scores-math";
+import { coefficientScores, designRows, exactScoreInputs, GIVEN_RESIDUALS, type ScoreSource } from "./exact-scores-math";
 import { unitWeights, weightedGram } from "./score-rows-math";
+import { waldCovarianceOf, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -81,22 +81,28 @@ export function robustCovariance(
   const { basis, squaredLengths, r, kept } = orthogonalise(design, withConstant);
   const df = residuals.length - basis.length;
   if (df <= 0) return NUM_ERROR;
+  const hats = leverages(basis, squaredLengths, residuals.length);
+  const weights = residualWeights(residuals, hats, type, df);
+  const scoreWeights = residualWeights(unitWeights(residuals.length), hats, type, df);
+  if (isSpreadsheetErrorValue(weights) || isSpreadsheetErrorValue(scoreWeights)) return NUM_ERROR;
+  const doubles = congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
-  const weights = residualWeights(inputs === null ? residuals : unitWeights(residuals.length), leverages(basis, squaredLengths, residuals.length), type, df);
-  if (isSpreadsheetErrorValue(weights)) return weights;
-  if (inputs === null) return congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
-  const sums = designRows(inputs.exact, inputs.factors);
-  const coordinates = coordinateRows(inputs.exact, sums);
-  return rankedCovariance(weightedGram(coefficientScores(inputs.exact, sums, coordinates), weights, basis.length, 1), coordinates, basis.length);
+  if (inputs === null) return doubles;
+  const scores = coefficientScores(inputs.exact, designRows(inputs.exact, inputs.factors));
+  return withWaldCovariance(weightedGram(scores, scoreWeights, basis.length, 1), doubles);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
- *  robust `fvalue`; none to test, a block the exact scores make singular, or a covariance that has no inverse (a
- *  perfect fit), is #NUM!. */
-export function waldF(coefficients: readonly number[], covariance: RankedCovariance, first: number): Read<number> {
+ *  robust `fvalue`, V the doubles' covariance (wald-covariance-math.ts); none to test, or a covariance that has no
+ *  inverse (a perfect fit), is #NUM!. */
+export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number): Read<number> {
   const tested = coefficients.slice(first);
-  if (tested.length === 0 || covariance.exactlySingularFrom?.[first] === true) return NUM_ERROR;
-  const inverted = inverse(covariance.slice(first).map((row) => row.slice(first)));
+  if (tested.length === 0) return NUM_ERROR;
+  const inverted = inverse(
+    waldCovarianceOf(covariance)
+      .slice(first)
+      .map((row) => row.slice(first)),
+  );
   if (isSpreadsheetErrorValue(inverted)) return NUM_ERROR;
   return (
     dot(

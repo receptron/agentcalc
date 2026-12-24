@@ -9,10 +9,11 @@ cancel was lost: DID's constant in the issue's design had standard error 0 and `
 
 ## Change
 
-For unweighted fits within a work budget, the middle of the sandwich is the Gram matrix of rows in the
+Where the fit's own design and response reach the covariance unrounded (OLS's robust options, DID, PANELOLS without
+effects) and the design is within a work budget, the middle of the sandwich is the Gram matrix of rows in the
 coefficients' coordinates, so every variance is a sum of squares, each row an exact quotient of whole numbers,
-correctly rounded. Weighted fits, PANELOLS with effects and designs past the budget keep main's arithmetic, verbatim; #595 carries
-them.
+correctly rounded, where each variance in the fit's working units is a double. Weighted fits, PANELOLS with effects,
+IV2SLS and designs past the budget keep main's arithmetic, verbatim; #595 carries them. The Wald F is main's.
 
 - `exact-scores-math.ts` reads each design column and the residuals bit for bit as whole numbers at one power of
   two, the column's lowest set bit, so whole-number data stays short. XᵀX of those whole numbers, G, is reduced by
@@ -41,18 +42,18 @@ them.
   coordinate whose nonzero scores span less than a fixed range is shifted by its own power of two, and each entry is
   a Dot2 sum (`compensatedDot`) of the shifted values, the shifts restored at the end; an entry that would land below
   the normal doubles, or a coordinate that spans more, is summed from each product's exact pieces and rounded once.
-  A middle near the largest double does not overflow on the way, and rows whose scores are parallel give a matrix of
-  rank one to rounding however many rows there are.
+  A middle near the largest double does not overflow on the way.
 - The exact path has a work budget. `isExactAffordable` estimates the BigInt work, XᵀX of the whole numbers over every
   row, the elimination of G, the refitted residuals, the scores' products and the Gram entries, from the column count,
   the bits of the widest whole number (`columnBits`, read from the doubles without forming BigInts), the residuals' or
   response's bits and the count of rows of sums. Past the budget the covariance is main's, verbatim: the scores in the
   basis' coordinates and the congruence by R⁻¹.
-- On the exact path the covariance carries, for each Wald block (every coefficient, or every one but the constant),
-  whether the exact score rows make it singular (`exact-rank-math.ts`: the rows' rank from that column, by
-  fraction-free elimination over whole numbers, stopping once the rank is full). `waldF` answers `#NUM!` there, and
-  otherwise is main's: the rounded block's inverse. The rounded Gram matrix cannot decide this itself, since rounding
-  can leave a singular one full rank and a full-rank one near singular. `scaledCovariance` keeps the verdicts.
+- The robust Wald F reads the doubles' covariance, main's arithmetic, on every path (`wald-covariance-math.ts`: the
+  exact scores' covariance carries it, and `scaledCovariance` scales both alike). Inverting the exact scores' rounded
+  Gram matrix can move a near-singular block's F far from its value, and the rounded Gram matrix cannot say which
+  blocks are singular; review found a case against each attempt to decide that from it (a correlation cutoff, and the
+  exact rank, whose full-rank verdict still inverted the rounded block). The exact path changes the standard
+  errors only.
 
 ## Scope
 
@@ -84,11 +85,10 @@ finite-difference Hessian and score covariance, a different computation, and is 
     where each cell is its own cluster. The previous head failed both formula tests.
   - A reciprocal of Σx² that would overflow, group or run sums past the largest double, and a variance that is the
     smallest double all come out right.
-  - The Wald test answers a full-rank block at extreme scales and gives `#NUM!` for a singular one and for a
-    rank-two HC0 block with its columns in every order; a full-rank HC0 block whose rounded determinant is tiny
-    answers main's exact F of 1.
-  - Repeated rows whose scores are parallel give the Wald test `#NUM!` under HC0, HAC:0, singleton clusters and
-    with every value past 2^300.
+  - The Wald test answers a full-rank block at extreme scales and `#NUM!` for a singular one; near-singular full-rank
+    HC0 and HC1 blocks answer main's exact F of 1 and ½; `scaledCovariance` scales the covariance the Wald test reads.
+  - Repeated rows whose scores are parallel give the Wald test `#NUM!` under HC0, HAC:0 and with every value past
+    2^300, as main does.
   - A column too long for one argument list is read: HC0 and two sign clusters give 1/n and ½.
 - `tests/engine/test_scoreRows.ts` checks the following:
   - Exact reading and adj(G)·G = det(G)·I over generated designs.
@@ -96,11 +96,9 @@ finite-difference Hessian and score covariance, a different computation, and is 
   - The quotient correctly rounded over generated whole numbers of any length and range, half a unit measured at
     the answer's own exponent.
   - The run and group sums against direct sums.
-  - The Gram matrix's shifted and exact-piece paths, coordinates far apart in scale, and a rank-one Gram matrix from
-    parallel rows.
+  - The Gram matrix's shifted and exact-piece paths, and coordinates far apart in scale.
   - `columnBits` against `wholeColumn` over generated columns, and the budget on a small and a wide design and on a
     tall one with two groups, where only XᵀX's and the rows' terms decide it.
-  - The exact rank against the Gram block's Bareiss determinant over generated rows of every rank.
 - Cost: the scores are BigInt arithmetic. Per row it grows with the square of the column count, so HC and HAC with
   few lags cost a constant factor over main's doubles on large fits; the budget bounds the factor. The Gram matrix's
   exact-piece path for a coordinate spanning more than the shared range is outside the budget (#595). The timing is

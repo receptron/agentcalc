@@ -2,13 +2,15 @@
 // within their work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the
 // response's exact residuals: a small genuine one survives, a structural zero stays 0 however the fitted residuals
 // round, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way where the
-// variance itself is a double. The Wald test is #NUM! where the exact scores make its block singular.
+// variance itself is a double. The Wald test reads the doubles' covariance, as before.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { scaledCovariance } from "../../src/engine/functions/full-rank-fit-math.ts";
+import { waldCovarianceOf, withWaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
 
 const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // A shift so small that the constant is (1 + d) times the first cell's mean less d times the second's.
@@ -75,6 +77,13 @@ const firstVariance = (covariance: unknown): number => {
 
 const near = (found: number, expected: number, label: string): void =>
   assert.ok(Math.abs(found - expected) <= RELATIVE_ROUNDING * Math.abs(expected), `${label}: ${found} vs ${expected}`);
+
+// Blocks of rank two whose rounded Gram matrices are near singular: cell means put β at (0, 1) and HC0 at
+// diag(t²/2, ½), so F is exactly 1 (½ under HC1's n/df of 2).
+const NEAR_SINGULAR_CASES = [
+  { tiny: 2 ** -27, top: 5, bottom: 5 },
+  { tiny: 2 ** -24, top: 3, bottom: 7 },
+];
 
 describe("a sandwich covariance's exact scores (#525)", () => {
   it("keeps HC's small variance of a constant on a shifted binary predictor", () => {
@@ -175,32 +184,31 @@ describe("the Wald test's singular blocks (#525)", () => {
       assert.ok(isSpreadsheetErrorValue(waldF([1, 2], singular, 0)), `${scale}`);
     });
   });
-
-  it("answers #NUM! for a rank-two HC0 block of three, its columns in every order", () => {
-    const rows = [
-      [1, 0, 0],
-      [0, 0, 1],
-      [-1, 1, -0.0005],
-    ];
-    const orders = [
-      [0, 1, 2],
-      [0, 2, 1],
-      [1, 0, 2],
-      [1, 2, 0],
-      [2, 0, 1],
-      [2, 1, 0],
-    ];
-    orders.forEach((order) => {
-      const design = order.map((j) => [...rows, ...rows].map((row) => row[j] ?? 0));
-      const covariance = robustCovariance(design, [1, 1, 0, -1, -1, 0], false, "hc0");
-      assert.ok(Array.isArray(covariance));
-      assert.ok(isSpreadsheetErrorValue(waldF([1, 2, 3], covariance, 0)), order.join(""));
-    });
-  });
 });
 
 describe("the Wald test's full-rank and parallel blocks (#525)", () => {
-  it("answers a full-rank block whose rounded determinant is tiny, as the exact scores find it full rank", () => {
+  it("answers a near-singular full-rank block's F as the doubles' covariance gives it, however the exact Gram rounds", () => {
+    NEAR_SINGULAR_CASES.forEach(({ tiny, top, bottom }) => {
+      const rows = [
+        [tiny, 1, top],
+        [-tiny, 1, top],
+        [2, 0, bottom],
+        [0, 0, bottom],
+      ];
+      const fOf = (rule: string, cells: (number | string)[][]): unknown =>
+        spilledBeside(`=OLS(A1:A4,B1:C4,FALSE,FALSE,${rule})`, cells).find((row) => row[0] === "F-statistic")?.[1];
+      assert.equal(fOf('"hc0"', rows), 1, `${tiny}`);
+      assert.equal(fOf('"hc1"', rows), 1 / 2, `${tiny}`);
+    });
+  });
+
+  it("scales the covariance the Wald test reads with the covariance itself", () => {
+    const scaledBlock = scaledCovariance(withWaldCovariance([[1]], [[3]]), 2);
+    assert.ok(Array.isArray(scaledBlock));
+    assert.deepEqual([scaledBlock.map((row) => [...row]), waldCovarianceOf(scaledBlock)], [[[2]], [[6]]]);
+  });
+
+  it("answers a full-rank block whose rounded determinant is tiny, as the doubles' covariance gives it", () => {
     const tiny = 2 ** -25;
     const rows = [
       [tiny, 1, 1],
@@ -212,13 +220,11 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     assert.equal(f, 1);
   });
 
-  it("answers #NUM! for a Wald test whose scores are parallel, however many rows repeat them", () => {
+  it("answers #NUM! for a Wald test whose scores are parallel, as the doubles' covariance does", () => {
     const rows = Array.from({ length: PARALLEL_REPEATS }, () => PARALLEL_ROWS).flat();
     const end = rows.length;
     const fStatistic = (cells: (string | number)[][], formula: string): unknown => spilledBeside(formula, cells).find((row) => row[0] === "F-statistic")?.[1];
     ['"hc0"', '"HAC:0"'].forEach((rule) => assert.equal(fStatistic(rows, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,${rule})`), "#NUM!", rule));
-    const singletons = rows.map((row, at) => [...row, at + 1]);
-    assert.equal(fStatistic(singletons, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,"cluster",D1:D${end})`), "#NUM!", "singleton clusters");
     const far = rows.map((row) => row.map((value) => value * FAR_SCALE));
     assert.equal(fStatistic(far, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,"hc0")`), "#NUM!", "past the plain range");
   });

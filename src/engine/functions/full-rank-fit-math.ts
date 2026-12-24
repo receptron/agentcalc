@@ -7,7 +7,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { inverseNormal, scoreCovariance, type ScoreRule } from "./cluster-hac-covariance-math";
-import { withRanks, type RankedCovariance } from "./exact-rank-math";
+import { mappedWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 import type { ScoreSource } from "./exact-scores-math";
 import { orthogonalise, unitUpperInverse } from "./linest-math";
 import { dot, projectedOut } from "./projection";
@@ -56,9 +56,9 @@ export function baseCovariance(
   return scoreCovariance(design, residuals, withConstant, rule, source);
 }
 
-/** A covariance times a positive factor, its error and its exact verdicts on singular blocks kept. */
-export const scaledCovariance = (covariance: Read<RankedCovariance>, factor: number): Read<RankedCovariance> =>
-  isSpreadsheetErrorValue(covariance) ? covariance : withRanks(scaled(covariance, factor), covariance);
+/** A covariance times a factor, its error and the covariance its Wald test reads scaled alike. */
+export const scaledCovariance = (covariance: Read<WaldCovariance>, factor: number): Read<WaldCovariance> =>
+  isSpreadsheetErrorValue(covariance) ? covariance : mappedWaldCovariance(covariance, (matrix) => scaled(matrix, factor));
 
 /** 1 − Σe² over the total sum of squares, about the mean with a constant (Σy² without); a total of 0
  *  is #NUM!. */

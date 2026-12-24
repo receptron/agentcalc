@@ -49,8 +49,8 @@
   response's exact residuals before its outer product, so a score the exact fit makes 0 stays 0 and a small one keeps
   its digits, where each variance in the fit's working units is a double. Weighted fits, `PANELOLS` with effects,
   `IV2SLS` and larger designs keep the previous covariance arithmetic
-  ([#595](https://github.com/receptron/agentcalc/issues/595)). On the exact path a robust Wald test is `#NUM!` where
-  the exact scores make its block singular. In the issue's design `DID`'s clustered constant has the exact error
+  ([#595](https://github.com/receptron/agentcalc/issues/595)). The robust Wald F still reads the previous covariance
+  arithmetic. In the issue's design `DID`'s clustered constant has the exact error
   √1.75·2^-30 instead of 0 ([#525](https://github.com/receptron/agentcalc/issues/525)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).
 - Fixed: `HAMILTON.FILTER` refined its fit by projecting the residuals as rounded, so a tiny trend beside large targets took their rounding for a correction: `=HAMILTON.FILTER({0;0;0;0;1;7.77156117237609E-16;-1;0},4,1)` gave a trend of 1.8041124150158774E-16 where the targets' mean, and now the trend, is 1.9428902930940225E-16. The residual is now carried with each difference's exact rounding error and its projection weights are summed with both parts compensated, so the refinement no longer takes the differences' rounding for a correction ([#494](https://github.com/receptron/agentcalc/issues/494)).
