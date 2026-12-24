@@ -1,5 +1,5 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525): every variance is a sum of
-// squares in the coefficients' coordinates, cluster's and HAC's rows summed exactly in the basis first. The reference
+// squares in the coefficients' coordinates, the scores formed exactly before they are rounded. The reference
 // diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";

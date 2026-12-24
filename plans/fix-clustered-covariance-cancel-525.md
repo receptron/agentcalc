@@ -9,26 +9,29 @@ cancel was lost: DID's constant in the issue's design had standard error 0 and `
 
 ## Change
 
-`score-rows-math.ts` builds the middle of every sandwich as a Gram matrix of rows in the coefficients' coordinates.
+The middle of every sandwich is the Gram matrix of rows in the coefficients' coordinates, so every variance is a sum
+of squares. The rows are formed exactly and rounded once.
 
-- `basisRows`: each observation's basisⱼᵢ · factorᵢ, held exactly as its rounded product and that product's error.
-  Nothing is divided by D yet. The factor is the residual for the score rules.
-- Cluster (`groupRows`) sums those rows within each group, and HAC (`windowRows`) sums them over every run of up to
-  L + 1 neighbours, the ends' shorter runs included. Each coordinate is an exact sum kept as partials, and a run is
-  the previous run with its next row added and its first taken away, exactly. A pair l apart shares L + 1 − l runs,
-  so the runs' outer products over L + 1 are the Bartlett kernel's lag products. A group whose scores cancel exactly
-  is a zero row, as it was on main.
-- `coefficientRows` takes each row into the coefficients' coordinates with the weights R⁻¹ⱼ / Dⱼ, in one
-  compensated dot product over the partials.
-- HC (`influenceRows`): each observation's influence Σⱼ R⁻¹ⱼ basisⱼᵢ / Dⱼ, which is 0 where it lies within the
-  rounding its terms' sizes allow. Otherwise a design's exactly zero influence, squared beside a large residual,
-  would be read as a variance.
-- `weightedGram` sums ωᵢ uᵢuᵢᵀ in doubles where no term can overflow. Elsewhere `wide-sum-math.ts` carries the
-  exponent apart, so a middle near the largest double does not overflow on the way and a small cross term beside it
-  is kept.
-- `waldF` refuses a tested block that is singular to rounding (`isSingularToRounding`): a pivot no larger than the
-  rounding of its variance. Without that check, a rank-one cluster covariance's rounded Gram matrix could pass the
-  inverse's exact-zero pivot test.
+- `exact-scores-math.ts` reads each design column and the residuals bit for bit as whole numbers at one power of
+  two. XᵀX of those whole numbers, G, is reduced by fraction-free Gauss-Jordan to det(G) and adj(G), exactly.
+- Each observation's residual times its design row is an exact whole-number row. Cluster (`groupSums`) sums those
+  rows within each group, and HAC (`windowSums`) over every run of up to L + 1 neighbours, the ends' shorter runs
+  included, each run the previous one with its next row added and its first taken away. A pair l apart shares
+  L + 1 − l runs, so the runs' outer products over L + 1 are the Bartlett kernel's lag products. HC uses each row on
+  its own.
+- `coefficientScores` takes each row into the coefficients' coordinates as adj(G)·S / det(G), with the columns'
+  powers of two restored. The numerator and denominator are whole numbers, so the score is rounded only where it
+  becomes a double, within two units in the last place. A score that is exactly 0 stays 0: a group whose scores
+  cancel, or a constant that is an exact cell mean. A small score that cancels from large terms keeps its digits,
+  and the transform has no reciprocal of Σx² to overflow.
+- HC's weights no longer square the residuals, which are already in the scores: 1 for HC0, n/df for HC1, and
+  1/(1 − h) or its square for HC2 and HC3.
+- `weightedGram` sums ωᵢ uᵢuᵢᵀ in doubles where every score, weight and factor lies well inside the doubles' range,
+  which is main's arithmetic. Elsewhere `wide-sum-math.ts` carries the exponent apart, so a middle near the largest
+  double does not overflow on the way and a sum of subnormal terms keeps its digits.
+- `waldF` reads the tested block as correlations and eliminates the largest remaining pivot first
+  (`isSingularToRounding`). A pivot within rounding of 1 makes the block singular, and so does a variance that is
+  not positive. Read as correlations, the block's own scale can neither overflow nor underflow the test.
 
 ## Scope
 
@@ -51,7 +54,19 @@ finite-difference Hessian and score covariance, a different computation, and is 
   x, has error 0. HC's constant that is a mean of identical outcomes has error 0. A clustered Wald test whose group
   scores have rank 1 is `#NUM!` at several x ranges. HAC scores near the largest double give a finite middle, and a
   small cross term beside them survives.
-- `tests/engine/test_scoreRows.ts` checks the run sums against direct sums over generated rows, the exact zero of a
-  cancelling group, the Gram matrix's plain and carried paths, and the rounding test on singular and regular blocks.
-- On large HAC inputs with few lags the exact sums cost a small constant factor over main. With many lags the
-  rolling runs are cheaper than main's lag products.
+- `tests/engine/test_covarianceExactScores.ts` checks the following:
+  - HC keeps a constant's small variance on a shifted binary predictor.
+  - Cluster and HAC give a constant that is an exact cell mean a variance of 0.
+  - A reciprocal of Σx² that would overflow, group or run sums past the largest double, and a variance that is the
+    smallest double all come out right.
+  - The Wald test answers a full-rank block at extreme scales and gives `#NUM!` for a singular one and for a
+    rank-two HC0 block in every order.
+- `tests/engine/test_scoreRows.ts` checks the following:
+  - Exact reading and adj(G)·G = det(G)·I over generated designs.
+  - The quotient's rounding at any range.
+  - The run sums against direct sums.
+  - The Gram matrix's plain and carried paths.
+  - The rounding test.
+- Cost: the scores are BigInt arithmetic. Per row it grows with the square of the column count, so HC and HAC with
+  few lags cost a constant factor over main's doubles on large fits. With many lags the rolling runs are cheaper than
+  main's lag products. The timing is in the PR thread, pinned to its commit.

@@ -4,11 +4,11 @@
 
 - Fixed: a clustered, HAC or heteroskedasticity-robust standard error far smaller than the outcomes cancelled to 0, so
   t and p answered `#NUM!` (`PANELOLS`, `IV2SLS`, `DID` and the regressions' robust options). Every variance is now
-  a sum of squares in the coefficients' coordinates. Cluster's group sums and HAC's sums over runs of L + 1
-  neighbours are formed exactly from the basis times the residuals, so a group whose scores cancel still adds nothing;
-  an HC influence within the rounding of its terms is 0; a Wald test whose covariance is singular to rounding is
-  `#NUM!`; and a middle near the largest double no longer overflows on the way. In the issue's design `DID`'s
-  clustered constant has the exact error √1.75·2^-30 instead of 0
+  a sum of squares in the coefficients' coordinates. The scores are formed exactly from the design and residuals
+  before they are rounded, and cluster's group sums and HAC's sums over runs of L + 1 neighbours are exact too. A score
+  that is exactly 0 stays 0, a small one keeps its digits, and no step leaves the number range where the answer does
+  not. A robust Wald test whose covariance is singular to rounding is `#NUM!`. In the issue's design `DID`'s clustered
+  constant has the exact error √1.75·2^-30 instead of 0
   ([#525](https://github.com/receptron/agentcalc/issues/525)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).
 - Fixed: `HAMILTON.FILTER` refined its fit by projecting the residuals as rounded, so a tiny trend beside large targets took their rounding for a correction: `=HAMILTON.FILTER({0;0;0;0;1;7.77156117237609E-16;-1;0},4,1)` gave a trend of 1.8041124150158774E-16 where the targets' mean, and now the trend, is 1.9428902930940225E-16. The residual is now carried with each difference's exact rounding error and its projection weights are summed with both parts compensated, so the refinement no longer takes the differences' rounding for a correction ([#494](https://github.com/receptron/agentcalc/issues/494)).
