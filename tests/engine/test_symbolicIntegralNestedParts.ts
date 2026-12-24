@@ -20,7 +20,7 @@ describe("INTEG.TEXT's by-parts sum where its expanded coefficients would pass 1
     assert.equal(integralOf("x^3*EXP(x)"), "x^3*EXP(x) - 3*x^2*EXP(x) + 6*x*EXP(x) - 6*EXP(x)");
     assert.ok(String(integralOf("x^20*SIN(x)")).startsWith("-(x^20*COS(x)) - 20*(-(x^19*SIN(x)) - 19*(x^18*COS(x) - 18*("));
     assert.ok(String(integralOf("x^19*EXP(x/3)")).startsWith("3*(x^19*EXP(x/3)) - 57*(3*(x^18*EXP(x/3)) - 54*("));
-    // 1/a² is past 10^15 here and 1/a is not; with the constant 100000001 in front the expanded text is kept.
+    // The denominator of 1/a² is past 10^15 here and that of 1/a is not; with the constant 100000001 in front the expanded text is kept.
     assert.equal(integralOf("x*EXP(100000001*x)"), "1/100000001*(x*EXP(100000001*x)) - 1/100000001*(1/100000001*EXP(100000001*x))");
   });
 
@@ -31,6 +31,8 @@ describe("INTEG.TEXT's by-parts sum where its expanded coefficients would pass 1
       ["(x^25 - 3*x)*COSH(x + 1)", 6, 7],
       ["x^30*SIN(x)^2", 9, 10],
       ["x^50*SINH(x)", 30, 31],
+      // Both monomials matter on this interval, so a dropped one is caught.
+      ["(2*x^2-3)*SIN(2-100000001*x/100000000)", 0, 1],
     ].forEach(([body, a, b]) => assert.ok(integralMatches(String(body), String(integralOf(String(body))), Number(a), Number(b)), String(body)));
   });
 
