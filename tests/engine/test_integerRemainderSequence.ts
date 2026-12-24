@@ -10,9 +10,9 @@ import {
   polyExtendedGcd,
   polyGcd,
   polyMultiply,
-  type Fraction,
   type RationalPolynomial,
 } from "../../src/engine/functions/rational-polynomial-math.ts";
+import type { Fraction } from "../../src/engine/functions/rational-math.ts";
 import { pseudoDivision, subresultantCofactors, withoutContent } from "../../src/engine/functions/integer-remainder-sequence-math.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
