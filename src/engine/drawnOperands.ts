@@ -1,5 +1,5 @@
 /**
- * The operands of an expression over arrays with each built-in call that draws anew counted among them, so a draw
+ * The operands of an expression over arrays with its one built-in call that draws anew counted among them, so a draw
  * answering one value is calculated once and spread over the elements, as any scalar operand is (`{1;2;3}*RAND()`).
  */
 import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
@@ -7,12 +7,13 @@ import { answersAnew, calledNames } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { mayNameReference } from "./rangeArguments";
 import { namesHandedAlone } from "./pieceByPieceCalls";
+import { isCellReferenceName } from "./boundNames";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, and calls or hands
  *  over only built-in functions: an unknown or workbook function may answer anything, so it keeps its turn. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(call);
-  const [called, handed] = [calledNames(blanked), namesHandedAlone(blanked)];
+  const [called, handed] = [calledNames(blanked), namesHandedAlone(blanked).filter((name) => !isCellReferenceName(name))];
   return called.every(isBuiltIn) && handed.every(isBuiltIn) && [...called, ...handed].some(answersAnew);
 }
 
@@ -25,17 +26,18 @@ const countingDraws = (names: CallNames, isBuiltIn: (name: string) => boolean): 
 
 const callsNothing = (text: string): boolean => calledNames(blankedLiterals(text)).length === 0;
 
-/** The array operands of `formula`, with each drawing call `names` alone would not count marked `spreadDraw`. One is
- *  marked only while no call left in the formula's text stands before it, so nothing is calculated ahead of a call
- *  written earlier: its draw, its error or its chart keeps its turn. */
+/** The array operands of `formula`, with a drawing call `names` alone would not count marked `spreadDraw` when it is
+ *  the only call in the formula read as one value: no other call is left to keep its turn before or after it, so a
+ *  draw, an error or a chart is read in the order it was, and a failing draw is its error in its own place. */
 export function operandsSpreadingDraws(formula: string, names: CallNames, isBuiltIn: (name: string) => boolean): ArrayOperand[] {
   const tableStarts = new Set(arrayOperands(formula, names).map(({ start }) => start));
-  const state = { from: 0, inOrder: true };
-  return arrayOperands(formula, countingDraws(names, isBuiltIn)).flatMap((operand) => {
-    state.inOrder = state.inOrder && callsNothing(formula.slice(state.from, operand.start));
-    const table = tableStarts.has(operand.start);
-    if (table || state.inOrder) state.from = operand.end;
-    if (table) return [operand];
-    return state.inOrder ? [{ ...operand, spreadDraw: true }] : [];
-  });
+  const operands = arrayOperands(formula, countingDraws(names, isBuiltIn));
+  const draws = operands.filter(({ start }) => !tableStarts.has(start));
+  const tables = operands.filter(({ start }) => tableStarts.has(start));
+  if (draws.length !== 1 || !callsNothing(textBetween(formula, operands))) return tables;
+  return operands.map((operand) => (tableStarts.has(operand.start) ? operand : { ...operand, spreadDraw: true }));
 }
+
+/** `formula` with every operand taken out. */
+const textBetween = (formula: string, operands: ArrayOperand[]): string =>
+  operands.reduceRight((text, { start, end }) => text.slice(0, start) + text.slice(end), formula);

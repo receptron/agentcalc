@@ -208,29 +208,17 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
-  const { tables, failure } = readTables(operands, context, errors);
-  return failure === undefined ? evaluateOverTables(formula, operands, tables, context) : failedEverywhere(failure, tables, context);
+  return evaluateOverTables(formula, operands, tablesDrawnLast(operands, context, errors), context);
 }
 
-/** Each operand's table, in order; a spread draw that fails stops the draws after it, as a failing call stops the
- *  formula's own reading, and is the failure every element then answers. */
-function readTables(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): { tables: OperandTable[]; failure?: SpreadsheetError } {
-  return operands.reduce<{ tables: OperandTable[]; failure?: SpreadsheetError }>(
-    (read, operand) => {
-      if (read.failure !== undefined && operand.spreadDraw === true) return read;
-      const table = operandTable(operand, context, errors);
-      const failed = operand.spreadDraw === true && isSpreadsheetErrorValue(table.value) ? table.value : undefined;
-      return { tables: [...read.tables, table], failure: read.failure ?? failed };
-    },
-    { tables: [] },
-  );
-}
-
-/** `failure` in every element of the tables' combined shape. */
-function failedEverywhere(failure: SpreadsheetError, tables: OperandTable[], context: EvaluatorContext): FormulaValue {
-  const shape = combinedShape(tables.map((table) => table.shape));
-  const table = Array.from({ length: shape.rows }, () => Array.from({ length: shape.columns }, () => failure));
-  return answerKeepingOneCell(table, keepsOneCell(tables, context));
+/** Each operand's table, a spread draw read after every other, as each element would read it after the tables. */
+function tablesDrawnLast(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] {
+  const tables: OperandTable[] = [];
+  const drawnLast = [...operands.entries()].sort(([, first], [, second]) => Number(first.spreadDraw === true) - Number(second.spreadDraw === true));
+  drawnLast.forEach(([index, operand]) => {
+    tables[index] = operandTable(operand, context, errors);
+  });
+  return tables;
 }
 
 /** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
