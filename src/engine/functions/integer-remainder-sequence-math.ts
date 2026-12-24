@@ -6,6 +6,8 @@
  * monic, are the same. Pure.
  */
 
+import { integersProvedCoprime } from "./modular-polynomial-math";
+
 export type IntegerPolynomial = readonly bigint[];
 
 const trimmed = (p: readonly bigint[]): bigint[] => p.slice(0, p.findLastIndex((c) => c !== 0n) + 1);
@@ -95,12 +97,14 @@ const LONGEST_SUBRESULTANT_DROP = 1;
 
 /** A primitive multiple of gcd(a, b): the subresultant sequence without cofactors, its last member without its
  *  content. Its exact divisions bound the coefficients without a content gcd at every step, which dominates the work
- *  for long coefficients. A pair whose remainder needs no scaling is divided so first, as the sequence would carry
+ *  for long coefficients. A pair proved coprime modulo a prime is answered at once, as its sequence may carry large
+ *  powers of leading coefficients to reach a constant. A pair whose remainder needs no scaling is divided so first, as the sequence would carry
  *  powers of a leading coefficient that divides anyway. Where a member's degree drops by more than one, the pair is
  *  reduced instead and the sequence starts again from the reduced pair; where a division is not exact, the primitive
  *  sequence answers. */
 export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
   const pair = a.length >= b.length ? { high: withoutContent(a), low: withoutContent(b) } : { high: withoutContent(b), low: withoutContent(a) };
+  if (pair.low.length > 0 && integersProvedCoprime(pair.high, pair.low)) return [1n];
   while (pair.low.length > 0) {
     const exact = exactRemainder(pair.high, pair.low);
     if (exact !== null) {

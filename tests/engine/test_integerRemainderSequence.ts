@@ -21,6 +21,7 @@ import {
   withoutContent,
 } from "../../src/engine/functions/integer-remainder-sequence-math.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { integersProvedCoprime } from "../../src/engine/functions/modular-polynomial-math.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const SEED = 505;
@@ -158,6 +159,7 @@ describe("integer-remainder-sequence-math", () => {
 const DENSE_LENGTH = 61;
 const LONG_PAIRS = 400;
 const RECIPROCAL_TERMS = 2000;
+const LARGE_POWER = 980n;
 const RECIPROCAL_BASE = 999999;
 const HUGE = 1e150;
 const generator = { state: 505 };
@@ -196,6 +198,20 @@ describe("the issue's dense degree-60 cells answer", () => {
     );
     const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
     assert.equal(polyGcd(asFractions(shifted(511)), asFractions(twiceAndSum)).length, shared.length);
+  });
+  it("a coprime pair of large-coefficient Fibonacci-like polynomials is answered without its sequence", () => {
+    const start = 2n ** LARGE_POWER;
+    const chain = [[start], [1n, start]];
+    Array.from({ length: DENSE_LENGTH - 2 }).forEach(() => chain.push(integerSum([0n, ...(chain.at(-1) ?? [])], chain.at(-2) ?? [])));
+    const [last = [], before = [], third = []] = [chain.at(-1), chain.at(-2), chain.at(-4)];
+    const partner = integerSum(
+      before.map((c) => 2n * c),
+      third.map((c) => -c),
+    );
+    const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
+    assert.deepEqual(polyGcd(asFractions(last), asFractions(partner)), [fraction(1n)]);
+    assert.ok(integersProvedCoprime(last, partner));
+    assert.ok(!integersProvedCoprime(integerProduct(last, [1n, 1n]), integerProduct(partner, [1n, 1n])));
   });
   it("the gcd of a long polynomial of distinct denominators with 1 is 1", () => {
     const reciprocals = Array.from({ length: RECIPROCAL_TERMS }, (_, i) => fraction(1n, BigInt(RECIPROCAL_BASE - 2 * i)));
