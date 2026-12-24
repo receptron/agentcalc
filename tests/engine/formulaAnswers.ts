@@ -63,6 +63,15 @@ export function spilledBeside(formula: string, rows: readonly (readonly StoredCe
   return cellsBeside(formula, rows).filter((row) => row.some((cell) => cell !== ""));
 }
 
+/** The block a formula spills beside `rows`, up to its last filled row and column, blanks inside it kept. */
+export function spilledBlockBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[][] {
+  const cells = cellsBeside(formula, rows);
+  const filled = (row: readonly CellValue[]): number => row.reduce<number>((last, cell, c) => (cell === "" ? last : c + 1), 0);
+  const height = cells.reduce<number>((last, row, r) => (filled(row) > 0 ? r + 1 : last), 0);
+  const width = cells.reduce((widest, row) => Math.max(widest, filled(row)), 0);
+  return cells.slice(0, height).map((row) => Array.from({ length: width }, (_, c): CellValue => row[c] ?? ""));
+}
+
 /** The cells of a `rows` × `columns` block from A1, row by row. */
 /** The column a formula spills beside `rows`, blanks inside it kept; anything in a further column fails. */
 export function spilledColumnBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[] {
