@@ -92,14 +92,13 @@ function calculated(formula: string, rows: readonly (readonly StoredCellValue[])
 }
 
 // Recorded on main (2916334b): a range whose reading draws, hands a function by name, draws a chart, reads database
-// criteria, or fails beyond a formula error is read again by the call, as before. The MAP answers are recorded where a
-// draw handed by name stopped being decided ahead (#539); the call still reads that range again (#228).
+// criteria, or fails beyond a formula error is read again by the call, as before.
 describe("a range the call reads again, as on main", () => {
   const cases: readonly (readonly [string, readonly (readonly StoredCellValue[])[], unknown])[] = [
     ["=TRIMRANGE(SAMPLE({1;2;3;4;5},2))", [], { answers: [5, 2], charts: undefined, errors: [] }],
     ['=INDEX(TRIMRANGE(SAMPLE({1;2;3;4;5},2)),2)&"|"&RAND()', [], { answers: ["1|0.49131939932704"], charts: undefined, errors: [] }],
-    ["=TRIMRANGE(MAP({1;1},{100;100},RANDBETWEEN))", [], { answers: [74, 11], charts: undefined, errors: [] }],
-    ['=INDEX(TRIMRANGE(MAP({1;1},{100;100},RANDBETWEEN)),2)&"|"&RAND()', [], { answers: ["50|0.703946511261165"], charts: undefined, errors: [] }],
+    ["=TRIMRANGE(MAP({1;1},{100;100},RANDBETWEEN))", [], { answers: [18, 30], charts: undefined, errors: [] }],
+    ['=INDEX(TRIMRANGE(MAP({1;1},{100;100},RANDBETWEEN)),2)&"|"&RAND()', [], { answers: ["7|0.482150837546214"], charts: undefined, errors: [] }],
     ["=TRIMRANGE(SPARKLINE({1,2}),LEN(SPARKLINE({3,4})))", [], { answers: [""], charts: [[1, 2]], errors: [] }],
     ["=TRIMRANGE(ABS(1,2))", [], { answers: ["#ERROR!"], charts: undefined, errors: ["ABS accepts at most 1 argument"] }],
     [

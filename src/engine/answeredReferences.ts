@@ -12,10 +12,7 @@ import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors"
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
-import { alikeReferenceOf, drawnChoiceInPlace, referenceNamedBy } from "./functions/chosenArgument";
-import { calledNames } from "./answersAlike";
-import { handsDrawWithoutReference } from "./drawnChoiceText";
-import { blankedLiterals } from "./percentOperator";
+import { alikeReferenceOf, holdsDrawnChoice, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
@@ -31,8 +28,8 @@ import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
-  // A draw handed by name is decided once where it is read (`drawnChoiceInPlace`), never ahead of that reading.
-  if (!isCellEmpty || handsDrawWithoutReference(text, (name) => functionRegistry.isBuiltIn(name))) return null;
+  // A drawn choice is decided where it is read, never ahead of that reading.
+  if (!isCellEmpty || holdsDrawnChoice(text)) return null;
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
@@ -144,32 +141,14 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
  *  written as the reference, read as it is; a call that is the whole formula stays, as a cell showing
  *  it shows 0 for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
-  const decided = operandsDecidedInOrder(formula, operands, context);
   // A union's areas are told apart before its operands are read, so a slice in one stays as written there.
   const inList = writesList(formula);
   return operands.reduceRight((text, { kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
-    const chosen = decided.get(start);
-    const operand = chosen ?? formula.slice(start, end);
+    const operand = formula.slice(start, end);
     const reference = kind !== "call" || whole ? null : (referenceAnsweredBy(operand, context) ?? (inList ? null : slicedReferenceBy(operand, context)));
-    const written = reference ?? (chosen === undefined ? null : `(${chosen})`);
-    return written === null ? text : text.slice(0, start) + written + text.slice(end);
+    return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
   }, formula);
-}
-
-/** What each call operand that is a drawn choice (`drawnChoiceInPlace`) chose, by its start, decided left to right
- *  while nothing before it in the formula calls anything, so deciding it first keeps every draw in its order. */
-function operandsDecidedInOrder(formula: string, operands: ArrayOperand[], context: EvaluatorContext): Map<number, string> {
-  const decided = new Map<number, string>();
-  const state = { from: 0, inOrder: true };
-  operands.forEach(({ kind, start, end, text }) => {
-    if (!state.inOrder || kind !== "call" || (start === 0 && end === formula.length)) return;
-    const chosen = callsNothing(formula.slice(state.from, start)) ? drawnChoiceInPlace(text, context) : null;
-    if (chosen !== null) decided.set(start, chosen);
-    state.inOrder = callsNothing(chosen ?? formula.slice(state.from, end));
-    state.from = end;
-  });
-  return decided;
 }
 
 /** Whether `formula` is a bracketed list of more than one part (`(TAKE(A1:A2,1),A3)`), as a union is written. */
@@ -186,29 +165,12 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return argumentsDecidedInOrder(name, args.map(withoutGroupingBrackets), context).map(
-    (arg, place) => referenceAnsweredBy(arg, context) ?? slicedArgument(name, place, arg, context) ?? arg,
-  );
+  return args.map(withoutGroupingBrackets).map((arg, place) => referenceAnsweredBy(arg, context) ?? slicedArgument(name, place, arg, context) ?? arg);
 }
 
 /** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
 function slicedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string | null {
   return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
-
-/** Each argument that is a drawn choice (`drawnChoiceInPlace`) written as what it chose, decided left to right while
- *  no argument before it calls anything, so deciding it ahead of the call keeps every draw in its order; one `name`
- *  reads only when it needs it is left to that reading, and so is everything after it. */
-function argumentsDecidedInOrder(name: string, args: string[], context: EvaluatorContext): string[] {
-  const state = { inOrder: true };
-  return args.map((arg, place) => {
-    if (!state.inOrder) return arg;
-    const chosen = readsArgumentWhenNeeded(name, place) ? null : drawnChoiceInPlace(arg, context);
-    state.inOrder = !readsArgumentWhenNeeded(name, place) && callsNothing(chosen ?? arg);
-    return chosen ?? arg;
-  });
-}
-
-const callsNothing = (text: string): boolean => calledNames(blankedLiterals(text)).length === 0;
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };

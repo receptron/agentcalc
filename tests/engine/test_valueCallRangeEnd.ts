@@ -125,7 +125,7 @@ describe("a range argument ending at a call that draws", () => {
     assert.equal(answer("=MATCH(IF(RAND()<0.5,NA(),1),A1:RAND(),0)"), answer("=IF(RAND()<0.5,NA(),1)") === 1 ? "#VALUE!" : "#N/A");
     assert.equal(answer("=MATCH(IF(SUM(SAMPLE(A1:A10,1))<90,NA(),1),A1:RAND(),0)"), "#VALUE!");
     assert.equal(drawAfter("MATCH(SUM(SAMPLE(A1:A5,1)),A1:RAND(),0)"), drawAfterWritten("0*RAND()*RAND()"));
-    const drawnChoice = answer('=LET(c,IF(REDUCE(1,{100},RANDBETWEEN)<50,NA(),1),IF(ISNA(c),"#N/A",c))');
+    const drawnChoice = answer("=IF(REDUCE(1,{100},RANDBETWEEN)<50,NA(),1)");
     assert.equal(answer("=MATCH(IF(REDUCE(1,{100},RANDBETWEEN)<50,NA(),1),A1:RAND(),0)"), drawnChoice === 1 ? "#VALUE!" : "#N/A");
   });
 

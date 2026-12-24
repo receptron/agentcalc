@@ -6,7 +6,6 @@
 import { blankedLiterals } from "./percentOperator";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { isBareName, writtenNames } from "./calledText";
-import { bindingScopes, isBoundAt } from "./bindingScopes";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -35,11 +34,7 @@ export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolea
   return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
 }
 
-/** Whether `text` hands a function that answers anew to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`), which
- *  `evaluatesAlike` does not see; a name a LET or LAMBDA binds there is its own value, no function's. */
-export function handsDrawByName(text: string): boolean {
-  const scopes = bindingScopes(text);
-  return writtenNames(text).some(
-    (written) => isBareName(written) && answersAnew(written.name) && !isBoundAt(scopes, written.name.toUpperCase(), written.start),
-  );
-}
+/** Whether `text` hands a function that answers anew to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`), which draws
+ *  as a call of it does though `evaluatesAlike` sees no call. Read by spelling, so a LET or LAMBDA name spelled so counts. */
+export const handsDrawByName = (text: string): boolean =>
+  writtenNames(blankedLiterals(text)).some((written) => isBareName(written) && answersAnew(written.name));

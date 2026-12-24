@@ -1,6 +1,6 @@
-// A choice that hands a draw to a helper by name (`IF(REDUCE(1,{100},RANDBETWEEN)>70,…)`) is decided once and read as
-// what it chose, by INDEX, the concentration functions, the series readers and LET alike (#539): the answer is the one
-// the chosen branch written out gives, and a later draw in the cell is the second.
+// A choice that hands a draw to a helper by name (`IF(REDUCE(1,{100},RANDBETWEEN)>70,…)`) and can answer no reference is
+// decided once, where it is read, by INDEX, the concentration functions, the series readers and LET alike (#539): the
+// answer is the one the chosen branch written out gives, and a later draw in the cell is the second.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -9,6 +9,7 @@ import { valuesOn } from "./formulaAnswers.ts";
 import { handsDrawByName } from "../../src/engine/answersAlike.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { holdsDrawnChoice, isDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
 
 const STORED = {
   name: "S",
@@ -31,6 +32,8 @@ const READERS = [
   "INDEX(RLE(%s),1,1)",
   "HHI(%s)",
   "GINI(%s)",
+  "THEIL.INDEX(%s)",
+  "INDEX(LORENZ(%s),2,2)",
   "INDEX(EMA(%s,0.5),1)",
   "INDEX(LINEST(%s),1,1)",
   "SUM(%s)",
@@ -79,6 +82,12 @@ describe("a choice handing a draw to a helper by name", () => {
     pairs.forEach(([formula, expected]) => assert.equal(answer(formula), expected, formula));
   });
 
+  it("leaves a range argument that is no choice read ahead for its error, as before", () => {
+    [`=COUNTIF(${HANDED_DRAW}/0,1)`, `=SUMIF(${HANDED_DRAW}/0,1)`, `=MATCH(1,${HANDED_DRAW}/0,0)`].forEach((formula) =>
+      assert.equal(answer(formula), "#DIV/0!", formula),
+    );
+  });
+
   it("stays a reference when it chooses one", () => {
     assert.equal(answer(`=LET(x,IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),ISREF(x))`), true);
     assert.equal(answer(`=ISREF(IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3))`), true);
@@ -87,12 +96,14 @@ describe("a choice handing a draw to a helper by name", () => {
 });
 
 describe("handsDrawByName", () => {
-  it("sees a drawing function handed by name", () => {
-    [HANDED_DRAW, "MAP({1},RAND)", "IF(TRUE,SCAN(0,{1},randbetween))", "LET(f,NOW,f())"].forEach((text) => assert.equal(handsDrawByName(text), true, text));
+  it("sees a drawing function handed by name, by its spelling", () => {
+    [HANDED_DRAW, "MAP({1},RAND)", "IF(TRUE,SCAN(0,{1},randbetween))", "LET(f,NOW,f())", "LET(rand,S!A1,rand)"].forEach((text) =>
+      assert.equal(handsDrawByName(text), true, text),
+    );
   });
 
   it("sees no draw that is called, quoted, a reference or another name", () => {
-    ["RAND()", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "RANDBETWEEN(1,2)", "S!A1", "", "RANDS", "TRUE", "LET(rand,S!A1,rand)"].forEach((text) =>
+    ["RAND()", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "RANDBETWEEN(1,2)", "S!A1", "", "RANDS", "TRUE"].forEach((text) =>
       assert.equal(handsDrawByName(text), false, text),
     );
   });
@@ -101,15 +112,42 @@ describe("handsDrawByName", () => {
 describe("answersNoReference", () => {
   const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 
-  it("sees no reference in logicals, built-in calls, functions handed by name and names bound in the text", () => {
-    [HANDED_DRAW, `IF(${HANDED_DRAW}>70,{1;2},TRUE)`, "LET(v,MAP({1},RAND),INDEX(v,1))", 'IF(TRUE,"S!A1")', ""].forEach((text) =>
-      assert.equal(answersNoReference(text, isBuiltIn), true, text),
-    );
+  it("sees no reference in logicals, built-in calls and functions handed by name", () => {
+    [HANDED_DRAW, `IF(${HANDED_DRAW}>70,{1;2},TRUE)`, 'IF(TRUE,"S!A1")', ""].forEach((text) => assert.equal(answersNoReference(text, isBuiltIn), true, text));
   });
 
-  it("sees a reference, a sheet, a defined name, a workbook function or INDIRECT", () => {
-    ["IF(TRUE,A1,1)", "IF(TRUE,S!A1,1)", "IF(TRUE,'My S'!A1,1)", "IF(TRUE,A:A,1)", "IF(TRUE,Sales,1)", "MYFN(1)", 'INDIRECT("A1")', "T1[C]"].forEach((text) =>
-      assert.equal(answersNoReference(text, isBuiltIn), false, text),
+  it("sees a reference, a sheet, a defined name, a workbook function, INDIRECT, or a LET or LAMBDA binding names", () => {
+    [
+      "LET(v,MAP({1},RAND),INDEX(v,1))",
+      "IF(TRUE,0,LET(randbetween,0,randbetween))",
+      "MAP({1},LAMBDA(rand,rand))",
+      "IF(TRUE,A1,1)",
+      "IF(TRUE,S!A1,1)",
+      "IF(TRUE,'My S'!A1,1)",
+      "IF(TRUE,A:A,1)",
+      "IF(TRUE,Sales,1)",
+      "MYFN(1)",
+      'INDIRECT("A1")',
+      "T1[C]",
+    ].forEach((text) => assert.equal(answersNoReference(text, isBuiltIn), false, text));
+  });
+});
+
+describe("isDrawnChoice and holdsDrawnChoice", () => {
+  const choice = `IF(${HANDED_DRAW}>70,{1;2},{3;4})`;
+
+  it("tell a choosing call handing a draw by name that can answer no reference, alone or held", () => {
+    assert.equal(isDrawnChoice(choice), true);
+    assert.equal(isDrawnChoice(`CHOOSE(${HANDED_DRAW},1,2)`), true);
+    [choice, `ABC.CLASS(${choice})`, `SUM(1,IF(TRUE,${choice},0))`].forEach((text) => assert.equal(holdsDrawnChoice(text), true, text));
+  });
+
+  it("leave any other call, a choice that may answer a reference and a draw called", () => {
+    [HANDED_DRAW, `INDEX(${choice},1)`, `IF(${HANDED_DRAW}>70,S!A1,1)`, "IF(RAND()>0.5,1,2)", "IF(TRUE,1,2)"].forEach((text) =>
+      assert.equal(isDrawnChoice(text), false, text),
+    );
+    [HANDED_DRAW, `IF(${HANDED_DRAW}>70,S!A1,1)`, `SUM(${HANDED_DRAW},1)`, "SUM(IF(RAND()>0.5,1,2))", ""].forEach((text) =>
+      assert.equal(holdsDrawnChoice(text), false, text),
     );
   });
 });

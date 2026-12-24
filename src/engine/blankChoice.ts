@@ -10,7 +10,6 @@ import { stripOuterParens } from "./outerParens";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { evaluatesAlike } from "./answersAlike";
-import { handsDrawWithoutReference } from "./drawnChoiceText";
 import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
@@ -117,7 +116,7 @@ export interface BlankChoiceReader extends Cells {
  *  (`f(1)` with f a LAMBDA), is no workbook function. */
 export function letEvaluatesAlike(text: string, args: string[], isBuiltIn: (name: string) => boolean): boolean {
   const bound = new Set(args.filter((_, at) => at % 2 === 0).map((name) => name.trim().toUpperCase()));
-  return evaluatesAlike(text, (name) => isBuiltIn(name) || bound.has(name)) && !handsDrawWithoutReference(text, isBuiltIn);
+  return evaluatesAlike(text, (name) => isBuiltIn(name) || bound.has(name));
 }
 
 // A deciding argument not read ahead stands as a table: every chooser reads a table there as deciding
@@ -129,7 +128,7 @@ const NOT_READ_AHEAD: CellArray = [];
 const readAhead =
   (evaluate: Evaluate, isBuiltIn: (name: string) => boolean): Evaluate =>
   (text) =>
-    evaluatesAlike(text, isBuiltIn) && !handsDrawWithoutReference(text, isBuiltIn) ? evaluate(text) : NOT_READ_AHEAD;
+    evaluatesAlike(text, isBuiltIn) ? evaluate(text) : NOT_READ_AHEAD;
 
 /** The empty cell the choosing call or the INDEX, OFFSET or INDIRECT call `text` answers, as its
  *  reference (`IF(TRUE,D1)` → `D1` when D1 is empty), or null: for any other call, for a filled cell

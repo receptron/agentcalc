@@ -29,7 +29,7 @@ import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
 import { recursionLimit } from "../recursionLimit";
-import { alikeReferenceOf, drawnChoiceInPlace } from "./chosenArgument";
+import { alikeReferenceOf } from "./chosenArgument";
 import { initialReference } from "./accumulatorStart";
 import {
   CALC_ERROR,
@@ -115,8 +115,6 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (lambda) return { name, lambda };
   const named = functionName(written);
   if (named !== null) return { name, text: named };
-  const decided = drawnChoiceInPlace(written, context);
-  if (decided !== null) return bindingFor(name, decided, context, holdings);
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.

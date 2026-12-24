@@ -9,7 +9,7 @@ import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { handsDrawWithoutReference } from "../drawnChoiceText";
-import { writtenValue } from "../aggregateCalculated";
+import { writtenNames } from "../calledText";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -277,17 +277,17 @@ export function argumentReading(arg: string, context: FunctionContext): Argument
 export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
-    evaluatesAlike(text, isBuiltIn) && !handsDrawWithoutReference(text, isBuiltIn) ? referenceNamedBy(text, context) : null;
+    evaluatesAlike(text, isBuiltIn) && !holdsDrawnChoice(text) ? referenceNamedBy(text, context) : null;
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 
-/** A choosing call that hands a draw to a helper by name, decided once and written as what it chose: the argument,
- *  the value or the error deciding it answered; null for any other text and a LET. The reader then reads what was
- *  chosen, so a reference choice stays a reference and nothing the decision drew is drawn again. */
-export function drawnChoiceInPlace(text: string, context: Omit<FunctionContext, "functionName">): string | null {
-  const name = callParts(text)?.name;
-  if (name === undefined || name === "LET" || !handsDrawWithoutReference(text, isBuiltIn)) return null;
-  const chosen = decidedChoice(text, { ...context, functionName: name });
-  if (chosen === null || typeof chosen === "string") return chosen;
-  return chosen.kind === "argument" ? chosen.text : writtenValue(chosen.value);
+/** Whether `text` is one choosing call (IF, CHOOSE, …; a LET is refused by its words) handing a draw to a helper by name
+ *  that can answer no reference (`handsDrawWithoutReference`): it is decided where it is read, as no probe ahead could
+ *  find a reference in it. */
+export const isDrawnChoice = (text: string): boolean => callParts(text) !== null && handsDrawWithoutReference(text, isBuiltIn);
+
+/** Whether `text` holds a drawn choice (`isDrawnChoice`) anywhere in it, which only its own reading may decide. */
+export function holdsDrawnChoice(text: string): boolean {
+  const blanked = blankedLiterals(text);
+  return writtenNames(blanked).some(({ start, callOpen }) => callOpen !== -1 && isDrawnChoice(text.slice(start, closingBracket(blanked, callOpen) + 1)));
 }
