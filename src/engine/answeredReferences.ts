@@ -136,8 +136,8 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
   }, formula);
 }
 
-// These evaluate an argument only when they need it, so one is never evaluated ahead for them; ISOMITTED never does.
-const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL, "ISOMITTED"]);
+// These evaluate an argument only when they need it, so one is never evaluated ahead for them.
+const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
 
 /** A function's arguments, a choosing call that answers a reference handed over as that reference, as
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */

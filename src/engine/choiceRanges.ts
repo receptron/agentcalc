@@ -29,7 +29,7 @@ import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
-import { heldBackPositions, insidePieceByPieceCall, isOmittedArgumentPositions } from "./pieceByPieceCalls";
+import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -81,7 +81,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
-  if (insidePieceByPieceCall(blanked, start) || isOmittedArgumentPositions(blanked)[start] === true) return text;
+  if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
   const cell = chosenCell(call, caughtEvaluate(context), context, readsChosenCallAhead(text, blanked, start, close));

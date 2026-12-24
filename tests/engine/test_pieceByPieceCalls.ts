@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import {
   computesAnOffsetBase,
   heldBackPositions,
-  isOmittedArgumentPositions,
   namesHandedAlone,
   insidePieceByPieceCall,
   namesPieceByPieceCall,
@@ -87,35 +86,6 @@ describe("heldBackPositions", () => {
     assert.deepEqual(heldBackPositions(""), []);
     assert.deepEqual(heldBackPositions(")IF("), [false, false, false, false]);
     assert.equal(heldBackPositions("IF(1,2)").length, "IF(1,2)".length);
-  });
-});
-
-const omittedAt = (formula: string, piece: string): boolean | undefined => isOmittedArgumentPositions(blankedLiterals(formula))[formula.indexOf(piece)];
-
-describe("isOmittedArgumentPositions", () => {
-  it("holds ISOMITTED's argument at any depth and in any case, and nothing else", () => {
-    assert.equal(omittedAt("ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), true);
-    assert.equal(omittedAt("isomitted(SUM(OFFSET(A1,1,0)))", "OFFSET"), true);
-    assert.equal(omittedAt("ABS(ISOMITTED((A1:OFFSET(A1,1,0))))", "OFFSET"), true);
-    assert.equal(omittedAt("IF(c,OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt("XLOOKUP(1,A1,A1,OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt("ISOMITTED(1)+OFFSET(A1,1,0)", "OFFSET"), false);
-    assert.equal(omittedAt("NOTISOMITTED(OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt('SUM("ISOMITTED(",OFFSET(A1,1,0))', "OFFSET"), false);
-  });
-
-  it("holds only a call written as one: not a name ending in ISOMITTED, nor a space before its bracket", () => {
-    assert.equal(omittedAt("税ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt("1ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt("X.ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt("ISOMITTED (OFFSET(A1,1,0))", "OFFSET"), false);
-    assert.equal(omittedAt("1+ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), true);
-    assert.equal(omittedAt("$ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), true);
-  });
-
-  it("answers one position per unit, and none for empty text", () => {
-    assert.deepEqual(isOmittedArgumentPositions(""), []);
-    assert.equal(isOmittedArgumentPositions("ISOMITTED(1)").length, "ISOMITTED(1)".length);
   });
 });
 
@@ -213,7 +183,7 @@ const computesByReading = (text: string): boolean =>
       char === "(" && CALL_NAME_BEFORE.test(text.slice(0, at)) && openAt(text, at).some(({ name, argument }) => name === "OFFSET" && argument === 0),
   );
 
-const CALL_NAMES = ["IF", "LET", "SUM", "FILTER", "XLOOKUP", "OFFSET", "LAMBDA.APPLY", "IFNA", "ISOMITTED", "X1", "税ISOMITTED", ""];
+const CALL_NAMES = ["IF", "LET", "SUM", "FILTER", "XLOOKUP", "OFFSET", "LAMBDA.APPLY", "IFNA", "ISOMITTED", "X1", ""];
 const PIECES = ["A1", "1", ",", "(", ")", " ", "B$2", "{", "}"];
 
 /** Random formula-like text: calls, groups, commas and operands, brackets sometimes left open or closed twice. */
@@ -237,23 +207,6 @@ function openAt(text: string, at: number): { name: string; argument: number }[] 
   return open;
 }
 
-const ENDS_IN_ISOMITTED = /ISOMITTED$/i;
-const ENDS_IN_NAME_CHARACTER = /[\p{L}\p{N}_.]$/u;
-
-/** Whether the bracket opening at `at` of `text` is an ISOMITTED call's: the name right before it, starting a name. */
-const opensIsOmitted = (text: string, at: number): boolean =>
-  ENDS_IN_ISOMITTED.test(text.slice(0, at)) && !ENDS_IN_NAME_CHARACTER.test(text.slice(0, at - "ISOMITTED".length));
-
-/** isOmittedArgumentPositions' answer at `at`, read from `text` before it alone. */
-function insideIsOmittedByReading(text: string, at: number): boolean {
-  const open: boolean[] = [];
-  [...text.slice(0, at)].forEach((char, index) => {
-    if (char === "(" || char === "{") open.push(char === "(" && opensIsOmitted(text, index));
-    else if (char === ")" || char === "}") open.pop();
-  });
-  return open.includes(true);
-}
-
 /** heldBackPositions' answer at `at`, read from `text` before it alone. */
 const heldByReading = (text: string, at: number): boolean =>
   openAt(text, at).some(({ name, argument }) => EVERY_ARGUMENT.includes(name) || LAZY_ARGUMENT[name] === argument);
@@ -267,14 +220,6 @@ describe("generated: heldBackPositions", () => {
     Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) => {
       const held = heldBackPositions(text);
       held.forEach((isHeld, at) => assert.equal(isHeld, heldByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`));
-    });
-  });
-
-  it(`answers ISOMITTED's argument at each position as that position read on its own (seed ${seed})`, () => {
-    const random = seededRandom(seed);
-    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) => {
-      const held = isOmittedArgumentPositions(text);
-      held.forEach((isHeld, at) => assert.equal(isHeld, insideIsOmittedByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`));
     });
   });
 

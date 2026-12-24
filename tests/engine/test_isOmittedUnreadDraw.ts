@@ -1,5 +1,5 @@
-// ISOMITTED reads its argument's text alone, so a reference call inside it is never resolved ahead: a draw there is
-// not taken, and the draws after it are those main took without it. Answers are as on main (6512a059).
+// ISOMITTED reads its argument's text alone, so nothing inside it is calculated, chosen or read ahead: a draw there is
+// not taken, and the draws after it are those taken without it. Answers are as on main (6512a059) but where noted.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -22,7 +22,7 @@ function drawsBefore(formula: string): number {
   return draws().indexOf(Number(last));
 }
 
-describe("a reference call inside ISOMITTED draws nothing", () => {
+describe("nothing inside ISOMITTED draws", () => {
   const cases: readonly (readonly [string, number, unknown])[] = [
     ["ISOMITTED(OFFSET(A1,RAND(),0))", 0, false],
     ['ISOMITTED(INDIRECT("A"&RANDBETWEEN(1,2)))', 0, false],
@@ -44,10 +44,17 @@ describe("a reference call inside ISOMITTED draws nothing", () => {
     ["ISOMITTED(A1:IF(RAND()>0,A2,A3))", 0, false],
     ["ISOMITTED(IF(RAND()>0,A2,A3):A5)", 0, false],
     ["LAMBDA(x,y,ISOMITTED(OFFSET(x,RAND(),0)))(A1,)", 0, false],
-    // A call that is not ISOMITTED as written keeps its draw: a longer name, or a space before the bracket.
+    ["ISOMITTED(IF(OFFSET(A1,RAND(),0),(A1,B1),A2))", 0, false],
+    ["ISOMITTED(ISOMITTED(OFFSET(A1,RAND(),0)))", 0, false],
+    // A call that is not ISOMITTED as written keeps main's draw: a longer name, `$`, or a space before the bracket.
     ["ISERROR(税ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
     ["ISERROR(1ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
     ["ISERROR(ISOMITTED (OFFSET(A1,RAND(),0)))", 1, true],
+    ["ISERROR($ISOMITTED(OFFSET(A1,RAND(),0)))", 1, false],
+    // Nothing outside ISOMITTED is read differently: the formula's other choices and draws are main's.
+    ['SUM(ISOMITTED(A1:IF(TRUE,A2,A3)),RAND(),INDIRECT("A"&RANDBETWEEN(1,2)))', 2, 1.8268841565586627],
+    ["ROWS(FILTER(A1:A2,ISOMITTED(A1:IF(TRUE,A2,A3))+{0;0},A1:INDEX(A1:A12,3)))", 0, 3],
+    ["ROWS(XLOOKUP(99,A1:A2,A1:A2,A1:INDEX(A1:A12,3),0+ISOMITTED(A1:IF(TRUE,A2,A3))))", 0, 3],
     // A reference call beside ISOMITTED is resolved ahead as before.
     ["ISOMITTED(OFFSET(A1,RAND(),0))&OFFSET(A1,RAND()*0,0)", 1, "FALSE1"],
     ["SUM(OFFSET(A1,RAND(),0))+ISOMITTED(1)", 1, 1],
@@ -69,9 +76,33 @@ describe("ISOMITTED's argument is text, never read", () => {
     assert.deepEqual(answer('=SUM(1/0,ISOMITTED(INDIRECT("Missing!A1")))'), answer("=1/0"));
   });
 
-  it("names its own cell without a circular read, as a written reference there does (the formula is in A13)", () => {
-    ["ISOMITTED(A13)", "ISOMITTED(A1:A13)", "ISOMITTED(A1:INDEX(A1:A5,A13))", "ISOMITTED(OFFSET(A1,A13,0))"].forEach((formula) =>
-      assert.equal(answer(`=${formula}`), false, formula),
-    );
+  it("reads its own cell nowhere, so it is FALSE as a written reference there was (the formula is in A13; main: #REF!)", () => {
+    [
+      "ISOMITTED(A13)",
+      "ISOMITTED(A1:A13)",
+      "ISOMITTED(A1:INDEX(A1:A5,A13))",
+      "ISOMITTED(OFFSET(A1,A13,0))",
+      "ISOMITTED(INDIRECT(A13))",
+      "ISOMITTED(IF(A13,A1,A2))",
+      "ISOMITTED(INDEX(A1:A3,A13))",
+      "ISOMITTED(IF(A13,(A1,B1),A2))",
+    ].forEach((formula) => assert.equal(answer(`=${formula}`), false, formula));
+  });
+
+  it("is TRUE only for an omitted parameter written alone; a choice naming one is FALSE (main: TRUE beside a union)", () => {
+    assert.equal(answer("=LAMBDA(x,ISOMITTED(x))()"), true);
+    assert.equal(answer("=LAMBDA(x,ISOMITTED(( x )))()"), true);
+    assert.equal(answer("=LAMBDA(x,ISOMITTED(IF(TRUE,x)))()"), false);
+    assert.equal(answer("=LAMBDA(x,ISOMITTED(IF(TRUE,x,(A1,B1))))()"), false);
+    assert.equal(answer("=LAMBDA(x,ISOMITTED(-x))()"), false);
+  });
+
+  it("answers as FALSE written there does, also where main read the call another way (main: TRUE)", () => {
+    assert.deepEqual(answer('=AND("a"&ISOMITTED("t"),TRUE)'), answer('=AND("a"&FALSE,TRUE)'));
+  });
+
+  it("keeps an argument count ISOMITTED refuses", () => {
+    assert.deepEqual(answer("=ISOMITTED()"), answer("=ISOMITTED(1,2)"));
+    assert.equal(answer("=ISOMITTED(,)"), false);
   });
 });

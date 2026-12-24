@@ -1,24 +1,27 @@
-# fix: a reference call inside ISOMITTED draws nothing (part of #349)
+# fix: nothing inside ISOMITTED is calculated ahead (part of #349)
 
 ## Problem
 
-`resolveReferenceCalls` resolves every OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY and range-ending INDEX ahead in a
-formula naming no choosing call. ISOMITTED reads only its argument's text, so a draw resolved inside it is taken for
-nothing and shifts every later draw.
+ISOMITTED reads only its argument's text, yet the evaluator's passes that read a formula ahead (reference calls,
+choosing calls at a range end, unions spread through a choice, arguments read as references, array operands) reached
+inside it. A draw there was taken for nothing and shifted every later draw.
 
 ## Fix
 
-- `pieceByPieceCalls.ts` `isOmittedArgumentPositions`: one pass over the brackets, holding every position inside the
-  argument of an ISOMITTED call written as one (its name starting a name, its bracket right after it). The scanner
-  behind `heldBackPositions` is left as it is.
-- `referenceCalls.ts` `heldForItsPiece`: a formula naming no choosing call now holds those positions, for both the
-  range-ending INDEX pass and the OFFSET/INDIRECT pass. A formula naming one already held them.
-- `choiceRanges.ts` `resolvedAt`: a choosing call ending a range inside ISOMITTED is not chosen ahead.
-- `answeredReferences.ts`: ISOMITTED's arguments are not read as references ahead (`READS_ARGUMENTS_WHEN_NEEDED`),
-  so a missing sheet or a handed draw inside it is not reached.
+Holding ISOMITTED's argument back in each of those passes was tried first; review found one more pass reaching it each
+round, and a held choice changed how the passes read the rest of the formula. So the rule is stated as what ISOMITTED
+can answer instead (`src/engine/isOmittedAnswered.ts`, called first in `evaluateNamed`):
 
-ISOMITTED's argument is then text alone everywhere: a range ending in an INDEX or an OFFSET that reads the formula's
-own cell answers FALSE, as `ISOMITTED(A13)` in A13 already did, where main's ahead reading made it a circular `#REF!`.
+- ISOMITTED is TRUE only where its argument's text is an omitted LAMBDA parameter, which a binding writes only in
+  place of a bare name. An argument that is one written expression and not a name (nor the omitted parameter itself)
+  is FALSE whatever is bound, so the call is written as FALSE before any pass reads the formula.
+- A name, the omitted parameter, an empty argument, another argument count, and a name not written as a call
+  (`税ISOMITTED(`, `$ISOMITTED(`, `ISOMITTED (`) are left to the evaluator as before.
+
+Answers that change: an argument that reads the formula's own cell is FALSE (main's ahead reading made it a circular
+`#REF!`, though `ISOMITTED(A13)` in A13 was already FALSE); a choice naming an omitted parameter beside a union is FALSE
+(main's union spread rewrote it to the parameter, TRUE); `AND("a"&ISOMITTED(1),TRUE)` is `#VALUE!` as with FALSE written
+there (main answered TRUE).
 
 ## Scope
 
@@ -28,8 +31,9 @@ breaks used references.
 
 ## Verification
 
-- Old and new compared over a list of ISOMITTED shapes (nested, ranges, sheets, LAMBDA, MAP, wrappers, beside calls,
-  handed draws, choosing range ends, missing sheets, names ending in ISOMITTED): every answer identical but the two
-  self-reading ones above; draws inside ISOMITTED gone, draws beside it and in non-calls kept.
-- `tests/engine/test_isOmittedUnreadDraw.ts` (red on main), unit and generated checks of `isOmittedArgumentPositions`
-  in `tests/engine/test_pieceByPieceCalls.ts`.
+- Old and new over generated formulas (ISOMITTED in any case and spelling, given names, the omitted parameter,
+  references, unions, choices, reference calls, arrays, errors, empty and extra arguments, inside wrappers, LAMBDA, MAP
+  and LET) and a written list: no draw differs where nothing is inside ISOMITTED, and answers differ only in the three
+  cases above.
+- `tests/engine/test_isOmittedUnreadDraw.ts` (red on main) and `tests/engine/test_isOmittedAnswered.ts` (both
+  directions, and a generated check that only whole calls are written as FALSE).

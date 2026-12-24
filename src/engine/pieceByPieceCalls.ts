@@ -5,7 +5,7 @@
  */
 
 import { codeUnits } from "./codeUnits";
-import { isNameSpelling, matchesStartingNames } from "./nameCharacters";
+import { isNameSpelling } from "./nameCharacters";
 import { DEFERRED_CALL } from "./boundNames";
 
 const PIECE_BY_PIECE_NAMES = ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"] as const;
@@ -105,24 +105,6 @@ export function heldBackPositions(blanked: string): readonly boolean[] {
     const held = innermost !== undefined && holdsBack(innermost);
     bracketed(open, char, scan);
     scanned(scan, char);
-    return held;
-  });
-}
-
-// ISOMITTED as a call: its name starting a name (not `税ISOMITTED(`) and its bracket right after it, as a call is written.
-const ISOMITTED_CALL = /ISOMITTED\(/gi;
-
-/** For each position of literal-blanked text, whether an ISOMITTED call's argument holds it, at any depth: ISOMITTED
- *  reads its argument's text alone, so nothing in it is ever calculated. One pass over the brackets. */
-export function isOmittedArgumentPositions(blanked: string): readonly boolean[] {
-  const opens = new Set(matchesStartingNames(blanked, ISOMITTED_CALL).map((match) => (match.index ?? 0) + match[0].length - 1));
-  const open: boolean[] = [];
-  const state = { holding: 0 };
-  return codeUnits(blanked).map((char, at) => {
-    const held = state.holding > 0;
-    if (OPENS.has(char)) open.push(opens.has(at));
-    if (opens.has(at)) state.holding += 1;
-    if (CLOSES.has(char) && open.pop() === true) state.holding -= 1;
     return held;
   });
 }
