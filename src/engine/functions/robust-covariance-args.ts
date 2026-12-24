@@ -9,7 +9,8 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERR
 import type { CellValue } from "../types";
 import { scoreCovariance, type ScoreRule } from "./cluster-hac-covariance-math";
 import { clusterGroups, covarianceSpec, takesCovarianceArgument, type CovarianceSpec } from "./covariance-spec-math";
-import { gridArg } from "./linest";
+import { tableRead } from "./linest";
+import { isOversizedTable } from "./linest-math";
 import { withoutHeader, type OlsFit } from "./ols-math";
 import { asRegressionFailure } from "./regressionFailure";
 import { hcCovariance, type CovarianceOf, type RobustCovariance } from "./robust-covariance-math";
@@ -31,8 +32,8 @@ export interface CovarianceSite {
 
 const ruleCovariance =
   (rule: ScoreRule): CovarianceOf =>
-  (design, residuals, withConstant) =>
-    scoreCovariance(design, residuals, withConstant, rule);
+  (design, residuals, withConstant, source) =>
+    scoreCovariance(design, residuals, withConstant, rule, source);
 
 /** cov_type as a word; left out (or empty) it is nonrobust, an error or a non-word #VALUE! as OLS reads
  *  its flags. */
@@ -43,9 +44,11 @@ function specArg(args: string[], context: FunctionContext, at: number): Read<Cov
   return typeof value === "string" ? covarianceSpec(value) : VALUE_ERROR;
 }
 
-/** The group labels laid out as known_y, without its header when it has one: #N/A for another shape. */
+/** The group labels laid out as known_y, without its header when it has one: #N/A for another shape, as a table too
+ *  large to lay out always is. */
 function groupLabels(args: string[], context: FunctionContext, site: CovarianceSite): Read<CellValue[]> {
-  const grid = gridArg(requiredArg(context, args, site.at + 1), context);
+  const grid = tableRead(requiredArg(context, args, site.at + 1), context);
+  if (isOversizedTable(grid)) return NA_ERROR;
   const sameShape = grid.length === site.yGrid.length && grid.every((row, index) => row.length === (site.yGrid[index]?.length ?? 0));
   const labels = (site.hasHeader ? withoutHeader(grid, null).yGrid : grid).flat();
   return sameShape && labels.length === site.count ? labels : NA_ERROR;

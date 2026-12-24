@@ -1,11 +1,12 @@
 import { blankElementsAsZero } from "./blankElement";
+import { bindingScopes, isBoundAt } from "./bindingScopes";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
-import { answersAnew, calledNames } from "./answersAlike";
+import { answersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
@@ -28,6 +29,22 @@ export const keepsValue = (text: string, keptCall: (name: string) => boolean): b
     if (isBareName(written)) return false;
     return written.callOpen === -1 || (keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
   });
+
+const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
+
+/** Whether every call or callback `text` names is a built-in answering alike and drawing no chart, or a name a LET or
+ *  LAMBDA in it binds spelled as no built-in, so evaluating it again changes nothing (`keepsValue` without its refusal
+ *  of every bare name). A bound name spelled as a chart or a draw is refused: it may be called before its binding. */
+export function callsOnlyPureFunctions(text: string): boolean {
+  const scopes = bindingScopes(text);
+  const permitted = (name: string, start: number): boolean => isPureCall(name) || (isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name));
+  // `writtenNames` skips a name just after `:`, a range's end, where `B1:SPARKLINE(…)` still calls it.
+  const calls = calledNamesAt(blankedLiterals(text));
+  return (
+    calls.every(({ name, start }) => permitted(name.toUpperCase(), start)) &&
+    writtenNames(text).every((written) => (written.callOpen === -1 && !isBareName(written)) || permitted(written.name.toUpperCase(), written.start))
+  );
+}
 
 /** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database
  *  function's computed criteria do (a criteria cell may draw a chart). */
@@ -87,7 +104,8 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
-const mayHandCallback = (arg: string): boolean =>
+/** Whether `arg` may hand a function to the call: it writes a bare name or a LAMBDA. */
+export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
 const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew) || handsDrawOnly(arg);

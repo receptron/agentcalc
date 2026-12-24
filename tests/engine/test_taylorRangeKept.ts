@@ -314,8 +314,11 @@ describe("a coefficient the plain recurrence kept that the scaled route cannot v
     assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]);
   });
 
-  it("leaves EXP's coefficient that is subnormal as a double as the plain recurrence did", () => {
-    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-1454+1E308*x^2)),0,4)", [[0]]), ["#NUM!"]);
+  // As TAYLOR's answer no later step reads it, so the subnormal x² stands (mpmath, generate_taylor_exp_underflow_reference.py).
+  it("answers EXP's coefficient that is subnormal as a double where EXP is the whole formula", () => {
+    const answer = spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-1454+1E308*x^2)),0,4)", [[0]]);
+    assert.deepEqual(answer.slice(0, 4), [0, 0, 5e-324, 0]);
+    assert.ok(Math.abs(Number(answer[4]) - 1.717091020173105e-16) <= SCALED_ERROR_LIMIT * 1.717091020173105e-16, `${answer[4]}`);
   });
 });
 

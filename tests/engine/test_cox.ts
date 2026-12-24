@@ -10,8 +10,8 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
-import { coxSubjects } from "../../src/engine/functions/cox-subjects.ts";
-import { survivalCurves } from "../../src/engine/functions/cox-math.ts";
+import { coxSubjects, subjectsAtRisk } from "../../src/engine/functions/cox-subjects.ts";
+import { survivalCurves, type CoxSubject } from "../../src/engine/functions/cox-math.ts";
 import { NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
@@ -218,7 +218,7 @@ describe("cox-math survivalCurves", () => {
       { duration: 2, event: true, stratum: 0, x: [0] },
       { duration: 3, event: true, stratum: 0, x: [0] },
     ];
-    const { times, rows } = survivalCurves(fit, subjects, [[0]]);
+    const { times, rows } = survivalCurves(fit, subjects, [[0]], [0]);
     assert.deepEqual(times, [2, 3]);
     assert.equal(rows[0]?.[0], 1);
     near(rows[1]?.[0] ?? Number.NaN, Math.exp(-0.5), SAME_ITERATION, "second time");
@@ -267,5 +267,27 @@ describe(`generated data (COX_SEED=${baseSeed})`, () => {
       near(numberAt(scaled, 1, 1), numberAt(base, 1, 1) / 2, SAME_ITERATION * 10, `trial ${trial} scale`);
       near(numberAt(shifted, 2, 1), numberAt(base, 2, 1), SAME_ITERATION * 10, `trial ${trial} log-likelihood`);
     });
+  });
+});
+
+describe("subjectsAtRisk", () => {
+  const subject = (duration: number, event: boolean, stratum: number): CoxSubject => ({ duration, event, stratum, x: [duration] });
+
+  it("keeps subjects at or after their own stratum's first event", () => {
+    const subjects = [subject(0, false, 0), subject(1, false, 0), subject(1, true, 0), subject(3, false, 0), subject(1, false, 1), subject(2, true, 1)];
+    assert.deepEqual(
+      subjectsAtRisk(subjects).map((kept) => [kept.duration, kept.stratum]),
+      [
+        [1, 0],
+        [1, 0],
+        [3, 0],
+        [2, 1],
+      ],
+    );
+  });
+
+  it("keeps no subject of a stratum without an event, and none of no subjects", () => {
+    assert.deepEqual(subjectsAtRisk([subject(5, false, 2)]), []);
+    assert.deepEqual(subjectsAtRisk([]), []);
   });
 });

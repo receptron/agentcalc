@@ -10,6 +10,7 @@ import { toNumber } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { addsToFit } from "./collinearity";
+import type { ReferenceSize } from "./oversizedBlock";
 import { dot, projectedOut } from "./projection";
 import { sampleMean } from "./sampleMean";
 import { withinUnitInterval } from "./unitInterval";
@@ -47,11 +48,23 @@ const columnsOf = (grid: CellValue[][]): CellValue[][] => Array.from({ length: g
  *  (y one column), one per row (y one row), or null for a shape that fits none. */
 type XLayout = "sameShape" | "columns" | "rows";
 
-function xLayout(height: number, width: number, xGrid: CellValue[][]): XLayout | null {
-  const xWidth = xGrid[0]?.length ?? 0;
-  if (xGrid.length === height && xWidth === width) return "sameShape";
-  if (width === 1 && xGrid.length === height) return "columns";
+function xLayout(height: number, width: number, xHeight: number, xWidth: number): XLayout | null {
+  if (xHeight === height && xWidth === width) return "sameShape";
+  if (width === 1 && xHeight === height) return "columns";
   return height === 1 && xWidth === width ? "rows" : null;
+}
+
+/** A table argument as a fit reads it: its cells, or the size of a reference too large to lay out (oversizedBlock.ts). */
+export type TableRead = CellValue[][] | ReferenceSize;
+
+export const isOversizedTable = (table: TableRead): table is ReferenceSize => !Array.isArray(table);
+
+/** What `regressionData` answers where known_x is too large to lay out, in its order: known_y's cells, known_x's shape,
+ *  then known_x's cells, which no fit lays out: #NUM!, the layout cap. */
+export function oversizedXError(yGrid: CellValue[][], x: ReferenceSize): SpreadsheetError {
+  const ys = numbersOf(yGrid.flat());
+  if (isSpreadsheetErrorValue(ys)) return ys;
+  return xLayout(yGrid.length, yGrid[0]?.length ?? 0, x.rows, x.columns) === null ? REF_ERROR : NUM_ERROR;
 }
 
 /** known_y and known_x read as Excel reads them: x of y's own shape is one variable; with y one
@@ -65,7 +78,7 @@ export function regressionData(yGrid: CellValue[][], xGrid: CellValue[][] | null
   if (isSpreadsheetErrorValue(ys)) return ys;
   const byRows = height === 1 && width > 1;
   if (xGrid === null) return { ys, columns: [ys.map((_, index) => index + 1)], byRows };
-  const layout = xLayout(height, width, xGrid);
+  const layout = xLayout(height, width, xGrid.length, xGrid[0]?.length ?? 0);
   if (layout === null) return REF_ERROR;
   const xCells = numbersOf(xGrid.flat());
   if (isSpreadsheetErrorValue(xCells)) return xCells;

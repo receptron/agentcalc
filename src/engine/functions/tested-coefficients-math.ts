@@ -8,6 +8,7 @@
 import { DIV_ZERO_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { doubledStudentTail, normalUpperQuantile, normalUpperTail } from "./distribution-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 
 // The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
@@ -53,6 +54,20 @@ export function testedRow(name: CellValue, coefficient: number, error: number, r
   const p = Number.isFinite(statistic) ? twoSidedTail(reference, Math.abs(statistic)) : Number.NaN;
   const reach = error === 0 ? 0 : reachOf(reference, error);
   return [name, coefficient, error, ...[statistic, p].map(finiteOrDivZero), ...endsAround(coefficient, reach, finiteOrDivZero)];
+}
+
+// A tested row's cells that carry x's units: the coefficient, its error and the interval's two ends.
+const DIMENSIONAL_CELLS = new Set([1, 2, 5, 6]);
+
+/** A row found over x divided by 2^exponent, in x's own units: z, p and the ends come from the fit's units and each
+ *  dimensional cell is converted alone, so one cell past the doubles leaves the others as they are. */
+export const rowInColumnUnits = (row: readonly CellValue[], exponent: number): CellValue[] =>
+  row.map((cell, k) => (DIMENSIONAL_CELLS.has(k) && typeof cell === "number" ? timesPowerOfTwo(cell, -exponent) : cell));
+
+/** testedRow over a coefficient and error of x divided by 2^exponent, answered in x's units. */
+export function testedRowInUnits(name: CellValue, coefficient: number, error: number, reference: Reference, exponent: number): CellValue[] {
+  const row = rowInColumnUnits(testedRow(name, coefficient, error, reference), exponent);
+  return row.map((cell, k) => (k > 1 && typeof cell === "number" ? finiteOrDivZero(cell) : cell));
 }
 
 /** One block of coefficient rows under its own header row, named as statsmodels names it (y, or y=class). */
