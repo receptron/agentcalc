@@ -13,6 +13,7 @@ import { LINK_NAMES, LINKS } from "./glm-links";
 import { fitGlm, glmRows, type GlmModel } from "./glm-math";
 import { gridArg } from "./linest";
 import { logitDesign, zSummary } from "./logit-math";
+import { nearOneExponent } from "./pairScale";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg } from "./table-args";
@@ -71,7 +72,7 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant);
+  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
   const glmData = { ...observed, design: data.design };
   const fit = fitGlm(glmData, model);
   if (isSpreadsheetErrorValue(fit)) return fit;

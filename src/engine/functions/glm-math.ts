@@ -13,6 +13,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import type { Family } from "./glm-families";
+import { onEdge } from "./glm-edge-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, settled, type LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
@@ -156,13 +157,28 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
   return unscaled.map((row) => row.map((value) => value * scale));
 }
 
+/** The means at the coefficients, or #NUM! when one leaves the family's range or sits on its edge. */
+function meansOnRange(model: GlmModel, data: GlmData, coefficients: readonly number[]): Read<number[]> {
+  const means = meansOf(model, etasAt(data.design, coefficients));
+  if (isSpreadsheetErrorValue(means)) return means;
+  const edgeOf = (mean: number, row: number): boolean =>
+    onEdge({
+      entries: data.design.map((column) => column[row] ?? 0),
+      coefficients,
+      mean,
+      edgeDistance: model.family.edgeDistance,
+      linkSlope: model.link.slope,
+    });
+  return means.some(edgeOf) ? NUM_ERROR : means;
+}
+
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = weightedAverage(data);
   const starts = data.ys.map((y) => model.family.start(y, average));
   const coefficients = irls(data, model, starts);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const means = meansOf(model, etasAt(data.design, coefficients));
+  const means = meansOnRange(model, data, coefficients);
   if (isSpreadsheetErrorValue(means)) return means;
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, scale);
