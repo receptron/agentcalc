@@ -247,6 +247,17 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   });
 });
 
+describe("MINIMIZE: the augmented step beside a met row", () => {
+  it("goes on where the solve leaves a met row a rounding off, as scipy does", () => {
+    // x86_64 scipy 1.18.1: status 0 at x ≈ (0.941798, 0).
+    const [x, y] = spilled("=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0},{0,-2},2,,,,,,LAMBDA(p,HSTACK(1-0.12*INDEX(p,1)-INDEX(p,1)^2-1*INDEX(p,2),INDEX(p,2))))");
+    assert.ok(
+      typeof x === "number" && Math.abs(x - 0.94179846593) <= 1e-8 && typeof y === "number" && Math.abs(y) <= 1e-8,
+      `x = ${String(x)}, y = ${String(y)}`,
+    );
+  });
+});
+
 describe("MINIMIZE: rows met only within the tolerance from the start", () => {
   it("stops within the row's tolerance where the augmented step makes real progress, as Kraft's tests allow", () => {
     // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent; the exact step moves.

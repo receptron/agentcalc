@@ -88,7 +88,7 @@ function settledStep(input: SubproblemInput, solved: Step, weight: number): Step
   const n = input.gradient.length;
   const face = wholeRelaxation(input);
   if (face && relaxingForce(input, face) >= weight * weight) return face;
-  const d = clippedStep(solved.d.slice(0, n), input.box);
+  const d = clippedStep(ontoMetRows(input, clippedStep(solved.d.slice(0, n), input.box)), input.box);
   const progress = leastProgress(input, d);
   if (progress > 0 && keepsMetRows(input, d)) return { ...relaxedStep(solved, n, Math.max(Math.min(Math.max(solved.d[n] ?? 0, 0), 1), 1 - progress)), d };
   if (face === undefined) return REFUSED;
@@ -115,6 +115,29 @@ const keepsMetRows = (input: SubproblemInput, d: number[]): boolean =>
       value > 0 || value + dotRow(input.inequalityGradients[j], d) <= Math.abs(value) * Number.EPSILON + roundingOf(input.inequalityGradients[j] ?? [], d),
   ) &&
   input.equalityValues.every((value, i) => value !== 0 || Math.abs(dotRow(input.equalityGradients[i], d)) <= roundingOf(input.equalityGradients[i] ?? [], d));
+
+/** d with the solve's residual on each row the relaxation leaves whole taken back onto that row, so a solver's
+ *  rounding there neither discards a real step nor lends a stuck one progress. */
+const ontoMetRows = (input: SubproblemInput, d: number[]): number[] =>
+  metRows(input).reduce((step, { value, row }) => {
+    const excess = value + dotRow(row, step);
+    const norm = dotRow(row, row);
+    return excess > 0 && norm > 0 ? step.map((e, k) => e - (excess / norm) * (row[k] ?? 0)) : step;
+  }, d);
+
+/** The rows the relaxation leaves whole, each as an inequality: a met one, and a zero equality from both sides. */
+const metRows = (input: SubproblemInput): { value: number; row: number[] }[] => [
+  ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [] : [{ value, row: input.inequalityGradients[j] ?? [] }])),
+  ...input.equalityValues.flatMap((value, i) => {
+    const row = input.equalityGradients[i] ?? [];
+    return value === 0
+      ? [
+          { value, row },
+          { value, row: row.map((entry) => -entry) },
+        ]
+      : [];
+  }),
+];
 
 /** A bound on the rounding of a row's J·d summed in order. */
 const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.length * dotRow(row.map(Math.abs), d.map(Math.abs));

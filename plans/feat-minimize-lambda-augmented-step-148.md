@@ -26,7 +26,8 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     multipliers where they press δ onto its bound at least as hard as δ's curvature ρ² pulls it off. Otherwise a δ
     below 1 is permitted only where the augmented direction, clamped into the box, lowers every missed row's
     linearisation, read from J·d so progress below one rounding of the value counts, and keeps every row it does not
-    relax (a met inequality, a zero equality) to within the rounding of its own terms; a row whose value is within
+    relax (a met inequality, a zero equality) to within the rounding of its own terms, once the solve's residual on
+    those rows is projected back onto them; a row whose value is within
     the rounding of its own J·d counts as met. δ is then at least 1 less the least share shed. Anything else is the face
     with the augmented solve's multipliers, or `#NUM!` where the face solve fails. It deliberately rejects any
     interior step whose clamped direction leaves a missed row where it is.
