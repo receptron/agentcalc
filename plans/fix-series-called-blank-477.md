@@ -17,7 +17,7 @@ functions) and LINEST's `gridRead` (behind LINEST, LOGEST, TREND, GROWTH) read a
 
 Readers that refuse a blank cell. Readers that skip one (MANNKENDALL.TEST, ARIMA, FORECAST.ETS, CORREL, SLOPE,
 REGRESSION.SCORE) read a called slice's blank as 0 where a reference's is skipped; that is a different rule and
-is filed separately.
+is #532.
 
 ## Tests
 
