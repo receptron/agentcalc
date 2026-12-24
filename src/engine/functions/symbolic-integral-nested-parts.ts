@@ -1,6 +1,6 @@
 /**
  * INTEG.TEXT's by-parts sum for a polynomial times EXP, SIN, COS, SINH or COSH of a linear u, written nested where the
- * expanded sum Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹ would need a coefficient past 10^15 (i!/aᵏ grows past it, as for
+ * expanded sum Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹ would need a coefficient past 10^15 (i!/|a|ⁱ⁺¹ grows past it, as for
  * `x^19*EXP(x)`): monomial by monomial, Iᵢᵏ = ∫xⁱ·Gₖ(u) = xⁱ·Gₖ₊₁(u)/a − (i/a)·Iᵢ₋₁ᵏ⁺¹ and I₀ᵏ = Gₖ₊₁(u)/a, so every
  * number written is a coefficient of p, i/a or ±1/a. Pure: it only builds expressions with the writer it is given.
  */

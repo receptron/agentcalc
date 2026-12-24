@@ -1,7 +1,7 @@
 # feat: INTEG.TEXT nests a by-parts sum whose expanded coefficients pass 10^15 (#128)
 
 #128 lists "By-parts sums whose exact coefficients pass 2^53 (`x^19*EXP(x)`): today `#N/A`, as coefficients are written
-exactly." The expanded sum Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹ needs i!/aᵏ, past 10^15 from `x^18*EXP(x)` on. This PR writes
+exactly." The expanded sum Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹ needs i!/|a|ⁱ⁺¹, past 10^15 from `x^18*EXP(x)` on. This PR writes
 that sum nested where the expanded one cannot be written. The issue stays open for its other families.
 
 ## Contract
@@ -14,7 +14,7 @@ that sum nested where the expanded one cannot be written. The issue stays open f
 - **Reach.** Every caller of the by-parts sum: p·g(u) for g among EXP, SIN, COS, SINH and COSH, and the polynomial times
   a product-to-sum term. Not the EXP, SINH or COSH times SIN or COS rule: each of its levels holds a SIN and a COS
   integral, so its nesting doubles per level; it stays `#N/A` past 10^15.
-- **Precision.** As the expanded sum: its terms reach i!/aⁱ·G, so near 0 they cancel to a small value with the absolute
+- **Precision.** As the expanded sum: its terms reach i!/|a|ⁱ⁺¹·G, so near 0 they cancel to a small value with the absolute
   error of the large ones; docs/functions.md says so.
 
 ## Files
