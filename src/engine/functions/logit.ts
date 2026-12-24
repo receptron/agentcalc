@@ -10,6 +10,7 @@ import type { RegressionData } from "./linest-math";
 import { newXGrid, newXs, predictions } from "./linest";
 import { fitLogit, isBinaryOutcome, logitDesign, logitSummary, probabilityAt, type LogitFit } from "./logit-math";
 import { olsData } from "./ols";
+import { nearOneExponent } from "./pairScale";
 
 interface FittedLogit {
   fit: LogitFit;
@@ -20,7 +21,8 @@ interface FittedLogit {
  *  separated perfectly or almost (no more observations than coefficients among them). */
 function fitted(data: RegressionData, withConstant: boolean): FittedLogit | SpreadsheetError {
   if (!isBinaryOutcome(data.ys)) return NUM_ERROR;
-  const { data: design, exponents } = logitDesign(data.ys, data.columns, withConstant);
+  // Every column near 1, so Newton's step test reads each coefficient at one scale whatever the x's units.
+  const { data: design, exponents } = logitDesign(data.ys, data.columns, withConstant, nearOneExponent);
   const fit = fitLogit(design);
   return isSpreadsheetErrorValue(fit) ? fit : { fit, exponents };
 }

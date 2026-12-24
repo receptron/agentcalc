@@ -15,13 +15,15 @@ import {
 import type { Fraction } from "../../src/engine/functions/rational-math.ts";
 import {
   type IntegerPolynomial,
+  longSharedLead,
   primitiveGcd,
+  withoutSharedPowers,
   pseudoDivision,
   subresultantCofactors,
   withoutContent,
 } from "../../src/engine/functions/integer-remainder-sequence-math.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { integersProvedCoprime } from "../../src/engine/functions/modular-polynomial-math.ts";
+import { COPRIMALITY_PRIME, fromCoefficients, gcdMod, integersProvedCoprime } from "../../src/engine/functions/modular-polynomial-math.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const SEED = 505;
@@ -161,6 +163,8 @@ const DENSE_LENGTH = 61;
 const LONG_PAIRS = 400;
 const RECIPROCAL_TERMS = 2000;
 const LARGE_POWER = 980n;
+const [SECOND_PRIME_START, SECOND_PRIME_POWER, SECOND_PRIME_CONSTANT] = [307n, 957n, 3709n];
+const SECOND_COPRIMALITY_PRIME = 67108837;
 const RECIPROCAL_BASE = 999999;
 const HUGE = 1e150;
 const generator = { state: 505 };
@@ -201,14 +205,7 @@ describe("the issue's dense degree-60 cells answer", () => {
     assert.equal(polyGcd(asFractions(shifted(511)), asFractions(twiceAndSum)).length, shared.length);
   });
   it("a coprime pair of large-coefficient Fibonacci-like polynomials is answered without its sequence", () => {
-    const start = 2n ** LARGE_POWER;
-    const chain = [[start], [1n, start]];
-    Array.from({ length: DENSE_LENGTH - 2 }).forEach(() => chain.push(integerSum([0n, ...(chain.at(-1) ?? [])], chain.at(-2) ?? [])));
-    const [last = [], before = [], third = []] = [chain.at(-1), chain.at(-2), chain.at(-4)];
-    const partner = integerSum(
-      before.map((c) => 2n * c),
-      third.map((c) => -c),
-    );
+    const [last, partner] = fibonacciLikePair(2n ** LARGE_POWER, 1n);
     const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
     assert.deepEqual(polyGcd(asFractions(last), asFractions(partner)), [fraction(1n)]);
     assert.ok(integersProvedCoprime(last, partner));
@@ -228,3 +225,63 @@ describe("the issue's dense degree-60 cells answer", () => {
     assert.equal(answerOf(`=POLYGCD({${a.join(",")}},{${b.join(",")}})`), 1);
   });
 });
+
+/** F₀ = start, F₁ = constant + slope·x, Fₖ = x·Fₖ₋₁ + Fₖ₋₂, as far as the dense length: its last member and 2Fₙ₋₁ − Fₙ₋₃. */
+function fibonacciLikePair(start: bigint, constant: bigint, slope = start): [bigint[], bigint[]] {
+  const chain = [[start], [constant, slope]];
+  Array.from({ length: DENSE_LENGTH - 2 }).forEach(() => chain.push(integerSum([0n, ...(chain.at(-1) ?? [])], chain.at(-2) ?? [])));
+  const [last = [], before = [], third = []] = [chain.at(-1), chain.at(-2), chain.at(-4)];
+  return [
+    last,
+    integerSum(
+      before.map((c) => 2n * c),
+      third.map((c) => -c),
+    ),
+  ];
+}
+
+describe("Fibonacci-like pairs with large leading coefficients", () => {
+  it("a pair sharing x + 1/L answers its degree-one gcd on both routes", () => {
+    const [last, partner] = fibonacciLikePair(0n, 1n, 2n ** LARGE_POWER);
+    const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
+    assert.deepEqual(polyGcd(asFractions(last), asFractions(partner)), [fraction(1n, 2n ** LARGE_POWER), fraction(1n)]);
+    assert.deepEqual(primitiveGcd(last, partner), [1n, 2n ** LARGE_POWER]);
+  });
+  it("its leading coefficients share a long factor, long powers of which the first subresultant member carries", () => {
+    const [last, partner] = fibonacciLikePair(0n, 1n, 2n ** LARGE_POWER);
+    const shared = longSharedLead(last, partner);
+    assert.equal(shared, 2n ** LARGE_POWER);
+    const member = subresultantMember(last, partner);
+    const reduced = withoutSharedPowers(member, 2n ** LARGE_POWER);
+    assert.ok(reduced !== null && reduced.length === member.length);
+    assert.ok(withoutSharedPowers(withoutContent(member), 2n ** LARGE_POWER) === null);
+  });
+  it("a shared factor short beside the coefficients, or one the member's ends do not hold, is not looked for", () => {
+    assert.equal(longSharedLead([1n, 10n ** 40n, 6n], [7n, 10n ** 40n, 4n]), null);
+    assert.equal(longSharedLead([1n, 1n, 6n], [1n, 1n, 5n]), null);
+    assert.equal(longSharedLead([1n, 2n ** 64n], [3n, 2n ** 64n]), 2n ** 64n);
+    const [fibonacciLow, fibonacciHigh] = [3416454622906707n, 5527939700884757n].map((c) => c * 2n ** 960n);
+    assert.equal(longSharedLead([0n, 1n, fibonacciLow], [0n, 1n, fibonacciHigh]), null);
+    assert.equal(withoutSharedPowers([2n ** 10n, 2n ** 64n], 2n ** 64n), null);
+    assert.equal(withoutSharedPowers([5n, 2n ** 64n], 2n ** 64n), null);
+    assert.equal(withoutSharedPowers([8n, 1n, 8n], 8n), null);
+    assert.deepEqual(withoutSharedPowers([2n ** 64n, 2n ** 65n], 2n ** 64n * 5n), [1n, 2n]);
+  });
+  it("a Fibonacci-like pair whose gcd modulo the first prime keeps a factor is proved by the second", () => {
+    const [last, partner] = fibonacciLikePair(SECOND_PRIME_START * 2n ** SECOND_PRIME_POWER, SECOND_PRIME_CONSTANT);
+    const modulo = (p: readonly bigint[]): number[] => fromCoefficients(p, COPRIMALITY_PRIME);
+    assert.ok(gcdMod(modulo(last), modulo(partner), COPRIMALITY_PRIME).length > 1);
+    assert.ok(integersProvedCoprime(last, partner));
+    const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
+    assert.deepEqual(polyGcd(asFractions(last), asFractions(partner)), [fraction(1n)]);
+  });
+  it("a leading coefficient the second prime divides proves nothing there", () => {
+    const multiple = BigInt(SECOND_COPRIMALITY_PRIME);
+    assert.ok(!integersProvedCoprime([1n, multiple], [1n, multiple]));
+  });
+});
+
+/** The subresultant sequence's first member after a and b, deg a = deg b + 1: prem(a, b) over 1. */
+function subresultantMember(a: readonly bigint[], b: readonly bigint[]): bigint[] {
+  return [...pseudoDivision(a, b).remainder];
+}

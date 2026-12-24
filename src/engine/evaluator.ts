@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -88,6 +88,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
+import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
 const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
@@ -217,7 +218,8 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
-  const inlined = withFunctionValuesWritten(sheetOnce);
+  // An ISOMITTED argument that can be no omitted parameter is made inert before anything reads ahead in it.
+  const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
@@ -285,8 +287,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
       const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+      // The early error checks read an operand the lift probe drew from its kept value, not from a new draw.
+      const liftKept = withComputedRanges(context, ranges);
       if (refusedEmpty !== undefined) {
-        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), liftKept);
         refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
         throw refusal;
       }
@@ -303,7 +307,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
-        (arg) => errorOfArgument(arg, context),
+        (arg) => errorOfArgument(arg, liftKept),
         (arg, place) =>
           computedRangeError(arg, reading, () =>
             readsFirstAt(
@@ -311,7 +315,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
               args,
               place,
               (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-              (earlier) => errorOfArgument(earlier, context),
+              (earlier) => errorOfArgument(earlier, liftKept),
             ),
           ),
       );
@@ -319,7 +323,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const readers = withComputedRanges(context, ranges);
+      const readers = withComputedRanges(context, ranges, drawnArgumentKeys(normalizedFuncName, args));
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
@@ -332,10 +336,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           func.handler(args, {
             functionName: normalizedFuncName,
             getCellValue: context.getCellValue,
-            getRangeValues: context.getRangeValues,
+            getRangeValues: readers.getRangeValues,
             getRangeValuesRaw: readers.getRangeValuesRaw,
             getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
-            getFilledRangeValues: context.getFilledRangeValues,
+            getFilledRangeValues: readers.getFilledRangeValues,
             getCriteriaRangeCells: readers.getCriteriaRangeCells,
             getSparseRangeValues: context.getSparseRangeValues,
             getRowLocalExpression: context.getRowLocalExpression,
@@ -344,7 +348,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             evaluateValue: readers.evaluateValue && failureAsValue(readers.evaluateValue, failsWhole),
             evaluateKeepingBlanks: readers.evaluateKeepingBlanks && failureAsValue(readers.evaluateKeepingBlanks, failsWhole),
             getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
-            getRangeNumbersKeepingBlanks: context.getRangeNumbersKeepingBlanks,
+            getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
             evaluateTable: context.evaluateTable && failureAsValue(context.evaluateTable, failsWhole),
             evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
             evaluateOrFail: readAheadFirst(readAhead, readers.evaluateFormula),

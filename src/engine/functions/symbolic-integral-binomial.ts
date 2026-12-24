@@ -1,0 +1,120 @@
+/**
+ * INTEG.TEXT's text for ∫p/(a·xⁿ + b), n ≥ 3, from binomial-fraction-math.ts: R written `(|b/a|)^(1/n)`, t = x/R, each
+ * root pair's ln qₖ and atan((t − cos θₖ)/sin θₖ) with θₖ = πk/n written `k/n*PI()`, and the real roots through
+ * LN(ABS(a·xⁿ + b)). Every number written is an exact fraction below 10^15, or null. Pure: it only builds expressions
+ * with the writer it is given.
+ */
+
+import { binomialIntegral, type BinomialIntegral, type RadicalTerm } from "./binomial-fraction-math";
+import type { Fraction } from "./rational-math";
+import { fraction, isZero, ONE, type RationalPolynomial } from "./rational-polynomial-math";
+import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
+import type { Expr } from "./symbolic-expression";
+import { fractionExpr } from "./symbolic-integral-table";
+
+export interface BinomialTools {
+  algebra: ExactWriter;
+  x: Expr;
+  polynomial: (p: RationalPolynomial) => Expr | null;
+}
+
+interface Written {
+  tools: BinomialTools;
+  integral: BinomialIntegral;
+}
+
+const isOne = (q: Fraction): boolean => q.numerator === q.denominator;
+
+/** R^e for e = power/n, 1 for e = 0 or R = 1; null past 10^15. */
+function rootPowerExpr({ tools, integral }: Written, power: number): Expr | null {
+  if (power === 0 || isOne(integral.radicand)) return tools.algebra.number(1);
+  const base = fractionExpr(tools.algebra, integral.radicand);
+  const exponent = fractionExpr(tools.algebra, fraction(BigInt(power), BigInt(integral.n)));
+  return base === null || exponent === null ? null : tools.algebra.power(base, exponent);
+}
+
+/** COS or SIN of πm/n, written `m/n*PI()`. */
+function waveExpr({ tools, integral }: Written, wave: "COS" | "SIN", turn: number): Expr | null {
+  const angle = fractionExpr(tools.algebra, fraction(BigInt(turn), BigInt(integral.n)));
+  return angle === null ? null : tools.algebra.call(wave, tools.algebra.multiply(angle, tools.algebra.call("PI")));
+}
+
+/** Σ coefficient·R^e·wave as one expression; null past 10^15. */
+function radicalSum(written: Written, terms: readonly RadicalTerm[]): Expr | null {
+  const { algebra } = written.tools;
+  const parts = terms.map((term) => {
+    const coefficient = fractionExpr(algebra, term.coefficient);
+    const root = rootPowerExpr(written, term.rootPower);
+    const wave = term.wave === "ONE" ? algebra.number(1) : waveExpr(written, term.wave, term.turn);
+    return coefficient === null || root === null || wave === null ? null : algebra.multiply(algebra.multiply(coefficient, root), wave);
+  });
+  const known = parts.filter((part): part is Expr => part !== null);
+  return known.length === parts.length ? balancedSum(algebra, known) : null;
+}
+
+/** factor·call, nothing where the factor has no terms; null past 10^15. */
+function weighted(written: Written, terms: readonly RadicalTerm[], call: () => Expr | null): Expr[] | null {
+  if (terms.length === 0) return [];
+  const [factor, value] = [radicalSum(written, terms), call()];
+  return factor === null || value === null ? null : [written.tools.algebra.multiply(factor, value)];
+}
+
+/** t = x/R. */
+const scaledX = (written: Written): Expr | null => {
+  const root = rootPowerExpr(written, 1);
+  return root === null ? null : written.tools.algebra.divide(written.tools.x, root);
+};
+
+/** (t − cos θ, sin θ) for θ = πk/n, exactly (t, 1) at θ = π/2. */
+function shifted(written: Written, turn: number): [Expr, Expr] | null {
+  const { algebra } = written.tools;
+  const t = scaledX(written);
+  if (t === null || 2 * turn === written.integral.n) return t === null ? null : [t, algebra.number(1)];
+  const [cosine, sine] = [waveExpr(written, "COS", turn), waveExpr(written, "SIN", turn)];
+  return cosine === null || sine === null ? null : [algebra.subtract(t, cosine), sine];
+}
+
+/** Aₖ·LN(qₖ) and the ATAN term of one root pair. */
+function pairTerms(written: Written, pair: BinomialIntegral["pairs"][number]): Expr[] | null {
+  const { algebra } = written.tools;
+  const parts = shifted(written, pair.turn);
+  if (parts === null) return null;
+  const [offset, height] = parts;
+  const square = (node: Expr): Expr => algebra.power(node, algebra.number(2));
+  const q = 2 * pair.turn === written.integral.n ? algebra.add(square(offset), height) : algebra.add(square(offset), square(height));
+  const ratio = 2 * pair.turn === written.integral.n ? offset : algebra.divide(offset, height);
+  const log = weighted(written, pair.log, () => algebra.call("LN", q));
+  const atan = weighted(written, pair.atan, () => algebra.call("ATAN", ratio));
+  return log === null || atan === null ? null : [...log, ...atan];
+}
+
+/** LN(ABS(a·xⁿ + b)) and LN(ABS((t − 1)/(t + 1))) terms. */
+function realTerms(written: Written, denominator: RationalPolynomial): Expr[] | null {
+  const { algebra, polynomial } = written.tools;
+  const logAbs = weighted(written, written.integral.logAbs, () => {
+    const d = polynomial(denominator);
+    return d === null ? null : algebra.call("LN", algebra.call("ABS", d));
+  });
+  const ratio = weighted(written, written.integral.realRatio, () => {
+    const t = scaledX(written);
+    const one = algebra.number(1);
+    return t === null ? null : algebra.call("LN", algebra.call("ABS", algebra.divide(algebra.subtract(t, one), algebra.add(t, one))));
+  });
+  return logAbs === null || ratio === null ? null : [...logAbs, ...ratio];
+}
+
+/** ∫p/D for a binomial D = a·xⁿ + b (n ≥ 3, deg p < n); else null. */
+export function binomialFractionText(tools: BinomialTools, p: RationalPolynomial, denominator: RationalPolynomial): Expr | null {
+  const n = denominator.length - 1;
+  const [b = ONE, a = ONE] = [denominator[0], denominator[n]];
+  if (denominator.slice(1, n).some((c) => !isZero(c))) return null;
+  const integral = binomialIntegral(p, a, b, n);
+  if (integral === null) return null;
+  const written: Written = { tools, integral };
+  const pairs = integral.pairs.map((pair) => pairTerms(written, pair));
+  const real = realTerms(written, denominator);
+  const known = pairs.filter((terms): terms is Expr[] => terms !== null);
+  if (real === null || known.length !== pairs.length) return null;
+  const terms = [...real, ...known.flat()];
+  return terms.length === 0 ? tools.algebra.number(0) : balancedSum(tools.algebra, terms);
+}

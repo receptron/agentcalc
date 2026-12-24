@@ -2,7 +2,7 @@
  * The exact polynomial steps of ∫p·f(u) by parts for an inverse function f of a linear u = a·x + b, with P = ∫p:
  * - f = LN: ∫p·LN(u) = P̃·LN(u) − ∫P̃/(x − r), r = −b/a the root of u and P̃ = P − P(r), so P̃/(x − r) is a polynomial;
  * - f′ = 1/w(t), w = 1 + εt² (ATAN, ATANH): Q = D·w + αt + β, so ∫Q/w dt = ∫D + α/(2ε)·LN(w) + β·f(t);
- * - f′ = 1/√w(t), w = εt² + δ (ASIN, ACOS, ASINH): ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·f(t), where differentiating
+ * - f′ = 1/√w(t), w = εt² + δ (ASIN, ACOS, ASINH, ACOSH): ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·f(t), where differentiating
  *   gives S′·w + ε·t·S + λ = Q, solved from the top coefficient down.
  * Every coefficient is an exact fraction. Pure.
  */
@@ -22,6 +22,7 @@ import {
   ZERO,
   type RationalPolynomial,
 } from "./rational-polynomial-math";
+import { rootReduction } from "./quadratic-root-math";
 
 /** ∫ Σ cₖxᵏ = Σ cₖxᵏ⁺¹/(k + 1), with no constant term. */
 export const integratedPolynomial = (p: RationalPolynomial): Fraction[] => [fraction(0n), ...p.map((c, k) => divide(c, fraction(BigInt(k + 1))))];
@@ -58,17 +59,10 @@ export interface RootParts {
   inverse: Fraction;
 }
 
-/** ∫Q(t)/√(εt² + δ) dt = S(t)·√(εt² + δ) + λ·f(t), from S′·w + ε·t·S + λ = Q; ε ≠ 0. */
+/** ∫Q(t)/√(εt² + δ) dt = S(t)·√(εt² + δ) + λ·f(t), from S′·w + ε·t·S + λ = Q (quadratic-root-math.ts); ε ≠ 0. */
 export function rootParts(q: RationalPolynomial, epsilon: Fraction, delta: Fraction): RootParts {
-  const n = q.length - 1;
-  const coefficients = Array.from<Fraction>({ length: Math.max(n, 0) }).fill(ZERO);
-  // Qₘ = ε·m·sₘ₋₁ + δ·(m + 1)·sₘ₊₁ for m ≥ 1, so sₘ₋₁ follows from Qₘ and sₘ₊₁, top down.
-  Array.from({ length: Math.max(n, 0) }, (_, k) => n - k).forEach((m) => {
-    const above = multiply(delta, multiply(fraction(BigInt(m + 1)), coefficients[m + 1] ?? ZERO));
-    coefficients[m - 1] = divide(subtract(q[m] ?? ZERO, above), multiply(epsilon, fraction(BigInt(m))));
-  });
-  const inverse = subtract(q[0] ?? ZERO, multiply(delta, coefficients[1] ?? ZERO));
-  return { root: trim(coefficients), inverse };
+  const reduction = rootReduction(q, [delta, ZERO, epsilon]);
+  return reduction === null ? { root: [], inverse: ZERO } : { root: reduction.r, inverse: reduction.lambda };
 }
 
 export interface QuadraticParts {
