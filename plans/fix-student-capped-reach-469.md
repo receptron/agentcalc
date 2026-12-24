@@ -18,11 +18,12 @@ closed-form critical value); this was the one left.
 
 ## Scope
 
-The capped searches only; the uncapped ones answer NaN past the largest double as before. Outside the polished range
-of ν nothing is polished, so where the route changes two adjacent inputs can still be out of order: a one-tailed
-subnormal q searched at a scale beside the smallest normal q searched without one (ν = 11 and 270), and a t critical
-value's linear closed form beside the search (ν = 2^-27). `docs/functions.md` names both; making them agree would need
-polishing outside the range the polish covers.
+The capped searches only; the uncapped ones answer NaN past the largest double as before. Adjacent inputs are guaranteed in order
+inside the polished range of ν (fractional ν from 2^-26 up to 1) and where a capped root crosses its cap. Outside the
+polished range nothing is polished, so at any change of route (a subnormal target's scale, tail or central mass, a
+closed form or the search) adjacent inputs may be out of order; `docs/functions.md` says so by category, with examples
+at ν = 2.5, 9.5, 11, 270, 2^-27 and 2^-61. Review found a new switch each time a list of them was written, so the docs
+state the guarantee and except everything else.
 
 ## Verification
 
