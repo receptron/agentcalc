@@ -129,13 +129,20 @@ function percentChainStart(text: string): number {
   return walk.start;
 }
 
+/** Whether the operand starting at `start` is the whole bracket the `%` just before wrote, holding no `:`: a range, and a
+ *  malformed one most of all, keeps one bracket per `%`, the form its answer or leftover text was read in. */
+function isPercentBracket(text: string, start: number): boolean {
+  const plain = blankedLiterals(text);
+  return text.endsWith(PERCENT_CLOSE) && openingBracketOf(plain, text.length - 1) === start && !plain.slice(start).includes(":");
+}
+
 /** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. A `%` right after one
- *  that applied divides the same bracket once more, `(1/100/100)`, the nested form's arithmetic left to right, so a long
- *  run of `%` is no deeper than one. */
+ *  whose operand is the bracket that `%` wrote (no range) divides inside it once more, `(1/100/100)`: the nested form's arithmetic
+ *  left to right, so a long run of `%` is no deeper than one. */
 function withPercentApplied(text: string, followsPercent: boolean): string {
-  if (followsPercent && text.endsWith(PERCENT_CLOSE)) return `${text.slice(0, -1)}${PERCENT_CLOSE}`;
   const start = percentChainStart(text);
   if (start === -1) return `${text}%`;
+  if (followsPercent && isPercentBracket(text, start)) return `${text.slice(0, -1)}${PERCENT_CLOSE}`;
   const end = text.trimEnd().length;
   return `${text.slice(0, start)}(${text.slice(start, end)}${PERCENT_CLOSE}`;
 }

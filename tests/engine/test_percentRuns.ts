@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { percentAsDivision } from "../../src/engine/percentOperator.ts";
 import { flushedSubnormal } from "../../src/engine/subnormalFlush.ts";
 
 // A run longer than the nested form's depth could take, inside Excel's longest formula.
@@ -52,5 +53,19 @@ describe("a run of postfix %", () => {
     assert.equal(answerOf("=#N/A%%"), "#N/A");
     assert.equal(answerOf("=(1/0)%%"), "#DIV/0!");
     assert.equal(answerOf("=%%"), "#ERROR!");
+  });
+
+  it("flattens only a % whose operand is the bracket the % before it wrote, holding no range", () => {
+    assert.equal(percentAsDivision(":1%%"), "((:1/100)/100)");
+    assert.equal(percentAsDivision("A1:B2%%"), "((A1:B2/100)/100)");
+    assert.equal(percentAsDivision('2^:"7"%%'), '2^(:("7"/100)/100)');
+    assert.equal(percentAsDivision('":"%%'), '(":"/100/100)');
+    const malformed: [string, CellValue][] = [
+      ['=2^:"7"%%', "#NAME?"],
+      ["=:1%%", "((:1/100)/100)"],
+      ["=1::3%%", "((1::3/100)/100)"],
+      ["=A2:%%", "#ERROR!"],
+    ];
+    malformed.forEach(([formula, answer]) => assert.equal(answerOf(formula), answer, formula));
   });
 });

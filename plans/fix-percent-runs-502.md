@@ -10,7 +10,9 @@ deep, `(((1/100)/100)/100)`, which the evaluator reads by recursion.
 
 `percentOperator.ts`: a `%` written right after one that applied divides the same bracket once more, `(1/100/100/100)`.
 Division runs left to right, so each step rounds and underflows as the nested form did; the chain is read by the loop
-the bare operator chains already use. A `%` after a space or anything else keeps today's rewrite.
+the bare operator chains already use. Only a `%` whose operand is exactly the bracket the `%` before it wrote, holding no `:`, is flattened; a `%` after a
+space, and a run on a range (a malformed one such as `:1%%` answers its leftover text, read in the nested form), keep
+today's rewrite.
 
 ## Decision (settled with Codex before coding)
 
