@@ -132,7 +132,7 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
- *  power is not finite answers null; one whose power rounds to 0 is worked exactly at once, or is 0 throughout where no
+ *  power is not finite answers null; one whose power rounds to 0 takes exactPowerSeries at once, or is 0 throughout where no
  *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite
  *  leaves the plain series, as does a start whose power is below the normal numbers and not formed exactly
  *  (`startPowerIsExact`). */

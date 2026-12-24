@@ -19,6 +19,9 @@ rather than by the plain series, whose weight times a slope can overflow beside 
 A later division reads a coefficient that rounded to 0 as exact, so `x^2/x` at 1E-200 now answers what `x*x/x` already
 does on main (0, 2, −1E200). Settled with Codex as a defect of the division, filed as #618.
 
+A later product can expose the lost constant the same way: `(1E-170+1E308*x)^2*(5E-171-1E308*x)` answers a slope of
+1E−32 where it is 0, as the explicit square times the same factor does; the range caveat in docs/functions.md covers it.
+
 ## Tests
 
 - mpmath references (tests/tools/generate_taylor_power_underflow_reference.py): the issue's formulas, a fractional
