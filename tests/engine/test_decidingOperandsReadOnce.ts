@@ -151,6 +151,8 @@ const READERS = [
   "=AND(_)",
   "=OR(_)",
   "=XOR(_)",
+  "=ROW(_)",
+  "=COLUMN(_)",
   "=_",
 ];
 
