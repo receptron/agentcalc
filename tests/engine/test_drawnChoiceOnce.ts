@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
-import { handsDrawByName } from "../../src/engine/answersAlike.ts";
+import { handedDrawStarts } from "../../src/engine/drawnOperands.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
@@ -206,7 +206,7 @@ describe("a choice mixing a scalar and an array branch, beside the same draw bou
 // Repeated, beside a callback or another error, and with a function value that is no draw (`RAND` bare in a branch).
 const ERROR_DECIDING_FORMULAS = ["=SUMIF(%E,1,%E)", "=COUNTIFS(%E,1,%E,2)", "=SUMIF(%E,1,MAP({1;2},ABS))", "=SUMIF(%E,1,NA())", '=SUMIF(%E,1)&"|"&RAND()'];
 
-// Called, a choice that decides on an error without drawing loses it at a range place; handed, it keeps it as main does.
+// A choice that decides on an error without drawing keeps it at a range place, called or handed (#597).
 describe("a choice deciding on an error before the draw it hands", () => {
   it("answers as the choice holding no draw", () => {
     PARITY_READERS.forEach((reader) => {
@@ -225,22 +225,29 @@ describe("a choice deciding on an error before the draw it hands", () => {
   });
 
   it("keeps it with a bare function value in a branch", () => {
-    ["=COUNTIF(IF(TRUE,1/0,RAND),1)", "=COUNTIF(IF(TRUE,1/0,NOW),1)", "=LET(v,IF(TRUE,1/0,RAND),COUNTIF(v,1))"].forEach((formula) =>
-      assert.equal(answer(formula), "#DIV/0!", formula),
-    );
+    [
+      "=COUNTIF(IF(TRUE,1/0,RAND),1)",
+      "=COUNTIF(IF(TRUE,1/0,NOW),1)",
+      "=LET(v,IF(TRUE,1/0,RAND),COUNTIF(v,1))",
+      "=COUNTIF(IF(TRUE,1/0,IF(FALSE,RAND,SPARKLINE({1;2}))),1)",
+      "=COUNTIF(IF(TRUE,1/0,IF(FALSE,NOW,DSUM({1},1,1))),1)",
+    ].forEach((formula) => assert.equal(answer(formula), "#DIV/0!", formula));
   });
 });
 
-describe("handsDrawByName", () => {
-  it("sees a drawing function handed by name, by its spelling", () => {
-    [HANDED_DRAW, "MAP({1},RAND)", "IF(TRUE,SCAN(0,{1},randbetween))", "LET(f,NOW,f())", "LET(rand,S!A1,rand)"].forEach((text) =>
-      assert.equal(handsDrawByName(text), true, text),
+describe("handedDrawStarts", () => {
+  const handedAt = (text: string): string[] => [...handedDrawStarts(text)].map((start) => text.slice(start, start + "RAND".length));
+
+  it("finds a drawing function handed whole to a helper that calls it", () => {
+    [HANDED_DRAW, "REDUCE(1, {100}, RANDBETWEEN )", "MAP({1},RAND)", "MAP({1},{2},RAND)", "IF(TRUE,SCAN(0,{1},randbetween))"].forEach((text) =>
+      assert.equal(handedAt(text).length, 1, text),
     );
+    assert.deepEqual(handedAt('IF("x,RAND)",1,REDUCE(1,{9},rand))'), ["rand"]);
   });
 
-  it("sees no draw that is called, quoted, a reference or another name", () => {
-    ["RAND()", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "RANDBETWEEN(1,2)", "S!A1", "", "RANDS", "TRUE"].forEach((text) =>
-      assert.equal(handsDrawByName(text), false, text),
+  it("finds no draw that is called, a value in a branch, the clock, quoted or another function", () => {
+    ["RAND()", "IF(TRUE,1/0,RAND)", "SCAN(0,{1},NOW)", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "LET(f,RAND,f())", "S!A1", ""].forEach((text) =>
+      assert.equal(handedAt(text).length, 0, text),
     );
   });
 });
@@ -287,6 +294,8 @@ describe("holdsDrawnChoice", () => {
       `LET(v,${choice},v)`,
       `IF(${HANDED_DRAW}>70,S!A1,1)`,
       "SUM(IF(RAND()>0.5,1,2))",
+      "IF(TRUE,1/0,IF(FALSE,RAND,SPARKLINE({1;2})))",
+      "IF(TRUE,1/0,IF(FALSE,NOW,DSUM({1},1,1)))",
       "",
     ].forEach((text) => assert.equal(holdsDrawnChoice(text), false, text));
   });

@@ -3,11 +3,11 @@
  * reading could find a reference in it. Pure.
  */
 
-import { answersAnew } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isLogicalName } from "./boundNames";
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
+import { handedDrawStarts } from "./drawnOperands";
 import { formulaTokens } from "./formulaTokens";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -38,13 +38,13 @@ function isFunctionWord(written: WrittenName, isBuiltIn: (name: string) => boole
 // A choosing call reads only the argument it chooses; a LET among them is refused by `answersNoReference`.
 const CHOOSING_CALL = /^(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)$/i;
 
-/** Whether `text` can answer no reference (`answersNoReference`) and holds a choosing call with a draw handed by name
- *  inside it, in one pass over its names. */
+/** Whether `text` can answer no reference (`answersNoReference`) and holds a choosing call with a draw handed to a
+ *  helper inside it (`handedDrawStarts`), in one pass over its names. */
 export function holdsChoiceHandingDraw(text: string, isBuiltIn: (name: string) => boolean): boolean {
   if (!answersNoReference(text, isBuiltIn)) return false;
   const blanked = blankedLiterals(text);
   const names = writtenNames(blanked);
-  const drawStarts = new Set(names.filter((written) => isBareName(written) && answersAnew(written.name)).map(({ start }) => start));
+  const drawStarts = handedDrawStarts(text);
   if (drawStarts.size === 0) return false;
   const drawsBefore = [...blanked].reduce<number[]>((counts, _, at) => (counts.push((counts[at] ?? 0) + (drawStarts.has(at) ? 1 : 0)), counts), [0]);
   const closes = closingBrackets(blanked);
