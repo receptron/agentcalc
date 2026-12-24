@@ -108,7 +108,7 @@ export function lnSeries(a: Series): Series | null {
   );
 }
 
-// Below this a^r's start has left the normal numbers and carries few of its digits, and the exact route is not taken.
+// Below this a product has left the normal numbers and carries few of its digits.
 const SMALLEST_NORMAL = 2.2250738585072014e-308;
 // A plain weight may move its step by at most this fraction of the step's size.
 const SCALED_ERROR_LIMIT = 2 ** -40;

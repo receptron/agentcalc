@@ -14,6 +14,10 @@ in whole numbers times powers of two and rounds each coefficient once with `near
 range correctly, so nothing in it needed the start's power to be normal. A series whose plain recurrence loses nothing
 keeps its plain answer, as before.
 
+The exact route carries a_0^r as a double-double for an exponent that is neither whole nor a whole number of halves,
+which can round an exact tie the wrong way; that route now also forms a_0^r exactly where a_0 has an exact 2^m-th root
+and 2^m·r is a whole power within the limit (`exactRootPower`), so such ties round to even.
+
 ## Tests
 
 `tests/engine/test_taylorPowerOverflow.ts`: subnormal starts with whole and fractional powers, a negative start, a

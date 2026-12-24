@@ -2,7 +2,7 @@
  * The coefficients of a^r worked exactly from the doubles given: p_k = p_0 · R_k with R_0 = 1 and
  * R_k = (1/(k·a_0)) Σ_{j=1}^{k} (r·j + j − k)·a_j·R_{k−j}. Every double is a whole number times a power of two, so
  * R_k = N_k / (k!·a_0^k) with N_k a sum of such products, and p_k is rounded once. p_0 = a_0^r is exact for a whole r
- * up to WHOLE_POWER_LIMIT, and p_k is rounded as the exact root of its square for twice r such a whole number and a
+ * up to WHOLE_POWER_LIMIT and where a_0 has an exact 2^m-th root and 2^m·r is such a whole number, and p_k is rounded as the exact root of its square for twice r such a whole number and a
  * positive a_0. Otherwise p_0 is carried as a double-double, and p_k is correctly rounded unless it lies within that
  * pair's error of a tie. Pure.
  */
@@ -143,12 +143,32 @@ function exponentPair(r: number, log: DoubleDouble): DoubleDouble {
 
 const raised = (base: Dyadic, n: number): Dyadic => ({ integer: base.integer ** BigInt(n), power: base.power * n });
 
-/** a_0^r: exact for a whole r up to the limit, else e^(r·ln |a_0|) from pairs, with a whole r's sign. */
+const wholePower = (base: Dyadic, n: number): Quotient => {
+  const power = raised(base, Math.abs(n));
+  return n >= 0 ? { numerator: power, denominator: ONE } : { numerator: ONE, denominator: power };
+};
+
+// Past this many halvings no odd integer of a double's size is a perfect power of the root's degree but 1.
+const MOST_ROOT_HALVINGS = 6;
+
+/** The 2^m-th root of a positive start, exact, with m the fewest halvings that make 2^m·r whole, when that root is a
+ *  dyadic and 2^m·r a whole power up to the limit; null otherwise. */
+function exactRootPower(start: Dyadic, r: number): Quotient | null {
+  const halvings = Array.from({ length: MOST_ROOT_HALVINGS }, (_, i) => i + 1).find((m) => Number.isInteger(r * 2 ** m));
+  if (halvings === undefined || start.integer <= 0n) return null;
+  const degree = 2 ** halvings;
+  const root = Math.round(Number(start.integer) ** (1 / degree));
+  if (start.power % degree !== 0 || BigInt(root) ** BigInt(degree) !== start.integer) return null;
+  const n = r * degree;
+  return isWholeWithinLimit(n) ? wholePower({ integer: BigInt(root), power: start.power / degree }, n) : null;
+}
+
+/** a_0^r: exact for a whole r up to the limit and for a dyadic root of the start raised to such a power, else
+ *  e^(r·ln |a_0|) from pairs, with a whole r's sign. */
 function powerOfStart(start: Dyadic, a0: number, r: number): Quotient {
-  if (isWholeWithinLimit(r)) {
-    const power = raised(start, Math.abs(r));
-    return r >= 0 ? { numerator: power, denominator: ONE } : { numerator: ONE, denominator: power };
-  }
+  if (isWholeWithinLimit(r)) return wholePower(start, r);
+  const rooted = exactRootPower(start, r);
+  if (rooted !== null) return rooted;
   const magnitude = expPair(exponentPair(r, logPair(a0)));
   const negative = a0 < 0 && Number.isInteger(r) && r % 2 !== 0;
   return { numerator: negative ? { integer: -magnitude.integer, power: magnitude.power } : magnitude, denominator: ONE };

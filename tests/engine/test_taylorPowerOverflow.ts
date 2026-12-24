@@ -270,6 +270,16 @@ describe("a start whose power is below the normal numbers (#503)", () => {
   it("keeps the plain series where no step loses precision", () => {
     assert.deepEqual(powerSeries([1e300, 0, 1e300], -1.03), [9.9999999999998e-310, 0, -1.02999999999998e-309]);
     assert.deepEqual(powerSeries([1e308, 0, 1e-300], 0), [1, 0, 0]);
+    // The plain recurrence's answer; worked exactly the linear coefficient would be -2.400000000000003e-309.
+    assert.deepEqual(powerSeries([1e308, 2.4e307], -1), [1e-308, -2.4e-309]);
+  });
+
+  // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
+  it("rounds a tie to even where the start has an exact root", () => {
+    // (2^820)^-1.25 = 2^-1025; the x coefficient is -1.25·2^-1025·2^-48 = -2.5 units of the least subnormal.
+    assert.deepEqual(powerSeries([2 ** 820, 2 ** 772, 1e-300], -1.25), [2 ** -1025, -2 * Number.MIN_VALUE, 0]);
+    // ((5·2^-215)^4)^1.25 = 3125·2^-1075 = 1562.5 units; x's coefficient is 1.25·5·2^-215.
+    assert.deepEqual(powerSeries([(5 * 2 ** -215) ** 4, 1], 1.25), [1562 * Number.MIN_VALUE, 6.25 * 2 ** -215]);
   });
 
   it("scales the subnormal coefficient back instead of a silent 0", () => {
