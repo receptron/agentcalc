@@ -15,6 +15,8 @@ import { referenceText } from "../referenceArithmetic";
 import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
 import { referenceNamedBy } from "./chosenArgument";
+import { readingOnce } from "./readingOnce";
+import { loneWrittenError } from "../errorLiterals";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -107,18 +109,14 @@ function writtenModes(args: string[], context: FunctionContext, matchAt: number,
 }
 
 /** XLOOKUP's 0-based position in its lookup array, -1 for none, or the error it answers first. */
-const xlookupSearch = (args: string[], context: FunctionContext): number | SpreadsheetError => xlookupSearchShaped(args, context).found;
-
-/** `xlookupSearch`'s answer, with the lookup array's shape where the search read it. */
-function xlookupSearchShaped(args: string[], context: FunctionContext): { found: number | SpreadsheetError; lookupShape?: ArrayShape | null } {
+function xlookupSearch(args: string[], context: FunctionContext): number | SpreadsheetError {
   const lookupValue = blankKeepingLookupValue(context, requiredArg(context, args, 0));
-  if (isSpreadsheetErrorValue(lookupValue)) return { found: lookupValue };
+  if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
   const lookupArrayRange = requiredArg(context, args, 1);
-  const lookupShape = arrayShape(lookupArrayRange, context);
-  const shapeError = xlookupShapeError(lookupShape, arrayShape(requiredArg(context, args, 2), context));
-  if (shapeError) return { found: shapeError, lookupShape };
+  const shapeError = xlookupShapeError(arrayShape(lookupArrayRange, context), arrayShape(requiredArg(context, args, 2), context));
+  if (shapeError) return shapeError;
   const modes = writtenModes(args, context, 4, 5);
-  return { found: isSpreadsheetErrorValue(modes) ? modes : xPosition(context, lookupArrayRange, lookupValue, modes), lookupShape };
+  return isSpreadsheetErrorValue(modes) ? modes : xPosition(context, lookupArrayRange, lookupValue, modes);
 }
 
 export const xlookupHandler: FunctionHandler = (args, context) => {
@@ -138,31 +136,37 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
   const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
   if (returnBounds === null) return null;
-  const { found: matchIdx, lookupShape } = xlookupSearchShaped(args, context);
-  if (isSpreadsheetErrorValue(matchIdx)) return null;
-  if (matchIdx === -1) return notFoundArgument(args, context, lookupShape);
-  const lookupBounds = lookupTable(lookupArray, context)?.bounds;
+  const once = readingOnce(context);
+  const matchIdx = xlookupSearch(args, once);
+  const fallback = args[3]?.trim() ?? "";
+  if (isSpreadsheetErrorValue(matchIdx) || (matchIdx === -1 && fallback === "") || calculatesToError(lookupArray, once)) return null;
+  if (matchIdx === -1) return fallback;
+  const lookupBounds = lookupTable(lookupArray, once)?.bounds;
   const found = lookupBounds === undefined ? null : lookedUpBounds(returnBounds, lookupDirection(lookupBounds), matchIdx);
   return found === null ? null : referenceText(found);
 };
 
 const XLOOKUP_ARGUMENTS = { min: 3, max: 6 };
 
-/** The if_not_found XLOOKUP picks when nothing matches, or null where it has none or its lookup array is a calculation
- *  that fails: the whole call answers that error, as Excel does, rather than passing over it. */
-function notFoundArgument(args: string[], context: FunctionContext, lookupShape: ArrayShape | null | undefined): string | null {
-  const fallback = args[3]?.trim() ?? "";
-  return fallback === "" || calculatesToError(args[1] ?? "", lookupShape, context) ? null : fallback;
+/** Whether the lookup array `arg` is a calculation answering one error, which the whole call answers as its range
+ *  place's error (computedRangeError) rather than a pick: no reference, or one naming that very error. Read as the
+ *  search read it, so a reading kept by `readingOnce` is not calculated again. */
+function calculatesToError(arg: string, context: FunctionContext): boolean {
+  const inner = arg.trim();
+  if (isSoleReference(inner)) return false;
+  const lone = loneLookupValue(inner, context);
+  if (!isSpreadsheetErrorValue(lone)) return false;
+  const named = referenceNamedBy(inner, context);
+  return named === null || loneWrittenError(named) === lone.code;
 }
 
-/** Whether `arg`, no reference, answers an error, which the whole call answers too (computedRangeError); an error
- *  is one value, so a lookup array of more cells is none and is not calculated again. */
-const calculatesToError = (arg: string, shape: ArrayShape | null | undefined, context: FunctionContext): boolean =>
-  shape?.rows === 1 &&
-  shape.cols === 1 &&
-  !isSoleReference(arg.trim()) &&
-  referenceNamedBy(arg, context) === null &&
-  isSpreadsheetErrorValue(context.evaluateValue?.(arg.trim()));
+/** The one value a lookup array is, read as the search read its cells; a calculation whose cells the range reader
+ *  drops (an error it answers) is calculated as a value. Undefined for an array of several cells. */
+function loneLookupValue(arg: string, context: FunctionContext): LookupCell | FormulaValue | undefined {
+  const cells = lookupCells(context, arg);
+  if (cells.length === 0) return context.evaluateValue?.(arg);
+  return cells.length === 1 ? cells[0] : undefined;
+}
 
 /** The bounds of an argument written as one reference (not a union), or null. */
 function writtenBounds(arg: string): RangeBounds | null {
