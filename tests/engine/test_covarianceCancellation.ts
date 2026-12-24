@@ -1,8 +1,8 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
 // exact scores and the design is within their work budget: every variance is then a sum of squares in the
-// coefficients' coordinates, the scores formed exactly before they are rounded. Past the budget, for a weighted fit,
-// for PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference diagonals are exact
-// rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// coefficients' coordinates, the scores formed exactly before they are rounded; a weighted fit's from its unwhitened
+// data and weights. A Gram entry past the pieces budget is summed with Dot2's accuracy. Past the work budget, for
+// PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,9 @@ import { readFileSync } from "node:fs";
 import { robustCovariance, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { PIECES_ROW_BUDGET } from "../../src/engine/functions/score-rows-math.ts";
 
 const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // HC2 and HC3 divide by 1 − h, whose own rounding the leverages carry.
@@ -36,15 +38,37 @@ interface Case {
   groups: number[];
   diagonals: Record<string, number[]>;
 }
-const isCase = (value: unknown): value is Case =>
+interface WeightedCase {
+  columns: number[][];
+  ys: number[];
+  weights: number[];
+  groups: number[];
+  diagonals: Record<string, number[]>;
+}
+const hasArrays = (value: unknown, keys: readonly string[]): boolean =>
   typeof value === "object" &&
   value !== null &&
-  ["columns", "residuals", "groups"].every((key) => Array.isArray(Reflect.get(value, key))) &&
+  keys.every((key) => Array.isArray(Reflect.get(value, key))) &&
   typeof Reflect.get(value, "diagonals") === "object";
+const isCase = (value: unknown): value is Case => hasArrays(value, ["columns", "residuals", "groups"]);
+const isWeightedCase = (value: unknown): value is WeightedCase => hasArrays(value, ["columns", "ys", "weights", "groups"]);
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/covariance-cancellation-reference.json", import.meta.url), "utf8"));
-const read: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, "cases") : undefined;
+const fixtureList = (key: string): unknown => (typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined);
+const read = fixtureList("cases");
+const weightedRead = fixtureList("weighted");
 if (!Array.isArray(read) || !read.every(isCase)) throw new Error("covariance-cancellation fixture is malformed");
+if (!Array.isArray(weightedRead) || !weightedRead.every(isWeightedCase)) throw new Error("covariance-cancellation weighted fixture is malformed");
 const CASES: Case[] = read;
+const WEIGHTED_CASES: WeightedCase[] = weightedRead;
+// WLS's cov_type for each reference diagonal; HAC with one lag and the n / (n − k) correction.
+const WLS_COVARIANCES: Record<string, string> = {
+  hc0: '"hc0"',
+  hc1: '"hc1"',
+  hc2: '"hc2"',
+  hc3: '"hc3"',
+  cluster: '"cluster",F1:F{n}',
+  hac: `"hac:${HAC_LAGS}",TRUE`,
+};
 
 /** The diagonal of a covariance, or a failure naming the case. */
 function diagonalOf(covariance: unknown, label: string): number[] {
@@ -61,9 +85,32 @@ function assertNear(found: number[], expected: number[] | undefined, tolerance: 
 
 const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups, count: new Set(groups).size });
 
-// Past the exact scores' budget, and for a weighted fit, the covariance is main's: a perfect fit and groups whose
-// residuals cancel give errors of 0 there, as on main.
-const PERFECT_WLS_ROWS = [3, 3, 3, 3].map((y, row) => [y, row < 2 ? 0 : 1, row + 1, (row % 2) + 1]);
+// x₁ = [a, a, b, b], x₂ = [0, 0, c, c], y = [d, −d, 0, 0], no constant: x₂'s HC0 error is b·d/(√2·a·c) at any equal
+// weight, though at a weight of 2^240 the whitened x₁ scales b, read unwhitened, below the subnormals.
+const SCALED_COLUMNS = { a: 2 ** 180, b: 2 ** -775, c: 2 ** -358, d: 2 ** 120 };
+const SCALED_WEIGHTS = [2 ** 236, 2 ** 240];
+const SCALED_ERROR = Math.SQRT1_2 * 2 ** -477;
+// Columns whose scores span too far to share a shift in every Gram entry, and whose doubles' HC middle underflows; b
+// moved by UNDERFLOW_SHIFT leaves that middle finite but its numerator lost.
+const TINY_COLUMNS = { a: 2 ** -240, b: 2 ** -273, c: 2 ** -300, d: 2 ** -720 };
+const UNDERFLOW_SHIFT = 13;
+// The powers of a, b, t, c and d in amplifiedRows.
+const AMPLIFIED_POWERS = [-240, -273, -32, -580, -1000];
+// The slopes whose HC0 variances amplifiedRows keeps positive.
+const AMPLIFIED_SLOPES = 2;
+// y/16 pairs ±2^-543·v whose squares sum, over HALFWAY_VALUES, to half the smallest double exactly.
+const HALFWAY_UNIT = 2 ** -539;
+const HALFWAY_VALUES = [1, 2, 3, 13, 29];
+const HALFWAY_ROWS = 16;
+// Scores 2^-530 times carriedScores' values on CARRIED_ROWS rows; CARRY_BITS spans the target's bits.
+const CARRIED_UNIT = 2 ** -530;
+const CARRIED_ROWS = 256;
+const CARRY_BITS = 53;
+// Few enough rows that every Gram entry is summed from exact pieces.
+const FEW_ROWS = 16;
+const CODE_OF_A = "A".charCodeAt(0);
+// A weighted perfect fit has residuals of exactly 0 however its whitened products round.
+const PERFECT_WLS_ROWS = [1, 2, 3, 4].map((y, row) => [y, row, row + 1, (row % 2) + 1]);
 const WLS_RULES = ['"hc0"', '"hac:1"', '"cluster",D1:D4'];
 // Each triple's residuals [1, −2, 1] have both moments 0; a diagonal block of this size and value takes the design past
 // the budget without touching the triples.
@@ -130,14 +177,136 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
   });
 });
 
-describe("a weighted fit, or a design past the exact scores' work budget, as main (#525)", () => {
-  it("answers a weighted perfect fit's errors 0, as the doubles' arithmetic does", () => {
+/** Each standard error WLS answers for a case under a cov_type: the constant's, then each x's. */
+function weightedErrors(entry: WeightedCase, covariance: string): CellValue[] {
+  const n = entry.ys.length;
+  const rows = entry.ys.map((y, row) => [y, ...entry.columns.slice(1).map((column) => column[row] ?? 0), entry.weights[row] ?? 0, entry.groups[row] ?? 0]);
+  const formula = `=WLS(A1:A${n},B1:D${n},E1:E${n},TRUE,FALSE,FALSE,${covariance.replace("{n}", String(n))})`;
+  return spilledBeside(formula, rows)
+    .slice(1, entry.columns.length + 1)
+    .map((row) => row[2] ?? "");
+}
+
+describe("a weighted fit's sandwich beside cancelling terms (#595)", () => {
+  it("has every WLS robust, clustered and HAC error within rounding of the exact one", () => {
+    WEIGHTED_CASES.forEach((entry, index) => {
+      Object.entries(WLS_COVARIANCES).forEach(([name, covariance]) => {
+        const squares = weightedErrors(entry, covariance).map((error) => (typeof error === "number" ? error ** 2 : Number.NaN));
+        const tolerance = name === "hc2" || name === "hc3" ? RELATIVE_TOLERANCE.leveraged : RELATIVE_TOLERANCE.plain;
+        assertNear(squares, entry.diagonals[name], tolerance, `weighted case ${index} ${name}`);
+      });
+    });
+  });
+
+  it("reads the unwhitened data at the whitened fit's units without rounding them there", () => {
+    const { a, b, c, d } = SCALED_COLUMNS;
+    SCALED_WEIGHTS.forEach((weight) => {
+      const rows = [
+        [d, a, 0, weight],
+        [-d, a, 0, weight],
+        [0, b, c, weight],
+        [0, b, c, weight],
+      ];
+      const [, , second] = spilledBeside('=WLS(A1:A4,B1:C4,D1:D4,FALSE,FALSE,FALSE,"hc0")', rows);
+      assert.equal(second?.[2], SCALED_ERROR, `weight ${weight}`);
+    });
+  });
+
+  it("answers a weighted perfect fit's errors 0, its whitened products rounded", () => {
     WLS_RULES.forEach((rule) => {
       const [, constant, slope] = spilledBeside(`=WLS(A1:A4,B1:B4,C1:C4,TRUE,FALSE,FALSE,${rule})`, PERFECT_WLS_ROWS);
       assert.deepEqual([constant?.[2], constant?.[3], slope?.[2], slope?.[3]], [0, "#NUM!", 0, "#NUM!"], rule);
     });
   });
+});
 
+/** OLS's errors with no constant for `rule`, the rows padded with rows of 0 (each its own cluster) to `count` rows. */
+function paddedErrors(rows: readonly number[][], count: number, rule: string): number[] {
+  const width = rows[0]?.length ?? 1;
+  const padded = Array.from({ length: count }, (_, i) => [...(rows[i] ?? Array.from({ length: width }, () => 0)), i + 1]);
+  const last = String.fromCharCode(CODE_OF_A + width - 1);
+  const ruleArgument = rule.replace("GROUPS", `${String.fromCharCode(CODE_OF_A + width)}1:${String.fromCharCode(CODE_OF_A + width)}${count}`);
+  return spilledBeside(`=OLS(A1:A${count},B1:${last}${count},FALSE,FALSE,${ruleArgument})`, padded)
+    .slice(1, width)
+    .map((row) => Number(row[2]));
+}
+
+/** Rows (y, x₁, x₂) whose scores span too far to share a shift in every Gram entry, and whose doubles' middle underflows. */
+function tinyRows(b: number): number[][] {
+  const { a, c, d } = TINY_COLUMNS;
+  return [
+    [1, a, a],
+    [c, 0, b],
+    [-c, 0, b],
+    [d, 0, b],
+    [-d, 0, b],
+  ];
+}
+
+/** Rows (y, x₁, x₂, x₃) whose scores in LINEST's basis square to 0 before R⁻¹ brings them back. */
+function amplifiedRows(): number[][] {
+  const [a, b, t, c, d] = AMPLIFIED_POWERS.map((power) => 2 ** power);
+  const pairs = [
+    [1, a, a, 1],
+    [0, 0, b, t],
+  ];
+  return [...pairs, ...pairs, ...[c, -c, d, -d].map((y) => [y, 0, 0, t])];
+}
+
+const assertClose = (actual: readonly number[], expected: readonly number[], label: string): void =>
+  expected.forEach((error, j) => {
+    assert.ok(error > 0, `${label} ${j}: ${error}`);
+    assert.ok(Math.abs((actual[j] ?? 0) - error) <= RELATIVE_TOLERANCE.plain * error, `${label} ${j}: ${actual[j]} vs ${error}`);
+  });
+
+/** WLS's HC0 error with unit weights and no constant over `count` rows: x is 1 on the first `ones` rows, where y is
+ *  given and sums to 0, so the fit is 0 and the variance Σ(y/ones)², then a row of x 0 and y 1 that adds no score. */
+function halfwayError(ys: readonly number[], ones: number, count: number): CellValue {
+  const rows = Array.from({ length: count }, (_, i) => [i === ones ? 1 : (ys[i] ?? 0), i < ones ? 1 : 0, 1]);
+  return spilledBeside(`=WLS(A1:A${count},B1:B${count},C1:C${count},FALSE,FALSE,FALSE,"hc0")`, rows)[1]?.[2] ?? "";
+}
+
+const halfwayPairs = (values: readonly number[]): number[] => values.flatMap((value) => [HALFWAY_UNIT * value, -HALFWAY_UNIT * value]);
+
+/** Scores whose squares Sum2 adds with a carry of 2^-106 beside residuals +2^-53 and −2^-52, so adding those to the
+ *  carry one at a time loses the tie's bit: their sum is 0 and their squares' 2 + 2^-106, before 2^-1060. */
+function carriedScores(): number[] {
+  const start = [1 / 2, 2 ** -27, 2 ** -27, 2 ** -54, -(2 ** -54), 2 ** -54, -(2 ** -54), -(1 + 2 ** -26), 1 / 2];
+  const target = 2n ** 52n - 2n ** 28n - 3n;
+  const powers = Array.from({ length: CARRY_BITS + 1 }, (_, k) => k).filter((k) => k > 0 && ((target >> BigInt(CARRY_BITS - k)) & 1n) === 1n);
+  const pairs = powers.flatMap((k) => {
+    const value = 2 ** -(Math.floor(k / 2) + 1);
+    return Array.from({ length: k % 2 === 1 ? 1 : 2 }, () => [value, -value]).flat();
+  });
+  return [...start, ...pairs].map((value) => value * CARRIED_UNIT);
+}
+
+describe("a sandwich whose Gram matrix is past the pieces budget, from the exact scores still (#595)", () => {
+  it("keeps HC0's errors where the doubles' middle underflows, at any count of rows of 0", () => {
+    [TINY_COLUMNS.b, TINY_COLUMNS.b * 2 ** UNDERFLOW_SHIFT].forEach((b) => {
+      const rows = tinyRows(b);
+      assertClose(paddedErrors(rows, PIECES_ROW_BUDGET, '"hc0"'), paddedErrors(rows, FEW_ROWS, '"hc0"'), `b ${b}`);
+    });
+  });
+
+  it("rounds a variance at half the smallest double once, above it up and at it to even, either side of the budget", () => {
+    [PIECES_ROW_BUDGET, PIECES_ROW_BUDGET + 1].forEach((count) => {
+      assert.equal(halfwayError(halfwayPairs([...HALFWAY_VALUES, 2 ** -31]), HALFWAY_ROWS, count), Math.sqrt(Number.MIN_VALUE), `above, ${count} rows`);
+      assert.equal(halfwayError(halfwayPairs(HALFWAY_VALUES), HALFWAY_ROWS, count), 0, `at, ${count} rows`);
+      assert.equal(halfwayError(carriedScores(), CARRIED_ROWS, count), Math.sqrt(Number.MIN_VALUE), `carried, ${count} rows`);
+    });
+  });
+
+  it("keeps the variances whose scores in LINEST's basis square to 0, for HC0 and singleton clusters", () => {
+    const rows = amplifiedRows();
+    const width = rows[0]?.length ?? 1;
+    assertClose(paddedErrors(rows, PIECES_ROW_BUDGET, '"hc0"'), paddedErrors(rows, FEW_ROWS, '"hc0"').slice(0, AMPLIFIED_SLOPES), "hc0");
+    const cluster = (count: number): number[] => paddedErrors(rows, count, '"cluster",GROUPS').map((error) => error / Math.sqrt(count / (count - width + 1)));
+    assertClose(cluster(PIECES_ROW_BUDGET), cluster(FEW_ROWS).slice(0, 1), "cluster");
+  });
+});
+
+describe("a design past the exact scores' work budget, PANELOLS with effects and IV2SLS, as main (#525)", () => {
   it("answers a panel with entity effects as the doubles' arithmetic does, its demeaned columns rounded", () => {
     PANEL_CASES.forEach(({ ys, rule }) => {
       const rows = ys.map((y, row) => [y, PANEL_X[row] ?? 0, PANEL_ENTITIES[row] ?? 0]);
