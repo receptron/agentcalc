@@ -1,10 +1,10 @@
 /**
  * Arithmetic on truncated Taylor series: coefficient k of a series is f⁽ᵏ⁾(x0)/k!, all series of one length.
  * The recurrences are the standard ones of Taylor-mode automatic differentiation (Griewank & Walther,
- * "Evaluating Derivatives", ch. 13), each carrying the rounding of its inputs and of the terms it sums, so a coefficient
- * whose terms nearly cancel keeps only their absolute accuracy. null marks a point where the function is not
- * analytic or not defined (a division by a series starting at 0, LN of a non-positive start, a fractional
- * power of 0), which the caller answers as #NUM!. Pure.
+ * "Evaluating Derivatives", ch. 13), each carrying the rounding of its inputs and of the terms it sums, so in the plain
+ * recurrence a coefficient whose terms nearly cancel keeps only their absolute accuracy. null marks a point where the
+ * function is not analytic or not defined (a division by a series starting at 0, LN of a non-positive start, a
+ * fractional power of 0), or where a power's start overflows, which the caller answers as #NUM!. Pure.
  */
 
 import { twoProduct, twoSum } from "./double-double-math";
