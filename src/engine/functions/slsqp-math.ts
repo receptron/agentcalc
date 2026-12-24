@@ -409,10 +409,31 @@ function stalled(search: Search, state: State, step: Step, feasible: boolean, re
   return feasible || isObjectiveStall(search, state, rejectedTrial) ? { done: false } : restoredOrUnmet(search, state);
 }
 
-/** With a constraint LAMBDA, a stall no trial failed in, where the rows alone would let a step move toward them: f,
- *  not the rows, stopped it, so it shows no point fails to meet them. */
+/** With a constraint LAMBDA, a stall no trial failed in, with every linear row met, where the LAMBDA rows alone would
+ *  let a step move toward them: f, not the rows, stopped it, so it shows no point fails to meet them. A missed linear
+ *  row keeps #N/A, as partial progress on exact rows proves nothing about meeting them all. */
 const isObjectiveStall = (search: Search, state: State, rejectedTrial: boolean): boolean =>
-  !rejectedTrial && hasLambdaRows(search.problem) && rowsApproachable(subproblemOf(search, state));
+  !rejectedTrial && hasLambdaRows(search.problem) && linearRowsMet(search.problem, state.at) && rowsApproachable(lambdaRowsMissed(search, state));
+
+function linearRowsMet(problem: ConstrainedProblem, at: Iterate): boolean {
+  const { linearInequalities, linearEqualities } = problem.constraints;
+  const inequality = at.values.inequality.slice(0, linearInequalities.rhs.length).map((value) => Math.max(value, 0));
+  return (
+    rowsMet(inequality, linearInequalities.rhs, at.x) &&
+    rowsMet(at.values.equality.slice(0, linearEqualities.rhs.length).map(Math.abs), linearEqualities.rhs, at.x)
+  );
+}
+
+/** The subproblem with the linear rows, met within their tolerance, read as met exactly, so only LAMBDA rows are missed. */
+function lambdaRowsMissed(search: Search, state: State): SubproblemInput {
+  const input = subproblemOf(search, state);
+  const [inequalities, equalities] = [search.problem.constraints.linearInequalities.rhs.length, search.problem.constraints.linearEqualities.rhs.length];
+  return {
+    ...input,
+    inequalityValues: input.inequalityValues.map((value, j) => (j < inequalities ? Math.min(value, 0) : value)),
+    equalityValues: input.equalityValues.map((value, i) => (i < equalities ? 0 : value)),
+  };
+}
 
 const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);

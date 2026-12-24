@@ -19,9 +19,10 @@ scipy-faithful fix, document the rest as departures.
   absolute tests stop it short of the minimum. Documented with the example. `0.0003*p` at those scales was `#N/A`
   from the infeasible-stall rule. The rule is now stated as what is permitted (review round 1 found contradicting
   rows, a redundant row and failed trials each misread by a multiplier test): a LAMBDA stall is `#NUM!` only where no
-  trial failed and the augmented solve without f lowers some missed row by more than its terms' differencing error
-  (`rowsApproachable`), so f, not the rows, stopped it; otherwise `#N/A`, as before (a missed equality beside a met
-  linear twin moves only through that error).
+  trial failed, every linear row is met, and the augmented solve without f lowers some missed LAMBDA row by more than
+  its terms' differencing error (`rowsApproachable`), so f, not the rows, stopped it; otherwise `#N/A`, as before (a
+  missed equality beside a met linear twin moves only through that error; partial progress on a missed linear row
+  proves nothing about meeting them all, so it keeps `#N/A`, a documented limit where the rows meet far off).
 - FLAT_ROW (I5): accept the exact face (scipy moves only through its rounding); the three overrides and the two
   tests of the same class become `#NUM!` under the I4 rule.
 

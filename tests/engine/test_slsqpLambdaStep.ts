@@ -202,30 +202,18 @@ describe("rowsApproachable", () => {
   it("fails where a missed equality moves only through its differencing error beside a met twin", () => {
     // {1,1}·p = 1 met, SUM(p) − 2 = 0 missed by 1: its differenced gradient differs from the twin by about √ε.
     const twins = { curvature: identityFactor(2), gradient: [0, 0], box: [FREE, FREE], equalityValues: [0, -1] };
-    assert.equal(
+    // The twin's difference e moves the row by about e/2 of its terms along the solve's step, so the cutoff falls at 2⁻²⁵.
+    const moves = (e: number): boolean =>
       rowsApproachable(
         input({
           ...twins,
           equalityGradients: [
             [1, 1],
-            [1 + 2 ** -26, 1],
+            [1 + e, 1],
           ],
         }),
-      ),
-      false,
-    );
-    assert.equal(
-      rowsApproachable(
-        input({
-          ...twins,
-          equalityGradients: [
-            [1, 1],
-            [1.5, 1],
-          ],
-        }),
-      ),
-      true,
-    );
+      );
+    assert.deepEqual([2 ** -26, 2 ** -23, 0.5].map(moves), [false, true, true]);
   });
 });
 
