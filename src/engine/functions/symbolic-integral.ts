@@ -40,6 +40,7 @@ import {
   negate,
   ONE,
   polyDerivative,
+  polyDivide,
   polyScale,
   subtract,
   trim,
@@ -68,6 +69,7 @@ import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-p
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import { nestedParts, type CyclingCall } from "./symbolic-integral-nested-parts";
+import { binomialFractionText, type BinomialTools } from "./symbolic-integral-binomial";
 import { callName, growthWaveProduct, isTrigName, type WaveProductTools } from "./symbolic-integral-waves";
 import {
   CYCLES,
@@ -99,6 +101,8 @@ interface Context extends RatioReading {
   x: Expr;
   mentions: (node: Expr) => boolean;
   fractions: RatioSlots<Expr>;
+  // The last pass retries a ratio the earlier passes failed on; sharing their offers keeps one cap on distinct ratios.
+  binomials: RatioSlots<Expr>;
   // Off on the first pass, and without quadratic roots or nested by-parts sums on the second, so a body an earlier pass
   // integrates keeps its text, an outer retry's included.
   substitution: SubstitutionPass;
@@ -250,12 +254,22 @@ function quadraticTerm(context: Context, term: PartialFraction): Expr | null {
   return logPart === null || inversePart === null ? null : algebra.add(logPart, inversePart);
 }
 
-/** One partial fraction's antiderivative, or null for a base past quadratic. */
+/** One partial fraction's antiderivative: past quadratic only a binomial base to the power 1, on the last pass; else null. */
 function partialFractionTerm(context: Context, term: PartialFraction): Expr | null {
   const degree = term.base.length - 1;
   if (degree === 0) return polynomialExpr(context, integratedPolynomial(polyScale(term.numerator, divide(ONE, term.base[0] ?? ONE))));
   if (degree === 1) return linearTerm(context, term);
-  return degree === 2 ? quadraticTerm(context, term) : null;
+  if (degree === 2) return quadraticTerm(context, term);
+  return context.substitution === "fallback" && term.power === 1 ? binomialFractionText(binomialTools(context), term.numerator, term.base) : null;
+}
+
+const binomialTools = (context: Context): BinomialTools => ({ algebra: context.algebra, x: context.x, polynomial: (p) => polynomialExpr(context, p) });
+
+/** ∫N/D for D = a·xⁿ + b whole, its polynomial part by the power rule; else null. */
+function binomialRatio(context: Context, { top, bottom }: Ratio): Expr | null {
+  const { quotient, remainder } = polyDivide(top, bottom);
+  const [polynomialPart, rest] = [polynomialExpr(context, integratedPolynomial(quotient)), binomialFractionText(binomialTools(context), remainder, bottom)];
+  return polynomialPart === null || rest === null ? null : context.algebra.add(polynomialPart, rest);
 }
 
 /** ∫ N/D for polynomials with exact numeric coefficients, through APART (a polynomial when D is a number). */
@@ -704,7 +718,10 @@ function readRatioIntegral(context: Context, node: Expr): Expr | null {
 
 /** ∫ N/D by partial fractions, within the antiderivative's MAX_FRACTION_RATIOS slots. */
 const rationalIntegral = (context: Context, ratio: Ratio): Expr | null =>
-  workedOnce(context.fractions, ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio));
+  workedOnce(context.fractions, ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio)) ??
+  (context.substitution === "fallback"
+    ? workedOnce(context.binomials, ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio) ?? binomialRatio(context, ratio))
+    : null);
 
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
@@ -724,12 +741,14 @@ function memoised(integrateOnce: Integrate, integrated: Map<Expr, Expr | null>):
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
   if (hasNonFinite(body)) return null;
   const mentions = mentionsOf(name);
+  const fractions = ratioSlots<Expr>();
   const shared = {
     algebra,
     x: algebra.store.variable(name),
     mentions,
     ...ratioReading(mentions, MAX_FRACTION_DEGREE),
-    fractions: ratioSlots<Expr>(),
+    fractions,
+    binomials: { ...ratioSlots<Expr>(), offered: fractions.offered },
   };
   // A part an earlier pass integrated keeps that text inside the whole a later pass takes, as it would alone.
   const known = new Map<Expr, Expr | null>();
