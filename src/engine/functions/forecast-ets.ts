@@ -9,7 +9,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } f
 import { normalQuantile } from "./distribution-math";
 import { AGGREGATION } from "./etsGrid";
 import { fitHoltWintersExcel, type HoltWintersFit } from "./etsHoltWinters";
-import { cellsError, keptCells, prepareSeries, type PreparedSeries, type SeriesSide } from "./etsSeries";
+import { cellsError, heldCells, prepareSeries, sideSize, type PreparedSeries, type SeriesSide } from "./etsSeries";
 import { detectedSeasonality } from "./etsDetect";
 import { etsStatistic } from "./forecast-ets-stat-math";
 import { forecastAtTarget, intervalAtTarget, seasonLength, targetOnTimeline, type TargetPosition } from "./forecast-ets-target";
@@ -183,7 +183,7 @@ function statOptions(args: string[], context: FunctionContext): StatOptions | Sp
 const writtenTableError = (tables: readonly string[], cells: readonly SeriesSide[]): SpreadsheetError | undefined =>
   cells
     .filter((_, index) => readsTableFirst(tables[index] ?? ""))
-    .flatMap((side) => keptCells(side).values)
+    .flatMap(heldCells)
     .find(isSpreadsheetErrorValue);
 
 /** FORECAST.ETS.STAT: values and timeline of different sizes are #N/A; then their error cells and the one-value
@@ -191,7 +191,7 @@ const writtenTableError = (tables: readonly string[], cells: readonly SeriesSide
 const statHandler: FunctionHandler = (args, context) => {
   const tables = STAT_TABLES.map((index) => requiredArg(context, args, index));
   const [values = [], times = []] = tables.map((table) => cellsOf(table, context));
-  if (keptCells(values).size !== keptCells(times).size) return NA_ERROR;
+  if (sideSize(values) !== sideSize(times)) return NA_ERROR;
   const read = inReadOrder(
     tables.every(readsTableFirst),
     () => cellsError(values, times) ?? { values, times },

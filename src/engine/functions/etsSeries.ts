@@ -6,7 +6,7 @@
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { cellAt, denseCells, type SparseCells } from "../sparseCells";
+import { cellAt, type SparseCells } from "../sparseCells";
 import type { CellValue } from "../types";
 import { AGGREGATION, buildGrid } from "./etsGrid";
 import { sortPairs } from "./etsSort";
@@ -45,33 +45,46 @@ export type SeriesSide = readonly CellValue[] | SparseCells;
 
 const isKept = (side: SeriesSide): side is SparseCells => !Array.isArray(side);
 
-/** `side` as cells kept at their places. */
-export const keptCells = (side: SeriesSide): SparseCells => (isKept(side) ? side : denseCells(side));
+/** How many places `side` has, blank ones included. */
+export const sideSize = (side: SeriesSide): number => (isKept(side) ? side.size : side.length);
 
-/** The place of the first error cell `cells` keeps, or undefined. */
-const firstErrorPlace = ({ places, values }: SparseCells): number | undefined => places[values.findIndex(isSpreadsheetErrorValue)];
+/** The cells `side` holds: every cell, or the stored ones. */
+export const heldCells = (side: SeriesSide): readonly CellValue[] => (isKept(side) ? side.values : side);
+
+/** Each cell `side` holds with its place. */
+function forEachHeld(side: SeriesSide, visit: (cell: CellValue, place: number) => void): void {
+  if (isKept(side)) side.places.forEach((place, at) => visit(side.values[at] ?? "", place));
+  else side.forEach(visit);
+}
+
+/** The first error cell `side` holds and its place, or undefined. */
+function firstError(side: SeriesSide): { error: SpreadsheetError; place: number } | undefined {
+  const at = heldCells(side).findIndex(isSpreadsheetErrorValue);
+  const error = heldCells(side)[at];
+  if (!isSpreadsheetErrorValue(error)) return undefined;
+  return { error, place: isKept(side) ? (side.places[at] ?? at) : at };
+}
 
 /** What stops the cells being read as pairs: #N/A for different sizes, else the first error by position
  *  (the value cell ahead of the time cell); null when nothing does. */
-export function cellsError(valueSide: SeriesSide, timeSide: SeriesSide): SpreadsheetError | null {
-  const [values, times] = [keptCells(valueSide), keptCells(timeSide)];
-  if (values.size !== times.size) return NA_ERROR;
-  const failures = [firstErrorPlace(values), firstErrorPlace(times)].filter((place) => place !== undefined);
-  if (failures.length === 0) return null;
-  const place = Math.min(...failures);
-  return [cellAt(values)(place), cellAt(times)(place)].find(isSpreadsheetErrorValue) ?? null;
+export function cellsError(values: SeriesSide, times: SeriesSide): SpreadsheetError | null {
+  if (sideSize(values) !== sideSize(times)) return NA_ERROR;
+  const [valueError, timeError] = [firstError(values), firstError(times)];
+  if (timeError === undefined || (valueError !== undefined && valueError.place <= timeError.place)) return valueError?.error ?? null;
+  return timeError.error;
 }
 
+/** The cell `side` has at each place, a blank one for a place a kept side does not hold. */
+const cellReader = (side: SeriesSide): ((place: number) => CellValue) => (isKept(side) ? cellAt(side) : (place) => side[place] ?? "");
+
 /** The pairs, or what stops them being read (see cellsError). A pair whose time is not a number is dropped, so only
- *  the places the timeline keeps can hold one. */
-export function readPairs(valueSide: SeriesSide, timeSide: SeriesSide, completion: number, aggregation: number): Pairs | SpreadsheetError {
-  const error = cellsError(valueSide, timeSide);
+ *  the places the timeline holds can hold one. */
+export function readPairs(values: SeriesSide, times: SeriesSide, completion: number, aggregation: number): Pairs | SpreadsheetError {
+  const error = cellsError(values, times);
   if (error) return error;
-  const times = keptCells(timeSide);
-  const valueAt = cellAt(keptCells(valueSide));
+  const valueAt = cellReader(values);
   const pairs: Pairs = { times: [], values: [], stats: emptyStepStats() };
-  times.places.forEach((place, at) => {
-    const time = times.values[at];
+  forEachHeld(times, (time, place) => {
     const reading = valueReading(valueAt(place), completion, aggregation);
     if (time === undefined || !isNumberCell(time) || reading === null) return;
     if (pairs.times.length > 0) addStep(pairs.stats, time - (pairs.times.at(-1) ?? 0));

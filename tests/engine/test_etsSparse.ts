@@ -67,8 +67,17 @@ describe("FORECAST.ETS's family over a reference reaching past the sheet", () =>
     huge.forEach((answer) => assert.equal(typeof answer, "number"));
   });
 
-  it("answers #N/A for references of different sizes, one of them past the sheet", AT_ONCE, () => {
-    assert.deepEqual(answers([`=FORECAST.ETS(8,T!B1:B${HUGE},T!A1:A7)`, `=FORECAST.ETS.STAT(T!B1:B7,T!A1:A${HUGE},1)`]), [NA_ERROR.code, NA_ERROR.code]);
+  it("answers #N/A for references of different sizes, one of them past the sheet, ahead of an error cell or option", AT_ONCE, () => {
+    const withError: Rows = [
+      [1, 2],
+      [2, 3],
+      [3, "=1/0"],
+    ];
+    const formulas = [`=FORECAST.ETS(8,T!B1:B${HUGE},T!A1:A7)`, `=FORECAST.ETS.STAT(T!B1:B7,T!A1:A${HUGE},1/0)`, `=FORECAST.ETS(8,U!B1:B${HUGE},U!A1:A2)`];
+    assert.deepEqual(
+      answers(formulas, withError),
+      formulas.map(() => NA_ERROR.code),
+    );
   });
 
   it("answers the first error by place, the value ahead of the time at one place", AT_ONCE, () => {
