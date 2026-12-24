@@ -98,35 +98,15 @@ describe("MINIMIZE: rows met only within the tolerance from the start", () => {
   });
 });
 
-describe("MINIMIZE: a stall short of a LAMBDA row is #NUM! only where the rows alone could be approached", () => {
-  it("is #N/A where the rows contradict, whatever f's scale or the start", () => {
-    // p ≥ 1 and p ≤ 0: from −1 the rows alone allow a step to 0, partial progress that proves nothing about meeting both.
-    ["20000*p", "p"].forEach((f) =>
-      ["0", "-1"].forEach((start) =>
-        assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,${f}),${start},,,,{-1;1},{-1;0},,,LAMBDA(p,-1))`), ["#N/A"], `${f} from ${start}`),
-      ),
-    );
+describe("MINIMIZE: a stall short of a LAMBDA row is #N/A, whatever stopped it (a documented limit)", () => {
+  it("is #N/A where f stops the search though the rows can be met", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8, at each scale; p = 1 meets the row, but wholly relaxing it is f's augmented minimum.
+    ["1E-6", "1E-8"].forEach((scale) => assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,${scale}*(1-p^2)))`), ["#N/A"], scale));
   });
 
-  it("is #N/A where the linear rows contradict beside a LAMBDA row the step could approach", () => {
-    // From −1 the missed LAMBDA row falls along +p, but p ≥ 1 is missed and p ≤ 0 holds: no point meets them all.
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,20000*p),-1,,,,{-1;1},{-1;0},,,LAMBDA(p,1E-6*(2-p)))"), ["#N/A"]);
-  });
-
-  it("is #N/A where a linear row is missed, even where the rows can be met far off (a documented limit)", () => {
-    // The rows meet near (5E8, 5E8); the stall is f's, but a missed exact row keeps the old verdict.
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUM(p)),{0,0},,,,{-1.00000002,1},-10,{1,-1},0,LAMBDA(p,-1))"), ["#N/A"]);
-  });
-
-  it("is #NUM! where f stops the search though the rows alone could be approached, a redundant row in either order", () => {
-    // x86_64 scipy 1.18.1: x = 0, status 8; the box already holds −p ≤ 0, and p = 1 meets both rows.
-    ["HSTACK(-p,1E-6*(1-p^2))", "HSTACK(1E-6*(1-p^2),-p)"].forEach((rows) =>
-      assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,${rows}))`), ["#NUM!"], rows),
-    );
-  });
-
-  it("is #N/A where the search stalls on trials the LAMBDA fails, not on f", () => {
-    const rows = "LAMBDA(p,IF(INDEX(p,2)<0,1/0,1E-6*(1-INDEX(p,1)^2)))";
-    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0.0003*INDEX(p,1)+INDEX(p,2)),{0,0},{0,-2},2,,,,,,${rows})`), ["#N/A"]);
+  it("is #N/A where the rows contradict, alike", () => {
+    // p ≥ 1 and p ≤ 0, linear or LAMBDA rows: from −1 a step could approach the missed row partly, which proves nothing.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,20000*p),-1,,,,{-1;1},{-1;0},,,LAMBDA(p,-1))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,20000*p),-1,,,,,,,,LAMBDA(p,HSTACK(1-p,p)))"), ["#N/A"]);
   });
 });

@@ -16,20 +16,18 @@ scipy-faithful fix, document the rest as departures.
   exact first step; scipy's status 8 stays a documented departure (Kraft's absolute tests, the row within tolerance).
 - Slope 23 (I3): accept; documented already.
 - Row scales 1E-6 and 1E-8 (I4): the corrected first step matches scipy's; MINIMIZE then meets the row and Kraft's
-  absolute tests stop it short of the minimum. Documented with the example. `0.0003*p` at those scales was `#N/A`
-  from the infeasible-stall rule. The rule is now stated as what is permitted (review round 1 found contradicting
-  rows, a redundant row and failed trials each misread by a multiplier test): a LAMBDA stall is `#NUM!` only where no
-  trial failed, every linear row is met, and the augmented solve without f lowers some missed LAMBDA row by more than
-  its terms' differencing error (`rowsApproachable`), so f, not the rows, stopped it; otherwise `#N/A`, as before (a
-  missed equality beside a met linear twin moves only through that error; partial progress on a missed linear row
-  proves nothing about meeting them all, so it keeps `#N/A`, a documented limit where the rows meet far off).
-- FLAT_ROW (I5): accept the exact face (scipy moves only through its rounding); the three overrides and the two
-  tests of the same class become `#NUM!` under the I4 rule.
+  absolute tests stop it short of the minimum. Documented with the example.
+- Error class of a stall short of LAMBDA rows (I4/I5): the consult proposed `#NUM!` where f, not the rows, stops the
+  search. Review found a counterexample to each of the successive rules (multiplier pressure, an f-free
+  solve's progress, the same with linear rows met): at the stall point a row the box or another row blocks after
+  partial progress looks alike whether the rows contradict or f stopped the search, and one linearisation cannot
+  decide global infeasibility. With Codex's agreement, the scope is narrowed to zero: every such stall stays
+  `#N/A`, as before, documented as "could not approach the rows from where it stopped", not proof that none meets them.
+- FLAT_ROW (I5): accept the exact face (scipy moves only through its rounding); the overrides stay `#N/A`.
 
 ## Verification
 
-- Affected suites; mutations of the retries, growth, progress gate, share-coordinate solve and the stall rule each turn
-  a test red.
+- Affected suites; mutations of the retries, growth, progress gate and share-coordinate solve each turn a test red.
 - Linear-only results: old and new `constrainedMinimum` side by side over generated linear-only problems (the #566
   harness), whole results compared.
-- Fixture regenerated on the x86_64 Accelerate build: only the three FLAT_ROW errors and reasons change.
+- The reference generator and fixture are unchanged from main.

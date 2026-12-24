@@ -12,7 +12,7 @@ import { subproblemStep, type Linearised, type Step, type SubproblemInput } from
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet } from "./slsqp-unmet-math";
-import { isRefused, lambdaSubproblemStep, rowsApproachable } from "./slsqp-lambda-step-math";
+import { isRefused, lambdaSubproblemStep } from "./slsqp-lambda-step-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
 import { freeCount } from "./slsqp-least-distance-math";
@@ -378,9 +378,7 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
-  return isMissed(outcome)
-    ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible, outcome.rejectedTrial)
-    : outcome;
+  return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
 }
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
@@ -401,38 +399,12 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
- *  Otherwise B starts afresh; with B the identity, a feasible point, or one whose search was f's to stop, is
- *  unconverged (#NUM!), and any other infeasible one is restored. */
-function stalled(search: Search, state: State, step: Step, feasible: boolean, rejectedTrial: boolean): Outcome {
+ *  Otherwise B starts afresh; with B the identity, a feasible point is unconverged (#NUM!) and an infeasible one is
+ *  restored. */
+function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
   if (feasible && kraftHolds(state, step, false)) return { done: convergedAt(state) };
   if (state.updates > 0) return { next: afresh(state) };
-  return feasible || isObjectiveStall(search, state, rejectedTrial) ? { done: false } : restoredOrUnmet(search, state);
-}
-
-/** With a constraint LAMBDA, a stall no trial failed in, with every linear row met, where the LAMBDA rows alone would
- *  let a step move toward them: f, not the rows, stopped it, so it shows no point fails to meet them. A missed linear
- *  row keeps #N/A, as partial progress on exact rows proves nothing about meeting them all. */
-const isObjectiveStall = (search: Search, state: State, rejectedTrial: boolean): boolean =>
-  !rejectedTrial && hasLambdaRows(search.problem) && linearRowsMet(search.problem, state.at) && rowsApproachable(lambdaRowsMissed(search, state));
-
-function linearRowsMet(problem: ConstrainedProblem, at: Iterate): boolean {
-  const { linearInequalities, linearEqualities } = problem.constraints;
-  const inequality = at.values.inequality.slice(0, linearInequalities.rhs.length).map((value) => Math.max(value, 0));
-  return (
-    rowsMet(inequality, linearInequalities.rhs, at.x) &&
-    rowsMet(at.values.equality.slice(0, linearEqualities.rhs.length).map(Math.abs), linearEqualities.rhs, at.x)
-  );
-}
-
-/** The subproblem with the linear rows, met within their tolerance, read as met exactly, so only LAMBDA rows are missed. */
-function lambdaRowsMissed(search: Search, state: State): SubproblemInput {
-  const input = subproblemOf(search, state);
-  const [inequalities, equalities] = [search.problem.constraints.linearInequalities.rhs.length, search.problem.constraints.linearEqualities.rhs.length];
-  return {
-    ...input,
-    inequalityValues: input.inequalityValues.map((value, j) => (j < inequalities ? Math.min(value, 0) : value)),
-    equalityValues: input.equalityValues.map((value, i) => (i < equalities ? 0 : value)),
-  };
+  return feasible ? { done: false } : restoredOrUnmet(search, state);
 }
 
 const squaredMiss = (values: Values): number =>
