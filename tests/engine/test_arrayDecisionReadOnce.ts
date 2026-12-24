@@ -63,9 +63,21 @@ describe("a choice decided by a drawn table is calculated once (#279)", () => {
   });
 
   it("a one-cell, calculated-size, nested or chosen table is decided as before", () => {
-    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,1)<0.2,1,2))", [FIRST, SECOND]).draws, 2);
-    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,A1)<0.2,1,2))", [FIRST, SECOND]).draws, 2);
+    const cells: CellArray[] = [[[0.1]], [[0.9]], [[0.1]]];
+    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,1)<0.2,1,2))", cells).draws, cells.length);
+    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,A2)<0.2,1,2))", [FIRST, SECOND]).draws, 2);
     assert.equal(drawnBelow("=SUM(IFNA(IF(RANDARRAY(1,2)<0.2,1,NA()),2))", [FIRST, SECOND]).draws, 2);
+    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,2,0,1)<0.2,1,2))", [FIRST, SECOND]).draws, 2);
+  });
+
+  it("a name split from its bracket is no call, so a later condition is not reached (as on main)", () => {
+    const below = (formula: string): CellValue[][] => {
+      const data = [[{ v: 1 }], [{ v: 2 }], [{ v: formula }]];
+      const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+      return sheet?.data.slice(data.length - 1) ?? [];
+    };
+    assert.deepEqual(below("=COUNT(IFS(RANDARRAY (2),1,SEQUENCE(A3),2))"), [[0]]);
+    assert.deepEqual(below("=COUNT(SWITCH(RANDARRAY (2),SEQUENCE(A3),1,2))"), [[0]]);
     assert.equal(drawnBelow("=SUM(IF(INDEX(RANDARRAY(1,2),1,1)<0.2,1,2))", [FIRST, SECOND]).draws, 1);
   });
 });

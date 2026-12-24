@@ -15,8 +15,9 @@ const WHOLE_NUMBER = /^\d{1,15}$/;
 const SIGNS: ReadonlySet<string> = new Set(["+", "-"]);
 const BINARY: ReadonlySet<string> = new Set(["+", "-", "*", "/", "^", "=", "<", ">", "<=", ">=", "<>"]);
 const PAIRED_COMPARISONS: ReadonlySet<string> = new Set(["<=", ">=", "<>"]);
-// A comparison split by spaces (`< =`) is not the operator its two characters spell.
-const SPLIT_COMPARISON = /[<>]\s+[=>]/;
+// A comparison split by spaces (`< =`) is not the operator its two characters spell, nor a name and a bracket split
+// by spaces (`RANDARRAY (2)`) a call.
+const SPLIT_OPERATOR = /[<>]\s+[=>]|RANDARRAY\s+\(/i;
 // Brackets nested deeper are refused, so reading them cannot overflow the stack.
 const MOST_DEPTH = 64;
 
@@ -104,7 +105,7 @@ function expression(scan: Scan): boolean {
 
 /** Whether `text` surely answers a table of more than one cell: see the file's comment. */
 export function isDrawnTableExpression(text: string): boolean {
-  if (SPLIT_COMPARISON.test(text)) return false;
+  if (SPLIT_OPERATOR.test(text)) return false;
   const scan: Scan = { tokens: formulaTokens(text).filter((token) => !isWhitespace(token)), at: 0, tables: 0, depth: 0 };
   return expression(scan) && scan.at === scan.tokens.length && scan.tables === 1;
 }
