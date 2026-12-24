@@ -54,6 +54,13 @@ edge, and only rounding decided which side it landed.
   far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and
   Fisher steps beside the edge move a mean by less than an ulp. The observed correction is invariant to column
   scaling, reads each row's trials through its own likelihood, and keeps rounding outside the share.
+- Repeated design rows are merged for IRLS past the first step (glm-rows-math.ts): at any coefficients the rows of
+  one x share their mean, so their scores and information are one row's with the weights summed and the weighted
+  mean outcome, summed exactly first. Signed outcomes that cancel stay cancelled, so a group whose mean only an
+  infinite predictor reaches no longer hides its move inside its residuals' rounding; the lazy hat reading runs over
+  distinct rows. Swings count each merged row as many times as it stands for, so a fit without repeats is unchanged.
+- Each system's weights (first step, increment, final covariance, observed curvature) are divided by a common power
+  of two when their largest is past 2^±240, so an information sum that would pass the doubles still solves.
 
 ## Scope
 
@@ -76,3 +83,8 @@ MNLOGIT, ORDLOGIT and COXPH keep their own fits and stay with #545.
   log link's parts, the score sums' rounding, the hand-over at the iteration limit, the definiteness test, the
   binomial's upper edge, the exact score sums, the twice-divided ratio, the log link's expm1, the factored negative
   binomial curvature, the start fallback, or the concavity condition each turns a test red.
+- tests/engine/test_glmRows.ts: merging leaves distinct rows exactly as they are and sums repeated ones exactly;
+  Gaussian log and inverse are #NUM! for a zero-mean group and fit a positive one at several units; many copies of
+  the OLS rows fit as the rows once; Gaussian inverse and Poisson identity match their closed-form coefficient and
+  error where the weights pass the doubles. Removing the merge, rounding a lone row's outcome, or leaving any of the
+  four systems unscaled each turns a test red; swings ignoring the counts is argued (no generated input separates it).
