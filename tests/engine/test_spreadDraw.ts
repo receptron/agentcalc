@@ -176,6 +176,11 @@ const MALFORMED_SPELLINGS = [
   "SUM(RAND(),IFERROR(S!C1048577,0))+{1;2}",
   "SUM(RAND(),IFERROR(1},{1,0))+{1;2}",
   "SUM(RAND(),{1;2)+{1;2}",
+  "SUM(RAND(),IFERROR(ABſ(1),0))+{1;2}",
+  "SUM(RAND(),IFERROR({1TRUE;1},0))+{1;2}",
+  "{1;2}+S!LOG10(RAND())",
+  "{1;2}+S!RAND()",
+  '{1;2}+"x"RAND()',
 ];
 
 describe("operandsSpreadingDraws over the words a draw is written in", () => {
@@ -255,6 +260,11 @@ describe("a spread draw beside a word the scan may not skip", () => {
     ["S!B1!B1", "NOSUCH!"].forEach((reference) =>
       assert.equal(answer(`=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(${reference},0)))&"|"&RAND()`), unmarked, reference),
     );
+  });
+
+  it("leaves a draw written after a sheet's `!` its turn, each element drawing", () => {
+    const third = answer("=LET(a,RAND(),b,RAND(),RAND())");
+    ["S!LOG10(RAND())", "S!RAND()"].forEach((written) => assert.equal(answer(`=IFERROR(SUM({1;2}+${written}),RAND())`), Number(third), written));
   });
 
   it("reads a function's name in an array constant as no draw", () => {

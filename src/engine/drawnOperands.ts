@@ -32,17 +32,24 @@ const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", 
 
 function isPermittedToken(tokens: readonly FormulaToken[], at: number, depths: readonly number[], isBuiltIn: (name: string) => boolean): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
+  if (kind === "word" && RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other")) return false;
   if ((depths[at] ?? 0) > 0 && text !== "}") return isConstantToken(tokens[at]);
   if (kind === "text" || kind === "number") return true;
   if (kind === "sheet") return tokens[at + 1]?.text === "!" && isWrittenSheetPrefix(`${text}!`);
   if (text === "!") return isSheetBefore(tokens, at) && isCellAt(tokens, at + 1);
   if (kind === "other") return OPERATORS.has(text);
-  return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
+  return kind === "word" && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
 }
 
 /** How deep in array constants each token stands, or null when a brace closes none. */
 function braceDepths(tokens: readonly FormulaToken[]): number[] | null {
-  const depths = tokens.reduce<number[]>((found, { text }, at) => [...found, (found[at] ?? 0) + (text === "{" ? 1 : text === "}" ? -1 : 0)], [0]);
+  const depths = tokens.reduce<number[]>(
+    (found, { text }, at) => {
+      found.push((found[at] ?? 0) + (text === "{" ? 1 : text === "}" ? -1 : 0));
+      return found;
+    },
+    [0],
+  );
   return depths.every((depth) => depth >= 0) ? depths : null;
 }
 
@@ -71,10 +78,14 @@ function wordPlace(tokens: readonly FormulaToken[], at: number): WordPlace {
 }
 
 function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: string) => boolean): boolean {
-  if (place === "called") return isBuiltIn(word) && !BINDS_NAMES.test(word);
+  const isBuiltInWord = (): boolean => ASCII_NAME.test(word) && isBuiltIn(word) && !BINDS_NAMES.test(word);
+  if (place === "called") return isBuiltInWord();
   if (place === "sheet") return isWrittenSheetPrefix(`${word}!`);
-  return isCell(word) || (place === "alone" && (isLogicalName(word) || (isBuiltIn(word) && !BINDS_NAMES.test(word))));
+  return isCell(word) || (place === "alone" && (isLogicalName(word) || isBuiltInWord()));
 }
+
+// The registry folds case past ASCII (`ABſ` finds ABS) where the evaluator calls no such name.
+const ASCII_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 
 const namesDraw = (tokens: readonly FormulaToken[], at: number): boolean =>
   tokens[at]?.kind === "word" && wordPlace(tokens, at) !== "sheet" && answersAnew(tokens[at]?.text ?? "");
@@ -96,8 +107,22 @@ export function operandsSpreadingDraws(formula: string, names: CallNames, isBuil
   const operands = arrayOperands(formula, countingDraws(names, isBuiltIn));
   const draws = operands.filter(({ start }) => !tableStarts.has(start));
   const tables = operands.filter(({ start }) => tableStarts.has(start));
-  if (draws.length !== 1 || invokesAnAnswer(formula) || !callsNothing(textBetween(formula, operands))) return tables;
+  const [draw] = draws;
+  if (
+    draw === undefined ||
+    draws.length !== 1 ||
+    !standsAlone(formula, draw.start) ||
+    invokesAnAnswer(formula) ||
+    !callsNothing(textBetween(formula, operands))
+  )
+    return tables;
   return operands.map((operand) => (tableStarts.has(operand.start) ? operand : { ...operand, spreadDraw: true }));
+}
+
+/** Whether the operand at `start` follows nothing or an operator, not a sheet's `!` or a token it would run into. */
+function standsAlone(formula: string, start: number): boolean {
+  const before = spokenTokens(formula.slice(0, start)).at(-1);
+  return before === undefined || (before.kind === "other" && OPERATORS.has(before.text) && before.text !== "!");
 }
 
 /** Whether `text` calls what a bracket answers (`RAND()(1)`), which taking the operands out would hide. */
