@@ -20,6 +20,9 @@ occurrence, for the same operand occurrence, in the same cell.
 ## Left out
 
 - COUNTBLANK, ROW / COLUMN, TRIMRANGE and SUBTOTAL(3,…): the next pieces on #279.
+- A choice written inside another choice's branch (`COUNTA(IF(TRUE,IF(D,1,2),0))`), a choice whose branch is rewritten
+  before it is calculated (`COUNTA(IF(D,INDEX(A1:A2,1),2))`) and a one-cell deciding table still draw as on main: the
+  later pieces on #279 (occurrence identity, the one-cell decision).
 
 ## Verification
 
