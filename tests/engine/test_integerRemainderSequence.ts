@@ -259,6 +259,8 @@ describe("Fibonacci-like pairs with large leading coefficients", () => {
     assert.equal(longSharedLead([1n, 10n ** 40n, 6n], [7n, 10n ** 40n, 4n]), null);
     assert.equal(longSharedLead([1n, 1n, 6n], [1n, 1n, 5n]), null);
     assert.equal(longSharedLead([1n, 2n ** 64n], [3n, 2n ** 64n]), 2n ** 64n);
+    const [fibonacciLow, fibonacciHigh] = [3416454622906707n, 5527939700884757n].map((c) => c * 2n ** 960n);
+    assert.equal(longSharedLead([0n, 1n, fibonacciLow], [0n, 1n, fibonacciHigh]), null);
     assert.ok(!carriesSharedContent([2n ** 10n, 2n ** 64n], 2n ** 64n));
     assert.ok(!carriesSharedContent([5n, 2n ** 64n], 2n ** 64n));
     assert.ok(!carriesSharedContent([8n, 1n, 8n], 8n));

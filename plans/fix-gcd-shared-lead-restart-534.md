@@ -11,13 +11,14 @@ the route replaced. A coprime pair of the same kind whose gcd modulo the coprima
 ## Fix
 
 - `longSharedLead`: the factor the pair's leading coefficients share, where it is at least half as long as their
-  longest coefficient. It is found once, at the first member of degree 2 or more; a pair without it pays that gcd and no
-  per-member check.
+  longest coefficient. It is looked for once, at the first member of degree 2 or more, by a gcd capped at a fixed number
+  of Euclid steps (a pair needing more is treated as sharing nothing long); a pair without it pays that capped gcd and
+  no per-member check.
 - `carriesSharedContent`: whether powers of that factor's part held by a member's leading and lowest coefficients
-  divide every coefficient and reach half the leading coefficient's length. Per member it takes two gcds with the shared
+  divide every coefficient and reach half the leading coefficient's length. Per member it takes two capped gcds with the shared
   factor, then a modulo and a division pass per power found, not a content gcd, which is what made a per-step content check cost more than it saved on dense large-coefficient pairs.
 - Without cofactors, the sequence stops at such a member, and `primitiveGcd` starts again from the last member and it,
-  each without its content. Each restart lowers the degree, so it ends.
+  each without its content (taken from its leading coefficient on). Each restart lowers the degree, so it ends.
 - `integersProvedCoprime` tries a second prime, the next below the first, where the first cannot tell.
 
 The extended gcd keeps its sequence: cofactors cannot be restarted from stripped members.

@@ -20,9 +20,9 @@ export const bigGcd = (a: bigint, b: bigint): bigint => {
   return state.a;
 };
 
-/** p over the gcd of its coefficients. */
-export function withoutContent(p: IntegerPolynomial): bigint[] {
-  const content = p.reduce((divisor, c) => bigGcd(divisor, c), 0n) || 1n;
+/** p over the gcd of its coefficients, taken from `seed` on. */
+export function withoutContent(p: IntegerPolynomial, seed = 0n): bigint[] {
+  const content = p.reduce((divisor, c) => bigGcd(divisor, c), seed) || 1n;
   return p.map((c) => c / content);
 }
 
@@ -115,7 +115,7 @@ export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint
     const last = subresultantSequence(pair.high, pair.low, false, LONGEST_SUBRESULTANT_DROP);
     if (last === null) return primitiveSequenceGcd(pair.high, pair.low);
     if ("restarted" in last) {
-      [pair.high, pair.low] = [withoutContent(last.restarted[0]), withoutContent(last.restarted[1])];
+      [pair.high, pair.low] = last.restarted.map((member) => withoutContent(member, lead(member)));
       continue;
     }
     if (!("paused" in last)) return withoutContent(last.r);
@@ -186,10 +186,20 @@ interface Restarted {
 const bitLength = (n: bigint): number => (n < 0n ? -n : n).toString(2).length;
 const longestBits = (p: IntegerPolynomial): number => Math.max(...p.map(bitLength));
 
+// Euclid steps a routing gcd may take; a pair of leads needing more is treated as sharing nothing long.
+const ROUTING_GCD_STEPS = 64;
+
+/** The non-negative gcd where Euclid reaches it within ROUTING_GCD_STEPS steps, else 1. */
+function routingGcd(a: bigint, b: bigint): bigint {
+  const state = { a: a < 0n ? -a : a, b: b < 0n ? -b : b, steps: 0 };
+  while (state.b !== 0n && state.steps < ROUTING_GCD_STEPS) [state.a, state.b, state.steps] = [state.b, state.a % state.b, state.steps + 1];
+  return state.b === 0n ? state.a : 1n;
+}
+
 /** The factor the pair's leading coefficients share where it is at least half as long as their longest coefficient, else
  *  null: members of such a pair are looked at for it, as their sequence may carry growing powers of it. */
 export function longSharedLead(a: IntegerPolynomial, b: IntegerPolynomial): bigint | null {
-  const shared = bigGcd(lead(a), lead(b));
+  const shared = routingGcd(lead(a), lead(b));
   return shared > 1n && 2 * bitLength(shared) >= Math.max(longestBits(a), longestBits(b)) ? shared : null;
 }
 
@@ -197,7 +207,7 @@ export function longSharedLead(a: IntegerPolynomial, b: IntegerPolynomial): bigi
  *  reach half its leading coefficient's length. */
 export function carriesSharedContent(p: IntegerPolynomial, shared: bigint): boolean {
   const target = bitLength(lead(p));
-  const factor = bigGcd(bigGcd(shared, lead(p)), p.find((c) => c !== 0n) ?? 0n);
+  const factor = routingGcd(routingGcd(shared, lead(p)), p.find((c) => c !== 0n) ?? 0n);
   const state = { rest: [...p], bits: 0 };
   while (factor > 1n && 2 * state.bits < target && state.rest.every((c) => c % factor === 0n)) {
     state.rest = state.rest.map((c) => c / factor);
@@ -209,12 +219,12 @@ export function carriesSharedContent(p: IntegerPolynomial, shared: bigint): bool
 // A member of degree below 2 leaves no sequence to shorten, so the pair's lead gcd waits for a longer one.
 const SHORTEST_RESTARTED_LENGTH = 3;
 
-/** Whether a member of the sequence of a and b restarts it, the shared lead found at the first member long enough. */
+/** Whether a member of the sequence of a and b restarts it, the shared lead found once, at the first member long enough. */
 function restartRule(a: IntegerPolynomial, b: IntegerPolynomial): (member: IntegerPolynomial) => boolean {
-  const found: { sharedLead?: bigint | null } = {};
+  const found: { looked: boolean; sharedLead: bigint | null } = { looked: false, sharedLead: null };
   return (member) => {
     if (member.length < SHORTEST_RESTARTED_LENGTH) return false;
-    found.sharedLead ??= longSharedLead(a, b);
+    if (!found.looked) [found.looked, found.sharedLead] = [true, longSharedLead(a, b)];
     return found.sharedLead !== null && carriesSharedContent(member, found.sharedLead);
   };
 }
