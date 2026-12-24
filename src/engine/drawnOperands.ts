@@ -6,15 +6,22 @@ import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpress
 import { answersAnew, calledNames } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { mayNameReference } from "./rangeArguments";
-import { namesHandedAlone } from "./pieceByPieceCalls";
-import { isCellReferenceName } from "./boundNames";
+import { isBareName, writtenNames } from "./calledText";
+import { bindingScopes, isBoundAt } from "./bindingScopes";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, and calls or hands
  *  over only built-in functions: an unknown or workbook function may answer anything, so it keeps its turn. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  const blanked = blankedLiterals(call);
-  const [called, handed] = [calledNames(blanked), namesHandedAlone(blanked).filter((name) => !isCellReferenceName(name))];
+  const { called, handed } = functionsWritten(blankedLiterals(call));
   return called.every(isBuiltIn) && handed.every(isBuiltIn) && [...called, ...handed].some(answersAnew);
+}
+
+/** The functions `blanked` calls and hands over alone by name; a cell, and a name a LET or LAMBDA there binds (called
+ *  or not), are values of the text and no function. */
+function functionsWritten(blanked: string): { called: string[]; handed: string[] } {
+  const scopes = bindingScopes(blanked);
+  const free = writtenNames(blanked).filter((written) => !isBoundAt(scopes, written.name.toUpperCase(), written.start));
+  return { called: free.filter(({ callOpen }) => callOpen !== -1).map(({ name }) => name), handed: free.filter(isBareName).map(({ name }) => name) };
 }
 
 /** `names`, with a built-in call that draws by its text and cannot answer a reference, whose blank cell a value would

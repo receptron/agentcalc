@@ -141,12 +141,23 @@ describe("operandsSpreadingDraws", () => {
     assert.deepEqual(spread(""), []);
   });
 
+  const marks = (formula: string) => spread(formula).map(([kind, , marked]) => [kind, marked]);
+
+  it("reads a name a LET binds as its value, however it is spelled", () => {
+    [
+      ["SUM(LET(x,RAND(),x))+{1;2}", "SUM(LET(ABS,RAND(),ABS))+{1;2}"],
+      ["SUM(LET(x,1,SAMPLE({1;2},1)))+{1;2}", "SUM(LET(RAND,1,SAMPLE({1;2},1)))+{1;2}"],
+    ].forEach(([named = "", spelledAsFunction = ""]) => assert.deepEqual(marks(spelledAsFunction), marks(named), spelledAsFunction));
+    assert.deepEqual(spread("SUM(LET(f,RAND,f()))+{1;2}")[0], ["call", "SUM(LET(f,RAND,f()))", true]);
+  });
+
   it("marks a draw only when it is the only call in the formula read as one value", () => {
     assert.deepEqual(spread("{1;2}+ABS(1)+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("RAND()+{1;2}+ABS(1)"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("{1;2}*RAND()+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("{1;2}*NOW()+SUM(REDUCE(1,{9},RANDBETWEEN))"), [["constant", "{1;2}", false]]);
-    assert.deepEqual(spread("{1;2}+ABS(NOSUCH(RAND()))+RAND()"), [["constant", "{1;2}", false]]);
+    assert.deepEqual(spread("{1;2}+NOSUCH(RAND())"), [["constant", "{1;2}", false]]);
+    assert.deepEqual(spread("{1;2}+SUM(MAP({1},MYDRAW),RAND())"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("{1;2}+SUM(REDUCE(1,{9},MYDRAW))+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("IF(RAND()>0.5,B1,2)&{1;2}*RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("RAND()+IF(TRUE,B1)&{1;2}"), [["constant", "{1;2}", false]]);
