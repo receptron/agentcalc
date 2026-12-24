@@ -218,10 +218,12 @@ describe("SVM's arguments and refusals", () => {
       spilledBeside(call, rows),
       threeClasses.predict.map((code) => [TEXT_CLASSES[code] ?? ""]),
     );
+    assert.deepEqual(spilledBeside(`${call.slice(0, -1)},"decision")`, rows)[0], TEXT_CLASSES);
     assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6,D1:E2)").length, 2);
     assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6)"), answer("=SVM.PREDICT(A1:B6,C1:C6,A1:B6)"));
     assert.deepEqual(answer("=SVM(A1:B6,C1:C6)"), [[0], [3], [5], [1], [2], [4]]);
     assert.deepEqual(answer("=SVM(A1:B6,C1:C6)"), answer('=SVM(A1:B6,C1:C6,,,,"support")'));
+    assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,,"dual_coef")'), [[-1, -1, -1, 1, 1, 1]]);
     const byColumns = answer("=SVM.PREDICT(A1:B6,C1:C6,D1:E2)");
     assert.deepEqual(answer("=SVM.PREDICT(TRANSPOSE(A1:B6),TRANSPOSE(C1:C6),TRANSPOSE(D1:E2))"), [byColumns.map(([value]) => value ?? "")]);
   });
@@ -398,12 +400,18 @@ describe("SVM's running budget", () => {
     assert.deepEqual([...read].sort(), [0, 1]);
   });
 
-  it("answers #NUM! for the whole spill where a one-vs-rest score overflows though every pair's value is finite", () => {
-    assert.deepEqual(answer('=SVM.PREDICT({0;0.6;1.2},{0;1;2},{0;1.45E308},"linear",,,"decision")', [[0]]), [["#NUM!"]]);
-  });
-
   it("votes a pair's zero decision to its second class, and counts it for its first one-vs-rest", () => {
     assert.equal(votedClass(3, [0, 0, 0]), 2);
     assert.deepEqual(ovrDecision(3, [0, 0, 0]), [2, 1, 0]);
+  });
+});
+
+describe("SVM's non-finite results", () => {
+  it("answers #NUM! for a fit whose intercept overflows, as scikit-learn refuses it", () => {
+    assert.deepEqual(answer('=SVM({0;1},{1E308;1E308},,,,"n_iter","regression")', [[0]]), [["#NUM!"]]);
+  });
+
+  it("answers #NUM! for the whole spill where a one-vs-rest score overflows though every pair's value is finite", () => {
+    assert.deepEqual(answer('=SVM.PREDICT({0;0.6;1.2},{0;1;2},{0;1.45E308},"linear",,,"decision")', [[0]]), [["#NUM!"]]);
   });
 });
