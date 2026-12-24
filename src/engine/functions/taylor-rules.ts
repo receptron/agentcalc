@@ -228,7 +228,7 @@ function logarithm(a: Series | undefined, base: Series): Outcome {
   return lnA === null || lnBase === null ? NUM_ERROR : orNum(divideSeries(lnA, lnBase));
 }
 
-/** Whether each side of a power is exactly constant near x0, not merely to the order kept. */
+/** Whether each side of a power is constant near x0, not merely to the order kept. */
 export interface PowerSteadiness {
   base: boolean;
   exponent: boolean;
@@ -242,7 +242,8 @@ export function power(base: Series, exponent: Series, steadiness: PowerSteadines
 }
 
 /** Whether an exponent whose series looks constant may take the power recurrence: one varying past the order kept
- *  leaves base^exponent analytic only for a base above 0 at x0 or exactly 0 near it; a base below 0 has no real power
- *  on one side or both, and one meeting 0 there is negative on one side. */
+ *  leaves base^exponent analytic only for a base above 0 at x0, or a constant one that evaluates to 0; a base below 0
+ *  has no real power on a side of x0, and a varying one meeting 0 changes sign there or, touching 0, carries a
+ *  logarithmic term ((x²)^(x³) = EXP(x³·LN x²)). */
 const constantPowerHolds = (base: Series, steadiness: PowerSteadiness): boolean =>
   steadiness.exponent || (base[0] ?? 0) > 0 || (steadiness.base && base[0] === 0);

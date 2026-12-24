@@ -1,8 +1,9 @@
 /**
  * TAYLOR of a power whose exponent's series looks constant to the order kept but varies past it, such as (−1)^(x³) at 0
  * to order 2. The power recurrence fits only where base^exponent is analytic whatever the exponent does: an exponent
- * constant near x0, a base above 0 at x0, or a base exactly 0 near it. Otherwise the function has no real value on a
- * side of x0, and the answer is #NUM!, as at an order that sees the exponent vary. Rerun with
+ * constant near x0 (an IF by the arm it picks, a SIGN), a base above 0 at x0, or a constant base that evaluates to 0.
+ * Otherwise a base below 0 has no real value on a side of x0, and a varying base meeting 0 there changes sign or, touching
+ * 0, carries a logarithmic term; the answer is #NUM!, as at an order that sees the exponent vary. Rerun with
  * TAYLOR_VARYING_EXPONENT_SEED=<seed>.
  */
 import { describe, it } from "node:test";
@@ -30,6 +31,10 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,x^(2+x^3)),0,2)",
   "=TAYLOR(LAMBDA(x,POWER(x,2+x^3)),0,2)",
   "=TAYLOR(LAMBDA(x,SIN(x)^(2+x^3)),0,2)",
+  "=TAYLOR(LAMBDA(x,1+POWER(-1,x^3)),0,2)",
+  "=TAYLOR(LAMBDA(x,SIN((-1)^(x^3))),0,2)",
+  "=TAYLOR(LAMBDA(x,(-1)^IF(x>5,2,x^3)),0,2)",
+  "=TAYLOR(LAMBDA(x,(-1)^(IF(x+1,x^3,3)+2)),0,2)",
 ];
 
 // The engine cannot establish these exponents or bases constant near x0, as it cannot for an IF's condition.
@@ -45,6 +50,13 @@ const KEPT: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1+x)^(2+x^3)),0,2)", [1, 2, 1]],
   ["=TAYLOR(LAMBDA(x,0^(2+x^3)),0,2)", [0, 0, 0]],
   ["=TAYLOR(LAMBDA(x,(x-1)^(2+(x-2)^3)),2,2)", [1, 2, 1]],
+  ["=TAYLOR(LAMBDA(x,(-1)^IF(x>5,x,2)),0,2)", [1, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(-1)^IF(x+1,2,3)),0,2)", [1, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(-1)^(IF(x+1,2,x)+1)),0,2)", [-1, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(-1)^IF(x>5,x)),0,2)", [1, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(-1)^SIGN(1+x)),0,2)", [-1, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(IF(1,0,x),2+x^3)),0,2)", [0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,IF(1>0,x,(-1)^(x^3))),0,2)", [0, 1, 0]],
 ];
 
 describe("TAYLOR of a power whose exponent varies past the order kept", () => {
