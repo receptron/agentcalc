@@ -32,7 +32,8 @@
 - `upperCritical` and `twoTailCritical` carry, for a critical value past the largest double, the polish step from
   there toward the root (`upperShareFromLargest`, `twoTailShareFromLargest`, built on the same tail targets as the
   searches). Where that step is within 2^-30, `studentReach` answers scale·MAX·(1 + step), so a scaled root just past
-  the largest double is mpmath's double. Farther out the logarithm stays.
+  the largest double is mpmath's double. Farther out the logarithm stays, bounded below by the reach at that
+  limit, so the two routes meet in order.
 - The own-series ratio's sign-only limit is e^680, so e^limit times the series sum stays inside the double-double
   splitter's range.
 
@@ -55,6 +56,7 @@
 - A scaled normal target's residual equals the unscaled one within the residual's error bound.
 - Fixture groups `scaledReaches` (DIST's scaled quantiles whose root is just past or below the largest double) and
   `posteriorLinearCriticals` (BAYES.NORMAL's adjacent levels where the linear critical value turns subnormal): the
-  engine equals mpmath and keeps each pair in order.
+  engine equals mpmath and keeps each pair in order. Reaches are walked across the polish step's limit for one and two
+  tails at several scales.
 - A scaled far residual whose ratio passes e^690 keeps a positive certain share.
 - Reverting either the two-tail scale or the closed-form polish turns its tests red.

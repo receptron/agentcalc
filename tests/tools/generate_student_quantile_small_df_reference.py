@@ -95,7 +95,14 @@ CLOSED_FORM_LEVELS = [(0.05, 1.0762927250509018e-10), (0.05, 1.076292725050902e-
 LINEAR_LEVELS = [(0.0686, 2.0**-1021 - sys.float_info.min * sys.float_info.epsilon)]
 # Scaled quantiles whose unscaled root is just past the largest double, or just below it, while the scaled one is a
 # double: Codex's round-7 DIST cases. The root is bisected up to twice the largest double. (ν, p, scale)
-SCALED_REACHES = [(0.99651, 2.106941939472862e-308, 0.99999999999999), (0.9965, 2.1219457997479273e-308, 0.5), (0.9965, 2.121945799747928e-308, 0.5)]
+# Then Codex's round-8 pair either side of where the polish step's reach hands over to the logarithm.
+SCALED_REACHES = [
+    (0.99651, 2.106941939472862e-308, 0.99999999999999),
+    (0.9965, 2.1219457997479273e-308, 0.5),
+    (0.9965, 2.121945799747928e-308, 0.5),
+    (0.9965, 2.121945797778628e-308, 0.99),
+    (0.9965, 2.1219457977786286e-308, 0.99),
+]
 # Adjacent BAYES.NORMAL levels either side of where the linear critical value turns subnormal, at 2αn = 0.098. (ν, level)
 POSTERIOR_LINEAR_LEVELS = [(0.098, 6.53217351575797e-309), (0.098, 6.532173515757973e-309)]
 # #151's tails whose roots are past 2^1023: one still a double, one past the largest double. (q, ν)

@@ -63,19 +63,27 @@ export function studentReach(critical: StudentCritical, scale: number): number {
   const nearLargest = reachNearLargest(critical.shareFromLargest, scale);
   if (nearLargest !== undefined) return nearLargest;
   // Infinity past the largest double even where a center would bring an end back; near it, rounding may decide.
-  return Math.exp(logFarQuantile(critical.logTwoTail, critical.df) + Math.log(scale));
+  const far = Math.exp(logFarQuantile(critical.logTwoTail, critical.df) + Math.log(scale));
+  return critical.shareFromLargest === undefined ? far : Math.max(far, reachAtNearLimit(scale));
 }
 
 // Within this share of the largest double one polish step places the root far past a double's digits, where the log
 // of the far quantile places it only to its own rounding.
 const NEAR_LARGEST_SHARE = 2 ** -30;
 
-/** scale times a root just past the largest double, from the polish step there; undefined farther out. */
-function reachNearLargest(share: number | undefined, scale: number): number | undefined {
-  if (share === undefined || !(Math.abs(share) <= NEAR_LARGEST_SHARE)) return undefined;
+/** scale times the largest double moved by `share` of it. */
+const movedFromLargest = (share: number, scale: number): number => {
   const base = Number.MAX_VALUE * scale;
   return base + base * share;
-}
+};
+
+/** scale times a root just past the largest double, from the polish step there; undefined farther out. */
+const reachNearLargest = (share: number | undefined, scale: number): number | undefined =>
+  share !== undefined && Math.abs(share) <= NEAR_LARGEST_SHARE ? movedFromLargest(share, scale) : undefined;
+
+/** The reach at the polish step's limit: a root farther out reaches at least this, which the logarithm, placing the
+ *  root only to its own rounding, can fall below. */
+const reachAtNearLimit = (scale: number): number => movedFromLargest(NEAR_LARGEST_SHARE, scale);
 
 /** An interval's ends, center ∓ reach, each through `cell`; both #NUM! where the reach is past the largest double. */
 export const endsAround = (center: number, reach: number, cell: (end: number) => CellValue): CellValue[] =>

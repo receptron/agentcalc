@@ -12,7 +12,10 @@ import {
   studentQuantile,
   studentTwoTailQuantile,
   studentUpperQuantile,
+  twoTailShareFromLargest,
+  upperShareFromLargest,
 } from "../../src/engine/functions/distribution-math.ts";
+import { studentReach, twoTailCritical, upperCritical } from "../../src/engine/functions/student-reach-math.ts";
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { SMALLEST_NORMAL } from "../../src/engine/decimalText.ts";
@@ -158,6 +161,24 @@ const FAR_SCALED_TARGET = 1e-308;
 // not ordered but T.INV.2T's are.
 const POLISHED_ORDER_DFS = [0.99648, 0.998, 0.9999];
 const UNPOLISHED_ORDER_DFS = [11, 20, 270];
+// ν and scales at which reaches are walked across the polish step's limit, 2^-30 of the largest double.
+const REACH_DF = 0.9965;
+const REACH_SCALES = [0.5, 0.75, 0.99, 0.99999999999999];
+const NEAR_LIMIT_SHARE = 2 ** -30;
+const SHARE_BISECTIONS = 200;
+// Probabilities that bracket a root just past the largest double at REACH_DF.
+const REACH_BRACKET = { low: 1e-320, high: 1e-300 };
+
+/** The probability where the polish step from the largest double toward the root is `target`; it falls as p rises. */
+function probabilityAtShare(df: number, share: (p: number, df: number) => number | undefined, target: number): number {
+  const bracket = { ...REACH_BRACKET };
+  Array.from({ length: SHARE_BISECTIONS }).forEach(() => {
+    const middle = (bracket.low + bracket.high) / 2;
+    if ((share(middle, df) ?? Number.NEGATIVE_INFINITY) > target) bracket.low = middle;
+    else bracket.high = middle;
+  });
+  return bracket.high;
+}
 // Adjacent inputs walked on each side of a route change.
 const STEPS_EACH_SIDE = 64;
 /** The doubles from `steps` below `center` to `steps` above it, in order. */
@@ -406,10 +427,26 @@ describe("DIST's t quantile where the root is past the largest double (#470)", (
   });
 
   it("answers a scaled quantile whose root is just past the largest double to mpmath's, in order", () => {
-    assert.equal(SCALED_REACHES.length, 3);
+    assert.equal(SCALED_REACHES.length, 5);
     const found = SCALED_REACHES.map(({ df, p, scale }) => answerBeside([p], `=DIST("t",A1,{${df},0,${scale}},"ppf")`));
     found.forEach((value, at) => assert.equal(value, SCALED_REACHES[at]?.value, `row ${at}`));
-    assert.ok(Number(found[1]) < Number(found[2]));
+    [1, 3].forEach((at) => assert.ok(Number(found[at]) < Number(found[at + 1]), `rows ${at} and ${at + 1}`));
+  });
+
+  it("keeps scaled reaches in order across the polish step's limit, for one and two tails", () => {
+    const constructors = [
+      { critical: upperCritical, share: upperShareFromLargest },
+      { critical: twoTailCritical, share: twoTailShareFromLargest },
+    ];
+    constructors.forEach(({ critical, share }) =>
+      REACH_SCALES.forEach((scale) => {
+        const limit = probabilityAtShare(REACH_DF, share, NEAR_LIMIT_SHARE);
+        assert.ok(
+          isOrderedAround(limit, (p) => studentReach(critical(p, REACH_DF), scale), false),
+          `scale ${scale}`,
+        );
+      }),
+    );
   });
 
   it("orders BAYES.NORMAL's ends either side of where its linear critical value turns subnormal", () => {
