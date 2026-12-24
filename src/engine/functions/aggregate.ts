@@ -21,6 +21,8 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
 import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
+import { drawnPlaces } from "../aggregateDrawnValues";
+import { shapedValueOf, withValuesHeld } from "./let-lambda";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -209,13 +211,28 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const call = { functionNumber, optionsNumber, context };
+  const places = takesArrayAndK(functionNumber) ? [] : drawnPlaces(args, LEADING_ARGS);
+  if (places.length === 0) return aggregateOver(call, args);
+  // As LET binds them: each drawn argument calculated once, in written order, before the call reads anything.
+  const values = places.map((index) => shapedValueOf(args[index] ?? "", context));
+  return withValuesHeld(values, (held) =>
+    aggregateOver(
+      call,
+      args.map((arg, index) => held[places.indexOf(index)] ?? arg),
+    ),
+  );
+};
+
+/** AGGREGATE over its written arguments, its function and options numbers already read. */
+function aggregateOver(call: AggregateCall, args: string[]): FormulaValue {
+  const { functionNumber, context } = call;
   const fourth = readingUnused(functionNumber, args) ? null : withLiftingValue(functionNumber, readFourth(args, context), context);
   const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
   if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));
   return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(call, withFourth(cell), null))));
-};
+}
 
 /** One element's answer: the top-left cell of a table. */
 const scalarAnswer = (value: FormulaValue): CellValue => (isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value);
