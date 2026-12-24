@@ -2,6 +2,7 @@ import { blankElementsAsZero } from "./blankElement";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
+import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
 import { answersAnew, calledNames } from "./answersAlike";
@@ -9,6 +10,9 @@ import { blankedLiterals } from "./percentOperator";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { isFormulaError, propagatedError } from "./formulaError";
+import { rangeArgumentPlaces } from "./rangeArguments";
+import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
@@ -77,62 +81,145 @@ export const keepsOperand = (text: string): boolean => {
 };
 
 /** Whether `text` is written exactly once across `args`, inside another argument included. */
-const writtenOnce = (args: readonly string[], text: string): boolean => args.join("\u0000").split(text).length === 2;
+const ARGUMENT_JOINT = "\u0000";
+const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
 const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
-/** Keeps a one-cell call operand's value, calculated to decide how the call `name` is lifted, for the call's own
+const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);
+
+/** Keeps a one-cell call operand's value (any shape for one that draws), calculated to decide how the call `name` is lifted, for the call's own
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
  *  once in the call (an operand written again, alone or inside another
  *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
- *  function reads criteria formulas through the same readers), its value is no error (the call's own reading reports
- *  the failure behind one), and `keepsOperand` permits it. */
+ *  function reads criteria formulas through the same readers), its value is no error unless it draws (the call's own
+ *  reading reports the failure behind one; a drawn one would be drawn anew), and `keepsOperand` permits it. */
 export const operandKeeper =
   (name: string, args: readonly string[], values: Map<string, FormulaValue>) =>
-  (text: string, value: FormulaValue): void => {
+  (text: string, value: FormulaValue, afterFailure = false): void => {
+    // Past Excel's argument count a failed probe does not replay its earlier operands, since each keep scans every argument.
+    if (afterFailure && args.length > MAX_CALL_ARGUMENTS) return;
     const key = keptKey(text);
     const others = args.filter((arg) => keptKey(arg) !== key);
     const lone = isCellArray(value) ? value[0]?.[0] : value;
     if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
-    if (!isSpreadsheetErrorValue(lone) && keepsOperand(text)) values.set(key, value);
+    const oneCell = !isCellArray(value) || (value.length === 1 && value[0]?.length === 1);
+    if ((oneCell || drawsAnew(text)) && (!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
   };
+
+/** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
+ *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
+ *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */
+const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): boolean =>
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg) && keepsOperand(arg);
+
+/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
+const keepsDrawnNames = (text: string): boolean =>
+  writtenNames(text).every(
+    (written) => !isBareName(written) && (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
+  );
+
+/** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
+export type DrawnKeys = ReadonlyMap<string, boolean>;
+
+const NO_KEYS: DrawnKeys = new Map();
+
+/** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
+ *  first, so a call drawing nothing scans no sibling. */
+export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnKeys => {
+  const drawing = args.map(drawsAnew);
+  if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
+  const places = new Set(rangeArgumentPlaces(name, args.length));
+  const joined = args.join(ARGUMENT_JOINT);
+  const handsCallback = args.map(mayHandCallback);
+  const callbacks = handsCallback.filter(Boolean).length;
+  // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
+  const kept = (arg: string, place: number): boolean => drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0));
+  return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
+};
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
+const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });
 
 type Reader<T> = (text: string) => T;
 
-function fromValues(values: ReadonlyMap<string, FormulaValue> | undefined) {
+function fromValues(found: (text: string) => FormulaValue | undefined, enabled: boolean) {
   return <T>(read: Reader<T> | undefined, project: (value: FormulaValue) => T, calledOnly = false) => {
-    if (!values || !read) return read;
+    if (!enabled || !read) return read;
     return (text: string): T => {
-      const value = values.get(keptKey(text));
-      return value === undefined || (calledOnly && !answersTable(text)) ? read(text) : project(value);
+      if (calledOnly && !answersTable(text)) return read(text);
+      const value = found(text);
+      return value === undefined ? read(text) : project(value);
     };
   };
 }
 
+/** `found`, for a table reading: a kept error at a range place fails the call with it, as the same error bound by LET
+ *  and written there does (read as a one-cell table a lookup would pass over it); anywhere else it is that cell. */
+const failingAtRangePlace =
+  (found: (text: string) => FormulaValue | undefined, drawnKeys: DrawnKeys) =>
+  (text: string): FormulaValue | undefined => {
+    const value = found(text);
+    if (isSpreadsheetErrorValue(value) && drawnKeys.get(keptKey(text)) === true) throw propagatedError(value.code);
+    return value;
+  };
+
+/** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
+ *  an error included, so no later reading of the call draws again. */
+function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys) {
+  const kept = new Map(values);
+  const failed = new Map<string, unknown>();
+  const evaluate = context.evaluateKeepingBlanks;
+  return (text: string): FormulaValue | undefined => {
+    const key = keptKey(text);
+    if (failed.has(key)) throw failed.get(key);
+    if (kept.has(key) || !drawnKeys.has(key) || !evaluate) return kept.get(key);
+    const value = keptOrFailed(
+      () => evaluate(text),
+      (failure) => failed.set(key, failure),
+    );
+    kept.set(key, value);
+    return value;
+  };
+}
+
+/** What `draw` answers; a formula failure is handed to `fail` and thrown on, so every later reading fails alike. */
+function keptOrFailed(draw: () => FormulaValue, fail: (failure: unknown) => void): FormulaValue {
+  try {
+    return draw();
+  } catch (failure) {
+    if (isFormulaError(failure)) fail(failure);
+    throw failure;
+  }
+}
+
 // Only calls that answer tables go through evaluation in the flat range and criteria readers.
 // The one-cell table readers need shape information the ordinary evaluation already collapsed.
-export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>): EvaluatorContext {
-  if (!values.size) return context;
-  const whole = fromValues(context.evaluateValue && values);
-  const kept = fromValues(context.evaluateValue && context.evaluateKeepingBlanks && values);
+export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys = NO_KEYS): EvaluatorContext {
+  if (!values.size && !drawnKeys.size) return context;
+  const found = keptFinder(context, values, drawnKeys);
+  const whole = fromValues(found, context.evaluateValue !== undefined);
+  const kept = fromValues(found, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
+  const tables = failingAtRangePlace(found, drawnKeys);
+  const wholeTable = fromValues(tables, context.evaluateValue !== undefined);
+  const keptTable = fromValues(tables, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
   return {
     ...context,
     evaluateFormula: (text) => {
-      const value = values.get(keptKey(text));
+      const value = found(text);
       return value === undefined ? context.evaluateFormula(text) : scalarOf(blankElementsAsZero(value));
     },
     evaluateValue: whole(context.evaluateValue, blankElementsAsZero),
     evaluateKeepingBlanks: kept(context.evaluateKeepingBlanks, (value) => value),
-    getCalledTableKeepingBlanks: kept(context.getCalledTableKeepingBlanks, grid),
-    getRangeGrid: whole(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
-    getRangeValuesRaw: whole(context.getRangeValuesRaw, rawCells, true),
-    getRangeValuesKeepingBlanks: whole(context.getRangeValuesKeepingBlanks, rawCells, true),
-    getCriteriaRangeCells: kept(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
+    getCalledTableKeepingBlanks: keptTable(context.getCalledTableKeepingBlanks, grid),
+    getRangeGrid: wholeTable(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
+    getRangeValues: wholeTable(context.getRangeValues, numericCells, true) ?? context.getRangeValues,
+    getRangeValuesRaw: wholeTable(context.getRangeValuesRaw, rawCells, true),
+    getRangeValuesKeepingBlanks: wholeTable(context.getRangeValuesKeepingBlanks, rawCells, true),
+    getCriteriaRangeCells: keptTable(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
   };
 }

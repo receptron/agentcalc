@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -287,8 +287,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
       const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+      // The early error checks read an operand the lift probe drew from its kept value, not from a new draw.
+      const liftKept = withComputedRanges(context, ranges);
       if (refusedEmpty !== undefined) {
-        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), liftKept);
         refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
         throw refusal;
       }
@@ -305,7 +307,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
-        (arg) => errorOfArgument(arg, context),
+        (arg) => errorOfArgument(arg, liftKept),
         (arg, place) =>
           computedRangeError(arg, reading, () =>
             readsFirstAt(
@@ -313,7 +315,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
               args,
               place,
               (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-              (earlier) => errorOfArgument(earlier, context),
+              (earlier) => errorOfArgument(earlier, liftKept),
             ),
           ),
       );
@@ -321,7 +323,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const readers = withComputedRanges(context, ranges);
+      const readers = withComputedRanges(context, ranges, drawnArgumentKeys(normalizedFuncName, args));
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
@@ -334,7 +336,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           func.handler(args, {
             functionName: normalizedFuncName,
             getCellValue: context.getCellValue,
-            getRangeValues: context.getRangeValues,
+            getRangeValues: readers.getRangeValues,
             getRangeValuesRaw: readers.getRangeValuesRaw,
             getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
             getFilledRangeValues: context.getFilledRangeValues,
