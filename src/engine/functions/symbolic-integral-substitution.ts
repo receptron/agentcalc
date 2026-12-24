@@ -8,8 +8,8 @@
  *   e = 1, F = LN|t|).
  * F is written over the body's own g; a SQRT or a power that is not whole the body divides by is kept as written, and a
  * whole one becomes g to a whole power, so F has a value wherever the body does, within the double range of its steps
- * and the SEC and CSC gaps of symbolic-integral-tangent.ts. Where none fits, a polynomial times or over the SQRT of a
- * quadratic is tried (symbolic-integral-quadratic-root.ts). Pure: it only builds expressions with the writer it is given.
+ * and the SEC and CSC gaps of symbolic-integral-tangent.ts. Where none fits and `roots` is on, a polynomial times or over
+ * the SQRT of a quadratic is tried (symbolic-integral-quadratic-root.ts). Pure: it only builds expressions with the writer it is given.
  */
 
 import type { Fraction } from "./rational-math";
@@ -36,6 +36,8 @@ import { quadraticRootProduct, quadraticRootQuotient, type QuadraticRootProductT
 const TWO = fraction(2n);
 
 export interface SubstitutionTools extends QuadraticRootProductTools {
+  /** Whether a polynomial times or over SQRT of a quadratic is tried where the substitution declines. */
+  roots: boolean;
   /** Whether c^t has the antiderivative c^t/LN(c), c being a number other than 0 and 1 exactly and as evaluated. */
   isExponentialBase: (base: Expr) => boolean;
 }
@@ -133,7 +135,7 @@ export function substitutionProduct(tools: SubstitutionTools, varying: Expr[]): 
   });
   const [only] = found;
   const r = found.length === 1 && only !== undefined ? tools.rest(varying, only.at) : null;
-  return (r === null || only === undefined ? null : substituted(only.composite, r)) ?? quadraticRootProduct(tools, varying);
+  return (r === null || only === undefined ? null : substituted(only.composite, r)) ?? (tools.roots ? quadraticRootProduct(tools, varying) : null);
 }
 
 /** ∫ numerator/divisor: an exact polynomial r = k·g′ over SQRT(g) or a constant power of g, the first reading that fits; else null. */
@@ -141,5 +143,5 @@ export function substitutionQuotient(tools: SubstitutionTools, numerator: Expr, 
   const composites = reciprocalCompositesOf(tools, divisor);
   const r = composites.length === 0 ? null : tools.polynomialOf(numerator);
   const found = r === null ? null : composites.reduce<Expr | null>((found, composite) => found ?? substituted(composite, r), null);
-  return found ?? quadraticRootQuotient(tools, numerator, divisor);
+  return found ?? (tools.roots ? quadraticRootQuotient(tools, numerator, divisor) : null);
 }

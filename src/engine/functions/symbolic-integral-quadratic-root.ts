@@ -1,26 +1,27 @@
 /**
  * INTEG.TEXT's rule for a polynomial p times √q or over √q, for a quadratic q = c·x² + b·x + a with exact coefficients:
- * ∫p/√q = R(x)·√q + λ·J and ∫p·√q the same for p·q (quadratic-root-math.ts), with J = ∫dx/√q in the form that has a value
- * wherever √q does, for D = b² − 4ac and v = (2cx + b)/√|D|:
+ * ∫p/√q = R(x)·√q + λ·J and ∫p·√q the same for p·q (quadratic-root-math.ts), with J = ∫dx/√q written so it has a value
+ * wherever the body's √q does, for D = b² − 4ac, v = (2cx + b)/√|D| and k = √|4c/D|, √q kept over the body's own q:
  * - c > 0, D < 0: ASINH(v)/√c;
- * - c > 0, D > 0: SIGN(v)·LN(|v| + √(4c/D)·√q)/√c, which is SIGN(v)·acosh|v|/√c written over the body's own √q, so it
- *   needs no √(v² − 1) that rounding could leave negative;
- * - c < 0, D > 0: ASIN(−v)/√(−c);
- * and no answer for D = 0 or for c < 0 with D < 0, where √q is nowhere a real number. √q is written over the body's own q.
- * Pure: it only builds expressions with the writer it is given.
+ * - c > 0, D > 0: SIGN(v)·LN(|v| + k·√q)/√c, sign(v)·acosh|v|/√c with √(v² − 1) = k·√q, so no square root of v² − 1;
+ * - c < 0, D > 0: 2·ATAN(w/(1 + k·√q))/√(−c) for w = −v, the half-angle form of ASIN(w)/√(−c) with √(1 − w²) = k·√q,
+ *   so a w that rounds just past ±1 where q is 0 still has a value;
+ * and no J for D = 0, nor for c < 0 with D < 0, where √q is nowhere real. Pure: it only builds expressions with the
+ * writer it is given.
  */
 
 import type { Fraction } from "./rational-math";
-import { divide, fraction, isZero, multiply, negate, ONE, polyMultiply, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
 import { rootReduction } from "./quadratic-root-math";
+import { divide, fraction, isZero, multiply, negate, ONE, polyMultiply, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
 import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
-import { powerParts } from "./symbolic-float";
-import { fractionExpr, rootFraction } from "./symbolic-integral-table";
+import { floatOf, powerParts } from "./symbolic-float";
+import { fractionExpr, rootFraction, written } from "./symbolic-integral-table";
 
 // The degree of p·q the reduction takes at most, as repeated integration by parts does.
 const MAX_ROOT_DEGREE = 50;
 const HALF = fraction(1n, 2n);
+const MINUS_ONE = negate(ONE);
 
 export interface QuadraticRootTools {
   algebra: ExactWriter;
@@ -31,8 +32,6 @@ export interface QuadraticRootTools {
   polynomial: (p: RationalPolynomial) => Expr | null;
   /** An exponent free of x, exactly; null where it is whole but the engine's is not. */
   exponentOf: (node: Expr) => Fraction | null;
-  /** A constant free of x as the engine evaluates it; else null. */
-  valueOf: (node: Expr) => number | null;
 }
 
 /** √q (sign 1) or 1/√q (sign −1) of a quadratic q, with the body's q node. */
@@ -44,20 +43,24 @@ interface RootFactor {
 
 const isSqrtCall = (node: Expr): node is Expr & { kind: "call" } => node.kind === "call" && node.name.toUpperCase() === "SQRT" && node.args.length === 1;
 
-/** The exponent as ±1/2 (or −1 over SQRT), exactly and as the engine evaluates it; else null. */
-function signOf(tools: QuadraticRootTools, exponent: Expr, expected: Fraction): boolean {
+/** Whether the exponent is `expected`, exactly and as the engine evaluates it. */
+function isExactly(tools: QuadraticRootTools, exponent: Expr, expected: Fraction): boolean {
   const exact = tools.exponentOf(exponent);
-  const value = tools.valueOf(exponent);
-  return exact !== null && value !== null && isZero(subtract(exact, expected)) && value === Number(expected.numerator) / Number(expected.denominator);
+  const value = exact === null ? null : floatOf(exponent);
+  return exact !== null && isZero(subtract(exact, expected)) && value === Number(expected.numerator) / Number(expected.denominator);
 }
 
-/** SQRT(q), q^(1/2), POWER(q, 1/2), q^(−1/2) or SQRT(q)^(−1) of a quadratic q in x; else null. */
+const halfSign = (tools: QuadraticRootTools, exponent: Expr): 1 | -1 | 0 =>
+  isExactly(tools, exponent, HALF) ? 1 : isExactly(tools, exponent, negate(HALF)) ? -1 : 0;
+
+const flipped = (factor: RootFactor | null): RootFactor | null => (factor === null ? null : { ...factor, sign: factor.sign === 1 ? -1 : 1 });
+
+/** SQRT(q), q^(1/2), POWER(q, 1/2) or q^(−1/2) of a quadratic q in x, or any of them to the power −1; else null. */
 export function rootFactorOf(tools: QuadraticRootTools, node: Expr): RootFactor | null {
-  const parts = powerParts(node);
-  const [base, exponent] = parts ?? [node, null];
-  const viaSqrt = isSqrtCall(base) && (exponent === null || signOf(tools, exponent, negate(ONE)));
-  const sign = exponent === null ? 1 : viaSqrt ? -1 : signOf(tools, exponent, HALF) ? 1 : signOf(tools, exponent, negate(HALF)) ? -1 : 0;
-  const [inner] = viaSqrt && isSqrtCall(base) ? base.args : exponent !== null ? [base] : [];
+  const [base, exponent] = powerParts(node) ?? [node, null];
+  if (exponent !== null && isExactly(tools, exponent, MINUS_ONE)) return flipped(rootFactorOf(tools, base));
+  const [inner, sign]: [Expr | undefined, 1 | -1 | 0] =
+    exponent === null ? [isSqrtCall(base) ? base.args[0] : undefined, 1] : [base, halfSign(tools, exponent)];
   const q = inner === undefined || sign === 0 || !tools.mentions(inner) ? null : tools.polynomialOf(inner);
   return inner === undefined || q?.length !== 3 || sign === 0 ? null : { q, inner, sign };
 }
@@ -71,33 +74,33 @@ function rootOf(algebra: ExactWriter, s: Fraction): { exact: Fraction | null; wr
 
 /** e/√s: the fraction folded in where √s is one, else e divided by SQRT(s). */
 function overRoot(tools: QuadraticRootTools, scale: Fraction, node: Expr, s: Fraction): Expr | null {
-  const { exact, written } = rootOf(tools.algebra, s);
+  const { exact, written: root } = rootOf(tools.algebra, s);
   const coefficient = fractionExpr(tools.algebra, exact === null ? scale : divide(scale, exact));
-  if (coefficient === null || written === null) return null;
+  if (coefficient === null || root === null) return null;
   const scaled = tools.algebra.multiply(coefficient, node);
-  return exact === null ? tools.algebra.divide(scaled, written) : scaled;
+  return exact === null ? tools.algebra.divide(scaled, root) : scaled;
 }
 
-/** v = (2cx + b)/√|D| as an expression, or −v for c < 0 so ASIN takes it unsigned. */
+/** v = (2cx + b)/√|D| as an expression, or w = −v for c < 0. */
 function vOf(tools: QuadraticRootTools, [, b = ONE, c = ONE]: RationalPolynomial, magnitude: Fraction): Expr | null {
-  const slope = polyScale([b, multiply(fraction(2n), c)], c.numerator < 0n ? negate(ONE) : ONE);
-  const { exact } = rootOf(tools.algebra, magnitude);
+  const slope = polyScale([b, multiply(fraction(2n), c)], c.numerator < 0n ? MINUS_ONE : ONE);
+  const { exact, written: root } = rootOf(tools.algebra, magnitude);
   if (exact !== null) return tools.polynomial(polyScale(slope, divide(ONE, exact)));
   const top = tools.polynomial(slope);
-  const root = rootOf(tools.algebra, magnitude).written;
   return top === null || root === null ? null : tools.algebra.divide(top, root);
 }
 
-/** The call J is written with, over v, before its 1/√|c|. */
+/** The call J is written with, over v (w for c < 0), before its 1/√|c|. */
 function baseCall(tools: QuadraticRootTools, factor: RootFactor, v: Expr, discriminant: Fraction): Expr | null {
   const { algebra } = tools;
   const [, , c = ONE] = factor.q;
-  if (c.numerator < 0n) return algebra.call("ASIN", v);
-  if (discriminant.numerator < 0n) return algebra.call("ASINH", v);
-  const k = rootOf(algebra, divide(multiply(fraction(4n), c), discriminant)).written;
-  if (k === null) return null;
-  const size = algebra.add(algebra.call("ABS", v), algebra.multiply(k, algebra.call("SQRT", factor.inner)));
-  return algebra.multiply(algebra.call("SIGN", v), algebra.call("LN", size));
+  if (c.numerator > 0n && discriminant.numerator < 0n) return algebra.call("ASINH", v);
+  const ratio = divide(multiply(fraction(4n), c), discriminant);
+  const k = rootOf(algebra, ratio.numerator < 0n ? negate(ratio) : ratio).written;
+  const kRoot = k === null ? null : algebra.multiply(k, algebra.call("SQRT", factor.inner));
+  if (kRoot === null) return null;
+  if (c.numerator < 0n) return algebra.multiply(algebra.number(2), algebra.call("ATAN", algebra.divide(v, algebra.add(algebra.number(1), kRoot))));
+  return algebra.multiply(algebra.call("SIGN", v), algebra.call("LN", algebra.add(algebra.call("ABS", v), kRoot)));
 }
 
 /** λ·∫dx/√q, or null where √q is nowhere real, D = 0, or a number is past 10^15. */
@@ -114,7 +117,8 @@ function baseIntegral(tools: QuadraticRootTools, factor: RootFactor, lambda: Fra
 /** ∫p·√q (sign 1) or ∫p/√q (sign −1) as R·√q + λ·J; null past the degree cap, 10^15 or where J has no form. */
 export function rootIntegral(tools: QuadraticRootTools, factor: RootFactor, p: RationalPolynomial): Expr | null {
   const reduced = factor.sign === 1 ? polyMultiply(p, factor.q) : p;
-  const reduction = reduced.length - 1 > MAX_ROOT_DEGREE ? null : rootReduction(reduced, factor.q);
+  const fits = reduced.length - 1 <= MAX_ROOT_DEGREE && reduced.every((coefficient) => written(coefficient) !== null);
+  const reduction = fits ? rootReduction(reduced, factor.q) : null;
   if (reduction === null || reduced.length === 0) return null;
   const { algebra } = tools;
   const r = reduction.r.length === 0 ? null : tools.polynomial(reduction.r);
@@ -142,9 +146,9 @@ export function quadraticRootProduct(tools: QuadraticRootProductTools, varying: 
   return p === null ? null : rootIntegral(tools, factor, p);
 }
 
-/** ∫p/√q for an exact polynomial p over √q written as SQRT(q) or q^(1/2); else null. */
+/** ∫p/√q or ∫p·√q for an exact polynomial p over 1/√q or √q; else null. */
 export function quadraticRootQuotient(tools: QuadraticRootTools, top: Expr, divisor: Expr): Expr | null {
-  const factor = rootFactorOf(tools, divisor);
-  const p = factor?.sign === 1 ? tools.polynomialOf(top) : null;
-  return factor === null || p === null || p.length === 0 ? null : rootIntegral(tools, { ...factor, sign: -1 }, p);
+  const factor = flipped(rootFactorOf(tools, divisor));
+  const p = factor === null ? null : tools.polynomialOf(top);
+  return factor === null || p === null || p.length === 0 ? null : rootIntegral(tools, factor, p);
 }
