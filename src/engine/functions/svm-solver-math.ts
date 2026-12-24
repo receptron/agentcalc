@@ -94,9 +94,10 @@ function swapIndex(s: Solver, i: number, j: number): void {
   [s.rows, s.y, s.p, s.alpha, s.status, s.activeSet, s.G, s.Gbar, s.qd].forEach((array) => swapIn(array, i, j));
 }
 
-/** The state at the start: α 0 at its lower bound, so G = p and Ḡ = 0. */
+/** The state at the start: α 0 at its lower bound, so G = p and Ḡ = 0; the diagonal read is charged. */
 function started(problem: SolverProblem, kernel: TrainingKernel, budget: Budget): Solver {
   const l = problem.rows.length;
+  budget.left -= l;
   const rows = Int32Array.from(problem.rows);
   return {
     l,
@@ -157,7 +158,8 @@ function workingSet(s: Solver): [number, number] | null {
 
 /** The pair's new α for labels of different signs, clipped to the box as libsvm clips it. */
 function differentSigns(s: Solver, i: number, j: number, qij: number): void {
-  const quad = (s.qd[i] ?? 0) + (s.qd[j] ?? 0) + 2 * qij;
+  // libsvm doubles Q_i[j] in float before adding QD, so it can overflow where a double would not.
+  const quad = (s.qd[i] ?? 0) + (s.qd[j] ?? 0) + Math.fround(2 * qij);
   const delta = (-(s.G[i] ?? 0) - (s.G[j] ?? 0)) / (quad <= 0 ? TAU : quad);
   const diff = (s.alpha[i] ?? 0) - (s.alpha[j] ?? 0);
   s.alpha[i] = (s.alpha[i] ?? 0) + delta;
@@ -172,7 +174,7 @@ function differentSigns(s: Solver, i: number, j: number, qij: number): void {
 
 /** The pair's new α for labels of the same sign, clipped to the box as libsvm clips it. */
 function sameSigns(s: Solver, i: number, j: number, qij: number): void {
-  const quad = (s.qd[i] ?? 0) + (s.qd[j] ?? 0) - 2 * qij;
+  const quad = (s.qd[i] ?? 0) + (s.qd[j] ?? 0) - Math.fround(2 * qij);
   const delta = ((s.G[i] ?? 0) - (s.G[j] ?? 0)) / (quad <= 0 ? TAU : quad);
   const sum = (s.alpha[i] ?? 0) + (s.alpha[j] ?? 0);
   s.alpha[i] = (s.alpha[i] ?? 0) - delta;
@@ -210,17 +212,19 @@ function step(s: Solver, i: number, j: number): void {
 
 /** reconstruct_gradient: G of the shrunk variables from Ḡ, p and the free variables, by the cheaper of two loops. */
 function reconstructGradient(s: Solver): void {
-  if (s.activeSize === s.l) return;
+  if (s.activeSize === s.l || s.budget.left < 0) return;
+  s.budget.left -= s.l;
   for (let j = s.activeSize; j < s.l; j++) s.G[j] = (s.Gbar[j] ?? 0) + (s.p[j] ?? 0);
   const free = Array.from({ length: s.activeSize }, (_, j) => j).filter((j) => isFree(s, j));
   if (free.length * s.l > 2 * s.activeSize * (s.l - s.activeSize)) {
-    for (let i = s.activeSize; i < s.l; i++) {
+    for (let i = s.activeSize; i < s.l && s.budget.left >= 0; i++) {
       const qi = column(s, i, s.activeSize);
       free.forEach((j) => (s.G[i] = (s.G[i] ?? 0) + (s.alpha[j] ?? 0) * (qi[j] ?? 0)));
     }
     return;
   }
   free.forEach((i) => {
+    if (s.budget.left < 0) return;
     const qi = column(s, i, s.l);
     const alphaI = s.alpha[i] ?? 0;
     for (let j = s.activeSize; j < s.l; j++) s.G[j] = (s.G[j] ?? 0) + alphaI * (qi[j] ?? 0);
@@ -251,7 +255,7 @@ function shrinkable(s: Solver, i: number, gmax1: number, gmax2: number): boolean
 
 /** do_shrinking: unshrink once near the stop, then move each shrinkable variable behind the active set. */
 function shrink(s: Solver): void {
-  s.budget.left -= s.activeSize;
+  s.budget.left -= 2 * s.activeSize;
   const { gmax1, gmax2 } = violations(s);
   if (!s.unshrink && gmax1 + gmax2 <= s.eps * UNSHRINK_FACTOR) {
     s.unshrink = true;
@@ -273,6 +277,7 @@ function shrink(s: Solver): void {
 
 /** calculate_rho: the mean of y·G over free variables, else the middle of the bounds the others set. */
 function rhoOf(s: Solver): number {
+  s.budget.left -= s.activeSize;
   const bounds = { ub: Infinity, lb: -Infinity, free: 0, sum: 0 };
   for (let i = 0; i < s.activeSize; i++) {
     const yG = (s.y[i] ?? 0) * (s.G[i] ?? 0);
@@ -287,7 +292,7 @@ function rhoOf(s: Solver): number {
 /** The next working set, reconstructing the whole gradient once before giving up; null at the optimum. */
 function nextPair(s: Solver, counter: { left: number }): [number, number] | null {
   const pair = workingSet(s);
-  if (pair) return pair;
+  if (pair || s.budget.left < 0) return pair;
   reconstructGradient(s);
   s.activeSize = s.l;
   const retried = workingSet(s);
@@ -295,12 +300,12 @@ function nextPair(s: Solver, counter: { left: number }): [number, number] | null
   return retried;
 }
 
-/** Solver::Solve: α, rho and the iterations; undefined when the work budget runs out first. */
+/** Solver::Solve: α, rho and the iterations; undefined when the work charged passes the budget, at any point. */
 export function solveSmo(problem: SolverProblem, kernel: TrainingKernel, budget: Budget): SolverSolution | undefined {
   const s = started(problem, kernel, budget);
   const counter = { left: Math.min(s.l, SHRINK_PERIOD) + 1 };
   let iterations = 0;
-  for (;;) {
+  while (budget.left >= 0) {
     if (--counter.left === 0) {
       counter.left = Math.min(s.l, SHRINK_PERIOD);
       shrink(s);
@@ -309,9 +314,10 @@ export function solveSmo(problem: SolverProblem, kernel: TrainingKernel, budget:
     if (!pair) break;
     iterations++;
     step(s, pair[0], pair[1]);
-    if (budget.left < 0) return undefined;
   }
+  const rho = rhoOf(s);
+  if (budget.left < 0) return undefined;
   const alpha = new Array<number>(s.l).fill(0);
   s.activeSet.forEach((original, i) => (alpha[original] = s.alpha[i] ?? 0));
-  return { alpha, rho: rhoOf(s), iterations };
+  return { alpha, rho, iterations };
 }

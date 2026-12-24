@@ -12,21 +12,24 @@ and regression.
 - `svm-solver-math.ts`: LIBSVM's `Solver` step for step: WSS3 with its last-candidate-wins comparisons, TAU, the
   clipping of both sign cases, G and Ḡ updates, shrinking every min(l, 1000) iterations, one unshrink near the stop,
   gradient reconstruction by the cheaper loop, swaps, and rho from the free variables or the middle of the bounds.
-  Shrinking changes the iterates, so it is ported, not dropped.
+  Shrinking changes the iterates, so it is ported, not dropped. `2*Q_i[j]` in both updates is formed in float, as
+  LIBSVM forms it.
 - `svm-kernel-math.ts`: the Gram matrix built once and held in float32 (LIBSVM's Qfloat cache; the LRU cache changes
   cost, never values); the diagonal in double; training rbf in the norm form, prediction rbf over differences; poly by
   `powi`; gamma "scale" from numpy's variance over every entry (1 when it is 0), "auto" 1 / columns.
 - `svm-math.ts`: one-vs-one over the classes in order, each pair's rows grouped by class, the first class positive;
   ε-SVR over 2n variables; the model in LIBSVM's layout; decision values, votes (first class of most votes), and
-  scikit-learn's `_ovr_decision_function`.
+  scikit-learn's `_ovr_decision_function`. Pairs are solved one at a time, stopping at the first that runs out; each
+  keeps its coefficients in a typed array, so training storage grows with (classes − 1) × rows.
 - `svm-table-math.ts`: parts `"support"` (default), `"support_vectors"`, `"dual_coef"`, `"intercept"`, `"n_support"`,
   `"n_iter"`, with scikit-learn's sign flip for two classes; outputs `"predict"` (default) and `"decision"`
   (`#VALUE!` for regression); `#CALC!` for an empty list of support vectors.
 - Bounds: at most 2^11 rows (the Gram matrix is held whole); the Gram matrix and the prediction each within 2^28 work
-  units, checked before training; the solver charged per kernel entry read and variable scanned against what is left,
+  units, checked before training, with the classes counted as the fit codes them; the solver charged per kernel entry
+  read and variable scanned (every scan, rho and reconstruction included) against what is left,
   `#NUM!` when it runs out, which SMO cannot know in advance. A prediction is charged for its kernels, its walk over
   every pair's support (rows × (classes − 1)) and its one-vs-rest terms; its spill size is checked before inference,
-  and a decision that is not finite makes the whole spill `#NUM!`. Points are decoded one at a time, stopping at the first such point.
+  and a decision or one-vs-rest score that is not finite makes the whole spill `#NUM!`. Points are decoded one at a time, stopping at the first such point.
 
 ## Departures from scikit-learn (documented in docs/functions.md)
 

@@ -702,7 +702,7 @@ licensed under the BSD 3-Clause License:
   sklearn/svm/src/libsvm/libsvm_helper.c
 - src/engine/functions/svm-math.ts's ovrDecision, from _ovr_decision_function in sklearn/utils/multiclass.py
 
-The ported code was translated from Cython and Python to TypeScript.
+The ported code was translated from Cython, Python and C to TypeScript.
 
 scikit-learn's COPYING:
 

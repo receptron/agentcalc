@@ -43,13 +43,21 @@ export const predictionWork = (rows: number, columns: number, classes: number, p
 export const isWithinBounds = (rows: number, columns: number, classes: number, points: number): boolean =>
   rows <= MAX_ROWS && gramWork(rows, columns) <= MAX_WORK && predictionWork(rows, columns, classes, points) <= MAX_WORK;
 
+/** Whether training on `data` for the task and predicting at `points` points stays within the bounds, the classes
+ *  counted as the fit codes them (SORT's identity) and only once the rows are known to be few enough to code. */
+export function fitsBounds(data: ClassData, task: SvmTask, points: number): boolean {
+  if (data.rows.length > MAX_ROWS) return false;
+  const classes = task === "classification" ? sortedCodes(data.labels).classes.length : 1;
+  return isWithinBounds(data.rows.length, data.rows[0]?.length ?? 0, classes, points);
+}
+
 /** The model trained for the task, or #NUM! for one class, a budget run out or a result not finite; text targets for
  *  regression are #VALUE!. */
 export function trainedSvm(data: ClassData, task: SvmTask, cost: number, setting: KernelSetting): Read<SvmFit> {
   const budget = { left: MAX_WORK - gramWork(data.rows.length, data.rows[0]?.length ?? 0) };
   const kernel = trainingKernel(setting, data.rows);
   const fitted = (model: SvmModel | undefined, classes: Label[] | null): Read<SvmFit> => {
-    const finite = model && [...model.rho, ...model.coefficients.flat()].every(Number.isFinite);
+    const finite = model && model.rho.every(Number.isFinite) && model.coefficients.every((row) => row.every(Number.isFinite));
     return model && finite ? { model, classes, rows: data.rows, setting } : NUM_ERROR;
   };
   if (task === "classification") {
@@ -99,13 +107,15 @@ function spillFits(fit: SvmFit, count: number, output: SvmOutput, byRows: boolea
 }
 
 /** Each point's cells, decoded from its pairwise values as soon as they are computed, so one point's are held at a
- *  time; undefined from the first point whose values are not finite. */
+ *  time; undefined from the first point whose values or scores are not finite. */
 function decodedPoints(fit: SvmFit, points: Matrix, output: SvmOutput): CellValue[][] | undefined {
   const decoded: CellValue[][] = [];
   const refused = points.some((point) => {
     const values = decisionValues(fit.model, fit.setting, fit.rows, point);
     if (!values.every(Number.isFinite)) return true;
-    decoded.push(output === "predict" ? [predictionOf(fit, values)] : decisionOf(fit, values));
+    const cells = output === "predict" ? [predictionOf(fit, values)] : decisionOf(fit, values);
+    if (!cells.every((cell) => typeof cell !== "number" || Number.isFinite(cell))) return true;
+    decoded.push(cells);
     return false;
   });
   return refused ? undefined : decoded;

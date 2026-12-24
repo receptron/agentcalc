@@ -10,7 +10,7 @@ import { requiredArg, functionRegistry, type FunctionContext, type FunctionHandl
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { classData, pointsOf, type ClassData } from "./class-data-math";
 import { gammaOf, GAMMA_WORDS, SVM_KERNELS, type KernelSetting, type SvmKernel } from "./svm-kernel-math";
-import { isWithinBounds, svmPrediction, svmTable, trainedSvm, SVM_OUTPUTS, SVM_PARTS, SVM_TASKS, type SvmFit } from "./svm-table-math";
+import { fitsBounds, svmPrediction, svmTable, trainedSvm, SVM_OUTPUTS, SVM_PARTS, SVM_TASKS, type SvmFit } from "./svm-table-math";
 import { cellBlock, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { wordArg, wordFrom } from "./wordArg";
 
@@ -72,8 +72,7 @@ function fitted(args: string[], context: FunctionContext, places: Places, points
   if (data.rows.length === 0) return NUM_ERROR;
   const points = pointsFor(data);
   if (isSpreadsheetErrorValue(points)) return points;
-  const classes = task === "classification" ? new Set(data.labels).size : 1;
-  if (!isWithinBounds(data.rows.length, data.rows[0]?.length ?? 0, classes, points.length)) return NUM_ERROR;
+  if (!fitsBounds(data, task, points.length)) return NUM_ERROR;
   const setting: KernelSetting = { kernel: settings.kernel, gamma: gammaOf(settings.gamma, data.rows) };
   const fit = trainedSvm(data, task, settings.cost, setting);
   return isSpreadsheetErrorValue(fit) ? fit : { fit, data, points };

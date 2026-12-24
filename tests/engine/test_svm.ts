@@ -9,9 +9,10 @@ import { referenceCases } from "./referenceFixture.ts";
 import { field, isMatrix, isNumbers } from "./fixtureGuards.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { gammaOf, trainingKernel } from "../../src/engine/functions/svm-kernel-math.ts";
-import { solveSmo } from "../../src/engine/functions/svm-solver-math.ts";
-import { isWithinBounds, MAX_ROWS, MAX_WORK, predictionWork, svmPrediction, trainedSvm } from "../../src/engine/functions/svm-table-math.ts";
+import { gammaOf, gramWork, trainingKernel, type KernelSetting } from "../../src/engine/functions/svm-kernel-math.ts";
+import { fitSvc, ovrDecision, votedClass } from "../../src/engine/functions/svm-math.ts";
+import { solveSmo, type SolverProblem, type TrainingKernel } from "../../src/engine/functions/svm-solver-math.ts";
+import { fitsBounds, isWithinBounds, MAX_ROWS, MAX_WORK, predictionWork, svmPrediction, trainedSvm } from "../../src/engine/functions/svm-table-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 interface SvmCase {
@@ -83,6 +84,14 @@ function sheetOf(c: SvmCase, asText: boolean): { rows: StoredCellValue[][]; rang
 const settingsOf = (c: SvmCase): string => `"${c.kernel}",${c.C},${typeof c.gamma === "string" ? `"${c.gamma}"` : c.gamma}`;
 const taskOf = (c: SvmCase): string => (c.task === "regression" ? ',"regression"' : "");
 const numbers = (cells: CellValue[][]): number[][] => cells.map((row) => row.map(Number));
+/** A one-column spill's numbers, failing unless every row holds exactly one number. */
+function columnOf(cells: CellValue[][], what: string): number[] {
+  assert.ok(
+    cells.every((row) => row.length === 1 && typeof row[0] === "number"),
+    `${what}: one number per row`,
+  );
+  return cells.map((row) => Number(row[0]));
+}
 
 /** What SVM spills for `part` on the case's sheet. */
 function partOf(c: SvmCase, part: string): CellValue[][] {
@@ -104,7 +113,7 @@ function expectFit(c: SvmCase): void {
     c.n_iter.map((count) => [count]),
     "n_iter",
   );
-  assertClose(numbers(partOf(c, "intercept")).flat(), c.intercept, "intercept");
+  assertClose(columnOf(partOf(c, "intercept"), "intercept"), c.intercept, "intercept");
   if (c.support.length === 0) return assert.deepEqual(partOf(c, "dual_coef"), [["#CALC!"]]);
   const dual = numbers(partOf(c, "dual_coef"));
   assert.equal(dual.length, c.dual_coef.length, "dual_coef rows");
@@ -120,14 +129,14 @@ function expectFit(c: SvmCase): void {
 function expectPredictions(c: SvmCase): void {
   const { rows, ranges } = sheetOf(c, false);
   const call = (output: string): CellValue[][] => spilledBeside(`=SVM.PREDICT(${ranges.join(",")},${settingsOf(c)},"${output}"${taskOf(c)})`, rows);
-  if (c.task === "regression") return assertClose(numbers(call("predict")).flat(), c.predict, "predict");
+  if (c.task === "regression") return assertClose(columnOf(call("predict"), "predict"), c.predict, "predict");
   assert.deepEqual(
     call("predict"),
     c.predict.map((value) => [value]),
     "predict",
   );
   const decision = c.decision ?? [];
-  if (isNumbers(decision)) return assertClose(numbers(call("decision")).flat(), decision, "decision");
+  if (isNumbers(decision)) return assertClose(columnOf(call("decision"), "decision"), decision, "decision");
   const [header, ...scores] = call("decision");
   assert.deepEqual(
     header,
@@ -139,14 +148,21 @@ function expectPredictions(c: SvmCase): void {
 }
 
 describe("SVM against scikit-learn's SVC and SVR", () => {
-  it("covers every kernel, both tasks, two and three classes, and the named edges", () => {
+  it("covers every kernel, both tasks, two and three classes, every setting, and the named edges", () => {
+    const settings = ["C 1.0, gamma scale", "C 10.0, gamma auto", "C 0.5, gamma 0.7"];
     ["rbf", "linear", "poly"].forEach((kernel) =>
-      assert.ok(
-        CASES.some((c) => c.kernel === kernel && c.task === "regression") && CASES.some((c) => c.kernel === kernel && c.n_support.length === 3),
-        kernel,
+      ["two classes", "three classes", "regression"].forEach((shape) =>
+        settings.forEach((setting) =>
+          assert.ok(
+            CASES.some((c) => c.name === `${kernel}, ${shape}, ${setting}`),
+            `${kernel}, ${shape}, ${setting}`,
+          ),
+        ),
       ),
     );
-    assert.ok(EDGES.some((c) => c.support.length === 0) && EDGES.some((c) => c.dual_coef.flat().every((value) => Math.abs(value) === c.C)));
+    assert.ok(CASES.filter((c) => c.name.includes("two classes")).every((c) => c.n_support.length === 2));
+    const atBound = (c: SvmCase): boolean => c.dual_coef.flat().length > 0 && c.dual_coef.flat().every((value) => Math.abs(value) === c.C);
+    assert.ok(EDGES.some((c) => c.support.length === 0) && EDGES.some(atBound));
     assert.ok(
       EDGES.some((c) => (c.n_iter[0] ?? 0) > 100),
       "a fit long enough to shrink and unshrink",
@@ -181,6 +197,15 @@ describe("SVM's arguments and refusals", () => {
     );
     assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6,D1:E2)").length, 2);
     assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6)").length, 6);
+    const byColumns = answer("=SVM.PREDICT(A1:B6,C1:C6,D1:E2)");
+    assert.deepEqual(answer("=SVM.PREDICT(TRANSPOSE(A1:B6),TRANSPOSE(C1:C6),TRANSPOSE(D1:E2))"), [byColumns.map(([value]) => value ?? "")]);
+  });
+
+  it("counts support positions among the rows kept: a row left out shifts the rows after it", () => {
+    const gapped = [...TRAINING.slice(0, 2), [3, "", "no"], ...TRAINING.slice(2)];
+    const kept = answer('=SVM(A1:B6,C1:C6,"linear",,,"support")');
+    assert.ok(kept.flat().some((row) => typeof row === "number" && row >= 2));
+    assert.deepEqual(answer('=SVM(A1:B7,C1:C7,"linear",,,"support")', gapped), kept);
   });
 
   it("reads gamma as a word in any case or a number from 0, and refuses others", () => {
@@ -259,5 +284,79 @@ describe("SVM's bounds", () => {
     const problem = { rows: first.x.map((_, i) => i), signs: first.y.map((code) => (code === 0 ? 1 : -1)), p: first.x.map(() => -1), cost: 1, eps: 1e-3 };
     assert.ok(solveSmo(problem, kernel, { left: MAX_WORK }));
     assert.equal(solveSmo(problem, kernel, { left: first.x.length }), undefined);
+  });
+});
+
+/** A solve's problem and kernel over one-column rows. */
+function solveOf(x: number[], signs: number[], p: number[], setting: KernelSetting = { kernel: "linear", gamma: 1 }) {
+  const problem: SolverProblem = { rows: x.map((_, i) => i), signs, p, cost: 1, eps: 1e-3 };
+  return {
+    problem,
+    kernel: trainingKernel(
+      setting,
+      x.map((value) => [value]),
+    ),
+  };
+}
+
+describe("SVM's limits, case by case", () => {
+  it("holds a kernel matrix of MAX_WORK units and refuses a wider one, whatever the rows", () => {
+    assert.equal(gramWork(MAX_ROWS, 63), MAX_WORK);
+    assert.ok(isWithinBounds(MAX_ROWS, 63, 2, 0) && !isWithinBounds(MAX_ROWS, 64, 2, 0));
+  });
+
+  it("counts the classes as the fit codes them, and refuses too many rows before coding them", () => {
+    const data = { labels: ["a", "A", "b", "B"], rows: [[0], [1], [2], [3]], byRows: false };
+    const points = Math.floor(MAX_WORK / predictionWork(4, 1, 2, 1));
+    assert.ok(fitsBounds(data, "classification", points) && !isWithinBounds(4, 1, 4, points));
+    assert.ok(!fitsBounds(data, "classification", points + 1));
+    const many = { rows: Array.from({ length: MAX_ROWS + 1 }, () => [0]), byRows: false, labels: [] };
+    Object.defineProperty(many, "labels", { get: () => assert.fail("the labels should not be coded") });
+    assert.equal(fitsBounds(many, "classification", 0), false);
+  });
+
+  it("finishes a solve on exactly the work it charges and fails one unit short, a solve of no step included", () => {
+    // Counted by hand: reads of the diagonal, each working-set scan and its column, the step's columns, Ḡ's columns, rho.
+    const solves = [
+      { ...solveOf([0, 0.6], [1, -1], [-1, -1]), charged: 30 },
+      { ...solveOf([0, 1, 0, 1], [1, 1, -1, -1], [0.1, 0.1, 0.1, 0.1]), charged: 32 },
+    ];
+    solves.forEach(({ problem, kernel, charged }, k) => {
+      const budget = { left: MAX_WORK };
+      const solution = solveSmo(problem, kernel, budget);
+      assert.ok(solution, `solve ${k}`);
+      if (k === 1) assert.equal(solution.iterations, 0);
+      assert.equal(MAX_WORK - budget.left, charged, `solve ${k} charged`);
+      const exact = { left: charged };
+      assert.ok(solveSmo(problem, kernel, exact), `solve ${k} on its work`);
+      assert.equal(exact.left, 0);
+      assert.equal(solveSmo(problem, kernel, { left: charged - 1 }), undefined, `solve ${k} one unit short`);
+    });
+  });
+
+  it("charges a fit that shrinks and unshrinks for its shrinking scans and its gradient reconstruction", () => {
+    const shrinking = EDGES.find((c) => c.name === "shrinking and unshrinking over many iterations");
+    assert.ok(shrinking);
+    const budget = { left: MAX_WORK };
+    const kernel = trainingKernel({ kernel: "linear", gamma: shrinking.gamma_value }, shrinking.x);
+    assert.ok(fitSvc(shrinking.y, 2, shrinking.C, kernel, budget));
+    assert.equal(MAX_WORK - budget.left, 31243);
+  });
+
+  it("stops at the first pair the budget cannot finish, starting no later pair", () => {
+    const base = trainingKernel({ kernel: "linear", gamma: 1 }, [[0], [1], [2]]);
+    const read = new Set<number>();
+    const kernel: TrainingKernel = { rounded: base.rounded, diagonal: (a) => (read.add(a), base.diagonal(a)) };
+    assert.equal(fitSvc([0, 1, 2], 3, 1, kernel, { left: 0 }), undefined);
+    assert.deepEqual([...read].sort(), [0, 1]);
+  });
+
+  it("answers #NUM! for the whole spill where a one-vs-rest score overflows though every pair's value is finite", () => {
+    assert.deepEqual(answer('=SVM.PREDICT({0;0.6;1.2},{0;1;2},{0;1.45E308},"linear",,,"decision")', [[0]]), [["#NUM!"]]);
+  });
+
+  it("votes a pair's zero decision to its second class, and counts it for its first one-vs-rest", () => {
+    assert.equal(votedClass(3, [0, 0, 0]), 2);
+    assert.deepEqual(ovrDecision(3, [0, 0, 0]), [2, 1, 0]);
   });
 });

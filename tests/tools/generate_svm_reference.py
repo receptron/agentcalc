@@ -151,6 +151,8 @@ def edge_cases():
     cases.append(fitted("x with no spread", flat, np.array([0.0, 1.0, 0.0, 1.0]), np.array([[1.0], [2.0]]), "classification", "rbf", 1.0, "scale", edge=True))
     cases.append(fitted("gamma 0", rs.randn(8, 2), np.arange(8) % 2.0, rs.randn(2, 2), "classification", "rbf", 1.0, 0.0, edge=True))
     cases.append(fitted("poly with gamma auto, regression", rs.randn(10, 2), rs.randn(10), rs.randn(3, 2), "regression", "poly", 2.0, "auto", edge=True))
+    huge = np.array([[1.4e19], [1.4e19]])
+    cases.append(fitted("a kernel entry that overflows float32 when doubled", huge, np.array([0.0, 1.0]), np.array([[1.0]]), "classification", "linear", 1e-29, "scale", edge=True))
     return cases
 
 
