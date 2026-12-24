@@ -5,7 +5,7 @@
  * the cap's answer, after every earlier check of its reader. Pure.
  */
 
-import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { SparseGrid } from "../sparseCells";
 import type { CellArray, CellValue } from "../types";
 import type { CellBlock } from "./cellBlock";
@@ -29,6 +29,29 @@ export function gridUnlessOversized(size: ReferenceSize | null, readStored: () =
 /** The block as one row or one column through `lineOf`; #VALUE! for a block too large to lay out. */
 export const oversizedLineOf = (block: CellBlock, lineOf: (grid: CellArray) => CellValue[] | SpreadsheetError): CellValue[] | SpreadsheetError =>
   isOversized(block) ? VALUE_ERROR : lineOf(block);
+
+/** An error cell of a block too large to lay out, at its row and column as the block is read. */
+interface PlacedError {
+  row: number;
+  column: number;
+  error: SpreadsheetError;
+}
+
+const isEarlier = (entry: PlacedError, first: PlacedError | undefined): boolean =>
+  first === undefined || entry.row < first.row || (entry.row === first.row && entry.column < first.column);
+
+/** The first error cell, in reading order, of the stored cells of a block too large to lay out, past its first `skipped`
+ *  rows; read with its columns as rows when `transposed`. */
+export function firstErrorPast(block: SparseGrid, skipped: number, transposed: boolean): SpreadsheetError | undefined {
+  const errors = block.places.flatMap((place, index): PlacedError[] => {
+    const error = block.values[index];
+    if (!isSpreadsheetErrorValue(error)) return [];
+    const [row, column] = [Math.floor(place / block.columns), place % block.columns];
+    const placed = transposed ? { row: column, column: row, error } : { row, column, error };
+    return placed.row >= skipped ? [placed] : [];
+  });
+  return errors.reduce<PlacedError | undefined>((first, entry) => (isEarlier(entry, first) ? entry : first), undefined)?.error;
+}
 
 /** The block's rows; #NUM! for a block too large to lay out. */
 export const laidOutRows = (block: CellBlock): CellArray | SpreadsheetError => (isOversized(block) ? NUM_ERROR : block);

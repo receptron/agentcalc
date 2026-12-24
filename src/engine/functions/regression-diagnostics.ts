@@ -5,12 +5,11 @@
  * it. The rules live in regression-diagnostics-math.ts, specification-tests-math.ts and ljung-box-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { regressionData, type RegressionData } from "./linest-math";
-import { gridArg } from "./linest";
+import { fitGrids } from "./linest";
 import { defaultLjungBoxLags, ljungBox } from "./ljung-box-math";
-import { optionalGrid } from "./ols";
 import { asRegressionFailure } from "./regressionFailure";
 import { breuschPagan, whiteTest } from "./regression-diagnostics-math";
 import { goldfeldQuandt, GOLDFELD_QUANDT_ALTERNATIVES, resetTest, type GoldfeldQuandtOptions } from "./specification-tests-math";
@@ -19,8 +18,10 @@ import { numberArg } from "./distribution-args";
 import { wordArg } from "./wordArg";
 import { seriesArg } from "./time-series";
 
-const dataOf = (args: string[], context: FunctionContext): Read<RegressionData> =>
-  regressionData(gridArg(requiredArg(context, args, 0), context), optionalGrid(args, context, 1));
+function dataOf(args: string[], context: FunctionContext): Read<RegressionData> {
+  const grids = fitGrids(args, context);
+  return isSpreadsheetErrorValue(grids) ? grids : regressionData(grids.yGrid, grids.xGrid);
+}
 
 const DEFAULT_RESET_POWER = 3;
 
