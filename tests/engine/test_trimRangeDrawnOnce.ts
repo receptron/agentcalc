@@ -71,6 +71,9 @@ describe("TRIMRANGE of a range that draws", () => {
     [
       ["IF(TRUE,SAMPLE({1;2;3;4;5},2),RAND())", ""],
       ["IF(TRUE,MAP({1;1},{100;100},RANDBETWEEN),RAND())", ""],
+      ["IF(TRUE,SAMPLE(A1:A5,2),RAND())", ""],
+      ["IF(TRUE,MAP(A1:A2,B1:B2,RANDBETWEEN),RAND())", ""],
+      ["IF(TRUE,MAP(A1:A2,B1:B2,RANDBETWEEN),RAND())", ",RAND()"],
       ["IF(RAND()<2,RAND(),1)", ",RAND()"],
     ].forEach(([range = "", modes]) => {
       const [formula, bound] = withAndBound((inner) => `SUM(${inner})`, range, modes);

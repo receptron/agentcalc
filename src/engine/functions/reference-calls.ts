@@ -55,13 +55,14 @@ function arrayAnswered(args: string[], context: FunctionContext, kept: FormulaVa
 
 /** TRIMRANGE's range as the text it trims, or its one value: a range that may answer anew is decided once
  *  (argumentReading); a picked operand that can answer no reference is calculated once, ahead of the modes, as the
- *  range bound by LET is, and any other pick, or a choice left unsettled, is read as before. */
+ *  range bound by LET is; for any other pick, or a choice left unsettled, the range is read as before. */
 function rangeRead(range: string, context: FunctionContext): string | { value: FormulaValue } {
   if (evaluatesAlike(range, (name) => functionRegistry.isBuiltIn(name))) return referenceNamedBy(range, context) ?? range;
   const reading = argumentReading(range, context);
   if (reading === null) return range;
   if (reading.kind === "value") return { value: reading.value };
-  if (reading.kind === "reference" || mayAnswerReference(reading.text)) return reading.text;
+  if (reading.kind === "reference") return reading.text;
+  if (mayAnswerReference(reading.text)) return range;
   return { value: keptRangeRead(context).read(reading.text) };
 }
 

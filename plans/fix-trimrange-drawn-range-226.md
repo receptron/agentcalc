@@ -17,7 +17,8 @@ decides it once. What follows, by what it answers:
 - a reference: trimmed as before;
 - a picked operand that can name no reference (no reference call, no `:`): calculated once, before the modes, as the
   range bound by `LET` is, and answered as that value;
-- any other pick, or a choice left unsettled (it comes back whole): read as before.
+- any other pick (one that may name a reference), or a choice left unsettled (it comes back whole): the whole range is
+  read as before, the unpicked arguments included.
 
 A range that draws nothing keeps main's path through `referenceNamedBy`.
 
@@ -32,7 +33,8 @@ calculate more than the `LET` form, as on main.
 ## Verification
 
 - `tests/engine/test_trimRangeDrawnOnce.ts`: drawing choices of each kind take the `LET` form's draws and answer; a
-  picked operand (`SAMPLE`, a `MAP` callback, a drawn value beside a drawing mode) is calculated once; a range decided
+  picked operand (`SAMPLE`, a `MAP` callback, over constants or ranges, a drawn value beside a drawing mode) is
+  calculated once; a range decided
   to an error answers it ahead of a refused mode; a reference a drawing choice picks, through `LET` too, is trimmed; a
   range that draws nothing reads as before; generated nested choices over arrays, `RAND()` and ranges, with modes that
   draw (seed printed, `TRIM_SEED` replays), take the `LET` form's draws, and where every leaf is an array, its answer.
