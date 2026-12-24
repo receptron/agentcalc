@@ -62,6 +62,7 @@ import "./table-compare";
 import "./survival";
 import "./survival-hazard";
 import "./competing-risks";
+import "./treatment-effect";
 import "./distribution-fit";
 import "./table-merge-asof";
 import "./table-merge-interval";
