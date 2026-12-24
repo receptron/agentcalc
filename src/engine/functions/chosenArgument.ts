@@ -15,7 +15,7 @@ import { readsArgumentWhenNeeded } from "../pieceByPieceCalls";
 import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
+import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
@@ -26,8 +26,10 @@ import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 import { isDrawnTableExpression } from "../drawnTableExpression";
+import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
+import { argumentStarts, wholeCallIn } from "../argumentStarts";
 
-type Remembered = { value: FormulaValue } | { thrown: unknown };
+type Remembered = Attempted;
 
 function attempt(evaluate: (text: string) => FormulaValue, text: string): Remembered {
   try {
@@ -41,11 +43,25 @@ function attempt(evaluate: (text: string) => FormulaValue, text: string): Rememb
  *  once per argument): a later read answers, or throws, what the first did. */
 export function placedArguments(args: string[], evaluate: (text: string) => FormulaValue): PlacedArguments {
   const seen = new Map<number, Remembered>();
-  const rememberedAt = (at: number): Remembered => {
+  return placedReading((at) => {
     const remembered = seen.get(at) ?? attempt(evaluate, args[at] ?? "");
     seen.set(at, remembered);
     return remembered;
-  };
+  });
+}
+
+/** `placedArguments` with each argument attempted knowing its place, `attemptAt`. */
+function placedAttempts(args: string[], attemptAt: (text: string, at: number) => Remembered): PlacedArguments {
+  const seen = new Map<number, Remembered>();
+  return placedReading((at) => {
+    const remembered = seen.get(at) ?? attemptAt(args[at] ?? "", at);
+    seen.set(at, remembered);
+    return remembered;
+  });
+}
+
+/** The readings of arguments whose evaluation, once per place, `rememberedAt` answers. */
+function placedReading(rememberedAt: (at: number) => Remembered): PlacedArguments {
   return {
     read: (at) => {
       const remembered = rememberedAt(at);
@@ -141,8 +157,30 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
   const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
+  if (handsDecidingOperands(arg)) return handingChosenOf(arg.trim(), context, evaluateDeciding);
   const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
-  return chosenReading(arg, { placed, decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression });
+  return chosenReading(arg, { placed, ...READING_SOURCES });
+}
+
+const READING_SOURCES = { decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression };
+const CALL_NAME = /^\s*([A-Za-z_][\w.]*)\s*\(/;
+
+/** Whether `arg` is one choosing call, and nothing after it, with a call in a deciding place: its decision may hand the
+ *  call's tables on. */
+export function handsDecidingOperands(arg: string): boolean {
+  const name = CALL_NAME.exec(arg)?.[1];
+  if (name === undefined || !answersChosenArgument(name) || callParts(arg) === null) return false;
+  return decidingOperands(name, arg.trim()).some(({ kind }) => kind === "call");
+}
+
+/** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided
+ *  once it has calculated an argument, the call is taken over its operands, which then take what was calculated. */
+function handingChosenOf(choice: string, context: FunctionContext, evaluateDeciding: (text: string) => FormulaValue): ChosenReading | null {
+  const noted: NotedOperand[] = [];
+  const attemptNoting = notingAttempt({ cell: context.currentCell, starts: argumentStarts(choice), noted, wholeCall: wholeCallIn }, evaluateDeciding);
+  const reading = chosenReading(choice, { placed: (args) => placedAttempts(args, attemptNoting), ...READING_SOURCES });
+  if (reading === null) keepDecidingOperands(context.currentCell, noted, choice);
+  return reading;
 }
 
 /** The argument `arg` is read as, written in its place: what a choosing call or LET chooses, the reference

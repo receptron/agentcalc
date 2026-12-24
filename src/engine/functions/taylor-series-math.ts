@@ -11,7 +11,7 @@ import { twoProduct, twoSum } from "./double-double-math";
 import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
+import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, scaledRecurrence, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -92,6 +92,17 @@ const expTerms =
 /** exp(a): e_k = (1/k) Σ_{j=1}^{k} j a_j e_{k−j}. */
 export const expSeries = (a: Series): Series =>
   isNormal(Math.exp(at(a, 0))) ? rangeKept([a], a.length, expStep(a), expTerms(a)) : recurrence(a.length, expStep(a));
+
+/** exp(a) worked wholly on the scaled route, each coefficient rounded once, where e^{a_0} is below the normal doubles
+ *  and the route vouches for every coefficient; null otherwise, and for a start past what the exact reduction holds,
+ *  which would read as an exact 0. A coefficient below the doubles rounds to its subnormal or 0, which only TAYLOR's
+ *  answer may show (scaledRecurrence). */
+export function underflowedExpSeries(a: Series): Series | null {
+  const a0 = at(a, 0);
+  const isBelowNormal = Math.exp(a0) < SMALLEST_NORMAL && a.every(Number.isFinite);
+  if (!isBelowNormal || scaledExpOfNegative(-a0).mantissa === 0) return null;
+  return scaledRecurrence(a.length, expTerms(a));
+}
 
 /** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0, worked scaled as
  *  (k a_k − Σ j l_j a_{k−j}) / k / a_0. */
