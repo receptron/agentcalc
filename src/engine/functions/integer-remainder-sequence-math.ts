@@ -24,51 +24,76 @@ export function withoutContent(p: IntegerPolynomial): bigint[] {
   return p.map((c) => c / content);
 }
 
-/** The dividend's coefficients, each multiplied by lc(b) only when a step reads or changes it: scaling every
- *  coefficient at every step would make a long dividend over a short divisor quadratic. */
+/** The dividend's coefficients, each multiplied by its missing powers of lc(b) only when a step reads or changes it:
+ *  scaling every coefficient at every step would make a long dividend over a short divisor quadratic. */
 interface LazyRest {
   values: bigint[];
-  scaledSteps: number[];
+  scaledAt: number[];
+  scalings: number;
 }
 
-/** The coefficient at `place` as it stands after `steps` steps. */
-function caughtUp(rest: LazyRest, place: number, steps: number, leading: bigint): bigint {
-  const behind = steps - (rest.scaledSteps[place] ?? 0);
+const lazyRest = (a: IntegerPolynomial): LazyRest => ({ values: [...a], scaledAt: a.map(() => 0), scalings: 0 });
+
+/** The coefficient at `place` with every scaling so far applied. */
+function caughtUp(rest: LazyRest, place: number, leading: bigint): bigint {
+  const behind = rest.scalings - (rest.scaledAt[place] ?? 0);
   if (behind > 0) rest.values[place] = (rest.values[place] ?? 0n) * leading ** BigInt(behind);
-  rest.scaledSteps[place] = steps;
+  rest.scaledAt[place] = rest.scalings;
   return rest.values[place] ?? 0n;
 }
 
-/** q and r with lc(b)^(deg a − deg b + 1)·a = q·b + r and deg r < deg b, for b ≠ 0 and deg a ≥ deg b. */
-export function pseudoDivision(a: IntegerPolynomial, b: IntegerPolynomial): { quotient: bigint[]; remainder: bigint[] } {
-  const [steps, leading] = [a.length - b.length + 1, lead(b)];
-  const rest: LazyRest = { values: [...a], scaledSteps: a.map(() => 0) };
-  const quotient = Array.from({ length: steps }, () => 0n);
-  Array.from({ length: steps }, (_, step) => step).forEach((step) => {
-    const shift = steps - 1 - step;
-    const factor = caughtUp(rest, shift + b.length - 1, step, leading);
-    quotient[shift] = factor * leading ** BigInt(steps - 1 - step);
-    b.forEach((c, k) => (rest.values[shift + k] = caughtUp(rest, shift + k, step, leading) * leading - factor * c));
-    b.forEach((_, k) => (rest.scaledSteps[shift + k] = step + 1));
-  });
-  const remainder = b.slice(1).map((_, place) => caughtUp(rest, place, steps, leading));
-  return { quotient: trimmed(quotient), remainder: trimmed(remainder) };
+/** Takes x^shift·b out of the rest's leading coefficient, first scaling the rest by lc(b) where `scales` says so
+ *  (else the coefficient is a multiple of lc(b)); answers that coefficient. */
+function divisionStep(rest: LazyRest, shift: number, b: IntegerPolynomial, scales: (factor: bigint) => boolean): bigint {
+  const leading = lead(b);
+  const factor = caughtUp(rest, shift + b.length - 1, leading);
+  const scaled = scales(factor);
+  const [multiplier, taken] = scaled ? [leading, factor] : [1n, factor / leading];
+  b.forEach((c, k) => (rest.values[shift + k] = caughtUp(rest, shift + k, leading) * multiplier - taken * c));
+  if (scaled) b.forEach((_, k) => (rest.scaledAt[shift + k] = rest.scalings + 1));
+  rest.scalings += scaled ? 1 : 0;
+  return factor;
 }
 
-/** A primitive multiple of gcd(a, b): the last member of the subresultant sequence without its content. Its exact
- *  divisions keep the coefficients as small as the primitive sequence's without a content gcd at every step, which
- *  dominates the work for long coefficients; the primitive sequence answers where a division is not exact. */
+const stepsOf = (a: IntegerPolynomial, b: IntegerPolynomial): number[] => Array.from({ length: Math.max(0, a.length - b.length + 1) }, (_, step) => step);
+const remainderOf = (rest: LazyRest, b: IntegerPolynomial): bigint[] => trimmed(b.slice(1).map((_, place) => caughtUp(rest, place, lead(b))));
+
+/** q and r with lc(b)^(deg a − deg b + 1)·a = q·b + r and deg r < deg b, for b ≠ 0 and deg a ≥ deg b. */
+export function pseudoDivision(a: IntegerPolynomial, b: IntegerPolynomial): { quotient: bigint[]; remainder: bigint[] } {
+  const [steps, rest] = [stepsOf(a, b), lazyRest(a)];
+  const quotient = steps.map(() => 0n);
+  steps.forEach((step) => {
+    const shift = steps.length - 1 - step;
+    quotient[shift] = divisionStep(rest, shift, b, () => true) * lead(b) ** BigInt(shift);
+  });
+  return { quotient: trimmed(quotient), remainder: remainderOf(rest, b) };
+}
+
+/** r with lc(b)^e·a = q·b + r and deg r < deg b for some e: a step scales only where lc(b) does not divide the
+ *  coefficient it takes out, so a quotient in whole numbers costs no growth. For a gcd, where any multiple serves. */
+export function reducedRemainder(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
+  const [steps, rest, leading] = [stepsOf(a, b), lazyRest(a), lead(b)];
+  steps.forEach((step) => divisionStep(rest, steps.length - 1 - step, b, (factor) => factor % leading !== 0n));
+  return remainderOf(rest, b);
+}
+
+/** A primitive multiple of gcd(a, b): the higher-degree input reduced by the other, then the last member of the
+ *  subresultant sequence of the two without its content. Its exact divisions bound the coefficients without a content
+ *  gcd at every step, which dominates the work for long coefficients; the primitive sequence answers where a division
+ *  is not exact. */
 export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
   const [high, low] = a.length >= b.length ? [withoutContent(a), withoutContent(b)] : [withoutContent(b), withoutContent(a)];
   if (low.length === 0) return high;
-  const last = subresultantSequence(high, low, false);
-  return last === null ? primitiveSequenceGcd(high, low) : withoutContent(last.r);
+  const first = withoutContent(reducedRemainder(high, low));
+  if (first.length === 0) return low;
+  const last = subresultantSequence(low, first, false);
+  return last === null ? primitiveSequenceGcd(low, first) : withoutContent(last.r);
 }
 
 /** The primitive remainder sequence: each remainder divided by its content. */
 function primitiveSequenceGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
   const state = { a: [...a], b: [...b] };
-  while (state.b.length > 0) [state.a, state.b] = [state.b, withoutContent(pseudoDivision(state.a, state.b).remainder)];
+  while (state.b.length > 0) [state.a, state.b] = [state.b, withoutContent(reducedRemainder(state.a, state.b))];
   return state.a;
 }
 
@@ -118,7 +143,7 @@ function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCo
     g: 1n,
     h: 1n,
   };
-  while (state.last.r.length > 0) {
+  while (state.last.r.length > 1) {
     const delta = BigInt(state.before.r.length - state.last.r.length);
     const next = nextMember(state.before, state.last, state.g * state.h ** delta);
     if (next === null) return null;
@@ -127,5 +152,5 @@ function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCo
     if (delta > 0n && h * state.h ** (delta - 1n) !== state.g ** delta) return null;
     [state.before, state.last, state.h] = [state.last, next, h];
   }
-  return state.before;
+  return state.last.r.length > 0 ? state.last : state.before;
 }

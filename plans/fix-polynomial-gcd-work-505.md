@@ -9,13 +9,15 @@ reducing those fractions (a big-integer gcd per coefficient per step) dominates 
 
 ## Change
 
-- `integer-remainder-sequence-math.ts` (new, pure): pseudo-division (each coefficient scaled only when a step reads
-  or changes it, so a long dividend over a short divisor stays linear), the subresultant sequence for the gcd (its last
-  member without its content; the primitive remainder sequence where a division is not exact) and the same sequence
-  with its cofactors for the extended gcd. The subresultant sequence's exact divisions keep coefficients as small as
-  the primitive sequence's without a content gcd at every step, which dominates for long coefficients. No fraction is
-  formed; every division the subresultant theory makes exact is checked, and the sequence declines (null)
-  where one is not.
+- `integer-remainder-sequence-math.ts` (new, pure): pseudo-division, scaling each coefficient by lc(b) only when a
+  step reads or changes it (so a long dividend over a divisor with leading coefficient ±1 costs steps times the
+  divisor's length, not the dividend's); a reduced remainder for the gcd, which scales only where lc(b) does not divide
+  the coefficient taken out; the gcd as the higher-degree input reduced by the other, then the last member of the
+  subresultant sequence without its content (the primitive remainder sequence where a division is not exact); and the
+  same sequence with its cofactors for the extended gcd. Either sequence stops at a constant member. The subresultant
+  sequence's exact divisions bound the coefficients without a content gcd at every step, which dominates for long
+  coefficients. No fraction is formed; every division the subresultant theory makes exact is checked, and the sequence
+  declines (null) where one is not.
 - `polyGcd`: the inputs as whole numbers over a common denominator, their primitive gcd made monic.
 - `polyExtendedGcd`: the subresultant sequence of the inputs as whole numbers (the higher degree first), its last
   member and cofactors scaled back by the inputs' scales and the member's leading coefficient; Euclid's algorithm over

@@ -151,6 +151,7 @@ describe("integer-remainder-sequence-math", () => {
 });
 
 const DENSE_LENGTH = 61;
+const LONG_PAIRS = 400;
 const HUGE = 1e150;
 const generator = { state: 505 };
 /** A linear congruential draw of coefficients, the even ones near 1e150 and the odd ones below 1e5. */
@@ -168,6 +169,14 @@ describe("the issue's dense degree-60 cells answer", () => {
   it("POLYGCD of the polynomial with itself has its degree, and APART of its reciprocal answers", () => {
     assert.equal(answerOf(`=COLUMNS(POLYGCD(${DENSE},${DENSE}))`), DENSE.split(",").length);
     assert.equal(answerOf(`=ISERROR(INDEX(APART({1},${DENSE}),1,1))`), false);
+  });
+  it("POLYGCD of a long polynomial and a short one with a large leading coefficient is 1", () => {
+    const long = Array.from({ length: LONG_PAIRS }, (_, k) => [k === 0 ? 2 : 1, "1E+150"]).flat();
+    assert.equal(answerOf(`=POLYGCD({${long.join(",")}},{1,1E+150})`), 1);
+  });
+  it("POLYGCD of two long polynomials differing by a large constant is 1", () => {
+    const shared = Array.from({ length: 2 * LONG_PAIRS }, (_, k) => (k === 0 ? 0 : 1));
+    assert.equal(answerOf(`=POLYGCD({${["1E+150", ...shared.slice(1)].join(",")}},{${shared.join(",")}})`), 1);
   });
   it("POLYGCD of coprime degree-60 polynomials with coefficients far apart in size is 1", () => {
     const [a, b] = [drawnCoefficients(), drawnCoefficients()];
