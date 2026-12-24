@@ -4,6 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { didSummary } from "../../src/engine/functions/did-math.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -162,5 +164,57 @@ describe("DID's argument order and units", () => {
         assert.deepEqual(answerOf(scaledBy(factor), formula(rest, ys.length)), expected, `${rest} ${factor}`);
       });
     });
+  });
+});
+
+describe("DID's offsets, covariate units and binary checks", () => {
+  const ys = [1, 3, 2, 5, 3, 6, 8, 9];
+  const xs = [1, 1, 0, 0, 0, 0, 0, 0];
+  const rowsOf = (shift: number, xScale: number): StoredCellValue[][] =>
+    ys.map((y, i) => [y + shift, i % 2, Number(i >= ys.length / 2), `g${i % 4}`, 0, (xs[i] ?? 0) * xScale]);
+  const COEFFICIENT_ROWS = 4;
+
+  it("moves only the constant's estimate and interval for a common offset of y, iid and clustered", () => {
+    ["", ",,D1:D8"].forEach((rest) => {
+      const [base, shifted] = [rowsOf(0, 1), rowsOf(2 ** 52, 1)].map((rows) => answerOf(rows, formula(rest, ys.length)));
+      assert.deepEqual(shifted?.slice(2, COEFFICIENT_ROWS + 1), base?.slice(2, COEFFICIENT_ROWS + 1), rest);
+      assert.deepEqual(shifted?.[1]?.[2], base?.[1]?.[2], rest);
+    });
+  });
+
+  it("carries a covariate's units into its own coefficient alone", () => {
+    const base = answerOf(rowsOf(0, 1), formula(",F1:F8", ys.length));
+    [2 ** -520, 2 ** 520].forEach((factor) => {
+      const expected = base.map((row, r) =>
+        row.map((cell, c) => (r === COEFFICIENT_ROWS + 1 && [1, 2, 5, 6].includes(c) && typeof cell === "number" ? cell / factor : cell)),
+      );
+      assert.deepEqual(answerOf(rowsOf(0, factor), formula(",F1:F8", ys.length)), expected, String(factor));
+    });
+  });
+
+  it("answers a treated value other than 0 or 1 ahead of a later argument's error", () => {
+    const rows = rowsOf(0, 1).map((row, i) => (i === 0 ? [row[0] ?? 0, 2, ...row.slice(2)] : row));
+    assert.deepEqual(answerOf(rows, "=DID(A1:A8,B1:B8,C1:C7)"), [["#NUM!"]]);
+    assert.deepEqual(answerOf(rows, "=DID(A1:A8,B1:B8,C1:C8,F1:F7)"), [["#NUM!"]]);
+  });
+
+  it("refuses an event study too large to lay out before building its design", () => {
+    const [rows, periods] = [20000, 4000];
+    const built = (): never => {
+      throw new Error("the design was built");
+    };
+    const eventTimes = Object.assign(
+      Array.from({ length: rows }, (_, i) => (i % periods) - 1),
+      { map: built },
+    );
+    const data = {
+      ys: Array.from({ length: rows }, (_, i) => i % 7),
+      treated: Array.from({ length: rows }, (_, i) => Math.floor(i / periods) % 2),
+      post: Array.from({ length: rows }, (_, i) => Number((i % periods) - 1 >= 0)),
+      covariates: [],
+      names: [],
+      eventTimes,
+    };
+    assert.equal(didSummary(data, { kind: "unadjusted" }), NUM_ERROR);
   });
 });

@@ -5,8 +5,8 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
-import { didSummary, type DidData } from "./did-math";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { didSummary, isBinary, type DidData } from "./did-math";
 import { columnsAt, labelsAt, yAt, type Shape } from "./econometrics";
 import type { PanelCovariance } from "./full-rank-fit-math";
 import { isLeftOut, type Read } from "./table-args";
@@ -18,6 +18,12 @@ function columnAt(args: string[], context: FunctionContext, at: number, shape: S
   const read = columnsAt(args, context, at, shape, "");
   if (isSpreadsheetErrorValue(read)) return read;
   return read.columns.length === 1 ? (read.columns[0] ?? []) : VALUE_ERROR;
+}
+
+/** The 0/1 column at `at`: a value other than 0 or 1 is #NUM!, answered before any later argument is read. */
+function binaryAt(args: string[], context: FunctionContext, at: number, shape: Shape): Read<number[]> {
+  const column = columnAt(args, context, at, shape);
+  return isSpreadsheetErrorValue(column) || isBinary(column) ? column : NUM_ERROR;
 }
 
 /** iid errors, or CRV1 by the cluster column when one is given (one cluster is #DIV/0!). */
@@ -32,9 +38,9 @@ function covarianceOf(args: string[], context: FunctionContext, shape: Shape): R
 function dataOf(args: string[], context: FunctionContext): Read<{ data: Omit<DidData, "eventTimes">; shape: Shape }> {
   const y = yAt(args, context, false);
   if (isSpreadsheetErrorValue(y)) return y;
-  const treated = columnAt(args, context, TREATED_AT, y.shape);
+  const treated = binaryAt(args, context, TREATED_AT, y.shape);
   if (isSpreadsheetErrorValue(treated)) return treated;
-  const post = columnAt(args, context, POST_AT, y.shape);
+  const post = binaryAt(args, context, POST_AT, y.shape);
   if (isSpreadsheetErrorValue(post)) return post;
   const covariates = columnsAt(args, context, COVARIATES_AT, y.shape, "x");
   if (isSpreadsheetErrorValue(covariates)) return covariates;
