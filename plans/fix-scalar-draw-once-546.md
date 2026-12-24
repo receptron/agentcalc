@@ -14,9 +14,13 @@ changed an order. A call is spread only when it is the one call in the expressio
 is left whose draw, error or chart could come before or after it. Everything else is evaluated per element as before.
 
 `operandsSpreadingDraws` (drawnOperands.ts) scans the expression's operands again, this time also counting a call
-that draws anew by its text: RAND, RANDBETWEEN, RANDARRAY, NOW or TODAY, called or handed to a helper by name. Such
-a call must call or hand over only built-in functions and must be unable to answer a reference. It is marked
-`spreadDraw` only when it is the sole call outside the table operands and the text between operands calls nothing.
+that draws anew by its text: RAND, RANDBETWEEN, RANDARRAY, NOW or TODAY, called or handed to a helper by name. Such a
+call must be written only in PERMITTED words: a built-in function it calls or hands over, a logical, a cell, or a
+sheet's name. It must hold no LET or LAMBDA and no error literal, and must be unable to answer a reference. Anything
+else could hide what the text calls, so a call containing it keeps its turn. This deliberately rejects some calls
+that would spread safely, after three rounds each found a new spelling past a list of what to exclude. A call is
+marked `spreadDraw` only when it is the sole call outside the table operands and the text between operands calls
+nothing.
 The evaluator hands that list to `evaluateOverArrays` only once the plain scan has found an array operand, so a
 formula with none is untouched.
 

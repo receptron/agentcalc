@@ -6,23 +6,27 @@ import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpress
 import { answersAnew, calledNames } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { mayNameReference } from "./rangeArguments";
-import { isBareName, writtenNames } from "./calledText";
-import { bindingScopes, isBoundAt } from "./bindingScopes";
+import { isBareName, writtenNames, type WrittenName } from "./calledText";
+import { isLogicalName } from "./boundNames";
 
-/** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, and calls or hands
- *  over only built-in functions: an unknown or workbook function may answer anything, so it keeps its turn. */
+/** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
+ *  PERMITTED words: a built-in function called or handed over, a logical, a cell or a sheet's name. Anything else (an
+ *  unknown or workbook function, a defined name, a LET or LAMBDA binding, an error literal) may hide what the text
+ *  calls, so the call keeps its turn; this rejects some calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  const { called, handed } = functionsWritten(blankedLiterals(call));
-  return called.every(isBuiltIn) && handed.every(isBuiltIn) && [...called, ...handed].some(answersAnew);
+  const blanked = blankedLiterals(call);
+  const words = writtenNames(blanked);
+  return !blanked.includes("#") && words.every((written) => isPermittedWord(written, isBuiltIn)) && words.some(namesDraw);
 }
 
-/** The functions `blanked` calls and hands over alone by name; a cell, and a name a LET or LAMBDA there binds (called
- *  or not), are values of the text and no function. */
-function functionsWritten(blanked: string): { called: string[]; handed: string[] } {
-  const scopes = bindingScopes(blanked);
-  const free = writtenNames(blanked).filter((written) => !isBoundAt(scopes, written.name.toUpperCase(), written.start));
-  return { called: free.filter(({ callOpen }) => callOpen !== -1).map(({ name }) => name), handed: free.filter(isBareName).map(({ name }) => name) };
+const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
+
+function isPermittedWord(written: WrittenName, isBuiltIn: (name: string) => boolean): boolean {
+  if (written.isReference || written.followedBy === "!" || isLogicalName(written.name)) return true;
+  return (written.callOpen !== -1 || isBareName(written)) && isBuiltIn(written.name) && !BINDS_NAMES.test(written.name);
 }
+
+const namesDraw = (written: WrittenName): boolean => (written.callOpen !== -1 || isBareName(written)) && answersAnew(written.name);
 
 /** `names`, with a built-in call that draws by its text and cannot answer a reference, whose blank cell a value would
  *  read as 0, counted as an operand too. */

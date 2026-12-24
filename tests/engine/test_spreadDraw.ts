@@ -100,11 +100,12 @@ describe("a spread draw read as the elements read it", () => {
   });
 });
 
-describe("operandsSpreadingDraws", () => {
-  const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
-  const spread = (formula: string) =>
-    operandsSpreadingDraws(formula, CALL_NAMES, isBuiltIn).map(({ kind, text, spreadDraw }) => [kind, text, spreadDraw === true]);
+const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+const spread = (formula: string) =>
+  operandsSpreadingDraws(formula, CALL_NAMES, isBuiltIn).map(({ kind, text, spreadDraw }) => [kind, text, spreadDraw === true]);
+const marks = (formula: string) => spread(formula).map(([kind, , marked]) => [kind, marked]);
 
+describe("operandsSpreadingDraws", () => {
   it("counts a built-in call drawing one value beside an array as an operand, marked", () => {
     assert.deepEqual(spread("{1;2}*RAND()"), [
       ["constant", "{1;2}", false],
@@ -141,16 +142,6 @@ describe("operandsSpreadingDraws", () => {
     assert.deepEqual(spread(""), []);
   });
 
-  const marks = (formula: string) => spread(formula).map(([kind, , marked]) => [kind, marked]);
-
-  it("reads a name a LET binds as its value, however it is spelled", () => {
-    [
-      ["SUM(LET(x,RAND(),x))+{1;2}", "SUM(LET(ABS,RAND(),ABS))+{1;2}"],
-      ["SUM(LET(x,1,SAMPLE({1;2},1)))+{1;2}", "SUM(LET(RAND,1,SAMPLE({1;2},1)))+{1;2}"],
-    ].forEach(([named = "", spelledAsFunction = ""]) => assert.deepEqual(marks(spelledAsFunction), marks(named), spelledAsFunction));
-    assert.deepEqual(spread("SUM(LET(f,RAND,f()))+{1;2}")[0], ["call", "SUM(LET(f,RAND,f()))", true]);
-  });
-
   it("marks a draw only when it is the only call in the formula read as one value", () => {
     assert.deepEqual(spread("{1;2}+ABS(1)+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("RAND()+{1;2}+ABS(1)"), [["constant", "{1;2}", false]]);
@@ -161,5 +152,23 @@ describe("operandsSpreadingDraws", () => {
     assert.deepEqual(spread("{1;2}+SUM(REDUCE(1,{9},MYDRAW))+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("IF(RAND()>0.5,B1,2)&{1;2}*RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("RAND()+IF(TRUE,B1)&{1;2}"), [["constant", "{1;2}", false]]);
+  });
+});
+
+describe("operandsSpreadingDraws over the words a draw is written in", () => {
+  it("marks a draw written only in permitted words, whatever a binding or an error literal would hide", () => {
+    [
+      "SUM(LET(x,RAND(),x))+{1;2}",
+      "SUM(LET(ABS,RAND(),ABS))+{1;2}",
+      "SUM(LET(x,RAND(),RAND,1,x))+{1;2}",
+      "SUM(LET(f,RAND,f()))+{1;2}",
+      "SUM(IFERROR(#N/A/NOSUCH(),RAND()))+{1;2}",
+      "SUM(IFERROR(#N/A/RAND(),1))+{1;2}",
+      "SUM(Sales,RAND())+{1;2}",
+    ].forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
+    assert.deepEqual(marks("SUM(S!A1,RAND(),TRUE)+{1;2}"), [
+      ["call", true],
+      ["constant", false],
+    ]);
   });
 });
