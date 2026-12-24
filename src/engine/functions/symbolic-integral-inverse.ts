@@ -4,8 +4,8 @@
  * - LN, LOG and LOG10: P̃·f(u) − k·∫P̃/(x − r), with k = 1 for LN and 1/LN(base) for LOG (base 10 when left out) and LOG10;
  * - ATAN (f′ = 1/(1 + u²)) and ATANH (f′ = 1/(1 − u²)): (P − β)·f(u) − D̃(u) − α/(2ε)·LN(1 ± u²);
  * - ASIN and ACOS (f′ = ±1/√(1 − u²)), ASINH (1/√(u² + 1)) and ACOSH (1/√(u² − 1)): (P − λ)·f(u) ∓ S(u)·√w(u).
- * The call, and u inside LN(1 ± u²) and √w(u), are kept as the body writes them, so wherever the body has a value the
- * text has one: as the engine evaluates them, |u| ≤ 1 gives 1 − u² ≥ 0, |u| < 1 gives 1 − u² > 0 and u ≥ 1 gives u² − 1 ≥ 0. Pure.
+ * The call, and u inside LN(1 ± u²) and √w(u), are kept as the body writes them, so √w(u) and LN(1 ± u²) have a value
+ * wherever the body does: as the engine evaluates them, |u| ≤ 1 gives 1 − u² ≥ 0, |u| < 1 gives 1 − u² > 0 and u ≥ 1 gives u² − 1 ≥ 0. Pure.
  */
 
 import { composedWithLinear, integratedPolynomial, logParts, quadraticParts, rootParts } from "./inverse-integral-math";

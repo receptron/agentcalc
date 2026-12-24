@@ -26,10 +26,10 @@ by a.
 a value wherever the body's fⁿ does, so the text does where the body does, within the first power's documented limits.
 
 **What is `#N/A`.** A power past the cap, a negative or fractional one (`TAN(x)^-3`), a polynomial factor
-(`x*TAN(x)^3`, which by parts leaves ∫x·ln cos), a product with another tangent-family call (`TAN(x)^3*SEC(x)`), and a u
+(`x*TAN(x)^3`, which by parts leaves ∫ln cos), a product with another tangent-family call (`TAN(x)^3*SEC(x)`), and a u
 that is not linear or not exact. The square keeps its own rule's text.
 
-**Precision.** The terms alternate in sign, so they cancel near u = 0 where the integral is small, as the core table's
+**Precision.** For `TAN` and `TANH` the terms can cancel near u = 0 where the integral is small, as the core table's
 expanded terms do.
 
 ## Ground truth
