@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsOperand, keptKey, operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -12,6 +12,7 @@ import {
   readAheadFirst,
   refusesLogicalAhead,
   resolutionRangeRead,
+  rangeErrorReads,
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
@@ -318,27 +319,30 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
       const reading = rangeReadingOf(context, ranges);
+      const errorReads = rangeErrorReads(normalizedFuncName, args, reading);
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
         (arg) => errorOfArgument(arg, liftKept),
         (arg, place) =>
-          computedRangeError(arg, reading, () =>
-            readsFirstAt(
-              normalizedFuncName,
-              args,
-              place,
-              (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-              (earlier) => errorOfArgument(earlier, liftKept),
-            ),
-          ),
+          errorReads.has(keptKey(arg))
+            ? undefined
+            : computedRangeError(arg, reading, () =>
+                readsFirstAt(
+                  normalizedFuncName,
+                  args,
+                  place,
+                  (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
+                  (earlier) => errorOfArgument(earlier, liftKept),
+                ),
+              ),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
       const drawnKeys = drawnArgumentKeys(normalizedFuncName, args);
-      const readers = withComputedRanges(context, ranges, drawnKeys);
+      const readers = withComputedRanges(context, ranges, drawnKeys, errorReads);
       const readAhead: ReadAhead = new Map();
       if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);

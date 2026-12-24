@@ -12,6 +12,7 @@ import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
+import { checksErrorWhereRead } from "./rangeErrorReads";
 import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
@@ -149,11 +150,15 @@ const filledCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { 
 
 type Reader<T> = (text: string) => T;
 
-function fromValues(found: (text: string) => FormulaValue | undefined, enabled: boolean) {
+/** `fails(text)` throws a range argument's error before a reference reading, which reads one value as no cells. */
+function fromValues(found: (text: string) => FormulaValue | undefined, enabled: boolean, fails: (text: string) => void = () => undefined) {
   return <T>(read: Reader<T> | undefined, project: (value: FormulaValue) => T, calledOnly = false) => {
     if (!enabled || !read) return read;
     return (text: string): T => {
-      if (calledOnly && !answersTable(text)) return read(text);
+      if (calledOnly && !answersTable(text)) {
+        fails(text);
+        return read(text);
+      }
       const value = found(text);
       return value === undefined ? read(text) : project(value);
     };
@@ -199,16 +204,38 @@ function keptOrFailed(draw: () => FormulaValue, fail: (failure: unknown) => void
   }
 }
 
+/** A failure for each key of `errorReads` whose value, evaluated once for the call, is one error: its reading then
+ *  fails with it, as the same argument drawing nothing fails ahead of the call. */
+function scalarErrorFailure(context: EvaluatorContext, errorReads: ReadonlySet<string>): (text: string) => void {
+  const values = new Map<string, FormulaValue>();
+  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateFormula;
+  return (text) => {
+    const key = keptKey(text);
+    if (errorReads.size === 0 || !checksErrorWhereRead(key, errorReads)) return;
+    const value = values.get(key) ?? evaluate(text);
+    values.set(key, value);
+    if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
+  };
+}
+
+const NO_TEXTS: ReadonlySet<string> = new Set();
+
 // Only calls that answer tables go through evaluation in the flat range and criteria readers.
 // The one-cell table readers need shape information the ordinary evaluation already collapsed.
-export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys = NO_KEYS): EvaluatorContext {
-  if (!values.size && !drawnKeys.size) return context;
+export function withComputedRanges(
+  context: EvaluatorContext,
+  values: ReadonlyMap<string, FormulaValue>,
+  drawnKeys: DrawnKeys = NO_KEYS,
+  errorReads: ReadonlySet<string> = NO_TEXTS,
+): EvaluatorContext {
+  if (!values.size && !drawnKeys.size && !errorReads.size) return context;
   const found = keptFinder(context, values, drawnKeys);
   const whole = fromValues(found, context.evaluateValue !== undefined);
   const kept = fromValues(found, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
   const tables = failingAtRangePlace(found, drawnKeys);
-  const wholeTable = fromValues(tables, context.evaluateValue !== undefined);
-  const keptTable = fromValues(tables, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
+  const fails = scalarErrorFailure(context, errorReads);
+  const wholeTable = fromValues(tables, context.evaluateValue !== undefined, fails);
+  const keptTable = fromValues(tables, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined, fails);
   return {
     ...context,
     evaluateFormula: (text) => {

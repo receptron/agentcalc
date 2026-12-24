@@ -4,8 +4,9 @@
  */
 import { boundReferenceOf } from "./answeredReferences";
 import { keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { errorReadKeys } from "./rangeErrorReads";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry } from "./registry";
+import { answersTable, functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
@@ -103,6 +104,10 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
   sheetNames: context.sheetNames,
 });
 
+/** The keys of the range arguments of `name`'s call whose error waits for the call's reading (rangeErrorReads.ts). */
+const rangeErrorReads = (name: string, args: readonly string[], reading: RangeReading): ReadonlySet<string> =>
+  errorReadKeys(name, args, { decidedAhead: reading.decidedAhead, answersTable }, keptKey);
+
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
 function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): FormulaValue {
   try {
@@ -118,4 +123,4 @@ function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): 
 const resolutionRangeRead = (context: EvaluatorContext, values: Map<string, FormulaValue>): ((arg: string) => FormulaValue) =>
   keepingIn(values, context, (arg) => formulaErrorAsValue(arg, rangeReader(context)));
 
-export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead, resolutionRangeRead };
+export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeErrorReads, rangeReadingOf, readAheadFirst, refusesLogicalAhead, resolutionRangeRead };
