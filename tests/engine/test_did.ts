@@ -225,7 +225,13 @@ describe("DID's row order and extremes", () => {
   const postAt = (i: number): number => Number(i >= EIGHT / 2);
   const rowsOf = (ys: readonly number[], xs: readonly number[] = []): StoredCellValue[][] => ys.map((y, i) => [y, treatedAt(i), postAt(i), xs[i] ?? 0]);
   const reversed = (rows: StoredCellValue[][]): StoredCellValue[][] => [...rows].reverse();
-  const standardErrors = (table: CellValue[][]): CellValue[] => table.slice(2, EIGHT).map((row) => row[2]);
+  const SLOPE_ROWS = [2, 3, 4, 5];
+  const slopeErrors = (table: CellValue[][]): number[] =>
+    SLOPE_ROWS.map((row) => {
+      const error = table[row]?.[2];
+      assert.ok(typeof error === "number" && Number.isFinite(error), `row ${row}: ${String(error)}`);
+      return Number(error);
+    });
   const ERROR_COLUMN = 2;
 
   it("answers a treated shift too large for y's last place the same in either row order", () => {
@@ -235,24 +241,28 @@ describe("DID's row order and extremes", () => {
     [rowsOf(shifted), reversed(rowsOf(shifted))].forEach((rows) => assert.equal(answerOf(rows, formula("", EIGHT))[4]?.[ERROR_COLUMN], expected));
   });
 
-  it("gives a covariate's offset no say in any standard error, in either row order", () => {
+  it("gives a covariate's offset no say in the slopes' standard errors, in either row order", () => {
     const xs = [1, 3, 2, 5, 3, 6, 8, 9];
     const ys = xs.map((x, i) => x + ([1, 3, 4, 2, 2, 1, 4, 3][i] ?? 0) / 2 ** 20);
-    const expected = standardErrors(answerOf(rowsOf(ys, xs), formula(",D1:D8", EIGHT)));
+    const expected = slopeErrors(answerOf(rowsOf(ys, xs), formula(",D1:D8", EIGHT)));
     const offset = rowsOf(
       ys,
       xs.map((x) => x + 2 ** 40),
     );
     [offset, reversed(offset)].forEach((rows) => {
-      standardErrors(answerOf(rows, formula(",D1:D8", EIGHT))).forEach((error, k) =>
-        assert.ok(close(Number(error), Number(expected[k])), `${k}: ${String(error)}`),
-      );
+      slopeErrors(answerOf(rows, formula(",D1:D8", EIGHT))).forEach((error, k) => assert.ok(close(error, expected[k] ?? Number.NaN), `${k}: ${error}`));
     });
   });
 
-  it("restores a constant near the largest double instead of overflowing, in either row order", () => {
+  it("restores a constant near the largest double and refuses the contrast past it, in either row order", () => {
     const ys = Array.from({ length: EIGHT }, (_, i) => (treatedAt(i) === 1 ? 1e308 : -1e308));
-    [rowsOf(ys), reversed(rowsOf(ys))].forEach((rows) => assert.equal(valueAt(answerOf(rows, formula("", EIGHT)), "const"), -1e308));
+    const expected = [
+      ["const", -1e308, 0, "#NUM!", "#NUM!", -1e308, -1e308],
+      ["treated", "#NUM!", 0, "#NUM!", "#NUM!", "#NUM!", "#NUM!"],
+      ["post", 0, 0, "#NUM!", "#NUM!", 0, 0],
+      ["treated:post", 0, 0, "#NUM!", "#NUM!", 0, 0],
+    ];
+    [rowsOf(ys), reversed(rowsOf(ys))].forEach((rows) => assert.deepEqual(answerOf(rows, formula("", EIGHT)).slice(1, 5), expected));
   });
 
   it("keeps the constant's t and p when y is scaled into the subnormals", () => {
