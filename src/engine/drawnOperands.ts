@@ -31,20 +31,19 @@ const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", 
 function isPermittedToken(tokens: readonly FormulaToken[], at: number, isBuiltIn: (name: string) => boolean): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
   if (kind === "text" || kind === "number") return true;
-  if (kind === "sheet") return tokens[at + 1]?.text === "!";
+  if (kind === "sheet") return tokens[at + 1]?.text === "!" && tokens[at - 1]?.text !== "!";
   if (kind === "other") return OPERATORS.has(text);
   return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
 }
 
 type WordPlace = "called" | "sheet" | "reference" | "alone";
 
-/** Where the word at `at` stands: called, naming a sheet, inside a reference (after `!`, either side of `:`), or alone. */
+/** Where the word at `at` stands: called, naming a sheet (not after another), inside a reference (beside `!` or `:`), or alone. */
 function wordPlace(tokens: readonly FormulaToken[], at: number): WordPlace {
-  const next = tokens[at + 1]?.text;
+  const [previous, next] = [tokens[at - 1]?.text, tokens[at + 1]?.text];
   if (next === "(") return "called";
-  if (next === "!") return "sheet";
-  const previous = tokens[at - 1]?.text;
-  return previous === "!" || previous === ":" || next === ":" ? "reference" : "alone";
+  if (next === "!" && previous !== "!") return "sheet";
+  return previous === "!" || previous === ":" || next === ":" || next === "!" ? "reference" : "alone";
 }
 
 function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: string) => boolean): boolean {
