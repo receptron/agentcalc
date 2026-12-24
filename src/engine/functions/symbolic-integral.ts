@@ -70,7 +70,7 @@ import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-p
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import { nestedParts, type CyclingCall } from "./symbolic-integral-nested-parts";
-import { binomialFractionText, type BinomialTools } from "./symbolic-integral-binomial";
+import { binomialFractionText, binomialPowerText, type BinomialTools } from "./symbolic-integral-binomial";
 import { callName, growthWaveProduct, isTrigName, type WaveProductTools } from "./symbolic-integral-waves";
 import {
   CYCLES,
@@ -255,13 +255,15 @@ function quadraticTerm(context: Context, term: PartialFraction): Expr | null {
   return logPart === null || inversePart === null ? null : algebra.add(logPart, inversePart);
 }
 
-/** One partial fraction's antiderivative: past quadratic only a binomial base to the power 1, on the last pass; else null. */
+/** One partial fraction's antiderivative: past quadratic only a binomial base, on the last pass; else null. */
 function partialFractionTerm(context: Context, term: PartialFraction): Expr | null {
   const degree = term.base.length - 1;
   if (degree === 0) return polynomialExpr(context, integratedPolynomial(polyScale(term.numerator, divide(ONE, term.base[0] ?? ONE))));
   if (degree === 1) return linearTerm(context, term);
   if (degree === 2) return quadraticTerm(context, term);
-  return context.substitution === "fallback" && term.power === 1 ? binomialFractionText(binomialTools(context), term.numerator, term.base) : null;
+  if (context.substitution !== "fallback") return null;
+  const tools = binomialTools(context);
+  return term.power === 1 ? binomialFractionText(tools, term.numerator, term.base) : binomialPowerText(tools, term.numerator, term.base, term.power);
 }
 
 const binomialTools = (context: Context): BinomialTools => ({ algebra: context.algebra, x: context.x, polynomial: (p) => polynomialExpr(context, p) });

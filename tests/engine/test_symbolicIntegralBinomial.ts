@@ -1,6 +1,6 @@
-// INTEG.TEXT's rule for p/(a·xⁿ + b), n ≥ 3 (symbolic-integral-binomial.ts): its text, the answers it leaves to the
-// earlier rules, its value at a rounded real root, F′ = f and INTEGRATE over generated
-// binomials, and the shapes it declines. Rerun with INTEG_SEED=<seed>.
+// INTEG.TEXT's rule for p/(a·xⁿ + b)ᵐ, n ≥ 3 (symbolic-integral-binomial.ts): its text, the answers it leaves to the
+// earlier rules, its value at a rounded real root, F′ = f and INTEGRATE over generated binomials and their powers,
+// and the shapes it declines. Rerun with INTEG_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { baseSeed, coefficient, derivativeMatches, integralMatches, integralOf, 
 const ODD_DEGREES = [3, 5, 7];
 const EVEN_DEGREES = [4, 6, 8];
 const CONSTANTS = [1, 2, 3, 0.5, 7];
+const POWERS = [2, 3];
 
 /** c·xʲ/(a·xⁿ + b), j < n: a monomial over a binomial with b ≠ 0 shares no factor, which the reader would decline. */
 function binomialBody(random: Random, n: number, sign: 1 | -1): string {
@@ -70,8 +71,32 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
     });
   });
 
-  it("answers #N/A for a power of the binomial, another irreducible factor, a degree past 30 or a parameter", () => {
-    ["1/(x^3 + 2)^2", "1/(x^5 + x + 3)", "1/(x^31 + 2)", "1/(x^3 + y)", "1/((x^3 + 2)*(x^3 + 3)*(x^5 + x + 3))"].forEach((body) =>
+  it("writes a power of the binomial as Hermite's rational part and the rule's text for the rest", () => {
+    const square = String(integralOf("1/(x^3 + 2)^2"));
+    assert.ok(square.startsWith("1/6*x/(x^3 + 2) + "), square);
+    assert.ok(derivativeMatches("1/(x^3 + 2)^2", square, 0.4), square);
+    assert.equal(integralOf("x^2/(x^3 + 2)^2"), "-(1/3)*(x^3 + 2)^-1");
+    const mixed = "x/((x^4 - 2)^3*(x + 1))";
+    assert.ok(derivativeMatches(mixed, String(integralOf(mixed)), 0.4), mixed);
+  });
+
+  it(`differentiates a power of the binomial back to the body and agrees with INTEGRATE (seed ${baseSeed})`, () => {
+    forTrials(baseSeed + 13, 30, (random) => {
+      const n = pick(random, [...ODD_DEGREES, ...EVEN_DEGREES]);
+      const body = `(${binomialBody(random, n, random() < 0.5 ? 1 : -1)})^${pick(random, POWERS)}`;
+      const text = String(integralOf(body));
+      assert.ok(!text.startsWith("#"), `seed ${baseSeed}: ${body}: ${text}`);
+      assert.ok(derivativeMatches(body, text, point(random)), `seed ${baseSeed}: ${body}: F' of ${text}`);
+    });
+    forTrials(baseSeed + 14, 15, (random) => {
+      const body = `(${binomialBody(random, pick(random, EVEN_DEGREES), 1)})^${pick(random, POWERS)}`;
+      const [a, b] = [point(random), point(random)];
+      assert.ok(integralMatches(body, String(integralOf(body)), a, b), `seed ${baseSeed}: ${body} on [${a}, ${b}]`);
+    });
+  });
+
+  it("answers #N/A for a power of another irreducible base, another irreducible factor, a degree past 30 or a parameter", () => {
+    ["1/(x^5 + x + 3)^2", "1/(x^5 + x + 3)", "1/(x^31 + 2)", "1/(x^3 + y)", "1/((x^3 + 2)*(x^3 + 3)*(x^5 + x + 3))"].forEach((body) =>
       assert.equal(integralOf(body), "#N/A", body),
     );
     // n·b is the residues' denominator, so the text is #N/A from there on, and one unwritable summand is never dropped.
