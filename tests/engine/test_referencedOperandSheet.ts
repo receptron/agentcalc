@@ -1,0 +1,82 @@
+// A call operand written as the reference it answers stays on its own sheet in a range chain naming another (#265):
+// `IF(INDEX(…),19,'My Sheet'!$D1:INDEX(B2:D4,1,1)%)` answers as the chain alone does, bracketed or not.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { calculateWorkbook } from "../../src/engine/index.ts";
+import type { CellValue, SourceCell } from "../../src/engine/types.ts";
+
+const SIDE = 7;
+const SHOWN = 3;
+const FORMULA_COLUMN = 4;
+
+const blankGrid = (rows: number, cols: number): SourceCell[][] =>
+  Array.from({ length: rows }, () => Array.from({ length: cols }, (): SourceCell => ({ v: "" })));
+
+/** The cells `formula` fills from E1, three by three, on a workbook of Sheet1, My Sheet and Sheet2. */
+function spillOf(formula: string): CellValue[][] {
+  const own = blankGrid(SIDE, SIDE);
+  own[4]![5] = { v: "=1/0" };
+  own[5]![5] = { v: 3 };
+  own[0]![FORMULA_COLUMN] = { v: formula };
+  const mine = blankGrid(SIDE, SIDE);
+  mine[4]![2] = { v: "text" };
+  mine[0]![3] = { v: 2 };
+  const [sheet] = calculateWorkbook([
+    { name: "Sheet1", data: own },
+    { name: "My Sheet", data: mine },
+    {
+      name: "Sheet2",
+      data: [
+        [{ v: 1 }, { v: 4 }],
+        [{ v: 5 }, { v: 6 }],
+      ],
+    },
+  ]);
+  return Array.from({ length: SHOWN }, (_, row) => Array.from({ length: SHOWN }, (_, col) => sheet?.data[row]?.[FORMULA_COLUMN + col] ?? null));
+}
+
+const answerOf = (formula: string): CellValue => spillOf(formula)[0]?.[0] ?? null;
+
+describe("a call operand's reference in a range chain naming a sheet", () => {
+  it("answers the status row of #265 as #VALUE!, bracketed or not", () => {
+    const bracketed = "=IF(INDEX('My Sheet'!C5:A1,1,1),19,('My Sheet'!$D1):INDEX(B2:D4,1,1)%)";
+    const bare = "=IF(INDEX('My Sheet'!C5:A1,1,1),19,'My Sheet'!$D1:INDEX(B2:D4,1,1)%)";
+    assert.equal(answerOf(bracketed), "#VALUE!");
+    assert.deepEqual(spillOf(bare), spillOf(bracketed));
+  });
+
+  it("is the chain of two sheets an INDEX or LET operand ends, as with the call written alone in it", () => {
+    ["Sheet2!A1:INDEX(B2:D4,1,1)", "Sheet2!A1:LET(x,B2,x)", "'My Sheet'!$D1:INDEX(B2:D4,1,1)%"].forEach((chain) => {
+      assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${chain})`), "#VALUE!", chain);
+      assert.equal(answerOf(`=${chain}`), "#VALUE!", chain);
+    });
+  });
+
+  it("keeps a chain on one sheet as read before", () => {
+    assert.deepEqual(spillOf("=IF(INDEX(B9,1,1),19,Sheet2!A1:INDEX(Sheet2!A1:B2,2,2))"), [
+      [1, 4, ""],
+      [5, 6, ""],
+      ["", "", ""],
+    ]);
+    assert.deepEqual(spillOf("=IF(INDEX(B9,1,1),19,Sheet1!A1:INDEX(B2:D4,1,1))"), [
+      [0, 0, ""],
+      [0, 0, ""],
+      ["", "", ""],
+    ]);
+  });
+
+  it("answers each chain inside IF with a call deciding as the chain alone", () => {
+    const starts = ["A1", "Sheet1!A1", "Sheet2!A1", "'My Sheet'!$D1", "$A$1"];
+    const calls = ["INDEX(B2:D4,1,1)", "INDEX(Sheet2!A1:B2,2,2)", "LET(x,B2,x)", "LET(x,Sheet2!B2,x)", "INDEX('My Sheet'!A1:D2,1,1)"];
+    const tails = ["", "%", "+0"];
+    starts.forEach((start) =>
+      calls.forEach((call) =>
+        tails.forEach((tail) => {
+          const chain = `${start}:${call}${tail}`;
+          assert.deepEqual(spillOf(`=IF(INDEX(B9,1,1),19,${chain})`), spillOf(`=${chain}`), chain);
+        }),
+      ),
+    );
+  });
+});

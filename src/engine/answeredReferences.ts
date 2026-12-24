@@ -21,6 +21,7 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
+import { joinedOnSheets } from "./rangeOperandBrackets";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -126,13 +127,15 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
   blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
- *  written as the reference, read as it is; a call that is the whole formula stays, as a cell showing
- *  it shows 0 for an empty cell. */
+ *  written as the reference, read as it is, on its own sheet in a range chain naming one; a call that is the whole
+ *  formula stays, as a cell showing it shows 0 for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   return operands.reduceRight((text, { kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
     const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
-    return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
+    if (reference === null) return text;
+    const [before, after] = [text.slice(0, start), text.slice(end)];
+    return joinedOnSheets(before, reference, after, context.currentSheet ?? null) ?? before + reference + after;
   }, formula);
 }
 
