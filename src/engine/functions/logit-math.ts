@@ -8,12 +8,13 @@
  * round to 0 or 1, where the information matrix is singular.
  */
 
+import { SMALLEST_NORMAL } from "../decimalText";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { scaleExponent, scaledBy } from "./pairScale";
+import { nearOneExponent, scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
@@ -195,10 +196,20 @@ export function zSummary(source: CoefficientSource, yName: CellValue, rows: Cell
 /** LOGIT: the coefficient table under a header row, then the summary rows. */
 export const logitSummary = (summary: LogitSummary): CellValue[][] => zSummary(summary, summary.yName, summaryRows(summary));
 
+/** x · coefficient · 2^−exponent; where x · 2^−exponent leaves the normal doubles, x is brought near 1 instead and
+ *  the power moved onto the coefficient, so a product that is a double is not lost to the scaling; a zero factor gives 0. */
+export function scaledTerm(x: number, coefficient: number, exponent: number): number {
+  if (x === 0 || coefficient === 0) return 0;
+  const direct = timesPowerOfTwo(x, -exponent);
+  if (Number.isFinite(direct) && Math.abs(direct) >= SMALLEST_NORMAL) return direct * coefficient;
+  const own = nearOneExponent([x]);
+  return timesPowerOfTwo(x, -own) * timesPowerOfTwo(coefficient, own - exponent);
+}
+
 /** The fitted probability at one set of x values, in the fit's own scale. */
 export function probabilityAt(fit: LogitFit, exponents: readonly number[], withConstant: boolean, xs: readonly number[]): number {
   const values = [...(withConstant ? [1] : []), ...xs];
-  return logistic(values.reduce((sum, x, j) => sum + timesPowerOfTwo(x, -(exponents[j] ?? 0)) * (fit.coefficients[j] ?? 0), 0));
+  return logistic(values.reduce((sum, x, j) => sum + scaledTerm(x, fit.coefficients[j] ?? 0, exponents[j] ?? 0), 0));
 }
 
 /** Outcomes that are each 0 or 1, holding both (one alone is separated by any constant). */

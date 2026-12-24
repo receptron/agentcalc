@@ -20,11 +20,22 @@ step. LOGIT.PREDICT gave shares off the strata's exact ones, and separated data 
 
 GLM's binomial family has the same units dependence. Moving GLM to near-one columns changes which side of the
 mean's edge a negative binomial identity fit lands on (test_glm pins `#NUM!` there, which base reaches by
-rounding), so GLM is left as it is (#535). POISSON.REG and GLM's Poisson family answer the same in
-any units already. TREATMENT.EFFECT and PROPENSITY fit on columns already near 1.
+rounding), so GLM is left as it is (#535). POISSON.REG, GLM's other families, MNLOGIT, ORDLOGIT and COXPH share the
+step test and also move with an x's units (#545). TREATMENT.EFFECT and PROPENSITY fit on columns already near 1.
+
+## Prediction
+
+A new x is multiplied by its coefficient with the column's power of two applied to whichever factor keeps the
+product a double (`scaledTerm`), so a flat fit predicts the same at any finite new x. Where the direct scaling of x
+stays a normal double the product is computed as before; a differential of old and new over generated inputs agreed
+there, and elsewhere the new term is the exact product rounded once.
 
 ## Tests
 
-tests/engine/test_logitUnits.ts: the issue's strata at scales from 1E-12 to 1E12 (shares and `#NUM!`), and
-generated non-separated data whose slope times s and constant match the unscaled fit. Reverting LOGIT to the
-default exponent rule turns it red.
+tests/engine/test_logitUnits.ts:
+- The issue's strata at scales from small to large: LOGIT.PREDICT's shares and `#NUM!`, and LOGIT's slope and
+  standard error times s against their closed forms, and `#NUM!` for separated data.
+- A flat fit predicts its probability at any finite new x.
+- Generated non-separated data whose slope times s and constant match the unscaled fit.
+- `scaledTerm` against the exact product over generated inputs, with a printed seed.
+- Reverting the column rule turns the strata tests red; reverting the prediction term turns the flat-fit test red.
