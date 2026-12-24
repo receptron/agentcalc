@@ -1,0 +1,56 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["mpmath==1.3.0"]
+# ///
+"""Reference Taylor coefficients at 0 for tests/engine/test_taylorVariablePowerOverflow.ts: f(x)^g(x) for polynomials
+f and g whose double route, EXP(g*LN(f)), passes the largest double though the coefficient does not.
+
+Each series is worked in mpmath at PRECISION_DIGITS digits, enough for terms near 1E616 cancelling to 1E308, from the
+doubles the formula's literals round to, as exp(g*ln f) by the truncated-series recurrences for ln and exp. Prints each
+case's coefficients as repr(float(...)), so the literals round-trip; a coefficient past the largest double prints inf.
+Run with:  uv run tests/tools/generate_taylor_variable_power_reference.py
+"""
+
+import mpmath
+
+PRECISION_DIGITS = 800
+mpmath.mp.dps = PRECISION_DIGITS
+
+
+def ln_series(f):
+    log = [mpmath.log(f[0])]
+    for k in range(1, len(f)):
+        log.append((f[k] - mpmath.fsum(j * log[j] * f[k - j] for j in range(1, k)) / k) / f[0])
+    return log
+
+
+def product(a, b):
+    return [mpmath.fsum(a[j] * b[k - j] for j in range(k + 1)) for k in range(len(a))]
+
+
+def exp_series(a):
+    e = [mpmath.exp(a[0])]
+    for k in range(1, len(a)):
+        e.append(mpmath.fsum(j * a[j] * e[k - j] for j in range(1, k + 1)) / k)
+    return e
+
+
+def padded(coefficients, order):
+    return [mpmath.mpf(c) for c in coefficients] + [mpmath.mpf(0)] * (order + 1 - len(coefficients))
+
+
+# (label, f's coefficients, g's coefficients, order): the literals as the formula writes them.
+CASES = [
+    ("(0.25+x)^(1+1.5E308*x)", [0.25, 1.0], [1.0, 1.5e308], 1),
+    ("(0.1+1E308*x)^(1+x)", [0.1, 1e308], [1.0, 1.0], 1),
+    ("(1+1E308*x)^(1+x)", [1.0, 1e308], [1.0, 1.0], 2),
+    ("(0.25+x)^(1+1.5E308*x^2)", [0.25, 1.0], [1.0, 0.0, 1.5e308], 2),
+    ("(0.25+x)^(2+1.5E308*x)", [0.25, 1.0], [2.0, 1.5e308], 1),
+    ("(0.5+x)^(1.5E308*x)", [0.5, 1.0], [0.0, 1.5e308], 1),
+    ("(0.25+x)^(1+1.5E308*x)", [0.25, 1.0], [1.0, 1.5e308], 2),
+]
+
+if __name__ == "__main__":
+    for label, f, g, order in CASES:
+        power = exp_series(product(padded(g, order), ln_series(padded(f, order))))
+        print(label, order, [repr(float(c)) for c in power])
