@@ -141,6 +141,9 @@ const LINEAR_CRITICALS = groupOf("linearCriticals", isCriticalRow);
 // Below POLISH_FROM_DF the search's root is not polished: it is close to mpmath's, not within a unit of it.
 const UNPOLISHED_RELATIVE_ERROR = 1e-12;
 const unscaled = (scaled: number): PairTarget => ({ scaled, scale: 1 });
+// At ν FAR_RATIO_DF the tail at the largest t is far above FAR_SCALED_TARGET: their log ratio passes e^690.
+const FAR_RATIO_DF = 0.02;
+const FAR_SCALED_TARGET = 1e-308;
 // ν where the root is polished, and integer ν where the one tail's searches either side of the smallest normal q are
 // not ordered but T.INV.2T's are.
 const POLISHED_ORDER_DFS = [0.99648, 0.998, 0.9999];
@@ -281,6 +284,12 @@ describe("the polishing step's parts", () => {
       assert.equal(typeof pairRootShare(t, df, unscaled(target), falling), "number");
       assert.equal(certainPairRootShare(t, df, unscaled(target), falling), undefined, `ν ${df}, t ${t}`);
     });
+  });
+
+  it("takes the sign alone of a scaled residual whose ratio would overflow the pair arithmetic", () => {
+    const target: PairTarget = { scaled: FAR_SCALED_TARGET * SUBNORMAL_TARGET_SCALE, scale: SUBNORMAL_TARGET_SCALE };
+    assert.ok(measureRatioExcess(Number.MAX_VALUE, FAR_RATIO_DF, target.scaled, true, target.scale).excess > 0);
+    assert.ok((certainPairRootShare(Number.MAX_VALUE, FAR_RATIO_DF, target, true) ?? 0) > 0);
   });
 
   it("polishes two adjacent two-sided p whose halves round to the same double, each to its own root", () => {

@@ -40,8 +40,8 @@ const PAIR_DIGITS_LOG = 110 * Math.LN2;
 const MAX_SERIES_TERMS = 2000;
 // Below this, e^front is far past the answer's last digit: the tail leaves 1, the mass leaves ½.
 const NEGLIGIBLE_LOG = -80;
-// e^this is well inside a double's range.
-const RATIO_LOG_LIMIT = 700;
+// e^this times a series sum stays below 2^996, past which the double-double splitter itself overflows.
+const RATIO_LOG_LIMIT = 680;
 
 /** a + shift as a pair, exact: a and shift are doubles. */
 const exactSum = (a: number, shift: number): DoubleDouble => {
