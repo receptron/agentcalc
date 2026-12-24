@@ -90,7 +90,7 @@ function settledStep(input: SubproblemInput, solved: Step, weight: number): Step
   if (face && relaxingForce(input, face) >= weight * weight) return face;
   const d = clippedStep(solved.d.slice(0, n), input.box);
   const progress = leastProgress(input, d);
-  if (progress > 0) return { ...relaxedStep(solved, n, Math.max(Math.min(Math.max(solved.d[n] ?? 0, 0), 1), 1 - progress)), d };
+  if (progress > 0 && keepsMetRows(input, d)) return { ...relaxedStep(solved, n, Math.max(Math.min(Math.max(solved.d[n] ?? 0, 0), 1), 1 - progress)), d };
   if (face === undefined) return REFUSED;
   return { ...face, inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
 }
@@ -103,9 +103,21 @@ function leastProgress(input: SubproblemInput, d: number[]): number {
     ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [{ value, row: input.inequalityGradients[j] ?? [] }] : [])),
     ...input.equalityValues.flatMap((value, i) => (value !== 0 ? [{ value, row: input.equalityGradients[i] ?? [] }] : [])),
   ];
-  const resolved = missed.filter(({ value, row }) => Math.abs(value) > Number.EPSILON * dotRow(row.map(Math.abs), d.map(Math.abs)));
-  return resolved.length === 0 ? 0 : Math.min(...resolved.map(({ value, row }) => -dotRow(row, d) / value));
+  const resolved = missed.filter(({ value, row }) => Math.abs(value) > roundingOf(row, d));
+  return resolved.length === 0 ? 0 : resolved.reduce((least, { value, row }) => Math.min(least, -dotRow(row, d) / value), Infinity);
 }
+
+/** Whether d keeps every row the relaxation leaves whole (an inequality already met, an equality at 0) within the
+ *  rounding of its own terms: the augmented solve must meet those exactly, so a miss there is its rounding. */
+const keepsMetRows = (input: SubproblemInput, d: number[]): boolean =>
+  input.inequalityValues.every(
+    (value, j) =>
+      value > 0 || value + dotRow(input.inequalityGradients[j], d) <= Math.abs(value) * Number.EPSILON + roundingOf(input.inequalityGradients[j] ?? [], d),
+  ) &&
+  input.equalityValues.every((value, i) => value !== 0 || Math.abs(dotRow(input.equalityGradients[i], d)) <= roundingOf(input.equalityGradients[i] ?? [], d));
+
+/** A bound on the rounding of a row's J·d summed in order. */
+const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.length * dotRow(row.map(Math.abs), d.map(Math.abs));
 
 const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
 

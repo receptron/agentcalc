@@ -25,8 +25,9 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     listed bad cases). The δ = 1 face, formed without δ so c − c·δ cannot round into its step, is taken with its own
     multipliers where they press δ onto its bound at least as hard as δ's curvature ρ² pulls it off. Otherwise a δ
     below 1 is permitted only where the augmented direction, clamped into the box, lowers every missed row's
-    linearisation, read from J·d so progress below one rounding of the value counts; a row whose value is within the
-    rounding of its own J·d counts as met. δ is then at least 1 less the least share shed. Anything else is the face
+    linearisation, read from J·d so progress below one rounding of the value counts, and keeps every row it does not
+    relax (a met inequality, a zero equality) to within the rounding of its own terms; a row whose value is within
+    the rounding of its own J·d counts as met. δ is then at least 1 less the least share shed. Anything else is the face
     with the augmented solve's multipliers, or `#NUM!` where the face solve fails. It deliberately rejects any
     interior step whose clamped direction leaves a missed row where it is.
   - Every step is clamped into the box before slsqp reads it, as lsq clamps its solve.

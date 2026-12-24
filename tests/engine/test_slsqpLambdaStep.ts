@@ -111,3 +111,13 @@ describe("lambdaSubproblemStep: square equalities and the whole relaxation", () 
     assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) / 98 - 1) <= AGREEMENT, String(step.equalityMultipliers));
   });
 });
+
+describe("lambdaSubproblemStep: as many rows as a table holds", () => {
+  it("answers past more flat rows than a call's arguments can carry", () => {
+    const ROWS = 150_000;
+    const step = lambdaSubproblemStep(
+      input({ inequalityValues: Array.from({ length: ROWS }, () => 1), inequalityGradients: Array.from({ length: ROWS }, () => [0]) }),
+    );
+    assert.ok(!isSpreadsheetErrorValue(step), JSON.stringify(step));
+  });
+});

@@ -188,11 +188,12 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   });
 
   it("is #NUM! where the augmented solve holds δ at 1 though the face's own multipliers lie elsewhere (status 8)", () => {
-    // x86_64 scipy 1.18.1: x = 0, status 8, for each: the bound or two opposite rows force δ = 1, at any scale.
+    // x86_64 scipy 1.18.1: x = 0, status 8, for each: a bound, two opposite rows or a met row force δ = 1, at any scale.
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,1E-10*(1+0.1*p-p^2)))"), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,4.9E-11*(1+0.1*p-p^2)))"), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,9.9E-11*(1+0.1*p-p^2)))"), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-2,2,,,,,,LAMBDA(p,1E-10*HSTACK(1+p-p^2,1-p-p^2)))"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-2,2,,,,,,LAMBDA(p,HSTACK(33E-12*(1+0.1*p-p^2),-p)))"), ["#NUM!"]);
   });
 
   it("goes on past the start where the bounds keep a row out of reach by less than scipy resolves", () => {
