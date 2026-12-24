@@ -344,7 +344,9 @@ describe("POISSON.REG over counts whose information passes the doubles", () => {
       ),
     );
   });
+});
 
+describe("POISSON.REG over counts nearer the smallest double", () => {
   it("fits counts nearer the smallest double, and beside a second column, at every unit of x", () => {
     DEEPER_COUNTS.forEach(([count, units]) =>
       units.forEach((scale) =>
