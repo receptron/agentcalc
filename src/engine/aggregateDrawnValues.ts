@@ -10,7 +10,7 @@ import { parseFunctionArgs } from "./expressionText";
 import { takesArgumentCount } from "./functionArity";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
-import { closingBracket } from "./referenceCalls";
+import { closingBrackets } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
 import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 
@@ -46,14 +46,20 @@ const builtInNames = (text: string): WrittenName[] =>
 /** `blanked` with each outermost workbook call's arguments blanked: what such a call is given cannot make it answer a
  *  reference, so a range or sheet written there is no reference sign. */
 function workbookArgumentsBlanked(text: string, blanked: string): string {
-  const spans = writtenNames(text)
+  const closes = closingBrackets(blanked);
+  const chars = blanked.split("");
+  const opens = writtenNames(text)
     .filter((written) => written.callOpen !== -1 && isWorkbookCall(written.name.toUpperCase()))
-    .map((written): [number, number] => [written.callOpen, closingBracket(blanked, written.callOpen)]);
-  const inside = (at: number): boolean => spans.some(([open, close]) => at > open && (close === -1 || at < close));
-  return blanked
-    .split("")
-    .map((char, at) => (inside(at) ? " " : char))
-    .join("");
+    .map((written) => written.callOpen)
+    .sort((left, right) => left - right);
+  opens.reduce((blankedTo, open) => {
+    if (open < blankedTo) return blankedTo;
+    const close = closes[open] ?? -1;
+    const end = close === -1 ? chars.length : close;
+    chars.fill(" ", open + 1, end);
+    return end;
+  }, 0);
+  return chars.join("");
 }
 
 /** Whether `blanked` (literals blanked) writes a list in a grouping bracket, as a union is written: `(RAND(),RAND())`.
@@ -91,20 +97,20 @@ export function isDrawnValue(text: string): boolean {
  *  `writtenNames` opens, so a fragment such as `1RAND(` is none. */
 function callsADraw(text: string, scanned: string): boolean {
   if (evaluatesAlike(scanned, (name) => functionRegistry.isBuiltIn(name))) return false;
-  const blanked = blankedLiterals(text);
+  const closes = closingBrackets(blankedLiterals(text));
   const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
   const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
   const draws = (written: WrittenName): boolean => answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase());
-  return calls.every((written) => known(written) && passesCountCheck(text, blanked, written)) && calls.some(draws);
+  return calls.every((written) => known(written) && passesCountCheck(text, closes, written)) && calls.some(draws);
 }
 
-/** Whether the call opened at `written` passes the evaluator's own count check, after its handling of arguments written
- *  empty: one that does not never runs, nor do the calls inside it. A count a handler refuses later (an odd `IFS`) is a
- *  call that may draw, bound as LET binds it. */
-function passesCountCheck(text: string, blanked: string, written: WrittenName): boolean {
+/** Whether the call opened at `written` (`closes`: `closingBrackets` of `text` with literals blanked) passes the
+ *  evaluator's own count check, after its handling of arguments written empty. A count a handler refuses later (an odd
+ *  `IFS`) is a call that may draw, bound as LET binds it. */
+function passesCountCheck(text: string, closes: readonly number[], written: WrittenName): boolean {
   const name = written.name.toUpperCase();
   const definition = functionRegistry.get(name);
-  const close = closingBracket(blanked, written.callOpen);
+  const close = closes[written.callOpen] ?? -1;
   if (definition === undefined || close <= written.callOpen) return false;
   const writtenArgs = parseFunctionArgs(text.slice(written.callOpen + 1, close));
   if (refusedEmptyArgument(name, writtenArgs, definition.minArgs ?? 0) !== undefined) return false;
