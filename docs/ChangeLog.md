@@ -7,8 +7,9 @@
 - Fixed: a formula joining to text an operand with thousands of bracketed parts or calls (`=POWER(1,1)+…+POWER(1,1)&2`) spent time growing with the square of their count in finding the parts beside the `&`. The `&` reader now finds each part's closing bracket in one pass and translates the parts in one join, and the answer is unchanged ([#519](https://github.com/receptron/agentcalc/issues/519)).
 - Fixed: a clustered, HAC or heteroskedasticity-robust standard error far smaller than the outcomes cancelled to 0, so
   t and p answered `#NUM!` (`PANELOLS`, `IV2SLS`, `DID` and the regressions' robust options). Every variance is now
-  a sum of squares in the coefficients' coordinates. The scores are formed exactly from the design and residuals
-  before they are rounded, and cluster's group sums and HAC's sums over runs of L + 1 neighbours are exact too. A score
+  a sum of squares in the coefficients' coordinates. Where the design is small enough, the scores' numerators and
+  denominators are formed exactly from the design and residuals, and cluster's group sums and HAC's sums over runs of
+  L + 1 neighbours are exact too; only the quotient is approximated. A score
   that is exactly 0 stays 0, a small one keeps its digits, and no step leaves the number range where the answer does
   not. A robust Wald test whose covariance is singular to rounding is `#NUM!`. In the issue's design `DID`'s clustered
   constant has the exact error √1.75·2^-30 instead of 0

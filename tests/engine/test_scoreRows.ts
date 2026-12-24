@@ -4,10 +4,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactDesign, scaledQuotient, wholeColumn } from "../../src/engine/functions/exact-scores-math.ts";
+import { columnBits, exactDesign, isExactAffordable, scaledQuotient, wholeColumn } from "../../src/engine/functions/exact-scores-math.ts";
 import { groupSums, isSingularToRounding, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
-import { scaledOf, wideSumOfProducts } from "../../src/engine/functions/wide-sum-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { bitLength } from "../../src/engine/functions/dyadic-sum-math.ts";
 
 const SEED = 525;
 const CASES = 300;
@@ -16,6 +16,8 @@ const MULTIPLIER = 1103515245;
 const INCREMENT = 12345;
 const LARGEST_SIZE = 4;
 const UNITS_ALLOWED = 2;
+const WIDE_COLUMNS = 60;
+const WIDE_POWERS = 2000;
 
 /** A linear congruential stream in [0, 1), so a failure reproduces from SEED. */
 function streamFrom(seed: number): () => number {
@@ -27,6 +29,8 @@ function streamFrom(seed: number): () => number {
 }
 
 const randomColumn = (next: () => number, count: number): number[] => Array.from({ length: count }, () => (next() - 0.5) * 2 ** Math.floor(next() * 40 - 20));
+
+const plain = (value: number) => ({ mantissa: value, exponent: 0 });
 
 const asSums = (column: readonly number[]) => ({ rows: column.map((value) => [BigInt(value)]), power: 0 });
 
@@ -40,7 +44,7 @@ describe("exact scores from the design's whole numbers (#525)", () => {
         const read = wholeColumn(column);
         read.integers.forEach((integer, i) => assert.equal(Number(integer) * 2 ** read.power, column[i]));
       });
-      const exact = exactDesign(design);
+      const exact = exactDesign(design.map(wholeColumn));
       assert.ok(exact !== null);
       const gram = exact.columns.map((left) =>
         exact.columns.map((right) => left.integers.reduce((sum, value, i) => sum + value * (right.integers[i] ?? 0n), 0n)),
@@ -54,12 +58,33 @@ describe("exact scores from the design's whole numbers (#525)", () => {
     });
   });
 
+  it("reads a column's width from its doubles as wholeColumn would give it", () => {
+    const next = streamFrom(SEED);
+    const samples = [[0], [1, 0, -3], [0.75, 1024], [Number.MIN_VALUE, 1], [Number.MAX_VALUE, 2 ** -1000], [2 ** 52 + 1, 0.5]];
+    const generated = Array.from({ length: CASES }, () =>
+      Array.from({ length: 3 }, () => (next() - 0.5) * 2 ** Math.floor(next() * WIDE_POWERS - WIDE_POWERS / 2)),
+    );
+    [...samples, ...generated].forEach((values) => {
+      const widest = wholeColumn(values).integers.reduce((most, value) => Math.max(most, bitLength(value < 0n ? -value : value)), 1);
+      assert.equal(columnBits(values), widest, values.join());
+    });
+  });
+
+  it("reads a small design exactly, and leaves a wide one with long mantissas to doubles", () => {
+    const dummies = [0, 1, 2].map((j) => Array.from({ length: CASES }, (_, i) => (i % 3 === j ? 1 : 0)));
+    assert.ok(isExactAffordable(dummies, CASES));
+    const wide = Array.from({ length: WIDE_COLUMNS }, (_, j) => Array.from({ length: CASES }, (_, i) => Math.sin(i * (j + 1) + j)));
+    assert.ok(!isExactAffordable(wide, CASES));
+  });
+
   it("calls a design with dependent columns singular, and rounds a quotient to within two units at any range", () => {
     assert.equal(
-      exactDesign([
-        [1, 2],
-        [2, 4],
-      ]),
+      exactDesign(
+        [
+          [1, 2],
+          [2, 4],
+        ].map(wholeColumn),
+      ),
       null,
     );
     assert.equal(plainValue(scaledQuotient(1n, 3n, 0)), 1 / 3);
@@ -92,10 +117,10 @@ describe("score rows summed exactly (#525)", () => {
 });
 
 describe("the Gram matrix of score rows and the Wald block's rounding test (#525)", () => {
-  it("forms the Gram matrix in doubles inside the safe range, and past it with the exponent carried apart", () => {
+  it("forms the Gram matrix in doubles inside the safe range, and past it from exact pieces", () => {
     const rows = [
-      [scaledOf(1), scaledOf(2)],
-      [scaledOf(3), scaledOf(-4)],
+      [plain(1), plain(2)],
+      [plain(3), plain(-4)],
     ];
     assert.deepEqual(weightedGram(rows, [1, 1], 2, 1), [
       [10, -10],
@@ -103,16 +128,32 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
     ]);
     const huge = [[{ mantissa: 1, exponent: 600 }], [{ mantissa: -1, exponent: 600 }]];
     assert.equal(weightedGram(huge, [1, 1], 1, 2 ** -200)[0]?.[0], 2 ** 1001);
-    assert.equal(
-      wideSumOfProducts([
-        [scaledOf(1e200), scaledOf(1e200)],
-        [scaledOf(-1e200), scaledOf(1e200)],
-        [scaledOf(2), scaledOf(3)],
-      ]),
-      6,
+    const tiny = { mantissa: 1, exponent: -500 };
+    const cancelling = [
+      [plain(1e200), plain(1e200)],
+      [plain(-1e200), plain(1e200)],
+      [tiny, tiny],
+    ];
+    assert.equal(weightedGram(cancelling, [1, 1, 1], 2, 1)[0]?.[1], 2 ** -1000);
+  });
+
+  it("gives parallel score rows a Gram matrix of rank one to rounding, however many rows there are", () => {
+    const direction = [10, -3];
+    const next = streamFrom(SEED);
+    const rows = Array.from({ length: CASES }, () => {
+      const size = next() * 2 - 1;
+      return direction.map((value) => plain(value * size));
+    });
+    assert.ok(
+      isSingularToRounding(
+        weightedGram(
+          rows,
+          rows.map(() => next() + 1),
+          2,
+          1,
+        ),
+      ),
     );
-    assert.equal(wideSumOfProducts([[scaledOf(0), scaledOf(Number.MAX_VALUE)]]), 0);
-    assert.equal(wideSumOfProducts([[scaledOf(Number.MAX_VALUE), scaledOf(2)]]), Number.POSITIVE_INFINITY);
   });
 
   it("calls a block singular where a pivot is within rounding of its variance, and not where it is not", () => {

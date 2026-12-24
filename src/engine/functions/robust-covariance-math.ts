@@ -3,16 +3,17 @@
  * `get_robustcov_results`: the sandwich (XᵀX)⁻¹ Xᵀ diag(ω) X (XᵀX)⁻¹, ω each residual squared, times
  * n / df for HC1, over 1 − h for HC2 and (1 − h)² for HC3, h the observation's leverage. It is built
  * from LINEST's own orthogonalisation, design = basis·R with an unnormalised orthogonal basis of
- * squared lengths D, so (XᵀX)⁻¹ = R⁻¹D⁻¹R⁻ᵀ and h = Σⱼ basisⱼ² / Dⱼ.
+ * squared lengths D, so (XᵀX)⁻¹ = R⁻¹D⁻¹R⁻ᵀ and h = Σⱼ basisⱼ² / Dⱼ. Where the design can be read exactly within
+ * the work budget, the middle is instead the Gram matrix of each observation's exact score, so a variance is a sum of
+ * squares.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { orthogonalise, type Regression, type RegressionData } from "./linest-math";
+import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import type { ScaledNumber } from "./scaledNumber";
-import { coefficientScores, designRows, exactDesign } from "./exact-scores-math";
+import { affordableExactDesign, coefficientScores, designRows } from "./exact-scores-math";
 import { isSingularToRounding, weightedGram } from "./score-rows-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -28,21 +29,28 @@ export const LEVERAGE_ROUNDING = 1e-10;
 export const leverages = (basis: readonly number[][], squaredLengths: readonly number[], count: number): number[] =>
   Array.from({ length: count }, (_, row) => basis.reduce((sum, column, j) => sum + (column[row] ?? 0) ** 2 / (squaredLengths[j] ?? 1), 0));
 
-/** ω for each observation over its residual squared; HC2 and HC3 with a leverage of 1 have none: #NUM!. */
-function residualWeights(hats: readonly number[], type: RobustType, df: number): Read<number[]> {
-  if (type === "hc0") return hats.map(() => 1);
-  if (type === "hc1") return hats.map(() => hats.length / df);
+/** ω for each observation, `squares` each residual squared (or 1, for scores that carry the residual already); HC2 and
+ *  HC3 with a leverage of 1 have none: #NUM!. */
+function residualWeights(squares: readonly number[], hats: readonly number[], type: RobustType, df: number): Read<number[]> {
+  if (type === "hc0") return [...squares];
+  if (type === "hc1") return squares.map((square) => (square * squares.length) / df);
   if (hats.some((hat) => 1 - hat <= LEVERAGE_ROUNDING)) return NUM_ERROR;
   const power = type === "hc2" ? 1 : 2;
-  return hats.map((hat) => 1 / (1 - hat) ** power);
+  return squares.map((square, row) => square / (1 - (hats[row] ?? 0)) ** power);
 }
 
-/** Each observation's residual times its row of (XᵀX)⁻¹Xᵀ over the design's kept columns, exactly then rounded once;
- *  #NUM! where those columns are exactly dependent. */
-export function residualScores(design: readonly number[][], kept: readonly boolean[], residuals: readonly number[]): Read<ScaledNumber[][]> {
-  const exact = exactDesign(design.filter((_, column) => kept[column]));
-  return exact === null ? NUM_ERROR : coefficientScores(exact, designRows(exact, residuals));
-}
+/** The sandwich's middle in the basis' coordinates: Σᵢ ωᵢ basisⱼᵢ basisₗᵢ / (Dⱼ Dₗ). */
+const middle = (basis: readonly number[][], squaredLengths: readonly number[], weights: readonly number[]): number[][] =>
+  basis.map((left, j) =>
+    basis.map(
+      (right, l) =>
+        dot(
+          left.map((value, row) => value * (weights[row] ?? 0)),
+          right,
+        ) /
+        ((squaredLengths[j] ?? 1) * (squaredLengths[l] ?? 1)),
+    ),
+  );
 
 /** A·M·Aᵀ. */
 export function congruent(a: readonly number[][], m: readonly number[][]): number[][] {
@@ -59,15 +67,18 @@ export function congruent(a: readonly number[][], m: readonly number[][]): numbe
 }
 
 /** The robust covariance of the kept coefficients, in the design's order; no residual degrees of
- *  freedom, or HC2 and HC3 with a leverage of 1, is #NUM!. */
+ *  freedom, or HC2 and HC3 with a leverage of 1, is #NUM!. From the exact scores where the design can be read exactly
+ *  within the work budget, else in the basis' coordinates in doubles. */
 export function robustCovariance(design: number[][], residuals: readonly number[], withConstant: boolean, type: RobustType): Read<number[][]> {
-  const fit = orthogonalise(design, withConstant);
-  const df = residuals.length - fit.basis.length;
+  const { basis, squaredLengths, r, kept } = orthogonalise(design, withConstant);
+  const df = residuals.length - basis.length;
   if (df <= 0) return NUM_ERROR;
-  const weights = residualWeights(leverages(fit.basis, fit.squaredLengths, residuals.length), type, df);
+  const hats = leverages(basis, squaredLengths, residuals.length);
+  const exact = affordableExactDesign(design, kept, residuals.length);
+  const weights = residualWeights(exact === null ? residuals.map((residual) => residual * residual) : residuals.map(() => 1), hats, type, df);
   if (isSpreadsheetErrorValue(weights)) return weights;
-  const scores = residualScores(design, fit.kept, residuals);
-  return isSpreadsheetErrorValue(scores) ? scores : weightedGram(scores, weights, fit.basis.length, 1);
+  if (exact !== null) return weightedGram(coefficientScores(exact, designRows(exact, residuals)), weights, basis.length, 1);
+  return congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'

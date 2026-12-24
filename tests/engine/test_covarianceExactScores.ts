@@ -1,12 +1,14 @@
 // A sandwich covariance's scores are exact before they are rounded (#525): a small genuine one survives, a structural
 // zero stays 0, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way. The
-// Wald test reads its block as correlations, largest pivot first.
+// Wald test reads its block as correlations, largest pivot first, and parallel scores give it a block singular to
+// rounding.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
 
 const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // A shift so small that the constant is (1 + d) times the first cell's mean less d times the second's.
@@ -21,6 +23,23 @@ const LARGE_COLUMN = 6e153;
 const LARGE_RESIDUAL = 2e154;
 // Each run of HAC:3 contributes 2^-1076; four of them make the smallest double exactly.
 const SUBNORMAL_RESIDUAL = 2 ** -535;
+
+// Rows (y, x1, x2) whose scores, after the fit, all lie on one line; repeated, their Gram matrix must stay rank one.
+const PARALLEL_ROWS = [
+  [2, 1, 0],
+  [1, 0, 1],
+  [4, 1, 3],
+  [0, 1, 0],
+  [1, 0, 1],
+  [4, 1, 3],
+];
+const PARALLEL_REPEATS = 29;
+// Moves every score past the range the Gram matrix is summed in plain doubles.
+const FAR_SCALE = 2 ** 300;
+// Past the count of arguments a spread can pass.
+const LONG_COUNT = 150_000;
+// Each sign's group sums to ±n/2, so 2(n/2)² / n².
+const TWO_CLUSTER_VARIANCE = 0.5;
 
 const ones = (count: number): number[] => Array.from({ length: count }, () => 1);
 
@@ -127,5 +146,24 @@ describe("the Wald test's rounding check (#525)", () => {
       const block = order.map((i) => order.map((j) => covariance[i]?.[j] ?? 0));
       assert.ok(isSpreadsheetErrorValue(waldF([1, 2, 3], block, 0)), order.join(""));
     });
+  });
+
+  it("answers #NUM! for a Wald test whose scores are parallel, however many rows repeat them", () => {
+    const rows = Array.from({ length: PARALLEL_REPEATS }, () => PARALLEL_ROWS).flat();
+    const end = rows.length;
+    const fStatistic = (cells: (string | number)[][], formula: string): unknown => spilledBeside(formula, cells).find((row) => row[0] === "F-statistic")?.[1];
+    ['"hc0"', '"HAC:0"'].forEach((rule) => assert.equal(fStatistic(rows, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,${rule})`), "#NUM!", rule));
+    const singletons = rows.map((row, at) => [...row, at + 1]);
+    assert.equal(fStatistic(singletons, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,"cluster",D1:D${end})`), "#NUM!", "singleton clusters");
+    const far = rows.map((row) => row.map((value) => value * FAR_SCALE));
+    assert.equal(fStatistic(far, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,"hc0")`), "#NUM!", "past the plain range");
+  });
+
+  it("reads a long design whose values do not fit one argument list", () => {
+    const residuals = Array.from({ length: LONG_COUNT }, (_, at) => (at % 2 === 0 ? 1 : -1));
+    near(firstVariance(robustCovariance([ones(LONG_COUNT)], residuals, false, "hc0")), 1 / LONG_COUNT, "HC0");
+    const groups = residuals.map((residual) => (residual > 0 ? 0 : 1));
+    const rule: ScoreRule = { kind: "cluster", groups, count: 2, corrected: false };
+    near(firstVariance(scoreCovariance([ones(LONG_COUNT)], residuals, false, rule)), TWO_CLUSTER_VARIANCE, "two clusters");
   });
 });

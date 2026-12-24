@@ -1,14 +1,15 @@
 /**
  * A least-squares fit's scores in the coefficients' coordinates, exactly as the doubles of the design and the factors
- * (residuals) define them, each then rounded to within two units in the last place. Every double is read bit for bit as integer · 2^power, each column at
- * one power, so XᵀX = P·G·P with G whole numbers and P = diag(2^powerⱼ). A sum s of factor-weighted design rows,
- * sⱼ = 2^powerⱼ·2^power_e·Sⱼ, then has the coefficients' coordinates (XᵀX)⁻¹s, whose entry c is
- * 2^(power_e − power_c)·Σⱼ adj(G)cⱼ·Sⱼ / det(G): one whole number over another. A score that is exactly 0 is 0, and
- * one far smaller than the terms it cancels from keeps its digits. Pure.
+ * (residuals) define them, each then rounded to within two units in the last place. Every double is read bit for bit
+ * as integer · 2^power, each column at one power, so XᵀX = P·G·P with G whole numbers and P = diag(2^powerⱼ). A sum s
+ * of factor-weighted design rows, sⱼ = 2^powerⱼ·2^power_e·Sⱼ, then has the coefficients' coordinates (XᵀX)⁻¹s, whose
+ * entry c is 2^(power_e − power_c)·Σⱼ adj(G)cⱼ·Sⱼ / det(G): one whole number over another. A score that is exactly 0
+ * is 0, and one far smaller than the terms it cancels from keeps its digits. The BigInt work grows with the columns'
+ * count and widths, so a caller asks isExactAffordable first. Pure.
  */
 
 import { bitLength, dyadicOf } from "./dyadic-sum-math";
-import { normalised, type ScaledNumber } from "./scaledNumber";
+import { normalised, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 
@@ -18,11 +19,14 @@ export interface WholeColumn {
   power: number;
 }
 
-/** The values as whole numbers times one power of two, the lowest any of them needs. */
+/** The values as whole numbers times one power of two: the lowest set bit any of them has, or 1 if that is higher. */
 export function wholeColumn(values: readonly number[]): WholeColumn {
-  const dyadics = values.map(dyadicOf);
-  const power = Math.min(0, ...dyadics.filter((entry) => entry.integer !== 0n).map((entry) => entry.power));
-  return { integers: dyadics.map((entry) => (entry.integer === 0n ? 0n : entry.integer << BigInt(entry.power - power))), power };
+  const power = columnSpan(values).bottom;
+  const integers = values.map((value) => {
+    const { integer, power: own } = dyadicOf(value);
+    return own >= power ? integer << BigInt(own - power) : integer >> BigInt(power - own);
+  });
+  return { integers, power };
 }
 
 /** The design's columns read exactly, with adj(G) and det(G) of G, their whole numbers' XᵀX. */
@@ -70,13 +74,79 @@ function adjugateAndDeterminant(gram: readonly bigint[][]): { adjugate: bigint[]
   return regular ? { adjugate: rows.map((row) => row.slice(size)), determinant: state.previous } : null;
 }
 
-/** The design read exactly; null where its XᵀX is exactly singular. */
-export function exactDesign(design: readonly number[][]): ExactDesign | null {
-  const columns = design.map(wholeColumn);
+/** The design's columns read exactly, with G reduced; null where G is exactly singular. */
+export function exactDesign(columns: WholeColumn[]): ExactDesign | null {
   const upper = columns.map((left, j) => columns.map((right, l) => (l < j ? 0n : sumOfProducts(left.integers, right.integers))));
   const gram = upper.map((row, j) => row.map((value, l) => (l < j ? (upper[l]?.[j] ?? 0n) : value)));
   const reduced = adjugateAndDeterminant(gram);
   return reduced === null ? null : { columns, ...reduced };
+}
+
+// The BigInt work, counted in products of 64-bit words, past which the exact scores are not formed: elimination works
+// on k² entries for k steps, each a product of determinant-sized numbers; each score sums k such products.
+const EXACT_WORK_BUDGET = 2 ** 27;
+const WORD_BITS = 64;
+const ELIMINATION_PRODUCTS = 2;
+// A score's dot product, its division and conversion cost about this many of its products.
+const SCORE_COST = 4;
+
+const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
+
+const MANTISSA_BITS = 52;
+const HALF_WORD = 2 ** 32;
+const LAST_BIT_OF_HALF = 31;
+
+/** The power of a nonzero finite double's leading bit. */
+function leadingPower(value: number): number {
+  const estimate = Math.floor(Math.log2(Math.abs(value)));
+  if (timesPowerOfTwo(Math.abs(value), -estimate) < 1) return estimate - 1;
+  return timesPowerOfTwo(Math.abs(value), -estimate) >= 2 ? estimate + 1 : estimate;
+}
+
+const trailingZeros = (half: number): number => LAST_BIT_OF_HALF - Math.clz32(half & -half);
+
+/** The power of a nonzero finite double's lowest set bit, read from its 53-bit mantissa's two halves. */
+function lowestPower(value: number, leading: number): number {
+  const mantissa = timesPowerOfTwo(Math.abs(value), MANTISSA_BITS - leading);
+  const low = mantissa % HALF_WORD;
+  const zeros = low !== 0 ? trailingZeros(low) : LAST_BIT_OF_HALF + 1 + trailingZeros((mantissa - low) / HALF_WORD);
+  return leading - MANTISSA_BITS + zeros;
+}
+
+/** The powers of the values' highest and lowest set bits, the lowest no higher than 0. */
+function columnSpan(values: readonly number[]): { top: number; bottom: number } {
+  return values.reduce(
+    (range, value) => {
+      if (value === 0 || !Number.isFinite(value)) return range;
+      const leading = leadingPower(value);
+      return { top: Math.max(range.top, leading), bottom: Math.min(range.bottom, lowestPower(value, leading)) };
+    },
+    { top: Number.NEGATIVE_INFINITY, bottom: 0 },
+  );
+}
+
+/** The bits of the widest whole number wholeColumn gives the values, read from the doubles alone. */
+export function columnBits(values: readonly number[]): number {
+  const { top, bottom } = columnSpan(values);
+  return Number.isFinite(top) ? Math.max(top - bottom + 1, 1) : 1;
+}
+
+/** Whether the exact scores of the columns, over `sumRows` rows of sums, are within the work budget: G's entries have
+ *  at most twice a column's bits plus log₂ n, and its determinant k times that. */
+export function isExactAffordable(columns: readonly (readonly number[])[], sumRows: number): boolean {
+  const size = columns.length;
+  const count = columns[0]?.length ?? 0;
+  const entryBits = 2 * columns.reduce((widest, column) => Math.max(widest, columnBits(column)), 1) + Math.log2(count + 1);
+  const words = (size * entryBits) / WORD_BITS + 1;
+  const work = ELIMINATION_PRODUCTS * size ** 3 * words ** 2 + SCORE_COST * sumRows * size ** 2 * words;
+  return work <= EXACT_WORK_BUDGET;
+}
+
+/** The kept columns of the design read exactly, with G reduced, where that is within the work budget for `sumRows`
+ *  rows of sums; null where it is not, or G is exactly singular. */
+export function affordableExactDesign(design: readonly number[][], kept: readonly boolean[], sumRows: number): ExactDesign | null {
+  const columns = design.filter((_, column) => kept[column]);
+  return isExactAffordable(columns, sumRows) ? exactDesign(columns.map(wholeColumn)) : null;
 }
 
 /** Each observation's design row times its factor, exactly. */
@@ -85,8 +155,6 @@ export function designRows({ columns }: ExactDesign, factors: readonly number[])
   const rows = read.integers.map((factor, i) => columns.map((column) => (column.integers[i] ?? 0n) * factor));
   return { rows, power: read.power };
 }
-
-const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
 
 // Below 2^WITHIN_POWER a whole number converts to a finite double, and the quotient of two such is a normal one.
 const WITHIN_POWER = 1000;
@@ -111,7 +179,7 @@ export function scaledQuotient(numerator: bigint, denominator: bigint, power: nu
   return normalised({ mantissa: numerator < 0n ? -quotient : quotient, exponent: power + top.power - bottom.power });
 }
 
-/** Each row of sums in the coefficients' coordinates, every entry rounded once. */
+/** Each row of sums in the coefficients' coordinates, every entry an exact quotient taken to within two units. */
 export const coefficientScores = (design: ExactDesign, { rows, power }: DesignSums): ScaledNumber[][] =>
   rows.map((sums) =>
     design.adjugate.map((weights, c) => scaledQuotient(sumOfProducts(weights, sums), design.determinant, power - (design.columns[c]?.power ?? 0))),

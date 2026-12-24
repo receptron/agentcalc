@@ -3,14 +3,15 @@
  * and `cov_hac`: (XᵀX)⁻¹ S (XᵀX)⁻¹ with S built from the scores xᵢeᵢ. Cluster sums the scores within
  * each group and adds their outer products, times G/(G − 1)·(n − 1)/(n − k); HAC adds to Σ sᵢsᵢᵀ each
  * lag's cross products weighted by the Bartlett kernel 1 − l/(L + 1), times n/(n − k) when corrected.
- * S is the Gram matrix of rows score-rows-math.ts forms: HAC's lag products are the overlaps of runs of L + 1
- * neighbours, each run's outer product over L + 1.
+ * Where the design can be read exactly within a work budget, S is the Gram matrix of exact scores that
+ * score-rows-math.ts forms, HAC's lag products the overlaps of runs of L + 1 neighbours, each run's outer product over
+ * L + 1; otherwise the scores are taken in LINEST's orthogonal basis in doubles.
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { orthogonalise, unitUpperInverse } from "./linest-math";
+import { orthogonalise, unitUpperInverse, type Orthogonalised } from "./linest-math";
 import { congruent } from "./robust-covariance-math";
-import { coefficientScores, designRows, exactDesign, type DesignSums } from "./exact-scores-math";
+import { affordableExactDesign, coefficientScores, designRows, type DesignSums, type ExactDesign } from "./exact-scores-math";
 import { groupSums, weightedGram, windowSums } from "./score-rows-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -20,6 +21,55 @@ type Read<T> = T | SpreadsheetError;
  *  and whether n/(n − k) multiplies it. */
 export type ScoreRule =
   { kind: "cluster"; groups: readonly number[]; count: number; corrected?: boolean } | { kind: "hac"; maxLags: number; corrected: boolean };
+
+/** Each observation's score in the basis' coordinates: basisⱼᵢ eᵢ / Dⱼ. */
+const scoresOf = (basis: readonly number[][], squaredLengths: readonly number[], residuals: readonly number[]): number[][] =>
+  residuals.map((residual, row) => basis.map((column, j) => ((column[row] ?? 0) * residual) / (squaredLengths[j] ?? 1)));
+
+/** Σ aᵢ bᵢᵀ over paired vectors of `size`. */
+const crossSum = (lefts: readonly number[][], rights: readonly number[][], size: number): number[][] =>
+  Array.from({ length: size }, (_, j) =>
+    Array.from({ length: size }, (_cell, l) => lefts.reduce((sum, left, i) => sum + (left[j] ?? 0) * (rights[i]?.[l] ?? 0), 0)),
+  );
+
+const plus = (a: readonly number[][], b: readonly number[][], weight: number): number[][] =>
+  a.map((row, j) => row.map((value, l) => value + weight * ((b[j]?.[l] ?? 0) + (b[l]?.[j] ?? 0))));
+
+/** The scores summed within each group, in doubles. */
+function scoreGroupSums(scores: readonly number[][], groups: readonly number[], count: number, size: number): number[][] {
+  const sums = Array.from({ length: count }, () => Array.from({ length: size }, () => 0));
+  scores.forEach((score, row) => {
+    const sum = sums[groups[row] ?? 0];
+    score.forEach((value, j) => {
+      if (sum) sum[j] = (sum[j] ?? 0) + value;
+    });
+  });
+  return sums;
+}
+
+/** HAC's S: Σ sᵢsᵢᵀ plus, for each lag l up to L, (1 − l/(L + 1)) times the lag's products both ways. */
+function hacMiddle(scores: readonly number[][], maxLags: number, size: number): number[][] {
+  const lags = Array.from({ length: maxLags }, (_, index) => index + 1);
+  return lags.reduce(
+    (sum, lag) => plus(sum, crossSum(scores.slice(lag), scores.slice(0, scores.length - lag), size), 1 - lag / (maxLags + 1)),
+    crossSum(scores, scores, size),
+  );
+}
+
+/** The middle of the sandwich and the factor that multiplies it: one group is #DIV/0!, maxlags at
+ *  least n #NUM!. */
+function middleOf(scores: readonly number[][], rule: ScoreRule, size: number): Read<{ middle: number[][]; factor: number }> {
+  const n = scores.length;
+  const df = n - size;
+  if (rule.kind === "cluster") {
+    if (rule.count < 2) return DIV_ZERO_ERROR;
+    const sums = scoreGroupSums(scores, rule.groups, rule.count, size);
+    const factor = rule.corrected === false ? 1 : (rule.count / (rule.count - 1)) * ((n - 1) / df);
+    return { middle: crossSum(sums, sums, size), factor };
+  }
+  if (rule.maxLags >= n) return NUM_ERROR;
+  return { middle: hacMiddle(scores, rule.maxLags, size), factor: rule.corrected ? n / df : 1 };
+}
 
 /** The rows whose outer products, summed and times `factor`, are the middle of the sandwich: cluster's group sums, or
  *  HAC's sums over every run of up to L + 1 neighbours, the ends' shorter runs included. A pair l apart shares L + 1 − l
@@ -43,20 +93,32 @@ export function inverseNormal(design: number[][], withConstant: boolean): number
   return congruent(unitUpperInverse(r), diagonal);
 }
 
-/** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is
- *  #NUM!, as HC's. */
-export function scoreCovariance(design: number[][], residuals: readonly number[], withConstant: boolean, rule: ScoreRule): Read<number[][]> {
-  const fit = orthogonalise(design, withConstant);
-  if (residuals.length - fit.basis.length <= 0) return NUM_ERROR;
-  const exact = exactDesign(design.filter((_, column) => fit.kept[column]));
-  if (exact === null) return NUM_ERROR;
-  const read = middleSums(designRows(exact, residuals), rule, fit.basis.length);
+/** The covariance in doubles, as the scores in the basis' coordinates give it, for a design too costly to read exactly. */
+function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, residuals: readonly number[], rule: ScoreRule): Read<number[][]> {
+  const read = middleOf(scoresOf(basis, squaredLengths, residuals), rule, basis.length);
+  if (isSpreadsheetErrorValue(read)) return read;
+  return congruent(unitUpperInverse(r), read.middle).map((row) => row.map((value) => value * read.factor));
+}
+
+/** The covariance from the exact scores' group or run sums. */
+function exactScoreCovariance(exact: ExactDesign, residuals: readonly number[], rule: ScoreRule, size: number): Read<number[][]> {
+  const read = middleSums(designRows(exact, residuals), rule, size);
   if (isSpreadsheetErrorValue(read)) return read;
   const scores = coefficientScores(exact, read.sums);
   return weightedGram(
     scores,
     scores.map(() => 1),
-    fit.basis.length,
+    size,
     read.factor,
   );
+}
+
+/** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is
+ *  #NUM!, as HC's. */
+export function scoreCovariance(design: number[][], residuals: readonly number[], withConstant: boolean, rule: ScoreRule): Read<number[][]> {
+  const fit = orthogonalise(design, withConstant);
+  if (residuals.length - fit.basis.length <= 0) return NUM_ERROR;
+  const sumRows = rule.kind === "cluster" ? rule.count : residuals.length + rule.maxLags;
+  const exact = affordableExactDesign(design, fit.kept, sumRows);
+  return exact === null ? floatingScoreCovariance(fit, residuals, rule) : exactScoreCovariance(exact, residuals, rule, fit.basis.length);
 }

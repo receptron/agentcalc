@@ -7,8 +7,9 @@
 
 import { ROUNDING_ALLOWANCE } from "./collinearity";
 import type { DesignSums } from "./exact-scores-math";
+import { compensatedDot } from "./compensatedDot";
+import { productPieces, roundedSum, scaledOf } from "./exact-residual-math";
 import type { ScaledNumber } from "./scaledNumber";
-import { scaledOf, wideSumOfProducts } from "./wide-sum-math";
 
 const zeros = (size: number): bigint[] => Array.from({ length: size }, () => 0n);
 
@@ -38,45 +39,62 @@ export function windowSums({ rows, power }: DesignSums, span: number, size: numb
   return { rows: runs, power };
 }
 
-// Inside 2^±SAFE_POWER a factor, a weight and two scores multiply, and sum over any count of rows, within the
-// normal doubles.
+const ZERO_SCORE: ScaledNumber = { mantissa: 0, exponent: 0 };
+
+// Inside 2^±SAFE_POWER two weighted scores multiply, and sum over any count of rows, within the normal doubles.
 const SAFE_POWER = 240;
 
-const isSafe = (mantissa: number, exponent: number): boolean => mantissa === 0 || Math.abs(exponent + Math.log2(Math.abs(mantissa))) < SAFE_POWER;
-
-/** Whether every score, weight and the factor lies where plain doubles keep their products' digits. */
-const isPlainSafe = (rows: readonly ScaledNumber[][], weights: readonly number[], factor: number): boolean =>
-  [factor, ...weights].every((value) => isSafe(value, 0)) && rows.every((row) => row.every((score) => isSafe(score.mantissa, score.exponent)));
+const isSafe = ({ mantissa, exponent }: ScaledNumber): boolean => mantissa === 0 || Math.abs(exponent + Math.log2(Math.abs(mantissa))) < SAFE_POWER;
 
 /** A score inside 2^±SAFE_POWER as a double: its mantissa and exponent are each well inside the range, so the product
  *  is exact. */
 const safeValue = (score: ScaledNumber): number => score.mantissa * 2 ** score.exponent;
 
-const plainGram = (rows: readonly number[][], weights: readonly number[], size: number, factor: number): number[][] =>
-  Array.from({ length: size }, (_, j) =>
-    Array.from({ length: size }, (_cell, l) => rows.reduce((sum, row, i) => sum + factor * (weights[i] ?? 0) * (row[j] ?? 0) * (row[l] ?? 0), 0)),
-  );
+/** Each row times factor·ωᵢ, the left side of each product. */
+const weightedRows = (rows: readonly ScaledNumber[][], weights: readonly number[], factor: number): ScaledNumber[][] =>
+  rows.map((row, i) => {
+    const weight = factor * (weights[i] ?? 0);
+    return row.map(({ mantissa, exponent }) => ({ mantissa: mantissa * weight, exponent }));
+  });
 
-const ZERO_SCORE: ScaledNumber = { mantissa: 0, exponent: 0 };
+const entryAt = (row: readonly ScaledNumber[], column: number): ScaledNumber => {
+  const { mantissa, exponent } = row[column] ?? ZERO_SCORE;
+  return scaledOf(mantissa, exponent);
+};
 
-const carriedGram = (rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] =>
-  Array.from({ length: size }, (_, j) =>
-    Array.from({ length: size }, (_cell, l) =>
-      wideSumOfProducts(rows.map((row, i) => [scaledOf(factor), scaledOf(weights[i] ?? 0), row[j] ?? ZERO_SCORE, row[l] ?? ZERO_SCORE])),
-    ),
-  );
+const plainRows = (rows: readonly ScaledNumber[][]): number[][] | null =>
+  rows.every((row) => row.every(isSafe)) ? rows.map((row) => row.map(safeValue)) : null;
 
-/** Σᵢ ωᵢ uᵢuᵢᵀ times `factor`: in doubles where every term lies safely inside their range, else with the exponent
- *  carried apart, so no product or partial sum leaves the doubles where the answer does not. */
-export const weightedGram = (rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] =>
-  isPlainSafe(rows, weights, factor)
-    ? plainGram(
-        rows.map((row) => row.map(safeValue)),
-        weights,
-        size,
-        factor,
-      )
-    : carriedGram(rows, weights, size, factor);
+interface GramSides {
+  left: readonly ScaledNumber[][];
+  right: readonly ScaledNumber[][];
+  plain: { left: number[][]; right: number[][] } | null;
+}
+
+/** Σᵢ left[i][j]·right[i][l]: as if in twice a double's precision where every entry is safely inside the range, else
+ *  rounded once from each product's exact pieces. */
+function gramEntry({ left, right, plain }: GramSides, j: number, l: number): number {
+  if (plain !== null)
+    return compensatedDot(
+      plain.left.map((row) => row[j] ?? 0),
+      plain.right.map((row) => row[l] ?? 0),
+    );
+  return roundedSum(left.flatMap((row, i) => productPieces(entryAt(row, j), entryAt(right[i] ?? [], l))));
+}
+
+function gramSides(left: readonly ScaledNumber[][], right: readonly ScaledNumber[][]): GramSides {
+  const plainLeft = plainRows(left);
+  const plainRight = plainRows(right);
+  return { left, right, plain: plainLeft !== null && plainRight !== null ? { left: plainLeft, right: plainRight } : null };
+}
+
+/** Σᵢ ωᵢ uᵢuᵢᵀ times `factor`, the upper triangle summed with its roundings carried and mirrored: rows whose scores are
+ *  parallel give a matrix of rank one to rounding, however many there are. */
+export function weightedGram(rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] {
+  const sides = gramSides(weightedRows(rows, weights, factor), rows);
+  const upper = Array.from({ length: size }, (_, j) => Array.from({ length: size }, (_cell, l) => (l < j ? 0 : gramEntry(sides, j, l))));
+  return upper.map((row, j) => row.map((value, l) => (l < j ? (upper[l]?.[j] ?? 0) : value)));
+}
 
 /** The block as correlations, each entry over the square roots of its two variances, so its scale cannot overflow or
  *  underflow the elimination; null where a variance is not positive and finite. */
