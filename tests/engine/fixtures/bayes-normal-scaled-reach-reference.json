@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "kind": "subnormal t",
+      "level": 5e-324,
+      "df": 1.0,
+      "kappa": 1.0,
+      "beta": 1e300,
+      "reach": 1.0975379141191342e-173
+    },
+    {
+      "kind": "subnormal t",
+      "level": 1e-310,
+      "df": 1.0,
+      "kappa": 1.0,
+      "beta": 1e200,
+      "reach": 2.2214414690791763e-210
+    },
+    {
+      "kind": "subnormal t",
+      "level": 1.3e-308,
+      "df": 1.0,
+      "kappa": 1.0,
+      "beta": 10000000000.0,
+      "reach": 2.8878739098029382e-303
+    },
+    {
+      "kind": "subnormal t",
+      "level": 3e-320,
+      "df": 1000000.0,
+      "kappa": 1.0,
+      "beta": 1e250,
+      "reach": 5.317303684827528e-198
+    },
+    {
+      "kind": "subnormal t",
+      "level": 1e-315,
+      "df": 0.001,
+      "kappa": 1.0,
+      "beta": 1e300,
+      "reach": 1.415193576627744e-162
+    },
+    {
+      "kind": "subnormal t",
+      "level": 5e-324,
+      "df": 2.0,
+      "kappa": 1e-300,
+      "beta": 10000000000.0,
+      "reach": 6.987143370513132e-169
+    },
+    {
+      "kind": "subnormal t",
+      "level": 5e-324,
+      "df": 1.0,
+      "kappa": 1e-320,
+      "beta": 1e-10,
+      "reach": 1.0975440235146934e-168
+    },
+    {
+      "kind": "subnormal t",
+      "level": 5e-324,
+      "df": 1.0,
+      "kappa": 5e-324,
+      "beta": 1e300,
+      "reach": 4.937728461864739e-12
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 5e-324,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 1.6380399402452541e-162
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 4.94e-322,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 8.14894573478163e-141
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 7.41e-321,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 8.264921976511624e163
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 9.88e-321,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 3.096415507740653e272
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 1.068e-320,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 4.663503081047642e307
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 1.0687e-320,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 7.68881672569883e307
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 1.069e-320,
+      "df": 1e-323,
+      "kappa": 1.0,
+      "beta": 5e-324,
+      "reach": 1.2676715682174575e308
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 7.41e-321,
+      "df": 1e-323,
+      "kappa": 4.0,
+      "beta": 4.4e-323,
+      "reach": 1.2397382964767436e164
+    },
+    {
+      "kind": "tiny df cap",
+      "level": 5e-324,
+      "df": 1e-323,
+      "kappa": 5e-324,
+      "beta": 1.0,
+      "reach": 3.315429749130119e161
+    }
+  ]
+}
