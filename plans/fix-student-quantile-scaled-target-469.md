@@ -5,9 +5,9 @@
 - #470: at a fractional ν, a tail below the smallest normal double is worked at a power-of-two scale, but the pair
   residual (`measureRatioExcess`) only read targets at scale 1. So such a root was never polished, and whether it was
   past the largest double was read from the rounded measure. That read the wrong side by the largest double.
-- #469 (the subnormal-scale bullet): `T.INV.2T` chose its scale from the rounded half `p / 2`. A p just below twice
-  the smallest normal double has a half that rounds up to the smallest normal and was worked unscaled and unpolished,
-  so it came out of order with the next p.
+- #469 (the subnormal-scale bullet): the internal two-tailed helper chose its scale from p, leaving a normal p with
+  a subnormal half unscaled. A p just below twice the smallest normal double has a half that rounds up to the smallest
+  normal, so it was worked unpolished and came out of order with the next p.
 - #469 (the crossover bullet): a critical value from the linear closed form was not polished, while the search's
   just above it was. The two routes met out of order.
 
