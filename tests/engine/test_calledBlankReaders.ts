@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine, type CellValue, type SheetData, type StoredCellValue } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { reachesOwnCell } from "../../src/engine/ownCellReach.ts";
+import { reachesOwnCell, slicesWrittenRange } from "../../src/engine/ownCellReach.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
 const STORED = [5, 0, 7, 9];
@@ -108,27 +108,66 @@ describe("a slice the call is handed as its reference", () => {
     );
   });
 
-  it("calculates each slice's count once, however deep the slices nest", () => {
-    const take = functionRegistry.get("TAKE");
-    assert.ok(take);
+  it("calculates a count once, however deep counts nest", () => {
+    const max = functionRegistry.get("MAX");
+    assert.ok(max);
     const calls = { count: 0 };
-    functionRegistry.register({ ...take, handler: (args, context) => ((calls.count += 1), take.handler(args, context)) });
-    const nested = (depth: number): string => (depth === 0 ? "1" : `MAX(TAKE(A1:A2,${nested(depth - 1)}))`);
-    const callsAt = (depth: number): number => ((calls.count = 0), answersOf([[1], [2], [`=${nested(depth)}`]]), calls.count);
+    functionRegistry.register({ ...max, handler: (args, context) => ((calls.count += 1), max.handler(args, context)) });
+    const nested = (range: string, depth: number): string => (depth === 0 ? "1" : `MAX(TAKE(${range},${nested(range, depth - 1)}))`);
+    const callsIn =
+      (range: string, rows: StoredCellValue[][]) =>
+      (depth: number): number => ((calls.count = 0), answersOf([...rows, [`=${nested(range, depth)}`]]), calls.count);
     try {
-      const counts = NESTING_DEPTHS.map(callsAt);
-      assert.deepEqual(
-        counts,
-        NESTING_DEPTHS.map((depth) => depth * ((counts[0] ?? 0) / (NESTING_DEPTHS[0] ?? 1))),
-      );
+      assert.deepEqual(NESTING_DEPTHS.map(callsIn("A1:A2", [[1], [2]])), NESTING_DEPTHS);
+      assert.deepEqual(NESTING_DEPTHS.map(callsIn("A1:A5", [[1], [2], [3], [4]])), NESTING_DEPTHS);
     } finally {
-      functionRegistry.register(take);
+      functionRegistry.register(max);
     }
+  });
+
+  it("is left to the function where it reads the place only when it needs it", () => {
+    assert.deepEqual(answersOf([["=XLOOKUP(1,B1:C1,B1:C1,TAKE(B1:C1,A1))", 1, 2]])[0], [1, 1, 2]);
+    assert.deepEqual(answersOf([["=FILTER(B1:C1,{TRUE,FALSE},DROP(B1:C1,,A1))", 1, 2]])[0], [1, 1, 2]);
+    assert.deepEqual(answersOf([["=XLOOKUP(9,B1:C1,B1:C1,SUM(TAKE(B1:C1,,1)))", 1, 2]])[0], [1, 1, 2]);
+  });
+
+  it("keeps the loop of a slice whose range is calculated from a slice of the formula's own cell", () => {
+    const column = [[1], [2], [3], [4]];
+    ["=AGGREGATE(14,4,A1:A4,TAKE(DROP(A1:A5,-1),1))", "=TAKE(TAKE(A1:A5,4),1)+1"].forEach((formula) =>
+      assert.deepEqual(answersOf([...column, [formula]])[4], ["#REF!"], formula),
+    );
+  });
+
+  it("reads only the cells it keeps, as the reference written out does", () => {
+    const row = (formula: string): CellValue[] | undefined => answersOf([[formula, 1, 2, "=A1"]])[0];
+    assert.deepEqual(row("=TAKE(B1:D1,,1)+1"), row("=B1+1"));
+    assert.deepEqual(row("=SLOPE(TAKE(B1:D1,,2),{1,2})"), row("=SLOPE(B1:C1,{1,2})"));
   });
 });
 
 const NESTING_DEPTHS = [1, 2, 4, 8];
 const MAIN_UNION_ANSWER = [0];
+
+describe("slicesWrittenRange", () => {
+  const own = { cell: { row: 4, col: 0 }, sheet: "S" };
+  it("lets a slice of a range written out be handed over", () => {
+    ["TAKE(B1:B9,2)", "(DROP(S!B1:C4,1,1))", "take(b1:b9,-1)", "TAKE(B1:B9,ROWS(C1:C2))", 'TAKE(B1:B9,LEN("TAKE("))'].forEach((text) =>
+      assert.equal(slicesWrittenRange(text, own), true, text),
+    );
+  });
+  it("leaves a slice of a calculation, a name, a union, the own cell or a slicing count", () => {
+    [
+      "TAKE(A1:A9,2)",
+      "TAKE(IF(TRUE,B1:B9),2)",
+      "TAKE(Data,2)",
+      "TAKE((B1,B3),1)",
+      "TAKE(B1:B9,MAX(TAKE(B1:B2,1)))",
+      "TAKE(B1:B9,1)+1",
+      "INDEX(B1:B9,1)",
+      "",
+    ].forEach((text) => assert.equal(slicesWrittenRange(text, own), false, text));
+  });
+});
 
 describe("reachesOwnCell", () => {
   const own = { cell: { row: 4, col: 0 }, sheet: "S" };

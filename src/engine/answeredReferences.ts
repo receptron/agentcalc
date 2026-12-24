@@ -22,7 +22,8 @@ import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
 import { parseFunctionArgs } from "./expressionText";
-import { reachesOwnCell } from "./ownCellReach";
+import { slicesWrittenRange } from "./ownCellReach";
+import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -96,8 +97,7 @@ const passingReader = (context: EvaluatorContext): PassingReader => ({
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
-const LOOKUP_CALL = /^(?:INDEX|XLOOKUP|OFFSET|INDIRECT|TAKE|DROP)\s*\(/i;
-const SLICE_CALL = /^(?:TAKE|DROP)\s*\(/i;
+const LOOKUP_CALL = /^(?:INDEX|XLOOKUP|OFFSET|INDIRECT)\s*\(/i;
 // The functions answering a reference they pick or choose (blankChoice.ts).
 const REFERENCE_ANSWERING: ReadonlySet<string> = new Set(["INDEX", "XLOOKUP", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 
@@ -119,17 +119,15 @@ function chosenReferenceBy(text: string, context: EvaluatorContext): string | nu
   const call = callParts(text);
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = boundReferenceOf(context)(text);
-  if (reference === null || !isSoleReference(reference)) return null;
-  // A slice is calculated from the whole range it cuts, so one reaching the formula's own cell keeps that loop's error.
-  return SLICE_CALL.test(text.trim()) && slicesOwnCell(text, context) ? null : reference;
+  return reference === null || !isSoleReference(reference) ? null : reference;
 }
 
-/** Whether the range the slice `text` cuts from holds the cell being calculated; true when that range is not known. */
-function slicesOwnCell(text: string, context: EvaluatorContext): boolean {
-  const call = stripOuterParens(text.trim());
-  const [source = ""] = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
-  const range = isSoleReference(source.trim()) ? source.trim() : boundReferenceOf(context)(source);
-  return range === null || reachesOwnCell(range, { cell: context.currentCell, sheet: context.currentSheet });
+/** The reference a TAKE or DROP call keeps (`SLOPE(TAKE(A1:A4,4),…)` reads A1:A4), when `slicesWrittenRange` lets
+ *  it be handed over; null for anything else. */
+function slicedReferenceBy(text: string, context: EvaluatorContext): string | null {
+  if (!slicesWrittenRange(text, { cell: context.currentCell, sheet: context.currentSheet })) return null;
+  const reference = boundReferenceOf(context)(text);
+  return reference === null || !isSoleReference(reference) ? null : reference;
 }
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
@@ -142,15 +140,15 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
  *  written as the reference, read as it is; a call that is the whole formula stays, as a cell showing
  *  it shows 0 for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
+  // A union's areas are told apart before its operands are read, so a slice in one stays as written there.
+  const inList = writesList(formula);
   return operands.reduceRight((text, { kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
-    const reference = kind !== "call" || whole || slicedInUnion(formula, start, end) ? null : referenceAnsweredBy(formula.slice(start, end), context);
+    const operand = formula.slice(start, end);
+    const reference = kind !== "call" || whole ? null : (referenceAnsweredBy(operand, context) ?? (inList ? null : slicedReferenceBy(operand, context)));
     return reference === null ? text : text.slice(0, start) + reference + text.slice(end);
   }, formula);
 }
-
-// A union's areas are told apart before its operands are read, so a slice in one stays as written there.
-const slicedInUnion = (formula: string, start: number, end: number): boolean => writesList(formula) && SLICE_CALL.test(formula.slice(start, end));
 
 /** Whether `formula` is a bracketed list of more than one part (`(TAKE(A1:A2,1),A3)`), as a union is written. */
 const writesList = (formula: string): boolean => {
@@ -166,7 +164,12 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map(withoutGroupingBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
+  return args.map(withoutGroupingBrackets).map((arg, place) => referenceAnsweredBy(arg, context) ?? slicedArgument(name, place, arg, context) ?? arg);
+}
+
+/** A slice at `place` handed over as its reference, unless the function reads that place only when it needs it. */
+function slicedArgument(name: string, place: number, arg: string, context: EvaluatorContext): string | null {
+  return readsArgumentWhenNeeded(name, place) ? null : slicedReferenceBy(arg, context);
 }
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };

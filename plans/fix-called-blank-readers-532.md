@@ -9,18 +9,23 @@ answer a reference that a function reads as one written out. #477 fixed the seri
 
 ## Change
 
-`argumentsAsReferences` (answeredReferences.ts) already hands every function an INDEX, XLOOKUP, OFFSET or INDIRECT
-argument as the reference it answers, through `alikeReferenceOf`. TAKE and DROP join that list, so every function's
-argument and every array operand is handed over as the range, in one place. A slice whose count draws anew, or that
-ISREF does not call a reference, is read as before, since `alikeReferenceOf` refuses it.
+`argumentsAsReferences` and `referencedOperands` (answeredReferences.ts) already hand a function an INDEX, XLOOKUP,
+OFFSET or INDIRECT argument as the reference it answers. A TAKE or DROP slice now joins them, under a rule stated as
+what is permitted (`slicesWrittenRange`, ownCellReach.ts, pure, read from the text alone):
 
-Two cases keep main's reading:
+- the slice cuts from a range written out (no name, calculation, nested slice or union);
+- that range does not hold the formula's own cell, whose loop error stays;
+- no count slices again, so a count is calculated once however counts nest;
+- the function reads that place eagerly (`readsArgumentWhenNeeded`), so an XLOOKUP if_not_found or FILTER if_empty
+  slice is left until it is needed;
+- it is no member of a bracketed list (a union), whose areas are told apart before its operands are read (#574).
 
-- A slice cut from a range that holds the formula's own cell (`ownCellReach.ts`, pure, from the text alone). Its
-  values are calculated from the whole range, so that loop's error stays; nothing is calculated to find this out, so
-  a call that reads the reference without its cells (ISREF, ISFORMULA) reads no cell it did not read before.
-- A slice that is a member of a bracketed list (a union), whose areas are told apart before its operands are read.
-  The gap between that and the written union is #574.
+Everything else is read as main reads it. A slice whose count draws, or that ISREF does not call a reference, is
+also read as before, since `alikeReferenceOf` refuses it.
+
+A slice handed over reads only the cells it keeps, as the reference written out does: a formula in a cell it
+discards is not calculated for it, so a loop through such a cell is no loop (`=TAKE(B1:D1,,1)+1` with D1 `=A1` reads
+as `=B1+1`). SUM already read a slice so on main.
 
 ## Scope
 
