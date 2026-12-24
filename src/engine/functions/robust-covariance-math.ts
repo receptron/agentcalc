@@ -5,7 +5,8 @@
  * from LINEST's own orthogonalisation, design = basis·R with an unnormalised orthogonal basis of
  * squared lengths D, so (XᵀX)⁻¹ = R⁻¹D⁻¹R⁻ᵀ and h = Σⱼ basisⱼ² / Dⱼ. Where the caller's score source allows it and
  * the design is within the exact scores' work budget, the middle is instead the Gram matrix of each observation's exact
- * score in the coefficients' coordinates, so a variance is a sum of squares.
+ * score in the coefficients' coordinates, so a variance is a sum of squares, unless that Gram matrix is past its budget
+ * of rows summed from exact pieces (score-rows-math.ts).
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -70,7 +71,8 @@ export function congruent(a: readonly number[][], m: readonly number[][]): numbe
 /** The robust covariance of the kept coefficients, in the design's order; no residual degrees of freedom, or HC2 and HC3
  *  with a leverage of 1, is #NUM!. Where `source` allows exact scores and the design is within their work budget, the
  *  middle is the Gram matrix of each observation's exact score in the coefficients' coordinates, weighted by ω with the
- *  residual already in the score; else in the basis' coordinates in doubles. */
+ *  residual already in the score, where that Gram matrix is within its pieces budget; else in the basis' coordinates
+ *  in doubles. */
 export function robustCovariance(
   design: number[][],
   residuals: readonly number[],
@@ -89,7 +91,8 @@ export function robustCovariance(
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
   if (inputs === null) return doubles;
   const scores = coefficientScores(inputs.exact, designRows(inputs.exact, inputs.factors));
-  return withWaldCovariance(weightedGram(scores, scoreWeights, basis.length, 1), doubles);
+  const gram = weightedGram(scores, scoreWeights, basis.length, 1);
+  return gram === null ? doubles : withWaldCovariance(gram, doubles);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'

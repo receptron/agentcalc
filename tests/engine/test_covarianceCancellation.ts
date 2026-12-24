@@ -84,6 +84,11 @@ function assertNear(found: number[], expected: number[] | undefined, tolerance: 
 
 const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups, count: new Set(groups).size });
 
+// x₁ = [a, a, b, b], x₂ = [0, 0, c, c], y = [d, −d, 0, 0], no constant: x₂'s HC0 error is b·d/(√2·a·c) at any equal
+// weight, though at a weight of 2^240 the whitened x₁ scales b, read unwhitened, below the subnormals.
+const SCALED_COLUMNS = { a: 2 ** 180, b: 2 ** -775, c: 2 ** -358, d: 2 ** 120 };
+const SCALED_WEIGHTS = [2 ** 236, 2 ** 240];
+const SCALED_ERROR = Math.SQRT1_2 * 2 ** -477;
 // A weighted perfect fit has residuals of exactly 0 however its whitened products round.
 const PERFECT_WLS_ROWS = [3, 3, 3, 3].map((y, row) => [y, row < 2 ? 0 : 1, row + 1, (row % 2) + 1]);
 const WLS_RULES = ['"hc0"', '"hac:1"', '"cluster",D1:D4'];
@@ -170,6 +175,20 @@ describe("a weighted fit's sandwich beside cancelling terms (#595)", () => {
         const tolerance = name === "hc2" || name === "hc3" ? RELATIVE_TOLERANCE.leveraged : RELATIVE_TOLERANCE.plain;
         assertNear(squares, entry.diagonals[name], tolerance, `weighted case ${index} ${name}`);
       });
+    });
+  });
+
+  it("reads the unwhitened data at the whitened fit's units without rounding them there", () => {
+    const { a, b, c, d } = SCALED_COLUMNS;
+    SCALED_WEIGHTS.forEach((weight) => {
+      const rows = [
+        [d, a, 0, weight],
+        [-d, a, 0, weight],
+        [0, b, c, weight],
+        [0, b, c, weight],
+      ];
+      const [, , second] = spilledBeside('=WLS(A1:A4,B1:C4,D1:D4,FALSE,FALSE,FALSE,"hc0")', rows);
+      assert.equal(second?.[2], SCALED_ERROR, `weight ${weight}`);
     });
   });
 

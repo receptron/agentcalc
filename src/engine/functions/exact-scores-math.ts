@@ -185,12 +185,13 @@ export function isExactAffordable({ columns, factors, refitted, weights = null }
 
 /** Where a covariance's exact scores come from: the response whose least-squares residuals the caller passes, refitted
  *  exactly, its residuals 2^unitsPower times the caller's where the caller fitted y in other units; a weighted fit's
- *  unwhitened design, response and weights, refitted exactly by weighted least squares, so that no whitened product
- *  rounds first; the residuals as given, read exactly; or none, the doubles' arithmetic throughout (a fit whose values
+ *  unwhitened design, response and weights as given, refitted exactly by weighted least squares, so that no whitened
+ *  product rounds first, each design column read as divided by 2^powers[j] and y by 2^unitsPower, the units the
+ *  caller fitted in, without rounding them there; the residuals as given, read exactly; or none, the doubles' arithmetic throughout (a fit whose values
  *  round before they reach here, so that no exact refit is the fit's). */
 export type ScoreSource =
   | { kind: "refit"; ys: readonly number[]; unitsPower?: number }
-  | { kind: "weighted"; design: readonly number[][]; ys: readonly number[]; weights: readonly number[] }
+  | { kind: "weighted"; design: readonly number[][]; powers: readonly number[]; ys: readonly number[]; unitsPower: number; weights: readonly number[] }
   | { kind: "given" }
   | { kind: "doubles" };
 
@@ -257,9 +258,14 @@ function sourceDesign(
 ): ExactDesign | null {
   const weights = source.kind === "weighted" ? source.weights : null;
   const columns = (source.kind === "weighted" ? source.design : fit.design).filter((_, column) => fit.kept[column]);
+  const powers = (source.kind === "weighted" ? source.powers : []).filter((_, column) => fit.kept[column]);
   const factors = source.kind === "given" ? fit.residuals : source.ys;
   if (!isExactAffordable({ columns, factors, refitted: source.kind !== "given", weights }, sumRows)) return null;
-  return exactDesign(columns.map(wholeColumn), weights === null ? null : wholeColumn(weights).integers);
+  const read = columns.map((column, j) => {
+    const whole = wholeColumn(column);
+    return { ...whole, power: whole.power - (powers[j] ?? 0) };
+  });
+  return exactDesign(read, weights === null ? null : wholeColumn(weights).integers);
 }
 
 /** What a covariance's exact scores are formed from: null where the source is the doubles, the design is past the work
@@ -274,6 +280,6 @@ export function exactScoreInputs(
   if (exact === null) return null;
   if (source.kind === "given") return { exact, factors: givenResiduals(fit.residuals) };
   const refitted = refittedResiduals(exact, source.ys);
-  const unitsPower = source.kind === "refit" ? (source.unitsPower ?? 0) : 0;
+  const unitsPower = source.kind === "refit" ? (source.unitsPower ?? 0) : source.unitsPower;
   return { exact, factors: { ...refitted, power: refitted.power - unitsPower } };
 }

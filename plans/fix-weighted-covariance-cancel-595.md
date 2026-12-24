@@ -14,8 +14,12 @@ those doubles is not the weighted fit's, and a small variance beside cancelling 
 - A `weighted` `ScoreSource` carries the unwhitened design, response and weights; `exactScoreInputs` refits from it.
 - `isExactAffordable` counts the weights' bits in G, the refit and the rows; with no weights the estimate is the same
   as before.
-- `wls-math.ts` passes the unwhitened data at the powers of two the whitened fit was scaled by. The doubles' path, the
-  leverages (HC2, HC3) and the Wald F are unchanged.
+- `wls-math.ts` passes the unwhitened data as given, with the powers of two the whitened fit was scaled by; the exact
+  read subtracts them from each column's and y's power, so no unwhitened value rounds on the way. The doubles' path,
+  the leverages (HC2, HC3) and the Wald F are unchanged.
+- `score-rows-math.ts`: the Gram matrix's exact-pieces route has a budget of rows (`PIECES_ROW_BUDGET`). Entries with
+  a coordinate too wide to share a shift are charged before any is summed, an underflowing restore as it happens;
+  past the budget `weightedGram` answers null and the caller answers the doubles' covariance.
 
 ## Verification
 
@@ -28,4 +32,4 @@ those doubles is not the weighted fit's, and a small variance beside cancelling 
 
 ## Left in #595
 
-Designs past the budget, the exact-pieces Gram cost, `PANELOLS` with effects and `IV2SLS`.
+Designs past the budget (to be documented), `PANELOLS` with effects and `IV2SLS`.

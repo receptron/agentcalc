@@ -5,8 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { columnBits, exactDesign, isExactAffordable, refittedResiduals, scaledQuotient, wholeColumn } from "../../src/engine/functions/exact-scores-math.ts";
-import { groupSums, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
-import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { groupSums, PIECES_ROW_BUDGET, unitWeights, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
+import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { bitLength, dyadicOf } from "../../src/engine/functions/dyadic-sum-math.ts";
 
 const SEED = 525;
@@ -26,6 +26,8 @@ const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
 // Weights alternately this power of two and its reciprocal: whole numbers twice its bits wide at the lowest one.
 const WIDE_WEIGHT = 2 ** 1000;
+// Wider than the span one coordinate's scores can share a power-of-two shift across, so its Gram entry takes pieces.
+const PAST_SHARED_SPAN = 500;
 const LONGEST_QUOTIENT_BITS = 3000;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
@@ -176,28 +178,30 @@ describe("quotients and refitted residuals (#525)", () => {
     });
   });
 
-  it("refits with weights exactly: residuals orthogonal to every weighted column, unit weights as none (#595)", () => {
+  it("refits with weights exactly: residuals orthogonal to every column times the weights, unit weights as none (#595)", () => {
     const next = streamFrom(SEED);
-    Array.from({ length: CASES }).forEach(() => {
+    const fitted = Array.from({ length: CASES }).filter(() => {
       const size = 1 + Math.floor(next() * LARGEST_SIZE);
-      const design = Array.from({ length: size }, () => randomColumn(next, size + 3));
+      const columns = Array.from({ length: size }, () => wholeColumn(randomColumn(next, size + 3)));
       const weights = wholeColumn(randomColumn(next, size + 3).map(Math.abs)).integers;
       const ys = randomColumn(next, size + 3);
-      const weighted = exactDesign(design.map(wholeColumn), weights);
-      if (weighted === null) return;
-      const refitted = refittedResiduals(weighted, ys);
-      weighted.weighted.forEach((column) =>
+      const weighted = exactDesign(columns, weights);
+      if (weighted === null || weights.every((weight) => weight === weights[0])) return false;
+      const residuals = refittedResiduals(weighted, ys).integers;
+      columns.forEach(({ integers }) =>
         assert.equal(
-          column.reduce((sum, value, i) => sum + value * (refitted.integers[i] ?? 0n), 0n),
+          integers.reduce((sum, value, i) => sum + value * (weights[i] ?? 0n) * (residuals[i] ?? 0n), 0n),
           0n,
         ),
       );
       const units = exactDesign(
-        design.map(wholeColumn),
+        columns,
         weights.map(() => 1n),
       );
-      assert.deepEqual(units && refittedResiduals(units, ys), refittedResiduals(exactDesign(design.map(wholeColumn)) ?? weighted, ys));
+      assert.deepEqual(units && refittedResiduals(units, ys), refittedResiduals(exactDesign(columns) ?? weighted, ys));
+      return true;
     });
+    assert.ok(fitted.length > CASES / 2);
   });
 });
 
@@ -233,14 +237,14 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
       [-10, 20],
     ]);
     const huge = [[{ mantissa: 1, exponent: 600 }], [{ mantissa: -1, exponent: 600 }]];
-    assert.equal(weightedGram(huge, [1, 1], 1, 2 ** -200)[0]?.[0], 2 ** 1001);
+    assert.equal(weightedGram(huge, [1, 1], 1, 2 ** -200)?.[0]?.[0], 2 ** 1001);
     const tiny = { mantissa: 1, exponent: -500 };
     const cancelling = [
       [plain(1e200), plain(1e200)],
       [plain(-1e200), plain(1e200)],
       [tiny, tiny],
     ];
-    assert.equal(weightedGram(cancelling, [1, 1, 1], 2, 1)[0]?.[1], 2 ** -1000);
+    assert.equal(weightedGram(cancelling, [1, 1, 1], 2, 1)?.[0]?.[1], 2 ** -1000);
   });
 
   it("shifts each coordinate by its own power of two, so coordinates far apart in scale keep their products", () => {
@@ -251,8 +255,17 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
     FAR_POWERS.forEach((left, j) =>
       FAR_POWERS.forEach((right, l) => {
         const exact = rows.reduce((sum, row, i) => sum + (weights[i] ?? 0) * (row[j]?.mantissa ?? 0) * (row[l]?.mantissa ?? 0), 0) * 2 ** (left + right);
-        assert.ok(Math.abs((gram[j]?.[l] ?? 0) - exact) <= RELATIVE_SUM_ROUNDING * Math.abs(exact), `${j}, ${l}`);
+        assert.ok(Math.abs((gram?.[j]?.[l] ?? Number.NaN) - exact) <= RELATIVE_SUM_ROUNDING * Math.abs(exact), `${j}, ${l}`);
       }),
     );
+  });
+
+  it("sums from exact pieces up to their budget of rows, and past it leaves the matrix to the doubles (#595)", () => {
+    const wide = (count: number): ScaledNumber[][] =>
+      Array.from({ length: count }, (_, i) => [{ mantissa: i % 2 === 0 ? 1 : 3, exponent: i % 2 === 0 ? 0 : -PAST_SHARED_SPAN }]);
+    const within = wide(PIECES_ROW_BUDGET);
+    assert.ok(weightedGram(within, unitWeights(within.length), 1, 1) !== null);
+    const past = wide(PIECES_ROW_BUDGET + 1);
+    assert.equal(weightedGram(past, unitWeights(past.length), 1, 1), null);
   });
 });

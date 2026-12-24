@@ -69,12 +69,11 @@ function weightedTable(table: CellValue[][], fit: Regression, ys: readonly numbe
   return [table[0] ?? [], table[1] ?? [], pad([rSquared, sey ?? NUM_ERROR]), pad([f, df ?? NUM_ERROR]), pad([ssreg, ssresid])];
 }
 
-/** The exact scores' source: the design and y unwhitened, each at the power of two its whitened column was scaled by,
- *  with the weights as given. */
+/** The exact scores' source: the design, y and weights as given, each column and y read at the power of two its
+ *  whitened one was scaled by, so no unwhitened value rounds on the way. */
 function weightedSource(data: RegressionData, weights: readonly number[], withConstant: boolean, scaled: ScaledRegression): ScoreSource {
-  const columns = data.columns.map((column, index) => scaledBy(column, scaled.xExponents[index] ?? 0));
-  const ys = scaledBy(data.ys, scaled.yExponent);
-  return { kind: "weighted", design: designOf({ ...data, ys, columns }, withConstant), ys, weights };
+  const powers = withConstant ? [0, ...scaled.xExponents] : scaled.xExponents;
+  return { kind: "weighted", design: designOf(data, withConstant), powers, ys: data.ys, unitsPower: scaled.yExponent, weights };
 }
 
 /** The weighted fit OLS's summary lays out: the table at the data's own scale and the whitened residuals;
@@ -89,7 +88,7 @@ export function weightedFit(
   const scaled = scaledRegression({ ...data, ys: times(data.ys, roots), columns: data.columns.map((column) => times(column, roots)) });
   const fit = fitRegression(scaled.data, withConstant, roots);
   const weighted = weightedTable(linestTable(fit, scaled.data, true), fit, scaled.data.ys, roots);
-  const source = weightedSource(data, weights, withConstant, scaled);
-  const table = robust ? robustLinestTable(weighted, fit, designOf(scaled.data, withConstant, roots), source, robust) : weighted;
+  const design = designOf(scaled.data, withConstant, roots);
+  const table = robust ? robustLinestTable(weighted, fit, design, weightedSource(data, weights, withConstant, scaled), robust) : weighted;
   return { table: unscaledTable(table, scaled), residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant };
 }
