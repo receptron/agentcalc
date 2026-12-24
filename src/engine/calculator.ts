@@ -312,7 +312,7 @@ function openSheet(
     const chained = withRangeChainsBounded(sheeted, sheetedTokens);
     const chainedTokens = chained === sheeted ? sheetedTokens : formulaTokens(chained, SPREADSHEET_ERRORS);
     const named = withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
-    return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined);
+    return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined, (name) => functionRegistry.hasFunction(name));
   };
 
   // Evaluate one formula cell, guarding circular references, caching the result,
