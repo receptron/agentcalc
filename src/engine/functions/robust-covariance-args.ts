@@ -31,8 +31,8 @@ export interface CovarianceSite {
 
 const ruleCovariance =
   (rule: ScoreRule): CovarianceOf =>
-  (design, residuals, withConstant) =>
-    scoreCovariance(design, residuals, withConstant, rule);
+  (design, residuals, withConstant, source) =>
+    scoreCovariance(design, residuals, withConstant, rule, source);
 
 /** cov_type as a word; left out (or empty) it is nonrobust, an error or a non-word #VALUE! as OLS reads
  *  its flags. */
