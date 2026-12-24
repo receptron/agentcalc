@@ -114,11 +114,16 @@ export function fitLogit(data: LogitData): Read<LogitFit> {
   return { coefficients: final.beta, covariance, logLikelihood: logLikelihoodAt(data, final.beta) };
 }
 
-/** The design over x columns, a column of 1s first when there is a constant; a column of values
- *  near the largest or smallest number is divided by a power of two near its largest (an exact
- *  step that keeps XᵀWX finite). */
-export function logitDesign(ys: number[], columns: readonly number[][], withConstant: boolean): { data: LogitData; exponents: number[] } {
-  const exponents = columns.map(scaleExponent);
+/** The design over x columns, a column of 1s first when there is a constant; a column is divided by the power of
+ *  two `exponentOf` gives it (an exact step): by default only one near the largest or smallest number, which keeps
+ *  XᵀWX finite. */
+export function logitDesign(
+  ys: number[],
+  columns: readonly number[][],
+  withConstant: boolean,
+  exponentOf: (column: readonly number[]) => number = scaleExponent,
+): { data: LogitData; exponents: number[] } {
+  const exponents = columns.map(exponentOf);
   const scaled = columns.map((column, index) => scaledBy(column, exponents[index] ?? 0));
   const ones = withConstant ? [ys.map(() => 1)] : [];
   return { data: { ys, design: [...ones, ...scaled] }, exponents: [...ones.map(() => 0), ...exponents] };
@@ -190,10 +195,21 @@ export function zSummary(source: CoefficientSource, yName: CellValue, rows: Cell
 /** LOGIT: the coefficient table under a header row, then the summary rows. */
 export const logitSummary = (summary: LogitSummary): CellValue[][] => zSummary(summary, summary.yName, summaryRows(summary));
 
+const binadeOf = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
+
+/** x · coefficient · 2^−exponent as their mantissas' product times one power of two, so it is the exact product
+ *  rounded once wherever that is a normal double, however far past the doubles x · 2^−exponent alone would be. */
+export function scaledTerm(x: number, coefficient: number, exponent: number): number {
+  if (x === 0 || coefficient === 0) return 0;
+  const [ofX, ofCoefficient] = [binadeOf(x), binadeOf(coefficient)];
+  const mantissas = timesPowerOfTwo(x, -ofX) * timesPowerOfTwo(coefficient, -ofCoefficient);
+  return timesPowerOfTwo(mantissas, ofX + ofCoefficient - exponent);
+}
+
 /** The fitted probability at one set of x values, in the fit's own scale. */
 export function probabilityAt(fit: LogitFit, exponents: readonly number[], withConstant: boolean, xs: readonly number[]): number {
   const values = [...(withConstant ? [1] : []), ...xs];
-  return logistic(values.reduce((sum, x, j) => sum + timesPowerOfTwo(x, -(exponents[j] ?? 0)) * (fit.coefficients[j] ?? 0), 0));
+  return logistic(values.reduce((sum, x, j) => sum + scaledTerm(x, fit.coefficients[j] ?? 0, exponents[j] ?? 0), 0));
 }
 
 /** Outcomes that are each 0 or 1, holding both (one alone is separated by any constant). */

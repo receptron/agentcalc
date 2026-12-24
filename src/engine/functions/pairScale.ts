@@ -21,14 +21,26 @@ const SAFE_EXPONENT = 240;
 
 const largestMagnitude = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
 
+/** The binary exponent of the largest of `values`, or null for all-zero or non-finite ones. */
+function largestExponent(values: readonly number[]): number | null {
+  const largest = largestMagnitude(values);
+  return largest === 0 || !Number.isFinite(largest) ? null : Math.floor(Math.log2(largest));
+}
+
+const evenBelow = (exponent: number): number => exponent - (exponent % 2);
+
 /** The even exponent e that `values` are divided by 2^e with, or 0 for values within 2^±SAFE_EXPONENT
  *  (and for all-zero or non-finite ones). */
 export function scaleExponent(values: readonly number[]): number {
-  const largest = largestMagnitude(values);
-  if (largest === 0 || !Number.isFinite(largest)) return 0;
-  const exponent = Math.floor(Math.log2(largest));
-  if (Math.abs(exponent) <= SAFE_EXPONENT) return 0;
-  return exponent - (exponent % 2);
+  const exponent = largestExponent(values);
+  return exponent === null || Math.abs(exponent) <= SAFE_EXPONENT ? 0 : evenBelow(exponent);
+}
+
+/** The even exponent e that brings `values` near 1 divided by 2^e, whatever their size; 0 for all-zero or
+ *  non-finite ones. */
+export function nearOneExponent(values: readonly number[]): number {
+  const exponent = largestExponent(values);
+  return exponent === null ? 0 : evenBelow(exponent);
 }
 
 /** `values` divided by 2^exponent. */
