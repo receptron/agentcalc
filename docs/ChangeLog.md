@@ -13,7 +13,7 @@
   smallest normal double no longer reverses beside the next p (`T.INV.2T` itself truncates ν to a whole number). A t critical value from the closed form is polished as the search's is, so
   adjacent levels where that form takes over come in order, and so do `BAYES.NORMAL`'s where that form's critical
   value turns subnormal. A scaled quantile whose root is just past the largest double is placed by the polish step
-  there rather than a logarithm, so it is mpmath's double. `DIST("t",0.49999999999999994,…,"ppf")` at a tiny ν,
+  there rather than a logarithm, so it is mpmath's double or a neighbour. `DIST("t",0.49999999999999994,…,"ppf")` at a tiny ν,
   whose root is past 2^1023, is pinned as that root ([#469](https://github.com/receptron/agentcalc/issues/469),
   [#470](https://github.com/receptron/agentcalc/issues/470), [#151](https://github.com/receptron/agentcalc/issues/151)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).

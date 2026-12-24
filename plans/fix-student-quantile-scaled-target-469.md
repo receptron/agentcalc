@@ -32,7 +32,7 @@
 - `upperCritical` and `twoTailCritical` carry, for a critical value past the largest double, the polish step from
   there toward the root (`upperShareFromLargest`, `twoTailShareFromLargest`, built on the same tail targets as the
   searches). Where that step is within 2^-30, `studentReach` answers scale·MAX·(1 + step), so a scaled root just past
-  the largest double is mpmath's double. Farther out the logarithm stays, bounded below by the reach at that
+  the largest double is mpmath's double or a neighbour. Farther out the logarithm stays, bounded below by the reach at that
   limit, so the two routes meet in order.
 - The own-series ratio's sign-only limit is e^680, so e^limit times the series sum stays inside the double-double
   splitter's range.
