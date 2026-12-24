@@ -11,7 +11,7 @@ import { functionRegistry, requiredArg, toNumber, type FunctionContext, type Fun
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { autocorrelation, decomposition, exponentialAverage, type DecompositionModel } from "./time-series-math";
-import { numberArg } from "./table-args";
+import { cellGridOf, numberArg } from "./table-args";
 import { notALineReference } from "./lineReference";
 
 export interface Series {
@@ -25,7 +25,7 @@ export function seriesArg(args: string[], context: FunctionContext, index: numbe
   const arg = requiredArg(context, args, index);
   const notALine = notALineReference(arg, context);
   if (notALine) return notALine;
-  const grid: CellValue[][] = context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]];
+  const grid: CellValue[][] = cellGridOf(arg, context) ?? [[context.evaluateFormula(arg)]];
   const isRow = grid.length === 1;
   if (!isRow && !grid.every((row) => row.length === 1)) return VALUE_ERROR;
   const cells = grid.flat();

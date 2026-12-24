@@ -12,7 +12,7 @@ import type { CellValue, FormulaValue } from "../types";
 import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
-import { booleanArg } from "./table-args";
+import { booleanArg, cellGridOf } from "./table-args";
 import { asRegressionFailure } from "./regressionFailure";
 
 /** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table, and so is a calculation
@@ -31,7 +31,7 @@ export interface GridRead {
 export function gridRead(arg: string, context: FunctionContext): GridRead {
   if (!context.getRangeGrid) return { grid: [[context.evaluateFormula(arg)]], failure: null };
   try {
-    return { grid: context.getRangeGrid(arg), failure: null };
+    return { grid: cellGridOf(arg, context) ?? context.getRangeGrid(arg), failure: null };
   } catch (failure) {
     if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
     if (namesMissingSheet(arg, context.sheetNames)) return { grid: [[context.evaluateFormula(arg)]], failure: null };

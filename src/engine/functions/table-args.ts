@@ -16,6 +16,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import { blockCompleteRows, type CellBlock } from "./cellBlock";
 import { gridUnlessOversized } from "./oversizedBlock";
+import { blankElementRead } from "../blankElement";
 import type { CompleteRows } from "./completeRows";
 
 export type Read<T> = T | SpreadsheetError;
@@ -55,6 +56,13 @@ export const tableArg = (args: string[], context: FunctionContext, index: number
 /** A table argument, a call's blank elements kept (TAKE, SORT): only for a function that passes them on. */
 export const tableArgKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => (context.evaluateOrFail ?? context.evaluateFormula)(arg), calledTableKeepingBlanks);
+
+/** An argument's cells, row by row, as a reference's: a call's blank elements (TAKE, DROP) as the blank cells a
+ *  reference reads as "". */
+export function cellGridOf(arg: string, context: FunctionContext): CellValue[][] | undefined {
+  const kept = answersTable(arg) ? context.getCalledTableKeepingBlanks?.(arg) : undefined;
+  return kept?.map((row) => row.map((value) => blankElementRead(value, "text"))) ?? context.getRangeGrid?.(arg);
+}
 
 /** Whether `arg` is read as cells: a function's bare name (`DAYS360`) is spelled like an address but is a value. */
 export const isGridReference = (arg: string): boolean => isSoleReference(arg) && !isBareFunctionName(arg, isFunctionValueName);

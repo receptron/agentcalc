@@ -3,7 +3,7 @@
  * DVAR and DVARP, each `(database, field, criteria)`. The rules live in database-math.ts.
  */
 
-import { answersTable, functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import { isRangeNumber } from "../numericCoercion";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, stripFormulaPrefix } from "../formulaRefs";
@@ -19,7 +19,7 @@ import { isSoleReference } from "../spillCandidate";
 import { readThroughReference } from "./referencedError";
 import { rowCountOf } from "../sparseRows";
 import type { SparseGrid } from "../sparseCells";
-import { blankElementRead } from "../blankElement";
+import { cellGridOf } from "./table-args";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -29,15 +29,9 @@ const CRITERIA_ARG = 2;
 /** A database or criteria range needs its labels and at least one row below them. */
 const MIN_TABLE_ROWS = 2;
 
-/** A database or criteria argument's cells, row by row: a call's blank elements as the blank cells a reference reads as "". */
-function gridOf(arg: string, context: FunctionContext): CellValue[][] | undefined {
-  const kept = answersTable(arg) ? context.getCalledTableKeepingBlanks?.(arg) : undefined;
-  return kept?.map((row) => row.map((value) => blankElementRead(value, "text"))) ?? context.getRangeGrid?.(arg);
-}
-
 /** A database or criteria argument's cells, row by row, or #VALUE! when it has no row below its labels. */
 function tableOf(arg: string, context: FunctionContext): Read<CellValue[][]> {
-  const grid = gridOf(arg, context);
+  const grid = cellGridOf(arg, context);
   return grid !== undefined && grid.length >= MIN_TABLE_ROWS ? grid : VALUE_ERROR;
 }
 
