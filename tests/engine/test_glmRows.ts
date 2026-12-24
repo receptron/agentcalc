@@ -49,6 +49,13 @@ const POSITIVE_TRIPLE = [1.5, 1, 1.5];
 // The positive triple's mean 4/3 against the base's 4: log slope·s = ln(1/3), inverse slope·s = 3/4 − 1/4.
 const TRIPLE_LOG_SLOPE = Math.log(1 / 3);
 const TRIPLE_INVERSE_SLOPE = 0.5;
+// Triples whose sum cancels to 2^−k: the mean 2^−k/3 is unresolved below the outcomes' rounding (k = 50) and
+// resolved above it (k = 30) only to the cancellation's share of the outcomes, ε·2^k.
+const UNRESOLVED_SHARE = 2 ** -50;
+const RESOLVED_SHARE = 2 ** -30;
+const CANCELLATION_TOLERANCE = 1e-6;
+const cancellingTriple = (share: number): number[] => [0.5, -1 + share, 0.5];
+const closedForms = (share: number): Record<string, number> => ({ log: Math.log(share / 12), inverse: 3 / share - 1 / 4 });
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
   typeof value === "number" && Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
@@ -180,6 +187,32 @@ describe("GLM's copied rows whose weights pass the doubles", () => {
       // Once, SSE over 2 degrees of freedom; copied, k·SSE over 3k − 1 against k times the information.
       const errorShare = Math.sqrt(2 / (rows.length - 1));
       assert.ok(isNear(coefficient, expected) && isNear(error, (expected / (2 * SQRT_THREE)) * errorShare), `${scale}: ${coefficient}, ${error}`);
+    });
+  });
+});
+
+describe("GLM's Gaussian log and inverse fits over a nearly cancelling group", () => {
+  it("is #NUM! in every unit of x where the group's mean is below its outcomes' rounding", () => {
+    ["log", "inverse"].forEach((link) =>
+      SCALES.forEach((scale) => {
+        const table = spilledBeside(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(cancellingTriple(UNRESOLVED_SHARE), scale));
+        assert.equal(table[0]?.[0], "#NUM!", `${link} at ${scale}`);
+      }),
+    );
+  });
+
+  it("fits a mean above that rounding alike in every unit of x, to the cancellation's share", () => {
+    ["log", "inverse"].forEach((link) => {
+      const slopes = SCALES.map(
+        (scale) => Number(slopeRow(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(cancellingTriple(RESOLVED_SHARE), scale))[1]) * scale,
+      );
+      const [first = Number.NaN] = slopes;
+      const closedForm = closedForms(RESOLVED_SHARE)[link] ?? Number.NaN;
+      assert.ok(Math.abs(first - closedForm) <= CANCELLATION_TOLERANCE * Math.abs(closedForm), `${link}: ${first} against ${closedForm}`);
+      assert.ok(
+        slopes.every((slope) => isNear(slope, first)),
+        `${link}: ${JSON.stringify(slopes)}`,
+      );
     });
   });
 });
