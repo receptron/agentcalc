@@ -11,6 +11,7 @@ import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./sy
 import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
+import { recoveredVariablePower } from "./taylor-variable-power-math";
 
 interface TaylorPoint {
   variable: string;
@@ -41,7 +42,24 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
     return outcome;
   };
   const answer = evaluate(root);
-  return isSpreadsheetErrorValue(answer) ? (recoveredAnswer(root, point, evaluate) ?? answer) : answer;
+  if (!isSpreadsheetErrorValue(answer)) return answer;
+  return recoveredAnswer(root, point, evaluate) ?? recoveredPower(root, point, evaluate) ?? answer;
+}
+
+/** The root power's series by the factored route, where the root is base^exponent or POWER(base, exponent) of two exact
+ *  polynomials expanded at 0, for the same reason as recoveredAnswer's gate; null otherwise. */
+function recoveredPower(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
+  const operands = powerOperands(root, point);
+  if (operands === null || point.x0 !== 0 || !operands.every((operand) => isExactPolynomial(operand, point.variable))) return null;
+  const args = allSeries(operands, evaluate);
+  return isSpreadsheetErrorValue(args) ? null : recoveredVariablePower(args[0] ?? [], args[1] ?? []);
+}
+
+/** A power's base and exponent, or null for any other node; a parameter spelled POWER shadows the function. */
+function powerOperands(root: Expr, point: TaylorPoint): Expr[] | null {
+  if (root.kind === "arithmetic" && root.operator === "^") return [root.left, root.right];
+  const isPowerCall = root.kind === "call" && root.name === "POWER" && root.args.length === 2 && point.variable.toUpperCase() !== "POWER";
+  return isPowerCall ? root.args : null;
 }
 
 /** The root call's series with its lost coefficients recovered, where the root is one of RECOVERED_AS_ANSWER's

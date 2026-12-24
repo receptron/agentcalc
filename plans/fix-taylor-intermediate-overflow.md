@@ -50,6 +50,22 @@ rule even where a recovery would have been right, as `TAN(1E308*x^2)`; a sine re
 other than 0; and a coefficient near the largest double, as SINH's x² in
 `SINH(1.2E-8+1.7976931348623157E308*x^2)`, which lies past it by more than half an ulp.
 
+## Variable powers
+
+`power` works f^g as EXP(g·LN f) in doubles, so where LN f or g·LN f passes the largest double the answer is `#NUM!`
+though the coefficient fits; and where the start of g is a whole number the route forms terms of order (LN f)² that
+cancel, as in `(1+1E308*x)^(1+x)`.
+
+- `taylor-variable-power-math.ts`: with m = g₀ ∈ {0, 1, 2}, f^g = f^m · EXP((g − m)·LN f). The exponential starts at
+  exactly 1, and the cancelling terms are never formed. LN f, (g − m)·LN f, its EXP, f^m and the product are built
+  interleaved on `rangeKeptParts`, each step taking the bounds of the steps before it, and only the product is taken.
+  No plain value is offered, so every coefficient comes from the bounded route: this route's own doubles can be finite
+  and still wrong, by cancellation or underflow (review round 1).
+- `taylor-mode.ts`: tried only when the plain answer is an error, for a root `^` or `POWER` of two exact polynomials at
+  0 (the same gate as the sine and cosine recovery), so every answer the plain route gives is kept.
+- Not covered: a power another rule reads, a start of g that is no whole number up to 2, a point other than 0. The
+  underflow side is #582, and a constant power whose start's power underflows is #584.
+
 ## Left for #169
 
 A sine or cosine read by another rule, TAN, COT, SEC and CSC among them: a sound version would pass each recovered
