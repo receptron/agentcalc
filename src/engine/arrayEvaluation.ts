@@ -76,7 +76,10 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
   return { shape, elementAt };
 }
 
-function operandTable({ kind, text, spreadDraw }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements, handed?: FormulaValue): OperandTable {
+/** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
+type HandedOperand = ArrayOperand & { handed?: FormulaValue };
+
+function operandTable({ kind, text, spreadDraw, handed }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
@@ -245,7 +248,7 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
-  const tables = tablesOrNull(operands, context, errors, keep, takeHandedOperands(context.currentCell, call, operands));
+  const tables = tablesOrNull(withHanded(operands, takeHandedOperands(context.currentCell, call, operands)), context, errors, keep);
   if (tables === null) return null;
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
@@ -263,16 +266,14 @@ export function evaluateCallOverArrays(
 const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean =>
   context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
 
-function tablesOrNull(
-  operands: ArrayOperand[],
-  context: EvaluatorContext,
-  errors: ErrorElements,
-  keep?: KeepOperand,
-  handed?: readonly (FormulaValue | undefined)[],
-): OperandTable[] | null {
+/** `operands`, each with the value handed to it, where any is. */
+const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
+  handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
+
+function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.forEach((operand, index) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors, handed?.[index]))));
+    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors))));
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
