@@ -13,7 +13,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 const VOUCHED = 2 ** -40;
 // A reference's scale bounds every term its coefficient sums; a route keeping each term to VOUCHED stays within this.
 const AGREEMENT = 2 ** -39;
-// Half the gap between subnormal doubles, the most rounding to them may move a coefficient.
+// One step of the subnormal doubles, more than rounding to them may move a coefficient.
 const SUBNORMAL_ROUNDING = 2 ** -1074;
 // Most of the drawn formulas have an answer; a route refusing them wholesale must not pass.
 const LEAST_ANSWERED_SHARE = 0.9;
@@ -45,6 +45,19 @@ const RECOVERED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,1E200/(1E-100+(1E-200*x)*1E-200)),0,1)", [1e300, -1]],
   ["=TAYLOR(LAMBDA(x,1E-300/(x*x)),1E-160,1)", [1e20, -2e180]],
   ["=TAYLOR(LAMBDA(x,1E200*((x+3)/(x+3+1E-310*x^2))),0,2)", [1e200, 0, -1e-110 / 3]],
+  ["=TAYLOR(LAMBDA(x,(3E-308*1E-10)*1E10+x),0,1)", [3e-308, 1]],
+  ["=TAYLOR(LAMBDA(x,1E300*((1E-300+x)/3E15)),0,1)", [1 / 3e15, 1e300 / 3e15]],
+  ["=TAYLOR(LAMBDA(x,(x*x)*(1+1E200*x)),1E-200,1)", [0, 5e-200]],
+  ["=TAYLOR(LAMBDA(x,(1E-200+1E-90*x)/(1E150+1E250*x)),0,1)", [0, 9.999999999e-241]],
+  ["=TAYLOR(LAMBDA(x,x^2*1E300),1E-160,1)", [1e-20, 2e140]],
+  ["=TAYLOR(LAMBDA(x,POWER(x,2)*1E300),1E-160,1)", [1e-20, 2e140]],
+  ["=TAYLOR(LAMBDA(x,(1E-160+x^3)^2*1E300),0,1)", [1e-20, 0]],
+  ["=TAYLOR(LAMBDA(x,(1E100+1E-150*x+(1E-200*x^2)*1E-200)^2*1E100),0,2)", [1e300, 2e50, 3e-200]],
+  ["=TAYLOR(LAMBDA(x,POWER(1E100+1E-150*x+(1E-200*x^2)*1E-200,2)*1E100),0,2)", [1e300, 2e50, 3e-200]],
+  ["=TAYLOR(LAMBDA(x,x^IF(TRUE,2,x)/x),1E-200,1)", [1e-200, 1]],
+  ["=TAYLOR(LAMBDA(x,x^(1+SIGN(x))/x),1E-200,1)", [1e-200, 1]],
+  ["=TAYLOR(LAMBDA(x,POWER(x,IF(TRUE,2,x))/x),1E-200,1)", [1e-200, 1]],
+  ["=TAYLOR(LAMBDA(x,POWER(x,1+SIGN(x))/x),1E-200,1)", [1e-200, 1]],
 ];
 
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
@@ -60,6 +73,8 @@ const UNCHANGED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,x^40/(1+1E8*x)),0,40)", [...Array.from({ length: 40 }, () => 0), 1]],
   ["=TAYLOR(LAMBDA(x,1/(1+1E10*x^2)),0,9)", [1, 0, -1e10, 0, 1e20, 0, -1e30, 0, 1e40, 0]],
   ["=TAYLOR(LAMBDA(x,(x*x)/(1+x)),1E-200,1)", [0, 2e-200]],
+  ["=TAYLOR(LAMBDA(x,(3E-308+3E-308*x)/(1+x)),0,1)", [3e-308, 0]],
+  ["=TAYLOR(LAMBDA(x,(x*x-x*x)+(1E-180*1E-180)*x),1E-200,1)", [0, 0]],
   ["=TAYLOR(LAMBDA(x,SINH(4)+(SQRT(4+(x+1.5)^2))^2),0.97,3)", [37.39081719712775, 4.94, 1.0000000000000002, 0]],
 ];
 
@@ -70,6 +85,10 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,(x*x)/(x+x^2)),1E-200,2)",
   "=TAYLOR(LAMBDA(x,(x*x)/(x*x)),1E-160,1)",
   "=TAYLOR(LAMBDA(x,1E-20/(x*x)),1E-160,1)",
+  "=TAYLOR(LAMBDA(x,(x*x-x*x)*1E300),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,(x*x-x*x+1E-180*1E-180)*1E300*1E60),1E-170,1)",
+  // q₂'s numerator cancels to a subnormal beside the term 1E-215·q₀, which underflowed.
+  "=TAYLOR(LAMBDA(x,(3E-284+7E-288*x+6.999999999996999E-304*x^2)/(1E-124+1E-140*x+1E-215*x^2)),0,2)",
 ];
 
 interface ReferenceCase {
@@ -94,6 +113,7 @@ function agrees({ formula, reference, scale }: ReferenceCase): "answered" | "ref
     assert.deepEqual(got, ["#NUM!"], formula);
     return "refused";
   }
+  assert.ok(got.length === reference.length && scale.length === reference.length, `${formula}: ${JSON.stringify(got)}`);
   got.forEach((value, k) => {
     const allowed = AGREEMENT * (scale[k] ?? 0) + SUBNORMAL_ROUNDING;
     assert.ok(Math.abs(value - (reference[k] ?? Number.NaN)) <= allowed, `${formula} coefficient ${k}: ${value} vs ${reference[k]}`);

@@ -2,38 +2,42 @@
 
 ## Finding
 
-The plain recurrences for +, −, · and / take every coefficient they read as exact. A coefficient or a term that falls
-below the normal doubles keeps 0 or a subnormal with few digits, and a later division or a large factor lifts that loss:
-x·x at 1E-200 keeps 0 for its constant 1E−400, so x·x/x answers 0, 2, −1E200 where the series is 1E−200, 1, 0. The loss
-can also happen inside the operation (a quotient term b_j·q_{k−j} or a quotient coefficient below the normal doubles,
-`1E-300/(1E-150+1E-200*x)` at 0), so an operand check alone is not enough.
+The plain recurrences for +, −, ·, / and whole powers take every coefficient they read as exact. A coefficient or term
+that falls below the normal doubles keeps 0 or a subnormal with few digits, and a later division or a large factor lifts
+that loss: x·x at 1E-200 keeps 0 for its constant 1E−400, so x·x/x answers 0, 2, −1E200 where the series is 1E−200, 1, 0. The loss can also happen inside the operation (a quotient term b_j·q_{k−j} or a quotient coefficient below the
+normal doubles, `1E-300/(1E-150+1E-200*x)` at 0), so an operand check alone is not enough.
 
 ## Fix
 
-taylor-rational-bounds.ts (pure) carries, beside each node's plain series, a bounded series (rangeKeptRecurrence's
-scaled value with an error bound, which cannot underflow or overflow) and which coefficients consumers may take as the
-plain route takes them ("trusted"): a normal double, or a value its bound allows.
+taylor-rational-bounds.ts (pure). Every node offers consumers a view: its answered coefficients, which of them may be
+taken as the plain route takes them ("trusted"), and a bounded series (rangeKeptRecurrence's scaled value with an error
+bound, which neither underflows nor overflows), worked only when asked for.
 
-At each +, −, · and / (`rangeKeptOperation`), coefficient k is tainted where the plain recurrence read an untrusted
-operand coefficient (a sum its own index, a product or quotient every index up to k, a quotient its own earlier
-coefficients), or formed a product term below the normal doubles, or a quotient coefficient there. An untainted
-coefficient is the plain one, and is carried as exact, as the plain recurrences take it. A tainted one is the bounded
-coefficient rounded once where it is within 2^−40 of itself, or within half the smallest subnormal of 0; otherwise the
-answer is #NUM!. Negation, whole powers up to 64 and an IF's picked arm carry their operand's bounds; any other node
-enters as its plain coefficients taken as exact.
+At each +, −, ·, / (`rangeKeptOperation`) and whole power up to 64 (`rangeKeptPower`), coefficient k is tainted where
+the plain recurrence read an untrusted operand coefficient (a sum its own index, the others every index up to k), formed
+a product term below the normal doubles (judged on the plain doubles it multiplied), or, for a quotient or power, has an
+own coefficient below the normal doubles, or is after a tainted one, or is a plain 0 or subnormal its bound excludes.
+With nothing tainted (and, for a quotient or power, no 0 but by its form) the plain answer stands and nothing is
+bounded. Otherwise an untainted coefficient is the plain one, carried as exact; a tainted one is the bounded coefficient
+rounded once where it is within 2^−40 of itself, or within half the smallest subnormal of 0, else the answer is #NUM!.
+A tainted coefficient is trusted only where it is normal or exactly its bound, so a 0 rounded from a bound is read
+through its bound by later operations.
 
-taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`).
+taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
+their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other
+node is trusted and taken as exact.
 
 ## Left out
 
 - A function's own recurrence losing a coefficient to underflow (`LN(1E-100+1E-250*x)` keeps 0 for −5E−301) enters as
   exact; filed as #632.
 - The bounds are independent, so correlated tiny terms that cancel (`x*x/x` at 1E−200 to order 2, `(x*x)/(x*x)` at
-  1E−160) are #NUM!.
+  1E−160, `(x*x-x*x)*1E300` at 1E−200) are #NUM!.
 - A coefficient the plain recurrence formed by cancellation keeps that rounding, as before.
 
 ## Tests
 
-tests/engine/test_taylorRationalUnderflow.ts: recovered, unchanged and refused fixtures, and a property over drawn
-formulas against mpmath references (tests/tools/generate_taylor_rational_underflow_reference.py): every answer is #NUM!
-or within 2^−39 of its coefficient's scale, and most are answered.
+tests/engine/test_taylorRationalUnderflow.ts: recovered, unchanged and refused fixtures, one per rule (each rule's
+mutation turns the suite red), and a property over drawn formulas against mpmath references
+(tests/tools/generate_taylor_rational_underflow_reference.py): every answer is #NUM! or within 2^−39 of its
+coefficient's scale, and most are answered.

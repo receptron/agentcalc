@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["mpmath==1.3.0"]
 # ///
-"""Reference Taylor coefficients for tests/engine/test_taylorQuotientUnderflow.ts: random formulas built of +, -, *, /
+"""Reference Taylor coefficients for tests/engine/test_taylorRationalUnderflow.ts: random formulas built of +, -, *, /
 and negation over x and literals from 1E-300 to 1E300, expanded at points from 0 to 1E-100, where terms of the double
 recurrences fall below the smallest normal double.
 
