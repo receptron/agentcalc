@@ -114,6 +114,7 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
   it("is #NUM! where a LAMBDA equality repeats a linear one exactly, as their RQ diagonal is within its rounding band (scipy's status 6 test, widened)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0,0},,,,,,{1,1,1},1,,LAMBDA(p,SUM(p)-1))"), ["#NUM!"]);
   });
 
   it("is #NUM! where a repeated equality's RQ diagonal is the factor's rounding, whichever side of epsilon it falls", () => {
