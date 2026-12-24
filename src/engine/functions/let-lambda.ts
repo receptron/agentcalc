@@ -78,6 +78,10 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
   }
 }
 
+/** `calculate`'s answer given the texts standing for `values` (as LET writes a name bound to each), released after. */
+export const withValuesHeld = (values: FormulaValue[], calculate: (texts: string[]) => FormulaValue): FormulaValue =>
+  withHoldings((holdings) => calculate(values.map((value) => hold(value, holdings))));
+
 // LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held).
 const heldValueHandler: FunctionHandler = (args, context) => heldValues.get(Number(requiredArg(context, args, 0))) ?? REF_ERROR;
 

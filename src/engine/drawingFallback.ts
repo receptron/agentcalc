@@ -23,7 +23,7 @@ const OFFSET_CALL = /^OFFSET\s*\(/i;
 const UNSIGNED_NUMBER_LITERAL = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
 const SMALLEST_NORMAL = 2 ** -1022;
 // Excel's own limit on nesting; deeper brackets may exhaust the evaluator's stack, so such a formula keeps its path.
-const MAX_BRACKET_DEPTH = 64;
+export const MAX_BRACKET_DEPTH = 64;
 // A longer fallback may hold operator chains whose evaluation on main exhausts the stack; such a fallback keeps its path.
 const MAX_FALLBACK_LENGTH = 128;
 const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;

@@ -248,6 +248,11 @@ function isBelowRootAtCap(equation: QuantileEquation, t: number, df: number): bo
   return isBelowRoot(equation, equation.measure(t, df));
 }
 
+/** Whether the root is past a cap below the largest double: read as at the largest double where the pair polishes the
+ *  root, else from the rounded measure, as the search's bisection reads it. */
+const isRootPastCap = (equation: QuantileEquation, df: number, cap: number): boolean =>
+  isPolishedDf(df) && equation.readsPair ? isBelowRootAtCap(equation, cap, df) : isBelowRoot(equation, equation.measure(cap, df));
+
 /** Whether t is below the root; whether the root is a double at all is decided at the largest double, as at a cap. */
 const isBelowRootAt = (equation: QuantileEquation, t: number, df: number): boolean =>
   t === Number.MAX_VALUE ? isBelowRootAtCap(equation, t, df) : isBelowRoot(equation, equation.measure(t, df));
@@ -274,6 +279,8 @@ function studentUpperQuantileHalf(q: number, df: number, tail = tailTarget(q), r
   const equation = quantileEquation(q, tail, rule, massTarget);
   const bracket = { low: 0, high: upperBracket(equation, df) };
   if (Number.isNaN(bracket.high)) return Number.NaN;
+  // Every root past a cap answers the cap, however near the search's last point below it comes.
+  if (bracket.high === rule.cap && rule.cap < Number.MAX_VALUE && isRootPastCap(equation, df, rule.cap)) return rule.cap;
   // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
   const seed = tail.scaled > 0 ? Math.max(q, Number.MIN_VALUE) : q;
   const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
@@ -355,9 +362,7 @@ export const cappedStudentCritical = (level: number, df: number): number => crit
  *  from the rounded measure, as the search's bisection reads it. */
 export function isCappedStudentCriticalPastCap(level: number, df: number): boolean {
   const tail = (1 - level) / 2;
-  const equation = quantileEquation(tail, tailTarget(tail), CAPPED_BELOW_LARGEST, level / 2);
-  if (!isPolishedDf(df) || !equation.readsPair) return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
-  return isBelowRootAtCap(equation, BRACKET_CAP, df);
+  return isRootPastCap(quantileEquation(tail, tailTarget(tail), CAPPED_BELOW_LARGEST, level / 2), df, BRACKET_CAP);
 }
 
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. Where the root is polished, a p
