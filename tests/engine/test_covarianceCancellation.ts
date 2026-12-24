@@ -142,8 +142,10 @@ const PANEL_X = [0, 0, 1, 0, 1, 2];
 // Rows of sums past any design's exact-scores budget.
 const PAST_BUDGET_SUMS = 2 ** 40;
 const PANEL_ENTITIES = [1, 1, 1, 2, 2, 2];
+// A slope whose demeaned products leave the doubles' robust variance short of 0.
+const ROBUST_SLOPE = 5;
 const PANEL_CASES = [
-  { ys: PANEL_X.map((x) => 3 * x), rule: '"robust"' },
+  { ys: PANEL_X.map((x) => ROBUST_SLOPE * x), rule: '"robust"' },
   { ys: PANEL_X.map((x) => 3 * x), rule: '"clustered",C1:C6' },
   { ys: [0, 0, 3, 1, 1, 7], rule: '"clustered",C1:C6' },
 ];

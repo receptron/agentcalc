@@ -1,9 +1,10 @@
 /**
  * PanelOLS as linearmodels' `PanelOLS(y, X, entity_effects=…, time_effects=…).fit()` at its default
  * `debiased=True`: y and X with the effects taken out (panel-within-math.ts), fitted by least squares
- * with no constant. With df = n − k − the effects' rank, the unadjusted covariance is Σe²/df·(X̃ᵀX̃)⁻¹,
+ * with no constant. With df = n − k − the effects' df count (linearmodels' entities + periods − 1 with both, however
+ * many parts the panel falls into), the unadjusted covariance is Σe²/df·(X̃ᵀX̃)⁻¹,
  * the robust one the sandwich times n/df, and the clustered one the sandwich of per-group score sums
- * times n/(n − k − e), e the effects' rank unless one effect alone is nested in the clusters (linearmodels'
+ * times n/(n − k − e), e that count unless one effect alone is nested in the clusters (linearmodels'
  * auto_df). Inference is by t over df, F the robust Wald F over k and df.
  */
 
@@ -29,7 +30,7 @@ export interface PanelData {
 }
 
 /** The degrees of freedom the effects take from a clustered covariance: none when a single effect is
- *  nested in the clusters (linearmodels' auto_df), else their rank. */
+ *  nested in the clusters (linearmodels' auto_df), else their df count. */
 function clusteredExtra(effects: PanelEffects, groups: readonly number[], rank: number): number {
   const single = effects.entityEffects !== effects.timeEffects;
   const effectGroups = effects.entityEffects ? effects.entities : effects.times;
