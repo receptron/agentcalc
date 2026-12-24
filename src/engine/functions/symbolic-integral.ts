@@ -67,6 +67,7 @@ import { appliedConstants, constantSteps, factorsOf, signedFactorsOf, writtenFac
 import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
+import { nestedParts, type CyclingCall } from "./symbolic-integral-nested-parts";
 import { callName, growthWaveProduct, isTrigName, type WaveProductTools } from "./symbolic-integral-waves";
 import {
   CYCLES,
@@ -98,13 +99,13 @@ interface Context extends RatioReading {
   x: Expr;
   mentions: (node: Expr) => boolean;
   fractions: RatioSlots<Expr>;
-  // Off on the first pass and without quadratic roots on the second, so a body an earlier pass integrates keeps its text,
-  // an outer retry's included.
+  // Off on the first pass, and without quadratic roots or nested by-parts sums on the second, so a body an earlier pass
+  // integrates keeps its text, an outer retry's included.
   substitution: SubstitutionPass;
 }
 
-type SubstitutionPass = false | "composite" | "root";
-const PASSES: readonly SubstitutionPass[] = [false, "composite", "root"];
+type SubstitutionPass = false | "composite" | "fallback";
+const PASSES: readonly SubstitutionPass[] = [false, "composite", "fallback"];
 
 type Arithmetic = Expr & { kind: "arithmetic" };
 type Polynomial = RationalPolynomial;
@@ -268,14 +269,8 @@ function partialFractionIntegral(context: Context, { top, bottom }: Ratio): Expr
   }, context.algebra.number(0));
 }
 
-interface LinearCall {
-  cycle: readonly (readonly [string, 1 | -1])[];
-  u: Expr;
-  slope: Fraction;
-}
-
 /** g(u) for g in CYCLES and a linear u, else null. */
-function linearCall(context: Context, node: Expr): LinearCall | null {
+function linearCall(context: Context, node: Expr): CyclingCall | null {
   if (node.kind !== "call" || node.args.length !== 1) return null;
   const cycle = CYCLES[node.name.toUpperCase()];
   const [u] = node.args;
@@ -285,9 +280,15 @@ function linearCall(context: Context, node: Expr): LinearCall | null {
 
 const nonzeroDerivatives = (p: Polynomial): Polynomial[] => (p.length === 0 ? [] : [p, ...nonzeroDerivatives(polyDerivative(p))]);
 
-/** ∫ p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, each coefficient worked exactly (p = 1 for g(u) alone). */
-function byParts(context: Context, p: Polynomial, { cycle, u, slope }: LinearCall): Expr | null {
+/** ∫ p·g(u) by parts, expanded where its coefficients fit 10^15, else nested on the last pass (symbolic-integral-nested-parts.ts). */
+function byParts(context: Context, p: Polynomial, line: CyclingCall): Expr | null {
   if (p.length - 1 > MAX_PARTS_DEGREE) return null;
+  const nested = () => (context.substitution === "fallback" ? nestedParts({ algebra: context.algebra, monomial: (k) => monomial(context, k) }, p, line) : null);
+  return expandedParts(context, p, line) ?? nested();
+}
+
+/** ∫ p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, each coefficient worked exactly (p = 1 for g(u) alone). */
+function expandedParts(context: Context, p: Polynomial, { cycle, u, slope }: CyclingCall): Expr | null {
   const { algebra } = context;
   const inverseSlope = divide(ONE, slope);
   return nonzeroDerivatives(p).reduce<{ sum: Expr | null; factor: Fraction }>(
@@ -406,7 +407,7 @@ function substitutionTools(context: Context): SubstitutionTools {
   return {
     algebra: context.algebra,
     polynomial: (p) => polynomialExpr(context, p),
-    roots: context.substitution === "root",
+    roots: context.substitution === "fallback",
     mentions: context.mentions,
     polynomialOf: (node) => exactPolynomial(context, node),
     exponentOf: (node) => exponentConstant(context, node),
