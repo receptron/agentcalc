@@ -181,6 +181,9 @@ const MALFORMED_SPELLINGS = [
   "{1;2}+S!LOG10(RAND())",
   "{1;2}+S!RAND()",
   '{1;2}+"x"RAND()',
+  "SUM(IFERROR(RAND (),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(RAND(),IFERROR(NOSUCH !B1,0))+{1;2}",
+  "SUM(RAND(),IFERROR(NOSUCH! B1,0))+{1;2}",
 ];
 
 describe("operandsSpreadingDraws over the words a draw is written in", () => {
@@ -265,6 +268,11 @@ describe("a spread draw beside a word the scan may not skip", () => {
   it("leaves a draw written after a sheet's `!` its turn, each element drawing", () => {
     const third = answer("=LET(a,RAND(),b,RAND(),RAND())");
     ["S!LOG10(RAND())", "S!RAND()"].forEach((written) => assert.equal(answer(`=IFERROR(SUM({1;2}+${written}),RAND())`), Number(third), written));
+  });
+
+  it("reads a name spaced from its bracket as no call", () => {
+    const spaced = (name: string): CellValue => answer(`=TEXTJOIN(",",,{0;0}+SUM(IFERROR(${name} (),0),SAMPLE({1;2;3},1)))&"|"&RAND()`);
+    assert.equal(spaced("RAND"), spaced("ABS"));
   });
 
   it("reads a function's name in an array constant as no draw", () => {

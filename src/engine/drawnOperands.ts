@@ -17,13 +17,23 @@ import { isWrittenSheetPrefix } from "./sheetReference";
  *  literal, a word run into another token) may hide what the text calls, so the call keeps its turn; this rejects some
  *  calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
+  if (spacesSplitAName(call)) return false;
   const tokens = spokenTokens(call);
   const depths = braceDepths(tokens);
   return depths !== null && tokens.every((_, at) => isPermittedToken(tokens, at, depths, isBuiltIn)) && tokens.some((_, at) => namesDraw(tokens, at));
 }
 
+/** Whether a space stands between a name and its `(` or beside a `!`, where the evaluator reads no call or reference. */
+const spacesSplitAName = (text: string): boolean =>
+  evaluatorFormTokens(text).some(
+    (token, at, tokens) =>
+      isSpace(token) && ((tokens[at - 1]?.kind === "word" && tokens[at + 1]?.text === "(") || tokens[at - 1]?.text === "!" || tokens[at + 1]?.text === "!"),
+  );
+
+const isSpace = (token: FormulaToken): boolean => token.kind === "other" && token.text.trim() === "";
+
 /** `text`'s tokens without the spaces between them. */
-const spokenTokens = (text: string): FormulaToken[] => evaluatorFormTokens(text).filter(({ kind, text: piece }) => kind !== "other" || piece.trim() !== "");
+const spokenTokens = (text: string): FormulaToken[] => evaluatorFormTokens(text).filter((token) => !isSpace(token));
 
 const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ",", ";", "{", "}", ":", "!"]);
 const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
