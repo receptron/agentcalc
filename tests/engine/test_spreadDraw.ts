@@ -187,6 +187,11 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
       "SUM(RAND!A1)+{1;2}",
       "SUM(RAND(),IFERROR(S!NOSUCH!A1,0))+{1;2}",
       "SUM(RAND(),IFERROR(S!'NOSUCH'!A1,0))+{1;2}",
+      "SUM(RAND(),IFERROR(S!B1!B1,0))+{1;2}",
+      "SUM(RAND(),IFERROR(S!$B1!B1,0))+{1;2}",
+      "SUM(RAND(),IFERROR(NOSUCH!,0))+{1;2}",
+      "SUM(RAND(),IFERROR({RAND;1},0))+{1;2}",
+      "SUM(RAND(),IFERROR({ABS;1},0))+{1;2}",
       "SUM(RAND(),IFERROR(1ABS(1),0))+{1;2}",
       'SUM(RAND(),IFERROR("x"ABS(1),0))+{1;2}',
       "SUM(RAND(),IFERROR('S'ABS(1),0))+{1;2}",
@@ -226,9 +231,18 @@ describe("a spread draw beside a word the scan may not skip", () => {
     assert.equal(answer(now), answer('=TEXTJOIN(",",,{0;0}+SUM(IFERROR(Nope!ABS:ABS,0),SAMPLE({1;2;3},1)))&"|"&RAND()'));
   });
 
-  it("reads a sheet named after another as no sheet", () => {
+  it("reads a sheet named after another, or naming no cell, as no sheet", () => {
     const chained = '=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(S!NOSUCH!A1,0)))&"|"&RAND()';
     assert.equal(answer(chained), answer('=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(S!$NOSUCH!A1,0)))&"|"&RAND()'));
+    const unmarked = answer('=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(S!$NOSUCH!A1,0)))&"|"&RAND()');
+    ["S!B1!B1", "NOSUCH!"].forEach((reference) =>
+      assert.equal(answer(`=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(${reference},0)))&"|"&RAND()`), unmarked, reference),
+    );
+  });
+
+  it("reads a function's name in an array constant as no draw", () => {
+    const spelled = (name: string): CellValue => answer(`=TEXTJOIN(",",,{0;0}+SUM(IFERROR({${name};1},0),SAMPLE({1;2;3},1)))&"|"&RAND()`);
+    assert.equal(spelled("RAND"), spelled("ABS"));
   });
 
   it("draws a failing spread draw once, however many elements it fails in", () => {

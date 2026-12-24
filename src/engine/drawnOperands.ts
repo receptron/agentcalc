@@ -12,7 +12,7 @@ import { isWrittenSheetPrefix } from "./sheetReference";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
- *  cell and a sheet's name. Anything else (an unknown or workbook function, a defined name, a LET or LAMBDA, an error
+ *  cell, a sheet's name naming a cell, and only literals in an array constant. Anything else (an unknown or workbook function, a defined name, a LET or LAMBDA, an error
  *  literal, a word run into another token) may hide what the text calls, so the call keeps its turn; this rejects some
  *  calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
@@ -30,11 +30,29 @@ const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", 
 
 function isPermittedToken(tokens: readonly FormulaToken[], at: number, isBuiltIn: (name: string) => boolean): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
+  if (isInsideBraces(tokens, at)) return isConstantToken(tokens[at]);
   if (kind === "text" || kind === "number") return true;
-  if (kind === "sheet") return tokens[at + 1]?.text === "!" && tokens[at - 1]?.text !== "!";
+  if (kind === "sheet") return tokens[at + 1]?.text === "!";
+  if (text === "!") return isSheetBefore(tokens, at) && isCellAt(tokens, at + 1);
   if (kind === "other") return OPERATORS.has(text);
   return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
 }
+
+/** Whether the token at `at` stands inside an array constant, where only literals are written. */
+const isInsideBraces = (tokens: readonly FormulaToken[], at: number): boolean =>
+  tokens.slice(0, at).reduce((depth, { text }) => depth + (text === "{" ? 1 : text === "}" ? -1 : 0), 0) > 0 && tokens[at]?.text !== "}";
+
+const CONSTANT_PUNCTUATION = new Set([",", ";", "-"]);
+const isConstantToken = (token: FormulaToken | undefined): boolean =>
+  token !== undefined &&
+  (token.kind === "text" || token.kind === "number" || CONSTANT_PUNCTUATION.has(token.text) || (token.kind === "word" && isLogicalName(token.text)));
+
+/** Whether a sheet's name (checked as a word in its place), not itself after a `!`, stands right before the `!` at `at`. */
+const isSheetBefore = (tokens: readonly FormulaToken[], at: number): boolean =>
+  (tokens[at - 1]?.kind === "sheet" || tokens[at - 1]?.kind === "word") && tokens[at - 2]?.text !== "!";
+
+const isCellAt = (tokens: readonly FormulaToken[], at: number): boolean => tokens[at]?.kind === "word" && isCell(tokens[at]?.text ?? "");
+const isCell = (word: string): boolean => CELL.test(word) && isCellReferenceName(word.replaceAll("$", ""));
 
 type WordPlace = "called" | "sheet" | "reference" | "alone";
 
@@ -49,8 +67,7 @@ function wordPlace(tokens: readonly FormulaToken[], at: number): WordPlace {
 function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: string) => boolean): boolean {
   if (place === "called") return isBuiltIn(word) && !BINDS_NAMES.test(word);
   if (place === "sheet") return isWrittenSheetPrefix(`${word}!`);
-  const isCell = CELL.test(word) && isCellReferenceName(word.replaceAll("$", ""));
-  return isCell || (place === "alone" && (isLogicalName(word) || (isBuiltIn(word) && !BINDS_NAMES.test(word))));
+  return isCell(word) || (place === "alone" && (isLogicalName(word) || (isBuiltIn(word) && !BINDS_NAMES.test(word))));
 }
 
 const namesDraw = (tokens: readonly FormulaToken[], at: number): boolean =>
