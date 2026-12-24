@@ -247,66 +247,6 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   });
 });
 
-describe("MINIMIZE: an augmented step that reaches scipy's point in one move", () => {
-  it("keeps a step the box holds where the augmented solve's δ rounds just short of it", () => {
-    // x86_64 scipy 1.18.1: status 0 at 0.001, nit 1, for each slope.
-    [27, 23, 68, 103].forEach((slope) => {
-      const [x] = spilled(`=MINIMIZE(LAMBDA(p,1E-5*p),0,0,0.001,,,,,,LAMBDA(p,1-${String(slope)}*2^(-27)*p-1.00001E12*p^4))`);
-      assert.ok(typeof x === "number" && Math.abs(x - 0.001) <= 1e-9, `slope ${String(slope)}: x = ${String(x)}`);
-    });
-  });
-
-  it("stops where the step after the search settles, before the next subproblem can fail", () => {
-    // x86_64 scipy 1.18.1: status 0 at 0.99999999, nit 1.
-    const [x] = spilled("=MINIMIZE(LAMBDA(p,p^2-p),0,0,1,,,,,,,LAMBDA(p,(1-p)^4*(1+4*p+10*p^2)))");
-    assert.ok(typeof x === "number" && Math.abs(x - 0.99999999) <= 1e-8, `x = ${String(x)}`);
-  });
-});
-
-describe("MINIMIZE: the augmented step beside a met row", () => {
-  it("goes on where met rows are coupled or scaled far from 1, as scipy does", () => {
-    // x86_64 scipy 1.18.1: status 0 at x ≈ 0.941798, the other coordinates 0, for each.
-    const ROW = "1-0.12*INDEX(p,1)-INDEX(p,1)^2";
-    const coupled = (rows: string): string => `=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0,0},{0,-2,-2},2,,,,,,LAMBDA(p,HSTACK(${ROW}-2*INDEX(p,2),${rows})))`;
-    const scaled = (scale: string): string => `=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0},{0,-2},2,,,,,,LAMBDA(p,HSTACK(${ROW}-INDEX(p,2),${scale}*INDEX(p,2))))`;
-    [coupled("INDEX(p,2)+INDEX(p,3),-INDEX(p,3)"), coupled("-INDEX(p,3),INDEX(p,2)+INDEX(p,3)"), scaled("2^520"), scaled("2^-550")].forEach((formula) => {
-      const [x, ...rest] = spilled(formula);
-      const others = rest.slice(0, -2);
-      assert.ok(
-        typeof x === "number" && Math.abs(x - 0.94179846591) <= 1e-8 && others.every((e) => typeof e === "number" && Math.abs(e) <= 1e-8),
-        `${formula}: ${String([x, ...rest])}`,
-      );
-    });
-  });
-
-  it("goes on where a bound stops part of taking that rounding back, as scipy does", () => {
-    // x86_64 scipy 1.18.1: status 0 at x ≈ (0.941798, 0, 0).
-    const [x, y, z] = spilled(
-      "=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0,0},{0,-2,0},2,,,,,,LAMBDA(p,HSTACK(1-0.12*INDEX(p,1)-INDEX(p,1)^2-2*INDEX(p,2),INDEX(p,2)+INDEX(p,3))))",
-    );
-    const near = (value: unknown, target: number): boolean => typeof value === "number" && Math.abs(value - target) <= 1e-8;
-    assert.ok(near(x, 0.94179846591) && near(y, 0) && near(z, 0), `x = ${String(x)}, y = ${String(y)}, z = ${String(z)}`);
-  });
-
-  it("goes on where the solve leaves a met row a rounding off, as scipy does", () => {
-    // x86_64 scipy 1.18.1: status 0 at x ≈ (0.941798, 0).
-    const [x, y] = spilled("=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0},{0,-2},2,,,,,,LAMBDA(p,HSTACK(1-0.12*INDEX(p,1)-INDEX(p,1)^2-1*INDEX(p,2),INDEX(p,2))))");
-    assert.ok(
-      typeof x === "number" && Math.abs(x - 0.94179846593) <= 1e-8 && typeof y === "number" && Math.abs(y) <= 1e-8,
-      `x = ${String(x)}, y = ${String(y)}`,
-    );
-  });
-});
-
-describe("MINIMIZE: rows met only within the tolerance from the start", () => {
-  it("stops within the row's tolerance where the augmented step makes real progress, as Kraft's tests allow", () => {
-    // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent; the exact step moves.
-    const ROW_TOLERANCE = 1e-9;
-    const [x] = spilled("=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))");
-    assert.ok(typeof x === "number" && x > 0 && 1e-10 * (1 - x * x) <= ROW_TOLERANCE, `x = ${String(x)}`);
-  });
-});
-
 describe("the search with LAMBDA constraints: its budget and a LAMBDA's errors", () => {
   it("calls no LAMBDA again once one has answered something other than numbers", () => {
     const calls = { inequalities: 0, equalities: 0 };

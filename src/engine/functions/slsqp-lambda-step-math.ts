@@ -5,7 +5,6 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { nextAfter } from "./double-double-math";
 import type { VariableBound } from "./linear-program-math";
 import { isEqualitySingular, isEqualitySolveUnrepresentable, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
 import { freeCount, isDenominatorLost } from "./slsqp-least-distance-math";
@@ -81,26 +80,27 @@ function augmentedStep(input: SubproblemInput, weight: number, retries: number):
   return lost ? REFUSED : solved;
 }
 
-/** The augmented step as a plain solve at a fixed δ, formed without δ so c − c·δ is exact and the rows it leaves whole,
- *  the box and their coupling are the solver's to hold: δ = 1 where the face's own multipliers press δ onto its bound
- *  at least as hard as δ's curvature ρ² pulls it off; else the augmented solve's δ, where that solve succeeds and
- *  lowers every missed row's linearisation; else δ = 1 with the augmented solve's multipliers. */
+/** The augmented step as a plain solve with each missed row's value kept at a fixed share h = 1 − δ, formed without δ
+ *  so the box, the rows it leaves whole and their coupling are the solver's to hold: h = 0 where the face's own
+ *  multipliers press δ onto its bound at least as hard as δ's curvature ρ² pulls it off; else the share the augmented
+ *  step clamped into the box itself sheds, read from J·d (near δ = 1 the solve's own 1 − δ is mostly rounding), where
+ *  that solve succeeds and lowers every missed row's linearisation; else h = 0 with the augmented solve's multipliers. */
 function settledStep(input: SubproblemInput, solved: Step, weight: number): Step | Refused {
-  const face = stepAtRelaxation(input, 1);
+  const face = stepAtShare(input, 0);
   if (face && relaxingForce(input, face) >= weight * weight) return face;
   const multipliers = { inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
-  const n = input.gradient.length;
-  const interior = interiorStep(input, Math.min(Math.max(solved.d[n] ?? 0, 0), 1), clippedStep(solved.d.slice(0, n), input.box));
+  const interior = interiorStep(input, clippedStep(solved.d.slice(0, input.gradient.length), input.box));
   if (interior) return { ...interior, ...multipliers };
   return face === undefined ? REFUSED : { ...face, ...multipliers };
 }
 
-/** The plain step at a δ below 1, where it lowers every missed row's linearisation, δ then at least the share left. */
-function interiorStep(input: SubproblemInput, relaxation: number, augmentedD: number[]): Step | undefined {
-  const atRelaxation = relaxation < 1 ? stepNearRelaxation(input, relaxation, augmentedD) : undefined;
-  if (atRelaxation === undefined) return undefined;
-  const progress = leastProgress(input, atRelaxation.d);
-  return progress > 0 ? { ...atRelaxation, relaxation: Math.max(relaxation, 1 - progress) } : undefined;
+/** The plain step at the share the augmented step sheds, where it lowers every missed row's linearisation; δ is 1 less
+ *  the least share it sheds. */
+function interiorStep(input: SubproblemInput, augmentedD: number[]): Step | undefined {
+  const shed = Math.min(leastProgress(input, augmentedD), 1);
+  const atShare = shed > 0 ? stepAtShare(input, shed) : undefined;
+  const progress = atShare === undefined ? 0 : leastProgress(input, atShare.d);
+  return atShare && progress > 0 ? { ...atShare, relaxation: 1 - Math.min(shed, progress) } : undefined;
 }
 
 /** The least share of a missed row's value its linearisation sheds along d (1 − δ at most), read from J·d alone so
@@ -120,24 +120,14 @@ const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.le
 
 const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
 
-/** The plain step at δ, or, where the solve's rounded δ leaves the step just outside the box, at the δ the augmented
- *  step clamped into the box itself needs (1 less its least progress), then at the next double above that. */
-function stepNearRelaxation(input: SubproblemInput, relaxation: number, augmentedD: number[]): Step | undefined {
-  const covering = Math.max(relaxation, 1 - leastProgress(input, augmentedD));
-  return [relaxation, covering, nextAfter(covering, 1)]
-    .filter((candidate) => candidate < 1)
-    .reduce<Step | undefined>((found, candidate) => found ?? stepAtRelaxation(input, candidate), undefined);
-}
-
-/** The plain step with each missed row's value scaled by 1 − δ, the other rows as they are. */
-function stepAtRelaxation(input: SubproblemInput, relaxation: number): Step | undefined {
-  const kept = 1 - relaxation;
+/** The plain step with each missed row's value kept at the given share, the other rows as they are. */
+function stepAtShare(input: SubproblemInput, share: number): Step | undefined {
   const step = plainStep({
     ...input,
-    inequalityValues: input.inequalityValues.map((value) => (value > 0 ? value * kept : value)),
-    equalityValues: input.equalityValues.map((value) => value * kept),
+    inequalityValues: input.inequalityValues.map((value) => (value > 0 ? value * share : value)),
+    equalityValues: input.equalityValues.map((value) => value * share),
   });
-  return isSpreadsheetErrorValue(step) ? undefined : { ...step, relaxation, inconsistent: true };
+  return isSpreadsheetErrorValue(step) ? undefined : { ...step, relaxation: 1 - share, inconsistent: true };
 }
 
 /** Σ λ·c over the missed rows: how hard the face's multipliers push δ toward 1. */
