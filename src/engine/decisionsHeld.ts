@@ -3,7 +3,7 @@
  * value is evaluated once, in the order the decisions are written, as an outer LET binds its values.
  */
 
-import { decisionHeld, drawnDecision, topLevelCalls, wholeCall, type DecisionReader, type Span } from "./heldDecisions";
+import { decisionHeld, drawnDecision, isChoosingCall, topLevelCalls, wholeCall, type DecisionReader, type Span } from "./heldDecisions";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { failureAsValue } from "./argumentFailure";
@@ -37,16 +37,19 @@ function decisionSpans(formula: string, offset: number, reader: DecisionReader):
   });
 }
 
+/** Whether the call `name` reads its argument at `place` before it answers: a choosing call its first. */
+const readsBeforeAnswering = (name: string, place: number): boolean => !readsArgumentWhenNeeded(name, place) || (place === 0 && isChoosingCall(name));
+
 /** The arguments the call `text` reads before it answers, by position in `text`; none for a call that is not a
  *  built-in function, takes no such count, names a missing sheet, or scans for a logical before reading (Analysis ToolPak). */
 function argumentSpans(text: string, reader: DecisionReader): { text: string; start: number }[] {
   const call = wholeCall(text);
   if (call === null || !reader.isBuiltIn(call.name) || isToolPakFunction(call.name) || !reader.takesArguments(call.name, call.args.length)) return [];
-  if (call.args.some((arg, place) => !readsArgumentWhenNeeded(call.name, place) && reader.namesMissingSheet(arg))) return [];
+  if (call.args.some((arg, place) => readsBeforeAnswering(call.name, place) && reader.namesMissingSheet(arg))) return [];
   const spans: { text: string; start: number }[] = [];
   call.args.reduce((from, arg, place) => {
     const start = text.indexOf(arg, from);
-    if (!readsArgumentWhenNeeded(call.name, place)) spans.push({ text: arg, start });
+    if (readsBeforeAnswering(call.name, place)) spans.push({ text: arg, start });
     return start + arg.length;
   }, text.indexOf("("));
   return spans;

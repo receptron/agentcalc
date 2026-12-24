@@ -47,8 +47,8 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["ISREF(IF($,IFNA(A11,5),5))", "RAND()<2"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()<0.5"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()>0.5"],
-  ["ISBLANK(IFERROR($,A2))", "IF(RAND()<0.5,A11,A1)"],
-  ["ISREF(IFNA($,A2))", "IF(RAND()>0.5,A11,A1)"],
+  ["ISBLANK(IFERROR(IF($,A11,A1),A2))", "RAND()<0.5"],
+  ["ISREF(IFNA(IF($,A11,A1),A2))", "RAND()>0.5"],
 ];
 
 describe("a choosing call decided by a draw", () => {
@@ -70,6 +70,7 @@ describe("a choosing call decided by a draw", () => {
       ["ISBLANK(IF(t,A11,A1))+IF(u,A1,B1)", "ISBLANK(IF(RAND()<0.5,A11,A1))+IF(RAND()<0.5,A1,B1)"],
       ["SUM(--ISBLANK(IF(t,A11,A1)),IF(u,A1,B1))", "SUM(--ISBLANK(IF(RAND()<0.5,A11,A1)),IF(RAND()<0.5,A1,B1))"],
       ["SUM(IF(t,A1,B1),IF(u,(A1,B1),A2))", "SUM(IF(RAND()<0.5,A1,B1),IF(RAND()<0.5,(A1,B1),A2))"],
+      ["IF(ISBLANK(IF(t,A11,A1)),100,0)+IF(u,A1,A2)", "IF(ISBLANK(IF(RAND()<0.5,A11,A1)),100,0)+IF(RAND()<0.5,A1,A2)"],
     ].forEach(([bound = "", formula = ""]) => assert.deepEqual(measured(formula), measured(`LET(t,RAND()<0.5,u,RAND()<0.5,${bound})`), formula));
   });
 
@@ -134,6 +135,32 @@ describe("which choices decided by a draw are held", () => {
     ].forEach((formula) => assert.deepEqual(measured(formula), [answer(`=${undrawn(formula)}`), 0], formula));
     assert.deepEqual(measured("ISREF(IFERROR(RAND(),A1,5))"), [answer("=ISREF(IFERROR(1,A1,5))"), 0]);
   });
+});
+
+describe("where a choice decided by a draw draws as before, or as bound by LET", () => {
+  it("draws a choice selecting an array of values in its turn, its second draw deciding", () => {
+    ["INDEX(A1:A3,{1;2})", "XLOOKUP({1;11},A1:A3,B1:B3)", "IF({TRUE,FALSE},A1,2)"].forEach((selector) =>
+      assert.deepEqual(measured(`SUM(RAND(),IF(RAND()<0.5,${selector},5))`), [SCRIPT[0] + 5, 2], selector),
+    );
+  });
+
+  it("draws a choice its own handler refuses as before", () => {
+    assert.deepEqual(measured("IFERROR(IFS(RAND()<0.5,A1,TRUE),RAND())"), [SCRIPT[0], 1]);
+  });
+
+  it("draws as bound by LET where the reader refuses an argument it was handed", () => {
+    ['CELL("bad",$)', "SUBTOTAL(99,$)", "AGGREGATE(99,0,$)", "COUNTIFS(A1,1,$)", "SUMIFS(A1,A1,1,$)"].forEach((reader) =>
+      assert.deepEqual(
+        measured(`IFERROR(${reader.replace("$", "IF(RAND()<0.5,A1,A2)")},RAND())`),
+        measured(`LET(t,RAND()<0.5,IFERROR(${reader.replace("$", "IF(t,A1,A2)")},RAND()))`),
+        reader,
+      ),
+    );
+  });
+
+  it("draws nothing for a choice in an untaken branch of a choice it decides", () => {
+    assert.deepEqual(measured("IF(FALSE,ISBLANK(IF(RAND()<0.5,A11,A1)),0)+IF(RAND()<0.5,A1,A2)"), [1, 1]);
+  });
 
   it("leaves a catcher whose first argument may be a reference it cannot hold", () => {
     assert.deepEqual(measured("ISBLANK(IFERROR(IF(TRUE,A11,RAND()),1))"), [true, 0]);
@@ -158,6 +185,57 @@ describe("XLOOKUP with a drawing if_not_found", () => {
   });
 });
 
+const FOUND: readonly (readonly [string, string, string])[] = [
+  ["IF(RAND()<2,A11,A1)", "RAND()<2", "IF(X,A11,A1)"],
+  ["(CHOOSE(NOW(),A1,B1))", "NOW()", "CHOOSE(X,A1,B1)"],
+  ["IF(MYFN(),INDEX(A1:A3,2),1)", "MYFN()", "IF(X,INDEX(A1:A3,2),1)"],
+  ["IF(RAND()<2,IF(TRUE,1,IF(1,A1)),2)", "RAND()<2", "IF(X,IF(TRUE,1,IF(1,A1)),2)"],
+  ["IF(RAND()<2,IFERROR(A11,5),5)", "RAND()<2", "IF(X,IFERROR(A11,5),5)"],
+  ["IF(RAND()<2,XLOOKUP(1,A1:A3,B1:B3),5)", "RAND()<2", "IF(X,XLOOKUP(1,A1:A3,B1:B3),5)"],
+  ['IF(RAND()<2,INDIRECT("A1"),5)', "RAND()<2", 'IF(X,INDIRECT("A1"),5)'],
+  ["SWITCH(RAND(),1,2,A1)", "RAND()", "SWITCH(X,1,2,A1)"],
+  ["IFS(RAND()<2,A1)", "RAND()<2", "IFS(X,A1)"],
+  ["IFERROR(IF(RAND()<2,A11,A1),A2)", "IF(RAND()<2,A11,A1)", "IFERROR(X,A2)"],
+  ["IF(RAND()<2,INDEX(A1:A3,2,1),5)", "RAND()<2", "IF(X,INDEX(A1:A3,2,1),5)"],
+  ["IF(RAND()<2,IF(TRUE,A1,2),5)", "RAND()<2", "IF(X,IF(TRUE,A1,2),5)"],
+];
+
+const REFUSED: readonly string[] = [
+  "",
+  "RAND()",
+  "IF(TRUE,A11,A1)",
+  "IF(RAND()<2,1,2)",
+  "LET(t,RAND(),A1)",
+  "IF(RAND())",
+  "SUM(RAND(),A1)",
+  "IF(RAND()<2,A1)+1",
+  'IF("RAND()",A1)',
+  "IF(RAND()<2,IF(RAND()<2,5,6),6)",
+  "IF(RAND()<2,IF(A1,5,6),6)",
+  "IF(RAND()<2,SEQUENCE(3),1)",
+  "IF(RAND()<2,INDEX(A1:A3,RANDBETWEEN(1,3)),A1)",
+  "IFS(RAND()>2,A1,RAND()<2,A11)",
+  "IFS(RAND()<2,5,A1,6)",
+  "SWITCH(RAND()<2,A1,5,6)",
+  "IF(RAND()<2,INDEX(A1:A3,1)+1,5)",
+  "IF(RAND()<2,INDEX({1,2},1),5)",
+  "IF(RAND()<2,TAKE(SEQUENCE(3),1),5)",
+  "IF(RAND()<2,XLOOKUP(1,A1:A3,{1;2;3}),5)",
+  "IF(RAND()<2,LET(x,A1,5),6)",
+  "IF(RAND()<2,LET(x,1,A1),2)",
+  "IF(RAND()<2,A1,B1,5)",
+  "IF(RAND()<2,ABS,A1)",
+  "IFERROR(1/RAND(),A11)",
+  "IFERROR(IF(TRUE,B1,RAND()),1)",
+  "IFNA(INDEX(A1:A3,RANDBETWEEN(1,3)),A1)",
+  "IF(RAND()<2,INDEX(A1:A3,{1;2}),5)",
+  "IF(RAND()<2,XLOOKUP({1;11},A1:A3,B1:B3),5)",
+  "IF(RAND()<2,IF({TRUE,FALSE},A1,2),5)",
+  "IF(RAND()<2,IFERROR({1,2},A1),5)",
+  "IFS(RAND()<2,A1,TRUE)",
+  "IF(RAND()<2,XX!A1,A1)",
+];
+
 describe("drawnDecision", () => {
   const reader = {
     isBuiltIn: (name: string): boolean => name !== "MYFN",
@@ -167,18 +245,7 @@ describe("drawnDecision", () => {
   };
 
   it("finds a choosing call whose first argument may answer anew and one of whose answers is a reference", () => {
-    [
-      ["IF(RAND()<2,A11,A1)", "RAND()<2", "IF(X,A11,A1)"],
-      ["(CHOOSE(NOW(),A1,B1))", "NOW()", "CHOOSE(X,A1,B1)"],
-      ["IF(MYFN(),INDEX(A1:A3,2),1)", "MYFN()", "IF(X,INDEX(A1:A3,2),1)"],
-      ["IF(RAND()<2,IF(TRUE,1,IF(1,A1)),2)", "RAND()<2", "IF(X,IF(TRUE,1,IF(1,A1)),2)"],
-      ["IF(RAND()<2,IFERROR(A11,5),5)", "RAND()<2", "IF(X,IFERROR(A11,5),5)"],
-      ["IF(RAND()<2,XLOOKUP(1,A1:A3,B1:B3),5)", "RAND()<2", "IF(X,XLOOKUP(1,A1:A3,B1:B3),5)"],
-      ['IF(RAND()<2,INDIRECT("A1"),5)', "RAND()<2", 'IF(X,INDIRECT("A1"),5)'],
-      ["SWITCH(RAND(),1,2,A1)", "RAND()", "SWITCH(X,1,2,A1)"],
-      ["IFS(RAND()<2,A1)", "RAND()<2", "IFS(X,A1)"],
-      ["IFERROR(IF(RAND()<2,A11,A1),A2)", "IF(RAND()<2,A11,A1)", "IFERROR(X,A2)"],
-    ].forEach(([text = "", decider, written]) => {
+    FOUND.forEach(([text = "", decider, written]) => {
       const decision = drawnDecision(text, reader);
       assert.ok(decision, text);
       assert.equal(decision.decider, decider, text);
@@ -187,36 +254,7 @@ describe("drawnDecision", () => {
   });
 
   it("finds nothing else", () => {
-    [
-      "",
-      "RAND()",
-      "IF(TRUE,A11,A1)",
-      "IF(RAND()<2,1,2)",
-      "LET(t,RAND(),A1)",
-      "IF(RAND())",
-      "SUM(RAND(),A1)",
-      "IF(RAND()<2,A1)+1",
-      'IF("RAND()",A1)',
-      "IF(RAND()<2,IF(RAND()<2,5,6),6)",
-      "IF(RAND()<2,IF(A1,5,6),6)",
-      "IF(RAND()<2,XX!A1,A1)",
-      "IF(RAND()<2,SEQUENCE(3),1)",
-      "IF(RAND()<2,INDEX(A1:A3,RANDBETWEEN(1,3)),A1)",
-      "IFS(RAND()>2,A1,RAND()<2,A11)",
-      "IFS(RAND()<2,5,A1,6)",
-      "SWITCH(RAND()<2,A1,5,6)",
-      "IF(RAND()<2,INDEX(A1:A3,1)+1,5)",
-      "IF(RAND()<2,INDEX({1,2},1),5)",
-      "IF(RAND()<2,TAKE(SEQUENCE(3),1),5)",
-      "IF(RAND()<2,XLOOKUP(1,A1:A3,{1;2;3}),5)",
-      "IF(RAND()<2,LET(x,A1,5),6)",
-      "IF(RAND()<2,LET(x,1,A1),2)",
-      "IF(RAND()<2,A1,B1,5)",
-      "IF(RAND()<2,ABS,A1)",
-      "IFERROR(1/RAND(),A11)",
-      "IFERROR(IF(TRUE,B1,RAND()),1)",
-      "IFNA(INDEX(A1:A3,RANDBETWEEN(1,3)),A1)",
-    ].forEach((text) => assert.equal(drawnDecision(text, reader), null, text));
+    REFUSED.forEach((text) => assert.equal(drawnDecision(text, reader), null, text));
   });
 });
 

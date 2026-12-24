@@ -26,8 +26,26 @@ const ANSWERS: Readonly<Record<string, (args: readonly string[]) => readonly str
   IFNA: (args) => args,
 };
 
-/** The argument a reference call answers a part of, by place; INDIRECT answers the reference its text names. */
+/** The argument a reference call answers a part of, by place; its other arguments select within it. */
 const REFERENCE_PLACE: Readonly<Record<string, number>> = { INDEX: 0, OFFSET: 0, TAKE: 0, DROP: 0, TRIMRANGE: 0, ANCHORARRAY: 0, XLOOKUP: 2 };
+/** A selecting argument that is itself a reference written, by place: XLOOKUP's lookup array. */
+const SELECTING_REFERENCE: Readonly<Record<string, number>> = { XLOOKUP: 1 };
+
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const STRING = /^"(?:[^"]|"")*"$/;
+const LOGICAL = /^(?:TRUE|FALSE)$/i;
+
+/** Whether `text` is written as one value: nothing, a number, a text, a logical, or one cell. */
+function isWrittenScalar(text: string): boolean {
+  const inner = stripOuterParens(text.trim()).trim();
+  return inner === "" || NUMBER.test(inner) || STRING.test(inner) || LOGICAL.test(inner) || (isSoleReference(inner) && !inner.includes(":"));
+}
+
+/** Whether a choosing call's count is one its handler takes, beyond the registry's bounds: IFS in pairs. */
+const takesOwnCount = (name: string, count: number): boolean => name !== "IFS" || count % PAIR === 0;
+
+/** Whether `name` is a choosing call, read in its first argument and in the rest only when needed. */
+export const isChoosingCall = (name: string): boolean => name in ANSWERS;
 
 const CALL_NAME = /^([A-Za-z_][\w.]*)\s*\(/;
 
@@ -40,15 +58,19 @@ export function wholeCall(text: string): { name: string; args: string[] } | null
   return { name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(call.slice(open + 1, -1)) };
 }
 
-/** Whether `text` answers a reference in one of the forms taken: a reference written, a reference call over one
- *  written (or INDIRECT), or a choosing call that may answer such a form. Any other form is taken as a value. */
+/** Whether `text` answers a reference in one of the forms taken: a reference written; a reference call over one
+ *  written, selecting by values written (INDIRECT of values written); a catcher whose value is such a form; or a
+ *  choosing call deciding by a value written, one of whose answers is. Any other form is taken as a value. */
 function answersReference(text: string): boolean {
   if (isSoleReference(stripOuterParens(text.trim()).trim())) return true;
   const call = wholeCall(text);
   if (call === null) return false;
-  const place = REFERENCE_PLACE[call.name];
-  if (call.name === "INDIRECT" || place !== undefined) return place === undefined || isSoleReference(stripOuterParens((call.args[place] ?? "").trim()).trim());
-  return (ANSWERS[call.name]?.(call.args) ?? []).some(answersReference);
+  const place = call.name === "INDIRECT" ? -1 : REFERENCE_PLACE[call.name];
+  const isReferencePlace = (at: number): boolean => at === place || at === SELECTING_REFERENCE[call.name];
+  if (place !== undefined)
+    return call.args.every((arg, at) => (isReferencePlace(at) ? isSoleReference(stripOuterParens(arg.trim()).trim()) : isWrittenScalar(arg)));
+  if (CATCHERS.has(call.name)) return answersReference(call.args[0] ?? "");
+  return isChoosingCall(call.name) && isWrittenScalar(call.args[0] ?? "") && (ANSWERS[call.name]?.(call.args) ?? []).some(answersReference);
 }
 
 /** A choosing call's deciding argument, and the call written with a held value's text in its place. */
@@ -66,16 +88,17 @@ export interface DecisionReader {
 }
 
 /** The choosing call `text` as a decision to hold, or null. Held: a call taking its count of arguments, whose first
- *  argument may answer anew, whose other arguments answer alike and name no missing sheet, no answer of which is a
+ *  argument may answer anew, whose other arguments answer alike and name no missing sheet (decided before any draw),
+ *  no answer of which is a
  *  function, and one answer of which is a reference (answersReference). A catcher's first argument is an answer too,
  *  so a catcher is held only when that argument is itself such a decision, whose own decision is held instead. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const call = wholeCall(text);
   const answers = call === null ? undefined : ANSWERS[call.name]?.(call.args);
-  if (call === null || answers === undefined || !reader.takesArguments(call.name, call.args.length)) return null;
+  if (call === null || answers === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length)) return null;
   const [decider, ...rest] = call.args;
-  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn)) return null;
-  if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || call.args.some(reader.namesMissingSheet)) return null;
+  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || !rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn))) return null;
+  if (call.args.some(reader.namesMissingSheet)) return null;
   if (answers.some(reader.namesFunction) || !answers.some(answersReference)) return null;
   if (CATCHERS.has(call.name) && drawnDecision(decider, reader) === null) return null;
   return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };
