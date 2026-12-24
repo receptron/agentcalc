@@ -164,6 +164,8 @@ const READERS = [
   "=OR(_)",
   "=XOR(_)",
   "=COUNTA(_)",
+  "=SUBTOTAL(3,_)",
+  "=SUBTOTAL(103,_)",
   "=_",
 ];
 
