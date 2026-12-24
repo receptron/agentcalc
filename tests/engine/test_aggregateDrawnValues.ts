@@ -30,7 +30,7 @@ describe("isDrawnValue", () => {
   });
 
   it("takes one call of a workbook function, whatever it is given", () => {
-    ["K()", "K(A1)", "K(A1:A4)", "K(Sheet2!A1)", " K(1) ", "K()+1"].forEach((text) => assert.equal(withK(text), true, text));
+    ["K()", "K(A1)", "K(A1:A4)", "K(Sheet2!A1)", " K(1) ", "K()+1", "K(A1:A4)+1", "SUM(K(Sheet2!A1))"].forEach((text) => assert.equal(withK(text), true, text));
   });
 
   it("leaves a text that draws nothing, may answer a reference, names a callback or draws a chart", () => {
@@ -50,6 +50,9 @@ describe("isDrawnValue", () => {
       "(RAND(),RAND())",
       "SUM((RAND(),1))",
       "x+RAND()",
+      "RANDARRAY(2)*SUM(A1:A2)",
+      "IF(RAND()<0.5,5,LAMBDA(2))",
+      "LET(z,RANDARRAY(2),z)",
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
   });

@@ -29,6 +29,7 @@ const MORE_DRAWN = [
   "TAKE(RANDARRAY(3),2)",
   "EXPAND(RANDARRAY(1),3,1,)",
   "IF(RAND()>0,RANDARRAY(2),#N/A)",
+  "RANDARRAY(2)*0-EXP(-720)",
 ];
 
 /** Each call shape with a drawn argument `x`, beside the same call with its drawn arguments bound by LET. */
@@ -94,8 +95,19 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
       ["=AGGREGATE(9,6,A1:A4,K())", "=LET(k,K(),AGGREGATE(9,6,A1:A4,k))"],
       ["=AGGREGATE(9,6,A1:A4,A1:A4,K())", "=LET(k,K(),AGGREGATE(9,6,A1:A4,A1:A4,k))"],
       ["=AGGREGATE(9,6,A1,K(A1:A4))", "=LET(k,K(A1:A4),AGGREGATE(9,6,A1,k))"],
+      ["=AGGREGATE(9,6,A1,K(A1:A4)+1)", "=LET(k,K(A1:A4)+1,AGGREGATE(9,6,A1,k))"],
+      ["=AGGREGATE(9,6,A1,SUM(K(Sheet2!A1)))", "=LET(k,SUM(K(Sheet2!A1)),AGGREGATE(9,6,A1,k))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(withWorkbookDraw(formula), withWorkbookDraw(bound), formula));
     assert.deepEqual(withWorkbookDraw("=AGGREGATE(9,6,K(),K())"), [K_STEP + 2 * K_STEP, 2]);
+  });
+
+  it("reads every argument as before when one that draws may answer a reference or chooses a callable", () => {
+    [
+      ["AGGREGATE(9,6,A1,RANDARRAY(2)*SUM(A1:A2),RAND())", "LET(a,RANDARRAY(2)*SUM(A1:A2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ["AGGREGATE(9,6,A1,RANDARRAY(2)+A1:A2,RAND())", "LET(a,RANDARRAY(2)+A1:A2,b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ["AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2)),RAND())", "LET(a,IF(RAND()<0.5,5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
+      ["AGGREGATE(9,6,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),RAND())", "LET(a,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
+    ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
   });
 
   it("keeps the answers of arguments that draw nothing", () => {

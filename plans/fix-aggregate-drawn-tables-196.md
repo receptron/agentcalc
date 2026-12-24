@@ -18,11 +18,14 @@ and the draw a trailing `RAND()` follows):
 `LET` binds each such argument once, in written order, before the call reads anything. AGGREGATE now does the same,
 through the same mechanism:
 
-- `aggregateDrawnValues.ts` `isDrawnValue`: one call of a workbook function, whatever its arguments; or a text that may
-  answer anew (`evaluatesAlike` false), writes no range, spill, sheet or grouped list (error literals are no reference
-  sign; a call's bracket is told from a group by the parsed call openings, so `IF (` is a call), and in which every
+- `aggregateDrawnValues.ts` `drawnPlaces`: the arguments that may answer anew (`evaluatesAlike` false), but only when
+  every one of them can answer only a value (`isDrawnValue`); otherwise none, and the call reads all its arguments as
+  before. `isDrawnValue` permits a text that writes no range, spill, sheet or grouped list outside a workbook
+  function's arguments (what such a call is given cannot make it answer a reference; error literals are no reference
+  sign; `IF (` is a call), chooses no callable (LET keeps such a choice as text), draws no chart, and in which every
   other name is one `keepsReading` permits, or no reference is written at all (so a choice or lookup in it picks only
-  values; `INDIRECT`, charts and Database functions stay out).
+  values; `INDIRECT` and Database functions stay out). It deliberately turns away some value-only texts (a local LET
+  name, a range inside arithmetic): those calls keep main's reading.
 - `aggregate.ts`: for functions 1–13, each such argument is calculated once, in written order, with `shapedValueOf`
   (LET's reading: blanks and one-cell tables kept), held with `withValuesHeld` (LET's `LET.VALUE(n)` holding), and the
   call runs as before over the held texts. So every reader (blanks, errors, options, the fourth argument's kind, a
@@ -37,8 +40,10 @@ does with it, and the answer equals its `LET` form; only texts that answer alike
 - A computed argument that answers alike (`SEQUENCE(3)`) is still calculated more than once. No answer can differ;
   keeping it would move evaluation timing for spills, diagnostics and blanks.
 - A choice of references (`IF(RAND()>0.5,A1:A3,B1:B3)`) stays with #279.
-- A drawn argument that writes a reference beside a call that may answer one (`RANDARRAY(2)+INDEX(A1,1)`), names a
-  LAMBDA's parameters (`MAP(RANDARRAY(2),LAMBDA(z,z))`) or draws a chart is read as before.
+- A call with a drawing argument `isDrawnValue` turns away is read as before: one that writes a range or a reference
+  beside a call that may answer one (`RANDARRAY(2)*SUM(A1:A2)`, `RANDARRAY(2)+INDEX(A1,1)`), names a LAMBDA's
+  parameters or a local LET name (`MAP(RANDARRAY(2),LAMBDA(z,z))`, `LET(z,RANDARRAY(2),z)`), chooses a callable, or
+  draws a chart. Recorded in a follow-up issue.
 
 ## Verification
 

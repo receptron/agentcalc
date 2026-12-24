@@ -4,11 +4,12 @@
 import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
 import { evaluatesAlike } from "./answersAlike";
-import { functionRegistry } from "./registry";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { keepsReadingOf } from "./aggregateCalculated";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBracket } from "./referenceCalls";
+import { choosesCallables } from "./functionValues";
+import { functionRegistry, isFunctionValueName } from "./registry";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -36,15 +37,17 @@ const namesNoReference = (written: WrittenName): boolean => {
 const builtInNames = (text: string): WrittenName[] =>
   writtenNames(text).filter((written) => written.callOpen === -1 || !isWorkbookCall(written.name.toUpperCase()));
 
-/** Whether `text` is one call of a workbook function, whatever its arguments (a range, a cell on another sheet): it
- *  answers a value. One with a chart drawn inside keeps its place. */
-function isWholeWorkbookCall(text: string): boolean {
-  const names = writtenNames(text);
-  const [outer] = names;
-  if (outer === undefined || outer.callOpen === -1 || text.slice(0, outer.start).trim() !== "") return false;
-  const closes = closingBracket(blankedLiterals(text), outer.callOpen);
-  if (closes === -1 || text.slice(closes + 1).trim() !== "") return false;
-  return isWorkbookCall(outer.name.toUpperCase()) && names.every((written) => written.name.toUpperCase() !== DRAWS_A_CHART);
+/** `blanked` with each outermost workbook call's arguments blanked: what such a call is given cannot make it answer a
+ *  reference, so a range or sheet written there is no reference sign. */
+function workbookArgumentsBlanked(text: string, blanked: string): string {
+  const spans = writtenNames(text)
+    .filter((written) => written.callOpen !== -1 && isWorkbookCall(written.name.toUpperCase()))
+    .map((written): [number, number] => [written.callOpen, closingBracket(blanked, written.callOpen)]);
+  const inside = (at: number): boolean => spans.some(([open, close]) => at > open && (close === -1 || at < close));
+  return blanked
+    .split("")
+    .map((char, at) => (inside(at) ? " " : char))
+    .join("");
 }
 
 /** Whether `blanked` (literals blanked) writes a list in a grouping bracket, as a union is written: `(RAND(),RAND())`.
@@ -60,15 +63,23 @@ function writesGroupedList(text: string, blanked: string): boolean {
   });
 }
 
-/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function) and can answer only a value:
- *  one workbook function's call; or a text writing no range, spill, sheet or grouped list (a union) in which every
- *  other name is one `keepsReading` permits, or no reference is written at all, so a choice or lookup in it picks only
- *  values. Error literals are no reference sign. */
+/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function) and can answer only a value: it
+ *  writes no range, spill, sheet or grouped list (a union) outside a workbook function's arguments, chooses no callable,
+ *  draws no chart, and every other name in it is one `keepsReading` permits, or no reference is written at all, so a
+ *  choice or lookup in it picks only values. Error literals are no reference sign. */
 export function isDrawnValue(text: string): boolean {
-  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
-  if (isWholeWorkbookCall(text)) return true;
+  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) || choosesCallables(text, isFunctionValueName)) return false;
   const blanked = blankedLiterals(text);
-  if (REFERENCE_SIGN.test(blanked.replace(ERROR_LITERAL, "")) || writesGroupedList(text, blanked)) return false;
-  const names = builtInNames(text);
+  const outside = workbookArgumentsBlanked(text, blanked);
+  if (REFERENCE_SIGN.test(outside.replace(ERROR_LITERAL, "")) || writesGroupedList(text, outside)) return false;
+  if (writtenNames(text).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return false;
+  const names = builtInNames(text).filter((written) => outside[written.start] !== " ");
   return names.every(keepsReadingOf) || names.every(namesNoReference);
+}
+
+/** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;
+ *  none when any argument that may answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
+export function drawnPlaces(args: readonly string[], first: number): number[] {
+  const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
+  return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
 }

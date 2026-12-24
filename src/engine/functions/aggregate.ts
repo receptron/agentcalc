@@ -21,7 +21,7 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
 import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
-import { isDrawnValue } from "../aggregateDrawnValues";
+import { drawnPlaces } from "../aggregateDrawnValues";
 import { shapedValueOf, withValuesHeld } from "./let-lambda";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
@@ -211,14 +211,14 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const call = { functionNumber, optionsNumber, context };
-  const drawnPlaces = takesArrayAndK(functionNumber) ? [] : args.flatMap((arg, index) => (index >= LEADING_ARGS && isDrawnValue(arg) ? [index] : []));
-  if (drawnPlaces.length === 0) return aggregateOver(call, args);
+  const places = takesArrayAndK(functionNumber) ? [] : drawnPlaces(args, LEADING_ARGS);
+  if (places.length === 0) return aggregateOver(call, args);
   // As LET binds them: each drawn argument calculated once, in written order, before the call reads anything.
-  const values = drawnPlaces.map((index) => shapedValueOf(args[index] ?? "", context));
+  const values = places.map((index) => shapedValueOf(args[index] ?? "", context));
   return withValuesHeld(values, (held) =>
     aggregateOver(
       call,
-      args.map((arg, index) => held[drawnPlaces.indexOf(index)] ?? arg),
+      args.map((arg, index) => held[places.indexOf(index)] ?? arg),
     ),
   );
 };
