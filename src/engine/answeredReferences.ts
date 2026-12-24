@@ -94,7 +94,7 @@ const passingReader = (context: EvaluatorContext): PassingReader => ({
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
-const LOOKUP_CALL = /^(?:INDEX|XLOOKUP|OFFSET|INDIRECT)\s*\(/i;
+const LOOKUP_CALL = /^(?:INDEX|XLOOKUP|OFFSET|INDIRECT|TAKE|DROP)\s*\(/i;
 // The functions answering a reference they pick or choose (blankChoice.ts).
 const REFERENCE_ANSWERING: ReadonlySet<string> = new Set(["INDEX", "XLOOKUP", "IF", "IFS", "CHOOSE", "SWITCH", "IFERROR", "IFNA"]);
 
