@@ -45,6 +45,7 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
+import { keepsReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -81,6 +82,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { operandsSpreadingDraws } from "./drawnOperands";
 import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -100,6 +102,17 @@ function overArrayCall(funcName: string, argsStr: string, formula: string, conte
   return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
 }
 
+/** An argument's value as a reading ahead already calculated it for this call (readAheadValues.ts), else calculated. */
+function readAheadOr(funcName: string, args: string[], context: EvaluatorContext): (text: string) => FormulaValue {
+  const calculated = failureAsValue(context.evaluateFormula);
+  return (text) => {
+    // The argument calculated is the last written so (INDEX's area, MATCH's match type), when two are written alike.
+    const at = args.findLastIndex((arg) => arg.trim() === text.trim());
+    const taken = takeReadAhead(context.currentCell, readAheadKey(funcName, args, at));
+    return taken === undefined ? calculated(text) : taken.value;
+  };
+}
+
 function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
   const onKnownSheets = (text: string): boolean =>
     namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
@@ -107,7 +120,8 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     name: funcName,
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
-    evaluate: failureAsValue(context.evaluateFormula),
+    // Only where a value is kept, so a calculation with none costs no more stack than it did.
+    evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
     onKnownSheets,
   };
@@ -398,7 +412,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
-    return evaluateOverArrays(formula, operands, context);
+    return evaluateOverArrays(
+      formula,
+      operandsSpreadingDraws(formula, CALL_NAMES, (name) => functionRegistry.isBuiltIn(name)),
+      context,
+    );
   }
 
   // Handle simple arithmetic expressions with cell references
