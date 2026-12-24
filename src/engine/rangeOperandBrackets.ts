@@ -320,7 +320,18 @@ function chainText(tokens: readonly FormulaToken[], chain: RangeChain, own: stri
 const onSheetText = (sheet: string, ends: readonly string[]): string =>
   ends.length === 2 ? `${sheet}${SHEET_MARK}${ends.join(RANGE_OPERATOR)}` : ends.map((end) => `${sheet}${SHEET_MARK}${end}`).join(RANGE_OPERATOR);
 
-const holds = (outer: Rewrite, inner: Rewrite): boolean => outer !== inner && outer.first <= inner.first && inner.last <= outer.last;
+/** The rewrites no other one holds, in order: swept by first token, the longer first, so a rewrite is held exactly when
+ *  one before it reaches as far; two of one extent hold each other, and neither stays. */
+export function outermostOf(rewrites: readonly Rewrite[]): Rewrite[] {
+  const ordered = rewrites.toSorted((left, right) => left.first - right.first || right.last - left.last);
+  const sameExtent = (at: number, step: number): boolean => ordered[at + step]?.first === ordered[at]?.first && ordered[at + step]?.last === ordered[at]?.last;
+  const reach = { last: -1 };
+  return ordered.filter((rewrite, at) => {
+    const held = reach.last >= rewrite.last || sameExtent(at, 1);
+    reach.last = Math.max(reach.last, rewrite.last);
+    return !held && !sameExtent(at, -1);
+  });
+}
 
 /** A formula body with each range chain that names a sheet written with its ends on their one sheet, or #VALUE! where
  *  its references are on two (`chainSheet`); `own` is the formula's sheet, null when unknown. The same string when
@@ -329,7 +340,7 @@ export function withSheetedChainsWritten(body: string, own: string | null, read?
   if (!body.includes(SHEET_MARK) || !body.includes(RANGE_OPERATOR)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const rewrites = rangeChains(tokens).flatMap((chain) => sheetedChain(tokens, chain, own) ?? []);
-  const outermost = rewrites.filter((rewrite) => !rewrites.some((other) => holds(other, rewrite))).toSorted((left, right) => left.first - right.first);
+  const outermost = outermostOf(rewrites);
   if (outermost.length === 0) return body;
   const pieces: string[] = [];
   const cursor = { at: 0 };
@@ -385,14 +396,19 @@ export function withSplicedReferencesOnSheets(text: string, spliced: readonly Te
 
 const namesSheets = (operand: RangeOperand): boolean => operand.sheet !== null || operand.spansSheets;
 
+// A call or name left in a chain is read later (a catcher reads a bare reference beside it), so its chain is left bare.
+const isSettled = ({ kind }: RangeOperand): boolean => kind !== "call" && kind !== "name";
+
 /** The offsets of the tokens standing in a range chain that mixes an operand written on a sheet or across sheets with
- *  a bare written end, which would take that sheet; a chain of calls and qualified ends is left to read as it is. */
+ *  a bare written end, which would take that sheet, and holds no call or name; any other chain is left to read as it is. */
 function sheetedChainOffsets(tokens: readonly FormulaToken[]): ReadonlySet<number> {
   const offsets: number[] = [];
   tokens.reduce((offset, token) => (offsets.push(offset), offset + token.text.length), 0);
   const sheeted = new Set<number>();
   rangeChains(tokens)
-    .filter(({ operands }) => operands.some(namesSheets) && operands.some((operand) => operand.end !== null && !namesSheets(operand)))
+    .filter(
+      ({ operands }) => operands.every(isSettled) && operands.some(namesSheets) && operands.some((operand) => operand.end !== null && !namesSheets(operand)),
+    )
     .forEach(({ operands }) => operands.forEach(({ first, last }) => offsets.slice(first, last + 1).forEach((offset) => sheeted.add(offset))));
   return sheeted;
 }

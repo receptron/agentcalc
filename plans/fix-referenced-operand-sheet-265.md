@@ -13,7 +13,8 @@ before the call is read. It spliced the bare reference (`B2`) into the text, so 
 `referencedOperands` first splices every reference it answers, recording where each one landed, then hands the text to
 `withSplicedReferencesOnSheets` (`rangeOperandBrackets.ts`). That tokenises it once and, for each spliced reference
 standing in a range chain with an operand written on a sheet or across sheets (`Sheet2!A1:…`, `(Sheet2!A1):…`,
-`Sheet1:Sheet2!A1:…`), in a chain that also holds a bare written end (which would take that sheet), writes the reference bracketed on its own
+`Sheet1:Sheet2!A1:…`), in a chain that also holds a bare written end (which would take that sheet) and no call or name (read later, as a
+catcher reads a bare reference beside it), writes the reference bracketed on its own
 sheet (the formula's when it names none), then reads
 those chains once with `withSheetedChainsWritten`, as `joinedOnSheets` does for the other reference splices. The chain is
 judged after every splice, so a sheet named only inside a call (`INDEX(B2,1):IFNA(B2,Sheet2!B2)`, an unchosen argument)
@@ -25,8 +26,9 @@ would hide the reference from the catcher reading it; every other reference is s
 A defined name beside the intersection space still answers differently with and without redundant brackets
 (`=SUM(x (B1:B3))` is `#REF!`, `=SUM((x) (B1:B3))` and `=SUM(x B1:B3)` 7; `=SUM(x INDEX(A1:B2,2,2))` is `#ERROR!`,
 `=SUM(x (INDEX(A1:B2,2,2)))` `#REF!`). The intersection rewrite runs before names are written in, so a name is no area
-operand there; that is #568's subject, and #265 stays open for these pairs. Single calls and references in brackets beside
-the space answer as their bare forms when no name stands beside them.
+operand there; that is #568's subject, and #265 stays open for these pairs. In the forms the tests try, single calls and
+references in brackets beside the space answer as their bare forms when no name or span of sheets stands beside them;
+`=SUM(INDEX(A1:B2,2,2) Sheet1:Sheet2!B2)` (`#VALUE!`) and `(Sheet1:Sheet2!B2)` (`#NAME?`) still differ.
 
 Also left, the same before and after this change (found in review): a grouped intersection of three
 (`=SUM(A1 A1:B2 A1)` is 1, `=SUM((A1 A1:B2) A1)` `#ERROR!`), and redundant brackets around an end of a chain holding

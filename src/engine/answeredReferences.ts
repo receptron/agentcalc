@@ -127,8 +127,9 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
   blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
- *  written as the reference, read as it is, on its own sheet where it stands in a range chain holding a reference
- *  written on a sheet; a call that is the whole formula stays, as a cell showing it shows 0 for an empty cell. */
+ *  written as the reference, read as it is, on its own sheet where a bare written end beside it in its range chain would
+ *  take another (`withSplicedReferencesOnSheets`); a call that is the whole formula stays, as a cell showing it shows 0
+ *  for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
   const pieces: string[] = [];
   const written = { length: 0 };
