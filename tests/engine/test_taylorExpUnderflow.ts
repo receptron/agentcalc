@@ -13,9 +13,9 @@ import { forTrials, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_EXP_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 500;
-// The scaled route takes a coefficient only within this share of itself.
+// The scaled route takes a coefficient only within this share of itself, plus, below the normal doubles, one step of the
+// subnormal grid, the smallest double: rounding an estimate within that share onto the grid can pass a half step.
 const RELATIVE_TOLERANCE = 2 ** -40;
-// A coefficient below the normal doubles is rounded once onto the subnormal grid, whose step is the smallest double.
 const SUBNORMAL_STEP = 2 ** -1074;
 const LONGEST = 6;
 // Powers of two the start sits below 1: past the normal doubles' smallest exponent, and up to where a slope of 2^1000
@@ -33,18 +33,13 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,EXP(-800+x)),0,2)", [0, 0, 0]],
 ];
 
-// The route EXP(g·LN f) rounds LN f's start, about 460, so e^(g·LN f) carries that rounding: a few hundred ε.
-const ROUTE_TOLERANCE = 2 ** -40;
-const VARIABLE_POWER: [string, number[]] = ["=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)),0,1)", [0, 2e-200]];
-
 const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
-const isClose = (value: number, reference: number, share = RELATIVE_TOLERANCE): boolean =>
-  Math.abs(value - reference) <= share * Math.abs(reference) + SUBNORMAL_STEP;
+const isClose = (value: number, reference: number): boolean => Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference) + SUBNORMAL_STEP;
 
-function checkReference(formula: string, expected: readonly number[], share = RELATIVE_TOLERANCE): void {
+function checkReference(formula: string, expected: readonly number[]): void {
   const answer = spilledColumnBeside(formula, [[0]]);
   assert.ok(isNumbers(answer) && answer.length === expected.length, `${formula}: ${JSON.stringify(answer)}`);
-  answer.forEach((value, k) => assert.ok(isClose(value, expected[k] ?? Number.NaN, share), `${formula} at k = ${k}: ${value}, mpmath ${expected[k]}`));
+  answer.forEach((value, k) => assert.ok(isClose(value, expected[k] ?? Number.NaN), `${formula} at k = ${k}: ${value}, mpmath ${expected[k]}`));
 }
 
 describe("TAYLOR of EXP whose start is below the normal doubles (#582)", () => {
@@ -57,7 +52,22 @@ describe("TAYLOR of EXP whose start is below the normal doubles (#582)", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-750+1E308*x)),0,1)", [[0]])[0], 0);
   });
 
-  it(`a variable power through EXP(g·LN f): ${VARIABLE_POWER[0]}`, () => checkReference(VARIABLE_POWER[0], VARIABLE_POWER[1], ROUTE_TOLERANCE));
+  // mpmath puts x's coefficient a ten-quadrillionth of a step past the half step between 2 and 3 steps of the grid.
+  it("answers a subnormal coefficient within one step of the grid", () =>
+    checkReference("=TAYLOR(LAMBDA(x,EXP(-745+4.37636648509868*x)),0,1)", [5e-324, 1.5e-323]));
+
+  // e^(a₀)·a₁³/6 is past the largest double's rounding midpoint, though within the limit of MAX_VALUE.
+  it("leaves a coefficient past the largest double to the plain recurrence's #NUM!", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-718.1+9.25929857020101E206*x)),0,3)", [[0]]), ["#NUM!"]);
+  });
+
+  // Each would answer 0, 1.9016849634750064E−18 on the scaled route: a parameter named EXP shadows it, a nonzero centre
+  // shifts the series with a rounding, and two terms of one degree sum with one.
+  ["=TAYLOR(LAMBDA(EXP,EXP(-750+1E308*EXP)),0,1)", "=TAYLOR(LAMBDA(x,EXP(-750+1E308*x)),1E-320,1)", "=TAYLOR(LAMBDA(x,EXP(-750+1E308*x+1E292*x)),0,1)"].forEach(
+    (formula) => {
+      it(`leaves ${formula} to the plain recurrence`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), [0, 0]));
+    },
+  );
 
   it("leaves EXP that a later step reads to the plain recurrence, which a division would lift", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-750+1E308*x)/1E-300),0,1)", [[0]]), [0, 0]);
@@ -89,7 +99,10 @@ describe("TAYLOR of EXP below the normal doubles against the same series shifted
       shifted.forEach((value, k) => {
         if (!Number.isFinite(value)) return;
         const expected = timesPowerOfTwo(value, -q);
-        assert.ok(isClose(answer[k] ?? Number.NaN, expected), `${label} at k = ${k}: ${answer[k]}, shifted ${expected}`);
+        assert.ok(
+          Math.abs((answer[k] ?? Number.NaN) - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + SUBNORMAL_STEP,
+          `${label} at k = ${k}: ${answer[k]}, shifted ${expected}`,
+        );
       });
     });
     // A trial the route does not vouch for checks nothing, so most must be answered.

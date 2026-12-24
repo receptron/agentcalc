@@ -162,12 +162,13 @@ export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms
   return consistent ? recovered : [...plain];
 }
 
-/** Every coefficient from the scaled route, each rounded once, where the route vouches for all of them; otherwise null.
- *  Unlike vouchedAnswer, an answer below the normal numbers stands, as its nearest double: only for a series no later
- *  step reads, since a division or difference there would lift the digits it lost. */
+/** Every coefficient from the scaled route, each rounded once, where the route vouches for all of them and their bounds
+ *  stay below the largest double; otherwise null. Unlike vouchedAnswer, an answer below the normal numbers stands, within
+ *  the limit of its value and one step of the subnormal grid: only for a series no later step reads, since a division or
+ *  difference there would lift the digits it lost. */
 export function scaledRecurrence(length: number, terms: ScaledTerms): number[] | null {
   const steps = boundedRecurrence(length, terms);
-  return steps.every(withinLimit) ? steps.map((step) => plainValue(step.value)) : null;
+  return steps.every((step) => isBelowCeiling(step) && withinLimit(step)) ? steps.map((step) => plainValue(step.value)) : null;
 }
 
 // A coefficient whose value plus its bound reaches this may be past the largest double: a double is finite only below

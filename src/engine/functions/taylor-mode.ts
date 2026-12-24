@@ -12,8 +12,6 @@ import {
   addSeries,
   constantSeries,
   divideSeries,
-  isConstantSeries,
-  lnSeries,
   multiplySeries,
   negateSeries,
   subtractSeries,
@@ -60,27 +58,15 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
   return recoveredAnswer(root, point, evaluate) ?? recoveredPower(root, point, evaluate) ?? answer;
 }
 
-/** The root EXP's, or root variable power's, series on the scaled route where its start e^{a_0} is below the normal
- *  doubles (underflowedExpSeries), under recoveredAnswer's gate; null otherwise. Tried whatever the plain answer, which
- *  there is a finite series of wrong zeros; only the root, since a later step would lift a coefficient's lost digits. */
+/** The root EXP's series on the scaled route where its start e^{a_0} is below the normal doubles
+ *  (underflowedExpSeries), under recoveredAnswer's gate; null otherwise. Tried whatever the plain answer, which there is
+ *  a finite series of wrong zeros; only the root, since a later step would lift a coefficient's lost digits. A variable
+ *  power is left out: its EXP reads LN f and a product, which are rounded, as exact. */
 function recoveredUnderflow(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
-  const exponent = rootExponent(root, point, evaluate);
-  const series = exponent === null ? null : underflowedExpSeries(exponent);
+  if (root.kind !== "call" || root.name !== "EXP" || !permitsRecovery(root.name, root.args, point)) return null;
+  const args = allSeries(root.args, evaluate);
+  const series = isSpreadsheetErrorValue(args) || args[0] === undefined ? null : underflowedExpSeries(args[0]);
   return series !== null && series.every(Number.isFinite) ? series : null;
-}
-
-/** The series whose EXP the root is: an EXP's argument, or exponent·LN(base) for a power whose exponent varies, where
- *  the operands are exact polynomials expanded at 0; null otherwise. */
-function rootExponent(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
-  const isExp = root.kind === "call" && root.name === "EXP" && permitsRecovery(root.name, root.args, point);
-  const operands = isExp ? root.args : powerOperands(root, point);
-  if (operands === null || point.x0 !== 0 || !operands.every((operand) => isExactPolynomial(operand, point.variable))) return null;
-  const args = allSeries(operands, evaluate);
-  if (isSpreadsheetErrorValue(args)) return null;
-  const [first = [], exponent = []] = args;
-  if (isExp) return first;
-  const lnBase = isConstantSeries(exponent) ? null : lnSeries(first);
-  return lnBase === null ? null : multiplySeries(exponent, lnBase);
 }
 
 /** The root power's series by the factored route, where the root is base^exponent or POWER(base, exponent) of two exact
