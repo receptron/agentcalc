@@ -39,8 +39,15 @@ const UNITS_ALLOWED = 1;
 const ORDINARY_DF = 2.5;
 const SMALL_DF = 0.001;
 const ROOT_SAMPLE = 0.7;
-// main's capped answer where the root is past the cap, the search's last point below it.
-const MAIN_CAP_ANSWER = 8.988465674311572e307;
+// #469's adjacent tails at ν = 0.1, both roots past the cap: the search's last point below it came near the first.
+const CAP_REACH_PAIR = [6.685954314150127e-32, 6.685954314150128e-32];
+const CAP_REACH_DF = 0.1;
+// ν across the polished range, each with a tail where the capped search's root crosses the cap.
+const CAP_CROSSING_DFS = [0.003, 0.05, 0.37, 0.9];
+// A tail whose root is past the cap at every ν above, and one whose root is below it.
+const CAP_CROSSING_LOW = Number.MIN_VALUE * 2 ** 60;
+const CAP_CROSSING_HIGH = 0.25;
+const BISECTION_STEPS = 2200;
 // A ν whose rate at a far t is as small as itself: the residual's error over it reaches t's digits.
 const TINY_DF = 1e-16;
 const FAR_T = 1e300;
@@ -196,6 +203,20 @@ const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
 const EXAMPLE_COUNT = 7;
 
+/** The largest tail whose capped root is the cap at ν, bisected between tails on either side of it. */
+function capCrossing(df: number): number {
+  const isAtCap = (q: number): boolean => cappedStudentUpperQuantile(q, df) === BRACKET_CAP;
+  const bracket = { past: CAP_CROSSING_LOW, below: CAP_CROSSING_HIGH };
+  Array.from({ length: BISECTION_STEPS }).forEach(() => {
+    const geometric = Math.sqrt(bracket.past) * Math.sqrt(bracket.below);
+    const middle = geometric > bracket.past && geometric < bracket.below && bracket.below > 2 * bracket.past ? geometric : (bracket.past + bracket.below) / 2;
+    if (middle <= bracket.past || middle >= bracket.below) return;
+    if (isAtCap(middle)) bracket.past = middle;
+    else bracket.below = middle;
+  });
+  return bracket.past;
+}
+
 /** How many doubles apart a and b are, both positive and finite. */
 function unitsApart(a: number, b: number): number {
   assert.ok(
@@ -268,7 +289,7 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
 
   it("keeps a capped search at its cap where the root is past it", () => {
     const [q, df] = [1e-300, SMALL_DF];
-    assert.equal(cappedStudentUpperQuantile(q, df), MAIN_CAP_ANSWER);
+    assert.equal(cappedStudentUpperQuantile(q, df), BRACKET_CAP);
   });
 
   it("leaves 0, an infinite or a NaN root as it is", () => {
@@ -416,6 +437,22 @@ describe("Student's t quantile at a fractional ν, a target read at its scale an
       const found = studentQuantile(q, df);
       if (t === undefined) return assert.ok(Number.isNaN(studentUpperQuantile(q, df)), `${q} at ν ${df}: ${found}`);
       assert.ok(-found > BRACKET_CAP && Math.abs(-found / t - 1) <= UNPOLISHED_RELATIVE_ERROR, `${q} at ν ${df}: ${found}`);
+    });
+  });
+});
+
+describe("a capped Student's t quantile whose root is past its cap (#469)", () => {
+  it("answers the cap for every root past it, so adjacent tails stay in order where the capped root crosses it", () => {
+    CAP_REACH_PAIR.forEach((q) => assert.equal(cappedStudentUpperQuantile(q, CAP_REACH_DF), BRACKET_CAP, `q ${q}`));
+    assert.ok(cappedStudentCritical(NEAR_CAP.level, NEAR_CAP.df) < BRACKET_CAP);
+    CAP_CROSSING_DFS.forEach((df) => {
+      const crossing = capCrossing(df);
+      assert.equal(cappedStudentUpperQuantile(crossing, df), BRACKET_CAP, `ν ${df}`);
+      assert.ok(cappedStudentUpperQuantile(nextAfter(crossing, 1), df) < BRACKET_CAP, `ν ${df}`);
+      assert.ok(
+        isOrderedAround(crossing, (q) => cappedStudentUpperQuantile(q, df), false),
+        `ν ${df}, q ${crossing}`,
+      );
     });
   });
 });
