@@ -267,7 +267,7 @@ const trialAt = (search: Search, at: Iterate, s: number[], penalties: Values): T
  *  or his last trial whatever it does. Missed where d is no descent direction or the budget ends the search. */
 function searched(search: Search, state: State, step: Step, penalties: Values): Found | Missed {
   const { at } = state;
-  const slope = dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties);
+  const slope = dot(at.gradient, step.d) - (step.shedShare ?? 1 - step.relaxation) * penalty(at.values, penalties);
   if (!(slope < 0)) return MISSED;
   const progress = { share: 1, s: step.d, expected: slope, rejectedTrial: false };
   for (const index of KRAFT_TRIAL_INDICES) {

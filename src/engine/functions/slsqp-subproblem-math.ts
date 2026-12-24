@@ -41,6 +41,8 @@ export type HeldSide = "lower" | "upper" | undefined;
 export interface Step {
   d: number[];
   relaxation: number;
+  // 1 − δ where δ is formed from it: 1 − (1 − share) rounds away a share far below a double's spacing at 1.
+  shedShare?: number;
   inequalityMultipliers: number[];
   equalityMultipliers: number[];
   heldSides?: HeldSide[];

@@ -100,7 +100,8 @@ function interiorStep(input: SubproblemInput, augmentedD: number[]): Step | unde
   const shed = Math.min(leastProgress(input, augmentedD), 1);
   const atShare = shed > 0 ? stepAtShare(input, shed) : undefined;
   const progress = atShare === undefined ? 0 : leastProgress(input, atShare.d);
-  return atShare && progress > 0 ? { ...atShare, relaxation: 1 - Math.min(shed, progress) } : undefined;
+  const shedShare = Math.min(shed, progress);
+  return atShare && progress > 0 ? { ...atShare, relaxation: 1 - shedShare, shedShare } : undefined;
 }
 
 /** The least share of a missed row's value its linearisation sheds along d (1 − δ at most), read from J·d alone so
@@ -127,7 +128,7 @@ function stepAtShare(input: SubproblemInput, share: number): Step | undefined {
     inequalityValues: input.inequalityValues.map((value) => (value > 0 ? value * share : value)),
     equalityValues: input.equalityValues.map((value) => value * share),
   });
-  return isSpreadsheetErrorValue(step) ? undefined : { ...step, relaxation: 1 - share, inconsistent: true };
+  return isSpreadsheetErrorValue(step) ? undefined : { ...step, relaxation: 1 - share, shedShare: share, inconsistent: true };
 }
 
 /** Σ λ·c over the missed rows: how hard the face's multipliers push δ toward 1. */

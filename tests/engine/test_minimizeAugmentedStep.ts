@@ -19,6 +19,14 @@ describe("MINIMIZE: an augmented step that reaches scipy's point in one move", (
     assert.ok(typeof x === "number" && Math.abs(x - 0.001) <= 1e-9, `x = ${String(x)}`);
   });
 
+  it("reads the share the step sheds, not 1 − δ, in the search's first-order change", () => {
+    // x86_64 scipy 1.18.1: status 0 at 1.8E-8, nit 1, for slope 11; for 23 its rounded share finds no descent (status 8).
+    [11, 23].forEach((slope) => {
+      const [x] = spilled(`=MINIMIZE(LAMBDA(p,0.000804*p),0,0,1.8E-8,,,,,,LAMBDA(p,1-p*${String(slope)}*2^(-27)-1.1*EXP(2E10*(p-1.8E-8))))`);
+      assert.ok(typeof x === "number" && Math.abs(x - 1.8e-8) <= 1e-12, `slope ${String(slope)}: x = ${String(x)}`);
+    });
+  });
+
   it("stops where the step after the search settles, before the next subproblem can fail", () => {
     // x86_64 scipy 1.18.1: status 0 at 0.99999999, nit 1.
     const [x] = spilled("=MINIMIZE(LAMBDA(p,p^2-p),0,0,1,,,,,,,LAMBDA(p,(1-p)^4*(1+4*p+10*p^2)))");

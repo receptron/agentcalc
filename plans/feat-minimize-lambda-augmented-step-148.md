@@ -28,7 +28,8 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     their coupling. h = 0 is taken with that solve's multipliers where they press δ onto its bound at least as hard as
     δ's curvature ρ² pulls it off. Otherwise h is the least share the augmented step, clamped into the box, itself
     sheds from a missed row, read from J·d (near δ = 1 the solver's 1 − δ is mostly rounding); a row whose value is within the rounding of its own J·d counts as
-    met. That step is permitted only where the solve succeeds and still lowers every missed row. Anything else is
+    met. That step is permitted only where the solve succeeds and still lowers every missed row. The step carries h
+    itself, and the search's first-order change reads it, since 1 − (1 − h) rounds away an h far below 1's spacing. Anything else is
     h = 0 with the augmented solve's multipliers, or `#NUM!` where that solve fails.
   - Every step is clamped into the box before slsqp reads it, as lsq clamps its solve.
   - With a constraint LAMBDA, Kraft's test after the search is taken before the next subproblem is solved, as scipy
