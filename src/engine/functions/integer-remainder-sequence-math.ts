@@ -77,17 +77,24 @@ export function reducedRemainder(a: IntegerPolynomial, b: IntegerPolynomial): bi
   return remainderOf(rest, b);
 }
 
-/** A primitive multiple of gcd(a, b): the higher-degree input reduced by the other, then the last member of the
- *  subresultant sequence of the two without its content. Its exact divisions bound the coefficients without a content
- *  gcd at every step, which dominates the work for long coefficients; the primitive sequence answers where a division
- *  is not exact. */
+/** The longest drop in degree the gcd's subresultant sequence takes: past it pseudo-division raises lc(b) to a high
+ *  power, where a reduced remainder costs nothing if lc(b) divides each coefficient taken out. */
+const LONGEST_SUBRESULTANT_DROP = 1;
+
+/** A primitive multiple of gcd(a, b): the subresultant sequence without cofactors, its last member without its
+ *  content. Its exact divisions bound the coefficients without a content gcd at every step, which dominates the work
+ *  for long coefficients. Where a member's degree drops by more than one, the pair is reduced instead and the sequence
+ *  starts again from the reduced pair; where a division is not exact, the primitive sequence answers. */
 export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
-  const [high, low] = a.length >= b.length ? [withoutContent(a), withoutContent(b)] : [withoutContent(b), withoutContent(a)];
-  if (low.length === 0) return high;
-  const first = withoutContent(reducedRemainder(high, low));
-  if (first.length === 0) return low;
-  const last = subresultantSequence(low, first, false);
-  return last === null ? primitiveSequenceGcd(low, first) : withoutContent(last.r);
+  const pair = a.length >= b.length ? { high: withoutContent(a), low: withoutContent(b) } : { high: withoutContent(b), low: withoutContent(a) };
+  while (pair.low.length > 0) {
+    const last = subresultantSequence(pair.high, pair.low, false, LONGEST_SUBRESULTANT_DROP);
+    if (last === null) return primitiveSequenceGcd(pair.high, pair.low);
+    if (!("paused" in last)) return withoutContent(last.r);
+    const [before, after] = last.paused;
+    [pair.high, pair.low] = [withoutContent(after), withoutContent(reducedRemainder(before, after))];
+  }
+  return pair.high;
 }
 
 /** The primitive remainder sequence: each remainder divided by its content. */
@@ -132,10 +139,19 @@ function nextMember(before: Cofactored, last: Cofactored, divisor: bigint): Cofa
 /** The last nonzero member r of the subresultant sequence of a and b, deg a ≥ deg b, b ≠ 0, with s·a + t·b = r: r is a
  *  multiple of gcd(a, b), and s and t the same multiple of the minimal cofactors. Null where a division the theory makes
  *  exact is not, which no input should reach. */
-export const subresultantCofactors = (a: IntegerPolynomial, b: IntegerPolynomial): Cofactored | null => subresultantSequence(a, b, true);
+export function subresultantCofactors(a: IntegerPolynomial, b: IntegerPolynomial): Cofactored | null {
+  const last = subresultantSequence(a, b, true, Number.POSITIVE_INFINITY);
+  return last === null || "paused" in last ? null : last;
+}
 
-/** The subresultant sequence's last nonzero member, with its cofactors when `withCofactors` (else they stay empty). */
-function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean): Cofactored | null {
+/** Where the sequence stopped before a drop in degree longer than it takes: the member before and the last. */
+interface Paused {
+  paused: readonly [bigint[], bigint[]];
+}
+
+/** The subresultant sequence's last nonzero member, with its cofactors when `withCofactors` (else they stay empty), or
+ *  where it paused before a drop in degree longer than `longestDrop`. */
+function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean, longestDrop: number): Cofactored | Paused | null {
   const unit = withCofactors ? [1n] : [];
   const state: { before: Cofactored; last: Cofactored; g: bigint; h: bigint } = {
     before: { r: [...a], s: unit, t: [] },
@@ -144,6 +160,7 @@ function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCo
     h: 1n,
   };
   while (state.last.r.length > 1) {
+    if (state.before.r.length - state.last.r.length > longestDrop) return { paused: [state.before.r, state.last.r] };
     const delta = BigInt(state.before.r.length - state.last.r.length);
     const next = nextMember(state.before, state.last, state.g * state.h ** delta);
     if (next === null) return null;

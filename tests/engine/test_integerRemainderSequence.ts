@@ -139,6 +139,8 @@ describe("integer-remainder-sequence-math", () => {
   });
   it("takes out the gcd's content: x² + 1 with 2x + 1 leaves 1, not 5", () => {
     assert.deepEqual(primitiveGcd([1n, 0n, 1n], [1n, 2n]), [1n]);
+    // x³ + 3x + 1 with x² + 2: the remainder x + 1, then 3.
+    assert.deepEqual(primitiveGcd([1n, 3n, 0n, 1n], [2n, 0n, 1n]), [1n]);
   });
   it("forms s·a + t·b = r for drawn integer pairs, of equal degrees and of degree drops, declining none", () => {
     forTrials(SEED, TRIALS, (random) => {
@@ -177,6 +179,10 @@ describe("the issue's dense degree-60 cells answer", () => {
   it("POLYGCD of two long polynomials differing by a large constant is 1", () => {
     const shared = Array.from({ length: 2 * LONG_PAIRS }, (_, k) => (k === 0 ? 0 : 1));
     assert.equal(answerOf(`=POLYGCD({${["1E+150", ...shared.slice(1)].join(",")}},{${shared.join(",")}})`), 1);
+  });
+  it("POLYGCD of two long polynomials whose difference is short is 1", () => {
+    const tail = Array.from({ length: LONG_PAIRS - 1 }, () => [1, "1E+150"]).flat();
+    assert.equal(answerOf(`=POLYGCD({3,2E+150,${tail.join(",")}},{2,1E+150,${tail.join(",")}})`), 1);
   });
   it("POLYGCD of coprime degree-60 polynomials with coefficients far apart in size is 1", () => {
     const [a, b] = [drawnCoefficients(), drawnCoefficients()];
