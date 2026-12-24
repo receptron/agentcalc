@@ -43,6 +43,17 @@ export function nearOneExponent(values: readonly number[]): number {
   return exponent === null ? 0 : evenBelow(exponent);
 }
 
+/** A value fitted over a column divided by 2^exponent, back in the column's own units: an exact step. */
+export const inColumnUnits = (value: number, exponents: readonly number[], column: number): number => timesPowerOfTwo(value, -(exponents[column] ?? 0));
+
+/** Each column's power of two near 1, over rows that hold one value per column. */
+export const rowColumnExponents = (rows: readonly (readonly number[])[]): number[] =>
+  (rows[0] ?? []).map((_, column) => nearOneExponent(rows.map((row) => row[column] ?? 0)));
+
+/** One row's values, each divided by its column's power of two: an exact step. */
+export const scaledRow = (row: readonly number[], exponents: readonly number[]): number[] =>
+  row.map((value, column) => timesPowerOfTwo(value, -(exponents[column] ?? 0)));
+
 /** `values` divided by 2^exponent. */
 export const scaledBy = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
 
