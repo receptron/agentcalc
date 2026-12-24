@@ -1,6 +1,6 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525): every variance is a sum of
-// squares in the coefficients' coordinates, cluster's and HAC's rows summed exactly first. The reference diagonals are
-// exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// squares in the coefficients' coordinates, cluster's and HAC's rows summed exactly in the basis first. The reference
+// diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -20,6 +20,11 @@ const LARGE_OFFSET = 2 ** 40;
 // Scores of ±1e154 in a window of two cancel; alone at the ends each squares to 1e308 over the window's 2.
 const HALF_LARGE = 5e153;
 const LARGE_VARIANCE = 1e308;
+// Each start puts the clustered Wald test's three group scores at zero and an opposite pair.
+const RANK_ONE_STARTS = [7, 10, 18, 32, 48];
+// Rows 5 and 6 alone carry the cross term, far below the variances the other rows give.
+const HUGE_RESIDUAL = 6e150;
+const TINY_RESIDUAL = 6e-50;
 // The issue's constant: half the first cell's residual in each of two clusters, times CRV1's 2·7/4.
 const ISSUE_CONSTANT_ERROR = Math.sqrt(1.75) * ISSUE_SMALL;
 
@@ -74,6 +79,23 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
     });
   });
 
+  it("answers DID's clustered constant error, t and p where the first cell's residuals are tiny", () => {
+    const cells = [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ];
+    const offsets = [ISSUE_SMALL, 2, 3, 4];
+    const rows = [1, -1].flatMap((sign, group) => cells.map(([treated, post], cell) => [1 + sign * (offsets[cell] ?? 0), treated ?? 0, post ?? 0, group + 1]));
+    const constant = spilledBeside("=DID(A1:A8,B1:B8,C1:C8,,D1:D8)", rows)[1] ?? [];
+    assert.equal(constant[2], ISSUE_CONSTANT_ERROR);
+    assert.equal(typeof constant[3], "number");
+    assert.equal(typeof constant[4], "number");
+  });
+});
+
+describe("a sandwich covariance where the scores cancel exactly or pass the number range (#525)", () => {
   it("gives a cluster whose scores cancel exactly an error of 0, at any x offset", () => {
     [0, LARGE_OFFSET].forEach((offset) => {
       const rows = [2, -1, 2, 2, -1, 2].map((y, row) => [y, offset + (row % GROUP_SIZE), row < GROUP_SIZE ? 1 : 2]);
@@ -84,7 +106,7 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
 
   it("answers #NUM! for a clustered Wald test whose group scores have rank 1", () => {
     const residuals = [1, -2, 1, 1, 0, 2, -1, 0, -2];
-    [7, 10].forEach((first) => {
+    RANK_ONE_STARTS.forEach((first) => {
       const rows = residuals.map((residual, row) => [1 + residual, 1, first + (row % GROUP_SIZE), Math.floor(row / GROUP_SIZE) + 1]);
       const table = spilledBeside('=OLS(A1:A9,B1:C9,FALSE,FALSE,"cluster",D1:D9)', rows);
       assert.equal(table.find((row) => row[0] === "F-statistic")?.[1], "#NUM!", `x from ${first}`);
@@ -100,18 +122,27 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
     assert.equal(diagonalOf(covariance, "hac")[0], LARGE_VARIANCE);
   });
 
-  it("answers DID's clustered constant error, t and p where the first cell's residuals are tiny", () => {
-    const cells = [
-      [0, 0],
-      [1, 0],
-      [0, 1],
-      [1, 1],
+  it("gives a cluster whose residuals cancel within each group at a constant x an error of 0", () => {
+    const rows = [2, 3, -2, 2, 3, -2].map((y, row) => [y, row < GROUP_SIZE ? 0 : 1, row < GROUP_SIZE ? 1 : 2]);
+    const [, constant, slope] = spilledBeside('=OLS(A1:A6,B1:B6,TRUE,FALSE,"cluster",C1:C6)', rows);
+    assert.deepEqual([constant?.[2], slope?.[2], constant?.[3], slope?.[3]], [0, 0, "#NUM!", "#NUM!"]);
+  });
+
+  it("gives HC a constant that is a mean of identical outcomes an error of 0", () => {
+    HC_TYPES.forEach((type) => {
+      const rows = [1, 1, 2, 0, 1].map((y, row) => [y, row < 2 ? 0 : 1]);
+      const [, constant] = spilledBeside(`=OLS(A1:A5,B1:B5,TRUE,FALSE,"${type}")`, rows);
+      assert.deepEqual([constant?.[2], constant?.[3]], [0, "#NUM!"], type);
+    });
+  });
+
+  it("keeps a cross covariance far smaller than the variances beside it", () => {
+    const columns = [
+      [1, -1, 0, 0, 1, -1, 1, -1],
+      [0, 0, 1, -1, 1, -1, -1, 1],
     ];
-    const offsets = [ISSUE_SMALL, 2, 3, 4];
-    const rows = [1, -1].flatMap((sign, group) => cells.map(([treated, post], cell) => [1 + sign * (offsets[cell] ?? 0), treated ?? 0, post ?? 0, group + 1]));
-    const constant = spilledBeside("=DID(A1:A8,B1:B8,C1:C8,,D1:D8)", rows)[1] ?? [];
-    assert.equal(constant[2], ISSUE_CONSTANT_ERROR);
-    assert.equal(typeof constant[3], "number");
-    assert.equal(typeof constant[4], "number");
+    const residuals = [HUGE_RESIDUAL, HUGE_RESIDUAL, HUGE_RESIDUAL, HUGE_RESIDUAL, TINY_RESIDUAL, TINY_RESIDUAL, 0, 0];
+    const covariance = scoreCovariance(columns, residuals, false, { kind: "hac", maxLags: 0, corrected: false });
+    assert.ok(Array.isArray(covariance) && (covariance[0]?.[1] ?? 0) > 0);
   });
 });

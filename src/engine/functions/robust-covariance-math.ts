@@ -8,11 +8,10 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { orthogonalise, unitUpperInverse, type Orthogonalised, type Regression, type RegressionData } from "./linest-math";
+import { orthogonalise, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import { timesPowerOfTwo } from "./scaledNumber";
-import { compensatedDot } from "./compensatedDot";
+import { influenceRows, isSingularToRounding, weightedGram } from "./score-rows-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -37,55 +36,6 @@ function residualWeights(residuals: readonly number[], hats: readonly number[], 
   return squares.map((square, row) => square / (1 - (hats[row] ?? 0)) ** power);
 }
 
-/** A fit's orthogonal basis, its squared lengths D and its unit upper-triangular R. */
-type BasisFit = Pick<Orthogonalised, "basis" | "squaredLengths" | "r">;
-
-/** Each observation's score in the basis' coordinates: basisⱼᵢ · factorᵢ / Dⱼ. */
-export const basisScores = (fit: BasisFit, factors: readonly number[]): number[][] =>
-  factors.map((factor, row) => fit.basis.map((column, j) => ((column[row] ?? 0) * factor) / (fit.squaredLengths[j] ?? 1)));
-
-/** Rows in the basis' coordinates taken into the coefficients' by R⁻¹. Summed there, a variance is a sum of
- *  squares, so a small one is not lost among larger terms that cancel. */
-function intoCoefficients(r: number[][], rows: readonly number[][]): number[][] {
-  const toCoefficients = unitUpperInverse(r);
-  return rows.map((row) => toCoefficients.map((weights) => dot(weights, row)));
-}
-
-/** Rows whose every coordinate is an exact sum, given as its partials, taken into the coefficients' coordinates by R⁻¹
- *  in one compensated dot product each, so a sum that cancels to 0 stays 0 and one that nearly cancels keeps its digits. */
-export function partialsIntoCoefficients(r: number[][], rows: readonly (readonly number[][])[]): number[][] {
-  const toCoefficients = unitUpperInverse(r);
-  return rows.map((row) =>
-    toCoefficients.map((weights) =>
-      compensatedDot(
-        row.flatMap((partials, j) => partials.map(() => weights[j] ?? 0)),
-        row.flat(),
-      ),
-    ),
-  );
-}
-
-/** Each observation's basis score taken into the coefficients' coordinates. */
-const coefficientScores = (fit: BasisFit, factors: readonly number[]): number[][] => intoCoefficients(fit.r, basisScores(fit, factors));
-
-/** Σᵢ ωᵢ uᵢ uᵢᵀ over the scores u. */
-const weightedOuterSum = (scores: readonly number[][], weights: readonly number[], size: number): number[][] =>
-  Array.from({ length: size }, (_, j) =>
-    Array.from({ length: size }, (_cell, l) => scores.reduce((sum, score, i) => sum + (weights[i] ?? 0) * (score[j] ?? 0) * (score[l] ?? 0), 0)),
-  );
-
-const binadeOf = (value: number): number => (value === 0 ? 0 : Math.floor(Math.log2(Math.abs(value))));
-
-/** Σᵢ uᵢuᵢᵀ times `factor`, each coordinate brought near 1 by a power of two while summed, so no product overflows
- *  or underflows before the answer itself would. */
-export function scaledGram(rows: readonly number[][], size: number, factor: number): number[][] {
-  const exponents = Array.from({ length: size }, (_, j) => binadeOf(rows.reduce((largest, row) => Math.max(largest, Math.abs(row[j] ?? 0)), 0)));
-  const scaled = rows.map((row) => exponents.map((exponent, j) => timesPowerOfTwo(row[j] ?? 0, -exponent)));
-  return exponents.map((ofJ, j) =>
-    exponents.map((ofL, l) => timesPowerOfTwo(factor * scaled.reduce((sum, row) => sum + (row[j] ?? 0) * (row[l] ?? 0), 0), ofJ + ofL)),
-  );
-}
-
 /** A·M·Aᵀ. */
 export function congruent(a: readonly number[][], m: readonly number[][]): number[][] {
   const am = a.map(
@@ -108,22 +58,18 @@ export function robustCovariance(design: number[][], residuals: readonly number[
   if (df <= 0) return NUM_ERROR;
   const weights = residualWeights(residuals, leverages(fit.basis, fit.squaredLengths, residuals.length), type, df);
   if (isSpreadsheetErrorValue(weights)) return weights;
-  return weightedOuterSum(
-    coefficientScores(
-      fit,
-      residuals.map(() => 1),
-    ),
-    weights,
-    fit.basis.length,
-  );
+  return weightedGram(influenceRows(fit, residuals.length), weights, fit.basis.length, 1);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
- *  robust `fvalue`; none to test, or a covariance that has no inverse (a perfect fit), is #NUM!. */
+ *  robust `fvalue`; none to test, or a covariance singular to rounding (a perfect fit, or fewer groups' scores than
+ *  tests), is #NUM!. */
 export function waldF(coefficients: readonly number[], covariance: readonly number[][], first: number): Read<number> {
   const tested = coefficients.slice(first);
   if (tested.length === 0) return NUM_ERROR;
-  const inverted = inverse(covariance.slice(first).map((row) => row.slice(first)));
+  const block = covariance.slice(first).map((row) => row.slice(first));
+  if (isSingularToRounding(block)) return NUM_ERROR;
+  const inverted = inverse(block);
   if (isSpreadsheetErrorValue(inverted)) return NUM_ERROR;
   return (
     dot(
