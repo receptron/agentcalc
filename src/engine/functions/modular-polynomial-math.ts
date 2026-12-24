@@ -71,13 +71,20 @@ export function gcdMod(a: readonly number[], b: readonly number[], p: number): M
 // The largest prime below 2^26, so every product of two residues is an exact double.
 export const COPRIMALITY_PRIME = 67108859;
 
-/** Whether integer polynomials a and b are proved coprime modulo COPRIMALITY_PRIME: a common factor over the integers
- *  stays one modulo a prime dividing neither leading coefficient, so a constant gcd there proves them coprime. False
- *  where it cannot tell. */
-export function integersProvedCoprime(a: readonly bigint[], b: readonly bigint[]): boolean {
-  const [left, right] = [fromCoefficients(a, COPRIMALITY_PRIME), fromCoefficients(b, COPRIMALITY_PRIME)];
-  return left.length === a.length && right.length === b.length && gcdMod(left, right, COPRIMALITY_PRIME).length === 1;
+// The next prime below it: a pair whose gcd modulo the first keeps a factor the integers do not share is tried again.
+const SECOND_COPRIMALITY_PRIME = 67108837;
+
+/** Whether integer polynomials a and b are proved coprime modulo the prime p: a common factor over the integers stays
+ *  one modulo a prime dividing neither leading coefficient, so a constant gcd there proves them coprime. */
+function provedCoprimeModulo(a: readonly bigint[], b: readonly bigint[], p: number): boolean {
+  const [left, right] = [fromCoefficients(a, p), fromCoefficients(b, p)];
+  return left.length === a.length && right.length === b.length && gcdMod(left, right, p).length === 1;
 }
+
+/** Whether integer polynomials a and b are proved coprime modulo COPRIMALITY_PRIME or the prime below it. False where
+ *  neither can tell. */
+export const integersProvedCoprime = (a: readonly bigint[], b: readonly bigint[]): boolean =>
+  [COPRIMALITY_PRIME, SECOND_COPRIMALITY_PRIME].some((p) => provedCoprimeModulo(a, b, p));
 
 /** s and t with s·a + t·b ≡ 1 (mod p), for a and b coprime mod p. */
 export function bezoutMod(a: readonly number[], b: readonly number[], p: number): { s: ModularPolynomial; t: ModularPolynomial } {

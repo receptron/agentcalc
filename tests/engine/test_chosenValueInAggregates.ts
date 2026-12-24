@@ -124,6 +124,7 @@ describe("chosenReading", () => {
       decidingKind: (_, call) => (call.includes(":") && call.startsWith("IF(A") ? "array" : "values"),
       mayAnswerTable: () => false,
       takesArgumentCount: (name, count) => count >= 2 && (name !== "IF" || count <= 3),
+      surelyAnswersTable: () => false,
     });
 
   it("names the argument chosen, or the value answered", () => {
