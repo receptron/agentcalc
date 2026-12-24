@@ -4,13 +4,16 @@
 
 - New: `INTEG.TEXT` integrates whole powers and products of `SINH` and `COSH` of linear angles, alone or times a polynomial, by the product-to-sum formulas as it does `SIN` and `COS`: `=INTEG.TEXT(LAMBDA(x, SINH(x)^2))` is `"-(1/2*x) + 1/4*SINH(2*x)"`, where it was `#N/A`; a polynomial times one such call, or one `SIN` or `COS`, written to the power 1 (`x*SIN(x)^1`) is integrated too, where it was `#N/A` (part of [#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates whole powers from 3 to 12 of `TAN`, `COT`, `SEC`, `CSC` and `TANH` of a linear u by the reduction formulas: `=INTEG.TEXT(LAMBDA(x, TAN(x)^3))` is `"1/2*TAN(x)^2 + LN(ABS(COS(x)))"`, where it was `#N/A` (part of [#128](https://github.com/receptron/agentcalc/issues/128)).
+- Fixed: a formula joining to text an operand with thousands of bracketed parts or calls (`=POWER(1,1)+…+POWER(1,1)&2`) spent time growing with the square of their count in finding the parts beside the `&`. The `&` reader now finds each part's closing bracket in one pass and translates the parts in one join, and the answer is unchanged ([#519](https://github.com/receptron/agentcalc/issues/519)).
 - Fixed: Student's t quantile at a fractional ν reads a tail below the smallest normal double at a power-of-two scale,
   so it is polished to mpmath's root and its side of the largest double is read correctly:
   `=DIST("t",3.60002525430521E-309,{0.999,0,1},"ppf")` answered from a logarithmic fallback far from the root and is
   now the root just below the largest double, and `=DIST("t",7.319422587321E-309,{0.998,0,1},"ppf")`, whose root is
   past it, is `#NUM!` instead of a finite value. Within that range of ν, the two-tailed quantile of a p by twice the
   smallest normal double no longer reverses beside the next p (`T.INV.2T` itself truncates ν to a whole number). A t critical value from the closed form is polished as the search's is, so
-  adjacent levels where that form takes over come in order. `DIST("t",0.49999999999999994,…,"ppf")` at a tiny ν,
+  adjacent levels where that form takes over come in order, and so do `BAYES.NORMAL`'s where that form's critical
+  value turns subnormal. A scaled quantile whose root is just past the largest double is placed by the polish step
+  there rather than a logarithm, so it is mpmath's double. `DIST("t",0.49999999999999994,…,"ppf")` at a tiny ν,
   whose root is past 2^1023, is pinned as that root ([#469](https://github.com/receptron/agentcalc/issues/469),
   [#470](https://github.com/receptron/agentcalc/issues/470), [#151](https://github.com/receptron/agentcalc/issues/151)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).
@@ -33,6 +36,12 @@
 - Fixed: a function taking one value, given as a whole argument a call that answers one cell (`=ROMAN(499,RANDARRAY(1,1,0,4,TRUE))`, `ABS(SEQUENCE(1,1,-2))`, a `LET` drawing `RAND()`), calculated that call twice and answered from the second calculation; it now calculates it once. MATCH over an array of lookup values does the same for a text or logical match type (`CONCAT("1")`, `TEXT(RAND(),"0")`), as it did for a numeric one. Still calculated twice: a call inside a larger argument (`ABS(RANDARRAY(1,1)+1)`), one written again in the call, one beside a callback or any bare name (a LET's local name included) or in a Database function, one an early error check reads (a refused empty argument, a range place's error), and one whose value is an error, so the error's report is unchanged (part of [#228](https://github.com/receptron/agentcalc/issues/228))
 - Fixed: AGGREGATE with functions 1–13 read a choice in its fourth argument ahead, though that reading decided nothing, and then read it again (`=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}))` drew twice and answered from the second draw). A choice written only with literals, operators and IF, CHOOSE, IFERROR, IFNA, AND, OR, NOT, RAND and RANDBETWEEN, beside arguments that are references, is no longer read ahead. Any other choice, and one beside another calculated argument, keeps its reading ahead; an eligible one-value choice with errors left out may still be read again (part of [#279](https://github.com/receptron/agentcalc/issues/279))
 - New: `GAUSSIAN.MIXTURE(data, k, [covariance], [part], [seed])`, a Gaussian mixture fitted by EM from a k-means start as scikit-learn's `GaussianMixture(init_params="kmeans")` fits it, with full, tied, diag or spherical covariances; parts labels, proba, means, covariances, weights, bic, aic, score, converged and n_iter (part of [#401](https://github.com/receptron/agentcalc/issues/401)).
+- Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q with a lower end above -1 could be a few steps of the
+  smallest double from mpmath's root: the CDF there is itself subnormal, too coarse to tell the doubles near the root
+  apart, so `=DIST("truncnorm",3*2^-1074,{-2^-1074,10},"ppf")` was 6·2^-1074 where the root rounds to 3·2^-1074. The
+  root is then a step of a few times the smallest normal double at most from the lower end, across which the density is flat, so it is formed as that end plus
+  q over the density, scaled so that neither part rounds to the subnormals before the end, and held at or below the
+  quantile of the smallest normal q ([#514](https://github.com/receptron/agentcalc/issues/514)).
 - Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q with a lower end at or below -1 is mpmath's root or a
   neighbour of it. The CDF near such a root is itself subnormal and falls exponentially, so one step of it spans many
   doubles: the search stopped on a plateau, and `=DIST("truncnorm",4.9406564584124654E-324,{-100,-1},"ppf")` was

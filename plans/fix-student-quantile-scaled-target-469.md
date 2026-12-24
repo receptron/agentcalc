@@ -26,6 +26,15 @@
   scale of at least 1, so DIST's t quantile at scale 1 is `#NUM!` there instead of a finite value from the logarithmic
   fallback. Above the polished range the search's verdict at its cap comes from a rounded tail, so the fallback stays.
 - `criticalOfLevel`: polishes the closed form's t on the mass at the level's scale.
+- `subnormalStudentCritical` divides the level by f(0) as the polished root reads it: the rounded f(0) over one plus
+  the polish step at a power-of-two t where the mass is linear, where the step is the same at every t. A subnormal
+  critical value then meets the polished normal ones in order.
+- `upperCritical` and `twoTailCritical` carry, for a critical value past the largest double, the polish step from
+  there toward the root (`upperShareFromLargest`, `twoTailShareFromLargest`, built on the same tail targets as the
+  searches). Where that step is within 2^-30, `studentReach` answers scale·MAX·(1 + step), so a scaled root just past
+  the largest double is mpmath's double. Farther out the logarithm stays.
+- The own-series ratio's sign-only limit is e^680, so e^limit times the series sum stays inside the double-double
+  splitter's range.
 
 ## Left for later (#469)
 
@@ -44,4 +53,8 @@
   across the closed-form crossover.
 - DIST's t quantile past the largest double at scale 1 is `#NUM!`, and finite at a scale that brings it back.
 - A scaled normal target's residual equals the unscaled one within the residual's error bound.
+- Fixture groups `scaledReaches` (DIST's scaled quantiles whose root is just past or below the largest double) and
+  `posteriorLinearCriticals` (BAYES.NORMAL's adjacent levels where the linear critical value turns subnormal): the
+  engine equals mpmath and keeps each pair in order.
+- A scaled far residual whose ratio passes e^690 keeps a positive certain share.
 - Reverting either the two-tail scale or the closed-form polish turns its tests red.
