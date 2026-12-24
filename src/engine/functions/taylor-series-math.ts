@@ -8,7 +8,7 @@
  */
 
 import { twoProduct, twoSum } from "./double-double-math";
-import { exactPowerSeries } from "./exact-power-series-math";
+import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
@@ -109,7 +109,7 @@ export function lnSeries(a: Series): Series | null {
   );
 }
 
-// Below this a^r's start has left the normal numbers and carries few of its digits, and the exact route is not taken.
+// Below this a product has left the normal numbers and carries few of its digits.
 const SMALLEST_NORMAL = 2.2250738585072014e-308;
 // A plain weight may move its step by at most this fraction of the step's size.
 const SCALED_ERROR_LIMIT = 2 ** -40;
@@ -121,14 +121,14 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
- *  power is not finite answers null; one whose power is 0 or subnormal, or a term that is not finite, leaves the plain
- *  series. */
+ *  power is not finite answers null; one whose power is 0, or a term that is not finite, leaves the plain series, as does
+ *  one whose power is below the normal numbers and not formed exactly (`startPowerIsExact`). */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
   if (!plain.lost) return plain.series;
-  const exactlyWorkable = isNormal(p0) && Number.isFinite(r) && a.every(Number.isFinite);
+  const exactlyWorkable = (isNormal(p0) || (p0 !== 0 && startPowerIsExact(at(a, 0), r))) && Number.isFinite(r) && a.every(Number.isFinite);
   return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
 }
 
