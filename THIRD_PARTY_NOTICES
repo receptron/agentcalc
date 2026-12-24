@@ -334,6 +334,10 @@ licensed under the BSD 3-Clause License:
 - src/engine/functions/shaped-families.ts, location-scale-families.ts and distribution-fit-families.ts, from the
   private methods of scipy.stats' distributions
 - src/engine/functions/sobol-directions.ts, data generated from scipy.stats.qmc's Sobol direction numbers (Joe and Kuo)
+- src/engine/functions/lbfgsb-math.ts, from the unbounded path of mainlb, cauchy, formk, subsm, lnsrlb, matupd and
+  formt in scipy/optimize/src/lbfgsb.c (SciPy's translation of L-BFGS-B 3.0 by Ciyou Zhu, Richard Byrd, Peihuang Lu,
+  Jorge Nocedal and Jose Luis Morales) and _minimize_lbfgsb in scipy/optimize/_lbfgsb_py.py, with the NaN handling of
+  its projgr and dcsrch
 
 The ported code was translated from Python and C to TypeScript.
 
@@ -697,6 +701,9 @@ licensed under the BSD 3-Clause License:
   sklearn/utils/_array_api.py
 - src/engine/functions/mixture-kmeans-math.ts, from KMeans.fit, _kmeans_plusplus and _kmeans_single_lloyd in
   sklearn/cluster/_kmeans.py, sklearn/cluster/_k_means_common.pyx and sklearn/cluster/_k_means_lloyd.pyx
+- src/engine/functions/mlp-math.ts, from _forward_pass, _backprop, _fit_lbfgs, _pack and _unpack in
+  sklearn/neural_network/_multilayer_perceptron.py and the activations, derivatives and losses in
+  sklearn/neural_network/_base.py
 
 The ported code was translated from Cython and Python to TypeScript.
 
