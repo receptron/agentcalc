@@ -53,7 +53,7 @@ export const keptKey = (text: string): string => stripOuterParens(text.trim()).t
 const WHOLE_NAME_SOURCE = String.raw`[\p{L}_\\][\p{L}\p{N}_.]*`;
 const WHOLE_NAME = new RegExp(WHOLE_NAME_SOURCE, "gu");
 // What follows a sheet qualifier written bare, alone or a 3-D span's first sheet (`DSUM!A2`, `DSUM:'My Sheet'!A2`).
-const QUALIFIER_END = new RegExp(String.raw`(?::(?:${WHOLE_NAME_SOURCE}|'[^']*'))?!`, "uy");
+const QUALIFIER_END = new RegExp(String.raw`(?::(?:${WHOLE_NAME_SOURCE}|'(?:[^']|'')+'))?!`, "uy");
 
 /** Every whole name in the blanked text but sheet qualifiers, which name a sheet and never a function. */
 const namesBeyondSheets = (blanked: string): string[] =>

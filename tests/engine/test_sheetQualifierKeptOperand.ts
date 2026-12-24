@@ -29,7 +29,17 @@ function drawnOn(sheetName: string, formula: string, name: string, draws: readon
 
 describe("keepsOperand reads a sheet qualifier as a sheet", () => {
   it("keeps an operand reading a sheet named like a Database or chart function, alone or in a 3-D span", () => {
-    const kept = ["DSUM!A2", "IF(RAND()<0.5,1,DSUM!A2)", "SPARKLINE!A1", "'DSUM'!A2", "DSUM:Sheet2!A1", "Jan:DSUM!A1", "DSUM:'My Sheet'!A1", "#REF!+1"];
+    const kept = [
+      "DSUM!A2",
+      "IF(RAND()<0.5,1,DSUM!A2)",
+      "SPARKLINE!A1",
+      "'DSUM'!A2",
+      "DSUM:Sheet2!A1",
+      "Jan:DSUM!A1",
+      "DSUM:'My Sheet'!A1",
+      "DSUM:'It''s'!A1",
+      "#REF!+1",
+    ];
     kept.forEach((text) => assert.equal(keepsOperand(text), true, text));
   });
   it("still refuses a Database or chart function called, bound or handed as a callback", () => {

@@ -24,4 +24,5 @@ beside it was calculated twice (`=ROMAN(LAMBDA!A4*125-1,RANDARRAY(1,1))`).
   once; a missing sheet keeps `#REF!` without a draw; ROMAN beside `LAMBDA!A4` draws once. The kept and one-draw
   cases fail on main.
 - Old against new over generated operand texts: `keepsOperand` only turns from false to true, and only for texts with
-  a refused name written as a sheet qualifier.
+  a refused name followed by a qualifier-shaped suffix (`!`, or `:` with a sheet and `!`); a suffix that is no valid
+  span (`DSUM:A1!B2`) is skipped too, and its rewrite is still refused by the known-sheet check.
