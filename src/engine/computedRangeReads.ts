@@ -89,31 +89,72 @@ export const operandKeeper =
     if (!isSpreadsheetErrorValue(lone) && keepsOperand(text)) values.set(key, value);
   };
 
+/** Whether a whole argument of `name`'s call keeps the value its first served reading draws, for the call's later
+ *  readings: it calls something that answers anew, is written once in the call, every name in it is a call `keptCall`
+ *  permits and no chart, and no other argument may hand a callback whose body could come to read like it. */
+const keepsDrawn = (name: string, args: readonly string[], arg: string): boolean => {
+  const key = keptKey(arg);
+  const others = args.filter((other) => keptKey(other) !== key);
+  if (!keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return false;
+  return calledNames(blankedLiterals(arg)).some(answersAnew) && keepsDrawnNames(arg);
+};
+
+/** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
+const keepsDrawnNames = (text: string): boolean =>
+  writtenNames(text).every(
+    (written) => !isBareName(written) && (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
+  );
+
+/** The keys of the whole arguments of `name`'s call that `keepsDrawn` permits. */
+export const drawnArgumentKeys = (name: string, args: readonly string[]): ReadonlySet<string> =>
+  new Set(args.filter((arg) => keepsDrawn(name, args, arg)).map(keptKey));
+
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 
 type Reader<T> = (text: string) => T;
 
-function fromValues(values: ReadonlyMap<string, FormulaValue> | undefined) {
+function fromValues(found: (text: string) => FormulaValue | undefined, enabled: boolean) {
   return <T>(read: Reader<T> | undefined, project: (value: FormulaValue) => T, calledOnly = false) => {
-    if (!values || !read) return read;
+    if (!enabled || !read) return read;
     return (text: string): T => {
-      const value = values.get(keptKey(text));
-      return value === undefined || (calledOnly && !answersTable(text)) ? read(text) : project(value);
+      if (calledOnly && !answersTable(text)) return read(text);
+      const value = found(text);
+      return value === undefined ? read(text) : project(value);
     };
+  };
+}
+
+/** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
+ *  an error included, so no later reading of the call draws again. */
+function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: ReadonlySet<string>) {
+  const kept = new Map(values);
+  const tried = new Set<string>();
+  return (text: string): FormulaValue | undefined => {
+    const key = keptKey(text);
+    if (kept.has(key) || !drawnKeys.has(key) || tried.has(key) || !context.evaluateKeepingBlanks) return kept.get(key);
+    tried.add(key);
+    const value = context.evaluateKeepingBlanks(text);
+    kept.set(key, value);
+    return kept.get(key);
   };
 }
 
 // Only calls that answer tables go through evaluation in the flat range and criteria readers.
 // The one-cell table readers need shape information the ordinary evaluation already collapsed.
-export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>): EvaluatorContext {
-  if (!values.size) return context;
-  const whole = fromValues(context.evaluateValue && values);
-  const kept = fromValues(context.evaluateValue && context.evaluateKeepingBlanks && values);
+export function withComputedRanges(
+  context: EvaluatorContext,
+  values: ReadonlyMap<string, FormulaValue>,
+  drawnKeys: ReadonlySet<string> = new Set(),
+): EvaluatorContext {
+  if (!values.size && !drawnKeys.size) return context;
+  const found = keptFinder(context, values, drawnKeys);
+  const whole = fromValues(found, context.evaluateValue !== undefined);
+  const kept = fromValues(found, context.evaluateValue !== undefined && context.evaluateKeepingBlanks !== undefined);
   return {
     ...context,
     evaluateFormula: (text) => {
-      const value = values.get(keptKey(text));
+      const value = found(text);
       return value === undefined ? context.evaluateFormula(text) : scalarOf(blankElementsAsZero(value));
     },
     evaluateValue: whole(context.evaluateValue, blankElementsAsZero),
