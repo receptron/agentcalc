@@ -118,7 +118,7 @@ function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, r
 function exactScoreCovariance({ exact, factors }: ExactScoreInputs, rule: ScoreRule, size: number): Read<number[][] | null> {
   const factor = sumsFactor(rule, factors.integers.length, size);
   if (isSpreadsheetErrorValue(factor)) return factor;
-  const scores = coefficientScores(exact, exactSums(designRows(exact, factors), rule, size));
+  const scores = coefficientScores(exact, exactSums(designRows(exact, factors), rule, exact.weighted.length));
   return weightedGram(scores, unitWeights(scores.length), size, factor);
 }
 

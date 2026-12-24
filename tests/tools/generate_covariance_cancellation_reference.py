@@ -12,6 +12,10 @@ The weighted cases are WLS fits of y on the same cell dummies with positive weig
 coefficients are solved exactly, and the sandwich is statsmodels' on the whitened fit, its scores wᵢ·xᵢ·eᵢ over
 XᵀWX and its leverages wᵢ·xᵢᵀ(XᵀWX)⁻¹xᵢ, with eᵢ the unwhitened residual.
 
+The panel cases are PanelOLS fits with entity effects, period effects or both: y and the regressors are projected off
+the effects' indicators in exact rationals, and the robust and entity-clustered sandwiches of the within fit are scaled
+by n/(n - k - the effects' rank), the rank dropped for clusters that nest the one effect, as linearmodels' debiased fit.
+
 Writes tests/engine/fixtures/covariance-cancellation-reference.json, read by tests/engine/test_covarianceCancellation.ts.
 Regenerate with:  python3 tests/tools/generate_covariance_cancellation_reference.py && yarn format
 """
@@ -24,6 +28,16 @@ from pathlib import Path
 SEED = 525
 CASES = 40
 WEIGHTED_CASES = 30
+PANEL_CASES = 30
+# Entity effects (clustered by entity, nested), period effects and both.
+PANEL_EFFECTS = ["entity", "time", "both"]
+PANEL_ENTITIES = (3, 5)
+PANEL_PERIODS = 3
+PANEL_CURVE = [1, -2, 1]
+PANEL_TENTH = 0.1
+# Panels that fall apart into this many parts, with both effects.
+PANEL_BLOCKS = 2
+PANEL_SPLIT_CASES = 5
 # Weights whose square roots are not doubles, beside some that are.
 WEIGHT_CHOICES = [1, 2, 3, 5, 0.1, 7.5]
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "covariance-cancellation-reference.json"
@@ -147,6 +161,122 @@ def weighted_cases(rng):
     return cases
 
 
+def indicators(labels, count, skip=()):
+    return [[Fraction(int(label == value)) for label in labels] for value in range(count) if value not in skip]
+
+
+def projected_out(dummies, v):
+    """v less its exact least-squares projection on the dummies, which have full rank."""
+    k = len(dummies)
+    gram = inverse([[sum(a * b for a, b in zip(dummies[r], dummies[c])) for c in range(k)] for r in range(k)])
+    moments = [sum(a * Fraction(b) for a, b in zip(d, v)) for d in dummies]
+    shares = [sum(gram[r][c] * moments[c] for c in range(k)) for r in range(k)]
+    return [Fraction(b) - sum(shares[r] * dummies[r][i] for r in range(k)) for i, b in enumerate(v)]
+
+
+def first_periods(entities, times):
+    """The first period of each part of the panel that entities and periods joined by observations make."""
+    parents = {}
+
+    def root(node):
+        while parents.setdefault(node, node) != node:
+            node = parents[node]
+        return node
+
+    for e, t in zip(entities, times):
+        parents[root(("e", e))] = root(("t", t))
+    seen, first = set(), set()
+    for t in sorted(set(times)):
+        if root(("t", t)) not in seen:
+            seen.add(root(("t", t)))
+            first.add(t)
+    return first
+
+
+def panel_dummies(entities, times, effects):
+    """The effects' indicators and linearmodels' count of them for the degrees of freedom; with both, each part's first
+    period left out, as their indicators sum to its entities', though the count is entities + periods - 1 however
+    many parts there are."""
+    entity_count, time_count = max(entities) + 1, max(times) + 1
+    if effects == "entity":
+        return indicators(entities, entity_count), entity_count
+    if effects == "time":
+        return indicators(times, time_count), time_count
+    skip = first_periods(entities, times)
+    return indicators(entities, entity_count) + indicators(times, time_count, skip=skip), entity_count + time_count - 1
+
+
+def within_fit(columns, ys, dummies):
+    within = [projected_out(dummies, column) for column in columns]
+    target = projected_out(dummies, ys)
+    k = len(within)
+    bread = inverse([[sum(a * b for a, b in zip(within[r], within[c])) for c in range(k)] for r in range(k)])
+    if bread is None:
+        return None
+    moments = [sum(a * b for a, b in zip(column, target)) for column in within]
+    beta = [sum(bread[r][c] * moments[c] for c in range(k)) for r in range(k)]
+    residuals = [t - sum(beta[r] * within[r][i] for r in range(k)) for i, t in enumerate(target)]
+    return within, residuals, bread
+
+
+def panel_diagonals(within, residuals, bread, entities, extra):
+    """linearmodels' debiased robust and entity-clustered sandwiches, n/(n - k - extra) each."""
+    n, k = len(residuals), len(within)
+    xs = transpose(within)
+    robust = sandwich(bread, outer_sum(xs, [e * e for e in residuals], k))
+    labels = sorted(set(entities))
+    sums = [[sum(x[a] * e for x, e, g in zip(xs, residuals, entities) if g == label) for a in range(k)] for label in labels]
+    clustered = sandwich(bread, outer_sum(sums, [1] * len(labels), k))
+    scale = {"robust": Fraction(n, n - k - extra["robust"]), "clustered": Fraction(n, n - k - extra["clustered"])}
+    found = {"robust": robust, "clustered": clustered}
+    return {name: [float(m[j][j] * scale[name]) for j in range(k)] for name, m in found.items()}
+
+
+def panel_case(rng, effects, blocks=1):
+    """y = 2·x₂ + a whole level for each effect taken out (so y holds the small residuals), off by residuals: each
+    entity's a multiple of [1, -2, 1] over its three periods, the multiples summing to 0 within each block of entities,
+    beside a far smaller one along t. Each regressor is t times an entity's own slope, x₁'s plus an entity's own shift,
+    both off whole numbers by tenths, whose means round; so with either effect or both every within regressor is
+    orthogonal to the large residuals, and each cluster's scores cancel but for the small ones. With blocks, each block
+    of entities has its own periods, so the panel falls apart into that many parts."""
+    per_block = 2 * rng.randint(1, 2) if blocks > 1 else rng.randint(PANEL_ENTITIES[0], PANEL_ENTITIES[1])
+    entity_count = per_block * blocks
+    entities = [e for e in range(entity_count) for _ in range(PANEL_PERIODS)]
+    times = [(e // per_block) * PANEL_PERIODS + t for e in range(entity_count) for t in range(PANEL_PERIODS)]
+    steps = [t % PANEL_PERIODS for t in times]
+    slopes = [1 + PANEL_TENTH * rng.randint(1, 9) for _ in range(entity_count)]
+    shifts = [PANEL_TENTH * rng.randint(1, 9) for _ in range(entity_count)]
+    columns = [[slopes[e] * t + shifts[e] for e, t in zip(entities, steps)], [(e + 1) * t for e, t in zip(entities, steps)]]
+    entity_levels = [rng.randint(-5, 5) if effects != "time" else 0 for _ in range(entity_count)]
+    time_levels = [rng.randint(-5, 5) if effects != "entity" else 0 for _ in range(max(times) + 1)]
+    small = [rng.choice([-1, 1]) * 2.0 ** -rng.randint(30, 45) for _ in range(entity_count)]
+    large = [v for _ in range(blocks) for v in paired_multiples(rng, per_block)]
+    residuals = [large[e] * PANEL_CURVE[s] + small[e] * (s - 1) for e, s in zip(entities, steps)]
+    ys = [2 * x2 + entity_levels[e] + time_levels[t] + r for x2, e, t, r in zip(columns[1], entities, times, residuals)]
+    return {"effects": effects, "columns": columns, "ys": ys, "entities": entities, "times": times}
+
+
+def paired_multiples(rng, count):
+    """Whole numbers summing to 0: drawn ones and their negations, and a 0 for an odd count."""
+    halves = [rng.randint(1, 9) for _ in range(count // 2)]
+    return halves + [-v for v in halves] + [0] * (count % 2)
+
+
+def panel_cases(rng):
+    cases = []
+    specs = [(PANEL_EFFECTS[index % len(PANEL_EFFECTS)], 1) for index in range(PANEL_CASES)]
+    for effects, blocks in specs + [("both", PANEL_BLOCKS)] * PANEL_SPLIT_CASES:
+        case = panel_case(rng, effects, blocks)
+        dummies, rank = panel_dummies(case["entities"], case["times"], case["effects"])
+        fitted = within_fit(case["columns"], case["ys"], dummies)
+        n = len(case["ys"])
+        extra = {"robust": rank, "clustered": 0 if case["effects"] == "entity" else rank}
+        if fitted is None or n - len(case["columns"]) - rank <= 0:
+            continue
+        cases.append({**case, "diagonals": panel_diagonals(*fitted, case["entities"], extra)})
+    return cases
+
+
 def main():
     rng = random.Random(SEED)
     cases = []
@@ -159,7 +289,8 @@ def main():
         found = covariances(columns, residuals, groups)
         if found is not None:
             cases.append({"columns": columns, "residuals": residuals, "groups": groups, "diagonals": found})
-    OUT.write_text(json.dumps({"cases": cases, "weighted": weighted_cases(rng)}, indent=2) + "\n")
+    weighted = weighted_cases(rng)
+    OUT.write_text(json.dumps({"cases": cases, "weighted": weighted, "panel": panel_cases(rng)}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
