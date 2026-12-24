@@ -22,6 +22,7 @@ import { blockingCells, tableReachesArea, type CalculationInProgress, type Defer
 import { knownNotToReach, reachOfAnswer, type TableReach } from "./tableReach";
 import type { ExtentReach, SheetExtent } from "./wholeReferences";
 import { isSameStamp, type ReadStamp } from "./keptReadStamp";
+import { lineBreaksAsSpaces } from "./lineBreaks";
 
 /** A cell a table spilled into, and the formula cell it spilled from. */
 export interface SpilledCell {
@@ -75,7 +76,7 @@ export function sheetSpills(sources: SpillSources) {
     const formula = formulaAt(row, col);
     if (formula === null) return false;
     if (isArrayFormulaAnchor(row, col)) return true;
-    const written = withIntersectionsResolved(withRangeColonSpacesClosed(formula.substring(1)), { row, col });
+    const written = withIntersectionsResolved(withRangeColonSpacesClosed(lineBreaksAsSpaces(formula.substring(1))), { row, col });
     return arrayOperands(spillCandidateText(withUppercaseReferences(written)), CALL_NAMES).length > 0;
   };
   // The formula cells that may answer a table, in reading order.
