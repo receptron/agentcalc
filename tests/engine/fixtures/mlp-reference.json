@@ -1612,6 +1612,42 @@
       "start_gradient": [-1e152, 0.0001, -0.001, -0.001]
     },
     {
+      "name": "a stop on the relative decrease",
+      "x": [[0.0], [0.0]],
+      "y": [50001.25, -49998.75],
+      "new_x": [[1.0]],
+      "hidden": [1],
+      "activation": "relu",
+      "task": "regression",
+      "weights": [0.0, 0.0, 0.0, 0.0],
+      "max_iter": 200,
+      "trained": [0.0, 0.0, 0.0, 1.0],
+      "loss": 1250000000.03125,
+      "n_iter": 1,
+      "converged": true,
+      "predict": [1.0],
+      "start_loss": 1250000000.78125,
+      "start_gradient": [0.0, 0.0, 0.0, -1.25]
+    },
+    {
+      "name": "the relative decrease at a fifth of the scale",
+      "x": [[0.0], [0.0]],
+      "y": [10001.25, -9998.75],
+      "new_x": [[1.0]],
+      "hidden": [1],
+      "activation": "relu",
+      "task": "regression",
+      "weights": [0.0, 0.0, 0.0, 0.0],
+      "max_iter": 200,
+      "trained": [0.0, 0.0, 0.0, 1.25],
+      "loss": 50000000.0,
+      "n_iter": 2,
+      "converged": true,
+      "predict": [1.25],
+      "start_loss": 50000000.78125,
+      "start_gradient": [0.0, 0.0, 0.0, -1.25]
+    },
+    {
       "name": "two classes started saturated",
       "x": [
         [1.62, -0.61],

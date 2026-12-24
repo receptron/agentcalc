@@ -203,13 +203,19 @@ def saturated(name, seed, rows, classes, intercepts):
 
 
 def numeric_edges():
-    """A trial step whose loss overflows (L-BFGS-B's C keeps the value), starts saturated wrong, and a ReLU exactly at 0."""
+    """A trial step whose loss overflows (L-BFGS-B's C keeps the value), starts saturated wrong, a ReLU exactly at 0, and
+    a stop on the loss's relative decrease (with its control at a fifth of the scale, which takes another iteration)."""
     overflow = {"name": "a trial step whose loss overflows", "x": [[1e155]], "y": [0.001], "new_x": [[1.0]], "hidden": [1]}
     overflow |= {"activation": "identity", "task": "regression", "weights": [0.0, 1.0, 0.0, 0.0]}
     kink = {"name": "a ReLU exactly at 0", "x": [[1.0], [2.0], [0.5]], "y": [0, 1, 0], "new_x": [[1.5]], "hidden": [1]}
     kink |= {"activation": "relu", "task": "classification", "weights": [1.0, 0.7, -1.0, 0.2]}
+    decrease = {"name": "a stop on the relative decrease", "x": [[0.0], [0.0]], "y": [50001.25, -49998.75], "new_x": [[1.0]], "hidden": [1]}
+    decrease |= {"activation": "relu", "task": "regression", "weights": [0.0, 0.0, 0.0, 0.0]}
+    control = decrease | {"name": "the relative decrease at a fifth of the scale", "y": [10001.25, -9998.75]}
     return [
         recorded(overflow, edge=True),
+        recorded(decrease, edge=True),
+        recorded(control, edge=True),
         saturated("two classes started saturated", 1, 30, 2, [60.0]),
         saturated("three classes started saturated", 2, 36, 3, [800.0, 0.0, 0.0]),
         recorded(kink, max_iter=1, edge=True),
