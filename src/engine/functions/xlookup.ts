@@ -169,12 +169,16 @@ const XLOOKUP_ARGUMENTS = { min: 3, max: 6 };
 function calculatesToError(arg: string, context: FunctionContext): boolean {
   const inner = arg.trim();
   const lone = loneLookupValue(inner, context);
+  // Only a lone error gets this far, so re-deciding a choice for the reference it names costs only the error path.
   return isSpreadsheetErrorValue(lone) && failsAsLookupArray(lone, referenceNamedBy(inner, context));
 }
 
 /** The one value a lookup array is, read as the search read its cells; a calculation whose cells the range reader
- *  drops (an error it answers) is calculated as a value. Undefined for an array of several cells. */
+ *  drops (an error it answers) is calculated as a value. Undefined for an array of several cells, told from the shape
+ *  the search read (`arrayShape`) before any cell is listed again. */
 function loneLookupValue(arg: string, context: FunctionContext): LookupCell | FormulaValue | undefined {
+  const shape = arrayShape(arg, context);
+  if (shape === null || shape.rows !== 1 || shape.cols !== 1) return undefined;
   const cells = lookupCells(context, arg);
   if (cells.length === 0) return context.evaluateValue?.(arg);
   return cells.length === 1 ? cells[0] : undefined;
