@@ -171,6 +171,7 @@ import "./classifiers";
 import "./tree";
 import "./mlp";
 import "./bayes";
+import "./svm";
 import "./date";
 import "./date-text";
 import "./day-count";
