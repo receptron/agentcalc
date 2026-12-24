@@ -155,9 +155,18 @@ describe("withIntersectionsWritten over brackets", () => {
   });
 
   it("leaves brackets that call, invoke or stand beside @, # or another operator, and a chain with an operand that writes no area as on main", () => {
-    ["SUM (A1) B1", "LOG10 (A3) A1:A3", "( A1 )A1", "(A1)B1", "A1(B1) C1", "SUM\t(A1) B1", "T[(A1) B1]", "[(A1) B1]", "[Book]S!A1 (B1)"].forEach((body) =>
-      assert.equal(written(body), body, body),
-    );
+    [
+      "SUM (A1) B1",
+      "LOG10 (A3) A1:A3",
+      "( A1 )A1",
+      "(A1)B1",
+      "A1(B1) C1",
+      "SUM\t(A1) B1",
+      "T[(A1) B1]",
+      "[(A1) B1]",
+      "[Book]S!A1 (B1)",
+      "(A1) B1[abc]",
+    ].forEach((body) => assert.equal(written(body), body, body));
     ["A2 (A1:A3)", "x (A1)"].forEach((body) => assert.equal(withIntersectionsWritten(body, SHEET), body, `${body} without the registry`));
     [
       ["ROWS((1) $A$1:B2 B1)", "ROWS((1) B1)"],
@@ -203,6 +212,10 @@ describe("the intersection operator in a sheet", () => {
       ["=(A1) (B1)", "=A1 B1"],
     ].forEach(([bracketed = "", plain = ""]) => assert.equal(valueBelow(rows, bracketed), valueBelow(rows, plain), bracketed));
     assert.equal(valueBelow(rows, "=(B2) A1:C3"), 5);
+  });
+
+  it("leaves a function's name before a spaced bracket to the call check, not intersected as a reference", () => {
+    assert.equal(valueBelow([[2]], "=LOG10 (A1)"), "#ERROR!");
   });
 
   it("is #NULL! where the references do not overlap, caught as any error is", () => {

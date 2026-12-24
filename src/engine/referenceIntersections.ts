@@ -231,7 +231,8 @@ interface ChainWritten {
   text: string;
 }
 
-/** The grouped chains to write, by span: all-area ones outside square brackets and with no workbook prefix before. */
+/** The grouped chains to write, by span: all-area ones outside square brackets, with no workbook prefix before and no
+ *  column label after. */
 function groupedSpans(
   tokens: readonly FormulaToken[],
   runs: readonly [number, number][],
@@ -244,7 +245,7 @@ function groupedSpans(
     runs.map((run) => operandOf(tokens, run, isFunctionName)),
   ).filter((chain) => chain.some(isGrouped));
   return chainTexts(tokens, chains, formulaSheet).flatMap(({ first, last, text }) =>
-    text === null || bracketed[first] || isOther(tokens[first - 1], "]") ? [] : [{ first, last, text }],
+    text === null || bracketed[first] || isOther(tokens[first - 1], "]") || isOther(tokens[last + 1], "[") ? [] : [{ first, last, text }],
   );
 }
 
