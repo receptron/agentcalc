@@ -144,6 +144,7 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
 const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });
+const filledCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: false, skipBlanks: true });
 
 type Reader<T> = (text: string) => T;
 
@@ -218,6 +219,8 @@ export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMa
     getCalledTableKeepingBlanks: keptTable(context.getCalledTableKeepingBlanks, grid),
     getRangeGrid: wholeTable(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
     getRangeValues: wholeTable(context.getRangeValues, numericCells, true) ?? context.getRangeValues,
+    getFilledRangeValues: wholeTable(context.getFilledRangeValues, filledCells, true),
+    getRangeNumbersKeepingBlanks: wholeTable(context.getRangeNumbersKeepingBlanks, numericCells, true),
     getRangeValuesRaw: wholeTable(context.getRangeValuesRaw, rawCells, true),
     getRangeValuesKeepingBlanks: wholeTable(context.getRangeValuesKeepingBlanks, rawCells, true),
     getCriteriaRangeCells: keptTable(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
