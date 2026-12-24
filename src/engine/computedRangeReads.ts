@@ -50,7 +50,17 @@ export const keptKey = (text: string): string => stripOuterParens(text.trim()).t
 
 // Every whole name in the blanked text, called or bare: the name scanner skips one right after `:` or a digit, and a
 // LET may bind a Database function to another name (`LET(SUM,DSUM,SUM(…))`).
-const WHOLE_NAME = /[\p{L}_\\][\p{L}\p{N}_.]*/gu;
+const WHOLE_NAME_SOURCE = String.raw`[\p{L}_\\][\p{L}\p{N}_.]*`;
+const WHOLE_NAME = new RegExp(WHOLE_NAME_SOURCE, "gu");
+// What follows a sheet qualifier written bare, alone or a 3-D span's first sheet (`DSUM!A2`, `DSUM:'My Sheet'!A2`).
+const QUALIFIER_END = new RegExp(String.raw`(?::(?:${WHOLE_NAME_SOURCE}|'(?:[^']|'')+'))?!`, "uy");
+
+/** Every whole name in the blanked text but sheet qualifiers, which name a sheet and never a function. */
+const namesBeyondSheets = (blanked: string): string[] =>
+  [...blanked.matchAll(WHOLE_NAME)].flatMap((match) => {
+    QUALIFIER_END.lastIndex = match.index + match[0].length;
+    return QUALIFIER_END.test(blanked) ? [] : [match[0]];
+  });
 
 /** Whether `name`, written anywhere, may draw a chart or read formula text from cells when calculated. */
 const refusesKeeping = (name: string): boolean => {
@@ -63,7 +73,7 @@ const refusesKeeping = (name: string): boolean => {
  *  is the one draw the call makes, and so is a bare name, since the operand is calculated whole, never invoked. */
 export const keepsOperand = (text: string): boolean => {
   const blanked = blankedLiterals(text);
-  return !(blanked.match(WHOLE_NAME) ?? []).some(refusesKeeping) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
+  return !namesBeyondSheets(blanked).some(refusesKeeping) && calledNames(blanked).every((name) => keptCall(name.toUpperCase()));
 };
 
 /** Whether `text` is written exactly once across `args`, inside another argument included. */
@@ -71,7 +81,8 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
-const mayHandCallback = (arg: string): boolean => writtenNames(arg).some((written) => isBareName(written) || written.name.toUpperCase() === "LAMBDA");
+const mayHandCallback = (arg: string): boolean =>
+  writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
 /** Keeps a one-cell call operand's value, calculated to decide how the call `name` is lifted, for the call's own
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
