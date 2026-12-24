@@ -67,6 +67,18 @@ describe("a choice decided by a table a call operand answers takes that operand 
   });
 });
 
+describe("COUNTA reads a choice's decided table once", () => {
+  const choice = "IF(RANDARRAY(1,A2)<0.2,1,#N/A)";
+
+  it("counts the table beside other arguments from one draw", () => {
+    assert.deepEqual(drawnBelow(`=COUNTA(A1:A4,${choice},1)`, [FIRST, SECOND]), once([[7]]));
+  });
+
+  it("two arguments written alike draw once each", () => {
+    assert.deepEqual(drawnBelow(`=COUNTA(${choice},${choice})`, [FIRST, SECOND]), { answer: [[4]], draws: 2 });
+  });
+});
+
 describe("a decision's operands are taken only by their own occurrence", () => {
   const drawn = "RANDARRAY(1,A2)";
 
@@ -123,7 +135,7 @@ const BRANCHES: readonly (readonly [string, string])[] = [
   ['"t"', "TRUE"],
   ["#N/A", "{1,2}"],
 ];
-const READERS = ["=AGGREGATE(14,4,A1:A4,_)", "=AGGREGATE(9,6,_)", "=SUM(_)", "=COUNT(_)", "=ISREF(_)", "=ROWS(_)", "=AREAS(_)", "=_"];
+const READERS = ["=AGGREGATE(14,4,A1:A4,_)", "=AGGREGATE(9,6,_)", "=SUM(_)", "=COUNT(_)", "=ISREF(_)", "=ROWS(_)", "=AREAS(_)", "=COUNTA(_)", "=_"];
 
 describe("a choice decided by a table a call operand answers answers from its first draw, whatever reads it", () => {
   it("answers as a RANDARRAY answering the first table every time, from one draw", () => {
