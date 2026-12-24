@@ -299,6 +299,7 @@ describe("the fitters' predictions and ratios past the doubles", () => {
     ]);
   });
 
+  // Per-class shares there are ill-conditioned (|x·β|·ε is of order 10), so only their sum is pinned.
   it("answers probabilities that add to 1 at a point far out", () => {
     LARGE_POINTS.forEach((point) => {
       const [, shares = []] = spilledBeside("=MNLOGIT.PREDICT(A1:A9,B1:B9,C1:C1)", withPoint(THREE_CLASSES, THREE_SIGNS, 1, point));
