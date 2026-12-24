@@ -18,7 +18,7 @@ The marked operand is calculated once; a failing draw is its error value, which 
 
 A function lifted over an array argument (`ROUND({1.1;2.2},RAND()*3)`, `IF({TRUE;TRUE},RAND())`) still evaluates
 each element's call whole, drawing per element: a choosing function evaluates only the branch an element takes, so
-spreading there needs its own rule. Left to a follow-up issue.
+spreading there needs its own rule (#575).
 
 ## Tests
 
