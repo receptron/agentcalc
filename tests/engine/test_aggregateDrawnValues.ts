@@ -1,0 +1,76 @@
+// Which AGGREGATE arguments are taken as drawn values (calculated once, ahead of the call, as LET binds them). A
+// workbook function counts as drawing: the predicate cannot tell, and what it answers is a value.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+// The built-ins are registered when the engine loads, and the predicate asks the registry about each call.
+import "../../src/engine/index.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { isDrawnValue } from "../../src/engine/aggregateDrawnValues.ts";
+
+const WORKBOOK_K: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, handler: () => 1 };
+// Excel's limit on nesting, counting RAND's own bracket.
+const EXCEL_NESTING = 64;
+const withK = (text: string): boolean => functionRegistry.withOverlay(new Map([["K", WORKBOOK_K]]), () => isDrawnValue(text));
+
+describe("isDrawnValue", () => {
+  it("takes a drawing calculation that can answer only a value", () => {
+    [
+      "RAND()",
+      "RANDARRAY(2)",
+      "SEQUENCE(3)*RAND()",
+      "RANDARRAY(2)/{1,0}",
+      "RANDARRAY(2,1,0,1,FALSE,)",
+      'IFERROR(IFS(TRUE,RAND(),1),"2")',
+      `${"ABS(".repeat(EXCEL_NESTING - 1)}RAND()${")".repeat(EXCEL_NESTING - 1)}`,
+      'IF(RANDARRAY(2)>0.5,"t",1)',
+      "IF (RAND()>0,{1,2},NA())",
+      "IF(RAND()>0,RANDARRAY(2),#N/A)",
+      "TAKE(RANDARRAY(3),2)",
+      "NOW()",
+      "RANDBETWEEN(1,3)>2",
+      "(RAND()+1)*{1,2}",
+      'IF(RAND()<0.5,",",1)',
+    ].forEach((text) => assert.equal(isDrawnValue(text), true, text));
+  });
+
+  it("takes one call of a workbook function, whatever it is given", () => {
+    ["K()", "K(A1)", "K(A1:A4)", "K(Sheet2!A1)", " K(1) ", "K()+1", "K(A1:A4)+1", "SUM(K(Sheet2!A1))"].forEach((text) => assert.equal(withK(text), true, text));
+  });
+
+  it("leaves a text that draws nothing, may answer a reference, names a callback or draws a chart", () => {
+    [
+      "",
+      "SEQUENCE(3)",
+      "A1:A4",
+      "RANDARRAY(2)+A1:A2",
+      "A1#+RAND()",
+      "IF(RAND()<0.5,A1,A2)",
+      "OFFSET(A1,RANDBETWEEN(0,1),0)",
+      'INDIRECT("A"&RANDBETWEEN(1,2))',
+      "RANDARRAY(2)+INDEX(A1,1)",
+      "MAP(RANDARRAY(2),LAMBDA(z,z))",
+      "SPARKLINE(RANDARRAY(2))",
+      "Sheet2!A1+RAND()",
+      "(RAND(),RAND())",
+      "SUM((RAND(),1))",
+      "x+RAND()",
+      "RANDARRAY(2)*SUM(A1:A2)",
+      "IF(RAND()<0.5,5,LAMBDA(2))",
+      "LET(z,RANDARRAY(2),z)",
+      "#N/A/FOO(1)+RAND()",
+      'IFERROR(#N/A/INDIRECT("A1"),RAND())',
+      'IFERROR(1RAND(),"2")',
+      'IFERROR(.RAND(),"2")',
+      'IFERROR(RAND(1),"2")',
+      'IFERROR(RANDBETWEEN(1),"2")',
+      'IFERROR(RAND(#N/A),"2")',
+      'IFERROR(ABS(1,RAND()),"2")',
+      'IFERROR(RAND (),"2")',
+      'IFERROR(SUM({RAND()}),"2")',
+      'IFERROR(SUM({1,RAND()}),"2")',
+      `${"ABS(".repeat(EXCEL_NESTING)}RAND()${")".repeat(EXCEL_NESTING)}`,
+    ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
+    ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
+  });
+});
