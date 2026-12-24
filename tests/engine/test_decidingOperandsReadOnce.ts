@@ -67,6 +67,23 @@ describe("a choice decided by a table a call operand answers takes that operand 
   });
 });
 
+describe("AND, OR and XOR read a choice's decided table once", () => {
+  const choice = "IF(RANDARRAY(1,A2)<0.2,1,0)";
+  const LOW: CellArray = [[0.1, 0.1]];
+  const HIGH: CellArray = [[0.9, 0.9]];
+  const MIXED: CellArray = [[0.1, 0.9]];
+
+  it("answers from the first table", () => {
+    assert.deepEqual(drawnBelow(`=AND(${choice})`, [LOW, HIGH]), once([[true]]));
+    assert.deepEqual(drawnBelow(`=OR(${choice})`, [HIGH, LOW]), once([[false]]));
+    assert.deepEqual(drawnBelow(`=XOR(${choice})`, [MIXED, LOW]), once([[true]]));
+  });
+
+  it("two arguments written alike draw once each", () => {
+    assert.deepEqual(drawnBelow(`=XOR(${choice},${choice})`, [MIXED, LOW]), { answer: [[true]], draws: 2 });
+  });
+});
+
 describe("COUNTA reads a choice's decided table once", () => {
   const choice = "IF(RANDARRAY(1,A2)<0.2,1,#N/A)";
 
@@ -135,7 +152,20 @@ const BRANCHES: readonly (readonly [string, string])[] = [
   ['"t"', "TRUE"],
   ["#N/A", "{1,2}"],
 ];
-const READERS = ["=AGGREGATE(14,4,A1:A4,_)", "=AGGREGATE(9,6,_)", "=SUM(_)", "=COUNT(_)", "=ISREF(_)", "=ROWS(_)", "=AREAS(_)", "=COUNTA(_)", "=_"];
+const READERS = [
+  "=AGGREGATE(14,4,A1:A4,_)",
+  "=AGGREGATE(9,6,_)",
+  "=SUM(_)",
+  "=COUNT(_)",
+  "=ISREF(_)",
+  "=ROWS(_)",
+  "=AREAS(_)",
+  "=AND(_)",
+  "=OR(_)",
+  "=XOR(_)",
+  "=COUNTA(_)",
+  "=_",
+];
 
 describe("a choice decided by a table a call operand answers answers from its first draw, whatever reads it", () => {
   it("answers as a RANDARRAY answering the first table every time, from one draw", () => {
