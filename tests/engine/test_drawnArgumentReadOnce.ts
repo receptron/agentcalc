@@ -49,6 +49,9 @@ const shapes = [
   "VLOOKUP(1,#,1,TRUE)",
   "IRR(#)",
   "MIRR(#,0.1,0.1)",
+  "AGGREGATE(9,4,A1:A3,#)",
+  "AGGREGATE(9,6,A1:A3,#)",
+  "AGGREGATE(4,4,A1:A3,B1:B3,#)",
 ];
 const drawn = [
   "RANDARRAY(3,1,-1,1)",
@@ -60,13 +63,18 @@ const drawn = [
   "IF(RAND()>0.5,A1:A3,B1:B3)",
 ];
 
+// AGGREGATE's reference form decides a choice of references once to tell its kind and again to read it.
+const decidedAgain = (shape: string, arg: string): boolean => shape.startsWith("AGGREGATE") && arg.startsWith("IF(");
+
 describe("a drawn table argument", () => {
   shapes.forEach((shape) => {
-    drawn.forEach((arg) => {
-      const direct = `=${shape.replaceAll("#", arg)}&"|"&RAND()`;
-      it(`answers ${direct} as its argument bound by LET`, () =>
-        assert.equal(answerOf(direct), answerOf(`=LET(t,${arg},${shape.replaceAll("#", "t")})&"|"&RAND()`)));
-    });
+    drawn
+      .filter((arg) => !decidedAgain(shape, arg))
+      .forEach((arg) => {
+        const direct = `=${shape.replaceAll("#", arg)}&"|"&RAND()`;
+        it(`answers ${direct} as its argument bound by LET`, () =>
+          assert.equal(answerOf(direct), answerOf(`=LET(t,${arg},${shape.replaceAll("#", "t")})&"|"&RAND()`)));
+      });
   });
 
   [
@@ -75,6 +83,8 @@ describe("a drawn table argument", () => {
     'AVERAGEIF(RANDARRAY(3),">0.3")',
     'SUMIF(1/(RANDARRAY(3)>0.5),">0.5")',
     "MEDIAN(RANDARRAY(-1))",
+    "AGGREGATE(9,4,A1:A3,RANDARRAY(2))",
+    "AGGREGATE(9,6,A1:A3,RANDARRAY(1,1))",
   ].forEach((call) => {
     it(`draws once in =${call}`, () => assert.equal(drawsIn(`=${call}`), 1));
   });

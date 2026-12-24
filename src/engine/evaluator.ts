@@ -339,7 +339,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             getRangeValues: readers.getRangeValues,
             getRangeValuesRaw: readers.getRangeValuesRaw,
             getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
-            getFilledRangeValues: context.getFilledRangeValues,
+            getFilledRangeValues: readers.getFilledRangeValues,
             getCriteriaRangeCells: readers.getCriteriaRangeCells,
             getSparseRangeValues: context.getSparseRangeValues,
             getRowLocalExpression: context.getRowLocalExpression,
