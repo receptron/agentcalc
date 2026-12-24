@@ -141,6 +141,18 @@ CASES = [
     ("x*CSC(x)*COT(x)", x * sp.csc(x) * sp.cot(x), [(0.2, 3)]),
     ("SEC(x)*TAN(x)", sp.sec(x) * sp.tan(x), [(-1.4, 1.4)]),
     ("CSC(2*x)*COT(2*x)", sp.csc(2 * x) * sp.cot(2 * x), [(0.1, 1.5)]),
+    # Whole powers from 3 by the reduction formulas; sympy is given 1/cos and 1/sin where it leaves sec and csc powers.
+    ("TAN(x)^3", sp.tan(x) ** 3, [(-1, 1.2), (2, 4)]),
+    ("TAN(2*x + 1)^4", sp.tan(2 * x + 1) ** 4, [(-1, 0.2)]),
+    ("COT(x)^3", sp.cot(x) ** 3, [(0.5, 2.5)]),
+    ("POWER(COT(x/3), 5)", sp.cot(x / 3) ** 5, [(1, 4)]),
+    ("SEC(x)^3", 1 / sp.cos(x) ** 3, [(-1, 1.2)]),
+    ("SEC(x/2)^4", 1 / sp.cos(x / 2) ** 4, [(-2, 2.5)]),
+    ("CSC(x)^3", 1 / sp.sin(x) ** 3, [(0.5, 2.5)]),
+    ("CSC(2*x - 1)^6", 1 / sp.sin(2 * x - 1) ** 6, [(0.8, 1.9)]),
+    ("TANH(x)^3", sp.tanh(x) ** 3, [(-2, 3)]),
+    ("TANH(2*x - 1)^4", sp.tanh(2 * x - 1) ** 4, [(-1, 2)]),
+    ("3*TAN(x)^5 - SEC(x)^5/2", 3 * sp.tan(x) ** 5 - 1 / (2 * sp.cos(x) ** 5), [(-1, 1)]),
     # Substitution t = g(x) for a polynomial g of degree 2 or more, the rest of the product a constant times g'.
     ("x*EXP(x^2)", x * sp.exp(x**2), [(-1, 1.5), (0, 2)]),
     ("(2*x + 1)*COS(x^2 + x)", (2 * x + 1) * sp.cos(x**2 + x), [(-2, 1)]),
