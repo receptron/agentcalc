@@ -2,6 +2,7 @@
  * Excel's intersection operator: spaces between two written references (`A1:C3 B1:B5`, `B:B 2:2`,
  * `Sheet2!A1:C3 Sheet2!B2`) stand for the cells both cover. Each such run is written as that overlap, `#NULL!`
  * where the areas do not overlap and `#REF!` where they name different sheets; a chain intersects left to right.
+ * A reference in brackets that only group (`(A1:B2) (B1:B3)`, `((A1)) B1`) is that reference, as Excel reads it.
  * Spaces anywhere else, and an operand that is not a written reference (a call, a name), are left as written.
  * Pure.
  */
@@ -20,6 +21,14 @@ const INTERSECTION_SPACE = " ";
 const CELL_PARTS = /^([A-Z]+)(\d+)$/;
 
 const isSpace = (token: FormulaToken): boolean => isOther(token, INTERSECTION_SPACE);
+const OPEN = "(";
+const CLOSE = ")";
+
+/** A reference run, `outer` taking in any brackets around it that only group, `inner` the run itself. */
+interface Operand {
+  outer: [number, number];
+  inner: [number, number];
+}
 
 /** Rows 1-based, columns 0-based, both inclusive. */
 interface Span {
@@ -107,16 +116,36 @@ export function areaText(area: WrittenArea): string {
   return prefix + (first === last ? first : `${first}:${last}`);
 }
 
-/** Whether the tokens between two runs, never none since a run takes every reference part beside it, are spaces only. */
+/** Whether the tokens between two operands, never none (runs take every reference part beside them, and a group right
+ *  after a `)` is invoked), are spaces only. */
 const onlySpacesBetween = (tokens: readonly FormulaToken[], end: number, start: number): boolean => tokens.slice(end + 1, start).every(isSpace);
 
-/** The runs grouped into chains, each run after a chain's first standing only spaces after the one before. */
-function spaceChains(tokens: readonly FormulaToken[], runs: readonly [number, number][]): [number, number][][] {
-  return runs.reduce<[number, number][][]>((chains, run) => {
+type IsFunctionName = (name: string) => boolean;
+
+/** Whether the `(` at `at` only groups: no invocation's `)` right before it, and no word before it but one spaced
+ *  off that names no function (`A1 (B2)`), since the evaluator reads `SUM (A1)` as a call. */
+function onlyGroups(tokens: readonly FormulaToken[], at: number, isFunctionName: IsFunctionName): boolean {
+  const before = tokens.slice(0, at).findLast((token) => !isSpace(token));
+  if (isOther(tokens[at - 1], CLOSE)) return false;
+  return before?.kind !== "word" || (isSpace(tokens[at - 1]) && !isFunctionName(before.text));
+}
+
+/** The operand a run stands as: the run with every pair of brackets around it, spaces aside, that only groups. */
+function operandOf(tokens: readonly FormulaToken[], run: [number, number], isFunctionName: IsFunctionName, outer = run): Operand {
+  const open = tokens.slice(0, outer[0]).findLastIndex((token) => !isSpace(token));
+  const close = tokens.findIndex((token, index) => index > outer[1] && !isSpace(token));
+  const invoked = isOther(tokens[close + 1], OPEN);
+  if (!isOther(tokens[open], OPEN) || !isOther(tokens[close], CLOSE) || invoked || !onlyGroups(tokens, open, isFunctionName)) return { outer, inner: run };
+  return operandOf(tokens, run, isFunctionName, [open, close]);
+}
+
+/** The operands grouped into chains, each operand after a chain's first standing only spaces after the one before. */
+function spaceChains(tokens: readonly FormulaToken[], operands: readonly Operand[]): Operand[][] {
+  return operands.reduce<Operand[][]>((chains, operand) => {
     const chain = chains.at(-1);
     const previous = chain?.at(-1);
-    if (chain !== undefined && previous !== undefined && onlySpacesBetween(tokens, previous[1], run[0])) chain.push(run);
-    else chains.push([run]);
+    if (chain !== undefined && previous !== undefined && onlySpacesBetween(tokens, previous.outer[1], operand.outer[0])) chain.push(operand);
+    else chains.push([operand]);
     return chains;
   }, []);
 }
@@ -138,8 +167,8 @@ function standsFree(tokens: readonly FormulaToken[], first: number, last: number
 }
 
 /** What a chain of spaced runs is written as, or null to leave it: a run that writes no area, or an end bound tighter. */
-function chainText(tokens: readonly FormulaToken[], chain: readonly [number, number][], formulaSheet: string): string | null {
-  const areas = chain.map(([first, last]) => writtenArea(tokens.slice(first, last + 1)));
+function chainText(tokens: readonly FormulaToken[], chain: readonly Operand[], formulaSheet: string): string | null {
+  const areas = chain.map(({ inner: [first, last] }) => writtenArea(tokens.slice(first, last + 1)));
   if (!areas.every((area): area is WrittenArea => area !== null)) return null;
   const [head, ...rest] = areas;
   if (head === undefined) return null;
@@ -148,13 +177,19 @@ function chainText(tokens: readonly FormulaToken[], chain: readonly [number, num
 }
 
 /** `body` (a formula without its `=`) with each intersection of written references written as its overlap. */
-export function withIntersectionsWritten(body: string, formulaSheet: string, read?: readonly FormulaToken[]): string {
+export function withIntersectionsWritten(
+  body: string,
+  formulaSheet: string,
+  read?: readonly FormulaToken[],
+  isFunctionName: IsFunctionName = () => false,
+): string {
   if (!body.includes(INTERSECTION_SPACE)) return body;
   const tokens = read ?? formulaTokens(body, SPREADSHEET_ERRORS);
   const replacements = new Map<number, { last: number; text: string }>();
-  spaceChains(tokens, referenceRuns(tokens)).forEach((chain) => {
-    const [first] = chain[0] ?? [];
-    const last = chain.at(-1)?.[1];
+  const operands = referenceRuns(tokens).map((run) => operandOf(tokens, run, isFunctionName));
+  spaceChains(tokens, operands).forEach((chain) => {
+    const first = chain[0]?.outer[0];
+    const last = chain.at(-1)?.outer[1];
     if (chain.length < 2 || first === undefined || last === undefined || !standsFree(tokens, first, last)) return;
     const text = chainText(tokens, chain, formulaSheet);
     if (text !== null) replacements.set(first, { last, text });

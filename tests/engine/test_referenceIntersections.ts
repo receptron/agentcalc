@@ -1,5 +1,6 @@
 // The intersection operator, a space between two written references: their overlap as a reference, #NULL!
-// where they do not overlap, #REF! where they name different sheets; any other space left as written.
+// where they do not overlap, #REF! where they name different sheets, a reference in brackets that only group as
+// itself; any other space left as written.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -111,7 +112,6 @@ describe("withIntersectionsWritten", () => {
       "SUM( A1 , B1 )",
       "A1 + B1",
       "A1 +B1",
-      "A1 (B1)",
       "SUM (A1)",
       "A1 SUM(B1)",
       'CONCAT("A1 B1")',
@@ -140,6 +140,27 @@ describe("withIntersectionsWritten", () => {
   });
 });
 
+describe("withIntersectionsWritten over brackets", () => {
+  it("reads a reference in brackets that only group as the reference", () => {
+    assert.equal(written("(A2) A1:A3"), "A2");
+    assert.equal(written("SUM((A1:B2) (B1:B3))"), "SUM(B1:B2)");
+    assert.equal(written("((A1:C3))  ( B2 )"), "B2");
+    assert.equal(written("A2 (A1:A3)"), "A2");
+    assert.equal(written("A1 (B1)"), "#NULL!");
+    assert.equal(written("-(A1:C3) B2*2"), "-B2*2");
+    assert.equal(written("(Sheet2!A1:C3) (Sheet2!B:B)"), "Sheet2!B1:B3");
+    assert.equal(written("(Sheet2!A1:C3) B2"), "#REF!");
+  });
+
+  it("leaves brackets that call, invoke or stand beside @, # or another operator", () => {
+    const calling = (name: string): boolean => ["SUM", "LOG10"].includes(name);
+    ["SUM (A1) B1", "LOG10 (A3) A1:A3"].forEach((body) => assert.equal(withIntersectionsWritten(body, SHEET, undefined, calling), body, body));
+    ["SUM(A1) B1", "LAMBDA(x,x)(A1) B1", "A1 (A1)(B1)", "@(A1:B2) B1", "(A1:B2)# B1", "(A1)% B1", "(A1)+(B1)", "(A1 + B1) C1", "(x) A1"].forEach((body) =>
+      assert.equal(written(body), body, body),
+    );
+  });
+});
+
 describe("the intersection operator in a sheet", () => {
   const rows = [
     [1, 4, 7, 10],
@@ -154,6 +175,17 @@ describe("the intersection operator in a sheet", () => {
     assert.equal(valueBelow(rows, "=COLUMNS(A1:C3 B2:D2)"), 2);
     assert.equal(valueBelow(rows, "=AREAS(A1:C3 B2:D4)"), 1);
     assert.equal(valueBelow(rows, "=B:B 2:2"), 5);
+  });
+
+  it("answers alike with a reference in brackets that only group", () => {
+    [
+      ["=(B2) A1:C3", "=B2 A1:C3"],
+      ["=SUM((A1:C3) (B1:B5))", "=SUM(A1:C3 B1:B5)"],
+      ["=SUM(((A1:C3)) ( B:B ) (2:2))", "=SUM(A1:C3 B:B 2:2)"],
+      ["=B2 (A1:C3)", "=B2 A1:C3"],
+      ["=(A1) (B1)", "=A1 B1"],
+    ].forEach(([bracketed = "", plain = ""]) => assert.equal(valueBelow(rows, bracketed), valueBelow(rows, plain), bracketed));
+    assert.equal(valueBelow(rows, "=(B2) A1:C3"), 5);
   });
 
   it("is #NULL! where the references do not overlap, caught as any error is", () => {

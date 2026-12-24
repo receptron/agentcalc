@@ -1,6 +1,6 @@
 // Generated checks for the intersection operator: a chain of written references joined by spaces answers what
-// the cells all of them cover answer, counted cell by cell here (#NULL! for none, #REF! for two sheets), and
-// spaces placed only beside operators, separators and brackets leave a formula as written. Rerun with
+// the cells all of them cover answer, counted cell by cell here (#NULL! for none, #REF! for two sheets), in brackets
+// that only group or not, and spaces placed only beside operators, separators and brackets leave a formula as written. Rerun with
 // INTERSECTION_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -19,6 +19,7 @@ const FORMULA_COUNT = 400;
 const GRID = 6;
 const MAX_CHAIN = 3;
 const MAX_SPACES = 3;
+const MAX_BRACKETS = 3;
 const SPACE_SHARE = 0.4;
 const ROW_WEIGHT = 100;
 const seedNote = (formula: string): string => `${formula} (INTERSECTION_SEED=${SEED})`;
@@ -97,6 +98,13 @@ function answers(formulas: readonly string[]): CellValue[] {
   return formulas.map((_, row) => sheet?.data[GRID + row]?.[FORMULA_COLUMN] ?? null);
 }
 
+/** `text` in up to `MAX_BRACKETS` pairs of brackets that only group, perhaps with spaces inside them. */
+function grouped(text: string, random: Random): string {
+  const depth = Math.floor(random() * (MAX_BRACKETS + 1));
+  const inside = (): string => (random() < SPACE_SHARE ? spaces(random) : "");
+  return Array.from({ length: depth }).reduce<string>((sofar) => `(${inside()}${sofar}${inside()})`, text);
+}
+
 // Spaces Excel reads as no operator: beside an operator, a separator or a bracket.
 const SPACEABLE = new Set("+-*/^&=<>(),;{}");
 
@@ -113,6 +121,15 @@ describe(`the intersection operator over generated references (seed ${SEED})`, (
   it("answers the cells every reference of the chain covers", () => {
     const chains = Array.from({ length: CHAIN_COUNT }, () => Array.from({ length: 2 + Math.floor(random() * (MAX_CHAIN - 1)) }, () => area(random)));
     const formulas = chains.map((chain) => `=SUM(${chain.map((each) => each.text).reduce((sofar, text) => `${sofar}${spaces(random)}${text}`)})`);
+    const calculated = answers(formulas);
+    chains.forEach((chain, at) => assert.equal(calculated[at], expectedSum(chain), seedNote(formulas[at] ?? "")));
+  });
+
+  it("answers the same with each reference of the chain in brackets that only group", () => {
+    const chains = Array.from({ length: CHAIN_COUNT }, () => Array.from({ length: 2 + Math.floor(random() * (MAX_CHAIN - 1)) }, () => area(random)));
+    const formulas = chains.map(
+      (chain) => `=SUM(${chain.map((each) => grouped(each.text, random)).reduce((sofar, text) => `${sofar}${spaces(random)}${text}`)})`,
+    );
     const calculated = answers(formulas);
     chains.forEach((chain, at) => assert.equal(calculated[at], expectedSum(chain), seedNote(formulas[at] ?? "")));
   });
