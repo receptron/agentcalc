@@ -7,7 +7,8 @@ import { answersAnew } from "./answersAlike";
 import { mayNameReference } from "./rangeArguments";
 import { type FormulaToken } from "./formulaTokens";
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
-import { isCellReferenceName, isLogicalName } from "./boundNames";
+import { isLogicalName } from "./boundNames";
+import { isOnExcelGrid } from "./excelGrid";
 import { isWrittenSheetPrefix } from "./sheetReference";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
@@ -17,7 +18,8 @@ import { isWrittenSheetPrefix } from "./sheetReference";
  *  calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
   const tokens = spokenTokens(call);
-  return tokens.every((_, at) => isPermittedToken(tokens, at, isBuiltIn)) && tokens.some((_, at) => namesDraw(tokens, at));
+  const depths = braceDepths(tokens);
+  return depths !== null && tokens.every((_, at) => isPermittedToken(tokens, at, depths, isBuiltIn)) && tokens.some((_, at) => namesDraw(tokens, at));
 }
 
 /** `text`'s tokens without the spaces between them. */
@@ -28,19 +30,21 @@ const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
 const CELL = /^\$?[A-Z]+\$?\d+$/i;
 const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", "sheet"]);
 
-function isPermittedToken(tokens: readonly FormulaToken[], at: number, isBuiltIn: (name: string) => boolean): boolean {
+function isPermittedToken(tokens: readonly FormulaToken[], at: number, depths: readonly number[], isBuiltIn: (name: string) => boolean): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
-  if (isInsideBraces(tokens, at)) return isConstantToken(tokens[at]);
+  if ((depths[at] ?? 0) > 0 && text !== "}") return isConstantToken(tokens[at]);
   if (kind === "text" || kind === "number") return true;
-  if (kind === "sheet") return tokens[at + 1]?.text === "!";
+  if (kind === "sheet") return tokens[at + 1]?.text === "!" && isWrittenSheetPrefix(`${text}!`);
   if (text === "!") return isSheetBefore(tokens, at) && isCellAt(tokens, at + 1);
   if (kind === "other") return OPERATORS.has(text);
   return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn);
 }
 
-/** Whether the token at `at` stands inside an array constant, where only literals are written. */
-const isInsideBraces = (tokens: readonly FormulaToken[], at: number): boolean =>
-  tokens.slice(0, at).reduce((depth, { text }) => depth + (text === "{" ? 1 : text === "}" ? -1 : 0), 0) > 0 && tokens[at]?.text !== "}";
+/** How deep in array constants each token stands, or null when a brace closes none. */
+function braceDepths(tokens: readonly FormulaToken[]): number[] | null {
+  const depths = tokens.reduce<number[]>((found, { text }, at) => [...found, (found[at] ?? 0) + (text === "{" ? 1 : text === "}" ? -1 : 0)], [0]);
+  return depths.every((depth) => depth >= 0) ? depths : null;
+}
 
 const CONSTANT_PUNCTUATION = new Set([",", ";", "-"]);
 const isConstantToken = (token: FormulaToken | undefined): boolean =>
@@ -51,8 +55,10 @@ const isConstantToken = (token: FormulaToken | undefined): boolean =>
 const isSheetBefore = (tokens: readonly FormulaToken[], at: number): boolean =>
   (tokens[at - 1]?.kind === "sheet" || tokens[at - 1]?.kind === "word") && tokens[at - 2]?.text !== "!";
 
-const isCellAt = (tokens: readonly FormulaToken[], at: number): boolean => tokens[at]?.kind === "word" && isCell(tokens[at]?.text ?? "");
-const isCell = (word: string): boolean => CELL.test(word) && isCellReferenceName(word.replaceAll("$", ""));
+/** Whether a cell, not a function spelled like one, stands at `at`. */
+const isCellAt = (tokens: readonly FormulaToken[], at: number): boolean =>
+  tokens[at]?.kind === "word" && isCell(tokens[at]?.text ?? "") && tokens[at + 1]?.text !== "(";
+const isCell = (word: string): boolean => CELL.test(word) && isOnExcelGrid(word.replaceAll("$", ""));
 
 type WordPlace = "called" | "sheet" | "reference" | "alone";
 

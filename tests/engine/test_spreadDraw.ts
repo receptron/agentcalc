@@ -155,6 +155,29 @@ describe("operandsSpreadingDraws", () => {
   });
 });
 
+// A reference or an array constant written in a way Excel does not read: no draw is marked beside it.
+const MALFORMED_SPELLINGS = [
+  "SUM(IFERROR(Nope!NOW:NOW,0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(S!RAND,0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!ABS,0))+{1;2}",
+  "SUM(RAND(),IFERROR($NOSUCH!A1,0))+{1;2}",
+  "SUM(RAND(),IFERROR($LET!A1,0))+{1;2}",
+  "SUM(RAND!A1)+{1;2}",
+  "SUM(RAND(),IFERROR(S!NOSUCH!A1,0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!'NOSUCH'!A1,0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!B1!B1,0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!$B1!B1,0))+{1;2}",
+  "SUM(RAND(),IFERROR(NOSUCH!,0))+{1;2}",
+  "SUM(RAND(),IFERROR({RAND;1},0))+{1;2}",
+  "SUM(RAND(),IFERROR({ABS;1},0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!LOG10(100),0))+{1;2}",
+  "SUM(RAND(),IFERROR(''!B1,0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!R0,0))+{1;2}",
+  "SUM(RAND(),IFERROR(S!C1048577,0))+{1;2}",
+  "SUM(RAND(),IFERROR(1},{1,0))+{1;2}",
+  "SUM(RAND(),{1;2)+{1;2}",
+];
+
 describe("operandsSpreadingDraws over the words a draw is written in", () => {
   it("marks a draw written only in permitted words, whatever a binding or an error literal would hide", () => {
     [
@@ -179,23 +202,17 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
       "SUM(RAND(),ABS(1)(2))+{1;2}",
       '{1;2}+RAND()&"a\\"+"&ABS(1)',
       'SUM(RAND(),N("a\\""),IFERROR(NOSUCH(),0))+{1;2}',
-      "SUM(IFERROR(Nope!NOW:NOW,0),SAMPLE({1;2;3},1))+{1;2}",
-      "SUM(IFERROR(S!RAND,0))+{1;2}",
-      "SUM(RAND(),IFERROR(S!ABS,0))+{1;2}",
-      "SUM(RAND(),IFERROR($NOSUCH!A1,0))+{1;2}",
-      "SUM(RAND(),IFERROR($LET!A1,0))+{1;2}",
-      "SUM(RAND!A1)+{1;2}",
-      "SUM(RAND(),IFERROR(S!NOSUCH!A1,0))+{1;2}",
-      "SUM(RAND(),IFERROR(S!'NOSUCH'!A1,0))+{1;2}",
-      "SUM(RAND(),IFERROR(S!B1!B1,0))+{1;2}",
-      "SUM(RAND(),IFERROR(S!$B1!B1,0))+{1;2}",
-      "SUM(RAND(),IFERROR(NOSUCH!,0))+{1;2}",
-      "SUM(RAND(),IFERROR({RAND;1},0))+{1;2}",
-      "SUM(RAND(),IFERROR({ABS;1},0))+{1;2}",
       "SUM(RAND(),IFERROR(1ABS(1),0))+{1;2}",
       'SUM(RAND(),IFERROR("x"ABS(1),0))+{1;2}',
       "SUM(RAND(),IFERROR('S'ABS(1),0))+{1;2}",
     ].forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
+  });
+
+  it("marks no draw beside a malformed reference or array constant", () => {
+    MALFORMED_SPELLINGS.forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
+  });
+
+  it("marks a draw beside well-formed words", () => {
     assert.deepEqual(marks("{0;0}+RAND()(1)"), [["constant", false]]);
     assert.deepEqual(marks("{0;0}+(RAND())(1)"), [["constant", false]]);
     assert.deepEqual(marks('SUM(RAND(),LEN("a\\"abc"))+{1;2}'), [
