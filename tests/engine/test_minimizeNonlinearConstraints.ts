@@ -249,9 +249,11 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
 
 describe("MINIMIZE: an augmented step that reaches scipy's point in one move", () => {
   it("keeps a step the box holds where the augmented solve's δ rounds just short of it", () => {
-    // x86_64 scipy 1.18.1: status 0 at 0.001, nit 1.
-    const [x] = spilled("=MINIMIZE(LAMBDA(p,1E-5*p),0,0,0.001,,,,,,LAMBDA(p,1-27*2^(-27)*p-1.00001E12*p^4))");
-    assert.ok(typeof x === "number" && Math.abs(x - 0.001) <= 1e-9, `x = ${String(x)}`);
+    // x86_64 scipy 1.18.1: status 0 at 0.001, nit 1, for each slope.
+    [27, 23, 68, 103].forEach((slope) => {
+      const [x] = spilled(`=MINIMIZE(LAMBDA(p,1E-5*p),0,0,0.001,,,,,,LAMBDA(p,1-${String(slope)}*2^(-27)*p-1.00001E12*p^4))`);
+      assert.ok(typeof x === "number" && Math.abs(x - 0.001) <= 1e-9, `slope ${String(slope)}: x = ${String(x)}`);
+    });
   });
 
   it("stops where the step after the search settles, before the next subproblem can fail", () => {

@@ -89,14 +89,15 @@ function settledStep(input: SubproblemInput, solved: Step, weight: number): Step
   const face = stepAtRelaxation(input, 1);
   if (face && relaxingForce(input, face) >= weight * weight) return face;
   const multipliers = { inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
-  const interior = interiorStep(input, Math.min(Math.max(solved.d[input.gradient.length] ?? 0, 0), 1));
+  const n = input.gradient.length;
+  const interior = interiorStep(input, Math.min(Math.max(solved.d[n] ?? 0, 0), 1), clippedStep(solved.d.slice(0, n), input.box));
   if (interior) return { ...interior, ...multipliers };
   return face === undefined ? REFUSED : { ...face, ...multipliers };
 }
 
 /** The plain step at a δ below 1, where it lowers every missed row's linearisation, δ then at least the share left. */
-function interiorStep(input: SubproblemInput, relaxation: number): Step | undefined {
-  const atRelaxation = relaxation < 1 ? stepNearRelaxation(input, relaxation) : undefined;
+function interiorStep(input: SubproblemInput, relaxation: number, augmentedD: number[]): Step | undefined {
+  const atRelaxation = relaxation < 1 ? stepNearRelaxation(input, relaxation, augmentedD) : undefined;
   if (atRelaxation === undefined) return undefined;
   const progress = leastProgress(input, atRelaxation.d);
   return progress > 0 ? { ...atRelaxation, relaxation: Math.max(relaxation, 1 - progress) } : undefined;
@@ -119,10 +120,14 @@ const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.le
 
 const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
 
-/** The plain step at δ, or at the next double toward 1 where the solve's rounded δ leaves the step just outside the
- *  box. */
-const stepNearRelaxation = (input: SubproblemInput, relaxation: number): Step | undefined =>
-  stepAtRelaxation(input, relaxation) ?? (nextAfter(relaxation, 1) < 1 ? stepAtRelaxation(input, nextAfter(relaxation, 1)) : undefined);
+/** The plain step at δ, or, where the solve's rounded δ leaves the step just outside the box, at the δ the augmented
+ *  step clamped into the box itself needs (1 less its least progress), then at the next double above that. */
+function stepNearRelaxation(input: SubproblemInput, relaxation: number, augmentedD: number[]): Step | undefined {
+  const covering = Math.max(relaxation, 1 - leastProgress(input, augmentedD));
+  return [relaxation, covering, nextAfter(covering, 1)]
+    .filter((candidate) => candidate < 1)
+    .reduce<Step | undefined>((found, candidate) => found ?? stepAtRelaxation(input, candidate), undefined);
+}
 
 /** The plain step with each missed row's value scaled by 1 − δ, the other rows as they are. */
 function stepAtRelaxation(input: SubproblemInput, relaxation: number): Step | undefined {

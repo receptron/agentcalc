@@ -26,7 +26,8 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     a plain solve at a fixed δ, each missed row's value scaled by 1 − δ and formed without δ, so the solver holds the
     box, the rows the relaxation leaves whole and their coupling. δ = 1 is taken with that solve's multipliers where
     they press δ onto its bound at least as hard as δ's curvature ρ² pulls it off. Otherwise the augmented solve's δ
-    (or the next double toward 1, where its rounding leaves the step just outside the box) is permitted only where the
+    (or, where its rounding leaves the step just outside the box, the δ the clamped augmented step itself needs, or the
+    next double above it) is permitted only where the
     solve at it succeeds and lowers every missed row's linearisation, read from J·d so
     progress below one rounding of the value counts; a row whose value is within the rounding of its own J·d counts as
     met. δ is then at least 1 less the least share shed. Anything else is δ = 1 with the augmented solve's
