@@ -29,4 +29,6 @@ occurrence, for the same operand occurrence, in the same cell.
   arguments written alike draw once each; AND, OR and XOR are among the matrix readers. Without the scope these fail.
 - Old and new answers compared over generated nonvolatile choosing calls under AND, OR and XOR (with other arguments,
   `LET`, `MAP`, `NOT` and nested choices), and over choices whose deciding operand reads another cell: no difference.
-- Chains of AND, OR and XOR cells, with and without a choice, overflow at the same length with and without this change.
+- Chains of plain AND cells and of OR cells over a scalar choice overflow at the same length with and without this
+  change. A chain whose every cell goes through the handoff (`XOR(IF(SEQUENCE(1,2,<previous>)>0,1,0))`) overflows a
+  couple of cells sooner, the cost #593 accepted for its scope and handing frames.
