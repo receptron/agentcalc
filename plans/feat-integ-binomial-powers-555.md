@@ -13,7 +13,8 @@ is written as Nₖ/Dᵏ; the ∫r/D left is the existing binomial rule.
 
 - `partialFractionTerm`: an `APART` term over a binomial to a power above 1 goes through `binomialPowerText`.
 - The whole-ratio fallback: a reduced denominator c·Bᵐ (B = D/gcd(D, D′), checked by expanding back) goes through
-  `binomialPowerRatioText`.
+  `binomialPowerRatioText`. A reducible binomial such as x⁷ + 1 is split by `APART` into parts that are not
+  binomials, so only this route reaches it, as for the power 1.
 
 ## Out of scope
 

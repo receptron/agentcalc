@@ -76,6 +76,8 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
     assert.ok(square.startsWith("1/6*x/(x^3 + 2) + "), square);
     assert.ok(derivativeMatches("1/(x^3 + 2)^2", square, 0.4), square);
     assert.equal(integralOf("x^2/(x^3 + 2)^2"), "-(1/3)*(x^3 + 2)^-1");
+    // x^7 + 1 is reducible, so APART splits its square into non-binomial parts and the whole ratio is reduced instead.
+    ["1/(3*x^7 + 3)^2", "x^2/(2*x^7 + 2)^3"].forEach((body) => assert.ok(derivativeMatches(body, String(integralOf(body)), 0.4), body));
     const mixed = "x/((x^4 - 2)^3*(x + 1))";
     assert.ok(derivativeMatches(mixed, String(integralOf(mixed)), 0.4), mixed);
   });

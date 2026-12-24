@@ -8,7 +8,20 @@
 import { binomialIntegral, type BinomialIntegral, type RadicalTerm } from "./binomial-fraction-math";
 import { hermiteReduction, type RationalTerm } from "./hermite-reduction-math";
 import type { Fraction } from "./rational-math";
-import { fraction, isZero, ONE, type RationalPolynomial } from "./rational-polynomial-math";
+import {
+  divide,
+  fraction,
+  isZero,
+  leading,
+  ONE,
+  polyDerivative,
+  polyDivide,
+  polyGcd,
+  polyPower,
+  polyScale,
+  polySubtract,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
 import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
 import { fractionExpr } from "./symbolic-integral-table";
@@ -141,4 +154,21 @@ export function binomialPowerText(tools: BinomialTools, p: RationalPolynomial, d
   const known = terms.filter((term): term is Expr => term !== null);
   if (known.length !== terms.length) return null;
   return known.length === 0 ? tools.algebra.number(0) : balancedSum(tools.algebra, known);
+}
+
+/** D as c·Bᵐ, m ≥ 2, for a binomial B: B is D over gcd(D, D′), checked by expanding back; else null. */
+function binomialPowerOf(denominator: RationalPolynomial): { base: Fraction[]; power: number; scale: Fraction } | null {
+  const repeated = polyGcd(denominator, polyDerivative(denominator));
+  if (repeated.length < 2) return null;
+  const base = polyDivide(denominator, repeated).quotient;
+  const power = (denominator.length - 1) / (base.length - 1);
+  if (!Number.isInteger(power) || !isBinomial(base)) return null;
+  const scale = divide(leading(denominator), leading(polyPower(base, power)));
+  return polySubtract(polyScale(polyPower(base, power), scale), denominator).length === 0 ? { base, power, scale } : null;
+}
+
+/** ∫p/D for D = c·Bᵐ, B a binomial (n ≥ 3), m ≥ 2, deg p < deg D: the reducible binomials APART splits apart; else null. */
+export function binomialPowerRatioText(tools: BinomialTools, p: RationalPolynomial, denominator: RationalPolynomial): Expr | null {
+  const split = binomialPowerOf(denominator);
+  return split === null ? null : binomialPowerText(tools, polyScale(p, divide(ONE, split.scale)), split.base, split.power);
 }

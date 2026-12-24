@@ -70,7 +70,7 @@ import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-p
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import { nestedParts, type CyclingCall } from "./symbolic-integral-nested-parts";
-import { binomialFractionText, binomialPowerText, type BinomialTools } from "./symbolic-integral-binomial";
+import { binomialFractionText, binomialPowerRatioText, binomialPowerText, type BinomialTools } from "./symbolic-integral-binomial";
 import { callName, growthWaveProduct, isTrigName, type WaveProductTools } from "./symbolic-integral-waves";
 import {
   CYCLES,
@@ -268,13 +268,15 @@ function partialFractionTerm(context: Context, term: PartialFraction): Expr | nu
 
 const binomialTools = (context: Context): BinomialTools => ({ algebra: context.algebra, x: context.x, polynomial: (p) => polynomialExpr(context, p) });
 
-/** ∫N/D for D, reduced, = a·xⁿ + b within MAX_FRACTION_DEGREE, its polynomial part by the power rule; else null. */
+/** ∫N/D for D, reduced, = a·xⁿ + b or a power of one within MAX_FRACTION_DEGREE, its polynomial part by the power rule; else null. */
 function binomialRatio(context: Context, { top, bottom }: Ratio): Expr | null {
   if (bottom.length - 1 > MAX_FRACTION_DEGREE) return null;
   const { quotient, remainder } = polyDivide(top, bottom);
   const common = polyGcd(remainder, bottom);
   const [numerator, base] = [polyDivide(remainder, common).quotient, polyDivide(bottom, common).quotient];
-  const [polynomialPart, rest] = [polynomialExpr(context, integratedPolynomial(quotient)), binomialFractionText(binomialTools(context), numerator, base)];
+  const tools = binomialTools(context);
+  const rest = binomialFractionText(tools, numerator, base) ?? binomialPowerRatioText(tools, numerator, base);
+  const polynomialPart = polynomialExpr(context, integratedPolynomial(quotient));
   return polynomialPart === null || rest === null ? null : context.algebra.add(polynomialPart, rest);
 }
 
