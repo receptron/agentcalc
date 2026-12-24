@@ -5,7 +5,7 @@
 
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
-import { isCellArray, normalizedValue } from "./cellArray";
+import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell } from "./oneCellTables";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
@@ -76,15 +76,26 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
   return { shape, elementAt };
 }
 
-function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements, handed?: FormulaValue): OperandTable {
+function operandTable({ kind, text, spreadDraw }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements, handed?: FormulaValue): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray } = callValue(text, context, handed);
+  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
+}
+
+/** A drawing operand's one value, a table read as one value is (#VALUE!); its failure is its error, which every
+ *  element then answers as it would its own. */
+function drawnValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
+  try {
+    return { value: scalarOf(callValue(text, context).value), isArray: false };
+  } catch (failure) {
+    if (isFormulaError(failure)) return { value: spreadsheetError(failure.display), isArray: false };
+    throw failure;
+  }
 }
 
 /** The formula with each operand replaced by its piece at one element, an error written as its code. */
@@ -200,9 +211,19 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
-  const tables = operands.map((operand) => operandTable(operand, context, errors));
+  const tables = tablesDrawnLast(operands, context, errors);
   noteDirectOperands(formula, operands, valuesOf(tables), context.currentCell);
   return evaluateOverTables(formula, operands, tables, context);
+}
+
+/** Each operand's table, a spread draw read after every other, as each element would read it after the tables. */
+function tablesDrawnLast(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] {
+  const tables: OperandTable[] = [];
+  const drawnLast = [...operands.entries()].sort(([, first], [, second]) => Number(first.spreadDraw === true) - Number(second.spreadDraw === true));
+  drawnLast.forEach(([index, operand]) => {
+    tables[index] = operandTable(operand, context, errors);
+  });
+  return tables;
 }
 
 const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] => tables.map(({ value }) => value);
