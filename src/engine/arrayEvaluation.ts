@@ -74,15 +74,25 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
   return { shape, elementAt };
 }
 
-function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
+function operandTable({ kind, text, spreadDraw }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray } = callValue(text, context);
+  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context);
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
+}
+
+/** A drawing operand's value; its failure is its error, which every element then answers as it would its own. */
+function drawnValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
+  try {
+    return callValue(text, context);
+  } catch (failure) {
+    if (isFormulaError(failure)) return { value: spreadsheetError(failure.display), isArray: false };
+    throw failure;
+  }
 }
 
 /** The formula with each operand replaced by its piece at one element, an error written as its code. */
