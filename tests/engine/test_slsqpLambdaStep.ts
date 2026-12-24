@@ -74,3 +74,40 @@ describe("lambdaSubproblemStep", () => {
     assert.ok(isRefused(step), JSON.stringify(step));
   });
 });
+
+const equalityPastTheBox = (slope: number): SubproblemInput =>
+  input({
+    curvature: identityFactor(2),
+    gradient: [slope, 0],
+    box: [
+      { lower: 0, upper: 2 },
+      { lower: -1, upper: 1 },
+    ],
+    equalityValues: [100],
+    equalityGradients: [[-1, 0]],
+  });
+
+describe("lambdaSubproblemStep: square equalities and the whole relaxation", () => {
+  it("solves equalities as many as the free coordinates alone, past the box, then clips the step, as scipy's lsei and lsq do", () => {
+    // MINIMIZE(3000·p) from 0.1 in [0, 2] with 1 − p² = 0: the equality asks for a step of 4.95.
+    const step = stepOf(input({ gradient: [3000], box: [{ lower: -0.1, upper: 1.9 }], equalityValues: [0.99], equalityGradients: [[-0.2]] }));
+    assert.equal(step.inconsistent, undefined);
+    assert.deepEqual(step.d, [1.9]);
+    assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) / ((4.95 + 3000) / 0.2) - 1) <= AGREEMENT, String(step.equalityMultipliers));
+  });
+
+  it("relaxes the rows wholly where that is the augmented minimum, with the face's own multipliers", () => {
+    const step = stepOf(equalityPastTheBox(5e7));
+    assert.equal(step.relaxation, 1);
+    assert.deepEqual(step.d, [0, 0]);
+    assert.equal(step.equalityMultipliers[0], 5e7);
+  });
+
+  it("keeps the augmented solve where δ stops short of 1, as scipy's lsq does", () => {
+    // x86_64 scipy 1.18.1, the same subproblem through lsq: s = (2, 0), h4 = 1 − δ = 0.02, the multiplier 98.
+    const step = stepOf(equalityPastTheBox(1));
+    assert.ok(Math.abs(step.relaxation - 0.98) <= AGREEMENT, String(step.relaxation));
+    assert.ok(Math.abs((step.d[0] ?? 0) - 2) <= AGREEMENT, String(step.d));
+    assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) / 98 - 1) <= AGREEMENT, String(step.equalityMultipliers));
+  });
+});

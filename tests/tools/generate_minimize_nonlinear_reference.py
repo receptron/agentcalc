@@ -309,7 +309,7 @@ CASES = [
         1,
         None,
     ),
-    # A row with no slope at the start where f's step leads away from it; scipy still reaches it.
+    # A row with only a differenced slope at the start where f's step leads away from it; scipy reaches it (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
         lambda p: (p[0] + 0.01) ** 2,
@@ -445,6 +445,17 @@ CASES = [
         )
         for factor, scale in (("1E302", 1e302), ("1", 1.0))
     ),
+    # A LAMBDA equality as many as the free coordinates: scipy's lsei solves it alone, bounds skipped, and lsq clips the
+    # step into the box.
+    (
+        "=MINIMIZE(LAMBDA(p,3000*p),0.1,0,2,,,,,,,LAMBDA(p,1-p^2))",
+        lambda p: 3000 * p[0],
+        [0.1],
+        [(0, 2)],
+        [equal_zero(lambda p: 1 - p[0] ** 2)],
+        1,
+        None,
+    ),
 ]
 
 # (formula, start, total violation): constraints no point meets. The Nelder-Mead run of the least total violation is a
@@ -468,13 +479,14 @@ LEAST_VIOLATION = 0.1
 # Cases the engine answers with an error, scipy's answer kept beside it.
 FLAT_ROW = (
     "#N/A",
-    "the violated row's differenced slope at the start is so small that the exact augmented step is d = 0 with delta "
-    "= 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by "
-    "a rounding, which gives it a descent, and moves on",
+    "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is "
+    "d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses "
+    "its row by a rounding, which gives it a descent, and moves on",
 )
 ENGINE_ERRORS = {
     "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,3,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,
     "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,0.5,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))": FLAT_ROW,
     "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, , , , , , , , , LAMBDA(p, SUMSQ(p)+1))": (
         "#NUM!",
         "no point meets the equality and its linearisation stays meetable, so the search runs out unconverged; scipy "

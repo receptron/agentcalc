@@ -21,6 +21,11 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     denominator, then `#NUM!` (status 4). The failure statuses are checked on the augmented rows too. The step keeps the solve's
     own multipliers, which carry δ's curvature onto a relaxed row as scipy's do (scipy's trace on case 3: the row's
     multiplier is δ's curvature less a rounding), and is marked `inconsistent`.
+  - Where relaxing the missed rows wholly (δ = 1) is the augmented minimum — the multipliers of the step on that
+    face press δ onto its bound at least as hard as δ's curvature pulls it off — that face's step and multipliers
+    are taken, formed without δ, so a row whose value dwarfs its slope cannot round c − c·δ into the step.
+  - Equalities as many as the free coordinates, full rank, are solved alone with the bounds skipped and the step
+    clipped, as scipy's lsei (`me == n`) and lsq's clamp do.
 - `slsqp-math.ts`: an `inconsistent` step skips Kraft's first-order test before the search (scipy's `badlin`);
   the test after the search still applies, as `badlin` is local to slsqp.c's call and the post-search test runs in
   the next call. The `#N/A` gates for LAMBDA rows are gone. A stall from an infeasible point with B the identity
@@ -32,8 +37,11 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
 ## Departures from scipy (docs/functions.md)
 
 - Where scipy's augmented step moves only through its solver's rounding (a row whose differenced slope at the start
-  is rounding-sized beside its value), the exact augmented step is 0 with δ = 1 and the search stalls: `#N/A`, where scipy reaches the
-  minimum. Those reference cases keep that `engine_error` with the reason.
+  is small beside its value, or a first lsei answer past δ's bound that lsq clamps), the exact augmented step is 0
+  with δ = 1 and the search stalls: `#N/A`, where scipy reaches the minimum or fails later. Those reference cases
+  keep that `engine_error` with the reason.
+- Where the bounds keep a row out of reach by less than scipy's least-distance solve resolves, scipy reads the row as
+  met and can stop at the start; the engine takes the augmented step and goes on.
 - Where scipy runs out of iterations short of the minimum (status 9), the engine can reach it; where scipy calls a
   point converged that misses a row no point meets by its last double, the engine answers `#NUM!`.
 
@@ -45,8 +53,6 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
 - Linear-only results: old and new `constrainedMinimum` side by side over generated linear-only problems, whole
   results compared (the count is in the PR).
 - Mutations of each new rule checked against the suites. The weight, the multipliers, the three consistency tests,
-  the square-singular rule and the augmented failure statuses are each caught. Three are not, and no formula found
-  tells them apart from scipy's behaviour: skipping the first-order test (an augmented step's multiplier times its
-  row's value is δ's curvature times δ, far above the test's threshold unless δ is negligible, which is where lsq
-  finds the rows consistent), and the retries and their growth (the probes that lose the first attempt end in a
-  scipy failure either way). They stay as scipy's code has them.
+  the square rules, the whole relaxation, the augmented failure statuses and the skipped first-order test (through
+  the out-of-reach departure above) are each caught. The retries and their growth are not: in the probes where scipy
+  retries, the whole relaxation reaches the same step at once. They stay as scipy's code has them.

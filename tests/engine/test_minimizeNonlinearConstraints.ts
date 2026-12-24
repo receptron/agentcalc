@@ -125,9 +125,9 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#NUM!"]);
   });
 
-  it("is #NUM! where an ordinary step from a row almost flat at the start meets the row with scipy's denominator lost", () => {
-    // x86_64 scipy 1.18.1: status 4 at nit 2, near (2.6E7, 2.6E7).
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))"), ["#NUM!"]);
+  it("is #N/A where the exact augmented step from a row almost flat at the start stalls, as scipy's rounded one does not", () => {
+    // x86_64 scipy 1.18.1: status 4 at nit 2, near (2.6E7, 2.6E7), after a first step its solver's rounding gives.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))"), ["#N/A"]);
   });
 });
 
@@ -179,6 +179,20 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   it("is #NUM! where scipy stops on its line search at the start of an augmented step (status 8)", () => {
     // x86_64 scipy 1.18.1: x = 0, status 8; the row's miss at 0 is within the feasibility tolerance.
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^3)))"), ["#NUM!"]);
+  });
+
+  it("is #NUM! where wholly relaxing a row whose value dwarfs its slope is the augmented minimum (status 8)", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8; a δ a rounding below 1 would move toward 0.0002 and stop there.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))"), ["#NUM!"]);
+  });
+
+  it("goes on past the start where the bounds keep a row out of reach by less than scipy resolves", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 0 — its lsq finds the row met and stops before any search.
+    // Relative to the bound: far tighter than the distance to the start at 0.
+    const LANDING_SHARE = 1e-9;
+    const upper = 0.0001 * (1 - 2 ** -36);
+    const [x = 0] = spilled("=MINIMIZE(LAMBDA(p,0),0,0,0.0001*(1-2^(-36)),,,,,,LAMBDA(p,2^(-31)*(1-10000*p)))");
+    assert.ok(Math.abs(Number(x) - upper) <= upper * LANDING_SHARE, String(x));
   });
 
   it("answers #N/A where no trial is taken from a point that misses the row, and tries no restoration", () => {
@@ -555,9 +569,13 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
   });
 
   it("is #NUM! where the search after a lost first denominator parts from scipy's, which answers", () => {
-    // x86_64 scipy 1.18.1: status 0 near y = 1 (nit 13) and at (8, 1.4E8) (nit 5), each through its retry.
+    // x86_64 scipy 1.18.1: status 0 near y = 1 (nit 13) through its retry.
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,INDEX(p,2)*(INDEX(p,2)-2)/4096),{0,0},,,,,,,,LAMBDA(p,1-INDEX(p,1)/2^26-INDEX(p,1)^4))"), ["#NUM!"]);
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,2^31*INDEX(p,1)),{0,0},,,,,,,,LAMBDA(p,2^27-INDEX(p,2)),LAMBDA(p,INDEX(p,1)-8))"), ["#NUM!"]);
+  });
+
+  it("is #N/A where wholly relaxing the rows is the augmented minimum, though scipy's rounded solve moves on", () => {
+    // x86_64 scipy 1.18.1: status 0 at (8, 1.4E8) (nit 5); its first lsei answers δ past 1, which lsq clamps.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,2^31*INDEX(p,1)),{0,0},,,,,,,,LAMBDA(p,2^27-INDEX(p,2)),LAMBDA(p,INDEX(p,1)-8))"), ["#N/A"]);
   });
 
   it("is #NUM! where two active rows' terms of scipy's denominator cancel", () => {
