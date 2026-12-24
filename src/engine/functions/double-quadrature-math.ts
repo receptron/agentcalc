@@ -15,8 +15,9 @@ export type SurfaceSample = (x: number, y: number) => Read<number>;
 export type InnerLimit = number | Sample;
 
 // Evaluations of f before the search gives up as not converging (#NUM!): each is a LAMBDA call, so this
-// bounds how long one formula can run, above what an integrable singularity on an edge (√(xy)) needs.
-export const MAX_SURFACE_EVALUATIONS = 200_000;
+// bounds how long one formula can run, above what an integrable singularity on an edge (√(xy), √x + √y)
+// needs with the 21-point rule at both levels.
+export const MAX_SURFACE_EVALUATIONS = 400_000;
 
 /** f counted against the budget: #NUM! once it is spent. */
 function budgeted(f: SurfaceSample, meter: WorkMeter): SurfaceSample {
