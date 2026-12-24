@@ -373,7 +373,7 @@ function pickedIndexReference(args: string[], context: EvaluatorContext, pick: I
   const reference = indexedReference(args, context, keepsArea ? areaRead : undefined);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   // Read for its error only, the area is calculated again when INDEX is taken element by element: that takes this value.
-  areaRead.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value));
+  areaRead.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value, `INDEX(${args.join(",")})`));
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!bounds || args.length < 2 || lifts) return null;
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
@@ -445,7 +445,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const pick = isCellReferenceArgument(args[0] ?? "") ? "area" : "cell";
-    const reference = withReadAheadScope(context.currentCell, () => indexReference(args, context, pick));
+    const reference = withReadAheadScope(context.currentCell, text.slice(open + 1, close), () => indexReference(args, context, pick));
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),
@@ -528,8 +528,9 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     if (close === -1) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     // Each call is read in a scope of its own, so a call written alike elsewhere reads its own area (readAheadValues.ts).
-    const replacement = withReadAheadScope(context.currentCell, () =>
-      resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange),
+    const argsText = text.slice(open + 1, close);
+    const replacement = withReadAheadScope(context.currentCell, argsText, () =>
+      resolvedCall(match[1] ?? "", argsText, context, reading.referenceOf, readRange),
     );
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;

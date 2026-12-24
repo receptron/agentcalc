@@ -86,7 +86,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
   const readsAhead = readsChosenCallAhead(text, blanked, start, close);
-  const cell = withReadAheadScope(context.currentCell, () => chosenCell(call, caughtEvaluate(context), context, readsAhead));
+  const cell = withReadAheadScope(context.currentCell, call, () => chosenCell(call, caughtEvaluate(context), context, readsAhead));
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 

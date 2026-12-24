@@ -73,6 +73,18 @@ describe("INDEX over a union with an array of positions, read as a reference, an
     const formula = `=IFERROR(OFFSET(${rows},0,0),0)+SUM(${rows})`;
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[3]], draws: 2 });
   });
+  it("a call written twice in one reader keeps nothing, each reading drawing afresh as on main", () => {
+    const single = `INDEX(${UNION},{1},1,${DRAWN_AREA})`;
+    [`=TRIMRANGE(${single},${single})`, `=TRIMRANGE(${single},ABS(${single}))`].forEach((formula) => {
+      assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW, LOW]), { answer: [[1]], draws: 4 }, formula);
+      assert.deepEqual(drawnBelow(formula, [LOW, HIGH, HIGH, HIGH]), { answer: [[3]], draws: 4 }, formula);
+    });
+  });
+  it("a call written once beside another reads its own draw", () => {
+    const formula = `=TRIMRANGE(INDEX(${UNION},{1},1,${DRAWN_AREA}),INDEX(${UNION},{1},1,${DRAWN_AREA}+0))`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [[3]], draws: 2 });
+    assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), { answer: [[1]], draws: 2 });
+  });
   it("OFFSET reading the call twice for its reference draws the area once", () => {
     assert.deepEqual(drawnBelow(`=OFFSET(${rows},0,0)`, [HIGH, LOW]).draws, 1);
   });

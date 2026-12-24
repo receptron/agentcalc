@@ -345,7 +345,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       // Execute function with context. Only a function that says it may answer a table answers one.
       // Each call's own scope (readAheadValues.ts): what its reading of an argument reads ahead, its calculation of it takes.
       const result = answeredAheadOfMissingSheet(normalizedFuncName, args, failsWhole, () =>
-        withReadAheadScope(context.currentCell, () =>
+        withReadAheadScope(context.currentCell, argsStr, () =>
           finiteAnswer(
             func.handler(args, {
               functionName: normalizedFuncName,
