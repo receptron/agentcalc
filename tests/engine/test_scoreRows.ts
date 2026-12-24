@@ -26,6 +26,19 @@ const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
 // Weights alternately this power of two and its reciprocal: whole numbers twice its bits wide at the lowest one.
 const WIDE_WEIGHT = 2 ** 1000;
+// Scores whose products 2^160, 2^100, 2^40, −2^160 and −2^100, in that order and in one band, leave Sum2 carrying
+// 2^100 + 2^40, which rounds the last away; exact pieces keep it.
+const CARRIED_SCORES = [2 ** 80, 2 ** 50, 2 ** 20];
+const CARRIED_REMAINDER = 2 ** 40;
+// Wider than the span one coordinate's scores can share a power-of-two shift across.
+const PAST_SHARED_SPAN = 500;
+// A score whose square, restored from its shift, is below the normal doubles.
+const UNDERFLOWING_POWER = 520;
+// Scores of 2^-511 times these, whose squares sum to just below the smallest normal double, a first rounding to 53 bits
+// landing on the midpoint below it.
+const NEAR_NORMAL_UNIT = 2 ** -511;
+const NEAR_NORMAL_SCORES = [1 - 2 ** -52, 2 ** -26, 2 ** -27, 2 ** -28, 2 ** -28, 2 ** -420];
+const NEAR_NORMAL_SQUARES = (2 ** 52 - 1) * Number.MIN_VALUE;
 const LONGEST_QUOTIENT_BITS = 3000;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
@@ -257,30 +270,47 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
       }),
     );
   });
+});
 
-  it("charges each entry summed from exact pieces its rows, and sums one the budget cannot pay in floating point (#595)", () => {
-    const scaled = (value: number): ScaledNumber => ({ mantissa: value === 0 ? 0 : 1, exponent: value === 0 ? 0 : Math.log2(Math.abs(value)) });
-    const signed = (value: number, negative: boolean): ScaledNumber => ({ ...scaled(value), mantissa: negative ? -1 : scaled(value).mantissa });
+describe("the Gram matrix's budget of rows summed from exact pieces (#595)", () => {
+  it("charges each entry summed from exact pieces its rows, and sums one the budget cannot pay with Dot2's accuracy (#595)", () => {
+    const scaled = (value: number): ScaledNumber => ({ mantissa: value, exponent: 0 });
     const padded = (rows: ScaledNumber[][], count: number): ScaledNumber[][] =>
       Array.from({ length: count }, (_, i) => rows[i] ?? rows[0]?.map(() => scaled(0)) ?? []);
+    const [big = 0, middle = 0, small = 0] = CARRIED_SCORES;
     const unsharedFirst = [
-      [scaled(2 ** 300), scaled(1)],
-      [scaled(2 ** 300), signed(1, true)],
-      [scaled(2 ** -900), scaled(1)],
-    ];
+      [big, big],
+      [middle, middle],
+      [small, small],
+      [big, -big],
+      [middle, -middle],
+      [2 ** -PAST_SHARED_SPAN, 0],
+    ].map((row) => row.map(scaled));
     const half = PIECES_ROW_BUDGET / 2;
     const crossOf = (count: number): number | undefined => weightedGram(padded(unsharedFirst, count), unitWeights(count), 2, 1)[0]?.[1];
-    assert.deepEqual([crossOf(half), crossOf(half + 1)], [2 ** -900, 0]);
-    const underflowingFirst = [
-      [scaled(2 ** -512), scaled(2 ** 500)],
-      [scaled(2 ** -512), scaled(2 ** 500)],
-      [scaled(2 ** -520), scaled(2 ** -100)],
-    ];
+    assert.deepEqual([crossOf(half), crossOf(half + 1)], [CARRIED_REMAINDER, 0]);
+    const underflowingFirst = [big, middle, small, big, middle, 2 ** -PAST_SHARED_SPAN].map((value) => [scaled(2 ** -UNDERFLOWING_POWER), scaled(value)]);
+    const signs = [1, 1, 1, -1, -1, 1];
     const third = Math.floor(PIECES_ROW_BUDGET / 3);
     const lastOf = (count: number): number | undefined => {
-      const weights = Array.from({ length: count }, (_, i) => (i === 1 ? -1 : 1));
+      const weights = Array.from({ length: count }, (_, i) => signs[i] ?? 1);
       return weightedGram(padded(underflowingFirst, count), weights, 2, 1)[1]?.[1];
     };
-    assert.deepEqual([lastOf(third), lastOf(third + 1)], [2 ** -200, 0]);
+    assert.deepEqual([lastOf(third), lastOf(third + 1)], [CARRIED_REMAINDER, 2 ** (-2 * PAST_SHARED_SPAN)]);
+  });
+
+  it("rounds an entry the budget cannot pay once, as one it can, at the subnormal and normal boundaries (#595)", () => {
+    const padded = (rows: ScaledNumber[][], count: number): ScaledNumber[][] =>
+      Array.from({ length: count }, (_, i) => rows[i] ?? rows[0]?.map(() => ({ mantissa: 0, exponent: 0 })) ?? []);
+    const scaledRow = (values: readonly number[]): ScaledNumber[] => values.map((value) => ({ mantissa: value, exponent: 0 }));
+    const subnormalCross = [scaledRow([2 ** 300, 1]), scaledRow([2 ** 300, -1]), scaledRow([1.5 * 2 ** -774, 1])];
+    const half = PIECES_ROW_BUDGET / 2;
+    [half, half + 1].forEach((count) => {
+      assert.equal(weightedGram(padded(subnormalCross, count), unitWeights(count), 2, 1)[0]?.[1], 1.5 * 2 ** -774, `cross, ${count} rows`);
+    });
+    const belowNormal = NEAR_NORMAL_SCORES.map((value) => scaledRow([value * NEAR_NORMAL_UNIT]));
+    [PIECES_ROW_BUDGET, PIECES_ROW_BUDGET + 1].forEach((count) => {
+      assert.equal(weightedGram(padded(belowNormal, count), unitWeights(count), 1, 1)[0]?.[0], NEAR_NORMAL_SQUARES, `square, ${count} rows`);
+    });
   });
 });

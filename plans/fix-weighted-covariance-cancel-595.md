@@ -19,8 +19,9 @@ those doubles is not the weighted fit's, and a small variance beside cancelling 
   the leverages (HC2, HC3) and the Wald F are unchanged.
 - `score-rows-math.ts`: the Gram matrix's exact-pieces route has a budget of rows (`PIECES_ROW_BUDGET`). Each entry
   summed from pieces (a coordinate too wide to share a shift, or a shifted sum whose restore underflows) is charged
-  its rows, in order; an entry the rest of the budget cannot pay has each product's exact pieces shifted to the largest one's
-  power and summed into exact partials, rounded once. Every covariance stays the exact scores' Gram matrix: falling back to the
+  its rows, in order; an entry the rest of the budget cannot pay is summed with Dot2's accuracy, the shared shift's: each
+  product's two exact parts summed by Sum2 within bands of its binary order, the bands' sums and carries rounded
+  once together, so no product leaves the number range and nothing is rounded twice. Every covariance stays the exact scores' Gram matrix: falling back to the
   doubles' basis instead lost variances whose basis scores square below the number range.
 
 ## Verification

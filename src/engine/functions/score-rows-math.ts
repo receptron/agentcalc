@@ -7,7 +7,8 @@
 
 import type { DesignSums } from "./exact-scores-math";
 import { compensatedDot } from "./compensatedDot";
-import { partialsSum, productPieces, roundedSum, scaledOf, withTerm, type Piece } from "./exact-residual-math";
+import { twoProduct } from "./double-double-math";
+import { productPieces, roundedSum, scaledOf, type Piece } from "./exact-residual-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 const zeros = (size: number): bigint[] => Array.from({ length: size }, () => 0n);
@@ -73,27 +74,36 @@ const weightedRows = (rows: readonly ScaledNumber[][], weights: readonly number[
     return row.map(({ mantissa, exponent }) => ({ mantissa: mantissa * weight, exponent }));
   });
 
-const entryAt = (row: readonly ScaledNumber[], column: number): ScaledNumber => {
-  const { mantissa, exponent } = row[column] ?? ZERO_SCORE;
-  return scaledOf(mantissa, exponent);
-};
-
-/** One side of the Gram matrix: its rows, and each coordinate shifted to doubles where it can share one shift. */
+/** One side of the Gram matrix: its rows, each coordinate shifted to doubles where it can share one shift, and each
+ *  coordinate's entries with their mantissas brought near 1, formed once when an entry first needs them. */
 interface GramSide {
   rows: readonly ScaledNumber[][];
   shifts: (number | null)[];
   shifted: (number[] | null)[];
+  normal: Map<number, ScaledNumber[]>;
 }
 
 function gramSide(rows: readonly ScaledNumber[][], size: number): GramSide {
   const shifts = sharedPowers(rows, size);
-  return { rows, shifts, shifted: shifts.map((shift, c) => (shift === null ? null : shiftedColumn(rows, c, shift))) };
+  return { rows, shifts, shifted: shifts.map((shift, c) => (shift === null ? null : shiftedColumn(rows, c, shift))), normal: new Map() };
+}
+
+/** Coordinate c of every row with its mantissa brought near 1. */
+function normalColumn(side: GramSide, c: number): ScaledNumber[] {
+  const known = side.normal.get(c);
+  if (known) return known;
+  const column = side.rows.map((row) => {
+    const { mantissa, exponent } = row[c] ?? ZERO_SCORE;
+    return scaledOf(mantissa, exponent);
+  });
+  side.normal.set(c, column);
+  return column;
 }
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
 // The rows, over every entry, that may be summed from exact pieces: each costs a product's pieces and their share of the
-// rounded sum, many times a compensated product, so an entry the rest of this cannot pay is summed in floating point.
+// rounded sum, many times a compensated product, so an entry the rest of this cannot pay is summed with Dot2's accuracy instead.
 export const PIECES_ROW_BUDGET = 2 ** 15;
 
 /** What is left of the pieces budget. */
@@ -102,23 +112,51 @@ interface PiecesBudget {
 }
 
 /** Σᵢ left[i][j]·right[i][l], rounded once from each product's exact pieces. */
-const piecesEntry = (left: GramSide, right: GramSide, j: number, l: number): number =>
-  roundedSum(left.rows.flatMap((row, i) => productPieces(entryAt(row, j), entryAt(right.rows[i] ?? [], l))));
-
-/** Σᵢ left[i][j]·right[i][l] from each product's exact pieces shifted to the largest one's power and summed into exact
- *  partials, rounded once; no product leaves the number range, and only a piece below the shift's range is dropped. */
-function scaledEntry(left: GramSide, right: GramSide, j: number, l: number): number {
-  const pieces = left.rows.flatMap((row, i) => productPieces(entryAt(row, j), entryAt(right.rows[i] ?? [], l))).filter(([value]) => value !== 0);
-  if (pieces.length === 0) return 0;
-  const power = pieces.reduce((largest, [, own]) => Math.max(largest, own), -Infinity);
-  const partials = pieces.reduce<number[]>((sum, [value, own]) => withTerm(sum, timesPowerOfTwo(value, own - power)), []);
-  const restored = timesPowerOfTwo(partialsSum(partials), power);
-  return Math.abs(restored) >= SMALLEST_NORMAL ? restored : roundedSum(partials.map((value): Piece => [value, power]));
+function piecesEntry(left: GramSide, right: GramSide, j: number, l: number): number {
+  const rightColumn = normalColumn(right, l);
+  return roundedSum(normalColumn(left, j).flatMap((u, i) => productPieces(u, rightColumn[i] ?? ZERO_SCORE)));
 }
 
-/** The entry from exact pieces where the budget still holds its rows, charged to it; else in scaled floating point. */
+// Products are summed in bands of this many binary orders, each band's products scaled to doubles exactly at its floor.
+const BAND_SPAN = 512;
+
+/** A band's running sum and the error each addition left, as Ogita, Rump and Oishi's Sum2. */
+interface BandSum {
+  sum: number;
+  carry: number;
+}
+
+function addInto(bands: Map<number, BandSum>, band: number, term: number): void {
+  const running = bands.get(band) ?? { sum: 0, carry: 0 };
+  const sum = running.sum + term;
+  const back = sum - running.sum;
+  bands.set(band, { sum, carry: running.carry + (running.sum - (sum - back)) + (term - back) });
+}
+
+/** Σᵢ left[i][j]·right[i][l] with Dot2's accuracy, as a shared shift has, whatever the products' range: each product's
+ *  two exact parts summed by Sum2 within its band, every band's sum and carry then rounded once together. */
+function bandedEntry(left: GramSide, right: GramSide, j: number, l: number): number {
+  const rightColumn = normalColumn(right, l);
+  const bands = new Map<number, BandSum>();
+  normalColumn(left, j).forEach((u, i) => {
+    const v = rightColumn[i] ?? ZERO_SCORE;
+    if (u.mantissa === 0 || v.mantissa === 0) return;
+    const exponent = u.exponent + v.exponent;
+    const band = Math.floor(exponent / BAND_SPAN);
+    const scale = 2 ** (exponent - band * BAND_SPAN);
+    twoProduct(u.mantissa, v.mantissa).forEach((part) => addInto(bands, band, part * scale));
+  });
+  return roundedSum(
+    [...bands].flatMap(([band, { sum, carry }]): Piece[] => [
+      [sum, band * BAND_SPAN],
+      [carry, band * BAND_SPAN],
+    ]),
+  );
+}
+
+/** The entry from exact pieces where the budget still holds its rows, charged to it; else as bandedEntry. */
 function chargedEntry(left: GramSide, right: GramSide, at: { j: number; l: number }, budget: PiecesBudget): number {
-  if (budget.rows < left.rows.length) return scaledEntry(left, right, at.j, at.l);
+  if (budget.rows < left.rows.length) return bandedEntry(left, right, at.j, at.l);
   budget.rows -= left.rows.length;
   return piecesEntry(left, right, at.j, at.l);
 }
