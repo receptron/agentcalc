@@ -12,9 +12,9 @@ before the call is read. It spliced the bare reference (`B2`) into the text, so 
 
 `referencedOperands` first splices every reference it answers, recording where each one landed, then hands the text to
 `withSplicedReferencesOnSheets` (`rangeOperandBrackets.ts`). That tokenises it once and, for each spliced reference
-standing in a range chain with an operand written on a sheet or across sheets (`Sheet2!A1:…`, `(Sheet2!A1):…`,
-`Sheet1:Sheet2!A1:…`), in a chain that also holds a bare written end (which would take that sheet) and no call or name (read later, as a
-catcher reads a bare reference beside it), writes the reference bracketed on its own
+standing in a range chain with an operand written on a sheet or across sheets (`Sheet2!A1:…`, `Sheet1:Sheet2!A1:…`), in a chain that also holds a bare written end (which would take that sheet) and no call or name as a direct operand (read
+later, as a catcher reads a bare reference beside it; a call or name inside a signed or grouped calculation,
+`:+IFNA(1/0,0)`, does not hold the chain back, and the chain then answers as it does alone), writes the reference bracketed on its own
 sheet (the formula's when it names none), then reads
 those chains once with `withSheetedChainsWritten`, as `joinedOnSheets` does for the other reference splices. The chain is
 judged after every splice, so a sheet named only inside a call (`INDEX(B2,1):IFNA(B2,Sheet2!B2)`, an unchosen argument)

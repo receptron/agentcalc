@@ -4,11 +4,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculateWorkbook } from "../../src/engine/index.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import type { CellValue, SourceCell } from "../../src/engine/types.ts";
 
 const SIDE = 7;
 const SHOWN = 3;
 const FORMULA_COLUMN = 4;
+// The right operand probed first takes the first count (F6), the left the second (F7).
+const PROBED_RIGHT_TO_LEFT = "73";
 
 /** A grid of blank cells holding `filled` (keyed `row,col`, 0-based). */
 const gridOf = (filled: Readonly<Record<string, string | number>>): SourceCell[][] =>
@@ -16,7 +19,7 @@ const gridOf = (filled: Readonly<Record<string, string | number>>): SourceCell[]
 
 /** The cells `formula` fills from E1, three by three, on a workbook of Sheet1, My Sheet and Sheet2. */
 function spillOf(formula: string): CellValue[][] {
-  const own = gridOf({ "4,5": "=1/0", "5,5": 3, [`0,${FORMULA_COLUMN}`]: formula });
+  const own = gridOf({ "4,5": "=1/0", "5,5": 3, "6,5": 7, [`0,${FORMULA_COLUMN}`]: formula });
   const mine = gridOf({ "4,2": "text", "0,3": 2 });
   const [sheet] = calculateWorkbook([
     { name: "Sheet1", data: own },
@@ -100,6 +103,12 @@ describe("which chains a call operand's reference joins on its sheet", () => {
     ].forEach((chain) => assert.deepEqual(spillOf(`=IF(INDEX(B9,1,1),19,${chain})`), spillOf(`=${chain}`), chain));
   });
 
+  it("reads a chain with a signed or grouped call or name as the chain alone", () => {
+    ["Sheet2!A1:INDEX(F6,1,1):+IFNA(1/0,0)", "Sheet2!A1:INDEX(F6,1,1):+undefinedName", "Sheet2!A1:INDEX(F6,1,1):(IFNA(1/0,0)+0)"].forEach((chain) =>
+      assert.deepEqual(spillOf(`=IF(INDEX(B9,1,1),19,${chain})`), spillOf(`=${chain}`), chain),
+    );
+  });
+
   it("answers a chain from a span of sheets inside IF as the chain alone", () => {
     ["Sheet1:Sheet2!A1", "'Sheet1:Sheet2'!A1"].forEach((span) =>
       ["INDEX(F6,1,1)", "LET(y,F6,y)", 'INDIRECT("F6")'].forEach((end) => {
@@ -127,5 +136,17 @@ describe("which chains a call operand's reference joins on its sheet", () => {
         }),
       ),
     );
+  });
+});
+
+describe("the order a call operand's reference is probed in", () => {
+  it("calls a workbook function inside the operands right to left, as before", () => {
+    const counter = { calls: 0 };
+    const ticking: FunctionDefinition = { name: "TICK", minArgs: 1, maxArgs: 2, handler: () => (counter.calls += 1) };
+    const choice = "CHOOSE(REDUCE(1,{1},TICK),F6,F7)";
+    [`=${choice}&${choice}`, `=IF(INDEX(B9,1,1),0,${choice}&${choice})`].forEach((formula) => {
+      counter.calls = 0;
+      assert.equal(String(functionRegistry.withOverlay(new Map([["TICK", ticking]]), () => answerOf(formula))), PROBED_RIGHT_TO_LEFT, formula);
+    });
   });
 });

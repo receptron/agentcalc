@@ -131,23 +131,23 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
  *  take another (`withSplicedReferencesOnSheets`); a call that is the whole formula stays, as a cell showing it shows 0
  *  for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
-  const pieces: string[] = [];
-  const written = { length: 0 };
-  const spliced: TextSpan[] = [];
-  const write = (piece: string): void => {
-    pieces.push(piece);
-    written.length += piece.length;
-  };
-  const read = operands.reduce((from, { kind, start, end }) => {
+  // Probed right to left, as each probe may call a workbook function whose answers follow the order of calls.
+  const answered = operands.toReversed().flatMap(({ kind, start, end }) => {
     const whole = start === 0 && end === formula.length;
     const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
-    if (reference === null) return from;
-    write(formula.slice(from, start));
-    spliced.push({ start: written.length, end: written.length + reference.length });
-    write(reference);
-    return end;
-  }, 0);
-  write(formula.slice(read));
+    return reference === null ? [] : [{ start, end, reference }];
+  });
+  const pieces: string[] = [];
+  const spliced: TextSpan[] = [];
+  const written = { from: 0, length: 0 };
+  answered.toReversed().forEach(({ start, end, reference }) => {
+    const between = formula.slice(written.from, start);
+    pieces.push(between, reference);
+    spliced.push({ start: written.length + between.length, end: written.length + between.length + reference.length });
+    written.length += between.length + reference.length;
+    written.from = end;
+  });
+  pieces.push(formula.slice(written.from));
   return withSplicedReferencesOnSheets(pieces.join(""), spliced, context.currentSheet ?? null);
 }
 
