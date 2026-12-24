@@ -94,6 +94,12 @@ const SIGNED_PAIR_ERRORS = [0.0035355339059327364, 6.280369834734996e31];
 // Poisson identity counts near the largest double, whose weighted moments pass it unless a power of two is taken out.
 const NEAR_MAX_COUNTS = [2e307, 4e307, 6e307];
 const NEAR_MAX_SCALES = [1, 2, 3, 4, 1e6];
+// Five equal counts whose merged weight times mean passes the largest double; two rows of trials whose sum does.
+const REPEATED_NEAR_MAX_COUNT = 3e307;
+const REPEATED_NEAR_MAX_ROWS = 5;
+const NEAR_MAX_TRIALS = [1e308, 1e308];
+// Each trials row's mean share 1/2 gives information 1e308/4 per row: SE √(2/1e308)/s.
+const NEAR_MAX_TRIALS_ERROR = Math.sqrt(2 / 1e308);
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -109,6 +115,12 @@ describe("GLM's repeated design rows merged", () => {
   it("merges each repeated row into its first, summing its weights and outcomes exactly", () => {
     assert.deepEqual(mergedRows(CANCELLING_OUTCOMES, [1, 1, 1], [[2, 5, 2]]), { ys: [0, 1], weights: [2, 1], design: [[2, 5]], counts: [2, 1] });
     assert.deepEqual(mergedRows(BINOMIAL_SHARES, BINOMIAL_TRIALS, [[1, 1]]), { ys: [1 / 3], weights: [6], design: [[1]], counts: [2] });
+  });
+
+  it("keeps apart repeated rows whose summed weight or mean outcome passes the doubles", () => {
+    const halves = [0.5, 0.5];
+    assert.deepEqual(mergedRows(halves, NEAR_MAX_TRIALS, [[1, 1]]), { ys: halves, weights: NEAR_MAX_TRIALS, design: [[1, 1]], counts: [1, 1] });
+    assert.deepEqual(mergedRows([Number.MAX_VALUE, Number.MAX_VALUE], [2, 2], [[1, 1]]).counts, [1, 1]);
   });
 
   it("compares whole design rows and merges nothing from no rows", () => {
@@ -369,6 +381,18 @@ describe("GLM's fits whose sums pass the largest double", () => {
       const [slope = [], contrast = []] = ["x1", "x2"].map((name) => table.find((row) => row[0] === name));
       const fits = isNear(slope[1], SPANNED_SLOPE) && isNear(slope[2], SIGNED_PAIR_ERRORS[0] ?? 0) && contrast[1] === 0;
       assert.ok(fits && Math.abs((Number(contrast[2]) * scale) / (SIGNED_PAIR_ERRORS[1] ?? 0) - 1) <= RELATIVE_TOLERANCE, `${scale}: ${JSON.stringify(table)}`);
+    });
+  });
+
+  it("fits repeated Poisson identity counts and huge binomial trials near the largest double in every unit of x", () => {
+    NEAR_MAX_SCALES.forEach((scale) => {
+      const counts = Array.from({ length: REPEATED_NEAR_MAX_ROWS }, () => [REPEATED_NEAR_MAX_COUNT, scale]);
+      const [count, countError] = slopeRow(`=GLM(A1:A5,B1:B5,"poisson","identity",FALSE)`, counts).slice(1, 3);
+      const mean = REPEATED_NEAR_MAX_COUNT / scale;
+      assert.ok(isNear(count, mean) && isNear(countError, Math.sqrt(mean / scale / REPEATED_NEAR_MAX_ROWS)), `${scale}: ${count}, ${countError}`);
+      const trials = NEAR_MAX_TRIALS.map((total) => [total / 2, scale, total]);
+      const [logit, logitError] = slopeRow(`=GLM(A1:A2,B1:B2,"binomial","logit",FALSE,,,C1:C2)`, trials).slice(1, 3);
+      assert.ok(logit === 0 && isNear(logitError, NEAR_MAX_TRIALS_ERROR / scale), `${scale}: ${logit}, ${logitError}`);
     });
   });
 

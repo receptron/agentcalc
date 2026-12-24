@@ -128,11 +128,16 @@ function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): 
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
- *  a mean far below the outcomes, whose own terms then decide the score. */
+ *  a mean far below the outcomes, whose own terms then decide the score. Outcomes and means share one power of two,
+ *  restored after the sum, so terms that cancel are not lost to an overflow first. */
 function splitScores(data: GlmData, model: GlmModel, weights: readonly number[], means: readonly number[]): number[] {
   const slopes = means.map((mean, row) => (weights[row] ?? 0) * model.link.slope(mean));
-  const terms = [...data.ys.map((y, row) => (slopes[row] ?? 0) * y), ...means.map((mean, row) => -(slopes[row] ?? 0) * mean)];
-  return data.design.map((column) => exactDot([...column, ...column], terms));
+  const values = commonlyScaled([...data.ys, ...means]);
+  const terms = values.scaled.map((value, index) => (index < data.ys.length ? 1 : -1) * (slopes[index % data.ys.length] ?? 0) * value);
+  return scaledBy(
+    data.design.map((column) => exactDot([...column, ...column], terms)),
+    -values.exponent,
+  );
 }
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring

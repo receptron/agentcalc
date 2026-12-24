@@ -39,9 +39,17 @@ function groupOutcome(ys: readonly number[], weights: readonly number[], group: 
   );
 }
 
+/** A group kept whole where its summed weight and mean outcome are doubles, else split into its rows: a merged row
+ *  whose total passes the doubles would lose a fit its rows answer apart. */
+const mergeableGroups = (ys: readonly number[], weights: readonly number[], groups: readonly number[][]): number[][] =>
+  groups.flatMap((group) => {
+    const representable = Number.isFinite(exactSum(group.map((row) => weights[row] ?? 1))) && Number.isFinite(groupOutcome(ys, weights, group));
+    return representable ? [group] : group.map((row) => [row]);
+  });
+
 /** The data with each repeated design row merged into its first. */
 export function mergedRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): MergedRows {
-  const groups = rowGroups(design, ys.length);
+  const groups = mergeableGroups(ys, weights, rowGroups(design, ys.length));
   const firsts = groups.map((group) => group[0] ?? 0);
   return {
     ys: groups.map((group) => groupOutcome(ys, weights, group)),
