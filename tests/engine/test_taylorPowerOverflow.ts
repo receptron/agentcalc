@@ -282,7 +282,7 @@ describe("a start whose power is below the normal numbers (#503)", () => {
   // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
   it("rounds a tie to even where the start has an exact root", () => {
     // (2^820)^-1.25 = 2^-1025; the x coefficient is -1.25·2^-1025·2^-48 = -2.5 units of the least subnormal, and x²'s
-    // -1.25·2^-822 (main answered -Infinity there, as 2·a_0 overflowed).
+    // -1.25·2^-822 (main answered -Infinity there, as the weight times a_2 overflowed).
     assert.deepEqual(powerSeries([2 ** 820, 2 ** 772, 2 ** 1023], -1.25), [2 ** -1025, -2 * Number.MIN_VALUE, -1.25 * 2 ** -822]);
     // ((5·2^-215)^4)^1.25 = 3125·2^-1075 = 1562.5 units; x's coefficient is 1.25·5·2^-215.
     assert.deepEqual(powerSeries([(5 * 2 ** -215) ** 4, 1], 1.25), [1562 * Number.MIN_VALUE, 6.25 * 2 ** -215]);
