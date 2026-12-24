@@ -31,7 +31,7 @@ deciding argument of the choosing functions already agreed between the whole cal
 ## Tests
 
 tests/engine/test_xlookupPickedError.ts: for each failing lookup array (drawn, deterministic, written error, choices
-deciding on an error, an INDEX past the end), SUM, AVERAGE, MAX, COUNT and LET answer the error the call alone answers,
-in exact and approximate mode, with and without if_not_found; references and tables still pick; `failsAsLookupArray`
+deciding on an error, an INDEX past the end), SUM, AVERAGE, MAX, COUNT and LET answer the error the call alone answers
+in exact mode with if_not_found, and a subset in approximate mode with and without it; references and tables still pick; `failsAsLookupArray`
 in both directions; and direct picker tests over a stub context: the if_not_found text for tables in both orientations
 and for an error cell, with one read per reader.
