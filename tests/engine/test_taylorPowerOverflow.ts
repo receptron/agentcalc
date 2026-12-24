@@ -255,3 +255,53 @@ describe("a coefficient that is 0 or below the normal numbers beside others", ()
     assert.deepEqual(powerSeries([1e308, 0, 1e-200], 0.5), [1e154, 0, 0]);
   });
 });
+
+describe("a start whose power is below the normal numbers (#503)", () => {
+  // generate_taylor_power_reference.py; main answered 0 or #NUM! past the constant, as k·a_0 overflowed and the exact
+  // route was left to a start whose power is normal.
+  it("answers each coefficient correctly rounded where the plain recurrence overflows", () => {
+    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1), [1e-308, 0, -5e-309]);
+    assert.deepEqual(powerSeries([1e308, 0, 5e307, 0, 1e308], -1), [1e-308, 0, -5e-309, 0, -7.5e-309]);
+    assert.deepEqual(powerSeries([1e308, 5e307, 1e308, 1e307], -1), [1e-308, -5e-309, -7.5e-309, 7.75e-309]);
+    assert.deepEqual(powerSeries([-1e308, 0, 5e307], -1), [-1e-308, 0, -5e-309]);
+  });
+
+  it("keeps the plain series where no step loses precision", () => {
+    assert.deepEqual(powerSeries([1e300, 0, 1e300], -1.03), [9.9999999999998e-310, 0, -1.02999999999998e-309]);
+    assert.deepEqual(powerSeries([1e308, 0, 1e-300], 0), [1, 0, 0]);
+    // The plain recurrence's answer; worked exactly the linear coefficient would be -2.400000000000003e-309.
+    assert.deepEqual(powerSeries([1e308, 2.4e307], -1), [1e-308, -2.4e-309]);
+  });
+
+  // A subnormal a_0^r carried as a pair could round a coefficient the plain series had right, near a tie.
+  const PLAIN_LINEAR = 2.154199736365079e-46;
+  const PLATFORM_ULPS = 4;
+  it("leaves the plain series where the start's power is subnormal and not formed exactly", () => {
+    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -0]);
+    // The plain route rests on Math.pow, whose last digit differs between platforms' math libraries.
+    const linear = powerSeries([4.469444793151709e-247, 6665190414856574, 1e-300], 1.25)?.[1] ?? NaN;
+    assert.ok(Math.abs(linear - PLAIN_LINEAR) <= PLATFORM_ULPS * Number.EPSILON * PLAIN_LINEAR, String(linear));
+  });
+
+  // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
+  it("rounds a tie to even where the start has an exact root", () => {
+    // (2^820)^-1.25 = 2^-1025; the x coefficient is -1.25·2^-1025·2^-48 = -2.5 units of the least subnormal, and x²'s
+    // -1.25·2^-822 (main answered -Infinity there, as the weight times a_2 overflowed).
+    assert.deepEqual(powerSeries([2 ** 820, 2 ** 772, 2 ** 1023], -1.25), [2 ** -1025, -2 * Number.MIN_VALUE, -1.25 * 2 ** -822]);
+    // ((5·2^-215)^4)^1.25 = 3125·2^-1075 = 1562.5 units; x's coefficient is 1.25·5·2^-215.
+    assert.deepEqual(powerSeries([(5 * 2 ** -215) ** 4, 1], 1.25), [1562 * Number.MIN_VALUE, 6.25 * 2 ** -215]);
+    // (2^640)^(-205/128) = 2^-1025 by a 128th root; x's coefficient is -205/128·2^-1025·2^-43 = -102.5 units.
+    assert.deepEqual(powerSeries([2 ** 640, 2 ** 597, 2 ** 1023], -205 / 128), [2 ** -1025, -102 * Number.MIN_VALUE, (-205 / 128) * 2 ** -642]);
+  });
+
+  it("works a subnormal start power of a whole number of halves through its exact square", () => {
+    // generate_taylor_power_reference.py; main answered -Infinity for x².
+    assert.deepEqual(powerSeries([2 ** 685, 0, 2 ** 1023], -1.5), [4.916765043723e-310, 0, -4.129611995700825e-208]);
+  });
+
+  it("scales the subnormal coefficient back instead of a silent 0", () => {
+    const spill = spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+5E307*x^2)^(-1)*1E308),0,2)", [[0]]);
+    assert.deepEqual(spill, [1e-308 * 1e308, 0, -5e-309 * 1e308]);
+    assert.ok(Math.abs(Number(spill[2]) + 0.5) < 1e-15, JSON.stringify(spill));
+  });
+});
