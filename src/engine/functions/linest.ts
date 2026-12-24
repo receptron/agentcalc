@@ -14,6 +14,7 @@ import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
 import { booleanArg } from "./table-args";
 import { asRegressionFailure } from "./regressionFailure";
+import { alikeReferenceOf } from "./chosenArgument";
 
 /** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table, and so is a calculation
  *  that fails (`1/0`), as its error value, read in its turn like an error cell. A formula the engine
@@ -31,7 +32,7 @@ export interface GridRead {
 export function gridRead(arg: string, context: FunctionContext): GridRead {
   if (!context.getRangeGrid) return { grid: [[context.evaluateFormula(arg)]], failure: null };
   try {
-    return { grid: context.getRangeGrid(arg), failure: null };
+    return { grid: context.getRangeGrid(alikeReferenceOf(context)(arg.trim()) ?? arg), failure: null };
   } catch (failure) {
     if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
     if (namesMissingSheet(arg, context.sheetNames)) return { grid: [[context.evaluateFormula(arg)]], failure: null };
