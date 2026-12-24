@@ -22,7 +22,8 @@ const RELATIVE_TOLERANCE = 2 ** -44;
 const ROUTE_TOLERANCE = 2 ** -36;
 const MOST_ANSWERED = 0.95;
 const START_POWERS = [0, 1, 2];
-const LATER_DECADES = [-3, -1, 0, 1];
+// Larger later coefficients make the plain route cancel past the tolerance, so it is no longer a check.
+const LATER_DECADES = [-3, -1, 0];
 
 const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(0.25+x)^(1+1.5E308*x)),0,1)", [0.25, -5.19860385419959e307]],
@@ -40,6 +41,11 @@ const REFERENCE: [string, number[]][] = [
 // would give: an exponent starting at 1/2; a power another rule reads; an exponent whose slope a rounded quotient
 // formed; a base a rounded quotient formed; a point other than 0; a base starting at 0; a parameter spelled POWER,
 // which shadows the function.
+// From generate_taylor_variable_power_reference.py's DIRECT_CASES.
+const CANCELLING_BASE = [0.5422217180021107, 14.814670854248106, 0.10475591449066997, -11.69324538204819, -1.3037130131851882, 14.369552826974541];
+const CANCELLING_EXPONENT = [1, 0.0006270366723183543, -0.0009696622611954809, -0.0005043962204363198, 0.13602897932287306, -1.4465410839766264];
+const CANCELLING_REFERENCE = [0.5422217180021107, 14.814462751295116, 0.10868128790931174, -11.571725190142674, -2.7048024498201193, 32.88218153979998];
+
 const REFUSED = [
   "=TAYLOR(LAMBDA(x,(0.25+x)^(1+1.5E308*x)),0,2)",
   "=TAYLOR(LAMBDA(x,(0.1+x+1E307*x^2)^(2+8.68588963806504*x)),0,2)",
@@ -67,6 +73,12 @@ describe("TAYLOR of a variable power whose plain route passes the largest double
 
   REFUSED.forEach((formula) => {
     it(`refuses ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
+  });
+
+  it("works a series the plain route cancels on (mpmath)", () => {
+    const answer = recoveredVariablePower(CANCELLING_BASE, CANCELLING_EXPONENT);
+    assert.ok(answer !== null, "declined");
+    CANCELLING_REFERENCE.forEach((expected, k) => assert.ok(isClose(answer[k] ?? Number.NaN, expected), `k = ${k}: ${answer[k]}`));
   });
 
   it("works an exponent starting at 0 on the same route", () => {

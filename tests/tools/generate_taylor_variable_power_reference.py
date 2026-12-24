@@ -52,7 +52,20 @@ CASES = [
     ("(0.1+x+1E307*x^2)^(2+8.68588963806504*x)", [0.1, 1.0, 1e307], [2.0, 8.68588963806504], 2),
 ]
 
+# Series the plain double route cancels on, checked against the factored route directly.
+DIRECT_CASES = [
+    (
+        "ordinary series, base slope 27 times its start",
+        [0.5422217180021107, 14.814670854248106, 0.10475591449066997, -11.69324538204819, -1.3037130131851882, 14.369552826974541],
+        [1.0, 0.0006270366723183543, -0.0009696622611954809, -0.0005043962204363198, 0.13602897932287306, -1.4465410839766264],
+        5,
+    ),
+]
+
 if __name__ == "__main__":
     for label, f, g, order in CASES:
+        power = exp_series(product(padded(g, order), ln_series(padded(f, order))))
+        print(label, order, [repr(float(c)) for c in power])
+    for label, f, g, order in DIRECT_CASES:
         power = exp_series(product(padded(g, order), ln_series(padded(f, order))))
         print(label, order, [repr(float(c)) for c in power])
