@@ -18,6 +18,7 @@ const SIGNED_EXPONENT = /\d[eE][+-]$/;
 const SIGNED_EXPONENT_LENGTH = 3;
 const SURROGATE_PAIR = /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/;
 const WHITE_SPACE = /\s/;
+const PERCENT_CLOSE = "/100)";
 const LONGEST_ERROR_LENGTH = Math.max(...SPREADSHEET_ERRORS.map((code) => code.length));
 
 /** `text` with the inside of each string literal blanked to `_`, the length unchanged, so the
@@ -128,12 +129,15 @@ function percentChainStart(text: string): number {
   return walk.start;
 }
 
-/** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. */
-function withPercentApplied(text: string): string {
+/** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. A `%` right after one
+ *  that applied divides the same bracket once more, `(1/100/100)`, the nested form's arithmetic left to right, so a long
+ *  run of `%` is no deeper than one. */
+function withPercentApplied(text: string, followsPercent: boolean): string {
+  if (followsPercent && text.endsWith(PERCENT_CLOSE)) return `${text.slice(0, -1)}${PERCENT_CLOSE}`;
   const start = percentChainStart(text);
   if (start === -1) return `${text}%`;
   const end = text.trimEnd().length;
-  return `${text.slice(0, start)}(${text.slice(start, end)}/100)`;
+  return `${text.slice(0, start)}(${text.slice(start, end)}${PERCENT_CLOSE}`;
 }
 
 /** `formula` with every postfix `%` outside a string literal written as a division by 100. A `%`
@@ -146,7 +150,7 @@ export function percentAsDivision(formula: string): string {
     const char = formula[cursor.at] ?? "";
     const isQuote = char === '"' || char === "'";
     const end = isQuote ? endOfStringLiteral(formula, cursor.at) : cursor.at + 1;
-    if (char === "%") pieces.splice(0, pieces.length, withPercentApplied(pieces.join("")));
+    if (char === "%") pieces.splice(0, pieces.length, withPercentApplied(pieces.join(""), formula[cursor.at - 1] === "%"));
     else pieces.push(formula.slice(cursor.at, end));
     cursor.at = end;
   }
