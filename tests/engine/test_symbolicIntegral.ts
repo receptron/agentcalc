@@ -131,6 +131,10 @@ describe("INTEG.TEXT's logarithm and inverse-function rule", () => {
     assert.equal(integralOf("ATAN(x)"), "x*ATAN(x) - 1/2*LN(x^2 + 1)");
     assert.equal(integralOf("ASIN(x)"), "x*ASIN(x) + SQRT(1 - x^2)");
     assert.equal(integralOf("x*ACOS(x)"), "(1/2*x^2 - 1/4)*ACOS(x) - 1/4*x*SQRT(1 - x^2)");
+    assert.equal(integralOf("ACOSH(x)"), "x*ACOSH(x) - SQRT(x^2 - 1)");
+    assert.equal(integralOf("x*ACOSH(x)"), "(1/2*x^2 - 1/4)*ACOSH(x) - 1/4*x*SQRT(x^2 - 1)");
+    // ACOSH(u) has a value only where u ≥ 1, and there u^2 - 1 rounds to no less than 0.
+    assert.equal(typeof valueAt(String(integralOf("ACOSH(x/3)")), 3), "number");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, LOG(x, y)))"), "x*LOG(x, y) - x/LN(y)");
     // The body has no value where u ≤ 0, and neither has the text.
     assert.equal(valueAt("x*LN(x) - x", -1), "#NUM!");
@@ -300,7 +304,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "LN(x^2)",
       "EXP(x)*LN(x)",
       "x*TAN(x)",
-      "ACOSH(x)",
+      "ACOSH(x^2)",
       "SQRT(x^3 + 1)",
       "1/SQRT(x)",
       "x^x",
@@ -419,6 +423,8 @@ const INVERSE_CALLS: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, ["ASIN", "ACOS", "ATANH"])}(x/8 + ${pick(random, [0, 0.25, -0.25])})`,
   // u reaches ±1 at the ends of [−4, 4], where ASIN and ACOS still have a value.
   (random) => `${pick(random, ["ASIN", "ACOS"])}(${pick(random, [0.25, -0.25])}*x)`,
+  // u is 1 at one end of [−4, 4], where ACOSH still has a value.
+  (random) => `ACOSH(${pick(random, [0.25, -0.25])}*x + 2)`,
 ];
 const inverseCall = (random: Random): string => pick(random, INVERSE_CALLS)(random);
 

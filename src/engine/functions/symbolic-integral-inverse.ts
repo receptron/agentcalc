@@ -3,9 +3,9 @@
  * ∫p·f(u) = P·f(u) − ∫P·a·f′(u), P = ∫p, the remaining integral worked exactly in t = u (inverse-integral-math.ts).
  * - LN, LOG and LOG10: P̃·f(u) − k·∫P̃/(x − r), with k = 1 for LN and 1/LN(base) for LOG (base 10 when left out) and LOG10;
  * - ATAN (f′ = 1/(1 + u²)) and ATANH (f′ = 1/(1 − u²)): (P − β)·f(u) − D̃(u) − α/(2ε)·LN(1 ± u²);
- * - ASIN and ACOS (f′ = ±1/√(1 − u²)) and ASINH (1/√(u² + 1)): (P − λ)·f(u) ∓ S(u)·√w(u).
+ * - ASIN and ACOS (f′ = ±1/√(1 − u²)), ASINH (1/√(u² + 1)) and ACOSH (1/√(u² − 1)): (P − λ)·f(u) ∓ S(u)·√w(u).
  * The call, and u inside LN(1 ± u²) and √w(u), are kept as the body writes them, so wherever the body has a value the
- * text has one: as the engine evaluates them, |u| ≤ 1 gives 1 − u² ≥ 0 and |u| < 1 gives 1 − u² > 0. Pure.
+ * text has one: as the engine evaluates them, |u| ≤ 1 gives 1 − u² ≥ 0, |u| < 1 gives 1 − u² > 0 and u ≥ 1 gives u² − 1 ≥ 0. Pure.
  */
 
 import { composedWithLinear, integratedPolynomial, logParts, quadraticParts, rootParts } from "./inverse-integral-math";
@@ -53,9 +53,10 @@ const ROOT_SHAPES: Readonly<Record<string, RootShape>> = {
   ASIN: { epsilon: MINUS_ONE, delta: ONE, sign: ONE },
   ACOS: { epsilon: MINUS_ONE, delta: ONE, sign: MINUS_ONE },
   ASINH: { epsilon: ONE, delta: ONE, sign: ONE },
+  ACOSH: { epsilon: ONE, delta: MINUS_ONE, sign: ONE },
 };
 
-/** δ + ε·u² written over the body's own u, for ε and δ each ±1: 1 - u^2, u^2 + 1. */
+/** δ + ε·u² written over the body's own u, for ε and δ each ±1: 1 - u^2, u^2 + 1, u^2 - 1. */
 function widthOf(algebra: ExactWriter, u: Expr, epsilon: Fraction, delta: Fraction): Expr {
   const square = algebra.power(u, algebra.number(2));
   const constant = algebra.number(delta.numerator < 0n ? -1 : 1);
