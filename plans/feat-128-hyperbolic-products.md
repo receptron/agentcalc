@@ -24,8 +24,8 @@ the circular rule now expands `x*SIN(x)^1` the same way). Factors free of x stan
 Angles are normalized by sinh(−θ) = −sinh θ and cosh(−θ) = cosh θ, equal terms merged, and each term integrated: c·SINH → c/α·COSH,
 c·COSH → c/α·SINH; a term with α = 0 is a constant times x (COSH(0) = 1 gives c·x).
 
-**Families do not mix.** A product with a circular and a hyperbolic factor (`SIN(x)*SINH(x)`) is `#N/A`: no product-to-sum
-identity joins them.
+**Families do not mix.** A product with a circular and a hyperbolic factor, both varying with x (`SIN(x)*SINH(x)`), is
+`#N/A`: no product-to-sum identity joins them. A factor free of x is taken out first, so `SINH(x)*COS(1)` is integrated.
 
 **Constants.** A term with α = 0 and β ≠ 0 writes SINH(β) or COSH(β); where that overflows the text would be `#NUM!` at every x,
 so the answer is `#N/A` (`COSH(x)*COSH(x + 800)`), as the circular rule refuses a constant past the circular limit.
@@ -36,9 +36,11 @@ its text's `SINH(2*x)` is not). The core table's floating-point limits already s
 
 ## Unchanged behaviour
 
-Only bodies that were `#N/A` change: a SINH or COSH factor was read by no rule in a product before. Checked by running
-origin/main and the branch side by side over generated sums of products of SIN, COS, SINH, COSH, EXP, TAN, SEC, LN, SQRT,
-ATAN and polynomials: every body main answered keeps its text, and every newly answered body holds a SINH/COSH product.
+The rule takes products main answered `#N/A` for: two or more SINH/COSH factors with x, one to a whole power, and a
+polynomial times one SIN, COS, SINH or COSH written to the power 1. A polynomial times one bare call keeps main's parts
+text. Checked on samples, not exhaustively: origin/main and the branch were run side by side over generated sums of
+products of SIN, COS, SINH, COSH, EXP, TAN, SEC, LN, SQRT, ATAN and polynomials, with powers including 1; every sampled
+body main answered kept its text.
 
 ## Tests
 
