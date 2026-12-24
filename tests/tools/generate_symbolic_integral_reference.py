@@ -85,6 +85,10 @@ CASES = [
     ("ACOS(x/3)", sp.acos(x / 3), [(-2, 2)]),
     ("x^2*ASINH(2*x)", x**2 * sp.asinh(2 * x), [(-1, 2)]),
     ("ASINH(x - 1)", sp.asinh(x - 1), [(0, 3)]),
+    # sympy leaves these acosh calls unintegrated, so they are given as their logarithms ln(u + √(u² − 1)), equal on u ≥ 1.
+    ("ACOSH(x)", sp.log(x + sp.sqrt(x**2 - 1)), [(1.2, 3)]),
+    ("ACOSH(2*x)", sp.log(2 * x + sp.sqrt(4 * x**2 - 1)), [(0.6, 2)]),
+    ("ACOSH(x/2)", sp.log(x / 2 + sp.sqrt(x**2 / 4 - 1)), [(2.5, 5)]),
     ("5*LN(x) - ATAN(x)/2", 5 * sp.log(x) - sp.atan(x) / 2, [(1, 2)]),
     ("EXP(x)*SIN(x)", sp.exp(x) * sp.sin(x), [(-1, 2)]),
     ("EXP(x)*COS(x)", sp.exp(x) * sp.cos(x), [(0, 3)]),
