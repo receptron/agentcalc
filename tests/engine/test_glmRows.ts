@@ -115,6 +115,19 @@ const MIXED_TRIALS_ROWS = [
   [1, 0, 1, 1.25, 2],
 ];
 const MIXED_TRIALS_ERRORS = [Math.sqrt(2 / 1e308), Math.sqrt(82), 8];
+// Further from the large block: a 1e-260 pair below any common shift's reach, fractional trials of 2e-90 (SEs ×1e45),
+// and a binomial identity fit at means of 1/2 (main's coefficients ½, ½, 0, x3's SE 64).
+const FAR_GAUSSIAN_ROWS = MIXED_GAUSSIAN_ROWS.map((row, index) => (index < 2 ? row : [1e-260, 0, 1e-260]));
+const FRACTIONAL_TRIALS_ROWS = MIXED_TRIALS_ROWS.map((row, index) => (index < 2 ? row : [1e-90, row[1] ?? 0, row[2] ?? 0, row[3] ?? 0, 2e-90]));
+const FRACTIONAL_TRIALS_ERRORS = [Math.sqrt(2 / 1e308), Math.sqrt(82) * 1e45, 8e45];
+const IDENTITY_TRIALS_ROWS = [
+  [5e305, 1, 0, 0, 1e306],
+  [5e305, 1, 0, 0, 1e306],
+  [1, 0, 1, 1, 2],
+  [1, 0, 1, 1.0078125, 2],
+];
+const IDENTITY_TRIALS_X3_ERROR = 64;
+const MIXED_TOLERANCE = 1e-12;
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -432,6 +445,24 @@ describe("GLM's fits whose sums pass the largest double", () => {
       const mean = (NEAR_MAX_COUNTS[1] ?? 0) / scale;
       assert.ok(isNear(coefficient, mean) && isNear(error, Math.sqrt(mean / scale / NEAR_MAX_COUNTS.length)), `${scale}: ${coefficient}, ${error}`);
     });
+  });
+});
+
+describe("GLM's systems solved as they stand before any shift", () => {
+  it("solves a mixed system as it stands where it can, so no common shift erases a far smaller block", () => {
+    const gaussian = spilledBeside(`=GLM(A1:A4,B1:C4,"gaussian","identity",FALSE)`, FAR_GAUSSIAN_ROWS);
+    assert.ok(isNear(gaussian.find((row) => row[0] === "x2")?.[1], 1), JSON.stringify(gaussian));
+    const logit = spilledBeside(`=GLM(A1:A4,B1:D4,"binomial","logit",FALSE,,,E1:E4)`, FRACTIONAL_TRIALS_ROWS);
+    const logitRows = ["x1", "x2", "x3"].map((name) => logit.find((row) => row[0] === name) ?? []);
+    const near = (value: CellValue | undefined, reference: number): boolean =>
+      typeof value === "number" && Math.abs(value - reference) <= MIXED_TOLERANCE * reference;
+    assert.ok(
+      logitRows.every((row, j) => row[1] === 0 && near(row[2], FRACTIONAL_TRIALS_ERRORS[j] ?? 0)),
+      JSON.stringify(logit),
+    );
+    const identity = spilledBeside(`=GLM(A1:A4,B1:D4,"binomial","identity",FALSE,,,E1:E4)`, IDENTITY_TRIALS_ROWS);
+    const [x1 = [], x2 = [], x3 = []] = ["x1", "x2", "x3"].map((name) => identity.find((row) => row[0] === name));
+    assert.ok(isNear(x1[1], 0.5) && isNear(x2[1], 0.5) && x3[1] === 0 && isNear(x3[2], IDENTITY_TRIALS_X3_ERROR), JSON.stringify(identity));
   });
 });
 
