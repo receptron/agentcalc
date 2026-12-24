@@ -23,9 +23,15 @@ export const RELATIVE_RESIDUAL_ERROR = 2 ** -86;
 // step would move the search's answer off the root.
 export const POLISH_FROM_DF = 2 ** -26;
 
-/** Whether the pair residual reads a target compared at `scale`: only a normal double at scale 1, which is the
- *  probability itself; a subnormal one is worked at a scale, or is half a two-sided p rounded. */
-export const readsPairResidual = (target: number, scale: number): boolean => scale === 1 && target >= SMALLEST_NORMAL;
+/** Whether the pair residual reads a target `scaled` / `scale`: a normal double scaled by a power of two, which is the
+ *  probability exactly; a subnormal one is worked at a scale, where it is normal. */
+export const readsPairResidual = (scaled: number, scale: number): boolean => scale >= 1 && scaled >= SMALLEST_NORMAL;
+
+/** A target probability as `scaled` / `scale`, the scale a power of two. */
+export interface PairTarget {
+  scaled: number;
+  scale: number;
+}
 
 /** ln(1 + e^x) without overflow. */
 const logOnePlusExp = (x: number): number => (x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x)));
@@ -41,26 +47,26 @@ export const isPolishedDf = (df: number): boolean => df >= POLISH_FROM_DF && df 
 
 /** The Newton step from t as a share of t, and whether its sign is past the residual's error. Undefined outside
  *  POLISH_FROM_DF ≤ ν < 1 and at a t that is not positive and finite. */
-function rootStep(t: number, df: number, target: number, falling: boolean): { share: number; certain: boolean } | undefined {
+function rootStep(t: number, df: number, target: PairTarget, falling: boolean): { share: number; certain: boolean } | undefined {
   if (!isPolishedDf(df) || !(t > 0) || !Number.isFinite(t)) return undefined;
-  const { excess, errorScale } = measureRatioExcess(t, df, target, falling);
-  const targetOverRate = Math.exp(Math.log(target) - logRateInLogT(t, df));
+  const { excess, errorScale } = measureRatioExcess(t, df, target.scaled, falling, target.scale);
+  const targetOverRate = Math.exp(Math.log(target.scaled) - logRateInLogT(t, df)) / target.scale;
   return { share: (falling ? 1 : -1) * excess * targetOverRate, certain: Math.abs(excess) > RELATIVE_RESIDUAL_ERROR * errorScale };
 }
 
 /** The Newton step from t toward the root of measure(t) = target, as a share of t: positive where t is below the root.
  *  Undefined where the residual cannot place the root to within half a unit. */
-export const pairRootShare = (t: number, df: number, target: number, falling: boolean): number | undefined => rootStep(t, df, target, falling)?.share;
+export const pairRootShare = (t: number, df: number, target: PairTarget, falling: boolean): number | undefined => rootStep(t, df, target, falling)?.share;
 
 /** pairRootShare where its sign is certain: the excess is past the residual's own error bound. Undefined elsewhere,
  *  so a side decided at a cap falls back to a test that can resolve a root that close. */
-export function certainPairRootShare(t: number, df: number, target: number, falling: boolean): number | undefined {
+export function certainPairRootShare(t: number, df: number, target: PairTarget, falling: boolean): number | undefined {
   const step = rootStep(t, df, target, falling);
   return step?.certain === true ? step.share : undefined;
 }
 
 /** The search's root t > 0 moved by one Newton step on measure(t) = target, at a fractional ν; otherwise t. */
-export function polishedStudentRoot(t: number, df: number, target: number, falling: boolean): number {
+export function polishedStudentRoot(t: number, df: number, target: PairTarget, falling: boolean): number {
   const share = pairRootShare(t, df, target, falling);
   return share !== undefined && Math.abs(share) <= POLISH_REACH ? t + t * share : t;
 }
