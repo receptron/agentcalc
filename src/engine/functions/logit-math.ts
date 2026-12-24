@@ -40,7 +40,9 @@ export interface LogitData {
  *  and the log-likelihood. */
 export interface LogitFit {
   coefficients: number[];
+  /** The covariance divided by 2^(2·covarianceExponent): a variance past the doubles whose error is not. */
   covariance: Matrix;
+  covarianceExponent?: number;
   logLikelihood: number;
 }
 
@@ -147,7 +149,7 @@ function coefficientRow(name: CellValue, coefficient: number, error: number): Ce
 /** What a summary's coefficient rows come from: a fit over the design logitDesign made, with the
  *  exponent each column was divided by, and the names of the x variables. */
 export interface CoefficientSource {
-  fit: Pick<LogitFit, "coefficients" | "covariance">;
+  fit: Pick<LogitFit, "coefficients" | "covariance" | "covarianceExponent">;
   exponents: number[];
   withConstant: boolean;
   names: CellValue[];
@@ -163,7 +165,10 @@ export interface LogitSummary extends CoefficientSource {
 /** The coefficient rows, the constant first, each found in the fit's scale and answered in the scale of its x. */
 function coefficientRows({ fit, exponents, withConstant, names }: CoefficientSource): CellValue[][] {
   const labels = [...(withConstant ? ["const"] : []), ...names];
-  return labels.map((label, j) => rowInColumnUnits(coefficientRow(label, fit.coefficients[j] ?? 0, Math.sqrt(fit.covariance[j]?.[j] ?? 0)), exponents[j] ?? 0));
+  return labels.map((label, j) => {
+    const error = timesPowerOfTwo(Math.sqrt(fit.covariance[j]?.[j] ?? 0), fit.covarianceExponent ?? 0);
+    return rowInColumnUnits(coefficientRow(label, fit.coefficients[j] ?? 0, error), exponents[j] ?? 0);
+  });
 }
 
 /** The label and value rows under the coefficient table, as statsmodels' summary heads them. */

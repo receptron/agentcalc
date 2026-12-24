@@ -27,6 +27,7 @@ const CLASSES = [0, 1, 2, 0, 1, 2, 1, 0, 2, 1, 0, 2];
 const SCALED_X = [0.3, -1, 2, 0.5, -0.7, 1.1, 0.2, -0.4, 1.5, 0.9, -1.2, 0.1];
 const OTHER_X = [1, 4, 2, 2, 5, 3, 1, 6, 2, 3, 4, 1];
 const COUNTS = [1, 2, 1, 3, 4, 5];
+const SECOND_COUNT_X = [2, 1, 3, 1, 2, 2];
 const NEW_SCALED_X = [0.4, -0.8];
 const NEW_OTHER_X = [2, 3];
 // Every CENSORED_EVERY-th subject leaves the study without the event; durations are spread so few tie.
@@ -168,6 +169,11 @@ describe("the class regressions in any units of x", () => {
 describe("POISSON.REG and COXPH in any units of x", () => {
   it("rescales POISSON.REG's slope without a constant only by the units", () => {
     expectUnitFree("=POISSON.REG(A1:A6,B1:B6,FALSE)", ([scale]) => COUNTS.map((y, row) => [y, (row + 1) * scale]), Z_TABLE);
+    expectUnitFree(
+      "=POISSON.REG(A1:A6,B1:C6,FALSE)",
+      ([first, second]) => COUNTS.map((y, row) => [y, (row + 1) * first, (SECOND_COUNT_X[row] ?? 0) * second]),
+      Z_TABLE,
+    );
   });
 
   it("rescales each of COXPH's coefficients and errors by its own units, stratified and tied alike", () => {
@@ -289,5 +295,42 @@ describe("the fitters' predictions and ratios past the doubles", () => {
     const ratio = spilledBeside("=COXPH(A1:A4,B1:B4,C1:C4)", rows)[1] ?? [];
     assert.deepEqual([ratio[COX_ENDS[0] ?? 0], ratio[COX_ENDS[1] ?? 0]], [0, "#DIV/0!"], JSON.stringify(ratio));
     assert.ok(typeof ratio[COX_TABLE.error ?? 0] === "number", JSON.stringify(ratio));
+  });
+});
+
+// A count so small its mean's information passes the doubles at every working scale near 1, while the SE fits.
+const SUBNORMAL_COUNT = 2e-309;
+const SUBNORMAL_UNITS = [0.5, 1, 1.5, 2, 4, 5, 16, 1000];
+const IDENTICAL_COUNT = 1e-309;
+const IDENTICAL_X = 16;
+const IDENTICAL_ROWS = 3;
+
+/** POISSON.REG's slope and SE against the closed form ln(y)/s and 1/(s·√(n·y)) for n informative rows of count y. */
+function expectSubnormalFit(rows: number[][], count: number, scale: number, informative: number): void {
+  const row = spilledBeside(`=POISSON.REG(A1:A${rows.length},B1:B${rows.length},FALSE)`, rows)[1] ?? [];
+  const [slope, error] = [Math.log(count) / scale, 1 / (scale * Math.sqrt(informative * count))];
+  assert.ok(isNear(Number(row[1]), slope, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(row)}`);
+  assert.ok(isNear(Number(row[Z_TABLE.error ?? 0]), error, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(row)} against ${error}`);
+}
+
+describe("POISSON.REG over counts whose information passes the doubles", () => {
+  it("fits a subnormal count at every unit of x", () => {
+    SUBNORMAL_UNITS.forEach((scale) =>
+      expectSubnormalFit(
+        [
+          [SUBNORMAL_COUNT, scale],
+          [1, 0],
+          [1, 0],
+        ],
+        SUBNORMAL_COUNT,
+        scale,
+        1,
+      ),
+    );
+  });
+
+  it("answers the error of identical subnormal counts", () => {
+    const rows = Array.from({ length: IDENTICAL_ROWS }, () => [IDENTICAL_COUNT, IDENTICAL_X]);
+    expectSubnormalFit(rows, IDENTICAL_COUNT, IDENTICAL_X, IDENTICAL_ROWS);
   });
 });

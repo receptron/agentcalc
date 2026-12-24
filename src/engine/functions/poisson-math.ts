@@ -14,6 +14,8 @@ import { etasAt, identified, settled, type LogitData, type LogitFit } from "./lo
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { sampleMean } from "./sampleMean";
+import { timesPowerOfTwo } from "./scaledNumber";
+import { scaledBy, scaleExponent } from "./pairScale";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -51,12 +53,20 @@ function irlsStep({ ys, design }: LogitData, etas: readonly number[]): Read<numb
   return weightedRegression(design, relativeMeans(etas), working);
 }
 
+/** An information matrix divided by a power of two when its largest entry is far from 1, and that exponent. */
+function nearOneSystem(information: Matrix): { system: Matrix; exponent: number } {
+  const exponent = scaleExponent(information.flat());
+  return { system: information.map((row) => scaledBy(row, exponent)), exponent };
+}
+
 /** The coefficients of the weighted least-squares regression of the working response on the
  *  design, or #NUM! when XᵀWX is singular or a coefficient is not finite. */
 export function weightedRegression(design: readonly number[][], weights: readonly number[], working: readonly number[]): Read<number[]> {
-  const covariance = inverse(information(design, weights));
+  // Both sides divided by one power of two, so an information past the doubles' range still solves.
+  const { system, exponent } = nearOneSystem(information(design, weights));
+  const covariance = inverse(system);
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
-  const moments = weightedMoments(design, weights, working);
+  const moments = scaledBy(weightedMoments(design, weights, working), exponent);
   const beta = covariance.map((row) => dot(row, moments));
   return beta.every(Number.isFinite) ? beta : NUM_ERROR;
 }
@@ -84,13 +94,23 @@ const logLikelihood = (ys: readonly number[], means: readonly number[]): number 
 
 /** The inverse information matrix and whether every coefficient is identified, from the relative
  *  means: (XᵀWX)⁻¹ is the relative one's inverse divided by the largest mean. */
-function fisherCovariance(design: readonly number[][], beta: readonly number[]): Read<Matrix> {
+function fisherCovariance(design: readonly number[][], beta: readonly number[]): Read<Pick<LogitFit, "covariance" | "covarianceExponent">> {
   const etas = etasAt(design, beta);
-  const fisher = information(design, relativeMeans(etas));
+  const { system: fisher, exponent } = nearOneSystem(information(design, relativeMeans(etas)));
   const relative = inverse(fisher);
   if (isSpreadsheetErrorValue(relative) || !identified(fisher, relative)) return NUM_ERROR;
   const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
-  return relative.map((row) => row.map((value) => value * Math.exp(-largest)));
+  const covariance = relative.map((row) => scaledBy(row, exponent).map((value) => value * Math.exp(-largest)));
+  return covariance.flat().every(Number.isFinite) ? { covariance } : covarianceBeyondDoubles(relative, exponent, largest);
+}
+
+/** The covariance relative·2^−exponent·e^(−largest) past the doubles, kept as relative·m² over 2^(2k) for
+ *  2^(−exponent/2)·e^(−largest/2) = m·2^k: its square root, the error, is restored from a power of two alone. */
+function covarianceBeyondDoubles(relative: Matrix, exponent: number, largest: number): Pick<LogitFit, "covariance" | "covarianceExponent"> {
+  const half = Math.exp(-largest / 2);
+  const power = Math.floor(Math.log2(half));
+  const mantissa = timesPowerOfTwo(half, -power);
+  return { covariance: relative.map((row) => row.map((value) => value * mantissa * mantissa)), covarianceExponent: power - exponent / 2 };
 }
 
 /** The maximum-likelihood fit, with the inverse information matrix and the log-likelihood. */
@@ -105,7 +125,7 @@ export function fitPoisson(data: LogitData): Read<LogitFit> {
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   const covariance = fisherCovariance(data.design, coefficients);
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  return { coefficients, covariance, logLikelihood: logLikelihood(data.ys, meansAt(data.design, coefficients)) };
+  return { coefficients, ...covariance, logLikelihood: logLikelihood(data.ys, meansAt(data.design, coefficients)) };
 }
 
 /** y ln(y/μ) − (y − μ), half a unit deviance (μ at y = 0), by bd0 so a close fit does not cancel. */
