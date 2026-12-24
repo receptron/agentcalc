@@ -45,7 +45,7 @@ describe("a covariate in other units", () => {
   });
 });
 
-const seedText = process.env.LOGIT_UNITS_SEED;
+const seedText = process.env["LOGIT_UNITS_SEED"];
 const baseSeed = seedText === undefined ? Math.floor(Math.random() * 1e6) : Number(seedText);
 const TRIALS = 20;
 const SHORTEST = 8;
