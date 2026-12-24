@@ -1,8 +1,9 @@
-// ISOMITTED reads its argument's text alone, so nothing inside it is calculated, chosen or read ahead: a draw there is
-// not taken, and the draws after it are those taken without it. Answers are as on main (6512a059) but where noted.
+// ISOMITTED reads its argument's text alone, so in a text holding no binding nothing inside it is calculated, chosen
+// or read ahead: a draw there is not taken, and the draws after it are those taken without it. Answers are as on main (6512a059) but where noted.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { answerWithNames } from "./formulaAnswers.ts";
 import { answer } from "./passedReferenceSheet.ts";
 
 const DRAWS = 4;
@@ -113,6 +114,12 @@ describe("ISOMITTED's argument is text, never read", () => {
       ["REDUCE(0,{1,2,3},LAMBDA (acc,v,[w],acc+v+ISOMITTED(w)))", 9],
     ];
     cases.forEach(([formula, expected]) => assert.deepEqual(answer(`=${formula}`), expected, formula));
+  });
+
+  it("is TRUE as on main for the marker a defined name writes in, in any spelling the marker reader takes", () => {
+    ["=LAMBDA.OMITTED()", "=LAMBDA.OM\u0131TTED()"].forEach((refersTo) =>
+      assert.equal(answerWithNames("=ISOMITTED(foo)", [{ name: "foo", scope: "workbook", refersTo }]), true, refersTo),
+    );
   });
 });
 

@@ -20,12 +20,13 @@ come from (`src/engine/isOmittedAnswered.ts`, first step of `evaluateNamed`):
 - In such a formula, each ISOMITTED written as a call (ASCII case, at a name start, not after `$`, its bracket right
   after it) and given exactly one non-empty argument has that argument replaced by `0`. Argument counts and bracket
   pairs come from one pass over the formula.
-- A formula that binds names is left as it is; each LET or LAMBDA body is evaluated again with its names written in,
-  and the rule applies there.
-- The space the binder accepts before a LET or LAMBDA bracket counts too (`LAMBDA (a,[b],…)` handed to MAP binds `b`
-  later).
-- An ISOMITTED beside a LET or LAMBDA rather than in its body is left as on main: the formula binds names, and no body
-  holds the call.
+- The rule is applied to each text `evaluateNamed` is handed, not to the cell's formula as a whole. A text that still
+  binds a name is left as it is. Whether a given ISOMITTED is reached by a text free of bindings depends on how the
+  evaluator splits the formula: a sibling evaluated on its own may be (`ISOMITTED(OFFSET(A1,RAND(),0))+LET(x,2,x)` loses
+  the draw), and a body whose names are written in by `LET.VALUE` is not (`LET(x,1,ISOMITTED(OFFSET(A1,RAND()*x,0)))`
+  keeps it, as on main).
+- The binding guard reads the text upper-cased as the marker reader does (`LAMBDA.OMıTTED` from a defined name counts),
+  and takes the space the binder accepts before the bracket (`LAMBDA (a,[b],…)` handed to MAP binds `b` later).
 - The call stays, so it answers FALSE, as before, to whatever reads it.
 
 Answers that change: an argument that reads the formula's own cell is FALSE (main's ahead reading made it a circular

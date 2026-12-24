@@ -1,9 +1,9 @@
 /**
  * ISOMITTED reads its argument's text alone: it is TRUE only where a binding has written an omitted LAMBDA parameter
- * there. In a formula that binds no name (no LET or LAMBDA, nor the engine's forms of them, which is also where the
- * omitted parameter is written) no argument can be one, so each call's one argument is replaced by an inert `0`
- * before anything reads the formula ahead: nothing in it is calculated, chosen or read as a reference, and the call
- * stays, answering FALSE as before to whatever reads it. A body that binds names is answered once they are written in.
+ * there. In a text being evaluated that binds no name (no LET or LAMBDA, nor the engine's forms of them, which is also
+ * where the omitted parameter is written) no argument can be one, so each call's one argument is replaced by an inert
+ * `0` before anything reads the text ahead: nothing in it is calculated, chosen or read as a reference, and the call
+ * stays, answering FALSE as before to whatever reads it. A text that still binds a name is read as before.
  */
 
 import { blankedLiterals } from "./percentOperator";
@@ -59,11 +59,12 @@ function answeredSpans(blanked: string): [number, number][] {
 }
 
 /** `formula` with the argument of every ISOMITTED call given one written argument replaced by an inert `0`, where the
- *  formula binds no name. */
+ *  text binds no name. */
 export function withIsOmittedAnswered(formula: string): string {
   if (!/ISOMITTED\(/i.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
-  if (startsAName(blanked, BINDING_CALL)) return formula;
+  // Upper-cased as the marker reader does, so a dotless ı in LAMBDA.OMıTTED still counts as a binding.
+  if (startsAName(blanked.toUpperCase(), BINDING_CALL)) return formula;
   const pieces: string[] = [];
   const end = answeredSpans(blanked).reduce((from, [open, close]) => {
     pieces.push(formula.slice(from, open + 1), INERT_ARGUMENT);
