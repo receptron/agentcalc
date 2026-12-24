@@ -21,6 +21,12 @@ today's rewrite.
   nested functions but no limit for grouping brackets, so refusing them is a compatibility decision of its own. The PR
   is Part of #502, which keeps them.
 
+## Scope of the behaviour claim (settled with Codex)
+
+Every formula the evaluator can read answers as before, value and error alike. A malformed formula, one answered through
+the leftover text of the rewrite (shown, or consumed by another call such as `LEN`), is excluded: any change to the
+rewrite's text shows there, and its leftover now holds a flattened run where it held nested brackets.
+
 ## Verification
 
 - `tests/engine/test_percentRuns.ts`: a run of thousands; each run length on numbers, a reference, a string, a group
@@ -28,4 +34,4 @@ today's rewrite.
 - `tests/engine/test_percentOperator.ts`: the rewrite of a run, and of a run split by a space.
 - A throwaway differential of the base and this branch over generated formulas holding percent runs (bare, spaced,
   long, beside every operator and operand kind), run as `yarn -s tsx <harness> <base tree> <branch tree> <seed>
-  <count>`: no differing answer.
+  <count>`: every difference was a malformed formula answered through its leftover rewrite text.
