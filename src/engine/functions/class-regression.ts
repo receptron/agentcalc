@@ -23,6 +23,7 @@ import { fitOrdinal, LINK_NAMES, ordinalSummary } from "./ordlogit-math";
 import { booleanArg, cellBlock, isLeftOut } from "./table-args";
 import { blockKeptCells } from "./cellBlock";
 import { wordArg } from "./wordArg";
+import { rowColumnExponents, scaledRow } from "./pairScale";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -45,11 +46,20 @@ function readClasses(
   return { data, yName: read.yName, variables: () => (names ? names() : defaultNames(data.rows[0]?.length ?? 0)) };
 }
 
-/** The design over coded data, a constant first when asked; #DIV/0! for a single class. */
+/** The design over coded data, each x column worked at a power of two near 1, a constant first when asked; #DIV/0!
+ *  for a single class. */
 function designOf(data: ClassData, coded: Coded, withConstant: boolean): Read<ClassDesign> {
   if (coded.classes.length < 2) return DIV_ZERO_ERROR;
-  return { codes: coded.codes, classes: coded.classes.length, design: data.rows.map((row) => (withConstant ? [1, ...row] : [...row])) };
+  const xExponents = rowColumnExponents(data.rows);
+  const exponents = withConstant ? [0, ...xExponents] : xExponents;
+  return { codes: coded.codes, classes: coded.classes.length, design: data.rows.map((row) => designRow(row, xExponents, withConstant)), exponents };
 }
+
+/** One observation's design row: its x values divided by their columns' powers of two, a 1 first when asked. */
+const designRow = (row: readonly number[], xExponents: readonly number[], withConstant: boolean): number[] => {
+  const scaled = scaledRow(row, xExponents);
+  return withConstant ? [1, ...scaled] : scaled;
+};
 
 interface Multinomial {
   data: ClassData;
@@ -75,7 +85,7 @@ const multinomialHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(part)) return part;
   const model = multinomial(args, context, 2);
   if (isSpreadsheetErrorValue(model)) return model;
-  return part === "coef" ? multinomialCoefficients(model.fit, model.names) : multinomialSummary(model.fit, model.design, model.names);
+  return part === "coef" ? multinomialCoefficients(model.fit, model.design, model.names) : multinomialSummary(model.fit, model.design, model.names);
 };
 
 // MNLOGIT.PREDICT(known_y, known_x, [new_x]): a header row of the classes, then each point's probabilities.
@@ -85,7 +95,7 @@ const multinomialPredictHandler: FunctionHandler = (args, context) => {
   const variables = model.data.rows[0]?.length ?? 0;
   const points = isLeftOut(args, 2) ? model.data.rows : pointsOf(cellBlock(args, context, 2), variables, model.data.byRows);
   if (isSpreadsheetErrorValue(points)) return points;
-  return [model.names.classes, ...points.map((point) => classProbabilities(model.fit, [1, ...point]))];
+  return [model.names.classes, ...points.map((point) => classProbabilities(model.fit, designRow(point, model.design.exponents.slice(1), true)))];
 };
 
 // ORDLOGIT(known_y, known_x, [distr], [has_header], [order])

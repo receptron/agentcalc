@@ -13,6 +13,7 @@ import { chiSquareUpper } from "./distribution-families-math";
 import type { Matrix } from "./matrix-math";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
 import { finiteOrDivZero, testedRow } from "./tested-coefficients-math";
+import { inColumnUnits } from "./pairScale";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -193,8 +194,15 @@ function coxRow(name: CellValue, coefficient: number, error: number): CellValue[
   return [name, coefficient, finiteOrDivZero(Math.exp(coefficient)), se ?? "", z ?? "", p ?? "", exponential(lower ?? ""), exponential(upper ?? "")];
 }
 
-/** COXPH: the covariates' rows under a header, then the likelihood rows. */
-export function coxSummary(fit: CoxFit, subjects: readonly CoxSubject[], names: readonly CellValue[], yName: CellValue): CellValue[][] {
+/** COXPH: the covariates' rows under a header, then the likelihood rows; a fit over covariates divided by 2^exponents
+ *  answers its coefficients in the covariates' own units. */
+export function coxSummary(
+  fit: CoxFit,
+  subjects: readonly CoxSubject[],
+  names: readonly CellValue[],
+  yName: CellValue,
+  exponents: readonly number[],
+): CellValue[][] {
   const blank = HEADER.slice(1).map(() => "");
   const ratio = DEVIANCE_PER_LOG_LIKELIHOOD * (fit.logLikelihood - fit.nullLogLikelihood);
   const rows: [string, number][] = [
@@ -207,7 +215,9 @@ export function coxSummary(fit: CoxFit, subjects: readonly CoxSubject[], names: 
   ];
   return [
     [yName, ...HEADER],
-    ...names.map((name, j) => coxRow(name, fit.coefficients[j] ?? 0, Math.sqrt(fit.covariance[j]?.[j] ?? Number.NaN))),
+    ...names.map((name, j) =>
+      coxRow(name, inColumnUnits(fit.coefficients[j] ?? 0, exponents, j), inColumnUnits(Math.sqrt(fit.covariance[j]?.[j] ?? Number.NaN), exponents, j)),
+    ),
     ...rows.map(([label, value]): CellValue[] => [label, finiteOrDivZero(value)].concat(blank)),
   ];
 }

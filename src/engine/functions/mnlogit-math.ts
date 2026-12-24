@@ -13,13 +13,17 @@ import type { Label } from "./metric-pairs-math";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
 import { testedBlocks, testedRow, type TestedBlock } from "./tested-coefficients-math";
 
+import { inColumnUnits } from "./pairScale";
+
 type Read<T> = T | SpreadsheetError;
 
-/** The observations: each one's class index (0 the reference) and its design row, the constant first. */
+/** The observations: each one's class index (0 the reference) and its design row, the constant first, each column
+ *  divided by 2 to the power `exponents` gives it (0 for the constant), so the fit does not depend on its units. */
 export interface ClassDesign {
   codes: number[];
   design: number[][];
   classes: number;
+  exponents: number[];
 }
 
 /** A fit: per non-reference class its coefficients in the design's order, the covariance over them class
@@ -126,7 +130,10 @@ export function multinomialSummary(fit: MultinomialFit, data: ClassDesign, names
   const labels = ["const", ...names.variables];
   const blocks: TestedBlock[] = fit.coefficients.map((beta, m) => ({
     name: blockName(names.yName, names.classes[m + 1] ?? ""),
-    rows: labels.map((label, j) => testedRow(label, beta[j] ?? 0, Math.sqrt(fit.covariance[m * width + j]?.[m * width + j] ?? Number.NaN), { df: null })),
+    rows: labels.map((label, j) => {
+      const error = Math.sqrt(fit.covariance[m * width + j]?.[m * width + j] ?? Number.NaN);
+      return testedRow(label, inColumnUnits(beta[j] ?? 0, data.exponents, j), inColumnUnits(error, data.exponents, j), { df: null });
+    }),
   }));
   const parameters = fit.coefficients.length * width;
   const rows = likelihoodRows(
@@ -140,9 +147,10 @@ export function multinomialSummary(fit: MultinomialFit, data: ClassDesign, names
 }
 
 /** MNLOGIT's part "coef": the coefficients alone, a column per non-reference class, as statsmodels' params. */
-export function multinomialCoefficients(fit: MultinomialFit, names: Names): CellValue[][] {
+export function multinomialCoefficients(fit: MultinomialFit, data: ClassDesign, names: Names): CellValue[][] {
   const labels = ["const", ...names.variables];
-  return [[names.yName, ...names.classes.slice(1)], ...labels.map((label, j) => [label].concat(fit.coefficients.map((beta) => beta[j] ?? 0)))];
+  const columns = labels.map((label, j) => [label].concat(fit.coefficients.map((beta) => inColumnUnits(beta[j] ?? 0, data.exponents, j))));
+  return [[names.yName, ...names.classes.slice(1)], ...columns];
 }
 
 /** Each class's probability at one design row, the reference first. */

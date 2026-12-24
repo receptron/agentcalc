@@ -12,6 +12,7 @@ import { normalCdf, normalDensity, normalQuantile } from "./distribution-math";
 import { logistic } from "./logit-math";
 import type { Matrix } from "./matrix-math";
 import { likelihoodRows, nullLogLikelihood, type ClassDesign, type Names } from "./mnlogit-math";
+import { inColumnUnits } from "./pairScale";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
 import { testedTable, testedRow } from "./tested-coefficients-math";
 
@@ -145,7 +146,14 @@ export function fitOrdinal(data: ClassDesign, linkName: LinkName): Read<OrdinalF
 export function ordinalSummary(fit: OrdinalFit, data: ClassDesign, names: Names): CellValue[][] {
   const thresholds = names.classes.slice(1).map((label, k) => `${String(names.classes[k] ?? "")}/${String(label)}`);
   const rows = [...names.variables, ...thresholds].map((name, j) =>
-    testedRow(name, fit.parameters[j] ?? 0, Math.sqrt(fit.covariance[j]?.[j] ?? Number.NaN), { df: null }),
+    testedRow(
+      name,
+      inColumnUnits(fit.parameters[j] ?? 0, data.exponents, j),
+      inColumnUnits(Math.sqrt(fit.covariance[j]?.[j] ?? Number.NaN), data.exponents, j),
+      {
+        df: null,
+      },
+    ),
   );
   const width = names.variables.length;
   const summary = likelihoodRows(fit.logLikelihood, nullLogLikelihood(data.codes, data.classes), data.codes.length, fit.parameters.length, width);
