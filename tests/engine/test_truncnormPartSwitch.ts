@@ -1,6 +1,6 @@
-// truncnorm's quantile on an interval across 0 where its equation switches between a tail and the mass from 0 (#550):
-// adjacent q never give a falling quantile. Pinned pairs that fell, then generated intervals scanned across both switches;
-// rerun one with TRUNCNORM_SWITCH_SEED=<seed>.
+// truncnorm's quantile where its equation switches part (#550): across 0 between a tail and the mass from 0, and on one
+// side of 0 between the lower and upper tail at ½. Adjacent q never give a falling quantile. Pinned pairs that fell, then
+// generated intervals scanned across each switch; rerun one with TRUNCNORM_SWITCH_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +15,8 @@ const TRIALS = 24;
 const REACH = 24;
 // The share of a half's mass below which the root's tail is solved: the quantile module's switch.
 const TAIL_SHARE = 0.25;
+// On one side of 0 the lower tail is solved up to this q, the upper above it.
+const HALF = 0.5;
 // Magnitudes the ends are drawn at, from the subnormal edge to beyond the bulk.
 const SCALES = [1e-308, 1e-300, 1e-100, 1e-10, 0.01, 0.3, 1, 3, 10];
 
@@ -25,6 +27,7 @@ const FELL: readonly (readonly [number, number, number])[] = [
   [0.25000000000000006, -0.00044391831403780646, 9.351040334138571e-102],
   [0.099697299046043, -0.9607261013988061, 9.235862097347091],
   [2.0954555686055534e-9, -6.634611499791318e-12, 0.0007915476992686966],
+  [0.5000000000000001, -0.6133447810076177, -0.06096349623985589],
 ];
 
 const quantiles = (qs: readonly number[], a: number, b: number): number[][] => [
@@ -46,7 +49,7 @@ function around(q: number, reach: number): number[] {
 
 const scale = (random: Random): number => SCALES[Math.floor(random() * SCALES.length)] ?? 1;
 
-describe("truncnorm's quantile across 0 where a tail meets the mass from 0 (#550)", () => {
+describe("truncnorm's quantile where its equation switches part (#550)", () => {
   it("does not fall at the pairs that fell", () => {
     FELL.forEach(([q, a, b]) => assertRising([nextAfter(q, 0), q], a, b, "pinned"));
   });
@@ -57,6 +60,15 @@ describe("truncnorm's quantile across 0 where a tail meets the mass from 0 (#550
       if (!(a < 0 && b > 0)) return;
       const atZero = truncnorm.cdf(0, [a, b]);
       [TAIL_SHARE * atZero, 1 - TAIL_SHARE * (1 - atZero)].filter((q) => q > 0 && q < 1).forEach((q) => assertRising(around(q, REACH), a, b, `seed ${seed}`));
+    });
+  });
+
+  it(`does not fall across ½ on generated intervals on one side of 0 (seed ${seed})`, () => {
+    forTrials(seed + 1, TRIALS, (random) => {
+      const [low, width] = [(2 * random() - 1) * scale(random), random() * scale(random)];
+      const [a, b] = low < 0 ? [low - width, low] : [low, low + width];
+      if (!(a < b) || (a < 0 && b > 0)) return;
+      assertRising(around(HALF, REACH), a, b, `seed ${seed + 1}`);
     });
   });
 });
