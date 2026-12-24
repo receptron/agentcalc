@@ -1,65 +1,40 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { answersFalseAhead, withIsOmittedAnswered } from "../../src/engine/isOmittedAnswered.ts";
-import "../../src/engine/functions/index.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
+import { bracketSpans, withIsOmittedAnswered } from "../../src/engine/isOmittedAnswered.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
-const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
-const fixed = { isBuiltIn, bindsNames: true };
-const answered = (formula: string): string => withIsOmittedAnswered(formula, isBuiltIn);
-
-describe("answersFalseAhead", () => {
-  it("is true for one written argument naming nothing a binding may replace", () => {
-    ["1", "A1:A3", "(A1,B1)", "OFFSET(A1,RAND(),0)", "IF(TRUE,1,(A1,B1))", '"x"', "#REF!", "Sheet2!A1", " (1) ", "ISOMITTED(1)"].forEach((arg) =>
-      assert.equal(answersFalseAhead([arg], fixed), true, arg),
-    );
+describe("bracketSpans", () => {
+  it("pairs each round bracket with its close and counts its own commas only", () => {
+    const spans = bracketSpans("F(1,G(2),{3,4})+H((5))");
+    assert.deepEqual(spans.get(1), { close: 14, isOneArgument: false });
+    assert.deepEqual(spans.get(5), { close: 7, isOneArgument: true });
+    assert.deepEqual(spans.get(17), { close: 21, isOneArgument: true });
+    assert.equal(spans.has(9), false);
   });
 
-  it("is false for a bare name anywhere, a call that binds or is no built-in, the omitted parameter, or another count", () => {
-    [
-      ["x"],
-      ["-x"],
-      ["+(x)"],
-      ["OFFSET(x,RAND(),0)"],
-      ["f(1)"],
-      ["LAMBDA(t,t)(1)"],
-      ["LET(t,1,t)"],
-      ["LAMBDA.OMITTED()"],
-      ["+(lambda.omitted())"],
-      [""],
-      [" "],
-      [],
-      ["1", "2"],
-      ["1", ""],
-    ].forEach((args) => assert.equal(answersFalseAhead(args, fixed), false, JSON.stringify(args)));
-  });
-});
-
-describe("answersFalseAhead given a built-in by its name", () => {
-  it("takes it where the formula binds no name, and not where it binds one", () => {
-    assert.equal(answersFalseAhead(["MAKEARRAY(1,1,RANDBETWEEN)"], { isBuiltIn, bindsNames: false }), true);
-    assert.equal(answersFalseAhead(["MAKEARRAY(1,1,RANDBETWEEN)"], { isBuiltIn, bindsNames: true }), false);
-    assert.equal(answersFalseAhead(["MAKEARRAY(1,1,notAFunction)"], { isBuiltIn, bindsNames: false }), false);
+  it("leaves an unclosed bracket out, and counts code units past a surrogate pair", () => {
+    assert.equal(bracketSpans("F(1").has(1), false);
+    assert.deepEqual(bracketSpans("𠮷F(1)").get(3), { close: 5, isOneArgument: true });
   });
 });
 
 describe("withIsOmittedAnswered", () => {
-  it("replaces only the argument of each call it decides, keeping the call, its case and what is around it", () => {
-    assert.equal(answered("ISOMITTED(OFFSET(A1,RAND(),0))+1"), "ISOMITTED(0)+1");
-    assert.equal(answered('isomitted(1)&IsOmitted(A1:A2)&"ISOMITTED(2)"'), 'isomitted(0)&IsOmitted(0)&"ISOMITTED(2)"');
-    assert.equal(answered("ISOMITTED(ISOMITTED(1))"), "ISOMITTED(0)");
-    assert.equal(answered("SUM(1,ISOMITTED(x),ISOMITTED(2))"), "SUM(1,ISOMITTED(x),ISOMITTED(0))");
-    assert.equal(answered("ISOMITTED(x+ISOMITTED(RAND()))"), "ISOMITTED(x+ISOMITTED(0))");
-    assert.equal(answered("ISOMITTED(OFFSET(A1,MAKEARRAY(1,1,RANDBETWEEN),0))"), "ISOMITTED(0)");
-    assert.equal(answered("LET(x,1,ISOMITTED(OFFSET(A1,RAND(),0)))"), "LET(x,1,ISOMITTED(0))");
+  it("replaces only the argument of each call given one, keeping the call, its case and what is around it", () => {
+    assert.equal(withIsOmittedAnswered("ISOMITTED(OFFSET(A1,RAND(),0))+1"), "ISOMITTED(0)+1");
+    assert.equal(withIsOmittedAnswered('isomitted(x)&IsOmitted(A1:A2)&"ISOMITTED(2)"'), 'isomitted(0)&IsOmitted(0)&"ISOMITTED(2)"');
+    assert.equal(withIsOmittedAnswered("ISOMITTED(ISOMITTED(1))"), "ISOMITTED(0)");
+    assert.equal(withIsOmittedAnswered("ISOMITTED({1,2})+ISOMITTED(R1C1)"), "ISOMITTED(0)+ISOMITTED(0)");
+    assert.equal(withIsOmittedAnswered('ISOMITTED(1&"LAMBDA.OMITTED(")'), "ISOMITTED(0)");
+    assert.equal(withIsOmittedAnswered("ISERROR(ISOMITTEDx)&ISOMITTED(1)"), "ISERROR(ISOMITTEDx)&ISOMITTED(0)");
   });
 
-  it("leaves a name, a binding, the omitted parameter, a refused count and a non-call alone", () => {
+  it("leaves a formula that binds names, a refused count and a non-call alone", () => {
     [
-      "ISOMITTED(x)",
-      "ISOMITTED(-x)",
+      "LET(x,1,ISOMITTED(1))",
+      "lambda(x,ISOMITTED(1))",
       "ISOMITTED(LAMBDA.OMITTED())",
+      "ISOMITTED(LAMBDA.APPLY(f,1))",
+      "ISOMITTED(1)+LET.VALUE(1)",
       "ISOMITTED()",
       "ISOMITTED(1,2)",
       "ISOMITTED(1,)",
@@ -72,21 +47,24 @@ describe("withIsOmittedAnswered", () => {
       "IſOMITTED(1)",
       '"ISOMITTED(1)"',
       "ISOMITTED(1",
-      "LET(ISOMITTED,LAMBDA(t,t),ISOMITTED(5))",
-      "MAP({1},LAMBDA(ISOMITTED,ISOMITTED(1)))",
-      "LET(f,RAND,ISOMITTED(MAKEARRAY(1,1,RANDBETWEEN)))",
       "SUM(1)",
-    ].forEach((formula) => assert.equal(answered(formula), formula, formula));
+    ].forEach((formula) => assert.equal(withIsOmittedAnswered(formula), formula, formula));
+  });
+
+  it("does not take a text holding LET( or LAMBDA( for a binding", () => {
+    assert.equal(withIsOmittedAnswered('ISOMITTED(1)&"LET(x"&OUTLET(1)'), 'ISOMITTED(0)&"LET(x"&OUTLET(1)');
   });
 });
 
-// Each piece with what the rewrite writes for it: decided calls lose their argument, everything else is kept.
+// Each piece with what the rewrite writes for it: calls given one argument lose it, everything else is kept.
 const PIECES: readonly (readonly [string, string])[] = [
   ["ISOMITTED(OFFSET(A1,RAND(),0))", "ISOMITTED(0)"],
   ["isomitted(A1:A3)", "isomitted(0)"],
   ["ISOMITTED(ISOMITTED(1))", "ISOMITTED(0)"],
-  ["ISOMITTED(x)", "ISOMITTED(x)"],
+  ["ISOMITTED(x)", "ISOMITTED(0)"],
+  ["ISOMITTED({1,2})", "ISOMITTED(0)"],
   ["ISOMITTED(1,2)", "ISOMITTED(1,2)"],
+  ["ISOMITTED(SUM(1,2),)", "ISOMITTED(SUM(1,2),)"],
   ["$ISOMITTED(1)", "$ISOMITTED(1)"],
   ["税ISOMITTED(1)", "税ISOMITTED(1)"],
   ['"ISOMITTED(1)"', '"ISOMITTED(1)"'],
@@ -109,10 +87,17 @@ function generated(random: Random): [string, string] {
 }
 
 describe(`withIsOmittedAnswered over generated formulas (seed ${seed})`, () => {
-  it("writes exactly the decided calls' arguments as 0 and keeps every other character", () => {
+  it("writes exactly the one-argument calls' arguments as 0 and keeps every other character", () => {
     const random = seededRandom(seed);
     Array.from({ length: TRIALS }, () => generated(random)).forEach(([formula, expected]) =>
-      assert.equal(answered(formula), expected, `seed ${seed}: ${formula}`),
+      assert.equal(withIsOmittedAnswered(formula), expected, `seed ${seed}: ${formula}`),
+    );
+  });
+
+  it("leaves the same formulas alone inside a LET", () => {
+    const random = seededRandom(seed);
+    Array.from({ length: TRIALS }, () => `LET(y,1,${generated(random)[0]})`).forEach((formula) =>
+      assert.equal(withIsOmittedAnswered(formula), formula, `seed ${seed}: ${formula}`),
     );
   });
 });

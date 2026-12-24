@@ -46,6 +46,11 @@ describe("nothing inside ISOMITTED draws", () => {
     ["LAMBDA(x,y,ISOMITTED(OFFSET(x,RAND(),0)))(A1,)", 0, false],
     ["ISOMITTED(IF(OFFSET(A1,RAND(),0),(A1,B1),A2))", 0, false],
     ["ISOMITTED(ISOMITTED(OFFSET(A1,RAND(),0)))", 0, false],
+    ["LET(x,1,ISOMITTED(OFFSET(A1,RAND(),0)))", 0, false],
+    ["LET(f,LAMBDA(t,t),ISOMITTED(A1:f(5)+OFFSET(A1,RAND(),0)))", 0, false],
+    ['ISOMITTED(OFFSET(A1,RAND(),0)&"LAMBDA.OMITTED(")', 0, false],
+    ["ISOMITTED(OFFSET(A1,RAND(),0)+R1C1)", 0, false],
+    ["ISERROR(ISOMITTEDx)&ISOMITTED(OFFSET(A1,RAND(),0))", 0, "TRUEFALSE"],
     // A call that is not ISOMITTED as written keeps main's draw: a longer name, `$`, or a space before the bracket.
     ["ISERROR(税ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
     ["ISERROR(1ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
@@ -102,20 +107,37 @@ describe("ISOMITTED's argument is text, never read", () => {
       ["LAMBDA(x,ISOMITTED(-x))()", false],
       ["LET(ISOMITTED,LAMBDA(t,42),ISOMITTED(1))", 42],
       ["LET(ISOMITTED,LAMBDA(t,t),ISOMITTED(5))", 5],
+      ["LET(SUM,LAMBDA(t,[u],u),ISOMITTED(SUM(1)))", true],
+      ["MAP({1},LAMBDA(a,LET(ABS,LAMBDA(t,t),ISOMITTED(ABS()))))", true],
     ];
     cases.forEach(([formula, expected]) => assert.deepEqual(answer(`=${formula}`), expected, formula));
   });
+});
 
+describe("ISOMITTED read by what holds it", () => {
   it("stays a call, so what reads it reads a calculated FALSE as on main", () => {
+    const cases: readonly (readonly [string, unknown])[] = [
+      ["COUNT(ISOMITTED(X))", 0],
+      ["AVERAGE(ISOMITTED(X),2)", 2],
+      ["VAR(ISOMITTED(X),2)", answer("=1/0")],
+      ["AGGREGATE(9,4,ISOMITTED(X))", 0],
+      ['OR("a"&ISOMITTED(X),TRUE)', true],
+      ['AND("a"&ISOMITTED(X),TRUE)', true],
+      ["{ISOMITTED(X),2}", answer("={ISOMITTED(),2}")],
+    ];
+    ["1", "OFFSET(A1,RAND(),0)"].forEach((argument) =>
+      cases.forEach(([formula, expected]) => assert.deepEqual(answer(`=${formula.replace("X", argument)}`), expected, `${formula} with ${argument}`)),
+    );
+  });
+
+  it("leaves the rest of the formula read as with a plain argument there (main read it as if the choice were outside)", () => {
+    const control = (formula: string): unknown => answer(`=${formula.replace("ISOMITTED(IF(TRUE,1,2))", "ISOMITTED(1)")}`);
     [
-      "COUNT(ISOMITTED(1))",
-      "AVERAGE(ISOMITTED(1),2)",
-      "VAR(ISOMITTED(1),2)",
-      "AGGREGATE(9,4,ISOMITTED(1))",
-      'OR("a"&ISOMITTED(1),TRUE)',
-      'AND("a"&ISOMITTED(1),TRUE)',
-    ].forEach((formula) => assert.deepEqual(answer(`=${formula}`), answer(`=${formula.replace("ISOMITTED(1)", "ISOMITTED(OFFSET(A1,RAND(),0))")}`), formula));
-    assert.equal(answer("=COUNT(ISOMITTED(OFFSET(A1,RAND(),0)))"), 0);
+      'SUM(ISOMITTED(IF(TRUE,1,2)),RAND(),INDIRECT("A"&RANDBETWEEN(1,2)))',
+      "ROWS(FILTER(A1:A2,ISOMITTED(IF(TRUE,1,2))+{0;0},A1:INDEX(A1:A12,3)))",
+      "ROWS(XLOOKUP(99,A1:A2,A1:A2,A1:INDEX(A1:A12,3),0+ISOMITTED(IF(TRUE,1,2))))",
+    ].forEach((formula) => assert.deepEqual(answer(`=${formula}`), control(formula), formula));
+    assert.equal(answer("=ROWS(FILTER(A1:A2,ISOMITTED(1)+{0;0},A1:INDEX(A1:A12,3)))"), 3);
   });
 
   it("keeps an argument count ISOMITTED refuses", () => {

@@ -215,13 +215,11 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
 }
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
-const isBuiltInName = (name: string): boolean => functionRegistry.isBuiltIn(name);
-
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
-  // An ISOMITTED argument that can never be an omitted parameter is made inert before anything reads ahead in it.
-  const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce), isBuiltInName);
+  // An ISOMITTED argument that can be no omitted parameter is made inert before anything reads ahead in it.
+  const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.

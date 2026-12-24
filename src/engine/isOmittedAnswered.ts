@@ -1,78 +1,71 @@
 /**
- * ISOMITTED reads its argument's text alone: it is TRUE only where that text is an omitted LAMBDA parameter. An
- * argument that names nothing a binding may replace can never become one, so its text is replaced by an inert `0`
+ * ISOMITTED reads its argument's text alone: it is TRUE only where a binding has written an omitted LAMBDA parameter
+ * there. In a formula that binds no name (no LET or LAMBDA, nor the engine's forms of them, which is also where the
+ * omitted parameter is written) no argument can be one, so each call's one argument is replaced by an inert `0`
  * before anything reads the formula ahead: nothing in it is calculated, chosen or read as a reference, and the call
- * itself stays, answering FALSE as before to whatever reads it.
+ * stays, answering FALSE as before to whatever reads it. A body that binds names is answered once they are written in.
  */
 
-import { closingBrackets } from "./referenceCalls";
-import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { followsNameCharacter } from "./nameCharacters";
-import { isBareName, writtenNames, type WrittenName } from "./calledText";
-import { OMITTED_ARGUMENT } from "./boundNames";
 
 // ASCII case only, as function names are matched; the bracket right after the name, as a call is written.
 const ISOMITTED_CALL = /ISOMITTED\(/gi;
+// LET, LAMBDA and the engine's forms of them (LAMBDA.OMITTED, LAMBDA.APPLY, LET.VALUE, …), called.
+const BINDING_CALL = /(?:LET|LAMBDA)(?:\.[A-Z.]*)?\(/gi;
 const INERT_ARGUMENT = "0";
 const DOLLAR = "$";
-// Calls that bind names, or the engine's own forms of them, may hand the argument an omitted parameter.
-const BINDING_CALL = /^(?:LET|LAMBDA)(?:\.|$)/i;
-
-/** What may stand in an argument no binding can reach: the built-ins whose calls bind no name, and, where the
- *  formula binds none (`bindsNames` false), such a built-in handed by its name alone. */
-export interface FixedNames {
-  readonly isBuiltIn: (name: string) => boolean;
-  readonly bindsNames: boolean;
-}
-
-/** Whether `name` is a built-in whose call binds no name. */
-const isFixedCall = (name: string, fixed: FixedNames): boolean => fixed.isBuiltIn(name) && !BINDING_CALL.test(name);
-
-/** Whether a name written in the argument is one no binding can replace. */
-const isFixedName = (written: WrittenName, fixed: FixedNames): boolean =>
-  isBareName(written) ? !fixed.bindsNames && isFixedCall(written.name, fixed) : written.callOpen === -1 || isFixedCall(written.name, fixed);
-
-/** Whether ISOMITTED given `args` answers FALSE however its formula's names are bound: one written argument that
- *  holds no name a binding may replace and not the omitted parameter. */
-export function answersFalseAhead(args: readonly string[], fixed: FixedNames): boolean {
-  const [only, ...rest] = args;
-  if (only === undefined || rest.length > 0 || only.trim() === "") return false;
-  if (only.toUpperCase().includes(OMITTED_ARGUMENT.slice(0, -1))) return false;
-  return writtenNames(only).every((written) => isFixedName(written, fixed));
-}
-
-// A LET or LAMBDA call, whose names its body then reads; a name spelled ISOMITTED and not called is one such name.
-const BINDS_A_NAME = /(?:LET|LAMBDA)\(/gi;
-const BARE_ISOMITTED = /ISOMITTED(?!\()/gi;
+const OPENS = new Set(["(", "{"]);
+const CLOSES = new Set([")", "}"]);
 
 /** Whether `pattern` matches `blanked` where a name starts. */
 const startsAName = (blanked: string, pattern: RegExp): boolean =>
   Array.from(blanked.matchAll(pattern)).some((match) => !followsNameCharacter(blanked, match.index));
 
-/** The argument spans, open bracket to close, of the ISOMITTED calls in `blanked` whose argument decides FALSE,
- *  outermost first and none inside another. */
-function answeredSpans(formula: string, blanked: string, fixed: FixedNames): [number, number][] {
-  const closes = closingBrackets(blanked);
-  const spans: [number, number][] = [];
-  Array.from(blanked.matchAll(ISOMITTED_CALL)).forEach((match) => {
-    const open = match.index + match[0].length - 1;
-    const close = closes[open] ?? -1;
-    const isCall = !followsNameCharacter(blanked, match.index) && blanked[match.index - 1] !== DOLLAR;
-    if (close === -1 || !isCall || open < (spans.at(-1)?.[1] ?? -1)) return;
-    if (answersFalseAhead(parseFunctionArgs(formula.slice(open + 1, close)), fixed)) spans.push([open, close]);
+interface BracketSpan {
+  readonly close: number;
+  readonly isOneArgument: boolean;
+}
+
+/** Each `(` of `blanked` with its `)` and whether it holds one argument (no comma at its own depth): one pass over
+ *  code units, `{` nesting too so an array constant's commas are its own. */
+export function bracketSpans(blanked: string): ReadonlyMap<number, BracketSpan> {
+  const spans = new Map<number, BracketSpan>();
+  const open: { at: number; commas: number }[] = [];
+  blanked.split("").forEach((char, at) => {
+    const top = open.at(-1);
+    if (OPENS.has(char)) open.push({ at, commas: 0 });
+    else if (char === "," && top !== undefined) top.commas += 1;
+    else if (CLOSES.has(char) && open.pop() !== undefined && top !== undefined && char === ")" && blanked[top.at] === "(") {
+      spans.set(top.at, { close: at, isOneArgument: top.commas === 0 });
+    }
   });
   return spans;
 }
 
-/** `formula` with the argument of every ISOMITTED call that decides FALSE replaced by an inert `0`. */
-export function withIsOmittedAnswered(formula: string, isBuiltIn: (name: string) => boolean): string {
+/** The argument spans, open bracket to close, of the ISOMITTED calls written as calls and given one written argument,
+ *  none inside another. */
+function answeredSpans(blanked: string): [number, number][] {
+  const brackets = bracketSpans(blanked);
+  const spans: [number, number][] = [];
+  Array.from(blanked.matchAll(ISOMITTED_CALL)).forEach((match) => {
+    const open = match.index + match[0].length - 1;
+    const span = brackets.get(open);
+    const isCall = !followsNameCharacter(blanked, match.index) && blanked[match.index - 1] !== DOLLAR;
+    if (span === undefined || !isCall || !span.isOneArgument || open < (spans.at(-1)?.[1] ?? -1)) return;
+    if (blanked.slice(open + 1, span.close).trim() !== "") spans.push([open, span.close]);
+  });
+  return spans;
+}
+
+/** `formula` with the argument of every ISOMITTED call given one written argument replaced by an inert `0`, where the
+ *  formula binds no name. */
+export function withIsOmittedAnswered(formula: string): string {
   if (!/ISOMITTED\(/i.test(formula)) return formula;
   const blanked = blankedLiterals(formula);
-  if (startsAName(blanked, BARE_ISOMITTED)) return formula;
+  if (startsAName(blanked, BINDING_CALL)) return formula;
   const pieces: string[] = [];
-  const fixed = { isBuiltIn, bindsNames: startsAName(blanked, BINDS_A_NAME) };
-  const end = answeredSpans(formula, blanked, fixed).reduce((from, [open, close]) => {
+  const end = answeredSpans(blanked).reduce((from, [open, close]) => {
     pieces.push(formula.slice(from, open + 1), INERT_ARGUMENT);
     return close;
   }, 0);

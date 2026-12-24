@@ -8,24 +8,26 @@ inside it. A draw there was taken for nothing and shifted every later draw.
 
 ## Fix
 
-Holding the argument back in each pass was tried first; review found one more pass reaching it each round, and a held
-choice changed how the passes read the rest of the formula. Writing the whole call as FALSE was tried next; review
-found that changed how its parent reads it (a literal FALSE is not a calculated one to COUNT, AVERAGE, OR) and that
-bindings and the evaluator's own rewrites can still make an argument the omitted parameter. So the rule is stated as
-what is permitted (`src/engine/isOmittedAnswered.ts`, first step of `evaluateNamed`):
+Three earlier forms failed review: holding the argument back pass by pass (one more pass reached it each round, and a
+held choice changed how the passes read the rest of the formula); writing the whole call as FALSE (a literal FALSE is
+not a calculated one to COUNT, AVERAGE or OR); and deciding per argument which names a binding could replace (a LET can
+shadow a built-in, and range and sheet separators hide names). The rule now rests on where the omitted parameter can
+come from (`src/engine/isOmittedAnswered.ts`, first step of `evaluateNamed`):
 
-- An ISOMITTED written as a call (its name starting a name, ASCII case, not after `$`, its bracket right after it) and
-  given one argument whose every name is a reference or a call of a built-in that binds no name (not LET or LAMBDA),
-  and that does not hold the omitted parameter, has that argument replaced by `0`. A built-in handed by its name alone
-  is permitted only where the formula has no LET or LAMBDA call.
-- A formula where a name spelled ISOMITTED is not called (a LET name, a LAMBDA parameter) is left as it is.
+- The omitted parameter is written only by a LAMBDA's binding. A formula with no LET or LAMBDA call (nor the engine's
+  `LET.`/`LAMBDA.` forms, `LAMBDA.OMITTED` included), found at a name start in literal-blanked text, holds none and
+  can come to hold none; defined-name LAMBDAs are written in before this step.
+- In such a formula, each ISOMITTED written as a call (ASCII case, at a name start, not after `$`, its bracket right
+  after it) and given exactly one non-empty argument has that argument replaced by `0`. Argument counts and bracket
+  pairs come from one pass over the formula.
+- A formula that binds names is left as it is; each LET or LAMBDA body is evaluated again with its names written in,
+  and the rule applies there.
 - The call stays, so it answers FALSE, as before, to whatever reads it.
 
-Every other call (a bare name, a local function, an empty or extra argument, a non-call) is left to the evaluator as on
-main.
-
-One answer changes: an argument that reads the formula's own cell is FALSE (main's ahead reading made it a circular
-`#REF!`, though `ISOMITTED(A13)` in A13 was already FALSE).
+Answers that change: an argument that reads the formula's own cell is FALSE (main's ahead reading made it a circular
+`#REF!`, though `ISOMITTED(A13)` in A13 was already FALSE); and the rest of the formula is read as with a plain argument
+in ISOMITTED (main read a choosing call written only inside it as the formula's, which broke a used FILTER or XLOOKUP
+fallback range, the #349 defect, and reordered sibling draws).
 
 ## Scope
 
@@ -37,7 +39,8 @@ breaks used references.
 
 - Old and new over generated formulas (ISOMITTED spellings, names, the omitted parameter, references, unions, choices,
   reference calls, arrays, errors, empty and extra arguments, local functions, bindings of the name ISOMITTED, inside
-  wrappers that coerce, count or join, LAMBDA, MAP and LET) and written lists: no draw differs where nothing is inside
-  ISOMITTED, and answers differ only in the self-read case above.
-- `tests/engine/test_isOmittedUnreadDraw.ts` (red on main) and `tests/engine/test_isOmittedAnswered.ts` (both
-  directions, and generated formulas checked against the exact text expected).
+  wrappers that coerce, count or join, LAMBDA, MAP and LET) and the written lists of every review round: no draw
+  differs where nothing is inside ISOMITTED, and answers differ only in the two kinds above.
+- `tests/engine/test_isOmittedUnreadDraw.ts` (red on main; parents pinned to main's values) and
+  `tests/engine/test_isOmittedAnswered.ts` (both directions, and generated formulas checked against the exact text
+  expected, and left alone inside a LET).
