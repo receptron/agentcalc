@@ -10,6 +10,8 @@ import { valuesOn } from "./formulaAnswers.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { failsAsLookupArray } from "../../src/engine/functions/lookupArrayError.ts";
 import { spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
+import { xlookupChosenArgument } from "../../src/engine/functions/xlookup.ts";
+import type { FunctionContext } from "../../src/engine/registry.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }, { v: null }, { v: 9 }, { v: "=NA()" }]] };
 
@@ -91,5 +93,40 @@ describe("failsAsLookupArray", () => {
 
   it("keeps a reference to an error cell, or one naming another error, a cell to pick over", () => {
     CELL_PAIRS.forEach(([code, named]) => assert.equal(failsAsLookupArray(spreadsheetError(code), named), false, `${code} ${named}`));
+  });
+});
+
+const PICK_TABLES: Record<string, CellValue[][]> = {
+  "{#N/A,2}": [[spreadsheetError("#N/A"), 2]],
+  "{#N/A;2}": [[spreadsheetError("#N/A")], [2]],
+};
+
+/** A context reading `PICK_TABLES` as the tables their texts answer, D1 as an error cell, counting each table read. */
+function pickContext(reads: { count: number }): FunctionContext {
+  const table = (text: string): CellValue[][] => ((reads.count += 1), PICK_TABLES[text] ?? [[0]]);
+  return {
+    functionName: "XLOOKUP",
+    getCellValue: (reference) => (reference === "D1" ? spreadsheetError("#N/A") : 0),
+    getRangeValues: () => [],
+    evaluateFormula: () => 0,
+    getRangeGrid: table,
+    getCalledTableKeepingBlanks: table,
+  };
+}
+
+describe("xlookupChosenArgument over a lookup array holding an error", () => {
+  it("picks the if_not_found over a table of several cells, reading it once per reader", () => {
+    [
+      ["{#N/A,2}", "B1:C1"],
+      ["{#N/A;2}", "B1:B2"],
+    ].forEach(([array = "", returned = ""]) => {
+      const reads = { count: 0 };
+      assert.equal(xlookupChosenArgument(["8", array, returned, "C1"], pickContext(reads)), "C1", array);
+      assert.equal(reads.count, 2, array);
+    });
+  });
+
+  it("picks the if_not_found over a reference to an error cell", () => {
+    assert.equal(xlookupChosenArgument(["8", "D1", "B1", "C1"], pickContext({ count: 0 })), "C1");
   });
 });
