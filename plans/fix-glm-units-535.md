@@ -68,8 +68,12 @@ edge, and only rounding decided which side it landed.
   that reaches μ = 0 only at an infinite predictor (every link but identity) settles only within its share, with no
   rounding allowance, so IRLS's steady move toward the edge is not read as noise. The increment's scores sum the
   outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
-  A fit that settles with such a row is `#NUM!`: its outcomes no longer resolve the mean (a group cancelling to
-  2^−50 fitted in some units and not others), so it is refused in every unit, as main refuses it. A mean above that
+  A fit that settles with such rows is `#NUM!` when the other rows do not identify every coefficient: the escaping
+  outcomes then decide a coefficient they no longer resolve (a group cancelling to 2^−50 fitted in some units and
+  not others), so it is refused in every unit, as main refuses it. Where the other rows identify the coefficients
+  (a single far row of a Poisson, Gaussian or logit fit), the escaping rows do not decide it and it fits as on main.
+- covarianceAt splits the dispersion into a power of two and a near-1 part and subtracts that power from the
+  weights' exponent, so a dispersion near 1e−158 brings an inverse information past the doubles back into range. A mean above that
   rounding fits alike in every unit, to the cancellation's share ε·Σ|y|/|Σy| of the outcomes.
 
 ## Scope

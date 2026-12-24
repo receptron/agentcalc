@@ -185,10 +185,20 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
   return irlsFrom(data, model, next, predictorMoves(data, beta, next), remaining - 1);
 }
 
-/** Whether a row's mean at beta lies below its outcome's rounding toward a 0 the link reaches only at an infinite
- *  predictor: the outcomes no longer resolve that mean, so such a fit settles in some units of x and not in others. */
-const escapingFit = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean =>
-  etasAt(data.design, beta).some((eta, row) => escapesOutcome(data.ys[row] ?? 0, model.link.mean(eta), model.link.reachesZeroMean));
+/** Whether some coefficient rests only on rows whose means at beta lie below their outcomes' rounding toward a 0 the
+ *  link reaches only at an infinite predictor: those outcomes no longer resolve the means, so the fit settles in some
+ *  units of x and not in others. Rows that keep their means and identify every coefficient decide it alone. */
+function escapingFit(data: GlmData, model: GlmModel, beta: readonly number[]): boolean {
+  const escaping = etasAt(data.design, beta).map((eta, row) => escapesOutcome(data.ys[row] ?? 0, model.link.mean(eta), model.link.reachesZeroMean));
+  if (!escaping.includes(true)) return false;
+  const resolved = data.design.map((column) => column.filter((_, row) => !escaping[row]));
+  const system = information(
+    resolved,
+    escaping.filter((escapes) => !escapes).map(() => 1),
+  );
+  const unscaled = inverse(system);
+  return isSpreadsheetErrorValue(unscaled) || !identified(system, unscaled);
+}
 
 /** The first IRLS step, from the family's starting means, then IRLS from there. */
 const meansInside = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean => !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, beta)));
@@ -243,7 +253,15 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
   const fisher = information(data.design, scaled);
   const unscaled = inverse(fisher);
   if (isSpreadsheetErrorValue(unscaled) || !identified(fisher, unscaled)) return NUM_ERROR;
-  return unscaled.map((row) => scaledBy(row, exponent).map((value) => value * scale));
+  // The dispersion's own power joins the weights' before either is applied, so neither overflows the other's undoing.
+  const dispersion = commonlyScaled([scale]);
+  const factor = dispersion.scaled[0] ?? Number.NaN;
+  return unscaled.map((row) =>
+    scaledBy(
+      row.map((value) => value * factor),
+      exponent - dispersion.exponent,
+    ),
+  );
 }
 
 /** The observed Newton step at beta, in coefficients, and whether the fit there is accepted as interior; a null step

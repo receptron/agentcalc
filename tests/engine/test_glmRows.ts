@@ -55,6 +55,16 @@ const UNRESOLVED_SHARE = 2 ** -50;
 const RESOLVED_SHARE = 2 ** -30;
 const CANCELLATION_TOLERANCE = 1e-6;
 const cancellingTriple = (share: number): number[] => [0.5, -1 + share, 0.5];
+// Fits a single row's tiny mean does not decide, the other rows identifying the slope (no constant):
+// Poisson log's root of 190 − 2e^b + 10e^(−10b), Gaussian log's ln 0.2, and binomial logit's slope with its SE.
+const POISSON_ROOT = 4.553876891600541;
+const GAUSSIAN_LOG = Math.log(0.2);
+const LOGIT_SLOPE = -1.370741948112406;
+const LOGIT_ERROR = 0.017595724054775462;
+// Gaussian inverse SE at a column of 1 and of 1/2: the dispersion near 1e−158 against an inverse information past
+// the doubles.
+const DISPERSED_OUTCOME = 9e-78;
+const DISPERSED_ROWS = [0.99, 1, 1.01];
 const closedForms = (share: number): Record<string, number> => ({ log: Math.log(share / 12), inverse: 3 / share - 1 / 4 });
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -214,5 +224,47 @@ describe("GLM's Gaussian log and inverse fits over a nearly cancelling group", (
         `${link}: ${JSON.stringify(slopes)}`,
       );
     });
+  });
+});
+
+describe("GLM's fits with a tiny mean the other rows do not need", () => {
+  it("fits Poisson log, Gaussian log and binomial logit where the remaining rows identify the slope", () => {
+    SCALES.forEach((scale) => {
+      const poisson = slopeRow(`=GLM(A1:A3,B1:B3,"poisson","log",FALSE)`, [
+        [100, scale],
+        [100, scale],
+        [1, -10 * scale],
+      ]);
+      const gaussian = slopeRow(`=GLM(A1:A3,B1:B3,"gaussian","log",FALSE)`, [
+        [0.2, scale],
+        [0.2, scale],
+        [0.001, 50 * scale],
+      ]);
+      const logit = slopeRow(`=GLM(A1:A3,B1:B3,"binomial","logit",FALSE,FALSE,TRUE,C1:C3)`, [
+        [2000, scale, 10000],
+        [2000, scale, 10000],
+        [1, 50 * scale, 1],
+      ]);
+      assert.ok(
+        isNear(Number(poisson[1]) * scale, POISSON_ROOT) && isNear(Number(gaussian[1]) * scale, GAUSSIAN_LOG),
+        `${scale}: ${poisson[1]}, ${gaussian[1]}`,
+      );
+      assert.ok(isNear(Number(logit[1]) * scale, LOGIT_SLOPE) && isNear(Number(logit[2]) * scale, LOGIT_ERROR), `${scale}: ${JSON.stringify(logit)}`);
+    });
+  });
+});
+
+describe("GLM's covariance where the dispersion brings it back into range", () => {
+  it("answers twice the Gaussian inverse SE at half the column, with z and p unchanged", () => {
+    const fitAt = (column: number): CellValue[] =>
+      slopeRow(
+        `=GLM(A1:A3,B1:B3,"gaussian","inverse",FALSE)`,
+        DISPERSED_ROWS.map((share) => [DISPERSED_OUTCOME * share, column]),
+      );
+    const [whole, half] = [fitAt(1), fitAt(0.5)];
+    assert.ok(
+      isNear(half[2], 2 * Number(whole[2])) && isNear(half[3], Number(whole[3])) && half[4] === whole[4],
+      `${JSON.stringify(whole)} / ${JSON.stringify(half)}`,
+    );
   });
 });
