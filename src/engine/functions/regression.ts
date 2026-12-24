@@ -18,6 +18,7 @@ import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
 import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
+import { namesNoBinding, writesOneValue } from "./tableCellAsValue";
 import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -56,11 +57,25 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
+const isBuiltInName = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+/** New x from its one-cell table reading, which its reading as one value would otherwise repeat (a choosing call
+ *  there decided again): a number where `arg` names no binding, and text or a logical through the scalar rules where
+ *  only literals can have answered it. Null where the value reading must read by its own rules. */
+function newXFromTable(arg: string, read: GridRead | null, context: FunctionContext): number | SpreadsheetError | null {
+  const only = read?.failure === null ? read.grid[0]?.[0] : undefined;
+  if (typeof only === "number") return namesNoBinding(arg, isBuiltInName) ? only : null;
+  const isLiteral = typeof only === "string" || typeof only === "boolean";
+  return isLiteral && writesOneValue(arg) ? asRegressionFailure(toScalarNumber(only, context)) : null;
+}
+
 /** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading
  *  answering its reading as values or as one value where the two agree. */
 function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRead | null): FormulaValue {
   const newXArg = requiredArg(context, args, 2);
-  const newX = singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure));
+  const newX =
+    newXFromTable(newXArg, newXRead, context) ??
+    singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure));
   if (typeof newX !== "number") return newX;
   const grids = fitGrids(args, context);
   const dataError = fitDataError(grids);
