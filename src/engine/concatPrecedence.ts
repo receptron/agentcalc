@@ -47,18 +47,20 @@ function topLevelOperands(expr: string): string[] {
   return [-1, ...cuts].map((cut, index) => expr.slice(cut + 1, cuts[index] ?? expr.length));
 }
 
-/** The text rebuilt so far, and where in the source it stopped. */
-interface Assembly {
-  pieces: string[];
-  cursor: number;
-}
-
 /** Where each top-level `( … )` group of `expr` opens and closes. */
 export function topLevelGroups(expr: string): { open: number; close: number }[] {
-  const places = placesOf(expr);
-  const opens = places.flatMap((place, index) => (place.depth === 0 && isOperator(place, "(") ? [index] : []));
-  const closeOf = (open: number): number => places.findIndex((place, index) => index > open && place.depth === 0 && isOperator(place, ")"));
-  return opens.map((open) => ({ open, close: closeOf(open) })).filter(({ close }) => close > 0);
+  const groups: { open: number; close: number }[] = [];
+  // Depth returns to 0 only through a top-level `(`, so a top-level `)` closes the last one still open.
+  const pending = { open: -1 };
+  placesOf(expr).forEach((place, index) => {
+    if (place.depth !== 0) return;
+    if (isOperator(place, "(")) pending.open = index;
+    else if (isOperator(place, ")") && pending.open >= 0) {
+      groups.push({ open: pending.open, close: index });
+      pending.open = -1;
+    }
+  });
+  return groups;
 }
 
 /** Whether `expr` holds a `&` outside its literals, at any depth. */
@@ -69,15 +71,8 @@ const holdsJoin = (expr: string): boolean => expr.includes("&") && placesOf(expr
 function translateGroups(expr: string): string {
   if (!holdsJoin(expr)) return expr;
   const groups = topLevelGroups(expr);
-  const start: Assembly = { pieces: [], cursor: 0 };
-  const { pieces, cursor } = groups.reduce<Assembly>(
-    (built, { open, close }) => ({
-      pieces: [...built.pieces, expr.slice(built.cursor, open + 1), translate(expr.slice(open + 1, close))],
-      cursor: close,
-    }),
-    start,
-  );
-  return [...pieces, expr.slice(cursor)].join("");
+  const pieces = groups.flatMap(({ open, close }, index) => [expr.slice(groups[index - 1]?.close ?? 0, open + 1), translate(expr.slice(open + 1, close))]);
+  return [...pieces, expr.slice(groups.at(-1)?.close ?? 0)].join("");
 }
 
 // A boolean cell reaches here as a bare `true` / `false` (renderOperand); joined
