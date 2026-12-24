@@ -116,6 +116,19 @@ describe("the other readers on a reference too large to lay out, on an empty she
     expected.forEach(([formula, answer]) => assert.deepEqual(onEmpty(formula), answer, formula));
   });
 
+  it("keeps each reader's earlier checks, flags and shapes, ahead of the cap", () => {
+    const expected: [string, string][] = [
+      ["=TREND({1;2;3},{1;2},@)", REF_ERROR.code],
+      ["=TREND({1;2;3},@,1)", REF_ERROR.code],
+      ["=OLS(@,1,TRUE,1/0)", VALUE_ERROR.code],
+      ["=OLS(@,1,1/0,FALSE)", NUM_ERROR.code],
+      ["=PANELOLS(@,1,1,,NA())", NA_ERROR.code],
+      ["=IV2SLS(@,1,1,1,NA())", NA_ERROR.code],
+      ["=RIDGE(@,1,1,FALSE,1/0)", VALUE_ERROR.code],
+    ];
+    expected.forEach(([formula, answer]) => assert.deepEqual(onEmpty(formula), answer, formula));
+  });
+
   it("still answers a reference to a missing sheet as before", () => {
     assert.deepEqual(onEmpty("=VIF(Missing!A1:XFD262144)"), REF_ERROR.code);
     assert.deepEqual(onEmpty("=VIF(@)"), NUM_ERROR.code);
