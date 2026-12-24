@@ -8,7 +8,8 @@ import { NAME_CHARACTERS } from "./nameCharacters";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
-const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"]);
+// SAMPLE, RANDOM.DRAW and LHS draw from that stream unless seeded, which the text cannot always tell, so each counts.
+const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "SAMPLE", "RANDOM.DRAW", "LHS"]);
 const NAME_RUN = new RegExp(`[${NAME_CHARACTERS}]+`, "gu");
 const NAME_START = /[\p{L}_]/u;
 const OPENS_CALL = /\s*\(/y;
