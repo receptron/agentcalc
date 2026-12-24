@@ -47,9 +47,34 @@ describe("INDEX over a union with an array of positions and an area that draws",
     assert.deepEqual(below("1E-8"), { answer: [["#VALUE!", "#VALUE!"]], draws: 1 });
     assert.deepEqual(below("1E22"), { answer: [["#REF!", "#REF!"]], draws: 1 });
   });
-  // Where a reference is asked of the call, the reference reading reads the area ahead for its error first.
-  it("draws once more where a reference is asked of it", () => {
-    assert.deepEqual(drawnBelow(`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [HIGH, LOW, LOW]), { answer: [[false]], draws: 2 });
+});
+
+describe("INDEX over a union with an array of positions, read as a reference, and an area that draws", () => {
+  const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
+  it("each reference reader draws the area once", () => {
+    const readers: readonly (readonly [string, CellValue[][]])[] = [
+      [`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [[false]]],
+      [`=ROWS(${rows})`, [[2]]],
+      [`=AREAS(${rows})`, [[1]]],
+      [`=CELL("address",${rows})`, [["#VALUE!"]]],
+      [`=SUM(A1:INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [["#VALUE!"]]],
+    ];
+    readers.forEach(([formula, answer]) => assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer, draws: 1 }, formula));
+  });
+  it("AGGREGATE's k picks every element from the first area drawn", () => {
+    const formula = `=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [[2, 1]], draws: 1 });
+    assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), { answer: [[4, 3]], draws: 1 });
+  });
+  it("a reader followed by the call taken element by element answers each from its own draw", () => {
+    assert.deepEqual(drawnBelow(`=SUM(${rows})+ROWS(${rows})*10`, [HIGH, LOW]), { answer: [[27]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))+RAND()`, [HIGH, LOW]), { answer: [[LOW]], draws: 2 });
+  });
+  it("an area drawn to an error answers that error, drawn once", () => {
+    assert.deepEqual(drawnBelow(`=ROWS(INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,3)))`, [HIGH, LOW]), { answer: [["#REF!"]], draws: 1 });
+  });
+  it("a callback calling it draws once per call", () => {
+    assert.deepEqual(drawnBelow(`=MAP({1,2},LAMBDA(x,ROWS(${rows})))`, [HIGH, LOW, HIGH]), { answer: [[2, 2]], draws: 2 });
   });
 });
 
