@@ -37,6 +37,9 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,(-1)^(IF(x+1,x^3,3)+2)),0,2)",
 ];
 
+// IF conditions and comparisons keep the stricter steadiness: a SIGN beside them is not taken as constant there.
+const STEADY_ONLY = ["=TAYLOR(LAMBDA(x,IF(SIGN(1+x)-1,1,2)),0,2)", "=TAYLOR(LAMBDA(x,SIGN(1+x)=1),0,2)"];
+
 // The engine cannot establish these exponents or bases constant near x0, as it cannot for an IF's condition.
 const REFUSED_UNPROVEN = ["=TAYLOR(LAMBDA(x,(-2+x)^(1+0*x)),0,2)", "=TAYLOR(LAMBDA(x,(x-x)^(2+x^3)),0,2)"];
 
@@ -62,6 +65,10 @@ const KEPT: [string, number[]][] = [
 describe("TAYLOR of a power whose exponent varies past the order kept", () => {
   REFUSED.forEach((formula) => {
     it(`refuses ${formula}`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
+  });
+
+  STEADY_ONLY.forEach((formula) => {
+    it(`refuses ${formula}, a power's rule only`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
   });
 
   REFUSED_UNPROVEN.forEach((formula) => {
