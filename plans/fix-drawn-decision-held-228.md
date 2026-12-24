@@ -14,15 +14,15 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
 ## Change
 
 - `heldDecisions.ts` (pure): `drawnDecision` finds a deciding call (`IF`, `IFS`, `CHOOSE`, `SWITCH`) taking its count
-  of arguments (IFS in pairs), whose first argument may answer anew, whose other arguments answer alike and name no
-  sheet the workbook lacks, no answer of which is a function, and one answer of which, by place (IF's branches, IFS's
+  of arguments (IFS in pairs), whose first argument may answer anew and is no such call itself (then that one is held),
+  whose other arguments answer alike, whose SWITCH cases and later IFS conditions are values written, no answer of which is a function, and one answer of which, by place (IF's branches, IFS's
   values, SWITCH's results and default, CHOOSE's choices), is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Every
   other answer is taken as a value, so a choice of nothing but other answers is read as before. `decisionSpans` finds
   such decisions in the order written, among a formula's calls outside every call (looking into brackets that only
   group, leaving one beside `:`) and within the arguments a built-in function reads before it answers: a choosing
   call's (catchers included) first argument, never its branches. A call is not looked into when it fails before
-  reading: a count outside the registry's bounds or its handler's own (IFS), an argument read on a missing sheet, an
-  Analysis ToolPak function. `withDecisionsHeld` writes each with its deciding value held in place of its first
+  reading: a count outside the registry's bounds or its handler's own (IFS), an Analysis ToolPak function. A formula
+  naming a sheet the workbook lacks anywhere (`sheetMentions.ts`) holds nothing, as its failure may come first. `withDecisionsHeld` writes each with its deciding value held in place of its first
   argument.
 - `decisionsHeld.ts`: at the start of each evaluation, each decision found is evaluated once, in that order, held as
   LET holds a bound value, and the formula evaluated again with `LET.VALUE(n)` in its place; the values are released
@@ -36,11 +36,11 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
 The decisions are drawn where the evaluation reads them eagerly, ahead of the formula's other calls and in the order
 written, as when bound by an outer `LET`. Left as before: a choice whose answers are calculations (`INDEX(…)`, a
 catcher, another choice, a LET) rather than references written, a draw in a branch, an `IFS`'s later conditions, a
-choice inside another choice's branch (#614), a choice naming a missing sheet (left to its reader, which decides the
-sheet before drawing where it checks sheets first), and a choice written as a range end (#606).
+choice inside another choice's branch (#614), a formula naming a missing sheet (left to its readers, which decide the
+sheet before drawing where they check sheets first), a choice whose cases or later conditions are calculations, and a choice written as a range end (#606).
 
 ## Verification
 
 - `tests/engine/test_drawnDecisionHeld.ts`: choices × drawn decisions against the `LET` form (answer and draws), several decisions in one formula, a branch not taken, a LAMBDA called twice, value-only choices
   in their turn, calls failing before reading, XLOOKUP with a used and an unused drawing fallback, and `drawnDecision`,
-  `decisionHeld` and `topLevelCalls` on inputs they take and inputs they refuse. Draws are counted with RAND scripted, in the run that answers (`tests/engine/scriptedDraws.ts`).
+  `decisionSpans`, `withDecisionsHeld`, `topLevelCalls` and `mentionsMissingSheet` on inputs they take and inputs they refuse. Draws are counted with RAND scripted, in the run that answers (`tests/engine/scriptedDraws.ts`).

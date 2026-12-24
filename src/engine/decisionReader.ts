@@ -2,7 +2,7 @@
 
 import type { DecisionReader } from "./heldDecisions";
 import { functionRegistry, isFunctionValueName } from "./registry";
-import { namesMissingSheet } from "./rangeArguments";
+import { mentionsMissingSheet } from "./sheetMentions";
 import { takesArgumentCount } from "./functionArity";
 import { isFunctionValueText } from "./functionValues";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
@@ -11,7 +11,7 @@ import { isToolPakFunction } from "./emptyArgumentRefusal";
 /** How a decision is found among `sheetNames`. */
 export const decisionReader = (sheetNames: readonly string[] | undefined): DecisionReader => ({
   isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
-  namesMissingSheet: (text) => namesMissingSheet(text, sheetNames),
+  mentionsMissingSheet: (text) => mentionsMissingSheet(text, sheetNames),
   takesArguments: (name, count) => {
     const definition = functionRegistry.get(name);
     return definition !== undefined && takesArgumentCount(definition, count);

@@ -15,16 +15,27 @@ import type { FormulaValue } from "./types";
 
 const PAIR = 2;
 
-/** The arguments each deciding call may answer with, by place. */
-const ANSWERS: Readonly<Record<string, (args: readonly string[]) => readonly string[]>> = {
-  IF: (args) => args.slice(1, 3),
-  IFS: (args) => args.filter((_, at) => at % PAIR === 1),
-  CHOOSE: (args) => args.slice(1),
-  SWITCH: (args) => args.filter((_, at) => (at >= PAIR && at % PAIR === 0) || (at === args.length - 1 && args.length % PAIR === 0)),
+/** Whether a deciding call of `count` arguments may answer with the one at `place`, past its first. */
+const ANSWERS_AT: Readonly<Record<string, (place: number, count: number) => boolean>> = {
+  IF: (place) => place <= PAIR,
+  IFS: (place) => place % PAIR === 1,
+  CHOOSE: () => true,
+  SWITCH: (place, count) => place % PAIR === 0 || (place === count - 1 && count % PAIR === 0),
 };
 
 /** The calls that read their first argument and the rest only when needed: the deciding calls and the catchers. */
-const CHOOSING = new Set([...Object.keys(ANSWERS), "IFERROR", "IFNA"]);
+const CHOOSING = new Set([...Object.keys(ANSWERS_AT), "IFERROR", "IFNA"]);
+
+const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+const STRING = /^"(?:[^"]|"")*"$/;
+const LOGICAL = /^(?:TRUE|FALSE)$/i;
+const CELL = /^(?:(?:'(?:[^']|'')+'|[\w.]+)!)?\$?[A-Z]{1,3}\$?\d+$/i;
+
+/** Whether `text` is written as one value: a number, a text, a logical, or one cell. */
+function isWrittenScalar(text: string): boolean {
+  const inner = stripOuterParens(text.trim()).trim();
+  return NUMBER.test(inner) || STRING.test(inner) || LOGICAL.test(inner) || CELL.test(inner);
+}
 
 /** Whether `name` reads its first argument before answering and its others only when needed. */
 export const isChoosingCall = (name: string): boolean => CHOOSING.has(name);
@@ -52,7 +63,7 @@ export interface DrawnDecision {
 /** What finding and reaching a decision needs to know of the workbook. */
 export interface DecisionReader {
   readonly isBuiltIn: (name: string) => boolean;
-  readonly namesMissingSheet: (text: string) => boolean;
+  readonly mentionsMissingSheet: (text: string) => boolean;
   readonly takesArguments: (name: string, count: number) => boolean;
   readonly namesFunction: (text: string) => boolean;
   /** Whether the built-in `name` reads its argument at `place` only when it needs it. */
@@ -62,16 +73,20 @@ export interface DecisionReader {
 }
 
 /** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
- *  arguments, whose first argument may answer anew, whose other arguments answer alike and name no sheet the workbook
- *  lacks, no answer of which is a function, and one answer of which is a reference written (`A1`, `A1:B3`,
- *  `Sheet2!A1`). Every other answer is taken as a value, so a choice of nothing but such answers is read as before. */
+ *  arguments, whose first argument may answer anew and is no such decision itself, whose other arguments answer alike,
+ *  each of which is an answer or a value written (a SWITCH case, a later IFS condition), no answer of which is a
+ *  function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
+ *  before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const call = wholeCall(text);
-  const answers = call === null ? undefined : ANSWERS[call.name]?.(call.args);
-  if (call === null || answers === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length)) return null;
+  const answersAt = call === null ? undefined : ANSWERS_AT[call.name];
+  if (call === null || answersAt === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length))
+    return null;
   const [decider, ...rest] = call.args;
-  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || !rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn))) return null;
-  if (call.args.some(reader.namesMissingSheet) || answers.some(reader.namesFunction)) return null;
+  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || drawnDecision(decider, reader) !== null) return null;
+  const answers = rest.filter((_, at) => answersAt(at + 1, call.args.length));
+  const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
+  if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || !others.every(isWrittenScalar) || answers.some(reader.namesFunction)) return null;
   if (!answers.some((answer) => isSoleReference(stripOuterParens(answer.trim()).trim()))) return null;
   return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };
 }
@@ -103,12 +118,15 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
 
 /** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the
  *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
- *  reading them: a count it does not take, an argument read on a sheet the workbook lacks, a refusal ahead of all. */
-export function decisionSpans(formula: string, reader: DecisionReader, offset = 0): Span[] {
+ *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
+ *  lacks, whose failure may come ahead of any draw. */
+export const decisionSpans = (formula: string, reader: DecisionReader): Span[] => (reader.mentionsMissingSheet(formula) ? [] : spansIn(formula, reader, 0));
+
+function spansIn(formula: string, reader: DecisionReader, offset: number): Span[] {
   return topLevelCalls(formula).flatMap(({ start, end }) => {
     const text = formula.slice(start, end);
     const at = { start: offset + start, end: offset + end };
-    return drawnDecision(text, reader) !== null ? [at] : readArguments(text, reader).flatMap((arg) => decisionSpans(arg.text, reader, at.start + arg.start));
+    return drawnDecision(text, reader) !== null ? [at] : readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start));
   });
 }
 
@@ -123,7 +141,6 @@ function readArguments(text: string, reader: DecisionReader): { text: string; st
   if (call === null || !reader.isBuiltIn(call.name) || reader.refusesBeforeReading(call.name)) return [];
   if (!reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length)) return [];
   const read = (place: number): boolean => readsBeforeAnswering(reader, call.name, place);
-  if (call.args.some((arg, place) => read(place) && reader.namesMissingSheet(arg))) return [];
   const spans: { text: string; start: number }[] = [];
   call.args.reduce((from, arg, place) => {
     const start = text.indexOf(arg, from);

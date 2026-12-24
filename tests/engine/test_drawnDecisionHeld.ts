@@ -17,6 +17,9 @@ const measured = (formula: string): [unknown, number] => {
   return [answered, draws];
 };
 
+/** `SUM(RAND(),SWITCH(RAND()<0.5,{TRUE,FALSE},A1,5))` as main answers it: the case table draws the decision twice. */
+const MAIN_SWITCH_OVER_CASES = 6.3;
+
 /** `formula` with every `RAND()<0.5` decided as written, drawing nothing. */
 const undrawn = (formula: string): string => formula.replaceAll("RAND()<0.5", "TRUE");
 
@@ -112,6 +115,17 @@ describe("a choosing call decided by a draw", () => {
   });
 });
 
+describe("a choosing call deciding another", () => {
+  it("holds the decision deciding a choice that decides another, as bound by LET", () => {
+    ["ROW", "ISREF", 'CELL("address",'].forEach((reader) => {
+      const read = (decision: string): string => `${reader.endsWith(",") ? reader : `${reader}(`}IF(IF(${decision},A11:A11,A1),A11,A1))`;
+      assert.deepEqual(measured(read("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${read("u")})`), reader);
+    });
+    const bound = (decision: string): string => `LET(x,IF(IF(${decision},A11:A11,A1),A11,A1),ISREF(x))`;
+    assert.deepEqual(measured(bound("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${bound("u")})`));
+  });
+});
+
 describe("which choices decided by a draw are held", () => {
   it("draws a choice that answers only values in its turn, as before", () => {
     [
@@ -135,6 +149,17 @@ describe("which choices decided by a draw are held", () => {
         measured(`SUM(RAND(),LET(t,RAND()<0.5,${choice.replace("$", "t")}))`),
         choice,
       ),
+    );
+  });
+
+  it("draws in turn where a value written in a case or a later condition takes the choice element by element", () => {
+    assert.deepEqual(measured("SUM(RAND(),SWITCH(RAND()<0.5,{TRUE,FALSE},A1,5))"), [MAIN_SWITCH_OVER_CASES, 3]);
+    assert.deepEqual(measured("SUM(RAND(),IFS(RAND()<0.5,A1,{TRUE,FALSE},5))"), ["#N/A", 3]);
+  });
+
+  it("draws as before in a formula naming a sheet the workbook lacks, which may fail first", () => {
+    ["IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())", "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())"].forEach((formula) =>
+      assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula),
     );
   });
 
@@ -207,6 +232,8 @@ const FOUND: readonly (readonly [string, string, string])[] = [
   ["IF(RAND()<2,(Sheet2!A1),1)", "RAND()<2", "IF(X,(Sheet2!A1),1)"],
   ["SWITCH(RAND(),1,2,A1)", "RAND()", "SWITCH(X,1,2,A1)"],
   ["IFS(RAND()<2,A1)", "RAND()<2", "IFS(X,A1)"],
+  ["IFS(RAND()<2,A1,B1,5)", "RAND()<2", "IFS(X,A1,B1,5)"],
+  ["IF(RAND()<2,XX!A1,A1)", "RAND()<2", "IF(X,XX!A1,A1)"],
 ];
 
 const REFUSED: readonly string[] = [
@@ -249,13 +276,16 @@ const REFUSED: readonly string[] = [
   'IF(RAND()<2,INDIRECT("A1"),5)',
   "IFERROR(IF(RAND()<2,A11,A1),A2)",
   "IFERROR(RAND(),A1)",
-  "IF(RAND()<2,XX!A1,A1)",
+  "IF(IF(RAND()<2,A11,A1),A11,A1)",
+  "SWITCH(RAND()<2,{TRUE,FALSE},A1,5)",
+  "IFS(RAND()<2,A1,{TRUE,FALSE},5)",
+  "IFS(RAND()<2,A1,B1>0,5)",
 ];
 
 describe("drawnDecision", () => {
   const reader = {
     isBuiltIn: (name: string): boolean => name !== "MYFN",
-    namesMissingSheet: (text: string): boolean => text.startsWith("XX!"),
+    mentionsMissingSheet: (text: string): boolean => text.includes("XX!"),
     takesArguments: (name: string, count: number): boolean => name !== "IF" || count <= 3,
     namesFunction: (text: string): boolean => text === "ABS",
     readsWhenNeeded: (): boolean => false,
@@ -279,7 +309,7 @@ describe("drawnDecision", () => {
 describe("decisionSpans and withDecisionsHeld", () => {
   const reader = {
     isBuiltIn: (): boolean => true,
-    namesMissingSheet: (text: string): boolean => text.startsWith("XX!"),
+    mentionsMissingSheet: (text: string): boolean => text.includes("XX!"),
     takesArguments: (name: string, count: number): boolean => name !== "EDATE" || count === 2,
     namesFunction: (): boolean => false,
     readsWhenNeeded: (name: string): boolean => ["IF", "IFS", "IFERROR", "LET"].includes(name),
@@ -296,6 +326,7 @@ describe("decisionSpans and withDecisionsHeld", () => {
       ["IFERROR(IF(RAND()<2,A11,A1),A2)", "IFERROR(IF(H(RAND()<2),A11,A1),A2)"],
       ["SUM(ISBLANK(IF(RAND()<2,A11,A1)),(IF(NOW(),A1,A2)+1))", "SUM(ISBLANK(IF(H(RAND()<2),A11,A1)),(IF(H(NOW()),A1,A2)+1))"],
       ["IF(ISBLANK(IF(RAND()<2,A11,A1)),IF(RAND()<2,A1,A2),0)", "IF(ISBLANK(IF(H(RAND()<2),A11,A1)),IF(RAND()<2,A1,A2),0)"],
+      ["IF(IF(RAND()<2,A11:A11,A1),A11,A1)", "IF(IF(H(RAND()<2),A11:A11,A1),A11,A1)"],
     ].forEach(([formula = "", written]) => assert.equal(held(formula), written, formula));
   });
 
@@ -305,6 +336,9 @@ describe("decisionSpans and withDecisionsHeld", () => {
       "LET(x,IF(RAND()<2,A1,A2),x)",
       "IFERROR(IFS(IF(RAND()<2,A1,A2),1,TRUE),0)",
       "SUM(XX!A1,IF(RAND()<2,A1,A2))",
+      "IF(RAND()<2,XX!A1,A1)",
+      "SUM(IF(RAND()<2,A1,IF(TRUE,XX!A1,0)))",
+      "SUM(INDEX(XX!A1,1),IF(RAND()<2,A1,A2))",
       "EDATE(1,IF(RAND()<2,A1,A2))",
       "EDATE(IF(RAND()<2,A1,A2))",
       "A1:IF(RAND()<2,A1,A2)",
