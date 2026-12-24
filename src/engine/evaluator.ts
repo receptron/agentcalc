@@ -7,7 +7,7 @@ import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } fr
 import {
   type ReadAhead,
   emptyArgumentError,
-  errorOfArgument,
+  errorReadOnce,
   rangeReadingOf,
   readAheadFirst,
   refusesLogicalAhead,
@@ -320,26 +320,16 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
       const reading = rangeReadingOf(context, ranges);
+      const earlierError = errorReadOnce(liftKept, ranges);
       // A drawing range argument settled where it is read is written into `args` as what it read as.
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
-        (arg) => errorOfArgument(arg, liftKept),
-        settlingRangeError(
-          normalizedFuncName,
-          args,
-          { evaluator: context, tests: settlingTests(reading, context.sheetNames) },
-          (earlier) => errorOfArgument(earlier, liftKept),
-          (arg, place) =>
-            computedRangeError(arg, reading, () =>
-              readsFirstAt(
-                normalizedFuncName,
-                args,
-                place,
-                (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-                (earlier) => errorOfArgument(earlier, liftKept),
-              ),
-            ),
+        earlierError,
+        settlingRangeError(normalizedFuncName, args, { evaluator: context, tests: settlingTests(reading) }, earlierError, (arg, place) =>
+          computedRangeError(arg, reading, () =>
+            readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
+          ),
         ),
       );
       if (rangeError !== undefined) {

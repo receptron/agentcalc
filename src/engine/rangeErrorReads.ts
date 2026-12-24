@@ -20,8 +20,6 @@ export interface SettlingTests {
   readonly answersTable: (inner: string) => boolean;
   /** Whether the argument is one range chain with an operand that is no reference, read as a range. */
   readonly isRangeChain: (inner: string) => boolean;
-  /** Whether the argument names a sheet the workbook lacks, which fails the call whole whatever it reads as. */
-  readonly namesMissingSheet: (inner: string) => boolean;
 }
 
 // The calls that draw: each evaluation takes the formula's next random numbers.
@@ -32,12 +30,13 @@ export const drawsRandomly = (text: string): boolean =>
   writtenNames(blankedLiterals(text)).some((written) => DRAWING.has(written.name.toUpperCase()) && (written.callOpen !== -1 || isBareName(written)));
 
 /** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead, and is no reference,
- *  union, table or range chain, which the readers read as such, and names no missing sheet. */
+ *  union, table or range chain, which the readers read as such. A text naming a sheet keeps their path: they inspect its
+ *  qualifiers (a missing sheet fails the call whole). */
 export const settlesWhereRead = (arg: string, tests: SettlingTests): boolean => {
   if (isUnion(arg.trim())) return false;
   const inner = stripOuterParens(arg.trim()).trim();
   if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner)) return false;
-  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesMissingSheet(inner);
+  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !blankedLiterals(inner).includes("!");
 };
 
 /** What a settled range argument read as: the reference its choice picks, the error it is, a value, or nothing settled

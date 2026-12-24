@@ -270,6 +270,17 @@ export function argumentReading(arg: string, context: FunctionContext): Argument
   return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
 }
 
+/** `argumentReading` for an argument that answers no table, its choices read as decided: the branch a choice decided
+ *  on is read on, where `argumentReading` reads back the whole choice whose decision evaluated a range operator. */
+export function decidedReading(arg: string, context: FunctionContext): ArgumentReading | null {
+  const chosen = (text: string): ChosenReading | string | null => {
+    const decided = decidedChoice(text, context);
+    return typeof decided !== "string" && decided?.kind === "argument" && decided.answeredBlank ? { kind: "value", value: BLANK_ELEMENT } : decided;
+  };
+  const reading = readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen });
+  return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
+}
+
 /** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
  *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
 export const alikeReferenceOf =

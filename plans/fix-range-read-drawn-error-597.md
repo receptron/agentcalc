@@ -13,16 +13,23 @@ Settle such an argument once, where the call reads it first, and write it into t
 
 - `src/engine/rangeErrorReads.ts` (pure): `settlesWhereRead` picks a range argument that calls RAND, RANDBETWEEN or
   RANDARRAY or hands one to a helper by name, is not decided ahead, and is no reference, union, table, root range chain
-  (registry's token test) or text naming a missing sheet. `settledText` writes a settlement for the call.
+  (registry's token test) or text naming a sheet (the readers inspect its qualifiers). `settledText` writes a
+  settlement for the call.
 - `src/engine/rangeSettlement.ts`: inside the evaluator's range-error check, in place order, a picked argument is settled
-  only when `readsFirstAt` holds (every argument read before it is decided ahead and none is an error), so an earlier
-  drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`). It is decided once through `argumentReading`:
+  only when `readsFirstAt` holds: every argument read before it is decided ahead (no draw, no clock), names no chart
+  or Database call, and is no error. So an earlier drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`).
+  Such an earlier argument is evaluated once for all the checks, its value kept for the call (`errorReadOnce`, by
+  `readKeeping`'s rule). The place is decided once through `decidedReading`, `argumentReading` with every choice read
+  as decided (the classification that reads back a whole choice whose deciding evaluated a range would decide again):
   - a reference its choice picks is handed to the call as that reference;
   - an error is the place's error, in the range-error order (`SUMIF(E,1,INDEX(S!A1:A2,99))` is E's error);
-  - one other value is written in place as the operand reading as it (`writtenValue`); a blank element, a table or a
-    choice left unsettled after its decision drew stays as written, on main's path.
+  - an operand left after the decision is handed over when it is a reference, range chain or one whole reference
+    call, else evaluated once;
+  - one other value is written in place as the operand reading as it (`writtenValue`); a blank element or a table
+    stays as written, on main's path.
 - Settlement is per position: an earlier place written in place counts as decided, so `SUMIF(X,1,X)` draws once for
-  each place it is written at. Every function passes this check (lookups, HAS, OFFSET, ANCHORARRAY, COUNTBLANK).
+  each place it is written at. Every function passes this check (lookups, HAS, OFFSET, ANCHORARRAY, COUNTBLANK); the
+  resolver that rewrites OFFSET calls ahead of evaluation leaves an OFFSET of such a reference to it.
 
 ## Decisions
 
@@ -33,8 +40,11 @@ Settle such an argument once, where the call reads it first, and write it into t
 
 ## Left out
 
-- An argument read before the place that itself draws (`COUNTIFS(S!A1,RAND(),E,1)`, `XLOOKUP(RAND(),E,…)`): settling
-  the place first would take the draws out of written order. Filed as #605.
+- An argument read before the place that is not decided ahead (a draw or a clock: `COUNTIFS(S!A1,RAND(),E,1)`,
+  `XLOOKUP(TODAY(),E,…)`) or names a chart or Database call: settling the place first would take the draws out of
+  written order or calculate the chart again. Filed as #605.
+- A drawing argument naming a sheet: main reads a one-value calculation naming another sheet as `#REF!`, drawless
+  too, and writing the value in place would change that. Filed as #612.
 - A LET at a range place that may answer a table or binds a draw is left to the readers, which drop its one error,
   drawless too. Filed as #607.
 - A choice handing a draw by name that main decides ahead (`REDUCE(1,{100},RANDBETWEEN)`) keeps that path; #539

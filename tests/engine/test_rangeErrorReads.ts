@@ -88,6 +88,26 @@ describe("a range argument that draws and is an error", () => {
       assert.equal(answer(`=COUNTIF(IF(TRUE,1/0,${called}),1)`), "#DIV/0!", called),
     );
     assert.deepEqual(shownChart("=IF(COUNTIF(IF(RAND()>2,1/0,SPARKLINE({1,2})),1)=0,SPARKLINE({5,6}))"), [5, 6]);
+    assert.equal(callsOf("SPARKLINE", "=COUNTIF(IF(RAND()>2,1,SPARKLINE({1,2})),1)"), 1);
+    assert.equal(callsOf("SPARKLINE", "=COUNTIF(IF(RAND()<2,1,SPARKLINE({1,2})),1)"), 0);
+  });
+
+  it("calculates a chart read before it once", () => {
+    ["XLOOKUP(SPARKLINE({1,2}),RAND(),RAND(),42)", "MATCH(SPARKLINE({1,2}),RAND(),0)", "MATCH(SPARKLINE({1,2}),IF(TRUE,1/0,RAND()),0)"].forEach((formula) =>
+      assert.equal(callsOf("SPARKLINE", `=${formula}`), 1, formula),
+    );
+  });
+
+  it("fails with a calculation's error whose choice evaluates a range", () => {
+    assert.equal(answer("=COUNTIF(IF(SUM(B1:B2)>-1,1/0,RAND()),1)"), "#DIV/0!");
+    assert.equal(answer("=COUNTIF(IF(RAND()>0,1,2)/0,1)"), "#DIV/0!");
+    assert.equal(callsOf("RAND", "=COUNTIF(IF(RAND()>0,1,2)/0,1)"), 1);
+    assert.equal(callsOf("RAND", "=COUNTIF(IF(SUM(B1:B2)>-1,1/0,RAND()),1)"), 0);
+  });
+
+  it("fails an OFFSET of it with its error, drawing once", () => {
+    ["OFFSET(RAND()/0,0,0)", "OFFSET(IF(TRUE,1/0,RAND()),0,0)"].forEach((formula) => assert.equal(answer(`=${formula}`), "#DIV/0!", formula));
+    assert.equal(callsOf("RAND", "=OFFSET(RAND()/0,0,0)"), 1);
   });
 });
 
@@ -99,8 +119,21 @@ describe("a range argument that draws and is no error", () => {
     ["SUMIF(@,1,@)", "COUNTIFS(@,1,@,1)"].forEach((call) => assert.equal(nextDrawOf(call.replaceAll("@", "IF(RAND()>2,1/0,1)")), DRAWN[2], call));
   });
 
-  it("fails whole where it names a missing sheet", () => {
+  it("is read as before where it names a sheet, whose qualifier the readers inspect", () => {
     assert.equal(answer("=SUMIF(IF(TRUE,1,Nope!A1+RAND()),1)"), "#REF!");
+    assert.equal(answer("=COUNTIF(IF(TRUE,1,S!A1+RAND()),1)"), "#REF!");
+    assert.equal(callsOf("RAND", "=COUNTIF(IF(TRUE,1,S!A1+RAND()),1)"), 0);
+  });
+
+  it("keeps the decision of a choice whose condition evaluates a range", () => {
+    assert.equal(answer("=INDEX(IF(RAND()+SUM(B1:B2)<0.5,1,2),1)"), Number(DRAWN[0]) < 0.5 ? 1 : 2);
+    assert.equal(callsOf("RAND", "=INDEX(IF(RAND()+SUM(B1:B2)<0.5,1,2),1)"), 1);
+    const nested = [1, 2, 3, 4, 5].reduce<string[]>((levels) => [...levels, `COUNTBLANK(IF(SUM(B1:B2)+${levels.at(-1) ?? "RAND()"}>=0,1,2))`], []);
+    nested.forEach((formula) => assert.equal(callsOf("RAND", `=${formula}`), 1, formula));
+  });
+
+  it("draws once under ROWS and COLUMNS", () => {
+    ["ROWS(IF(RAND()>0.5,1,2))", "COLUMNS(IF(RAND()>0.5,1,2))"].forEach((formula) => assert.equal(callsOf("RAND", `=${formula}`), 1, formula));
   });
 
   it("decides a choice whose condition draws once, each condition drawing once", () => {
@@ -109,7 +142,7 @@ describe("a range argument that draws and is no error", () => {
   });
 
   it("reads as the same choice drawing nothing", () => {
-    const picks = ['"a"', '"A1"', '""', "TRUE", '"#N/A"', "0.1+0.2", "S!A1", "S!A1:A3", "S!A1:A3*1"];
+    const picks = ['"a"', '"A1"', '""', "TRUE", '"#N/A"', "0.1+0.2", "B1", "B1:B3*1"];
     const calls = [
       'COUNTIF(@,"a")',
       'COUNTIF(@,"A1")',
@@ -141,12 +174,16 @@ describe("nested calls reading a drawing argument", () => {
   ];
   const INNERMOST = ["IF(RANDBETWEEN(1,100)>50,{1;2},{4;2})", "IF(RANDBETWEEN(1,100)>50,1,2)", "IF(RANDBETWEEN(1,100)>50,1/0,2)"];
 
-  it("calls each draw written at most once, however deep", () => {
+  it("calls each draw written once, however deep", () => {
     INNERMOST.forEach((innermost) =>
       WRAPS.forEach((wrap) =>
         DEPTHS.forEach((depth) => {
           const formula = `=${nested(depth, wrap, innermost)}`;
-          assert.ok(callsOf("RANDBETWEEN", formula) <= formula.split("RANDBETWEEN").length - 1, formula);
+          const written = formula.split("RANDBETWEEN").length - 1;
+          const calls = callsOf("RANDBETWEEN", formula);
+          // An error at the innermost level fails the outer call before its later places are read.
+          if (innermost.includes("1/0")) assert.ok(calls >= 1 && calls <= written, formula);
+          else assert.equal(calls, written, formula);
         }),
       ),
     );
@@ -158,7 +195,6 @@ describe("which range arguments are settled where they are read", () => {
     decidedAhead: (inner) => !drawsRandomly(inner),
     answersTable: (inner) => inner.startsWith("{"),
     isRangeChain: (inner) => inner.includes(":"),
-    namesMissingSheet: (inner) => inner.includes("Nope!"),
   };
 
   it("tells a draw called or handed to a helper by name", () => {
@@ -168,7 +204,7 @@ describe("which range arguments are settled where they are read", () => {
 
   it("settles a drawing calculation that is no reference, union, table or range chain", () => {
     ["IF(TRUE,1/0,RAND())", "(RAND())"].forEach((arg) => assert.equal(settlesWhereRead(arg, tests), true, arg));
-    ["", "A1", "(A1,B1)", "ABS(1)", "{1;2}+RAND()", "A1:INDEX(B1:B2,RAND())", "IF(TRUE,1,Nope!A1+RAND())"].forEach((arg) =>
+    ["", "A1", "(A1,B1)", "ABS(1)", "{1;2}+RAND()", "A1:INDEX(B1:B2,RAND())", "IF(TRUE,1,S!A1+RAND())"].forEach((arg) =>
       assert.equal(settlesWhereRead(arg, tests), false, arg),
     );
   });
