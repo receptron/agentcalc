@@ -88,7 +88,9 @@ const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).so
  *  reading reports the failure behind one; a drawn one would be drawn anew), and `keepsOperand` permits it. */
 export const operandKeeper =
   (name: string, args: readonly string[], values: Map<string, FormulaValue>) =>
-  (text: string, value: FormulaValue): void => {
+  (text: string, value: FormulaValue, afterFailure = false): void => {
+    // Past Excel's argument count a failed probe keeps nothing, since each keep scans every argument.
+    if (afterFailure && args.length > MAX_CALL_ARGUMENTS) return;
     const key = keptKey(text);
     const others = args.filter((arg) => keptKey(arg) !== key);
     const lone = isCellArray(value) ? value[0]?.[0] : value;

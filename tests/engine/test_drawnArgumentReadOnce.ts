@@ -153,4 +153,11 @@ describe("a drawn table argument that answers an error", () => {
     assert.equal(drawnArgumentKeys("SUM", many).size, 0);
     assert.equal(drawnArgumentKeys("SUM", many.slice(0, EXCEL_ARGUMENTS)).size, EXCEL_ARGUMENTS);
   });
+
+  [EXCEL_ARGUMENTS - 2, EXCEL_ARGUMENTS - 1].forEach((operands) => {
+    it(`keeps a lifted call's first operand beside a failing one with ${operands} array operands`, () => {
+      const failing = `XLOOKUP(1,A1,NA())${"+SEQUENCE(1)".repeat(operands)}`;
+      assert.equal(answerOf(`=IFERROR(RANDARRAY(1),${failing})`), answerOf(`=LET(t,RANDARRAY(1),IFERROR(t,${failing}))`));
+    });
+  });
 });

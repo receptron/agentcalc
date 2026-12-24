@@ -41,6 +41,6 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
 - An argument the evaluator lifts element by element (#546).
 - A call with more arguments than Excel allows one call: `drawnArgumentKeys` names none of its arguments, so the
   per-argument scan stays bounded (the lift probe's keep is unchanged and may still keep one), and a failed lift probe
-  of such a call keeps none of the operands it read.
+  of such a call (counted by its arguments, not its array operands) keeps none of the operands it read.
 - A choosing call (`XLOOKUP`) with a drawn argument inside an aggregate: the pick path refuses a call that may
   answer anew, so it is evaluated whole and fails on a drawn error at its range place (#557).

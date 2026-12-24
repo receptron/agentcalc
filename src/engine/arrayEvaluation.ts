@@ -12,7 +12,6 @@ import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
-import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
 import { refusesTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
@@ -208,7 +207,7 @@ export function evaluateOverArrays(formula: string, operands: ArrayOperand[], co
 }
 
 /** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
-export type KeepOperand = (text: string, value: FormulaValue) => void;
+export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean) => void;
 
 /** A call to a function that takes one value in each argument, evaluated element by element over the
  *  arrays in its arguments. A range always counts, one cell included (`A1:A1` is `A1`). Null when
@@ -249,15 +248,14 @@ function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, error
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
     // The call reads its operands again on its own: one already read keeps the value it had, as a LET would bind it.
-    // Past Excel's argument count the replay is skipped, since each keep scans every argument.
-    if (operands.length <= MAX_CALL_ARGUMENTS) read.forEach((table, index) => keepCall(keep, operands[index], table));
+    read.forEach((table, index) => keepCall(keep, operands[index], table));
     return null;
   }
 }
 
 /** A call operand's value handed to `keep`, which decides whether it may stand for the call's own reading. */
 function keepCall(keep: KeepOperand | undefined, operand: ArrayOperand | undefined, { value }: OperandTable): void {
-  if (operand?.kind === "call" && value !== undefined) keep?.(operand.text, value);
+  if (operand?.kind === "call" && value !== undefined) keep?.(operand.text, value, true);
 }
 
 /** `read`, a call operand's formula error handed to `keep` as the value it fails with before it is thrown on. */
