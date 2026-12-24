@@ -141,10 +141,11 @@ describe("integer-remainder-sequence-math", () => {
     const [f, g] = fibonacciPair(FIBONACCI_STEPS);
     assert.deepEqual(withoutContent([f, g]), [f, g]);
   });
-  it("takes out the gcd's content: x² + 1 with 2x + 1 leaves 1, not 5", () => {
-    assert.deepEqual(primitiveGcd([1n, 0n, 1n], [1n, 2n]), [1n]);
-    // x³ + 3x + 1 with x² + 2: the remainder x + 1, then 3.
-    assert.deepEqual(primitiveGcd([1n, 3n, 0n, 1n], [2n, 0n, 1n]), [1n]);
+  it("takes out the gcd's content: x(x² + 1) with x(2x + 1) leaves x, not 5x", () => {
+    // Times x, so the pair shares a factor and the sequence runs rather than the coprimality check.
+    assert.deepEqual(primitiveGcd([0n, 1n, 0n, 1n], [0n, 1n, 2n]), [0n, 1n]);
+    // x(x³ + 3x + 1) with x(x² + 2): the remainder x(x + 1), then 3x.
+    assert.deepEqual(primitiveGcd([0n, 1n, 3n, 0n, 1n], [0n, 2n, 0n, 1n]), [0n, 1n]);
   });
   it("forms s·a + t·b = r for drawn integer pairs, of equal degrees and of degree drops, declining none", () => {
     forTrials(SEED, TRIALS, (random) => {
