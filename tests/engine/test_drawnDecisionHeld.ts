@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
-import { decisionHeld, drawnDecision, topLevelCalls } from "../../src/engine/heldDecisions.ts";
+import { decisionSpans, drawnDecision, topLevelCalls, withDecisionsHeld } from "../../src/engine/heldDecisions.ts";
 
 /** RAND's answers in turn: a decision `RAND()<0.5` is TRUE, then FALSE, so two decisions taken in the other order differ. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
@@ -43,8 +43,6 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["SUM(IF($,A1,B1)+A1:A3)", "RAND()>0.5"],
   ["RAND()+IF($,A1,B1)", "RAND()<0.5"],
   ["RAND()&IF($,A11,A1)", "RAND()>0.5"],
-  ["ISBLANK(IF($,IFERROR(A11,5),5))", "RAND()<2"],
-  ["ISREF(IF($,IFNA(A11,5),5))", "RAND()<2"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()<0.5"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()>0.5"],
   ["ISBLANK(IFERROR(IF($,A11,A1),A2))", "RAND()<0.5"],
@@ -87,6 +85,22 @@ describe("a choosing call decided by a draw", () => {
     assert.deepEqual(measured("LET(t,IF(RAND()<2,A1:A3,B1:B3),ISREF(t))"), [true, 1]);
   });
 
+  it("is bound by LET as the reference it chooses through the call it is bound in", () => {
+    [
+      ["IFERROR(IF($,A11,A1),5)", "ISBLANK(x)"],
+      ["IFNA(IF($,A11,A1),5)", "ISBLANK(x)"],
+      ["TAKE(IF($,A11:A12,B1:B2),1)", "ISREF(x)"],
+      ["OFFSET(IF($,A11,A1),0,0)", "ISBLANK(x)"],
+      ["XLOOKUP(1,A1:A3,IF($,B1:B3,C1:C3))", 'CELL("address",x)'],
+    ].forEach(([bound = "", reading = ""]) =>
+      assert.deepEqual(
+        measured(`LET(x,${bound.replace("$", "RAND()<0.5")},${reading})`),
+        measured(`LET(t,RAND()<0.5,LET(x,${bound.replace("$", "t")},${reading}))`),
+        bound,
+      ),
+    );
+  });
+
   it("is bound by LET as written where it chooses a function, called with what it chooses", () => {
     assert.deepEqual(measured("LET(fn,IF(RAND()<0.5,ABS,A1),fn(-2))"), [2, 1]);
     assert.deepEqual(measured("LET(fn,CHOOSE(1+(RAND()<0.5),A1,ABS),fn(-2))"), [2, 1]);
@@ -108,18 +122,19 @@ describe("which choices decided by a draw are held", () => {
       "IF($,TAKE({1;2},1),5)",
       "IF($,DROP({1,2},,1),5)",
       "IF($,XLOOKUP(1,{1},{2}),5)",
+      "IF($,INDEX(A1:A3,1),5)",
+      "IF($,OFFSET(A1,1,0),5)",
+      "IF($,TAKE(A1:A3,1),5)",
+      'IF($,INDIRECT("A2"),5)',
+      "IF($,XLOOKUP(1,A1:A3,B1:B3),5)",
+      "IF($,IFERROR(A11,5),5)",
+      "IF($,IFNA(A1,5),5)",
     ].forEach((choice) =>
       assert.deepEqual(
         measured(`SUM(RAND(),${choice.replace("$", "RAND()<0.5")})`),
         measured(`SUM(RAND(),LET(t,RAND()<0.5,${choice.replace("$", "t")}))`),
         choice,
       ),
-    );
-  });
-
-  it("holds a choice of a reference a call answers, as bound by LET", () => {
-    ["INDEX(A1:A3,1)", "OFFSET(A1,1,0)", "TAKE(A1:A3,1)", 'INDIRECT("A11")', "XLOOKUP(1,A1:A3,B1:B3)"].forEach((pick) =>
-      assert.deepEqual(measured(`SUM(RAND(),--ISREF(IF(RAND()<0.5,${pick},5)))`), measured(`LET(t,RAND()<0.5,SUM(RAND(),--ISREF(IF(t,${pick},5))))`), pick),
     );
   });
 
@@ -188,16 +203,10 @@ describe("XLOOKUP with a drawing if_not_found", () => {
 const FOUND: readonly (readonly [string, string, string])[] = [
   ["IF(RAND()<2,A11,A1)", "RAND()<2", "IF(X,A11,A1)"],
   ["(CHOOSE(NOW(),A1,B1))", "NOW()", "CHOOSE(X,A1,B1)"],
-  ["IF(MYFN(),INDEX(A1:A3,2),1)", "MYFN()", "IF(X,INDEX(A1:A3,2),1)"],
-  ["IF(RAND()<2,IF(TRUE,1,IF(1,A1)),2)", "RAND()<2", "IF(X,IF(TRUE,1,IF(1,A1)),2)"],
-  ["IF(RAND()<2,IFERROR(A11,5),5)", "RAND()<2", "IF(X,IFERROR(A11,5),5)"],
-  ["IF(RAND()<2,XLOOKUP(1,A1:A3,B1:B3),5)", "RAND()<2", "IF(X,XLOOKUP(1,A1:A3,B1:B3),5)"],
-  ['IF(RAND()<2,INDIRECT("A1"),5)', "RAND()<2", 'IF(X,INDIRECT("A1"),5)'],
+  ["IF(MYFN(),A1:A3,1)", "MYFN()", "IF(X,A1:A3,1)"],
+  ["IF(RAND()<2,(Sheet2!A1),1)", "RAND()<2", "IF(X,(Sheet2!A1),1)"],
   ["SWITCH(RAND(),1,2,A1)", "RAND()", "SWITCH(X,1,2,A1)"],
   ["IFS(RAND()<2,A1)", "RAND()<2", "IFS(X,A1)"],
-  ["IFERROR(IF(RAND()<2,A11,A1),A2)", "IF(RAND()<2,A11,A1)", "IFERROR(X,A2)"],
-  ["IF(RAND()<2,INDEX(A1:A3,2,1),5)", "RAND()<2", "IF(X,INDEX(A1:A3,2,1),5)"],
-  ["IF(RAND()<2,IF(TRUE,A1,2),5)", "RAND()<2", "IF(X,IF(TRUE,A1,2),5)"],
 ];
 
 const REFUSED: readonly string[] = [
@@ -233,6 +242,13 @@ const REFUSED: readonly string[] = [
   "IF(RAND()<2,IF({TRUE,FALSE},A1,2),5)",
   "IF(RAND()<2,IFERROR({1,2},A1),5)",
   "IFS(RAND()<2,A1,TRUE)",
+  "IF(RAND()<2,INDEX(A1:A3,2),1)",
+  "IF(RAND()<2,IF(TRUE,1,IF(1,A1)),2)",
+  "IF(RAND()<2,IFERROR(A11,5),5)",
+  "IF(RAND()<2,XLOOKUP(1,A1:A3,B1:B3),5)",
+  'IF(RAND()<2,INDIRECT("A1"),5)',
+  "IFERROR(IF(RAND()<2,A11,A1),A2)",
+  "IFERROR(RAND(),A1)",
   "IF(RAND()<2,XX!A1,A1)",
 ];
 
@@ -242,6 +258,8 @@ describe("drawnDecision", () => {
     namesMissingSheet: (text: string): boolean => text.startsWith("XX!"),
     takesArguments: (name: string, count: number): boolean => name !== "IF" || count <= 3,
     namesFunction: (text: string): boolean => text === "ABS",
+    readsWhenNeeded: (): boolean => false,
+    refusesBeforeReading: (): boolean => false,
   };
 
   it("finds a choosing call whose first argument may answer anew and one of whose answers is a reference", () => {
@@ -258,24 +276,40 @@ describe("drawnDecision", () => {
   });
 });
 
-describe("decisionHeld", () => {
+describe("decisionSpans and withDecisionsHeld", () => {
   const reader = {
     isBuiltIn: (): boolean => true,
-    namesMissingSheet: (): boolean => false,
-    takesArguments: (): boolean => true,
+    namesMissingSheet: (text: string): boolean => text.startsWith("XX!"),
+    takesArguments: (name: string, count: number): boolean => name !== "EDATE" || count === 2,
     namesFunction: (): boolean => false,
+    readsWhenNeeded: (name: string): boolean => ["IF", "IFS", "IFERROR", "LET"].includes(name),
+    refusesBeforeReading: (name: string): boolean => name === "EDATE",
   };
-  const values: string[] = [];
-  const holding = { evaluate: (text: string): string => (values.push(text), text), hold: (value: unknown): string => `H(${String(value)})` };
+  const held = (formula: string): string => {
+    const holding = { evaluate: (text: string): string => text, hold: (value: unknown): string => `H(${String(value)})` };
+    return withDecisionsHeld(formula, decisionSpans(formula, reader), reader, holding);
+  };
 
-  it("holds the deciding argument, and a deciding choice's own decision in its place", () => {
-    assert.equal(decisionHeld("IF(RAND()<2,A11,A1)", reader, holding), "IF(H(RAND()<2),A11,A1)");
-    assert.equal(decisionHeld("IFERROR(IF(RAND()<2,A11,A1),A2)", reader, holding), "IFERROR(IF(H(RAND()<2),A11,A1),A2)");
-    assert.deepEqual(values, ["RAND()<2", "RAND()<2"]);
+  it("holds each decision the formula reads before answering, in the order written", () => {
+    [
+      ["IF(RAND()<2,A11,A1)", "IF(H(RAND()<2),A11,A1)"],
+      ["IFERROR(IF(RAND()<2,A11,A1),A2)", "IFERROR(IF(H(RAND()<2),A11,A1),A2)"],
+      ["SUM(ISBLANK(IF(RAND()<2,A11,A1)),(IF(NOW(),A1,A2)+1))", "SUM(ISBLANK(IF(H(RAND()<2),A11,A1)),(IF(H(NOW()),A1,A2)+1))"],
+      ["IF(ISBLANK(IF(RAND()<2,A11,A1)),IF(RAND()<2,A1,A2),0)", "IF(ISBLANK(IF(H(RAND()<2),A11,A1)),IF(RAND()<2,A1,A2),0)"],
+    ].forEach(([formula = "", written]) => assert.equal(held(formula), written, formula));
   });
 
-  it("leaves any other text as written", () => {
-    ["IF(TRUE,A1,A2)", "SUM(RAND())", ""].forEach((text) => assert.equal(decisionHeld(text, reader, holding), text));
+  it("holds nothing in an argument read only when needed, or in a call failing before it reads", () => {
+    [
+      "IF(FALSE,IF(RAND()<2,A1,A2),0)",
+      "LET(x,IF(RAND()<2,A1,A2),x)",
+      "IFERROR(IFS(IF(RAND()<2,A1,A2),1,TRUE),0)",
+      "SUM(XX!A1,IF(RAND()<2,A1,A2))",
+      "EDATE(1,IF(RAND()<2,A1,A2))",
+      "EDATE(IF(RAND()<2,A1,A2))",
+      "A1:IF(RAND()<2,A1,A2)",
+      "",
+    ].forEach((formula) => assert.deepEqual(decisionSpans(formula, reader), [], formula));
   });
 });
 

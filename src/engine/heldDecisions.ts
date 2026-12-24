@@ -1,7 +1,7 @@
 /**
  * A choosing call whose deciding argument may answer anew when evaluated again (`IF(RAND()<0.5,A11,A1)`) is decided
- * once where it is handed on: the deciding value is held, as LET holds a value it binds, and written in its place, so
- * the call can be read ahead and answers the reference it chooses (`ISBLANK(IF(RAND()<2,A11,A1))` is TRUE).
+ * once where it is read: the deciding value is held, as LET holds a value it binds, and written in its place, so the
+ * call can be read ahead and answers the reference it chooses (`ISBLANK(IF(RAND()<2,A11,A1))` is TRUE).
  * Pure: evaluation, holding, and what the workbook knows of names, sheets and argument counts are injected.
  */
 
@@ -14,38 +14,23 @@ import { isSoleReference } from "./spillCandidate";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
-const CATCHERS = new Set(["IFERROR", "IFNA"]);
 
-/** The arguments each choosing call may answer with, by place. */
+/** The arguments each deciding call may answer with, by place. */
 const ANSWERS: Readonly<Record<string, (args: readonly string[]) => readonly string[]>> = {
   IF: (args) => args.slice(1, 3),
   IFS: (args) => args.filter((_, at) => at % PAIR === 1),
   CHOOSE: (args) => args.slice(1),
   SWITCH: (args) => args.filter((_, at) => (at >= PAIR && at % PAIR === 0) || (at === args.length - 1 && args.length % PAIR === 0)),
-  IFERROR: (args) => args,
-  IFNA: (args) => args,
 };
 
-/** The argument a reference call answers a part of, by place; its other arguments select within it. */
-const REFERENCE_PLACE: Readonly<Record<string, number>> = { INDEX: 0, OFFSET: 0, TAKE: 0, DROP: 0, TRIMRANGE: 0, ANCHORARRAY: 0, XLOOKUP: 2 };
-/** A selecting argument that is itself a reference written, by place: XLOOKUP's lookup array. */
-const SELECTING_REFERENCE: Readonly<Record<string, number>> = { XLOOKUP: 1 };
+/** The calls that read their first argument and the rest only when needed: the deciding calls and the catchers. */
+const CHOOSING = new Set([...Object.keys(ANSWERS), "IFERROR", "IFNA"]);
 
-const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
-const STRING = /^"(?:[^"]|"")*"$/;
-const LOGICAL = /^(?:TRUE|FALSE)$/i;
+/** Whether `name` reads its first argument before answering and its others only when needed. */
+export const isChoosingCall = (name: string): boolean => CHOOSING.has(name);
 
-/** Whether `text` is written as one value: nothing, a number, a text, a logical, or one cell. */
-function isWrittenScalar(text: string): boolean {
-  const inner = stripOuterParens(text.trim()).trim();
-  return inner === "" || NUMBER.test(inner) || STRING.test(inner) || LOGICAL.test(inner) || (isSoleReference(inner) && !inner.includes(":"));
-}
-
-/** Whether a choosing call's count is one its handler takes, beyond the registry's bounds: IFS in pairs. */
-const takesOwnCount = (name: string, count: number): boolean => name !== "IFS" || count % PAIR === 0;
-
-/** Whether `name` is a choosing call, read in its first argument and in the rest only when needed. */
-export const isChoosingCall = (name: string): boolean => name in ANSWERS;
+/** Whether a call's count is one its handler takes, beyond the registry's bounds: IFS in pairs. */
+export const takesOwnCount = (name: string, count: number): boolean => name !== "IFS" || count % PAIR === 0;
 
 const CALL_NAME = /^([A-Za-z_][\w.]*)\s*\(/;
 
@@ -58,49 +43,36 @@ export function wholeCall(text: string): { name: string; args: string[] } | null
   return { name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(call.slice(open + 1, -1)) };
 }
 
-/** Whether `text` answers a reference in one of the forms taken: a reference written; a reference call over one
- *  written, selecting by values written (INDIRECT of values written); a catcher whose value is such a form; or a
- *  choosing call deciding by a value written, one of whose answers is. Any other form is taken as a value. */
-function answersReference(text: string): boolean {
-  if (isSoleReference(stripOuterParens(text.trim()).trim())) return true;
-  const call = wholeCall(text);
-  if (call === null) return false;
-  const place = call.name === "INDIRECT" ? -1 : REFERENCE_PLACE[call.name];
-  const isReferencePlace = (at: number): boolean => at === place || at === SELECTING_REFERENCE[call.name];
-  if (place !== undefined)
-    return call.args.every((arg, at) => (isReferencePlace(at) ? isSoleReference(stripOuterParens(arg.trim()).trim()) : isWrittenScalar(arg)));
-  if (CATCHERS.has(call.name)) return answersReference(call.args[0] ?? "");
-  return isChoosingCall(call.name) && isWrittenScalar(call.args[0] ?? "") && (ANSWERS[call.name]?.(call.args) ?? []).some(answersReference);
-}
-
-/** A choosing call's deciding argument, and the call written with a held value's text in its place. */
+/** A deciding call's deciding argument, and the call written with a held value's text in its place. */
 export interface DrawnDecision {
   readonly decider: string;
   readonly decidedBy: (held: string) => string;
 }
 
-/** What finding a decision needs to know of the workbook. */
+/** What finding and reaching a decision needs to know of the workbook. */
 export interface DecisionReader {
   readonly isBuiltIn: (name: string) => boolean;
   readonly namesMissingSheet: (text: string) => boolean;
   readonly takesArguments: (name: string, count: number) => boolean;
   readonly namesFunction: (text: string) => boolean;
+  /** Whether the built-in `name` reads its argument at `place` only when it needs it. */
+  readonly readsWhenNeeded: (name: string, place: number) => boolean;
+  /** Whether `name` refuses before reading any argument (an Analysis ToolPak function scanning for a logical). */
+  readonly refusesBeforeReading: (name: string) => boolean;
 }
 
-/** The choosing call `text` as a decision to hold, or null. Held: a call taking its count of arguments, whose first
- *  argument may answer anew, whose other arguments answer alike and name no missing sheet (decided before any draw),
- *  no answer of which is a
- *  function, and one answer of which is a reference (answersReference). A catcher's first argument is an answer too,
- *  so a catcher is held only when that argument is itself such a decision, whose own decision is held instead. */
+/** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
+ *  arguments, whose first argument may answer anew, whose other arguments answer alike and name no sheet the workbook
+ *  lacks, no answer of which is a function, and one answer of which is a reference written (`A1`, `A1:B3`,
+ *  `Sheet2!A1`). Every other answer is taken as a value, so a choice of nothing but such answers is read as before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const call = wholeCall(text);
   const answers = call === null ? undefined : ANSWERS[call.name]?.(call.args);
   if (call === null || answers === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length)) return null;
   const [decider, ...rest] = call.args;
   if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || !rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn))) return null;
-  if (call.args.some(reader.namesMissingSheet)) return null;
-  if (answers.some(reader.namesFunction) || !answers.some(answersReference)) return null;
-  if (CATCHERS.has(call.name) && drawnDecision(decider, reader) === null) return null;
+  if (call.args.some(reader.namesMissingSheet) || answers.some(reader.namesFunction)) return null;
+  if (!answers.some((answer) => isSoleReference(stripOuterParens(answer.trim()).trim()))) return null;
   return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };
 }
 
@@ -110,19 +82,55 @@ export interface Holding {
   readonly hold: (value: FormulaValue) => string;
 }
 
-/** `text` with its drawn decision held, or `text` itself when it is none. A deciding argument that is itself such a
- *  choice is written with its own decision held, so the reference it chooses stays one (`IFERROR(IF(RAND()<2,A11,A1),A2)`). */
-export function decisionHeld(text: string, reader: DecisionReader, holding: Holding): string {
-  const decision = drawnDecision(text, reader);
-  if (decision === null) return text;
-  const inner = drawnDecision(decision.decider, reader);
-  return decision.decidedBy(inner === null ? holding.hold(holding.evaluate(decision.decider)) : decisionHeld(decision.decider, reader, holding));
-}
-
 /** A part of a formula, by position. */
 export interface Span {
   readonly start: number;
   readonly end: number;
+}
+
+/** `formula` with each drawn decision in `spans` written with its deciding value held, in order. */
+export function withDecisionsHeld(formula: string, spans: readonly Span[], reader: DecisionReader, holding: Holding): string {
+  const pieces: string[] = [];
+  const from = spans.reduce((at, span) => {
+    const text = formula.slice(span.start, span.end);
+    const decision = drawnDecision(text, reader);
+    pieces.push(formula.slice(at, span.start), decision === null ? text : decision.decidedBy(holding.hold(holding.evaluate(decision.decider))));
+    return span.end;
+  }, 0);
+  pieces.push(formula.slice(from));
+  return pieces.join("");
+}
+
+/** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the
+ *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
+ *  reading them: a count it does not take, an argument read on a sheet the workbook lacks, a refusal ahead of all. */
+export function decisionSpans(formula: string, reader: DecisionReader, offset = 0): Span[] {
+  return topLevelCalls(formula).flatMap(({ start, end }) => {
+    const text = formula.slice(start, end);
+    const at = { start: offset + start, end: offset + end };
+    return drawnDecision(text, reader) !== null ? [at] : readArguments(text, reader).flatMap((arg) => decisionSpans(arg.text, reader, at.start + arg.start));
+  });
+}
+
+/** Whether the call `name` reads its argument at `place` before it answers. */
+const readsBeforeAnswering = (reader: DecisionReader, name: string, place: number): boolean =>
+  (place === 0 && isChoosingCall(name)) || !reader.readsWhenNeeded(name, place);
+
+/** The arguments the call `text` reads before it answers, by position in `text`; none for a call that is not a
+ *  built-in function or fails before reading them. */
+function readArguments(text: string, reader: DecisionReader): { text: string; start: number }[] {
+  const call = wholeCall(text);
+  if (call === null || !reader.isBuiltIn(call.name) || reader.refusesBeforeReading(call.name)) return [];
+  if (!reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length)) return [];
+  const read = (place: number): boolean => readsBeforeAnswering(reader, call.name, place);
+  if (call.args.some((arg, place) => read(place) && reader.namesMissingSheet(arg))) return [];
+  const spans: { text: string; start: number }[] = [];
+  call.args.reduce((from, arg, place) => {
+    const start = text.indexOf(arg, from);
+    if (read(place)) spans.push({ text: arg, start });
+    return start + arg.length;
+  }, text.indexOf("("));
+  return spans;
 }
 
 const CALL_START = /[A-Za-z_][\w.]*\s*\(/y;

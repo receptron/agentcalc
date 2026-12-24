@@ -5,6 +5,8 @@ import { functionRegistry, isFunctionValueName } from "./registry";
 import { namesMissingSheet } from "./rangeArguments";
 import { takesArgumentCount } from "./functionArity";
 import { isFunctionValueText } from "./functionValues";
+import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { isToolPakFunction } from "./emptyArgumentRefusal";
 
 /** How a decision is found among `sheetNames`. */
 export const decisionReader = (sheetNames: readonly string[] | undefined): DecisionReader => ({
@@ -15,4 +17,6 @@ export const decisionReader = (sheetNames: readonly string[] | undefined): Decis
     return definition !== undefined && takesArgumentCount(definition, count);
   },
   namesFunction: (text) => isFunctionValueText(text, isFunctionValueName),
+  readsWhenNeeded: readsArgumentWhenNeeded,
+  refusesBeforeReading: isToolPakFunction,
 });

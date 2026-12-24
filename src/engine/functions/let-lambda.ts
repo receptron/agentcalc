@@ -46,7 +46,7 @@ import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
-import { decisionHeld } from "../heldDecisions";
+import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
@@ -139,13 +139,12 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   return { name, text: hold(shapedValueOf(decided, context), holdings) };
 }
 
-/** `written` with a drawn decision held (heldDecisions.ts), so a choice of references is decided once and binds the
- *  reference it chooses; `written` itself for any other text. */
+/** `written` with the drawn decisions it reads before answering held (heldDecisions.ts), so a choice of references is
+ *  decided once and binds the reference it chooses; `written` itself when it has none. */
 function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
-  return decisionHeld(written, decisionReader(context.sheetNames), {
-    evaluate: (text) => shapedValueOf(text, context),
-    hold: (value) => hold(value, holdings),
-  });
+  const reader = decisionReader(context.sheetNames);
+  const holding = { evaluate: (text: string) => shapedValueOf(text, context), hold: (value: FormulaValue) => hold(value, holdings) };
+  return withDecisionsHeld(written, decisionSpans(written, reader), reader, holding);
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as

@@ -13,34 +13,31 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
 
 ## Change
 
-- `heldDecisions.ts` (pure): `drawnDecision` finds a choosing call taking its count of arguments (IFS in pairs), whose
-  first argument may answer anew, whose other arguments answer alike and name no missing sheet (a missing sheet is
-  decided before any draw), no answer of which is a function, and one answer
-  of which, by place (IF's branches, IFS's values, SWITCH's results and default, CHOOSE's choices, a catcher's value and
-  fallback), is a reference in a form taken: a reference written; INDEX / OFFSET / TAKE / DROP / TRIMRANGE /
-  ANCHORARRAY over one written, or XLOOKUP returning from one written, selecting by values written; INDIRECT of values
-  written; a catcher whose value is such a form; or a choosing call deciding by a value written, one of whose answers
-  is. Every other form is taken as a value, so a choice answering one is read as before. A catcher is held only when
-  its first argument is itself such a decision. `decisionHeld` writes the call with the held text in place of its
-  first argument, holding a deciding choice's own decision instead. `topLevelCalls` lists the calls outside every call
-  and array, looking into brackets that only group, but one beside `:`.
-- `decisionsHeld.ts`: at the start of each evaluation, the decisions are collected in the order written, among the
-  formula's calls and within the arguments a built-in function reads before it answers (a choosing call's first
-  argument, never its branches). A call is not looked into when it fails before reading: a count outside the
-  registry's bounds, an argument on a missing sheet, an Analysis ToolPak function. Each deciding argument is evaluated
-  once, in that order, held as LET holds a bound value, and the formula evaluated again with `LET.VALUE(n)` in its
-  place; the values are released when that evaluation ends. A reader that refuses an argument it was handed (an
-  unknown `CELL` info type, a `SUBTOTAL` function number, an odd `COUNTIFS` pair) has drawn the decision, as it has in
-  the LET form.
-- `let-lambda.ts`: a binding holds its decision before it looks for a union or a reference; a choice among functions
-  is bound as written, as before.
+- `heldDecisions.ts` (pure): `drawnDecision` finds a deciding call (`IF`, `IFS`, `CHOOSE`, `SWITCH`) taking its count
+  of arguments (IFS in pairs), whose first argument may answer anew, whose other arguments answer alike and name no
+  sheet the workbook lacks, no answer of which is a function, and one answer of which, by place (IF's branches, IFS's
+  values, SWITCH's results and default, CHOOSE's choices), is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Every
+  other answer is taken as a value, so a choice of nothing but other answers is read as before. `decisionSpans` finds
+  such decisions in the order written, among a formula's calls outside every call (looking into brackets that only
+  group, leaving one beside `:`) and within the arguments a built-in function reads before it answers: a choosing
+  call's (catchers included) first argument, never its branches. A call is not looked into when it fails before
+  reading: a count outside the registry's bounds or its handler's own (IFS), an argument read on a missing sheet, an
+  Analysis ToolPak function. `withDecisionsHeld` writes each with its deciding value held in place of its first
+  argument.
+- `decisionsHeld.ts`: at the start of each evaluation, each decision found is evaluated once, in that order, held as
+  LET holds a bound value, and the formula evaluated again with `LET.VALUE(n)` in its place; the values are released
+  when that evaluation ends. A reader that refuses an argument it was handed (an unknown `CELL` info type, a
+  `SUBTOTAL` function number, an odd `COUNTIFS` pair) has drawn the decision, as it has in the LET form.
+- `let-lambda.ts`: a binding holds the decisions it reads the same way before it looks for a union or a reference, so
+  `LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))` binds A11; a choice among functions is bound as written.
 - `chosenArgument.ts`: a picking call is decided ahead when the arguments its pick reads answer alike, an argument read
   only when needed (`if_not_found`) left out; a picked argument that may answer anew is left to be evaluated as written.
 
 The decisions are drawn where the evaluation reads them eagerly, ahead of the formula's other calls and in the order
-written, as when bound by an outer `LET`. Left as before: a choice answering only values or a reference in another
-form (a LET, a catcher over a calculation, an array selector), a draw in a branch, an `IFS`'s later conditions, a
-choice inside another choice's branch (#614), a choice naming a missing sheet, and a choice written as a range end (#606).
+written, as when bound by an outer `LET`. Left as before: a choice whose answers are calculations (`INDEX(…)`, a
+catcher, another choice, a LET) rather than references written, a draw in a branch, an `IFS`'s later conditions, a
+choice inside another choice's branch (#614), a choice naming a missing sheet (left to its reader, which decides the
+sheet before drawing where it checks sheets first), and a choice written as a range end (#606).
 
 ## Verification
 
