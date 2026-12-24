@@ -253,10 +253,21 @@ const countaOf = (written: string, context: FunctionContext): number => {
   return collectRawValues([arg], context).filter(isFilledValue).length;
 };
 
+/** `countaOf` of a choice whose decision may hand its tables on, read in that choice's scope as `choiceArgumentValues` is. */
+function choiceCountaOf(arg: string, context: FunctionContext): number {
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    return countaOf(arg, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
 const countaHandler: FunctionHandler = (args, context) =>
   args.reduce((count, rawArg) => {
     const arg = rawArg?.trim();
-    return arg ? count + countaOf(arg, context) : count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+    if (!arg) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+    return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
   }, 0);
 
 const countifHandler: FunctionHandler = (args, context) => {

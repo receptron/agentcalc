@@ -46,3 +46,12 @@ export function coxSubjects(
   if (isSpreadsheetErrorValue(rows)) return rows;
   return firstError([durations, events, covariates.flat(), strata ?? []]) ?? subjectsOf(rows, width);
 }
+
+/** The subjects in some event's risk set: at or after their stratum's first event. */
+export function subjectsAtRisk(subjects: readonly CoxSubject[]): CoxSubject[] {
+  const firstEvents = new Map<number, number>();
+  subjects
+    .filter((subject) => subject.event)
+    .forEach((subject) => firstEvents.set(subject.stratum, Math.min(firstEvents.get(subject.stratum) ?? Infinity, subject.duration)));
+  return subjects.filter((subject) => subject.duration >= (firstEvents.get(subject.stratum) ?? Infinity));
+}
