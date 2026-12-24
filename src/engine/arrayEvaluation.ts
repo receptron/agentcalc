@@ -18,7 +18,7 @@ import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
-import { noteOperand, takeDecidingOperand } from "./decidingOperands";
+import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -43,20 +43,16 @@ function rangeTable(range: string): OperandTable {
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}`, isRange: true };
 }
 
-/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for. */
-function callValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
+/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for.
+ *  A value its choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
+function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): { value: FormulaValue; isArray: boolean } {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
-  const keepsOneCell = context.keepsOneCellTable === true && evaluateTable !== undefined;
-  const evaluate = keepsOneCell ? evaluateTable : (context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula);
-  const taken = takeDecidingOperand(context.currentCell, text);
-  const value = taken === undefined ? noted(text, evaluate(text)) : taken.value;
-  return { value: normalizedValue(value), isArray: keepsOneCell && isCellArray(value) };
-}
-
-/** `value`, noted for the decision under way (decidingOperands.ts). */
-function noted(text: string, value: FormulaValue): FormulaValue {
-  noteOperand({ text, value });
-  return value;
+  if (context.keepsOneCellTable === true && evaluateTable) {
+    const value = handed ?? evaluateTable(text);
+    return { value: normalizedValue(value), isArray: isCellArray(value) };
+  }
+  const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
+  return { value: normalizedValue(handed ?? evaluate(text)), isArray: false };
 }
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
@@ -80,14 +76,14 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
   return { shape, elementAt };
 }
 
-function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
+function operandTable({ kind, text }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements, handed?: FormulaValue): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray } = callValue(text, context);
+  const { value, isArray } = callValue(text, context, handed);
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
 }
 
@@ -204,13 +200,12 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
-  return evaluateOverTables(
-    formula,
-    operands,
-    operands.map((operand) => operandTable(operand, context, errors)),
-    context,
-  );
+  const tables = operands.map((operand) => operandTable(operand, context, errors));
+  noteDirectOperands(formula, operands, valuesOf(tables), context.currentCell);
+  return evaluateOverTables(formula, operands, tables, context);
 }
+
+const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] => tables.map(({ value }) => value);
 
 /** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
 export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean) => void;
@@ -229,8 +224,9 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
-  const tables = tablesOrNull(operands, context, errors, keep);
+  const tables = tablesOrNull(operands, context, errors, keep, takeHandedOperands(context.currentCell, call, operands));
   if (tables === null) return null;
+  noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
@@ -246,10 +242,16 @@ export function evaluateCallOverArrays(
 const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean =>
   context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
 
-function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
+function tablesOrNull(
+  operands: ArrayOperand[],
+  context: EvaluatorContext,
+  errors: ErrorElements,
+  keep?: KeepOperand,
+  handed?: readonly (FormulaValue | undefined)[],
+): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors))));
+    operands.forEach((operand, index) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors, handed?.[index]))));
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;

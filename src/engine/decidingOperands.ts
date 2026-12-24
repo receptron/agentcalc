@@ -1,47 +1,100 @@
 /**
- * The array operands a choosing call's decision calculated (`RANDARRAY(1,A2)` in `IF(RANDARRAY(1,A2)<0.2,1,2)`), noted
- * while it decides. A decision a table settles leaves the call to be taken element by element, which calculates those
- * operands again: they are then kept in the reader's scope (readAheadValues.ts) and taken there, so an operand
- * that draws is drawn once. A decision one value settles keeps nothing, as the call is not taken over its operands.
+ * The call operands a choosing call's decision calculated (`RANDARRAY(1,A2)` in `IF(RANDARRAY(1,A2)<0.2,1,2)`). A decision
+ * a table settles leaves the call to be taken element by element, which calculates those operands again. The decision
+ * keeps each in the reader's scope (readAheadValues.ts) under the choice's text and the operand's place in it, and the
+ * call taken element by element takes the one at its own operand's place, so an operand that draws is drawn once.
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
+import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
-import { keepReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
 
-/** An operand's text and its value as calculated. */
+/** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
+  place: number;
   text: string;
   value: FormulaValue;
 }
 
-const noting: NotedOperand[][] = [];
-
-/** `read`, with every operand calculated while it runs noted in `noted` (the innermost decision's, when they nest). */
-export function notingOperands<T>(noted: NotedOperand[], read: () => T): T {
-  noting.push(noted);
-  try {
-    return read();
-  } finally {
-    noting.pop();
-  }
+interface Deciding {
+  cell: CellCoordinates | undefined;
+  text: string;
+  start: number;
+  noted: NotedOperand[];
+  reached: boolean;
 }
 
-/** Notes an operand calculated, for the decision under way, if any. */
-export const noteOperand = (operand: NotedOperand): void => {
-  noting.at(-1)?.push(operand);
-};
-
-const keyOf = (text: string): string => readAheadKey("OPERAND", [text], 0);
+const deciding: Deciding[] = [];
 
 /** Whether `value` is a table of more than one cell, which reads alike whether a one-cell table's shape is kept or not
  *  and which the call is always taken element by element over. */
 const isManyCellTable = (value: FormulaValue): boolean => isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1);
 
-/** Keeps the operands a decision noted that answered tables of more than one cell, for the call's own calculation over
- *  them to take, where the reader's argument is the choice `choice` itself (readAheadValues.ts). A one-cell answer is left out: the call over it is read again by its own function, which reads it anew. */
-export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void =>
-  noted.filter(({ value }) => isManyCellTable(value)).forEach(({ text, value }) => keepReadAhead(cell, keyOf(text), value, choice));
+/** A choice being decided: the cell it is decided for, where each of its arguments starts in it, where what its deciding
+ *  arguments calculate is noted, and which argument text is one call. */
+export interface DecidingChoice {
+  cell: CellCoordinates | undefined;
+  starts: readonly number[] | null;
+  noted: NotedOperand[];
+  isOneCall: (text: string) => boolean;
+}
 
-/** An operand's value kept by a decision, taken now; undefined when none is kept for it. */
-export const takeDecidingOperand = (cell: CellCoordinates | undefined, text: string): { value: FormulaValue } | undefined => takeReadAhead(cell, keyOf(text));
+/** An argument's evaluation: its value, or what it threw. */
+export type Attempted = { value: FormulaValue } | { thrown: unknown };
+
+/** Attempts the deciding arguments of a choice with `evaluate`, given each argument's text and place. The call operands an
+ *  argument's own evaluation calculates are noted, and so is the argument itself when it is one call answering a table. */
+export function notingAttempt(
+  { cell, starts, noted, isOneCall }: DecidingChoice,
+  evaluate: (text: string) => FormulaValue,
+): (text: string, at: number) => Attempted {
+  return (text, at) => {
+    deciding.push({ cell, text: text.trim(), start: starts?.[at] ?? -1, noted, reached: starts?.[at] === undefined });
+    try {
+      const value = evaluate(text);
+      if (isManyCellTable(value) && starts?.[at] !== undefined && isOneCall(text.trim())) noted.push({ place: starts[at], text: text.trim(), value });
+      return { value };
+    } catch (thrown) {
+      return { thrown };
+    } finally {
+      deciding.pop();
+    }
+  };
+}
+
+/** Notes the call operands an evaluation of `formula` calculated, where that evaluation is the deciding argument under way
+ *  itself, in the cell it is decided for; an operand calculated by anything it reads, another cell included, is not. */
+export function noteDirectOperands(
+  formula: string,
+  operands: readonly ArrayOperand[],
+  values: readonly (FormulaValue | undefined)[],
+  cell: CellCoordinates | undefined,
+): void {
+  const frame = deciding.at(-1);
+  if (frame === undefined || frame.reached || frame.cell !== cell || formula.trim() !== frame.text) return;
+  frame.reached = true;
+  const lead = formula.length - formula.trimStart().length;
+  operands.forEach(({ kind, start, text }, index) => {
+    const value = values[index];
+    if (kind === "call" && value !== undefined && isManyCellTable(value)) frame.noted.push({ place: frame.start + start - lead, text, value });
+  });
+}
+
+const keyOf = (choice: string, place: number, text: string): string => readAheadKey("CHOICE", [choice, String(place), text], 0);
+
+/** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. */
+export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void =>
+  noted.forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(choice.trim(), place, text), value, choice));
+
+/** For the call `call` taken element by element, each call operand's value its decision kept at that operand's place,
+ *  taken now; undefined where none is, and for every operand unless the reader's argument is `call` itself. */
+export function takeHandedOperands(
+  cell: CellCoordinates | undefined,
+  call: string,
+  operands: readonly ArrayOperand[],
+): (FormulaValue | undefined)[] | undefined {
+  if (!readsAheadFor(cell, call)) return undefined;
+  const lead = call.length - call.trimStart().length;
+  return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, keyOf(call.trim(), start - lead, text))?.value : undefined));
+}

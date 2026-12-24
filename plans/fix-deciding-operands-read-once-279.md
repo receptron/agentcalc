@@ -11,18 +11,23 @@ reaches still drew twice.
 
 ## Change
 
-- `decidingOperands.ts` (new): while `chosenOf` decides, every call operand `arrayEvaluation.ts`'s `callValue`
-  calculates is noted for that decision (the innermost, when decisions nest). When the decision gives up (null), the
-  operands noted that answered tables of more than one cell are kept under their text (`readAheadValues.ts`), and
-  `callValue` takes one kept for its operand before calculating it. A decision one value settles keeps nothing, since
-  the call is not then taken over its operands.
-- The store's rule from #572 holds unchanged: a value is kept only in the scope a reader opens around its deciding and
-  calculating of one argument, and only where that argument is the choice itself; it is taken in that scope only.
-  `statistical.ts` (SUM, COUNT, AGGREGATE and the other list readers) now opens that scope around an argument written
-  as a choosing call, beside `referenced`, ROWS / COLUMNS and AREAS, which already did. Other arguments are read
-  without one, so a chain of cells through them costs no more stack.
+What is PERMITTED, all else refused: a value passes from a decision to the calculation of the same choice occurrence,
+for the same operand occurrence, in the same cell.
+
+- `decidingOperands.ts` (new): while `chosenOf` decides a choice with a call in a deciding place, each deciding argument
+  it calculates is a frame: its text, where it starts in the choice (`argumentStarts.ts`), and the cell. The first
+  evaluation over arrays of exactly that text, for that cell, notes its direct call operands answering tables of more
+  than one cell, at their place in the choice; an operand calculated by anything that evaluation reads, another cell
+  included, is not noted. A deciding argument that is itself one call answering such a table is noted whole.
+- When the decision gives up, the noted operands are kept in the reader's scope (`readAheadValues.ts`, the rule from
+  #572: kept only where the reader's argument is the choice itself) under the choice's text, the operand's place and its
+  text. `evaluateCallOverArrays` taking that same choice element by element takes, for each call operand, the value kept
+  at its own place, and calculates every other operand as before.
+- The list readers in `statistical.ts` (SUM, COUNT, AGGREGATE and the others) open that scope around an argument that is
+  such a choice, as `referenced`, ROWS / COLUMNS and AREAS already do. A choice with no call in a deciding place, and any
+  other argument, is read on main's path, so a chain of cells through it costs no more stack.
 - A one-cell answer is left out: there the call over its operands answers one value and is read again by its own
-  function, which calculates the operand anew, so a value kept would be taken by the wrong reading.
+  function, which calculates the operand anew.
 
 ## Left out
 
@@ -36,8 +41,13 @@ reaches still drew twice.
 
 - Old and new answers compared over choosing calls whose deciding arguments hold call operands answering tables
   (multi- and one-cell, calculated sizes, errors, picks, filters, spills), in aggregates, reference readers, callbacks,
-  `LET` and pairs: no difference.
+  `LET` and pairs: no difference. A second grid, whose deciding operand reads another cell (this sheet or another) that
+  calculates the choice's branch operand, also shows no difference; it does show the first design's cross-cell capture.
 - `tests/engine/test_decidingOperandsReadOnce.ts`: AGGREGATE, later conditions, two occurrences, the operand written
-  again outside, and every chooser, reader and branch in its matrix answering as RANDARRAY answering its first table
-  every time.
-- Chains of `SUM`, `SUM(…+0)` and `COUNT` cells overflow at the same length with and without this change.
+  again outside or elsewhere in the choice, another cell's operand, a whole deciding call, and a matrix of choosers,
+  readers and branches answering as RANDARRAY answering its first table every time. `test_decidingOperands.ts` and
+  `test_argumentStarts.ts`: the noting rules and argument places.
+- Chains of `SUM`, `SUM(…+0)`, `COUNT`, `IF(SEQUENCE(…)…)` and scalar-choice cells overflow at the same length with and
+  without this change (`--jitless` too). A chain of cells that each go through the handoff overflows a few cells
+  sooner: the scope frame and the handing frame are on that path, and folding either into its caller moves the cost onto
+  scalar chains.

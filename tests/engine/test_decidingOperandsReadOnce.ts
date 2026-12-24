@@ -10,6 +10,7 @@ import type { CellArray, CellValue } from "../../src/engine/types.ts";
 
 const FIRST: CellArray = [[0.1, 0.9]];
 const SECOND: CellArray = [[0.9, 0.1]];
+const UNEVEN: CellArray = [[0.8, 0.7]];
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
 function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
@@ -64,7 +65,29 @@ describe("a choice decided by a table a call operand answers takes that operand 
   });
 });
 
-const DECIDERS = ["RANDARRAY(1,A2)<0.2", "1/(RANDARRAY(1,A2)<0.2)", "RANDARRAY(1,A2)<#N/A", "RANDARRAY(1,2,0,1)<0.2"];
+describe("a decision's operands are taken only by their own occurrence", () => {
+  const drawn = "RANDARRAY(1,A2)";
+
+  it("an operand another cell calculates while the decision reads it is not the choice's", () => {
+    const choice = "=SUM(IF(SEQUENCE(1,2,%)>0,SEQUENCE(1,2,ROW()),0))";
+    const sheets = (other: string) => [
+      { name: "S", data: [[{ v: choice.replace("%", other) }], [{ v: "=SUM(SEQUENCE(1,2,ROW())+0)" }]] },
+      { name: "T", data: [[{ v: 1 }], [{ v: "=SUM(SEQUENCE(1,2,ROW())+0)" }]] },
+    ];
+    ["A2", "T!A2"].forEach((other) => assert.deepEqual(new SpreadsheetEngine().calculateWorkbook(sheets(other))[0]?.data[0], [3], other));
+  });
+
+  it("an operand written again elsewhere in the choice draws its own", () => {
+    assert.deepEqual(drawnBelow(`=SUM(IF(SORT(${drawn}+0)>0,${drawn},0))`, [FIRST, UNEVEN]), { answer: [[1.5]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=SUM(IFS(FALSE,${drawn},${drawn}<0.2,1,TRUE,2))`, [FIRST, UNEVEN]), { answer: [[3]], draws: 2 });
+  });
+
+  it("a deciding argument that is the call itself is drawn once", () => {
+    assert.deepEqual(drawnBelow(`=SUM(IFERROR(${drawn},0))`, [FIRST, SECOND]), once([[1]]));
+  });
+});
+
+const DECIDERS = ["RANDARRAY(1,A2)<0.2", "1/(RANDARRAY(1,A2)<0.2)", "RANDARRAY(1,A2)<#N/A", "RANDARRAY(1,2,0,1)<0.2", "RANDARRAY(1,A2)"];
 const CHOOSERS: readonly ((decider: string, x: string, y: string) => string)[] = [
   (d, x, y) => `IF(${d},${x},${y})`,
   (d, x) => `IFERROR(${d},${x})`,

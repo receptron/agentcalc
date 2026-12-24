@@ -35,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, writtenInPlace } from "./chosenArgument";
+import { chosenOf, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
@@ -73,10 +73,8 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
-const OPENS_WITH_CHOICE = /^\s*(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)\s*\(/i;
-
-/** `argumentValues` of a choosing call, its deciding and calculating sharing one scope (readAheadValues.ts). Only a choice
- *  keeps anything there, so other arguments are read without one and cost no more stack. */
+/** `argumentValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope
+ *  (readAheadValues.ts). Only such a choice keeps anything there, so other arguments are read without one. */
 function choiceArgumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
   enterReadAheadArgument(context.currentCell, arg);
   try {
@@ -96,7 +94,7 @@ export const collectArgumentValues = (args: string[], context: FunctionContext, 
   args.flatMap((rawArg) => {
     const arg = rawArg?.trim();
     if (!arg) return EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
-    return OPENS_WITH_CHOICE.test(arg) ? choiceArgumentValues(arg, context, readRange) : argumentValues(arg, context, readRange);
+    return handsDecidingOperands(arg) ? choiceArgumentValues(arg, context, readRange) : argumentValues(arg, context, readRange);
   });
 
 /** The numbers an aggregate reads from its arguments, or the first error among them in argument
