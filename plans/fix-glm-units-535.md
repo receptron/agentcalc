@@ -11,28 +11,40 @@ edge, and only rounding decided which side it landed.
 ## Change
 
 - glm.ts passes `nearOneExponent` to `logitDesign`, for every family, so the fix covers GLM's share of #545 too.
-- glm-edge-math.ts (pure): `stationary`. Inside the family's range the maximum is where the score Xᵀa(y − μ)
-  vanishes, a = w / (V(μ)·g′(μ)); a maximum on the edge leaves a score of about one row's share however close IRLS
-  settles. Each coefficient's score is measured against the same sum with y − μ replaced by the room each has (y's
-  and μ's distances from the edge, plus their rounding), so the test is unit-free, works at either edge, does not
-  vanish for a perfect fit, and ignores coefficients a row does not hold. The first version measured the mean's
-  distance from the edge against the predictor's rounding; review showed IRLS can settle a true edge maximum far
-  outside that, and that an unrelated coefficient moved the bound.
-- glm-families.ts: each bounded family gives its `edgeDistance` (|μ| for the positive families, min(μ, 1 − μ) for
-  the binomial); the Gaussian has none and is not tested. `fitGlm` answers `#NUM!` when the fit is not stationary.
+- glm-observed-math.ts (pure): where a finite predictor reaches the family's edge (identity link of the Poisson,
+  binomial and negative binomial; the binomial's log link, whose edge is η = 0), each row's observed score and
+  curvature in the edge's coordinate. Fisher scoring weighs a row beside the edge ever more heavily, so its steps
+  stall there and cannot tell an edge maximum from an interior one; the observed curvature stays ordinary.
+  `correctionAccepted` takes the observed Newton correction d = X·H⁻¹·U per row and requires every row to stand off
+  the edge by more than its rounding, |d| within `CORRECTION_SHARE` of its distance plus rounding (the predictor's,
+  and the score sums' carried through H⁻¹), and d not to reach the edge.
+- glm-math.ts: for those models a fit IRLS settles, or leaves at its iteration limit, is checked; a failed check
+  takes observed Newton steps, halved until they stay inside the range and the likelihood rises (read from the
+  directional score where totals cannot resolve the gain), for a bounded number of steps. A curvature that is not
+  positive definite, or no improving step, is `#NUM!`.
+- Earlier rounds tried a mean within the predictor's rounding of the edge, score stationarity relative to each
+  row's room, and per-row mean settling under Fisher scoring. Review defeated each: IRLS settles true edge maxima
+  far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and
+  Fisher steps beside the edge move a mean by less than an ulp. The observed correction is invariant to column
+  scaling, reads each row's trials through its own likelihood, and keeps rounding outside the share.
 
 ## Scope
 
-POISSON.REG, MNLOGIT, ORDLOGIT and COXPH keep their own fits and stay with #545.
+Gamma's identity link cannot reach its edge (its log-likelihood falls without bound as a mean nears 0), and the
+other links reach an edge only as the predictor runs off to infinity, which IRLS already refuses. POISSON.REG,
+MNLOGIT, ORDLOGIT and COXPH keep their own fits and stay with #545.
 
 ## Verification
 
-- tests/engine/test_glmUnits.ts: the binomial strata's slope ln 2 / s, and the other families' slope and error
-  times s, at scales from small to large; the edge fit `#NUM!` at every scale; Codex's edge maxima (Poisson and binomial identity, a zero intercept) `#NUM!` at every scale, a nearby interior fit unit-free, groups an absent coefficient does not reach fitted at two scales; `stationary` through each family's own parts.
-- Differential against main over generated ordinary-unit GLM fits of every family and link: no answer moved past a
-  relative 1e-6. The `#NUM!` changes are a binomial identity fit main answered with a mean just below 1 (an edge
-  maximum), and a fit that converges so slowly it settles only near IRLS's iteration limit, which main also answers
-  in some units and not others.
-- Interior fits leave a score share many orders below `STATIONARY_SHARE`; edge maxima leave about one row's share.
-- Reverting the column rule turns the units tests red; dropping the stationarity test, the binomial's upper edge, or
-  the room's edge distances each turns a test red.
+- tests/engine/test_glmUnits.ts: the binomial strata's slope ln 2 / s and the other families' slope and error
+  times s at scales from small to large; Codex's edge maxima (Poisson identity, binomial identity at either edge
+  with its complement, unequal trials with a common factor, a zero intercept, a boundary maximum whose score
+  vanishes and its two perturbations, the binomial's log link) at scales including a negative one; interior fits
+  near the edge, a perfect binomial fit a few ulps under 1, a Gamma fit of tiny outcomes, and groups an absent
+  coefficient does not reach; the observed module's parts directly.
+- Differential against main over generated ordinary-unit GLM fits of every family and link: no answer moved past the
+  differential's tolerance. New answers where main was `#NUM!` match the interior maximum found independently with mpmath;
+  new `#NUM!` where main answered are maxima main left with a mean just below 1 on a row of all successes.
+- Disabling the acceptance, its rounding floor, its edge-crossing guard, the polishing, its directional rise, the
+  log link's parts, the score sums' rounding, the hand-over at the iteration limit, or the definiteness test each
+  turns a test red.

@@ -25,8 +25,6 @@ export interface Family {
   variance: (mean: number) => number;
   validOutcomes: (ys: readonly number[], weights: readonly number[]) => boolean;
   validMean: (mean: number) => boolean;
-  /** A value's distance from the edge of the range the means may take; absent where the range has none. */
-  edgeDistance?: (value: number) => number;
   start: (y: number, average: number) => number;
   /** The observation's share of the deviance, twice its unit deviance times its weight. */
   deviance: (y: number, mean: number, weight: number) => number;
@@ -55,7 +53,6 @@ const poisson: Family = {
   variance: (mean) => mean,
   validOutcomes: isCountOutcome,
   validMean: positive,
-  edgeDistance: Math.abs,
   start: halfwayToAverage,
   deviance: (y, mean) => 2 * halfDeviance(y, mean),
   logLikelihood: (y, mean) => poissonLogTerm(y, mean),
@@ -73,7 +70,6 @@ const gamma: Family = {
   variance: (mean) => mean * mean,
   validOutcomes: (ys) => ys.every((y) => positive(y)),
   validMean: positive,
-  edgeDistance: Math.abs,
   start: halfwayToAverage,
   deviance: (y, mean) => 2 * ((y - mean) / mean - Math.log(y / mean)),
   logLikelihood: (y, mean, _weight, scale) => gammaLogDensity(y, mean, scale),
@@ -85,7 +81,6 @@ const binomial: Family = {
   variance: (mean) => mean * (1 - mean),
   validOutcomes: (ys, weights) => ys.every((y, row) => y >= 0 && y <= 1 && (weights[row] ?? 0) > 0 && Number.isFinite(weights[row] ?? 0)),
   validMean: (mean) => mean > 0 && mean < 1,
-  edgeDistance: (value) => Math.min(value, 1 - value),
   start: (y) => halfwayToAverage(y, EVEN_ODDS),
   deviance: (y, mean, weight) => 2 * (halfDeviance(weight * y, weight * mean) + halfDeviance(weight * (1 - y), weight * (1 - mean))),
   // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
@@ -101,7 +96,6 @@ function negativeBinomial(alpha: number): Family {
     variance: (mean) => mean + alpha * mean * mean,
     validOutcomes: isCountOutcome,
     validMean: positive,
-    edgeDistance: Math.abs,
     start: halfwayToAverage,
     deviance: (y, mean) => 2 * ((y === 0 ? 0 : y * Math.log(y / mean)) - (y + size) * Math.log((1 + alpha * y) / (1 + alpha * mean))),
     logLikelihood: (y, mean) =>

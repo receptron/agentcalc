@@ -13,7 +13,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import type { Family } from "./glm-families";
-import { stationary } from "./glm-edge-math";
+import { correctionAccepted, correctionRounding, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, settled, type LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
@@ -27,6 +27,8 @@ const MAX_ITERATIONS = 200;
 const MAX_HALVINGS = 60;
 // A move that turns back on the one before is halved until it is at most this share of that one.
 const SWING_SHARE = 0.5;
+// Observed Newton steps that may polish a settled fit before its interior is established.
+const MAX_POLISHING_STEPS = 20;
 
 /** The data of a fit: the outcomes (a binomial one as a share of its trials), each one's weight
  *  (its trials; 1 for every other family), and the design's columns, the constant first. */
@@ -42,6 +44,8 @@ export interface GlmModel {
   family: Family;
   link: Link;
   mleScale: boolean;
+  /** The observed parts where the link reaches the family's edge at a finite predictor. */
+  observed?: ObservedModel;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -93,10 +97,12 @@ function dampedMove(
   return dampedMove(data, model, from, halfway, previous, halvings - 1);
 }
 
-/** IRLS from beta until a step settles, at most `remaining` more; #NUM! when it does not settle, or a
+/** IRLS from beta until a step settles, at most `remaining` more; #NUM! when it does not settle (unless the observed
+ *  correction is to decide), or a
  *  move no halving keeps within the family's means and out of a swing. */
 function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: number[] | null, remaining: number): Read<number[]> {
-  if (remaining === 0) return NUM_ERROR;
+  // Where the observed correction decides, Fisher scoring's last step is still a candidate for it to polish.
+  if (remaining === 0) return model.observed === undefined ? NUM_ERROR : beta;
   const target = irlsStep(data, model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(target)) return target;
   if (
@@ -157,22 +163,100 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
   return unscaled.map((row) => row.map((value) => value * scale));
 }
 
-/** The means at the coefficients, or #NUM! when one leaves the family's range or the maximum sits on its edge. */
-function meansOnRange(model: GlmModel, data: GlmData, coefficients: readonly number[]): Read<number[]> {
-  const means = meansOf(model, etasAt(data.design, coefficients));
-  const { edgeDistance } = model.family;
-  if (isSpreadsheetErrorValue(means) || edgeDistance === undefined) return means;
-  const scoreFactor = (mean: number, weight: number): number => weight / (model.family.variance(mean) * model.link.slope(mean));
-  return stationary({ ys: data.ys, means, weights: data.weights, columns: data.design, scoreFactor, edgeDistance }) ? means : NUM_ERROR;
+/** The observed Newton step at beta, in coefficients, and whether the fit there is accepted as interior; a null step
+ *  where the observed curvature is not positive definite. */
+function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, beta: readonly number[]): { accepted: boolean; step: number[] | null } {
+  const etas = etasAt(data.design, beta);
+  const terms = etas.map((eta, row) => observed.terms(data.ys[row] ?? 0, model.link.mean(eta), data.weights[row] ?? 1));
+  const curvature = information(
+    data.design,
+    terms.map((term) => term.curvature),
+  );
+  if (!positiveDefinite(curvature)) return { accepted: false, step: null };
+  const covariance = inverse(curvature);
+  if (isSpreadsheetErrorValue(covariance)) return { accepted: false, step: null };
+  const rowScores = terms.map((term) => term.score);
+  const step = covariance.map((row) =>
+    dot(
+      row,
+      data.design.map((column) => dot(column, rowScores)),
+    ),
+  );
+  const corrections = etasAt(data.design, step);
+  const correctionErrors = correctionRounding(data.design, covariance, rowScores);
+  const rows = etas.map((eta, row) => ({
+    coordinate: observed.coordinate(eta, model.link.mean(eta)),
+    correction: corrections[row] ?? Number.NaN,
+    rounding:
+      predictorRounding(
+        data.design.map((column) => column[row] ?? 0),
+        beta,
+      ) + (correctionErrors[row] ?? Number.NaN),
+  }));
+  return { accepted: correctionAccepted(rows, observed.edgeDistance), step };
+}
+
+const totalLogLikelihood = ({ family }: GlmModel, data: GlmData, means: readonly number[]): number =>
+  sum(data.ys.map((y, row) => family.logLikelihood(y, means[row] ?? 1, data.weights[row] ?? 1, 1)));
+
+/** Whether the likelihood is still rising along `step` at `candidate`: the observed score along the step's move of
+ *  each row. A sign stays readable where the gain itself is below what two likelihood totals can resolve. */
+function stillRising(data: GlmData, model: GlmModel, observed: ObservedModel, candidate: readonly number[], step: readonly number[]): boolean {
+  const moves = etasAt(data.design, step);
+  const etas = etasAt(data.design, candidate);
+  const slope = sum(etas.map((eta, row) => observed.terms(data.ys[row] ?? 0, model.link.mean(eta), data.weights[row] ?? 1).score * (moves[row] ?? 0)));
+  return slope >= 0;
+}
+
+/** beta moved along step, halved until its means are inside the range and the likelihood rises along the whole move;
+ *  null when no halving does. */
+function improvingMove(
+  data: GlmData,
+  model: GlmModel,
+  observed: ObservedModel,
+  beta: readonly number[],
+  step: readonly number[],
+  halvings: number,
+): number[] | null {
+  const here = meansOf(model, etasAt(data.design, beta));
+  const candidate = beta.map((value, j) => value + (step[j] ?? 0));
+  const means = meansOf(model, etasAt(data.design, candidate));
+  const inside = !isSpreadsheetErrorValue(here) && !isSpreadsheetErrorValue(means);
+  if (inside && (stillRising(data, model, observed, candidate, step) || totalLogLikelihood(model, data, means) > totalLogLikelihood(model, data, here)))
+    return candidate;
+  return halvings === 0
+    ? null
+    : improvingMove(
+        data,
+        model,
+        observed,
+        beta,
+        step.map((value) => value / 2),
+        halvings - 1,
+      );
+}
+
+/** beta once the observed Newton correction accepts it as interior, polishing at most `remaining` steps; #NUM! when it
+ *  cannot be established that the maximum is inside the range. */
+function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: number): Read<number[]> {
+  const { observed } = model;
+  if (observed === undefined) return beta;
+  const { accepted, step } = observedCheck(data, model, observed, beta);
+  if (accepted) return beta;
+  if (step === null || remaining === 0) return NUM_ERROR;
+  const next = improvingMove(data, model, observed, beta, step, MAX_HALVINGS);
+  return next === null ? NUM_ERROR : interiorFit(data, model, next, remaining - 1);
 }
 
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = weightedAverage(data);
   const starts = data.ys.map((y) => model.family.start(y, average));
-  const coefficients = irls(data, model, starts);
+  const settledCoefficients = irls(data, model, starts);
+  if (isSpreadsheetErrorValue(settledCoefficients)) return settledCoefficients;
+  const coefficients = interiorFit(data, model, settledCoefficients, MAX_POLISHING_STEPS);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const means = meansOnRange(model, data, coefficients);
+  const means = meansOf(model, etasAt(data.design, coefficients));
   if (isSpreadsheetErrorValue(means)) return means;
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, scale);

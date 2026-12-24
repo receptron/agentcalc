@@ -14,6 +14,7 @@ import { fitGlm, glmRows, type GlmModel } from "./glm-math";
 import { gridArg } from "./linest";
 import { logitDesign, zSummary } from "./logit-math";
 import { nearOneExponent } from "./pairScale";
+import { observedFor } from "./glm-observed-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg } from "./table-args";
@@ -28,7 +29,7 @@ function modelArg(args: string[], context: FunctionContext, name: FamilyName, al
   const linkName = wordArg(args, context, 3, LINK_NAMES, family.links[0] ?? "identity");
   if (isSpreadsheetErrorValue(linkName)) return linkName;
   if (!family.links.includes(linkName)) return VALUE_ERROR;
-  return { family, link: LINKS[linkName], mleScale: name === "gaussian" && linkName === "identity" };
+  return { family, link: LINKS[linkName], mleScale: name === "gaussian" && linkName === "identity", observed: observedFor(name, linkName, alpha) };
 }
 
 /** The binomial's trials: one per y as weights are read, one number for every y, or 1s when left out. */

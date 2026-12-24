@@ -1,9 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { scoreShares, stationary, STATIONARY_SHARE, type ScoreInput } from "../../src/engine/functions/glm-edge-math.ts";
-import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type FamilyName } from "../../src/engine/functions/glm-families.ts";
-import { LINKS, type LinkName } from "../../src/engine/functions/glm-links.ts";
+import {
+  CORRECTION_SHARE,
+  correctionAccepted,
+  correctionRounding,
+  observedFor,
+  positiveDefinite,
+  predictorRounding,
+} from "../../src/engine/functions/glm-observed-math.ts";
+import { DEFAULT_ALPHA } from "../../src/engine/functions/glm-families.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
@@ -17,7 +23,22 @@ const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
 const SLOPE_ROW_WITH_CONSTANT = 2;
 const SLOPE_ROW_ALONE = 1;
-const BINOMIAL_TRIALS = 4;
+const BINOMIAL_TRIALS = [4, 16];
+// The edge cases' units also include scales between the powers of ten, and a negative one.
+const EDGE_SCALES = [...SCALES, 3, 7, -2];
+// Codex's unequal trials: one row of a single trial beside rows of LARGE_TRIALS, and the same rows times TRIALS_FACTOR.
+const LARGE_TRIALS = 1e8;
+const TRIALS_FACTOR = 1000;
+// Successes a few ulps short of all the trials, a perfect fit at a mean just under 1.
+const NEAR_ALL_TRIALS = 1e12;
+const TINY_OUTCOME = 1e-8;
+// How far the zero-multiplier case is moved off its boundary maximum, inward and outward.
+const PERTURBATIONS = [1e-4, 1e-6];
+const NONDEFAULT_ALPHA = 0.3;
+// A score or curvature near the edge holds its limit to the rounding of 1 − EDGE_MEAN.
+const LIMIT_TOLERANCE = 1e-11;
+// Unit score sums carry only a few ulps of rounding.
+const UNIT_SUM_ROUNDING = 1e-14;
 // The second group's mean, (3e15 + 5e15) / 2, fitted by its own column.
 const GROUP_MEAN = 4e15;
 // A mean IRLS leaves just off the edge it is drawn to.
@@ -72,23 +93,83 @@ describe("GLM's fit in any units of x", () => {
   });
 });
 
-/** The rows y, x·s (and the binomial's trials), as one table. */
+/** The rows y, x·s (and the binomial's trials beside its raw successes), as one table. */
 const scaledRows = (ys: readonly number[], scale: number, trials?: number): number[][] =>
-  ys.map((y, row) => (trials === undefined ? [y, row * scale] : [y / trials, row * scale, trials]));
+  ys.map((y, row) => (trials === undefined ? [y, row * scale] : [y, row * scale, trials]));
 const firstCellOf = (formula: string, rows: number[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
+const BINOMIAL_IDENTITY = '=GLM(A1:A6,B1:B6,"binomial","identity",,,,C1:C6)';
+const POISSON_IDENTITY_4 = '=GLM(A1:A4,B1:B4,"poisson","identity")';
+
+function expectAtEveryScale(verdict: "#NUM!" | "fit", formula: string, rowsAt: (scale: number) => number[][]): void {
+  EDGE_SCALES.forEach((scale) => {
+    const first = firstCellOf(formula, rowsAt(scale));
+    assert.equal(verdict === "#NUM!" ? first : first !== "#NUM!" && verdict, verdict, `${formula} at ${scale}: ${String(first)}`);
+  });
+}
+
+/** Codex's rows: a single-trial row at the lower edge beside two large ones, each count times `factor`. */
+const unequalTrials = (scale: number, factor: number, complement: boolean): number[][] =>
+  [
+    [0, 0, 1],
+    [LARGE_TRIALS / 4, scale, LARGE_TRIALS],
+    [LARGE_TRIALS / 2, 2 * scale, LARGE_TRIALS],
+  ].map(([successes = 0, x = 0, trials = 1]) => [(complement ? trials - successes : successes) * factor, x, trials * factor]);
 
 describe("GLM's maximum on the edge of the family's range", () => {
   it("is #NUM! at every scale where the maximum leaves a mean on the edge", () => {
-    SCALES.forEach((scale) => {
-      assert.equal(firstCellOf('=GLM(A1:A6,B1:B6,"poisson","identity")', scaledRows([2, 5, 0, 4, 1, 0], scale)), "#NUM!", `Poisson at ${scale}`);
-      const binomial = scaledRows([0, 1, 4, 1, 3, 4], scale, BINOMIAL_TRIALS);
-      assert.equal(firstCellOf('=GLM(A1:A6,B1:B6,"binomial","identity",,,,C1:C6)', binomial), "#NUM!", `binomial at ${scale}`);
-      assert.equal(firstCellOf('=GLM(A1:A4,B1:B4,"poisson","identity")', scaledRows([0, 2, 1, 3], scale)), "#NUM!", `zero intercept at ${scale}`);
+    expectAtEveryScale("#NUM!", '=GLM(A1:A6,B1:B6,"poisson","identity")', (scale) => scaledRows([2, 5, 0, 4, 1, 0], scale));
+    expectAtEveryScale("#NUM!", POISSON_IDENTITY_4, (scale) => scaledRows([0, 2, 1, 3], scale));
+  });
+
+  it("is #NUM! for the binomial's maximum on either edge, its complement on the other, at every scale", () => {
+    BINOMIAL_TRIALS.forEach((trials) => {
+      expectAtEveryScale("#NUM!", BINOMIAL_IDENTITY, (scale) => scaledRows([0, 1, 4, 1, 3, 4], scale, trials));
+      expectAtEveryScale("#NUM!", BINOMIAL_IDENTITY, (scale) =>
+        scaledRows(
+          [4, 3, 0, 3, 1, 0].map((y) => y + trials - BINOMIAL_TRIALS[0]),
+          scale,
+          trials,
+        ),
+      );
     });
+  });
+
+  it("is #NUM! for an edge row of one trial among rows of many, whatever the counts' common factor", () => {
+    [1, TRIALS_FACTOR].forEach((factor) =>
+      [false, true].forEach((complement) =>
+        expectAtEveryScale("#NUM!", '=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', (scale) => unequalTrials(scale, factor, complement)),
+      ),
+    );
+  });
+
+  it("is #NUM! for a boundary maximum whose score vanishes, and for the side of it that leaves the range", () => {
+    expectAtEveryScale("#NUM!", POISSON_IDENTITY_4, (scale) => scaledRows([0, 5, 4, 3], scale));
+    PERTURBATIONS.forEach((shift) => {
+      expectAtEveryScale("#NUM!", POISSON_IDENTITY_4, (scale) => scaledRows([0, 5 - shift, 4, 3], scale));
+      expectAtEveryScale("fit", POISSON_IDENTITY_4, (scale) => scaledRows([0, 5 + shift, 4, 3], scale));
+    });
+  });
+});
+
+describe("GLM's maximum on the edge, or just inside it", () => {
+  it("is #NUM! for the binomial's log link where the maximum puts a mean on 1", () => {
+    expectAtEveryScale("#NUM!", '=GLM(A1:A6,B1:B6,"binomial","log",,,,C1:C6)', (scale) => scaledRows([0, 1, 1, 2, 4, 4], scale, BINOMIAL_TRIALS[0]));
+    expectAtEveryScale("fit", '=GLM(A1:A6,B1:B6,"binomial","log",,,,C1:C6)', (scale) => scaledRows([1, 1, 2, 2, 3, 3], scale, BINOMIAL_TRIALS[0]));
   });
 
   it("still fits a nearby maximum inside the range, at every scale", () => {
     expectUnitFree('=GLM(A1:A6,B1:B6,"poisson","identity")', (scale) => scaledRows([2, 5, 1, 4, 1, 1], scale), SLOPE_ROW_WITH_CONSTANT);
+    expectUnitFree(
+      `=GLM(A1:A6,B1:B6,"negativebinomial","identity",,,,${NONDEFAULT_ALPHA})`,
+      (scale) => scaledRows([2, 5, 1, 4, 1, 1], scale),
+      SLOPE_ROW_WITH_CONSTANT,
+    );
+  });
+
+  it("fits a perfect binomial fit a few ulps under 1, and a Gamma fit of tiny outcomes, at every scale", () => {
+    const nearAll = (scale: number): number[][] => [0, 1, 2].map(() => [NEAR_ALL_TRIALS - 1, scale, NEAR_ALL_TRIALS]);
+    expectAtEveryScale("fit", '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)', nearAll);
+    expectUnitFree('=GLM(A1:A6,B1:B6,"gamma","identity")', (scale) => COUNTS.map((y, row) => [TINY_OUTCOME * y, (row + 1) * scale]), SLOPE_ROW_WITH_CONSTANT);
   });
 
   it("fits groups a row's absent coefficient does not reach, whatever the other column's units", () => {
@@ -106,47 +187,87 @@ describe("GLM's maximum on the edge of the family's range", () => {
   });
 });
 
-/** The score input of a fit of `ys` on a constant and x = 0, 1, …, with the family's and link's own parts. */
-function scoreInput(familyName: FamilyName, linkName: LinkName, ys: readonly number[], means: readonly number[]): ScoreInput {
-  const family = familyOf(familyName, DEFAULT_ALPHA);
-  const link = LINKS[linkName];
-  return {
-    ys,
-    means,
-    weights: ys.map(() => 1),
-    columns: [ys.map(() => 1), ys.map((_, row) => row)],
-    scoreFactor: (mean, weight) => weight / (family.variance(mean) * link.slope(mean)),
-    edgeDistance: family.edgeDistance ?? Math.abs,
-  };
-}
-
-describe("stationary", () => {
-  it("holds at an interior maximum and fails at one on the edge, through each family's own parts", () => {
-    assert.equal(stationary(scoreInput("poisson", "identity", [1, 2, 3], [1, 2, 3])), true);
-    assert.equal(stationary(scoreInput("poisson", "identity", [0, 1, 2], [EDGE_MEAN, 1, 2])), false);
-    assert.equal(stationary(scoreInput("binomial", "identity", [0.5, 0.75, 1], [0.5, 0.75, 1 - EDGE_MEAN])), false);
-    assert.equal(stationary(scoreInput("gamma", "identity", [1, 2, 3], [1, 2, 3])), true);
+describe("the observed correction", () => {
+  it("has observed parts only where a finite predictor reaches the family's edge", () => {
+    assert.ok(observedFor("poisson", "identity", DEFAULT_ALPHA) && observedFor("binomial", "identity", DEFAULT_ALPHA));
+    assert.ok(observedFor("negativebinomial", "identity", DEFAULT_ALPHA) && observedFor("binomial", "log", DEFAULT_ALPHA));
+    assert.equal(observedFor("poisson", "log", DEFAULT_ALPHA), undefined);
+    assert.equal(observedFor("binomial", "logit", DEFAULT_ALPHA), undefined);
+    assert.equal(observedFor("gamma", "identity", DEFAULT_ALPHA), undefined);
+    assert.equal(observedFor("gaussian", "identity", DEFAULT_ALPHA), undefined);
   });
 
-  it("reads each coefficient's score against its own scale, which a perfect fit does not make 0", () => {
-    const shares = scoreShares(scoreInput("poisson", "identity", [1, 2, 3], [1 + Number.EPSILON, 2, 3]));
-    assert.ok(
-      shares.every((share) => share < STATIONARY_SHARE),
-      JSON.stringify(shares),
-    );
-  });
-
-  it("is not stationary where a sum is not finite", () => {
-    assert.equal(stationary(scoreInput("poisson", "identity", [0, 1, 2], [0, 1, 2])), false);
+  it("keeps the binomial's curvature finite at the edge, where Fisher's information is not", () => {
+    const binomial = observedFor("binomial", "identity", DEFAULT_ALPHA);
+    const nearOne = binomial?.terms(1, 1 - EDGE_MEAN, 1);
+    assert.ok(Math.abs((nearOne?.curvature ?? 0) - 1) < LIMIT_TOLERANCE && Math.abs((nearOne?.score ?? 0) - 1) < LIMIT_TOLERANCE, JSON.stringify(nearOne));
+    assert.deepEqual(observedFor("poisson", "identity", DEFAULT_ALPHA)?.terms(0, EDGE_MEAN, 1), { score: -1, curvature: 0 });
+    assert.equal(observedFor("binomial", "log", DEFAULT_ALPHA)?.edgeDistance(-EDGE_MEAN), EDGE_MEAN);
+    assert.ok((observedFor("negativebinomial", "identity", DEFAULT_ALPHA)?.terms(0, 1, 1).curvature ?? 0) < 0);
   });
 });
 
-describe("each family's range", () => {
-  it("has an edge for every family but the Gaussian, the binomial's at 1 as well as 0", () => {
-    const binomial = familyOf("binomial", DEFAULT_ALPHA).edgeDistance;
-    // 1 − EDGE_MEAN holds EDGE_MEAN only to the rounding of a double near 1.
-    assert.ok(Math.abs((binomial?.(1 - EDGE_MEAN) ?? 0) - EDGE_MEAN) <= Number.EPSILON);
-    assert.equal(familyOf("gamma", DEFAULT_ALPHA).edgeDistance?.(EDGE_MEAN), EDGE_MEAN);
-    FAMILY_NAMES.forEach((name) => assert.equal(familyOf(name, DEFAULT_ALPHA).edgeDistance !== undefined, name !== "gaussian", name));
+describe("the observed correction's acceptance", () => {
+  it("tells a positive definite curvature from one that is not", () => {
+    assert.equal(
+      positiveDefinite([
+        [2, 1],
+        [1, 2],
+      ]),
+      true,
+    );
+    assert.equal(
+      positiveDefinite([
+        [1, 1],
+        [1, 1],
+      ]),
+      false,
+    );
+    assert.equal(
+      positiveDefinite([
+        [1, 2],
+        [2, 1],
+      ]),
+      false,
+    );
+    assert.equal(positiveDefinite([[-1]]), false);
+    assert.equal(positiveDefinite([[Number.NaN]]), false);
+  });
+
+  it("accepts a settled correction and refuses one that moves, reaches the edge, or sits within rounding of it", () => {
+    const edge = (value: number): number => value;
+    assert.equal(correctionAccepted([{ coordinate: 1, correction: CORRECTION_SHARE / 2, rounding: 0 }], edge), true);
+    assert.equal(correctionAccepted([{ coordinate: 1, correction: 2 * CORRECTION_SHARE, rounding: 0 }], edge), false);
+    assert.equal(correctionAccepted([{ coordinate: EDGE_MEAN, correction: -EDGE_MEAN, rounding: EDGE_MEAN }], edge), false);
+    assert.equal(correctionAccepted([{ coordinate: EDGE_MEAN, correction: 0, rounding: EDGE_MEAN }], edge), false);
+    assert.equal(correctionAccepted([{ coordinate: 1, correction: Number.NaN, rounding: 0 }], edge), false);
+    // A rounding allowance just under the room would otherwise admit a correction onto the edge.
+    assert.equal(correctionAccepted([{ coordinate: 1, correction: -1, rounding: 1 - CORRECTION_SHARE / 2 }], edge), false);
+  });
+
+  it("carries each score sum's rounding through the inverse curvature onto each row", () => {
+    const rounding = correctionRounding(
+      [
+        [1, 1],
+        [0, 1],
+      ],
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      [1, 1],
+    );
+    assert.equal(rounding.length, 2);
+    assert.ok(
+      rounding.every((value) => value > 0 && value < UNIT_SUM_ROUNDING),
+      JSON.stringify(rounding),
+    );
+  });
+});
+
+describe("a linear predictor's rounding", () => {
+  it("allows a few ulps of every term", () => {
+    assert.equal(predictorRounding([1, 2], [3, -4]), 4 * Number.EPSILON * 11);
+    assert.equal(predictorRounding([1, 2], [3]), 4 * Number.EPSILON * 3);
   });
 });
