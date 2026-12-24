@@ -54,15 +54,19 @@ function oversizedSizeOf(arg: string, reference: string, context: FunctionContex
   return size && isTooLargeToLayOut(size.rows, size.columns) ? size : null;
 }
 
-/** `oversizedSizeOf` the table argument `arg`, its cells unread. */
-export const oversizedSize = (arg: string, context: FunctionContext): ReferenceSize | null =>
-  context.getRangeGrid ? oversizedSizeOf(arg, alikeReferenceOf(context)(arg.trim()) ?? arg, context) : null;
+/** gridRead of `arg`, except a reference too large to lay out, kept as its size: the argument resolved once. */
+export function gridReadUnlessOversized(arg: string, context: FunctionContext): GridRead | ReferenceSize {
+  if (!context.getRangeGrid) return gridRead(arg, context);
+  const reference = alikeReferenceOf(context)(arg.trim()) ?? arg;
+  return oversizedSizeOf(arg, reference, context) ?? gridReadOf(arg, reference, context);
+}
+
+export const isGridRead = (read: GridRead | ReferenceSize): read is GridRead => "grid" in read;
 
 /** A table argument as gridArg reads it, except a reference too large to lay out, kept as its size: its cells unread. */
 export function tableRead(arg: string, context: FunctionContext): TableRead {
-  if (!context.getRangeGrid) return gridArg(arg, context);
-  const reference = alikeReferenceOf(context)(arg.trim()) ?? arg;
-  return oversizedSizeOf(arg, reference, context) ?? gridReadOf(arg, reference, context).grid;
+  const read = gridReadUnlessOversized(arg, context);
+  return isGridRead(read) ? read.grid : read;
 }
 
 /** gridRead of `arg`, which reads as `reference`. */

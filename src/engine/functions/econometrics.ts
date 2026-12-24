@@ -57,10 +57,9 @@ function orientedBlock(args: string[], context: FunctionContext, at: number, isR
 /** A block too large to lay out's height in y's orientation: its width when y is a row. */
 const orientedHeight = (block: SparseGrid, shape: Shape): number => (shape.isRow ? block.columns : blockHeight(block));
 
-/** Columns too large to lay out, as tall as y (#N/A otherwise): their first error cell below the header, else #NUM!, the
- *  layout cap. */
-const oversizedColumns = (block: SparseGrid, shape: Shape): SpreadsheetError =>
-  orientedHeight(block, shape) === shape.height ? (firstErrorPast(block, shape.hasHeader ? 1 : 0, shape.isRow) ?? NUM_ERROR) : NA_ERROR;
+/** Columns too large to lay out, as tall as y (#N/A otherwise): their first error cell below the header, else `capped`. */
+const oversizedColumns = (block: SparseGrid, shape: Shape, capped: SpreadsheetError): SpreadsheetError =>
+  orientedHeight(block, shape) === shape.height ? (firstErrorPast(block, shape.hasHeader ? 1 : 0, shape.isRow) ?? capped) : NA_ERROR;
 
 /** A label column (entities, periods, groups) as group indexes: not one column is #VALUE!. */
 function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: number[]; count: number }> {
@@ -68,11 +67,12 @@ function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: nu
   return clusterGroups((hasHeader ? grid.slice(1) : grid).map((row) => row[0] ?? ""));
 }
 
-/** The argument at `at` as columns of the same height as y (#N/A otherwise); left out, none. */
-export function columnsAt(args: string[], context: FunctionContext, at: number, shape: Shape, prefix: string): Read<Columns> {
+/** The argument at `at` as columns of the same height as y (#N/A otherwise); left out, none. A block too large to lay out
+ *  answers `capped` after those checks: #NUM!, the layout cap, unless the caller needs one column, which it never is. */
+export function columnsAt(args: string[], context: FunctionContext, at: number, shape: Shape, prefix: string, capped = NUM_ERROR): Read<Columns> {
   if (isLeftOut(args, at)) return { columns: [], names: [] };
   const grid = orientedBlock(args, context, at, shape.isRow);
-  if (isSparse(grid)) return oversizedColumns(grid, shape);
+  if (isSparse(grid)) return oversizedColumns(grid, shape, capped);
   if (grid.length !== shape.height) return NA_ERROR;
   return numberColumns(grid, shape.hasHeader, prefix);
 }

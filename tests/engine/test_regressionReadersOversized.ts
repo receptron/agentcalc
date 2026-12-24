@@ -26,6 +26,9 @@ const SIDE = 5;
 
 type Placed = readonly [number, number, StoredCellValue];
 
+const MULBERRY_STEP = 0x6d2b79f5;
+const UINT32_RANGE = 4294967296;
+
 const answerOn = (sheets: SheetData[], formula: string): CellValue => valuesOn(sheets, [formula])[0] ?? "";
 const onEmpty = (formula: string): CellValue => answerOn([EMPTY_SHEET], formula.replaceAll("@", HUGE));
 
@@ -154,14 +157,69 @@ describe("the fits on a reference too large to lay out, as tall as known_y (#450
     const sheet = sheetOf("T", [...row, ...errors]);
     assert.deepEqual(answerOn([sheet], `=PANELOLS(T!A1:XFD1,T!A2:XFD${TALL + 1},T!A1:XFD1)`), DIV_ZERO_ERROR.code);
   });
+
+  it("skips the header column, not the header row, where known_y is a row", () => {
+    const row = Array.from({ length: WIDTH }, (_, column): Placed => [0, column, column]);
+    const errors: Placed[] = [
+      [1, 0, "=NA()"],
+      [3, 2, "=1/0"],
+    ];
+    const sheet = sheetOf("T", [...row, ...errors]);
+    const panel = (header: string): CellValue => answerOn([sheet], `=PANELOLS(T!A1:XFD1,T!A2:XFD${TALL + 1},T!A1:XFD1,,FALSE,FALSE,${header})`);
+    assert.deepEqual(panel("TRUE"), DIV_ZERO_ERROR.code);
+    assert.deepEqual(panel("FALSE"), NA_ERROR.code);
+  });
+
+  it("answers DID's treated, post and event_time past the cap as not one column, after their height and error cells", () => {
+    const treated = Array.from({ length: TALL }, (_, row): Placed => [row, 1, row % 2]);
+    const did = (sheet: SheetData, rest: string): CellValue => answerOn([sheet], `=DID(${yRange},${rest})`);
+    const wide = `T!B1:XFD${TALL}`;
+    [`${wide},1`, `T!B1:B${TALL},${wide}`, `T!B1:B${TALL},T!B1:B${TALL},,,${wide}`].forEach((rest) => {
+      assert.deepEqual(did(tallSheet(false, treated), rest), VALUE_ERROR.code, rest);
+    });
+    assert.deepEqual(did(tallSheet(false, [...treated, [6, 3, "=1/0"]]), `${wide},1`), DIV_ZERO_ERROR.code);
+    assert.deepEqual(did(tallSheet(false, treated), `T!B1:XFD${TALL + 1},1`), NA_ERROR.code);
+  });
 });
 
-/** A small generator of whole numbers below `bound`, from a seed. */
+describe("TREND's new x and the layout cap (#450)", () => {
+  // The draws main takes for each: reading new x's size first must not add one.
+  const cases: readonly (readonly [string, number])[] = [
+    ["IF(SUM(LHS(1,1))>0.5,5,7)", 3],
+    ["IF(SUM(LHS(1,1))>0.5,S!A1:A2,S!B1:B2)", 1],
+    ["IF(SUM(SAMPLE({1,2},1))>1,{5;6},{7;8})", 2],
+  ];
+  const answerIn = (formula: string): CellValue =>
+    answerOn(
+      [
+        sheetOf("S", [
+          [0, 0, 1],
+          [0, 1, 2],
+          [1, 0, 3],
+          [1, 1, 4],
+        ]),
+      ],
+      formula,
+    );
+  const firstDraws = (): number[] => String(answerIn('=RAND()&"|"&RAND()&"|"&RAND()&"|"&RAND()')).split("|").map(Number);
+
+  it("resolves a chosen new x once, taking no draw more than main", () => {
+    cases.forEach(([newX, mainDraws]) => {
+      const joined = String(answerIn(`=LET(t,TREND({1;2;3},{1;2;3},${newX}),r,RAND(),IFERROR(SUM(t),"e")&"|"&r)`));
+      const draws = firstDraws().indexOf(Number(joined.split("|")[1]));
+      assert.ok(draws >= 0 && draws <= mainDraws, `${newX}: ${draws} draws`);
+    });
+  });
+});
+
+/** A small generator of whole numbers below `bound`, from a seed (mulberry32, whose low bits do not cycle). */
 function streamFrom(seed: number): (bound: number) => number {
   const state = { value: seed };
   return (bound) => {
-    state.value = (state.value * 1103515245 + 12345) % 2147483648;
-    return state.value % bound;
+    state.value = (state.value + MULBERRY_STEP) | 0;
+    const mixed = Math.imul(state.value ^ (state.value >>> 15), 1 | state.value);
+    const scrambled = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return Math.floor((((scrambled ^ (scrambled >>> 14)) >>> 0) / UINT32_RANGE) * bound);
   };
 }
 
