@@ -21,9 +21,11 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     denominator, then `#NUM!` (status 4). The failure statuses are checked on the augmented rows too. The step keeps the solve's
     own multipliers, which carry δ's curvature onto a relaxed row as scipy's do (scipy's trace on case 3: the row's
     multiplier is δ's curvature less a rounding), and is marked `inconsistent`.
-  - Where relaxing the missed rows wholly (δ = 1) is the augmented minimum — the multipliers of the step on that
-    face press δ onto its bound at least as hard as δ's curvature pulls it off — that face's step and multipliers
-    are taken, formed without δ, so a row whose value dwarfs its slope cannot round c − c·δ into the step.
+  - Where a dual certifies relaxing the missed rows wholly (δ = 1) as the augmented minimum — the face step's own
+    multipliers pressing δ onto its bound at least as hard as δ's curvature pulls it off, or the augmented solve's,
+    holding δ at 1 — that face's step is taken with the certifying multipliers, formed without δ, so a row whose
+    value dwarfs its slope cannot round c − c·δ into the step.
+  - Every step is clamped into the box before slsqp reads it, as lsq clamps its solve.
   - Equalities as many as the free coordinates, full rank, are solved alone with the bounds skipped and the step
     clipped, as scipy's lsei (`me == n`) and lsq's clamp do.
 - `slsqp-math.ts`: an `inconsistent` step skips Kraft's first-order test before the search (scipy's `badlin`);

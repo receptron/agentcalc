@@ -121,8 +121,9 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,0},,,,,,{4,1},0,,LAMBDA(p,4*INDEX(p,1)+INDEX(p,2)))"), ["#NUM!"]);
   });
 
-  it("is #NUM! where a LAMBDA equality contradicts a linear twin, as scipy stops (status 4)", () => {
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#NUM!"]);
+  it("is #N/A where a LAMBDA equality contradicts a linear twin, as wholly relaxing it stalls short of both", () => {
+    // x86_64 scipy 1.18.1: status 4 at nit 44, the rows never met.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
   });
 
   it("is #N/A where the exact augmented step from a row almost flat at the start stalls, as scipy's rounded one does not", () => {
@@ -184,6 +185,12 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   it("is #NUM! where wholly relaxing a row whose value dwarfs its slope is the augmented minimum (status 8)", () => {
     // x86_64 scipy 1.18.1: x = 0, status 8; a δ a rounding below 1 would move toward 0.0002 and stop there.
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))"), ["#NUM!"]);
+  });
+
+  it("is #NUM! where the augmented solve holds δ at 1 though the face's own multipliers lie elsewhere (status 8)", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8, for each: the face rests on a bound, or on two opposite rows.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,1E-10*(1+0.1*p-p^2)))"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p),0,-2,2,,,,,,LAMBDA(p,1E-10*HSTACK(1+p-p^2,1-p-p^2)))"), ["#NUM!"]);
   });
 
   it("goes on past the start where the bounds keep a row out of reach by less than scipy resolves", () => {

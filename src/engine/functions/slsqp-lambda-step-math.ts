@@ -30,6 +30,12 @@ export const isRefused = (outcome: Step | SpreadsheetError | Refused): outcome i
 /** The step scipy's lsq takes with a constraint LAMBDA; the solve's error where B gives none (not scipy's: B's
  *  learned curvature has lost its definiteness). */
 export function lambdaSubproblemStep(input: SubproblemInput): Step | SpreadsheetError | Refused {
+  const step = unclampedStep(input);
+  return isRefused(step) || isSpreadsheetErrorValue(step) ? step : { ...step, d: clippedStep(step.d, input.box) };
+}
+
+// lsq clamps whatever its solve returns into the bounds before slsqp reads the step.
+function unclampedStep(input: SubproblemInput): Step | SpreadsheetError | Refused {
   if (isSquare(input)) return squareStep(input);
   if (failsStatus(input)) return REFUSED;
   return consistentStep(input) ?? augmentedStep(input, AUGMENTED_WEIGHT, AUGMENTED_RETRIES);
@@ -48,7 +54,7 @@ function squareStep(input: SubproblemInput): Step | SpreadsheetError | Refused {
   const box = input.box.map((side) => (isFixed(side) ? side : FREE));
   const solved = plainStep({ ...input, box, inequalityValues: [], inequalityGradients: [] });
   if (isSpreadsheetErrorValue(solved)) return solved;
-  return { ...solved, d: clippedStep(solved.d, input.box), inequalityMultipliers: input.inequalityValues.map(() => 0), heldSides: undefined };
+  return { ...solved, inequalityMultipliers: input.inequalityValues.map(() => 0), heldSides: undefined };
 }
 
 const clippedStep = (d: number[], box: readonly VariableBound[]): number[] =>
@@ -69,22 +75,32 @@ function augmentedStep(input: SubproblemInput, weight: number, retries: number):
   if (failsStatus(augmented)) return REFUSED;
   const solved = plainStep(augmented);
   const lost = !isSpreadsheetErrorValue(solved) && isDenominatorLost(augmented, solved);
-  if (!isSpreadsheetErrorValue(solved) && !lost) return wholeRelaxation(input, weight) ?? relaxedStep(solved, input.gradient.length);
+  if (!isSpreadsheetErrorValue(solved) && !lost) return settledStep(input, solved, weight);
   if (retries > 0) return augmentedStep(input, weight * AUGMENTED_GROWTH, retries - 1);
   return lost ? REFUSED : solved;
 }
 
-/** The step with every missed row wholly relaxed (δ = 1) where that face holds the augmented minimum: its rows'
- *  multipliers push δ onto its bound at least as hard as δ's curvature pulls it off. Formed without δ, so c − c·δ
- *  cannot round into the step where a row's value dwarfs its slope. */
-function wholeRelaxation(input: SubproblemInput, weight: number): Step | undefined {
+/** The augmented solve's step, or the step with every missed row wholly relaxed (δ = 1) where a dual certifies that
+ *  face as the augmented minimum: the face's own multipliers pressing δ onto its bound at least as hard as δ's
+ *  curvature pulls it off, or the augmented solve's, which hold δ at 1. The face is formed without δ, so c − c·δ cannot
+ *  round into the step where a row's value dwarfs its slope. */
+function settledStep(input: SubproblemInput, solved: Step, weight: number): Step {
+  const n = input.gradient.length;
+  const relaxation = Math.min(Math.max(solved.d[n] ?? 0, 0), 1);
+  const face = wholeRelaxation(input);
+  if (face && relaxingForce(input, face) >= weight * weight) return face;
+  if (face && relaxation === 1) return { ...face, inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
+  return relaxedStep(solved, n, relaxation);
+}
+
+/** The step on the δ = 1 face: each missed row's value cancelled exactly, the other rows as they are. */
+function wholeRelaxation(input: SubproblemInput): Step | undefined {
   const face = plainStep({
     ...input,
     inequalityValues: input.inequalityValues.map((value) => Math.min(value, 0)),
     equalityValues: input.equalityValues.map(() => 0),
   });
-  if (isSpreadsheetErrorValue(face) || relaxingForce(input, face) < weight * weight) return undefined;
-  return { ...face, relaxation: 1, inconsistent: true };
+  return isSpreadsheetErrorValue(face) ? undefined : { ...face, relaxation: 1, inconsistent: true };
 }
 
 /** Σ λ·c over the missed rows: how hard the face's multipliers push δ toward 1. */
@@ -94,9 +110,9 @@ const relaxingForce = (input: SubproblemInput, face: Step): number =>
 
 /** The augmented solve's step on the first n coordinates, δ its relaxation, with the solve's own multipliers, which
  *  carry δ's curvature onto a relaxed row as scipy's penalties take them. */
-const relaxedStep = (solved: Step, n: number): Step => ({
+const relaxedStep = (solved: Step, n: number, relaxation: number): Step => ({
   d: solved.d.slice(0, n),
-  relaxation: solved.d[n] ?? 0,
+  relaxation,
   inequalityMultipliers: solved.inequalityMultipliers,
   equalityMultipliers: solved.equalityMultipliers,
   heldSides: solved.heldSides?.slice(0, n),
