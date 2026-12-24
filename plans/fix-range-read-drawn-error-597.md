@@ -16,8 +16,8 @@ Settle such an argument once, where the call reads it first, and write it into t
   (registry's token test) or text naming a sheet (the readers inspect its qualifiers). `settledText` writes a
   settlement for the call.
 - `src/engine/rangeSettlement.ts`: inside the evaluator's range-error check, in place order, a picked argument is settled
-  only when `readsFirstAt` holds: every argument read before it is decided ahead (no draw, no clock), names no chart
-  or Database call, and is no error. So an earlier drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`).
+  only when `readsFirstAt` holds: every argument read before it is decided ahead (no draw, no clock), every call or
+  callback it names is a built-in answering alike and drawing no chart (no Database call), and it is no error. So an earlier drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`).
   Such an earlier argument is evaluated once for all the checks, its value kept for the call (`errorReadOnce`, by
   `readKeeping`'s rule). The place is decided once through `decidedReading`, `argumentReading` with every choice read
   as decided (the classification that reads back a whole choice whose deciding evaluated a range would decide again):
@@ -28,14 +28,16 @@ Settle such an argument once, where the call reads it first, and write it into t
   - one other value is written in place as the operand reading as it (`writtenValue`); a blank element or a table
     stays as written, on main's path.
 - Settlement is per position: an earlier place written in place counts as decided, so `SUMIF(X,1,X)` draws once for
-  each place it is written at. Every function passes this check (lookups, HAS, OFFSET, ANCHORARRAY, COUNTBLANK); the
-  resolver that rewrites OFFSET calls ahead of evaluation leaves an OFFSET of such a reference to it.
+  each place it is written at. Every function's call passes this check (lookups, HAS, OFFSET, ANCHORARRAY, COUNTBLANK).
+- Settlement is permitted only there. An OFFSET whose reference is resolved ahead of evaluation (the text rewrite,
+  direct reference consumers) keeps main's path.
 
 ## Decisions
 
 - A settled argument is evaluated once, as every other argument is and as the same argument drawing nothing is
   evaluated ahead; main never evaluated it, so a later draw in the cell follows one draw later where it draws.
-- Nested calls: each written draw is called at most once at every depth (tested by counting RANDBETWEEN's calls).
+- Nested calls of settled arguments: each written draw is called once at every depth (tested by counting
+  RANDBETWEEN's calls). Arguments left to the readers (a table, `INDEX` of one) keep main's counts.
 - ROWS/COLUMNS of a drawing scalar choice now draw once, where main drew twice (a #228 case).
 
 ## Left out
@@ -43,7 +45,9 @@ Settle such an argument once, where the call reads it first, and write it into t
 - An argument read before the place that is not decided ahead (a draw or a clock: `COUNTIFS(S!A1,RAND(),E,1)`,
   `XLOOKUP(TODAY(),E,…)`) or names a chart or Database call: settling the place first would take the draws out of
   written order or calculate the chart again. Filed as #605.
-- A drawing argument naming a sheet: main reads a one-value calculation naming another sheet as `#REF!`, drawless
+- OFFSET of a drawing calculation resolved ahead of evaluation answers `#VALUE!` without drawing, as on main. Filed
+  as #616.
+- A drawing argument naming a sheet (an error literal is no sheet): main reads a one-value calculation naming another sheet as `#REF!`, drawless
   too, and writing the value in place would change that. Filed as #612.
 - A LET at a range place that may answer a table or binds a draw is left to the readers, which drop its one error,
   drawless too. Filed as #607.

@@ -4,7 +4,9 @@
  */
 import { decidedReading } from "./functions/chosenArgument";
 import { writtenValue } from "./aggregateCalculated";
-import { keepsValue, keptCall, keptKey } from "./computedRangeReads";
+import { DRAWS_A_CHART, keptCall, keptKey } from "./computedRangeReads";
+import { answersAnew } from "./answersAlike";
+import { isBareName, writtenNames } from "./calledText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
@@ -54,12 +56,17 @@ export function settlementOf(name: string, arg: string, context: SettlingContext
   return operandSettlement(reading.text, arg, randomCallsMade(cell) !== drawsBefore, context);
 }
 
-/** Whether an argument read before a settled place is read ahead once, its value kept for the call: decided ahead,
- *  and naming no chart or Database call, whose value is not kept (`keepsValue`). */
+/** Whether an argument read before a settled place may be evaluated ahead of the call: decided ahead, and every call
+ *  or callback it names a built-in that answers alike and draws no chart, so evaluating it once more changes nothing. */
 const readAheadOnce =
   (tests: SettlingTests) =>
   (earlier: string): boolean =>
-    tests.decidedAhead(earlier) && keepsValue(earlier, keptCall);
+    tests.decidedAhead(earlier) && callsOnlyPureFunctions(earlier);
+
+const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
+
+const callsOnlyPureFunctions = (text: string): boolean =>
+  writtenNames(blankedLiterals(text)).every((written) => (written.callOpen === -1 && !isBareName(written)) || isPureCall(written.name.toUpperCase()));
 
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it is decided ahead and none read as one value is an error (`readsFirstAt`). A settled argument is written

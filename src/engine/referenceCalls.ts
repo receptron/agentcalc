@@ -10,8 +10,7 @@ import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleReference } from "./spillCandidate";
-import { answersTable, functionRegistry, isRangeWithNonReferenceText, numberOrError } from "./registry";
-import { settlesWhereRead } from "./rangeErrorReads";
+import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -525,16 +524,6 @@ interface CallReading {
 /** Whether the call at `start`..`close` of `text` is all of it, spaces aside. */
 const isWholeText = (text: string, start: number, close: number): boolean => text.slice(0, start).trim() === "" && text.slice(close + 1).trim() === "";
 
-/** Whether an OFFSET call's reference draws and is settled where the call reads it (rangeErrorReads.ts), which the
- *  call's own evaluation does once: resolved here, a value it answers would be #VALUE!, never calculated. */
-const leftToItsCall = (name: string, argumentText: string, context: EvaluatorContext): boolean =>
-  name.toUpperCase() === "OFFSET" &&
-  settlesWhereRead(parseFunctionArgs(argumentText)[0] ?? "", {
-    decidedAhead: offsetReading(context).decidedAhead,
-    answersTable,
-    isRangeChain: isRangeWithNonReferenceText,
-  });
-
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, reading: CallReading): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
@@ -545,7 +534,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
-    if (close === -1 || leftToItsCall(match[1] ?? "", text.slice(open + 1, close), context)) return text;
+    if (close === -1) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];

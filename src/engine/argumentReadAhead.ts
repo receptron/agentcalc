@@ -18,7 +18,7 @@ import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } 
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
-import { endsAtValueCall } from "./valueCallRangeEnd";
+import { endsAtValueCall, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** The error the argument `arg` is, read as one value, if any. */
@@ -126,6 +126,7 @@ const settlingTests = (reading: RangeReading): SettlingTests => ({
   decidedAhead: reading.decidedAhead,
   answersTable,
   isRangeChain: isRangeWithNonReferenceText,
+  namesSheet: (inner) => !namesOnlyKnownSheets(inner, () => false),
 });
 
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */

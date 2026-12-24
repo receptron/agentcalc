@@ -65,6 +65,17 @@ describe("a range argument that draws and is an error", () => {
     });
   });
 
+  it("draws only where its condition does, once, however many places fail", () => {
+    ["RANDBETWEEN(1,100)", "RAND()"].forEach((draw) => {
+      const name = draw.slice(0, draw.indexOf("("));
+      const [dead, live] = failing(draw);
+      CALLS.forEach((call) => {
+        assert.equal(callsOf(name, `=${call.replaceAll("@", dead ?? "")}`), 0, `${call} with ${dead}`);
+        assert.equal(callsOf(name, `=${call.replaceAll("@", live ?? "")}`), 1, `${call} with ${live}`);
+      });
+    });
+  });
+
   it("answers as the same choice drawing nothing", () => {
     failing(DRAWLESS).forEach((choice) => CALLS.forEach((call) => assert.equal(answer(`=${call.replaceAll("@", choice)}`), "#DIV/0!", call)));
   });
@@ -82,12 +93,19 @@ describe("a range argument that draws and is an error", () => {
     assert.equal(withNextDraw("MATCH(NA(),RAND(),0)"), `E|${DRAWN[0]}`);
     assert.equal(withNextDraw("MATCH(NA(),IF(TRUE,1/0,RAND()),0)"), `E|${DRAWN[0]}`);
   });
+});
 
+describe("a range argument that draws and is an error, beside charts and other calls", () => {
   it("keeps a chart or Database call's error, with the chart the cell shows unchanged", () => {
     ["SPARKLINE(RANDBETWEEN(1,100))", "DSUM(RANDBETWEEN(1,100),1,1)"].forEach((called) =>
       assert.equal(answer(`=COUNTIF(IF(TRUE,1/0,${called}),1)`), "#DIV/0!", called),
     );
     assert.deepEqual(shownChart("=IF(COUNTIF(IF(RAND()>2,1/0,SPARKLINE({1,2})),1)=0,SPARKLINE({5,6}))"), [5, 6]);
+    ["SPARKLINE(RANDBETWEEN(1,100))", "DSUM(RANDBETWEEN(1,100),1,1)"].forEach((called) => {
+      const name = called.slice(0, called.indexOf("("));
+      assert.equal(callsOf(name, `=COUNTIF(IF(TRUE,1/0,${called}),1)`), 0, called);
+      assert.equal(callsOf("RANDBETWEEN", `=COUNTIF(IF(TRUE,1/0,${called}),1)`), 0, called);
+    });
     assert.equal(callsOf("SPARKLINE", "=COUNTIF(IF(RAND()>2,1,SPARKLINE({1,2})),1)"), 1);
     assert.equal(callsOf("SPARKLINE", "=COUNTIF(IF(RAND()<2,1,SPARKLINE({1,2})),1)"), 0);
   });
@@ -105,9 +123,18 @@ describe("a range argument that draws and is an error", () => {
     assert.equal(callsOf("RAND", "=COUNTIF(IF(SUM(B1:B2)>-1,1/0,RAND()),1)"), 0);
   });
 
-  it("fails an OFFSET of it with its error, drawing once", () => {
-    ["OFFSET(RAND()/0,0,0)", "OFFSET(IF(TRUE,1/0,RAND()),0,0)"].forEach((formula) => assert.equal(answer(`=${formula}`), "#DIV/0!", formula));
-    assert.equal(callsOf("RAND", "=OFFSET(RAND()/0,0,0)"), 1);
+  it("fails with its error beside an error written in another branch", () => {
+    ["COUNTIF(IF(RAND()<2,1/0,#VALUE!),1)", "SUMIF(IF(RAND()<2,1/0,#REF!),1)"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
+    });
+  });
+
+  it("is settled behind an earlier argument handing a pure function to a helper", () => {
+    ["COUNTIFS(S!A1,SUM(MAP({1},ABS)),RAND()/0,1)", "COUNTIFS(SUM(MAP({1;2},ABS)),1,IF(RAND()>0,1/0,1),1)"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
+    });
   });
 });
 
@@ -195,6 +222,7 @@ describe("which range arguments are settled where they are read", () => {
     decidedAhead: (inner) => !drawsRandomly(inner),
     answersTable: (inner) => inner.startsWith("{"),
     isRangeChain: (inner) => inner.includes(":"),
+    namesSheet: (inner) => inner.includes("!A1"),
   };
 
   it("tells a draw called or handed to a helper by name", () => {
@@ -204,7 +232,7 @@ describe("which range arguments are settled where they are read", () => {
 
   it("settles a drawing calculation that is no reference, union, table or range chain", () => {
     ["IF(TRUE,1/0,RAND())", "(RAND())"].forEach((arg) => assert.equal(settlesWhereRead(arg, tests), true, arg));
-    ["", "A1", "(A1,B1)", "ABS(1)", "{1;2}+RAND()", "A1:INDEX(B1:B2,RAND())", "IF(TRUE,1,S!A1+RAND())"].forEach((arg) =>
+    ["", "A1", "(A1,B1)", "ABS(1)", "{1;2}+RAND()", "A1:INDEX(B1:B2,RAND())", "IF(TRUE,1,S!A1+RAND())", "IF(TRUE,1/0,'My Sheet'!A1+RAND())"].forEach((arg) =>
       assert.equal(settlesWhereRead(arg, tests), false, arg),
     );
   });
