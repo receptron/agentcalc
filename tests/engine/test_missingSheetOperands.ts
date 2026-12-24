@@ -1,5 +1,6 @@
-// A reference to a missing sheet standing alone as an operand of a cell's formula is #REF! on either side of an
-// operator (#434), as an argument a call always reads is since #112. Rerun the generated check with MISSING_SHEET_OPERAND_SEED=<seed>.
+// A reference to a missing sheet standing alone as an operand of a cell's formula, or a bracketed part of it standing
+// for one, is #REF! on either side of an operator (#434, #492), as an argument a call always reads is since #112. One
+// inside a call's argument keeps the first error in turn. Rerun the generated check with MISSING_SHEET_OPERAND_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -48,6 +49,10 @@ describe("missingSheetOperand", () => {
       ["NA()+'Q('!A1", "'Q('!A1"],
       ["NA()+('Q)'!A1)", "'Q)'!A1"],
       [`NA()+${"(".repeat(DEEP)}Missing!B1${")".repeat(DEEP)}`, "Missing!B1"],
+      ["NA()+(Missing!B1*2)", "Missing!B1"],
+      ["NA()+(-Missing!B1)", "Missing!B1"],
+      ["NA()+-(1&(Missing!B1:B2=NA()))", "Missing!B1:B2"],
+      [`NA()+${"(1+".repeat(DEEP)}Missing!B1${")".repeat(DEEP)}`, "Missing!B1"],
     ];
     found.forEach(([expr, ref]) => assert.equal(missingSheetOperand(expr, SHEETS), ref, expr));
   });
@@ -70,8 +75,16 @@ const NONE: readonly string[] = [
   "LAMBDA(x,x)(Missing!B1)",
   "NA()+EchoMe(Missing!B1)",
   "(NA()+Missing!B1",
-  "NA()+(Missing!B1*2)",
-  "NA()+(-Missing!B1)",
+  "NA()+(Missing!B1,D!A1)",
+  "NA()+(NA()+SUM(Missing!B1))",
+  "NA()+(1)(Missing!B1+1)",
+  "NA()+(Missing!B1+1",
+  "NA()+Missing!B1)+(1",
+  "NA()+(Missing!B1}",
+  "NA()+ROUND(NA()+Missing!B1,0)",
+  "NA()+ROUND((1+Missing!B1),0)",
+  "NA()+(1+Missing!B1+1,D!A1)",
+  "NA()+Missing!B1+(1",
   "NA()+{Missing!B1;1}",
   'NA()&"a""Missing!B1"',
   "NA()+Missing!1",
@@ -194,6 +207,10 @@ describe("a missing sheet as an operand, in the engine", () => {
       "=NA()+Missing!A:A",
       "=Missing!1:1&NA()",
       "=NA()+'No pe'!A:A",
+      "=NA()+(Missing!B1*2)",
+      "=NA()+(-Missing!B1)",
+      "=NA()&(1+(2*Missing!B1))",
+      "=(NA()+Missing!B1)*1/0",
     ];
     assert.deepEqual(
       answers(formulas),
@@ -220,6 +237,12 @@ const KEPT: readonly (readonly [string, CellValue])[] = [
   ["=(Missing!B1,D!A1)", "#VALUE!"],
   ["=INDEX(NA()+Missing!B1:B2,1)", "#N/A"],
   ["=ROUND(NA()+Missing!B1,0)", "#N/A"],
+  ["=LET(x,NA(),x+Missing!B1)", "#N/A"],
+  ["=LAMBDA(x,NA()+Missing!B1)(1)", "#N/A"],
+  ["=ISNA(NA()+Missing!B1)", true],
+  ["=IFNA(NA()+LAMBDA(x,x)(Missing!B1),5)", 5],
+  ["=SUM(NA()+(Missing!B1,D!A1))", "#N/A"],
+  ["=ROUND(NA()+Missing!B1,0", "#ERROR!"],
   ["=NA():(Missing!B1)", "#N/A"],
   ["=(1/0):((Missing!B1))", "#DIV/0!"],
   ["=((Missing!B1),D!A1)", "#VALUE!"],
