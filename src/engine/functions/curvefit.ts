@@ -17,7 +17,7 @@ import { defaultStart } from "./curvefit-starts";
 import { answeredNumbers } from "./lambda-numbers";
 import { tableCallee } from "./let-lambda";
 import { leastSquares } from "./levenberg-marquardt";
-import { gridArg } from "./linest";
+import { fitTablesOf, gridArg, laidOutFit } from "./linest";
 import { regressionData } from "./linest-math";
 import { isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
@@ -39,7 +39,9 @@ interface FittedModel {
 
 /** known_y and known_x as LINEST reads them, with one x variable; more is #VALUE!. */
 function curveData(args: string[], context: FunctionContext): Read<CurveData> {
-  const data = regressionData(gridArg(requiredArg(context, args, 0), context), gridArg(requiredArg(context, args, 1), context));
+  const grids = laidOutFit(fitTablesOf(requiredArg(context, args, 0), requiredArg(context, args, 1), context));
+  if (isSpreadsheetErrorValue(grids)) return grids;
+  const data = regressionData(grids.yGrid, grids.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;
   const [xs, ...more] = data.columns;
   return xs && more.length === 0 ? { xs, ys: data.ys } : VALUE_ERROR;

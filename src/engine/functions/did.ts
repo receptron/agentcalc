@@ -15,7 +15,7 @@ const [TREATED_AT, POST_AT, COVARIATES_AT, CLUSTER_AT, EVENT_TIME_AT] = [1, 2, 3
 
 /** The one column at `at`, as tall as y; a range of another width is #VALUE!. */
 function columnAt(args: string[], context: FunctionContext, at: number, shape: Shape): Read<number[]> {
-  const read = columnsAt(args, context, at, shape, "");
+  const read = columnsAt(args, context, at, shape, "", VALUE_ERROR);
   if (isSpreadsheetErrorValue(read)) return read;
   return read.columns.length === 1 ? (read.columns[0] ?? []) : VALUE_ERROR;
 }

@@ -11,6 +11,7 @@ import { fUpper } from "./distribution-families-math";
 import { doubledStudentTail, normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 import { dot } from "./projection";
+import type { ReferenceSize } from "./oversizedBlock";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -144,9 +145,14 @@ export interface Unheaded {
 
 const afterFirstColumn = (grid: CellValue[][]): CellValue[][] => grid.map((row) => row.slice(1));
 
+const isRowOfY = (yGrid: CellValue[][]): boolean => yGrid.length === 1 && (yGrid[0]?.length ?? 0) > 1;
+
+/** known_x's size once `withoutHeader` takes its header off: its first column beside a row of y, else its first row. */
+export const withoutHeaderSize = (yGrid: CellValue[][], { rows, columns }: ReferenceSize): ReferenceSize =>
+  isRowOfY(yGrid) ? { rows, columns: Math.max(columns - 1, 0) } : { rows: Math.max(rows - 1, 0), columns };
+
 export function withoutHeader(yGrid: CellValue[][], xGrid: CellValue[][] | null): Unheaded {
-  const yIsRow = yGrid.length === 1 && (yGrid[0]?.length ?? 0) > 1;
-  if (yIsRow) {
+  if (isRowOfY(yGrid)) {
     return {
       yGrid: afterFirstColumn(yGrid),
       xGrid: xGrid && afterFirstColumn(xGrid),
