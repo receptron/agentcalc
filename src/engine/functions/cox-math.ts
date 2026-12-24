@@ -14,7 +14,7 @@ import type { Matrix } from "./matrix-math";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
 import { scaledLinear } from "./logit-math";
 import { timesPowerOfTwo } from "./scaledNumber";
-import { finiteOrDivZero, testedRowInUnits } from "./tested-coefficients-math";
+import { finiteOrDivZero, rowInColumnUnits, testedRow } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -188,12 +188,14 @@ const DEVIANCE_PER_LOG_LIKELIHOOD = 2;
 const HEADER = ["coef", "exp(coef)", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 
 const exponential = (cell: CellValue): CellValue => (typeof cell === "number" ? finiteOrDivZero(Math.exp(cell)) : cell);
+const finiteCell = (cell: CellValue): CellValue => (typeof cell === "number" ? finiteOrDivZero(cell) : cell);
 
 /** One covariate's row: coefficient, hazard ratio, error, z, p and the interval for the ratio. */
 function coxRow(name: CellValue, coefficient: number, error: number, exponent: number): CellValue[] {
-  const [, , se, z, p, lower, upper] = testedRowInUnits(name, coefficient, error, { df: null }, exponent);
+  // The log bounds stay numbers until exponentiated: a log bound past the doubles can still be a ratio of 0.
+  const [, , se, z, p, lower, upper] = rowInColumnUnits(testedRow(name, coefficient, error, { df: null }), exponent);
   const inUnits = timesPowerOfTwo(coefficient, -exponent);
-  return [name, inUnits, finiteOrDivZero(Math.exp(inUnits)), se ?? "", z ?? "", p ?? "", exponential(lower ?? ""), exponential(upper ?? "")];
+  return [name, inUnits, finiteOrDivZero(Math.exp(inUnits)), finiteCell(se ?? ""), z ?? "", p ?? "", exponential(lower ?? ""), exponential(upper ?? "")];
 }
 
 /** COXPH: the covariates' rows under a header, then the likelihood rows; a fit over covariates divided by 2^exponents

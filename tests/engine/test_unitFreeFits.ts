@@ -49,9 +49,14 @@ interface Layout {
   error?: number;
   z?: number;
   p?: number;
+  ends?: [number, number];
 }
-const Z_TABLE: Layout = { coefficients: [1], error: 2, z: 3, p: 4 };
+const Z_TABLE: Layout = { coefficients: [1], error: 2, z: 3, p: 4, ends: [5, 6] };
 const COX_TABLE: Layout = { coefficients: [1], error: 3, z: 4, p: 5 };
+// COXPH's hazard ratio and its interval: e^coef and e^(coef ∓ z·SE).
+const COX_RATIO = 2;
+const COX_ENDS = [6, 7];
+const NORMAL_QUANTILE = 1.959963984540054;
 const COEF_PART: Layout = { coefficients: [1, 2] };
 
 const isNear = (value: number, reference: number, tolerance: number): boolean =>
@@ -77,14 +82,36 @@ function expectRowsUnitFree(scaled: CellValue[][], unit: CellValue[][], scales: 
     };
     const compared = [0, ...layout.coefficients, layout.error, layout.z, layout.p].filter((column) => column !== undefined);
     compared.forEach((column) => expectCell(row[column] ?? "", reference[column] ?? "", factorOf(column), `${where} row ${at} column ${column}`));
+    const [lower, upper] = scale < 0 ? [...(layout.ends ?? [])].reverse() : (layout.ends ?? []);
+    if (lower !== undefined && upper !== undefined && layout.ends !== undefined) {
+      expectCell(row[layout.ends[0]] ?? "", reference[lower] ?? "", scale, `${where} row ${at} lower end`);
+      expectCell(row[layout.ends[1]] ?? "", reference[upper] ?? "", scale, `${where} row ${at} upper end`);
+    }
   });
+}
+
+/** Each covariate row's hazard ratio and interval as e^coef and e^(coef ∓ z·SE) of its own cells. */
+function expectCoxRatios(table: CellValue[][], where: string): void {
+  table
+    .filter((row) => typeof row[COX_TABLE.error ?? 0] === "number")
+    .forEach((row) => {
+      const [coefficient, error] = [Number(row[1]), Number(row[COX_TABLE.error ?? 0])];
+      const expected = [coefficient, coefficient - NORMAL_QUANTILE * error, coefficient + NORMAL_QUANTILE * error].map((value): CellValue =>
+        Number.isFinite(Math.exp(value)) ? Math.exp(value) : "#DIV/0!",
+      );
+      [COX_RATIO, ...COX_ENDS].forEach((column, k) => expectCell(row[column] ?? "", expected[k] ?? "", 1, `${where} ${row[0]} column ${column}`));
+    });
 }
 
 /** The table at each pair of units against the unit one's, row by row. */
 function expectUnitFree(formula: string, rowsAt: (scales: [number, number]) => number[][], layout: Layout): void {
   const unit = spilledBeside(formula, rowsAt(UNIT_SCALES));
   assert.ok(unit.flat().some((cell) => typeof cell === "number" && cell !== 0) && unit.length > 1, JSON.stringify(unit));
-  SCALES.forEach((scales) => expectRowsUnitFree(spilledBeside(formula, rowsAt(scales)), unit, scales, layout, `${formula} at ${scales.join(", ")}`));
+  SCALES.forEach((scales) => {
+    const scaled = spilledBeside(formula, rowsAt(scales));
+    expectRowsUnitFree(scaled, unit, scales, layout, `${formula} at ${scales.join(", ")}`);
+    if (layout === COX_TABLE) expectCoxRatios(scaled, `${formula} at ${scales.join(", ")}`);
+  });
 }
 
 const sameCell = (cell: CellValue, reference: CellValue): boolean =>
@@ -224,5 +251,43 @@ describe("the fitters' answers at the edge of the doubles", () => {
         symmetric(1e-309, 0).map((row) => [row[2] ?? 0, 1, row[1] ?? 0]),
       )[1] ?? [];
     assert.deepEqual([cox[COX_TABLE.z ?? 0], cox[COX_TABLE.p ?? 0]], [0, 1], JSON.stringify(cox));
+  });
+});
+
+// Two classes split by x = ±s at s = 4e−309: the slope ln 2 / s passes the doubles, so class 1 wins at x = 10.
+const SPLIT_CLASSES = [0, 0, 1, 1, 1, 0];
+const SPLIT_SIGNS = [-1, -1, -1, 1, 1, 1];
+const SPLIT_UNIT = 4e-309;
+const FAR_X = 10;
+// Three classes whose predictors at x = 1e17 differ by more than the doubles hold beside them.
+const THREE_CLASSES = [0, 0, 1, 2, 0, 1, 1, 2, 2];
+const THREE_SIGNS = [-1, -1, -1, -1, 1, 1, 1, 1, 1];
+const LARGE_POINTS = [1e17, 1e300];
+const SUM_TOLERANCE = 1e-15;
+
+const withPoint = (classes: readonly number[], signs: readonly number[], unit: number, point: number): number[][] =>
+  classes.map((y, row) => [y, (signs[row] ?? 0) * unit, row === 0 ? point : 0]);
+
+describe("the fitters' predictions and ratios past the doubles", () => {
+  it("gives a class whose predictor alone passes the doubles the whole probability", () => {
+    assert.deepEqual(spilledBeside("=MNLOGIT.PREDICT(A1:A6,B1:B6,C1:C1)", withPoint(SPLIT_CLASSES, SPLIT_SIGNS, SPLIT_UNIT, FAR_X)), [
+      [0, 1],
+      [0, 1],
+    ]);
+  });
+
+  it("answers probabilities that add to 1 at a point far out", () => {
+    LARGE_POINTS.forEach((point) => {
+      const [, shares = []] = spilledBeside("=MNLOGIT.PREDICT(A1:A9,B1:B9,C1:C1)", withPoint(THREE_CLASSES, THREE_SIGNS, 1, point));
+      const total = shares.reduce((sum: number, share) => sum + Number(share), 0);
+      assert.ok(Math.abs(total - 1) <= SUM_TOLERANCE, `${point}: ${JSON.stringify(shares)}`);
+    });
+  });
+
+  it("keeps COXPH's lower ratio bound of 0 when the upper one passes the doubles", () => {
+    const rows = [-1, -1, 1, 1].map((sign, row) => [(row % 2) + 1, 1, sign * 4e-309]);
+    const ratio = spilledBeside("=COXPH(A1:A4,B1:B4,C1:C4)", rows)[1] ?? [];
+    assert.deepEqual([ratio[COX_ENDS[0] ?? 0], ratio[COX_ENDS[1] ?? 0]], [0, "#DIV/0!"], JSON.stringify(ratio));
+    assert.ok(typeof ratio[COX_TABLE.error ?? 0] === "number", JSON.stringify(ratio));
   });
 });

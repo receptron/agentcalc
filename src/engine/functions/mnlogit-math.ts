@@ -39,12 +39,7 @@ const dot = (left: readonly number[], right: readonly number[]): number => left.
 
 /** Each class's linear predictor at a row, the reference's 0, less their log-sum-exp: log-probabilities. */
 function logProbabilities(row: readonly number[], coefficients: readonly number[][]): number[] {
-  return logShares(coefficients.map((beta) => dot(row, beta)));
-}
-
-/** The non-reference classes' linear predictors, the reference's 0 put first, less their log-sum-exp. */
-function logShares(predictors: readonly number[]): number[] {
-  const etas = [0, ...predictors];
+  const etas = [0, ...coefficients.map((beta) => dot(row, beta))];
   const top = Math.max(...etas);
   const total = top + Math.log(etas.reduce((sum, eta) => sum + Math.exp(eta - top), 0));
   return etas.map((eta) => eta - total);
@@ -162,4 +157,16 @@ export function multinomialCoefficients(fit: MultinomialFit, data: ClassDesign, 
 /** Each class's probability at one row of x in its own units, the constant first, with the fit's exponents; the
  *  reference class first. */
 export const classProbabilities = (fit: MultinomialFit, row: readonly number[], exponents: readonly number[]): number[] =>
-  logShares(fit.coefficients.map((beta) => scaledLinear(row, beta, exponents))).map(Math.exp);
+  sharesOf([0, ...fit.coefficients.map((beta) => scaledLinear(row, beta, exponents))]);
+
+/** e^(η − top) over their sum, so the shares add to 1 however large η is. A single η past the doubles takes the whole
+ *  share; more than one leaves no class decided (NaN). */
+function sharesOf(etas: readonly number[]): number[] {
+  const winners = etas.filter((eta) => eta === Infinity).length;
+  if (etas.some(Number.isNaN) || winners > 1) return etas.map(() => Number.NaN);
+  if (winners === 1) return etas.map((eta) => (eta === Infinity ? 1 : 0));
+  const top = Math.max(...etas);
+  const weights = etas.map((eta) => Math.exp(eta - top));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return weights.map((weight) => weight / total);
+}
