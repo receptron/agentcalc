@@ -17,18 +17,22 @@ found it lost references, moved draws and changed range errors. This version onl
 - `handsDrawWithoutReference` (drawnChoiceText.ts, pure) adds `answersNoReference`. Every word in the text is a
   logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a sheet, a
   defined name and a bound name are refused, so such a text can answer no reference and draws only what its words say.
-- `isDrawnChoice` (chosenArgument.ts) is one choosing call for which that holds; `holdsDrawnChoice` finds one anywhere
-  in a text.
-- `alikeReferenceOf`, the range-error read ahead (`decidedAhead`) and `blankChosenBy` refuse a text holding a drawn
-  choice. No reference or blank cell can come out of it, so the probe would only draw; the reader decides it once.
+- `isDrawnChoice` (chosenArgument.ts) is one choosing call for which that holds. `holdsDrawnChoice` is a text that
+  can answer no reference as a whole and holds a drawn choice somewhere in it. A call around the choice that names a
+  cell, a sheet or a LET binding is no such text, so it keeps every probe it had.
+- `alikeReferenceOf` refuses a text holding a drawn choice: no reference can come out of it, so the probe would only
+  draw.
+- The range-error read ahead still reads such a text for the error it may be, and keeps the value it read for the
+  call's own reading, though it drew, as a LET binding is kept. The error is answered as before, and the call draws
+  nothing more.
 
 ## Scope
 
 Everything else reads as before:
 
 - A choice that may answer a reference keeps its reference and can still be drawn more than once. So can a failing
-  decision nested in another choice (#583).
-- A range argument that is no choice, such as `COUNTIF(REDUCE(…)/0,1)`, is still read ahead for its error.
+  decision nested in another choice, and a LET read whole as an operand (`LET(v,X,INDEX(v,1))&"|"`) (#583).
+- A range argument that holds no drawn choice, such as `COUNTIF(REDUCE(…)/0,1)`, is read ahead as before.
 - A lifted call reading such a choice as a scalar operand, such as `ABS(IF(REDUCE(…)>70,1,4))`, still draws it in its
   lift probe and again in the call. That is #228's operand beside a bare name.
 
@@ -36,6 +40,6 @@ Everything else reads as before:
 
 tests/engine/test_drawnChoiceOnce.ts covers each reader the issue names, for both branches: it answers as the chosen
 branch written out, with a later RAND() taking the second draw. It also covers a choice inside another choice, and lazy
-arguments and an earlier seed left to their reading. Reference choices stay references, and range errors of non-choices
-stay read ahead. `handsDrawByName`, `answersNoReference`, `isDrawnChoice` and `holdsDrawnChoice` are each tested in
+arguments and an earlier seed left to their reading. Calls around a choice that may answer a reference, a blank or an
+error read as on main, and a choice at a range place is read once. `handsDrawByName`, `answersNoReference`, `isDrawnChoice` and `holdsDrawnChoice` are each tested in
 both directions.

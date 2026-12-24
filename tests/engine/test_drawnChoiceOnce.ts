@@ -37,8 +37,10 @@ const READERS = [
   "INDEX(EMA(%s,0.5),1)",
   "INDEX(LINEST(%s),1,1)",
   "SUM(%s)",
-  "LET(v,%s,INDEX(v,2))",
 ];
+
+// A LET reads its binding once; the later draw is written inside it, where the LET is no operand probed whole.
+const LET_READERS = ["INDEX(v,2)", "SUM(v)", "HHI(v)"];
 
 const written = (reader: string, arg: string): string => `=${reader.replace("%s", arg)}&"|"&RAND()`;
 
@@ -54,6 +56,16 @@ describe("a choice handing a draw to a helper by name", () => {
         const [value] = String(answer(written(reader, chosen))).split("|");
         assert.equal(answer(written(reader, choice)), `${value ?? ""}|${secondDraw ?? ""}`, reader);
       });
+    });
+  });
+
+  it("is bound by LET once", () => {
+    const choice = `IF(${HANDED_DRAW}>70,${THEN},${OTHERWISE})`;
+    const chosen = firstDraw > 70 ? THEN : OTHERWISE;
+    LET_READERS.forEach((reader) => {
+      const bound = (value: string): CellValue => answer(`=LET(v,${value},${reader}&"|"&RAND())`);
+      const [value] = String(bound(chosen)).split("|");
+      assert.equal(bound(choice), `${value ?? ""}|${secondDraw ?? ""}`, reader);
     });
   });
 
@@ -92,6 +104,29 @@ describe("a choice handing a draw to a helper by name", () => {
     assert.equal(answer(`=LET(x,IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),ISREF(x))`), true);
     assert.equal(answer(`=ISREF(IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3))`), true);
     assert.equal(answer(`=INDEX(IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),1)`), firstDraw > 70 ? 1 : 4);
+  });
+});
+
+describe("a call around a choice handing a draw by name", () => {
+  it("leaves a call around it that may answer a reference, a blank or an error to its probes, as before", () => {
+    const inner = `IF(${HANDED_DRAW}>50,1,4)`;
+    const pairs: [string, CellValue][] = [
+      [`=LET(x,IF(TRUE,S!A1,${inner}),ISREF(x))`, true],
+      [`=LET(x,IF(TRUE,S!A2,${inner}),ROW(x))`, 2],
+      [`=COUNTA(IFERROR(S!C1,${inner}))`, 0],
+      [`=ISBLANK(IF(TRUE,S!C1,${inner}))`, true],
+      [`=COUNTIF(${inner}/0,1)`, "#DIV/0!"],
+      [`=MATCH(1,${inner}/0,0)`, "#DIV/0!"],
+      [`=COUNTIF(IF(${HANDED_DRAW}>0,1/0,1),1)`, "#DIV/0!"],
+      ["=ISBLANK(LET(rand,S!C1,IF(TRUE,rand,0)))", true],
+      ["=COUNTIF(LET(rand,1,IF(TRUE,rand,0))/0,1)", "#DIV/0!"],
+    ];
+    pairs.forEach(([formula, expected]) => assert.equal(answer(formula), expected, formula));
+  });
+
+  it("is read once at a range place, for the error it may be and for the call", () => {
+    const [, secondDraw] = String(answer('=RAND()&"|"&RAND()')).split("|");
+    assert.equal(answer(`=COUNTIF(IF(${HANDED_DRAW}>0,${THEN}/0,${OTHERWISE}),1)&"|"&RAND()`), `0|${secondDraw ?? ""}`);
   });
 });
 
@@ -140,6 +175,7 @@ describe("isDrawnChoice and holdsDrawnChoice", () => {
     assert.equal(isDrawnChoice(choice), true);
     assert.equal(isDrawnChoice(`CHOOSE(${HANDED_DRAW},1,2)`), true);
     [choice, `ABC.CLASS(${choice})`, `SUM(1,IF(TRUE,${choice},0))`].forEach((text) => assert.equal(holdsDrawnChoice(text), true, text));
+    [`IF(TRUE,S!A1,${choice})`, `LET(v,${choice},v)`].forEach((text) => assert.equal(holdsDrawnChoice(text), false, text));
   });
 
   it("leave any other call, a choice that may answer a reference and a draw called", () => {

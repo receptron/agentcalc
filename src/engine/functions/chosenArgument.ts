@@ -286,8 +286,10 @@ const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
  *  find a reference in it. */
 export const isDrawnChoice = (text: string): boolean => callParts(text) !== null && handsDrawWithoutReference(text, isBuiltIn);
 
-/** Whether `text` holds a drawn choice (`isDrawnChoice`) anywhere in it, which only its own reading may decide. */
+/** Whether `text` holds a drawn choice anywhere and can answer no reference as a whole (`handsDrawWithoutReference`), so
+ *  probing it for a reference or a blank cell would only draw it ahead of its reading. */
 export function holdsDrawnChoice(text: string): boolean {
+  if (!handsDrawWithoutReference(text, isBuiltIn)) return false;
   const blanked = blankedLiterals(text);
   return writtenNames(blanked).some(({ start, callOpen }) => callOpen !== -1 && isDrawnChoice(text.slice(start, closingBracket(blanked, callOpen) + 1)));
 }

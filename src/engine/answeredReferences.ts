@@ -12,7 +12,7 @@ import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors"
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
-import { alikeReferenceOf, holdsDrawnChoice, referenceNamedBy } from "./functions/chosenArgument";
+import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
@@ -29,8 +29,7 @@ import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
-  // A drawn choice is decided where it is read, never ahead of that reading.
-  if (!isCellEmpty || holdsDrawnChoice(text)) return null;
+  if (!isCellEmpty) return null;
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,

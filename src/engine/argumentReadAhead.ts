@@ -96,11 +96,24 @@ const keepingIn =
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsDrawnChoice(arg) && !holdsOffsetOfCalculation(arg),
+  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
-  evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
+  evaluate: (arg) =>
+    holdsDrawnChoice(arg)
+      ? keptDrawnChoice(values, arg, (text) => readOutcome(text, rangeReader(context)))
+      : keepingIn(values, context, (text) => readOutcome(text, rangeReader(context)))(arg),
   sheetNames: context.sheetNames,
 });
+
+/** `read` of a drawn choice (`holdsDrawnChoice`), kept in `values` for the call's own reading though it drew: what it
+ *  chose is decided once, as a LET binding of it is. */
+function keptDrawnChoice(values: Map<string, FormulaValue>, arg: string, read: (arg: string) => FormulaValue): FormulaValue {
+  const known = values.get(keptKey(arg));
+  if (known !== undefined) return known;
+  const value = read(arg);
+  if (!isSpreadsheetErrorValue(value)) values.set(keptKey(arg), value);
+  return value;
+}
 
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
 function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): FormulaValue {
