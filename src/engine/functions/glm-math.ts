@@ -86,7 +86,7 @@ const valuesIn = (scaling: Scaling, values: readonly number[]): { scaled: number
   scaling === "none" ? { scaled: [...values], exponent: 0 } : shiftedIntoRange(values);
 
 /** The IRLS weights w / (V(μ)·g′(μ)²) at the means, divided by 2^exponent. Shifted, each 1/(V·g′²) is scaled before
- *  w multiplies it, so a merged row's count does not carry it past the doubles. */
+ *  w, itself shifted into range, multiplies it, so neither a merged row's count nor its trials carry it past the doubles. */
 function irlsWeightsIn(
   scaling: Scaling,
   { family, link }: GlmModel,
@@ -96,8 +96,9 @@ function irlsWeightsIn(
   const bases = means.map((mean) => 1 / (family.variance(mean) * link.slope(mean) ** 2));
   if (scaling === "none") return { scaled: bases.map((base, row) => (weights[row] ?? 1) * base), exponent: 0 };
   const scaledBases = commonlyScaled(bases);
-  const weighted = shiftedIntoRange(scaledBases.scaled.map((base, row) => (weights[row] ?? 1) * base));
-  return { scaled: weighted.scaled, exponent: scaledBases.exponent + weighted.exponent };
+  const scaledWeights = shiftedIntoRange(bases.map((_, row) => weights[row] ?? 1));
+  const weighted = shiftedIntoRange(scaledBases.scaled.map((base, row) => (scaledWeights.scaled[row] ?? 1) * base));
+  return { scaled: weighted.scaled, exponent: scaledBases.exponent + scaledWeights.exponent + weighted.exponent };
 }
 
 /** The inverse of a system formed from weights divided by 2^exponent, multiplied back; #NUM! when it is singular. */

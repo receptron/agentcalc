@@ -128,6 +128,9 @@ const IDENTITY_TRIALS_ROWS = [
 ];
 const IDENTITY_TRIALS_X3_ERROR = 64;
 const MIXED_TOLERANCE = 1e-12;
+// Two repeated rows of 3e307 trials at a share of ½: merged, 6e307 trials times the base 4 would pass the doubles.
+const REPEATED_TRIALS = 3e307;
+const REPEATED_TRIALS_SCALES = [0.25, 1, 3, 1e6];
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -449,6 +452,15 @@ describe("GLM's fits whose sums pass the largest double", () => {
 });
 
 describe("GLM's systems solved as they stand before any shift", () => {
+  it("fits repeated rows of trials near the largest double in every unit of x", () => {
+    REPEATED_TRIALS_SCALES.forEach((scale) => {
+      const rows = [0, 1].map(() => [REPEATED_TRIALS / 2, scale, REPEATED_TRIALS]);
+      const [share, error] = slopeRow(`=GLM(A1:A2,B1:B2,"binomial","identity",FALSE,,,C1:C2)`, rows).slice(1, 3);
+      const expected = 0.5 / scale;
+      assert.ok(isNear(share, expected) && isNear(error, Math.sqrt(0.25 / (2 * REPEATED_TRIALS)) / scale), `${scale}: ${share}, ${error}`);
+    });
+  });
+
   it("solves a mixed system as it stands where it can, so no common shift erases a far smaller block", () => {
     const gaussian = spilledBeside(`=GLM(A1:A4,B1:C4,"gaussian","identity",FALSE)`, FAR_GAUSSIAN_ROWS);
     assert.ok(isNear(gaussian.find((row) => row[0] === "x2")?.[1], 1), JSON.stringify(gaussian));
