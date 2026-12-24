@@ -6,6 +6,8 @@
 
 import { dot, transpose } from "./linear-algebra-math";
 import { compensatedDot } from "./compensatedDot";
+import { exactDot } from "./exact-residual-math";
+import { twoSum } from "./double-double-math";
 import { tallKeptSvd } from "./svd-math";
 import { scaledBy, scaleExponent } from "./pairScale";
 import { saturatedPowerOfTwo } from "./overflowSaturation";
@@ -37,14 +39,22 @@ const projected = (u: readonly number[][], targets: readonly number[]): number[]
   return u.map((row) => dot(row, weights));
 };
 
+/** Each target less its fit as a rounded difference and that difference's exact rounding error, so the residual's
+ *  projection sees the residual itself rather than its rounding, which for a tiny fit beside large targets dominates. */
+const exactResiduals = (targets: readonly number[], fit: readonly number[]): [number, number][] => targets.map((value, at) => twoSum(value, -(fit[at] ?? 0)));
+
+/** The exact residual's projection onto the orthonormal columns of `u`: each weight sums the residual's two parts at once. */
+function projectedResidual(u: readonly number[][], residuals: readonly [number, number][]): number[] {
+  const [rounded, errors] = [residuals.map(([value]) => value), residuals.map(([, error]) => error)];
+  const weights = transpose([...u]).map((direction) => exactDot([...direction, ...direction], [...rounded, ...errors]));
+  return u.map((row) => dot(row, weights));
+}
+
 /** The projection of `targets`, refined once by projecting its residual: the kept columns are orthonormal only to
  *  rounding, which near the largest number is enough to carry an exact fit past it. */
 function refinedProjection(u: readonly number[][], targets: readonly number[]): number[] {
   const first = projected(u, targets);
-  const correction = projected(
-    u,
-    targets.map((value, at) => value - (first[at] ?? 0)),
-  );
+  const correction = projectedResidual(u, exactResiduals(targets, first));
   return first.map((value, at) => value + (correction[at] ?? 0));
 }
 

@@ -3,7 +3,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { expectAll, spilledBeside } from "./formulaAnswers.ts";
-import { fitsWorkLimit } from "../../src/engine/functions/hamilton-filter-math.ts";
+import { fitsWorkLimit, hamiltonFilter } from "../../src/engine/functions/hamilton-filter-math.ts";
+import { exactPartials, roundedSum } from "../../src/engine/functions/exact-sum-math.ts";
+import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 describe("HAMILTON.FILTER", () => {
   it("leaves a straight line as all trend, no cycle", () => {
@@ -95,5 +99,56 @@ describe("HAMILTON.FILTER near the largest number", () => {
     const last = spilledBeside(`=HAMILTON.FILTER({0;1;2;0;${big};${big}}, 3, 1)`, [[0]])[6] ?? [];
     assert.equal(last[0], "#NUM!");
     assert.ok(Math.abs(Number(last[1]) + big / 6) <= big * 2 ** -40, String(last[1]));
+  });
+});
+
+const CONSTANT_DESIGN_SEED = 494;
+const CONSTANT_DESIGN_TRIALS = 300;
+const TINY_UNIT = 2 ** -56;
+
+/** A target beside which a tiny mean's digits sit far below the others' last place. */
+const mixedTarget = (random: Random): number =>
+  pick(random, [() => Math.floor(random() * 200) * TINY_UNIT, () => Math.floor(random() * 3) - 1, () => random() * 2 ** -50, () => random()])();
+
+/** Values whose every lag reads one constant lead, so the design keeps only the constant and the fit is the mean. */
+function constantDesign(random: Random): { values: number[]; horizon: number; lags: number; targets: number[] } {
+  const count = pick(random, [2, 4, 8]);
+  const horizon = count + Math.floor(random() * 4);
+  const lags = 1 + Math.floor(random() * (count - 1));
+  const constant = Math.floor(random() * 3) - 1;
+  const lead = Array.from({ length: horizon + lags - 1 }, () => constant);
+  const targets = Array.from({ length: count }, () => mixedTarget(random));
+  return { values: [...lead, ...targets], horizon, lags, targets };
+}
+
+/** Whether |mean − trend| is at most half the gap from trend to its next double away from the mean, worked exactly:
+ *  the count is a power of two, so count × trend and its gap are exact. */
+function withinHalfUlpOfMean(trend: number, targets: readonly number[]): boolean {
+  const excess = roundedSum(exactPartials([...targets, -targets.length * trend]));
+  const gap = Math.abs(nextAfter(trend, excess > 0 ? Infinity : -Infinity) - trend);
+  return Math.abs(excess) <= (targets.length * gap) / 2;
+}
+
+describe("HAMILTON.FILTER of a constant design", () => {
+  it("fits a tiny mean beside large targets as the mean, not a residual's rounding", () => {
+    [0, 2 ** -500].forEach((last) => {
+      const fit = hamiltonFilter([0, 0, 0, 0, 1, 56 * TINY_UNIT, -1, last], 4, 1);
+      assert.ok(!isSpreadsheetErrorValue(fit));
+      assert.deepEqual(
+        fit.trend,
+        Array.from({ length: 4 }, () => 56 * 2 ** -58),
+      );
+    });
+  });
+
+  it("fits every target within half a unit in the last place of their exact mean, over generated targets", () => {
+    const random = seededRandom(CONSTANT_DESIGN_SEED);
+    Array.from({ length: CONSTANT_DESIGN_TRIALS }).forEach((_, trial) => {
+      const { values, horizon, lags, targets } = constantDesign(random);
+      const fit = hamiltonFilter(values, horizon, lags);
+      const where = `seed ${CONSTANT_DESIGN_SEED} trial ${trial}: ${JSON.stringify(values)}, ${horizon}, ${lags}`;
+      assert.ok(!isSpreadsheetErrorValue(fit), where);
+      fit.trend.forEach((trend) => assert.ok(withinHalfUlpOfMean(trend, targets), `${where} gave ${trend}`));
+    });
   });
 });
