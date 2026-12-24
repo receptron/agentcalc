@@ -15,18 +15,22 @@ and the draw a trailing `RAND()` follows):
 
 ## Change
 
-`LET` binds each such argument once, in written order, before the call reads anything. AGGREGATE now does the same:
+`LET` binds each such argument once, in written order, before the call reads anything. AGGREGATE now does the same,
+through the same mechanism:
 
-- `aggregateDrawnValues.ts` `isDrawnValue`: the text may answer anew (`evaluatesAlike` false: a drawing built-in or a
-  workbook function), writes no range, sheet or grouped list, and every other name in it is one `keepsReading`
-  permits, or it writes no reference at all (so a choice or lookup in it picks only values; `INDIRECT`, charts and
-  Database functions stay out).
-- `aggregate.ts` `drawnArguments`: for functions 1–13, every such argument is calculated once, in written order, ahead
-  of the fourth argument's reading, the references, and a refusal. `readingUnused` leaves a drawn fourth unread.
-- `overReferences` hands each one on as its value (`drawnValueHanded`): its cells as one array constant (numbers as
-  JavaScript prints them, which an array constant reads back), each error ahead as its own error argument (an array
-  constant reads an error element as text), errors left out where the options skip them, blanks left out.
+- `aggregateDrawnValues.ts` `isDrawnValue`: one call of a workbook function, whatever its arguments; or a text that may
+  answer anew (`evaluatesAlike` false), writes no range, spill, sheet or grouped list (error literals are no reference
+  sign; a call's bracket is told from a group by the parsed call openings, so `IF (` is a call), and in which every
+  other name is one `keepsReading` permits, or no reference is written at all (so a choice or lookup in it picks only
+  values; `INDIRECT`, charts and Database functions stay out).
+- `aggregate.ts`: for functions 1–13, each such argument is calculated once, in written order, with `shapedValueOf`
+  (LET's reading: blanks and one-cell tables kept), held with `withValuesHeld` (LET's `LET.VALUE(n)` holding), and the
+  call runs as before over the held texts. So every reader (blanks, errors, options, the fourth argument's kind, a
+  refusal) sees the value exactly as it sees a name LET bound.
 - `keepsReadingOf`: `keepsReading`'s rule for one name, exported for the predicate.
+
+A text that may draw is taken as drawing whether or not the draw is taken (`IF(TRUE,"2",RAND())`): that is what LET
+does with it, and the answer equals its `LET` form; only texts that answer alike are read as before.
 
 ## Decided with Codex, not changed
 
@@ -38,11 +42,14 @@ and the draw a trailing `RAND()` follows):
 
 ## Verification
 
-- `tests/engine/test_aggregateDrawnValues.ts`: the predicate both ways; the hand-off for numbers, logicals, text,
-  errors, blanks and a negative value too small for a decimal.
-- `tests/engine/test_aggregateDrawnTables.ts`: functions 1–13 × options 0, 3, 4, 6 × drawn arguments (tables, one
-  cell, a scalar, errors, a choice of values, `TAKE`) × four call shapes against the `LET` form; a refused call; the
-  spill a drawn argument reads ahead of a reference; a workbook function. Red on main's source.
-- `tests/engine/test_aggregateReferencesReadOnce.ts`: two pins of main's extra draws now equal their `LET` forms.
-- Scratch differential: every AGGREGATE call of a grid over arguments that draw nothing answers as on main; the
-  grid of all options 0–7 matches `LET` on the branch.
+- `tests/engine/test_aggregateDrawnValues.ts`: the predicate both ways (error literals, a spaced call bracket, workbook
+  calls over ranges and other sheets, grouped lists, spills, charts, callbacks).
+- `tests/engine/test_aggregateDrawnTables.ts`: functions 1–13 × options 0–7 × drawn tables, one cell and scalars, and
+  further drawn arguments (blank padding, error literals, choices, slices) across call shapes, each against its `LET`
+  form, the answer compared on its own and the next draw read past an error; a refused call; a tiny negative value; an
+  untaken draw; the spill a drawn argument reads ahead of a reference; workbook calls. Red on main's source, and red
+  with the drawn argument calculated twice.
+- `tests/engine/test_aggregateReferencesReadOnce.ts`: two pins of main's extra draws now equal their `LET` forms; its
+  stub context answers the held call as the engine does.
+- Scratch differentials: AGGREGATE calls over arguments that draw nothing answer as on main; the grid of all options
+  0–7 matches `LET` on the branch.

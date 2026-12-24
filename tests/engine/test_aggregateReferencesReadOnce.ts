@@ -8,6 +8,8 @@ import { functionRegistry, type FunctionContext, type FunctionDefinition } from 
 import { DIV_ZERO_ERROR, isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { shownChart, valueBelow } from "./formulaAnswers.ts";
+import { isHeldValueCall } from "../../src/engine/functions/let-lambda.ts";
+import { HELD_VALUE } from "../../src/engine/boundNames.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const COLUMN = [1, 2, 3, 4];
@@ -33,14 +35,18 @@ function callOf(args: string[], draws: readonly FormulaValue[] = DRAWS): { answe
   };
   const scalar = (value: FormulaValue): CellValue => (Array.isArray(value) ? 0 : value);
   const written = (formula: string): CellValue => (isSpreadsheetError(formula) ? spreadsheetError(formula) : Number(formula));
+  // A drawn argument is handed on as the call naming its held value, as LET binds it; the engine answers that call.
+  const held = (formula: string): FormulaValue => functionRegistry.get(HELD_VALUE)?.handler([formula.replace(/\D/g, "")], context) ?? VALUE_ERROR;
+  const rangeValues = (range: string): CellValue[] => (isHeldValueCall(range) ? [held(range)].flat(2) : valuesOf(range));
+  const evaluated = (formula: string): FormulaValue => (isHeldValueCall(formula) ? held(formula) : drawsIn(formula) ? draw("value") : written(formula));
   const context: FunctionContext = {
     functionName: "AGGREGATE",
     getCellValue: () => 0,
-    getRangeValues: valuesOf,
-    getRangeValuesKeepingBlanks: valuesOf,
+    getRangeValues: (range) => rangeValues(range),
+    getRangeValuesKeepingBlanks: (range) => rangeValues(range),
     getRangeGrid: () => COLUMN.map((value) => [value]),
-    evaluateFormula: (formula) => (drawsIn(formula) ? scalar(draw("formula")) : written(formula)),
-    evaluateValue: (formula) => (drawsIn(formula) ? draw("value") : written(formula)),
+    evaluateFormula: (formula) => (drawsIn(formula) ? scalar(draw("formula")) : scalar(evaluated(formula))),
+    evaluateValue: evaluated,
   };
   return { answer: functionRegistry.get("AGGREGATE")?.handler(args, context), draws: drawn };
 }

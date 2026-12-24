@@ -1,13 +1,15 @@
-// Which AGGREGATE arguments are taken as drawn values, and how such a value is handed to functions 1–13. A workbook
-// function counts as drawing: the predicate cannot tell, and what it answers is a value.
+// Which AGGREGATE arguments are taken as drawn values (calculated once, ahead of the call, as LET binds them). A
+// workbook function counts as drawing: the predicate cannot tell, and what it answers is a value.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 // The built-ins are registered when the engine loads, and the predicate asks the registry about each call.
 import "../../src/engine/index.ts";
-import { drawnValueHanded, isDrawnValue } from "../../src/engine/aggregateDrawnValues.ts";
-import { DIV_ZERO_ERROR, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { isDrawnValue } from "../../src/engine/aggregateDrawnValues.ts";
+
+const WORKBOOK_K: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, handler: () => 1 };
+const withK = (text: string): boolean => functionRegistry.withOverlay(new Map([["K", WORKBOOK_K]]), () => isDrawnValue(text));
 
 describe("isDrawnValue", () => {
   it("takes a drawing calculation that can answer only a value", () => {
@@ -17,10 +19,18 @@ describe("isDrawnValue", () => {
       "SEQUENCE(3)*RAND()",
       "RANDARRAY(2)/{1,0}",
       'IF(RANDARRAY(2)>0.5,"t",1)',
+      "IF (RAND()>0,{1,2},NA())",
+      "IF(RAND()>0,RANDARRAY(2),#N/A)",
       "TAKE(RANDARRAY(3),2)",
       "NOW()",
       "RANDBETWEEN(1,3)>2",
+      "(RAND()+1)*{1,2}",
+      'IF(RAND()<0.5,",",1)',
     ].forEach((text) => assert.equal(isDrawnValue(text), true, text));
+  });
+
+  it("takes one call of a workbook function, whatever it is given", () => {
+    ["K()", "K(A1)", "K(A1:A4)", "K(Sheet2!A1)", " K(1) ", "K()+1"].forEach((text) => assert.equal(withK(text), true, text));
   });
 
   it("leaves a text that draws nothing, may answer a reference, names a callback or draws a chart", () => {
@@ -29,6 +39,7 @@ describe("isDrawnValue", () => {
       "SEQUENCE(3)",
       "A1:A4",
       "RANDARRAY(2)+A1:A2",
+      "A1#+RAND()",
       "IF(RAND()<0.5,A1,A2)",
       "OFFSET(A1,RANDBETWEEN(0,1),0)",
       'INDIRECT("A"&RANDBETWEEN(1,2))',
@@ -40,30 +51,6 @@ describe("isDrawnValue", () => {
       "SUM((RAND(),1))",
       "x+RAND()",
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
-  });
-});
-
-describe("drawnValueHanded", () => {
-  it("writes a value's cells as one array constant, each error ahead as its own argument", () => {
-    assert.deepEqual(
-      drawnValueHanded(
-        [
-          [1, -5e-324],
-          [true, 'a"b'],
-        ],
-        false,
-      ),
-      ['{1,-5e-324,TRUE,"a\\"b"}'],
-    );
-    assert.deepEqual(drawnValueHanded([[1, DIV_ZERO_ERROR, NA_ERROR]], false), ["#DIV/0!", "#N/A", "{1}"]);
-    assert.deepEqual(drawnValueHanded(0.5, false), ["{0.5}"]);
-    assert.deepEqual(drawnValueHanded(NA_ERROR, false), ["#N/A"]);
-  });
-
-  it("leaves out errors when told to, and blanks always", () => {
-    assert.deepEqual(drawnValueHanded([[1, DIV_ZERO_ERROR]], true), ["{1}"]);
-    assert.deepEqual(drawnValueHanded(DIV_ZERO_ERROR, true), []);
-    assert.deepEqual(drawnValueHanded([[BLANK_ELEMENT, 2]], false), ["{2}"]);
-    assert.deepEqual(drawnValueHanded([[BLANK_ELEMENT]], false), []);
+    ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
   });
 });

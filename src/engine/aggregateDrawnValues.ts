@@ -1,20 +1,18 @@
-// AGGREGATE's reference form (functions 1–13) takes an argument that draws as the same argument bound by LET: calculated
-// once, in written order, ahead of the call, and handed to the function as the values it answered.
+// Which arguments AGGREGATE's reference form (functions 1–13) takes as LET would bind them: calculated once, in written
+// order, ahead of the call. Each may answer anew and can answer only a value.
 
-import { renderOperand } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
 import { evaluatesAlike } from "./answersAlike";
 import { functionRegistry } from "./registry";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { keepsReadingOf } from "./aggregateCalculated";
-import { isBlankElement } from "./blankElement";
-import { cellsOf, isCellArray } from "./cellArray";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import type { CellValue, FormulaValue } from "./types";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
+import { closingBracket } from "./referenceCalls";
 
-// A range, an error literal or a sheet name in the text may make it answer a reference, so it is read as written.
+// A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
+const ERROR_LITERAL = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/[/?!]/g, "\\$&")).join("|"), "gi");
 
 // Calls that answer a reference from no reference written: built from text.
 const BUILDS_REFERENCE = "INDIRECT";
@@ -38,42 +36,39 @@ const namesNoReference = (written: WrittenName): boolean => {
 const builtInNames = (text: string): WrittenName[] =>
   writtenNames(text).filter((written) => written.callOpen === -1 || !isWorkbookCall(written.name.toUpperCase()));
 
-// A bracket opened right after a name, digit or dot is a call's; any other `(` groups.
-const CALL_BRACKET_BEFORE = /[\p{L}\p{N}_.]/u;
+/** Whether `text` is one call of a workbook function, whatever its arguments (a range, a cell on another sheet): it
+ *  answers a value. One with a chart drawn inside keeps its place. */
+function isWholeWorkbookCall(text: string): boolean {
+  const names = writtenNames(text);
+  const [outer] = names;
+  if (outer === undefined || outer.callOpen === -1 || text.slice(0, outer.start).trim() !== "") return false;
+  const closes = closingBracket(blankedLiterals(text), outer.callOpen);
+  if (closes === -1 || text.slice(closes + 1).trim() !== "") return false;
+  return isWorkbookCall(outer.name.toUpperCase()) && names.every((written) => written.name.toUpperCase() !== DRAWS_A_CHART);
+}
 
-/** Whether `blanked` (literals blanked) writes a list in a grouping bracket, as a union is written: `(RAND(),RAND())`. */
-function writesGroupedList(blanked: string): boolean {
+/** Whether `blanked` (literals blanked) writes a list in a grouping bracket, as a union is written: `(RAND(),RAND())`.
+ *  A bracket is a call's when a call opens there (`writtenNames`, which reads `IF (` as one). */
+function writesGroupedList(text: string, blanked: string): boolean {
+  const callOpens = new Set(writtenNames(text).map((written) => written.callOpen));
   const open: string[] = [];
   return blanked.split("").some((char, index) => {
-    if (char === "(") open.push(CALL_BRACKET_BEFORE.test(blanked[index - 1] ?? "") ? "call" : "group");
+    if (char === "(") open.push(callOpens.has(index) ? "call" : "group");
     else if (char === "{") open.push("constant");
     else if (char === ")" || char === "}") open.pop();
     return char === "," && open.at(-1) === "group";
   });
 }
 
-/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function) and can answer only a value: it
- *  writes no range, sheet or grouped list (a union), and every other name in it is one `keepsReading` permits, or it
- *  writes no reference at all, so a choice or lookup in it picks only values. */
+/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function) and can answer only a value:
+ *  one workbook function's call; or a text writing no range, spill, sheet or grouped list (a union) in which every
+ *  other name is one `keepsReading` permits, or no reference is written at all, so a choice or lookup in it picks only
+ *  values. Error literals are no reference sign. */
 export function isDrawnValue(text: string): boolean {
+  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
+  if (isWholeWorkbookCall(text)) return true;
   const blanked = blankedLiterals(text);
-  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) || REFERENCE_SIGN.test(blanked) || writesGroupedList(blanked)) return false;
+  if (REFERENCE_SIGN.test(blanked.replace(ERROR_LITERAL, "")) || writesGroupedList(text, blanked)) return false;
   const names = builtInNames(text);
   return names.every(keepsReadingOf) || names.every(namesNoReference);
-}
-
-/** An element of an array constant reading as `cell`; a number is written as JavaScript prints it, which an array
- *  constant reads back exactly (a signed operand such as `(0-m)` it does not read). */
-const elementOf = (cell: CellValue): string =>
-  typeof cell === "number" ? String(cell) : typeof cell === "boolean" ? String(cell).toUpperCase() : renderOperand(cell);
-
-/** What a drawn argument's value is handed on as: each error kept as its own error argument, ahead, as an array
- *  constant reads an error element as text; the other cells as one array constant, blanks left out as a reference's
- *  empty cells are. Errors are left out when `skipErrors`. Functions 1–13 read every cell of every argument alike,
- *  and the first error they meet is the table's first, so the table's shape is not kept. */
-export function drawnValueHanded(value: FormulaValue, skipErrors: boolean): string[] {
-  const cells = (isCellArray(value) ? cellsOf(value) : [value]).filter((cell) => !isBlankElement(cell));
-  const errors = skipErrors ? [] : cells.filter(isSpreadsheetErrorValue).map((error) => error.code);
-  const others = cells.filter((cell) => !isSpreadsheetErrorValue(cell));
-  return others.length === 0 ? errors : [...errors, `{${others.map(elementOf).join(",")}}`];
 }
