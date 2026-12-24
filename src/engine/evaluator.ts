@@ -87,7 +87,7 @@ import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { callWithDecisionsHeld, expressionWithDecisionsHeld } from "./decisionsHeld";
+import { evaluatedWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -243,6 +243,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
+  // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
+  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
@@ -286,9 +289,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     const func = functionRegistry.get(normalizedFuncName);
 
     if (func && isValidFunction) {
-      const call = { name: normalizedFuncName, argsText: argsStr, definition: func };
-      const heldCall = callWithDecisionsHeld(formula, call, context, keepingBlanksIn(context));
-      if (heldCall !== null) return heldCall;
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedOperands(normalizedFuncName, formula);
       const withReferences = referencedOperands(formula, lifted, context);
@@ -418,9 +418,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
   // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
-  // A drawn decision in the expression is held for all of it, ahead of its other calls, as an outer LET binds it.
-  const heldExpression = expressionWithDecisionsHeld(formula, context, keepingBlanksIn(context));
-  if (heldExpression !== null) return heldExpression;
   const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);

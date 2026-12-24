@@ -47,7 +47,7 @@ import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
 import { decisionHeld } from "../heldDecisions";
-import { namesMissingSheet } from "../rangeArguments";
+import { decisionReader } from "../decisionReader";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -127,7 +127,8 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (named !== null) return { name, text: named };
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
-  const decided = withDecisionHeld(written, context, holdings);
+  // A choice among functions is bound as written below, so its decision is not drawn here.
+  const decided = choosesCallables(written, isFunctionValueName) ? written : withDecisionHeld(written, context, holdings);
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
   const union = writesUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context)) : null;
   if (union !== null) return { name, text: union.trim() };
@@ -141,11 +142,10 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
 /** `written` with a drawn decision held (heldDecisions.ts), so a choice of references is decided once and binds the
  *  reference it chooses; `written` itself for any other text. */
 function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
-  const reader = {
-    isBuiltIn: (called: string) => functionRegistry.isBuiltIn(called),
-    namesMissingSheet: (text: string) => namesMissingSheet(text, context.sheetNames),
-  };
-  return decisionHeld(written, reader, { evaluate: (text) => shapedValueOf(text, context), hold: (value) => hold(value, holdings) });
+  return decisionHeld(written, decisionReader(context.sheetNames), {
+    evaluate: (text) => shapedValueOf(text, context),
+    hold: (value) => hold(value, holdings),
+  });
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
