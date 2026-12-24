@@ -18,6 +18,10 @@ import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
 import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
+import { callParts } from "../unionCalls";
+import { isCellFreeChoice } from "../aggregateCalculated";
+import { blankedLiterals } from "../percentOperator";
+import { writtenNames } from "../calledText";
 import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -56,11 +60,29 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
+// Choosing calls that pick an argument by a separate decision; a catcher's decision is its own first argument's value.
+const DECIDED_AHEAD: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
+const ARRAY_CONSTANT = "{";
+
+/** Whether new x is an IF or CHOOSE written only with literals other than arrays, operators and the cell-free
+ *  choosing, logical and drawing calls: it reads no cell and answers one value, so calculating it once as a value is
+ *  every reading TREND makes of it. */
+function decidesAhead(arg: string): boolean {
+  const name = callParts(arg)?.name;
+  if (name === undefined || !DECIDED_AHEAD.has(name) || blankedLiterals(arg).includes(ARRAY_CONSTANT) || !isCellFreeChoice(arg)) return false;
+  // A space before a call's bracket is read by the choosing path but not by evaluateFormula.
+  return writtenNames(arg).every((written) => written.callOpen === -1 || written.callOpen === written.end);
+}
+
 /** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading
  *  answering its reading as values or as one value where the two agree. */
 function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRead | null): FormulaValue {
   const newXArg = requiredArg(context, args, 2);
-  const newX = singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure));
+  return trendAtNewX(args, context, singleNewX(newXArg, newXRead === null ? context : withTableRead(context, newXArg, newXRead.grid, newXRead.failure)));
+}
+
+/** TREND at the one new x `newX` already read. */
+function trendAtNewX(args: string[], context: FunctionContext, newX: number | SpreadsheetError): FormulaValue {
   if (typeof newX !== "number") return newX;
   const grids = fitGrids(args, context);
   const dataError = fitDataError(grids);
@@ -72,9 +94,11 @@ function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRea
   return typeof withConstant === "boolean" ? trendAt(knownYs, knownXs, newX, withConstant) : withConstant;
 }
 
-/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. */
+/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. An IF or
+ *  CHOOSE of literals and draws as new x is calculated once, as one value. */
 const trendHandler: FunctionHandler = (args, context) => {
   const newXArg = args[2]?.trim();
+  if (newXArg && decidesAhead(newXArg)) return trendAtNewX(args, context, asRegressionFailure(toScalarNumber(context.evaluateFormula(newXArg), context)));
   const read = newXArg && context.getRangeGrid ? gridRead(newXArg, context) : null;
   const grid = read?.grid ?? null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
