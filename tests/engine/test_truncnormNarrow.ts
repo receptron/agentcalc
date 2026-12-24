@@ -387,6 +387,15 @@ const LOG_TAILS = [
   { a: -100, b: 0.4 },
   { a: -200, b: 13 / 300 },
 ];
+// Lower ends above -1, where a subnormal q's quantile is a step from the end.
+const LINEAR_TAILS = [
+  { a: 0, b: 1 },
+  { a: 0, b: 0.77 },
+  { a: -3e-308, b: 10 },
+  { a: -Number.MIN_VALUE, b: 10 },
+  { a: 3 * Number.MIN_VALUE, b: 2 },
+  { a: 0.5, b: 2 },
+];
 // Doubles below the y where the CDF crosses 2^-960 at which the switch sweep starts.
 const SWITCH_SPAN = 20;
 
@@ -440,15 +449,7 @@ describe("truncnorm's ln CDF where the CDF is subnormal", () => {
     const [step, normal] = [Number.MIN_VALUE, 2 ** -1022];
     const qs = [...Array.from({ length: SWEEP }, (_, k) => normal + (k - SWEEP / 2) * step), ...Array.from({ length: 75 }, (_, e) => 2 ** (e - 1074))];
     qs.sort((p, q) => p - q);
-    const linearTails = [
-      { a: 0, b: 1 },
-      { a: 0, b: 0.77 },
-      { a: -3e-308, b: 10 },
-      { a: -step, b: 10 },
-      { a: 3 * step, b: 2 },
-      { a: 0.5, b: 2 },
-    ];
-    [...LOG_TAILS, ...linearTails].forEach(({ a, b }) => {
+    [...LOG_TAILS, ...LINEAR_TAILS].forEach(({ a, b }) => {
       const ys = qs.map((q) => truncnorm.ppf(q, [a, b]));
       ys.slice(1).forEach((y, at) => assert.ok(y >= (ys[at] ?? a), JSON.stringify([qs[at + 1], a, b])));
     });
