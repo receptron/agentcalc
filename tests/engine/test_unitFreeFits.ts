@@ -183,6 +183,34 @@ describe("COXPH in any units of x", () => {
   });
 });
 
+// Subjects censored before the first event, so in no risk set, whose covariate dwarfs the rest: (time, event, x).
+const UNRISKED_X = 3e154;
+const UNRISKED_SUBJECTS = [
+  [1, 1, -1],
+  [2, 1, -1],
+  [1, 1, 1],
+  [2, 1, 1],
+  [0, 0, UNRISKED_X],
+  [0, 0, -UNRISKED_X],
+];
+const UNRISKED_UNITS = [1, 2, 3, 4];
+// x = ±1 at each event time: slope 0 with error 1/2 per unit of x, ratio 1 and survival at 2 of e^−(1/4 + 1/4).
+const UNRISKED_ERROR = 0.5;
+const unrisked = (scale: number): number[][] => UNRISKED_SUBJECTS.map(([time = 0, died = 0, x = 0], row) => [time, died, x * scale, row === 0 ? scale : 0]);
+
+describe("COXPH over subjects outside every risk set", () => {
+  it("fits and predicts as the risk sets alone do, whatever the units", () => {
+    UNRISKED_UNITS.forEach((scale) => {
+      const fit = spilledBeside("=COXPH(A1:A6,B1:B6,C1:C6)", unrisked(scale))[1] ?? [];
+      const error = Number(fit[COX_TABLE.error ?? 0]) * scale;
+      assert.ok(fit[COX_TABLE.coefficients[0] ?? 0] === 0 && isNear(error, UNRISKED_ERROR, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(fit)}`);
+      assert.deepEqual(spilledBeside("=COXPH.PREDICT(A1:A6,B1:B6,C1:C6,D1:D1)", unrisked(scale)), [[1]], `${scale}`);
+      const survival = spilledBeside('=COXPH.PREDICT(A1:A6,B1:B6,C1:C6,D1:D1,"survival")', unrisked(scale)).at(-1)?.[1];
+      assert.ok(isNear(Number(survival), Math.exp(-UNRISKED_ERROR), RELATIVE_TOLERANCE), `${scale}: ${survival}`);
+    });
+  });
+});
+
 // A symmetric fit whose slope is 0: x = ±s over classes and durations that x does not order, and a point far out.
 const symmetric = (scale: number, point: number): number[][] =>
   [-1, -1, 1, 1].map((sign, row) => [row % 2, sign * scale, (row % 2) + 1, 1, row === 0 ? point : 0]);

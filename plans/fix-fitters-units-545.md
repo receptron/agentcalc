@@ -13,19 +13,24 @@ As `LOGIT` and GLM already do, work every x column at a power of two near 1 (`ne
 the way out, an exact step:
 
 - POISSON.REG: left on main's numerics after review (see the end of this plan, and #621).
-- MNLOGIT / ORDLOGIT: `designOf` scales each x column and records the exponents on `ClassDesign`; the summaries and
-  MNLOGIT's `coef` part answer each coefficient and error through `inColumnUnits`; ORDLOGIT's thresholds carry no x and
-  stay as fitted; MNLOGIT.PREDICT scales each new point by the same powers.
-- COXPH: the subjects' covariates are scaled before the fit (centring and strata are unchanged), the summary unscales
-  each coefficient and error, and COXPH.PREDICT scales the new points, so hazard ratios and survival are unchanged.
+- MNLOGIT / ORDLOGIT: `designOf` scales each x column and records the exponents on `ClassDesign`. The summaries answer
+  through `testedRowInUnits` (z, p and the interval in the fit's units, then each dimensional cell converted alone);
+  MNLOGIT's `coef` part through `inColumnUnits`; ORDLOGIT's thresholds carry no x and stay as fitted.
+- MNLOGIT.PREDICT and COXPH.PREDICT form each x·β with `scaledLinear`: one rounded product of the raw point and the
+  coefficient at the column's power, so a far point on a slope of 0 predicts as any other. MNLOGIT's shares are
+  e^(η − max) over their sum; a single class past the doubles takes 1, several are `#NUM!`.
+- COXPH: the covariates are scaled before the fit by powers set from the subjects in some event's risk set
+  (`subjectsAtRisk`), so a subject censored before every event does not set them; centring and strata are unchanged.
+  The summary converts each cell alone, and the ratio bounds are exponentiated before they are checked.
 - `inColumnUnits` lives in `pairScale.ts` beside `nearOneExponent`.
 
 ## Tests
 
-`tests/engine/test_unitFreeFits.ts`: each function's coefficients and errors at x scaled by small, large, fractional
-and negative factors against the unit fit, the strata's ln 2, COXPH's separation as `#NUM!` at every scale, and
-MNLOGIT.PREDICT / COXPH.PREDICT (hazard ratio and survival) at points in the same units. The issue's cases fail on
-main; removing each scaling or unscaling turns a test red.
+`tests/engine/test_unitFreeFits.ts`: each function's coefficients, errors, z, p and interval at independent x scales
+(small, large, fractional, negative) against the unit fit; the strata's ln 2; COXPH's separation as `#NUM!` at every
+scale; MNLOGIT.PREDICT and COXPH.PREDICT at points in the same units; cells at the edge of the doubles; and subjects
+outside every risk set. `tests/engine/test_cox.ts` covers `subjectsAtRisk`. The issue's cases fail on main;
+removing each scaling or unscaling turns a test red.
 
 ## Review outcome: POISSON.REG left out
 

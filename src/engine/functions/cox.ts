@@ -10,7 +10,7 @@ import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetEr
 import type { CellValue } from "../types";
 import { pointsOf } from "./class-data-math";
 import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, type CoxSubject } from "./cox-math";
-import { coxSubjects } from "./cox-subjects";
+import { coxSubjects, subjectsAtRisk } from "./cox-subjects";
 import { defaultNames } from "./ols-math";
 import { finiteOrDivZero } from "./tested-coefficients-math";
 import { booleanArg, cellBlock, cellGrid, isLeftOut } from "./table-args";
@@ -33,7 +33,7 @@ interface CoxModel {
 }
 
 function scaledSubjects(subjects: readonly CoxSubject[]): { subjects: CoxSubject[]; exponents: number[] } {
-  const exponents = rowColumnExponents(subjects.map((subject) => subject.x));
+  const exponents = rowColumnExponents(subjectsAtRisk(subjects).map((subject) => subject.x));
   return { subjects: subjects.map((subject) => ({ ...subject, x: scaledRow(subject.x, exponents) })), exponents };
 }
 
