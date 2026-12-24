@@ -6,15 +6,18 @@
 
 import { isRangeNumber } from "../numericCoercion";
 import { functionRegistry, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
 import { transpose } from "./array-functions-math";
+import { blockHeight, isSparse, type CellBlock } from "./cellBlock";
 import { firstErrorCell } from "./completeRows";
 import { clusterGroups } from "./covariance-spec-math";
 import type { PanelCovariance } from "./full-rank-fit-math";
 import { ivSummary } from "./iv2sls-math";
 import { panelSummary } from "./panel-ols-math";
-import { booleanArg, cellGrid, isLeftOut, type Read } from "./table-args";
+import { booleanArg, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
+import { firstErrorPast } from "./oversizedBlock";
 import { wordArg } from "./wordArg";
 
 type CovWord = "unadjusted" | "robust" | "clustered";
@@ -45,9 +48,19 @@ export interface Shape {
   isRow: boolean;
 }
 
-/** The range at `at`, in columns: transposed when y is a row. */
-const orientedGrid = (args: string[], context: FunctionContext, at: number, isRow: boolean): CellValue[][] =>
-  isRow ? transpose(cellGrid(args, context, at)) : cellGrid(args, context, at);
+/** The range at `at`, in columns: transposed when y is a row; a reference too large to lay out kept as its stored cells. */
+function orientedBlock(args: string[], context: FunctionContext, at: number, isRow: boolean): CellBlock {
+  const block = cellGridUnlessOversized(args, context, at);
+  return isRow && !isSparse(block) ? transpose(block) : block;
+}
+
+/** A block too large to lay out's height in y's orientation: its width when y is a row. */
+const orientedHeight = (block: SparseGrid, shape: Shape): number => (shape.isRow ? block.columns : blockHeight(block));
+
+/** Columns too large to lay out, as tall as y (#N/A otherwise): their first error cell below the header, else #NUM!, the
+ *  layout cap. */
+const oversizedColumns = (block: SparseGrid, shape: Shape): SpreadsheetError =>
+  orientedHeight(block, shape) === shape.height ? (firstErrorPast(block, shape.hasHeader ? 1 : 0, shape.isRow) ?? NUM_ERROR) : NA_ERROR;
 
 /** A label column (entities, periods, groups) as group indexes: not one column is #VALUE!. */
 function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: number[]; count: number }> {
@@ -58,20 +71,23 @@ function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: nu
 /** The argument at `at` as columns of the same height as y (#N/A otherwise); left out, none. */
 export function columnsAt(args: string[], context: FunctionContext, at: number, shape: Shape, prefix: string): Read<Columns> {
   if (isLeftOut(args, at)) return { columns: [], names: [] };
-  const grid = orientedGrid(args, context, at, shape.isRow);
+  const grid = orientedBlock(args, context, at, shape.isRow);
+  if (isSparse(grid)) return oversizedColumns(grid, shape);
   if (grid.length !== shape.height) return NA_ERROR;
   return numberColumns(grid, shape.hasHeader, prefix);
 }
 
 /** The label column at `at`, as tall as y (#N/A otherwise). */
 export function labelsAt(args: string[], context: FunctionContext, at: number, shape: Shape): Read<{ groups: number[]; count: number }> {
-  const grid = orientedGrid(args, context, at, shape.isRow);
+  const grid = orientedBlock(args, context, at, shape.isRow);
+  if (isSparse(grid)) return orientedHeight(grid, shape) === shape.height ? VALUE_ERROR : NA_ERROR;
   return grid.length === shape.height ? labelColumn(grid, shape.hasHeader) : NA_ERROR;
 }
 
 /** known_y: one column or one row, its name the header's or "". */
 export function yAt(args: string[], context: FunctionContext, hasHeader: boolean): Read<{ ys: number[]; yName: CellValue; shape: Shape }> {
-  const raw = cellGrid(args, context, 0);
+  const raw = cellGridUnlessOversized(args, context, 0);
+  if (isSparse(raw)) return VALUE_ERROR;
   const isRow = raw.length === 1 && (raw[0]?.length ?? 0) > 1;
   const grid = isRow ? transpose(raw) : raw;
   if (grid.some((row) => row.length !== 1)) return VALUE_ERROR;

@@ -15,7 +15,7 @@ import { referenceBlanksMarked } from "./boundBlank";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 import { blockCompleteRows, type CellBlock } from "./cellBlock";
-import { gridUnlessOversized } from "./oversizedBlock";
+import { gridUnlessOversized, type ReferenceSize } from "./oversizedBlock";
 import type { CompleteRows } from "./completeRows";
 
 export type Read<T> = T | SpreadsheetError;
@@ -73,13 +73,17 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
   return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
 }
 
+/** A grid reference's height and width as written; null for any other argument. */
+export function referenceSize(arg: string): ReferenceSize | null {
+  const bounds = isGridReference(arg) ? parseRangeBounds(arg) : null;
+  return bounds && { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
+}
+
 /** A table argument as `cellGrid` reads it, except a reference too large to lay out, kept as its stored cells. */
 export function cellGridUnlessOversized(args: string[], context: FunctionContext, index: number): CellBlock {
   const arg = requiredArg(context, args, index).trim();
-  const bounds = isGridReference(arg) ? parseRangeBounds(arg) : null;
-  const size = bounds && { rows: Math.abs(bounds.endRow - bounds.startRow) + 1, columns: Math.abs(bounds.endCol - bounds.startCol) + 1 };
   return gridUnlessOversized(
-    size,
+    referenceSize(arg),
     () => context.getSparseRangeValues?.(arg),
     () => cellGrid(args, context, index),
   );
