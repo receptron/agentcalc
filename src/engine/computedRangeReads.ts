@@ -9,6 +9,7 @@ import { blankedLiterals } from "./percentOperator";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { propagatedError } from "./formulaError";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
@@ -73,6 +74,8 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
  *  through its own readers, with names written in, so a body may come to read like the operand. */
 const mayHandCallback = (arg: string): boolean => writtenNames(arg).some((written) => isBareName(written) || written.name.toUpperCase() === "LAMBDA");
 
+const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);
+
 /** Keeps a one-cell call operand's value, calculated to decide how the call `name` is lifted, for the call's own
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
  *  once in the call (an operand written again, alone or inside another
@@ -86,17 +89,16 @@ export const operandKeeper =
     const others = args.filter((arg) => keptKey(arg) !== key);
     const lone = isCellArray(value) ? value[0]?.[0] : value;
     if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
-    if (!isSpreadsheetErrorValue(lone) && keepsOperand(text)) values.set(key, value);
+    if ((!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
   };
 
-/** Whether a whole argument of `name`'s call keeps the value its first served reading draws, for the call's later
- *  readings: it calls something that answers anew, is written once in the call, every name in it is a call `keptCall`
- *  permits and no chart, and no other argument may hand a callback whose body could come to read like it. */
-const keepsDrawn = (name: string, args: readonly string[], arg: string): boolean => {
+/** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
+ *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, and no other
+ *  argument may hand a callback whose body could come to read like it. */
+const keepsDrawn = (args: readonly string[], arg: string): boolean => {
   const key = keptKey(arg);
-  const others = args.filter((other) => keptKey(other) !== key);
-  if (!keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return false;
-  return calledNames(blankedLiterals(arg)).some(answersAnew) && keepsDrawnNames(arg);
+  if (!writtenOnce(args, key) || !keepsDrawnNames(arg)) return false;
+  return args.every((other) => keptKey(other) === key || !mayHandCallback(other));
 };
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
@@ -105,9 +107,15 @@ const keepsDrawnNames = (text: string): boolean =>
     (written) => !isBareName(written) && (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
 
-/** The keys of the whole arguments of `name`'s call that `keepsDrawn` permits. */
-export const drawnArgumentKeys = (name: string, args: readonly string[]): ReadonlySet<string> =>
-  new Set(args.filter((arg) => keepsDrawn(name, args, arg)).map(keptKey));
+const NO_KEYS: ReadonlySet<string> = new Set();
+
+/** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
+ *  first, so a call drawing nothing scans no sibling. */
+export const drawnArgumentKeys = (name: string, args: readonly string[]): ReadonlySet<string> => {
+  const drawing = args.filter(drawsAnew);
+  if (drawing.length === 0 || !keptCall(name)) return NO_KEYS;
+  return new Set(drawing.filter((arg) => keepsDrawn(args, arg)).map(keptKey));
+};
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
@@ -124,6 +132,15 @@ function fromValues(found: (text: string) => FormulaValue | undefined, enabled: 
     };
   };
 }
+
+/** A table reading of a kept error fails the call with it, as the same error bound by LET and written at a table place
+ *  does: read as a one-cell table it would be a cell a lookup passes over. */
+const tableOf =
+  <T>(project: (value: FormulaValue) => T) =>
+  (value: FormulaValue): T => {
+    if (isSpreadsheetErrorValue(value)) throw propagatedError(value.code);
+    return project(value);
+  };
 
 /** The value kept for `text`: one read ahead, or for a key in `drawnKeys` the value its first served reading draws,
  *  an error included, so no later reading of the call draws again. */
@@ -159,10 +176,17 @@ export function withComputedRanges(
     },
     evaluateValue: whole(context.evaluateValue, blankElementsAsZero),
     evaluateKeepingBlanks: kept(context.evaluateKeepingBlanks, (value) => value),
-    getCalledTableKeepingBlanks: kept(context.getCalledTableKeepingBlanks, grid),
-    getRangeGrid: whole(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
-    getRangeValuesRaw: whole(context.getRangeValuesRaw, rawCells, true),
-    getRangeValuesKeepingBlanks: whole(context.getRangeValuesKeepingBlanks, rawCells, true),
-    getCriteriaRangeCells: kept(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
+    getCalledTableKeepingBlanks: kept(context.getCalledTableKeepingBlanks, tableOf(grid)),
+    getRangeGrid: whole(
+      context.getRangeGrid,
+      tableOf((value) => grid(blankElementsAsZero(value))),
+    ),
+    getRangeValuesRaw: whole(context.getRangeValuesRaw, tableOf(rawCells), true),
+    getRangeValuesKeepingBlanks: whole(context.getRangeValuesKeepingBlanks, tableOf(rawCells), true),
+    getCriteriaRangeCells: kept(
+      context.getCriteriaRangeCells,
+      tableOf((value) => calledCriteriaCells(cellsOf(value))),
+      true,
+    ),
   };
 }

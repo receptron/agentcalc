@@ -223,7 +223,7 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
-  const tables = tablesOrNull(operands, context, errors);
+  const tables = tablesOrNull(operands, context, errors, keep);
   if (tables === null) return null;
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
@@ -240,11 +240,21 @@ export function evaluateCallOverArrays(
 const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean =>
   context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
 
-function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] | null {
+function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   try {
-    return operands.map((operand) => operandTable(operand, context, errors));
+    return operands.map((operand) => failureHandedTo(keep, operand, () => operandTable(operand, context, errors)));
   } catch (failure) {
     if (isFormulaError(failure)) return null;
+    throw failure;
+  }
+}
+
+/** `read`, a call operand's formula error handed to `keep` as the value it fails with before it is thrown on. */
+function failureHandedTo(keep: KeepOperand | undefined, { kind, text }: ArrayOperand, read: () => OperandTable): OperandTable {
+  try {
+    return read();
+  } catch (failure) {
+    if (kind === "call" && isFormulaError(failure)) keep?.(text, spreadsheetError(failure.display));
     throw failure;
   }
 }

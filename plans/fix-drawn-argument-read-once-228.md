@@ -14,7 +14,13 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
   call and every call inside the argument built-ins that read no formula text from cells, no bare name and no chart.
 - `withComputedRanges` takes those keys; the first served reading of such an argument calculates it with
   `evaluateKeepingBlanks` and keeps the value, an error included, for every later reading of the call.
-- `evaluator.ts` passes the keys for each named call.
+- `evaluator.ts` passes the keys for each named call; the draw check runs first, so a call drawing nothing scans no
+  sibling.
+- A kept error read as a table fails the call with it, as the same error written at a table place does (`LET` binds it
+  so); read as one value it is that value.
+- `arrayEvaluation.ts`: a call operand that fails while a call is lifted hands its error to the keeper, and
+  `operandKeeper` keeps the error of an operand that draws, so `IFERROR(XLOOKUP(…,drawn),…)` reads the error the lift
+  saw instead of drawing again.
 
 ## Verification
 
@@ -28,6 +34,5 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
 
 - A one-value draw (`RAND()`, `RANDBETWEEN`) at a range place: the flat range and criteria readers serve only calls that
   answer tables.
-- A drawn argument inside a larger argument, written twice, beside a callback or bare name, in a Database function, or
-  inside `IFERROR`.
+- A drawn argument inside a larger argument, written twice, beside a callback or bare name, or in a Database function.
 - An argument the evaluator lifts element by element (#546).

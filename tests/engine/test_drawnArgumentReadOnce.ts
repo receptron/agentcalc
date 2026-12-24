@@ -76,4 +76,42 @@ describe("a drawn table argument", () => {
   it("draws an argument written twice as often as before", () => assert.equal(drawsIn("=XLOOKUP(0.5,RANDARRAY(3),RANDARRAY(3),,1)"), WRITTEN_TWICE_DRAWS));
 
   it("answers a drawn error as before", () => assert.equal(answerOf("=MEDIAN(RANDARRAY(-1))"), "#VALUE!"));
+
+  it("draws a failing table argument once and answers its error", () => {
+    assert.equal(drawsIn('=SUMIF(RANDARRAY(-1),">0.3")'), 1);
+    assert.equal(answerOf('=SUMIF(RANDARRAY(-1),">0.3")'), "#VALUE!");
+  });
+});
+
+// The first draw of ERRING_DRAW on this sheet takes NA(): its error, kept, fails the call as when bound by LET, and a
+// catching call around it sees the same error.
+const ERRING_DRAW = "IF(RAND()>0.5,NA(),SEQUENCE(3))";
+// Draws taken before the call, so the erring and the succeeding first draw are both met.
+const SHIFTS = 12;
+
+describe("a drawn table argument that answers an error", () => {
+  ["IFERROR(XLOOKUP(1,A1,D),5)", "IFNA(XLOOKUP(1,A1,D),5)", "IFERROR(XLOOKUP(1,A1:A3,D),5)"].forEach((shape) => {
+    it(`answers ${shape} after any number of earlier draws as its argument bound by LET`, () => {
+      Array.from({ length: SHIFTS }, (_, shift) => "RAND()*0+".repeat(shift)).forEach((before) =>
+        assert.equal(
+          answerOf(`=${before}${shape.replace(/\bD\b/, ERRING_DRAW)}`),
+          answerOf(`=${before}LET(t,${ERRING_DRAW},${shape.replace(/\bD\b/, "t")})`),
+          before,
+        ),
+      );
+    });
+  });
+
+  [
+    "XLOOKUP(1,#,{#N/A;4;6},99)",
+    "XLOOKUP(1,#,B1:B3,99)",
+    'SUMIF(#,">0")',
+    'AVERAGEIF(#,">0")',
+    "IFERROR(XLOOKUP(1,A1,#),5)",
+    "IFNA(XLOOKUP(1,A1,#),5)",
+  ].forEach((shape) => {
+    const direct = `=${shape.replace(/\bD\b/, ERRING_DRAW)}`;
+    it(`answers ${direct} as its argument bound by LET`, () =>
+      assert.equal(answerOf(direct), answerOf(`=LET(t,${ERRING_DRAW},${shape.replace(/\bD\b/, "t")})`)));
+  });
 });
