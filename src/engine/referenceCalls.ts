@@ -19,7 +19,7 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { keepReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -227,9 +227,15 @@ const TRIM_BOTH: TrimMode = 3;
 
 /** A TRIMRANGE trim argument as a mode, 3 (both edges) when left out; #VALUE! outside 0 to 3. */
 function trimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
-  const value = numberAt(args, index, context, TRIM_BOTH);
-  if (value === undefined || isSpreadsheetErrorValue(value)) return value ?? TRIM_BOTH;
-  return trimModeOf(value) ?? VALUE_ERROR;
+  // A scope of its own, so a mode written like the range does not take what the range's reading kept.
+  enterReadAheadArgument(context.currentCell, args[index] ?? "");
+  try {
+    const value = numberAt(args, index, context, TRIM_BOTH);
+    if (value === undefined || isSpreadsheetErrorValue(value)) return value ?? TRIM_BOTH;
+    return trimModeOf(value) ?? VALUE_ERROR;
+  } finally {
+    leaveReadAheadArgument();
+  }
 }
 
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
