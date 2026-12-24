@@ -14,8 +14,6 @@ import { etasAt, identified, settled, type LogitData, type LogitFit } from "./lo
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { sampleMean } from "./sampleMean";
-import { timesPowerOfTwo } from "./scaledNumber";
-import { nearOneExponent, scaledBy } from "./pairScale";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -36,33 +34,21 @@ const weightedMoments = (design: readonly number[][], weights: readonly number[]
 /** The information matrix XᵀWX, W the weights (the means, for Poisson). */
 export const information = (design: readonly number[][], weights: readonly number[]): Matrix => design.map((left) => weightedMoments(design, weights, left));
 
-/** e^(η/2), each mean's square root: a normal double for any mean the doubles hold. */
-const rootMeans = (etas: readonly number[]): number[] => etas.map((eta) => Math.exp(eta / 2));
-
-/** The design's columns times √μ, each divided by its own power of two near its largest entry, and those exponents:
- *  products formed from them neither overflow nor round in the subnormals, however far apart the columns are. */
-function equilibratedColumns(design: readonly number[][], roots: readonly number[]): { columns: number[][]; exponents: number[] } {
-  const rooted = design.map((column) => column.map((x, row) => x * (roots[row] ?? 0)));
-  const exponents = rooted.map(nearOneExponent);
-  return { columns: rooted.map((column, j) => scaledBy(column, exponents[j] ?? 0)), exponents };
+/** The means e^η divided by the largest, so counts near the largest number neither overflow nor lose
+ *  the smaller means; the IRLS step and the identification check do not depend on that common factor. */
+function relativeMeans(etas: readonly number[]): number[] {
+  const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
+  return etas.map((eta) => Math.exp(eta - largest));
 }
 
-const gram = (columns: readonly number[][]): Matrix => columns.map((left) => columns.map((right) => dot(left, right)));
+/** y / μ from ln μ, without forming μ. */
+const countOverMean = (y: number, eta: number): number => (y === 0 ? 0 : Math.exp(Math.log(y) - eta));
 
-/** √μ times the working response η + (y − μ)/μ: √μ·(η − 1) + y/√μ, without forming μ. */
-const rootWorking = (y: number, eta: number, root: number): number => root * (eta - 1) + (y === 0 ? 0 : Math.exp(Math.log(y) - eta / 2));
-
-/** One IRLS step from the linear predictor η = ln μ: the coefficients of the weighted regression of the working
- *  response η + (y − μ)/μ, solved over the equilibrated columns and divided back by their powers of two. */
+/** One IRLS step from the linear predictor η = ln μ: the coefficients of the weighted regression of
+ *  the working response η + (y − μ)/μ. */
 function irlsStep({ ys, design }: LogitData, etas: readonly number[]): Read<number[]> {
-  const roots = rootMeans(etas);
-  const { columns, exponents } = equilibratedColumns(design, roots);
-  const covariance = inverse(gram(columns));
-  if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
-  const working = etas.map((eta, row) => rootWorking(ys[row] ?? 0, eta, roots[row] ?? 0));
-  const moments = columns.map((column) => dot(column, working));
-  const beta = covariance.map((row, j) => timesPowerOfTwo(dot(row, moments), -(exponents[j] ?? 0)));
-  return beta.every(Number.isFinite) ? beta : NUM_ERROR;
+  const working = etas.map((eta, row) => eta + countOverMean(ys[row] ?? 0, eta) - 1);
+  return weightedRegression(design, relativeMeans(etas), working);
 }
 
 /** The coefficients of the weighted least-squares regression of the working response on the
@@ -96,15 +82,15 @@ function irlsFrom(data: LogitData, etas: number[], beta: number[] | null, remain
 /** Σ y ln μ − μ − ln Γ(y + 1). */
 const logLikelihood = (ys: readonly number[], means: readonly number[]): number => ys.reduce((sum, y, row) => sum + poissonLogTerm(y, means[row] ?? 1), 0);
 
-/** The inverse information over the equilibrated columns, whether every coefficient is identified, and each column's
- *  exponent: (XᵀWX)⁻¹'s entry jk is that inverse's divided by 2^(c_j + c_k), kept so a variance past the doubles
- *  still answers its square root. */
-function fisherCovariance(design: readonly number[][], beta: readonly number[]): Read<Pick<LogitFit, "covariance" | "covarianceExponents">> {
-  const { columns, exponents } = equilibratedColumns(design, rootMeans(etasAt(design, beta)));
-  const fisher = gram(columns);
-  const covariance = inverse(fisher);
-  if (isSpreadsheetErrorValue(covariance) || !identified(fisher, covariance)) return NUM_ERROR;
-  return { covariance, covarianceExponents: exponents.map((exponent) => -exponent) };
+/** The inverse information matrix and whether every coefficient is identified, from the relative
+ *  means: (XᵀWX)⁻¹ is the relative one's inverse divided by the largest mean. */
+function fisherCovariance(design: readonly number[][], beta: readonly number[]): Read<Matrix> {
+  const etas = etasAt(design, beta);
+  const fisher = information(design, relativeMeans(etas));
+  const relative = inverse(fisher);
+  if (isSpreadsheetErrorValue(relative) || !identified(fisher, relative)) return NUM_ERROR;
+  const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
+  return relative.map((row) => row.map((value) => value * Math.exp(-largest)));
 }
 
 /** The maximum-likelihood fit, with the inverse information matrix and the log-likelihood. */
@@ -119,7 +105,7 @@ export function fitPoisson(data: LogitData): Read<LogitFit> {
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   const covariance = fisherCovariance(data.design, coefficients);
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  return { coefficients, ...covariance, logLikelihood: logLikelihood(data.ys, meansAt(data.design, coefficients)) };
+  return { coefficients, covariance, logLikelihood: logLikelihood(data.ys, meansAt(data.design, coefficients)) };
 }
 
 /** y ln(y/μ) − (y − μ), half a unit deviance (μ at y = 0), by bd0 so a close fit does not cancel. */

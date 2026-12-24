@@ -13,7 +13,6 @@ import { gridArg } from "./linest";
 import { logitDesign, zSummary } from "./logit-math";
 import { choiceAt, olsData, type OlsData } from "./ols";
 import { olsSummary, withoutHeader } from "./ols-math";
-import { nearOneExponent } from "./pairScale";
 import { fitPoisson, isCountOutcome, poissonRows } from "./poisson-math";
 import { asRegressionFailure } from "./regressionFailure";
 import type { CovarianceChoice } from "./robust-covariance-args";
@@ -36,7 +35,7 @@ const poissonHandler: FunctionHandler = (args, context) => {
   const summary = summaryArg(args, context, 4);
   if (isSpreadsheetErrorValue(summary)) return summary;
   if (!isCountOutcome(read.data.ys)) return NUM_ERROR;
-  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant, nearOneExponent);
+  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant);
   const fit = fitPoisson(data);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, poissonRows(data, fit));

@@ -1,8 +1,8 @@
-# fix: POISSON.REG, MNLOGIT, ORDLOGIT and COXPH in any units of x (#545)
+# fix: MNLOGIT, ORDLOGIT and COXPH in any units of x (#545)
 
 ## Problem
 
-POISSON.REG without a constant, MNLOGIT, ORDLOGIT and COXPH fit the x columns as given. A column far from 1 puts the
+MNLOGIT, ORDLOGIT and COXPH (and POISSON.REG without a constant, now #621) fit the x columns as given. A column far from 1 puts the
 optimiser's steps and its convergence tests at that column's scale, so the same data in other units answers a
 different fit: #511's strata at x = ±1E12 give MNLOGIT and ORDLOGIT a slope of 2/3 rather than ln 2 (per unit), and
 COXPH fits a covariate that separates the events when it is large enough, where it is `#NUM!` otherwise.
@@ -12,8 +12,7 @@ COXPH fits a covariate that separates the events when it is large enough, where 
 As `LOGIT` and GLM already do, work every x column at a power of two near 1 (`nearOneExponent`) and undo the power on
 the way out, an exact step:
 
-- POISSON.REG: pass `nearOneExponent` to `logitDesign`; `zSummary` already undoes each column's exponent, so only the
-  default scaling (which left a column without a constant alone below a large exponent) changes.
+- POISSON.REG: left on main's numerics after review (see the end of this plan, and #621).
 - MNLOGIT / ORDLOGIT: `designOf` scales each x column and records the exponents on `ClassDesign`; the summaries and
   MNLOGIT's `coef` part answer each coefficient and error through `inColumnUnits`; ORDLOGIT's thresholds carry no x and
   stay as fitted; MNLOGIT.PREDICT scales each new point by the same powers.
@@ -27,3 +26,7 @@ the way out, an exact step:
 and negative factors against the unit fit, the strata's ln 2, COXPH's separation as `#NUM!` at every scale, and
 MNLOGIT.PREDICT / COXPH.PREDICT (hazard ratio and survival) at points in the same units. The issue's cases fail on
 main; removing each scaling or unscaling turns a test red.
+
+## Review outcome: POISSON.REG left out
+
+Working POISSON.REG's x near 1 fixed #545's case, but lost fits main makes for counts near the smallest double. Each follow-up lost something else: one system exponent, a fallback that accepted separation, and per-column √μ equilibration that lost ordinary two-column fits. POISSON.REG therefore keeps main's numerics. The attempts and reproducers are in #621. The shared LOGIT/POISSON.REG change kept here is the order of inference: z, p and the interval are found in the fit's units and each cell is converted alone.
