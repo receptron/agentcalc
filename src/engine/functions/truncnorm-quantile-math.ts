@@ -180,14 +180,23 @@ function searched(equation: Equation, a: number, b: number): number {
   return nearerEnd(state, equation);
 }
 
-/** Below the smallest normal q with a lower end above LOG_TAIL_END, the root lies a subnormal step from a, across which
- *  the density is flat: y = a + q·w/CDF(a + w) for a short w. The CDF there is a subnormal too coarse to tell the
- *  doubles near the root apart, so the step is formed scaled, and held at or below the root at the smallest normal q. */
+/** The quantile at a normal q, searched on its equation. */
+function normalQuantile(q: number, a: number, b: number): number {
+  const equation = equationOf(q, a, b);
+  // The mass from 0 is 0 only at 0.
+  if (equation.fromZero && equation.target === 0) return 0;
+  return searched(equation, a, b);
+}
+
+/** Below the smallest normal q with a lower end above LOG_TAIL_END, the root lies a step of a few times the smallest
+ *  normal at most from a, across which the density is flat: y = a + q·w/CDF(a + w) for a short w. The CDF there is a
+ *  subnormal too coarse to tell the doubles near the root apart, so the step is formed scaled, and held at or below
+ *  the quantile at the smallest normal q. */
 function linearTailQuantile(q: number, a: number, b: number): number {
   if (Math.abs(a) >= LINEAR_REACH) return a;
   const probe = a + SLOPE_PROBE;
   const step = q * FLAT_SCALE * ((probe - a) / truncatedNormalTails(probe, a, b).cdf);
-  return Math.min((a * FLAT_SCALE + step) / FLAT_SCALE, searched(equationOf(LOG_TARGET_BELOW, a, b), a, b));
+  return Math.min((a * FLAT_SCALE + step) / FLAT_SCALE, normalQuantile(LOG_TARGET_BELOW, a, b));
 }
 
 /** On a flat interval the quantile interpolates, from the nearer end or, about ½, from the ends' sum, whose rounding is
@@ -210,8 +219,5 @@ export function polishedTruncnormQuantile(start: number, q: number, a: number, b
   if (!(q > 0 && q < 1 && a < b)) return start;
   if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
   if (q < LOG_TARGET_BELOW) return a <= LOG_TAIL_END ? logTailQuantile(q, a, b) : linearTailQuantile(q, a, b);
-  const equation = equationOf(q, a, b);
-  // The mass from 0 is 0 only at 0.
-  if (equation.fromZero && equation.target === 0) return 0;
-  return searched(equation, a, b);
+  return normalQuantile(q, a, b);
 }

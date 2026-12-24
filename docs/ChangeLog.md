@@ -23,7 +23,7 @@
 - Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q with a lower end above -1 could be a few steps of the
   smallest double from mpmath's root: the CDF there is itself subnormal, too coarse to tell the doubles near the root
   apart, so `=DIST("truncnorm",3*2^-1074,{-2^-1074,10},"ppf")` was 6·2^-1074 where the root rounds to 3·2^-1074. The
-  root is then a subnormal step from the lower end, across which the density is flat, so it is formed as that end plus
+  root is then a step of a few times the smallest normal double at most from the lower end, across which the density is flat, so it is formed as that end plus
   q over the density, scaled so that neither part rounds to the subnormals before the end, and held at or below the
   quantile of the smallest normal q ([#514](https://github.com/receptron/agentcalc/issues/514)).
 - Fixed: `DIST`'s `"truncnorm"` quantile at a subnormal q with a lower end at or below -1 is mpmath's root or a

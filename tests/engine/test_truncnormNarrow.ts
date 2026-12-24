@@ -395,6 +395,7 @@ const LINEAR_TAILS = [
   { a: -Number.MIN_VALUE, b: 10 },
   { a: 3 * Number.MIN_VALUE, b: 2 },
   { a: 0.5, b: 2 },
+  { a: -2.7887165234382213e-308, b: 8.03 },
 ];
 // Doubles below the y where the CDF crosses 2^-960 at which the switch sweep starts.
 const SWITCH_SPAN = 20;
