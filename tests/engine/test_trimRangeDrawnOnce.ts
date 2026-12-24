@@ -27,7 +27,7 @@ const withAndBound = (outer: (inner: string) => string, range: string, modes = "
   `LET(t,${range},${outer(`TRIMRANGE(t${modes})`)})`,
 ];
 
-const ARRAY_LEAVES = ["SEQUENCE(3)", '{1;2;""}', '""', "1"];
+const ARRAY_LEAVES = ["SEQUENCE(3)", '{1;2;""}', '""', "1", "RAND()"];
 const RANGE_LEAVES = ["A1:A12", "A1:B12", "C3:F12", "A11:A12", "Sheet2!A1:B3"];
 const CONDITIONS = ["RAND()<0.5", "RAND()>0.5", "RANDBETWEEN(0,1)=1", "TRUE", "FALSE"];
 
@@ -67,9 +67,27 @@ describe("TRIMRANGE of a range that draws", () => {
     });
   });
 
+  it("calculates a picked operand once, ahead of a mode that draws", () => {
+    [
+      ["IF(TRUE,SAMPLE({1;2;3;4;5},2),RAND())", ""],
+      ["IF(TRUE,MAP({1;1},{100;100},RANDBETWEEN),RAND())", ""],
+      ["IF(RAND()<2,RAND(),1)", ",RAND()"],
+    ].forEach(([range = "", modes]) => {
+      const [formula, bound] = withAndBound((inner) => `SUM(${inner})`, range, modes);
+      assert.deepEqual(measured(formula), measured(bound), formula);
+    });
+  });
+
+  it("answers a range decided to an error with that error, ahead of a mode it refuses", () => {
+    assert.equal(answer("=SUM(TRIMRANGE(IFS(RAND()>2,1),4))"), answer("=LET(t,IFS(RAND()>2,1),SUM(TRIMRANGE(t,4)))"));
+    assert.equal(answer("=SUM(TRIMRANGE(SWITCH(RAND(),2,1),4))"), answer("=LET(t,SWITCH(RAND(),2,1),SUM(TRIMRANGE(t,4)))"));
+    assert.equal(String(answer("=SUM(TRIMRANGE(IFS(RAND()>2,1),4))")), "#N/A");
+  });
+
   it("trims a reference a drawing choice picks as that reference", () => {
     assert.deepEqual(measured("ROWS(TRIMRANGE(IF(RAND()<2,A1:A12,1)))"), ["10", 1]);
     assert.deepEqual(measured("ROWS(TRIMRANGE(CHOOSE(RANDBETWEEN(2,2),1,A1:B12),2))"), ["10", 1]);
+    assert.deepEqual(measured("ROWS(TRIMRANGE(SWITCH(RAND()<2,TRUE,LET(t,A1:B12,t),1)))"), ["10", 1]);
   });
 
   it("reads a range that draws nothing as before", () => {
@@ -82,7 +100,7 @@ describe("TRIMRANGE of a range that draws", () => {
     const random = seededRandom(SEED);
     Array.from({ length: TRIALS }).forEach(() => {
       const range = choice(random);
-      const [formula, bound] = withAndBound(pick(random, OUTERS), range, pick(random, ["", ",1", ",2", ",3,1", ",0"]));
+      const [formula, bound] = withAndBound(pick(random, OUTERS), range, pick(random, ["", ",1", ",2", ",3,1", ",0", ",RANDBETWEEN(1,3)"]));
       const [ours, theirs] = [measured(formula), measured(bound)];
       const where = `${formula} (TRIM_SEED=${SEED})`;
       assert.equal(ours[1], theirs[1], where);

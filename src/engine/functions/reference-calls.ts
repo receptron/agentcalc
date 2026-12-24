@@ -10,6 +10,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { closingBracket, keptRangeRead, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
 import { argumentReading, referenceNamedBy } from "./chosenArgument";
+import { mayNameReference } from "../rangeArguments";
 import { evaluatesAlike } from "../answersAlike";
 import { areaCount, unionPieces } from "../referenceAreas";
 import { stripOuterParens } from "../outerParens";
@@ -52,20 +53,27 @@ function arrayAnswered(args: string[], context: FunctionContext, kept: FormulaVa
   return kept ?? (context.evaluateValue ?? context.evaluateFormula)(args[0] ?? "");
 }
 
-/** TRIMRANGE's range as the text it trims, or the one value a choice in it answered while deciding. A range that may
- *  answer anew is decided once (argumentReading), so the array reading does not take its draws again. */
+/** TRIMRANGE's range as the text it trims, or its one value: a range that may answer anew is decided once
+ *  (argumentReading); a picked operand that can answer no reference is calculated once, ahead of the modes, as the
+ *  range bound by LET is, and any other pick, or a choice left unsettled, is read as before. */
 function rangeRead(range: string, context: FunctionContext): string | { value: FormulaValue } {
   if (evaluatesAlike(range, (name) => functionRegistry.isBuiltIn(name))) return referenceNamedBy(range, context) ?? range;
   const reading = argumentReading(range, context);
   if (reading === null) return range;
-  return reading.kind === "value" ? { value: reading.value } : reading.text;
+  if (reading.kind === "value") return { value: reading.value };
+  if (reading.kind === "reference" || mayAnswerReference(reading.text)) return reading.text;
+  return { value: keptRangeRead(context).read(reading.text) };
 }
 
-/** TRIMRANGE: the cells of the reference it trims to, its range followed through IF, CHOOSE and LET. */
+// A pick naming a reference call or a range operator may answer a reference, which TRIMRANGE trims rather than reads.
+const mayAnswerReference = (text: string): boolean => mayNameReference(text) || blankedLiterals(text).includes(":");
+
+/** TRIMRANGE: the cells of the reference it trims to, its range followed through IF, CHOOSE and LET; a range decided
+ *  to an error is that error, ahead of its modes. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
   const [range = "", ...modes] = args;
   const read = rangeRead(range, context);
-  if (typeof read !== "string") return arrayAnswered(args, context, read.value);
+  if (typeof read !== "string") return isSpreadsheetErrorValue(read.value) ? read.value : arrayAnswered(args, context, read.value);
   const named = [read, ...modes];
   const reading = keptRangeRead(context);
   const reference = trimmedReference(named, context, reading.read);
