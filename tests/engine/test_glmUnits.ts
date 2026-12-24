@@ -11,7 +11,7 @@ import {
   predictorRounding,
 } from "../../src/engine/functions/glm-observed-math.ts";
 import { DEFAULT_ALPHA } from "../../src/engine/functions/glm-families.ts";
-import { constantEntry, predictorSettled, STEP_SHARE } from "../../src/engine/functions/glm-settle-math.ts";
+import { constantEntry, predictorSettled, STEP_SHARE, termSize } from "../../src/engine/functions/glm-settle-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
@@ -63,6 +63,19 @@ const UNIT_SUM_ROUNDING = 1e-14;
 const GROUP_MEAN = 4e15;
 // A mean IRLS leaves just off the edge it is drawn to.
 const EDGE_MEAN = 1e-12;
+// Codex's second group, fitted by its own column: small, then far larger than the first group's outcomes.
+const OTHER_GROUP_OUTCOMES = [10, 1e12];
+const BLOCK_SLOPE_ROW = 2;
+// Codex's Gaussian outcomes, whose IRLS weights (μ⁴ under the inverse link, μ² under the log) span many powers of ten.
+const GAUSSIAN_INVERSE_OUTCOMES = [2, 100, 5, 1];
+const GAUSSIAN_LOG_OUTCOMES = [1, 5, 1, 1000];
+// Codex's successes out of MANY_TRIALS: every row has both outcomes, the last one success short of all.
+const BOTH_OUTCOME_SUCCESSES = [1e8, 9e8, 999999999];
+// Its last mean is 1e-9 below 1, so 1 − μ, and the standard errors through it, carry rounding of eps / 1e-9.
+const NEAR_EDGE_ERROR_TOLERANCE = 1e-7;
+// Round 4's upper-edge rows: one failure in HUGE_TRIALS beside two interior rows.
+const HUGE_TRIALS = 1e15;
+const UPPER_EDGE_SUCCESSES = [HUGE_TRIALS - 1, 3e14, 4e14];
 
 /** The #511 strata: x = −s in the first three rows, +s in the last three. */
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
@@ -283,6 +296,45 @@ describe("GLM's convergence and start in any units", () => {
   });
 });
 
+describe("GLM's slow or edge-side fits in any units", () => {
+  it("settles each group against its own predictors, however large another group's", () => {
+    const formula = '=GLM(A1:A6,B1:D6,"gamma","identity",FALSE)';
+    const rows = (other: number): number[][] => [1, 2, 1, 4, other, other].map((y, row) => (row < 4 ? [y, 1, row, 0] : [y, 0, 0, 1]));
+    const [small, large] = OTHER_GROUP_OUTCOMES.map((other) => scaledSlope(formula, () => rows(other), BLOCK_SLOPE_ROW, UNIT_SCALE)[0]);
+    assert.ok(isNear(large ?? Number.NaN, small ?? Number.NaN, SETTLED_TOLERANCE), `${large} against ${small}`);
+  });
+
+  it("settles Gaussian inverse and log fits with widely spread weights the same in any units", () => {
+    const fits: [string, number[]][] = [
+      ["inverse", GAUSSIAN_INVERSE_OUTCOMES],
+      ["log", GAUSSIAN_LOG_OUTCOMES],
+    ];
+    fits.forEach(([link, ys]) => expectUnitFree(`=GLM(A1:A4,B1:B4,"gaussian","${link}")`, (scale) => scaledRows(ys, scale), SLOPE_ROW_WITH_CONSTANT));
+  });
+
+  it("polishes a binomial fit whose damping runs out beside the upper edge, in any units", () => {
+    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)';
+    const rowsAt = (scale: number): number[][] => scaledRows(BOTH_OUTCOME_SUCCESSES, scale, MANY_TRIALS);
+    const [unitSlope, unitError] = scaledSlope(formula, rowsAt, SLOPE_ROW_WITH_CONSTANT, UNIT_SCALE);
+    EDGE_SCALES.forEach((scale) => {
+      const [slope, error] = scaledSlope(formula, rowsAt, SLOPE_ROW_WITH_CONSTANT, scale);
+      assert.ok(isNear(slope, unitSlope) && isNear(error, unitError, NEAR_EDGE_ERROR_TOLERANCE), `at ${scale}: ${slope}, ${error}`);
+    });
+  });
+
+  it("answers an upper-edge intercept's standard error the same in any units, in either orientation", () => {
+    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)';
+    [false, true].forEach((complement) => {
+      const rowsAt = (scale: number): number[][] => UPPER_EDGE_SUCCESSES.map((y, row) => [complement ? HUGE_TRIALS - y : y, row * scale, HUGE_TRIALS]);
+      const unitError = numberAt(spilledBeside(formula, rowsAt(UNIT_SCALE)), 1, ERROR_COLUMN);
+      EDGE_SCALES.forEach((scale) => {
+        const error = numberAt(spilledBeside(formula, rowsAt(scale)), 1, ERROR_COLUMN);
+        assert.ok(isNear(error, unitError, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${error} against ${unitError}`);
+      });
+    });
+  });
+});
+
 describe("the observed correction", () => {
   it("has observed parts only where a finite predictor reaches the family's edge", () => {
     assert.ok(observedFor("poisson", "identity", DEFAULT_ALPHA) && observedFor("binomial", "identity", DEFAULT_ALPHA));
@@ -385,12 +437,25 @@ describe("each row's gain from a small move", () => {
 });
 
 describe("IRLS's settling and start", () => {
-  it("settles a predictor move against the largest predictor, and against 1 where the predictor is dimensionless", () => {
-    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME, -2 * TINY_OUTCOME], true), true);
-    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME / 2], true), false);
+  it("settles each row's predictor move against its own size, and against 1 where the predictor is dimensionless", () => {
+    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME], true), true);
+    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME, 0], [TINY_OUTCOME / 2, 1], true), false);
     assert.equal(predictorSettled([STEP_SHARE / 2], [TINY_OUTCOME], false), true);
+    assert.equal(predictorSettled([STEP_SHARE * 2], [TINY_OUTCOME], false), false);
+  });
+
+  it("does not settle on a move or size that is not finite", () => {
     assert.equal(predictorSettled([Number.NaN], [1], false), false);
     assert.equal(predictorSettled([0], [Number.NaN], true), false);
+    assert.equal(predictorSettled([Infinity], [Infinity], true), false);
+    assert.equal(predictorSettled([0], [Infinity], false), false);
+    assert.equal(predictorSettled([-Infinity], [1], false), false);
+  });
+
+  it("sizes a predictor by its terms' magnitudes, a missing coefficient as 0", () => {
+    assert.equal(termSize([1, 2], [3, -4]), 11);
+    assert.equal(termSize([1, 2], [3]), 3);
+    assert.equal(termSize([], []), 0);
   });
 
   it("finds a constant column in any units, and none where every column varies or is 0", () => {

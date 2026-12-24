@@ -16,7 +16,7 @@ import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
-import { constantEntry, predictorSettled } from "./glm-settle-math";
+import { constantEntry, predictorSettled, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
@@ -66,20 +66,38 @@ function meansOf({ family, link }: GlmModel, etas: readonly number[]): Read<numb
   return means.every(family.validMean) ? means : NUM_ERROR;
 }
 
-/** One IRLS step from the linear predictor η: the weighted regression of the working response. */
-function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> {
+/** The weighted regression of each row's working response at η beyond η itself, (y − μ)·g′(μ), added to `offsets`:
+ *  from the starting means the offset is η and the regression the whole step, and from a fit it is the increment, so
+ *  the solve's rounding scales with the move rather than with the coefficients. */
+function irlsSolve(data: GlmData, model: GlmModel, etas: readonly number[], offsets: readonly number[] | null): Read<number[]> {
   const means = meansOf(model, etas);
   if (isSpreadsheetErrorValue(means)) return means;
-  const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
-  return weightedRegression(data.design, irlsWeights(model, data.weights, means), working);
+  const residuals = means.map((mean, row) => ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
+  const working = offsets === null ? residuals.map((residual, row) => (etas[row] ?? 0) + residual) : residuals;
+  const solved = weightedRegression(data.design, irlsWeights(model, data.weights, means), working);
+  return isSpreadsheetErrorValue(solved) || offsets === null ? solved : solved.map((move, j) => (offsets[j] ?? 0) + move);
 }
 
-/** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it:
- *  Fisher scoring swinging around the maximum rather than closing in on it. */
-function swings(step: readonly number[], previous: readonly number[] | null): boolean {
-  if (previous === null || dot([...step], [...previous]) >= 0) return false;
-  return dot([...step], [...step]) > SWING_SHARE ** 2 * dot([...previous], [...previous]);
+/** One IRLS step from the starting means' predictor η: the weighted regression of the working response. */
+const irlsStep = (data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> => irlsSolve(data, model, etas, null);
+
+/** One IRLS step from beta, solved for its increment. */
+const irlsStepFrom = (data: GlmData, model: GlmModel, beta: readonly number[]): Read<number[]> => irlsSolve(data, model, etasAt(data.design, beta), beta);
+
+/** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring
+ *  swinging around the maximum rather than closing in on it. Both are the predictors' moves, which do not depend on
+ *  the columns' units as coefficient steps do. */
+function swings(move: readonly number[], previous: readonly number[] | null): boolean {
+  if (previous === null || dot([...move], [...previous]) >= 0) return false;
+  return dot([...move], [...move]) > SWING_SHARE ** 2 * dot([...previous], [...previous]);
 }
+
+/** Each row's predictor move from one set of coefficients to another. */
+const predictorMoves = (data: GlmData, from: readonly number[], to: readonly number[]): number[] =>
+  etasAt(
+    data.design,
+    to.map((value, j) => value - (from[j] ?? 0)),
+  );
 
 /** The move from `from` toward `target`, halved while it swings or leaves the family's means, at most
  *  `halvings` times; null when it still does. */
@@ -91,9 +109,8 @@ function dampedMove(
   previous: readonly number[] | null,
   halvings: number,
 ): number[] | null {
-  const step = target.map((value, j) => value - (from[j] ?? 0));
   const valid = !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, target)));
-  if (valid && !swings(step, previous)) return target;
+  if (valid && !swings(predictorMoves(data, from, target), previous)) return target;
   if (halvings === 0) return null;
   const halfway = target.map((value, j) => (value + (from[j] ?? 0)) / 2);
   return dampedMove(data, model, from, halfway, previous, halvings - 1);
@@ -105,22 +122,20 @@ function dampedMove(
 function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: number[] | null, remaining: number): Read<number[]> {
   // Where the observed correction decides, Fisher scoring's last step is still a candidate for it to polish.
   if (remaining === 0) return model.observed === undefined ? NUM_ERROR : beta;
-  const target = irlsStep(data, model, etasAt(data.design, beta));
+  const target = irlsStepFrom(data, model, beta);
   if (isSpreadsheetErrorValue(target)) return target;
-  const moves = etasAt(
-    data.design,
-    target.map((value, j) => value - (beta[j] ?? 0)),
+  const sizes = data.ys.map((_, row) =>
+    termSize(
+      data.design.map((column) => column[row] ?? 0),
+      target,
+    ),
   );
-  if (predictorSettled(moves, etasAt(data.design, target), model.link.carriesUnits)) return target;
+  const settledHere = predictorSettled(predictorMoves(data, beta, target), sizes, model.link.carriesUnits);
+  if (settledHere && meansInside(data, model, target)) return target;
   const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
-  if (next === null) return NUM_ERROR;
-  return irlsFrom(
-    data,
-    model,
-    next,
-    next.map((value, j) => value - (beta[j] ?? 0)),
-    remaining - 1,
-  );
+  // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.
+  if (next === null) return model.observed === undefined ? NUM_ERROR : beta;
+  return irlsFrom(data, model, next, predictorMoves(data, beta, next), remaining - 1);
 }
 
 /** The first IRLS step, from the family's starting means, then IRLS from there. */

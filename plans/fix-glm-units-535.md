@@ -33,6 +33,11 @@ edge, and only rounding decided which side it landed.
   settle alike in any units; the start fallback finds a constant column in any units; polishing reads each row's
   likelihood gain from the step's predictor move, summed exactly, so a gain below what two whole log-likelihoods
   resolve still counts; an accepted fit takes one more observed step, settling it to rounding.
+- Round 5: each row's move is read against that row's own size Σ|x·β| rather than the largest predictor, so one
+  group's magnitude no longer loosens another's; IRLS solves each step for its increment, so the solve's rounding
+  scales with the move rather than with the coefficients (Gaussian inverse and log fits with widely spread weights
+  had stalled above the settling room); swings compare predictor moves; where an observed model's halvings run out
+  beside the edge, the last feasible iterate goes to the observed correction rather than to #NUM!.
 - Earlier rounds tried a mean within the predictor's rounding of the edge, score stationarity relative to each
   row's room, and per-row mean settling under Fisher scoring. Review defeated each: IRLS settles true edge maxima
   far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and

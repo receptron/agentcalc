@@ -11,6 +11,7 @@
 import type { FamilyName } from "./glm-families";
 import type { LinkName } from "./glm-links";
 import type { Matrix } from "./matrix-math";
+import { termSize } from "./glm-settle-math";
 
 // An interior fit's remaining correction is far below this share of a row's room; at a maximum on the edge it is about
 // the whole room.
@@ -127,7 +128,7 @@ const PREDICTOR_ROUNDINGS = 4;
 
 /** The rounding a row's linear predictor carries: Σ|x·β|, in ulps per term. */
 export const predictorRounding = (entries: readonly number[], coefficients: readonly number[]): number =>
-  PREDICTOR_ROUNDINGS * Number.EPSILON * entries.reduce((total, entry, j) => total + Math.abs(entry * (coefficients[j] ?? 0)), 0);
+  PREDICTOR_ROUNDINGS * Number.EPSILON * termSize(entries, coefficients);
 
 // The ulps of rounding each term of a score sum is allowed.
 const SCORE_ROUNDINGS = 4;
