@@ -142,6 +142,13 @@
     },
     {
       "kind": "integrate",
+      "formula": "=INTEGRATE(LAMBDA(x, 1/((1+x)*(1+x)*(1+x)*(1+x))), 0, \"inf\")",
+      "value": 0.33333333333333337,
+      "abserr": 3.700743415417189e-15,
+      "pieces": 1
+    },
+    {
+      "kind": "integrate",
       "formula": "=INTEGRATE(LAMBDA(x, 0.5*TANH(2*x+1) - 0.5*COSH(-2*x-0.5)*(2*x^2+2*x+1.5) + 2*3^(-0.5*x+0.5)), 3.18, -2.49)",
       "value": 2629.9477040591473,
       "abserr": 3.285493964971841e-5,

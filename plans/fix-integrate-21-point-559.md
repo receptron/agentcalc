@@ -20,7 +20,11 @@ value that missed it.
 - Each piece's sums are added in QUADPACK's order (centre first; QK21's Gauss pairs, then the rest; QK15I's from the
   ends inward; the spread from the ends inward), so a one-piece answer matches `quad` bit for bit where the integrand's
   values do.
-- `INTEGRATE2` integrates through the same function, as scipy's `dblquad` calls `quad`.
+- A pair of samples whose sum alone would pass the largest double is weighted one by one, as the earlier sum by point
+  did, so `1E+308*x*x` over [−1, 1] keeps its value.
+- A sample on a mapped infinite range is divided by t twice, as QK15I divides it, not by t² once.
+- `INTEGRATE2` integrates through the same function, as scipy's `dblquad` calls `quad`. Its budget of evaluations is
+  doubled: the 21-point rule at both levels needs about twice the samples on an edge singularity such as √(xy).
 
 ## Tests
 
@@ -28,3 +32,6 @@ value that missed it.
   summed. Where `quad` sums one piece, the engine's error estimate must be `quad`'s abserr to rounding, which pins the
   rule. The issue's integrand fails the existing "within the two error estimates" check under the 15-point rule.
 - The interval-budget test counts the 21 points of a finite piece.
+- Integrands whose samples round alike in both (polynomials, a rational one on [0, ∞)) answer `quad`'s double.
+- `1E+308*x*x` over [−1, 1] is finite and over [−2, 2] `#NUM!`; `√(xy)` and `√x + √y` settle within `INTEGRATE2`'s
+  budget.

@@ -82,6 +82,10 @@ function quadpackError(difference: number, absolute: number, spread: number): nu
   return absolute > UNDERFLOW / ROUNDOFF ? Math.max(ROUNDOFF * absolute, scaled) : scaled;
 }
 
+/** w·(left + right) as QUADPACK forms it, or w·left + w·right where the pair's sum alone would pass the largest double. */
+const weightedPair = (weight: number, left: number, right: number): number =>
+  Number.isFinite(left + right) ? weight * (left + right) : weight * left + weight * right;
+
 interface RuleSums {
   kronrod: number;
   gauss: number;
@@ -100,9 +104,9 @@ function ruleSums({ kronrodWeights, gaussWeights, order }: KronrodRule, values: 
   return order.reduce((sum, node) => {
     const [kronrodWeight, gaussWeight, [left, right]] = [kronrodWeights[node] ?? 0, gaussWeights[node] ?? 0, [at(2 * node), at(2 * node + 1)]];
     return {
-      kronrod: sum.kronrod + kronrodWeight * (left + right),
-      gauss: sum.gauss + gaussWeight * (left + right),
-      absolute: sum.absolute + kronrodWeight * (Math.abs(left) + Math.abs(right)),
+      kronrod: sum.kronrod + weightedPair(kronrodWeight, left, right),
+      gauss: sum.gauss + weightedPair(gaussWeight, left, right),
+      absolute: sum.absolute + weightedPair(kronrodWeight, Math.abs(left), Math.abs(right)),
     };
   }, start);
 }
@@ -112,7 +116,7 @@ function spreadSum({ kronrodWeights, order }: KronrodRule, values: readonly numb
   const centre = order.length;
   const away = (index: number): number => Math.abs((values[index] ?? 0) - mean);
   return pairIndices(kronrodWeights).reduce(
-    (sum, node) => sum + (kronrodWeights[node] ?? 0) * (away(2 * node) + away(2 * node + 1)),
+    (sum, node) => sum + weightedPair(kronrodWeights[node] ?? 0, away(2 * node), away(2 * node + 1)),
     (kronrodWeights[centre] ?? 0) * away(2 * centre),
   );
 }
@@ -170,8 +174,8 @@ function refined(pieces: Piece[], f: Integrand, tolerance: number, meter: WorkMe
   return isSpreadsheetErrorValue(split) ? split : refined(pieces.toSpliced(worst, 1, ...split), f, tolerance, meter);
 }
 
-/** A sample at x = a ± (1 − t)/t scaled by dx/dt = 1/t². */
-const scaled = (value: Read<number>, t: number): Read<number> => (isSpreadsheetErrorValue(value) ? value : value / (t * t));
+/** A sample at x = a ± (1 − t)/t scaled by dx/dt = 1/t², divided by t twice as QUADPACK's QK15I does. */
+const scaled = (value: Read<number>, t: number): Read<number> => (isSpreadsheetErrorValue(value) ? value : value / t / t);
 
 /** How far from the finite limit t in (0, 1] maps: (1 − t)/t. */
 const away = (t: number): number => (1 - t) / t;

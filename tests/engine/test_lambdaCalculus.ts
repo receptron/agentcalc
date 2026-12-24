@@ -87,6 +87,24 @@ describe("INTEGRATE agrees with scipy's quad within the two error estimates", ()
   });
 });
 
+// Integrands whose samples the engine and Python round alike, so one piece summed in QUADPACK's order is quad's double.
+const SAME_SAMPLES = [
+  "=INTEGRATE(LAMBDA(x, x^2), 0, 1)",
+  "=INTEGRATE(LAMBDA(x, x^3-2*x), 3, -2)",
+  "=INTEGRATE(LAMBDA(x, 1E-12*x), 0, 1)",
+  '=INTEGRATE(LAMBDA(x, 1/((1+x)*(1+x)*(1+x)*(1+x))), 0, "inf")',
+];
+
+describe("INTEGRATE answers quad's double where quad sums one piece of samples rounded alike", () => {
+  SAME_SAMPLES.forEach((formula) => {
+    it(formula, () => {
+      const reference = cases.find((candidate) => candidate.formula === formula);
+      assert.ok(reference?.kind === "integrate" && reference.pieces === 1, formula);
+      assert.equal(formulaValue(formula), reference.value);
+    });
+  });
+});
+
 describe("ROOT agrees with brentq and root_scalar's secant method within their tolerance", () => {
   cases.forEach((reference) => {
     if (reference.kind !== "root") return;
@@ -143,6 +161,10 @@ describe("INTEGRATE's limits, tolerance and part", () => {
     });
     assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, x), 1, 0)"), -0.5);
     assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, x), 2, 2)"), 0);
+    // A pair of samples whose sum alone passes the largest double is weighted one by one; a total past it is still #NUM!.
+    const huge = formulaValue("=INTEGRATE(LAMBDA(x, 1E+308*x*x), -1, 1)");
+    assert.ok(typeof huge === "number" && Math.abs(huge - (2 / 3) * 1e308) <= 1e-12 * huge, String(huge));
+    assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, 1E+308*x*x), -2, 2)"), "#NUM!");
     const line = formulaValue('=INTEGRATE(LAMBDA(x, x*EXP(-(x^2))), "-inf", "inf")');
     assert.ok(typeof line === "number" && Math.abs(line) < 1e-12, String(line));
   });

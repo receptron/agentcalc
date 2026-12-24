@@ -50,6 +50,7 @@ INTEGRALS = [
     ("LAMBDA(x, 1E-12*x)", lambda x: 1e-12 * x, 0, 1),
     ("LAMBDA(x, 1E+12*COS(x))", lambda x: 1e12 * math.cos(x), 0, 1),
     ("LAMBDA(x, x^30)", lambda x: x**30, 0, 1),
+    ("LAMBDA(x, 1/((1+x)*(1+x)*(1+x)*(1+x)))", lambda x: 1 / ((1 + x) * (1 + x) * (1 + x) * (1 + x)), 0, "inf"),
     (
         "LAMBDA(x, 0.5*TANH(2*x+1) - 0.5*COSH(-2*x-0.5)*(2*x^2+2*x+1.5) + 2*3^(-0.5*x+0.5))",
         lambda x: 0.5 * math.tanh(2 * x + 1) - 0.5 * math.cosh(-2 * x - 0.5) * (2 * x**2 + 2 * x + 1.5) + 2 * 3 ** (-0.5 * x + 0.5),
