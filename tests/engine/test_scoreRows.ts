@@ -26,9 +26,6 @@ const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
 // Weights alternately this power of two and its reciprocal: whole numbers twice its bits wide at the lowest one.
 const WIDE_WEIGHT = 2 ** 1000;
-// Wider than the span one coordinate's scores can share a power-of-two shift across, so its Gram entry takes pieces; its
-// square, restored, is below the normal doubles.
-const PAST_SHARED_SPAN = 530;
 const LONGEST_QUOTIENT_BITS = 3000;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
@@ -238,14 +235,14 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
       [-10, 20],
     ]);
     const huge = [[{ mantissa: 1, exponent: 600 }], [{ mantissa: -1, exponent: 600 }]];
-    assert.equal(weightedGram(huge, [1, 1], 1, 2 ** -200)?.[0]?.[0], 2 ** 1001);
+    assert.equal(weightedGram(huge, [1, 1], 1, 2 ** -200)[0]?.[0], 2 ** 1001);
     const tiny = { mantissa: 1, exponent: -500 };
     const cancelling = [
       [plain(1e200), plain(1e200)],
       [plain(-1e200), plain(1e200)],
       [tiny, tiny],
     ];
-    assert.equal(weightedGram(cancelling, [1, 1, 1], 2, 1)?.[0]?.[1], 2 ** -1000);
+    assert.equal(weightedGram(cancelling, [1, 1, 1], 2, 1)[0]?.[1], 2 ** -1000);
   });
 
   it("shifts each coordinate by its own power of two, so coordinates far apart in scale keep their products", () => {
@@ -261,27 +258,29 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
     );
   });
 
-  it("sums from exact pieces up to their budget of rows, and past it leaves the matrix to the doubles (#595)", () => {
-    const wide = (count: number): ScaledNumber[][] =>
-      Array.from({ length: count }, (_, i) => [{ mantissa: i % 2 === 0 ? 1 : 3, exponent: i % 2 === 0 ? 0 : -PAST_SHARED_SPAN }]);
-    const within = wide(PIECES_ROW_BUDGET);
-    assert.ok(weightedGram(within, unitWeights(within.length), 1, 1) !== null);
-    const past = wide(PIECES_ROW_BUDGET + 1);
-    assert.equal(weightedGram(past, unitWeights(past.length), 1, 1), null);
-  });
-
-  it("charges each entry a wide coordinate enters, and each restore that underflows (#595)", () => {
-    const tiny = { mantissa: 1, exponent: -PAST_SHARED_SPAN };
-    const one = { mantissa: 1, exponent: 0 };
-    const gramOf = (count: number, row: (i: number) => ScaledNumber[]): number[][] | null => {
-      const rows = Array.from({ length: count }, (_, i) => row(i));
-      return weightedGram(rows, unitWeights(count), 2, 1);
+  it("charges each entry summed from exact pieces its rows, and sums one the budget cannot pay in floating point (#595)", () => {
+    const scaled = (value: number): ScaledNumber => ({ mantissa: value === 0 ? 0 : 1, exponent: value === 0 ? 0 : Math.log2(Math.abs(value)) });
+    const signed = (value: number, negative: boolean): ScaledNumber => ({ ...scaled(value), mantissa: negative ? -1 : scaled(value).mantissa });
+    const padded = (rows: ScaledNumber[][], count: number): ScaledNumber[][] =>
+      Array.from({ length: count }, (_, i) => rows[i] ?? rows[0]?.map(() => scaled(0)) ?? []);
+    const unsharedFirst = [
+      [scaled(2 ** 300), scaled(1)],
+      [scaled(2 ** 300), signed(1, true)],
+      [scaled(2 ** -900), scaled(1)],
+    ];
+    const half = PIECES_ROW_BUDGET / 2;
+    const crossOf = (count: number): number | undefined => weightedGram(padded(unsharedFirst, count), unitWeights(count), 2, 1)[0]?.[1];
+    assert.deepEqual([crossOf(half), crossOf(half + 1)], [2 ** -900, 0]);
+    const underflowingFirst = [
+      [scaled(2 ** -512), scaled(2 ** 500)],
+      [scaled(2 ** -512), scaled(2 ** 500)],
+      [scaled(2 ** -520), scaled(2 ** -100)],
+    ];
+    const third = Math.floor(PIECES_ROW_BUDGET / 3);
+    const lastOf = (count: number): number | undefined => {
+      const weights = Array.from({ length: count }, (_, i) => (i === 1 ? -1 : 1));
+      return weightedGram(padded(underflowingFirst, count), weights, 2, 1)[1]?.[1];
     };
-    const wideBeside = (i: number): ScaledNumber[] => [i % 2 === 0 ? one : tiny, one];
-    assert.ok(gramOf(PIECES_ROW_BUDGET / 2, wideBeside) !== null);
-    assert.equal(gramOf(PIECES_ROW_BUDGET / 2 + 1, wideBeside), null);
-    const underflowing = (): ScaledNumber[] => [tiny, one];
-    assert.ok(gramOf(PIECES_ROW_BUDGET, underflowing) !== null);
-    assert.equal(gramOf(PIECES_ROW_BUDGET + 1, underflowing), null);
+    assert.deepEqual([lastOf(third), lastOf(third + 1)], [2 ** -200, 0]);
   });
 });
