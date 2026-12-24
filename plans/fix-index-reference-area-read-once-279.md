@@ -11,7 +11,8 @@ area_num for its error, then sees the positions lift and leaves the call to be t
 
 - `readAheadValues.ts` (new): a reader opens a scope around its reading of one argument and its calculation of that
   same argument, and nothing else (`referenced` in `workbook-info.ts`, which `ISREF`, `CELL` and AGGREGATE's k read
-  through; ROWS / COLUMNS in `lookup.ts`; AREAS in `reference-calls.ts`). What is PERMITTED, all else refused:
+  through; ROWS / COLUMNS in `lookup.ts`; AREAS in `reference-calls.ts`), entering and leaving it in place so a chain
+  of readers across cells costs no more stack than on main. What is PERMITTED, all else refused:
   - a value is kept only in such a scope, and only where the argument is the INDEX call itself (case and spaces aside).
     Any other INDEX evaluated while the argument is calculated is written within that call, so it is never written
     alike and cannot take the value;
@@ -32,8 +33,9 @@ area_num for its error, then sees the positions lift and leaves the call to be t
   `TRIMRANGE`), keep nothing and draw as on main.
 - An area that reads ahead to an error is kept by no one, since that error is then the answer for most readers; where a
   reader still takes the call element by element (AGGREGATE's k with area 0) it is drawn again, as on main.
-- A range ending in the call (`A1:INDEX(…)`, which answers `#VALUE!`), and positions written as a bare range
-  (`INDEX(u,A1:A2,1,area)`), are read as on main.
+- A range ending in the call (`A1:INDEX(…)`, which answers `#VALUE!`), positions written as a bare range
+  (`INDEX(u,A1:A2,1,area)`), and positions the evaluator rewrites before taking the call element by element
+  (`{1;2}+0*INDEX(A1,1)`, whose rewritten call no longer matches the key) are read as on main.
 - The other residuals listed on #279.
 
 ## Verification

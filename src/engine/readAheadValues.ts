@@ -21,14 +21,16 @@ const scopes: Scope[] = [];
 /** `text` as an argument and a call are compared: case and spaces aside. */
 const comparable = (text: string): string => text.replace(/\s+/g, "").toUpperCase();
 
-/** `read`, a reader's reading and calculation of its argument `argument`, with the values read ahead kept until it ends. */
-export function withReadAheadArgument<T>(cell: CellCoordinates | undefined, argument: string, read: () => T): T {
+/** Opens the scope of a reader's reading and calculation of its argument `argument`; the reader closes it with
+ *  `leaveReadAheadArgument` in a `finally`. Entered in place, not through a callback, so a chain of readers across
+ *  cells costs no more stack than it did. */
+export function enterReadAheadArgument(cell: CellCoordinates | undefined, argument: string): void {
   scopes.push({ cell, argument: comparable(argument) });
-  try {
-    return read();
-  } finally {
-    scopes.pop();
-  }
+}
+
+/** Closes the innermost scope, with the values kept in it. */
+export function leaveReadAheadArgument(): void {
+  scopes.pop();
 }
 
 /** The key an argument is kept under: the call's name, the argument's place and every argument as written. */
@@ -44,6 +46,12 @@ export function keepReadAhead(cell: CellCoordinates | undefined, key: string, va
   const queue = kept.get(key);
   if (queue) queue.push(value);
   else kept.set(key, [value]);
+}
+
+/** Whether the innermost scope, the cell being calculated's, keeps any value: most calculations never look further. */
+export function keepsReadAhead(cell: CellCoordinates | undefined): boolean {
+  const scope = scopes.at(-1);
+  return cell !== undefined && scope?.cell === cell && scope.kept !== undefined && [...scope.kept.values()].some((queue) => queue.length > 0);
 }
 
 /** The earliest value kept under `key` in the innermost scope, the cell being calculated's, taken now; else undefined. */

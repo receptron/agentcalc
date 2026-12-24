@@ -15,7 +15,7 @@ import { stripOuterParens } from "../outerParens";
 import { parseFunctionArgs } from "../expressionText";
 import { blankedLiterals } from "../percentOperator";
 import type { FormulaValue } from "../types";
-import { withReadAheadArgument } from "../readAheadValues";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 /** The cells a resolved reference names, read as the reference written there reads, or the error it
  *  resolved to. */
@@ -125,19 +125,19 @@ function indexAreas(text: string, context: FunctionContext): FormulaValue {
 /** AREAS(reference): its number of areas; an error the argument is, or #VALUE! for no reference. */
 const areasHandler: FunctionHandler = (args, context) => {
   const written = requiredArg(context, args, 0);
-  return withReadAheadArgument(context.currentCell, written, () => areasOf(written, context));
+  enterReadAheadArgument(context.currentCell, written);
+  try {
+    const reference = namedReference(written, context);
+    if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+    const count = areaCount(reference);
+    if (count !== null) return count;
+    if (indexCallArguments(reference) !== null) return indexAreas(reference, context);
+    const value = context.evaluateFormula(reference);
+    return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
+  } finally {
+    leaveReadAheadArgument();
+  }
 };
-
-/** AREAS' answer for the argument written `written`. */
-function areasOf(written: string, context: FunctionContext): FormulaValue {
-  const reference = namedReference(written, context);
-  if (isSpreadsheetError(reference)) return spreadsheetError(reference);
-  const count = areaCount(reference);
-  if (count !== null) return count;
-  if (indexCallArguments(reference) !== null) return indexAreas(reference, context);
-  const value = context.evaluateFormula(reference);
-  return isSpreadsheetErrorValue(value) ? value : VALUE_ERROR;
-}
 
 functionRegistry.register({
   name: "AREAS",

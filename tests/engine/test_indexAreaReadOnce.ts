@@ -91,6 +91,7 @@ describe("INDEX over a union read as a reference where the reader's argument is 
       [`=IFERROR(OFFSET(${rows},0,0),0)+SUM(${rows})`, [HIGH, LOW, LOW], [[3]], 3],
       [`=TRIMRANGE(${rows},SUM(${rows})-3)`, [HIGH, LOW, LOW, LOW], [[1], [2]], 4],
       [`=TRIMRANGE(${one},${one})`, [HIGH, LOW, LOW, LOW], [[1]], 4],
+      [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1;2}+0*INDEX(A1,1),1,${DRAWN_AREA}))`, [HIGH, LOW], [[4], [3]], 2],
       [`=TRIMRANGE(${added.replace("%", UNION)},${added.replace("%", '(INDIRECT("A1:A2"),A3:A4)')},IF(TRUE,1,1))`, [LOW, HIGH, HIGH, HIGH], [[3]], 4],
     ];
     cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: count }, formula));
