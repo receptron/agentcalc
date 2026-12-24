@@ -68,6 +68,17 @@ export function gcdMod(a: readonly number[], b: readonly number[], p: number): M
   return state.a;
 }
 
+// The largest prime below 2^26, so every product of two residues is an exact double.
+export const COPRIMALITY_PRIME = 67108859;
+
+/** Whether integer polynomials a and b are proved coprime modulo COPRIMALITY_PRIME: a common factor over the integers
+ *  stays one modulo a prime dividing neither leading coefficient, so a constant gcd there proves them coprime. False
+ *  where it cannot tell. */
+export function integersProvedCoprime(a: readonly bigint[], b: readonly bigint[]): boolean {
+  const [left, right] = [fromCoefficients(a, COPRIMALITY_PRIME), fromCoefficients(b, COPRIMALITY_PRIME)];
+  return left.length === a.length && right.length === b.length && gcdMod(left, right, COPRIMALITY_PRIME).length === 1;
+}
+
 /** s and t with s·a + t·b ≡ 1 (mod p), for a and b coprime mod p. */
 export function bezoutMod(a: readonly number[], b: readonly number[], p: number): { s: ModularPolynomial; t: ModularPolynomial } {
   const state: Record<"r0" | "r1" | "s0" | "s1" | "t0" | "t1", ModularPolynomial> = { r0: trimMod(a), r1: trimMod(b), s0: [1], s1: [], t0: [], t1: [1] };
