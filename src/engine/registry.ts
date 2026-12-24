@@ -443,7 +443,7 @@ export function answersTable(text: string): boolean {
 }
 
 /** Whether `text` is one range chain with an operand that is no reference (rangeOperands.ts): no table. */
-const isRangeWithNonReferenceText = (text: string): boolean => text.includes(":") && isRangeWithNonReference(formulaTokens(text, SPREADSHEET_ERRORS));
+export const isRangeWithNonReferenceText = (text: string): boolean => text.includes(":") && isRangeWithNonReference(formulaTokens(text, SPREADSHEET_ERRORS));
 
 const FUNCTION_NAME = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
 
