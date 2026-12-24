@@ -2,8 +2,8 @@
 // order, ahead of the call. Each may answer anew and can answer only a value.
 
 import { blankedLiterals } from "./percentOperator";
-import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
-import { evaluatesAlike } from "./answersAlike";
+import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
+import { answersAnew, calledNames, evaluatesAlike } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { keepsReadingOf } from "./aggregateCalculated";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
@@ -63,23 +63,36 @@ function writesGroupedList(text: string, blanked: string): boolean {
   });
 }
 
-/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function) and can answer only a value: it
+/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function, and no unknown function) and
+ *  can answer only a value: it
  *  writes no range, spill, sheet or grouped list (a union) outside a workbook function's arguments, chooses no callable,
  *  draws no chart, and every other name in it is one `keepsReading` permits, or no reference is written at all, so a
  *  choice or lookup in it picks only values. Error literals are no reference sign. */
 export function isDrawnValue(text: string): boolean {
-  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) || choosesCallables(text, isFunctionValueName)) return false;
-  const blanked = blankedLiterals(text);
-  const outside = workbookArgumentsBlanked(text, blanked);
-  if (REFERENCE_SIGN.test(outside.replace(ERROR_LITERAL, "")) || writesGroupedList(text, outside)) return false;
-  if (writtenNames(text).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return false;
-  const names = builtInNames(text).filter((written) => outside[written.start] !== " ");
+  // Each error literal blanked at its width, so a name written after one (`#N/A/FOO(1)`) is still read.
+  const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
+  if (!callsADraw(scanned) || choosesCallables(text, isFunctionValueName)) return false;
+  const blanked = blankedLiterals(scanned);
+  const outside = workbookArgumentsBlanked(scanned, blanked);
+  if (REFERENCE_SIGN.test(outside) || writesGroupedList(scanned, outside)) return false;
+  if (writtenNames(scanned).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return false;
+  const names = builtInNames(scanned).filter((written) => outside[written.start] !== " ");
   return names.every(keepsReadingOf) || names.every(namesNoReference);
+}
+
+/** Whether `text` calls a drawing built-in or a workbook function, and every other call it makes is a built-in one. */
+function callsADraw(text: string): boolean {
+  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
+  const called = calledNames(blankedLiterals(text));
+  const known = (name: string): boolean => functionRegistry.isBuiltIn(name) || isWorkbookCall(name);
+  return called.every(known) && called.some((name) => answersAnew(name) || isWorkbookCall(name));
 }
 
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;
  *  none when any argument that may answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
 export function drawnPlaces(args: readonly string[], first: number): number[] {
   const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
+  // A function handed by name may draw when the call runs it, after the drawn arguments.
+  if (args.slice(first).some(mayHandCallback)) return [];
   return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
 }

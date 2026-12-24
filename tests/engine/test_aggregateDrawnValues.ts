@@ -53,6 +53,8 @@ describe("isDrawnValue", () => {
       "RANDARRAY(2)*SUM(A1:A2)",
       "IF(RAND()<0.5,5,LAMBDA(2))",
       "LET(z,RANDARRAY(2),z)",
+      "#N/A/FOO(1)+RAND()",
+      'IFERROR(#N/A/INDIRECT("A1"),RAND())',
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
   });

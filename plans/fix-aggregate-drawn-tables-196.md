@@ -19,8 +19,10 @@ and the draw a trailing `RAND()` follows):
 through the same mechanism:
 
 - `aggregateDrawnValues.ts` `drawnPlaces`: the arguments that may answer anew (`evaluatesAlike` false), but only when
-  every one of them can answer only a value (`isDrawnValue`); otherwise none, and the call reads all its arguments as
-  before. `isDrawnValue` permits a text that writes no range, spill, sheet or grouped list outside a workbook
+  every one of them passes `isDrawnValue` and no argument hands a function by name or a LAMBDA (which may draw when
+  the call runs it); otherwise none, and the call reads all its arguments as before. The guarantee is limited to calls
+  so admitted. `isDrawnValue` permits a text that calls a drawing built-in or a workbook function and no unknown function
+  (error literals blanked at their width, so a name after one is read), writes no range, spill, sheet or grouped list outside a workbook
   function's arguments (what such a call is given cannot make it answer a reference; error literals are no reference
   sign; `IF (` is a call), chooses no callable (LET keeps such a choice as text), draws no chart, and in which every
   other name is one `keepsReading` permits, or no reference is written at all (so a choice or lookup in it picks only
@@ -44,6 +46,9 @@ does with it, and the answer equals its `LET` form; only texts that answer alike
   beside a call that may answer one (`RANDARRAY(2)*SUM(A1:A2)`, `RANDARRAY(2)+INDEX(A1,1)`), names a LAMBDA's
   parameters or a local LET name (`MAP(RANDARRAY(2),LAMBDA(z,z))`, `LET(z,RANDARRAY(2),z)`), chooses a callable, or
   draws a chart. Recorded in a follow-up issue.
+- Existing differences from `LET` that this change does not touch: a drawing choice of a workbook call over a union
+  (`IF(RAND()>0,2,K((A1,B1)))`, resolved by the union reading first) and a LAMBDA in brackets (`(LAMBDA(RAND()))`)
+  answer as on main.
 
 ## Verification
 
