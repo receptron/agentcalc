@@ -123,18 +123,26 @@ const logCdfEquation = (q: number, a: number, b: number): Equation => ({
 
 /** The root of ln CDF = ln q, held at or below the CDF equation's root at the smallest normal q, so that the quantile
  *  cannot fall where the two equations meet. */
-const logTailQuantile = (q: number, a: number, b: number): number =>
-  Math.min(searched(logCdfEquation(q, a, b), a, b), searched(equationOf(LOG_TARGET_BELOW, a, b), a, b));
+const logTailQuantile = (q: number, a: number, b: number): number => Math.min(searched(logCdfEquation(q, a, b), a, b), normalQuantile(LOG_TARGET_BELOW, a, b));
+
+/** Across 0, the part whose equation q is solved on: the lower tail, the mass from 0, or the upper tail. */
+type Part = "lower" | "middle" | "upper";
+
+/** Across 0, the lower tail where q's share of the mass is within a quarter of the lower half's, the upper likewise,
+ *  else the middle. Each test rounds monotonically in q, so the parts follow one another in q's order. */
+function partOf(q: number, halves: Halves): Part {
+  const total = halves.below + halves.above;
+  if (q * total <= TAIL_SHARE * halves.below) return "lower";
+  return (1 - q) * total <= TAIL_SHARE * halves.above ? "upper" : "middle";
+}
 
 /** The CDF at q from the lower part; the SF at 1 − q from the upper; across 0 the mass from 0
  *  where y is near 0. */
 function equationOf(q: number, a: number, b: number): Equation {
   if (!(a < 0 && b > 0)) return tailEquation(q, a, b, q <= HALF);
   const halves = halvesOf(a, b);
-  const total = halves.below + halves.above;
-  if (q * total <= TAIL_SHARE * halves.below) return tailEquation(q, a, b, true);
-  if ((1 - q) * total <= TAIL_SHARE * halves.above) return tailEquation(q, a, b, false);
-  return fromZeroEquation(q, halves);
+  const part = partOf(q, halves);
+  return part === "middle" ? fromZeroEquation(q, halves) : tailEquation(q, a, b, part === "lower");
 }
 
 /** A double's place in the doubles' order, so that halving places halves the doubles between two ends. */
@@ -180,13 +188,47 @@ function searched(equation: Equation, a: number, b: number): number {
   return nearerEnd(state, equation);
 }
 
-/** The quantile at a normal q, searched on its equation. */
-function normalQuantile(q: number, a: number, b: number): number {
+/** The root of q's own equation. */
+function rootOf(q: number, a: number, b: number): number {
   const equation = equationOf(q, a, b);
   // The mass from 0 is 0 only at 0.
   if (equation.fromZero && equation.target === 0) return 0;
   return searched(equation, a, b);
 }
+
+/** The largest q in [0, 1] that `holds` (true up to a point, then false), found by halving in the doubles' order. */
+function lastHolding(holds: (q: number) => boolean): number {
+  const bracket = { low: 0, high: 1 };
+  while (ordinalOf(bracket.high) - ordinalOf(bracket.low) > 1n) {
+    const middle = orderMiddle(bracket.low, bracket.high);
+    Object.assign(bracket, holds(middle) ? { low: middle } : { high: middle });
+  }
+  return holds(bracket.high) ? bracket.high : bracket.low;
+}
+
+const nextUp = (x: number): number => doubleAt(ordinalOf(x) + 1n);
+
+/** Across 0, each part's equation rounds its target its own way, so the root at the last q of one part may pass the
+ *  root at the first q of the next. A tail's root is held at or below the next part's first root (the lower tail) or
+ *  at or above the previous part's last root (the upper), so that the quantile cannot fall where two parts meet. */
+function acrossZeroQuantile(q: number, a: number, b: number): number {
+  const halves = halvesOf(a, b);
+  const part = partOf(q, halves);
+  if (part === "lower") return Math.min(rootOf(q, a, b), rootOf(nextUp(lastHolding((p) => partOf(p, halves) === "lower")), a, b));
+  if (part === "upper")
+    return Math.max(
+      rootOf(q, a, b),
+      rootOf(
+        lastHolding((p) => partOf(p, halves) !== "upper"),
+        a,
+        b,
+      ),
+    );
+  return rootOf(q, a, b);
+}
+
+/** The quantile at a normal q, searched on its equation. */
+const normalQuantile = (q: number, a: number, b: number): number => (a < 0 && b > 0 ? acrossZeroQuantile(q, a, b) : rootOf(q, a, b));
 
 /** Below the smallest normal q with a lower end above LOG_TAIL_END, the root lies a step of a few times the smallest
  *  normal at most from a, across which the density is flat: y = a + q·w/CDF(a + w) for a short w. The CDF there is a
