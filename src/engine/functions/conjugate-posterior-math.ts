@@ -6,10 +6,11 @@
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../spreadsheet-errors";
-import { cappedStudentCritical, isCappedStudentCriticalPastCap } from "./distribution-math";
+import { cappedStudentCritical, isCappedStudentCriticalPastCap, subnormalStudentCritical } from "./distribution-math";
 import { betaQuantile, betaUpperQuantile, gammaQuantile } from "./distribution-families-math";
-import { farPosteriorReach } from "./normal-posterior-far-reach-math";
-import { normalPosteriorReach } from "./normal-posterior-reach-math";
+import { farPosteriorReach, logPosteriorScale } from "./normal-posterior-far-reach-math";
+import { normalPosteriorReach, scaledPosteriorReach } from "./normal-posterior-reach-math";
+import { subnormalFreedomLogCritical } from "./small-level-critical-math";
 import { updatedMean, updatedShift } from "./normal-posterior-update-math";
 import type { Read } from "./table-args";
 
@@ -78,8 +79,13 @@ function updated(prior: NormalPrior, { count, mean, squares }: Summary): NormalP
 /** The interval's half-width at `level`, its t critical value at 2αn degrees of freedom. */
 function posteriorReach(level: number, posterior: NormalPrior): number {
   const df = 2 * posterior.alpha;
+  const logTinyFreedom = subnormalFreedomLogCritical(level, df);
+  if (logTinyFreedom !== null) return Math.exp(logTinyFreedom + logPosteriorScale(posterior));
   const at = { level, searchPastCap: () => isCappedStudentCriticalPastCap(level, df) };
-  return farPosteriorReach(at, posterior) ?? normalPosteriorReach(cappedStudentCritical(level, df), posterior);
+  const far = farPosteriorReach(at, posterior);
+  if (far !== null) return far;
+  const subnormal = subnormalStudentCritical(level, df);
+  return subnormal === null ? normalPosteriorReach(cappedStudentCritical(level, df), posterior) : scaledPosteriorReach(subnormal, posterior);
 }
 
 /** μn, κn, αn, βn, and the interval for the mean at `level` from its Student t marginal (2αn degrees of freedom); #DIV/0! when the
