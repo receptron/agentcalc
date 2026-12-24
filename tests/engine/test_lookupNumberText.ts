@@ -61,6 +61,7 @@ const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   liftsAt: (place) => place === 0,
   evaluate: (arg) => Number(arg),
   writableAsValue: () => true,
+  onKnownSheets: () => true,
   ...overrides,
 });
 

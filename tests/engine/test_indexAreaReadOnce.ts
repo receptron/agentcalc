@@ -12,7 +12,7 @@ const DRAWN_AREA = "IF(RAND()<0.5,1,2)";
 const [HIGH, LOW] = [0.9, 0.1];
 
 /** The answer of `formula` below A1:A5 holding 1 to 4 and the text "2", `RAND()` answering `draws` in turn. */
-function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue[][]; draws: number } {
+function drawnBelow(formula: string, draws: readonly number[], sheetName = "S"): { answer: CellValue[][]; draws: number } {
   const rand = functionRegistry.get("RAND");
   assert.ok(rand);
   const queue = [...draws];
@@ -21,7 +21,7 @@ function drawnBelow(formula: string, draws: readonly number[]): { answer: CellVa
   functionRegistry.register(scripted);
   try {
     const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: "2" }], [{ v: formula }]];
-    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: sheetName, data }]);
     return { answer: sheet?.data.slice(data.length - 1) ?? [], draws: drawn.count };
   } finally {
     functionRegistry.register(rand);
@@ -87,6 +87,10 @@ describe("INDEX over a union with an array of positions and an area that does no
     const fallbackOf = (row: string, column: string): string => `=IFERROR(INDEX((A1:A2,A3:A4),${row},${column},${DRAWN_AREA}),RAND())`;
     assert.deepEqual(drawnBelow(fallbackOf("{1,2}", "IF(TRUE,1,XX!A1)"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
     assert.deepEqual(drawnBelow(fallbackOf("IFERROR(XX!A1,1)", "{1,2}"), [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
+  });
+  it("a position naming a sheet whose name is a function's still reads the area once", () => {
+    const formula = `=INDEX(${UNION},{1,2},DSUM!A1,${DRAWN_AREA})`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW], "DSUM"), { answer: [[3, 4]], draws: 1 });
   });
   it("an array, which takes no area, keeps its fallback's draws", () => {
     const formula = `=IFERROR(INDEX({1;2},{1,2},1,${DRAWN_AREA}),RAND())`;

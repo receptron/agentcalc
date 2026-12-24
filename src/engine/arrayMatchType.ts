@@ -32,6 +32,8 @@ export interface LiftedCall {
    *  missing one's #REF! is read only by the call) and may draw no chart, through a callback or Database criteria
    *  included (the call's own reading draws it last). */
   writableAsValue: (text: string) => boolean;
+  /** Whether `text` names only sheets the workbook has. */
+  onKnownSheets: (text: string) => boolean;
 }
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an

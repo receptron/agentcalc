@@ -99,13 +99,15 @@ function overArrayCall(funcName: string, argsStr: string, formula: string, conte
 }
 
 function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
+  const onKnownSheets = (text: string): boolean =>
+    namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
   return {
     name: funcName,
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
     evaluate: failureAsValue(context.evaluateFormula),
-    writableAsValue: (text) =>
-      keepsOperand(text) && namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null),
+    writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
+    onKnownSheets,
   };
 }
 
