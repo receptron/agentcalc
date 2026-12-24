@@ -21,7 +21,7 @@ import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { answersAlikeAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -274,10 +274,3 @@ export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
     evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;
-
-/** `alikeReferenceOf` for a reader that evaluates the argument itself where it names no reference: a call handing a
- *  draw to a helper by name is left to that evaluation, as deciding it here would draw once more. */
-export const onceReadReferenceOf =
-  (context: FunctionContext): ReferenceOf =>
-  (text) =>
-    answersAlikeAhead(text) ? alikeReferenceOf(context)(text) : null;

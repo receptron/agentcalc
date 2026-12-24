@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { CellValue, SheetData } from "../../src/engine/index.ts";
+import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
 const SERIES_LENGTH = 5;
@@ -64,14 +64,13 @@ describe("a blank cell of a call's table read by a series or LINEST", () => {
     drawn.forEach((value) => assert.equal(typeof value, "number"));
   });
 
-  it("draws once where a choice hands a draw to a helper by name", () => {
-    // A cell's draws follow its sheet, its place and how many it has made, so each formula stands alone in one cell.
-    const draw = "REDUCE(1,{100},RANDBETWEEN)";
-    const choice = `IF(${draw}>70,{1;2;4},{4;2;1})`;
-    const aloneInPlace = (formula: string): CellValue => valuesOn([seriesSheet(0)], [formula])[0] ?? null;
-    const drawsHigh = Number(aloneInPlace(`=${draw}`)) > 70;
-    assert.equal(aloneInPlace(`=INDEX(EMA(${choice},1),1)`), drawsHigh ? 1 : 4);
-    assert.equal(aloneInPlace(`=INDEX(LINEST(${choice}),1,1)`), drawsHigh ? 1.5 : -1.5);
+  it("reads a choice ISREF calls a reference as that range, whatever helper its other branch names", () => {
+    const sheets = [seriesSheet(0)];
+    const choices = ["IF(TRUE,TAKE(S!A1:A4,4),REDUCE(1,{100},RANDBETWEEN))", "IF(REDUCE(1,{100},RANDBETWEEN)>0,TAKE(S!A1:A4,4),{1;2;3;4})"];
+    choices.forEach((choice) => {
+      assert.deepEqual(valuesOn(sheets, [`=ISREF(${choice})`]), [true], choice);
+      assert.deepEqual(valuesOn(sheets, [`=INDEX(EMA(${choice},0.5),1)`, `=INDEX(LINEST(${choice}),1,1)`]), ["#VALUE!", "#VALUE!"], choice);
+    });
   });
 
   it("is #VALUE! where it was 0", () => {
