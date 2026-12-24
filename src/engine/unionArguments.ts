@@ -71,6 +71,8 @@ export const readsUnionAreas = (name: string, position = 0): boolean => {
 // a reader's name (`LET(MAX, LAMBDA(…), MAX((A1,B1)))`), and IF and the like read only the piece they
 // choose. Each piece is rewritten when it is evaluated.
 const EVALUATES_ITS_PIECES = /^(?:LET|LAMBDA|IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)$/i;
+// ISOMITTED reads its argument's text, never its value, so a choice there is never decided into what it chose.
+const READS_ITS_TEXT = /^ISOMITTED$/i;
 
 // A union is written as a bracket opening an argument: right after a call's bracket or a comma.
 const MAY_HOLD_UNION = /[(,]\s*\(/;
@@ -98,7 +100,7 @@ interface Opening {
 
 function openingAt(blanked: string, index: number, outer: Opening | undefined): Opening {
   const name = NAME_BEFORE.exec(blanked.slice(Math.max(0, index - NAME_WINDOW), index))?.[1] ?? "";
-  return { name, insideDeferred: (outer?.insideDeferred ?? false) || EVALUATES_ITS_PIECES.test(name), position: 0 };
+  return { name, insideDeferred: (outer?.insideDeferred ?? false) || EVALUATES_ITS_PIECES.test(name) || READS_ITS_TEXT.test(name), position: 0 };
 }
 
 /** The argument a call answers with as written (`IF(…,(A1,B1),…)` → `(A1,B1)`), or null. Without one, no call is read. */
