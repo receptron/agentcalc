@@ -1,46 +1,57 @@
 /**
- * The range arguments whose error is found only where the call reads them. A calculation that may draw is not evaluated
- * ahead of the call (`SUMIF(IF(TRUE,1/0,RAND()),1)`), and when it answers one value the range readers would read it as
- * no cells; the reading evaluates it once instead and fails with the error it is, as the same choice drawing nothing
- * fails ahead of the call. Every range place after it waits for its reading too, so an error there does not come first.
+ * A range argument that draws and is not evaluated ahead of the call (`SUMIF(IF(TRUE,1/0,RAND()),1)`) is settled once,
+ * by position, where the call would read it first: the reference its choice picks, the error it is, or the one value it
+ * answers written in its place, so no reader evaluates it again and an error keeps its place among the call's errors.
+ * Pure: the evaluator supplies the tests and the reading.
  */
 import { stripOuterParens } from "./outerParens";
-import { blankedLiterals } from "./percentOperator";
-import { rangeArgumentPlaces } from "./rangeArguments";
 import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
+import { isBareName, writtenNames } from "./calledText";
+import { blankedLiterals } from "./percentOperator";
+import type { SpreadsheetErrorCode } from "./spreadsheet-errors";
+import type { CellValue } from "./types";
 
-/** What deciding whether an argument's error waits for the call's reading asks. */
-export interface ErrorReadTests {
+/** What deciding whether a range argument is settled where it is read asks. */
+export interface SettlingTests {
   /** Whether the argument is evaluated ahead of the call for its error (`RangeReading.decidedAhead`). */
   readonly decidedAhead: (inner: string) => boolean;
   /** Whether the argument may answer a table, which the range readers evaluate themselves. */
   readonly answersTable: (inner: string) => boolean;
+  /** Whether the argument is one range chain with an operand that is no reference, read as a range. */
+  readonly isRangeChain: (inner: string) => boolean;
+  /** Whether the argument names a sheet the workbook lacks, which fails the call whole whatever it reads as. */
+  readonly namesMissingSheet: (inner: string) => boolean;
 }
 
-/** Whether the range readers read `inner` as no cells, so its error is found only by evaluating it: no reference, union
- *  or table, and no range operator, as a range ending at a call is read as a range (valueCallRangeEnd.ts). */
-const readAsNoCells = (inner: string, tests: ErrorReadTests): boolean =>
-  inner !== "" && !isSoleReference(inner) && !blankedLiterals(inner).includes(":") && !tests.answersTable(inner);
+// The calls that draw: each evaluation takes the formula's next random numbers.
+const DRAWING = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
 
-const innerOf = (arg: string): string => (isUnion(arg.trim()) ? "" : stripOuterParens(arg.trim()).trim());
+/** Whether `text` calls a drawing function or hands one to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`). */
+export const drawsRandomly = (text: string): boolean =>
+  writtenNames(blankedLiterals(text)).some((written) => DRAWING.has(written.name.toUpperCase()) && (written.callOpen !== -1 || isBareName(written)));
 
-/** The arguments of `name`'s call, as `key` writes them, whose error waits for the call's reading: from the first
- *  range place read as no cells that is not decided ahead, every range place read as no cells. */
-export const errorReadKeys = (name: string, args: readonly string[], tests: ErrorReadTests, key: (arg: string) => string): ReadonlySet<string> => {
-  const places = rangeArgumentPlaces(name, args.length).map((place) => innerOf(args[place] ?? ""));
-  const first = places.findIndex((inner) => readAsNoCells(inner, tests) && !tests.decidedAhead(inner));
-  return new Set(
-    first === -1
-      ? []
-      : places
-          .slice(first)
-          .filter((inner) => readAsNoCells(inner, tests))
-          .map(key),
-  );
+/** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead, and is no reference,
+ *  union, table or range chain, which the readers read as such, and names no missing sheet. */
+export const settlesWhereRead = (arg: string, tests: SettlingTests): boolean => {
+  if (isUnion(arg.trim())) return false;
+  const inner = stripOuterParens(arg.trim()).trim();
+  if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner)) return false;
+  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesMissingSheet(inner);
 };
 
-/** Whether the reading of `key` checks its error: it is one of `keys`, or no reference and part of one, the branch a
- *  choice among them was decided to (`COUNTBLANK` reads `IF(RAND()>2,1,#N/A)` as `#N/A` once it has drawn). */
-export const checksErrorWhereRead = (key: string, keys: ReadonlySet<string>): boolean =>
-  keys.has(key) || (key !== "" && !isSoleReference(key) && !isUnion(key) && [...keys].some((written) => written.includes(key)));
+/** What a settled range argument read as: the reference its choice picks, the error it is, a value, or nothing settled
+ *  (a choice left unsettled after it drew), which the call reads as written. */
+export type Settlement =
+  | { readonly kind: "reference"; readonly text: string }
+  | { readonly kind: "error"; readonly code: SpreadsheetErrorCode }
+  | { readonly kind: "value"; readonly value: CellValue }
+  | { readonly kind: "unsettled" };
+
+/** The text a settled argument is written as for the call, or null when it stays as written (`written` writes a value
+ *  as the operand reading as it, null for one it cannot write, such as a blank element). */
+export function settledText(settlement: Settlement, written: (value: CellValue) => string | null): string | null {
+  if (settlement.kind === "reference") return settlement.text;
+  if (settlement.kind === "error") return settlement.code;
+  return settlement.kind === "value" ? written(settlement.value) : null;
+}

@@ -4,9 +4,9 @@
  */
 import { boundReferenceOf } from "./answeredReferences";
 import { keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
-import { errorReadKeys } from "./rangeErrorReads";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
-import { answersTable, functionRegistry } from "./registry";
+import { answersTable, functionRegistry, isRangeWithNonReferenceText } from "./registry";
+import type { SettlingTests } from "./rangeErrorReads";
 import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
@@ -17,7 +17,8 @@ import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } 
 import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
-import { endsAtValueCall } from "./valueCallRangeEnd";
+import { sheetNameMatching } from "./sheetNames";
+import { endsAtValueCall, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** The error the argument `arg` is, read as one value, if any. */
@@ -104,9 +105,13 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
   sheetNames: context.sheetNames,
 });
 
-/** The keys of the range arguments of `name`'s call whose error waits for the call's reading (rangeErrorReads.ts). */
-const rangeErrorReads = (name: string, args: readonly string[], reading: RangeReading): ReadonlySet<string> =>
-  errorReadKeys(name, args, { decidedAhead: reading.decidedAhead, answersTable }, keptKey);
+/** What settling a drawing range argument asks of a call's range reading (rangeErrorReads.ts). */
+const settlingTests = (reading: RangeReading, sheetNames: EvaluatorContext["sheetNames"]): SettlingTests => ({
+  decidedAhead: reading.decidedAhead,
+  answersTable,
+  isRangeChain: isRangeWithNonReferenceText,
+  namesMissingSheet: (inner) => !namesOnlyKnownSheets(inner, (sheet) => sheetNames === undefined || sheetNameMatching(sheetNames, sheet) !== null),
+});
 
 /** `read`, a formula error answered as the error it is; any other failure is thrown, for the calculator to report. */
 function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): FormulaValue {
@@ -123,4 +128,4 @@ function formulaErrorAsValue(arg: string, read: (arg: string) => FormulaValue): 
 const resolutionRangeRead = (context: EvaluatorContext, values: Map<string, FormulaValue>): ((arg: string) => FormulaValue) =>
   keepingIn(values, context, (arg) => formulaErrorAsValue(arg, rangeReader(context)));
 
-export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeErrorReads, rangeReadingOf, readAheadFirst, refusesLogicalAhead, resolutionRangeRead };
+export { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead, resolutionRangeRead, settlingTests };

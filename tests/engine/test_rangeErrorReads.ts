@@ -1,9 +1,9 @@
-// A calculation at a range place that may draw and answers one error fails the call with that error where the call reads
-// it, as the same calculation drawing nothing fails ahead of the call (#597), evaluated once and left to right.
+// A drawing calculation at a range place is settled once, where the call reads it first: the reference its choice picks,
+// the error it is, or the one value it answers written in its place, as the same calculation drawing nothing reads (#597).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checksErrorWhereRead, errorReadKeys, type ErrorReadTests } from "../../src/engine/rangeErrorReads.ts";
+import { drawsRandomly, settledText, settlesWhereRead, type SettlingTests } from "../../src/engine/rangeErrorReads.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { shownChart, valuesOn } from "./formulaAnswers.ts";
@@ -15,6 +15,24 @@ const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] 
 
 /** `formula`'s answer, an error read as "E", and the cell's next draw after it. */
 const withNextDraw = (formula: string): CellValue => answer(`=IFERROR(${formula},"E")&"|"&RAND()`);
+
+/** The cell's draws in order, as a formula drawing nothing else sees them. */
+const DRAWN = String(answer('=RAND()&"|"&RAND()&"|"&RAND()')).split("|");
+const nextDrawOf = (formula: string): string | undefined => String(withNextDraw(formula)).split("|")[1];
+
+/** How many times `name` is called while `formula` is calculated. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answer(formula);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.length;
+}
 
 const DRAWS = ["RANDBETWEEN(1,100)", "REDUCE(1,{100},RANDBETWEEN)", "RAND()"];
 const DRAWLESS = "ABS(1)";
@@ -31,9 +49,16 @@ const CALLS = [
   "SUMIF({1;2},1,@)",
   "COUNTIFS(ABS(1),1,@,1,@,2)",
   "COUNTBLANK(@)",
+  "XLOOKUP(1,@,S!A1:A3)",
+  "XLOOKUP(1,S!A1:A3,@)",
+  "XMATCH(1,@,99)",
+  "HAS(@,1)",
+  "HASANY(@,1)",
+  "OFFSET(@,0,0)",
+  "ANCHORARRAY(@)",
 ];
 
-describe("a range argument that may draw and is an error", () => {
+describe("a range argument that draws and is an error", () => {
   DRAWS.flatMap(failing).forEach((choice) => {
     it(`fails the call with its error: ${choice}`, () => {
       CALLS.forEach((call) => assert.equal(answer(`=${call.replaceAll("@", choice)}`), "#DIV/0!", call));
@@ -45,97 +70,115 @@ describe("a range argument that may draw and is an error", () => {
   });
 
   it("fails with the error it is, not the one a later range place is", () => {
+    const failed = "IF(TRUE,1/0,RAND())";
+    ["SUMIF(@,1,IF(TRUE,NA(),{1;2}))", "SUMIF(@,1,INDEX(S!A1:A2,99))", "SUMIF(@,1,1/0)"].forEach((call) =>
+      assert.equal(answer(`=${call.replaceAll("@", failed)}`), "#DIV/0!", call),
+    );
     assert.equal(answer("=SUMIF(IF(TRUE,NA(),RAND()),1,1/0)"), "#N/A");
     assert.equal(answer("=COUNTIFS(IF(TRUE,NA(),RAND()),1,1/0,1)"), "#N/A");
   });
 
+  it("is not evaluated behind an earlier argument's error", () => {
+    assert.equal(withNextDraw("MATCH(NA(),RAND(),0)"), `E|${DRAWN[0]}`);
+    assert.equal(withNextDraw("MATCH(NA(),IF(TRUE,1/0,RAND()),0)"), `E|${DRAWN[0]}`);
+  });
+
   it("keeps a chart or Database call's error, with the chart the cell shows unchanged", () => {
-    ["SPARKLINE", "DSUM"].forEach((name) => {
-      const called = name === "DSUM" ? `DSUM(RANDBETWEEN(1,100),1,1)` : `SPARKLINE(RANDBETWEEN(1,100))`;
-      assert.equal(answer(`=COUNTIF(IF(TRUE,1/0,${called}),1)`), "#DIV/0!", name);
-    });
+    ["SPARKLINE(RANDBETWEEN(1,100))", "DSUM(RANDBETWEEN(1,100),1,1)"].forEach((called) =>
+      assert.equal(answer(`=COUNTIF(IF(TRUE,1/0,${called}),1)`), "#DIV/0!", called),
+    );
     assert.deepEqual(shownChart("=IF(COUNTIF(IF(RAND()>2,1/0,SPARKLINE({1,2})),1)=0,SPARKLINE({5,6}))"), [5, 6]);
   });
 });
 
-describe("a range argument that may draw and is no error", () => {
-  const [, secondDraw] = String(answer('=RAND()&"|"&RAND()')).split("|");
-
-  it("is evaluated once by the call, however often the call reads it", () => {
-    ["COUNTIF(@,1)", "SUMIF(@,1,@)", "COUNTIFS(@,1,@,1)", "COUNTBLANK(@)"].forEach((call) => {
-      const [, next] = String(withNextDraw(call.replaceAll("@", "IF(RAND()>2,1/0,1)"))).split("|");
-      assert.equal(next, secondDraw, call);
-    });
+describe("a range argument that draws and is no error", () => {
+  it("draws once for each place it is written at", () => {
+    ["COUNTIF(@,1)", "COUNTBLANK(@)", "COUNTBLANK(IFERROR(RAND(),1))"].forEach((call) =>
+      assert.equal(nextDrawOf(call.replaceAll("@", "IF(RAND()>2,1/0,1)")), DRAWN[1], call),
+    );
+    ["SUMIF(@,1,@)", "COUNTIFS(@,1,@,1)"].forEach((call) => assert.equal(nextDrawOf(call.replaceAll("@", "IF(RAND()>2,1/0,1)")), DRAWN[2], call));
   });
 
-  it("is read as before", () => {
-    assert.equal(answer("=COUNTIF(IF(RAND()>2,1/0,1),1)"), 0);
-    assert.equal(answer("=COUNTIF(IF(RAND()<2,S!A1:A3,1/0),1)"), 1);
+  it("fails whole where it names a missing sheet", () => {
+    assert.equal(answer("=SUMIF(IF(TRUE,1,Nope!A1+RAND()),1)"), "#REF!");
   });
-});
 
-describe("nested calls reading a drawn table", () => {
-  /** How many times RANDBETWEEN is called while `formula` is calculated. */
-  const drawsIn = (formula: string): number => {
-    const definition = functionRegistry.get("RANDBETWEEN");
-    assert.ok(definition);
-    const calls: number[] = [];
-    functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
-    try {
-      answer(formula);
-    } finally {
-      functionRegistry.register(definition);
-    }
-    return calls.length;
-  };
-  const nested = (depth: number, wrap: (inner: string) => string): string =>
-    Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), "IF(RANDBETWEEN(1,100)>50,{1;2},{4;2})");
-  const DEPTHS = [1, 2, 3, 4, 5, 6];
-  // A level evaluates its drawn table once for each place it is written at.
-  const PER_LEVEL = 2;
+  it("decides a choice whose condition draws once, each condition drawing once", () => {
+    assert.equal(callsOf("RAND", "=COUNTIF(IF(RAND()<2,IF(RAND()<2,1/0,2),3),1)"), 2);
+    assert.equal(answer("=COUNTIF(IF(RAND()<2,IF(RAND()<2,1/0,2),3),1)"), "#DIV/0!");
+  });
 
-  it("evaluates each level at most as often as there are levels", () => {
-    [(inner: string) => `COUNTIF(${inner},1)`, (inner: string) => `SUMIF(${inner},1)`, (inner: string) => `SUMIF(${inner},1,${inner})`].forEach((wrap) =>
-      DEPTHS.forEach((depth) => assert.ok(drawsIn(`=${nested(depth, wrap)}`) <= PER_LEVEL * depth, `${wrap("x")} at depth ${depth}`)),
+  it("reads as the same choice drawing nothing", () => {
+    const picks = ['"a"', '"A1"', '""', "TRUE", '"#N/A"', "0.1+0.2", "S!A1", "S!A1:A3", "S!A1:A3*1"];
+    const calls = [
+      'COUNTIF(@,"a")',
+      'COUNTIF(@,"A1")',
+      'COUNTIF(@,"")',
+      "COUNTIF(@,TRUE)",
+      'COUNTIF(@,"#N/A")',
+      "COUNTIF(@,0.3)",
+      'SUMIF(@,">0")',
+      "COUNTBLANK(@)",
+    ];
+    picks.forEach((pick) =>
+      calls.forEach((call) => {
+        const written = (condition: string): string => `=${call.replaceAll("@", `IF(${condition}<2,${pick},1/0)`)}`;
+        assert.deepEqual(answer(written("RAND()")), answer(written(DRAWLESS)), `${call} picking ${pick}`);
+      }),
     );
   });
 });
 
-describe("which range arguments wait for the call's reading", () => {
-  const tests = (drawing: readonly string[]): ErrorReadTests => ({
-    decidedAhead: (inner) => !drawing.includes(inner),
+describe("nested calls reading a drawing argument", () => {
+  const nested = (depth: number, wrap: (inner: string) => string, innermost: string): string =>
+    Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), innermost);
+  const DEPTHS = [1, 2, 3, 4, 5];
+  const WRAPS = [
+    (inner: string) => `COUNTIF(${inner},1)`,
+    (inner: string) => `SUMIF(${inner},1)`,
+    (inner: string) => `SUMIF(${inner},1,${inner})`,
+    (inner: string) => `COUNTBLANK(${inner})`,
+  ];
+  const INNERMOST = ["IF(RANDBETWEEN(1,100)>50,{1;2},{4;2})", "IF(RANDBETWEEN(1,100)>50,1,2)", "IF(RANDBETWEEN(1,100)>50,1/0,2)"];
+
+  it("calls each draw written at most once, however deep", () => {
+    INNERMOST.forEach((innermost) =>
+      WRAPS.forEach((wrap) =>
+        DEPTHS.forEach((depth) => {
+          const formula = `=${nested(depth, wrap, innermost)}`;
+          assert.ok(callsOf("RANDBETWEEN", formula) <= formula.split("RANDBETWEEN").length - 1, formula);
+        }),
+      ),
+    );
+  });
+});
+
+describe("which range arguments are settled where they are read", () => {
+  const tests: SettlingTests = {
+    decidedAhead: (inner) => !drawsRandomly(inner),
     answersTable: (inner) => inner.startsWith("{"),
-  });
-  const keys = (name: string, args: string[], drawing: string[]): string[] => [...errorReadKeys(name, args, tests(drawing), (arg) => arg)];
+    isRangeChain: (inner) => inner.includes(":"),
+    namesMissingSheet: (inner) => inner.includes("Nope!"),
+  };
 
-  it("picks a drawing one-value argument and every one-value range place after it", () => {
-    assert.deepEqual(keys("SUMIF", ["D", "1", "NA()"], ["D"]), ["D", "NA()"]);
-    assert.deepEqual(keys("COUNTIFS", ["ABS(1)", "1", "D", "1", "#N/A", "2"], ["D"]), ["D", "#N/A"]);
-    assert.deepEqual(keys("SUMIF", ["(D)", "1"], ["D"]), ["D"]);
-  });
-
-  it("leaves references, unions, tables, empty places, criteria and calls drawing nothing to the call", () => {
-    assert.deepEqual(keys("SUMIF", ["NA()", "1", "ABS(1)"], []), []);
-    assert.deepEqual(keys("SUMIF", ["D", "D", "A1:A3"], ["D"]), ["D"]);
-    assert.deepEqual(keys("COUNTIFS", ["D", "1", "(A1,B1)", "1", "{1;2}", "1"], ["D"]), ["D"]);
-    assert.deepEqual(keys("COUNTIF", ["", "D"], ["D"]), []);
-    assert.deepEqual(keys("SUM", ["D"], ["D"]), []);
-    assert.deepEqual(keys("COUNTIFS", ["D", "1", "D"], ["D"]), []);
-    assert.deepEqual(keys("COUNTBLANK", ["A1:D"], ["A1:D"]), []);
-    assert.deepEqual(keys("COUNTIF", ["D", '"a:b"'], ["D"]), ["D"]);
+  it("tells a draw called or handed to a helper by name", () => {
+    ["RAND()", "IF(TRUE,1,RANDBETWEEN(1,2))", "REDUCE(1,{100},RANDBETWEEN)", "randarray(2)"].forEach((text) => assert.equal(drawsRandomly(text), true, text));
+    ["NOW()", "TODAY()", "ABS(1)", '"RAND()"', "RANDOMIZE(1)", "MYRAND()"].forEach((text) => assert.equal(drawsRandomly(text), false, text));
   });
 
-  it("checks a key picked, or a branch of one that is no reference", () => {
-    const picked = new Set(["IF(RAND()>2,1,#N/A)"]);
-    assert.equal(checksErrorWhereRead("IF(RAND()>2,1,#N/A)", picked), true);
-    assert.equal(checksErrorWhereRead("#N/A", picked), true);
-    const unchecked: readonly (readonly [string, ReadonlySet<string>])[] = [
-      ["A1", new Set(["IF(RAND()>2,A1,1)"])],
-      ["(A1,B1)", new Set(["IF(RAND()>2,(A1,B1),1)"])],
-      ["", picked],
-      ["NA()", picked],
-      ["#N/A", new Set<string>()],
-    ];
-    unchecked.forEach(([key, keys]) => assert.equal(checksErrorWhereRead(key, keys), false, key));
+  it("settles a drawing calculation that is no reference, union, table or range chain", () => {
+    ["IF(TRUE,1/0,RAND())", "(RAND())"].forEach((arg) => assert.equal(settlesWhereRead(arg, tests), true, arg));
+    ["", "A1", "(A1,B1)", "ABS(1)", "{1;2}+RAND()", "A1:INDEX(B1:B2,RAND())", "IF(TRUE,1,Nope!A1+RAND())"].forEach((arg) =>
+      assert.equal(settlesWhereRead(arg, tests), false, arg),
+    );
+  });
+
+  it("writes a settlement as the reference, the error or the value it read as", () => {
+    const written = (value: CellValue): string | null => (typeof value === "number" ? String(value) : null);
+    assert.equal(settledText({ kind: "reference", text: "S!A1" }, written), "S!A1");
+    assert.equal(settledText({ kind: "error", code: "#N/A" }, written), "#N/A");
+    assert.equal(settledText({ kind: "value", value: 2 }, written), "2");
+    assert.equal(settledText({ kind: "value", value: true }, written), null);
+    assert.equal(settledText({ kind: "unsettled" }, written), null);
   });
 });
