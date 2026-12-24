@@ -238,6 +238,8 @@ describe("SVM's arguments and refusals", () => {
   it("reads gamma as a word in any case or a number from 0, and refuses others", () => {
     assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,"SCALE","intercept")'), answer('=SVM(A1:B6,C1:C6,,,,"intercept")'));
     assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,0,"n_iter")'), [[3]]);
+    const byDefaults = columnOf(answer('=SVM.PREDICT({0;1},{0;1},,,,,"decision")', [[0]]), "rbf, gamma scale");
+    assertClose(byDefaults, [-0.9816843611112658, 0.9816843611112658], "rbf, gamma scale");
     assert.deepEqual(answer("=SVM(A1:B6,C1:C6,,,-1)"), [["#NUM!"]]);
     assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,"wide")'), [["#VALUE!"]]);
     assert.deepEqual(answer("=SVM(A1:B6,C1:C6,,,TRUE)"), [["#VALUE!"]]);
@@ -413,5 +415,14 @@ describe("SVM's non-finite results", () => {
 
   it("answers #NUM! for the whole spill where a one-vs-rest score overflows though every pair's value is finite", () => {
     assert.deepEqual(answer('=SVM.PREDICT({0;0.6;1.2},{0;1;2},{0;1.45E308},"linear",,,"decision")', [[0]]), [["#NUM!"]]);
+  });
+
+  it("doubles a same-sign pair's kernel entry in float, so a step that overflows it cycles as LIBSVM's does", () => {
+    const kernel = trainingKernel({ kernel: "linear", gamma: 1 }, [
+      [1.4e19, -4e18],
+      [1.4e19, 4e18],
+      [0, 0],
+    ]);
+    assert.equal(fitSvc([0, 0, 1], 2, 9e-39, kernel, { left: 500 }), undefined);
   });
 });
