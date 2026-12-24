@@ -21,7 +21,9 @@ element's call read area_num again: the area was drawn once per element, so one 
 
 Where a reference is asked of such a call (`ISREF(INDEX(…))`), `pickedIndexReference` reads the area ahead for its
 error before seeing the positions lift; skipping that reading changes which error a caller answers (`AREAS` of it
-answered the area's error and would answer 1), so the reading stays and the area draws twice there.
+answered the area's error and would answer 1), so the reading stays and the area draws more than once there: twice
+in `ISREF`, `ROWS`, `CELL`, `AREAS` and AGGREGATE's k, and more where the call ends a range
+(`A1:INDEX(…,RANDBETWEEN(1,2))`), which reads it again.
 
 ## Verification
 
