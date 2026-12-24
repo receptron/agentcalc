@@ -30,6 +30,7 @@ const MORE_DRAWN = [
   "EXPAND(RANDARRAY(1),3,1,)",
   "IF(RAND()>0,RANDARRAY(2),#N/A)",
   "RANDARRAY(2)*0-EXP(-720)",
+  "RANDARRAY(2,1,0,1,FALSE,)",
 ];
 
 /** Each call shape with a drawn argument `x`, beside the same call with its drawn arguments bound by LET. */
@@ -80,6 +81,8 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
       ["AGGREGATE(9,6,1,RANDARRAY(2))", "LET(a,RANDARRAY(2),AGGREGATE(9,6,1,a))"],
       ["AGGREGATE(2,6,A1,RANDARRAY(1)*0-EXP(-720))", "LET(a,RANDARRAY(1)*0-EXP(-720),AGGREGATE(2,6,A1,a))"],
       ['AGGREGATE(9,6,A1,IF(TRUE,"2",RAND()))', 'LET(a,IF(TRUE,"2",RAND()),AGGREGATE(9,6,A1,a))'],
+      // A count its handler refuses (an odd IFS) is a call that may draw.
+      ['AGGREGATE(9,6,A1,IFERROR(IFS(TRUE,RAND(),1),"2"))', 'LET(a,IFERROR(IFS(TRUE,RAND(),1),"2"),AGGREGATE(9,6,A1,a))'],
     ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
   });
 

@@ -23,7 +23,7 @@ through the same mechanism:
   (`drawsOnlyAsWritten`: each call a kept built-in or a workbook function, so no Database function, whose criteria cells
   are calculated in the call; no function handed by name or LAMBDA; no `SAMPLE`, `RANDOM.DRAW` or `LHS`, which draw from
   the stream when unseeded and are not on the draw list); otherwise none, and the call reads all its arguments as before. The guarantee is limited to calls
-  so admitted. `isDrawnValue` permits a text that calls (a call `writtenNames` opens) a drawing built-in or a workbook function, every call it makes known and given an argument count it takes
+  so admitted. `isDrawnValue` permits a text that calls (a call `writtenNames` opens) a drawing built-in or a workbook function, every call it makes known and passing the evaluator's own count check (`passesCountCheck`: its empty-argument refusal, then the registered bounds on the handed arguments; a count only a handler refuses is a call that may draw, bound as LET binds it)
   (error literals blanked at their width, so a name after one is read), writes no range, spill, sheet or grouped list outside a workbook
   function's arguments (what such a call is given cannot make it answer a reference; error literals are no reference
   sign; `IF (` is a call), chooses no callable (LET keeps such a choice as text), draws no chart, and in which every

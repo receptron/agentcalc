@@ -5,11 +5,14 @@ import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
 import { answersAnew, calledNames, evaluatesAlike } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
-import { keepsReadingOf, takesItsArguments } from "./aggregateCalculated";
+import { keepsReadingOf } from "./aggregateCalculated";
+import { parseFunctionArgs } from "./expressionText";
+import { takesArgumentCount } from "./functionArity";
+import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBracket } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
-import { functionRegistry, isFunctionValueName } from "./registry";
+import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -84,15 +87,28 @@ export function isDrawnValue(text: string): boolean {
 }
 
 /** Whether `text` (`scanned`: its error literals blanked at their width) calls a drawing built-in or a workbook function,
- *  and every call it makes is a known one given an argument count it takes (one that is not never runs, nor do the calls
- *  inside it); the calls are those `writtenNames` opens, so a fragment such as `1RAND(` is none. */
+ *  and every call it makes is a known one passing the evaluator's count check (`passesCountCheck`); the calls are those
+ *  `writtenNames` opens, so a fragment such as `1RAND(` is none. */
 function callsADraw(text: string, scanned: string): boolean {
   if (evaluatesAlike(scanned, (name) => functionRegistry.isBuiltIn(name))) return false;
   const blanked = blankedLiterals(text);
   const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
   const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
   const draws = (written: WrittenName): boolean => answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase());
-  return calls.every((written) => known(written) && takesItsArguments(text, blanked, written)) && calls.some(draws);
+  return calls.every((written) => known(written) && passesCountCheck(text, blanked, written)) && calls.some(draws);
+}
+
+/** Whether the call opened at `written` passes the evaluator's own count check, after its handling of arguments written
+ *  empty: one that does not never runs, nor do the calls inside it. A count a handler refuses later (an odd `IFS`) is a
+ *  call that may draw, bound as LET binds it. */
+function passesCountCheck(text: string, blanked: string, written: WrittenName): boolean {
+  const name = written.name.toUpperCase();
+  const definition = functionRegistry.get(name);
+  const close = closingBracket(blanked, written.callOpen);
+  if (definition === undefined || close <= written.callOpen) return false;
+  const writtenArgs = parseFunctionArgs(text.slice(written.callOpen + 1, close));
+  if (refusedEmptyArgument(name, writtenArgs, definition.minArgs ?? 0) !== undefined) return false;
+  return takesArgumentCount(definition, handedArguments(emptyArgumentsAsRead(name, writtenArgs), definition).length);
 }
 
 /** Whether calculating `arg` can take a draw only through a call it writes: every call in it is a kept built-in (no

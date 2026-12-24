@@ -18,6 +18,8 @@ describe("isDrawnValue", () => {
       "RANDARRAY(2)",
       "SEQUENCE(3)*RAND()",
       "RANDARRAY(2)/{1,0}",
+      "RANDARRAY(2,1,0,1,FALSE,)",
+      'IFERROR(IFS(TRUE,RAND(),1),"2")',
       'IF(RANDARRAY(2)>0.5,"t",1)',
       "IF (RAND()>0,{1,2},NA())",
       "IF(RAND()>0,RANDARRAY(2),#N/A)",
