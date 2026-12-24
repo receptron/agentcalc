@@ -22,8 +22,9 @@ same occurrence, in the same cell, under the reader's scope on that argument.
 - TRIMRANGE: its modes are calculated while its range is read, so a scope on the range would hand a mode written alike
   the range's value (`test_indexAreaReadOnce.ts` pins `TRIMRANGE(rows,SUM(rows)-3)` drawing per occurrence). It needs
   a scope its modes do not share: the INDEX area readers' piece on #279.
-- A reader through another call (`ROWS(TRIMRANGE(…))`), a nested or rewritten choice and a one-cell deciding table:
-  later pieces on #279.
+- A reader through another call (`ROWS(TRIMRANGE(…))`), a nested or rewritten choice (a reference call such as
+  `INDEX` in a branch), an INDEX whose position is rewritten before it is calculated (`{1;2}+0*INDEX(A1,1)`) and a
+  one-cell deciding table: later pieces on #279.
 
 ## Verification
 
