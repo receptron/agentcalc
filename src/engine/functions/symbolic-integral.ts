@@ -70,7 +70,7 @@ import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-p
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
 import { nestedParts, type CyclingCall } from "./symbolic-integral-nested-parts";
-import { binomialFractionText, type BinomialTools } from "./symbolic-integral-binomial";
+import { binomialFractionText, binomialPowerRatioText, binomialPowerText, type BinomialTools } from "./symbolic-integral-binomial";
 import { callName, growthWaveProduct, isTrigName, type WaveProductTools } from "./symbolic-integral-waves";
 import {
   CYCLES,
@@ -102,15 +102,19 @@ interface Context extends RatioReading {
   x: Expr;
   mentions: (node: Expr) => boolean;
   fractions: RatioSlots<Expr>;
-  // The last pass retries a ratio the earlier passes failed on; sharing their offers keeps one cap on distinct ratios.
+  // The fallback pass retries a ratio the earlier passes failed on; sharing their offers keeps one cap on distinct ratios.
   binomials: RatioSlots<Expr>;
+  // The binomialPowers pass retries it once more, in slots of its own so fallback's misses do not answer for it.
+  binomialPowers: RatioSlots<Expr>;
   // Off on the first pass, and without quadratic roots or nested by-parts sums on the second, so a body an earlier pass
   // integrates keeps its text, an outer retry's included.
   substitution: SubstitutionPass;
 }
 
-type SubstitutionPass = false | "composite" | "fallback";
-const PASSES: readonly SubstitutionPass[] = [false, "composite", "fallback"];
+type SubstitutionPass = false | "composite" | "fallback" | "binomialPowers";
+// binomialPowers is fallback plus Hermite's reduction, run only where every other pass failed, so no earlier answer changes.
+const PASSES: readonly SubstitutionPass[] = [false, "composite", "fallback", "binomialPowers"];
+const isLastResort = (pass: SubstitutionPass): boolean => pass === "fallback" || pass === "binomialPowers";
 
 type Arithmetic = Expr & { kind: "arithmetic" };
 type Polynomial = RationalPolynomial;
@@ -255,24 +259,29 @@ function quadraticTerm(context: Context, term: PartialFraction): Expr | null {
   return logPart === null || inversePart === null ? null : algebra.add(logPart, inversePart);
 }
 
-/** One partial fraction's antiderivative: past quadratic only a binomial base to the power 1, on the last pass; else null. */
+/** One partial fraction's antiderivative: past quadratic only a binomial base, to the power 1 on fallback or binomialPowers, higher on binomialPowers; else null. */
 function partialFractionTerm(context: Context, term: PartialFraction): Expr | null {
   const degree = term.base.length - 1;
   if (degree === 0) return polynomialExpr(context, integratedPolynomial(polyScale(term.numerator, divide(ONE, term.base[0] ?? ONE))));
   if (degree === 1) return linearTerm(context, term);
   if (degree === 2) return quadraticTerm(context, term);
-  return context.substitution === "fallback" && term.power === 1 ? binomialFractionText(binomialTools(context), term.numerator, term.base) : null;
+  const tools = binomialTools(context);
+  if (term.power === 1) return isLastResort(context.substitution) ? binomialFractionText(tools, term.numerator, term.base) : null;
+  return context.substitution === "binomialPowers" ? binomialPowerText(tools, term.numerator, term.base, term.power) : null;
 }
 
 const binomialTools = (context: Context): BinomialTools => ({ algebra: context.algebra, x: context.x, polynomial: (p) => polynomialExpr(context, p) });
 
-/** ∫N/D for D, reduced, = a·xⁿ + b within MAX_FRACTION_DEGREE, its polynomial part by the power rule; else null. */
+/** ∫N/D for D, reduced, = a·xⁿ + b or a power of one within MAX_FRACTION_DEGREE, its polynomial part by the power rule; else null. */
 function binomialRatio(context: Context, { top, bottom }: Ratio): Expr | null {
   if (bottom.length - 1 > MAX_FRACTION_DEGREE) return null;
   const { quotient, remainder } = polyDivide(top, bottom);
   const common = polyGcd(remainder, bottom);
   const [numerator, base] = [polyDivide(remainder, common).quotient, polyDivide(bottom, common).quotient];
-  const [polynomialPart, rest] = [polynomialExpr(context, integratedPolynomial(quotient)), binomialFractionText(binomialTools(context), numerator, base)];
+  const tools = binomialTools(context);
+  const rest =
+    binomialFractionText(tools, numerator, base) ?? (context.substitution === "binomialPowers" ? binomialPowerRatioText(tools, numerator, base) : null);
+  const polynomialPart = polynomialExpr(context, integratedPolynomial(quotient));
   return polynomialPart === null || rest === null ? null : context.algebra.add(polynomialPart, rest);
 }
 
@@ -298,10 +307,10 @@ function linearCall(context: Context, node: Expr): CyclingCall | null {
 
 const nonzeroDerivatives = (p: Polynomial): Polynomial[] => (p.length === 0 ? [] : [p, ...nonzeroDerivatives(polyDerivative(p))]);
 
-/** ∫ p·g(u) by parts, expanded where its coefficients fit 10^15, else nested on the last pass (symbolic-integral-nested-parts.ts). */
+/** ∫ p·g(u) by parts, expanded where its coefficients fit 10^15, else nested on fallback or binomialPowers (symbolic-integral-nested-parts.ts). */
 function byParts(context: Context, p: Polynomial, line: CyclingCall): Expr | null {
   if (p.length - 1 > MAX_PARTS_DEGREE) return null;
-  const nested = () => (context.substitution === "fallback" ? nestedParts({ algebra: context.algebra, monomial: (k) => monomial(context, k) }, p, line) : null);
+  const nested = () => (isLastResort(context.substitution) ? nestedParts({ algebra: context.algebra, monomial: (k) => monomial(context, k) }, p, line) : null);
   return expandedParts(context, p, line) ?? nested();
 }
 
@@ -425,7 +434,7 @@ function substitutionTools(context: Context): SubstitutionTools {
   return {
     algebra: context.algebra,
     polynomial: (p) => polynomialExpr(context, p),
-    roots: context.substitution === "fallback",
+    roots: isLastResort(context.substitution),
     mentions: context.mentions,
     polynomialOf: (node) => exactPolynomial(context, node),
     exponentOf: (node) => exponentConstant(context, node),
@@ -723,9 +732,11 @@ function readRatioIntegral(context: Context, node: Expr): Expr | null {
 /** ∫ N/D by partial fractions, within the antiderivative's MAX_FRACTION_RATIOS slots. */
 const rationalIntegral = (context: Context, ratio: Ratio): Expr | null =>
   workedOnce(context.fractions, ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio)) ??
-  (context.substitution === "fallback"
-    ? workedOnce(context.binomials, ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio) ?? binomialRatio(context, ratio))
+  (isLastResort(context.substitution)
+    ? workedOnce(lastResortSlots(context), ratio, MAX_FRACTION_RATIOS, () => partialFractionIntegral(context, ratio) ?? binomialRatio(context, ratio))
     : null);
+
+const lastResortSlots = (context: Context): RatioSlots<Expr> => (context.substitution === "binomialPowers" ? context.binomialPowers : context.binomials);
 
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
@@ -753,6 +764,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     ...ratioReading(mentions, MAX_FRACTION_DEGREE),
     fractions,
     binomials: { ...ratioSlots<Expr>(), offered: fractions.offered },
+    binomialPowers: { ...ratioSlots<Expr>(), offered: fractions.offered },
   };
   // A part an earlier pass integrated keeps that text inside the whole a later pass takes, as it would alone.
   const known = new Map<Expr, Expr | null>();

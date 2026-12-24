@@ -45,5 +45,6 @@ area_num for its error, then sees the positions lift and leaves the call to be t
 - Old and new answers compared over INDEX calls in reference readers, aggregates, ranges and callbacks, with positions
   in rows, columns, both and failing, references as unions, ranges, arrays and missing sheets, and areas of every
   kind that draw nothing: no difference.
-- `tests/engine/test_indexAreaReadOnce.ts`: each reader draws once and answers from that draw; readers whose argument
-  is not the call draw as on main. `test_readAheadValues.ts`: the scope rules.
+- `tests/engine/test_indexAreaReadOnce.ts`, by example: ISREF, ROWS, AREAS, CELL and AGGREGATE's k draw once and
+  answer from that draw; selected cases (OFFSET, TRIMRANGE, a rewritten position) are pinned to main's answers and
+  draws. `test_readAheadValues.ts`: the scope rules.

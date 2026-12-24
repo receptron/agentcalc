@@ -161,9 +161,7 @@
       "x_best": [1.0],
       "fun_best": 0.9801,
       "x_default": [1.000000160852376],
-      "fun_default": 0.9801003184877305,
-      "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "fun_default": 0.9801003184877305
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
@@ -171,9 +169,7 @@
       "x_best": [1.9999999999991491],
       "fun_best": 7.239881398192567e-25,
       "x_default": [1.9999999999991491],
-      "fun_default": 7.239881398192567e-25,
-      "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "fun_default": 7.239881398192567e-25
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SUMSQ(p-{2,2})),{0,0},,,,,,,,LAMBDA(p,HSTACK(SUMSQ(p)-1,SUMSQ(p)-1)))",
@@ -207,7 +203,7 @@
       "x_default": [-2.0000000051985665],
       "fun_default": 2.7025093303408943e-17,
       "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
@@ -217,7 +213,7 @@
       "x_default": [1.0000000001601046],
       "fun_default": 1.0201000003234113,
       "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
@@ -225,9 +221,7 @@
       "x_best": [1000.0],
       "fun_best": -0.3,
       "x_default": [1000.0],
-      "fun_default": -0.3,
-      "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "fun_default": -0.3
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
@@ -235,9 +229,7 @@
       "x_best": [0.9999999999997108],
       "fun_best": -3999.0000000026002,
       "x_default": [1.000000000000241],
-      "fun_default": -3998.9999999978327,
-      "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "fun_default": -3998.9999999978327
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",
@@ -255,7 +247,95 @@
       "x_default": [-2.0000000051985665],
       "fun_default": 2.7025093303408943e-17,
       "engine_error": "#N/A",
-      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
+      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))",
+      "infeasible": false,
+      "x_best": [0.0316227766016838],
+      "fun_best": 0.002402530733520422,
+      "x_default": [0.031623072451422964],
+      "fun_default": 0.0024025478103843713
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1E-10*(1-1000*p^2)))",
+      "infeasible": false,
+      "x_best": [0.03162277660168379],
+      "fun_best": 0.0024025307335204214,
+      "x_default": [0.031623072572542],
+      "fun_default": 0.0024025478173755168
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,0.25*(p-0.25)^2),0,0,0.5,,,,,,LAMBDA(p,1-1.999999*p-p^2))",
+      "infeasible": false,
+      "x_best": [0.41421370881974867],
+      "fun_best": 0.0067415355410843005,
+      "x_default": [0.4142158318403446],
+      "fun_default": 0.006741709856754085
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000001-p-p^4))",
+      "infeasible": false,
+      "x_best": [0.7244919590401807],
+      "fun_best": 0.012599159918424543,
+      "x_default": [0.7244919630170216],
+      "fun_default": 0.012599160364808945
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,(1.0000000001-p-p^4)/1024))",
+      "infeasible": false,
+      "x_best": [0.7244919590401809],
+      "fun_best": 0.012599159918424568,
+      "x_default": [0.724491963017105],
+      "fun_default": 0.012599160364818304
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000000004-p-p^4))",
+      "infeasible": false,
+      "x_best": [0.7244919590006742],
+      "fun_best": 0.012599159913990096,
+      "x_default": [0.7244919629776043],
+      "fun_default": 0.012599160360384517
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,p),0.1,0,3,,,,,,LAMBDA(p,1-p^2))",
+      "infeasible": false,
+      "x_best": [1.0],
+      "fun_best": 1.0,
+      "x_default": [1.0000000014484711],
+      "fun_default": 1.0000000014484711
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0.2},0,2,,,,,,LAMBDA(p,1-SUMSQ(p)))",
+      "infeasible": false,
+      "x_best": [0.9999999999999999],
+      "fun_best": 0.9999999999999998,
+      "x_default": [1.0000000464064172],
+      "fun_default": 1.0000000928128365
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,-INDEX(p,3)/2048),{0,0,0},0,{999999.999999,2000000,1},,,,,,,LAMBDA(p,HSTACK(IF(INDEX(p,2)>500000,INDEX(p,1)-999999.999999,1E302*(INDEX(p,1)-INDEX(p,2))),INDEX(p,2)-1000000)))",
+      "infeasible": false,
+      "x_best": [999999.999999, 1000000.0, 0.9999999999976978],
+      "fun_best": -0.0004882812499988759,
+      "x_default": [999999.999999, 1000000.0, 0.9999999999976978],
+      "fun_default": -0.0004882812499988759
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,-INDEX(p,3)/2048),{0,0,0},0,{999999.999999,2000000,1},,,,,,,LAMBDA(p,HSTACK(IF(INDEX(p,2)>500000,INDEX(p,1)-999999.999999,1*(INDEX(p,1)-INDEX(p,2))),INDEX(p,2)-1000000)))",
+      "infeasible": false,
+      "x_best": [999999.999999, 1000000.0, 0.9999999999999822],
+      "fun_best": -0.0004882812499999913,
+      "x_default": [999999.999999, 1000000.0, 0.9999999999999822],
+      "fun_default": -0.0004882812499999913
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,3000*p),0.1,0,2,,,,,,,LAMBDA(p,1-p^2))",
+      "infeasible": false,
+      "x_best": [1.0],
+      "fun_best": 3000.0,
+      "x_default": [1.000000000008335],
+      "fun_default": 3000.000000025005
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , , , , , LAMBDA(p, HSTACK(SUMSQ(p)-1, 3-INDEX(p,1)-INDEX(p,2))))",

@@ -336,9 +336,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const readers = withComputedRanges(context, ranges, drawnArgumentKeys(normalizedFuncName, args));
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args);
+      const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
-      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead)) {
+      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
         return VALUE_ERROR;
       }
