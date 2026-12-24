@@ -9,7 +9,7 @@ import type { VariableBound } from "./linear-program-math";
 import { isEqualitySingular, isEqualitySolveUnrepresentable, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
 import { freeCount, isDenominatorLost } from "./slsqp-least-distance-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
-import { augmentedInput, plainStep, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
+import { augmentedInput, plainStep, shareInput, type HeldSide, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
 import { rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 
 // δ's least-squares weight in scipy's augmented solve starts here and grows by a fixed factor on each retry; past the last
@@ -75,10 +75,23 @@ function augmentedStep(input: SubproblemInput, weight: number, retries: number):
   if (failsStatus(augmented)) return REFUSED;
   const solved = plainStep(augmented);
   const lost = !isSpreadsheetErrorValue(solved) && isDenominatorLost(augmented, solved);
-  if (!isSpreadsheetErrorValue(solved) && !lost) return settledStep(input, solved, weight);
+  if (!isSpreadsheetErrorValue(solved) && !lost) return settledStep(input, inShareCoordinate(input, solved, weight), weight);
   if (retries > 0) return augmentedStep(input, weight * AUGMENTED_GROWTH, retries - 1);
   return lost ? REFUSED : solved;
 }
+
+/** Where the solve holds δ's upper side with δ short of 1, c − c·δ has cancelled: the same solve over h = 1 − δ
+ *  instead, mapped back, h's held side becoming δ's other one; the solve as it was where that one fails. */
+function inShareCoordinate(input: SubproblemInput, solved: Step, weight: number): Step {
+  const n = input.gradient.length;
+  if (solved.heldSides?.[n] !== "upper" || (solved.d[n] ?? 1) >= 1) return solved;
+  const shared = plainStep(shareInput(input, weight));
+  if (isSpreadsheetErrorValue(shared)) return solved;
+  const share = shared.d[n] ?? 0;
+  return { ...shared, d: [...shared.d.slice(0, n), 1 - share], heldSides: shared.heldSides?.map((side, k) => (k === n ? otherSide(side) : side)) };
+}
+
+const otherSide = (side: HeldSide): HeldSide => (side === "upper" ? "lower" : side === "lower" ? "upper" : undefined);
 
 /** The augmented step as a plain solve with each missed row's value kept at a fixed share h = 1 − δ, formed without δ
  *  so the box, the rows it leaves whole and their coupling are the solver's to hold: h = 0 where the face's own

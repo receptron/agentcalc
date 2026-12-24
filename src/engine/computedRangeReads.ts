@@ -86,7 +86,8 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
-const mayHandCallback = (arg: string): boolean =>
+/** Whether `arg` may hand a function to the call: it writes a bare name or a LAMBDA. */
+export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
 const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);

@@ -1,0 +1,160 @@
+// AGGREGATE's reference form (functions 1–13) takes each argument that draws as the same arguments bound by LET do:
+// calculated once, in written order, ahead of the references and of a refusal (#196).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { calculateWorkbook, SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import { answer } from "./passedReferenceSheet.ts";
+
+const SEPARATOR = "|";
+const DRAWS_SEEN = 30;
+const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
+
+/** What `formula` (no `=`) answers, and the draw a RAND() after it takes, read past an error the formula answers. */
+function measured(formula: string): [unknown, number] {
+  const written = String(answer(`=ISERROR(${formula})&"${SEPARATOR}"&RAND()`));
+  const draw = FIRST_DRAWS.indexOf(written.slice(written.lastIndexOf(SEPARATOR) + 1));
+  assert.ok(draw >= 0, `the draw after ${formula} is among the first ${DRAWS_SEEN}`);
+  return [answer(`=${formula}`), draw];
+}
+
+const FUNCTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7];
+const DRAWN = ["RANDARRAY(2)", "RAND()", "RANDARRAY(2)/{1,0}"];
+const MORE_DRAWN = [
+  "RANDARRAY(1,1)",
+  "SEQUENCE(3)*RAND()",
+  'IF(RANDARRAY(2)>0.5,"t",1)',
+  "TAKE(RANDARRAY(3),2)",
+  "EXPAND(RANDARRAY(1),3,1,)",
+  "IF(RAND()>0,RANDARRAY(2),#N/A)",
+  "RANDARRAY(2)*0-EXP(-720)",
+  "RANDARRAY(2,1,0,1,FALSE,)",
+];
+
+/** Each call shape with a drawn argument `x`, beside the same call with its drawn arguments bound by LET. */
+const shapesOf = (call: string, x: string): [string, string][] => [
+  [`AGGREGATE(${call},${x},${x})`, `LET(a,${x},b,${x},AGGREGATE(${call},a,b))`],
+  [`AGGREGATE(${call},A1:A4,${x})`, `LET(a,${x},AGGREGATE(${call},A1:A4,a))`],
+  [`AGGREGATE(${call},${x},RANDARRAY(2))`, `LET(a,${x},b,RANDARRAY(2),AGGREGATE(${call},a,b))`],
+  [`AGGREGATE(${call},A1,A1,${x},${x})`, `LET(a,${x},b,${x},AGGREGATE(${call},A1,A1,a,b))`],
+];
+
+const assertAsBound = ([formula, bound]: [string, string]): void => assert.deepEqual(measured(formula), measured(bound), formula);
+
+/** The spill grid of a sheet holding `formula` in A1, SEQUENCE(2) in C1 and SEQUENCE(1,2,10) in B2. */
+function spillsBeside(formula: string): unknown[][] {
+  const [sheet] = calculateWorkbook([
+    {
+      name: "S",
+      data: [
+        [{ v: formula }, {}, { v: "=SEQUENCE(2)" }],
+        [{}, { v: "=SEQUENCE(1,2,10)" }, {}],
+      ],
+    },
+  ]);
+  assert.ok(sheet, "the sheet is calculated");
+  return sheet.data.slice(0, 2).map((cells) => cells.slice(0, 3));
+}
+
+/** What `formula` answers with a workbook function K answering 10, 20, … on each call, and how often K was called. */
+function withWorkbookDraw(formula: string): [unknown, number] {
+  const calls = { count: 0 };
+  const drawing: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, handler: () => (calls.count += 1) * K_STEP };
+  return [functionRegistry.withOverlay(new Map([["K", drawing]]), () => answer(formula)), calls.count];
+}
+
+const K_STEP = 10;
+
+describe("AGGREGATE's reference form over drawn arguments", () => {
+  it("answers and draws as the arguments bound by LET, for every function and options", () => {
+    FUNCTIONS.forEach((fn) => OPTIONS.forEach((options) => DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).slice(0, 2).forEach(assertAsBound))));
+  });
+
+  it("answers and draws as bound by LET for blanks, errors written, one cell, choices and slices", () => {
+    [2, 3, 9].forEach((fn) => [4, 6].forEach((options) => MORE_DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).forEach(assertAsBound))));
+  });
+
+  it("draws an argument ahead of a refusal; a tiny negative value, and a draw left untaken, as bound by LET", () => {
+    [
+      ["AGGREGATE(9,6,1,RANDARRAY(2))", "LET(a,RANDARRAY(2),AGGREGATE(9,6,1,a))"],
+      ["AGGREGATE(2,6,A1,RANDARRAY(1)*0-EXP(-720))", "LET(a,RANDARRAY(1)*0-EXP(-720),AGGREGATE(2,6,A1,a))"],
+      ['AGGREGATE(9,6,A1,IF(TRUE,"2",RAND()))', 'LET(a,IF(TRUE,"2",RAND()),AGGREGATE(9,6,A1,a))'],
+      // A count its handler refuses (an odd IFS) is a call that may draw.
+      ['AGGREGATE(9,6,A1,IFERROR(IFS(TRUE,RAND(),1),"2"))', 'LET(a,IFERROR(IFS(TRUE,RAND(),1),"2"),AGGREGATE(9,6,A1,a))'],
+      // So is a text the evaluator refuses before calculating it (a spill reference after a call): it answers as LET does.
+      ['AGGREGATE(9,6,A1,IFERROR(RAND()#,"2"))', 'LET(a,IFERROR(RAND()#,"2"),AGGREGATE(9,6,A1,a))'],
+    ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
+  });
+
+  it("reads a drawn argument ahead of a reference beside it, so the spill it reads first keeps its cells", () => {
+    ["RAND()", "NOW()"].forEach((draw) =>
+      assert.deepEqual(spillsBeside(`=AGGREGATE(9,6,C1,HSTACK(B2+0*${draw}))`), spillsBeside(`=LET(a,HSTACK(B2+0*${draw}),AGGREGATE(9,6,C1,a))`), draw),
+    );
+  });
+
+  it("calls a workbook function in an argument once, as bound by LET", () => {
+    [
+      ["=AGGREGATE(9,4,A1:A4,K())", "=LET(k,K(),AGGREGATE(9,4,A1:A4,k))"],
+      ["=AGGREGATE(9,6,A1:A4,K())", "=LET(k,K(),AGGREGATE(9,6,A1:A4,k))"],
+      ["=AGGREGATE(9,6,A1:A4,A1:A4,K())", "=LET(k,K(),AGGREGATE(9,6,A1:A4,A1:A4,k))"],
+      ["=AGGREGATE(9,6,A1,K(A1:A4))", "=LET(k,K(A1:A4),AGGREGATE(9,6,A1,k))"],
+      ["=AGGREGATE(9,6,A1,K(A1:A4)+1)", "=LET(k,K(A1:A4)+1,AGGREGATE(9,6,A1,k))"],
+      ["=AGGREGATE(9,6,A1,SUM(K(Sheet2!A1)))", "=LET(k,SUM(K(Sheet2!A1)),AGGREGATE(9,6,A1,k))"],
+    ].forEach(([formula = "", bound = ""]) => assert.deepEqual(withWorkbookDraw(formula), withWorkbookDraw(bound), formula));
+    assert.deepEqual(withWorkbookDraw("=AGGREGATE(9,6,K(),K())"), [K_STEP + 2 * K_STEP, 2]);
+  });
+});
+
+describe("AGGREGATE calls whose arguments are read as before", () => {
+  it("reads every argument as before when one that draws may answer a reference or chooses a callable", () => {
+    [
+      ["AGGREGATE(9,6,A1,RANDARRAY(2)*SUM(A1:A2),RAND())", "LET(a,RANDARRAY(2)*SUM(A1:A2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ["AGGREGATE(9,6,A1,RANDARRAY(2)+A1:A2,RAND())", "LET(a,RANDARRAY(2)+A1:A2,b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ["AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2)),RAND())", "LET(a,IF(RAND()<0.5,5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
+      ["AGGREGATE(9,6,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),RAND())", "LET(a,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
+      ["AGGREGATE(9,6,A1,A1,MAP({1;2},{2;3},RANDBETWEEN),RAND())", "LET(a,MAP({1;2},{2;3},RANDBETWEEN),b,RAND(),AGGREGATE(9,6,A1,A1,a,b))"],
+      ["AGGREGATE(9,6,A1,SAMPLE({1;2;3;4},2),RAND())", "LET(a,SAMPLE({1;2;3;4},2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ["AGGREGATE(9,6,A1,LHS(1,2),RAND())", "LET(a,LHS(1,2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ['AGGREGATE(9,6,A1,RANDOM.DRAW("normal",{0,1},2),RAND())', 'LET(a,RANDOM.DRAW("normal",{0,1},2),b,RAND(),AGGREGATE(9,6,A1,a,b))'],
+    ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
+  });
+
+  it("reads a text calling a function it does not know, or a name fragment, as before", () => {
+    [
+      'IFERROR(#N/A/FOO(1),"2")',
+      'IFERROR(#N/A/ FOO(1),"2")',
+      'IFERROR(1RAND(),"2")',
+      'IFERROR(.RAND(),"2")',
+      'IFERROR(RAND(1),"2")',
+      'IFERROR(NOW(1),"2")',
+      'IFERROR(RAND(#N/A),"2")',
+      'IFERROR(ABS(1,RAND()),"2")',
+      'IFERROR(RAND (),"2")',
+      'IFERROR(SUM({RAND()}),"2")',
+      'IFERROR(SUM({1,RAND()}),"2")',
+    ].forEach((text) =>
+      [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
+    );
+  });
+
+  it("reads every argument as before beside a Database function, whose criteria cells may draw", () => {
+    const sheet = (formula: string): unknown =>
+      new SpreadsheetEngine().calculate({
+        name: "S",
+        data: [
+          [{ v: "V" }, { v: "X" }, { v: formula }],
+          [{ v: 10 }, { v: "=RAND()>0.5" }],
+          [{ v: 20 }, { v: "" }],
+        ],
+      }).data[0]?.[2];
+    assert.equal(sheet("=AGGREGATE(9,4,DSUM(A1:A3,1,B1:B2),A2,RAND())"), sheet("=LET(d,DSUM(A1:A3,1,B1:B2),r,RAND(),AGGREGATE(9,4,d,A2,r))"));
+  });
+
+  it("keeps the answers of arguments that draw nothing", () => {
+    assert.equal(answer("=AGGREGATE(9,4,SEQUENCE(3),SEQUENCE(3))"), 12);
+    assert.equal(answer("=AGGREGATE(9,6,A1:A4,SEQUENCE(1,1))"), answer("=SUM(A1:A4)+1"));
+    assert.equal(answer("=AGGREGATE(2,6,SEQUENCE(3)/{1;0;1})"), 2);
+  });
+});

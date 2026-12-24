@@ -46,12 +46,14 @@ const answersNoReference = (name: string): boolean =>
 /** Whether a reading of `text` may stand for the function's own: every name in it is a reference, a logical or a
  *  call of a built-in that picks no argument, answers no reference, reads no formula text from cells and draws no
  *  chart, so calculating it again decides nothing anew and the chart drawn last stays the one the sheet shows. */
-export const keepsReading = (text: string): boolean =>
-  writtenNames(text).every((written) => {
-    const name = written.name.toUpperCase();
-    if (isBareName(written)) return false;
-    return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
-  });
+export const keepsReading = (text: string): boolean => writtenNames(text).every(keepsReadingOf);
+
+/** Whether a written name is one `keepsReading` permits. */
+export function keepsReadingOf(written: WrittenName): boolean {
+  const name = written.name.toUpperCase();
+  if (isBareName(written)) return false;
+  return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
+}
 
 // Built-ins whose calculation over literals reads no cell, draws no chart and answers any failure as an error value.
 const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "AND", "OR", "NOT", "RAND", "RANDBETWEEN"]);

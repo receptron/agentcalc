@@ -70,10 +70,43 @@ describe("MINIMIZE: the augmented step beside a met row", () => {
 });
 
 describe("MINIMIZE: rows met only within the tolerance from the start", () => {
-  it("stops within the row's tolerance where the augmented step makes real progress, as Kraft's tests allow", () => {
-    // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent; the exact step moves.
-    const ROW_TOLERANCE = 1e-9;
-    const [x] = spilled("=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))");
-    assert.ok(typeof x === "number" && x > 0 && 1e-10 * (1 - x * x) <= ROW_TOLERANCE, `x = ${String(x)}`);
+  const ROW_TOLERANCE = 1e-9;
+  const NEAR_THE_BOUND = 1.5;
+  const rowAt = (scale: number): string => `=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,${String(scale)}*(1-p^2)))`;
+
+  it("stops after the exact first augmented step where the row is within its tolerance, as Kraft's tests allow", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent. The exact step, with B = I and the
+    // row active, is d = (ρ²a − g)/(1 + ρ²a²), a = −J/c, J the row's forward difference at 0.
+    const [c, g, h, curvature] = [1e-10, 1e-4, 2 ** -26, 1e4];
+    const a = -((c * (1 - h * h) - c) / h) / c;
+    const d = (curvature * a - g) / (1 + curvature * a * a);
+    const [x] = spilled(rowAt(c));
+    assert.ok(typeof x === "number" && Math.abs(x / d - 1) <= 1e-9 && c * (1 - x * x) <= ROW_TOLERANCE, `x = ${String(x)}, d = ${String(d)}`);
+  });
+
+  it("goes on past scipy's point where the row misses by more than its tolerance, and stops short of the minimum 1", () => {
+    // x86_64 scipy 1.18.1: status 0 near 4.2E-5 (1E-6) and 1.1E-5 (1E-8), each missing the row by its scale. The
+    // minimum is 1; MINIMIZE meets the row, then Kraft's absolute tests stop it where its next step changes f by less.
+    const [atLarge] = spilled(rowAt(1e-6));
+    assert.ok(typeof atLarge === "number" && Math.abs(atLarge - 2) <= ROW_TOLERANCE, `1E-6: x = ${String(atLarge)}`);
+    // At 1E-8 the corrected first step leaves a row whose next steps settle well short of the far bound.
+    const [atSmall] = spilled(rowAt(1e-8));
+    assert.ok(
+      typeof atSmall === "number" && atSmall > 1 && atSmall < NEAR_THE_BOUND && 1e-8 * (1 - atSmall * atSmall) <= ROW_TOLERANCE,
+      `1E-8: x = ${String(atSmall)}`,
+    );
+  });
+});
+
+describe("MINIMIZE: a stall short of a LAMBDA row is #N/A, whatever stopped it (a documented limit)", () => {
+  it("is #N/A where f stops the search though the rows can be met", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8, at each scale; p = 1 meets the row, but wholly relaxing it is f's augmented minimum.
+    ["1E-6", "1E-8"].forEach((scale) => assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,${scale}*(1-p^2)))`), ["#N/A"], scale));
+  });
+
+  it("is #N/A where the rows contradict, alike", () => {
+    // p ≥ 1 and p ≤ 0, linear or LAMBDA rows: from −1 a step could approach the missed row partly, which proves nothing.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,20000*p),-1,,,,{-1;1},{-1;0},,,LAMBDA(p,-1))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,20000*p),-1,,,,,,,,LAMBDA(p,HSTACK(1-p,p)))"), ["#N/A"]);
   });
 });
