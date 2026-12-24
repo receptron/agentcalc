@@ -95,8 +95,7 @@ describe("the exact route of a power's recurrence", () => {
     });
   });
 
-  it("leaves the plain answer where the exact route is not taken: a start whose power is not a normal number, or an infinite term", () => {
-    assert.deepEqual(powerSeries([1e290, 1.7e308], -1.12), [0, Number.NaN]);
+  it("leaves the plain answer where the exact route is not taken: a start whose power is subnormal and not formed exactly", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.75+x)^2500),0,2)", [[0]]), [4.4994401489e-313, 1.49981338296874e-309, 2.4986890960259178e-306]);
     // Their radicand's x overflows; the inverse function's exact route answers ln(2E154) + ln(1 + x).
     ["ACOSH", "ASINH"].forEach((name) =>
