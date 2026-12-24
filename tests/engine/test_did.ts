@@ -154,6 +154,11 @@ describe("DID's argument order and units", () => {
     assert.deepEqual(answerOf(oneCluster, "=DID(A1:A8,B1:B8,C1:C8,,D1:D8,E1:E7)"), [["#DIV/0!"]]);
   });
 
+  it("answers event_time's own read error with no cluster ahead of it", () => {
+    assert.deepEqual(answerOf(small, "=DID(A1:A8,B1:B8,C1:C8,,,E1:F8)"), [["#VALUE!"]]);
+    assert.deepEqual(answerOf(small, "=DID(A1:A8,B1:B8,C1:C8,,,E1:E7)"), [["#N/A"]]);
+  });
+
   it("carries y's units into coef, std err and the interval alone, iid and clustered", () => {
     ["", ",,D1:D8"].forEach((rest) => {
       const base = answerOf(small, formula(rest, ys.length));
