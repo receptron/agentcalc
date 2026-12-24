@@ -295,7 +295,8 @@ def tenths_line(rng, steps, clusters):
 
 
 def iv_fit(exog, endog, instruments, ys):
-    """linearmodels' robust and clustered IV2SLS sandwiches' diagonals at debiased=False, or None where singular."""
+    """The exact projections of X on Z, the structural residuals and (X̂ᵀX̂)⁻¹, for linearmodels' IV2SLS sandwiches at
+    debiased=False; None where ZᵀZ or X̂ᵀX̂ is singular."""
     xs = transpose([[Fraction(v) for v in col] for col in exog + endog])
     zs = transpose([[Fraction(v) for v in col] for col in exog + instruments])
     k, m = len(xs[0]), len(zs[0])

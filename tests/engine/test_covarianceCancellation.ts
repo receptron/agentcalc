@@ -167,6 +167,9 @@ const PANEL_CASES = [
 // Each cluster's structural moment is 6 − 5β = 0 at β = 6/5, though the residuals round.
 const IV_OUTCOMES = [0, 3, 3, 0, 0, 0, 3, 3, 0, 0];
 const IV_REGRESSORS = [1, 0, 2, 1, 1, 1, 0, 2, 1, 1];
+// y = 3x instrumented by x + 1 with no constant: every structural residual is 0.
+const IV_PERFECT_X = [1, 2, 3, 4];
+const IV_PERFECT_SLOPE = 3;
 const BLOCK_SIZE = 30;
 const BLOCK_VALUE = 0.1;
 
@@ -269,6 +272,12 @@ describe("IV2SLS's sandwich beside cancelling terms (#595)", () => {
   it("answers a clustered error of 0 where each cluster's structural moment is 0, though the residuals round", () => {
     const rows = IV_OUTCOMES.map((y, row) => [y, IV_REGRESSORS[row] ?? 0, 1, row < IV_OUTCOMES.length / 2 ? 1 : 2]);
     const [, endogenous] = spilledBeside('=IV2SLS(A1:A10,,B1:B10,C1:C10,FALSE,FALSE,"clustered",D1:D10)', rows);
+    assert.deepEqual([endogenous?.[2], endogenous?.[3]], [0, "#NUM!"]);
+  });
+
+  it("answers a perfect fit's robust error 0, though the doubles' projections leave it short of 0", () => {
+    const rows = IV_PERFECT_X.map((x) => [IV_PERFECT_SLOPE * x, x, x + 1]);
+    const [endogenous] = spilledBeside('=IV2SLS(A1:A4,,B1:B4,C1:C4,FALSE,FALSE,"robust")', rows).slice(1);
     assert.deepEqual([endogenous?.[2], endogenous?.[3]], [0, "#NUM!"]);
   });
 
