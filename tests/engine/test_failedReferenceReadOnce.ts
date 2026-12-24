@@ -1,0 +1,59 @@
+// AGGREGATE's k that names a failed reference through INDEX, OFFSET, INDIRECT or a choice is that error: k is not
+// calculated again, so a draw inside it happens once (#279).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+const [HIGH, LOW] = [0.9, 0.1];
+
+/** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn. */
+function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue | undefined; draws: number } {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  const queue = [...draws];
+  const drawn = { count: 0 };
+  const scripted: FunctionDefinition = { ...rand, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
+  functionRegistry.register(scripted);
+  try {
+    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+    return { answer: sheet?.data[data.length - 1]?.[0], draws: drawn.count };
+  } finally {
+    functionRegistry.register(rand);
+  }
+}
+
+const answered = (answer: CellValue, draws: number): { answer: CellValue; draws: number } => ({ answer, draws });
+
+describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
+  it("INDEX past its range answers #REF! from the one draw; within it, the reference drawn", () => {
+    const formula = "=AGGREGATE(14,4,A1:A4,INDEX(A1:A4,IF(RAND()>0.2,9,1)))";
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), answered(4, 1));
+  });
+  it("OFFSET off the sheet, INDIRECT of no reference and INDEX past its areas likewise", () => {
+    const offset = "=AGGREGATE(14,4,A1:A4,OFFSET(A1,IF(RAND()>0.2,-9,1),0))";
+    assert.deepEqual(drawnBelow(offset, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(offset, [LOW, HIGH]), answered(3, 1));
+    const indirect = '=AGGREGATE(15,4,A1:A4,INDIRECT(IF(RAND()>0.2,"zz","A2")))';
+    assert.deepEqual(drawnBelow(indirect, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(indirect, [LOW, HIGH]), answered(2, 1));
+    const area = "=AGGREGATE(14,4,A1:A4,INDEX((A1,A2),1,1,IF(RAND()>0.2,3,2)))";
+    assert.deepEqual(drawnBelow(area, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(area, [LOW, HIGH]), answered(3, 1));
+  });
+  it("a choice deciding no argument answers its error from the one draw", () => {
+    const formula = "=AGGREGATE(14,4,A1:A4,CHOOSE(IF(RAND()>0.2,5,1),A2))";
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), answered("#VALUE!", 1));
+    assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), answered(3, 1));
+  });
+  it("keeps the answers without a draw: a failed reference's error, and positions in an array lifted", () => {
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,INDEX(A1:A4,9))", []), answered("#REF!", 0));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,6,A1:A4,OFFSET(A1,{-1,1},0))", []), answered("#VALUE!", 0));
+    assert.deepEqual(drawnBelow("=AGGREGATE(9,6,A1:A4,INDEX(A1:A4,{1,9}))", []), answered(11, 0));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IF(RAND()>0.2,XX!A1,A1))", [HIGH]), answered("#REF!", 0));
+  });
+});

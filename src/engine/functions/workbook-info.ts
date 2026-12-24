@@ -17,8 +17,9 @@ import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./wor
 
 const CATEGORY = "Information";
 
-/** What an argument that should be a reference is: its areas, or what it is instead. An error is `returned` when the
- *  argument's calculation answered it, so it is the value read; not when a reference failed or a calculation threw.
+/** What an argument that should be a reference is: its areas, or what it is instead. An error is `returned` when it is
+ *  the value read: the argument's calculation answered it, or a reference call or choice named it; not when a
+ *  calculation threw or a reference names a sheet the workbook lacks.
  *  `read` is the text it was read from, the reference or the operand a choice reached (a LET for one reached through it),
  *  to read again without choosing. */
 type Referenced =
@@ -49,10 +50,13 @@ function calculated(text: string, context: FunctionContext): Referenced {
   }
 }
 
+/** An error code a reference call or a choice named: the error its calculation answers too, so it is the value read. */
+const namedError = (error: SpreadsheetError, read: string): Referenced => ({ kind: "error", error, returned: true, read });
+
 /** A reference, union or error code an argument names: its areas, read as `calculatedAs` when one is given, #REF! for a
  *  sheet that does not exist. */
 function namedAreas({ text, written, calculatedAs }: NamedReading, context: FunctionContext): Referenced {
-  if (isSpreadsheetError(text)) return failed(spreadsheetError(text), written);
+  if (isSpreadsheetError(text)) return namedError(spreadsheetError(text), written);
   const areas = unionPieces(text);
   if (areas === null) return calculated(text, context);
   return onKnownSheets(areas, context) ? { kind: "areas", areas, read: calculatedAs ?? text } : failed(REF_ERROR, written);
