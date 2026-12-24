@@ -21,7 +21,7 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
 import type { PassingReader } from "./passedReference";
-import { joinedOnSheets } from "./rangeOperandBrackets";
+import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrackets";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -127,29 +127,38 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
   blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
- *  written as the reference, read as it is, on its own sheet in a range chain naming one; a call that is the whole
- *  formula stays, as a cell showing it shows 0 for an empty cell. */
+ *  written as the reference, read as it is, on its own sheet where it stands in a range chain holding a reference
+ *  written on a sheet; a call that is the whole formula stays, as a cell showing it shows 0 for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
-  return operands.reduceRight((text, { kind, start, end }) => {
-    const whole = start === 0 && end === formula.length;
-    const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
-    if (reference === null) return text;
-    const [before, after] = [text.slice(0, start), text.slice(end)];
-    const joined = nextToRangeOperator(before, after) ? joinedOnSheets(before, reference, after, context.currentSheet ?? null) : null;
-    return joined ?? before + reference + after;
-  }, formula);
+  const { pieces, spliced, from } = operands.reduce<Splicing>(
+    (splicing, { kind, start, end }) => {
+      const whole = start === 0 && end === formula.length;
+      const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
+      return reference === null ? splicing : withSplice(splicing, formula.slice(splicing.from, start), reference, end);
+    },
+    { pieces: [], spliced: [], from: 0, length: 0 },
+  );
+  const text = [...pieces, formula.slice(from)].join("");
+  return withSplicedReferencesOnSheets(text, spliced, context.currentSheet ?? null);
 }
 
-// A range operator beside the operand, across spaces and grouping brackets; only there can it stand in a chain. The text
-// before is read backward from its end, so each operand costs only the spaces and brackets beside it.
-const COLON_AFTER = /^[\s)]*:/;
-const OPENING_OR_SPACE = /[\s(]/;
-function lastBeforeOperand(text: string): string {
-  let at = text.length - 1;
-  while (at >= 0 && OPENING_OR_SPACE.test(text.charAt(at))) at -= 1;
-  return text.charAt(at);
+/** The text written so far, the spans of the references in it, where the formula is read up to and the written length. */
+interface Splicing {
+  readonly pieces: readonly string[];
+  readonly spliced: readonly TextSpan[];
+  readonly from: number;
+  readonly length: number;
 }
-const nextToRangeOperator = (before: string, after: string): boolean => lastBeforeOperand(before) === ":" || COLON_AFTER.test(after);
+
+const withSplice = ({ pieces, spliced, length }: Splicing, between: string, reference: string, end: number): Splicing => {
+  const start = length + between.length;
+  return {
+    pieces: [...pieces, between, reference],
+    spliced: [...spliced, { start, end: start + reference.length }],
+    from: end,
+    length: start + reference.length,
+  };
+};
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);

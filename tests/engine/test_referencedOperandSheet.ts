@@ -68,6 +68,15 @@ describe("a call operand's reference in a range chain naming a sheet", () => {
     ]);
   });
 
+  it("keeps a chain whose sheet is named only inside a call operand as before", () => {
+    ["INDEX(F6,1,1)", "LET(y,F6,y)", 'INDIRECT("F6")'].forEach((end) =>
+      ["IFNA(F6,Sheet2!B2)", "IFERROR(F6,Sheet2!B2)"].forEach((catcher) => {
+        assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${end}:${catcher})`), 3, `${end}:${catcher}`);
+        assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${catcher}:${end})`), 3, `${catcher}:${end}`);
+      }),
+    );
+  });
+
   it("reads an operand after a long run of spaces and brackets without failing", () => {
     const RUN = 30000;
     assert.equal(answerOf(`=ABS(${" ".repeat(RUN)}INDEX(F6,1,1))`), 3);

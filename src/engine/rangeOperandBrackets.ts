@@ -357,6 +357,39 @@ const chainNamesSheetAt = (tokens: readonly FormulaToken[], index: number): bool
     ({ operands }) => operands.some(({ first, last }) => first <= index && index <= last) && operands.some((operand) => operand.namesSheet),
   );
 
+export interface TextSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** `text` (in the evaluator's form) with each span in `spliced`, a reference written in place of a call, that stands
+ *  in a range chain holding a reference written on a sheet, written bracketed on its own sheet (`own` when it names
+ *  none) and those chains read as `withSheetedChainsWritten` reads them; `text` as it is when there is none. A chain
+ *  whose sheet is named only inside a call (`B2:IFNA(B2,Sheet2!B2)`) keeps the bare reference. */
+export function withSplicedReferencesOnSheets(text: string, spliced: readonly TextSpan[], own: string | null): string {
+  if (own === null || spliced.length === 0 || !text.includes(SHEET_MARK)) return text;
+  const tokens = evaluatorFormTokens(text);
+  const indexAt = new Map<number, number>();
+  tokens.reduce((offset, token, index) => (indexAt.set(offset, index), offset + token.text.length), 0);
+  const sheeted = rangeChains(tokens).filter(({ operands }) => operands.some((operand) => operand.sheet !== null));
+  const inSheetedChain = ({ start }: TextSpan): boolean =>
+    sheeted.some(({ operands }) => operands.some(({ first, last }) => first <= (indexAt.get(start) ?? -1) && (indexAt.get(start) ?? -1) <= last));
+  const joining = spliced.filter((span) => inSheetedChain(span) && onOwnSheet(text.slice(span.start, span.end), own) !== null);
+  if (joining.length === 0) return text;
+  const joined = joining.reduceRight(
+    (written, { start, end }) => `${written.slice(0, start)}(${onOwnSheet(written.slice(start, end), own)})${written.slice(end)}`,
+    text,
+  );
+  return withSheetedChainsWritten(joined, own, evaluatorFormTokens(joined));
+}
+
+/** `reference` written on its sheet, `own` when it names none; null for an error or anything but a whole reference. */
+function onOwnSheet(reference: string, own: string): string | null {
+  const answer = formulaTokens(reference, SPREADSHEET_ERRORS);
+  if (isSpreadsheetError(reference.trim()) || wholeReference(answer) === null) return null;
+  return answer.some((token) => isOther(token, SHEET_MARK)) ? reference : `${quotedSheetName(own)}${SHEET_MARK}${reference}`;
+}
+
 /** `before`, the reference a call answered and `after` joined, where the reference stands in a range chain naming a
  *  sheet: written bracketed on its sheet (the formula's own, `own`, when it names none) and the chain read as
  *  `withSheetedChainsWritten` reads it. Null when the chain names no sheet, `own` is unknown, or the answer is an error.
