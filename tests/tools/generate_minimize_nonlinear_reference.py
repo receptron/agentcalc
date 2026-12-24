@@ -478,10 +478,11 @@ LEAST_VIOLATION = 0.1
 
 # Cases the engine answers with an error, scipy's answer kept beside it.
 FLAT_ROW = (
-    "#N/A",
+    "#NUM!",
     "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is "
-    "d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses "
-    "its row by a rounding, which gives it a descent, and moves on",
+    "d = 0 with delta = 1, so the penalty has no descent and the search stops unconverged short of the row (f, not the "
+    "rows, holds delta at 1, so this is no proof they cannot be met); scipy's own solve misses its row by a rounding, "
+    "which gives it a descent, and moves on",
 )
 ENGINE_ERRORS = {
     "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,3,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,

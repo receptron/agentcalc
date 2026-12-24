@@ -202,8 +202,8 @@
       "fun_best": 2.7025093303408943e-17,
       "x_default": [-2.0000000051985665],
       "fun_default": 2.7025093303408943e-17,
-      "engine_error": "#N/A",
-      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
+      "engine_error": "#NUM!",
+      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops unconverged short of the row (f, not the rows, holds delta at 1, so this is no proof they cannot be met); scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
@@ -212,8 +212,8 @@
       "fun_best": 1.0201,
       "x_default": [1.0000000001601046],
       "fun_default": 1.0201000003234113,
-      "engine_error": "#N/A",
-      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
+      "engine_error": "#NUM!",
+      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops unconverged short of the row (f, not the rows, holds delta at 1, so this is no proof they cannot be met); scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
@@ -246,8 +246,8 @@
       "fun_best": 2.7025093303408943e-17,
       "x_default": [-2.0000000051985665],
       "fun_default": 2.7025093303408943e-17,
-      "engine_error": "#N/A",
-      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
+      "engine_error": "#NUM!",
+      "reason": "the violated row's differenced slope at the start is so small beside its value that the exact augmented step is d = 0 with delta = 1, so the penalty has no descent and the search stops unconverged short of the row (f, not the rows, holds delta at 1, so this is no proof they cannot be met); scipy's own solve misses its row by a rounding, which gives it a descent, and moves on"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))",

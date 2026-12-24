@@ -399,12 +399,12 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
- *  Otherwise B starts afresh; with B the identity, a feasible point is unconverged (#NUM!) and an infeasible one is
- *  restored. */
+ *  Otherwise B starts afresh; with B the identity, a feasible point, or one whose step stalls on a face f holds δ at 1
+ *  on, is unconverged (#NUM!), and any other infeasible one is restored. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
   if (feasible && kraftHolds(state, step, false)) return { done: convergedAt(state) };
   if (state.updates > 0) return { next: afresh(state) };
-  return feasible ? { done: false } : restoredOrUnmet(search, state);
+  return feasible || step.faceForced === true ? { done: false } : restoredOrUnmet(search, state);
 }
 
 const squaredMiss = (values: Values): number =>

@@ -127,9 +127,9 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
   });
 
-  it("is #N/A where the exact augmented step from a row almost flat at the start stalls, as scipy's rounded one does not", () => {
+  it("is #NUM! where the exact augmented step from a row almost flat at the start stalls, as scipy's rounded one does not", () => {
     // x86_64 scipy 1.18.1: status 4 at nit 2, near (2.6E7, 2.6E7), after a first step its solver's rounding gives.
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))"), ["#NUM!"]);
   });
 });
 
@@ -184,8 +184,9 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   });
 
   it("is #NUM! where wholly relaxing a row whose value dwarfs its slope is the augmented minimum (status 8)", () => {
-    // x86_64 scipy 1.18.1: x = 0, status 8; a δ a rounding below 1 would move toward 0.0002 and stop there.
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))"), ["#NUM!"]);
+    // x86_64 scipy 1.18.1: x = 0, status 8, at each scale; a δ a rounding below 1 would move toward 0.0002 and stop there.
+    const at = (scale: string): unknown[] => spilled(`=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,${scale}*(1-p^2)))`);
+    assert.deepEqual(["1E-6", "1E-8", "1E-10"].map(at), [["#NUM!"], ["#NUM!"], ["#NUM!"]]);
   });
 
   it("is #NUM! where the augmented solve holds δ at 1 though the face's own multipliers lie elsewhere (status 8)", () => {
@@ -593,9 +594,9 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,INDEX(p,2)*(INDEX(p,2)-2)/4096),{0,0},,,,,,,,LAMBDA(p,1-INDEX(p,1)/2^26-INDEX(p,1)^4))"), ["#NUM!"]);
   });
 
-  it("is #N/A where wholly relaxing the rows is the augmented minimum, though scipy's rounded solve moves on", () => {
+  it("is #NUM! where wholly relaxing the rows is the augmented minimum, though scipy's rounded solve moves on", () => {
     // x86_64 scipy 1.18.1: status 0 at (8, 1.4E8) (nit 5); its first lsei answers δ past 1, which lsq clamps.
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,2^31*INDEX(p,1)),{0,0},,,,,,,,LAMBDA(p,2^27-INDEX(p,2)),LAMBDA(p,INDEX(p,1)-8))"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,2^31*INDEX(p,1)),{0,0},,,,,,,,LAMBDA(p,2^27-INDEX(p,2)),LAMBDA(p,INDEX(p,1)-8))"), ["#NUM!"]);
   });
 
   it("is #NUM! where two active rows' terms of scipy's denominator cancel", () => {

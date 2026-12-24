@@ -70,10 +70,25 @@ describe("MINIMIZE: the augmented step beside a met row", () => {
 });
 
 describe("MINIMIZE: rows met only within the tolerance from the start", () => {
-  it("stops within the row's tolerance where the augmented step makes real progress, as Kraft's tests allow", () => {
-    // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent; the exact step moves.
-    const ROW_TOLERANCE = 1e-9;
-    const [x] = spilled("=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^2)))");
-    assert.ok(typeof x === "number" && x > 0 && 1e-10 * (1 - x * x) <= ROW_TOLERANCE, `x = ${String(x)}`);
+  const ROW_TOLERANCE = 1e-9;
+  const rowAt = (scale: number): string => `=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,${String(scale)}*(1-p^2)))`;
+
+  it("stops after the exact first augmented step where the row is within its tolerance, as Kraft's tests allow", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8, its rounded solve finding no descent. The exact step, with B = I and the
+    // row active, is d = (ρ²a − g)/(1 + ρ²a²), a = −J/c, J the row's forward difference at 0.
+    const [c, g, h, curvature] = [1e-10, 1e-4, 2 ** -26, 1e4];
+    const a = -((c * (1 - h * h) - c) / h) / c;
+    const d = (curvature * a - g) / (1 + curvature * a * a);
+    const [x] = spilled(rowAt(c));
+    assert.ok(typeof x === "number" && Math.abs(x / d - 1) <= 1e-9 && c * (1 - x * x) <= ROW_TOLERANCE, `x = ${String(x)}, d = ${String(d)}`);
+  });
+
+  it("goes on past scipy's point where the row misses by more than its tolerance, and stops short of the minimum 1", () => {
+    // x86_64 scipy 1.18.1: status 0 near 4.2E-5 (1E-6) and 1.1E-5 (1E-8), each missing the row by its scale. The
+    // minimum is 1; MINIMIZE meets the row, then Kraft's absolute tests stop it where its next step changes f by less.
+    [1e-6, 1e-8].forEach((scale) => {
+      const [x] = spilled(rowAt(scale));
+      assert.ok(typeof x === "number" && x > 1 && x <= 2 && scale * (1 - x * x) <= ROW_TOLERANCE, `${String(scale)}: x = ${String(x)}`);
+    });
   });
 });
