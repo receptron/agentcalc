@@ -15,8 +15,9 @@ inverse functions take them.
 (P − λ)·ACOSH(u) − S(u)·√(u² − 1), u written as the body has it. `=INTEG.TEXT(LAMBDA(x, ACOSH(x)))` is
 `"x*ACOSH(x) - SQRT(x^2 - 1)"`.
 
-**Domain.** ACOSH(u) has a value only where u ≥ 1, and there u² − 1 rounds to no less than 0, so the text has a value
-wherever the body does. ∫dt/√(t² − 1) is ACOSH(t) only for t ≥ 1, which is all the body allows.
+**Domain.** ACOSH(u) has a value only where u ≥ 1, and there u² − 1 rounds to no less than 0, so the added square root
+imposes no further restriction, within the double-range limits docs/functions.md states (a polynomial times the call
+can overflow first). ∫dt/√(t² − 1) is ACOSH(t) for t > 1, extended continuously to 1, which is all the body allows.
 
 ## Files
 
