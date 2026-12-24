@@ -35,10 +35,16 @@ const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(nam
  *  LAMBDA in it binds, so evaluating it again changes nothing (`keepsValue` without its refusal of every bare name). */
 export function callsOnlyPureFunctions(text: string): boolean {
   const scopes = bindingScopes(text);
-  return writtenNames(text).every((written) => {
-    const name = written.name.toUpperCase();
-    return (written.callOpen === -1 && !isBareName(written)) || isBoundAt(scopes, name, written.start) || isPureCall(name);
-  });
+  const bound = (name: string): boolean => scopes.some((scope) => scope.names.has(name));
+  // `writtenNames` skips a name just after `:`, a range's end, where `B1:SPARKLINE(…)` still calls it.
+  const calls = calledNames(blankedLiterals(text)).map((name) => name.toUpperCase());
+  return (
+    calls.every((name) => isPureCall(name) || bound(name)) &&
+    writtenNames(text).every((written) => {
+      const name = written.name.toUpperCase();
+      return (written.callOpen === -1 && !isBareName(written)) || isBoundAt(scopes, name, written.start) || isPureCall(name);
+    })
+  );
 }
 
 /** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database

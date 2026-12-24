@@ -31,9 +31,13 @@ export interface SettlingTests {
 // The calls that draw: each evaluation takes the formula's next random numbers.
 const DRAWING = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
 
-/** Whether `text` calls a drawing function or hands one to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`). */
-export const drawsRandomly = (text: string): boolean =>
-  writtenNames(blankedLiterals(text)).some((written) => DRAWING.has(written.name.toUpperCase()) && (written.callOpen !== -1 || isBareName(written)));
+/** Whether `text` calls a drawing function, a range's end too (`B1:RAND()`), or hands one to a helper by name
+ *  (`REDUCE(1,{100},RANDBETWEEN)`). */
+export function drawsRandomly(text: string): boolean {
+  const blanked = blankedLiterals(text);
+  if (calledNames(blanked).some((name) => DRAWING.has(name.toUpperCase()))) return true;
+  return writtenNames(blanked).some((written) => DRAWING.has(written.name.toUpperCase()) && isBareName(written));
+}
 
 /** Whether every call in `text` is a built-in (`isBuiltIn`) answering alike, apart from its draws. */
 export const alikeBesideDraws = (text: string, isBuiltIn: (name: string) => boolean): boolean =>

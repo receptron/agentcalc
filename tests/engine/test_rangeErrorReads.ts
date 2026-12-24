@@ -160,10 +160,19 @@ describe("a range argument that draws and is an error, beside earlier arguments"
     [
       ["COUNTIFS(S!A1,SPARKLINE({1,2}),RAND()/0,1)", "#VALUE!"],
       ["SUMIF(S!A1,SPARKLINE({1,2}),RAND()/0)", 0],
+      ["COUNTIFS(B1,B1:SPARKLINE({1,2}),RAND()/0,1)", "#VALUE!"],
+      ["COUNTIFS(B1,SUM(B1: SPARKLINE({1,2})),RAND()/0,1)", "#VALUE!"],
     ].forEach(([formula, expected]) => {
       assert.equal(answer(`=${formula}`), expected, String(formula));
       assert.equal(callsOf("SPARKLINE", `=${formula}`), 1, String(formula));
       assert.equal(callsOf("RAND", `=${formula}`), 0, String(formula));
+    });
+  });
+
+  it("fails with its error where a dead branch draws at a range's end", () => {
+    ["COUNTIF(IF(TRUE,1/0,SUM(B1:RAND())),1)", "COUNTIF(IF(TRUE,1/0,SUM(B1: RAND())),1)", "COUNTBLANK(IF(TRUE,1/0,SUM(B1:RAND())))"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 0, formula);
     });
   });
 
@@ -264,7 +273,9 @@ describe("which range arguments are settled where they are read", () => {
   };
 
   it("tells a draw called or handed to a helper by name", () => {
-    ["RAND()", "IF(TRUE,1,RANDBETWEEN(1,2))", "REDUCE(1,{100},RANDBETWEEN)", "randarray(2)"].forEach((text) => assert.equal(drawsRandomly(text), true, text));
+    ["RAND()", "IF(TRUE,1,RANDBETWEEN(1,2))", "REDUCE(1,{100},RANDBETWEEN)", "randarray(2)", "SUM(B1:RAND())"].forEach((text) =>
+      assert.equal(drawsRandomly(text), true, text),
+    );
     ["NOW()", "TODAY()", "ABS(1)", '"RAND()"', "RANDOMIZE(1)", "MYRAND()"].forEach((text) => assert.equal(drawsRandomly(text), false, text));
   });
 
