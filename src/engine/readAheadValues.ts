@@ -54,6 +54,12 @@ export function keepsReadAhead(cell: CellCoordinates | undefined): boolean {
   return cell !== undefined && scope?.cell === cell && scope.kept !== undefined && [...scope.kept.values()].some((queue) => queue.length > 0);
 }
 
+/** Whether the innermost scope keeps any value and is the reading of `call` itself: only that call's own calculation takes
+ *  what was kept for it. */
+export function readsAheadFor(cell: CellCoordinates | undefined, call: string): boolean {
+  return keepsReadAhead(cell) && scopes.at(-1)?.argument === comparable(call);
+}
+
 /** The earliest value kept under `key` in the innermost scope, the cell being calculated's, taken now; else undefined. */
 export function takeReadAhead(cell: CellCoordinates | undefined, key: string): { value: FormulaValue } | undefined {
   const scope = scopes.at(-1);
