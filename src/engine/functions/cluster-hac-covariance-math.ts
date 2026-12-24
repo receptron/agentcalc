@@ -12,8 +12,10 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { orthogonalise, unitUpperInverse, type Orthogonalised } from "./linest-math";
 import { congruent } from "./robust-covariance-math";
+import { rankedCovariance } from "./exact-rank-math";
 import {
   coefficientScores,
+  coordinateRows,
   designRows,
   exactScoreInputs,
   GIVEN_RESIDUALS,
@@ -116,8 +118,9 @@ function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, r
 function exactScoreCovariance({ exact, factors }: ExactScoreInputs, rule: ScoreRule, size: number): Read<number[][]> {
   const factor = sumsFactor(rule, factors.integers.length, size);
   if (isSpreadsheetErrorValue(factor)) return factor;
-  const scores = coefficientScores(exact, exactSums(designRows(exact, factors), rule, size));
-  return weightedGram(scores, unitWeights(scores.length), size, factor);
+  const sums = exactSums(designRows(exact, factors), rule, size);
+  const coordinates = coordinateRows(exact, sums);
+  return rankedCovariance(weightedGram(coefficientScores(exact, sums, coordinates), unitWeights(sums.rows.length), size, factor), coordinates, size);
 }
 
 /** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is #NUM!, as HC's.

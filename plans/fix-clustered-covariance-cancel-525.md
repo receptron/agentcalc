@@ -21,8 +21,8 @@ them.
   since centring y rounds each value on its own) give the response,
   and `refittedResiduals` replaces the rounded residuals by the exact fit's: numerators det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ
   over det(G). A residual, or a group's residuals, that the exact fit makes 0 or cancel are then so, however the
-  fitted doubles rounded. IV2SLS's residuals are structural (y less the endogenous columns, not the projected ones),
-  so they are used as given. WLS (and the fits built on it) gives none: its whitened products √wᵢ·xᵢ and √wᵢ·yᵢ round
+  fitted doubles rounded. IV2SLS's residuals are structural (y less the endogenous columns), rounded before they reach here, so it gives none
+  either. WLS (and the fits built on it) gives none: its whitened products √wᵢ·xᵢ and √wᵢ·yᵢ round
   before they reach the covariance, so an exact refit of those doubles is not the weighted fit's, and it keeps main's
   arithmetic. PANELOLS with effects gives none for the same reason: demeaning rounds each value of y and x on its own.
 - Each observation's residual times its design row is an exact whole-number row. Cluster (`groupSums`) sums those
@@ -48,13 +48,16 @@ them.
   the bits of the widest whole number (`columnBits`, read from the doubles without forming BigInts), the residuals' or
   response's bits and the count of rows of sums. Past the budget the covariance is main's, verbatim: the scores in the
   basis' coordinates and the congruence by R⁻¹.
-- `waldF` reads the tested block as correlations and eliminates the largest remaining pivot first
-  (`isSingularToRounding`), in place on one copy, so its storage is the block's own. A pivot within the rounding of the unit diagonal makes the block singular, and so does a variance that is
-  not positive. Read as correlations, the block's own scale can neither overflow nor underflow the test.
+- On the exact path the covariance carries, for each Wald block (every coefficient, or every one but the constant),
+  whether the exact score rows make it singular (`exact-rank-math.ts`: the rows' rank from that column, by
+  fraction-free elimination over whole numbers, stopping once the rank is full). `waldF` answers `#NUM!` there, and
+  otherwise is main's: the rounded block's inverse. The rounded Gram matrix cannot decide this itself, since rounding
+  can leave a singular one full rank and a full-rank one near singular. `scaledCovariance` keeps the verdicts.
 
 ## Scope
 
-Every sandwich built on LINEST's orthogonalisation goes through these two functions. The unadjusted covariance
+Every sandwich built on LINEST's orthogonalisation goes through these two functions; which take the exact path is
+set by each caller's source. The unadjusted covariance
 (R⁻¹D⁻¹R⁻ᵀ) is already a sum of positive terms. GARCH's sandwich (`sandwich-covariance-math.ts`) is a
 finite-difference Hessian and score covariance, a different computation, and is left as it is.
 
@@ -67,7 +70,8 @@ finite-difference Hessian and score covariance, a different computation, and is 
 - `tests/tools/generate_covariance_cancellation_reference.py` writes exact diagonals for cell-dummy designs with
   tiny and large residuals in two or three clusters, the issue's case first. `tests/engine/test_covarianceCancellation.ts`
   checks HC0-HC3, cluster and HAC against them, and DID's clustered constant against √1.75·e. Main's code fails
-  all three tests. A weighted perfect fit, a panel with entity effects whose scores are 0, and a past-budget design whose groups'
+  all three tests. A weighted perfect fit, a panel with entity effects whose scores are 0, a clustered IV2SLS whose structural moments
+  are 0, and a past-budget design whose groups'
   residuals cancel answer as main.
 - The same suite keeps what held on main. A cluster whose scores cancel exactly, at any x offset or at a constant
   x, has error 0. HC0, HC1 and HC3's constant that is a mean of identical outcomes has error 0 (HC2 did not hold on main). A clustered Wald test whose group
@@ -81,7 +85,8 @@ finite-difference Hessian and score covariance, a different computation, and is 
   - A reciprocal of Σx² that would overflow, group or run sums past the largest double, and a variance that is the
     smallest double all come out right.
   - The Wald test answers a full-rank block at extreme scales and gives `#NUM!` for a singular one and for a
-    rank-two HC0 block in every order.
+    rank-two HC0 block with its columns in every order; a full-rank HC0 block whose rounded determinant is tiny
+    answers main's exact F of 1.
   - Repeated rows whose scores are parallel give the Wald test `#NUM!` under HC0, HAC:0, singleton clusters and
     with every value past 2^300.
   - A column too long for one argument list is read: HC0 and two sign clusters give 1/n and ½.
@@ -95,7 +100,7 @@ finite-difference Hessian and score covariance, a different computation, and is 
     parallel rows.
   - `columnBits` against `wholeColumn` over generated columns, and the budget on a small and a wide design and on a
     tall one with two groups, where only XᵀX's and the rows' terms decide it.
-  - The rounding test.
+  - The exact rank against the Gram block's Bareiss determinant over generated rows of every rank.
 - Cost: the scores are BigInt arithmetic. Per row it grows with the square of the column count, so HC and HAC with
   few lags cost a constant factor over main's doubles on large fits; the budget bounds the factor. The Gram matrix's
   exact-piece path for a coordinate spanning more than the shared range is outside the budget (#595). The timing is

@@ -11,13 +11,17 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type S
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
-import { GIVEN_RESIDUALS } from "./exact-scores-math";
+import type { ScoreSource } from "./exact-scores-math";
 import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, type PanelCovariance } from "./full-rank-fit-math";
 import { orthogonalise } from "./linest-math";
 import { projectedOut } from "./projection";
 import { robustF } from "./robust-covariance-math";
 
 type Read<T> = T | SpreadsheetError;
+
+// The structural residuals are rounded from y less the endogenous columns, not a fit of the design's, so no exact refit
+// is theirs and the covariance keeps the doubles' arithmetic.
+const STRUCTURAL_RESIDUALS: ScoreSource = { kind: "doubles" };
 
 /** The data: y, the exogenous columns (the constant first when there is one), the endogenous columns,
  *  the excluded instruments, and every coefficient's name in order (exog, then endog). */
@@ -81,7 +85,7 @@ function ivFit(data: IvData, type: PanelCovariance): Read<IvFit> {
   const df = data.ys.length - coefficients.length;
   if (df <= 0) return NUM_ERROR;
   const residuals = residualsOf(data.ys, [...data.exog, ...data.endog], coefficients);
-  return { coefficients, residuals, covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length, GIVEN_RESIDUALS), df };
+  return { coefficients, residuals, covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length, STRUCTURAL_RESIDUALS), df };
 }
 
 /** IV2SLS's summary: fewer instruments than endogenous columns is #VALUE!, a collinear design or no

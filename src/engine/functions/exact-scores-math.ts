@@ -238,13 +238,13 @@ export function scaledQuotient(numerator: bigint, denominator: bigint, power: nu
   return normalised({ mantissa: numerator < 0n ? -mantissa : mantissa, exponent: power - shift - 1 });
 }
 
+/** Each row of sums times adj(G): the coefficients' coordinates before the common denominator and powers. */
+export const coordinateRows = (design: ExactDesign, { rows }: DesignSums): bigint[][] =>
+  rows.map((sums) => design.adjugate.map((weights) => sumOfProducts(weights, sums)));
+
 /** Each row of sums in the coefficients' coordinates, every entry an exact quotient correctly rounded. */
-export const coefficientScores = (design: ExactDesign, { rows, power, denominator }: DesignSums): ScaledNumber[][] =>
-  rows.map((sums) =>
-    design.adjugate.map((weights, c) =>
-      scaledQuotient(sumOfProducts(weights, sums), design.determinant * denominator, power - (design.columns[c]?.power ?? 0)),
-    ),
-  );
+export const coefficientScores = (design: ExactDesign, sums: DesignSums, coordinates = coordinateRows(design, sums)): ScaledNumber[][] =>
+  coordinates.map((row) => row.map((value, c) => scaledQuotient(value, design.determinant * sums.denominator, sums.power - (design.columns[c]?.power ?? 0))));
 
 /** What a covariance's exact scores are formed from: null where the source is the doubles, the design is past the work
  *  budget for `sumRows` rows of sums, or G is exactly singular. */

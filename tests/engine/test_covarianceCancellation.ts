@@ -1,7 +1,7 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
 // exact scores and the design is within their work budget: every variance is then a sum of squares in the
-// coefficients' coordinates, the scores formed exactly before they are rounded. Past the budget, for a weighted fit
-// and for PANELOLS with effects, the arithmetic is main's. The reference diagonals are exact
+// coefficients' coordinates, the scores formed exactly before they are rounded. Past the budget, for a weighted fit,
+// for PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference diagonals are exact
 // rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
@@ -81,6 +81,9 @@ const PANEL_CASES = [
   { ys: PANEL_X.map((x) => 3 * x), rule: '"clustered",C1:C6' },
   { ys: [0, 0, 3, 1, 1, 7], rule: '"clustered",C1:C6' },
 ];
+// Each cluster's structural moment is 6 − 5β = 0 at β = 6/5, though the residuals round.
+const IV_OUTCOMES = [0, 3, 3, 0, 0, 0, 3, 3, 0, 0];
+const IV_REGRESSORS = [1, 0, 2, 1, 1, 1, 0, 2, 1, 1];
 const BLOCK_SIZE = 30;
 const BLOCK_VALUE = 0.1;
 
@@ -141,6 +144,12 @@ describe("a weighted fit, or a design past the exact scores' work budget, as mai
       const [, slope] = spilledBeside(`=PANELOLS(A1:A6,B1:B6,C1:C6,,TRUE,FALSE,FALSE,${rule})`, rows);
       assert.deepEqual([slope?.[2], slope?.[3]], [0, "#NUM!"], `${rule} ${ys.join(",")}`);
     });
+  });
+
+  it("answers IV2SLS's clustered error as the doubles' arithmetic does, its structural residuals rounded", () => {
+    const rows = IV_OUTCOMES.map((y, row) => [y, IV_REGRESSORS[row] ?? 0, 1, row < IV_OUTCOMES.length / 2 ? 1 : 2]);
+    const [, endogenous] = spilledBeside('=IV2SLS(A1:A10,,B1:B10,C1:C10,FALSE,FALSE,"clustered",D1:D10)', rows);
+    assert.deepEqual([endogenous?.[2], endogenous?.[3]], [0, "#NUM!"]);
   });
 
   it("answers groups whose residuals cancel an error of 0 past the budget, as the doubles' arithmetic does", () => {

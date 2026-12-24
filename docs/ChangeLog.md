@@ -42,15 +42,16 @@
 - Fixed: a reference in brackets that only group stands as an operand of the intersection operator, as it does without them: `=(A2) A1:A3`, `=SUM((A1:B2) (B1:B3))` and `=B2 (A1:C3)` answer the overlap where they were `#ERROR!` (or, inside a function, read the operands as a list). A bracket right after a `)` (an invocation) or after a registered function's name (`SUM (A1)`) stays out of the rewrite, though the name before it may still be read as a cell by a chain on its left, as without brackets (part of [#265](https://github.com/receptron/agentcalc/issues/265)).
 - Fixed: `LOGIT` and `LOGIT.PREDICT` stopped after one Newton step for an x of large magnitude, so their answers changed with the x's units: over x = ±1E12 `LOGIT.PREDICT` gave 0.339 and 0.661 where each side's share is 1/3 and 2/3, and separated data answered probabilities instead of `#NUM!`. Each x column is now brought near 1 by a power of two before the fit, an exact step undone on the coefficients, and a prediction multiplies the new x's and coefficient's mantissas and restores their combined power once, so a flat fit predicts the same at `new_x` = 1E308 ([#511](https://github.com/receptron/agentcalc/issues/511)).
 - Fixed: a clustered, HAC or heteroskedasticity-robust standard error far smaller than the outcomes cancelled to 0, so
-  t and p answered `#NUM!` (`PANELOLS`, `IV2SLS`, `DID` and the regressions' robust options). For unweighted fits
-  small enough for exact arithmetic, every variance is now a sum of squares in the coefficients' coordinates: each
-  score, or cluster's group sum and HAC's sum over a run of L + 1 neighbours, is an exact quotient of whole numbers,
-  correctly rounded, formed from the design and the response's exact residuals (IV's structural residuals as given)
-  before its outer product, so a score the exact fit makes 0 stays 0, a small one keeps its digits, and no step leaves
-  the number range where the answer does not. Weighted fits, `PANELOLS` with effects and larger designs keep the
-  previous covariance arithmetic ([#595](https://github.com/receptron/agentcalc/issues/595)). Every robust Wald test
-  whose covariance is singular to rounding is now `#NUM!`. In the issue's design `DID`'s clustered constant has the exact error √1.75·2^-30 instead of 0
-  ([#525](https://github.com/receptron/agentcalc/issues/525)).
+  t and p answered `#NUM!` (`OLS`'s robust options, `DID` and `PANELOLS` without effects). Where the fit's own design
+  and response reach the covariance unrounded and the design is small enough for exact arithmetic, every variance is
+  now a sum of squares in the coefficients' coordinates: each score, or cluster's group sum and HAC's sum over a run of
+  L + 1 neighbours, is an exact quotient of whole numbers, correctly rounded, formed from the design and the
+  response's exact residuals before its outer product, so a score the exact fit makes 0 stays 0 and a small one keeps
+  its digits, where each variance in the fit's working units is a double. Weighted fits, `PANELOLS` with effects,
+  `IV2SLS` and larger designs keep the previous covariance arithmetic
+  ([#595](https://github.com/receptron/agentcalc/issues/595)). On the exact path a robust Wald test is `#NUM!` where
+  the exact scores make its block singular. In the issue's design `DID`'s clustered constant has the exact error
+  √1.75·2^-30 instead of 0 ([#525](https://github.com/receptron/agentcalc/issues/525)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).
 - Fixed: `HAMILTON.FILTER` refined its fit by projecting the residuals as rounded, so a tiny trend beside large targets took their rounding for a correction: `=HAMILTON.FILTER({0;0;0;0;1;7.77156117237609E-16;-1;0},4,1)` gave a trend of 1.8041124150158774E-16 where the targets' mean, and now the trend, is 1.9428902930940225E-16. The residual is now carried with each difference's exact rounding error and its projection weights are summed with both parts compensated, so the refinement no longer takes the differences' rounding for a correction ([#494](https://github.com/receptron/agentcalc/issues/494)).
 - Fixed: a bracketed part of a cell's formula with an operand that is a reference to a sheet the workbook lacks counts as that operand, so `=NA()+(Missing!B1*2)` and `=NA()&(1+(2*Missing!B1))` are `#REF!` as `=NA()+Missing!B1` is, where they were `#N/A`. Inside a call's argument, a LET or LAMBDA body included, the first error in turn stays the answer (`=ROUND(NA()+Missing!B1,0)` is `#N/A`), now documented ([#492](https://github.com/receptron/agentcalc/issues/492)).

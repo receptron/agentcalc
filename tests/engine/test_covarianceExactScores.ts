@@ -1,9 +1,8 @@
-// Where the caller's source allows exact scores (not a weighted fit or PANELOLS with effects) and the design is within
-// their work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the response's exact
-// residuals where it is given: a small genuine one survives, a structural zero stays 0 however the fitted residuals round, and neither
-// a reciprocal, a group sum nor a weighted square leaves the number range on the way. The Wald test reads its block as
-// correlations, largest pivot first, and parallel scores give it a block singular to rounding.
-
+// Where the caller's source allows exact scores (not a weighted fit, PANELOLS with effects or IV2SLS) and the design is
+// within their work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the
+// response's exact residuals: a small genuine one survives, a structural zero stays 0 however the fitted residuals
+// round, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way where the
+// variance itself is a double. The Wald test is #NUM! where the exact scores make its block singular.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
@@ -164,7 +163,7 @@ describe("a sandwich covariance's scores at the number range's ends (#525)", () 
   });
 });
 
-describe("the Wald test's rounding check (#525)", () => {
+describe("the Wald test's singular blocks (#525)", () => {
   it("answers a full-rank block at any scale, and #NUM! for a singular one", () => {
     SCALES.forEach((scale) => {
       const full = [
@@ -177,15 +176,12 @@ describe("the Wald test's rounding check (#525)", () => {
     });
   });
 
-  it("answers #NUM! for a rank-two HC0 block of three, in every order", () => {
+  it("answers #NUM! for a rank-two HC0 block of three, its columns in every order", () => {
     const rows = [
       [1, 0, 0],
       [0, 0, 1],
       [-1, 1, -0.0005],
     ];
-    const design = [0, 1, 2].map((j) => [...rows, ...rows].map((row) => row[j] ?? 0));
-    const covariance = robustCovariance(design, [1, 1, 0, -1, -1, 0], false, "hc0");
-    assert.ok(Array.isArray(covariance));
     const orders = [
       [0, 1, 2],
       [0, 2, 1],
@@ -195,9 +191,25 @@ describe("the Wald test's rounding check (#525)", () => {
       [2, 1, 0],
     ];
     orders.forEach((order) => {
-      const block = order.map((i) => order.map((j) => covariance[i]?.[j] ?? 0));
-      assert.ok(isSpreadsheetErrorValue(waldF([1, 2, 3], block, 0)), order.join(""));
+      const design = order.map((j) => [...rows, ...rows].map((row) => row[j] ?? 0));
+      const covariance = robustCovariance(design, [1, 1, 0, -1, -1, 0], false, "hc0");
+      assert.ok(Array.isArray(covariance));
+      assert.ok(isSpreadsheetErrorValue(waldF([1, 2, 3], covariance, 0)), order.join(""));
     });
+  });
+});
+
+describe("the Wald test's full-rank and parallel blocks (#525)", () => {
+  it("answers a full-rank block whose rounded determinant is tiny, as the exact scores find it full rank", () => {
+    const tiny = 2 ** -25;
+    const rows = [
+      [tiny, 1, 1],
+      [-tiny, 1, 1],
+      [2, 0, 1],
+      [0, 0, 1],
+    ];
+    const f = spilledBeside('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc0")', rows).find((row) => row[0] === "F-statistic")?.[1];
+    assert.equal(f, 1);
   });
 
   it("answers #NUM! for a Wald test whose scores are parallel, however many rows repeat them", () => {

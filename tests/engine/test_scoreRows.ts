@@ -5,11 +5,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { columnBits, exactDesign, isExactAffordable, refittedResiduals, scaledQuotient, wholeColumn } from "../../src/engine/functions/exact-scores-math.ts";
-import { groupSums, isSingularToRounding, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
+import { groupSums, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
+import { isRankDeficientFrom } from "../../src/engine/functions/exact-rank-math.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { bitLength, dyadicOf } from "../../src/engine/functions/dyadic-sum-math.ts";
 
 const SEED = 525;
+// Widths of generated score rows, from 1 up, and the magnitude of their small whole entries.
+const RANK_WIDTHS = 5;
+const SMALL_WHOLE = 7;
 // Columns 1 at their own index and this far below it elsewhere, so each whole number is long; with two groups of sums,
 // only XᵀX over the rows and the rows' widths separate the two counts of rows.
 const TALL_COLUMNS = 4;
@@ -34,6 +38,54 @@ const MEASURED_QUOTIENT = 1.9675798317800441;
 const FAR_POWERS = [400, -400, 0];
 
 /** A linear congruential stream in [0, 1), so a failure reproduces from SEED. */
+/** A small whole number, 0 included, of either sign. */
+const smallWhole = (next: () => number): bigint => BigInt(Math.floor(next() * (2 * SMALL_WHOLE + 1)) - SMALL_WHOLE);
+
+/** A random whole combination of the basis rows; the zero row where there are none. */
+const combination = (basis: readonly bigint[][], width: number, next: () => number): bigint[] =>
+  basis.reduce(
+    (row, vector) => {
+      const weight = smallWhole(next);
+      return row.map((value, at) => value + weight * (vector[at] ?? 0n));
+    },
+    Array.from({ length: width }, () => 0n),
+  );
+
+/** det of the rows' Gram matrix from column `first`, by Bareiss' fraction-free elimination. */
+function gramDeterminant(rows: readonly bigint[][], first: number, width: number): bigint {
+  const columns = Array.from({ length: width - first }, (_, j) => j + first);
+  const gram = columns.map((j) => columns.map((l) => rows.reduce((sum, row) => sum + (row[j] ?? 0n) * (row[l] ?? 0n), 0n)));
+  return bareiss(gram);
+}
+
+/** The determinant of a whole-number matrix, exactly; a zero pivot with nothing to swap in is 0. */
+function bareiss(input: bigint[][]): bigint {
+  const m = input.map((row) => [...row]);
+  const state = { previous: 1n, sign: 1n, singular: false };
+  m.forEach((_, k) => {
+    if (state.singular) return;
+    const swap = m.findIndex((row, at) => at >= k && (row[k] ?? 0n) !== 0n);
+    if (swap < 0) {
+      state.singular = true;
+      return;
+    }
+    if (swap !== k) {
+      [m[k], m[swap]] = [m[swap] ?? [], m[k] ?? []];
+      state.sign = -state.sign;
+    }
+    const pivot = m[k]?.[k] ?? 1n;
+    m.forEach((row, i) => {
+      if (i <= k) return;
+      row.forEach((value, j) => {
+        if (j > k) row[j] = (pivot * value - (row[k] ?? 0n) * (m[k]?.[j] ?? 0n)) / state.previous;
+      });
+    });
+    state.previous = pivot;
+  });
+  if (state.singular) return 0n;
+  return m.length === 0 ? 1n : state.sign * (m[m.length - 1]?.[m.length - 1] ?? 0n);
+}
+
 function streamFrom(seed: number): () => number {
   const state = { value: seed };
   return () => {
@@ -223,40 +275,41 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
   });
 });
 
-describe("rank and rounding of the Gram matrix (#525)", () => {
-  it("gives parallel score rows a Gram matrix of rank one to rounding, however many rows there are", () => {
-    const direction = [10, -3];
+describe("the exact rank of score rows (#525)", () => {
+  it("finds rows rank deficient from a column exactly when their Gram block's determinant is 0, over generated rows", () => {
     const next = streamFrom(SEED);
-    const rows = Array.from({ length: CASES }, () => {
-      const size = next() * 2 - 1;
-      return direction.map((value) => plain(value * size));
+    Array.from({ length: CASES }).forEach((_, at) => {
+      const width = 1 + (at % RANK_WIDTHS);
+      const rank = Math.floor(next() * (width + 1));
+      const basis = Array.from({ length: rank }, () => Array.from({ length: width }, () => smallWhole(next)));
+      const rows = Array.from({ length: width + 2 }, () => combination(basis, width, next));
+      [0, 1].forEach((first) => {
+        const expected = gramDeterminant(rows, first, width) === 0n;
+        assert.equal(isRankDeficientFrom(rows, first, width), expected, `case ${at}, rank ${rank} of ${width}, from ${first}`);
+      });
     });
-    assert.ok(
-      isSingularToRounding(
-        weightedGram(
-          rows,
-          rows.map(() => next() + 1),
-          2,
-          1,
-        ),
-      ),
-    );
   });
 
-  it("calls a block singular where a pivot is within rounding of its variance, and not where it is not", () => {
-    const u = [1 / 3, 7 / 11];
-    assert.equal(isSingularToRounding(u.map((a) => u.map((b) => 2 * a * b))), true);
-    [[[0]], [[-1]], [[Number.POSITIVE_INFINITY]]].forEach((block) => assert.equal(isSingularToRounding(block), true));
-    assert.equal(isSingularToRounding([]), false);
-    [
-      [
-        [2, 1],
-        [1, 2],
-      ],
-      [
-        [1, 1 - 2 ** -20],
-        [1 - 2 ** -20, 1],
-      ],
-    ].forEach((block) => assert.equal(isSingularToRounding(block), false));
+  it("calls a full-rank block full rank however near singular its rounded Gram matrix is", () => {
+    const rows = [
+      [1n, 0n],
+      [1n, 2n ** 26n],
+      [0n, 1n],
+    ];
+    assert.equal(isRankDeficientFrom(rows, 0, 2), false);
+    assert.equal(
+      isRankDeficientFrom(
+        [
+          [1n, 3n],
+          [2n, 6n],
+          [-1n, -3n],
+        ],
+        0,
+        2,
+      ),
+      true,
+    );
+    assert.equal(isRankDeficientFrom([], 0, 0), false);
+    assert.equal(isRankDeficientFrom([[0n, 0n]], 0, 2), true);
   });
 });

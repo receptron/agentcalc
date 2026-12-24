@@ -13,8 +13,9 @@ import type { CellValue } from "../types";
 import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import { coefficientScores, designRows, exactScoreInputs, GIVEN_RESIDUALS, type ScoreSource } from "./exact-scores-math";
-import { isSingularToRounding, unitWeights, weightedGram } from "./score-rows-math";
+import { rankedCovariance, type RankedCovariance } from "./exact-rank-math";
+import { coefficientScores, coordinateRows, designRows, exactScoreInputs, GIVEN_RESIDUALS, type ScoreSource } from "./exact-scores-math";
+import { unitWeights, weightedGram } from "./score-rows-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -84,18 +85,18 @@ export function robustCovariance(
   const weights = residualWeights(inputs === null ? residuals : unitWeights(residuals.length), leverages(basis, squaredLengths, residuals.length), type, df);
   if (isSpreadsheetErrorValue(weights)) return weights;
   if (inputs === null) return congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
-  return weightedGram(coefficientScores(inputs.exact, designRows(inputs.exact, inputs.factors)), weights, basis.length, 1);
+  const sums = designRows(inputs.exact, inputs.factors);
+  const coordinates = coordinateRows(inputs.exact, sums);
+  return rankedCovariance(weightedGram(coefficientScores(inputs.exact, sums, coordinates), weights, basis.length, 1), coordinates, basis.length);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
- *  robust `fvalue`; none to test, or a covariance singular to rounding (a perfect fit, or fewer groups' scores than
- *  tests), is #NUM!. */
-export function waldF(coefficients: readonly number[], covariance: readonly number[][], first: number): Read<number> {
+ *  robust `fvalue`; none to test, a block the exact scores make singular, or a covariance that has no inverse (a
+ *  perfect fit), is #NUM!. */
+export function waldF(coefficients: readonly number[], covariance: RankedCovariance, first: number): Read<number> {
   const tested = coefficients.slice(first);
-  if (tested.length === 0) return NUM_ERROR;
-  const block = covariance.slice(first).map((row) => row.slice(first));
-  if (isSingularToRounding(block)) return NUM_ERROR;
-  const inverted = inverse(block);
+  if (tested.length === 0 || covariance.exactlySingularFrom?.[first] === true) return NUM_ERROR;
+  const inverted = inverse(covariance.slice(first).map((row) => row.slice(first)));
   if (isSpreadsheetErrorValue(inverted)) return NUM_ERROR;
   return (
     dot(
