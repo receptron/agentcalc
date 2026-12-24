@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { identityFactor } from "../../src/engine/functions/ldl-factor-math.ts";
 import { isRefused, lambdaSubproblemStep } from "../../src/engine/functions/slsqp-lambda-step-math.ts";
-import type { Step, SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
+import { isDenominatorLost } from "../../src/engine/functions/slsqp-least-distance-math.ts";
+import { augmentedInput, plainStep, type Step, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 // scipy's augmented solve starts δ's least-squares weight at 100, so δ's curvature, which a wholly relaxed row's
@@ -109,6 +110,79 @@ describe("lambdaSubproblemStep: square equalities and the whole relaxation", () 
     assert.ok(Math.abs(step.relaxation - 0.98) <= AGREEMENT, String(step.relaxation));
     assert.ok(Math.abs((step.d[0] ?? 0) - 2) <= AGREEMENT, String(step.d));
     assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) / 98 - 1) <= AGREEMENT, String(step.equalityMultipliers));
+  });
+});
+
+// scipy's retries: the starting weight grown tenfold on each of five, so the last weight is 100·10⁵.
+const SCIPY_LAST_WEIGHT = 1e7;
+const SCIPY_GROWTH = 10;
+
+/** Whether the augmented solve at this weight loses scipy's least-distance denominator. */
+function losesDenominator(subproblem: SubproblemInput, weight: number): boolean {
+  const augmented = augmentedInput(subproblem, weight);
+  const solved = plainStep(augmented);
+  return !isSpreadsheetErrorValue(solved) && isDenominatorLost(augmented, solved);
+}
+
+// An equality the box keeps off its far side: the equality-only point, and so the distance, depends on δ's weight.
+const lostUntilHeavy = (slope: number, upper: number, value: number): SubproblemInput =>
+  input({
+    curvature: identityFactor(2),
+    gradient: [slope, 0],
+    box: [{ lower: -Infinity, upper }, FREE],
+    equalityValues: [value],
+    equalityGradients: [[1, 0]],
+  });
+
+describe("lambdaSubproblemStep: scipy's retries on a lost denominator", () => {
+  it("retries five times, the weight growing tenfold, and keeps the multiplier the last weight gives", () => {
+    const subproblem = lostUntilHeavy(-3e13, 0, -1);
+    assert.ok(losesDenominator(subproblem, SCIPY_LAST_WEIGHT / SCIPY_GROWTH) && !losesDenominator(subproblem, SCIPY_LAST_WEIGHT));
+    const step = stepOf(subproblem);
+    assert.equal(step.inconsistent, true);
+    assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) / -(SCIPY_LAST_WEIGHT * SCIPY_LAST_WEIGHT) - 1) <= AGREEMENT, String(step.equalityMultipliers));
+  });
+
+  it("is refused where only a sixth retry would resolve it, scipy's status 4", () => {
+    const subproblem = lostUntilHeavy(-5e9, 99000, -1e5);
+    assert.ok(losesDenominator(subproblem, SCIPY_LAST_WEIGHT) && !losesDenominator(subproblem, SCIPY_LAST_WEIGHT * SCIPY_GROWTH));
+    assert.ok(isRefused(lambdaSubproblemStep(subproblem)));
+  });
+});
+
+describe("lambdaSubproblemStep: the interior augmented step", () => {
+  it("solves δ near 1 without cancelling c − c·δ: the exact step and multiplier of the active row", () => {
+    // MINIMIZE(0.0001·p) from 0 in [0, 2] with c·(1 − p²) ≤ 0: the forward difference gives J; with B = I the active
+    // row c·(1 − δ) + J·d = 0 leaves ½d² + g·d + ½ρ²(1 − a·d)², a = −J/c, minimised at d = (ρ²a − g)/(1 + ρ²a²).
+    const [g, step0] = [1e-4, 2 ** -26];
+    [1e-6, 1e-8, 1e-10].forEach((c) => {
+      const J = (c * (1 - step0 * step0) - c) / step0;
+      const step = stepOf(input({ gradient: [g], inequalityValues: [c], inequalityGradients: [[J]] }));
+      const a = -J / c;
+      const d = (SCIPY_DELTA_CURVATURE * a - g) / (1 + SCIPY_DELTA_CURVATURE * a * a);
+      const multiplier = (SCIPY_DELTA_CURVATURE * (1 - a * d)) / c;
+      assert.ok(Math.abs((step.d[0] ?? 0) / d - 1) <= AGREEMENT, `c ${String(c)}: d ${String(step.d)} against ${String(d)}`);
+      assert.ok(Math.abs((step.inequalityMultipliers[0] ?? 0) / multiplier - 1) <= AGREEMENT, `c ${String(c)}: ${String(step.inequalityMultipliers)}`);
+    });
+  });
+
+  it("refuses a share whose solve leaves a missed row where it was, as a value scaled by it underflows", () => {
+    const step = stepOf(
+      input({
+        curvature: identityFactor(2),
+        gradient: [0, 0],
+        box: [
+          { lower: 0, upper: 1e-22 },
+          { lower: 0, upper: 2 },
+        ],
+        inequalityValues: [1, 1e-298],
+        inequalityGradients: [
+          [-1e-8, 0],
+          [0, -1e-294],
+        ],
+      }),
+    );
+    assert.deepEqual(step.d, [0, 0]);
   });
 });
 

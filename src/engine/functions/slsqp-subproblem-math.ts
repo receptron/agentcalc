@@ -147,6 +147,18 @@ export const augmentedInput = (input: SubproblemInput, weight: number): Subprobl
   equalityGradients: input.equalityGradients.map((row, at) => [...row, -(input.equalityValues[at] ?? 0)]),
 });
 
+/** The same augmented subproblem over h = 1 − δ, so a missed row reads c·h + J·d with no c − c·δ to cancel: h's
+ *  curvature is δ's, its gradient −weight² (½ρ²δ² less a constant), each missed row's value 0 with h's coefficient c. */
+export const shareInput = (input: SubproblemInput, weight: number): SubproblemInput => ({
+  curvature: relaxedCurvature(input.curvature, weight * weight),
+  gradient: [...input.gradient, -(weight * weight)],
+  box: [...input.box, { lower: 0, upper: 1 }],
+  inequalityValues: input.inequalityValues.map((value) => Math.min(value, 0)),
+  inequalityGradients: input.inequalityGradients.map((row, at) => [...row, Math.max(input.inequalityValues[at] ?? 0, 0)]),
+  equalityValues: input.equalityValues.map(() => 0),
+  equalityGradients: input.equalityGradients.map((row, at) => [...row, input.equalityValues[at] ?? 0]),
+});
+
 /** Whether c + J·d is within ACTIVE_SHARE of its terms (|c| and each |Jₖ·dₖ|). */
 function isActive(row: number[], value: number, d: number[]): boolean {
   const terms = row.reduce((sum, entry, k) => sum + Math.abs(entry * (d[k] ?? 0)), Math.abs(value));
