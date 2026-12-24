@@ -48,6 +48,11 @@ Settle such an argument once, where the call reads it first, and write it into t
 - An argument read before the place that is not decided ahead (a draw or a clock: `COUNTIFS(S!A1,RAND(),E,1)`,
   `XLOOKUP(TODAY(),E,…)`) or names a chart or Database call: settling the place first would take the draws out of
   written order or calculate the chart again. Filed as #605.
+- A call lifted over an array (`COUNTIF(IF(TRUE,1/0,RAND()),{1;2})`): each element's call is calculated anew from the
+  same text, so settling there would draw once per element. Inside such elements (`insideElements`, elementCalls.ts)
+  the place keeps main's path. Filed as #628.
+- A name a LET or LAMBDA binds that is spelled as a built-in chart, Database call or draw counts as that call: it may be
+  called before its binding (`LET(x,SPARKLINE(…),SPARKLINE,1,x)`).
 - OFFSET of a drawing calculation resolved ahead of evaluation answers `#VALUE!` without drawing, as on main. Filed
   as #616.
 - A drawing argument naming a sheet (an error literal is no sheet): main reads a one-value calculation naming another sheet as `#REF!`, drawless

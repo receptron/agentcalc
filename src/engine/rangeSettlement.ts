@@ -2,6 +2,7 @@
  * Settling a drawing range argument in a call being evaluated (rangeErrorReads.ts): its choice decided once through
  * `argumentReading`, the operand it leaves evaluated once, and the argument written for the call as what it read as.
  */
+import { insideElements } from "./elementCalls";
 import { decidedReading } from "./functions/chosenArgument";
 import { writtenValue } from "./aggregateCalculated";
 import { callsOnlyPureFunctions, keptKey } from "./computedRangeReads";
@@ -82,7 +83,11 @@ export const settlingRangeError =
     unsettled: (arg: string, place: number) => SpreadsheetErrorCode | undefined,
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
-    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests)))
+    if (
+      insideElements(context.evaluator.currentCell) ||
+      !settlesWhereRead(arg, context.tests) ||
+      !readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests))
+    )
       return unsettled(arg, place);
     const earlier = earlierValueError(name, args, place, errorOf);
     if (earlier !== undefined) return earlier;

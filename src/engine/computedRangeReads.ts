@@ -32,17 +32,16 @@ export const keepsValue = (text: string, keptCall: (name: string) => boolean): b
 const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
 
 /** Whether every call or callback `text` names is a built-in answering alike and drawing no chart, or a name a LET or
- *  LAMBDA in it binds, so evaluating it again changes nothing (`keepsValue` without its refusal of every bare name). */
+ *  LAMBDA in it binds spelled as no built-in, so evaluating it again changes nothing (`keepsValue` without its refusal
+ *  of every bare name). A bound name spelled as a chart or a draw is refused: it may be called before its binding. */
 export function callsOnlyPureFunctions(text: string): boolean {
   const scopes = bindingScopes(text);
+  const permitted = (name: string, start: number): boolean => isPureCall(name) || (isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name));
   // `writtenNames` skips a name just after `:`, a range's end, where `B1:SPARKLINE(…)` still calls it.
-  const calls = calledNamesAt(blankedLiterals(text)).map(({ name, start }) => ({ name: name.toUpperCase(), start }));
+  const calls = calledNamesAt(blankedLiterals(text));
   return (
-    calls.every(({ name, start }) => isPureCall(name) || isBoundAt(scopes, name, start)) &&
-    writtenNames(text).every((written) => {
-      const name = written.name.toUpperCase();
-      return (written.callOpen === -1 && !isBareName(written)) || isBoundAt(scopes, name, written.start) || isPureCall(name);
-    })
+    calls.every(({ name, start }) => permitted(name.toUpperCase(), start)) &&
+    writtenNames(text).every((written) => (written.callOpen === -1 && !isBareName(written)) || permitted(written.name.toUpperCase(), written.start))
   );
 }
 

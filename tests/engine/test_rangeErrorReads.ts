@@ -146,17 +146,6 @@ describe("a range argument that draws and is an error, beside charts and other c
 });
 
 describe("a range argument that draws and is an error, beside earlier arguments", () => {
-  it("calculates a lookup value handing a pure function to a helper once", () => {
-    ["MATCH(SUM(MAP({1},ABS)),RAND(),0)", "XLOOKUP(SUM(MAP({1},ABS)),RAND(),RAND(),42)"].forEach((formula) =>
-      ["MAP", "ABS"].forEach((name) => assert.equal(callsOf(name, `=${formula}`), 1, `${name} in ${formula}`)),
-    );
-    assert.equal(callsOf("RAND", "=MATCH(SUM(MAP({1},ABS)),RAND(),0)"), 1);
-    const mayAnswerTable = "IF(TRUE,ABS(1),{1;2})";
-    [`MATCH(${mayAnswerTable},RAND()+SUM(MAP({2},SIGN)),0)`, `XLOOKUP(${mayAnswerTable},RAND(),RAND(),SUM(MAP({2},SIGN)))`].forEach((formula) =>
-      assert.equal(callsOf("ABS", `=${formula}`), 2, formula),
-    );
-  });
-
   it("is read as written beside the clock or an unknown name, as its drawless form is", () => {
     ["COUNTIF(IF(RAND()<2,1/0,NOW()),1)", "COUNTIF(IF(RAND()<2,1/0,TODAY()),1)", "SUMIF(IF(RAND()<2,1/0,BAD()),1)"].forEach((formula) =>
       assert.equal(answer(`=${formula}`), answer(`=${formula.replace("RAND()", "0.25")}`), formula),
@@ -178,6 +167,32 @@ describe("a range argument that draws and is an error, beside earlier arguments"
     });
   });
 
+  it("leaves a chart called before a LET binds its name to draw first, as main reads it", () => {
+    const formula = "=COUNTIFS(B1,LET(x,SUM(B1:SPARKLINE({1,2})),SPARKLINE,1,x),RAND()/0,1)";
+    assert.equal(answer(formula), "#VALUE!");
+    assert.equal(callsOf("RAND", formula), 0);
+  });
+
+  it("is settled behind an earlier argument binding a name", () => {
+    ["COUNTIFS(SUM(MAP({1},LAMBDA(x,x))),1,RAND()/0,1)", "COUNTIFS(S!A1,SUM(MAP({1},LAMBDA(x,x))),RAND()/0,1)"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
+    });
+  });
+});
+
+describe("a range argument that draws, beside an earlier lookup value", () => {
+  it("calculates a lookup value handing a pure function to a helper once", () => {
+    ["MATCH(SUM(MAP({1},ABS)),RAND(),0)", "XLOOKUP(SUM(MAP({1},ABS)),RAND(),RAND(),42)"].forEach((formula) =>
+      ["MAP", "ABS"].forEach((name) => assert.equal(callsOf(name, `=${formula}`), 1, `${name} in ${formula}`)),
+    );
+    assert.equal(callsOf("RAND", "=MATCH(SUM(MAP({1},ABS)),RAND(),0)"), 1);
+    const mayAnswerTable = "IF(TRUE,ABS(1),{1;2})";
+    [`MATCH(${mayAnswerTable},RAND()+SUM(MAP({2},SIGN)),0)`, `XLOOKUP(${mayAnswerTable},RAND(),RAND(),SUM(MAP({2},SIGN)))`].forEach((formula) =>
+      assert.equal(callsOf("ABS", `=${formula}`), 2, formula),
+    );
+  });
+
   it("fails with an earlier lookup value's error, calculated once, drawing nothing", () => {
     [
       "MATCH(NA(),RAND(),0)",
@@ -192,13 +207,6 @@ describe("a range argument that draws and is an error, beside earlier arguments"
       assert.equal(callsOf("RAND", `=${formula}`), 0, formula);
     });
     assert.equal(callsOf("ABS", "=MATCH(ABS(1)/0,RAND(),0)"), 1);
-  });
-
-  it("is settled behind an earlier argument binding a name", () => {
-    ["COUNTIFS(SUM(MAP({1},LAMBDA(x,x))),1,RAND()/0,1)", "COUNTIFS(S!A1,SUM(MAP({1},LAMBDA(x,x))),RAND()/0,1)"].forEach((formula) => {
-      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
-      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
-    });
   });
 });
 
@@ -250,6 +258,20 @@ describe("a range argument that draws and is no error", () => {
         assert.deepEqual(answer(written("RAND()")), answer(written(DRAWLESS)), `${call} picking ${pick}`);
       }),
     );
+  });
+});
+
+describe("a call lifted over an array with a drawing range argument", () => {
+  it("is read as before, element by element (#628)", () => {
+    [
+      ["SUM(COUNTIF(IF(RAND()<0.4,1/0,1),{1;2}))", 0],
+      ["SUM(COUNTIF(IF(TRUE,1/0,RAND()),{1;2}))", 0],
+    ].forEach(([formula, expected]) => assert.equal(answer(`=${formula}`), expected, String(formula)));
+  });
+
+  it("draws no more for each level it is nested", () => {
+    const nested = [1, 2, 3].reduce<string[]>((formulas, level) => [...formulas, `SUM(IFERROR(XMATCH({1;2},${formulas[level - 1] ?? "RAND()"}),0))`], []);
+    nested.forEach((formula) => assert.equal(callsOf("RAND", `=${formula}`), callsOf("RAND", "=SUM(IFERROR(XMATCH({1;2},RAND()),0))"), formula));
   });
 });
 
