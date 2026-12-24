@@ -8,8 +8,7 @@ import { isCellArray, scalarOf } from "../cellArray";
 import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
-import { handsDrawWithoutReference } from "../drawnChoiceText";
-import { writtenNames } from "../calledText";
+import { holdsChoiceHandingDraw } from "../drawnChoiceText";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -281,15 +280,6 @@ export const alikeReferenceOf =
 
 const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
 
-/** Whether `text` is one choosing call (IF, CHOOSE, …; a LET is refused by its words) handing a draw to a helper by name
- *  that can answer no reference (`handsDrawWithoutReference`): it is decided where it is read, as no probe ahead could
- *  find a reference in it. */
-export const isDrawnChoice = (text: string): boolean => callParts(text) !== null && handsDrawWithoutReference(text, isBuiltIn);
-
-/** Whether `text` holds a drawn choice anywhere and can answer no reference as a whole (`handsDrawWithoutReference`), so
- *  probing it for a reference or a blank cell would only draw it ahead of its reading. */
-export function holdsDrawnChoice(text: string): boolean {
-  if (!handsDrawWithoutReference(text, isBuiltIn)) return false;
-  const blanked = blankedLiterals(text);
-  return writtenNames(blanked).some(({ start, callOpen }) => callOpen !== -1 && isDrawnChoice(text.slice(start, closingBracket(blanked, callOpen) + 1)));
-}
+/** Whether `text` holds a choosing call handing a draw to a helper by name and can answer no reference as a whole
+ *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
+export const holdsDrawnChoice = (text: string): boolean => holdsChoiceHandingDraw(text, isBuiltIn);

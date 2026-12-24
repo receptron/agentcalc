@@ -1,19 +1,16 @@
 /**
- * Whether a text hands a draw to a helper by name and can answer no reference: such a choice is read once where it is
- * read, as no probe ahead of that reading could find a reference in it. Pure.
+ * Whether a text holds a choice handing a draw to a helper by name and can answer no reference: no probe ahead of its
+ * reading could find a reference in it. Pure.
  */
 
-import { handsDrawByName } from "./answersAlike";
+import { answersAnew } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { isLogicalName } from "./boundNames";
 import { blankedLiterals } from "./percentOperator";
+import { closingBrackets } from "./referenceCalls";
 
 // INDIRECT makes a reference from text; a LET or LAMBDA binds names that may be spelled as functions.
 const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
-
-/** Whether `text` hands a draw to a helper by name and can answer no reference (`answersNoReference`). */
-export const handsDrawWithoutReference = (text: string, isBuiltIn: (name: string) => boolean): boolean =>
-  handsDrawByName(text) && answersNoReference(text, isBuiltIn);
 
 /** Whether `text` is written only in PERMITTED words, so it can answer no reference and draws only what its words say:
  *  a logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a sheet and a
@@ -27,4 +24,22 @@ function isFunctionWord(written: WrittenName, isBuiltIn: (name: string) => boole
   if (written.isReference) return false;
   if (written.callOpen !== -1) return isBuiltIn(written.name) && !REFUSED_CALLS.test(written.name);
   return isLogicalName(written.name) || (isBareName(written) && isBuiltIn(written.name));
+}
+
+// A choosing call reads only the argument it chooses; a LET among them is refused by `answersNoReference`.
+const CHOOSING_CALL = /^(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)$/i;
+
+/** Whether `text` can answer no reference (`answersNoReference`) and holds a choosing call with a draw handed by name
+ *  inside it, in one pass over its names. */
+export function holdsChoiceHandingDraw(text: string, isBuiltIn: (name: string) => boolean): boolean {
+  if (!answersNoReference(text, isBuiltIn)) return false;
+  const blanked = blankedLiterals(text);
+  const names = writtenNames(blanked);
+  const drawStarts = new Set(names.filter((written) => isBareName(written) && answersAnew(written.name)).map(({ start }) => start));
+  if (drawStarts.size === 0) return false;
+  const drawsBefore = [...blanked].reduce<number[]>((counts, _, at) => (counts.push((counts[at] ?? 0) + (drawStarts.has(at) ? 1 : 0)), counts), [0]);
+  const closes = closingBrackets(blanked);
+  return names.some(
+    ({ name, callOpen }) => callOpen !== -1 && CHOOSING_CALL.test(name) && (drawsBefore[closes[callOpen] ?? 0] ?? 0) > (drawsBefore[callOpen] ?? 0),
+  );
 }

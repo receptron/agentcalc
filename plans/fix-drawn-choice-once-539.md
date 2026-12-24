@@ -17,14 +17,15 @@ found it lost references, moved draws and changed range errors. This version onl
 - `handsDrawWithoutReference` (drawnChoiceText.ts, pure) adds `answersNoReference`. Every word in the text is a
   logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a sheet, a
   defined name and a bound name are refused, so such a text can answer no reference and draws only what its words say.
-- `isDrawnChoice` (chosenArgument.ts) is one choosing call for which that holds. `holdsDrawnChoice` is a text that
-  can answer no reference as a whole and holds a drawn choice somewhere in it. A call around the choice that names a
+- `holdsChoiceHandingDraw` (drawnChoiceText.ts, pure, one pass) and `holdsDrawnChoice` (chosenArgument.ts) tell a
+  text that can answer no reference as a whole and holds a choosing call with a draw handed by name inside it. A call around the choice that names a
   cell, a sheet or a LET binding is no such text, so it keeps every probe it had.
 - `alikeReferenceOf` refuses a text holding a drawn choice: no reference can come out of it, so the probe would only
   draw.
-- The range-error read ahead still reads such a text for the error it may be, and keeps the value it read for the
-  call's own reading, though it drew, as a LET binding is kept. The error is answered as before, and the call draws
-  nothing more.
+- At a range place such a text is read as a draw is, not decided ahead. Where it is the call's first draw and written
+  once, it is still read ahead for its error, and the value is kept for the call's own reading (`keptDrawnChoice`), as a
+  LET binding is. Anywhere else it is left to the call, as a called draw is, so every spelling is read once in written
+  order.
 
 ## Scope
 

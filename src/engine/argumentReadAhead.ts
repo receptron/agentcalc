@@ -94,16 +94,23 @@ const keepingIn =
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
-const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
-  referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
-  evaluate: (arg) =>
-    holdsDrawnChoice(arg)
-      ? keptDrawnChoice(values, arg, (text) => readOutcome(text, rangeReader(context)))
-      : keepingIn(values, context, (text) => readOutcome(text, rangeReader(context)))(arg),
-  sheetNames: context.sheetNames,
-});
+const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>, args: readonly string[] = []): RangeReading => {
+  const read = (text: string): FormulaValue => readOutcome(text, rangeReader(context));
+  return {
+    referenceOf: boundReferenceOf(context),
+    decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsDrawnChoice(arg) && !holdsOffsetOfCalculation(arg),
+    holdsDrawnChoice: (arg) => keepsDrawnChoice(arg, args),
+    endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
+    evaluate: keepingIn(values, context, read),
+    evaluateFirstDraw: (arg) => keptDrawnChoice(values, arg, read),
+    sheetNames: context.sheetNames,
+  };
+};
+
+/** Whether `arg` holds a drawn choice (`holdsDrawnChoice`) written once in its call: its value read ahead as the call's
+ *  first draw stands for the call's own reading; a second spelling of it draws again. */
+const keepsDrawnChoice = (arg: string, args: readonly string[]): boolean =>
+  holdsDrawnChoice(arg) && args.filter((other) => keptKey(other) === keptKey(arg)).length === 1;
 
 /** `read` of a drawn choice (`holdsDrawnChoice`), kept in `values` for the call's own reading though it drew: what it
  *  chose is decided once, as a LET binding of it is. */
@@ -111,7 +118,7 @@ function keptDrawnChoice(values: Map<string, FormulaValue>, arg: string, read: (
   const known = values.get(keptKey(arg));
   if (known !== undefined) return known;
   const value = read(arg);
-  if (!isSpreadsheetErrorValue(value)) values.set(keptKey(arg), value);
+  values.set(keptKey(arg), value);
   return value;
 }
 

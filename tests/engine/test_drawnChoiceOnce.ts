@@ -9,7 +9,7 @@ import { valuesOn } from "./formulaAnswers.ts";
 import { handsDrawByName } from "../../src/engine/answersAlike.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
-import { holdsDrawnChoice, isDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
+import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
 
 const STORED = {
   name: "S",
@@ -124,6 +124,18 @@ describe("a call around a choice handing a draw by name", () => {
     pairs.forEach(([formula, expected]) => assert.equal(answer(formula), expected, formula));
   });
 
+  it("is read in turn, each spelling once, where the call holds another draw or the same choice twice", () => {
+    const [, , thirdDraw] = String(answer('=RAND()&"|"&RAND()&"|"&RAND()')).split("|");
+    const third = (formula: string): string | undefined => String(answer(`${formula}&"|"&RAND()`)).split("|")[1];
+    const choice = `IF(${HANDED_DRAW}>40,{1;2},1/0)`;
+    const fours = choice.replace("1/0", "{3;4}");
+    [`=SUMIF(${choice},1,${choice})`, `=COUNTIFS(${fours},1,${fours},3)`].forEach((formula) => assert.equal(third(formula), thirdDraw, formula));
+    assert.equal(answer(`=SUMIF(${choice},1,${choice})`), answer(`=SUMIF(${choice},1,${choice.replace(">", " >")})`));
+    const ranged = `IF(${HANDED_DRAW}>20,{2;1},{1;2})`;
+    assert.equal(answer(`=MATCH(1+(RAND()<0.4),${ranged},0)`), answer(`=LET(v,1+(RAND()<0.4),r,${ranged},MATCH(v,r,0))`));
+    assert.equal(third(`=MATCH(1+(RAND()<0.4),${ranged},0)`), thirdDraw);
+  });
+
   it("is read once at a range place, for the error it may be and for the call", () => {
     const [, secondDraw] = String(answer('=RAND()&"|"&RAND()')).split("|");
     assert.equal(answer(`=COUNTIF(IF(${HANDED_DRAW}>0,${THEN}/0,${OTHERWISE}),1)&"|"&RAND()`), `0|${secondDraw ?? ""}`);
@@ -168,22 +180,25 @@ describe("answersNoReference", () => {
   });
 });
 
-describe("isDrawnChoice and holdsDrawnChoice", () => {
+describe("holdsDrawnChoice", () => {
   const choice = `IF(${HANDED_DRAW}>70,{1;2},{3;4})`;
 
-  it("tell a choosing call handing a draw by name that can answer no reference, alone or held", () => {
-    assert.equal(isDrawnChoice(choice), true);
-    assert.equal(isDrawnChoice(`CHOOSE(${HANDED_DRAW},1,2)`), true);
-    [choice, `ABC.CLASS(${choice})`, `SUM(1,IF(TRUE,${choice},0))`].forEach((text) => assert.equal(holdsDrawnChoice(text), true, text));
-    [`IF(TRUE,S!A1,${choice})`, `LET(v,${choice},v)`].forEach((text) => assert.equal(holdsDrawnChoice(text), false, text));
+  it("tells a choosing call handing a draw by name, alone or held, in a text that can answer no reference", () => {
+    [choice, `CHOOSE(${HANDED_DRAW},1,2)`, `ABC.CLASS(${choice})`, `SUM(1,IF(TRUE,${choice},0))`, `IF(TRUE,IF(FALSE,1,${choice}),2)`].forEach((text) =>
+      assert.equal(holdsDrawnChoice(text), true, text),
+    );
   });
 
-  it("leave any other call, a choice that may answer a reference and a draw called", () => {
-    [HANDED_DRAW, `INDEX(${choice},1)`, `IF(${HANDED_DRAW}>70,S!A1,1)`, "IF(RAND()>0.5,1,2)", "IF(TRUE,1,2)"].forEach((text) =>
-      assert.equal(isDrawnChoice(text), false, text),
-    );
-    [HANDED_DRAW, `IF(${HANDED_DRAW}>70,S!A1,1)`, `SUM(${HANDED_DRAW},1)`, "SUM(IF(RAND()>0.5,1,2))", ""].forEach((text) =>
-      assert.equal(holdsDrawnChoice(text), false, text),
-    );
+  it("leaves a draw handed outside any choice, a text that may answer a reference and a draw called", () => {
+    [
+      HANDED_DRAW,
+      `SUM(${HANDED_DRAW},1)`,
+      `IF(TRUE,1,2)+${HANDED_DRAW}`,
+      `IF(TRUE,S!A1,${choice})`,
+      `LET(v,${choice},v)`,
+      `IF(${HANDED_DRAW}>70,S!A1,1)`,
+      "SUM(IF(RAND()>0.5,1,2))",
+      "",
+    ].forEach((text) => assert.equal(holdsDrawnChoice(text), false, text));
   });
 });

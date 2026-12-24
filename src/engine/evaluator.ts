@@ -303,7 +303,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
-      const reading = rangeReadingOf(context, ranges);
+      const reading = rangeReadingOf(context, ranges, args);
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
