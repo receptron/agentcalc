@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { valuesOn } from "./formulaAnswers.ts";
+import { shownChart, valuesOn } from "./formulaAnswers.ts";
 import { operandsSpreadingDraws } from "../../src/engine/drawnOperands.ts";
 import { CALL_NAMES, functionRegistry } from "../../src/engine/registry.ts";
 
@@ -12,6 +12,9 @@ const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
 
 /** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
 const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;
+
+const CLOCK_ELEMENTS = 2000;
+const NESTING_DEPTHS = [1, 2, 4, 8];
 
 const SPREAD = [
   ['=TEXTJOIN(",",,{1;2;3}*RAND())&"|"&RAND()', '=LET(r,RAND(),TEXTJOIN(",",,{1;2;3}*r))&"|"&RAND()'],
@@ -23,8 +26,6 @@ const SPREAD = [
     '=TEXTJOIN(",",,SUM(REDUCE(1,{100},RANDBETWEEN))+{0;0}*RAND())&"|"&RAND()',
     '=LET(s,SUM(REDUCE(1,{100},RANDBETWEEN)),r,RAND(),TEXTJOIN(",",,s+{0;0}*r))&"|"&RAND()',
   ],
-  ['=TEXTJOIN(",",,SUM(SAMPLE(SEQUENCE(100),1))+{0;0}*RAND())&"|"&RAND()', '=LET(s,SUM(SAMPLE(SEQUENCE(100),1)),r,RAND(),TEXTJOIN(",",,s+{0;0}*r))&"|"&RAND()'],
-  ['=TEXTJOIN(",",,SUM(LHS(1,1))+{0;0})&"|"&RAND()', '=LET(s,SUM(LHS(1,1)),TEXTJOIN(",",,s+{0;0}))&"|"&RAND()'],
 ];
 
 describe("a draw spread over an expression over arrays", () => {
@@ -43,6 +44,36 @@ describe("a draw spread over an expression over arrays", () => {
     assert.deepEqual(valuesOn([STORED], failing), [2, "#NAME?", "#NAME?"]);
   });
 
+  it("reads the clock once for every element", () => {
+    assert.equal(answer("=LET(t,SEQUENCE(CLOCK_ELEMENTS)*0+NOW(),MAX(t)-MIN(t))".replace("CLOCK_ELEMENTS", String(CLOCK_ELEMENTS))), 0);
+  });
+
+  it("leaves a call written before a draw its turn: its error, its draw and its chart", () => {
+    const pairs = [
+      ['=IFERROR(SUM({1;2}+NA()+ABS(S!A1)),"caught")', '=IFERROR(SUM({1;2}+NA()),"caught")'],
+      ["=IFERROR(SUM({1;2}+NA()+RAND()),RAND())", "=RAND()"],
+    ];
+    pairs.forEach(([formula = "", same = ""]) => assert.deepEqual(answer(formula), answer(same), formula));
+    assert.deepEqual(shownChart('=SPARKLINE({1,2})&SPARKLINE({3,4}+0*RAND())&{"";""}'), [3, 4]);
+  });
+
+  it("calculates a call that draws nothing as often as before, however deep it nests", () => {
+    const abs = functionRegistry.get("ABS");
+    assert.ok(abs);
+    const calls = { count: 0 };
+    functionRegistry.register({ ...abs, handler: (args, context) => ((calls.count += 1), abs.handler(args, context)) });
+    const nested = (depth: number): string => (depth === 0 ? "ABS(1)" : `SUM({1}+${nested(depth - 1)})`);
+    try {
+      const counts = NESTING_DEPTHS.map((depth) => ((calls.count = 0), answer(`=${nested(depth)}`), calls.count));
+      assert.deepEqual(
+        counts,
+        NESTING_DEPTHS.map(() => 1),
+      );
+    } finally {
+      functionRegistry.register(abs);
+    }
+  });
+
   it("keeps a chosen blank cell blank, drawing nothing for the branch not taken", () => {
     const sheet = { name: "S", data: [[{ v: null }]] };
     const blank = ['=TEXTJOIN(",",,{1;2}&IF(TRUE,S!A1,RAND()))&"|"&RAND()', '=TEXTJOIN(",",,IF(TRUE,S!A1,RAND())&{1;2})&"|"&RAND()'];
@@ -56,7 +87,7 @@ describe("operandsSpreadingDraws", () => {
   const spread = (formula: string) =>
     operandsSpreadingDraws(formula, CALL_NAMES, isBuiltIn).map(({ kind, text, spreadDraw }) => [kind, text, spreadDraw === true]);
 
-  it("counts a built-in call answering one value beside an array as an operand, marked", () => {
+  it("counts a built-in call drawing one value beside an array as an operand, marked", () => {
     assert.deepEqual(spread("{1;2}*RAND()"), [
       ["constant", "{1;2}", false],
       ["call", "RAND()", true],
@@ -64,7 +95,11 @@ describe("operandsSpreadingDraws", () => {
     assert.deepEqual(spread("A1:A2+ROUND(RANDBETWEEN(1,9),1)&ABS(1)"), [
       ["range", "A1:A2", false],
       ["call", "ROUND(RANDBETWEEN(1,9),1)", true],
-      ["call", "ABS(1)", true],
+    ]);
+    assert.deepEqual(spread("{1;2}*NOW()+SUM(REDUCE(1,{9},RANDBETWEEN))"), [
+      ["constant", "{1;2}", false],
+      ["call", "NOW()", true],
+      ["call", "SUM(REDUCE(1,{9},RANDBETWEEN))", true],
     ]);
     assert.deepEqual(spread("SUM(A1:A2*RAND())+{1;2}"), [
       ["call", "SUM(A1:A2*RAND())", true],
@@ -86,6 +121,7 @@ describe("operandsSpreadingDraws", () => {
   });
 
   it("marks no call after one left in the formula's text, so no draw is taken ahead of it", () => {
+    assert.deepEqual(spread("{1;2}+ABS(1)+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("IF(RAND()>0.5,B1,2)&{1;2}*RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("RAND()+IF(TRUE,B1)&{1;2}*RAND()"), [
       ["call", "RAND()", true],

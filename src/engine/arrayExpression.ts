@@ -23,7 +23,7 @@ export interface ArrayOperand {
   start: number;
   end: number;
   text: string;
-  /** A value call calculated ahead: spread over every element when it drew, else left in each element's formula. */
+  /** A call that draws and answers one value, calculated once for every element. */
   spreadDraw?: boolean;
 }
 

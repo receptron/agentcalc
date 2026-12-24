@@ -9,19 +9,21 @@ it; per-element numbers are what RANDARRAY is for. The same formula with the dra
 
 ## Change
 
-`operandsSpreadingDraws` (drawnOperands.ts, pure) scans the expression's operands again with every built-in call that
-cannot answer a reference counted as one, marked `spreadDraw`. A call is marked only while no call left in the
-formula's text stands before it, so no draw is taken ahead of one written earlier. `evaluateOverArrays` calculates a
-marked call once and spreads it only when that calculation drew from the cell's stream (`randomCallsMade`): RAND,
-RANDBETWEEN, a draw handed to a helper by name, a seed left out of SAMPLE or LHS. One that drew nothing answers alike
-in every element and is left in each element's formula, as before. The evaluator does this only after the plain scan
-has found an array operand, so a formula with none is untouched. A failing draw becomes its error value, and every
-element answers that error, as before.
+`operandsSpreadingDraws` (drawnOperands.ts) scans the expression's operands again with every built-in call that draws
+anew by its text (`answersAlikeAhead`: RAND, RANDBETWEEN, NOW, TODAY, or one handed to a helper by name) and cannot
+answer a reference counted as one, marked `spreadDraw`. A call is marked only while no call left in the formula's
+text stands before it, so nothing is calculated ahead of a call written earlier: its draw, its error and its chart
+keep their turn. The evaluator hands that list to `evaluateOverArrays` only once the plain scan has found an array
+operand, so a formula with none is untouched. A marked call is calculated once and spread over the elements. A
+failing draw becomes its error value, and every element answers that error, as before. A call that draws nothing is
+never calculated ahead.
 
 ## Scope
 
 A call that may answer a reference (IF, CHOOSE, INDEX, …) and a workbook function are left per element, since a
-chosen blank cell must stay blank; a call after one of them is left per element too. A function lifted over an array argument (`ROUND({1.1;2.2},RAND()*3)`, `IF({TRUE;TRUE},RAND())`) still evaluates
+chosen blank cell must stay blank; a call after one of them is left per element too. A call that draws only through a
+seed left out (SAMPLE, LHS, RANDOM.DRAW, …) is not told from its text, as nowhere else in the engine that reads draws
+ahead (`evaluatesAlike`), so it stays per element. A function lifted over an array argument (`ROUND({1.1;2.2},RAND()*3)`, `IF({TRUE;TRUE},RAND())`) still evaluates
 each element's call whole, drawing per element: a choosing function evaluates only the branch an element takes, so
 spreading there needs its own rule (#575).
 
