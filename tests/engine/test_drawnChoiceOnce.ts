@@ -152,6 +152,8 @@ const PARITY_CHOICES = [
   "SWITCH(%D>%K,TRUE,{1;2},{3;4})",
   "IF(%D>%K,{1;2},{#DIV/0!;2})",
   "IF(%D<%K,{1;2},{#VALUE!;1})",
+  "IF(%D>%K,{1;2},{4;#CALC!})",
+  "IF(%D<%K,{1;2},{#SPILL!;#ERROR!})",
 ];
 const PARITY_READERS = [
   ...READERS,

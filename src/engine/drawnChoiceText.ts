@@ -9,6 +9,7 @@ import { isLogicalName } from "./boundNames";
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
 import { formulaTokens } from "./formulaTokens";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 // INDIRECT makes a reference from text; a LET or LAMBDA binds names that may be spelled as functions.
 const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
@@ -23,7 +24,7 @@ export function answersNoReference(text: string, isBuiltIn: (name: string) => bo
 
 /** `text` without its error literals, whose `!` (`#DIV/0!`) is no sheet qualifier. */
 const withoutErrorLiterals = (text: string): string =>
-  formulaTokens(text)
+  formulaTokens(text, SPREADSHEET_ERRORS)
     .filter(({ kind }) => kind !== "error")
     .map(({ text: piece }) => piece)
     .join("");
