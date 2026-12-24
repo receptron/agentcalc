@@ -77,17 +77,36 @@ export function reducedRemainder(a: IntegerPolynomial, b: IntegerPolynomial): bi
   return remainderOf(rest, b);
 }
 
+/** The remainder of a by b when lc(b) divides every coefficient a step takes out, so no step scales; else null. */
+function exactRemainder(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] | null {
+  const [steps, rest, leading] = [stepsOf(a, b), lazyRest(a), lead(b)];
+  const divides = steps.every((step) => {
+    const shift = steps.length - 1 - step;
+    if (caughtUp(rest, shift + b.length - 1, leading) % leading !== 0n) return false;
+    divisionStep(rest, shift, b, () => false);
+    return true;
+  });
+  return divides ? remainderOf(rest, b) : null;
+}
+
 /** The longest drop in degree the gcd's subresultant sequence takes: past it pseudo-division raises lc(b) to a high
  *  power, where a reduced remainder costs nothing if lc(b) divides each coefficient taken out. */
 const LONGEST_SUBRESULTANT_DROP = 1;
 
 /** A primitive multiple of gcd(a, b): the subresultant sequence without cofactors, its last member without its
  *  content. Its exact divisions bound the coefficients without a content gcd at every step, which dominates the work
- *  for long coefficients. Where a member's degree drops by more than one, the pair is reduced instead and the sequence
- *  starts again from the reduced pair; where a division is not exact, the primitive sequence answers. */
+ *  for long coefficients. A pair whose remainder needs no scaling is divided so first, as the sequence would carry
+ *  powers of a leading coefficient that divides anyway. Where a member's degree drops by more than one, the pair is
+ *  reduced instead and the sequence starts again from the reduced pair; where a division is not exact, the primitive
+ *  sequence answers. */
 export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
   const pair = a.length >= b.length ? { high: withoutContent(a), low: withoutContent(b) } : { high: withoutContent(b), low: withoutContent(a) };
   while (pair.low.length > 0) {
+    const exact = exactRemainder(pair.high, pair.low);
+    if (exact !== null) {
+      [pair.high, pair.low] = [pair.low, withoutContent(exact)];
+      continue;
+    }
     const last = subresultantSequence(pair.high, pair.low, false, LONGEST_SUBRESULTANT_DROP);
     if (last === null) return primitiveSequenceGcd(pair.high, pair.low);
     if (!("paused" in last)) return withoutContent(last.r);

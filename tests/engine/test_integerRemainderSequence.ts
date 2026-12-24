@@ -90,6 +90,9 @@ describe("polyExtendedGcd over the integers (#505)", () => {
     assert.deepEqual(polyExtendedGcd(poly(0n, 2n), []), { s: [fraction(1n, 2n)], t: [], gcd: poly(0n, 1n) });
     assert.deepEqual(polyExtendedGcd([], poly(4n)), { s: [], t: [fraction(1n, 4n)], gcd: poly(1n) });
   });
+  it("answers inputs that are multiples of each other with the second's cofactor", () => {
+    assert.deepEqual(polyExtendedGcd(poly(2n, 2n), poly(-3n, -3n)), { s: [], t: [fraction(-1n, 3n)], gcd: poly(1n, 1n) });
+  });
 });
 
 const LONG_DIVIDEND = 6000;
@@ -179,6 +182,12 @@ describe("the issue's dense degree-60 cells answer", () => {
   it("POLYGCD of two long polynomials differing by a large constant is 1", () => {
     const shared = Array.from({ length: 2 * LONG_PAIRS }, (_, k) => (k === 0 ? 0 : 1));
     assert.equal(answerOf(`=POLYGCD({${["1E+150", ...shared.slice(1)].join(",")}},{${shared.join(",")}})`), 1);
+  });
+  it("POLYGCD of a long pair whose every division by a large leading coefficient is exact shares that factor", () => {
+    const shared = [1n, 10n ** 15n];
+    const shifted = (k: number): bigint[] => [...Array.from({ length: k }, () => 0n), ...shared];
+    const sum = [0, 256, 384, 448, 480, 496, 504, 508, 510].map(shifted).reduce((p, q) => integerSum(p, q), []);
+    assert.equal(answerOf(`=COLUMNS(POLYGCD({${shifted(511).join(",")}},{${sum.join(",")}}))`), shared.length);
   });
   it("POLYGCD of two long polynomials whose difference is short is 1", () => {
     const tail = Array.from({ length: LONG_PAIRS - 1 }, () => [1, "1E+150"]).flat();
