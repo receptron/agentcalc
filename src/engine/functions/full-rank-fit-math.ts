@@ -23,6 +23,15 @@ export function fullRankCoefficients(design: number[][], ys: readonly number[], 
   return unitUpperInverse(r).map((row) => dot(row, shares));
 }
 
+/** The coefficients and y's residual from its projection, which no rounding of the coefficients enters; a collinear
+ *  column is #NUM!. */
+export function fullRankFit(design: number[][], ys: readonly number[], withConstant: boolean): Read<{ coefficients: number[]; residuals: number[] }> {
+  const { basis, squaredLengths, r, kept } = orthogonalise(design, withConstant);
+  if (!kept.every(Boolean)) return NUM_ERROR;
+  const { shares, residual } = projectedOut(basis, squaredLengths, ys);
+  return { coefficients: unitUpperInverse(r).map((row) => dot(row, shares)), residuals: residual };
+}
+
 /** Each y less Σ coefficientⱼ·columnⱼ. */
 export const residualsOf = (ys: readonly number[], columns: readonly number[][], coefficients: readonly number[]): number[] =>
   ys.map((y, row) => y - columns.reduce((sum, column, j) => sum + (coefficients[j] ?? 0) * (column[row] ?? 0), 0));

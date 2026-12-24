@@ -3,6 +3,7 @@
  * names a formula on one sheet sees. Pure: whether a name is a built-in function is injected.
  */
 
+import { lineBreaksAsSpaces } from "./lineBreaks";
 import { isCellReferenceName, isEngineName, isLogicalName } from "./boundNames";
 import { WORD_CHARACTERS } from "./nameCharacters";
 import { withSheetOnReferences } from "./sheetlessReferences";
@@ -76,7 +77,7 @@ export const isFormulaDefinition = (refersTo: string): boolean => refersTo.trimS
 /** A definition as a formula's body: `=Inputs!$B$1` is `Inputs!$B$1`; text without `=` is a constant, a number or text. */
 export function definitionBody(refersTo: string): string {
   const trimmed = refersTo.trim();
-  if (trimmed.startsWith("=")) return trimmed.slice(1).trim();
+  if (trimmed.startsWith("=")) return lineBreaksAsSpaces(trimmed.slice(1)).trim();
   if (LOGICAL_TEXT.test(trimmed)) return trimmed;
   return writtenNumber(trimmed) ?? `"${trimmed.replaceAll('"', '""')}"`;
 }
