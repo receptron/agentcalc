@@ -13,7 +13,13 @@ import {
   type RationalPolynomial,
 } from "../../src/engine/functions/rational-polynomial-math.ts";
 import type { Fraction } from "../../src/engine/functions/rational-math.ts";
-import { pseudoDivision, subresultantCofactors, withoutContent } from "../../src/engine/functions/integer-remainder-sequence-math.ts";
+import {
+  type IntegerPolynomial,
+  primitiveGcd,
+  pseudoDivision,
+  subresultantCofactors,
+  withoutContent,
+} from "../../src/engine/functions/integer-remainder-sequence-math.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
@@ -86,6 +92,30 @@ describe("polyExtendedGcd over the integers (#505)", () => {
   });
 });
 
+const LONG_DIVIDEND = 6000;
+const FIBONACCI_STEPS = 20000;
+
+const integerTrimmed = (p: readonly bigint[]): bigint[] => p.slice(0, p.findLastIndex((c) => c !== 0n) + 1);
+const integerSum = (p: IntegerPolynomial, q: IntegerPolynomial): bigint[] =>
+  integerTrimmed(Array.from({ length: Math.max(p.length, q.length) }, (_, k) => (p[k] ?? 0n) + (q[k] ?? 0n)));
+function integerProduct(p: IntegerPolynomial, q: IntegerPolynomial): bigint[] {
+  const product = Array.from({ length: Math.max(0, p.length + q.length - 1) }, () => 0n);
+  p.forEach((x, i) => q.forEach((y, j) => (product[i + j] = (product[i + j] ?? 0n) + x * y)));
+  return integerTrimmed(product);
+}
+
+/** Consecutive Fibonacci numbers, coprime, whose Euclid takes `steps` steps. */
+const fibonacciPair = (steps: number): [bigint, bigint] => Array.from({ length: steps }).reduce<[bigint, bigint]>(([x, y]) => [y, x + y], [1n, 1n]);
+
+/** Integer polynomials a and b, deg a ≥ deg b ≥ 0, sometimes sharing a factor; equal degrees included. */
+function orderedIntegerPair(random: Random): [bigint[], bigint[]] {
+  const integers = (degree: number): bigint[] => [...Array.from({ length: degree }, () => pick(random, NUMERATORS)), pick(random, [-3n, -1n, 1n, 2n, 7n])];
+  const shared = random() < 1 / 2 ? integers(randomDegree(random)) : [1n];
+  const [first, second] = [integers(randomDegree(random)), integers(randomDegree(random))];
+  const [a, b] = [integerProduct(shared, first), integerProduct(shared, second)];
+  return a.length >= b.length ? [a, b] : [b, a];
+}
+
 describe("integer-remainder-sequence-math", () => {
   it("pseudo-divides: lc(b)^(deg a − deg b + 1)·a = q·b + r", () => {
     const [a, b] = [
@@ -96,11 +126,40 @@ describe("integer-remainder-sequence-math", () => {
     assert.deepEqual(quotient, [-1n, 3n, 18n]);
     assert.deepEqual(remainder, [82n]);
   });
-  it("takes out the content and declines nothing a drawn pair reaches", () => {
+  it("pseudo-divides a long dividend by a short divisor", () => {
+    const [a, b] = [Array.from({ length: LONG_DIVIDEND }, () => 1n), [1n, 2n]];
+    const { quotient, remainder } = pseudoDivision(a, b);
+    const scaled = a.map((c) => c * 2n ** BigInt(a.length - 1));
+    assert.deepEqual(integerSum(integerProduct(quotient, b), remainder), scaled);
+  });
+  it("takes out the content, also of coefficients whose gcd takes many steps", () => {
     assert.deepEqual(withoutContent([6n, -9n, 12n]), [2n, -3n, 4n]);
-    assert.notEqual(subresultantCofactors([-1n, 0n, 0n, 1n], [1n, 2n]), null);
+    const [f, g] = fibonacciPair(FIBONACCI_STEPS);
+    assert.deepEqual(withoutContent([f, g]), [f, g]);
+  });
+  it("takes out the gcd's content: x² + 1 with 2x + 1 leaves 1, not 5", () => {
+    assert.deepEqual(primitiveGcd([1n, 0n, 1n], [1n, 2n]), [1n]);
+  });
+  it("forms s·a + t·b = r for drawn integer pairs, of equal degrees and of degree drops, declining none", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const [a, b] = orderedIntegerPair(random);
+      const sequence = subresultantCofactors(a, b);
+      assert.ok(sequence !== null, `${a.join(" ")} | ${b.join(" ")}`);
+      assert.deepEqual(integerSum(integerProduct(sequence.s, a), integerProduct(sequence.t, b)), sequence.r, `${a.join(" ")} | ${b.join(" ")}`);
+    });
   });
 });
+
+const DENSE_LENGTH = 61;
+const HUGE = 1e150;
+const generator = { state: 505 };
+/** A linear congruential draw of coefficients, the even ones near 1e150 and the odd ones below 1e5. */
+const drawnCoefficients = (): number[] =>
+  Array.from({ length: DENSE_LENGTH }, (_, k) => {
+    generator.state = (Math.imul(1664525, generator.state) + 1013904223) >>> 0;
+    const small = generator.state % 100000;
+    return k % 2 === 1 ? small : (small + 1) * HUGE;
+  });
 
 describe("the issue's dense degree-60 cells answer", () => {
   const DENSE =
@@ -109,5 +168,9 @@ describe("the issue's dense degree-60 cells answer", () => {
   it("POLYGCD of the polynomial with itself has its degree, and APART of its reciprocal answers", () => {
     assert.equal(answerOf(`=COLUMNS(POLYGCD(${DENSE},${DENSE}))`), DENSE.split(",").length);
     assert.equal(answerOf(`=ISERROR(INDEX(APART({1},${DENSE}),1,1))`), false);
+  });
+  it("POLYGCD of coprime degree-60 polynomials with coefficients far apart in size is 1", () => {
+    const [a, b] = [drawnCoefficients(), drawnCoefficients()];
+    assert.equal(answerOf(`=POLYGCD({${a.join(",")}},{${b.join(",")}})`), 1);
   });
 });

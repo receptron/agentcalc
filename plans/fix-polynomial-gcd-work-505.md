@@ -2,16 +2,19 @@
 
 ## Problem
 
-`APART`, `POLYGCD` and `POLYFACTOR` of a dense polynomial of the largest degree they accept took seconds. The time is
+`APART`, `POLYGCD` and `POLYFACTOR` of a dense polynomial of degree 60 took seconds. The time is
 in `polyGcd` and `polyExtendedGcd` (`rational-polynomial-math.ts`): Euclid's algorithm over the rationals makes every
 remainder monic, so each coefficient becomes a fraction whose numerator and denominator grow with every step, and
 reducing those fractions (a big-integer gcd per coefficient per step) dominates the work.
 
 ## Change
 
-- `integer-remainder-sequence-math.ts` (new, pure): pseudo-division, the primitive remainder sequence (each remainder
-  divided by its content) for the gcd, and the subresultant sequence with its cofactors for the extended gcd. No
-  fraction is formed; every division the subresultant theory makes exact is checked, and the sequence declines (null)
+- `integer-remainder-sequence-math.ts` (new, pure): pseudo-division (each coefficient scaled only when a step reads
+  or changes it, so a long dividend over a short divisor stays linear), the subresultant sequence for the gcd (its last
+  member without its content; the primitive remainder sequence where a division is not exact) and the same sequence
+  with its cofactors for the extended gcd. The subresultant sequence's exact divisions keep coefficients as small as
+  the primitive sequence's without a content gcd at every step, which dominates for long coefficients. No fraction is
+  formed; every division the subresultant theory makes exact is checked, and the sequence declines (null)
   where one is not.
 - `polyGcd`: the inputs as whole numbers over a common denominator, their primitive gcd made monic.
 - `polyExtendedGcd`: the subresultant sequence of the inputs as whole numbers (the higher degree first), its last
@@ -22,7 +25,9 @@ reducing those fractions (a big-integer gcd per coefficient per step) dominates 
 
 Each member of either integer sequence is a nonzero rational multiple of the remainder Euclid's algorithm forms at the
 same step, so the last nonzero member is a multiple of the gcd and its cofactors the same multiple of Euclid's.
-Made monic, the gcd is the same; the cofactors of least degree with s·a + t·b = gcd are unique.
+Made monic, the gcd is the same; the cofactors of least degree with s·a + t·b = gcd are unique, except where
+the two inputs have the same degree as their gcd (one a multiple of the other), where both routes take the second
+input as the gcd: s = 0 and t = 1/lc(b).
 
 ## Verification
 

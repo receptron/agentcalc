@@ -6,16 +6,9 @@
  */
 
 import type { Fraction } from "./rational-math";
-import { primitiveGcd, subresultantCofactors } from "./integer-remainder-sequence-math";
+import { bigGcd, primitiveGcd, subresultantCofactors } from "./integer-remainder-sequence-math";
 
 export type RationalPolynomial = readonly Fraction[];
-
-/** The non-negative greatest common divisor. */
-export const bigGcd = (a: bigint, b: bigint): bigint => {
-  const state = { a: a < 0n ? -a : a, b: b < 0n ? -b : b };
-  while (state.b !== 0n) [state.a, state.b] = [state.b, state.a % state.b];
-  return state.a;
-};
 
 /** n/d in lowest terms, the denominator positive; d ≠ 0. */
 export function fraction(numerator: bigint, denominator = 1n): Fraction {
@@ -93,7 +86,7 @@ export function polyGcd(a: RationalPolynomial, b: RationalPolynomial): Fraction[
 
 /** s and t with s·a + t·b = gcd(a, b) (monic), for a and b not both zero: from the subresultant sequence over the
  *  integers, scaled back, or Euclid's over the rationals where that sequence declines. Both give the cofactors of least
- *  degree, which are unique. */
+ *  degree, and where a and b are multiples of each other both take s = 0 and t = 1/lc(b). */
 export function polyExtendedGcd(a: RationalPolynomial, b: RationalPolynomial): { s: Fraction[]; t: Fraction[]; gcd: Fraction[] } {
   return integerExtendedGcd(a, b) ?? rationalExtendedGcd(a, b);
 }
