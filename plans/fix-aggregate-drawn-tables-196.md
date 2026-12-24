@@ -19,9 +19,10 @@ and the draw a trailing `RAND()` follows):
 through the same mechanism:
 
 - `aggregateDrawnValues.ts` `drawnPlaces`: the arguments that may answer anew (`evaluatesAlike` false), but only when
-  every one of them passes `isDrawnValue` and no argument hands a function by name or a LAMBDA (which may draw when
-  the call runs it); otherwise none, and the call reads all its arguments as before. The guarantee is limited to calls
-  so admitted. `isDrawnValue` permits a text that calls a drawing built-in or a workbook function and no unknown function
+  every one of them passes `isDrawnValue`, no argument hands a function by name or a LAMBDA (which may draw when
+  the call runs it), and none calls `SAMPLE`, `RANDOM.DRAW` or `LHS` (which draw from the stream when unseeded and are
+  not on the draw list); otherwise none, and the call reads all its arguments as before. The guarantee is limited to calls
+  so admitted. `isDrawnValue` permits a text that calls (a call `writtenNames` opens) a drawing built-in or a workbook function and no unknown function
   (error literals blanked at their width, so a name after one is read), writes no range, spill, sheet or grouped list outside a workbook
   function's arguments (what such a call is given cannot make it answer a reference; error literals are no reference
   sign; `IF (` is a call), chooses no callable (LET keeps such a choice as text), draws no chart, and in which every

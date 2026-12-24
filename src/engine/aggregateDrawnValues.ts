@@ -15,6 +15,10 @@ import { functionRegistry, isFunctionValueName } from "./registry";
 const REFERENCE_SIGN = /[:#!]/;
 const ERROR_LITERAL = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/[/?!]/g, "\\$&")).join("|"), "gi");
 
+// Draw from the sheet's random stream when their seed is left out (seed-arg.ts).
+const STREAM_DRAWS: ReadonlySet<string> = new Set(["SAMPLE", "RANDOM.DRAW", "LHS"]);
+const callsStreamDraw = (text: string): boolean => calledNames(blankedLiterals(text)).some((name) => STREAM_DRAWS.has(name.toUpperCase()));
+
 // Calls that answer a reference from no reference written: built from text.
 const BUILDS_REFERENCE = "INDIRECT";
 
@@ -80,10 +84,11 @@ export function isDrawnValue(text: string): boolean {
   return names.every(keepsReadingOf) || names.every(namesNoReference);
 }
 
-/** Whether `text` calls a drawing built-in or a workbook function, and every other call it makes is a built-in one. */
+/** Whether `text` calls a drawing built-in or a workbook function, and every other call it makes is a built-in one; the
+ *  calls are those `writtenNames` opens, so a fragment such as `1RAND(` is none. */
 function callsADraw(text: string): boolean {
   if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
-  const called = calledNames(blankedLiterals(text));
+  const called = writtenNames(text).flatMap((written) => (written.callOpen === -1 ? [] : [written.name.toUpperCase()]));
   const known = (name: string): boolean => functionRegistry.isBuiltIn(name) || isWorkbookCall(name);
   return called.every(known) && called.some((name) => answersAnew(name) || isWorkbookCall(name));
 }
@@ -92,7 +97,8 @@ function callsADraw(text: string): boolean {
  *  none when any argument that may answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
 export function drawnPlaces(args: readonly string[], first: number): number[] {
   const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
-  // A function handed by name may draw when the call runs it, after the drawn arguments.
-  if (args.slice(first).some(mayHandCallback)) return [];
+  // A function handed by name may draw when the call runs it, after the drawn arguments; so may one drawing from the
+  // sheet's stream when its seed is left out, which the draw list does not name.
+  if (args.slice(first).some((arg) => mayHandCallback(arg) || callsStreamDraw(arg))) return [];
   return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
 }

@@ -108,11 +108,14 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
       ["AGGREGATE(9,6,IF(RAND()<0.5,5,LAMBDA(2)),RAND())", "LET(a,IF(RAND()<0.5,5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
       ["AGGREGATE(9,6,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),RAND())", "LET(a,CHOOSE(1+(RAND()>0.5),5,LAMBDA(2)),b,RAND(),AGGREGATE(9,6,a,b))"],
       ["AGGREGATE(9,6,A1,A1,MAP({1;2},{2;3},RANDBETWEEN),RAND())", "LET(a,MAP({1;2},{2;3},RANDBETWEEN),b,RAND(),AGGREGATE(9,6,A1,A1,a,b))"],
+      ["AGGREGATE(9,6,A1,SAMPLE({1;2;3;4},2),RAND())", "LET(a,SAMPLE({1;2;3;4},2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ["AGGREGATE(9,6,A1,LHS(1,2),RAND())", "LET(a,LHS(1,2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
+      ['AGGREGATE(9,6,A1,RANDOM.DRAW("normal",{0,1},2),RAND())', 'LET(a,RANDOM.DRAW("normal",{0,1},2),b,RAND(),AGGREGATE(9,6,A1,a,b))'],
     ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
   });
 
-  it("reads a text calling a function it does not know as before, an error literal ahead of it or not", () => {
-    ['IFERROR(#N/A/FOO(1),"2")', 'IFERROR(#N/A/ FOO(1),"2")'].forEach((text) =>
+  it("reads a text calling a function it does not know, or a name fragment, as before", () => {
+    ['IFERROR(#N/A/FOO(1),"2")', 'IFERROR(#N/A/ FOO(1),"2")', 'IFERROR(1RAND(),"2")', 'IFERROR(.RAND(),"2")'].forEach((text) =>
       [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
     );
   });
