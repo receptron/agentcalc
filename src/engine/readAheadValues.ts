@@ -1,38 +1,46 @@
 /**
  * Values a reading ahead calculated for an argument that the call's own calculation then calculates again (INDEX's
  * area_num, read for its error before INDEX is taken element by element), so the second calculation takes the first's
- * value and an argument that draws is drawn once. A value is kept in the scope of the text whose evaluation read it
- * ahead and is gone once that evaluation ends: a later call written alike elsewhere in the formula reads its own.
+ * value and an argument that draws is drawn once. A reader opens a scope around its reading of one argument and its
+ * calculation of the same argument, and nothing else. A value is kept only where that argument is the INDEX call itself,
+ * so the only call that can take it is that argument's own: any other INDEX evaluated inside is written within it and
+ * so cannot be written alike. It is taken once, earliest first, in that scope only, and is gone when the scope ends.
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
 
-// `kept` is made on the first value kept: most evaluations keep none.
+// `kept` is made on the first value kept: most readings keep none.
 interface Scope {
   cell: CellCoordinates | undefined;
+  argument: string;
   kept?: Map<string, FormulaValue[]>;
 }
 
 const scopes: Scope[] = [];
 
-/** `evaluate`, with the values read ahead while it runs kept until it ends. */
-export function withReadAheadScope<T>(cell: CellCoordinates | undefined, evaluate: () => T): T {
-  scopes.push({ cell });
-  try {
-    return evaluate();
-  } finally {
-    scopes.pop();
-  }
+/** `text` as an argument and a call are compared: case and spaces aside. */
+const comparable = (text: string): string => text.replace(/\s+/g, "").toUpperCase();
+
+/** Opens the scope of a reader's reading and calculation of its argument `argument`; the reader closes it with
+ *  `leaveReadAheadArgument` in a `finally`. Entered in place, not through a callback, so a chain of readers across
+ *  cells costs no more stack than it did. */
+export function enterReadAheadArgument(cell: CellCoordinates | undefined, argument: string): void {
+  scopes.push({ cell, argument: comparable(argument) });
+}
+
+/** Closes the innermost scope, with the values kept in it. */
+export function leaveReadAheadArgument(): void {
+  scopes.pop();
 }
 
 /** The key an argument is kept under: the call's name, the argument's place and every argument as written. */
 export const readAheadKey = (name: string, args: readonly string[], at: number): string =>
   [name.toUpperCase(), String(at), ...args.map((arg) => arg.trim())].join("\u0000");
 
-/** Keeps `value`, read ahead for the cell being calculated, in the innermost scope; nothing outside a cell or a scope. */
-export function keepReadAhead(cell: CellCoordinates | undefined, key: string, value: FormulaValue): void {
+/** Keeps `value`, read ahead for the cell being calculated by `call`, in the innermost scope when its argument is `call`. */
+export function keepReadAhead(cell: CellCoordinates | undefined, key: string, value: FormulaValue, call: string): void {
   const scope = scopes.at(-1);
-  if (!cell || scope?.cell !== cell) return;
+  if (!cell || scope?.cell !== cell || scope.argument !== comparable(call)) return;
   const kept = scope.kept ?? new Map<string, FormulaValue[]>();
   scope.kept = kept;
   const queue = kept.get(key);
@@ -40,20 +48,16 @@ export function keepReadAhead(cell: CellCoordinates | undefined, key: string, va
   else kept.set(key, [value]);
 }
 
-/** The scopes of the cell being calculated that enclose the evaluation under way, innermost first: a cell another cell's
- *  reading calculates on the way has its own. */
-function enclosingScopes(cell: CellCoordinates): Scope[] {
-  const outside = scopes.findLastIndex((scope) => scope.cell !== cell);
-  return scopes.slice(outside + 1).reverse();
+/** Whether the innermost scope, the cell being calculated's, keeps any value: most calculations never look further. */
+export function keepsReadAhead(cell: CellCoordinates | undefined): boolean {
+  const scope = scopes.at(-1);
+  return cell !== undefined && scope?.cell === cell && scope.kept !== undefined && [...scope.kept.values()].some((queue) => queue.length > 0);
 }
 
-/** The earliest value kept under `key` in the innermost enclosing scope holding one, taken now; undefined when none is. */
+/** The earliest value kept under `key` in the innermost scope, the cell being calculated's, taken now; else undefined. */
 export function takeReadAhead(cell: CellCoordinates | undefined, key: string): { value: FormulaValue } | undefined {
-  const queue = cell
-    ? enclosingScopes(cell)
-        .find((scope) => (scope.kept?.get(key)?.length ?? 0) > 0)
-        ?.kept?.get(key)
-    : undefined;
+  const scope = scopes.at(-1);
+  const queue = cell && scope?.cell === cell ? scope.kept?.get(key) : undefined;
   if (!queue || queue.length === 0) return undefined;
   const [value] = queue.splice(0, 1);
   return value === undefined ? undefined : { value };

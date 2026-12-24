@@ -16,6 +16,7 @@ import { argumentReading } from "./chosenArgument";
 import { failsAlikeAsValue } from "../scalarReferenceCall";
 import { stripOuterParens } from "../outerParens";
 import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./workbook-info-math";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 const CATEGORY = "Information";
 
@@ -74,10 +75,16 @@ function namedAreas({ text, written, calculatedAs }: NamedReading, arg: string, 
 /** The argument read as a reference: an OFFSET or INDIRECT call is the reference it names; a choosing call or LET is
  *  what it chose, decided once, the value it answered while deciding kept; anything else is calculated once. */
 export function referenced(arg: string, context: FunctionContext): Referenced {
-  const reading = argumentReading(arg.trim(), context);
-  if (reading === null) return calculated(arg.trim(), context);
-  if (reading.kind === "reference") return namedAreas(reading, arg.trim(), context);
-  return reading.kind === "value" ? valueRead(reading.value, arg.trim()) : calculated(reading.text, context);
+  // Its reading and calculation of the argument share one scope (readAheadValues.ts).
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    const reading = argumentReading(arg.trim(), context);
+    if (reading === null) return calculated(arg.trim(), context);
+    if (reading.kind === "reference") return namedAreas(reading, arg.trim(), context);
+    return reading.kind === "value" ? valueRead(reading.value, arg.trim()) : calculated(reading.text, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
 }
 
 /** What a cell holds for FORMULATEXT and ISFORMULA: its formula, null for none, or the argument's error. */

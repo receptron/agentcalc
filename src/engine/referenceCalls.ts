@@ -19,7 +19,7 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { keepReadAhead, readAheadKey, takeReadAhead, withReadAheadScope } from "./readAheadValues";
+import { keepReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -327,11 +327,11 @@ function missingSheetChecked(
   return missingSheetBehindError(name, args, reference, (arg) => namesMissingSheet(arg, context.sheetNames)) === undefined ? reference : REF_ERROR;
 }
 
-/** area_num as a number or its error, 1 when left out. With `areaRead` given, its value is pushed there, taken from an
- *  earlier reading of the same call in this evaluation where there is one (readAheadValues.ts). */
-function areaNumberAt(args: string[], context: EvaluatorContext, areaRead?: FormulaValue[]): number | SpreadsheetError | undefined {
+/** area_num as a number or its error, 1 when left out, its value pushed to `areaRead`: taken from an
+ *  earlier reading of the same call by the same reader where there is one (readAheadValues.ts). */
+function areaNumberAt(args: string[], context: EvaluatorContext, areaRead: FormulaValue[]): number | SpreadsheetError | undefined {
   const text = args[INDEX_AREA_ARGUMENT];
-  if (areaRead === undefined || text === undefined || text.trim() === "") return numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
+  if (text === undefined || text.trim() === "") return numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
   const value = takeReadAhead(context.currentCell, indexAreaKey(args))?.value ?? valueOf(text, context);
   areaRead.push(value);
   return numberOrError(scalarOf(value), context);
@@ -345,7 +345,8 @@ const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
 function indexedReference(args: string[], context: EvaluatorContext, areaRead?: FormulaValue[]): string | SpreadsheetError | null {
   const areas = unionPieces(args[0] ?? "");
   if (areas === null || args.length > INDEX_MOST_ARGUMENTS) return null;
-  const areaNumber = areaNumberAt(args, context, areaRead);
+  // Called directly where nothing is kept, so a chain of cells costs no more stack than it did.
+  const areaNumber = areaRead === undefined ? numberAt(args, INDEX_AREA_ARGUMENT, context, 1) : areaNumberAt(args, context, areaRead);
   if (areaNumber === undefined || isSpreadsheetErrorValue(areaNumber)) return areaNumber ?? null;
   const area = Math.trunc(areaNumber);
   if (area < 1) return VALUE_ERROR;
@@ -360,22 +361,31 @@ export type IndexPick = "cell" | "area";
  *  element by element, values rather than a reference. */
 const liftsOverPositions = (args: string[]): boolean => args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()));
 
+/** INDEX lifting over its positions, taken element by element: only the error its area answers, else null. A written
+ *  area is calculated again there, so its reading is kept for that calculation to take; a plain number is not. */
+function liftedIndexReference(args: string[], context: EvaluatorContext): SpreadsheetError | null {
+  const areaRead = PLAIN_NUMBER.test((args[INDEX_AREA_ARGUMENT] ?? "").trim()) ? undefined : [];
+  const reference = indexedReference(args, context, areaRead);
+  if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
+  areaRead?.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value, `INDEX(${args.join(",")})`));
+  return null;
+}
+
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
  *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
 const indexReference = (args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null =>
-  missingSheetChecked("INDEX", args, pickedIndexReference(args, context, pick), context);
+  missingSheetChecked(
+    "INDEX",
+    args,
+    args.length >= 2 && liftsOverPositions(args) ? liftedIndexReference(args, context) : pickedIndexReference(args, context, pick),
+    context,
+  );
 
 function pickedIndexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
-  const lifts = args.length >= 2 && liftsOverPositions(args);
-  // An area written as a plain number is never calculated again, so it is not kept.
-  const keepsArea = lifts && !PLAIN_NUMBER.test((args[INDEX_AREA_ARGUMENT] ?? "").trim());
-  const areaRead: FormulaValue[] = [];
-  const reference = indexedReference(args, context, keepsArea ? areaRead : undefined);
+  const reference = indexedReference(args, context);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
-  // Read for its error only, the area is calculated again when INDEX is taken element by element: that takes this value.
-  areaRead.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value));
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!bounds || args.length < 2 || lifts) return null;
+  if (!bounds || args.length < 2) return null;
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
   const error = [first, second].find(isSpreadsheetErrorValue);
   if (error) return error;
@@ -444,8 +454,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const pick = isCellReferenceArgument(args[0] ?? "") ? "area" : "cell";
-    const reference = withReadAheadScope(context.currentCell, () => indexReference(args, context, pick));
+    const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),
@@ -527,10 +536,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
-    // Each call is read in a scope of its own, so a call written alike elsewhere reads its own area (readAheadValues.ts).
-    const replacement = withReadAheadScope(context.currentCell, () =>
-      resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange),
-    );
+    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;
