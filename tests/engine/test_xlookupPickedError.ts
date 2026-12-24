@@ -8,12 +8,26 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
+import { failsAsLookupArray } from "../../src/engine/functions/lookupArrayError.ts";
+import { spreadsheetError, type SpreadsheetErrorCode } from "../../src/engine/spreadsheet-errors.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }, { v: null }, { v: 9 }, { v: "=NA()" }]] };
 
 const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;
 
-const FAILING_LOOKUPS = ["RANDARRAY(-1)", "SEQUENCE(-1)", "NA()", "1/0", "{#N/A}", "IF(TRUE,NA())", "IF(TRUE,#N/A)", "INDEX(S!D1,2)"];
+const FAILING_LOOKUPS = [
+  "RANDARRAY(-1)",
+  "SEQUENCE(-1)",
+  "NA()",
+  "1/0",
+  "{#N/A}",
+  "IF(TRUE,NA())",
+  "IF(TRUE,#N/A)",
+  "INDEX(S!D1,2)",
+  "IF(TRUE,#VALUE!)",
+  "IFS(TRUE,#DIV/0!)",
+];
+const APPROXIMATE_FAILING = ["SEQUENCE(-1)", "{#N/A}", "IF(TRUE,#VALUE!)"];
 const READERS = ["SUM(%s)", "AVERAGE(%s)", "MAX(%s)", "COUNT(%s)", "LET(v,%s,SUM(v))"];
 
 const lookup = (array: string): string => `XLOOKUP(1,${array},S!B1,9)`;
@@ -30,12 +44,13 @@ describe("an aggregate reading XLOOKUP over a lookup array that fails", () => {
   it("answers the error the call alone answers", () => answersAsAlone(lookup, FAILING_LOOKUPS));
 
   it("answers that error where an approximate search would pick a cell, with or without an if_not_found", () => {
-    answersAsAlone((array) => `XLOOKUP(8,${array},S!B1,9,1)`, ["SEQUENCE(-1)", "{#N/A}"]);
-    answersAsAlone((array) => `XLOOKUP(8,${array},S!B1,,1)`, ["SEQUENCE(-1)", "{#N/A}"]);
+    answersAsAlone((array) => `XLOOKUP(8,${array},S!B1,9,1)`, APPROXIMATE_FAILING);
+    answersAsAlone((array) => `XLOOKUP(8,${array},S!B1,,1)`, APPROXIMATE_FAILING);
   });
 
   it("falls back where the lookup array is a reference or a table holding an error", () => {
     ["XLOOKUP(1,S!D1,S!B1,9)", "XLOOKUP(1,{#N/A,2},S!B1:C1,9)", "XLOOKUP(1,{2},S!B1,9)"].forEach((call) => assert.equal(answer(`=SUM(${call})`), 9, call));
+    ["XLOOKUP(8,{#N/A,2},S!B1:C1,S!C1)", "XLOOKUP(8,S!D1,S!B1,S!C1)"].forEach((call) => assert.equal(answer(`=ISREF(${call})`), true, call));
   });
 });
 
@@ -54,5 +69,27 @@ describe("a lookup array that finds nothing", () => {
     } finally {
       functionRegistry.register(abs);
     }
+  });
+});
+
+const FAILING_PAIRS: [SpreadsheetErrorCode, string | null][] = [
+  ["#N/A", null],
+  ["#N/A", "#N/A"],
+  ["#REF!", "#REF!"],
+];
+const CELL_PAIRS: [SpreadsheetErrorCode, string][] = [
+  ["#N/A", "S!D1"],
+  ["#N/A", "#REF!"],
+  ["#N/A", ""],
+  ["#VALUE!", "IF(TRUE,#VALUE!)"],
+];
+
+describe("failsAsLookupArray", () => {
+  it("fails a lookup array naming no reference, or naming the very error it answers", () => {
+    FAILING_PAIRS.forEach(([code, named]) => assert.equal(failsAsLookupArray(spreadsheetError(code), named), true, `${code} ${String(named)}`));
+  });
+
+  it("keeps a reference to an error cell, or one naming another error, a cell to pick over", () => {
+    CELL_PAIRS.forEach(([code, named]) => assert.equal(failsAsLookupArray(spreadsheetError(code), named), false, `${code} ${named}`));
   });
 });
