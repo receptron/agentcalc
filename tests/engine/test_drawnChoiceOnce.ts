@@ -142,6 +142,46 @@ describe("a call around a choice handing a draw by name", () => {
   });
 });
 
+// A draw handed by name and the same draw called (`RANDBETWEEN(1,100)`) make the same first draw, so a choice on either
+// reads alike through every reader: one draw where it is read, and a later RAND() the next.
+const CALLED_DRAW = "RANDBETWEEN(1,100)";
+const PARITY_CHOICES = ["IF(%D>%K,{1;2},{2;1})", "CHOOSE(1+(%D>%K),{1;2},{3;4})", "IFS(%D>%K,{2;1},TRUE,{1;2})", "SWITCH(%D>%K,TRUE,{1;2},{3;4})"];
+const PARITY_READERS = [
+  ...READERS,
+  "SUMIF(%s,1)",
+  "COUNTIF(%s,2)",
+  "MATCH(1,%s,0)",
+  "MATCH(ABS(1),%s,0*RAND())",
+  "XMATCH(2,%s)",
+  "XLOOKUP(1,%s,{8;9})",
+  "XLOOKUP(ABS(1),%s,{8;9})",
+  "SUMIF({1;2},1+(RAND()<0.4),%s)",
+];
+const THRESHOLDS = [40, 50];
+
+describe("a choice handing a draw by name, beside the same draw called", () => {
+  it("answers as the choice calling it, through every reader", () => {
+    PARITY_READERS.forEach((reader) =>
+      PARITY_CHOICES.forEach((choice) =>
+        THRESHOLDS.forEach((threshold) => {
+          const formula = written(reader, choice.replaceAll("%K", String(threshold)));
+          assert.equal(answer(formula.replaceAll("%D", HANDED_DRAW)), answer(formula.replaceAll("%D", CALLED_DRAW)), formula);
+        }),
+      ),
+    );
+  });
+});
+
+// Called, a choice that decides on an error without drawing loses it at a range place; handed, it keeps it as main does.
+describe("a choice deciding on an error before the draw it hands", () => {
+  it("answers as the choice holding no draw", () => {
+    PARITY_READERS.forEach((reader) => {
+      const formula = written(reader, "IF(TRUE,1/0,%D)");
+      assert.equal(answer(formula.replace("%D", HANDED_DRAW)), answer(formula.replace("%D", "ABS(1)")), formula);
+    });
+  });
+});
+
 describe("handsDrawByName", () => {
   it("sees a drawing function handed by name, by its spelling", () => {
     [HANDED_DRAW, "MAP({1},RAND)", "IF(TRUE,SCAN(0,{1},randbetween))", "LET(f,NOW,f())", "LET(rand,S!A1,rand)"].forEach((text) =>
