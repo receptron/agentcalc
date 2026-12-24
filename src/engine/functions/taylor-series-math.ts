@@ -9,7 +9,6 @@
 
 import { twoProduct, twoSum } from "./double-double-math";
 import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
-import { keepsUnderflowedDigits } from "./taylor-quotient-underflow";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, scaledRecurrence, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
@@ -64,16 +63,10 @@ export const multiplySeries = (a: Series, b: Series): Series =>
     (_, k) => ({ products: indices(k + 1).map((j) => [exactAt(a, j), exactAt(b, k - j)]), divisors: [] }),
   );
 
-/** a/b: q_k = (a_k − Σ_{j≥1} b_j q_{k−j}) / b_0; null where b_0 is 0, or where a coefficient a or b lost to underflow
- *  could move a normal quotient coefficient past the limit (keepsUnderflowedDigits). */
+/** a/b: q_k = (a_k − Σ_{j≥1} b_j q_{k−j}) / b_0. */
 export function divideSeries(a: Series, b: Series): Series | null {
   const b0 = at(b, 0);
   if (b0 === 0) return null;
-  const quotient = plainQuotient(a, b, b0);
-  return keepsUnderflowedDigits(a, b, quotient) ? quotient : null;
-}
-
-function plainQuotient(a: Series, b: Series, b0: number): Series {
   return rangeKept(
     [a, b],
     a.length,

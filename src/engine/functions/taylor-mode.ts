@@ -22,6 +22,8 @@ import {
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { recoveredVariablePower } from "./taylor-variable-power-math";
+import { boundedWholePower, exactSeries, isIntact, negatedSeries, rangeKeptOperation, type BoundedSeries } from "./taylor-rational-bounds";
+import { exact } from "./rangeKeptRecurrence";
 
 interface TaylorPoint {
   variable: string;
@@ -47,11 +49,13 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
   const evaluate = (node: Expr): Outcome => {
     const known = memo.get(node.id);
     if (known) return known;
-    const outcome = finite(seriesOf(node, { point, length, evaluate, steady, settled }));
+    const plain = finite(seriesOf(node, { point, length, evaluate, steady, settled }));
+    const outcome = isSeries(plain) ? rangeKept(node, plain) : plain;
     memo.set(node.id, outcome);
     return outcome;
   };
   const settled = settledNear(steady, evaluate);
+  const rangeKept = rangeGuard(evaluate, steady);
   const answer = evaluate(root);
   const underflowed = recoveredUnderflow(root, point, evaluate);
   if (underflowed !== null) return underflowed;
@@ -163,6 +167,91 @@ function pickedArm(
   if (test[0] !== 0) return whenTrue ?? null;
   if (condition === undefined || !steady(condition)) return null;
   return whenFalse ?? LEFT_OUT;
+}
+
+// Past this a whole power's bounds would be worked by too many products to be worth it; it keeps its plain bounds.
+const MOST_BOUNDED_POWER = 64;
+
+interface RangeMemory {
+  boundedOf: (node: Expr) => BoundedSeries;
+  trustOf: (node: Expr) => readonly boolean[];
+  bounds: Map<number, BoundedSeries>;
+  trust: Map<number, readonly boolean[]>;
+}
+
+/** Each node's bounded series and which coefficients may be taken as the plain route takes them: an operation's own
+ *  where rangeGuard recorded them, a negation's, a whole power's and an IF's picked arm's from their operands, and any
+ *  other node's plain coefficients taken as exact, as the plain recurrences take them. */
+function rangeMemory(evaluate: (node: Expr) => Outcome, steady: (node: Expr) => boolean): RangeMemory {
+  const bounds = new Map<number, BoundedSeries>();
+  const trust = new Map<number, readonly boolean[]>();
+  const boundedOf = (node: Expr): BoundedSeries => {
+    const plain = evaluate(node);
+    const own = bounds.get(node.id) ?? (isSeries(plain) ? (ownBounds(node, boundedOf, evaluate, steady) ?? exactSeries(plain)) : []);
+    bounds.set(node.id, own);
+    return own;
+  };
+  const trustOf = (node: Expr): readonly boolean[] => {
+    const plain = evaluate(node);
+    const known = trust.get(node.id) ?? inheritedTrust(node, trustOf, evaluate, steady);
+    if (known !== null) return known;
+    const own = boundedOf(node);
+    return isSeries(plain) ? plain.map((value, k) => isIntact(value, own[k] ?? exact(0))) : [];
+  };
+  return { boundedOf, trustOf, bounds, trust };
+}
+
+/** Each node's answer with +, −, · and / kept from underflow (rangeKeptOperation), its bounds recorded for consumers. */
+function rangeGuard(evaluate: (node: Expr) => Outcome, steady: (node: Expr) => boolean): (node: Expr, plain: Series) => Outcome {
+  const { boundedOf, trustOf, bounds, trust } = rangeMemory(evaluate, steady);
+  return (node, plain) => {
+    if (node.kind !== "arithmetic" || node.operator === "^") return plain;
+    const operands = [node.left, node.right];
+    const kept = rangeKeptOperation(node.operator, plain, operands.map(trustOf), operands.map(boundedOf));
+    bounds.set(node.id, kept.bounds);
+    trust.set(node.id, kept.trusted);
+    return kept.answer ?? NUM_ERROR;
+  };
+}
+
+/** A negation's or an IF's trust, its operand's or its picked arm's; null for any other node. */
+function inheritedTrust(
+  node: Expr,
+  trustOf: (node: Expr) => readonly boolean[],
+  evaluate: (node: Expr) => Outcome,
+  steady: (node: Expr) => boolean,
+): readonly boolean[] | null {
+  if (node.kind === "negate") return trustOf(node.operand);
+  if (node.kind !== "call" || node.name !== "IF") return null;
+  const arm = pickedArm(node.args, evaluate, steady);
+  return arm === null || arm === LEFT_OUT ? null : trustOf(arm);
+}
+
+/** A node's own bounded series where it has one other than its plain coefficients: a negation, an IF's picked arm, or a
+ *  whole power of a steady exponent; null otherwise. */
+function ownBounds(
+  node: Expr,
+  boundedOf: (node: Expr) => BoundedSeries,
+  evaluate: (node: Expr) => Outcome,
+  steady: (node: Expr) => boolean,
+): BoundedSeries | null {
+  if (node.kind === "negate") return negatedSeries(boundedOf(node.operand));
+  if (node.kind === "call" && node.name === "IF") {
+    const arm = pickedArm(node.args, evaluate, steady);
+    return arm === null || arm === LEFT_OUT ? null : boundedOf(arm);
+  }
+  const operands = powerOperandsOf(node);
+  const exponent = operands === null || !steady(operands[1]) ? null : evaluate(operands[1]);
+  const whole = exponent !== null && isSeries(exponent) ? (exponent[0] ?? Number.NaN) : Number.NaN;
+  const isWhole = Number.isInteger(whole) && whole >= 0 && whole <= MOST_BOUNDED_POWER;
+  return operands !== null && isWhole ? boundedWholePower(boundedOf(operands[0]), whole) : null;
+}
+
+/** A power's base and exponent, written either way, or null. */
+function powerOperandsOf(node: Expr): [Expr, Expr] | null {
+  if (node.kind === "arithmetic" && node.operator === "^") return [node.left, node.right];
+  const [base, exponent] = node.kind === "call" && node.name === "POWER" ? node.args : [];
+  return base === undefined || exponent === undefined ? null : [base, exponent];
 }
 
 /** A series with a coefficient that is no finite number is #NUM!. */
