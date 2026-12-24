@@ -70,9 +70,15 @@ export function drawnDecision(text: string, reader: DecisionReader): DrawnDecisi
   const [decider, ...rest] = call.args;
   if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn)) return null;
   if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || call.args.some(reader.namesMissingSheet)) return null;
-  if (!(ANSWERS[call.name]?.(call.args) ?? []).some(mayAnswerReference)) return null;
+  const answers = ANSWERS[call.name]?.(call.args) ?? [];
+  if (!answers.some(mayAnswerReference) || losesReference(decider, answers, reader)) return null;
   return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };
 }
+
+/** Whether holding `decider`'s value would lose a reference the call may answer with: IFERROR's and IFNA's first
+ *  argument is an answer too, and only a drawn decision of its own keeps its reference once held. */
+const losesReference = (decider: string, answers: readonly string[], reader: DecisionReader): boolean =>
+  answers.includes(decider) && mayAnswerReference(decider) && drawnDecision(decider, reader) === null;
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
 export interface Holding {

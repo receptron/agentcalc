@@ -144,6 +144,8 @@ describe("drawnDecision", () => {
       "SWITCH(RAND()<2,A1,5,6)",
       "IF(RAND()<2,INDEX(A1:A3,1)+1,5)",
       "IF(RAND()<2,LET(x,A1,5),6)",
+      "IFERROR(IF(TRUE,B1,RAND()),1)",
+      "IFNA(INDEX(A1:A3,RANDBETWEEN(1,3)),A1)",
     ].forEach((text) => assert.equal(drawnDecision(text, reader), null, text));
   });
 });
