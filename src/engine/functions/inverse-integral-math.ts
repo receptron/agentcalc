@@ -2,7 +2,7 @@
  * The exact polynomial steps of ∫p·f(u) by parts for an inverse function f of a linear u = a·x + b, with P = ∫p:
  * - f = LN: ∫p·LN(u) = P̃·LN(u) − ∫P̃/(x − r), r = −b/a the root of u and P̃ = P − P(r), so P̃/(x − r) is a polynomial;
  * - f′ = 1/w(t), w = 1 + εt² (ATAN, ATANH): Q = D·w + αt + β, so ∫Q/w dt = ∫D + α/(2ε)·LN(w) + β·f(t);
- * - f′ = 1/√w(t), w = εt² + δ (ASIN, ACOS, ASINH): ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·f(t), where differentiating
+ * - f′ = 1/√w(t), w = εt² + δ (ASIN, ACOS, ASINH, ACOSH): ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·f(t), where differentiating
  *   gives S′·w + ε·t·S + λ = Q, solved from the top coefficient down.
  * Every coefficient is an exact fraction. Pure.
  */

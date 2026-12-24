@@ -11,7 +11,7 @@
  * - EXP, SIN, COS, SINH, COSH and SQRT of a linear u, divided by a;
  * - a polynomial times EXP, SIN, COS, SINH or COSH of a linear u, by parts repeated:
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
- * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
+ * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS, ASINH and ACOSH of a linear u, alone or times a polynomial, by parts
  *   (symbolic-integral-inverse.ts);
  * - a polynomial times SQRT(u) or a non-whole power of a linear u, by t = u (symbolic-integral-root.ts);
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
