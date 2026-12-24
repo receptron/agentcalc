@@ -148,8 +148,8 @@ const wholePower = (base: Dyadic, n: number): Quotient => {
   return n >= 0 ? { numerator: power, denominator: ONE } : { numerator: ONE, denominator: power };
 };
 
-// Past this many halvings no odd integer of a double's size is a perfect power of the root's degree but 1.
-const MOST_ROOT_HALVINGS = 6;
+// The most times two divides a double's binary exponent (at most 1074 in size), so the deepest root a start can have.
+const MOST_ROOT_HALVINGS = 10;
 
 /** The 2^m-th root of a positive start, exact, with m the fewest halvings that make 2^m·r whole, when that root is a
  *  dyadic and 2^m·r a whole power up to the limit; null otherwise. */
@@ -161,6 +161,13 @@ function exactRootPower(start: Dyadic, r: number): Quotient | null {
   if (start.power % degree !== 0 || BigInt(root) ** BigInt(degree) !== start.integer) return null;
   const n = r * degree;
   return isWholeWithinLimit(n) ? wholePower({ integer: BigInt(root), power: start.power / degree }, n) : null;
+}
+
+/** Whether a_0^r is formed exactly (a whole r up to the limit, a whole number of halves for a positive start, an exact
+ *  dyadic root raised so), rather than as a pair whose rounding near a tie is not certain. */
+export function startPowerIsExact(a0: number, r: number): boolean {
+  if (isWholeWithinLimit(r) || (isWholeWithinLimit(2 * r) && a0 > 0)) return true;
+  return Number.isFinite(a0) && a0 !== 0 && exactRootPower(dyadicOf(a0), r) !== null;
 }
 
 /** a_0^r: exact for a whole r up to the limit and for a dyadic root of the start raised to such a power, else

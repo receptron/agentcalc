@@ -263,7 +263,6 @@ describe("a start whose power is below the normal numbers (#503)", () => {
     assert.deepEqual(powerSeries([1e308, 0, 5e307], -1), [1e-308, 0, -5e-309]);
     assert.deepEqual(powerSeries([1e308, 0, 5e307, 0, 1e308], -1), [1e-308, 0, -5e-309, 0, -7.5e-309]);
     assert.deepEqual(powerSeries([1e308, 5e307, 1e308, 1e307], -1), [1e-308, -5e-309, -7.5e-309, 7.75e-309]);
-    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -4.9996459144337e-309]);
     assert.deepEqual(powerSeries([-1e308, 0, 5e307], -1), [-1e-308, 0, -5e-309]);
   });
 
@@ -274,12 +273,20 @@ describe("a start whose power is below the normal numbers (#503)", () => {
     assert.deepEqual(powerSeries([1e308, 2.4e307], -1), [1e-308, -2.4e-309]);
   });
 
+  // A subnormal a_0^r carried as a pair could round a coefficient the plain series had right, near a tie.
+  it("leaves the plain series where the start's power is subnormal and not formed exactly", () => {
+    assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -0]);
+    assert.equal(powerSeries([4.469444793151709e-247, 6665190414856574, 1e-300], 1.25)?.[1], 2.154199736365079e-46);
+  });
+
   // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
   it("rounds a tie to even where the start has an exact root", () => {
     // (2^820)^-1.25 = 2^-1025; the x coefficient is -1.25·2^-1025·2^-48 = -2.5 units of the least subnormal.
     assert.deepEqual(powerSeries([2 ** 820, 2 ** 772, 1e-300], -1.25), [2 ** -1025, -2 * Number.MIN_VALUE, 0]);
     // ((5·2^-215)^4)^1.25 = 3125·2^-1075 = 1562.5 units; x's coefficient is 1.25·5·2^-215.
     assert.deepEqual(powerSeries([(5 * 2 ** -215) ** 4, 1], 1.25), [1562 * Number.MIN_VALUE, 6.25 * 2 ** -215]);
+    // (2^640)^(-205/128) = 2^-1025 by a 128th root; x's coefficient is -205/128·2^-1025·2^-43 = -102.5 units.
+    assert.deepEqual(powerSeries([2 ** 640, 2 ** 597, 1e-300], -205 / 128), [2 ** -1025, -102 * Number.MIN_VALUE, 0]);
   });
 
   it("scales the subnormal coefficient back instead of a silent 0", () => {

@@ -9,14 +9,16 @@ its lost coefficient, came back, and the later product scaled the lost value up 
 
 ## Change
 
-`powerFromNonzero` (taylor-series-math.ts) takes the exact route for any nonzero, finite a_0^r. The exact route works
-in whole numbers times powers of two and rounds each coefficient once with `nearest`, which rounds into the subnormal
-range correctly, so nothing in it needed the start's power to be normal. A series whose plain recurrence loses nothing
-keeps its plain answer, as before.
+`powerFromNonzero` (taylor-series-math.ts) takes the exact route for a start whose power is subnormal where that power
+is formed exactly (`startPowerIsExact`): a whole exponent up to the limit, a whole number of halves for a positive
+start, or an exact 2^m-th root of the start raised to a whole power (`exactRootPower`). The exact route works in whole
+numbers times powers of two and rounds each coefficient once with `nearest`, which rounds into the subnormal range
+correctly. Where a_0^r would be carried as a double-double the plain series stays, as before: that pair can round a
+coefficient near a tie the wrong way, where the plain series may have had it right. A series whose plain recurrence
+loses nothing keeps its plain answer.
 
-The exact route carries a_0^r as a double-double for an exponent that is neither whole nor a whole number of halves,
-which can round an exact tie the wrong way; that route now also forms a_0^r exactly where a_0 has an exact 2^m-th root
-and 2^m·r is a whole power within the limit (`exactRootPower`), so such ties round to even.
+`exactRootPower` also serves a normal start already on the exact route, which then forms a_0^r exactly instead of as
+a pair.
 
 ## Tests
 
