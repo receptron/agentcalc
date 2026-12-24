@@ -9,10 +9,23 @@ import { isFormulaError, type FormulaError } from "../formulaError";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { namesMissingSheet } from "../rangeArguments";
 import type { CellValue, FormulaValue } from "../types";
-import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
+import {
+  fitRegression,
+  isOversizedTable,
+  linestTable,
+  oversizedXError,
+  predict,
+  regressionData,
+  type Regression,
+  type RegressionData,
+  type TableRead,
+} from "./linest-math";
+import { withoutHeader, withoutHeaderSize } from "./ols-math";
+import type { ReferenceSize } from "./oversizedBlock";
+import { isTooLargeToLayOut } from "./completeRows";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
-import { booleanArg } from "./table-args";
+import { booleanArg, referenceSize } from "./table-args";
 import { asRegressionFailure } from "./regressionFailure";
 import { alikeReferenceOf } from "./chosenArgument";
 
@@ -31,8 +44,36 @@ export interface GridRead {
 /** gridArg, with the failure it caught kept for a reading that would throw it. */
 export function gridRead(arg: string, context: FunctionContext): GridRead {
   if (!context.getRangeGrid) return { grid: [[context.evaluateFormula(arg)]], failure: null };
+  return gridReadOf(arg, alikeReferenceOf(context)(arg.trim()) ?? arg, context);
+}
+
+/** The size of `reference`, which `arg` reads as, when it holds more places than the engine lays out; null otherwise,
+ *  and for a reference to a missing sheet, which is read as before so that its own error is the answer. */
+function oversizedSizeOf(arg: string, reference: string, context: FunctionContext): ReferenceSize | null {
+  const size = namesMissingSheet(arg, context.sheetNames) ? null : referenceSize(reference.trim());
+  return size && isTooLargeToLayOut(size.rows, size.columns) ? size : null;
+}
+
+/** gridRead of `arg`, except a reference too large to lay out, kept as its size: the argument resolved once. */
+export function gridReadUnlessOversized(arg: string, context: FunctionContext): GridRead | ReferenceSize {
+  if (!context.getRangeGrid) return gridRead(arg, context);
+  const reference = alikeReferenceOf(context)(arg.trim()) ?? arg;
+  return oversizedSizeOf(arg, reference, context) ?? gridReadOf(arg, reference, context);
+}
+
+export const isGridRead = (read: GridRead | ReferenceSize): read is GridRead => "grid" in read;
+
+/** A table argument as gridArg reads it, except a reference too large to lay out, kept as its size: its cells unread. */
+export function tableRead(arg: string, context: FunctionContext): TableRead {
+  const read = gridReadUnlessOversized(arg, context);
+  return isGridRead(read) ? read.grid : read;
+}
+
+/** gridRead of `arg`, which reads as `reference`. */
+function gridReadOf(arg: string, reference: string, context: FunctionContext): GridRead {
+  if (!context.getRangeGrid) return { grid: [[context.evaluateFormula(arg)]], failure: null };
   try {
-    return { grid: context.getRangeGrid(alikeReferenceOf(context)(arg.trim()) ?? arg), failure: null };
+    return { grid: context.getRangeGrid(reference), failure: null };
   } catch (failure) {
     if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
     if (namesMissingSheet(arg, context.sheetNames)) return { grid: [[context.evaluateFormula(arg)]], failure: null };
@@ -42,21 +83,38 @@ export function gridRead(arg: string, context: FunctionContext): GridRead {
 
 const isLeftOut = (args: string[], index: number): boolean => (args[index]?.trim() ?? "") === "";
 
-const optionalGrid = (args: string[], context: FunctionContext, index: number): CellValue[][] | null => {
-  const arg = args[index];
-  return arg === undefined || isLeftOut(args, index) ? null : gridArg(arg, context);
-};
-
 /** known_y and known_x (null when left out), each read once: the fit's data and the new x laid out from them share it. */
 export interface FitGrids {
   readonly yGrid: CellValue[][];
   readonly xGrid: CellValue[][] | null;
 }
 
-export const fitGrids = (args: string[], context: FunctionContext): FitGrids => ({
-  yGrid: gridArg(requiredArg(context, args, 0), context),
-  xGrid: optionalGrid(args, context, 1),
+/** known_y and known_x as `tableRead` reads them, known_x null when left out. */
+export interface FitTables {
+  readonly yTable: TableRead;
+  readonly xTable: TableRead | null;
+}
+
+/** known_y written as `yArg` and known_x as `xArg` (null when left out), each read once. */
+export const fitTablesOf = (yArg: string, xArg: string | null, context: FunctionContext): FitTables => ({
+  yTable: tableRead(yArg, context),
+  xTable: xArg === null ? null : tableRead(xArg, context),
 });
+
+/** known_y and known_x laid out, or what the fit answers first where either is too large to lay out: #NUM! for known_y,
+ *  whose cells it reads first, else `oversizedXError` on known_y and known_x without their header when there is one. */
+export function laidOutFit({ yTable, xTable }: FitTables, hasHeader = false): FitGrids | SpreadsheetError {
+  if (isOversizedTable(yTable)) return NUM_ERROR;
+  if (xTable === null || !isOversizedTable(xTable)) return { yGrid: yTable, xGrid: xTable };
+  return hasHeader ? oversizedXError(withoutHeader(yTable, null).yGrid, withoutHeaderSize(yTable, xTable)) : oversizedXError(yTable, xTable);
+}
+
+/** The argument at `index`, null when it is missing or left out. */
+const optionalArg = (args: string[], index: number): string | null => (args[index] === undefined || isLeftOut(args, index) ? null : (args[index] ?? null));
+
+/** known_y and known_x at 0 and 1 laid out, as `laidOutFit` reads them. */
+export const fitGrids = (args: string[], context: FunctionContext, hasHeader = false): FitGrids | SpreadsheetError =>
+  laidOutFit(fitTablesOf(requiredArg(context, args, 0), optionalArg(args, 1), context), hasHeader);
 
 /** known_y and known_x as a fit's data, y taken through `transformY` (LOGEST's and GROWTH's ln). */
 function readData(grids: FitGrids, transformY: (ys: number[]) => number[] | SpreadsheetError): RegressionData | SpreadsheetError {
@@ -80,7 +138,9 @@ const logarithms = (ys: number[]): number[] | SpreadsheetError => (ys.every((y) 
 
 /** The fit LINEST and LOGEST describe, with its table. */
 function regressionTable(args: string[], context: FunctionContext, transformY: typeof logarithms): CellValue[][] | SpreadsheetError {
-  const data = readData(fitGrids(args, context), transformY);
+  const grids = fitGrids(args, context);
+  if (isSpreadsheetErrorValue(grids)) return grids;
+  const data = readData(grids, transformY);
   if (isSpreadsheetErrorValue(data)) return data;
   const withConstant = flagArg(args, context, 2, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
@@ -100,9 +160,12 @@ const logestHandler: FunctionHandler = (args, context) => {
   return [coefficients.map((value) => (typeof value === "number" ? Math.exp(value) : value)), ...stats];
 };
 
-/** The new x values, as numbers in rows; a cell that is not a number, digit text and an error included, is #VALUE!. */
-export const newXs = (grid: CellValue[][]): number[][] | SpreadsheetError =>
-  grid.flat().every(isRangeNumber) ? grid.map((row) => row.map(toNumber)) : VALUE_ERROR;
+/** The new x values, as numbers in rows; a cell that is not a number, digit text and an error included, is #VALUE!, and
+ *  a table too large to lay out #NUM!, the layout cap. */
+export function newXs(table: TableRead): number[][] | SpreadsheetError {
+  if (isOversizedTable(table)) return NUM_ERROR;
+  return table.flat().every(isRangeNumber) ? table.map((row) => row.map(toNumber)) : VALUE_ERROR;
+}
 
 /** const or stats, an error read as #VALUE!. */
 const flagArg = (args: string[], context: FunctionContext, index: number, fallback = false): boolean | SpreadsheetError =>
@@ -128,8 +191,8 @@ export function defaultNewXs({ yGrid, xGrid }: FitGrids): CellValue[][] {
 
 /** new_x at `at`: known_x, or 1, 2, 3, … when it is left out; otherwise the table read once, `written` where the
  *  caller has read it already. */
-export const newXGrid = (args: string[], context: FunctionContext, grids: FitGrids, at: number, written: CellValue[][] | null = null): CellValue[][] =>
-  isLeftOut(args, at) ? defaultNewXs(grids) : (written ?? gridArg(requiredArg(context, args, at), context));
+export const newXGrid = (args: string[], context: FunctionContext, grids: FitGrids, at: number, written: TableRead | null = null): TableRead =>
+  isLeftOut(args, at) ? defaultNewXs(grids) : (written ?? tableRead(requiredArg(context, args, at), context));
 
 /** How a fit answers at one set of new x values. */
 type Predictor = (fit: Regression, data: RegressionData, withConstant: boolean) => (xs: number[]) => CellValue;
@@ -140,9 +203,10 @@ function curveAt(
   context: FunctionContext,
   transformY: typeof logarithms,
   predictor: Predictor,
-  written: CellValue[][] | null = null,
+  written: TableRead | null = null,
 ): FormulaValue {
   const grids = fitGrids(args, context);
+  if (isSpreadsheetErrorValue(grids)) return grids;
   const data = readData(grids, transformY);
   if (isSpreadsheetErrorValue(data)) return data;
   const grid = newXs(newXGrid(args, context, grids, 2, written));
@@ -155,7 +219,7 @@ function curveAt(
 
 /** TREND at a table of new x. One variable is fitted as TREND at one new x fits it (trendAt), so a
  *  cell of the table answers what TREND at that x alone answers. */
-export const trendOverTable = (args: string[], context: FunctionContext, written: CellValue[][] | null = null): FormulaValue =>
+export const trendOverTable = (args: string[], context: FunctionContext, written: TableRead | null = null): FormulaValue =>
   curveAt(
     args,
     context,
