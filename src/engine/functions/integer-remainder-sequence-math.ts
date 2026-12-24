@@ -100,8 +100,9 @@ const LONGEST_SUBRESULTANT_DROP = 1;
  *  for long coefficients. A pair proved coprime modulo a prime is answered at once, as its sequence may carry large
  *  powers of leading coefficients to reach a constant. A pair whose remainder needs no scaling is divided so first, as the sequence would carry
  *  powers of a leading coefficient that divides anyway. Where a member's degree drops by more than one, the pair is
- *  reduced instead and the sequence starts again from the reduced pair; where a division is not exact, the primitive
- *  sequence answers. */
+ *  reduced instead and the sequence starts again from the reduced pair; where a member carries long powers of a factor
+ *  the pair's leading coefficients share, it starts again from that member and the last without their contents; where
+ *  a division is not exact, the primitive sequence answers. */
 export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
   const pair = a.length >= b.length ? { high: withoutContent(a), low: withoutContent(b) } : { high: withoutContent(b), low: withoutContent(a) };
   if (pair.low.length > 0 && integersProvedCoprime(pair.high, pair.low)) return [1n];
@@ -113,6 +114,10 @@ export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint
     }
     const last = subresultantSequence(pair.high, pair.low, false, LONGEST_SUBRESULTANT_DROP);
     if (last === null) return primitiveSequenceGcd(pair.high, pair.low);
+    if ("restarted" in last) {
+      [pair.high, pair.low] = [withoutContent(last.restarted[0]), withoutContent(last.restarted[1])];
+      continue;
+    }
     if (!("paused" in last)) return withoutContent(last.r);
     const [before, after] = last.paused;
     [pair.high, pair.low] = [withoutContent(after), withoutContent(reducedRemainder(before, after))];
@@ -164,7 +169,7 @@ function nextMember(before: Cofactored, last: Cofactored, divisor: bigint): Cofa
  *  exact is not, which no input should reach. */
 export function subresultantCofactors(a: IntegerPolynomial, b: IntegerPolynomial): Cofactored | null {
   const last = subresultantSequence(a, b, true, Number.POSITIVE_INFINITY);
-  return last === null || "paused" in last ? null : last;
+  return last === null || "paused" in last || "restarted" in last ? null : last;
 }
 
 /** Where the sequence stopped before a drop in degree longer than it takes: the member before and the last. */
@@ -172,10 +177,40 @@ interface Paused {
   paused: readonly [bigint[], bigint[]];
 }
 
+/** Where the gcd's sequence stopped at a member carrying long powers of a factor the pair's leading coefficients share:
+ *  the last member and that one. */
+interface Restarted {
+  restarted: readonly [bigint[], bigint[]];
+}
+
+const bitLength = (n: bigint): number => (n < 0n ? -n : n).toString(2).length;
+const longestBits = (p: IntegerPolynomial): number => Math.max(...p.map(bitLength));
+
+/** The factor the pair's leading coefficients share where it is at least half as long as their longest coefficient, else
+ *  null: members of such a pair are looked at for it, as their sequence may carry growing powers of it. */
+export function longSharedLead(a: IntegerPolynomial, b: IntegerPolynomial): bigint | null {
+  const shared = bigGcd(lead(a), lead(b));
+  return shared > 1n && 2 * bitLength(shared) >= Math.max(longestBits(a), longestBits(b)) ? shared : null;
+}
+
+/** Whether powers of the part of `shared` that p's leading and lowest coefficients hold, dividing every coefficient of p,
+ *  reach half its leading coefficient's length. */
+export function carriesSharedContent(p: IntegerPolynomial, shared: bigint): boolean {
+  const target = bitLength(lead(p));
+  const factor = bigGcd(bigGcd(shared, lead(p)), p.find((c) => c !== 0n) ?? 0n);
+  const state = { rest: [...p], bits: 0 };
+  while (factor > 1n && 2 * state.bits < target && state.rest.every((c) => c % factor === 0n)) {
+    state.rest = state.rest.map((c) => c / factor);
+    state.bits += bitLength(factor) - 1;
+  }
+  return 2 * state.bits >= target;
+}
+
 /** The subresultant sequence's last nonzero member, with its cofactors when `withCofactors` (else they stay empty), or
- *  where it paused before a drop in degree longer than `longestDrop`. */
-function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean, longestDrop: number): Cofactored | Paused | null {
+ *  where it paused before a drop in degree longer than `longestDrop`, or, without cofactors, where it restarted. */
+function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean, longestDrop: number): Cofactored | Paused | Restarted | null {
   const unit = withCofactors ? [1n] : [];
+  const sharedLead = withCofactors ? null : longSharedLead(a, b);
   const state: { before: Cofactored; last: Cofactored; g: bigint; h: bigint } = {
     before: { r: [...a], s: unit, t: [] },
     last: { r: [...b], s: [], t: unit },
@@ -187,6 +222,7 @@ function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCo
     const delta = BigInt(state.before.r.length - state.last.r.length);
     const next = nextMember(state.before, state.last, state.g * state.h ** delta);
     if (next === null) return null;
+    if (sharedLead !== null && next.r.length > 1 && carriesSharedContent(next.r, sharedLead)) return { restarted: [state.last.r, next.r] };
     state.g = lead(state.last.r);
     const h = delta === 0n ? state.h : state.g ** delta / state.h ** (delta - 1n);
     if (delta > 0n && h * state.h ** (delta - 1n) !== state.g ** delta) return null;
