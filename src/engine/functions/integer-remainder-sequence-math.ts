@@ -20,9 +20,9 @@ export const bigGcd = (a: bigint, b: bigint): bigint => {
   return state.a;
 };
 
-/** p over the gcd of its coefficients. */
-export function withoutContent(p: IntegerPolynomial): bigint[] {
-  const content = p.reduce((divisor, c) => bigGcd(divisor, c), 0n) || 1n;
+/** p over the gcd of its coefficients, taken from `seed` on. */
+export function withoutContent(p: IntegerPolynomial, seed = 0n): bigint[] {
+  const content = p.reduce((divisor, c) => bigGcd(divisor, c), seed) || 1n;
   return p.map((c) => c / content);
 }
 
@@ -100,10 +100,13 @@ const LONGEST_SUBRESULTANT_DROP = 1;
  *  for long coefficients. A pair proved coprime modulo a prime is answered at once, as its sequence may carry large
  *  powers of leading coefficients to reach a constant. A pair whose remainder needs no scaling is divided so first, as the sequence would carry
  *  powers of a leading coefficient that divides anyway. Where a member's degree drops by more than one, the pair is
- *  reduced instead and the sequence starts again from the reduced pair; where a division is not exact, the primitive
- *  sequence answers. */
+ *  reduced instead and the sequence starts again from the reduced pair; where a member carries long powers of a factor
+ *  the pair's leading coefficients share, it starts again from the last member and that one over those powers, each
+ *  without its content (the pair's own low member already is), and the answer is made primitive at the end; where a division is not exact, the primitive sequence answers. */
 export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint[] {
-  const pair = a.length >= b.length ? { high: withoutContent(a), low: withoutContent(b) } : { high: withoutContent(b), low: withoutContent(a) };
+  const [high, low] = a.length >= b.length ? [a, b] : [b, a];
+  const pair = { high: withoutContent(high), low: withoutContent(low), restarted: false };
+  const primitive = (p: bigint[]): bigint[] => (pair.restarted ? withoutContent(p) : p);
   if (pair.low.length > 0 && integersProvedCoprime(pair.high, pair.low)) return [1n];
   while (pair.low.length > 0) {
     const exact = exactRemainder(pair.high, pair.low);
@@ -112,12 +115,17 @@ export function primitiveGcd(a: IntegerPolynomial, b: IntegerPolynomial): bigint
       continue;
     }
     const last = subresultantSequence(pair.high, pair.low, false, LONGEST_SUBRESULTANT_DROP);
-    if (last === null) return primitiveSequenceGcd(pair.high, pair.low);
+    if (last === null) return primitive(primitiveSequenceGcd(pair.high, pair.low));
+    if ("restarted" in last) {
+      const [before, member] = last.restarted;
+      [pair.high, pair.low, pair.restarted] = [last.afterInput ? before : withoutContent(before), withoutContent(member, lead(member)), true];
+      continue;
+    }
     if (!("paused" in last)) return withoutContent(last.r);
     const [before, after] = last.paused;
     [pair.high, pair.low] = [withoutContent(after), withoutContent(reducedRemainder(before, after))];
   }
-  return pair.high;
+  return primitive(pair.high);
 }
 
 /** The primitive remainder sequence: each remainder divided by its content. */
@@ -164,7 +172,7 @@ function nextMember(before: Cofactored, last: Cofactored, divisor: bigint): Cofa
  *  exact is not, which no input should reach. */
 export function subresultantCofactors(a: IntegerPolynomial, b: IntegerPolynomial): Cofactored | null {
   const last = subresultantSequence(a, b, true, Number.POSITIVE_INFINITY);
-  return last === null || "paused" in last ? null : last;
+  return last === null || "paused" in last || "restarted" in last ? null : last;
 }
 
 /** Where the sequence stopped before a drop in degree longer than it takes: the member before and the last. */
@@ -172,25 +180,83 @@ interface Paused {
   paused: readonly [bigint[], bigint[]];
 }
 
+/** Where the gcd's sequence stopped at a member carrying long powers of a factor the pair's leading coefficients share:
+ *  the last member and that one over those powers. */
+interface Restarted {
+  restarted: readonly [bigint[], bigint[]];
+  afterInput: boolean;
+}
+
+const bitLength = (n: bigint): number => (n < 0n ? -n : n).toString(2).length;
+const longestBits = (p: IntegerPolynomial): number => Math.max(...p.map(bitLength));
+
+// Euclid steps a routing gcd may take; a pair of leads needing more is treated as sharing nothing long.
+const ROUTING_GCD_STEPS = 64;
+
+/** The non-negative gcd where Euclid reaches it within ROUTING_GCD_STEPS steps, else 1. */
+function routingGcd(a: bigint, b: bigint): bigint {
+  const state = { a: a < 0n ? -a : a, b: b < 0n ? -b : b, steps: 0 };
+  while (state.b !== 0n && state.steps < ROUTING_GCD_STEPS) [state.a, state.b, state.steps] = [state.b, state.a % state.b, state.steps + 1];
+  return state.b === 0n ? state.a : 1n;
+}
+
+/** The factor the pair's leading coefficients share where it is at least half as long as their longest coefficient, else
+ *  null: members of such a pair are looked at for it, as their sequence may carry growing powers of it. */
+export function longSharedLead(a: IntegerPolynomial, b: IntegerPolynomial): bigint | null {
+  const shared = routingGcd(lead(a), lead(b));
+  return shared > 1n && 2 * bitLength(shared) >= Math.max(longestBits(a), longestBits(b)) ? shared : null;
+}
+
+/** p over the powers of the part of `shared` its leading and lowest coefficients hold that divide every coefficient,
+ *  where they reach half its leading coefficient's length; else null. Modulo passes only, no content gcd. */
+export function withoutSharedPowers(p: IntegerPolynomial, shared: bigint): bigint[] | null {
+  const target = bitLength(lead(p));
+  const factor = routingGcd(routingGcd(shared, lead(p)), p.find((c) => c !== 0n) ?? 0n);
+  const state = { rest: [...p], bits: 0 };
+  while (factor > 1n && 2 * state.bits < target && state.rest.every((c) => c % factor === 0n)) {
+    state.rest = state.rest.map((c) => c / factor);
+    state.bits += bitLength(factor) - 1;
+  }
+  return 2 * state.bits >= target ? state.rest : null;
+}
+
+// A member this short has too few steps left to repay a restart's extra pass.
+const SHORTEST_RESTARTED_LENGTH = 5;
+
+/** The member of the sequence of a and b over long shared powers where it restarts the sequence, else null; the shared lead
+ *  is found once, at the first member long enough. */
+function restartRule(a: IntegerPolynomial, b: IntegerPolynomial): (member: IntegerPolynomial) => bigint[] | null {
+  const found: { looked: boolean; sharedLead: bigint | null } = { looked: false, sharedLead: null };
+  return (member) => {
+    if (member.length < SHORTEST_RESTARTED_LENGTH) return null;
+    if (!found.looked) [found.looked, found.sharedLead] = [true, longSharedLead(a, b)];
+    return found.sharedLead === null ? null : withoutSharedPowers(member, found.sharedLead);
+  };
+}
+
 /** The subresultant sequence's last nonzero member, with its cofactors when `withCofactors` (else they stay empty), or
- *  where it paused before a drop in degree longer than `longestDrop`. */
-function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean, longestDrop: number): Cofactored | Paused | null {
+ *  where it paused before a drop in degree longer than `longestDrop`, or, without cofactors, where it restarted. */
+function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean, longestDrop: number): Cofactored | Paused | Restarted | null {
   const unit = withCofactors ? [1n] : [];
-  const state: { before: Cofactored; last: Cofactored; g: bigint; h: bigint } = {
+  const restarts = withCofactors ? null : restartRule(a, b);
+  const state: { before: Cofactored; last: Cofactored; g: bigint; h: bigint; first: boolean } = {
     before: { r: [...a], s: unit, t: [] },
     last: { r: [...b], s: [], t: unit },
     g: 1n,
     h: 1n,
+    first: true,
   };
   while (state.last.r.length > 1) {
     if (state.before.r.length - state.last.r.length > longestDrop) return { paused: [state.before.r, state.last.r] };
     const delta = BigInt(state.before.r.length - state.last.r.length);
     const next = nextMember(state.before, state.last, state.g * state.h ** delta);
     if (next === null) return null;
+    const reduced = restarts?.(next.r) ?? null;
+    if (reduced !== null) return { restarted: [state.last.r, reduced], afterInput: state.first };
     state.g = lead(state.last.r);
     const h = delta === 0n ? state.h : state.g ** delta / state.h ** (delta - 1n);
     if (delta > 0n && h * state.h ** (delta - 1n) !== state.g ** delta) return null;
-    [state.before, state.last, state.h] = [state.last, next, h];
+    [state.before, state.last, state.h, state.first] = [state.last, next, h, false];
   }
   return state.last.r.length > 0 ? state.last : state.before;
 }
