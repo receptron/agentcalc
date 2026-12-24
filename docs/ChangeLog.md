@@ -15,6 +15,7 @@
   ln q, the log formed by route, and held at or below the quantile of the smallest normal q. A lower end above -1
   keeps the CDF equation, which can still be a few steps off ([#514](https://github.com/receptron/agentcalc/issues/514))
   ([#439](https://github.com/receptron/agentcalc/issues/439)).
+- New: `TREATMENT.EFFECT(y, treat, covariates, [method], [part])`, the average effect of a 0/1 treatment given the covariates as statsmodels' `TreatmentEffect` estimates it (`"aipw"`, `"ipw"`, `"ra"` or `"ipwra"`; the ATE, ATT or ATC with the potential outcome means and sandwich standard errors), and `PROPENSITY(treat, covariates)`, each row's propensity score. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#causal-inference) (part of [#395](https://github.com/receptron/agentcalc/issues/395)).
 - Fixed: `ANOVA.RM`, `MANOVA`, `BOXM.TEST`, `HOTELLING.TEST` and `MAUCHLY.TEST` answered `#ERROR!` on a reference too large to lay out, such as `S!A1:XFD262144` on a nearly empty sheet. Such a block now answers its first error cell, then each earlier check of its function (a flag), then `#VALUE!` where it must be one row or one column, as a small block does, and `#NUM!` where it is read as a table, the engine's layout cap (part of [#450](https://github.com/receptron/agentcalc/issues/450)).
 - Fixed: `DIST.FIT(data, "truncnorm", loc)` with loc held at or past an end of the data finds the likelihood's peak
   however far the loc lies. The scale is solved in one dimension, the loglik being concave in 1/scale², from the square
