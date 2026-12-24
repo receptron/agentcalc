@@ -15,6 +15,8 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
 - `withComputedRanges` takes those keys; the first served reading of such an argument calculates it with
   `evaluateKeepingBlanks` and keeps the value, an error included, for every later reading of the call; a calculation
   that throws is thrown again on every later reading, so each reader handles it as it handled the first.
+- The numeric range reader (`getRangeValues`, which IRR and MIRR use) is served from kept values as the other flat
+  readers are; the evaluator hands the call that reader.
 - `evaluator.ts` passes the keys for each named call; the draw check runs first, so a call drawing nothing scans no
   sibling.
 - A kept error read as a table at one of the call's range places fails the call with it, as the same error written there
@@ -37,3 +39,6 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
   answer tables.
 - A drawn argument inside a larger argument, written twice, beside a callback or bare name, or in a Database function.
 - An argument the evaluator lifts element by element (#546).
+- A call with more arguments than Excel allows one call: it keeps no draw, so the per-argument scan stays bounded.
+- A choosing call (`XLOOKUP`) with a drawn argument inside an aggregate: the pick path refuses a call that may
+  answer anew, so it is evaluated whole and fails on a drawn error at its range place (#557).

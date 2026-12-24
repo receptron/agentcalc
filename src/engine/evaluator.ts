@@ -332,7 +332,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           func.handler(args, {
             functionName: normalizedFuncName,
             getCellValue: context.getCellValue,
-            getRangeValues: context.getRangeValues,
+            getRangeValues: readers.getRangeValues,
             getRangeValuesRaw: readers.getRangeValuesRaw,
             getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
             getFilledRangeValues: context.getFilledRangeValues,

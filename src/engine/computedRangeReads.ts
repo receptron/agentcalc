@@ -2,6 +2,7 @@ import { blankElementsAsZero } from "./blankElement";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { calledCriteriaCells } from "./lookupBlankCells";
+import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
 import { answersAnew, calledNames } from "./answersAlike";
@@ -98,11 +99,8 @@ export const operandKeeper =
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, and no other
  *  argument may hand a callback whose body could come to read like it. */
-const keepsDrawn = (args: readonly string[], arg: string, joined: string, handsCallback: readonly boolean[]): boolean => {
-  const key = keptKey(arg);
-  if (joined.split(key).length !== 2 || !keepsDrawnNames(arg)) return false;
-  return args.every((other, place) => keptKey(other) === key || handsCallback[place] !== true);
-};
+const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): boolean =>
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg);
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
 const keepsDrawnNames = (text: string): boolean =>
@@ -115,20 +113,26 @@ export type DrawnKeys = ReadonlyMap<string, boolean>;
 
 const NO_KEYS: DrawnKeys = new Map();
 
+/** Excel's most arguments to one call: a call past it keeps no draw, so the scan per drawing argument stays bounded. */
+const KEPT_ARGUMENTS_AT_MOST = 255;
+
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. */
 export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnKeys => {
   const drawing = args.map(drawsAnew);
-  if (!drawing.includes(true) || !keptCall(name)) return NO_KEYS;
+  if (!drawing.includes(true) || !keptCall(name) || args.length > KEPT_ARGUMENTS_AT_MOST) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
   const joined = args.join(ARGUMENT_JOINT);
   const handsCallback = args.map(mayHandCallback);
-  const kept = (arg: string, place: number): boolean => drawing[place] === true && keepsDrawn(args, arg, joined, handsCallback);
+  const callbacks = handsCallback.filter(Boolean).length;
+  // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
+  const kept = (arg: string, place: number): boolean => drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0));
   return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
 const rawCells = (value: FormulaValue) => cellsOf(blankElementsAsZero(value));
+const numericCells = (value: FormulaValue) => calledRangeCells(cellsOf(value), { numericOnly: true });
 
 type Reader<T> = (text: string) => T;
 
@@ -202,6 +206,7 @@ export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMa
     evaluateKeepingBlanks: kept(context.evaluateKeepingBlanks, (value) => value),
     getCalledTableKeepingBlanks: keptTable(context.getCalledTableKeepingBlanks, grid),
     getRangeGrid: wholeTable(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
+    getRangeValues: wholeTable(context.getRangeValues, numericCells, true) ?? context.getRangeValues,
     getRangeValuesRaw: wholeTable(context.getRangeValuesRaw, rawCells, true),
     getRangeValuesKeepingBlanks: wholeTable(context.getRangeValuesKeepingBlanks, rawCells, true),
     getCriteriaRangeCells: keptTable(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),

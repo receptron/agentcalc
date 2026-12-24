@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
+import { drawnArgumentKeys } from "../../src/engine/computedRangeReads.ts";
 
 const DRAWING = "RANDARRAY";
 const FORMULA_ROW = 3;
@@ -13,6 +14,8 @@ const FORMULA_ROW = 3;
 const WRITTEN_TWICE_DRAWS = 7;
 // What main draws for a table XLOOKUP returns from: it reads the array once ahead and again per reading.
 const XLOOKUP_DRAWS = 4;
+const EXCEL_ARGUMENTS = 255;
+const MANY_ARGUMENTS = EXCEL_ARGUMENTS + 1;
 
 /** What `formula` answers below the table A1:B3 (1, 2 / blank, 4 / 3, 6). */
 const answerOf = (formula: string): unknown =>
@@ -44,8 +47,18 @@ const shapes = [
   "SUMIF(A1:A3,1,#)",
   "COUNTIF(#,0)",
   "VLOOKUP(1,#,1,TRUE)",
+  "IRR(#)",
+  "MIRR(#,0.1,0.1)",
 ];
-const drawn = ["RANDARRAY(3)", "RANDARRAY(3,2)", "RANDARRAY(3,1,0,1,TRUE)", "1/(RANDARRAY(3)>0.5)", "SEQUENCE(3)*RAND()", "IF(RAND()>0.5,A1:A3,B1:B3)"];
+const drawn = [
+  "RANDARRAY(3,1,-1,1)",
+  "RANDARRAY(3)",
+  "RANDARRAY(3,2)",
+  "RANDARRAY(3,1,0,1,TRUE)",
+  "1/(RANDARRAY(3)>0.5)",
+  "SEQUENCE(3)*RAND()",
+  "IF(RAND()>0.5,A1:A3,B1:B3)",
+];
 
 describe("a drawn table argument", () => {
   shapes.forEach((shape) => {
@@ -131,5 +144,11 @@ describe("a drawn table argument that answers an error", () => {
   it("fails every reading of a drawn argument whose calculation fails, as the first did", () => {
     const failing = "XLOOKUP(1,A1,IF(RAND()>0.7,NA(),SEQUENCE(1)))";
     assert.equal(answerOf(`=KS.TEST(B1:B3,${failing})`), answerOf(`=LET(t,IF(RAND()>0.7,NA(),SEQUENCE(1)),KS.TEST(B1:B3,XLOOKUP(1,A1,t)))`));
+  });
+
+  it("keeps no draw for a call past Excel's argument count", () => {
+    const many = Array.from({ length: MANY_ARGUMENTS }, (_, place) => `RANDBETWEEN(1,${place + 2})`);
+    assert.equal(drawnArgumentKeys("SUM", many).size, 0);
+    assert.equal(drawnArgumentKeys("SUM", many.slice(0, EXCEL_ARGUMENTS)).size, EXCEL_ARGUMENTS);
   });
 });
