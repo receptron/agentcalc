@@ -95,14 +95,8 @@ export interface RangeReading {
   /** Whether the argument, not decided ahead, is a range that is an error whatever it draws (valueCallRangeEnd.ts):
    *  where it is read first (`readsFirst`), it is evaluated ahead once, as the call reading it is then never run. */
   readonly endsAtValue?: ((arg: string) => boolean) | undefined;
-  /** Whether the argument, not decided ahead, draws only in a choice it holds (drawnChoiceText.ts), written once in the
-   *  call: where it is read first (`readsFirst`), it is evaluated ahead for its error and kept for the call
-   *  (`evaluateFirstDraw`); elsewhere it is left to the call, as a called draw is. */
-  readonly holdsDrawnChoice?: ((arg: string) => boolean) | undefined;
   /** The argument's value. */
   readonly evaluate: (arg: string) => FormulaValue;
-  /** The value of an argument read as the call's first draw, kept for the call's own reading. */
-  readonly evaluateFirstDraw?: ((arg: string) => FormulaValue) | undefined;
   /** The workbook's sheets, when known: a reference to any other sheet is #REF!. */
   readonly sheetNames?: readonly string[] | undefined;
 }
@@ -142,19 +136,10 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
   const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
-  if (!reading.decidedAhead(inner)) return undecidedRangeError(inner, reading, readsFirst);
+  if (!reading.decidedAhead(inner)) return drawsToItsError(inner, reading, readsFirst) ? valueRangeError(reading.evaluate(inner)) : undefined;
   const value = reading.evaluate(inner);
   if (!isSpreadsheetErrorValue(value)) return undefined;
   return namedError === undefined || namedError === value.code ? value.code : undefined;
-}
-
-/** The error `inner`, not decided ahead, is read ahead as where it is the call's first draw: a range ending at a value
- *  call, or a drawn choice (kept for the call); any other draw is left to the call. */
-function undecidedRangeError(inner: string, reading: RangeReading, readsFirst: () => boolean): SpreadsheetErrorCode | undefined {
-  if (drawsToItsError(inner, reading, readsFirst)) return valueRangeError(reading.evaluate(inner));
-  if (reading.holdsDrawnChoice?.(inner) !== true || !readsFirst()) return undefined;
-  const value = (reading.evaluateFirstDraw ?? reading.evaluate)(inner);
-  return isSpreadsheetErrorValue(value) ? value.code : undefined;
 }
 
 /** Whether `inner`, not decided ahead, is evaluated ahead for the error it is: a range ending at a value call

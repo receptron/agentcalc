@@ -91,6 +91,9 @@ differenced rows that are nearly dependent or nearly zero.
 
 ## Leftovers (removed from this PR, to rebuild as a deliberate design)
 
+Superseded by `plans/feat-minimize-lambda-augmented-step-148.md`: scipy's augmented step, not this design, now goes on
+past an unmeetable linearisation.
+
 An earlier version of this PR went on past an unmeetable linearisation instead of answering `#N/A`. Review found
 silent wrong answers on smooth rows in what happened after a row was left out, so it is not shipped here:
 

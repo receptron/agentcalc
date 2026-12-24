@@ -7,6 +7,7 @@ import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
 import { answersAnew, calledNames } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
+import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
@@ -89,7 +90,12 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
-const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);
+const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew) || handsDrawOnly(arg);
+
+/** Whether `arg` is a choice handing a draw to a helper by name that can answer no reference (`holdsChoiceHandingDraw`):
+ *  its bare names are built-in draws a helper calls, no callback whose body could read like the operand, so it draws
+ *  and is kept as a call of the draw is. */
+const handsDrawOnly = (arg: string): boolean => holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name));
 
 /** Keeps a one-cell call operand's value (any shape for one that draws), calculated to decide how the call `name` is lifted, for the call's own
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
@@ -119,7 +125,7 @@ const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): b
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
 const keepsDrawnNames = (text: string): boolean =>
   writtenNames(text).every(
-    (written) => !isBareName(written) && (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
+    (written) => (!isBareName(written) || handsDrawOnly(text)) && (written.callOpen === -1 || (keptCall(written.name.toUpperCase()) && written.name.toUpperCase() !== DRAWS_A_CHART)),
   );
 
 /** The drawn arguments a call keeps, by key, each saying whether it stands at one of the call's range places. */
@@ -134,7 +140,7 @@ export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnK
   if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
   const joined = args.join(ARGUMENT_JOINT);
-  const handsCallback = args.map(mayHandCallback);
+  const handsCallback = args.map((arg) => mayHandCallback(arg) && !handsDrawOnly(arg));
   const callbacks = handsCallback.filter(Boolean).length;
   // An argument written once is the only one with its key, so the others hand a callback unless it is the only one.
   const kept = (arg: string, place: number): boolean => drawing[place] === true && keepsDrawn(arg, joined, callbacks > (handsCallback[place] === true ? 1 : 0));
