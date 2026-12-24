@@ -17,14 +17,11 @@ export const OMITTED_ARGUMENT = "LAMBDA.OMITTED()";
 export const CALLED_VALUE = "LAMBDA.CALLED";
 /** The call the engine writes for a call of a LAMBDA that is handed a LAMBDA, inlined only when it is evaluated. */
 export const DEFERRED_CALL = "LAMBDA.APPLY";
-/** The call the engine writes around an operator expression with a missing sheet's reference among its operands. */
-export const MISSING_SHEET_CALL = "SHEET.MISSING";
 export const ENGINE_NAMES: ReadonlySet<string> = new Set([
   HELD_VALUE,
   OMITTED_ARGUMENT.replace("()", ""),
   CALLED_VALUE,
   DEFERRED_CALL,
-  MISSING_SHEET_CALL,
   BLANK_ELEMENT_CALL.replace("()", ""),
 ]);
 /** Whether `name`, in any case, is one of the calls the engine writes in its own rewriting. */

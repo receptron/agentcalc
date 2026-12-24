@@ -1,13 +1,13 @@
-// A reference to a missing sheet standing alone as an operand is #REF! on either side of an operator, in the cell's
-// formula (#434) and in a call's argument or a bracketed part (#492), as an argument a call always reads is since #112.
-// Rerun the generated checks with MISSING_SHEET_OPERAND_SEED=<seed>.
+// A reference to a missing sheet standing alone as an operand of a cell's formula, or a bracketed part of it standing
+// for one, is #REF! on either side of an operator (#434, #492), as an argument a call always reads is since #112. One
+// inside a call's argument keeps the first error in turn. Rerun the generated check with MISSING_SHEET_OPERAND_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answeredAheadOfMissingOperand, missingSheetOperand, withMissingSheetOperandsAhead } from "../../src/engine/missingSheetOperands.ts";
+import { answeredAheadOfMissingOperand, missingSheetOperand } from "../../src/engine/missingSheetOperands.ts";
 import { isFormulaError, propagatedError } from "../../src/engine/formulaError.ts";
 import { NA_ERROR, REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
+import type { SheetData } from "../../src/engine/index.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -81,6 +81,7 @@ const NONE: readonly string[] = [
   "NA()+(Missing!B1+1",
   "NA()+Missing!B1)+(1",
   "NA()+(Missing!B1}",
+  "NA()+ROUND(NA()+Missing!B1,0)",
   "NA()+{Missing!B1;1}",
   'NA()&"a""Missing!B1"',
   "NA()+Missing!1",
@@ -203,6 +204,10 @@ describe("a missing sheet as an operand, in the engine", () => {
       "=NA()+Missing!A:A",
       "=Missing!1:1&NA()",
       "=NA()+'No pe'!A:A",
+      "=NA()+(Missing!B1*2)",
+      "=NA()+(-Missing!B1)",
+      "=NA()&(1+(2*Missing!B1))",
+      "=(NA()+Missing!B1)*1/0",
     ];
     assert.deepEqual(
       answers(formulas),
@@ -227,12 +232,13 @@ const KEPT: readonly (readonly [string, CellValue])[] = [
   ["=SUM(NA():Missing!B1)", "#N/A"],
   ["=(1/0):Missing!B1", "#DIV/0!"],
   ["=(Missing!B1,D!A1)", "#VALUE!"],
+  ["=INDEX(NA()+Missing!B1:B2,1)", "#N/A"],
+  ["=ROUND(NA()+Missing!B1,0)", "#N/A"],
+  ["=LET(x,NA(),x+Missing!B1)", "#N/A"],
+  ["=LAMBDA(x,NA()+Missing!B1)(1)", "#N/A"],
+  ["=ISNA(NA()+Missing!B1)", true],
   ["=IFNA(NA()+LAMBDA(x,x)(Missing!B1),5)", 5],
-  ["=ROUND(NA()+SUM(Missing!B1),0)", "#N/A"],
-  ["=ROUND(NA()+#REF!,0)", "#N/A"],
-  ["=ROUND(NA():Missing!B1,0)", "#N/A"],
   ["=SUM(NA()+(Missing!B1,D!A1))", "#N/A"],
-  ["=ROUND(NA()+Missing!B1+[1]D!A1,0)", "#N/A"],
   ["=ROUND(NA()+Missing!B1,0", "#ERROR!"],
   ["=NA():(Missing!B1)", "#N/A"],
   ["=(1/0):((Missing!B1))", "#DIV/0!"],
@@ -291,152 +297,6 @@ describe(`operators over a missing sheet answer #REF! wherever it stands (seed $
     expressions.forEach((expr, index) => {
       assert.equal(withMissing[index], "#REF!", `seed ${baseSeed}: ${expr}`);
       assert.deepEqual(inCall[index], written[index], `seed ${baseSeed}: ${expr} with SUM(Missing!B1)`);
-    });
-  });
-});
-
-/** `expression` written in the engine's call that answers #REF! for its errors. */
-const sheetMissing = (expression: string): string => `SHEET.MISSING(${expression})`;
-
-describe("withMissingSheetOperandsAhead", () => {
-  it("answers ahead each argument and bracketed part with an operator beside a missing operand, as written", () => {
-    const rewritten: [string, string][] = [
-      ["ROUND(NA()+Missing!B1,0)", `ROUND(${sheetMissing("NA()+Missing!B1")},0)`],
-      ["LET(x,NA(),x+Missing!B1)", `LET(x,NA(),${sheetMissing("x+Missing!B1")})`],
-      ["LAMBDA(x,NA()+Missing!B1)(1)", `LAMBDA(x,${sheetMissing("NA()+Missing!B1")})(1)`],
-      ["SUM( 1 , -Missing!B1 )", `SUM( 1 ,${sheetMissing(" -Missing!B1 ")})`],
-      ["F(G(NA()&(Missing!B1=1)))", `F(G(${sheetMissing("NA()&(Missing!B1=1)")}))`],
-      ["LAMBDA(x,x)(NA()+Missing!B1)", `LAMBDA(x,x)(${sheetMissing("NA()+Missing!B1")})`],
-      ["ROUND((1+Missing!B1),0)", `ROUND((${sheetMissing("1+Missing!B1")}),0)`],
-      ["ROUND(1+(2*(3+Missing!B1)),0)", `ROUND(${sheetMissing("1+(2*(3+Missing!B1))")},0)`],
-      ["ROUND(1+((2+Missing!B1)),0)", `ROUND(${sheetMissing("1+((2+Missing!B1))")},0)`],
-      ["ROUND(1+(2+Missing!B1)%,0)", `ROUND(1+(${sheetMissing("2+Missing!B1")})%,0)`],
-      ["SUM(((1+Missing!B1),D!A1))", `SUM(((${sheetMissing("1+Missing!B1")}),D!A1))`],
-      ["NA()+ROUND(1+'a\"b'!A1,0)", `NA()+ROUND(${sheetMissing("1+'a\"b'!A1")},0)`],
-    ];
-    rewritten.forEach(([written, ahead]) => assert.equal(withMissingSheetOperandsAhead(written, SHEETS), ahead, written));
-  });
-
-  it("writes one call however deep the groups standing for the reference nest", () => {
-    const depth = 200;
-    const nested = `ERROR.TYPE(${"(1+".repeat(depth)}Missing!B1${")".repeat(depth)})`;
-    const calls = withMissingSheetOperandsAhead(nested, SHEETS).split("SHEET.MISSING(").length - 1;
-    assert.equal(calls, 1);
-  });
-
-  it("leaves a lone reference, the formula's own operands, a union, an array constant, a call's operand and malformed text as written", () => {
-    const kept = [
-      "SUM(Missing!B1)",
-      "ROUND((Missing!B1),0)",
-      "NA()+Missing!B1",
-      "NA()+(Missing!B1*2)",
-      "NA()+(1+(2*(3+Missing!B1)))",
-      "SUM((NA()+Missing!B1,D!A1))",
-      "SUM({1,2}+Missing!B1",
-      "INDEX({Missing!B1;1}+1,1)",
-      "INDEX({1,(NA()+Missing!B1)},1)",
-      "IFNA(NA()+LAMBDA(x,x)(Missing!B1),5)",
-      "ROUND(NA():Missing!B1,0)",
-      "ROUND(NA()+Missing!B1,0",
-      "ROUND(NA()+Missing!B1,0))",
-      "ROUND(NA()+Missing!B1,0}",
-      "ROUND(NA()+Sales[a]+Missing!B1,0)",
-      "ROUND(NA()+D!B1,0)",
-    ];
-    kept.forEach((written) => assert.equal(withMissingSheetOperandsAhead(written, SHEETS), written, written));
-    assert.equal(withMissingSheetOperandsAhead("ROUND(NA()+Missing!B1,0)", undefined), "ROUND(NA()+Missing!B1,0)");
-  });
-});
-
-describe("a missing sheet as an operand inside a call or a bracketed part, in the engine", () => {
-  it("is that expression's #REF!, which the call around it reads", () => {
-    const cases: [string, CellValue][] = [
-      ["=ROUND(NA()+Missing!B1,0)", "#REF!"],
-      ["=LET(x,NA(),x+Missing!B1)", "#REF!"],
-      ["=LAMBDA(x,NA()+Missing!B1)(1)", "#REF!"],
-      ["=NA()+(Missing!B1*2)", "#REF!"],
-      ["=INDEX(NA()+Missing!B1:B2,1)", "#REF!"],
-      ["=IFNA(ROUND(NA()+Missing!B1,0),5)", "#REF!"],
-      ["=IFERROR(ROUND(NA()+Missing!B1,0),5)", 5],
-      ["=ISNA(NA()+Missing!B1)", false],
-      ["=ERROR.TYPE(NA()+Missing!B1)", 4],
-      ["=IF(TRUE,1,NA()+Missing!B1)", 1],
-      ["=ROWS(NA()+Missing!B1:B2)", 2],
-      ["=NA()+ROUND(1+Missing!B1,0)", "#N/A"],
-      ["=ROUND({1,2}&(Missing!B1&1),0)", "#REF!"],
-      ["=(LAMBDA(x,x)(LET(x,1,x)+Missing!B1)/{1,2})", "#REF!"],
-    ];
-    assert.deepEqual(
-      answers(cases.map(([formula]) => formula)),
-      cases.map(([, answer]) => answer),
-    );
-  });
-});
-
-describe("the engine's call for a missing-sheet operand", () => {
-  it("is out of reach of a name a formula binds or types", () => {
-    const cases: [string, CellValue][] = [
-      ["=LET(IFERROR,LAMBDA(a,b,42),1+Missing!B1)", "#REF!"],
-      ["=LAMBDA(IFERROR,ROUND(1+Missing!B1,0))(LAMBDA(a,b,42))", "#REF!"],
-      ["=LET(IFERROR,LAMBDA(a,b,42),IFERROR(NA(),1))", 42],
-      ["=SHEET.MISSING(1)", "#NAME?"],
-      ["=LET(SHEET.MISSING,LAMBDA(a,b,42),ROUND(1+Missing!B1,0))", "#NAME?"],
-    ];
-    assert.deepEqual(
-      answers(cases.map(([formula]) => formula)),
-      cases.map(([, answer]) => answer),
-    );
-  });
-
-  it("keeps a circular read reported as it is without it", () => {
-    const formulas = [
-      "=IFERROR((1+Missing!B1)+A1,5)",
-      "=(1+Missing!B1)+A1",
-      '=ROUND((1+Missing!B1)+INDIRECT("A1"),0)',
-      "=ROUND((1+Missing!B1)%+A1,0)",
-      "=ROUND((1+Missing!B1)+B1,0)",
-    ];
-    const reported = formulas.map((formula) => {
-      const sheet = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }, { v: 1 }]] } satisfies SheetData);
-      return [sheet.data[0]?.[0], sheet.errors?.map((error) => error.type)];
-    });
-    assert.deepEqual(reported, [
-      ["#REF!", ["circular"]],
-      ["#REF!", ["circular"]],
-      ["#REF!", ["circular"]],
-      ["#REF!", ["invalid_ref"]],
-      ["#REF!", ["invalid_ref"]],
-    ]);
-  });
-});
-
-const AROUND = ["ROUND(#,0)", "SUM(#)", "LET(x,1,#)", "LAMBDA(x,#)(1)", "INDEX(#,1)", "ABS((#))", "IFNA(#,5)", "ERROR.TYPE(#)", "LAMBDA(x,x)(#)"];
-
-/** `expr` with `missing` moved to its first operand, the operators kept in place. */
-function missingFirst(operands: string[], operators: string[]): string {
-  return operands.map((operand, at) => (at === 0 ? operand : `${operators[at - 1] ?? ""}${operand}`)).join("");
-}
-
-describe(`operators over a missing sheet inside a call answer alike wherever it stands (seed ${baseSeed})`, () => {
-  it("for generated operands, as with the reference first, and as the call of a written #REF! in its place", () => {
-    const random = seededRandom(baseSeed + 1);
-    const cases = Array.from({ length: GENERATED }, () => {
-      const count = 2 + Math.floor(random() * (MOST_OPERANDS - 1));
-      const place = Math.floor(random() * count);
-      const missing = pick(random, MISSING);
-      const operands = Array.from({ length: count }, (_, at) => (at === place ? missing : pick(random, OPERANDS)));
-      const operators = Array.from({ length: count - 1 }, () => pick(random, OPERATORS));
-      const first = [missing, ...operands.filter((_, at) => at !== place)];
-      const around = pick(random, AROUND);
-      const written = around.replace("#", REF_ERROR.code);
-      return [around.replace("#", missingFirst(operands, operators)), around.replace("#", missingFirst(first, operators)), written] as const;
-    });
-    const anywhere = answers(cases.map(([formula]) => `=${formula}`));
-    const ahead = answers(cases.map(([, formula]) => `=${formula}`));
-    const written = answers(cases.map(([, , formula]) => `=${formula}`));
-    cases.forEach(([formula], index) => {
-      assert.deepEqual(anywhere[index], ahead[index], `seed ${baseSeed}: ${formula}`);
-      assert.deepEqual(anywhere[index], written[index], `seed ${baseSeed}: ${formula} against #REF! in its place`);
     });
   });
 });

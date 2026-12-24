@@ -19,7 +19,7 @@ import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
-import { answeredAheadOfMissingOperand, missingSheetOperand, sheetNamesWeighed, withMissingSheetOperandsAhead } from "./missingSheetOperands";
+import { answeredAheadOfMissingOperand, missingSheetOperand } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withRangeOperandBracketsDropped, withSheetedChainsWritten } from "./rangeOperandBrackets";
 import { withRedundantBracketsDropped } from "./redundantBrackets";
@@ -337,9 +337,7 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      // The engine's call for a missing-sheet operand goes in after typed engine names are refused, before names are written.
-      const weighed = sheetNamesWeighed(formulaText.substring(1), sheetNames);
-      const typedNamesRead = (text: string): string => withNames(withMissingSheetOperandsAhead(withTypedInternalNamesUnknown(text, isEngineName), weighed));
+      const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
       const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
