@@ -22,7 +22,7 @@ const COV_TYPES: readonly CovWord[] = ["unadjusted", "robust", "clustered"];
 
 /** A table's columns as numbers and their names (the header row's, or prefix1, prefix2, …): an error
  *  cell is that error, any other cell that is not a number #VALUE!. */
-interface Columns {
+export interface Columns {
   columns: number[][];
   names: CellValue[];
 }
@@ -39,7 +39,7 @@ function numberColumns(grid: CellValue[][], hasHeader: boolean, prefix: string):
 
 /** Where y lies: its observations' count, whether a header comes first, and whether y is a row (every
  *  other range then laid out in rows too, as OLS reads them). */
-interface Shape {
+export interface Shape {
   height: number;
   hasHeader: boolean;
   isRow: boolean;
@@ -56,7 +56,7 @@ function labelColumn(grid: CellValue[][], hasHeader: boolean): Read<{ groups: nu
 }
 
 /** The argument at `at` as columns of the same height as y (#N/A otherwise); left out, none. */
-function columnsAt(args: string[], context: FunctionContext, at: number, shape: Shape, prefix: string): Read<Columns> {
+export function columnsAt(args: string[], context: FunctionContext, at: number, shape: Shape, prefix: string): Read<Columns> {
   if (isLeftOut(args, at)) return { columns: [], names: [] };
   const grid = orientedGrid(args, context, at, shape.isRow);
   if (grid.length !== shape.height) return NA_ERROR;
@@ -64,13 +64,13 @@ function columnsAt(args: string[], context: FunctionContext, at: number, shape: 
 }
 
 /** The label column at `at`, as tall as y (#N/A otherwise). */
-function labelsAt(args: string[], context: FunctionContext, at: number, shape: Shape): Read<{ groups: number[]; count: number }> {
+export function labelsAt(args: string[], context: FunctionContext, at: number, shape: Shape): Read<{ groups: number[]; count: number }> {
   const grid = orientedGrid(args, context, at, shape.isRow);
   return grid.length === shape.height ? labelColumn(grid, shape.hasHeader) : NA_ERROR;
 }
 
 /** known_y: one column or one row, its name the header's or "". */
-function yAt(args: string[], context: FunctionContext, hasHeader: boolean): Read<{ ys: number[]; yName: CellValue; shape: Shape }> {
+export function yAt(args: string[], context: FunctionContext, hasHeader: boolean): Read<{ ys: number[]; yName: CellValue; shape: Shape }> {
   const raw = cellGrid(args, context, 0);
   const isRow = raw.length === 1 && (raw[0]?.length ?? 0) > 1;
   const grid = isRow ? transpose(raw) : raw;

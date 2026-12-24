@@ -4,6 +4,7 @@
  * Core calculation engine with circular reference detection and cross-sheet support
  */
 
+import { lineBreaksAsSpaces } from "./lineBreaks";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
@@ -338,10 +339,11 @@ function openSheet(
     try {
       // drop the leading "="; the literals are read as Excel writes them
       const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-      const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
+      const source = lineBreaksAsSpaces(formulaText.substring(1));
+      const resolved = withNamesAndTablesWritten(source, typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
-      const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(formulaText.substring(1), sheetNames), () =>
+      const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
         evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col }, arrayRanges.has(positionKey)),
       );
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);

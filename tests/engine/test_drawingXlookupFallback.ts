@@ -164,21 +164,21 @@ describe("on a sheet, read as on main", () => {
     assert.equal(calculated([row]).values[0]?.[0], `3|${second}`);
   });
 
-  it("a formula breaking a line keeps main's reading, its error and no spill", () => {
+  it("a formula breaking a line reads as the same formula with a space there (#501)", () => {
+    const rowsOf = (formula: string): (string | number)[][] => [
+      [formula, 1, 2, 3, 4],
+      ["", "", "", 5, 6],
+      ["", "", "", "", ""],
+    ];
+    const spaced = calculated(rowsOf("=XLOOKUP(1,B1:C1,D1:E2, OFFSET(D1,RAND()*0,1))"));
     ["\n", "\r\n"].forEach((lineBreak) => {
-      const formula = `=XLOOKUP(1,B1:C1,D1:E2,${lineBreak}OFFSET(D1,RAND()*0,1))`;
-      const { values, errors } = calculated([
-        [formula, 1, 2, 3, 4],
-        ["", "", "", 5, 6],
-        ["", "", "", "", ""],
-      ]);
-      assert.deepEqual(values, [
-        ["#ERROR!", 1, 2, 3, 4],
-        ["", "", "", 5, 6],
-        ["", "", "", "", ""],
-      ]);
-      assert.equal(errors.length, 1);
+      const broken = calculated(rowsOf(`=XLOOKUP(1,B1:C1,D1:E2,${lineBreak}OFFSET(D1,RAND()*0,1))`));
+      assert.deepEqual(broken, spaced);
     });
+    assert.deepEqual(
+      spaced.values.map((row) => row[0]),
+      [3, 5, ""],
+    );
   });
 
   it("an XLOOKUP in an array constant is left as written, its error as on main", () => {
