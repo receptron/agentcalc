@@ -4,15 +4,32 @@
  */
 
 import { argumentArrayOperands } from "../arrayExpression";
-import { CALL_NAMES, functionRegistry, requiredArg, type FunctionHandler } from "../registry";
+import { answersTable, CALL_NAMES, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { invalidRefError, isFormulaError } from "../formulaError";
 import { MISSING_SHEET_CALL } from "../boundNames";
 import { asRefError } from "../missingSheetOperands";
 import type { FormulaValue } from "../types";
 
-/** The expression's value, each error in it #REF!. The reader answers a failure in the expression as its error. */
-const missingSheetHandler: FunctionHandler = (args, context): FormulaValue => {
-  const value = (context.evaluateValue ?? context.evaluateFormula)(requiredArg(context, args, 0));
+/** The expression's table, each error in it #REF!. */
+const tableAnswered = (expression: string, context: FunctionContext): FormulaValue => {
+  const value = (context.evaluateValue ?? context.evaluateFormula)(expression);
   return Array.isArray(value) ? value.map((row) => row.map(asRefError)) : asRefError(value);
+};
+
+/** The expression's one value, an error in it #REF!; a calculation that fails, failing as the reference's read does. */
+function valueAnswered(expression: string, context: FunctionContext): FormulaValue {
+  const read = context.evaluateOrFail ?? context.evaluateFormula;
+  try {
+    return asRefError(read(expression));
+  } catch (failure) {
+    if (isFormulaError(failure)) throw invalidRefError(expression);
+    throw failure;
+  }
+}
+
+const missingSheetHandler: FunctionHandler = (args, context): FormulaValue => {
+  const expression = requiredArg(context, args, 0);
+  return answersTable(expression) ? tableAnswered(expression, context) : valueAnswered(expression, context);
 };
 
 functionRegistry.register({
