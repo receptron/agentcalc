@@ -65,7 +65,8 @@ edge, and only rounding decided which side it landed.
   two: each row's 1/(V·g′²) scaled before its weight multiplies it, so a merged row's count cannot carry it past the
   doubles; then the weights, the working response, and the outcomes and means the split scores are formed from,
   shifted only to the edge of 2^±240. Any common shift can round a block far below the largest to 0, so it is the
-  fallback, never the first try.
+  fallback, never the first try. A column whose own entries, or weights whose blocks, span more than the doubles'
+  range can still lose a block to the column's normalization or to that shift (#637).
   Where 1/(V·g′²) itself passes the doubles (a starting mean whose fourth power does, under Gaussian inverse) the
   fit is still `#NUM!`.
 - Distinct rows can hide the same escape. The settle's rounding allowance (the hat rounding) is kept to the identity
