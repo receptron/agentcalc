@@ -46,7 +46,7 @@ import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
-import { drawnDecision } from "../heldDecisions";
+import { decisionHeld } from "../heldDecisions";
 import { namesMissingSheet } from "../rangeArguments";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
@@ -83,6 +83,10 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
 /** `calculate`'s answer given the texts standing for `values` (as LET writes a name bound to each), released after. */
 export const withValuesHeld = (values: FormulaValue[], calculate: (texts: string[]) => FormulaValue): FormulaValue =>
   withHoldings((holdings) => calculate(values.map((value) => hold(value, holdings))));
+
+/** `calculate`'s answer given a way to hold a value as the text standing for it, each value held released after. */
+export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue) => string) => FormulaValue): FormulaValue =>
+  withHoldings((holdings) => calculate((value) => hold(value, holdings)));
 
 // LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held).
 const heldValueHandler: FunctionHandler = (args, context) => heldValues.get(Number(requiredArg(context, args, 0))) ?? REF_ERROR;
@@ -123,10 +127,10 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (named !== null) return { name, text: named };
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
-  // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
-  const union = writesUnion(written) ? unionAnsweredBy(written, (text) => valueOf(text, context)) : null;
-  if (union !== null) return { name, text: union.trim() };
   const decided = withDecisionHeld(written, context, holdings);
+  // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
+  const union = writesUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context)) : null;
+  if (union !== null) return { name, text: union.trim() };
   const reference = boundReference(decided, context);
   if (reference !== null) return { name, text: reference };
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
@@ -141,8 +145,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
     isBuiltIn: (called: string) => functionRegistry.isBuiltIn(called),
     namesMissingSheet: (text: string) => namesMissingSheet(text, context.sheetNames),
   };
-  const decision = drawnDecision(written, reader);
-  return decision === null ? written : decision.decidedBy(hold(shapedValueOf(decision.decider, context), holdings));
+  return decisionHeld(written, reader, { evaluate: (text) => shapedValueOf(text, context), hold: (value) => hold(value, holdings) });
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as

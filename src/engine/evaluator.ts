@@ -87,7 +87,7 @@ import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { evaluatedWithDecisionsHeld, heldArgumentSpans } from "./decisionsHeld";
+import { callWithDecisionsHeld, expressionWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -286,7 +286,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     const func = functionRegistry.get(normalizedFuncName);
 
     if (func && isValidFunction) {
-      const heldCall = evaluatedWithDecisionsHeld(formula, heldArgumentSpans(formula, normalizedFuncName, argsStr), context, keepingBlanksIn(context));
+      const call = { name: normalizedFuncName, argsText: argsStr, definition: func };
+      const heldCall = callWithDecisionsHeld(formula, call, context, keepingBlanksIn(context));
       if (heldCall !== null) return heldCall;
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedOperands(normalizedFuncName, formula);
@@ -417,15 +418,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
   // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
+  // A drawn decision in the expression is held for all of it, ahead of its other calls, as an outer LET binds it.
+  const heldExpression = expressionWithDecisionsHeld(formula, context, keepingBlanksIn(context));
+  if (heldExpression !== null) return heldExpression;
   const operands = rangeAwaitsCall(formula) ? [] : arrayOperands(formula, CALL_NAMES);
   if (operands.length > 0) {
-    const heldExpression = evaluatedWithDecisionsHeld(
-      formula,
-      operands.filter(({ kind }) => kind === "call"),
-      context,
-      keepingBlanksIn(context),
-    );
-    if (heldExpression !== null) return heldExpression;
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
     return evaluateOverArrays(
@@ -497,8 +494,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       // A value before a range operator fails the range before the call after it is evaluated, or even looked into.
       const decidedBefore = decidedRange(expr, funcStartIndex);
       if (decidedBefore !== undefined) throw rangeFailure(expr, decidedBefore, context);
-      const heldCall = evaluatedWithDecisionsHeld(expr, [{ start: funcStartIndex, end: argsEndIndex }], context, keepingBlanksIn(context));
-      if (heldCall !== null) return heldCall;
       // A call answering an empty cell is written as its reference, read below as the cell is.
       const blankCell = blankChosenBy(fullMatch, context);
       if (blankCell !== null) {

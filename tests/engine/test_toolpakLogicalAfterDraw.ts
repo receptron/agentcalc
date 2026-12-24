@@ -5,18 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
-
-const SEPARATOR = "|";
-const DRAWS_SEEN = 40;
-const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
+import { drawMeasure } from "./drawnPosition.ts";
 
 /** What `formula` (no `=`) answers, and the draw a RAND() after it takes, read past an error the formula answers. */
-function measured(formula: string): [unknown, number] {
-  const written = String(answer(`=ISERROR(${formula})&"${SEPARATOR}"&RAND()`));
-  const draw = FIRST_DRAWS.indexOf(written.slice(written.lastIndexOf(SEPARATOR) + 1));
-  assert.ok(draw >= 0, `the draw after ${formula} is among the first ${DRAWS_SEEN}`);
-  return [answer(`=${formula}`), draw];
-}
+const measured = drawMeasure((formula) => `ISERROR(${formula})`);
 
 const DRAWING = ["RAND()*100", "ROWS(RANDARRAY(3))", "RANDBETWEEN(1,9)", "RAND()/0", "SUM(RANDARRAY(2))"];
 // `$` is the drawing argument; each logical sits in a place taking a number, but WORKDAY.INTL's weekend, which takes one.
