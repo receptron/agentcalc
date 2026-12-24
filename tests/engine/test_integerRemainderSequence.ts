@@ -164,6 +164,7 @@ const LONG_PAIRS = 400;
 const RECIPROCAL_TERMS = 2000;
 const LARGE_POWER = 980n;
 const [SECOND_PRIME_START, SECOND_PRIME_POWER, SECOND_PRIME_CONSTANT] = [307n, 957n, 3709n];
+const SECOND_COPRIMALITY_PRIME = 67108837;
 const RECIPROCAL_BASE = 999999;
 const HUGE = 1e150;
 const generator = { state: 505 };
@@ -260,6 +261,7 @@ describe("Fibonacci-like pairs with large leading coefficients", () => {
     assert.equal(longSharedLead([1n, 2n ** 64n], [3n, 2n ** 64n]), 2n ** 64n);
     assert.ok(!carriesSharedContent([2n ** 10n, 2n ** 64n], 2n ** 64n));
     assert.ok(!carriesSharedContent([5n, 2n ** 64n], 2n ** 64n));
+    assert.ok(!carriesSharedContent([8n, 1n, 8n], 8n));
     assert.ok(carriesSharedContent([2n ** 64n, 2n ** 65n], 2n ** 64n * 5n));
   });
   it("a Fibonacci-like pair whose gcd modulo the first prime keeps a factor is proved by the second", () => {
@@ -269,6 +271,10 @@ describe("Fibonacci-like pairs with large leading coefficients", () => {
     assert.ok(integersProvedCoprime(last, partner));
     const asFractions = (p: readonly bigint[]): Fraction[] => p.map((c) => fraction(c));
     assert.deepEqual(polyGcd(asFractions(last), asFractions(partner)), [fraction(1n)]);
+  });
+  it("a leading coefficient the second prime divides proves nothing there", () => {
+    const multiple = BigInt(SECOND_COPRIMALITY_PRIME);
+    assert.ok(!integersProvedCoprime([1n, multiple], [1n, multiple]));
   });
 });
 

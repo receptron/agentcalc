@@ -206,11 +206,24 @@ export function carriesSharedContent(p: IntegerPolynomial, shared: bigint): bool
   return 2 * state.bits >= target;
 }
 
+// A member of degree below 2 leaves no sequence to shorten, so the pair's lead gcd waits for a longer one.
+const SHORTEST_RESTARTED_LENGTH = 3;
+
+/** Whether a member of the sequence of a and b restarts it, the shared lead found at the first member long enough. */
+function restartRule(a: IntegerPolynomial, b: IntegerPolynomial): (member: IntegerPolynomial) => boolean {
+  const found: { sharedLead?: bigint | null } = {};
+  return (member) => {
+    if (member.length < SHORTEST_RESTARTED_LENGTH) return false;
+    found.sharedLead ??= longSharedLead(a, b);
+    return found.sharedLead !== null && carriesSharedContent(member, found.sharedLead);
+  };
+}
+
 /** The subresultant sequence's last nonzero member, with its cofactors when `withCofactors` (else they stay empty), or
  *  where it paused before a drop in degree longer than `longestDrop`, or, without cofactors, where it restarted. */
 function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCofactors: boolean, longestDrop: number): Cofactored | Paused | Restarted | null {
   const unit = withCofactors ? [1n] : [];
-  const sharedLead = withCofactors ? null : longSharedLead(a, b);
+  const restarts = withCofactors ? null : restartRule(a, b);
   const state: { before: Cofactored; last: Cofactored; g: bigint; h: bigint } = {
     before: { r: [...a], s: unit, t: [] },
     last: { r: [...b], s: [], t: unit },
@@ -222,7 +235,7 @@ function subresultantSequence(a: IntegerPolynomial, b: IntegerPolynomial, withCo
     const delta = BigInt(state.before.r.length - state.last.r.length);
     const next = nextMember(state.before, state.last, state.g * state.h ** delta);
     if (next === null) return null;
-    if (sharedLead !== null && next.r.length > 1 && carriesSharedContent(next.r, sharedLead)) return { restarted: [state.last.r, next.r] };
+    if (restarts?.(next.r)) return { restarted: [state.last.r, next.r] };
     state.g = lead(state.last.r);
     const h = delta === 0n ? state.h : state.g ** delta / state.h ** (delta - 1n);
     if (delta > 0n && h * state.h ** (delta - 1n) !== state.g ** delta) return null;
