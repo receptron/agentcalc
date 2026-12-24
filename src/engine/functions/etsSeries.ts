@@ -6,6 +6,7 @@
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { cellAt, denseCells, type SparseCells } from "../sparseCells";
 import type { CellValue } from "../types";
 import { AGGREGATION, buildGrid } from "./etsGrid";
 import { sortPairs } from "./etsSort";
@@ -38,22 +39,40 @@ function valueReading(cell: CellValue, completion: number, aggregation: number):
   return typeof cell === "string" && cell !== "" && aggregation === AGGREGATION.countA ? 1 : null;
 }
 
+/** The values or the timeline: every cell, or, for a reference reaching past the sheet, its stored cells at their
+ *  places in reading order, every other place blank. */
+export type SeriesSide = readonly CellValue[] | SparseCells;
+
+const isKept = (side: SeriesSide): side is SparseCells => !Array.isArray(side);
+
+/** `side` as cells kept at their places. */
+export const keptCells = (side: SeriesSide): SparseCells => (isKept(side) ? side : denseCells(side));
+
+/** The place of the first error cell `cells` keeps, or undefined. */
+const firstErrorPlace = ({ places, values }: SparseCells): number | undefined => places[values.findIndex(isSpreadsheetErrorValue)];
+
 /** What stops the cells being read as pairs: #N/A for different sizes, else the first error by position
  *  (the value cell ahead of the time cell); null when nothing does. */
-export function cellsError(values: readonly CellValue[], times: readonly CellValue[]): SpreadsheetError | null {
-  if (values.length !== times.length) return NA_ERROR;
-  const failure = values.findIndex((value, index) => isSpreadsheetErrorValue(value) || isSpreadsheetErrorValue(times[index]));
-  return failure < 0 ? null : ([values[failure], times[failure]].find(isSpreadsheetErrorValue) ?? null);
+export function cellsError(valueSide: SeriesSide, timeSide: SeriesSide): SpreadsheetError | null {
+  const [values, times] = [keptCells(valueSide), keptCells(timeSide)];
+  if (values.size !== times.size) return NA_ERROR;
+  const failures = [firstErrorPlace(values), firstErrorPlace(times)].filter((place) => place !== undefined);
+  if (failures.length === 0) return null;
+  const place = Math.min(...failures);
+  return [cellAt(values)(place), cellAt(times)(place)].find(isSpreadsheetErrorValue) ?? null;
 }
 
-/** The pairs, or what stops them being read (see cellsError). A pair whose time is not a number is dropped. */
-export function readPairs(values: readonly CellValue[], times: readonly CellValue[], completion: number, aggregation: number): Pairs | SpreadsheetError {
-  const error = cellsError(values, times);
+/** The pairs, or what stops them being read (see cellsError). A pair whose time is not a number is dropped, so only
+ *  the places the timeline keeps can hold one. */
+export function readPairs(valueSide: SeriesSide, timeSide: SeriesSide, completion: number, aggregation: number): Pairs | SpreadsheetError {
+  const error = cellsError(valueSide, timeSide);
   if (error) return error;
+  const times = keptCells(timeSide);
+  const valueAt = cellAt(keptCells(valueSide));
   const pairs: Pairs = { times: [], values: [], stats: emptyStepStats() };
-  values.forEach((cell, index) => {
-    const time = times[index];
-    const reading = valueReading(cell, completion, aggregation);
+  times.places.forEach((place, at) => {
+    const time = times.values[at];
+    const reading = valueReading(valueAt(place), completion, aggregation);
     if (time === undefined || !isNumberCell(time) || reading === null) return;
     if (pairs.times.length > 0) addStep(pairs.stats, time - (pairs.times.at(-1) ?? 0));
     pairs.times.push(time);
@@ -74,12 +93,7 @@ function ordered(pairs: Pairs): Pairs | SpreadsheetError {
 
 /** The series the cells make: #DIV/0! with fewer than two points, #NUM! when no step fits or more than 30%
  *  of the grid would be filled. */
-export function prepareSeries(
-  values: readonly CellValue[],
-  times: readonly CellValue[],
-  completion: number,
-  aggregation: number,
-): PreparedSeries | SpreadsheetError {
+export function prepareSeries(values: SeriesSide, times: SeriesSide, completion: number, aggregation: number): PreparedSeries | SpreadsheetError {
   const read = readPairs(values, times, completion, aggregation);
   if (isSpreadsheetErrorValue(read)) return read;
   if (read.times.length <= 1) return DIV_ZERO_ERROR;

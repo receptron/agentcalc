@@ -6,15 +6,14 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
 import { normalQuantile } from "./distribution-math";
 import { AGGREGATION } from "./etsGrid";
 import { fitHoltWintersExcel, type HoltWintersFit } from "./etsHoltWinters";
-import { cellsError, prepareSeries, type PreparedSeries } from "./etsSeries";
+import { cellsError, keptCells, prepareSeries, type PreparedSeries, type SeriesSide } from "./etsSeries";
 import { detectedSeasonality } from "./etsDetect";
 import { etsStatistic } from "./forecast-ets-stat-math";
 import { forecastAtTarget, intervalAtTarget, seasonLength, targetOnTimeline, type TargetPosition } from "./forecast-ets-target";
-import { numberArg, optionalNumberArg } from "./table-args";
+import { isGridReference, numberArg, optionalNumberArg } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 
 const AUTO_SEASONALITY = 1;
@@ -23,13 +22,18 @@ const DEFAULT_CONFIDENCE = 0.95;
 const FIT_CACHE_SIZE = 32;
 const LAST_AGGREGATION = AGGREGATION.sum;
 
-const cellsOf = (arg: string, context: FunctionContext): CellValue[] =>
-  (context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]]).flat();
+/** A table argument's cells in reading order; a reference reaching past the sheet kept as its stored cells, so its
+ *  blank places are never laid out. */
+function cellsOf(arg: string, context: FunctionContext): SeriesSide {
+  const sparse = isGridReference(arg.trim()) ? context.getSparseRangeValues?.(arg.trim()) : null;
+  if (sparse) return sparse;
+  return (context.getRangeGrid ? context.getRangeGrid(arg) : [[context.evaluateFormula(arg)]]).flat();
+}
 
 /** The values and the timeline cells. */
 interface SeriesCells {
-  values: CellValue[];
-  times: CellValue[];
+  values: SeriesSide;
+  times: SeriesSide;
 }
 
 /** The cells at `at` and after it; #N/A when they are not the same size, or the first error cell's error. */
@@ -176,10 +180,10 @@ function statOptions(args: string[], context: FunctionContext): StatOptions | Sp
 }
 
 /** The first error cell of the tables written as values, which Excel evaluates up front. */
-const writtenTableError = (tables: readonly string[], cells: readonly CellValue[][]): SpreadsheetError | undefined =>
+const writtenTableError = (tables: readonly string[], cells: readonly SeriesSide[]): SpreadsheetError | undefined =>
   cells
     .filter((_, index) => readsTableFirst(tables[index] ?? ""))
-    .flat()
+    .flatMap((side) => keptCells(side).values)
     .find(isSpreadsheetErrorValue);
 
 /** FORECAST.ETS.STAT: values and timeline of different sizes are #N/A; then their error cells and the one-value
@@ -187,7 +191,7 @@ const writtenTableError = (tables: readonly string[], cells: readonly CellValue[
 const statHandler: FunctionHandler = (args, context) => {
   const tables = STAT_TABLES.map((index) => requiredArg(context, args, index));
   const [values = [], times = []] = tables.map((table) => cellsOf(table, context));
-  if (values.length !== times.length) return NA_ERROR;
+  if (keptCells(values).size !== keptCells(times).size) return NA_ERROR;
   const read = inReadOrder(
     tables.every(readsTableFirst),
     () => cellsError(values, times) ?? { values, times },
