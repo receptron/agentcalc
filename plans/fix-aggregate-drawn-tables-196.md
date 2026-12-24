@@ -1,38 +1,48 @@
-# fix: AGGREGATE's reference form reads drawn tables as bound by LET (closes #196)
+# fix: AGGREGATE's reference form takes drawn arguments as bound by LET (closes #196)
 
 ## Problem
 
-What #196 still listed for AGGREGATE's reference form (functions 1–13): a computed argument written twice, and one
-that draws nothing, are calculated again. Measured beside the same arguments bound by `LET` (answer, and the draws a
-trailing `RAND()` follows):
+What #196 still listed: AGGREGATE's reference form (functions 1–13) calculated an argument that answers anew more
+than once. With a workbook function K answering 10, 20, … on each call, `AGGREGATE(9,6,A1:A4,K())` called K three
+times and summed the third answer. With built-in draws, measured beside the same arguments bound by `LET` (answer,
+and the draw a trailing `RAND()` follows):
 
-- `AGGREGATE(9,4,RANDARRAY(2),RANDARRAY(2))` took one draw more: `readFourth` read the fourth argument ahead to tell
-  its kind, and the inner function, finding the text written twice (so not kept), read it again.
-- With the fourth argument written once, the read ahead drew it before the third
-  (`AGGREGATE(9,4,RANDARRAY(3),RANDARRAY(2))` answered from swapped draws).
-- With errors left out, a drawn table answering one cell (`RANDARRAY(1,1)`) was read as a value, written back as its
-  text, and drawn again by the inner function, at any place.
+- `readFourth` read the fourth argument ahead to tell its kind, and the inner function read it again
+  (`AGGREGATE(9,4,RANDARRAY(2),RANDARRAY(2))` took a draw more);
+- the read ahead drew the fourth before the third (`AGGREGATE(9,6,RANDARRAY(2),RAND())` answered from swapped draws);
+- with errors left out, `withoutErrors` calculated the argument, wrote a one-cell answer back as its text, and the
+  inner function drew it again.
 
 ## Change
 
-- `aggregateCalculated.ts`: `isDrawnTable` — a calculation that draws (`drawsAnew`, now exported from
-  `computedRangeReads.ts`), answers a table and passes `keepsReading` (no reference-answering, chart or Database call).
-- `aggregate.ts` `readingUnused`: functions 1–13 leave such a fourth argument unread ahead. Its kind is told
-  "undecided" from its text, as before, so nothing is lifted or refused, and the inner function reads it in its turn.
-- `aggregate.ts` `withoutErrors`: such a table that answered one cell is handed on as that one-cell table (`{v}`), an
-  error dropped as before.
+`LET` binds each such argument once, in written order, before the call reads anything. AGGREGATE now does the same:
+
+- `aggregateDrawnValues.ts` `isDrawnValue`: the text may answer anew (`evaluatesAlike` false: a drawing built-in or a
+  workbook function), writes no range, sheet or grouped list, and every other name in it is one `keepsReading`
+  permits, or it writes no reference at all (so a choice or lookup in it picks only values; `INDIRECT`, charts and
+  Database functions stay out).
+- `aggregate.ts` `drawnArguments`: for functions 1–13, every such argument is calculated once, in written order, ahead
+  of the fourth argument's reading, the references, and a refusal. `readingUnused` leaves a drawn fourth unread.
+- `overReferences` hands each one on as its value (`drawnValueHanded`): its cells as one array constant (numbers as
+  JavaScript prints them, which an array constant reads back), each error ahead as its own error argument (an array
+  constant reads an error element as text), errors left out where the options skip them, blanks left out.
+- `keepsReadingOf`: `keepsReading`'s rule for one name, exported for the predicate.
 
 ## Decided with Codex, not changed
 
-A computed argument that draws nothing (`SEQUENCE(3)`) is still calculated more than once. No answer can differ; it is
-a cost, and keeping such values would change evaluation timing for spills, diagnostics and blanks. #196 closes with that
-recorded. A choice of references (`IF(RAND()>0.5,A1:A3,B1:B3)`) stays with #279.
+- A computed argument that answers alike (`SEQUENCE(3)`) is still calculated more than once. No answer can differ;
+  keeping it would move evaluation timing for spills, diagnostics and blanks.
+- A choice of references (`IF(RAND()>0.5,A1:A3,B1:B3)`) stays with #279.
+- A drawn argument that writes a reference beside a call that may answer one (`RANDARRAY(2)+INDEX(A1,1)`), names a
+  LAMBDA's parameters (`MAP(RANDARRAY(2),LAMBDA(z,z))`) or draws a chart is read as before.
 
 ## Verification
 
-- `tests/engine/test_aggregateDrawnTables.ts`: functions 1, 2, 3, 4, 9, 12 × options 3, 4, 6, 7 × four drawn tables ×
-  four call shapes, each against the `LET` form (answer and trailing draw); written-twice draw counts; non-drawing
-  controls. Red on main's source.
-- Scratch differential: the same grid on main and the branch against `LET`; and a grid of AGGREGATE calls over
-  arguments that draw nothing (functions 1–15, five options, references, arrays, errors, choices, lookups), main vs
-  branch: answers identical.
+- `tests/engine/test_aggregateDrawnValues.ts`: the predicate both ways; the hand-off for numbers, logicals, text,
+  errors, blanks and a negative value too small for a decimal.
+- `tests/engine/test_aggregateDrawnTables.ts`: functions 1–13 × options 0, 3, 4, 6 × drawn arguments (tables, one
+  cell, a scalar, errors, a choice of values, `TAKE`) × four call shapes against the `LET` form; a refused call; the
+  spill a drawn argument reads ahead of a reference; a workbook function. Red on main's source.
+- `tests/engine/test_aggregateReferencesReadOnce.ts`: two pins of main's extra draws now equal their `LET` forms.
+- Scratch differential: every AGGREGATE call of a grid over arguments that draw nothing answers as on main; the
+  grid of all options 0–7 matches `LET` on the branch.

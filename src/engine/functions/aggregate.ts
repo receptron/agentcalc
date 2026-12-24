@@ -20,7 +20,8 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
-import { isDrawnTable, keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
+import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
+import { drawnValueHanded, isDrawnValue } from "../aggregateDrawnValues";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -77,13 +78,6 @@ const constantElement = (value: CellValue): string => (typeof value === "boolean
  *  reads `arg` (aggregateCalculated.ts), so it is not calculated again; else `arg` as written. */
 const asHanded = (arg: string, value: FormulaValue): string[] => [(readsAsOneValue(arg) ? writtenValue(value) : null) ?? arg];
 
-/** A calculated one value as handed (`asHanded`); a drawn table that answered one cell as that one-cell table, so the
- *  function does not draw it again. */
-function oneCellHanded(arg: string, value: FormulaValue): string[] {
-  const written = isDrawnTable(arg) ? writtenValue(value) : null;
-  return written === null ? asHanded(arg, value) : [`{${written}}`];
-}
-
 /** A calculated argument (`A1:A3*2`) with its errors gone, as an array constant; as written when the options keep
  *  errors or it answers no table. `known` is the value it was already calculated to, used where it reads as one value
  *  and, with errors left out, where it is a table, which is written as its kept values either way. */
@@ -91,16 +85,20 @@ function withoutErrors(arg: string, context: FunctionContext, options: Aggregate
   const reused = known !== undefined && readsAsOneValue(arg) ? known : undefined;
   if (!options.skipErrors || !context.evaluateValue) return reused === undefined ? [arg] : asHanded(arg, reused);
   const value = reused ?? (isCellArray(known) ? known : context.evaluateValue(arg));
-  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : oneCellHanded(arg, value);
+  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : asHanded(arg, value);
   const kept = cellsOf(value).filter((cell) => !isSpreadsheetErrorValue(cell));
   return kept.length === 0 ? [] : [`{${kept.map(constantElement).join(",")}}`];
 }
 
 /** Functions 1–13 over the references cut around the cells left out, and calculated arguments
- *  with their errors gone; `fourth` is the fourth argument's reading, when one was made. */
-function overReferences(name: string, args: string[], context: FunctionContext, options: AggregateOptions, fourth: FourthReading | null): FormulaValue {
+ *  with their errors gone, and drawn arguments as the values they answered; `fourth` is the fourth argument's
+ *  reading, when one was made. */
+function overReferences(call: AggregateCall, name: string, args: string[], options: AggregateOptions, fourth: FourthReading | null): FormulaValue {
+  const { context, drawn } = call;
   const isSkipped = skipper(options, context);
   const handed = (arg: string, index: number): string[] => {
+    const drawnValue = drawn.get(index);
+    if (drawnValue !== undefined) return drawnValueHanded(drawnValue, options.skipErrors);
     if (arg.trim() === "") return [];
     if (isSoleReference(arg.trim())) return rangesWithout(arg.trim(), isSkipped);
     return withoutErrors(arg, context, options, index === K_INDEX && keepsReading(arg) ? fourth?.value : undefined);
@@ -147,14 +145,14 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
 
 /** Whether functions 1–13 may leave the fourth argument unread ahead: a call that may answer a reference is told
  *  "undecided" from its text alone, so it is never lifted nor refused, and its value is handed on only where
- *  `keepsReading` permits, so reading it ahead only calculates it twice. Only for a choice whose calculation has no
+ *  `keepsReading` permits, so reading it ahead only calculates it twice. Always for a drawn argument, already
+ *  calculated (`drawnArguments`). Otherwise only for a choice whose calculation has no
  *  effect but its value (`isCellFreeChoice`), beside arguments that are each empty or a sole reference: anything else
  *  keeps its reading ahead, whose timing may decide a spill, a diagnostic or a chart. */
-function readingUnused(functionNumber: number, args: string[]): boolean {
+function readingUnused(call: AggregateCall, args: string[]): boolean {
   const text = args[K_INDEX];
-  if (takesArrayAndK(functionNumber) || text === undefined || !argumentIsUndecided(text)) return false;
-  // A drawn table is read by the inner function in its turn, as bound by LET; read ahead it would draw out of order.
-  if (isDrawnTable(text)) return true;
+  if (takesArrayAndK(call.functionNumber) || text === undefined || !argumentIsUndecided(text)) return false;
+  if (call.drawn.has(K_INDEX)) return true;
   if (keepsReading(text)) return false;
   const others = args.filter((_, index) => index >= LEADING_ARGS && index !== K_INDEX);
   return isCellFreeChoice(text) && others.every((arg) => arg.trim() === "" || isSoleReference(arg.trim()));
@@ -200,6 +198,17 @@ interface AggregateCall {
   functionNumber: number;
   optionsNumber: number;
   context: FunctionContext;
+  /** Each drawn argument's value by its place, calculated once ahead of the call. */
+  drawn: ReadonlyMap<number, FormulaValue>;
+}
+
+/** Functions 1–13's arguments that draw (`isDrawnValue`), each calculated once in written order ahead of the call, as
+ *  LET binds them: so they draw in that order, before the call reads a reference or refuses an argument. */
+function drawnArguments(functionNumber: number, args: string[], context: FunctionContext): ReadonlyMap<number, FormulaValue> {
+  const { evaluateValue } = context;
+  if (takesArrayAndK(functionNumber) || evaluateValue === undefined) return new Map();
+  const drawnPlaces = args.flatMap((arg, index) => (index >= LEADING_ARGS && isDrawnValue(arg) ? [index] : []));
+  return new Map(drawnPlaces.map((index) => [index, evaluateValue(args[index] ?? "")]));
 }
 
 /** AGGREGATE once its fourth argument is decided; `fourth` is its reading, when one was made. */
@@ -209,7 +218,7 @@ function aggregateOnce(call: AggregateCall, args: string[], fourth: FourthReadin
   const options = aggregateOptions(optionsNumber);
   if (name === null || options === null) return VALUE_ERROR;
   if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options, kValue);
-  return refusesAny(functionNumber, args, fourth, context) ? VALUE_ERROR : overReferences(name, args, context, options, fourth);
+  return refusesAny(functionNumber, args, fourth, context) ? VALUE_ERROR : overReferences(call, name, args, options, fourth);
 }
 
 const aggregateHandler: FunctionHandler = (args, context) => {
@@ -218,8 +227,8 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   const optionsNumber = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
-  const call = { functionNumber, optionsNumber, context };
-  const fourth = readingUnused(functionNumber, args) ? null : withLiftingValue(functionNumber, readFourth(args, context), context);
+  const call = { functionNumber, optionsNumber, context, drawn: drawnArguments(functionNumber, args, context) };
+  const fourth = readingUnused(call, args) ? null : withLiftingValue(functionNumber, readFourth(args, context), context);
   const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
   if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));

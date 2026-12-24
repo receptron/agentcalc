@@ -233,9 +233,8 @@ describe("writtenValue", () => {
   });
 });
 
-// Recorded on main: a choice reading cells is read ahead and again; beside another choice, the fourth is read ahead.
+// Recorded on main: a choice reading cells is read ahead and again.
 const MAIN_REFERENCE_CHOICE_DRAWS = 2;
-const MAIN_TWO_CHOICES_DRAWS = 3;
 
 /** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn, and how many it answered. */
 function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
@@ -278,14 +277,15 @@ describe("a choice in AGGREGATE's reference form (functions 1–13) is decided o
     assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IF(RAND()<0.5,1,2))", DECIDED_LOW), { answer: 4, draws: 1 });
   });
 
-  it("still reads a one-value choice again where errors are left out, as the function reads the choice itself", () => {
-    assert.equal(drawnBelow("=AGGREGATE(9,6,A1:A4,IF(RAND()>=0.5,5,6))", DECIDED_LOW).draws, 2);
+  it("draws a choice of values once where errors are left out, and each of two such choices once", () => {
+    const once = (formula: string, bound: string, draws: number[]): void => assert.deepEqual(drawnBelow(formula, draws), drawnBelow(bound, draws), formula);
+    once("=AGGREGATE(9,6,A1:A4,IF(RAND()>=0.5,5,6))", "=LET(c,IF(RAND()>=0.5,5,6),AGGREGATE(9,6,A1:A4,c))", DECIDED_LOW);
+    const choice = "IF(RAND()<0.5,{1,2},{3,4})";
+    once(`=AGGREGATE(9,4,A1:A4,${choice},${choice})`, `=LET(c,${choice},d,${choice},AGGREGATE(9,4,A1:A4,c,d))`, [0.1, 0.9, 0.1]);
   });
 
-  it("reads ahead as on main a choice reading cells, or beside another calculated argument", () => {
+  it("reads ahead as on main a choice reading cells", () => {
     assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,A1:A2,A3))", [0.1, 0.1]), { answer: 13, draws: MAIN_REFERENCE_CHOICE_DRAWS });
-    const twice = "=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,{1,2},{3,4}),IF(RAND()<0.5,{1,2},{3,4}))";
-    assert.equal(drawnBelow(twice, [0.1, 0.1, 0.1]).draws, MAIN_TWO_CHOICES_DRAWS);
   });
 });
 

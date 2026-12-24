@@ -8,7 +8,7 @@ import { calledNames } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { takesArgumentCount } from "./functionArity";
 import { closingBracket } from "./referenceCalls";
-import { DRAWS_A_CHART, drawsAnew, keptCall } from "./computedRangeReads";
+import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
 import { answersTable, functionRegistry } from "./registry";
 import { isUnion } from "./referenceAreas";
@@ -46,12 +46,14 @@ const answersNoReference = (name: string): boolean =>
 /** Whether a reading of `text` may stand for the function's own: every name in it is a reference, a logical or a
  *  call of a built-in that picks no argument, answers no reference, reads no formula text from cells and draws no
  *  chart, so calculating it again decides nothing anew and the chart drawn last stays the one the sheet shows. */
-export const keepsReading = (text: string): boolean =>
-  writtenNames(text).every((written) => {
-    const name = written.name.toUpperCase();
-    if (isBareName(written)) return false;
-    return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
-  });
+export const keepsReading = (text: string): boolean => writtenNames(text).every(keepsReadingOf);
+
+/** Whether a written name is one `keepsReading` permits. */
+export function keepsReadingOf(written: WrittenName): boolean {
+  const name = written.name.toUpperCase();
+  if (isBareName(written)) return false;
+  return written.callOpen === -1 || (answersNoReference(name) && keptCall(name) && name !== DRAWS_A_CHART);
+}
 
 // Built-ins whose calculation over literals reads no cell, draws no chart and answers any failure as an error value.
 const CELL_FREE_CALLS: ReadonlySet<string> = new Set(["IF", "CHOOSE", "IFERROR", "IFNA", "AND", "OR", "NOT", "RAND", "RANDBETWEEN"]);
@@ -98,10 +100,6 @@ export function readsAsOneValue(text: string): boolean {
   if (calledNames(blanked).length === 0 || REFERENCE_SIGN.test(blanked) || isUnion(written) || answersTable(written)) return false;
   return keepsReading(written);
 }
-
-/** Whether `text` is a calculation that draws and answers a table, every name in it one `keepsReading` permits: each
- *  reading of it is a new draw, and it may answer no reference, so its value is all a function reads of it. */
-export const isDrawnTable = (text: string): boolean => drawsAnew(text) && answersTable(text.trim()) && keepsReading(text);
 
 /** `value` written as the operand that reads as it: a number, text, logical or error; null for a table or none. */
 export function writtenValue(value: FormulaValue | undefined): string | null {
