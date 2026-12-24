@@ -5,7 +5,8 @@
 import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
 import { answersAnew } from "./answersAlike";
 import { mayNameReference } from "./rangeArguments";
-import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { type FormulaToken } from "./formulaTokens";
+import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isCellReferenceName, isLogicalName } from "./boundNames";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
@@ -19,7 +20,7 @@ function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolea
 }
 
 /** `text`'s tokens without the spaces between them. */
-const spokenTokens = (text: string): FormulaToken[] => formulaTokens(text).filter(({ kind, text: piece }) => kind !== "other" || piece.trim() !== "");
+const spokenTokens = (text: string): FormulaToken[] => evaluatorFormTokens(text).filter(({ kind, text: piece }) => kind !== "other" || piece.trim() !== "");
 
 const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "(", ")", ",", ";", "{", "}", ":", "!"]);
 const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
@@ -30,7 +31,7 @@ function isPermittedToken(tokens: readonly FormulaToken[], at: number, isBuiltIn
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
   if (kind === "text" || kind === "number") return true;
   if (kind === "sheet") return tokens[at + 1]?.text === "!";
-  if (kind === "other") return OPERATORS.has(text) && !(text === "(" && tokens[at - 1]?.text === ")");
+  if (kind === "other") return OPERATORS.has(text);
   return kind === "word" && !RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other") && isPermittedWord(text, tokens[at + 1]?.text, isBuiltIn);
 }
 
@@ -60,9 +61,12 @@ export function operandsSpreadingDraws(formula: string, names: CallNames, isBuil
   const operands = arrayOperands(formula, countingDraws(names, isBuiltIn));
   const draws = operands.filter(({ start }) => !tableStarts.has(start));
   const tables = operands.filter(({ start }) => tableStarts.has(start));
-  if (draws.length !== 1 || !callsNothing(textBetween(formula, operands))) return tables;
+  if (draws.length !== 1 || invokesAnAnswer(formula) || !callsNothing(textBetween(formula, operands))) return tables;
   return operands.map((operand) => (tableStarts.has(operand.start) ? operand : { ...operand, spreadDraw: true }));
 }
+
+/** Whether `text` calls what a bracket answers (`RAND()(1)`), which taking the operands out would hide. */
+const invokesAnAnswer = (text: string): boolean => spokenTokens(text).some((token, at, tokens) => token.text === "(" && tokens[at - 1]?.text === ")");
 
 /** `formula` with every operand taken out. */
 const textBetween = (formula: string, operands: ArrayOperand[]): string =>

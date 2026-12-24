@@ -177,10 +177,18 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
       "SUM(RAND(),$LET(ABS,1,ABS))+{1;2}",
       "SUM(RAND(),$LAMBDA(ABS,ABS)(1))+{1;2}",
       "SUM(RAND(),ABS(1)(2))+{1;2}",
+      '{1;2}+RAND()&"a\\"+"&ABS(1)',
+      'SUM(RAND(),N("a\\""),IFERROR(NOSUCH(),0))+{1;2}',
       "SUM(RAND(),IFERROR(1ABS(1),0))+{1;2}",
       'SUM(RAND(),IFERROR("x"ABS(1),0))+{1;2}',
       "SUM(RAND(),IFERROR('S'ABS(1),0))+{1;2}",
     ].forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
+    assert.deepEqual(marks("{0;0}+RAND()(1)"), [["constant", false]]);
+    assert.deepEqual(marks("{0;0}+(RAND())(1)"), [["constant", false]]);
+    assert.deepEqual(marks('SUM(RAND(),LEN("a\\"abc"))+{1;2}'), [
+      ["call", true],
+      ["constant", false],
+    ]);
     assert.deepEqual(marks("SUM(IFERROR(B1:RAND(),0))+{1;2}"), [
       ["call", true],
       ["constant", false],
@@ -196,6 +204,13 @@ describe("a spread draw beside a word the scan may not skip", () => {
   it("leaves a call run into another token its turn, as before", () => {
     const caught = '=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR($NOSUCH(),0)))&"|"&RAND()';
     assert.equal(answer(caught), answer('=TEXTJOIN(",",,{0;0}+SUM(RAND(),IFERROR(NOSUCH(),0)))&"|"&RAND()'));
+  });
+
+  it("reads a quote escaped inside a literal as part of it", () => {
+    const spread = '=TEXTJOIN(",",,{0;0}+SUM(RAND(),LEN("a""abc")))&"|"&RAND()';
+    assert.equal(answer(spread), answer('=LET(s,SUM(RAND(),LEN("a""abc")),TEXTJOIN(",",,{0;0}+s))&"|"&RAND()'));
+    const beside = '=TEXTJOIN(",",,{0;0}+RAND()+N("a""")+ABS(1))&"|"&RAND()';
+    assert.equal(answer(beside), answer('=TEXTJOIN(",",,{0;0}+RAND()+N("a")+ABS(1))&"|"&RAND()'));
   });
 
   it("draws a failing spread draw once, however many elements it fails in", () => {
