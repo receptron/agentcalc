@@ -11,7 +11,7 @@ import { twoProduct, twoSum } from "./double-double-math";
 import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
+import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, scaledRecurrence, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -93,6 +93,17 @@ const expTerms =
 export const expSeries = (a: Series): Series =>
   isNormal(Math.exp(at(a, 0))) ? rangeKept([a], a.length, expStep(a), expTerms(a)) : recurrence(a.length, expStep(a));
 
+/** exp(a) worked wholly on the scaled route, each coefficient rounded once, where e^{a_0} is below the normal doubles
+ *  and the route vouches for every coefficient; null otherwise, and for a start past what the exact reduction holds,
+ *  which would read as an exact 0. A coefficient below the doubles rounds to its subnormal or 0, which only TAYLOR's
+ *  answer may show (scaledRecurrence). */
+export function underflowedExpSeries(a: Series): Series | null {
+  const a0 = at(a, 0);
+  const isBelowNormal = Math.exp(a0) < SMALLEST_NORMAL && a.every(Number.isFinite);
+  if (!isBelowNormal || scaledExpOfNegative(-a0).mantissa === 0) return null;
+  return scaledRecurrence(a.length, expTerms(a));
+}
+
 /** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0, worked scaled as
  *  (k a_k − Σ j l_j a_{k−j}) / k / a_0. */
 export function lnSeries(a: Series): Series | null {
@@ -121,15 +132,34 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
- *  power is not finite answers null; one whose power is 0, or a term that is not finite, leaves the plain series, as does
- *  one whose power is below the normal numbers and not formed exactly (`startPowerIsExact`). */
+ *  power is not finite answers null; one whose power rounds to 0 takes exactPowerSeries at once, or is 0 throughout where no
+ *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite
+ *  leaves the plain series, as does a start whose power is below the normal numbers and not formed exactly
+ *  (`startPowerIsExact`). */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
+  const workable = Number.isFinite(r) && a.every(Number.isFinite);
+  // Every plain coefficient is a multiple of p_0, so a p_0 lost to 0 would answer 0 for each, representable or not.
+  if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
   if (!plain.lost) return plain.series;
-  const exactlyWorkable = (isNormal(p0) || (p0 !== 0 && startPowerIsExact(at(a, 0), r))) && Number.isFinite(r) && a.every(Number.isFinite);
+  const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
   return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
+}
+
+// 2^SMALLEST_EXPONENT is half the smallest double: a value below it rounds to 0.
+const SMALLEST_EXPONENT = -1075;
+
+/** Whether some coefficient of a^r could round to a nonzero double: p_k / p_0 is the x^k coefficient of
+ *  (1 + Σ_j (a_j/a_0)·x^j)^r, at most k·2^k·((|r| + k)·M)^k in size for M the largest |a_j/a_0| (at least 1). Past that
+ *  every coefficient rounds to 0, and the exact route's integers stay within this reach. */
+function mayReachDoubles(a: Series, r: number): boolean {
+  const k = a.length - 1;
+  const log2Start = Math.log2(Math.abs(at(a, 0)));
+  const ratioBits = Math.max(0, ...a.slice(1).map((value) => (value === 0 ? 0 : Math.log2(Math.abs(value)) - log2Start)));
+  const growthBits = k === 0 ? 0 : Math.log2(k) + k + k * (Math.log2(Math.abs(r) + k) + ratioBits);
+  return r * log2Start + growthBits >= SMALLEST_EXPONENT;
 }
 
 /** The plain recurrence, and whether a step of it left the range, lost bits to a product below the normal numbers or

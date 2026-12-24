@@ -10,8 +10,8 @@ import { isRangeNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { labelledRows } from "./econometric-table-math";
-import { regressionData } from "./linest-math";
-import { gridArg } from "./linest";
+import { isOversizedTable, regressionData, type TableRead } from "./linest-math";
+import { fitTablesOf, laidOutFit, tableRead, type FitGrids } from "./linest";
 import { NORMAL_HEADER } from "./ols-math";
 import { isBinaryOutcome } from "./logit-math";
 import { scaledInference } from "./treatment-effect-inference-math";
@@ -23,10 +23,14 @@ import { wordArg } from "./wordArg";
 const [Y_AT, TREAT_AT, COVARIATES_AT, METHOD_AT, PART_AT] = [0, 1, 2, 3, 4];
 const [SCORED_TREAT_AT, SCORED_COVARIATES_AT] = [0, 1];
 
-const gridAt = (args: string[], context: FunctionContext, at: number): CellValue[][] => gridArg(requiredArg(context, args, at), context);
+/** The y (or treat) and covariates at `yAt` and `xAt`, laid out as OLS lays out known_y and known_x. */
+const fitAt = (args: string[], context: FunctionContext, yAt: number, xAt: number): Read<FitGrids> =>
+  laidOutFit(fitTablesOf(requiredArg(context, args, yAt), requiredArg(context, args, xAt), context));
 
-/** treat, in y's own shape (#N/A otherwise), each cell a number (#VALUE! otherwise) and 0 or 1 with both (#NUM!). */
-function treatmentsOf(grid: CellValue[][], yGrid: CellValue[][]): Read<number[]> {
+/** treat, in y's own shape (#N/A otherwise, as a table too large to lay out never is), each cell a number (#VALUE!
+ *  otherwise) and 0 or 1 with both (#NUM!). */
+function treatmentsOf(grid: TableRead, yGrid: CellValue[][]): Read<number[]> {
+  if (isOversizedTable(grid)) return NA_ERROR;
   const sameShape = grid.length === yGrid.length && grid.every((row, i) => row.length === (yGrid[i]?.length ?? 0));
   if (!sameShape) return NA_ERROR;
   const cells = grid.flat();
@@ -37,10 +41,11 @@ function treatmentsOf(grid: CellValue[][], yGrid: CellValue[][]): Read<number[]>
 
 /** y and the covariates, read together as OLS reads them (their errors first), then treat. */
 function dataOf(args: string[], context: FunctionContext): Read<TreatmentData> {
-  const yGrid = gridAt(args, context, Y_AT);
-  const read = regressionData(yGrid, gridAt(args, context, COVARIATES_AT));
+  const grids = fitAt(args, context, Y_AT, COVARIATES_AT);
+  if (isSpreadsheetErrorValue(grids)) return grids;
+  const read = regressionData(grids.yGrid, grids.xGrid);
   if (isSpreadsheetErrorValue(read)) return read;
-  const ts = treatmentsOf(gridAt(args, context, TREAT_AT), yGrid);
+  const ts = treatmentsOf(tableRead(requiredArg(context, args, TREAT_AT), context), grids.yGrid);
   return isSpreadsheetErrorValue(ts) ? ts : { ys: read.ys, ts, columns: read.columns };
 }
 
@@ -76,8 +81,10 @@ const treatmentEffectHandler: FunctionHandler = (args, context) => {
 
 // PROPENSITY(treat, covariates): treat and the covariates read as OLS reads known_y and known_x, laid out as treat.
 const propensityHandler: FunctionHandler = (args, context) => {
-  const treatGrid = gridAt(args, context, SCORED_TREAT_AT);
-  const read = regressionData(treatGrid, gridAt(args, context, SCORED_COVARIATES_AT));
+  const grids = fitAt(args, context, SCORED_TREAT_AT, SCORED_COVARIATES_AT);
+  if (isSpreadsheetErrorValue(grids)) return grids;
+  const treatGrid = grids.yGrid;
+  const read = regressionData(treatGrid, grids.xGrid);
   if (isSpreadsheetErrorValue(read)) return read;
   if (!isBinaryOutcome(read.ys)) return NUM_ERROR;
   const scores = propensityScores(read.ys, read.columns);
