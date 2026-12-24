@@ -9,13 +9,15 @@ targets that rounding is far larger than a tiny fitted mean, so the correction m
 ## Fix
 
 - Form each residual with `twoSum`: its rounded value and the exact rounding error.
-- Project the residual with weights `exactDot([...direction, ...direction], [...rounded, ...errors])`, so the weight is
-  the exact residual's, rounded once.
+- Project the residual with weights `compensatedDot([...direction, ...direction], [...rounded, ...errors])`, the
+  exact residual's weight summed as in twice a double's precision. `exactDot` rounds once but doubled the time and
+  memory near the work limit; the compensated sum costs what main's did.
 
 ## Verification
 
-- Constant designs (every lag reads one constant lead), generated: the trend is within half a unit in the last place of
-  the exact mean on the new code; main misses by many units. Pinned in `tests/engine/test_hamiltonFilter.ts`.
+- Constant designs (every lag reads one constant lead), generated: the trend is within a unit in the last place of the
+  exact mean on the new code; main misses by many units. Pinned in `tests/engine/test_hamiltonFilter.ts` for
+  power-of-two counts, with the unit decided on exact partials.
 - General full-rank designs, generated, old and new against an exact rational least-squares fit: rows that change move
   by rounding-level amounts either way, more toward the exact fit than away from it.
 - Existing HAMILTON.FILTER suites (statsmodels references, the largest-number cases) unchanged.

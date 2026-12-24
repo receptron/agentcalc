@@ -6,7 +6,6 @@
 
 import { dot, transpose } from "./linear-algebra-math";
 import { compensatedDot } from "./compensatedDot";
-import { exactDot } from "./exact-residual-math";
 import { twoSum } from "./double-double-math";
 import { tallKeptSvd } from "./svd-math";
 import { scaledBy, scaleExponent } from "./pairScale";
@@ -45,8 +44,8 @@ const exactResiduals = (targets: readonly number[], fit: readonly number[]): [nu
 
 /** The exact residual's projection onto the orthonormal columns of `u`: each weight sums the residual's two parts at once. */
 function projectedResidual(u: readonly number[][], residuals: readonly [number, number][]): number[] {
-  const [rounded, errors] = [residuals.map(([value]) => value), residuals.map(([, error]) => error)];
-  const weights = transpose([...u]).map((direction) => exactDot([...direction, ...direction], [...rounded, ...errors]));
+  const parts = [...residuals.map(([value]) => value), ...residuals.map(([, error]) => error)];
+  const weights = transpose([...u]).map((direction) => compensatedDot([...direction, ...direction], parts));
   return u.map((row) => dot(row, weights));
 }
 

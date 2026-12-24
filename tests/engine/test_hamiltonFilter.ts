@@ -121,12 +121,15 @@ function constantDesign(random: Random): { values: number[]; horizon: number; la
   return { values: [...lead, ...targets], horizon, lags, targets };
 }
 
-/** Whether |mean − trend| is at most half the gap from trend to its next double away from the mean, worked exactly:
- *  the count is a power of two, so count × trend and its gap are exact. */
-function withinHalfUlpOfMean(trend: number, targets: readonly number[]): boolean {
-  const excess = roundedSum(exactPartials([...targets, -targets.length * trend]));
-  const gap = Math.abs(nextAfter(trend, excess > 0 ? Infinity : -Infinity) - trend);
-  return Math.abs(excess) <= (targets.length * gap) / 2;
+/** Whether |mean − trend| is at most one step from trend to the next double toward the mean, decided on exact
+ *  partials: the count is a power of two, so count × trend and count × step are exact. */
+function withinOneUlpOfMean(trend: number, targets: readonly number[]): boolean {
+  const count = targets.length;
+  const excess = exactPartials([...targets, -count * trend]);
+  const sign = Math.sign(roundedSum(excess));
+  if (sign === 0) return true;
+  const step = Math.abs(nextAfter(trend, sign) - trend);
+  return sign * roundedSum(exactPartials([...excess, -sign * count * step])) <= 0;
 }
 
 describe("HAMILTON.FILTER of a constant design", () => {
@@ -141,14 +144,21 @@ describe("HAMILTON.FILTER of a constant design", () => {
     });
   });
 
-  it("fits every target within half a unit in the last place of their exact mean, over generated targets", () => {
+  it("decides a unit in the last place of the mean exactly, a term far below the others included", () => {
+    assert.equal(withinOneUlpOfMean(0.25, [1, 2 ** -52, 0, 0]), true);
+    assert.equal(withinOneUlpOfMean(0.25, [1, 2 ** -52, 2 ** -110, 0]), false);
+    assert.equal(withinOneUlpOfMean(0.25, [1, -(2 ** -53), 2 ** -110, 0]), true);
+    assert.equal(withinOneUlpOfMean(0.25, [1, -(2 ** -53), -(2 ** -110), 0]), false);
+  });
+
+  it("fits every target within a unit in the last place of their exact mean, over generated targets", () => {
     const random = seededRandom(CONSTANT_DESIGN_SEED);
     Array.from({ length: CONSTANT_DESIGN_TRIALS }).forEach((_, trial) => {
       const { values, horizon, lags, targets } = constantDesign(random);
       const fit = hamiltonFilter(values, horizon, lags);
       const where = `seed ${CONSTANT_DESIGN_SEED} trial ${trial}: ${JSON.stringify(values)}, ${horizon}, ${lags}`;
       assert.ok(!isSpreadsheetErrorValue(fit), where);
-      fit.trend.forEach((trend) => assert.ok(withinHalfUlpOfMean(trend, targets), `${where} gave ${trend}`));
+      fit.trend.forEach((trend) => assert.ok(withinOneUlpOfMean(trend, targets), `${where} gave ${trend}`));
     });
   });
 });
