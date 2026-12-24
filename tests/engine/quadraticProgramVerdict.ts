@@ -67,14 +67,17 @@ export function objectiveAllowance(problem: QuadraticProgramSpec, exactX: readon
   return plus(times(entryError, absoluteSum(gradient)), times(HALF, times(curvature, times(entryError, entryError))));
 }
 
-/** The entries of Q·x off Q·x* by more than Σ_j|Q_ij| × the entry error, as messages. Q·x is the same at every
- *  optimum of a convex program (f is level between two, so Q is 0 along their difference), so this holds x to the
- *  optimal set's curved directions, where f(x) − f* is only second order in x's error. */
+/** The entries of Q·x off Q·x* by more than Σ_j|Q_ij| × the entry error plus CLOSE_SHARE × |c_i|, as messages. Q·x
+ *  is the same at every optimum of a convex program (f is level between two, so Q is 0 along their difference), so
+ *  this holds x to the optimal set's curved directions, where f(x) − f* is only second order in x's error. A solve
+ *  balances Q·x against −c only to the rounding of the gradient's terms, c's included: at an optimum of 0 the entry
+ *  error alone would ask Q·x for digits no rounded step can give. */
 export function curvatureFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], optimum: readonly Rational[]): string[] {
   const entryError = exactEntryErrorOf(exactX);
   return problem.q.flatMap((row, i) => {
     const gap = absolute(minus(exactDot(row, exactX), exactDot(row, optimum)));
-    const allowed = times(coefficientSum(row), entryError);
+    const linearRounding = times(rationalOf(CLOSE_SHARE), absolute(rationalOf(problem.c[i] ?? 0)));
+    const allowed = plus(times(coefficientSum(row), entryError), linearRounding);
     return atMostRational(gap, allowed) ? [] : [`(Q·x)${i} off the optimum's by ${toDouble(gap)}, allowed ${toDouble(allowed)}`];
   });
 }

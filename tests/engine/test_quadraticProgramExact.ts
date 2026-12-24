@@ -374,3 +374,41 @@ describe("the generated programs whose correct answers the allowance-based check
     checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
   });
 });
+
+describe("the verdict at an optimum of 0, where Q·x is balanced against c (#588)", () => {
+  it("holds Q·x at an optimum of 0 to the rounding of c, which the solve balances it against, no more", () => {
+    const line: QuadraticProgramSpec = {
+      q: [
+        [1, 0],
+        [0, 1],
+      ],
+      c: [1, -1],
+      inequalities: none,
+      equalities: { coefficients: [[1, -1]], rhs: [0] },
+      bounds: box(-1, 1, 2),
+    };
+    const curvatureFaultsAt = (t: number): string[] => answerFaults(line, [t, t]).filter((fault) => fault.startsWith("(Q·x)"));
+    assert.deepEqual(answerFaults(line, [2 ** -46, 2 ** -46]), []);
+    assert.equal(curvatureFaultsAt(2 ** -45).length, 2);
+    assert.equal(curvatureFaultsAt(2 ** -30).length, 2);
+  });
+
+  it("QUADPROG_SEED=765840: x₁ and x₂ a rounded step from the optimum 0 along the equality 5·x₁ − 5·x₂ + 3·x₃ = 0", () => {
+    const problem: QuadraticProgramSpec = {
+      q: [
+        [21, 32, -5],
+        [32, 54, -11],
+        [-5, -11, 10],
+      ],
+      c: [3, -3, 1],
+      inequalities: none,
+      equalities: { coefficients: [[5, -5, 3]], rhs: [0] },
+      bounds: [
+        { lower: -2, upper: 1 },
+        { lower: -2, upper: 1 },
+        { lower: -1, upper: 0 },
+      ],
+    };
+    checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
+  });
+});
