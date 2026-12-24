@@ -81,7 +81,7 @@ const runsIntoWord = (token: FormulaToken | undefined): boolean => token !== und
 
 function isPermittedToken({ tokens, depths, callees, isBuiltIn }: Scan, at: number): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
-  if (kind === "word" && runsIntoWord(tokens[at - 1])) return false;
+  if ((kind === "word" || kind === "sheet") && runsIntoWord(tokens[at - 1])) return false;
   if ((depths[at] ?? 0) > 0 && text !== "}") return isConstantToken(tokens[at]);
   if (kind === "text" || kind === "number") return true;
   if (kind === "sheet") return tokens[at + 1]?.text === "!" && isWrittenSheetPrefix(`${text}!`);

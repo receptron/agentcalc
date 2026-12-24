@@ -26,6 +26,7 @@ const SPREAD = [
   ['=TEXTJOIN(",",,{0;0}+RANDBETWEEN(B1,100))&"|"&RAND()', '=LET(r,RANDBETWEEN(B1,100),TEXTJOIN(",",,{0;0}+r))&"|"&RAND()'],
   ['=TEXTJOIN(",",,{1;2}+ROUND(RAND(),B1+2))&"|"&RAND()', '=LET(r,ROUND(RAND(),B1+2),TEXTJOIN(",",,{1;2}+r))&"|"&RAND()'],
   ['=TEXTJOIN(",",,{0;0}+RAND()-RANDARRAY(1))&"|"&RAND()', '=LET(t,RANDARRAY(1),r,RAND(),TEXTJOIN(",",,{0;0}+r-t))&"|"&RAND()'],
+  ['=TEXTJOIN(",",,{0;0}+SUM(RANDARRAY(2)))&"|"&RAND()', '=LET(s,SUM(RANDARRAY(2)),TEXTJOIN(",",,{0;0}+s))&"|"&RAND()'],
 ];
 
 describe("a draw spread over an expression over arrays", () => {
@@ -114,6 +115,10 @@ describe("operandsSpreadingDraws", () => {
     assert.deepEqual(spread("A1:A2+ROUND(RANDBETWEEN(1,9),B1)"), [
       ["range", "A1:A2", false],
       ["call", "ROUND(RANDBETWEEN(1,9),B1)", true],
+    ]);
+    assert.deepEqual(spread("{0;0}+TODAY()"), [
+      ["constant", "{0;0}", false],
+      ["call", "TODAY()", true],
     ]);
     assert.deepEqual(spread("{1;2}*NOW()"), [
       ["constant", "{1;2}", false],
@@ -204,6 +209,7 @@ const MALFORMED_SPELLINGS = [
   "{1;2}+(1)RAND()",
   "{1;2}+{1}RAND()",
   "{1;2}+1%RAND()",
+  "SUM(RAND(),IF(FALSE,1'S'!A1,0))+{0;0}",
 ];
 
 describe("operandsSpreadingDraws over the words a draw is written in", () => {
