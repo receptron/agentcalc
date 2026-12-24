@@ -11,19 +11,27 @@ deciding argument of the choosing functions already agreed between the whole cal
 
 ## Change
 
-- `xlookupSearchShaped` returns the lookup array's shape along with the search result; `xlookupSearch` keeps its
-  answer.
-- `notFoundArgument` picks if_not_found only when the lookup array is not a calculation that fails
-  (`calculatesToError`): a one-cell shape, no reference, and evaluating to an error. A lookup array of more cells is
-  never an error value, so it is not calculated again.
+- `xlookupChosenArgument` picks through `pickedArgument`, over `readingOnce(context)`: each reader the search and the
+  check use (evaluation, range values, grids, called tables) is read once per text within one pick.
+- Before either pick (if_not_found on a miss, the found reference on a hit, exact or approximate), `calculatesToError`
+  refuses the pick when the lookup array is one value that is an error and fails as a lookup array
+  (`failsAsLookupArray`, lookupArrayError.ts): it names no reference, or the reference it names is a written error with
+  the same code (`IF(TRUE,#N/A)`). The whole call then answers.
+- The lookup array's one value is read as the search read its cells; a calculation whose cells the range reader drops
+  is evaluated. An array of more than one cell returns at once, by the shape the search read.
+- A formula error raised while picking makes the picker answer no pick (`pickedOrNone`); any other failure propagates.
 
 ## Scope
 
-A lookup array that is a reference, or a table holding an error among other values, still falls back to
-if_not_found, as the whole call does.
+- A lookup array that is a reference (even one holding an error), or a table holding an error among other values,
+  still picks, as the whole call does.
+- Accepted cost: on the error path only, finding the reference a choice names may decide the choice once more per
+  pick. Main answered the wrong value there.
 
 ## Tests
 
-tests/engine/test_xlookupPickedError.ts: for each failing lookup array (drawn, deterministic, written error, choice),
-SUM, AVERAGE, MAX, COUNT and LET answer the error the call alone answers; references and tables still fall back; and
-picking if_not_found calculates the lookup array no more often than answering the whole call.
+tests/engine/test_xlookupPickedError.ts: for each failing lookup array (drawn, deterministic, written error, choices
+deciding on an error, an INDEX past the end), SUM, AVERAGE, MAX, COUNT and LET answer the error the call alone answers,
+in exact and approximate mode, with and without if_not_found; references and tables still pick; `failsAsLookupArray`
+in both directions; and direct picker tests over a stub context: the if_not_found text for tables in both orientations
+and for an error cell, with one read per reader.
