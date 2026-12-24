@@ -190,9 +190,10 @@ export function affordableExactDesign(
 }
 
 /** Where a covariance's exact scores come from: the response whose least-squares residuals the caller passes, refitted
- *  exactly; the residuals as given (IV's structural residuals); or none, the doubles' arithmetic throughout (a weighted
- *  fit, whose whitened products round before they reach here, so no exact refit is the fit's). */
-export type ScoreSource = { kind: "refit"; ys: readonly number[] } | { kind: "given" } | { kind: "doubles" };
+ *  exactly, its residuals 2^unitsPower times the caller's where the caller fitted y in other units; the residuals as
+ *  given (IV's structural residuals); or none, the doubles' arithmetic throughout (a weighted fit, whose whitened
+ *  products round before they reach here, so no exact refit is the fit's). */
+export type ScoreSource = { kind: "refit"; ys: readonly number[]; unitsPower?: number } | { kind: "given" } | { kind: "doubles" };
 
 export const GIVEN_RESIDUALS: ScoreSource = { kind: "given" };
 
@@ -255,5 +256,7 @@ export function exactScoreInputs(
   if (source.kind === "doubles") return null;
   const exact = affordableExactDesign(design, kept, sumRows, source.kind === "refit" ? source.ys : residuals, source.kind === "refit");
   if (exact === null) return null;
-  return { exact, factors: source.kind === "refit" ? refittedResiduals(exact, source.ys) : givenResiduals(residuals) };
+  if (source.kind === "given") return { exact, factors: givenResiduals(residuals) };
+  const refitted = refittedResiduals(exact, source.ys);
+  return { exact, factors: { ...refitted, power: refitted.power - (source.unitsPower ?? 0) } };
 }

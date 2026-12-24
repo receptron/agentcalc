@@ -1,5 +1,6 @@
-// For an unweighted fit within the work budget, a sandwich covariance's scores are exact before they are rounded
-// (#525), from the response's exact residuals where it is given: a small genuine one survives, a structural zero stays 0 however the fitted residuals round, and neither
+// Where the caller's source allows exact scores (not a weighted fit or PANELOLS with effects) and the design is within
+// their work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the response's exact
+// residuals where it is given: a small genuine one survives, a structural zero stays 0 however the fitted residuals round, and neither
 // a reciprocal, a group sum nor a weighted square leaves the number range on the way. The Wald test reads its block as
 // correlations, largest pivot first, and parallel scores give it a block singular to rounding.
 
@@ -101,6 +102,14 @@ describe("a fitted response's exact residuals (#525)", () => {
       const [, constant] = spilledBeside(`=OLS(A1:A5,B1:B5,TRUE,FALSE,"${type}")`, SEVENS_ROWS);
       assert.deepEqual([constant?.[2], constant?.[3]], [0, "#NUM!"], type);
     });
+  });
+
+  it("gives DID's clustered error 0 where both clusters have the same cell means, though centring y rounds", () => {
+    const tiny = 2 ** -53;
+    const ys = [tiny, 9, 1, 2, tiny, 1, 1, 2, tiny, 5, 1, 2, tiny, 5, 1, 2];
+    const rows = ys.map((y, row) => [y, row % 2, Math.floor(row / 2) % 2, row < ys.length / 2 ? 1 : 2]);
+    const [, , , treatedPost] = spilledBeside("=DID(A1:A16,B1:B16,C1:C16,,D1:D16)", rows);
+    assert.deepEqual([treatedPost?.[2], treatedPost?.[3], treatedPost?.[4]], [0, "#NUM!", "#NUM!"]);
   });
 
   it("gives DID's and PANELOLS's clustered errors 0 where each cluster's exact scores are 0", () => {

@@ -17,7 +17,8 @@ them.
 - `exact-scores-math.ts` reads each design column and the residuals bit for bit as whole numbers at one power of
   two, the column's lowest set bit, so whole-number data stays short. XᵀX of those whole numbers, G, is reduced by
   fraction-free Gauss-Jordan to det(G) and adj(G), exactly.
-- Each caller names a `ScoreSource`. OLS, PANELOLS without effects and DID (y in its fitted units) give the response,
+- Each caller names a `ScoreSource`. OLS, PANELOLS without effects and DID (y as given, the residuals carried to its fitted units by their power of two,
+  since centring y rounds each value on its own) give the response,
   and `refittedResiduals` replaces the rounded residuals by the exact fit's: numerators det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ
   over det(G). A residual, or a group's residuals, that the exact fit makes 0 or cancel are then so, however the
   fitted doubles rounded. IV2SLS's residuals are structural (y less the endogenous columns, not the projected ones),

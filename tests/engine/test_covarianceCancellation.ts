@@ -1,6 +1,7 @@
-// A sandwich covariance keeps a small variance beside larger terms that cancel (#525): every variance is a sum of
-// squares in the coefficients' coordinates, the scores formed exactly before they are rounded, within the exact
-// scores' work budget; past it, and for a weighted fit, the arithmetic is main's. The reference diagonals are exact
+// A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
+// exact scores and the design is within their work budget: every variance is then a sum of squares in the
+// coefficients' coordinates, the scores formed exactly before they are rounded. Past the budget, for a weighted fit
+// and for PANELOLS with effects, the arithmetic is main's. The reference diagonals are exact
 // rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
