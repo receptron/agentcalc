@@ -47,9 +47,54 @@ describe("INDEX over a union with an array of positions and an area that draws",
     assert.deepEqual(below("1E-8"), { answer: [["#VALUE!", "#VALUE!"]], draws: 1 });
     assert.deepEqual(below("1E22"), { answer: [["#REF!", "#REF!"]], draws: 1 });
   });
-  // Where a reference is asked of the call, the reference reading reads the area ahead for its error first.
-  it("draws once more where a reference is asked of it", () => {
-    assert.deepEqual(drawnBelow(`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [HIGH, LOW, LOW]), { answer: [[false]], draws: 2 });
+});
+
+describe("INDEX over a union with an array of positions, read as a reference, and an area that draws", () => {
+  const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
+  it("each reference reader draws the area once", () => {
+    const readers: readonly (readonly [string, CellValue[][]])[] = [
+      [`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [[false]]],
+      [`=ROWS(${rows})`, [[2]]],
+      [`=AREAS(${rows})`, [[1]]],
+      [`=CELL("address",${rows})`, [["#VALUE!"]]],
+    ];
+    readers.forEach(([formula, answer]) => assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer, draws: 1 }, formula));
+  });
+  it("AGGREGATE's k picks every element from the first area drawn", () => {
+    const formula = `=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [[2, 1]], draws: 1 });
+    assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), { answer: [[4, 3]], draws: 1 });
+  });
+  it("a reader followed by the call taken element by element answers each from its own draw", () => {
+    assert.deepEqual(drawnBelow(`=SUM(${rows})+ROWS(${rows})*10`, [HIGH, LOW]), { answer: [[27]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))+RAND()`, [HIGH, LOW]), { answer: [[LOW]], draws: 2 });
+  });
+  it("a position written like the area does not take the area's value", () => {
+    const formula = `=AGGREGATE(14,4,A1:A4,INDEX(${UNION},${DRAWN_AREA},{1;1},${DRAWN_AREA}))`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW, HIGH]), { answer: [[2], [2]], draws: 3 });
+  });
+  it("an area drawn to an error answers that error, drawn once", () => {
+    assert.deepEqual(drawnBelow(`=ROWS(INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,3)))`, [HIGH, LOW]), { answer: [["#REF!"]], draws: 1 });
+  });
+  it("a callback calling it draws once per call", () => {
+    assert.deepEqual(drawnBelow(`=MAP({1,2},LAMBDA(x,ROWS(${rows})))`, [HIGH, LOW, HIGH]), { answer: [[2, 2]], draws: 2 });
+  });
+});
+
+describe("INDEX over a union read as a reference where the reader's argument is not the call itself", () => {
+  it("keeps nothing: each reading draws afresh, as on main", () => {
+    const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
+    const one = `INDEX(${UNION},{1},1,${DRAWN_AREA})`;
+    const added = "INDEX(%,{1},1,1+INT(2*RAND()))";
+    const cases: readonly (readonly [string, readonly number[], CellValue[][], number])[] = [
+      [`=OFFSET(${rows},0,0)`, [HIGH, LOW], [["#VALUE!"]], 2],
+      [`=IFERROR(OFFSET(${rows},0,0),0)+SUM(${rows})`, [HIGH, LOW, LOW], [[3]], 3],
+      [`=TRIMRANGE(${rows},SUM(${rows})-3)`, [HIGH, LOW, LOW, LOW], [[1], [2]], 4],
+      [`=TRIMRANGE(${one},${one})`, [HIGH, LOW, LOW, LOW], [[1]], 4],
+      [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1;2}+0*INDEX(A1,1),1,${DRAWN_AREA}))`, [HIGH, LOW], [[4], [3]], 2],
+      [`=TRIMRANGE(${added.replace("%", UNION)},${added.replace("%", '(INDIRECT("A1:A2"),A3:A4)')},IF(TRUE,1,1))`, [LOW, HIGH, HIGH, HIGH], [[3]], 4],
+    ];
+    cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: count }, formula));
   });
 });
 

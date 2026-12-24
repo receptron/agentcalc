@@ -11,11 +11,11 @@ import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./l
 import { subproblemStep, type Linearised, type Step, type SubproblemInput } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
+import { isLinearisationUnmet } from "./slsqp-unmet-math";
+import { isRefused, lambdaSubproblemStep } from "./slsqp-lambda-step-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
-import { isEqualitySingular, isEqualitySolveUnrepresentable, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
-import { isDenominatorLost } from "./slsqp-least-distance-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
+import { freeCount } from "./slsqp-least-distance-math";
 import { MAX_TABLE_CELLS } from "../cellArray";
 
 const MAX_ITERATIONS = 200;
@@ -267,7 +267,7 @@ const trialAt = (search: Search, at: Iterate, s: number[], penalties: Values): T
  *  or his last trial whatever it does. Missed where d is no descent direction or the budget ends the search. */
 function searched(search: Search, state: State, step: Step, penalties: Values): Found | Missed {
   const { at } = state;
-  const slope = dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties);
+  const slope = dot(at.gradient, step.d) - (step.shedShare ?? 1 - step.relaxation) * penalty(at.values, penalties);
   if (!(slope < 0)) return MISSED;
   const progress = { share: 1, s: step.d, expected: slope, rejectedTrial: false };
   for (const index of KRAFT_TRIAL_INDICES) {
@@ -304,8 +304,12 @@ const totalMiss = (values: Values): number =>
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
 // After the last move only its own test remains, as scipy checks a step before its iteration limit.
+// scipy's badlin skips an augmented step's first-order test but is reset before its test after the search.
 const kraftHolds = (state: State, step: Step, last: boolean): boolean =>
-  totalMiss(state.at.values) < ACCURACY && (state.settled || (!last && kraftStationary(state.at, step)));
+  settledHolds(state) || (totalMiss(state.at.values) < ACCURACY && !last && step.inconsistent !== true && kraftStationary(state.at, step));
+
+/** Kraft's test after the step that reached x: the change in f or the step below ACCURACY, the rows' total miss too. */
+const settledHolds = (state: State): boolean => state.settled && totalMiss(state.at.values) < ACCURACY;
 
 /** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
  *  this Jacobian, where scipy can stop with an error and the tests can hold off the minimum. */
@@ -341,6 +345,11 @@ function updatedCurvature(curvature: LdlFactor, s: number[], y: number[], keepsT
 
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
+/** Whether the box fixes every coordinate and some row misses at all: scipy then checks the rows exactly and solves
+ *  nothing (status: infeasible). */
+const isFixedAndMissed = (problem: ConstrainedProblem, values: Values): boolean =>
+  freeCount(problem.box, problem.start.length) === 0 && !(values.inequality.every((value) => value <= 0) && values.equality.every((value) => value === 0));
+
 const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
 
 /** A subproblem with no solution: #NUM! from the identity, which always has one, or where a constraint LAMBDA's learned
@@ -351,35 +360,21 @@ function unsolved(search: Search, state: State, last: boolean): Outcome {
   return last ? { done: false } : { next: afresh(state) };
 }
 
-/** With a constraint LAMBDA, the error for a step scipy's subproblem would not take: a linearised row the step leaves
- *  unmet (#N/A), or one of scipy's failure statuses (#NUM!); undefined where the step stands. */
-function lambdaStepRefused(search: Search, state: State, step: Step): SpreadsheetError | undefined {
-  const { at } = state;
-  if (stepMissesLinearisation(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
-  // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
-  if (isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (isFreeReductionUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
-  if (isFreeEqualitySolveUnrepresentable(at.linearised, search.problem.box)) return NUM_ERROR;
-  if (isLeastSquaresSingular(subproblemOf(search, state))) return NUM_ERROR;
-  if (isDenominatorLost(subproblemOf(search, state), step)) return NUM_ERROR;
-  return undefined;
-}
-
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
  *  toward missed constraints, a restoration step instead. Where Kraft's tests hold at a feasible point, it is the
  *  answer, as in scipy. */
 function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
   const lambdaRows = hasLambdaRows(search.problem);
-  // A row the box proves out of reach is #N/A whatever the solve would make of it, even at the edge of the double range.
-  if (lambdaRows && rowOutOfReach(at.linearised, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
-  const step = subproblemStep(subproblemOf(search, state));
+  if (lambdaRows && isFixedAndMissed(search.problem, at.values)) return NA_ERROR;
+  // scipy tests the step after its search before it solves the next subproblem, which may then fail.
+  if (lambdaRows && settledHolds(state) && isFeasible(search.problem, at)) return { done: convergedAt(state) };
+  const step = lambdaRows ? lambdaSubproblemStep(subproblemOf(search, state)) : subproblemStep(subproblemOf(search, state));
+  if (isRefused(step)) return step.refused;
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return unsolved(search, state, last);
   const feasible = isFeasible(search.problem, at);
-  if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
-  const refused = lambdaRows ? lambdaStepRefused(search, state, step) : undefined;
-  if (refused) return refused;
+  if (!lambdaRows && isLinearisationUnmet(step.relaxation, feasible)) return restoredOrUnmet(search, state);
   if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
@@ -442,32 +437,6 @@ const subproblemOf = (search: Search, state: State): SubproblemInput => ({
   box: shiftedBox(search.problem.box, state.at.x),
   ...state.at.linearised,
 });
-
-/** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
- *  free is no test (scipy answers the one point without a subproblem). */
-function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean {
-  const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
-  if (!free.some(Boolean)) return false;
-  return isEqualitySingular(rows.map((row) => row.filter((_, k) => free[k])));
-}
-
-/** Whether scipy's equality reduction overflows on an inequality row over the free coordinates (lsei goes on with the
- *  overflowed rows to a failure, status 4 or 5), though both 0h bounds on the row's value hold. */
-function isFreeReductionUnrepresentable(rows: { equalityGradients: number[][]; inequalityGradients: number[][] }, box: VariableBound[]): boolean {
-  const freeOf = freeColumnsOf(rows.equalityGradients, box);
-  return isInequalityReductionUnrepresentable(rows.equalityGradients.map(freeOf), rows.inequalityGradients.map(freeOf));
-}
-
-/** Whether scipy's triangular solve for the equalities' part of the step overflows over the free coordinates. */
-function isFreeEqualitySolveUnrepresentable(rows: { equalityGradients: number[][]; equalityValues: number[] }, box: VariableBound[]): boolean {
-  return isEqualitySolveUnrepresentable(rows.equalityGradients.map(freeColumnsOf(rows.equalityGradients, box)), rows.equalityValues);
-}
-
-/** A row's entries over the coordinates the box leaves free. */
-function freeColumnsOf(rows: number[][], box: VariableBound[]): (row: number[]) => number[] {
-  const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
-  return (row) => row.filter((_, k) => free[k]);
-}
 
 const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);
 
