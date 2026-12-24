@@ -5,6 +5,7 @@
 
 import { blankedLiterals } from "./percentOperator";
 import { NAME_CHARACTERS } from "./nameCharacters";
+import { isBareName, writtenNames } from "./calledText";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -32,3 +33,7 @@ export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolea
   const names = calledNames(blankedLiterals(text)).map((name) => name.toUpperCase());
   return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
 }
+
+/** Whether `text` hands a function that answers anew to a helper by name (`REDUCE(1,{100},RANDBETWEEN)`), which
+ *  `evaluatesAlike` does not see. */
+export const handsDrawByName = (text: string): boolean => writtenNames(text).some((written) => isBareName(written) && answersAnew(written.name));

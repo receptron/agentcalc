@@ -1,0 +1,72 @@
+// A choice that hands a draw to a helper by name (`IF(REDUCE(1,{100},RANDBETWEEN)>70,…)`) is decided once and read as
+// what it chose, by INDEX, the concentration functions, the series readers and LET alike (#539): the answer is the one
+// the chosen branch written out gives, and a later draw in the cell is the second.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { valuesOn } from "./formulaAnswers.ts";
+import { handsDrawByName } from "../../src/engine/answersAlike.ts";
+
+const STORED = {
+  name: "S",
+  data: [
+    [{ v: 1 }, { v: 4 }],
+    [{ v: 2 }, { v: 2 }],
+    [{ v: 4 }, { v: 1 }],
+  ],
+};
+
+/** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
+const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;
+
+const HANDED_DRAW = "REDUCE(1,{100},RANDBETWEEN)";
+const [THEN, OTHERWISE] = ["{1;2;4}", "{4;2;2}"];
+
+const READERS = [
+  "INDEX(%s,1)",
+  "INDEX(ABC.CLASS(%s),1)",
+  "INDEX(RLE(%s),1,1)",
+  "HHI(%s)",
+  "GINI(%s)",
+  "INDEX(EMA(%s,0.5),1)",
+  "INDEX(LINEST(%s),1,1)",
+  "SUM(%s)",
+  "LET(v,%s,INDEX(v,2))",
+];
+
+const written = (reader: string, arg: string): string => `=${reader.replace("%s", arg)}&"|"&RAND()`;
+
+describe("a choice handing a draw to a helper by name", () => {
+  const firstDraw = Number(answer(`=${HANDED_DRAW}`));
+  const [, secondDraw] = String(answer('=RAND()&"|"&RAND()')).split("|");
+
+  [">", "<="].forEach((comparison) => {
+    const choice = `IF(${HANDED_DRAW}${comparison}70,${THEN},${OTHERWISE})`;
+    const chosen = (comparison === ">" ? firstDraw > 70 : firstDraw <= 70) ? THEN : OTHERWISE;
+    it(`is read as the branch one draw chooses, comparing with ${comparison}`, () => {
+      READERS.forEach((reader) => {
+        const [value] = String(answer(written(reader, chosen))).split("|");
+        assert.equal(answer(written(reader, choice)), `${value ?? ""}|${secondDraw ?? ""}`, reader);
+      });
+    });
+  });
+
+  it("stays a reference when it chooses one", () => {
+    assert.equal(answer(`=LET(x,IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),ISREF(x))`), true);
+    assert.equal(answer(`=ISREF(IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3))`), true);
+    assert.equal(answer(`=INDEX(IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),1)`), firstDraw > 70 ? 1 : 4);
+  });
+});
+
+describe("handsDrawByName", () => {
+  it("sees a drawing function handed by name", () => {
+    [HANDED_DRAW, "MAP({1},RAND)", "IF(TRUE,SCAN(0,{1},randbetween))", "LET(f,NOW,f())"].forEach((text) => assert.equal(handsDrawByName(text), true, text));
+  });
+
+  it("sees no draw that is called, quoted, a reference or another name", () => {
+    ["RAND()", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "RANDBETWEEN(1,2)", "S!A1", "", "RANDS", "TRUE"].forEach((text) =>
+      assert.equal(handsDrawByName(text), false, text),
+    );
+  });
+});

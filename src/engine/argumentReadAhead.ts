@@ -13,7 +13,7 @@ import { refusesLogicalArgument, takesArrayAt, type ArgumentReading } from "./to
 import { errorFreeArrayConstant } from "./errorFreeArrayConstant";
 import { propagatedError, isFormulaError, type FormulaError } from "./formulaError";
 import { isSpreadsheetErrorValue, spreadsheetError, type SpreadsheetErrorCode } from "./spreadsheet-errors";
-import { evaluatesAlike } from "./answersAlike";
+import { evaluatesAlike, handsDrawByName } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
 import { endsAtValueCall } from "./valueCallRangeEnd";
@@ -95,7 +95,7 @@ const keepingIn =
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
+  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !handsDrawByName(arg) && !holdsOffsetOfCalculation(arg),
   endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
   evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
   sheetNames: context.sheetNames,

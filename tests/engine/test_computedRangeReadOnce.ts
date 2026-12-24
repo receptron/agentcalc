@@ -180,12 +180,12 @@ const MAIN_SAMPLE = [4, "4|0.537845424143597"];
 const MAIN_DCOUNT = 0;
 
 describe("a computed range that passes a function by name", () => {
-  // Answers recorded on main.
-  it("reads it again in the call, so draws and answers stay as before", () => {
-    assert.deepEqual(["=INDEX(MAP({1;1},{100;100},RANDBETWEEN),1)", '=INDEX(MAP({1;1},{100;100},RANDBETWEEN),1)&"|"&RAND()'].map(formulaValue), [
-      54,
-      "54|0.732648844597861",
-    ]);
+  it("reads it once, as the draws bound by LET", () => {
+    const once = ["=LET(m,MAP({1;1},{100;100},RANDBETWEEN),INDEX(m,1))", '=LET(m,MAP({1;1},{100;100},RANDBETWEEN),INDEX(m,1)&"|"&RAND())'];
+    assert.deepEqual(
+      ["=INDEX(MAP({1;1},{100;100},RANDBETWEEN),1)", '=INDEX(MAP({1;1},{100;100},RANDBETWEEN),1)&"|"&RAND()'].map(formulaValue),
+      once.map(formulaValue),
+    );
   });
 
   it("reads a calculation that drew again, so draws and answers stay as before", () => {

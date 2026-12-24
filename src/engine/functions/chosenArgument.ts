@@ -7,7 +7,8 @@
 import { isCellArray, scalarOf } from "../cellArray";
 import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
-import { evaluatesAlike } from "../answersAlike";
+import { evaluatesAlike, handsDrawByName } from "../answersAlike";
+import { writtenValue } from "../aggregateCalculated";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -275,4 +276,22 @@ export function argumentReading(arg: string, context: FunctionContext): Argument
 export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
-    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;
+    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && !handsDrawBeyondChoice(text) ? referenceNamedBy(text, context) : null;
+
+/** Whether `text` hands a draw to a helper by name and is no choosing call, which its readers decide once
+ *  (`drawnChoiceInPlace`): its reference probe would draw what its reading draws again. */
+const handsDrawBeyondChoice = (text: string): boolean => handsDrawByName(text) && !decidesOnce(text);
+
+/** Whether `text` is a choosing call other than LET. */
+const decidesOnce = (text: string): boolean => (callParts(text)?.name ?? "LET") !== "LET";
+
+/** A choosing call that hands a draw to a helper by name, decided once and written as what it chose: the argument,
+ *  the value or the error deciding it answered; null for any other text and a LET. The reader then reads what was
+ *  chosen, so a reference choice stays a reference and nothing the decision drew is drawn again. */
+export function drawnChoiceInPlace(text: string, context: Omit<FunctionContext, "functionName">): string | null {
+  const name = callParts(text)?.name;
+  if (name === undefined || name === "LET" || !handsDrawByName(text)) return null;
+  const chosen = decidedChoice(text, { ...context, functionName: name });
+  if (chosen === null || typeof chosen === "string") return chosen;
+  return chosen.kind === "argument" ? chosen.text : writtenValue(chosen.value);
+}
