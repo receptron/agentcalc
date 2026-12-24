@@ -3,7 +3,6 @@
  * and a cell formula's answer with why its table cannot spill.
  */
 import { evaluateFormula as evaluateFormulaFn, evaluateKeepingBlanks as evaluateKeepingBlanksFn } from "./evaluator";
-import { withReadAheadEvaluation } from "./readAheadValues";
 import type { CellValue, FormulaValue, RowHiding, SourceCell, SpreadsheetCell } from "./types";
 import { scalarOf } from "./cellArray";
 import type { TableShape } from "./arrayExpression";
@@ -153,13 +152,10 @@ export function sheetEvaluation(sources: EvaluationSources) {
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
   // the one a table stands for (scalarOf).
-  // Each is an evaluation a call asks for (readAheadValues.ts).
-  const asked = <T>(evaluate: () => T): T => withReadAheadEvaluation(cellsBeingCalculated.at(-1), evaluate);
-  const evaluateValue = (formula: string): FormulaValue => asked(() => evaluateFormulaFn(formula, evaluationContext()));
-  const evaluateTable = (formula: string): FormulaValue => asked(() => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true }));
-  const evaluateKeepingBlanks = (formula: string): FormulaValue => asked(() => evaluateKeepingBlanksFn(formula, evaluationContext()));
-  const evaluateTableKeepingBlanks = (formula: string): FormulaValue =>
-    asked(() => evaluateKeepingBlanksFn(formula, { ...evaluationContext(), keepsOneCellTable: true }));
+  const evaluateValue = (formula: string): FormulaValue => evaluateFormulaFn(formula, evaluationContext());
+  const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
+  const evaluateKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, evaluationContext());
+  const evaluateTableKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
 
   // The cells holding something a table would have to spill over: written ones, and spilled ones.
   const takenCells = (): CellCoordinates[] => [

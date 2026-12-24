@@ -19,7 +19,7 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { keepReadAhead, readAheadKey, takeReadAhead, withReadAheadScope } from "./readAheadValues";
+import { keepReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -328,7 +328,7 @@ function missingSheetChecked(
 }
 
 /** area_num as a number or its error, 1 when left out. With `areaRead` given, its value is pushed there, taken from an
- *  earlier reading of the same call in this evaluation where there is one (readAheadValues.ts). */
+ *  earlier reading of the same call by the same reader where there is one (readAheadValues.ts). */
 function areaNumberAt(args: string[], context: EvaluatorContext, areaRead?: FormulaValue[]): number | SpreadsheetError | undefined {
   const text = args[INDEX_AREA_ARGUMENT];
   if (areaRead === undefined || text === undefined || text.trim() === "") return numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
@@ -444,8 +444,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
-    const pick = isCellReferenceArgument(args[0] ?? "") ? "area" : "cell";
-    const reference = withReadAheadScope(context.currentCell, text.slice(open + 1, close), () => indexReference(args, context, pick));
+    const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
     return joinedAtRangeOperator(
       text.slice(0, match.index),
@@ -527,11 +526,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1) return text;
     const readRange = isWholeText(text, match.index ?? 0, close) ? reading.readWholeRange : undefined;
-    // Each call is read in a scope of its own, so a call written alike elsewhere reads its own area (readAheadValues.ts).
-    const argsText = text.slice(open + 1, close);
-    const replacement = withReadAheadScope(context.currentCell, argsText, () =>
-      resolvedCall(match[1] ?? "", argsText, context, reading.referenceOf, readRange),
-    );
+    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, reading.referenceOf, readRange);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;

@@ -35,6 +35,7 @@ import type { CellValue } from "../types";
 import { propagatedError } from "../formulaError";
 import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
+import { withReadAheadArgument } from "../readAheadValues";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -291,16 +292,22 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
   return isSpreadsheetErrorValue(area) ? area : of(area);
 }
 
+/** ROWS' or COLUMNS' answer for the argument written `written`. */
+function sizeOf(written: string, context: FunctionContext, of: (bounds: RangeBounds) => number): number | SpreadsheetError {
+  const arg = namedReference(written, context);
+  if (isSpreadsheetError(arg)) return spreadsheetError(arg);
+  // A union has no one size: Excel answers #REF!.
+  if (isUnion(arg)) return REF_ERROR;
+  if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
+  const table = lookupTable(arg, context);
+  return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
+}
+
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
-    const arg = namedReference(requiredArg(context, args, 0), context);
-    if (isSpreadsheetError(arg)) return spreadsheetError(arg);
-    // A union has no one size: Excel answers #REF!.
-    if (isUnion(arg)) return REF_ERROR;
-    if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
-    const table = lookupTable(arg, context);
-    return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
+    const written = requiredArg(context, args, 0);
+    return withReadAheadArgument(context.currentCell, written, () => sizeOf(written, context, of));
   };
 
 // Register functions
