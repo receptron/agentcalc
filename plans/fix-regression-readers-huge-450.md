@@ -42,7 +42,7 @@ layout cap, instead of inspecting blanks or building the table. Ordinary-sized i
 
 ## Verification
 
-- `tests/engine/test_regressionReadersOversized.ts`: the formulas the design settled, every fit in both positions,
+- `tests/engine/test_regressionReadersOversized.ts`: the formulas the design settled, the fits sharing each reader in both positions,
   the other argument positions, tall sheets just past the cap (header, error cells, y as a row), and generated
   properties for `oversizedXError`, `withoutHeaderSize` and `firstErrorPast` against their dense counterparts, each
   reader's earlier flag and shape errors beside the cap, and TREND's chosen new x answering as main with no extra draw. The

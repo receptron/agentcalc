@@ -63,7 +63,7 @@ describe("the fits on a reference too large to lay out, on an empty sheet (#450)
     expected.forEach(([formula, answer]) => assert.deepEqual(onEmpty(formula), answer, formula));
   });
 
-  it("answers known_x's shape before its cells, and known_y's cells as the layout cap, in every fit", () => {
+  it("answers known_x's shape before its cells, and known_y's cells as the layout cap, in the fits through gridRead", () => {
     const fits = ["LINEST", "LOGEST", "TREND", "GROWTH", "OLS.RESID", "OLS.INFLUENCE", "OLS.PREDICT", "RLM", "GLM", "LOGIT"];
     const more = ["POISSON.REG", "RESET.TEST", "WHITE.TEST", "BREUSCHPAGAN.TEST", "LOGIT.PREDICT"];
     [...fits, ...more].forEach((name) => {
@@ -192,7 +192,7 @@ describe("the fits on a reference too large to lay out, as tall as known_y (#450
       assert.deepEqual(did(tallSheet(false, treated), rest), VALUE_ERROR.code, rest);
     });
     assert.deepEqual(did(tallSheet(false, [...treated, [6, 3, "=1/0"]]), `${wide},1`), DIV_ZERO_ERROR.code);
-    assert.deepEqual(did(tallSheet(false, treated), `T!B1:XFD${TALL + 1},1`), NA_ERROR.code);
+    assert.deepEqual(did(tallSheet(false, [...treated, [6, 3, "=1/0"]]), `T!B1:XFD${TALL + 1},1`), NA_ERROR.code);
     assert.deepEqual(did(tallSheet(false, treated), `T!B1:B${TALL},T!B1:B${TALL},,${wide}`), VALUE_ERROR.code);
   });
 });
