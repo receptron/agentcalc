@@ -79,6 +79,17 @@ describe("which chains a call operand's reference joins on its sheet", () => {
     );
   });
 
+  it("spills a chain on another sheet through a catcher inside IF as the chain alone", () => {
+    ["INDEX(Sheet2!B2,1,1)", "LET(y,Sheet2!B2,y)", 'INDIRECT("Sheet2!B2")', "OFFSET(Sheet2!B2,0,0)"].forEach((end) =>
+      ["IFNA(Sheet2!A2,0)", "IFERROR(Sheet2!A2,0)"].forEach((catcher) =>
+        [`${catcher}:${end}`, `${end}:${catcher}`].forEach((chain) => {
+          assert.deepEqual(spillOf(`=IF(INDEX(B9,1,1),19,${chain})`), spillOf(`=${chain}`), chain);
+          assert.equal(answerOf(`=${chain}`), 5, chain);
+        }),
+      ),
+    );
+  });
+
   it("answers a chain from a span of sheets inside IF as the chain alone", () => {
     ["Sheet1:Sheet2!A1", "'Sheet1:Sheet2'!A1"].forEach((span) =>
       ["INDEX(F6,1,1)", "LET(y,F6,y)", 'INDIRECT("F6")'].forEach((end) => {

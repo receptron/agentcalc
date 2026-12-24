@@ -363,30 +363,36 @@ export interface TextSpan {
 }
 
 /** `text` (in the evaluator's form) with each span in `spliced`, a reference written in place of a call, that stands
- *  in a range chain holding a reference written on a sheet or across sheets, written bracketed on its own sheet (`own` when it names
- *  none) and those chains read as `withSheetedChainsWritten` reads them; `text` as it is when there is none. A chain
- *  whose sheet is named only inside a call (`B2:IFNA(B2,Sheet2!B2)`) keeps the bare reference. */
+ *  in a range chain mixing an operand written on a sheet or across sheets with a bare written end, written bracketed on
+ *  its sheet (`own` when it names none) and those chains read as `withSheetedChainsWritten` reads them; `text` as it is
+ *  when there is none. A chain whose sheet is named only inside a call (`B2:IFNA(B2,Sheet2!B2)`), or with no bare end
+ *  (`IFNA(Sheet2!A2,0):Sheet2!B2`, whose catcher reads a bare reference beside it), keeps its references bare. */
 export function withSplicedReferencesOnSheets(text: string, spliced: readonly TextSpan[], own: string | null): string {
   if (own === null || spliced.length === 0 || !text.includes(SHEET_MARK)) return text;
   const tokens = evaluatorFormTokens(text);
   const sheeted = sheetedChainOffsets(tokens);
-  const inSheetedChain = ({ start }: TextSpan): boolean => sheeted.has(start);
-  const joining = spliced.filter((span) => inSheetedChain(span) && onOwnSheet(text.slice(span.start, span.end), own) !== null);
+  const joining = spliced.flatMap((span) => {
+    const onSheet = sheeted.has(span.start) ? onOwnSheet(text.slice(span.start, span.end), own) : null;
+    return onSheet === null ? [] : [{ ...span, onSheet }];
+  });
   if (joining.length === 0) return text;
-  const joined = joining.reduceRight(
-    (written, { start, end }) => `${written.slice(0, start)}(${onOwnSheet(written.slice(start, end), own)})${written.slice(end)}`,
-    text,
-  );
+  const pieces: string[] = [];
+  const read = joining.reduce((from, { start, end, onSheet }) => (pieces.push(text.slice(from, start), `(${onSheet})`), end), 0);
+  pieces.push(text.slice(read));
+  const joined = pieces.join("");
   return withSheetedChainsWritten(joined, own, evaluatorFormTokens(joined));
 }
 
-/** The offsets of the tokens standing in a range chain with an operand written on a sheet or across sheets. */
+const namesSheets = (operand: RangeOperand): boolean => operand.sheet !== null || operand.spansSheets;
+
+/** The offsets of the tokens standing in a range chain that mixes an operand written on a sheet or across sheets with
+ *  a bare written end, which would take that sheet; a chain of calls and qualified ends is left to read as it is. */
 function sheetedChainOffsets(tokens: readonly FormulaToken[]): ReadonlySet<number> {
   const offsets: number[] = [];
   tokens.reduce((offset, token) => (offsets.push(offset), offset + token.text.length), 0);
   const sheeted = new Set<number>();
   rangeChains(tokens)
-    .filter(({ operands }) => operands.some((operand) => operand.sheet !== null || operand.spansSheets))
+    .filter(({ operands }) => operands.some(namesSheets) && operands.some((operand) => operand.end !== null && !namesSheets(operand)))
     .forEach(({ operands }) => operands.forEach(({ first, last }) => offsets.slice(first, last + 1).forEach((offset) => sheeted.add(offset))));
   return sheeted;
 }
