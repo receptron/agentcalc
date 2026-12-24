@@ -182,6 +182,18 @@ CASES = [
     ("x*COT(x^2)", x * sp.cot(x**2), [(0.5, 1.5)]),
     ("x*SEC(x^2)", x * sp.sec(x**2), [(-1, 1.1)]),
     ("x*CSC(x^2)", x * sp.csc(x**2), [(0.5, 1.5)]),
+    # A polynomial times or over the square root of a quadratic: R·√q plus a multiple of ∫dx/√q.
+    ("SQRT(1 - x^2)", sp.sqrt(1 - x**2), [(-0.9, 0.7)]),
+    ("1/SQRT(1 - x^2)", 1 / sp.sqrt(1 - x**2), [(-0.9, 0.7)]),
+    ("SQRT(x^2 + 1)", sp.sqrt(x**2 + 1), [(-2, 3)]),
+    ("x^2*SQRT(x^2 + 1)", x**2 * sp.sqrt(x**2 + 1), [(-2, 1.5)]),
+    ("1/SQRT(x^2 + x + 1)", 1 / sp.sqrt(x**2 + x + 1), [(-3, 2)]),
+    ("(x^2 + 1)/SQRT(2*x^2 + 3)", (x**2 + 1) / sp.sqrt(2 * x**2 + 3), [(-1, 2)]),
+    ("SQRT(x^2 - 1)", sp.sqrt(x**2 - 1), [(1.2, 3), (-3, -1.5)]),
+    ("x/SQRT(x^2 - 4) + 1/SQRT(x^2 - 4)", (x + 1) / sp.sqrt(x**2 - 4), [(2.5, 4)]),
+    ("x^3/SQRT(3 + 2*x - x^2)", x**3 / sp.sqrt(3 + 2 * x - x**2), [(-0.5, 2.5)]),
+    ("POWER(4 - x^2, 0.5)*(x + 1)", sp.sqrt(4 - x**2) * (x + 1), [(-1.5, 1.8)]),
+    ("(x^2 + 2*x + 5)^(-1/2)*x", x / sp.sqrt(x**2 + 2 * x + 5), [(-3, 2)]),
 ]
 
 

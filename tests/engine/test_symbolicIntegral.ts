@@ -301,7 +301,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(x)*LN(x)",
       "x*TAN(x)",
       "ACOSH(x)",
-      "SQRT(x^2 + 1)",
+      "SQRT(x^3 + 1)",
       "1/SQRT(x)",
       "x^x",
       "SIN(SIN(x))",
@@ -313,7 +313,6 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "IF(x > 0, x, 0)*COS(x)",
       "(x + SIGN(x))^2*EXP(x)",
       "x^2/x*EXP(x)",
-      "(x^2)^0.5",
       "1/(x + SIGN(x))",
       "EXP(x)/x",
       // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 10^15 is no straight line.
