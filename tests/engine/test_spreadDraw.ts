@@ -165,8 +165,15 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
       "SUM(IFERROR(#N/A/NOSUCH(),RAND()))+{1;2}",
       "SUM(IFERROR(#N/A/RAND(),1))+{1;2}",
       "SUM(Sales,RAND())+{1;2}",
+      "SUM(RAND(),IFERROR(B1:NOSUCH(),0))+{1;2}",
+      "SUM(RAND(),IFERROR(S!NOSUCH(),0))+{1;2}",
+      "SUM(RAND(),B1:LET(ABS,1,ABS))+{1;2}",
     ].forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
-    assert.deepEqual(marks("SUM(S!A1,RAND(),TRUE)+{1;2}"), [
+    assert.deepEqual(marks("SUM(IFERROR(B1:RAND(),0))+{1;2}"), [
+      ["call", true],
+      ["constant", false],
+    ]);
+    assert.deepEqual(marks("SUM(S!A1:B$2,'My Sheet'!A1,RAND(),TRUE)+{1;2}"), [
       ["call", true],
       ["constant", false],
     ]);

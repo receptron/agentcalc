@@ -14,7 +14,8 @@ import { isLogicalName } from "./boundNames";
  *  unknown or workbook function, a defined name, a LET or LAMBDA binding, an error literal) may hide what the text
  *  calls, so the call keeps its turn; this rejects some calls that would spread safely. */
 function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
-  const blanked = blankedLiterals(call);
+  // The shared name reader skips a word after `:` or `!` as part of a reference, which here could hide a call.
+  const blanked = blankedLiterals(call).replace(/[:!]/g, "$& ");
   const words = writtenNames(blanked);
   return !blanked.includes("#") && words.every((written) => isPermittedWord(written, isBuiltIn)) && words.some(namesDraw);
 }
