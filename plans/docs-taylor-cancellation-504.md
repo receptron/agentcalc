@@ -12,8 +12,8 @@ Taylor-mode recurrence; the claim was wrong, not the recurrence.
 
 State the accuracy the recurrence has: each operation rounds what it forms, so a coefficient carries the rounding of
 its inputs, of the coefficients before it and of the terms it sums, relative to those and not to itself. Working such
-coefficients exactly would need exact sine, cosine and every other elementary function of a double, for every
-function TAYLOR supports; refusing them would need an error bound carried through every operation. Both are far
+coefficients exactly in general would need exact sine, cosine and every other elementary function of a double, for
+every function TAYLOR supports (a product of two exact polynomials alone could be summed exactly, a narrow case); refusing them would need an error bound carried through every operation. Both are far
 larger than the gain on an edge case, and the issue offered the docs as the fix.
 
 ## Changes

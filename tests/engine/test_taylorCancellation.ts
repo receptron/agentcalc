@@ -1,6 +1,6 @@
 /**
- * A TAYLOR coefficient formed by terms that nearly cancel is exact to the rounding of those terms, not of itself, as
- * the docs say. References from tests/tools/generate_taylor_cancellation_reference.py (mpmath from the doubles the
+ * These TAYLOR coefficients, formed by terms that nearly cancel, are within the rounding of those terms, not of
+ * themselves, as the docs say such a coefficient can be. References from tests/tools/generate_taylor_cancellation_reference.py (mpmath from the doubles the
  * worksheet reads the literals as): the coefficient and the size of the larger term.
  */
 import { describe, it } from "node:test";
