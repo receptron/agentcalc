@@ -3,7 +3,7 @@
  * weighs a row whose mean nears a reachable edge ever more heavily (its information grows without bound), so its
  * steps there stall short of the edge; the observed score and curvature stay ordinary. At a candidate fit the
  * observed Newton correction d = X·H⁻¹·U, in the coordinate where the edge is finite (the mean under the identity
- * link, the predictor under the binomial's log link), must be within MEAN_SETTLE_SHARE of every row's distance from
+ * link, the predictor under the binomial's log link), must be within CORRECTION_SHARE of every row's distance from
  * the edge plus its rounding, and must not reach the edge. The correction is invariant to the columns' units and
  * reads each row's trials through its own likelihood. Pure.
  */
@@ -22,49 +22,61 @@ export interface ObservedTerm {
   curvature: number;
 }
 
-/** The parts of a family and link with a reachable edge: the coordinate, its distance from the edge, the terms. */
+/** The parts of a family and link with a reachable edge: the coordinate, its distance from the edge, the terms from
+ *  y, the row's predictor and mean and its weight, and whether the log-likelihood is concave in the coefficients. */
 export interface ObservedModel {
   coordinate: (eta: number, mean: number) => number;
   edgeDistance: (coordinate: number) => number;
-  terms: (y: number, mean: number, weight: number) => ObservedTerm;
+  terms: (y: number, eta: number, mean: number, weight: number) => ObservedTerm;
+  concave: boolean;
 }
 
-/** y·f(μ), read as 0 where y is 0 so a vanishing term never divides by an underflowed square. */
-const scaledBy = (y: number, term: () => number): number => (y === 0 ? 0 : y * term());
+/** y/m, read as 0 where y is 0 so a vanishing term never divides by an underflowed m. */
+const ratio = (y: number, m: number): number => (y === 0 ? 0 : y / m);
+/** y/m², divided twice so neither m² nor its reciprocal overflows or underflows first. */
+const ratioSquared = (y: number, m: number): number => ratio(y, m) / m;
 
 const poissonIdentity: ObservedModel = {
   coordinate: (_eta, mean) => mean,
   edgeDistance: (mean) => mean,
-  terms: (y, mean) => ({ score: (y - mean) / mean, curvature: scaledBy(y, () => 1 / (mean * mean)) }),
+  terms: (y, _eta, mean) => ({ score: (y - mean) / mean, curvature: ratioSquared(y, mean) }),
+  concave: true,
 };
 
 const binomialIdentity: ObservedModel = {
   coordinate: (_eta, mean) => mean,
   edgeDistance: (mean) => Math.min(mean, 1 - mean),
-  terms: (y, mean, weight) => ({
+  terms: (y, _eta, mean, weight) => ({
     score: (weight * (y - mean)) / (mean * (1 - mean)),
-    curvature: weight * (scaledBy(y, () => 1 / (mean * mean)) + scaledBy(1 - y, () => 1 / ((1 - mean) * (1 - mean)))),
+    curvature: weight * (ratioSquared(y, mean) + ratioSquared(1 - y, 1 - mean)),
   }),
+  concave: true,
 };
 
-// The binomial's log link reaches its upper edge, μ = 1, at η = 0.
+// The binomial's log link reaches its upper edge, μ = 1, at η = 0; 1 − μ is taken from η, as 1 − e^η loses it near 1,
+// and the score is y − (1 − y)·μ/(1 − μ), which keeps μ where 1 − μ rounds to 1.
 const binomialLog: ObservedModel = {
   coordinate: (eta) => eta,
   edgeDistance: (eta) => -eta,
-  terms: (y, mean, weight) => ({
-    score: (weight * (y - mean)) / (1 - mean),
-    curvature: scaledBy(1 - y, () => (weight * mean) / ((1 - mean) * (1 - mean))),
-  }),
+  terms: (y, eta, mean, weight) => {
+    const failure = -Math.expm1(eta);
+    const failureOdds = ratio(1 - y, failure) * mean;
+    return { score: weight * (y - failureOdds), curvature: (weight * failureOdds) / failure };
+  },
+  concave: true,
 };
 
+// The curvature y/μ² − α(1 + αy)/(1 + αμ)², factored so that it does not cancel to 0 where y is near μ and large.
 function negativeBinomialIdentity(alpha: number): ObservedModel {
   return {
     coordinate: (_eta, mean) => mean,
     edgeDistance: (mean) => mean,
-    terms: (y, mean) => ({
-      score: (y - mean) / (mean * (1 + alpha * mean)),
-      curvature: scaledBy(y, () => 1 / (mean * mean)) - (alpha * (1 + alpha * y)) / (1 + alpha * mean) ** 2,
-    }),
+    terms: (y, _eta, mean) => {
+      const spread = mean * (1 + alpha * mean);
+      const share = (alpha * mean) / (1 + alpha * mean);
+      return { score: (y - mean) / spread, curvature: (ratio(y, mean) + share * (ratio(y, mean) - 1)) / spread };
+    },
+    concave: false,
   };
 }
 
@@ -125,3 +137,7 @@ export const correctionAccepted = (rows: readonly RowCorrection[], edgeDistance:
     const distance = edgeDistance(coordinate);
     return distance > rounding && Math.abs(correction) <= CORRECTION_SHARE * distance + rounding && edgeDistance(coordinate + correction) > 0;
   });
+
+/** Whether a move raised the likelihood: its gain, or for a concave likelihood a slope still rising at the move's end,
+ *  which certifies the whole move where the gain is below what two likelihood totals can resolve. */
+export const moveRises = (concave: boolean, endSlope: number, gain: number): boolean => gain > 0 || (concave && endSlope >= 0);

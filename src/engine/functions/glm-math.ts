@@ -13,12 +13,13 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import type { Family } from "./glm-families";
-import { correctionAccepted, correctionRounding, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
+import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, settled, type LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
+import { exactDot } from "./exact-residual-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -124,10 +125,24 @@ function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: numb
 }
 
 /** The first IRLS step, from the family's starting means, then IRLS from there. */
-function irls(data: GlmData, model: GlmModel, starts: readonly number[]): Read<number[]> {
+const meansInside = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean => !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, beta)));
+
+/** The constant-only fit at the average, where the design's first column is the constant; null without one. */
+function constantFit(data: GlmData, model: GlmModel, average: number): number[] | null {
+  const constant = data.design[0];
+  if (constant === undefined || !constant.every((entry) => entry === 1)) return null;
+  return data.design.map((_, j) => (j === 0 ? model.link.link(average) : 0));
+}
+
+/** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
+ *  link) is halved back toward the constant-only fit, which is inside it. */
+function irls(data: GlmData, model: GlmModel, starts: readonly number[], average: number): Read<number[]> {
   const first = irlsStep(data, model, starts.map(model.link.link));
   if (isSpreadsheetErrorValue(first)) return first;
-  return isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, first))) ? NUM_ERROR : irlsFrom(data, model, first, null, MAX_ITERATIONS);
+  if (meansInside(data, model, first)) return irlsFrom(data, model, first, null, MAX_ITERATIONS);
+  const inside = constantFit(data, model, average);
+  const moved = inside !== null && meansInside(data, model, inside) ? dampedMove(data, model, inside, first, null, MAX_HALVINGS) : null;
+  return moved === null ? NUM_ERROR : irlsFrom(data, model, moved, null, MAX_ITERATIONS);
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -167,7 +182,7 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
  *  where the observed curvature is not positive definite. */
 function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, beta: readonly number[]): { accepted: boolean; step: number[] | null } {
   const etas = etasAt(data.design, beta);
-  const terms = etas.map((eta, row) => observed.terms(data.ys[row] ?? 0, model.link.mean(eta), data.weights[row] ?? 1));
+  const terms = etas.map((eta, row) => observed.terms(data.ys[row] ?? 0, eta, model.link.mean(eta), data.weights[row] ?? 1));
   const curvature = information(
     data.design,
     terms.map((term) => term.curvature),
@@ -179,7 +194,7 @@ function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, 
   const step = covariance.map((row) =>
     dot(
       row,
-      data.design.map((column) => dot(column, rowScores)),
+      data.design.map((column) => exactDot(column, rowScores)),
     ),
   );
   const corrections = etasAt(data.design, step);
@@ -199,13 +214,11 @@ function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, 
 const totalLogLikelihood = ({ family }: GlmModel, data: GlmData, means: readonly number[]): number =>
   sum(data.ys.map((y, row) => family.logLikelihood(y, means[row] ?? 1, data.weights[row] ?? 1, 1)));
 
-/** Whether the likelihood is still rising along `step` at `candidate`: the observed score along the step's move of
- *  each row. A sign stays readable where the gain itself is below what two likelihood totals can resolve. */
-function stillRising(data: GlmData, model: GlmModel, observed: ObservedModel, candidate: readonly number[], step: readonly number[]): boolean {
+/** The observed score along `step` at `candidate`: the likelihood's slope at the end of the move. */
+function endSlope(data: GlmData, model: GlmModel, observed: ObservedModel, candidate: readonly number[], step: readonly number[]): number {
   const moves = etasAt(data.design, step);
   const etas = etasAt(data.design, candidate);
-  const slope = sum(etas.map((eta, row) => observed.terms(data.ys[row] ?? 0, model.link.mean(eta), data.weights[row] ?? 1).score * (moves[row] ?? 0)));
-  return slope >= 0;
+  return sum(etas.map((eta, row) => observed.terms(data.ys[row] ?? 0, eta, model.link.mean(eta), data.weights[row] ?? 1).score * (moves[row] ?? 0)));
 }
 
 /** beta moved along step, halved until its means are inside the range and the likelihood rises along the whole move;
@@ -222,7 +235,14 @@ function improvingMove(
   const candidate = beta.map((value, j) => value + (step[j] ?? 0));
   const means = meansOf(model, etasAt(data.design, candidate));
   const inside = !isSpreadsheetErrorValue(here) && !isSpreadsheetErrorValue(means);
-  if (inside && (stillRising(data, model, observed, candidate, step) || totalLogLikelihood(model, data, means) > totalLogLikelihood(model, data, here)))
+  if (
+    inside &&
+    moveRises(
+      observed.concave,
+      endSlope(data, model, observed, candidate, step),
+      totalLogLikelihood(model, data, means) - totalLogLikelihood(model, data, here),
+    )
+  )
     return candidate;
   return halvings === 0
     ? null
@@ -252,7 +272,7 @@ function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: 
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = weightedAverage(data);
   const starts = data.ys.map((y) => model.family.start(y, average));
-  const settledCoefficients = irls(data, model, starts);
+  const settledCoefficients = irls(data, model, starts, average);
   if (isSpreadsheetErrorValue(settledCoefficients)) return settledCoefficients;
   const coefficients = interiorFit(data, model, settledCoefficients, MAX_POLISHING_STEPS);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;

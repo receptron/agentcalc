@@ -22,6 +22,12 @@ edge, and only rounding decided which side it landed.
   takes observed Newton steps, halved until they stay inside the range and the likelihood rises (read from the
   directional score where totals cannot resolve the gain), for a bounded number of steps. A curvature that is not
   positive definite, or no improving step, is `#NUM!`.
+- Round 3: the score sums are taken exactly (`exactDot`), so the rounding allowance bounds only each term's own
+  rounding; the binomial log link's terms take 1 − μ from η (`expm1`); y/μ² is divided twice; the negative
+  binomial's curvature is factored so it does not cancel; a first IRLS step that leaves the range is halved back
+  toward the constant-only fit; the directional rise certifies a move only for a concave likelihood
+  (`moveRises`). The negative binomial's identity link is not concave, so its answer is a local maximum, as
+  statsmodels' — the docs say so rather than searching the edge for a higher one.
 - Earlier rounds tried a mean within the predictor's rounding of the edge, score stationarity relative to each
   row's room, and per-row mean settling under Fisher scoring. Review defeated each: IRLS settles true edge maxima
   far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and
@@ -46,5 +52,6 @@ MNLOGIT, ORDLOGIT and COXPH keep their own fits and stay with #545.
   differential's tolerance. New answers where main was `#NUM!` match the interior maximum found independently with mpmath;
   new `#NUM!` where main answered are maxima main left with a mean just below 1 on a row of all successes.
 - Disabling the acceptance, its rounding floor, its edge-crossing guard, the polishing, its directional rise, the
-  log link's parts, the score sums' rounding, the hand-over at the iteration limit, or the definiteness test each
-  turns a test red.
+  log link's parts, the score sums' rounding, the hand-over at the iteration limit, the definiteness test, the
+  binomial's upper edge, the exact score sums, the twice-divided ratio, the log link's expm1, the factored negative
+  binomial curvature, the start fallback, or the concavity condition each turns a test red.

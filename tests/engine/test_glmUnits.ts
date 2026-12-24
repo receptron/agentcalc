@@ -5,6 +5,7 @@ import {
   CORRECTION_SHARE,
   correctionAccepted,
   correctionRounding,
+  moveRises,
   observedFor,
   positiveDefinite,
   predictorRounding,
@@ -35,6 +36,15 @@ const TINY_OUTCOME = 1e-8;
 // How far the zero-multiplier case is moved off its boundary maximum, inward and outward.
 const PERTURBATIONS = [1e-4, 1e-6];
 const NONDEFAULT_ALPHA = 0.3;
+// Codex's boundary rows, each repeated so a plain score sum's rounding would cross the edge.
+const REPEATS = 50;
+// Outcomes and counts at the far ends of the doubles, where a squared mean overflows or underflows.
+const HUGE_COUNT = 1e155;
+const TINY_COUNT = 1e-160;
+const LARGE_COUNT = 1e16;
+const MANY_TRIALS = 1e9;
+// A log-link predictor so far below 0 that 1 − e^η rounds to 1.
+const FAR_PREDICTOR = -200;
 // A score or curvature near the edge holds its limit to the rounding of 1 − EDGE_MEAN.
 const LIMIT_TOLERANCE = 1e-11;
 // Unit score sums carry only a few ulps of rounding.
@@ -96,14 +106,14 @@ describe("GLM's fit in any units of x", () => {
 /** The rows y, x·s (and the binomial's trials beside its raw successes), as one table. */
 const scaledRows = (ys: readonly number[], scale: number, trials?: number): number[][] =>
   ys.map((y, row) => (trials === undefined ? [y, row * scale] : [y, row * scale, trials]));
-const firstCellOf = (formula: string, rows: number[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
 const BINOMIAL_IDENTITY = '=GLM(A1:A6,B1:B6,"binomial","identity",,,,C1:C6)';
 const POISSON_IDENTITY_4 = '=GLM(A1:A4,B1:B4,"poisson","identity")';
 
 function expectAtEveryScale(verdict: "#NUM!" | "fit", formula: string, rowsAt: (scale: number) => number[][]): void {
   EDGE_SCALES.forEach((scale) => {
-    const first = firstCellOf(formula, rowsAt(scale));
-    assert.equal(verdict === "#NUM!" ? first : first !== "#NUM!" && verdict, verdict, `${formula} at ${scale}: ${String(first)}`);
+    const table = spilledBeside(formula, rowsAt(scale));
+    const answered = verdict === "#NUM!" ? table[0]?.[0] : Number.isFinite(table[1]?.[COEFFICIENT_COLUMN]) && verdict;
+    assert.equal(answered, verdict, `${formula} at ${scale}: ${JSON.stringify(table[0])} ${JSON.stringify(table[1])}`);
   });
 }
 
@@ -171,6 +181,47 @@ describe("GLM's maximum on the edge, or just inside it", () => {
     expectAtEveryScale("fit", '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)', nearAll);
     expectUnitFree('=GLM(A1:A6,B1:B6,"gamma","identity")', (scale) => COUNTS.map((y, row) => [TINY_OUTCOME * y, (row + 1) * scale]), SLOPE_ROW_WITH_CONSTANT);
   });
+});
+
+describe("GLM's fits that rounding could carry across the edge", () => {
+  it("is #NUM! for repeated boundary rows in either order, the score sums taken without their rounding", () => {
+    const blocks = [0, 5, 4, 3].map((y, x) => Array.from({ length: REPEATS }, () => [y, x]));
+    const formula = `=GLM(A1:A${4 * REPEATS},B1:B${4 * REPEATS},"poisson","identity")`;
+    expectAtEveryScale("#NUM!", formula, (scale) => blocks.flat().map(([y = 0, x = 0]) => [y, x * scale]));
+    expectAtEveryScale(
+      "#NUM!",
+      formula,
+      (scale) => blocks[0]?.flatMap((_, k) => blocks.map((block) => [block[k]?.[0] ?? 0, (block[k]?.[1] ?? 0) * scale])) ?? [],
+    );
+  });
+
+  it("starts inside the range where IRLS's first step puts a mean exactly on the edge", () => {
+    const outcomes = [0, 0, 1, 0, 0, 0, 0, 0, 1, 1];
+    const formula = '=GLM(A1:A10,B1:B10,"binomial","identity")';
+    expectAtEveryScale("fit", formula, (scale) => scaledRows(outcomes, scale));
+    expectAtEveryScale("fit", formula, (scale) =>
+      scaledRows(
+        outcomes.map((y) => 1 - y),
+        scale,
+      ),
+    );
+  });
+
+  it("is #NUM! for the binomial's log link where every outcome is a failure", () => {
+    expectAtEveryScale("#NUM!", '=GLM(A1:A6,B1:B6,"binomial","log")', (scale) => scaledRows([0, 0, 0, 0, 0, 0], scale));
+  });
+
+  it("fits the binomial's log link near 1 where every row holds both outcomes", () => {
+    const rows = (scale: number): number[][] => [MANY_TRIALS - 1, 3e8, 4e8].map((successes, x) => [successes, x * scale, MANY_TRIALS]);
+    expectAtEveryScale("fit", '=GLM(A1:A3,B1:B3,"binomial","log",,,,C1:C3)', rows);
+  });
+
+  it("fits counts whose squared mean leaves the doubles, and large negative binomial counts", () => {
+    [HUGE_COUNT, TINY_COUNT].forEach((count) =>
+      expectAtEveryScale("fit", '=GLM(A1:A3,B1:B3,"poisson","identity",FALSE)', (scale) => [0, 1, 2].map(() => [count, scale])),
+    );
+    expectAtEveryScale("fit", '=GLM(A1:A3,B1:B3,"negativebinomial","identity",FALSE)', (scale) => [0, 1, 2].map(() => [LARGE_COUNT, scale]));
+  });
 
   it("fits groups a row's absent coefficient does not reach, whatever the other column's units", () => {
     [1, 2].forEach((scale) => {
@@ -199,11 +250,13 @@ describe("the observed correction", () => {
 
   it("keeps the binomial's curvature finite at the edge, where Fisher's information is not", () => {
     const binomial = observedFor("binomial", "identity", DEFAULT_ALPHA);
-    const nearOne = binomial?.terms(1, 1 - EDGE_MEAN, 1);
+    const nearOne = binomial?.terms(1, Math.log1p(-EDGE_MEAN), 1 - EDGE_MEAN, 1);
     assert.ok(Math.abs((nearOne?.curvature ?? 0) - 1) < LIMIT_TOLERANCE && Math.abs((nearOne?.score ?? 0) - 1) < LIMIT_TOLERANCE, JSON.stringify(nearOne));
-    assert.deepEqual(observedFor("poisson", "identity", DEFAULT_ALPHA)?.terms(0, EDGE_MEAN, 1), { score: -1, curvature: 0 });
+    assert.deepEqual(observedFor("poisson", "identity", DEFAULT_ALPHA)?.terms(0, EDGE_MEAN, EDGE_MEAN, 1), { score: -1, curvature: 0 });
     assert.equal(observedFor("binomial", "log", DEFAULT_ALPHA)?.edgeDistance(-EDGE_MEAN), EDGE_MEAN);
-    assert.ok((observedFor("negativebinomial", "identity", DEFAULT_ALPHA)?.terms(0, 1, 1).curvature ?? 0) < 0);
+    const farFromOne = observedFor("binomial", "log", DEFAULT_ALPHA)?.terms(0, FAR_PREDICTOR, Math.exp(FAR_PREDICTOR), 1);
+    assert.ok((farFromOne?.score ?? 0) < 0 && (farFromOne?.curvature ?? 0) > 0, JSON.stringify(farFromOne));
+    assert.ok((observedFor("negativebinomial", "identity", DEFAULT_ALPHA)?.terms(0, 1, 1, 1).curvature ?? 0) < 0);
   });
 });
 
@@ -262,6 +315,16 @@ describe("the observed correction's acceptance", () => {
       rounding.every((value) => value > 0 && value < UNIT_SUM_ROUNDING),
       JSON.stringify(rounding),
     );
+  });
+});
+
+describe("a move that raises the likelihood", () => {
+  it("takes a gain, or a rising end slope only where the likelihood is concave", () => {
+    assert.equal(moveRises(false, -1, 1), true);
+    assert.equal(moveRises(true, 0, 0), true);
+    assert.equal(moveRises(false, 1, 0), false);
+    assert.equal(moveRises(true, -1, -1), false);
+    assert.equal(moveRises(true, Number.NaN, Number.NaN), false);
   });
 });
 
