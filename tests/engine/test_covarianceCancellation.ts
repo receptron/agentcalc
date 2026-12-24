@@ -1,8 +1,9 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
 // exact scores and the design is within their work budget: every variance is then a sum of squares in the
 // coefficients' coordinates, the scores formed exactly before they are rounded; a weighted fit's from its unwhitened
-// data and weights. A Gram entry past the pieces budget is summed with Dot2's accuracy. Past the work budget, for
-// PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// data and weights, a panel's with effects from its data with the effects taken out exactly. A Gram entry past the
+// pieces budget is summed with Dot2's accuracy. Past the work budget, and for IV2SLS, the arithmetic is main's. The
+// reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
