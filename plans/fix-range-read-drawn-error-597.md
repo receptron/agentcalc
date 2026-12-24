@@ -18,8 +18,8 @@ Settle such an argument once, where the call reads it first, and write it into t
 - `src/engine/rangeSettlement.ts`: inside the evaluator's range-error check, in place order, a picked argument is settled
   only when `readsFirstAt` holds: every argument read before it is decided ahead (no draw, no clock), every call or
   callback it names is a built-in answering alike and drawing no chart (no Database call), and it is no error. So an earlier drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`).
-  Such an earlier argument is evaluated once for all the checks, its value kept for the call (`errorReadOnce`, by
-  `readKeeping`'s rule). The place is decided once through `decidedReading`, `argumentReading` with every choice read
+  Such an earlier argument is evaluated once for all the checks, its value kept for the call (`errorReadOnce`) when it
+  is no error or table, drew nothing and names only pure functions (`callsOnlyPureFunctions`). The place is decided once through `decidedReading`, `argumentReading` with every choice read
   as decided (the classification that reads back a whole choice whose deciding evaluated a range would decide again):
   - a reference its choice picks is handed to the call as that reference;
   - an error is the place's error, in the range-error order (`SUMIF(E,1,INDEX(S!A1:A2,99))` is E's error);

@@ -28,6 +28,13 @@ export const keepsValue = (text: string, keptCall: (name: string) => boolean): b
     return written.callOpen === -1 || (keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
   });
 
+const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
+
+/** Whether every call or callback `text` names is a built-in answering alike and drawing no chart, so evaluating it
+ *  again changes nothing (`keepsValue` without its refusal of every bare name). */
+export const callsOnlyPureFunctions = (text: string): boolean =>
+  writtenNames(text).every((written) => (written.callOpen === -1 && !isBareName(written)) || isPureCall(written.name.toUpperCase()));
+
 /** Whether a call's value may be kept: a built-in function that reads no formula text from cells, as a database
  *  function's computed criteria do (a criteria cell may draw a chart). */
 export const keptCall = (name: string): boolean => {

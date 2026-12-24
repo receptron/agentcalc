@@ -3,8 +3,8 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
-import { scalarOf } from "./cellArray";
+import { callsOnlyPureFunctions, keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
+import { randomCallsMade } from "./randomCalls";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { answersTable, functionRegistry, isRangeWithNonReferenceText } from "./registry";
 import type { SettlingTests } from "./rangeErrorReads";
@@ -42,17 +42,24 @@ function errorOfArgument(arg: string, context: EvaluatorContext): SpreadsheetErr
   }
 }
 
+/** `text`'s value, kept in `values` when it is no error or table, drew nothing and names only pure functions. */
+function keptWhenPure(text: string, context: EvaluatorContext, values: Map<string, FormulaValue>): CellValue {
+  const drawsBefore = randomCallsMade(context.currentCell);
+  const value = context.evaluateFormula(text);
+  const pure = randomCallsMade(context.currentCell) === drawsBefore && callsOnlyPureFunctions(text) && !answersTable(text);
+  if (pure && !isSpreadsheetErrorValue(value)) values.set(keptKey(text), value);
+  return value;
+}
+
 /** The values of arguments read ahead of a call, by their text, so the call does not evaluate them again. */
 type ReadAhead = Map<string, CellValue>;
 
 /** `errorOfArgument` for the checks ahead of a call: an argument answering alike again is evaluated once, a value
- *  `readKeeping` permits kept in `values` under its key for the call's own reading (a table is left to the call). */
+ *  that is no error, drew nothing and names only pure functions kept in `values` under its key for the call's own
+ *  reading (a table is left to the call). */
 function errorReadOnce(context: EvaluatorContext, values: Map<string, FormulaValue>): (arg: string) => SpreadsheetErrorCode | undefined {
   const found = new Map<string, SpreadsheetErrorCode | undefined>();
-  const keep = (text: string) => (value: FormulaValue) => {
-    if (!answersTable(text)) values.set(keptKey(text), value);
-  };
-  const reading = { ...context, evaluateFormula: (text: string) => scalarOf(readKeeping(text, context.evaluateFormula, context.currentCell, keep(text))) };
+  const reading = { ...context, evaluateFormula: (text: string) => keptWhenPure(text, context, values) };
   return (arg) => {
     const key = keptKey(arg);
     if (!evaluatesAlike(key, (name) => functionRegistry.isBuiltIn(name))) return errorOfArgument(arg, context);

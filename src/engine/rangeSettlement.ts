@@ -4,9 +4,7 @@
  */
 import { decidedReading } from "./functions/chosenArgument";
 import { writtenValue } from "./aggregateCalculated";
-import { DRAWS_A_CHART, keptCall, keptKey } from "./computedRangeReads";
-import { answersAnew } from "./answersAlike";
-import { isBareName, writtenNames } from "./calledText";
+import { callsOnlyPureFunctions, keptKey } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
@@ -62,11 +60,6 @@ const readAheadOnce =
   (tests: SettlingTests) =>
   (earlier: string): boolean =>
     tests.decidedAhead(earlier) && callsOnlyPureFunctions(earlier);
-
-const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
-
-const callsOnlyPureFunctions = (text: string): boolean =>
-  writtenNames(blankedLiterals(text)).every((written) => (written.callOpen === -1 && !isBareName(written)) || isPureCall(written.name.toUpperCase()));
 
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it is decided ahead and none read as one value is an error (`readsFirstAt`). A settled argument is written

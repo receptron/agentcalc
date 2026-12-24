@@ -116,6 +116,13 @@ describe("a range argument that draws and is an error, beside charts and other c
     );
   });
 
+  it("calculates a lookup value handing a pure function to a helper once", () => {
+    ["MATCH(SUM(MAP({1},ABS)),RAND(),0)", "XLOOKUP(SUM(MAP({1},ABS)),RAND(),RAND(),42)"].forEach((formula) =>
+      ["MAP", "ABS"].forEach((name) => assert.equal(callsOf(name, `=${formula}`), 1, `${name} in ${formula}`)),
+    );
+    assert.equal(callsOf("RAND", "=MATCH(SUM(MAP({1},ABS)),RAND(),0)"), 1);
+  });
+
   it("fails with a calculation's error whose choice evaluates a range", () => {
     assert.equal(answer("=COUNTIF(IF(SUM(B1:B2)>-1,1/0,RAND()),1)"), "#DIV/0!");
     assert.equal(answer("=COUNTIF(IF(RAND()>0,1,2)/0,1)"), "#DIV/0!");
