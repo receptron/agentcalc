@@ -33,8 +33,8 @@ calculate more than the `LET` form, as on main.
 ## Verification
 
 - `tests/engine/test_trimRangeDrawnOnce.ts`: drawing choices of each kind take the `LET` form's draws and answer; a
-  picked operand (`SAMPLE`, a `MAP` callback, over constants or ranges, a drawn value beside a drawing mode) is
-  calculated once; a range decided
+  picked operand (`SAMPLE`, a `MAP` callback, over constants or ranges, a drawn value beside a drawing mode) takes the
+  `LET` form's draws; a pick holding a `:` keeps main's order ahead of a drawing mode (pinned); a range decided
   to an error answers it ahead of a refused mode; a reference a drawing choice picks, through `LET` too, is trimmed; a
   range that draws nothing reads as before; generated nested choices over arrays, `RAND()` and ranges, with modes that
   draw (seed printed, `TRIM_SEED` replays), take the `LET` form's draws, and where every leaf is an array, its answer.

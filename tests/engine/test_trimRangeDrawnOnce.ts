@@ -11,6 +11,8 @@ const TRIALS = 120;
 const LEAF_SHARE = 0.25;
 const MAX_DEPTH = 2;
 const SEPARATOR = "|";
+// main's answer and draws: the mode draws ahead of the pick, which the LET form draws first.
+const MAIN_ORDER_SAMPLE = ["72", 2];
 const DRAWS_SEEN = 20;
 const FIRST_DRAWS = String(answer(`=${Array.from({ length: DRAWS_SEEN }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`)).split(SEPARATOR);
 
@@ -67,7 +69,7 @@ describe("TRIMRANGE of a range that draws", () => {
     });
   });
 
-  it("calculates a picked operand once, ahead of a mode that draws", () => {
+  it("takes a picked operand's draws as the LET form, ahead of a mode that draws", () => {
     [
       ["IF(TRUE,SAMPLE({1;2;3;4;5},2),RAND())", ""],
       ["IF(TRUE,MAP({1;1},{100;100},RANDBETWEEN),RAND())", ""],
@@ -79,6 +81,10 @@ describe("TRIMRANGE of a range that draws", () => {
       const [formula, bound] = withAndBound((inner) => `SUM(${inner})`, range, modes);
       assert.deepEqual(measured(formula), measured(bound), formula);
     });
+  });
+
+  it("reads the whole range, as before, for a pick with a range operator, ahead of a mode that draws", () => {
+    assert.deepEqual(measured("SUM(TRIMRANGE(IF(TRUE,SAMPLE(A1:A5,2),RAND()),RAND()))"), MAIN_ORDER_SAMPLE);
   });
 
   it("answers a range decided to an error with that error, ahead of a mode it refuses", () => {
