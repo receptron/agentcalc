@@ -11,7 +11,11 @@ The rule takes the same products as the circular one, with SINH(uᵢ) and COSH(u
 - each factor to a whole power n ≥ 1, the powers summing to at most `MAX_TRIG_DEGREE`;
 - alone, or times an exact polynomial (then by parts, through the core table's SINH/COSH cycle).
 
-**Method.** The hyperbolic product-to-sum identities (A&S 4.5.37–4.5.39):
+Main already integrates one bare SINH or COSH, alone or times a polynomial; what it lacked is a product of two or more
+such factors in x, or one written to a whole power (`SINH(x)^2`, and `x*SINH(x)^1`, which the parts rule does not read;
+the circular rule now expands `x*SIN(x)^1` the same way). Factors free of x stand beside them as in the core table.
+
+**Method.** The hyperbolic product-to-sum identities (A&S §4.5):
 
 - sinh A·sinh B = ½(cosh(A + B) − cosh(A − B))
 - cosh A·cosh B = ½(cosh(A + B) + cosh(A − B))

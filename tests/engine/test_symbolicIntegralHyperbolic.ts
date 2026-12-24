@@ -20,6 +20,10 @@ describe("INTEG.TEXT's rule for powers and products of SINH and COSH", () => {
     // A lone SINH or COSH, or one times a polynomial, keeps the core table's text.
     assert.equal(integralOf("SINH(x)"), "COSH(x)");
     assert.equal(integralOf("x*COSH(x)"), "x*SINH(x) - COSH(x)");
+    // Written to the power 1 beside a polynomial, which the parts rule does not read, it is expanded; so for SIN and COS.
+    assert.equal(integralOf("x*SINH(x)^1"), "x*COSH(x) - SINH(x)");
+    assert.equal(integralOf("x*POWER(COSH(x), 1)"), "x*SINH(x) - COSH(x)");
+    assert.equal(integralOf("x*SIN(x)^1"), "-(x*COS(x)) + SIN(x)");
   });
 
   it("answers #N/A for a circular factor beside a hyperbolic one, a power that is not whole from 1, past the cap or an overflowing constant", () => {
@@ -36,6 +40,9 @@ describe("INTEG.TEXT's rule for powers and products of SINH and COSH", () => {
       // COSH(800) overflows, so the text would be #NUM! at every x, as the body is.
       "COSH(x)*COSH(x + 800)",
       "x*SINH(x - 400)*SINH(x + 400)",
+      // SINH(800) overflows too: the odd constant from SINH(A)·COSH(B), alone and times a polynomial.
+      "SINH(x)*COSH(x + 800)",
+      "x*SINH(x)*COSH(x + 800)",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 

@@ -610,8 +610,9 @@ function polynomialTrigSum(context: Context, p: Polynomial, terms: TrigTerm[]): 
 }
 
 /**
- * ∫ of a product of powers of SIN and COS of linear angles, through its product-to-sum expansion, alone or times an
- * exact polynomial; a polynomial times a single SIN or COS is left to the parts rule, whose text it keeps; else null.
+ * ∫ of a product of powers of SIN and COS, or of SINH and COSH, of linear angles, through its product-to-sum expansion,
+ * alone or times an exact polynomial; a polynomial times a single bare call is left to the parts rule, whose text it
+ * keeps (one written to the power 1 is expanded, as the parts rule does not read it); else null.
  */
 function trigProduct(context: Context, varying: Expr[]): Expr | null {
   const read = varying.map((node) => trigFactorOf(context, node));
@@ -619,7 +620,8 @@ function trigProduct(context: Context, varying: Expr[]): Expr | null {
   const degree = factors.reduce((sum, { power }) => sum + power, 0);
   const p = polynomialRest(context, varying, (k) => read[k] !== null);
   const alone = factors.length === varying.length;
-  const terms = factors.length === 0 || p === null || (!alone && degree < 2) ? null : linearizedTrigProduct(factors);
+  const bare = varying.every((node, k) => read[k] === null || powerParts(node) === null);
+  const terms = factors.length === 0 || p === null || (!alone && degree < 2 && bare) ? null : linearizedTrigProduct(factors);
   if (terms === null || p === null) return null;
   return alone ? trigSumIntegral(context, terms) : polynomialTrigSum(context, p, terms);
 }
@@ -630,8 +632,8 @@ function ratioProduct(context: Context, whole: Expr, varying: Expr[]): Expr | nu
 }
 
 /**
- * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS,
- * else one factor g(u) and the rest an exact polynomial.
+ * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS
+ * or of SINH and COSH, else one factor g(u) and the rest an exact polynomial.
  */
 function varyingProduct(context: Context, integrate: Integrate, varying: Expr[]): Expr | null {
   const whole = productOf(context.algebra, varying);

@@ -1,6 +1,6 @@
 /**
  * A product of powers of SIN and COS (or of SINH and COSH) of linear angles as an exact sum of SIN and COS (SINH and
- * COSH) of linear angles, by the product-to-sum formulas (Abramowitz & Stegun 4.3.31–4.3.33, 4.5.37–4.5.39), and that
+ * COSH) of linear angles, by the product-to-sum formulas (Abramowitz & Stegun 4.3.31–4.3.33 and §4.5), and that
  * sum integrated term by term. Pure.
  */
 
