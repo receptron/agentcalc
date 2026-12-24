@@ -79,6 +79,6 @@ export function weightedFit(
   const scaled = scaledRegression({ ...data, ys: times(data.ys, roots), columns: data.columns.map((column) => times(column, roots)) });
   const fit = fitRegression(scaled.data, withConstant, roots);
   const weighted = weightedTable(linestTable(fit, scaled.data, true), fit, scaled.data.ys, roots);
-  const table = robust ? robustLinestTable(weighted, fit, designOf(scaled.data, withConstant, roots), robust) : weighted;
+  const table = robust ? robustLinestTable(weighted, fit, designOf(scaled.data, withConstant, roots), scaled.data.ys, robust) : weighted;
   return { table: unscaledTable(table, scaled), residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant };
 }

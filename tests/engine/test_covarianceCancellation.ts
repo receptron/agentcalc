@@ -1,6 +1,7 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525): every variance is a sum of
-// squares in the coefficients' coordinates, the scores formed exactly before they are rounded. The reference
-// diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// squares in the coefficients' coordinates, the scores formed exactly before they are rounded within the work budget
+// and summed exactly in those coordinates past it. The reference diagonals are exact rationals from
+// tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -59,6 +60,25 @@ function assertNear(found: number[], expected: number[] | undefined, tolerance: 
 
 const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups, count: new Set(groups).size });
 
+// A block of this many columns, each one observation at this value, independent of the case's columns: it changes
+// neither the case's variances nor its uncorrected factors, but its units take the design past the exact scores' budget.
+const BLOCK_SIZE = 26;
+const BLOCK_VALUE = 0.1;
+
+/** The case with the independent block appended: zero rows and zero residuals for the case's columns, group 0. */
+function withIndependentBlock({ columns, residuals, groups }: Case): { columns: number[][]; residuals: number[]; groups: number[] } {
+  const count = residuals.length;
+  const padding = Array.from({ length: BLOCK_SIZE }, () => 0);
+  const block = Array.from({ length: BLOCK_SIZE }, (_, j) => Array.from({ length: count + BLOCK_SIZE }, (_cell, i) => (i === count + j ? BLOCK_VALUE : 0)));
+  return { columns: [...columns.map((column) => [...column, ...padding]), ...block], residuals: [...residuals, ...padding], groups: [...groups, ...padding] };
+}
+
+/** The case's own factor on its cluster or HAC reference: G/(G − 1)·(n − 1)/(n − k), or n/(n − k). */
+function referenceFactor({ columns, residuals, groups }: Case, kind: "cluster" | "hac"): number {
+  const [n, k, count] = [residuals.length, columns.length, new Set(groups).size];
+  return kind === "cluster" ? (count / (count - 1)) * ((n - 1) / (n - k)) : n / (n - k);
+}
+
 describe("a sandwich covariance beside cancelling terms (#525)", () => {
   it("has HC0-HC3 within rounding of the exact variances", () => {
     CASES.forEach((entry, index) => {
@@ -92,6 +112,32 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
     assert.equal(constant[2], ISSUE_CONSTANT_ERROR);
     assert.equal(typeof constant[3], "number");
     assert.equal(typeof constant[4], "number");
+  });
+});
+
+describe("a sandwich covariance past the exact scores' work budget (#525)", () => {
+  it("keeps the variances beside cancelling terms when an independent block's units take the design to doubles", () => {
+    CASES.forEach((entry, index) => {
+      const wide = withIndependentBlock(entry);
+      const own = (covariance: unknown, label: string): number[] => diagonalOf(covariance, label).slice(0, entry.columns.length);
+      assertNear(
+        own(robustCovariance(wide.columns, wide.residuals, false, "hc0"), `${index} hc0`),
+        entry.diagonals["hc0"],
+        RELATIVE_TOLERANCE.plain,
+        `case ${index} hc0`,
+      );
+      const cluster = scoreCovariance(wide.columns, wide.residuals, false, {
+        kind: "cluster",
+        groups: wide.groups,
+        count: new Set(wide.groups).size,
+        corrected: false,
+      });
+      const clusterReference = entry.diagonals["cluster"]?.map((value) => value / referenceFactor(entry, "cluster"));
+      assertNear(own(cluster, `${index} cluster`), clusterReference, RELATIVE_TOLERANCE.plain, `case ${index} cluster`);
+      const hac = scoreCovariance(wide.columns, wide.residuals, false, { kind: "hac", maxLags: HAC_LAGS, corrected: false });
+      const hacReference = entry.diagonals["hac"]?.map((value) => value / referenceFactor(entry, "hac"));
+      assertNear(own(hac, `${index} hac`), hacReference, RELATIVE_TOLERANCE.plain, `case ${index} hac`);
+    });
   });
 });
 

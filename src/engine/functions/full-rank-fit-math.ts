@@ -39,18 +39,20 @@ export const residualsOf = (ys: readonly number[], columns: readonly number[][],
 const scaled = (matrix: number[][], factor: number): number[][] => matrix.map((row) => row.map((value) => value * factor));
 
 /** (XᵀX)⁻¹ times Σe²/`divisor` for unadjusted; the sandwich of the scores (summed per group when
- *  clustered) for the rest, unscaled. */
+ *  clustered) for the rest, unscaled. `ys` is the response whose least-squares residuals on the design these are, or
+ *  null where they are another fit's (IV's structural residuals). */
 export function baseCovariance(
   design: number[][],
   residuals: readonly number[],
   withConstant: boolean,
   type: PanelCovariance,
   divisor: number,
+  ys: readonly number[] | null,
 ): Read<number[][]> {
   if (type.kind === "unadjusted") return scaled(inverseNormal(design, withConstant), dot([...residuals], [...residuals]) / divisor);
   const rule: ScoreRule =
     type.kind === "robust" ? { kind: "hac", maxLags: 0, corrected: false } : { kind: "cluster", groups: type.groups, count: type.count, corrected: false };
-  return scoreCovariance(design, residuals, withConstant, rule);
+  return scoreCovariance(design, residuals, withConstant, rule, ys ?? undefined);
 }
 
 /** A covariance times a factor, its error kept. */

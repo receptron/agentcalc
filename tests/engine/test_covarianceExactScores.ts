@@ -1,7 +1,7 @@
-// A sandwich covariance's scores are exact before they are rounded (#525): a small genuine one survives, a structural
-// zero stays 0, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way. The
-// Wald test reads its block as correlations, largest pivot first, and parallel scores give it a block singular to
-// rounding.
+// A sandwich covariance's scores are exact before they are rounded (#525), from the response's exact residuals where
+// it is given: a small genuine one survives, a structural zero stays 0 however the fitted residuals round, and neither
+// a reciprocal, a group sum nor a weighted square leaves the number range on the way. The Wald test reads its block as
+// correlations, largest pivot first, and parallel scores give it a block singular to rounding.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -41,7 +41,30 @@ const LONG_COUNT = 150_000;
 // Each sign's group sums to ±n/2, so 2(n/2)² / n².
 const TWO_CLUSTER_VARIANCE = 0.5;
 
+// Outcomes whose cell means need more digits than a double: the fitted residuals round, the exact ones cancel.
+const THIRDS_ROWS = [0, 1, 3, 0, 1, 3].map((y, row) => [y, row < 3 ? 0 : 1, row < 3 ? 1 : 2]);
+const SEVENS_ROWS = [7, 7, 5, 7, 0].map((y, row) => [y, row < 2 ? 0 : 1]);
+const SEVENS_TYPES = ["hc0", "hc1", "hc2", "hc3", "hac:0", "hac:1"];
+// Each cell of a two-by-two design is its own cluster, so every group's exact scores are 0.
+const CELL_OUTCOMES = [
+  [0, 1, 3],
+  [5, 6, 8],
+  [2, 2, 9],
+  [1, 4, 4],
+];
+const CELL_ROWS = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+].flatMap(([treated, post], cell) =>
+  (CELL_OUTCOMES[cell] ?? []).map((y) => [y, treated ?? 0, post ?? 0, cell + 1, ...[0, 1, 2, 3].map((other) => Number(other === cell))]),
+);
+
 const ones = (count: number): number[] => Array.from({ length: count }, () => 1);
+
+/** Each coefficient row's standard error and statistic. */
+const errorsAndStatistics = (table: readonly (readonly unknown[])[], count: number): unknown[][] => table.slice(1, 1 + count).map((row) => [row[2], row[3]]);
 
 const firstVariance = (covariance: unknown): number => {
   assert.ok(Array.isArray(covariance) && Array.isArray(covariance[0]), `${JSON.stringify(covariance)}`);
@@ -68,7 +91,27 @@ describe("a sandwich covariance's exact scores (#525)", () => {
     ];
     rules.forEach((rule) => assert.equal(firstVariance(scoreCovariance([ones(5), [0, 0, 0, 1, 1]], [0, 0, 0, 1, -1], true, rule)), 0, rule.kind));
   });
+});
 
+describe("a fitted response's exact residuals (#525)", () => {
+  it("gives a fitted constant that is an exact cell mean an error of 0 however the fitted residuals round", () => {
+    const [, clustered] = spilledBeside('=OLS(A1:A6,B1:B6,TRUE,FALSE,"cluster",C1:C6)', THIRDS_ROWS);
+    assert.deepEqual([clustered?.[2], clustered?.[3]], [0, "#NUM!"]);
+    SEVENS_TYPES.forEach((type) => {
+      const [, constant] = spilledBeside(`=OLS(A1:A5,B1:B5,TRUE,FALSE,"${type}")`, SEVENS_ROWS);
+      assert.deepEqual([constant?.[2], constant?.[3]], [0, "#NUM!"], type);
+    });
+  });
+
+  it("gives DID's and PANELOLS's clustered errors 0 where each cluster's exact scores are 0", () => {
+    const zeros = Array.from({ length: CELL_OUTCOMES.length }, () => [0, "#NUM!"]);
+    assert.deepEqual(errorsAndStatistics(spilledBeside("=DID(A1:A12,B1:B12,C1:C12,,D1:D12)", CELL_ROWS), zeros.length), zeros);
+    const panel = spilledBeside('=PANELOLS(A1:A12,E1:H12,D1:D12,,FALSE,FALSE,FALSE,"clustered",D1:D12)', CELL_ROWS);
+    assert.deepEqual(errorsAndStatistics(panel, zeros.length), zeros);
+  });
+});
+
+describe("a sandwich covariance's scores at the number range's ends (#525)", () => {
   it("forms a variance whose reciprocal of Σx² overflows, and one whose sums pass the largest double", () => {
     const tiny: ScoreRule[] = [
       { kind: "hac", maxLags: 0, corrected: false },

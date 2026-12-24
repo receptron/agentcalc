@@ -80,7 +80,7 @@ function ivFit(data: IvData, type: PanelCovariance): Read<IvFit> {
   const df = data.ys.length - coefficients.length;
   if (df <= 0) return NUM_ERROR;
   const residuals = residualsOf(data.ys, [...data.exog, ...data.endog], coefficients);
-  return { coefficients, residuals, covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length), df };
+  return { coefficients, residuals, covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length, null), df };
 }
 
 /** IV2SLS's summary: fewer instruments than endogenous columns is #VALUE!, a collinear design or no

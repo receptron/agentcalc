@@ -75,11 +75,16 @@ function isDidData({ treated, post, eventTimes }: DidData): boolean {
 }
 
 /** The coefficients' covariance and the t test's degrees of freedom. */
-function inferenceOf(design: number[][], residuals: readonly number[], type: PanelCovariance): { covariance: Read<number[][]>; degrees: number } {
+function inferenceOf(
+  design: number[][],
+  fitted: { ys: readonly number[]; residuals: readonly number[] },
+  type: PanelCovariance,
+): { covariance: Read<number[][]>; degrees: number } {
+  const { ys, residuals } = fitted;
   const [n, k] = [residuals.length, design.length];
-  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, n - k), degrees: n - k };
+  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, n - k, ys), degrees: n - k };
   const factor = (type.count / (type.count - 1)) * ((n - 1) / (n - k));
-  return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k), factor), degrees: type.count - 1 };
+  return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k, ys), factor), degrees: type.count - 1 };
 }
 
 /** y about its first value: y brought near 1 by 2^-scale, the deviations by a further 2^-second. */
@@ -141,7 +146,7 @@ function scaledTable(data: DidData, type: PanelCovariance): Read<CellValue[][]> 
   const design = designOf(units.data);
   const fit = fullRankFit(design.columns, units.data.ys, true);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  const { covariance, degrees } = inferenceOf(design.columns, fit.residuals, type);
+  const { covariance, degrees } = inferenceOf(design.columns, { ys: units.data.ys, residuals: fit.residuals }, type);
   const [header = [], ...rows] = coefficientTable("", { names: design.names, coefficients: fit.coefficients, covariance }, degrees);
   return [header, ...rows.map((row, k) => (k === 0 ? constantRow(row, units.y, degrees) : inYUnits(row, units.exponents[k] ?? 0)))];
 }

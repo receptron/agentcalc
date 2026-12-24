@@ -35,13 +35,20 @@ function clusteredExtra(effects: PanelEffects, groups: readonly number[], rank: 
 }
 
 /** The covariance of the within fit at linearmodels' debiased scale; no degrees of freedom left is #NUM!. */
-function panelCovariance(design: number[][], residuals: number[], type: PanelCovariance, effects: PanelEffects, rank: number): Read<number[][]> {
+function panelCovariance(
+  design: number[][],
+  fitted: { within: number[]; residuals: number[] },
+  type: PanelCovariance,
+  effects: PanelEffects,
+  rank: number,
+): Read<number[][]> {
+  const { within, residuals } = fitted;
   const n = residuals.length;
   const df = n - design.length - rank;
-  if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, df);
+  if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, df, within);
   const extra = type.kind === "clustered" ? clusteredExtra(effects, type.groups, rank) : rank;
   const effective = n - design.length - extra;
-  return effective <= 0 ? NUM_ERROR : scaledCovariance(baseCovariance(design, residuals, false, type, n), n / effective);
+  return effective <= 0 ? NUM_ERROR : scaledCovariance(baseCovariance(design, residuals, false, type, n, within), n / effective);
 }
 
 interface PanelFit {
@@ -62,7 +69,7 @@ function panelFit(data: PanelData, type: PanelCovariance): Read<PanelFit> {
   const df = data.ys.length - coefficients.length - rank;
   if (df <= 0) return NUM_ERROR;
   const residuals = residualsOf(within, design, coefficients);
-  return { coefficients, residuals, within, covariance: panelCovariance(design, residuals, type, data.effects, rank), df };
+  return { coefficients, residuals, within, covariance: panelCovariance(design, { within, residuals }, type, data.effects, rank), df };
 }
 
 /** R², the robust F and its p, the observations, entities, periods and residual degrees of freedom. */

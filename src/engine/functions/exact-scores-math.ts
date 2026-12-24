@@ -1,11 +1,12 @@
 /**
  * A least-squares fit's scores in the coefficients' coordinates, exactly as the doubles of the design and the factors
- * (residuals) define them, each then rounded to within two units in the last place. Every double is read bit for bit
- * as integer · 2^power, each column at one power, so XᵀX = P·G·P with G whole numbers and P = diag(2^powerⱼ). A sum s
- * of factor-weighted design rows, sⱼ = 2^powerⱼ·2^power_e·Sⱼ, then has the coefficients' coordinates (XᵀX)⁻¹s, whose
- * entry c is 2^(power_e − power_c)·Σⱼ adj(G)cⱼ·Sⱼ / det(G): one whole number over another. A score that is exactly 0
- * is 0, and one far smaller than the terms it cancels from keeps its digits. The BigInt work grows with the columns'
- * count and widths, so a caller asks isExactAffordable first. Pure.
+ * define them, each then correctly rounded. Every double is read bit for bit as integer · 2^power, each column at one
+ * power, so XᵀX = P·G·P with G whole numbers and P = diag(2^powerⱼ). The factors are the residuals as given, or, where
+ * the response is given, its exact residuals from the fit: 2^power_y·(det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ) / det(G). A sum s
+ * of factor-weighted design rows, sⱼ = 2^powerⱼ·2^power_e·Sⱼ / q, then has the coefficients' coordinates (XᵀX)⁻¹s,
+ * whose entry c is 2^(power_e − power_c)·Σⱼ adj(G)cⱼ·Sⱼ / (det(G)·q): one whole number over another. A score that is
+ * exactly 0 is 0, and one far smaller than the terms it cancels from keeps its digits. The BigInt work grows with the
+ * columns' count and widths, so a caller asks isExactAffordable first. Pure.
  */
 
 import { bitLength, dyadicOf } from "./dyadic-sum-math";
@@ -36,10 +37,18 @@ export interface ExactDesign {
   determinant: bigint;
 }
 
-/** Exact sums of factor-weighted design rows, Sⱼ per column, standing at 2^power. */
+/** Exact sums of factor-weighted design rows, Sⱼ per column, standing at 2^power over `denominator`. */
 export interface DesignSums {
   rows: bigint[][];
   power: number;
+  denominator: bigint;
+}
+
+/** Each observation's factor as a whole number at 2^power over `denominator`. */
+export interface ExactFactors {
+  integers: bigint[];
+  power: number;
+  denominator: bigint;
 }
 
 const sumOfProducts = (left: readonly bigint[], right: readonly bigint[]): bigint => left.reduce((sum, value, at) => sum + value * (right[at] ?? 0n), 0n);
@@ -89,6 +98,8 @@ const WORD_BITS = 64;
 const ELIMINATION_PRODUCTS = 2;
 // A score's dot product, its division and conversion cost about this many of its products.
 const SCORE_COST = 4;
+// A Gram entry's compensated product costs about this many word products per row of sums.
+const GRAM_COST = 1;
 
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
 
@@ -136,56 +147,83 @@ export function columnBits(values: readonly number[]): number {
   return Number.isFinite(top) ? Math.max(top - bottom + 1, 1) : 1;
 }
 
-/** Whether the exact scores of the columns, over `sumRows` rows of sums, are within the work budget: G's entries have
- *  at most twice a column's bits plus log₂ n, and its determinant k times that. */
-export function isExactAffordable(columns: readonly (readonly number[])[], sumRows: number): boolean {
+const wordsOf = (bits: number): number => bits / WORD_BITS + 1;
+
+/** What the exact scores are formed from: the design's columns, and the residuals or, where they are refitted, the
+ *  response. */
+export interface ExactInputs {
+  columns: readonly (readonly number[])[];
+  factors: readonly number[];
+  refitted: boolean;
+}
+
+/** Whether the exact scores, over `sumRows` rows of sums, are within the work budget: G's entries have at most twice a
+ *  column's bits plus log₂ n, and its determinant and adjugate k times that; a refitted residual's numerator is as wide
+ *  as the determinant beside the response's bits. Each score is k² products of the adjugate's width by its sum's. */
+export function isExactAffordable({ columns, factors, refitted }: ExactInputs, sumRows: number): boolean {
   const size = columns.length;
-  const count = columns[0]?.length ?? 0;
-  const entryBits = 2 * columns.reduce((widest, column) => Math.max(widest, columnBits(column)), 1) + Math.log2(count + 1);
-  const words = (size * entryBits) / WORD_BITS + 1;
-  const work = ELIMINATION_PRODUCTS * size ** 3 * words ** 2 + SCORE_COST * sumRows * size ** 2 * words;
-  return work <= EXACT_WORK_BUDGET;
+  const count = factors.length;
+  const widest = columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
+  const determinantBits = size * (2 * widest + Math.log2(count + 1));
+  const factorBits = columnBits(factors) + (refitted ? determinantBits + widest : 0);
+  const [determinantWords, sumWords] = [wordsOf(determinantBits), wordsOf(widest + factorBits + Math.log2(count + 1))];
+  const refitting = refitted ? count * size * determinantWords : 0;
+  const scores = SCORE_COST * sumRows * size ** 2 * determinantWords * sumWords + GRAM_COST * sumRows * size ** 2;
+  return ELIMINATION_PRODUCTS * size ** 3 * determinantWords ** 2 + refitting + scores <= EXACT_WORK_BUDGET;
 }
 
 /** The kept columns of the design read exactly, with G reduced, where that is within the work budget for `sumRows`
- *  rows of sums; null where it is not, or G is exactly singular. */
-export function affordableExactDesign(design: readonly number[][], kept: readonly boolean[], sumRows: number): ExactDesign | null {
+ *  rows of sums of `factors` (the response where `refitted`); null where it is not, or G is exactly singular. */
+export function affordableExactDesign(
+  design: readonly number[][],
+  kept: readonly boolean[],
+  sumRows: number,
+  factors: ExactInputs["factors"],
+  refitted: boolean,
+): ExactDesign | null {
   const columns = design.filter((_, column) => kept[column]);
-  return isExactAffordable(columns, sumRows) ? exactDesign(columns.map(wholeColumn)) : null;
+  return isExactAffordable({ columns, factors, refitted }, sumRows) ? exactDesign(columns.map(wholeColumn)) : null;
+}
+
+/** The residuals as given, read exactly over a denominator of 1. */
+export const givenResiduals = (residuals: readonly number[]): ExactFactors => ({ ...wholeColumn(residuals), denominator: 1n });
+
+/** The response's residuals from the exact fit on the design: whole-number numerators over det(G), so a residual that
+ *  is exactly 0, or a group's that cancel, are so whatever the fitted doubles' rounding. */
+export function refittedResiduals({ columns, adjugate, determinant }: ExactDesign, ys: readonly number[]): ExactFactors {
+  const y = wholeColumn(ys);
+  const moments = columns.map((column) => sumOfProducts(column.integers, y.integers));
+  const solution = adjugate.map((weights) => sumOfProducts(weights, moments));
+  const fitted = (i: number): bigint => columns.reduce((sum, column, j) => sum + (column.integers[i] ?? 0n) * (solution[j] ?? 0n), 0n);
+  return { integers: y.integers.map((value, i) => determinant * value - fitted(i)), power: y.power, denominator: determinant };
 }
 
 /** Each observation's design row times its factor, exactly. */
-export function designRows({ columns }: ExactDesign, factors: readonly number[]): DesignSums {
-  const read = wholeColumn(factors);
-  const rows = read.integers.map((factor, i) => columns.map((column) => (column.integers[i] ?? 0n) * factor));
-  return { rows, power: read.power };
+export function designRows({ columns }: ExactDesign, factors: ExactFactors): DesignSums {
+  const rows = factors.integers.map((factor, i) => columns.map((column) => (column.integers[i] ?? 0n) * factor));
+  return { rows, power: factors.power, denominator: factors.denominator };
 }
 
-// Below 2^WITHIN_POWER a whole number converts to a finite double, and the quotient of two such is a normal one.
-const WITHIN_POWER = 1000;
-const WITHIN = 1n << BigInt(WITHIN_POWER);
-// A whole number past 2^WITHIN_POWER keeps its top KEPT_BITS, far more than a double holds, before it converts.
-const KEPT_BITS = 64;
+// The whole-number quotient keeps at least this many bits, past a double's 53 and its rounding bit, so the remainder's
+// sticky bit beneath them makes the one conversion to a double the correctly rounded quotient.
+const QUOTIENT_BITS = 64;
 
-/** A positive whole number as a double times 2^power, exact below 2^WITHIN_POWER and to its top bits past it. */
-function asDouble(value: bigint): { mantissa: number; power: number } {
-  if (value < WITHIN) return { mantissa: Number(value), power: 0 };
-  const power = bitLength(value) - KEPT_BITS;
-  return { mantissa: Number(value >> BigInt(power)), power };
-}
-
-/** numerator / denominator · 2^power for a positive denominator, as a scaled number with no range limit: each whole
- *  number rounded to a double and their quotient rounded, so within two units in the last place. */
+/** numerator / denominator · 2^power for a positive denominator, as a scaled number with no range limit, correctly
+ *  rounded: the quotient taken in whole numbers to QUOTIENT_BITS, its remainder kept as a sticky bit, then rounded once. */
 export function scaledQuotient(numerator: bigint, denominator: bigint, power: number): ScaledNumber {
   if (numerator === 0n) return ZERO;
-  const top = asDouble(absolute(numerator));
-  const bottom = asDouble(denominator);
-  const quotient = top.mantissa / bottom.mantissa;
-  return normalised({ mantissa: numerator < 0n ? -quotient : quotient, exponent: power + top.power - bottom.power });
+  const top = absolute(numerator);
+  const shift = QUOTIENT_BITS + bitLength(denominator) - bitLength(top);
+  const [dividend, divisor] = shift >= 0 ? [top << BigInt(shift), denominator] : [top, denominator << BigInt(-shift)];
+  const sticky = dividend % divisor === 0n ? 0n : 1n;
+  const mantissa = Number(((dividend / divisor) << 1n) | sticky);
+  return normalised({ mantissa: numerator < 0n ? -mantissa : mantissa, exponent: power - shift - 1 });
 }
 
-/** Each row of sums in the coefficients' coordinates, every entry an exact quotient taken to within two units. */
-export const coefficientScores = (design: ExactDesign, { rows, power }: DesignSums): ScaledNumber[][] =>
+/** Each row of sums in the coefficients' coordinates, every entry an exact quotient correctly rounded. */
+export const coefficientScores = (design: ExactDesign, { rows, power, denominator }: DesignSums): ScaledNumber[][] =>
   rows.map((sums) =>
-    design.adjugate.map((weights, c) => scaledQuotient(sumOfProducts(weights, sums), design.determinant, power - (design.columns[c]?.power ?? 0))),
+    design.adjugate.map((weights, c) =>
+      scaledQuotient(sumOfProducts(weights, sums), design.determinant * denominator, power - (design.columns[c]?.power ?? 0)),
+    ),
   );
