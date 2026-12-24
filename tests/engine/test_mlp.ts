@@ -338,6 +338,24 @@ describe("MLP's arguments and refusals", () => {
     assert.deepEqual(startingWeights([nine.slice(0, 3), nine.slice(3, 6), nine.slice(6)], nine.length), VALUE_ERROR);
   });
 
+  it("defaults activation to relu and part to weights", () => {
+    const fit = (activation: string, part: string): CellValue[][] => answer(`=MLP({-1;1},{0;1},1,{1,1,0,0},${activation},${part})`, [[0]]);
+    assert.deepEqual(fit("", '"loss"'), fit('"relu"', '"loss"'));
+    assert.notDeepEqual(fit("", '"loss"'), fit('"identity"', '"loss"'));
+    assert.deepEqual(fit('"relu"', ""), fit('"relu"', '"weights"'));
+    assert.equal(fit('"relu"', '"weights"').length, 4);
+  });
+
+  it("answers #NUM! when no observation is left", () => {
+    assert.deepEqual(
+      answer('=MLP(A1:A2,B1:B2,1,{1,1,0,0},,,"regression")', [
+        [1, ""],
+        ["", 2],
+      ]),
+      [["#NUM!"]],
+    );
+  });
+
   it("predicts the known rows in order when new_x is left out", () => {
     assert.deepEqual(answer("=MLP.PREDICT({-1;1},{0;1},1,{1,1,0,0})", [[0]]), [[0], [1]]);
   });
