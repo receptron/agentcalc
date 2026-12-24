@@ -51,6 +51,8 @@ describe("nothing inside ISOMITTED draws", () => {
     ["ISERROR(1ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
     ["ISERROR(ISOMITTED (OFFSET(A1,RAND(),0)))", 1, true],
     ["ISERROR($ISOMITTED(OFFSET(A1,RAND(),0)))", 1, false],
+    // Two arguments are refused, as on main, after the evaluator reads them.
+    ["ISOMITTED(OFFSET(A1,RAND(),0),)", 1, false],
     // Nothing outside ISOMITTED is read differently: the formula's other choices and draws are main's.
     ['SUM(ISOMITTED(A1:IF(TRUE,A2,A3)),RAND(),INDIRECT("A"&RANDBETWEEN(1,2)))', 2, 1.8268841565586627],
     ["ROWS(FILTER(A1:A2,ISOMITTED(A1:IF(TRUE,A2,A3))+{0;0},A1:INDEX(A1:A12,3)))", 0, 3],
@@ -89,20 +91,36 @@ describe("ISOMITTED's argument is text, never read", () => {
     ].forEach((formula) => assert.equal(answer(`=${formula}`), false, formula));
   });
 
-  it("is TRUE only for an omitted parameter written alone; a choice naming one is FALSE (main: TRUE beside a union)", () => {
-    assert.equal(answer("=LAMBDA(x,ISOMITTED(x))()"), true);
-    assert.equal(answer("=LAMBDA(x,ISOMITTED(( x )))()"), true);
-    assert.equal(answer("=LAMBDA(x,ISOMITTED(IF(TRUE,x)))()"), false);
-    assert.equal(answer("=LAMBDA(x,ISOMITTED(IF(TRUE,x,(A1,B1))))()"), false);
-    assert.equal(answer("=LAMBDA(x,ISOMITTED(-x))()"), false);
+  it("is as main for a parameter, a binding of its name and anything substitution may make one", () => {
+    const cases: readonly (readonly [string, unknown])[] = [
+      ["LAMBDA(x,ISOMITTED(x))()", true],
+      ["LAMBDA(x,ISOMITTED(( x )))()", true],
+      ["LAMBDA(x,ISOMITTED(+(x)))()", true],
+      ["LAMBDA(x,LET(f,LAMBDA(t,t),ISOMITTED(f(x))))()", true],
+      ["LAMBDA(x,ISOMITTED(LAMBDA(y,y)(x)))()", true],
+      ["LAMBDA(x,ISOMITTED(IF(TRUE,x)))()", false],
+      ["LAMBDA(x,ISOMITTED(-x))()", false],
+      ["LET(ISOMITTED,LAMBDA(t,42),ISOMITTED(1))", 42],
+      ["LET(ISOMITTED,LAMBDA(t,t),ISOMITTED(5))", 5],
+    ];
+    cases.forEach(([formula, expected]) => assert.deepEqual(answer(`=${formula}`), expected, formula));
   });
 
-  it("answers as FALSE written there does, also where main read the call another way (main: TRUE)", () => {
-    assert.deepEqual(answer('=AND("a"&ISOMITTED("t"),TRUE)'), answer('=AND("a"&FALSE,TRUE)'));
+  it("stays a call, so what reads it reads a calculated FALSE as on main", () => {
+    [
+      "COUNT(ISOMITTED(1))",
+      "AVERAGE(ISOMITTED(1),2)",
+      "VAR(ISOMITTED(1),2)",
+      "AGGREGATE(9,4,ISOMITTED(1))",
+      'OR("a"&ISOMITTED(1),TRUE)',
+      'AND("a"&ISOMITTED(1),TRUE)',
+    ].forEach((formula) => assert.deepEqual(answer(`=${formula}`), answer(`=${formula.replace("ISOMITTED(1)", "ISOMITTED(OFFSET(A1,RAND(),0))")}`), formula));
+    assert.equal(answer("=COUNT(ISOMITTED(OFFSET(A1,RAND(),0)))"), 0);
   });
 
   it("keeps an argument count ISOMITTED refuses", () => {
     assert.deepEqual(answer("=ISOMITTED()"), answer("=ISOMITTED(1,2)"));
     assert.equal(answer("=ISOMITTED(,)"), false);
+    assert.deepEqual(answer("=ISOMITTED(1)+IſOMITTED(1)"), answer("=IſOMITTED(1)"));
   });
 });
