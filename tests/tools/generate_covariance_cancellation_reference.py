@@ -14,7 +14,8 @@ XᵀWX and its leverages wᵢ·xᵢᵀ(XᵀWX)⁻¹xᵢ, with eᵢ the unwhitene
 
 The panel cases are PanelOLS fits with entity effects, period effects or both: y and the regressors are projected off
 the effects' indicators in exact rationals, and the robust and entity-clustered sandwiches of the within fit are scaled
-by n/(n - k - the effects' rank), the rank dropped for clusters that nest the one effect, as linearmodels' debiased fit.
+by n/(n - k - the effects' df count), the count dropped for clusters that nest the one effect, as linearmodels' debiased
+fit; with both effects the count is entities + periods - 1 however many parts the panel falls into.
 
 The IV cases are IV2SLS fits, a constant and maybe an exogenous regressor beside one endogenous one and one or two
 excluded instruments: the projections and the structural residuals are exact rationals, and the robust and clustered
@@ -275,11 +276,11 @@ def panel_cases(rng):
     specs = [(PANEL_EFFECTS[index % len(PANEL_EFFECTS)], 1) for index in range(PANEL_CASES)]
     for effects, blocks in specs + [("both", PANEL_BLOCKS)] * PANEL_SPLIT_CASES:
         case = panel_case(rng, effects, blocks)
-        dummies, rank = panel_dummies(case["entities"], case["times"], case["effects"])
+        dummies, effect_df = panel_dummies(case["entities"], case["times"], case["effects"])
         fitted = within_fit(case["columns"], case["ys"], dummies)
         n = len(case["ys"])
-        extra = {"robust": rank, "clustered": 0 if case["effects"] == "entity" else rank}
-        if fitted is None or n - len(case["columns"]) - rank <= 0:
+        extra = {"robust": effect_df, "clustered": 0 if case["effects"] == "entity" else effect_df}
+        if fitted is None or n - len(case["columns"]) - effect_df <= 0:
             continue
         cases.append({**case, "diagonals": panel_diagonals(*fitted, case["entities"], extra)})
     return cases
