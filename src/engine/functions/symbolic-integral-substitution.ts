@@ -8,8 +8,8 @@
  *   e = 1, F = LN|t|).
  * F is written over the body's own g; a SQRT or a power that is not whole the body divides by is kept as written, and a
  * whole one becomes g to a whole power, so F has a value wherever the body does, within the double range of its steps
- * and the SEC and CSC gaps of symbolic-integral-tangent.ts. Pure: it only builds expressions with
- * the writer it is given.
+ * and the SEC and CSC gaps of symbolic-integral-tangent.ts. Where none fits and `roots` is on, a polynomial times or over
+ * the SQRT of a quadratic is tried (symbolic-integral-quadratic-root.ts). Pure: it only builds expressions with the writer it is given.
  */
 
 import type { Fraction } from "./rational-math";
@@ -31,20 +31,15 @@ import {
   type RaisedPower,
 } from "./symbolic-integral-table";
 import { isSubstitutedInner, substitutionScale } from "./substitution-math";
+import { quadraticRootProduct, quadraticRootQuotient, type QuadraticRootProductTools } from "./symbolic-integral-quadratic-root";
 
 const TWO = fraction(2n);
 
-export interface SubstitutionTools {
-  algebra: ExactWriter;
-  mentions: (node: Expr) => boolean;
-  /** A node as an exact polynomial in x with coefficients below 10^15, else null. */
-  polynomialOf: (node: Expr) => RationalPolynomial | null;
-  /** An exponent free of x as an exact fraction below 10^15; null where it is whole but the engine's is not. */
-  exponentOf: (node: Expr) => Fraction | null;
+export interface SubstitutionTools extends QuadraticRootProductTools {
+  /** Whether a polynomial times or over SQRT of a quadratic is tried where the substitution declines. */
+  roots: boolean;
   /** Whether c^t has the antiderivative c^t/LN(c), c being a number other than 0 and 1 exactly and as evaluated. */
   isExponentialBase: (base: Expr) => boolean;
-  /** The factors other than the one at `taken`, multiplied, as an exact nonzero polynomial; else null. */
-  rest: (varying: Expr[], taken: number) => RationalPolynomial | null;
 }
 
 /** f(g) with the polynomial g, and k·F(g) written for a scale k. */
@@ -140,12 +135,13 @@ export function substitutionProduct(tools: SubstitutionTools, varying: Expr[]): 
   });
   const [only] = found;
   const r = found.length === 1 && only !== undefined ? tools.rest(varying, only.at) : null;
-  return r === null || only === undefined ? null : substituted(only.composite, r);
+  return (r === null || only === undefined ? null : substituted(only.composite, r)) ?? (tools.roots ? quadraticRootProduct(tools, varying) : null);
 }
 
 /** ∫ numerator/divisor: an exact polynomial r = k·g′ over SQRT(g) or a constant power of g, the first reading that fits; else null. */
 export function substitutionQuotient(tools: SubstitutionTools, numerator: Expr, divisor: Expr): Expr | null {
   const composites = reciprocalCompositesOf(tools, divisor);
   const r = composites.length === 0 ? null : tools.polynomialOf(numerator);
-  return r === null ? null : composites.reduce<Expr | null>((found, composite) => found ?? substituted(composite, r), null);
+  const found = r === null ? null : composites.reduce<Expr | null>((found, composite) => found ?? substituted(composite, r), null);
+  return found ?? (tools.roots ? quadraticRootQuotient(tools, numerator, divisor) : null);
 }
