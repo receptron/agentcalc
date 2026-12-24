@@ -35,17 +35,20 @@ function residualWeights(residuals: readonly number[], hats: readonly number[], 
   return squares.map((square, row) => square / (1 - (hats[row] ?? 0)) ** power);
 }
 
-/** The sandwich's middle in the basis' coordinates: Σᵢ ωᵢ basisⱼᵢ basisₗᵢ / (Dⱼ Dₗ). */
-const middle = (basis: readonly number[][], squaredLengths: readonly number[], weights: readonly number[]): number[][] =>
-  basis.map((left, j) =>
-    basis.map(
-      (right, l) =>
-        dot(
-          left.map((value, row) => value * (weights[row] ?? 0)),
-          right,
-        ) /
-        ((squaredLengths[j] ?? 1) * (squaredLengths[l] ?? 1)),
-    ),
+/** Each observation's basisⱼᵢ · factorᵢ / Dⱼ taken into the coefficients' coordinates by R⁻¹. Summed there, a
+ *  variance is a sum of squares, so a small one is not lost among larger terms that cancel. */
+export function coefficientScores(fit: { basis: number[][]; squaredLengths: number[]; r: number[][] }, factors: readonly number[]): number[][] {
+  const toCoefficients = unitUpperInverse(fit.r);
+  return factors.map((factor, row) => {
+    const score = fit.basis.map((column, j) => ((column[row] ?? 0) * factor) / (fit.squaredLengths[j] ?? 1));
+    return toCoefficients.map((weights) => dot(weights, score));
+  });
+}
+
+/** Σᵢ ωᵢ uᵢ uᵢᵀ over the scores u. */
+const weightedOuterSum = (scores: readonly number[][], weights: readonly number[], size: number): number[][] =>
+  Array.from({ length: size }, (_, j) =>
+    Array.from({ length: size }, (_cell, l) => scores.reduce((sum, score, i) => sum + (weights[i] ?? 0) * (score[j] ?? 0) * (score[l] ?? 0), 0)),
   );
 
 /** A·M·Aᵀ. */
@@ -65,12 +68,19 @@ export function congruent(a: readonly number[][], m: readonly number[][]): numbe
 /** The robust covariance of the kept coefficients, in the design's order; no residual degrees of
  *  freedom, or HC2 and HC3 with a leverage of 1, is #NUM!. */
 export function robustCovariance(design: number[][], residuals: readonly number[], withConstant: boolean, type: RobustType): Read<number[][]> {
-  const { basis, squaredLengths, r } = orthogonalise(design, withConstant);
-  const df = residuals.length - basis.length;
+  const fit = orthogonalise(design, withConstant);
+  const df = residuals.length - fit.basis.length;
   if (df <= 0) return NUM_ERROR;
-  const weights = residualWeights(residuals, leverages(basis, squaredLengths, residuals.length), type, df);
+  const weights = residualWeights(residuals, leverages(fit.basis, fit.squaredLengths, residuals.length), type, df);
   if (isSpreadsheetErrorValue(weights)) return weights;
-  return congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
+  return weightedOuterSum(
+    coefficientScores(
+      fit,
+      residuals.map(() => 1),
+    ),
+    weights,
+    fit.basis.length,
+  );
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'

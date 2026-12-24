@@ -3,12 +3,12 @@
  * and `cov_hac`: (XᵀX)⁻¹ S (XᵀX)⁻¹ with S built from the scores xᵢeᵢ. Cluster sums the scores within
  * each group and adds their outer products, times G/(G − 1)·(n − 1)/(n − k); HAC adds to Σ sᵢsᵢᵀ each
  * lag's cross products weighted by the Bartlett kernel 1 − l/(L + 1), times n/(n − k) when corrected.
- * The scores are taken in LINEST's orthogonal basis, as robust-covariance-math.ts takes HC's.
+ * The scores are taken from LINEST's orthogonal basis into the coefficients' coordinates before they are summed.
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { orthogonalise, unitUpperInverse } from "./linest-math";
-import { congruent } from "./robust-covariance-math";
+import { coefficientScores, congruent } from "./robust-covariance-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -17,10 +17,6 @@ type Read<T> = T | SpreadsheetError;
  *  and whether n/(n − k) multiplies it. */
 export type ScoreRule =
   { kind: "cluster"; groups: readonly number[]; count: number; corrected?: boolean } | { kind: "hac"; maxLags: number; corrected: boolean };
-
-/** Each observation's score in the basis' coordinates: basisⱼᵢ eᵢ / Dⱼ. */
-const scoresOf = (basis: readonly number[][], squaredLengths: readonly number[], residuals: readonly number[]): number[][] =>
-  residuals.map((residual, row) => basis.map((column, j) => ((column[row] ?? 0) * residual) / (squaredLengths[j] ?? 1)));
 
 /** Σ aᵢ bᵢᵀ over paired vectors of `size`. */
 const crossSum = (lefts: readonly number[][], rights: readonly number[][], size: number): number[][] =>
@@ -77,9 +73,9 @@ export function inverseNormal(design: number[][], withConstant: boolean): number
 /** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is
  *  #NUM!, as HC's. */
 export function scoreCovariance(design: number[][], residuals: readonly number[], withConstant: boolean, rule: ScoreRule): Read<number[][]> {
-  const { basis, squaredLengths, r } = orthogonalise(design, withConstant);
-  if (residuals.length - basis.length <= 0) return NUM_ERROR;
-  const read = middleOf(scoresOf(basis, squaredLengths, residuals), rule, basis.length);
+  const fit = orthogonalise(design, withConstant);
+  if (residuals.length - fit.basis.length <= 0) return NUM_ERROR;
+  const read = middleOf(coefficientScores(fit, residuals), rule, fit.basis.length);
   if (isSpreadsheetErrorValue(read)) return read;
-  return congruent(unitUpperInverse(r), read.middle).map((row) => row.map((value) => value * read.factor));
+  return read.middle.map((row) => row.map((value) => value * read.factor));
 }
