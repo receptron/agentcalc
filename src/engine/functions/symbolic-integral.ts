@@ -102,9 +102,9 @@ interface Context extends RatioReading {
   x: Expr;
   mentions: (node: Expr) => boolean;
   fractions: RatioSlots<Expr>;
-  // The last pass retries a ratio the earlier passes failed on; sharing their offers keeps one cap on distinct ratios.
+  // The fallback pass retries a ratio the earlier passes failed on; sharing their offers keeps one cap on distinct ratios.
   binomials: RatioSlots<Expr>;
-  // The power-of-a-binomial pass's own slots, so the misses the last pass recorded do not answer for it.
+  // The binomialPowers pass retries it once more, in slots of its own so fallback's misses do not answer for it.
   binomialPowers: RatioSlots<Expr>;
   // Off on the first pass, and without quadratic roots or nested by-parts sums on the second, so a body an earlier pass
   // integrates keeps its text, an outer retry's included.
@@ -259,7 +259,7 @@ function quadraticTerm(context: Context, term: PartialFraction): Expr | null {
   return logPart === null || inversePart === null ? null : algebra.add(logPart, inversePart);
 }
 
-/** One partial fraction's antiderivative: past quadratic only a binomial base, on the last pass; else null. */
+/** One partial fraction's antiderivative: past quadratic only a binomial base, to the power 1 on fallback or binomialPowers, higher on binomialPowers; else null. */
 function partialFractionTerm(context: Context, term: PartialFraction): Expr | null {
   const degree = term.base.length - 1;
   if (degree === 0) return polynomialExpr(context, integratedPolynomial(polyScale(term.numerator, divide(ONE, term.base[0] ?? ONE))));
@@ -307,7 +307,7 @@ function linearCall(context: Context, node: Expr): CyclingCall | null {
 
 const nonzeroDerivatives = (p: Polynomial): Polynomial[] => (p.length === 0 ? [] : [p, ...nonzeroDerivatives(polyDerivative(p))]);
 
-/** ∫ p·g(u) by parts, expanded where its coefficients fit 10^15, else nested on the last pass (symbolic-integral-nested-parts.ts). */
+/** ∫ p·g(u) by parts, expanded where its coefficients fit 10^15, else nested on fallback or binomialPowers (symbolic-integral-nested-parts.ts). */
 function byParts(context: Context, p: Polynomial, line: CyclingCall): Expr | null {
   if (p.length - 1 > MAX_PARTS_DEGREE) return null;
   const nested = () => (isLastResort(context.substitution) ? nestedParts({ algebra: context.algebra, monomial: (k) => monomial(context, k) }, p, line) : null);
