@@ -80,18 +80,33 @@ function augmentedStep(input: SubproblemInput, weight: number, retries: number):
   return lost ? REFUSED : solved;
 }
 
-/** The augmented solve's step, or the step with every missed row wholly relaxed (δ = 1) where a dual certifies that
- *  face as the augmented minimum: the face's own multipliers pressing δ onto its bound at least as hard as δ's
- *  curvature pulls it off, or the augmented solve's, which hold δ at 1. The face is formed without δ, so c − c·δ cannot
- *  round into the step where a row's value dwarfs its slope. */
-function settledStep(input: SubproblemInput, solved: Step, weight: number): Step {
+/** Every missed row wholly relaxed (δ = 1) where the face's own multipliers press δ onto its bound at least as hard as
+ *  δ's curvature ρ² pulls it off; else the augmented solve's step where its clipped direction lowers every missed row's
+ *  linearisation, δ then at least the share of each row's value that direction leaves; else the face again, with the
+ *  augmented solve's multipliers. The face is formed without δ, so c − c·δ cannot round into its step. */
+function settledStep(input: SubproblemInput, solved: Step, weight: number): Step | Refused {
   const n = input.gradient.length;
-  const relaxation = Math.min(Math.max(solved.d[n] ?? 0, 0), 1);
   const face = wholeRelaxation(input);
   if (face && relaxingForce(input, face) >= weight * weight) return face;
-  if (face && relaxation === 1) return { ...face, inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
-  return relaxedStep(solved, n, relaxation);
+  const d = clippedStep(solved.d.slice(0, n), input.box);
+  const progress = leastProgress(input, d);
+  if (progress > 0) return { ...relaxedStep(solved, n, Math.max(Math.min(Math.max(solved.d[n] ?? 0, 0), 1), 1 - progress)), d };
+  if (face === undefined) return REFUSED;
+  return { ...face, inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
 }
+
+/** The least share of a missed row's value its linearisation sheds along d (1 − δ at most), read from J·d alone so
+ *  progress below one rounding of the value still counts; a value within the rounding of its own J·d is no miss. */
+function leastProgress(input: SubproblemInput, d: number[]): number {
+  const missed = [
+    ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [{ value, row: input.inequalityGradients[j] ?? [] }] : [])),
+    ...input.equalityValues.flatMap((value, i) => (value !== 0 ? [{ value, row: input.equalityGradients[i] ?? [] }] : [])),
+  ];
+  const resolved = missed.filter(({ value, row }) => Math.abs(value) > Number.EPSILON * dotRow(row.map(Math.abs), d.map(Math.abs)));
+  return Math.min(...resolved.map(({ value, row }) => -dotRow(row, d) / value));
+}
+
+const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
 
 /** The step on the δ = 1 face: each missed row's value cancelled exactly, the other rows as they are. */
 function wholeRelaxation(input: SubproblemInput): Step | undefined {

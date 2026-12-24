@@ -21,10 +21,14 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     denominator, then `#NUM!` (status 4). The failure statuses are checked on the augmented rows too. The step keeps the solve's
     own multipliers, which carry δ's curvature onto a relaxed row as scipy's do (scipy's trace on case 3: the row's
     multiplier is δ's curvature less a rounding), and is marked `inconsistent`.
-  - Where a dual certifies relaxing the missed rows wholly (δ = 1) as the augmented minimum — the face step's own
-    multipliers pressing δ onto its bound at least as hard as δ's curvature pulls it off, or the augmented solve's,
-    holding δ at 1 — that face's step is taken with the certifying multipliers, formed without δ, so a row whose
-    value dwarfs its slope cannot round c − c·δ into the step.
+  - The whole-relaxation rule says what is permitted (three review rounds each found a δ ≈ 1 false success while it
+    listed bad cases). The δ = 1 face, formed without δ so c − c·δ cannot round into its step, is taken with its own
+    multipliers where they press δ onto its bound at least as hard as δ's curvature ρ² pulls it off. Otherwise a δ
+    below 1 is permitted only where the augmented direction, clamped into the box, lowers every missed row's
+    linearisation, read from J·d so progress below one rounding of the value counts; a row whose value is within the
+    rounding of its own J·d counts as met. δ is then at least 1 less the least share shed. Anything else is the face
+    with the augmented solve's multipliers, or `#NUM!` where the face solve fails. It deliberately rejects any
+    interior step whose clamped direction leaves a missed row where it is.
   - Every step is clamped into the box before slsqp reads it, as lsq clamps its solve.
   - Equalities as many as the free coordinates, full rank, are solved alone with the bounds skipped and the step
     clipped, as scipy's lsei (`me == n`) and lsq's clamp do.
