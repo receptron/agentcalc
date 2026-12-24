@@ -24,6 +24,8 @@ const INCREMENT = 12345;
 const LARGEST_SIZE = 4;
 const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
+// Weights alternately this power of two and its reciprocal: whole numbers twice its bits wide at the lowest one.
+const WIDE_WEIGHT = 2 ** 1000;
 const LONGEST_QUOTIENT_BITS = 3000;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
@@ -132,6 +134,14 @@ describe("the exact scores' work budget (#525)", () => {
     assert.ok(affordable(TALL_AFFORDABLE_ROWS));
     assert.ok(!affordable(TALL_COSTLY_ROWS));
   });
+
+  it("counts a weighted fit's weights' widths in the budget (#595)", () => {
+    const columns = [0, 1, 2].map((j) => Array.from({ length: CASES }, (_, i) => (i % 3 === j ? 1 : 0)));
+    const factors = columns[0] ?? [];
+    const wideWeights = Array.from({ length: CASES }, (_, i) => (i % 2 === 0 ? WIDE_WEIGHT : 1 / WIDE_WEIGHT));
+    assert.ok(isExactAffordable({ columns, factors, refitted: true, weights: factors.map(() => 1) }, CASES));
+    assert.ok(!isExactAffordable({ columns, factors, refitted: true, weights: wideWeights }, CASES));
+  });
 });
 
 describe("quotients and refitted residuals (#525)", () => {
@@ -163,6 +173,30 @@ describe("quotients and refitted residuals (#525)", () => {
       );
       const inSpan = design[size - 1]?.map((value) => 2 * value) ?? [];
       assert.ok(refittedResiduals(exact, inSpan).integers.every((value) => value === 0n));
+    });
+  });
+
+  it("refits with weights exactly: residuals orthogonal to every weighted column, unit weights as none (#595)", () => {
+    const next = streamFrom(SEED);
+    Array.from({ length: CASES }).forEach(() => {
+      const size = 1 + Math.floor(next() * LARGEST_SIZE);
+      const design = Array.from({ length: size }, () => randomColumn(next, size + 3));
+      const weights = wholeColumn(randomColumn(next, size + 3).map(Math.abs)).integers;
+      const ys = randomColumn(next, size + 3);
+      const weighted = exactDesign(design.map(wholeColumn), weights);
+      if (weighted === null) return;
+      const refitted = refittedResiduals(weighted, ys);
+      weighted.weighted.forEach((column) =>
+        assert.equal(
+          column.reduce((sum, value, i) => sum + value * (refitted.integers[i] ?? 0n), 0n),
+          0n,
+        ),
+      );
+      const units = exactDesign(
+        design.map(wholeColumn),
+        weights.map(() => 1n),
+      );
+      assert.deepEqual(units && refittedResiduals(units, ys), refittedResiduals(exactDesign(design.map(wholeColumn)) ?? weighted, ys));
     });
   });
 });

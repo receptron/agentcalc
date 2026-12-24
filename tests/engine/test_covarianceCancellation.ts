@@ -1,8 +1,8 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
 // exact scores and the design is within their work budget: every variance is then a sum of squares in the
-// coefficients' coordinates, the scores formed exactly before they are rounded. Past the budget, for a weighted fit,
-// for PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference diagonals are exact
-// rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// coefficients' coordinates, the scores formed exactly before they are rounded; a weighted fit's from its unwhitened
+// data and weights. Past the budget, for PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference
+// diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { robustCovariance, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
@@ -36,15 +37,37 @@ interface Case {
   groups: number[];
   diagonals: Record<string, number[]>;
 }
-const isCase = (value: unknown): value is Case =>
+interface WeightedCase {
+  columns: number[][];
+  ys: number[];
+  weights: number[];
+  groups: number[];
+  diagonals: Record<string, number[]>;
+}
+const hasArrays = (value: unknown, keys: readonly string[]): boolean =>
   typeof value === "object" &&
   value !== null &&
-  ["columns", "residuals", "groups"].every((key) => Array.isArray(Reflect.get(value, key))) &&
+  keys.every((key) => Array.isArray(Reflect.get(value, key))) &&
   typeof Reflect.get(value, "diagonals") === "object";
+const isCase = (value: unknown): value is Case => hasArrays(value, ["columns", "residuals", "groups"]);
+const isWeightedCase = (value: unknown): value is WeightedCase => hasArrays(value, ["columns", "ys", "weights", "groups"]);
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/covariance-cancellation-reference.json", import.meta.url), "utf8"));
-const read: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, "cases") : undefined;
+const fixtureList = (key: string): unknown => (typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined);
+const read = fixtureList("cases");
+const weightedRead = fixtureList("weighted");
 if (!Array.isArray(read) || !read.every(isCase)) throw new Error("covariance-cancellation fixture is malformed");
+if (!Array.isArray(weightedRead) || !weightedRead.every(isWeightedCase)) throw new Error("covariance-cancellation weighted fixture is malformed");
 const CASES: Case[] = read;
+const WEIGHTED_CASES: WeightedCase[] = weightedRead;
+// WLS's cov_type for each reference diagonal; HAC with one lag and the n / (n − k) correction.
+const WLS_COVARIANCES: Record<string, string> = {
+  hc0: '"hc0"',
+  hc1: '"hc1"',
+  hc2: '"hc2"',
+  hc3: '"hc3"',
+  cluster: '"cluster",F1:F{n}',
+  hac: `"hac:${HAC_LAGS}",TRUE`,
+};
 
 /** The diagonal of a covariance, or a failure naming the case. */
 function diagonalOf(covariance: unknown, label: string): number[] {
@@ -61,8 +84,7 @@ function assertNear(found: number[], expected: number[] | undefined, tolerance: 
 
 const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups, count: new Set(groups).size });
 
-// Past the exact scores' budget, and for a weighted fit, the covariance is main's: a perfect fit and groups whose
-// residuals cancel give errors of 0 there, as on main.
+// A weighted perfect fit has residuals of exactly 0 however its whitened products round.
 const PERFECT_WLS_ROWS = [3, 3, 3, 3].map((y, row) => [y, row < 2 ? 0 : 1, row + 1, (row % 2) + 1]);
 const WLS_RULES = ['"hc0"', '"hac:1"', '"cluster",D1:D4'];
 // Each triple's residuals [1, −2, 1] have both moments 0; a diagonal block of this size and value takes the design past
@@ -130,14 +152,36 @@ describe("a sandwich covariance beside cancelling terms (#525)", () => {
   });
 });
 
-describe("a weighted fit, or a design past the exact scores' work budget, as main (#525)", () => {
-  it("answers a weighted perfect fit's errors 0, as the doubles' arithmetic does", () => {
+/** Each standard error WLS answers for a case under a cov_type: the constant's, then each x's. */
+function weightedErrors(entry: WeightedCase, covariance: string): CellValue[] {
+  const n = entry.ys.length;
+  const rows = entry.ys.map((y, row) => [y, ...entry.columns.slice(1).map((column) => column[row] ?? 0), entry.weights[row] ?? 0, entry.groups[row] ?? 0]);
+  const formula = `=WLS(A1:A${n},B1:D${n},E1:E${n},TRUE,FALSE,FALSE,${covariance.replace("{n}", String(n))})`;
+  return spilledBeside(formula, rows)
+    .slice(1, entry.columns.length + 1)
+    .map((row) => row[2] ?? "");
+}
+
+describe("a weighted fit's sandwich beside cancelling terms (#595)", () => {
+  it("has every WLS robust, clustered and HAC error within rounding of the exact one", () => {
+    WEIGHTED_CASES.forEach((entry, index) => {
+      Object.entries(WLS_COVARIANCES).forEach(([name, covariance]) => {
+        const squares = weightedErrors(entry, covariance).map((error) => (typeof error === "number" ? error ** 2 : Number.NaN));
+        const tolerance = name === "hc2" || name === "hc3" ? RELATIVE_TOLERANCE.leveraged : RELATIVE_TOLERANCE.plain;
+        assertNear(squares, entry.diagonals[name], tolerance, `weighted case ${index} ${name}`);
+      });
+    });
+  });
+
+  it("answers a weighted perfect fit's errors 0, its whitened products rounded", () => {
     WLS_RULES.forEach((rule) => {
       const [, constant, slope] = spilledBeside(`=WLS(A1:A4,B1:B4,C1:C4,TRUE,FALSE,FALSE,${rule})`, PERFECT_WLS_ROWS);
       assert.deepEqual([constant?.[2], constant?.[3], slope?.[2], slope?.[3]], [0, "#NUM!", 0, "#NUM!"], rule);
     });
   });
+});
 
+describe("a design past the exact scores' work budget, PANELOLS with effects and IV2SLS, as main (#525)", () => {
   it("answers a panel with entity effects as the doubles' arithmetic does, its demeaned columns rounded", () => {
     PANEL_CASES.forEach(({ ys, rule }) => {
       const rows = ys.map((y, row) => [y, PANEL_X[row] ?? 0, PANEL_ENTITIES[row] ?? 0]);
