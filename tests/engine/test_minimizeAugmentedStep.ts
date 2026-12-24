@@ -71,6 +71,7 @@ describe("MINIMIZE: the augmented step beside a met row", () => {
 
 describe("MINIMIZE: rows met only within the tolerance from the start", () => {
   const ROW_TOLERANCE = 1e-9;
+  const NEAR_THE_BOUND = 1.5;
   const rowAt = (scale: number): string => `=MINIMIZE(LAMBDA(p,0.0001*p),0,0,2,,,,,,LAMBDA(p,${String(scale)}*(1-p^2)))`;
 
   it("stops after the exact first augmented step where the row is within its tolerance, as Kraft's tests allow", () => {
@@ -86,9 +87,32 @@ describe("MINIMIZE: rows met only within the tolerance from the start", () => {
   it("goes on past scipy's point where the row misses by more than its tolerance, and stops short of the minimum 1", () => {
     // x86_64 scipy 1.18.1: status 0 near 4.2E-5 (1E-6) and 1.1E-5 (1E-8), each missing the row by its scale. The
     // minimum is 1; MINIMIZE meets the row, then Kraft's absolute tests stop it where its next step changes f by less.
-    [1e-6, 1e-8].forEach((scale) => {
-      const [x] = spilled(rowAt(scale));
-      assert.ok(typeof x === "number" && x > 1 && x <= 2 && scale * (1 - x * x) <= ROW_TOLERANCE, `${String(scale)}: x = ${String(x)}`);
-    });
+    const [atLarge] = spilled(rowAt(1e-6));
+    assert.ok(typeof atLarge === "number" && Math.abs(atLarge - 2) <= ROW_TOLERANCE, `1E-6: x = ${String(atLarge)}`);
+    // At 1E-8 the corrected first step leaves a row whose next steps settle well short of the far bound.
+    const [atSmall] = spilled(rowAt(1e-8));
+    assert.ok(
+      typeof atSmall === "number" && atSmall > 1 && atSmall < NEAR_THE_BOUND && 1e-8 * (1 - atSmall * atSmall) <= ROW_TOLERANCE,
+      `1E-8: x = ${String(atSmall)}`,
+    );
+  });
+});
+
+describe("MINIMIZE: a stall short of a LAMBDA row is #NUM! only where the rows alone could be approached", () => {
+  it("is #N/A where the rows contradict, whatever f's scale", () => {
+    // p ≥ 1 and p ≤ 0: no step sheds any of the missed row, with f or without it.
+    ["20000*p", "p"].forEach((f) => assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,${f}),0,,,,{-1;1},{-1;0},,,LAMBDA(p,-1))`), ["#N/A"], f));
+  });
+
+  it("is #NUM! where f stops the search though the rows alone could be approached, a redundant row in either order", () => {
+    // x86_64 scipy 1.18.1: x = 0, status 8; the box already holds −p ≤ 0, and p = 1 meets both rows.
+    ["HSTACK(-p,1E-6*(1-p^2))", "HSTACK(1E-6*(1-p^2),-p)"].forEach((rows) =>
+      assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0.0003*p),0,0,2,,,,,,LAMBDA(p,${rows}))`), ["#NUM!"], rows),
+    );
+  });
+
+  it("is #N/A where the search stalls on trials the LAMBDA fails, not on f", () => {
+    const rows = "LAMBDA(p,IF(INDEX(p,2)<0,1/0,1E-6*(1-INDEX(p,1)^2)))";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,0.0003*INDEX(p,1)+INDEX(p,2)),{0,0},{0,-2},2,,,,,,${rows})`), ["#N/A"]);
   });
 });

@@ -12,7 +12,7 @@ import { subproblemStep, type Linearised, type Step, type SubproblemInput } from
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
 import { isLinearisationUnmet } from "./slsqp-unmet-math";
-import { isRefused, lambdaSubproblemStep } from "./slsqp-lambda-step-math";
+import { isRefused, lambdaSubproblemStep, rowsApproachable } from "./slsqp-lambda-step-math";
 import { forwardGradient, forwardJacobian, type ProbedJacobian } from "./forward-difference-math";
 import { isLeastSquaresSingular } from "./slsqp-least-squares-math";
 import { freeCount } from "./slsqp-least-distance-math";
@@ -378,7 +378,9 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
-  return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
+  return isMissed(outcome)
+    ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible, outcome.rejectedTrial)
+    : outcome;
 }
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
@@ -399,13 +401,18 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
- *  Otherwise B starts afresh; with B the identity, a feasible point, or one whose step stalls on a face f holds δ at 1
- *  on, is unconverged (#NUM!), and any other infeasible one is restored. */
-function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
+ *  Otherwise B starts afresh; with B the identity, a feasible point, or one whose search was f's to stop, is
+ *  unconverged (#NUM!), and any other infeasible one is restored. */
+function stalled(search: Search, state: State, step: Step, feasible: boolean, rejectedTrial: boolean): Outcome {
   if (feasible && kraftHolds(state, step, false)) return { done: convergedAt(state) };
   if (state.updates > 0) return { next: afresh(state) };
-  return feasible || step.faceForced === true ? { done: false } : restoredOrUnmet(search, state);
+  return feasible || isObjectiveStall(search, state, rejectedTrial) ? { done: false } : restoredOrUnmet(search, state);
 }
+
+/** With a constraint LAMBDA, a stall no trial failed in, where the rows alone would let a step move toward them: f,
+ *  not the rows, stopped it, so it shows no point fails to meet them. */
+const isObjectiveStall = (search: Search, state: State, rejectedTrial: boolean): boolean =>
+  !rejectedTrial && hasLambdaRows(search.problem) && rowsApproachable(subproblemOf(search, state));
 
 const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);

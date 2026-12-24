@@ -17,6 +17,8 @@ import { rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 const AUGMENTED_WEIGHT = 100;
 const AUGMENTED_GROWTH = 10;
 const AUGMENTED_RETRIES = 5;
+// A forward difference's relative error, √ε: a row's move along d below this share of its terms rests on that error.
+const DIFFERENCE_SHARE = 2 ** -26;
 
 /** One of scipy's failure statuses: the search ends with #NUM!. */
 export interface Refused {
@@ -93,6 +95,17 @@ function inShareCoordinate(input: SubproblemInput, solved: Step, weight: number)
 
 const otherSide = (side: HeldSide): HeldSide => (side === "upper" ? "lower" : side === "lower" ? "upper" : undefined);
 
+/** Whether the linearised rows, without f, let a step move toward a missed row: the augmented solve over h = 1 − δ at
+ *  scipy's starting weight with f's gradient left out, whose step lowers some missed row by more than its terms'
+ *  differencing error (a move resting on that error, as between near-twin rows, shows nothing). */
+export function rowsApproachable(input: SubproblemInput): boolean {
+  const n = input.gradient.length;
+  const solved = plainStep(shareInput({ ...input, gradient: input.gradient.map(() => 0) }, AUGMENTED_WEIGHT));
+  if (isSpreadsheetErrorValue(solved) || !((solved.d[n] ?? 0) > 0)) return false;
+  const d = solved.d.slice(0, n);
+  return missedRows(input).some(({ value, row }) => -Math.sign(value) * dotRow(row, d) > DIFFERENCE_SHARE * dotRow(row.map(Math.abs), d.map(Math.abs)));
+}
+
 /** The augmented step as a plain solve with each missed row's value kept at a fixed share h = 1 − δ, formed without δ
  *  so the box, the rows it leaves whole and their coupling are the solver's to hold: h = 0 where the face's own
  *  multipliers press δ onto its bound at least as hard as δ's curvature ρ² pulls it off; else the share the augmented
@@ -100,7 +113,7 @@ const otherSide = (side: HeldSide): HeldSide => (side === "upper" ? "lower" : si
  *  that solve succeeds and lowers every missed row's linearisation; else h = 0 with the augmented solve's multipliers. */
 function settledStep(input: SubproblemInput, solved: Step, weight: number): Step | Refused {
   const face = stepAtShare(input, 0);
-  if (face && relaxingForce(input, face) >= weight * weight) return { ...face, faceForced: true };
+  if (face && relaxingForce(input, face) >= weight * weight) return face;
   const multipliers = { inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
   const interior = interiorStep(input, clippedStep(solved.d.slice(0, input.gradient.length), input.box));
   if (interior) return { ...interior, ...multipliers };
@@ -121,13 +134,15 @@ function interiorStep(input: SubproblemInput, augmentedD: number[]): Step | unde
  *  progress below one rounding of the value still counts; a value within the rounding of its own J·d is no miss,
  *  though with none left nothing is shown to move. */
 function leastProgress(input: SubproblemInput, d: number[]): number {
-  const missed = [
-    ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [{ value, row: input.inequalityGradients[j] ?? [] }] : [])),
-    ...input.equalityValues.flatMap((value, i) => (value !== 0 ? [{ value, row: input.equalityGradients[i] ?? [] }] : [])),
-  ];
-  const resolved = missed.filter(({ value, row }) => Math.abs(value) > roundingOf(row, d));
+  const resolved = missedRows(input).filter(({ value, row }) => Math.abs(value) > roundingOf(row, d));
   return resolved.length === 0 ? 0 : resolved.reduce((least, { value, row }) => Math.min(least, -dotRow(row, d) / value), Infinity);
 }
+
+/** The rows the point misses, each with its value and linearised gradient. */
+const missedRows = (input: SubproblemInput): { value: number; row: number[] }[] => [
+  ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [{ value, row: input.inequalityGradients[j] ?? [] }] : [])),
+  ...input.equalityValues.flatMap((value, i) => (value !== 0 ? [{ value, row: input.equalityGradients[i] ?? [] }] : [])),
+];
 
 /** A bound on the rounding of a row's J·d summed in order. */
 const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.length * dotRow(row.map(Math.abs), d.map(Math.abs));

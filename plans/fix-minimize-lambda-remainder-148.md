@@ -17,14 +17,17 @@ scipy-faithful fix, document the rest as departures.
 - Slope 23 (I3): accept; documented already.
 - Row scales 1E-6 and 1E-8 (I4): the corrected first step matches scipy's; MINIMIZE then meets the row and Kraft's
   absolute tests stop it short of the minimum. Documented with the example. `0.0003*p` at those scales was `#N/A`
-  from the infeasible-stall rule; a stall on a face f holds δ at 1 on (`faceForced`) is no proof the rows cannot be
-  met, so it is now `#NUM!`, as at 1E-10.
+  from the infeasible-stall rule. The rule is now stated as what is permitted (review round 1 found contradicting
+  rows, a redundant row and failed trials each misread by a multiplier test): a LAMBDA stall is `#NUM!` only where no
+  trial failed and the augmented solve without f lowers some missed row by more than its terms' differencing error
+  (`rowsApproachable`), so f, not the rows, stopped it; otherwise `#N/A`, as before (a missed equality beside a met
+  linear twin moves only through that error).
 - FLAT_ROW (I5): accept the exact face (scipy moves only through its rounding); the three overrides and the two
   tests of the same class become `#NUM!` under the I4 rule.
 
 ## Verification
 
-- Affected suites; mutations of the retries, growth, progress gate, share-coordinate solve and `faceForced` each turn
+- Affected suites; mutations of the retries, growth, progress gate, share-coordinate solve and the stall rule each turn
   a test red.
 - Linear-only results: old and new `constrainedMinimum` side by side over generated linear-only problems (the #566
   harness), whole results compared.

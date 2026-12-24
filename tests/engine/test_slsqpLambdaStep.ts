@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { identityFactor } from "../../src/engine/functions/ldl-factor-math.ts";
-import { isRefused, lambdaSubproblemStep } from "../../src/engine/functions/slsqp-lambda-step-math.ts";
+import { isRefused, lambdaSubproblemStep, rowsApproachable } from "../../src/engine/functions/slsqp-lambda-step-math.ts";
 import { isDenominatorLost } from "../../src/engine/functions/slsqp-least-distance-math.ts";
 import { augmentedInput, plainStep, type Step, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -183,6 +183,49 @@ describe("lambdaSubproblemStep: the interior augmented step", () => {
       }),
     );
     assert.deepEqual(step.d, [0, 0]);
+  });
+});
+
+describe("rowsApproachable", () => {
+  it("holds where the rows alone let a step shed a missed row, however f pulls", () => {
+    // A row nearly flat at the start: δ = 1 is f's augmented minimum, yet the box leaves room to approach the row.
+    assert.equal(rowsApproachable(input({ gradient: [4], box: [{ lower: -3, upper: 3 }], inequalityValues: [0.01], inequalityGradients: [[-1.5e-10]] })), true);
+  });
+
+  it("fails where the rows contradict or the box keeps the row's linearisation from moving", () => {
+    const contradiction = input({ gradient: [1], box: [FREE], inequalityValues: [1, 0], inequalityGradients: [[-1], [1]] });
+    assert.equal(rowsApproachable(contradiction), false);
+    assert.equal(rowsApproachable(input({ gradient: [0], box: [{ lower: 0, upper: 0 }], inequalityValues: [1], inequalityGradients: [[-1]] })), false);
+    assert.equal(rowsApproachable(input({ inequalityValues: [1], inequalityGradients: [[0]] })), false);
+  });
+
+  it("fails where a missed equality moves only through its differencing error beside a met twin", () => {
+    // {1,1}·p = 1 met, SUM(p) − 2 = 0 missed by 1: its differenced gradient differs from the twin by about √ε.
+    const twins = { curvature: identityFactor(2), gradient: [0, 0], box: [FREE, FREE], equalityValues: [0, -1] };
+    assert.equal(
+      rowsApproachable(
+        input({
+          ...twins,
+          equalityGradients: [
+            [1, 1],
+            [1 + 2 ** -26, 1],
+          ],
+        }),
+      ),
+      false,
+    );
+    assert.equal(
+      rowsApproachable(
+        input({
+          ...twins,
+          equalityGradients: [
+            [1, 1],
+            [1.5, 1],
+          ],
+        }),
+      ),
+      true,
+    );
   });
 });
 

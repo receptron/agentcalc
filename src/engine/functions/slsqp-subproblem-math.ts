@@ -47,8 +47,6 @@ export interface Step {
   equalityMultipliers: number[];
   heldSides?: HeldSide[];
   inconsistent?: boolean;
-  // δ = 1 chosen because the face's multipliers outweigh δ's curvature: a stall there is f's, not the rows'.
-  faceForced?: boolean;
 }
 
 const rowsOf = (gradients: Matrix, values: number[], shift: (value: number) => number[]): LinearRows => ({
