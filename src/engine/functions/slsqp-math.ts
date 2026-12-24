@@ -305,7 +305,10 @@ const totalMiss = (values: Values): number =>
 // After the last move only its own test remains, as scipy checks a step before its iteration limit.
 // scipy's badlin skips an augmented step's first-order test but is reset before its test after the search.
 const kraftHolds = (state: State, step: Step, last: boolean): boolean =>
-  totalMiss(state.at.values) < ACCURACY && (state.settled || (!last && step.inconsistent !== true && kraftStationary(state.at, step)));
+  settledHolds(state) || (totalMiss(state.at.values) < ACCURACY && !last && step.inconsistent !== true && kraftStationary(state.at, step));
+
+/** Kraft's test after the step that reached x: the change in f or the step below ACCURACY, the rows' total miss too. */
+const settledHolds = (state: State): boolean => state.settled && totalMiss(state.at.values) < ACCURACY;
 
 /** Where Kraft's tests hold, whether that is the answer: not where a constraint LAMBDA's failure shaped the last step or
  *  this Jacobian, where scipy can stop with an error and the tests can hold off the minimum. */
@@ -357,6 +360,8 @@ function unsolved(search: Search, state: State, last: boolean): Outcome {
 function advance(search: Search, state: State, last = false): Outcome {
   const { at } = state;
   const lambdaRows = hasLambdaRows(search.problem);
+  // scipy tests the step after its search before it solves the next subproblem, which may then fail.
+  if (lambdaRows && settledHolds(state) && isFeasible(search.problem, at)) return { done: convergedAt(state) };
   const step = lambdaRows ? lambdaSubproblemStep(subproblemOf(search, state)) : subproblemStep(subproblemOf(search, state));
   if (isRefused(step)) return step.refused;
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.

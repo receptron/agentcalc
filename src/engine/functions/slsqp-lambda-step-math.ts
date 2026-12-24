@@ -5,6 +5,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { nextAfter } from "./double-double-math";
 import type { VariableBound } from "./linear-program-math";
 import { isEqualitySingular, isEqualitySolveUnrepresentable, isInequalityReductionUnrepresentable } from "./slsqp-equality-rank-math";
 import { freeCount, isDenominatorLost } from "./slsqp-least-distance-math";
@@ -95,7 +96,7 @@ function settledStep(input: SubproblemInput, solved: Step, weight: number): Step
 
 /** The plain step at a δ below 1, where it lowers every missed row's linearisation, δ then at least the share left. */
 function interiorStep(input: SubproblemInput, relaxation: number): Step | undefined {
-  const atRelaxation = relaxation < 1 ? stepAtRelaxation(input, relaxation) : undefined;
+  const atRelaxation = relaxation < 1 ? stepNearRelaxation(input, relaxation) : undefined;
   if (atRelaxation === undefined) return undefined;
   const progress = leastProgress(input, atRelaxation.d);
   return progress > 0 ? { ...atRelaxation, relaxation: Math.max(relaxation, 1 - progress) } : undefined;
@@ -117,6 +118,11 @@ function leastProgress(input: SubproblemInput, d: number[]): number {
 const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.length * dotRow(row.map(Math.abs), d.map(Math.abs));
 
 const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
+
+/** The plain step at δ, or at the next double toward 1 where the solve's rounded δ leaves the step just outside the
+ *  box. */
+const stepNearRelaxation = (input: SubproblemInput, relaxation: number): Step | undefined =>
+  stepAtRelaxation(input, relaxation) ?? (nextAfter(relaxation, 1) < 1 ? stepAtRelaxation(input, nextAfter(relaxation, 1)) : undefined);
 
 /** The plain step with each missed row's value scaled by 1 − δ, the other rows as they are. */
 function stepAtRelaxation(input: SubproblemInput, relaxation: number): Step | undefined {

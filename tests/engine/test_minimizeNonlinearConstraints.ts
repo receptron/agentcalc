@@ -247,6 +247,20 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
   });
 });
 
+describe("MINIMIZE: an augmented step that reaches scipy's point in one move", () => {
+  it("keeps a step the box holds where the augmented solve's δ rounds just short of it", () => {
+    // x86_64 scipy 1.18.1: status 0 at 0.001, nit 1.
+    const [x] = spilled("=MINIMIZE(LAMBDA(p,1E-5*p),0,0,0.001,,,,,,LAMBDA(p,1-27*2^(-27)*p-1.00001E12*p^4))");
+    assert.ok(typeof x === "number" && Math.abs(x - 0.001) <= 1e-9, `x = ${String(x)}`);
+  });
+
+  it("stops where the step after the search settles, before the next subproblem can fail", () => {
+    // x86_64 scipy 1.18.1: status 0 at 0.99999999, nit 1.
+    const [x] = spilled("=MINIMIZE(LAMBDA(p,p^2-p),0,0,1,,,,,,,LAMBDA(p,(1-p)^4*(1+4*p+10*p^2)))");
+    assert.ok(typeof x === "number" && Math.abs(x - 0.99999999) <= 1e-8, `x = ${String(x)}`);
+  });
+});
+
 describe("MINIMIZE: the augmented step beside a met row", () => {
   it("goes on where met rows are coupled or scaled far from 1, as scipy does", () => {
     // x86_64 scipy 1.18.1: status 0 at x ≈ 0.941798, the other coordinates 0, for each.
