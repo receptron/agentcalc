@@ -15,7 +15,8 @@
  *   (symbolic-integral-inverse.ts);
  * - a polynomial times SQRT(u) or a non-whole power of a linear u, by t = u (symbolic-integral-root.ts);
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
- * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
+ * - whole powers and products of SIN and COS, or of SINH and COSH, of linear angles, by the product-to-sum formulas
+ *   (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, their squares, their whole powers from 3 by reduction, and a polynomial of
  *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts);
  * - f(g)·k·g′ for a polynomial g of degree 2 or more, as k·F(g), by the substitution t = g (symbolic-integral-substitution.ts).
@@ -77,7 +78,7 @@ import {
   timesPower,
   written,
 } from "./symbolic-integral-table";
-import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
+import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm, type WaveName } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
@@ -480,6 +481,8 @@ const callName = (node: Expr): string | null => (node.kind === "call" ? node.nam
 
 const isTrigName = (name: string | null): name is TrigName => name === "SIN" || name === "COS";
 
+const isWaveName = (name: string | null): name is WaveName => isTrigName(name) || name === "SINH" || name === "COSH";
+
 /** The factors not taken, multiplied, as an exact nonzero polynomial ([1] when none are left); else null. */
 function polynomialRest(context: Context, varying: Expr[], taken: (k: number) => boolean): Polynomial | null {
   const rest = productOf(
@@ -539,29 +542,38 @@ function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
   return waves === null ? null : context.algebra.multiply(context.algebra.call("EXP", growth.u), waves);
 }
 
-/** SIN(u) or COS(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
+/** SIN(u), COS(u), SINH(u) or COSH(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
 function trigFactorOf(context: Context, node: Expr): TrigFactor | null {
   const [base, exponent] = powerParts(node) ?? [node, null];
   const power = exponent === null ? ONE : exponentConstant(context, exponent);
   const kind = callName(base);
   const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
   const line = u === undefined ? null : exactPolynomial(context, u);
-  if (!isTrigName(kind) || power === null || power.denominator !== 1n || line?.length !== 2) return null;
+  if (!isWaveName(kind) || power === null || power.denominator !== 1n || line?.length !== 2) return null;
   const [intercept = ZERO, slope = ZERO] = line;
   return { kind, slope, intercept, power: Number(power.numerator) };
 }
 
 const fractionValue = (q: Fraction): number => Number(q.numerator) / Number(q.denominator);
 
+const HYPERBOLIC: Readonly<Partial<Record<WaveName, (angle: number) => number>>> = { SINH: Math.sinh, COSH: Math.cosh };
+
+/** Whether kind(angle) of a constant angle has a value: SIN and COS below the circular limit, SINH and COSH where finite. */
+function constantWaveDefined(kind: WaveName, angle: Fraction): boolean {
+  const hyperbolic = HYPERBOLIC[kind];
+  const value = fractionValue(angle);
+  return hyperbolic === undefined ? isCircularArgument(value) : Number.isFinite(hyperbolic(value));
+}
+
 /**
- * c·kind(slope·x + intercept), or c·kind(intercept)·x for a term without slope (c·x for COS(0)); null past 10^15, or
- * for a constant angle SIN and COS refuse, as the text would be #NUM! at every x.
+ * c·kind(slope·x + intercept), or c·kind(intercept)·x for a term without slope (c·x for COS(0) and COSH(0)); null past
+ * 10^15, or for a constant angle where kind has no value, as the text would be #NUM! at every x.
  */
 function trigTermExpr(context: Context, term: TrigTerm, timesX: boolean): Expr | null {
   const { algebra } = context;
   const coefficient = fractionExpr(algebra, term.coefficient);
   if (timesX && isZero(term.intercept)) return coefficient === null ? null : algebra.multiply(coefficient, context.x);
-  if (timesX && !isCircularArgument(fractionValue(term.intercept))) return null;
+  if (timesX && !constantWaveDefined(term.kind, term.intercept)) return null;
   const angle = polynomialExpr(context, trim([term.intercept, term.slope]));
   if (coefficient === null || angle === null) return null;
   const wave = algebra.multiply(coefficient, algebra.call(term.kind, angle));
@@ -584,9 +596,7 @@ function polynomialTrigTerm(context: Context, p: Polynomial, term: TrigTerm): Ex
   if (!isZero(term.slope)) return cycle === undefined || angle === null ? null : byParts(context, scaled, { cycle, u: angle, slope: term.slope });
   const integral = polynomialExpr(context, integratedPolynomial(scaled));
   if (integral === null || isZero(term.intercept)) return integral;
-  return angle === null || !isCircularArgument(fractionValue(term.intercept))
-    ? null
-    : context.algebra.multiply(context.algebra.call(term.kind, angle), integral);
+  return angle === null || !constantWaveDefined(term.kind, term.intercept) ? null : context.algebra.multiply(context.algebra.call(term.kind, angle), integral);
 }
 
 /** ∫p·Σ terms for a polynomial p: term by term, stopping at the first term without an answer. */
@@ -601,8 +611,9 @@ function polynomialTrigSum(context: Context, p: Polynomial, terms: TrigTerm[]): 
 }
 
 /**
- * ∫ of a product of powers of SIN and COS of linear angles, through its product-to-sum expansion, alone or times an
- * exact polynomial; a polynomial times a single SIN or COS is left to the parts rule, whose text it keeps; else null.
+ * ∫ of a product of powers of SIN and COS, or of SINH and COSH, of linear angles, through its product-to-sum expansion,
+ * alone or times an exact polynomial; a polynomial times a single bare call is left to the parts rule, whose text it
+ * keeps (one written to the power 1 is expanded, as the parts rule does not read it); else null.
  */
 function trigProduct(context: Context, varying: Expr[]): Expr | null {
   const read = varying.map((node) => trigFactorOf(context, node));
@@ -610,7 +621,8 @@ function trigProduct(context: Context, varying: Expr[]): Expr | null {
   const degree = factors.reduce((sum, { power }) => sum + power, 0);
   const p = polynomialRest(context, varying, (k) => read[k] !== null);
   const alone = factors.length === varying.length;
-  const terms = factors.length === 0 || p === null || (!alone && degree < 2) ? null : linearizedTrigProduct(factors);
+  const bare = varying.every((node, k) => read[k] === null || powerParts(node) === null);
+  const terms = factors.length === 0 || p === null || (!alone && degree < 2 && bare) ? null : linearizedTrigProduct(factors);
   if (terms === null || p === null) return null;
   return alone ? trigSumIntegral(context, terms) : polynomialTrigSum(context, p, terms);
 }
@@ -621,8 +633,8 @@ function ratioProduct(context: Context, whole: Expr, varying: Expr[]): Expr | nu
 }
 
 /**
- * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS,
- * else one factor g(u) and the rest an exact polynomial.
+ * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS
+ * or of SINH and COSH, else one factor g(u) and the rest an exact polynomial.
  */
 function varyingProduct(context: Context, integrate: Integrate, varying: Expr[]): Expr | null {
   const whole = productOf(context.algebra, varying);
