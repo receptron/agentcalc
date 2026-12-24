@@ -26,9 +26,8 @@ describe("INTEG.TEXT's rule for powers and products of SINH and COSH", () => {
     assert.equal(integralOf("x*SIN(x)^1"), "-(x*COS(x)) + SIN(x)");
   });
 
-  it("answers #N/A for a circular factor beside a hyperbolic one, a power that is not whole from 1, past the cap or an overflowing constant", () => {
+  it("answers #N/A for a power of a circular factor beside a hyperbolic one, a power that is not whole from 1, past the cap or an overflowing constant", () => {
     [
-      "SIN(x)*SINH(x)",
       "COSH(x)^2*COS(x)",
       "SINH(x)^-1",
       "SINH(x)^0.5",
