@@ -7,14 +7,17 @@
  * - ∫tanh u = ln cosh u, written |u| + ln((1 + (e^(−|u|))²)/2) so the text stays finite where COSH(u) would overflow.
  * - the squares: ∫tan² u = tan u − u, ∫sec² u = tan u, ∫csc² u = −cot u, ∫cot² u = −cot u − u, ∫tanh² u = u − tanh u
  *   (squareAntiderivative);
- * - a polynomial of degree at most 1 times sec², csc², sec·tan or csc·cot, by parts once (linearSecantParts).
+ * - a polynomial of degree at most 1 times sec², csc², sec·tan or csc·cot, by parts once (linearSecantParts);
+ * - the whole powers from 3 up, by the reduction formulas (tangent-power-math.ts), written in powers of the body's call.
  * Pure: it only builds expressions with the writer it is given.
  */
 
 import type { Fraction } from "./rational-math";
 import { divide, fraction, isZero, multiply, negate, polyScale, ZERO, type RationalPolynomial } from "./rational-polynomial-math";
-import type { ExactWriter } from "./symbolic-exact-writer";
+import { balancedSum, type ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
+import { fractionExpr, scaled } from "./symbolic-integral-table";
+import { tangentPowerIntegral, type ReducedTerm } from "./tangent-power-math";
 
 // A polynomial of degree at most 1 has at most two coefficients.
 const LINEAR_LENGTH = 2;
@@ -111,4 +114,63 @@ export function tangentAntiderivative(algebra: ExactWriter, name: TangentName, u
   if (name === "TANH") return logCosh(algebra, u);
   const quarterTurn = algebra.divide(algebra.call("PI"), algebra.number(QUARTER_TURN_DIVISOR));
   return logAbs(algebra, algebra.call("TAN", algebra.add(halfAngle(algebra, u), quarterTurn)));
+}
+
+// The powers past the square integrated by reduction; each step adds one term, so the text grows with the power.
+export const MAX_TANGENT_POWER = 12;
+const FIRST_REDUCED_POWER = 3;
+
+const PARTNERS: Readonly<Partial<Record<TangentName, TangentName>>> = { SEC: "TAN", CSC: "COT" };
+
+/** f(u)^power, times the partner call for SEC and CSC; the call alone at power 1, the partner alone at power 0. */
+function reducedNode(algebra: ExactWriter, name: TangentName, u: Expr, power: number): Expr {
+  const call = algebra.call(name, u);
+  const powered = power === 1 ? call : algebra.power(call, algebra.number(power));
+  const partner = PARTNERS[name];
+  if (partner === undefined) return powered;
+  return power === 0 ? algebra.call(partner, u) : algebra.multiply(powered, algebra.call(partner, u));
+}
+
+/** c·node with c an exact fraction; null past 10^15. */
+function weighted(algebra: ExactWriter, c: Fraction, node: Expr): Expr | null {
+  const coefficient = fractionExpr(algebra, c);
+  return coefficient === null ? null : algebra.multiply(coefficient, node);
+}
+
+/** The reduction's terms in x for a slope a: each term's coefficient over a, x for ∫f⁰, and G(u)/a for ∫f¹. */
+function reducedPieces(algebra: ExactWriter, name: TangentName, u: Expr, x: Expr, slope: Fraction, n: number): (Expr | null)[] | null {
+  const integral = tangentPowerIntegral(name, n);
+  if (integral === null) return null;
+  const overSlope = (term: ReducedTerm): Expr | null => weighted(algebra, divide(term.coefficient, slope), reducedNode(algebra, name, u, term.power));
+  const { rest } = integral;
+  const last =
+    rest === null
+      ? []
+      : [
+          rest.order === 0
+            ? weighted(algebra, rest.coefficient, x)
+            : weighted(algebra, divide(rest.coefficient, slope), tangentAntiderivative(algebra, name, u)),
+        ];
+  return [...integral.terms.map(overSlope), ...last];
+}
+
+/** ∫f(u)ⁿ dx for f among TAN, COT, SEC, CSC and TANH, a linear u of slope a and 3 ≤ n ≤ MAX_TANGENT_POWER; else null. */
+export function tangentPowerText(algebra: ExactWriter, name: TangentName, u: Expr, x: Expr, slope: Fraction, n: number): Expr | null {
+  if (n < FIRST_REDUCED_POWER || n > MAX_TANGENT_POWER || isZero(slope)) return null;
+  const pieces = reducedPieces(algebra, name, u, x, slope, n);
+  const known = pieces?.filter((piece): piece is Expr => piece !== null) ?? [];
+  return pieces !== null && known.length === pieces.length ? balancedSum(algebra, known) : null;
+}
+
+/** ∫f(u)² dx for a slope a: sign·call(u)/a, less x for TAN and COT, from x for TANH (squareAntiderivative); null past 10^15. */
+export function tangentSquareText(algebra: ExactWriter, name: TangentName, u: Expr, x: Expr, slope: Fraction): Expr | null {
+  const rule = squareAntiderivative(name);
+  if (rule === null) return null;
+  // x − c·call(u) for TANH, so the text does not read x + -c·call(u).
+  if (rule.uTerm === 1) {
+    const wave = scaled(algebra, divide(fraction(BigInt(-rule.sign)), slope), algebra.call(rule.call, u));
+    return wave === null ? null : algebra.subtract(x, wave);
+  }
+  const wave = scaled(algebra, divide(fraction(BigInt(rule.sign)), slope), algebra.call(rule.call, u));
+  return wave === null || rule.uTerm === 0 ? wave : algebra.subtract(wave, x);
 }

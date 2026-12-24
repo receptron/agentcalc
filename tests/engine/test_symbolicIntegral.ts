@@ -279,8 +279,8 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
     assert.equal(valueAt(String(integralOf("CSC(x)")), BELOW_HALVABLE), "#NUM!");
   });
 
-  it("answers #N/A for a polynomial factor, a power other than a square, or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
-    ["x*TAN(x)", "TAN(x)^3", "SEC(x)^-2", "x*TANH(x)^2", "x^2*SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
+  it("answers #N/A for a polynomial factor, an unsupported power, or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
+    ["x*TAN(x)", "TAN(x)^13", "SEC(x)^-2", "x*TANH(x)^2", "x^2*SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
       assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body),
     );
     ["COTH(x)", "SECH(x)", "CSCH(x)"].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#VALUE!", body));
