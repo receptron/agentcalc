@@ -23,7 +23,7 @@ export function arrayLookupMatchType(matchType: number): number {
 /** What `matchCallOverArray` needs of a MATCH call: its name as written, its arguments, whether the
  *  argument at a place (from 0) is an array the call is taken element by element over, and how an
  *  argument evaluates. */
-export interface MatchCall {
+export interface LiftedCall {
   name: string;
   args: readonly string[];
   liftsAt: (place: number) => boolean;
@@ -36,7 +36,7 @@ export interface MatchCall {
 
 /** The MATCH call with its match type written as calculated (`writtenMatchType`), when its lookup value is an
  *  array and its match type not written as -1, 0 or 1; null to evaluate the call as written. */
-export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue }: MatchCall): string | null {
+export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsValue }: LiftedCall): string | null {
   const matchTypeText = (args[MATCH_TYPE_PLACE] ?? "").trim();
   if (args.length !== MATCH_ARGUMENT_COUNT || matchTypeText === "" || WRITTEN_AS_READ.has(matchTypeText)) return null;
   if (!liftsAt(LOOKUP_VALUE_PLACE) || liftsAt(MATCH_TYPE_PLACE)) return null;
@@ -51,6 +51,11 @@ export function matchCallOverArray({ name, args, liftsAt, evaluate, writableAsVa
  *  logical value as itself, for MATCH to read as it reads any; null for anything else, which is read again. */
 function writtenMatchType(matchType: FormulaValue): string | null {
   if (typeof matchType === "number") return Number.isFinite(matchType) ? String(arrayLookupMatchType(matchType)) : null;
-  if (typeof matchType === "string") return renderOperand(matchType);
-  return typeof matchType === "boolean" ? bracketedOperand(matchType) : null;
+  return writtenTextOrLogical(matchType);
+}
+
+/** A text or a logical value as a call's argument writes it, for the call to read as it reads any; null otherwise. */
+export function writtenTextOrLogical(value: FormulaValue): string | null {
+  if (typeof value === "string") return renderOperand(value);
+  return typeof value === "boolean" ? bracketedOperand(value) : null;
 }

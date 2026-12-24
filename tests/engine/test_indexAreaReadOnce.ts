@@ -1,0 +1,75 @@
+// INDEX over a union taken element by element (an array of positions) reads its area_num once: every element picks
+// from the same area, and an area that draws draws once (#279).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+const UNION = "(A1:A2,A3:A4)";
+const DRAWN_AREA = "IF(RAND()<0.5,1,2)";
+const [HIGH, LOW] = [0.9, 0.1];
+
+/** The answer of `formula` below A1:A5 holding 1 to 4 and the text "2", `RAND()` answering `draws` in turn. */
+function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue[][]; draws: number } {
+  const rand = functionRegistry.get("RAND");
+  assert.ok(rand);
+  const queue = [...draws];
+  const drawn = { count: 0 };
+  const scripted: FunctionDefinition = { ...rand, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
+  functionRegistry.register(scripted);
+  try {
+    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: "2" }], [{ v: formula }]];
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+    return { answer: sheet?.data.slice(data.length - 1) ?? [], draws: drawn.count };
+  } finally {
+    functionRegistry.register(rand);
+  }
+}
+
+describe("INDEX over a union with an array of positions and an area that draws", () => {
+  it("picks every element from the area drawn once", () => {
+    const formula = `=INDEX(${UNION},{1,2},1,${DRAWN_AREA})`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [[3, 4]], draws: 1 });
+    assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), { answer: [[1, 2]], draws: 1 });
+  });
+  it("sums one area's cells", () => {
+    assert.deepEqual(drawnBelow(`=SUM(INDEX(${UNION},{1;2},1,${DRAWN_AREA}))`, [HIGH, LOW]), { answer: [[7]], draws: 1 });
+  });
+  it("answers the drawn area's error in every element", () => {
+    const formula = `=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,1/0))`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [["#DIV/0!", "#DIV/0!"]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,3))`, [HIGH, LOW]), { answer: [["#REF!", "#REF!"]], draws: 1 });
+  });
+  // Where a reference is asked of the call, the reference reading reads the area ahead for its error first.
+  it("draws once more where a reference is asked of it", () => {
+    assert.deepEqual(drawnBelow(`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [HIGH, LOW, LOW]), { answer: [[false]], draws: 2 });
+  });
+});
+
+describe("INDEX over a union with an array of positions and an area that does not draw", () => {
+  const pins: readonly (readonly [string, CellValue[][]])[] = [
+    ["2", [[3, 4]]],
+    ["SUM(1,1)", [[3, 4]]],
+    ['"2"', [[3, 4]]],
+    ["A5", [[3, 4]]],
+    ["TRUE", [[1, 2]]],
+    ["2.9", [[3, 4]]],
+    ["3", [["#REF!", "#REF!"]]],
+    ["0", [["#VALUE!", "#VALUE!"]]],
+    ['"x"', [["#VALUE!", "#VALUE!"]]],
+    ["1/0", [["#DIV/0!", "#DIV/0!"]]],
+    ["NA()", [["#N/A", "#N/A"]]],
+    ["XX!A1", [["#REF!", "#REF!"]]],
+    ["{1,2}", [["#VALUE!", "#VALUE!"]]],
+  ];
+  pins.forEach(([area, expected]) => {
+    it(`area ${area} answers as written`, () => {
+      assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,${area})`, []), { answer: expected, draws: 0 });
+    });
+  });
+  it("a single position reads the area once, as before", () => {
+    assert.deepEqual(drawnBelow(`=INDEX(${UNION},2,1,${DRAWN_AREA})`, [HIGH]), { answer: [[4]], draws: 1 });
+  });
+});
