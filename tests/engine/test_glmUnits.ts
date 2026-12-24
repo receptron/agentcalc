@@ -1,7 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { onEdge, predictorRounding, type EdgeRow } from "../../src/engine/functions/glm-edge-math.ts";
+import { scoreShares, stationary, STATIONARY_SHARE, type ScoreInput } from "../../src/engine/functions/glm-edge-math.ts";
+import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type FamilyName } from "../../src/engine/functions/glm-families.ts";
+import { LINKS, type LinkName } from "../../src/engine/functions/glm-links.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
@@ -15,6 +17,11 @@ const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
 const SLOPE_ROW_WITH_CONSTANT = 2;
 const SLOPE_ROW_ALONE = 1;
+const BINOMIAL_TRIALS = 4;
+// The second group's mean, (3e15 + 5e15) / 2, fitted by its own column.
+const GROUP_MEAN = 4e15;
+// A mean IRLS leaves just off the edge it is drawn to.
+const EDGE_MEAN = 1e-12;
 
 /** The #511 strata: x = −s in the first three rows, +s in the last three. */
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
@@ -65,37 +72,81 @@ describe("GLM's fit in any units of x", () => {
   });
 });
 
-const positiveRow = (mean: number, coefficients: readonly number[]): EdgeRow => ({
-  entries: [1, 0],
-  coefficients,
-  mean,
-  edgeDistance: (value) => value,
-  linkSlope: () => 1,
+/** The rows y, x·s (and the binomial's trials), as one table. */
+const scaledRows = (ys: readonly number[], scale: number, trials?: number): number[][] =>
+  ys.map((y, row) => (trials === undefined ? [y, row * scale] : [y / trials, row * scale, trials]));
+const firstCellOf = (formula: string, rows: number[][]): CellValue | undefined => spilledBeside(formula, rows)[0]?.[0];
+
+describe("GLM's maximum on the edge of the family's range", () => {
+  it("is #NUM! at every scale where the maximum leaves a mean on the edge", () => {
+    SCALES.forEach((scale) => {
+      assert.equal(firstCellOf('=GLM(A1:A6,B1:B6,"poisson","identity")', scaledRows([2, 5, 0, 4, 1, 0], scale)), "#NUM!", `Poisson at ${scale}`);
+      const binomial = scaledRows([0, 1, 4, 1, 3, 4], scale, BINOMIAL_TRIALS);
+      assert.equal(firstCellOf('=GLM(A1:A6,B1:B6,"binomial","identity",,,,C1:C6)', binomial), "#NUM!", `binomial at ${scale}`);
+      assert.equal(firstCellOf('=GLM(A1:A4,B1:B4,"poisson","identity")', scaledRows([0, 2, 1, 3], scale)), "#NUM!", `zero intercept at ${scale}`);
+    });
+  });
+
+  it("still fits a nearby maximum inside the range, at every scale", () => {
+    expectUnitFree('=GLM(A1:A6,B1:B6,"poisson","identity")', (scale) => scaledRows([2, 5, 1, 4, 1, 1], scale), SLOPE_ROW_WITH_CONSTANT);
+  });
+
+  it("fits groups a row's absent coefficient does not reach, whatever the other column's units", () => {
+    [1, 2].forEach((scale) => {
+      const rows = [
+        [1, 1, 0],
+        [1, 1, 0],
+        [3e15, 0, scale],
+        [5e15, 0, scale],
+      ];
+      const table = spilledBeside('=GLM(A1:A4,B1:C4,"poisson","identity",FALSE)', rows);
+      assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, COEFFICIENT_COLUMN), 1), `at ${scale}: ${JSON.stringify(table[1])}`);
+      assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE + 1, COEFFICIENT_COLUMN) * scale, GROUP_MEAN), `at ${scale}: ${JSON.stringify(table[2])}`);
+    });
+  });
 });
 
-describe("onEdge", () => {
-  it("reads a mean within the predictor's rounding of the edge as on it, and one past it as off", () => {
-    const coefficients = [0, 1];
-    const reach = predictorRounding([1, 0], coefficients);
-    assert.ok(reach > 0);
-    [0, reach / 2, reach, -reach].forEach((mean) => assert.equal(onEdge(positiveRow(mean, coefficients)), true, `${mean}`));
-    [reach * 4, 0.5, 1].forEach((mean) => assert.equal(onEdge(positiveRow(mean, coefficients)), false, `${mean}`));
+/** The score input of a fit of `ys` on a constant and x = 0, 1, …, with the family's and link's own parts. */
+function scoreInput(familyName: FamilyName, linkName: LinkName, ys: readonly number[], means: readonly number[]): ScoreInput {
+  const family = familyOf(familyName, DEFAULT_ALPHA);
+  const link = LINKS[linkName];
+  return {
+    ys,
+    means,
+    weights: ys.map(() => 1),
+    columns: [ys.map(() => 1), ys.map((_, row) => row)],
+    scoreFactor: (mean, weight) => weight / (family.variance(mean) * link.slope(mean)),
+    edgeDistance: family.edgeDistance ?? Math.abs,
+  };
+}
+
+describe("stationary", () => {
+  it("holds at an interior maximum and fails at one on the edge, through each family's own parts", () => {
+    assert.equal(stationary(scoreInput("poisson", "identity", [1, 2, 3], [1, 2, 3])), true);
+    assert.equal(stationary(scoreInput("poisson", "identity", [0, 1, 2], [EDGE_MEAN, 1, 2])), false);
+    assert.equal(stationary(scoreInput("binomial", "identity", [0.5, 0.75, 1], [0.5, 0.75, 1 - EDGE_MEAN])), false);
+    assert.equal(stationary(scoreInput("gamma", "identity", [1, 2, 3], [1, 2, 3])), true);
   });
 
-  it("carries the rounding through the link's slope, and reads a family without an edge as never on it", () => {
-    const steep = { ...positiveRow(1e-300, [1, 1]), linkSlope: (mean: number) => 1 / mean };
-    assert.equal(onEdge(steep), false);
-    const gaussian = { ...positiveRow(0, [1, 1]), edgeDistance: () => Number.POSITIVE_INFINITY };
-    assert.equal(onEdge(gaussian), false);
+  it("reads each coefficient's score against its own scale, which a perfect fit does not make 0", () => {
+    const shares = scoreShares(scoreInput("poisson", "identity", [1, 2, 3], [1 + Number.EPSILON, 2, 3]));
+    assert.ok(
+      shares.every((share) => share < STATIONARY_SHARE),
+      JSON.stringify(shares),
+    );
   });
 
-  it("reads a distance it cannot tell as on the edge", () => {
-    assert.equal(onEdge({ ...positiveRow(0.5, [1, 1]), edgeDistance: () => Number.NaN }), true);
+  it("is not stationary where a sum is not finite", () => {
+    assert.equal(stationary(scoreInput("poisson", "identity", [0, 1, 2], [0, 1, 2])), false);
   });
+});
 
-  it("takes the binomial's upper edge as the lower one", () => {
-    const binomial = (mean: number): EdgeRow => ({ ...positiveRow(mean, [0, 1]), edgeDistance: (value) => Math.min(value, 1 - value) });
-    assert.equal(onEdge(binomial(1)), true);
-    assert.equal(onEdge(binomial(1 - 1e-3)), false);
+describe("each family's range", () => {
+  it("has an edge for every family but the Gaussian, the binomial's at 1 as well as 0", () => {
+    const binomial = familyOf("binomial", DEFAULT_ALPHA).edgeDistance;
+    // 1 − EDGE_MEAN holds EDGE_MEAN only to the rounding of a double near 1.
+    assert.ok(Math.abs((binomial?.(1 - EDGE_MEAN) ?? 0) - EDGE_MEAN) <= Number.EPSILON);
+    assert.equal(familyOf("gamma", DEFAULT_ALPHA).edgeDistance?.(EDGE_MEAN), EDGE_MEAN);
+    FAMILY_NAMES.forEach((name) => assert.equal(familyOf(name, DEFAULT_ALPHA).edgeDistance !== undefined, name !== "gaussian", name));
   });
 });

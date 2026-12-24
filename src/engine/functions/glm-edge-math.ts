@@ -1,32 +1,42 @@
 /**
- * Whether a fitted mean sits on its family's edge: within the rounding of the linear predictor, carried through
- * the link, of the edge (0 for the positive families, 0 and 1 for the binomial). The predictor's rounding is taken
- * as one ulp per term of the largest coefficient times the row's entries, so the rule reads the same in any units
- * of the columns once they are near 1. A maximum on the edge is not a fit the doubles resolve. Pure.
+ * Whether a GLM fit stands at an interior maximum. Inside the family's range the maximum is where the score
+ * Xᵀa(y − μ) vanishes, a = w / (V(μ)·g′(μ)); a maximum on the range's edge (a mean of 0 under the identity link)
+ * leaves a score that does not, however close IRLS's steps have settled. Each coefficient's score is measured
+ * against the same sum with y − μ replaced by the room each has, y's and μ's distances from the edge (and their
+ * rounding), so the test reads the same in any units and at either edge, does not vanish for a perfect fit, and
+ * ignores a coefficient a row does not hold. Pure.
  */
 
-/** The fit at one row: its design entries, the coefficients, the mean, and the family's and link's parts. */
-export interface EdgeRow {
-  entries: readonly number[];
-  coefficients: readonly number[];
-  mean: number;
-  /** The mean's distance from the family's edge; Infinity for a family with none. */
-  edgeDistance: (mean: number) => number;
-  /** g′(μ) = dη/dμ. */
-  linkSlope: (mean: number) => number;
+// IRLS settles a step at 1e-11 of its coefficient; an interior fit's score is left far below this share of its
+// scale, a maximum on the edge at around one row's share of it.
+export const STATIONARY_SHARE = 1e-6;
+
+/** The fit's parts the score reads: outcomes, means, weights, the design's columns, and the scoring factor a(μ, w). */
+export interface ScoreInput {
+  ys: readonly number[];
+  means: readonly number[];
+  weights: readonly number[];
+  columns: readonly (readonly number[])[];
+  /** w / (V(μ)·g′(μ)), the factor each residual takes in the score. */
+  scoreFactor: (mean: number, weight: number) => number;
+  /** A value's distance from the family's edge. */
+  edgeDistance: (value: number) => number;
 }
 
-const largestMagnitude = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-const magnitudeSum = (values: readonly number[]): number => values.reduce((total, value) => total + Math.abs(value), 0);
+/** The room a residual y − μ has: y's and μ's distances from the edge, and the rounding of each. */
+const residualRoom = (edgeDistance: (value: number) => number, y: number, mean: number): number =>
+  edgeDistance(y) + edgeDistance(mean) + Number.EPSILON * (Math.abs(y) + Math.abs(mean));
 
-/** The rounding the linear predictor at this row can carry. */
-export const predictorRounding = (entries: readonly number[], coefficients: readonly number[]): number =>
-  Number.EPSILON * coefficients.length * magnitudeSum(entries) * largestMagnitude(coefficients);
-
-/** Whether the mean lies within the predictor's rounding of the edge, or its distance cannot be told. */
-export function onEdge(row: EdgeRow): boolean {
-  const distance = row.edgeDistance(row.mean);
-  if (distance === Number.POSITIVE_INFINITY) return false;
-  const reach = predictorRounding(row.entries, row.coefficients) / Math.abs(row.linkSlope(row.mean));
-  return !(distance > reach);
+/** Each coefficient's score over its scale; NaN where a sum is not finite. */
+export function scoreShares({ ys, means, weights, columns, scoreFactor, edgeDistance }: ScoreInput): number[] {
+  const factors = means.map((mean, row) => scoreFactor(mean, weights[row] ?? 1));
+  return columns.map((column) => {
+    const terms = column.map((entry, row) => ({ entry, factor: factors[row] ?? Number.NaN, y: ys[row] ?? 0, mean: means[row] ?? 0 }));
+    const score = terms.reduce((total, { entry, factor, y, mean }) => total + (y - mean) * factor * entry, 0);
+    const scale = terms.reduce((total, { entry, factor, y, mean }) => total + residualRoom(edgeDistance, y, mean) * Math.abs(factor * entry), 0);
+    return scale === 0 ? 0 : Math.abs(score) / scale;
+  });
 }
+
+/** Whether every coefficient's score vanishes to STATIONARY_SHARE of its scale. */
+export const stationary = (input: ScoreInput): boolean => scoreShares(input).every((share) => share <= STATIONARY_SHARE);
