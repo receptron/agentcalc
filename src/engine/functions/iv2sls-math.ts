@@ -11,6 +11,7 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type S
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
+import { GIVEN_RESIDUALS } from "./exact-scores-math";
 import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, type PanelCovariance } from "./full-rank-fit-math";
 import { orthogonalise } from "./linest-math";
 import { projectedOut } from "./projection";
@@ -80,7 +81,7 @@ function ivFit(data: IvData, type: PanelCovariance): Read<IvFit> {
   const df = data.ys.length - coefficients.length;
   if (df <= 0) return NUM_ERROR;
   const residuals = residualsOf(data.ys, [...data.exog, ...data.endog], coefficients);
-  return { coefficients, residuals, covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length, null), df };
+  return { coefficients, residuals, covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length, GIVEN_RESIDUALS), df };
 }
 
 /** IV2SLS's summary: fewer instruments than endogenous columns is #VALUE!, a collinear design or no

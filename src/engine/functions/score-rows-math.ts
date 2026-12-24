@@ -123,22 +123,32 @@ function correlationsOf(block: readonly number[][]): number[][] | null {
   return block.map((row, j) => row.map((value, l) => value / (roots[j] ?? 1) / (roots[l] ?? 1)));
 }
 
-const largestDiagonal = (m: readonly number[][]): number => m.reduce((best, row, k) => ((row[k] ?? 0) > (m[best]?.[best] ?? 0) ? k : best), 0);
+/** The active index whose diagonal is largest, the first of equals. */
+const largestActive = (m: readonly number[][], active: readonly number[]): number =>
+  active.reduce((best, k) => ((m[k]?.[k] ?? 0) > (m[best]?.[best] ?? 0) ? k : best), active[0] ?? 0);
 
-/** m with row and column `at` eliminated: the Schur complement on that pivot. */
-function eliminated(m: readonly number[][], at: number): number[][] {
+/** Row and column `at` eliminated from the rows and columns `rest` of m, in place: the Schur complement on that pivot.
+ *  Neither row nor column `at` is written, so each entry reads the values it would from a copy. */
+function eliminateInPlace(m: number[][], at: number, rest: readonly number[]): void {
   const pivot = m[at]?.[at] ?? 0;
-  const rest = m.map((_, k) => k).filter((k) => k !== at);
-  return rest.map((j) => rest.map((l) => (m[j]?.[l] ?? 0) - ((m[j]?.[at] ?? 0) * (m[at]?.[l] ?? 0)) / pivot));
+  rest.forEach((j) => {
+    const row = m[j];
+    if (row === undefined) return;
+    rest.forEach((l) => {
+      row[l] = (row[l] ?? 0) - ((row[at] ?? 0) * (m[at]?.[l] ?? 0)) / pivot;
+    });
+  });
 }
 
-/** Whether correlations are singular to rounding: eliminated largest pivot first, a pivot within the rounding a unit
- *  diagonal allows is 0. */
-function isCorrelationSingular(m: readonly number[][], size: number): boolean {
-  if (m.length === 0) return false;
-  const at = largestDiagonal(m);
+/** Whether the active part of correlations is singular to rounding: eliminated largest pivot first, a pivot within the
+ *  rounding a unit diagonal allows is 0. Eliminates in place, so storage stays the matrix's own. */
+function isCorrelationSingular(m: number[][], active: readonly number[], size: number): boolean {
+  if (active.length === 0) return false;
+  const at = largestActive(m, active);
   if (!((m[at]?.[at] ?? 0) > ROUNDING_ALLOWANCE * size * Number.EPSILON)) return true;
-  return isCorrelationSingular(eliminated(m, at), size);
+  const rest = active.filter((k) => k !== at);
+  eliminateInPlace(m, at, rest);
+  return isCorrelationSingular(m, rest, size);
 }
 
 /** Whether a covariance block is singular to rounding: a variance that is not positive, or, as correlations eliminated
@@ -146,7 +156,14 @@ function isCorrelationSingular(m: readonly number[][], size: number): boolean {
  *  wherever rounding left it. */
 export function isSingularToRounding(block: readonly number[][]): boolean {
   const correlations = correlationsOf(block);
-  return correlations === null || isCorrelationSingular(correlations, block.length);
+  return (
+    correlations === null ||
+    isCorrelationSingular(
+      correlations,
+      correlations.map((_, k) => k),
+      block.length,
+    )
+  );
 }
 
 /** A weight of 1 for each of `count` rows. */

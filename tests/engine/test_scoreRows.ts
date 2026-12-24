@@ -10,6 +10,13 @@ import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { bitLength, dyadicOf } from "../../src/engine/functions/dyadic-sum-math.ts";
 
 const SEED = 525;
+// Columns 1 at their own index and this far below it elsewhere, so each whole number is long; with two groups of sums,
+// only XᵀX over the rows and the rows' widths separate the two counts of rows.
+const TALL_COLUMNS = 4;
+const TALL_OFF_DIAGONAL = 2 ** -511;
+const TWO_GROUPS = 2;
+const TALL_AFFORDABLE_ROWS = 10_000;
+const TALL_COSTLY_ROWS = 23_000;
 const CASES = 300;
 const MODULUS = 2 ** 31;
 const MULTIPLIER = 1103515245;
@@ -91,13 +98,6 @@ describe("exact scores from the design's whole numbers (#525)", () => {
     });
   });
 
-  it("reads a small design exactly, and leaves a wide one with long mantissas to doubles", () => {
-    const dummies = [0, 1, 2].map((j) => Array.from({ length: CASES }, (_, i) => (i % 3 === j ? 1 : 0)));
-    assert.ok(isExactAffordable({ columns: dummies, factors: dummies[0] ?? [], refitted: true }, CASES));
-    const wide = Array.from({ length: WIDE_COLUMNS }, (_, j) => Array.from({ length: CASES }, (_, i) => Math.sin(i * (j + 1) + j)));
-    assert.ok(!isExactAffordable({ columns: wide, factors: wide[0] ?? [], refitted: false }, CASES));
-  });
-
   it("calls a design with dependent columns singular, and rounds a quotient at any range", () => {
     assert.equal(
       exactDesign(
@@ -113,6 +113,24 @@ describe("exact scores from the design's whole numbers (#525)", () => {
     assert.equal(plainValue(scaledQuotient(huge, 1n << 3000n, 0)), 1 / 3);
     assert.equal(plainValue(scaledQuotient(-1n, 1n, -1074)), -Number.MIN_VALUE);
     assert.deepEqual(scaledQuotient(0n, 7n, 0), { mantissa: 0, exponent: 0 });
+  });
+});
+
+describe("the exact scores' work budget (#525)", () => {
+  it("reads a small design exactly, and leaves a wide one with long mantissas to doubles", () => {
+    const dummies = [0, 1, 2].map((j) => Array.from({ length: CASES }, (_, i) => (i % 3 === j ? 1 : 0)));
+    assert.ok(isExactAffordable({ columns: dummies, factors: dummies[0] ?? [], refitted: true }, CASES));
+    const wide = Array.from({ length: WIDE_COLUMNS }, (_, j) => Array.from({ length: CASES }, (_, i) => Math.sin(i * (j + 1) + j)));
+    assert.ok(!isExactAffordable({ columns: wide, factors: wide[0] ?? [], refitted: false }, CASES));
+  });
+
+  it("counts XᵀX over every row and the design rows' widths in the budget, beside few sums", () => {
+    const tallDesign = (rows: number): number[][] =>
+      Array.from({ length: TALL_COLUMNS }, (_, j) => Array.from({ length: rows }, (_, i) => (i % TALL_COLUMNS === j ? 1 : TALL_OFF_DIAGONAL)));
+    const affordable = (rows: number): boolean =>
+      isExactAffordable({ columns: tallDesign(rows), factors: Array.from({ length: rows }, () => 1), refitted: true }, TWO_GROUPS);
+    assert.ok(affordable(TALL_AFFORDABLE_ROWS));
+    assert.ok(!affordable(TALL_COSTLY_ROWS));
   });
 });
 

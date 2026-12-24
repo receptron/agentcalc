@@ -71,6 +71,15 @@ const CANCELLING_TRIPLE = [
   [-1, 1, 1],
   [2, 1, 2],
 ];
+// Demeaning by entity rounds thirds in y and x on their own; a perfect fit, and a cluster whose residuals [1, −2, 1] are
+// orthogonal to x, have scores of 0.
+const PANEL_X = [0, 0, 1, 0, 1, 2];
+const PANEL_ENTITIES = [1, 1, 1, 2, 2, 2];
+const PANEL_CASES = [
+  { ys: PANEL_X.map((x) => 3 * x), rule: '"robust"' },
+  { ys: PANEL_X.map((x) => 3 * x), rule: '"clustered",C1:C6' },
+  { ys: [0, 0, 3, 1, 1, 7], rule: '"clustered",C1:C6' },
+];
 const BLOCK_SIZE = 30;
 const BLOCK_VALUE = 0.1;
 
@@ -122,6 +131,14 @@ describe("a weighted fit, or a design past the exact scores' work budget, as mai
     WLS_RULES.forEach((rule) => {
       const [, constant, slope] = spilledBeside(`=WLS(A1:A4,B1:B4,C1:C4,TRUE,FALSE,FALSE,${rule})`, PERFECT_WLS_ROWS);
       assert.deepEqual([constant?.[2], constant?.[3], slope?.[2], slope?.[3]], [0, "#NUM!", 0, "#NUM!"], rule);
+    });
+  });
+
+  it("answers a panel with entity effects as the doubles' arithmetic does, its demeaned columns rounded", () => {
+    PANEL_CASES.forEach(({ ys, rule }) => {
+      const rows = ys.map((y, row) => [y, PANEL_X[row] ?? 0, PANEL_ENTITIES[row] ?? 0]);
+      const [, slope] = spilledBeside(`=PANELOLS(A1:A6,B1:B6,C1:C6,,TRUE,FALSE,FALSE,${rule})`, rows);
+      assert.deepEqual([slope?.[2], slope?.[3]], [0, "#NUM!"], `${rule} ${ys.join(",")}`);
     });
   });
 

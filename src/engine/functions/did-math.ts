@@ -82,9 +82,9 @@ function inferenceOf(
 ): { covariance: Read<number[][]>; degrees: number } {
   const { ys, residuals } = fitted;
   const [n, k] = [residuals.length, design.length];
-  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, n - k, ys), degrees: n - k };
+  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, n - k, { kind: "refit", ys }), degrees: n - k };
   const factor = (type.count / (type.count - 1)) * ((n - 1) / (n - k));
-  return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k, ys), factor), degrees: type.count - 1 };
+  return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k, { kind: "refit", ys }), factor), degrees: type.count - 1 };
 }
 
 /** y about its first value: y brought near 1 by 2^-scale, the deviations by a further 2^-second. */

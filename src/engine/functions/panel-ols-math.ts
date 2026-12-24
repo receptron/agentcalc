@@ -11,6 +11,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } f
 import type { CellValue } from "../types";
 import { fUpper } from "./distribution-families-math";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
+import type { ScoreSource } from "./exact-scores-math";
 import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
 import { isAbsorbed, isNested, withinTransform, type PanelEffects } from "./panel-within-math";
 import { robustF } from "./robust-covariance-math";
@@ -34,6 +35,10 @@ function clusteredExtra(effects: PanelEffects, groups: readonly number[], rank: 
   return single && effectGroups && isNested(effectGroups, groups) ? 0 : rank;
 }
 
+/** The fit's exact scores refit y where no effect is taken out; demeaned columns round each value on its own, so an
+ *  exact refit of them is not the panel's fit, and they keep the doubles' arithmetic. */
+const withinSource = (within: readonly number[], rank: number): ScoreSource => (rank === 0 ? { kind: "refit", ys: within } : { kind: "doubles" });
+
 /** The covariance of the within fit at linearmodels' debiased scale; no degrees of freedom left is #NUM!. */
 function panelCovariance(
   design: number[][],
@@ -43,12 +48,13 @@ function panelCovariance(
   rank: number,
 ): Read<number[][]> {
   const { within, residuals } = fitted;
+  const source = withinSource(within, rank);
   const n = residuals.length;
   const df = n - design.length - rank;
-  if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, df, within);
+  if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, df, source);
   const extra = type.kind === "clustered" ? clusteredExtra(effects, type.groups, rank) : rank;
   const effective = n - design.length - extra;
-  return effective <= 0 ? NUM_ERROR : scaledCovariance(baseCovariance(design, residuals, false, type, n, within), n / effective);
+  return effective <= 0 ? NUM_ERROR : scaledCovariance(baseCovariance(design, residuals, false, type, n, source), n / effective);
 }
 
 interface PanelFit {

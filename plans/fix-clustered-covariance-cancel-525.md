@@ -11,18 +11,19 @@ cancel was lost: DID's constant in the issue's design had standard error 0 and `
 
 For unweighted fits within a work budget, the middle of the sandwich is the Gram matrix of rows in the
 coefficients' coordinates, so every variance is a sum of squares, each row an exact quotient of whole numbers,
-correctly rounded. Weighted fits and designs past the budget keep main's arithmetic, verbatim; #595 carries them.
+correctly rounded. Weighted fits, PANELOLS with effects and designs past the budget keep main's arithmetic, verbatim; #595 carries
+them.
 
 - `exact-scores-math.ts` reads each design column and the residuals bit for bit as whole numbers at one power of
   two, the column's lowest set bit, so whole-number data stays short. XᵀX of those whole numbers, G, is reduced by
   fraction-free Gauss-Jordan to det(G) and adj(G), exactly.
-- Each caller names a `ScoreSource`. OLS, PANELOLS (its within y) and DID (y in its fitted units) give the response,
+- Each caller names a `ScoreSource`. OLS, PANELOLS without effects and DID (y in its fitted units) give the response,
   and `refittedResiduals` replaces the rounded residuals by the exact fit's: numerators det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ
   over det(G). A residual, or a group's residuals, that the exact fit makes 0 or cancel are then so, however the
   fitted doubles rounded. IV2SLS's residuals are structural (y less the endogenous columns, not the projected ones),
   so they are used as given. WLS (and the fits built on it) gives none: its whitened products √wᵢ·xᵢ and √wᵢ·yᵢ round
   before they reach the covariance, so an exact refit of those doubles is not the weighted fit's, and it keeps main's
-  arithmetic.
+  arithmetic. PANELOLS with effects gives none for the same reason: demeaning rounds each value of y and x on its own.
 - Each observation's residual times its design row is an exact whole-number row. Cluster (`groupSums`) sums those
   rows within each group, and HAC (`windowSums`) over every run of up to L + 1 neighbours, the ends' shorter runs
   included, each run the previous one with its next row added and its first taken away. A pair l apart shares
@@ -47,7 +48,7 @@ correctly rounded. Weighted fits and designs past the budget keep main's arithme
   response's bits and the count of rows of sums. Past the budget the covariance is main's, verbatim: the scores in the
   basis' coordinates and the congruence by R⁻¹.
 - `waldF` reads the tested block as correlations and eliminates the largest remaining pivot first
-  (`isSingularToRounding`). A pivot within the rounding of the unit diagonal makes the block singular, and so does a variance that is
+  (`isSingularToRounding`), in place on one copy, so its storage is the block's own. A pivot within the rounding of the unit diagonal makes the block singular, and so does a variance that is
   not positive. Read as correlations, the block's own scale can neither overflow nor underflow the test.
 
 ## Scope
@@ -65,7 +66,8 @@ finite-difference Hessian and score covariance, a different computation, and is 
 - `tests/tools/generate_covariance_cancellation_reference.py` writes exact diagonals for cell-dummy designs with
   tiny and large residuals in two or three clusters, the issue's case first. `tests/engine/test_covarianceCancellation.ts`
   checks HC0-HC3, cluster and HAC against them, and DID's clustered constant against √1.75·e. Main's code fails
-  all three tests. A weighted perfect fit and a past-budget design whose groups' residuals cancel answer as main.
+  all three tests. A weighted perfect fit, a panel with entity effects whose scores are 0, and a past-budget design whose groups'
+  residuals cancel answer as main.
 - The same suite keeps what held on main. A cluster whose scores cancel exactly, at any x offset or at a constant
   x, has error 0. HC0, HC1 and HC3's constant that is a mean of identical outcomes has error 0 (HC2 did not hold on main). A clustered Wald test whose group
   scores have rank 1 is `#NUM!` at several x ranges. HAC scores near the largest double give a finite middle, and a
@@ -90,7 +92,8 @@ finite-difference Hessian and score covariance, a different computation, and is 
   - The run and group sums against direct sums.
   - The Gram matrix's shifted and exact-piece paths, coordinates far apart in scale, and a rank-one Gram matrix from
     parallel rows.
-  - `columnBits` against `wholeColumn` over generated columns, and the budget on a small and a wide design.
+  - `columnBits` against `wholeColumn` over generated columns, and the budget on a small and a wide design and on a
+    tall one with two groups, where only XᵀX's and the rows' terms decide it.
   - The rounding test.
 - Cost: the scores are BigInt arithmetic. Per row it grows with the square of the column count, so HC and HAC with
   few lags cost a constant factor over main's doubles on large fits; the budget bounds the factor. The Gram matrix's
