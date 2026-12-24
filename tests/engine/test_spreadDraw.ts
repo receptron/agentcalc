@@ -88,6 +88,18 @@ describe("a draw spread over an expression over arrays", () => {
   });
 });
 
+describe("a spread draw read as the elements read it", () => {
+  it("reads a drawing call answering a table as one value, as each element did", () => {
+    const detail = "T.TEST({1;2;3},{3;4;5},2,2,RAND()>=0)";
+    assert.deepEqual(valuesOn([STORED], [`=ROWS({1;2}+${detail})`, `=COLUMNS({1;2}+${detail})`, `=INDEX({1;2}+${detail},1)`]), [2, 1, "#VALUE!"]);
+  });
+
+  it("refuses a table past the sheet's edge before reading its elements, a failing draw included", () => {
+    const below = valuesOn([STORED], ["=1", "=S!A1:A1048576+RANDBETWEEN(5,1)", "=S!A1:A1048576+RAND()"]);
+    assert.deepEqual(below.slice(1), ["#SPILL!", "#SPILL!"]);
+  });
+});
+
 describe("operandsSpreadingDraws", () => {
   const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
   const spread = (formula: string) =>

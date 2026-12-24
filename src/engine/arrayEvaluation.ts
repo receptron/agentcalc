@@ -5,7 +5,7 @@
 
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
-import { isCellArray, normalizedValue } from "./cellArray";
+import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
 import { answerKeepingOneCell } from "./oneCellTables";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
@@ -85,10 +85,11 @@ function operandTable({ kind, text, spreadDraw }: ArrayOperand, context: Evaluat
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
 }
 
-/** A drawing operand's value; its failure is its error, which every element then answers as it would its own. */
+/** A drawing operand's one value, a table read as one value is (#VALUE!); its failure is its error, which every
+ *  element then answers as it would its own. */
 function drawnValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
   try {
-    return callValue(text, context);
+    return { value: scalarOf(callValue(text, context).value), isArray: false };
   } catch (failure) {
     if (isFormulaError(failure)) return { value: spreadsheetError(failure.display), isArray: false };
     throw failure;
