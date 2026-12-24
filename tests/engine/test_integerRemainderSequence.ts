@@ -15,9 +15,9 @@ import {
 import type { Fraction } from "../../src/engine/functions/rational-math.ts";
 import {
   type IntegerPolynomial,
-  carriesSharedContent,
   longSharedLead,
   primitiveGcd,
+  withoutSharedPowers,
   pseudoDivision,
   subresultantCofactors,
   withoutContent,
@@ -252,8 +252,9 @@ describe("Fibonacci-like pairs with large leading coefficients", () => {
     const shared = longSharedLead(last, partner);
     assert.equal(shared, 2n ** LARGE_POWER);
     const member = subresultantMember(last, partner);
-    assert.ok(carriesSharedContent(member, 2n ** LARGE_POWER));
-    assert.ok(!carriesSharedContent(withoutContent(member), 2n ** LARGE_POWER));
+    const reduced = withoutSharedPowers(member, 2n ** LARGE_POWER);
+    assert.ok(reduced !== null && reduced.length === member.length);
+    assert.ok(withoutSharedPowers(withoutContent(member), 2n ** LARGE_POWER) === null);
   });
   it("a shared factor short beside the coefficients, or one the member's ends do not hold, is not looked for", () => {
     assert.equal(longSharedLead([1n, 10n ** 40n, 6n], [7n, 10n ** 40n, 4n]), null);
@@ -261,10 +262,10 @@ describe("Fibonacci-like pairs with large leading coefficients", () => {
     assert.equal(longSharedLead([1n, 2n ** 64n], [3n, 2n ** 64n]), 2n ** 64n);
     const [fibonacciLow, fibonacciHigh] = [3416454622906707n, 5527939700884757n].map((c) => c * 2n ** 960n);
     assert.equal(longSharedLead([0n, 1n, fibonacciLow], [0n, 1n, fibonacciHigh]), null);
-    assert.ok(!carriesSharedContent([2n ** 10n, 2n ** 64n], 2n ** 64n));
-    assert.ok(!carriesSharedContent([5n, 2n ** 64n], 2n ** 64n));
-    assert.ok(!carriesSharedContent([8n, 1n, 8n], 8n));
-    assert.ok(carriesSharedContent([2n ** 64n, 2n ** 65n], 2n ** 64n * 5n));
+    assert.equal(withoutSharedPowers([2n ** 10n, 2n ** 64n], 2n ** 64n), null);
+    assert.equal(withoutSharedPowers([5n, 2n ** 64n], 2n ** 64n), null);
+    assert.equal(withoutSharedPowers([8n, 1n, 8n], 8n), null);
+    assert.deepEqual(withoutSharedPowers([2n ** 64n, 2n ** 65n], 2n ** 64n * 5n), [1n, 2n]);
   });
   it("a Fibonacci-like pair whose gcd modulo the first prime keeps a factor is proved by the second", () => {
     const [last, partner] = fibonacciLikePair(SECOND_PRIME_START * 2n ** SECOND_PRIME_POWER, SECOND_PRIME_CONSTANT);

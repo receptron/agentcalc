@@ -11,14 +11,17 @@ the route replaced. A coprime pair of the same kind whose gcd modulo the coprima
 ## Fix
 
 - `longSharedLead`: the factor the pair's leading coefficients share, where it is at least half as long as their
-  longest coefficient. It is looked for once, at the first member of degree 2 or more, by a gcd capped at a fixed number
+  longest coefficient. It is looked for once, at the first member of degree 4 or more, by a gcd capped at a fixed number
   of Euclid steps (a pair needing more is treated as sharing nothing long); a pair without it pays that capped gcd and
   no per-member check.
-- `carriesSharedContent`: whether powers of that factor's part held by a member's leading and lowest coefficients
-  divide every coefficient and reach half the leading coefficient's length. Per member it takes two capped gcds with the shared
-  factor, then a modulo and a division pass per power found, not a content gcd, which is what made a per-step content check cost more than it saved on dense large-coefficient pairs.
-- Without cofactors, the sequence stops at such a member, and `primitiveGcd` starts again from the last member and it,
-  each without its content (taken from its leading coefficient on). Each restart lowers the degree, so it ends.
+- `withoutSharedPowers`: a member over the powers of the part of that factor its leading and lowest coefficients hold
+  (capped gcds), where those powers divide every coefficient and reach half its leading coefficient's length; else
+  null. Modulo and division passes only, no content gcd.
+- A restart is permitted only at a member of degree 4 or more, as a shorter tail cannot repay it. Shorter sequences
+  run as on main.
+- Without cofactors, the sequence stops at such a member. `primitiveGcd` starts again from the last member and the
+  reduced one, each without its content, except that the pair's own low member is not stripped again (it already is).
+  The answer is made primitive at the end. Each restart lowers the degree, so it ends.
 - `integersProvedCoprime` tries a second prime, the next below the first, where the first cannot tell.
 
 The extended gcd keeps its sequence: cofactors cannot be restarted from stripped members.
