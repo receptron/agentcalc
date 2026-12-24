@@ -27,7 +27,7 @@ import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 import { isDrawnTableExpression } from "../drawnTableExpression";
 import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
-import { argumentStarts } from "../argumentStarts";
+import { argumentStarts, wholeCallIn } from "../argumentStarts";
 
 type Remembered = Attempted;
 
@@ -175,8 +175,7 @@ export function handsDecidingOperands(arg: string): boolean {
  *  once it has calculated an argument, the call is taken over its operands, which then take what was calculated. */
 function handingChosenOf(choice: string, context: FunctionContext, evaluateDeciding: (text: string) => FormulaValue): ChosenReading | null {
   const noted: NotedOperand[] = [];
-  const isOneCall = (text: string): boolean => argumentStarts(text) !== null;
-  const attemptNoting = notingAttempt({ cell: context.currentCell, starts: argumentStarts(choice), noted, isOneCall }, evaluateDeciding);
+  const attemptNoting = notingAttempt({ cell: context.currentCell, starts: argumentStarts(choice), noted, wholeCall: wholeCallIn }, evaluateDeciding);
   const reading = chosenReading(choice, { placed: (args) => placedAttempts(args, attemptNoting), ...READING_SOURCES });
   if (reading === null) keepDecidingOperands(context.currentCell, noted, choice);
   return reading;

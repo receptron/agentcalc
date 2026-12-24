@@ -32,12 +32,12 @@ const deciding: Deciding[] = [];
 const isManyCellTable = (value: FormulaValue): boolean => isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1);
 
 /** A choice being decided: the cell it is decided for, where each of its arguments starts in it, where what its deciding
- *  arguments calculate is noted, and which argument text is one call. */
+ *  arguments calculate is noted, and the whole call an argument is, if any. */
 export interface DecidingChoice {
   cell: CellCoordinates | undefined;
   starts: readonly number[] | null;
   noted: NotedOperand[];
-  isOneCall: (text: string) => boolean;
+  wholeCall: (written: string) => { offset: number; call: string } | null;
 }
 
 /** An argument's evaluation: its value, or what it threw. */
@@ -46,14 +46,14 @@ export type Attempted = { value: FormulaValue } | { thrown: unknown };
 /** Attempts the deciding arguments of a choice with `evaluate`, given each argument's text and place. The call operands an
  *  argument's own evaluation calculates are noted, and so is the argument itself when it is one call answering a table. */
 export function notingAttempt(
-  { cell, starts, noted, isOneCall }: DecidingChoice,
+  { cell, starts, noted, wholeCall }: DecidingChoice,
   evaluate: (text: string) => FormulaValue,
 ): (text: string, at: number) => Attempted {
   return (text, at) => {
     deciding.push({ cell, text: text.trim(), start: starts?.[at] ?? -1, noted, reached: starts?.[at] === undefined });
     try {
       const value = evaluate(text);
-      if (isManyCellTable(value) && starts?.[at] !== undefined && isOneCall(text.trim())) noted.push({ place: starts[at], text: text.trim(), value });
+      if (isManyCellTable(value) && starts?.[at] !== undefined) noteWhole(noted, starts[at], wholeCall(text.trim()), value);
       return { value };
     } catch (thrown) {
       return { thrown };
@@ -61,6 +61,11 @@ export function notingAttempt(
       deciding.pop();
     }
   };
+}
+
+/** Notes `whole`, a deciding argument's whole call answering `value`, at its place, the argument starting at `start`. */
+function noteWhole(noted: NotedOperand[], start: number, whole: { offset: number; call: string } | null, value: FormulaValue): void {
+  if (whole !== null) noted.push({ place: start + whole.offset, text: whole.call, value });
 }
 
 /** Notes the call operands an evaluation of `formula` calculated, where that evaluation is the deciding argument under way

@@ -18,7 +18,8 @@ for the same operand occurrence, in the same cell.
   it calculates is a frame: its text, where it starts in the choice (`argumentStarts.ts`), and the cell. The first
   evaluation over arrays of exactly that text, for that cell, notes its direct call operands answering tables of more
   than one cell, at their place in the choice; an operand calculated by anything that evaluation reads, another cell
-  included, is not noted. A deciding argument that is itself one call answering such a table is noted whole.
+  included, is not noted. A deciding argument that is itself one call answering such a table, bare or in brackets, is noted whole at
+  the call's place.
 - When the decision gives up, the noted operands are kept in the reader's scope (`readAheadValues.ts`, the rule from
   #572: kept only where the reader's argument is the choice itself) under the choice's text, the operand's place and its
   text. `evaluateCallOverArrays` taking that same choice element by element takes, for each call operand, the value kept
@@ -34,7 +35,9 @@ for the same operand occurrence, in the same cell.
 - A one-cell table deciding (`IF(RANDARRAY(1,1)<0.2,…)`), still calculated three times.
 - A choice that is only part of the reader's argument (`SUM(IF(…)+0)`), or read by a reader that opens no scope, draws
   as before.
-- A scalar draw inside an expression over arrays, drawn once per element (#546).
+- A choice rewritten before it is taken element by element, as when a branch call answering a reference
+  (`INDEX(A1:A4,1)`) is written as that reference: the call taken is no longer the choice decided, so nothing is handed.
+  Carrying places through that rewrite would put work on every call's path.
 - The other residuals listed on #279.
 
 ## Verification

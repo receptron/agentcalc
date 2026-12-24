@@ -11,7 +11,7 @@ const operand = (text: string, start: number): ArrayOperand => ({ kind: "call", 
 function notedWhile(cell: { row: number; col: number }, text: string, start: number, evaluate: () => void): NotedOperand[] {
   const noted: NotedOperand[] = [];
   const starts = [start];
-  notingAttempt({ cell, starts, noted, isOneCall: () => false }, () => (evaluate(), 0))(text, 0);
+  notingAttempt({ cell, starts, noted, wholeCall: () => null }, () => (evaluate(), 0))(text, 0);
   return noted;
 }
 

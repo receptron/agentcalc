@@ -11,6 +11,8 @@ import type { CellArray, CellValue } from "../../src/engine/types.ts";
 const FIRST: CellArray = [[0.1, 0.9]];
 const SECOND: CellArray = [[0.9, 0.1]];
 const UNEVEN: CellArray = [[0.8, 0.7]];
+const PINNED_SQUARE = { answer: [[4]], draws: 2 };
+const PINNED_REWRITE = { answer: [[3, 3]], draws: 2 };
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
 function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
@@ -82,12 +84,31 @@ describe("a decision's operands are taken only by their own occurrence", () => {
     assert.deepEqual(drawnBelow(`=SUM(IFS(FALSE,${drawn},${drawn}<0.2,1,TRUE,2))`, [FIRST, UNEVEN]), { answer: [[3]], draws: 2 });
   });
 
-  it("a deciding argument that is the call itself is drawn once", () => {
-    assert.deepEqual(drawnBelow(`=SUM(IFERROR(${drawn},0))`, [FIRST, SECOND]), once([[1]]));
+  it("an argument's place is the one the choice is evaluated with, however its text is bracketed", () => {
+    const repeated = `=SUM(IFS(FALSE,[1,0,2],${drawn}<0.2,1,${drawn}<0.2,2,TRUE,3))`;
+    assert.deepEqual(drawnBelow(repeated, [FIRST, UNEVEN]), PINNED_SQUARE);
+  });
+
+  it("a deciding argument that is the call itself, bare or in brackets, is drawn once", () => {
+    [drawn, `(${drawn})`, ` ( (${drawn}) ) `].forEach((whole) =>
+      assert.deepEqual(drawnBelow(`=SUM(IFERROR(${whole},0))`, [FIRST, SECOND]), once([[1]]), whole),
+    );
+  });
+
+  it("a choice rewritten before it is taken element by element is handed nothing, and draws as before", () => {
+    const rewritten = `=AGGREGATE(14,4,A1:A4,IF(${drawn}<0.2,INDEX(A1:A4,1),2))`;
+    assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), PINNED_REWRITE);
   });
 });
 
-const DECIDERS = ["RANDARRAY(1,A2)<0.2", "1/(RANDARRAY(1,A2)<0.2)", "RANDARRAY(1,A2)<#N/A", "RANDARRAY(1,2,0,1)<0.2", "RANDARRAY(1,A2)"];
+const DECIDERS = [
+  "RANDARRAY(1,A2)<0.2",
+  "1/(RANDARRAY(1,A2)<0.2)",
+  "RANDARRAY(1,A2)<#N/A",
+  "RANDARRAY(1,2,0,1)<0.2",
+  "RANDARRAY(1,A2)",
+  " ( (RANDARRAY(1,A2)) ) ",
+];
 const CHOOSERS: readonly ((decider: string, x: string, y: string) => string)[] = [
   (d, x, y) => `IF(${d},${x},${y})`,
   (d, x) => `IFERROR(${d},${x})`,
