@@ -10,22 +10,23 @@ times, and the answer came from a later draw.
 
 ## Change
 
-The rule states what is PERMITTED. A first version wrote the decided choice in place before every reader, and review
-found it lost references, moved draws and changed range errors. This version only stops the probes:
+The rule is that a draw handed by name reads as the same draw called: `REDUCE(1,{100},RANDBETWEEN)` makes the same
+first draw as `RANDBETWEEN(1,100)`, so a choice holding either answers alike through every reader. A first version
+wrote the decided choice in place before every reader, and review found it lost references, moved draws and changed
+range errors. This version only routes the handed draw to the paths a called draw already takes:
 
 - `handsDrawByName` (answersAlike.ts, pure) tells a draw or the clock handed over by name, by spelling.
-- `handsDrawWithoutReference` (drawnChoiceText.ts, pure) adds `answersNoReference`. Every word in the text is a
-  logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a sheet, a
-  defined name and a bound name are refused, so such a text can answer no reference and draws only what its words say.
-- `holdsChoiceHandingDraw` (drawnChoiceText.ts, pure, one pass) and `holdsDrawnChoice` (chosenArgument.ts) tell a
-  text that can answer no reference as a whole and holds a choosing call with a draw handed by name inside it. A call around the choice that names a
-  cell, a sheet or a LET binding is no such text, so it keeps every probe it had.
-- `alikeReferenceOf` refuses a text holding a drawn choice: no reference can come out of it, so the probe would only
+- `answersNoReference` and `holdsChoiceHandingDraw` (drawnChoiceText.ts, pure, one pass) tell a text written only in
+  logicals and built-in functions (other than INDIRECT, LET and LAMBDA), with no cell, sheet or defined name, that holds
+  a choosing call with a draw handed by name inside it. Such a text can answer no reference and draws only what its
+  words say. A call around the choice that names a cell, a sheet or a LET binding is no such text, so it keeps every
+  probe it had.
+- `alikeReferenceOf` (chosenArgument.ts) refuses such a text: no reference can come out of it, so the probe would only
   draw.
-- At a range place such a text is read as a draw is, not decided ahead. Where it is the call's first draw and written
-  once, it is still read ahead for its error, and the value is kept for the call's own reading (`keptDrawnChoice`), as a
-  LET binding is. Anywhere else it is left to the call, as a called draw is, so every spelling is read once in written
-  order.
+- At a range place, `decidedAhead` (argumentReadAhead.ts) does not read it ahead, as it does not read a called draw.
+- In computedRangeReads.ts it counts as a drawing argument (`drawsAnew`), its bare draw name is not taken for a
+  callback, so it is kept for the call's own reading as a called draw is, and a kept range error is thrown at its
+  range place.
 
 ## Scope
 
@@ -34,13 +35,18 @@ Everything else reads as before:
 - A choice that may answer a reference keeps its reference and can still be drawn more than once. So can a failing
   decision nested in another choice, and a LET read whole as an operand (`LET(v,X,INDEX(v,1))&"|"`) (#583).
 - A range argument that holds no drawn choice, such as `COUNTIF(REDUCE(…)/0,1)`, is read ahead as before.
+- Where the called draw itself reads out of written order, the handed one now shares that order: MATCH and VLOOKUP read
+  a drawing range after their later options (#596). A choice deciding on an error without drawing keeps the error
+  handed, as on main, where the called form loses it (#597).
 - A lifted call reading such a choice as a scalar operand, such as `ABS(IF(REDUCE(…)>70,1,4))`, still draws it in its
   lift probe and again in the call. That is #228's operand beside a bare name.
 
 ## Tests
 
 tests/engine/test_drawnChoiceOnce.ts covers each reader the issue names, for both branches: it answers as the chosen
-branch written out, with a later RAND() taking the second draw. It also covers a choice inside another choice, and lazy
-arguments and an earlier seed left to their reading. Calls around a choice that may answer a reference, a blank or an
-error read as on main, and a choice at a range place is read once. `handsDrawByName`, `answersNoReference`, `isDrawnChoice` and `holdsDrawnChoice` are each tested in
-both directions.
+branch written out, with a later RAND() taking the second draw. A property test runs every reader, the criteria and
+lookup readers among them, over several choosing calls and thresholds, and asserts the handed draw answers as the
+same choice calling `RANDBETWEEN(1,100)`. A choice deciding on an error answers as the same choice with no draw. It
+also covers a choice inside another choice, lazy arguments and an earlier seed left to their reading, and calls around
+a choice that may answer a reference, a blank or an error, read as on main. `handsDrawByName`, `answersNoReference`
+and `holdsDrawnChoice` are each tested in both directions.

@@ -98,7 +98,10 @@ const keepingIn =
  *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
+  decidedAhead: (arg) =>
+    evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
+    !holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) &&
+    !holdsOffsetOfCalculation(arg),
   endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
   evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
   sheetNames: context.sheetNames,
