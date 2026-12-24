@@ -168,7 +168,7 @@ describe("INTEG.TEXT's exponential-times-sine rule", () => {
       "LN(x)*EXP(x)*SIN(x)",
       "EXP(x)*EXP(x)*SIN(x)",
       "2^x*SIN(x)",
-      "SINH(x)*SIN(x)",
+      "SINH(x)*EXP(x)*SIN(x)",
       "EXP(x)*SIN(x^2)",
       "EXP(x + SIGN(x))*COS(x)",
       "EXP(0*x + 1)*SIN(x)",
@@ -208,7 +208,7 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
       "SIN(x)^13",
       "SIN(x)^6*COS(x)^7",
       "TAN(x)*SIN(x)",
-      "SIN(x)*SINH(x)",
+      "SIN(x)^2*SINH(x)",
       "SIN(x^2)*COS(x)",
       "SIN(0*x + 1)*COS(x)",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
@@ -235,6 +235,32 @@ describe("INTEG.TEXT's rule for a polynomial times EXP·SIN, EXP·COS or a produ
       "x^51*EXP(x)*COS(x)",
       "x*EXP(x)*SIN(x)*COS(x)",
       "x*COS(x - 70000000)*COS(x + 70000000)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+});
+
+describe("INTEG.TEXT's rule for SINH or COSH times SIN or COS", () => {
+  it("writes COSH(u)·(…) + SINH(u)·(…) from the two exponentials' parts, a polynomial in any position", () => {
+    assert.equal(integralOf("SIN(x)*SINH(x)"), "COSH(x)*(1/2*SIN(x)) - SINH(x)*(1/2*COS(x))");
+    assert.equal(integralOf("COSH(x)*COS(x)"), "COSH(x)*(1/2*SIN(x)) + SINH(x)*(1/2*COS(x))");
+    assert.equal(integralOf("SINH(3*x)*SIN(x/2)"), "COSH(3*x)*(12/37*SIN(x/2)) - SINH(3*x)*(2/37*COS(x/2))");
+    assert.equal(integralOf("x*COS(2*x)*COSH(x+1)"), "COSH(x + 1)*(2/5*x*SIN(2*x) + 3/25*COS(2*x)) + SINH(x + 1)*(-(4/25*SIN(2*x)) + 1/5*x*COS(2*x))");
+    // A constant SINH stays a factor free of x, as before.
+    assert.equal(integralOf("SINH(2)*SIN(x)"), "-(SINH(2)*COS(x))");
+  });
+
+  it("answers #N/A for a power, a third call, an argument that is not linear, a zero polynomial or a coefficient past 10^15", () => {
+    [
+      "SINH(x)*COS(x)^2",
+      "SINH(x)^2*COS(x)",
+      "SINH(x)*SIN(x)*COS(x)",
+      "SINH(x)*COSH(x)*SIN(x)",
+      "LN(x)*SINH(x)*SIN(x)",
+      "SINH(x^2)*SIN(x)",
+      "COS(x)*SINH(0*x + 1)",
+      "(x - x)*SINH(x)*SIN(x)",
+      "x^51*SINH(x)*SIN(x)",
+      "SINH(100000000*x)*SIN(100000000*x)",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 });
@@ -413,6 +439,8 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^2*${polynomial(random)}`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${polynomial(random)}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
   (random) => `TANH(${linear(random)})`,
+  (random) => `${pick(random, ["SINH", "COSH"])}(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${polynomial(random)}*${pick(random, ["SINH", "COSH"])}(${linear(random)}/2)`,
 ];
 
 // A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].

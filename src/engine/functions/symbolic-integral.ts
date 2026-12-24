@@ -14,7 +14,8 @@
  * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS, ASINH and ACOSH of a linear u, alone or times a polynomial, by parts
  *   (symbolic-integral-inverse.ts);
  * - a polynomial times SQRT(u) or a non-whole power of a linear u, by t = u (symbolic-integral-root.ts);
- * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
+ * - EXP, SINH or COSH of a linear u times SIN(v) or COS(v) for a linear v, alone or times a polynomial, by parts
+ *   (symbolic-integral-waves.ts);
  * - whole powers and products of SIN and COS, or of SINH and COSH, of linear angles, by the product-to-sum formulas
  *   (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, their squares, their whole powers from 3 by reduction, and a polynomial of
@@ -27,7 +28,6 @@
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
 
-import { expTrigPolynomials, type TrigName } from "./exp-trig-integral-math";
 import { integratedPolynomial } from "./inverse-integral-math";
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
@@ -67,6 +67,7 @@ import { appliedConstants, constantSteps, factorsOf, signedFactorsOf, writtenFac
 import { isZeroPart, isZeroWhereDefined, writtenProductSize } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import { rootPartsRule, type RootTools } from "./symbolic-integral-root";
+import { callName, growthWaveProduct, isTrigName, type WaveProductTools } from "./symbolic-integral-waves";
 import {
   CYCLES,
   evaluatedRaise,
@@ -482,10 +483,6 @@ function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
 const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
 
-const callName = (node: Expr): string | null => (node.kind === "call" ? node.name.toUpperCase() : null);
-
-const isTrigName = (name: string | null): name is TrigName => name === "SIN" || name === "COS";
-
 const isWaveName = (name: string | null): name is WaveName => isTrigName(name) || name === "SINH" || name === "COSH";
 
 /** The factors not taken, multiplied, as an exact nonzero polynomial ([1] when none are left); else null. */
@@ -499,52 +496,14 @@ function polynomialRest(context: Context, varying: Expr[], taken: (k: number) =>
   return p === null || p.length === 0 || p.length - 1 > MAX_PARTS_DEGREE ? null : p;
 }
 
-interface ExpTrigFactors {
-  growth: LinearCall;
-  wave: LinearCall;
-  name: TrigName;
-  p: Polynomial;
-}
-
-/** One EXP(u) and one SIN(v) or COS(v) of linear u and v among the factors, the rest an exact polynomial; else null. */
-function expTrigFactorsOf(context: Context, varying: Expr[]): ExpTrigFactors | null {
-  const exponentials = varying.flatMap((node, k) => (callName(node) === "EXP" ? [k] : []));
-  const waves = varying.flatMap((node, k) => (isTrigName(callName(node)) ? [k] : []));
-  const [e] = exponentials;
-  const [t] = waves;
-  if (exponentials.length !== 1 || waves.length !== 1 || e === undefined || t === undefined) return null;
-  const [exponential, trig] = [varying[e], varying[t]];
-  const name = trig === undefined ? null : callName(trig);
-  const growth = exponential === undefined ? null : linearCall(context, exponential);
-  const wave = trig === undefined ? null : linearCall(context, trig);
-  const p = polynomialRest(context, varying, (k) => k === e || k === t);
-  return !isTrigName(name) || growth === null || wave === null || p === null ? null : { growth, wave, name, p };
-}
-
-/** S(x)·SIN(v) + C(x)·COS(v), each part left out when its polynomial is 0; null past 10^15. */
-function wavesExpr(context: Context, v: Expr, sine: Polynomial, cosine: Polynomial): Expr | null {
-  const { algebra } = context;
-  const parts = [
-    { kind: "SIN", factor: sine },
-    { kind: "COS", factor: cosine },
-  ].filter(({ factor }) => factor.length > 0);
-  const terms = parts.map(({ kind, factor }) => {
-    const [constant] = factor;
-    const scale = factor.length === 1 && constant !== undefined ? fractionExpr(algebra, constant) : polynomialExpr(context, factor);
-    return scale === null ? null : algebra.multiply(scale, algebra.call(kind, v));
-  });
-  const known = terms.filter((term): term is Expr => term !== null);
-  return known.length === terms.length && known.length > 0 ? balancedSum(algebra, known) : null;
-}
-
-/** ∫p·EXP(u)·SIN(v) or ∫p·EXP(u)·COS(v), the factors in any order, as EXP(u)·(S(x)·SIN(v) + C(x)·COS(v)); else null. */
-function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
-  const factors = expTrigFactorsOf(context, varying);
-  if (factors === null) return null;
-  const { growth, wave, name, p } = factors;
-  const parts = expTrigPolynomials(p, growth.slope, wave.slope, name);
-  const waves = parts === null || written(parts.norm) === null ? null : wavesExpr(context, wave.u, parts.sine, parts.cosine);
-  return waves === null ? null : context.algebra.multiply(context.algebra.call("EXP", growth.u), waves);
+/** The tools the EXP, SINH or COSH times SIN or COS rule works with, over this antiderivative's x. */
+function waveTools(context: Context): WaveProductTools {
+  return {
+    algebra: context.algebra,
+    polynomial: (p) => polynomialExpr(context, p),
+    slopeOf: (u) => slopeOf(context, u),
+    rest: (varying, taken) => polynomialRest(context, varying, taken),
+  };
 }
 
 /** SIN(u), COS(u), SINH(u) or COSH(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
@@ -646,7 +605,11 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.readUnrestricted(whole);
   if (whole !== null && ratio !== null) return isZeroWhereDefined(whole, ratio) ? null : ratioProduct(context, whole, varying);
-  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
+  const pair =
+    growthWaveProduct(waveTools(context), varying) ??
+    trigProduct(context, varying) ??
+    secantPartsRule(context, varying) ??
+    substitutedProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
   const index = rules.findIndex((rule) => rule !== null);
