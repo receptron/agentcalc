@@ -12,6 +12,7 @@ import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
 import { indexToColumn } from "./parser";
 import { isFormulaError, unknownError } from "./formulaError";
+import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import { isSpreadsheetErrorValue, NA_ERROR, SPILL_ERROR, spreadsheetError, type SpreadsheetError } from "./spreadsheet-errors";
 import { refusesTableAnswer } from "./hugeTableAnswer";
 import { renderOperand } from "./expressionText";
@@ -248,7 +249,8 @@ function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, error
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
     // The call reads its operands again on its own: one already read keeps the value it had, as a LET would bind it.
-    read.forEach((table, index) => keepCall(keep, operands[index], table));
+    // Past Excel's argument count the replay is skipped, since each keep scans every argument.
+    if (operands.length <= MAX_CALL_ARGUMENTS) read.forEach((table, index) => keepCall(keep, operands[index], table));
     return null;
   }
 }

@@ -82,6 +82,8 @@ describe("a drawn table argument", () => {
   [
     ["XLOOKUP(1,A1:A3,MAP(RANDARRAY(3),LAMBDA(x,x)))", "a callback inside"],
     ["XLOOKUP(1,A1:A3,RANDARRAY(3)+SPARKLINE(A1:A3))", "a chart drawn beside"],
+    ["XLOOKUP(1,A1,IFERROR(B1:SPARKLINE({3;4}),RANDARRAY(1)))", "a chart called after a range colon"],
+    ["XLOOKUP(1,A1,IFERROR(B1:DSUM(A1:A3,1,B1:B2),RANDARRAY(1)))", "a Database function called after a range colon"],
   ].forEach(([call = "", what = ""]) => {
     it(`draws an argument with ${what} as often as before`, () => assert.equal(drawsIn(`=${call}`), XLOOKUP_DRAWS));
   });

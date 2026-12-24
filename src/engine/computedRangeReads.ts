@@ -12,6 +12,7 @@ import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
+import { MAX_CALL_ARGUMENTS } from "./callArgumentLimit";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
 
@@ -97,10 +98,10 @@ export const operandKeeper =
   };
 
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
- *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, and no other
- *  argument may hand a callback whose body could come to read like it. */
+ *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
+ *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */
 const keepsDrawn = (arg: string, joined: string, othersHandCallback: boolean): boolean =>
-  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg);
+  !othersHandCallback && joined.split(keptKey(arg)).length === 2 && keepsDrawnNames(arg) && keepsOperand(arg);
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
 const keepsDrawnNames = (text: string): boolean =>
@@ -113,14 +114,11 @@ export type DrawnKeys = ReadonlyMap<string, boolean>;
 
 const NO_KEYS: DrawnKeys = new Map();
 
-/** Excel's most arguments to one call: past it no drawn argument is named, so the scan per drawing argument stays bounded. */
-const KEPT_ARGUMENTS_AT_MOST = 255;
-
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. */
 export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnKeys => {
   const drawing = args.map(drawsAnew);
-  if (!drawing.includes(true) || !keptCall(name) || args.length > KEPT_ARGUMENTS_AT_MOST) return NO_KEYS;
+  if (!drawing.includes(true) || !keptCall(name) || args.length > MAX_CALL_ARGUMENTS) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
   const joined = args.join(ARGUMENT_JOINT);
   const handsCallback = args.map(mayHandCallback);
