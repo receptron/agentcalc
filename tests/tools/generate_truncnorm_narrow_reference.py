@@ -130,7 +130,7 @@ EXTREMES = [
     ("ppf", 1e-320, -SMALLEST, 10.0),
     ("ppf", 2 * SMALLEST, -SMALLEST, 10.0),
     ("ppf", 1e-310, -1e-322, 1.0),
-    # Where a > -1 the root is a subnormal step from a: a few steps from 0, from a negative subnormal, and from a
+    # For subnormal q and a > -1 the root is a short step from a: a few steps from 0, from a negative subnormal, and from a
     # positive one; a full-width subnormal root and a q just below the smallest normal one; and an end far enough
     # from 0 that the step is below half its unit.
     ("ppf", 3 * SMALLEST, -SMALLEST, 10.0),
