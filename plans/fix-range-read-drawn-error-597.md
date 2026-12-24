@@ -12,13 +12,14 @@ left to the call, and when it answers one value the range readers read it as no 
 Settle such an argument once, where the call reads it first, and write it into the call's arguments as what it read as.
 
 - `src/engine/rangeErrorReads.ts` (pure): `settlesWhereRead` picks a range argument that calls RAND, RANDBETWEEN or
-  RANDARRAY or hands one to a helper by name, is not decided ahead, and is no reference, union, table, root range chain
+  RANDARRAY or hands one to a helper by name, is not decided ahead only for its draws (`alikeBesideDraws`: a clock or
+  an unknown name keeps main's path), and is no reference, union, table, root range chain
   (registry's token test) or text naming a sheet (the readers inspect its qualifiers). `settledText` writes a
   settlement for the call.
 - `src/engine/rangeSettlement.ts`: inside the evaluator's range-error check, in place order, a picked argument is settled
-  only when `readsFirstAt` holds: every argument before it is decided ahead (no draw, no clock), and every one the call
-  reads as one value before it (a lookup's value) answers no table, names only built-ins answering alike and drawing
-  no chart (no Database call) or names a LET or LAMBDA in it binds, and is no error. So an earlier drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`).
+  only when `readsFirstAt` holds: every argument before it, criteria included, is decided ahead (no draw, no clock) and
+  names only built-ins answering alike and drawing no chart (no Database call) or names a LET or LAMBDA in it binds,
+  and every one the call reads as one value before it (a lookup's value) answers no table and is no error. So an earlier drawless error answers first with no draw (`MATCH(NA(),RAND(),0)`).
   Such an earlier argument is evaluated once for all the checks, its value kept for the call (`errorReadOnce`) when it
   is no error or table, drew nothing and names only pure functions (`callsOnlyPureFunctions`). The place is decided once through `decidedReading`, `argumentReading` with every choice read
   as decided (the classification that reads back a whole choice whose deciding evaluated a range would decide again):

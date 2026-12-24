@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { drawsRandomly, settledText, settlesWhereRead, type SettlingTests } from "../../src/engine/rangeErrorReads.ts";
+import { alikeBesideDraws, drawsRandomly, settledText, settlesWhereRead, type SettlingTests } from "../../src/engine/rangeErrorReads.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { shownChart, valuesOn } from "./formulaAnswers.ts";
@@ -116,24 +116,6 @@ describe("a range argument that draws and is an error, beside charts and other c
     );
   });
 
-  it("calculates a lookup value handing a pure function to a helper once", () => {
-    ["MATCH(SUM(MAP({1},ABS)),RAND(),0)", "XLOOKUP(SUM(MAP({1},ABS)),RAND(),RAND(),42)"].forEach((formula) =>
-      ["MAP", "ABS"].forEach((name) => assert.equal(callsOf(name, `=${formula}`), 1, `${name} in ${formula}`)),
-    );
-    assert.equal(callsOf("RAND", "=MATCH(SUM(MAP({1},ABS)),RAND(),0)"), 1);
-    const mayAnswerTable = "IF(TRUE,ABS(1),{1;2})";
-    [`MATCH(${mayAnswerTable},RAND()+SUM(MAP({2},SIGN)),0)`, `XLOOKUP(${mayAnswerTable},RAND(),RAND(),SUM(MAP({2},SIGN)))`].forEach((formula) =>
-      assert.equal(callsOf("ABS", `=${formula}`), 2, formula),
-    );
-  });
-
-  it("is settled behind an earlier argument binding a name", () => {
-    ["COUNTIFS(SUM(MAP({1},LAMBDA(x,x))),1,RAND()/0,1)", "COUNTIFS(S!A1,SUM(MAP({1},LAMBDA(x,x))),RAND()/0,1)"].forEach((formula) => {
-      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
-      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
-    });
-  });
-
   it("fails with a calculation's error whose choice evaluates a range", () => {
     assert.equal(answer("=COUNTIF(IF(SUM(B1:B2)>-1,1/0,RAND()),1)"), "#DIV/0!");
     assert.equal(answer("=COUNTIF(IF(RAND()>0,1,2)/0,1)"), "#DIV/0!");
@@ -150,6 +132,43 @@ describe("a range argument that draws and is an error, beside charts and other c
 
   it("is settled behind an earlier argument handing a pure function to a helper", () => {
     ["COUNTIFS(S!A1,SUM(MAP({1},ABS)),RAND()/0,1)", "COUNTIFS(SUM(MAP({1;2},ABS)),1,IF(RAND()>0,1/0,1),1)"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
+    });
+  });
+});
+
+describe("a range argument that draws and is an error, beside earlier arguments", () => {
+  it("calculates a lookup value handing a pure function to a helper once", () => {
+    ["MATCH(SUM(MAP({1},ABS)),RAND(),0)", "XLOOKUP(SUM(MAP({1},ABS)),RAND(),RAND(),42)"].forEach((formula) =>
+      ["MAP", "ABS"].forEach((name) => assert.equal(callsOf(name, `=${formula}`), 1, `${name} in ${formula}`)),
+    );
+    assert.equal(callsOf("RAND", "=MATCH(SUM(MAP({1},ABS)),RAND(),0)"), 1);
+    const mayAnswerTable = "IF(TRUE,ABS(1),{1;2})";
+    [`MATCH(${mayAnswerTable},RAND()+SUM(MAP({2},SIGN)),0)`, `XLOOKUP(${mayAnswerTable},RAND(),RAND(),SUM(MAP({2},SIGN)))`].forEach((formula) =>
+      assert.equal(callsOf("ABS", `=${formula}`), 2, formula),
+    );
+  });
+
+  it("is read as written beside the clock or an unknown name, as its drawless form is", () => {
+    ["COUNTIF(IF(RAND()<2,1/0,NOW()),1)", "COUNTIF(IF(RAND()<2,1/0,TODAY()),1)", "SUMIF(IF(RAND()<2,1/0,BAD()),1)"].forEach((formula) =>
+      assert.equal(answer(`=${formula}`), answer(`=${formula.replace("RAND()", "0.25")}`), formula),
+    );
+  });
+
+  it("leaves a chart in an earlier condition to draw first, as main reads it", () => {
+    [
+      ["COUNTIFS(S!A1,SPARKLINE({1,2}),RAND()/0,1)", "#VALUE!"],
+      ["SUMIF(S!A1,SPARKLINE({1,2}),RAND()/0)", 0],
+    ].forEach(([formula, expected]) => {
+      assert.equal(answer(`=${formula}`), expected, String(formula));
+      assert.equal(callsOf("SPARKLINE", `=${formula}`), 1, String(formula));
+      assert.equal(callsOf("RAND", `=${formula}`), 0, String(formula));
+    });
+  });
+
+  it("is settled behind an earlier argument binding a name", () => {
+    ["COUNTIFS(SUM(MAP({1},LAMBDA(x,x))),1,RAND()/0,1)", "COUNTIFS(S!A1,SUM(MAP({1},LAMBDA(x,x))),RAND()/0,1)"].forEach((formula) => {
       assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
       assert.equal(callsOf("RAND", `=${formula}`), 1, formula);
     });
@@ -238,6 +257,7 @@ describe("nested calls reading a drawing argument", () => {
 describe("which range arguments are settled where they are read", () => {
   const tests: SettlingTests = {
     decidedAhead: (inner) => !drawsRandomly(inner),
+    decidedBesideDraws: (inner) => alikeBesideDraws(inner, (name) => name !== "BAD"),
     answersTable: (inner) => inner.startsWith("{"),
     isRangeChain: (inner) => inner.includes(":"),
     namesSheet: (inner) => inner.includes("!A1"),
@@ -250,9 +270,24 @@ describe("which range arguments are settled where they are read", () => {
 
   it("settles a drawing calculation that is no reference, union, table or range chain", () => {
     ["IF(TRUE,1/0,RAND())", "(RAND())"].forEach((arg) => assert.equal(settlesWhereRead(arg, tests), true, arg));
-    ["", "A1", "(A1,B1)", "ABS(1)", "{1;2}+RAND()", "A1:INDEX(B1:B2,RAND())", "IF(TRUE,1,S!A1+RAND())", "IF(TRUE,1/0,'My Sheet'!A1+RAND())"].forEach((arg) =>
-      assert.equal(settlesWhereRead(arg, tests), false, arg),
-    );
+    [
+      "",
+      "A1",
+      "(A1,B1)",
+      "ABS(1)",
+      "{1;2}+RAND()",
+      "IF(RAND()<2,1/0,NOW())",
+      "IF(RAND()<2,1/0,BAD())",
+      "A1:INDEX(B1:B2,RAND())",
+      "IF(TRUE,1,S!A1+RAND())",
+      "IF(TRUE,1/0,'My Sheet'!A1+RAND())",
+    ].forEach((arg) => assert.equal(settlesWhereRead(arg, tests), false, arg));
+  });
+
+  it("tells a calculation answering alike apart from its draws", () => {
+    const isBuiltIn = (name: string): boolean => name !== "BAD";
+    ["RAND()", "IF(TRUE,1,RANDBETWEEN(1,2))", "ABS(1)", '"NOW()"'].forEach((text) => assert.equal(alikeBesideDraws(text, isBuiltIn), true, text));
+    ["NOW()+RAND()", "IF(RAND()<2,1,TODAY())", "BAD(RAND())"].forEach((text) => assert.equal(alikeBesideDraws(text, isBuiltIn), false, text));
   });
 
   it("writes a settlement as the reference, the error or the value it read as", () => {

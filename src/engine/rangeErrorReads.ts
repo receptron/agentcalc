@@ -9,6 +9,7 @@ import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { isBareName, writtenNames } from "./calledText";
 import { blankedLiterals } from "./percentOperator";
+import { answersAnew, calledNames } from "./answersAlike";
 import type { SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
 
@@ -16,6 +17,9 @@ import type { CellValue } from "./types";
 export interface SettlingTests {
   /** Whether the argument is evaluated ahead of the call for its error (`RangeReading.decidedAhead`). */
   readonly decidedAhead: (inner: string) => boolean;
+  /** Whether the argument would be decided ahead were its draws answering alike: nothing else in it, such as the clock
+   *  or an unknown name, keeps it from being evaluated ahead. */
+  readonly decidedBesideDraws: (inner: string) => boolean;
   /** Whether the argument may answer a table, which the range readers evaluate themselves. */
   readonly answersTable: (inner: string) => boolean;
   /** Whether the argument is one range chain with an operand that is no reference, read as a range. */
@@ -31,13 +35,20 @@ const DRAWING = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
 export const drawsRandomly = (text: string): boolean =>
   writtenNames(blankedLiterals(text)).some((written) => DRAWING.has(written.name.toUpperCase()) && (written.callOpen !== -1 || isBareName(written)));
 
-/** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead, and is no reference,
+/** Whether every call in `text` is a built-in (`isBuiltIn`) answering alike, apart from its draws. */
+export const alikeBesideDraws = (text: string, isBuiltIn: (name: string) => boolean): boolean =>
+  calledNames(blankedLiterals(text)).every((name) => {
+    const upper = name.toUpperCase();
+    return DRAWING.has(upper) || (isBuiltIn(upper) && !answersAnew(upper));
+  });
+
+/** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead only for its draws, and is no reference,
  *  union, table or range chain, which the readers read as such. A text naming a sheet keeps their path: they inspect its
  *  qualifiers (a missing sheet fails the call whole). */
 export const settlesWhereRead = (arg: string, tests: SettlingTests): boolean => {
   if (isUnion(arg.trim())) return false;
   const inner = stripOuterParens(arg.trim()).trim();
-  if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner)) return false;
+  if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner) || !tests.decidedBesideDraws(inner)) return false;
   return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesSheet(inner);
 };
 

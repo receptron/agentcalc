@@ -54,12 +54,19 @@ export function settlementOf(name: string, arg: string, context: SettlingContext
   return operandSettlement(reading.text, arg, randomCallsMade(cell) !== drawsBefore, context);
 }
 
-/** Whether a value argument read before a settled place may be evaluated ahead of the call: answering no table (whose
- *  value the call reads again) and naming only pure functions, so evaluating it once more changes nothing. */
+/** Whether an argument before a settled place lets it be settled: decided ahead and naming only pure functions, so the
+ *  call reading it after the settled place changes nothing it would have done first (a chart, a Database call). */
+const settlesAfter =
+  (tests: SettlingTests) =>
+  (earlier: string): boolean =>
+    tests.decidedAhead(earlier) && callsOnlyPureFunctions(earlier);
+
+/** Whether a value argument before a settled place may be evaluated ahead of the call: one answering a table is read
+ *  again by the call. */
 const readAheadOnce =
   (tests: SettlingTests) =>
   (earlier: string): boolean =>
-    !tests.answersTable(earlier) && callsOnlyPureFunctions(earlier);
+    !tests.answersTable(earlier);
 
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it is decided ahead and none read as one value is an error (`readsFirstAt`). A settled argument is written
@@ -73,7 +80,7 @@ export const settlingRangeError =
     unsettled: (arg: string, place: number) => SpreadsheetErrorCode | undefined,
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
-    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, context.tests.decidedAhead, errorOf, readAheadOnce(context.tests)))
+    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, settlesAfter(context.tests), errorOf, readAheadOnce(context.tests)))
       return unsettled(arg, place);
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;

@@ -7,7 +7,7 @@ import { callsOnlyPureFunctions, keptKey, readKeeping, type DrawnKeys } from "./
 import { randomCallsMade } from "./randomCalls";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { answersTable, functionRegistry, isRangeWithNonReferenceText } from "./registry";
-import type { SettlingTests } from "./rangeErrorReads";
+import { alikeBesideDraws, type SettlingTests } from "./rangeErrorReads";
 import type { CellValue, FormulaValue } from "./types";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
@@ -131,6 +131,7 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
 /** What settling a drawing range argument asks of a call's range reading (rangeErrorReads.ts). */
 const settlingTests = (reading: RangeReading): SettlingTests => ({
   decidedAhead: reading.decidedAhead,
+  decidedBesideDraws: (arg) => alikeBesideDraws(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
   answersTable,
   isRangeChain: isRangeWithNonReferenceText,
   namesSheet: (inner) => !namesOnlyKnownSheets(inner, () => false),
