@@ -1,6 +1,6 @@
-// Every function reads a TAKE or DROP slice that ISREF calls a reference as the range it names, so a reader that
-// skips or pairs out a blank cell skips the slice's blank too (#532), and one that reads a blank as blank keeps it
-// (#540); a slice ISREF does not call a reference is read as the values it answers, a blank as 0.
+// A function reads a TAKE or DROP slice of a range written out (slicesWrittenRange) as the range it keeps, so a reader
+// that skips or pairs out a blank cell skips the slice's blank too (#532), and one that reads a blank as blank keeps it
+// (#540); any other slice is read as the values it answers, a blank as 0.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
