@@ -140,10 +140,13 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
   }, formula);
 }
 
-// A range operator beside the operand, across spaces and grouping brackets; only there can it stand in a chain.
-const COLON_BEFORE = /:[\s(]*$/;
+// A range operator beside the operand, across spaces and grouping brackets; only there can it stand in a chain. The text
+// before is read backward from its end, so each operand costs only the spaces and brackets beside it.
 const COLON_AFTER = /^[\s)]*:/;
-const nextToRangeOperator = (before: string, after: string): boolean => COLON_BEFORE.test(before) || COLON_AFTER.test(after);
+const OPENING_OR_SPACE = /[\s(]/;
+const lastBeforeOperand = (text: string, at: number): string =>
+  at >= 0 && OPENING_OR_SPACE.test(text.charAt(at)) ? lastBeforeOperand(text, at - 1) : text.charAt(at);
+const nextToRangeOperator = (before: string, after: string): boolean => lastBeforeOperand(before, before.length - 1) === ":" || COLON_AFTER.test(after);
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
