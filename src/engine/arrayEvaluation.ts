@@ -248,14 +248,14 @@ function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, error
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
     // The call reads its operands again on its own: one already read keeps the value it had, as a LET would bind it.
-    read.forEach((table, index) => keepOneCell(keep, operands[index], table));
+    read.forEach((table, index) => keepCall(keep, operands[index], table));
     return null;
   }
 }
 
-/** A call operand's one-cell value handed to `keep`. */
-function keepOneCell(keep: KeepOperand | undefined, operand: ArrayOperand | undefined, { shape, value }: OperandTable): void {
-  if (operand?.kind === "call" && value !== undefined && shape.rows === 1 && shape.columns === 1) keep?.(operand.text, value);
+/** A call operand's value handed to `keep`, which decides whether it may stand for the call's own reading. */
+function keepCall(keep: KeepOperand | undefined, operand: ArrayOperand | undefined, { value }: OperandTable): void {
+  if (operand?.kind === "call" && value !== undefined) keep?.(operand.text, value);
 }
 
 /** `read`, a call operand's formula error handed to `keep` as the value it fails with before it is thrown on. */

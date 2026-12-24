@@ -122,4 +122,14 @@ describe("a drawn table argument that answers an error", () => {
     const failing = "XLOOKUP(1,A1,RANDARRAY(-1))";
     assert.equal(answerOf(`=IFERROR(RANDARRAY(1),${failing})`), answerOf(`=LET(t,RANDARRAY(1),IFERROR(t,${failing}))`));
   });
+
+  it("keeps a lifted call's earlier table operand when a later one fails", () => {
+    const failing = "XLOOKUP(1,A1,NA())";
+    assert.equal(answerOf(`=IFERROR(IFERROR(RANDARRAY(2),${failing}),RAND())`), answerOf(`=LET(t,RANDARRAY(2),IFERROR(IFERROR(t,${failing}),RAND()))`));
+  });
+
+  it("fails every reading of a drawn argument whose calculation fails, as the first did", () => {
+    const failing = "XLOOKUP(1,A1,IF(RAND()>0.7,NA(),SEQUENCE(1)))";
+    assert.equal(answerOf(`=KS.TEST(B1:B3,${failing})`), answerOf(`=LET(t,IF(RAND()>0.7,NA(),SEQUENCE(1)),KS.TEST(B1:B3,XLOOKUP(1,A1,t)))`));
+  });
 });

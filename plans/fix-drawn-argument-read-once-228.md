@@ -13,7 +13,8 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
   under the same guards the read-ahead keeping uses: written once in the call, no other argument handing a callback, the
   call and every call inside the argument built-ins that read no formula text from cells, no bare name and no chart.
 - `withComputedRanges` takes those keys; the first served reading of such an argument calculates it with
-  `evaluateKeepingBlanks` and keeps the value, an error included, for every later reading of the call.
+  `evaluateKeepingBlanks` and keeps the value, an error included, for every later reading of the call; a calculation
+  that throws is thrown again on every later reading, so each reader handles it as it handled the first.
 - `evaluator.ts` passes the keys for each named call; the draw check runs first, so a call drawing nothing scans no
   sibling.
 - A kept error read as a table at one of the call's range places fails the call with it, as the same error written there

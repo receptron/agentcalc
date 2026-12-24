@@ -9,7 +9,7 @@ import { blankedLiterals } from "./percentOperator";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
-import { propagatedError } from "./formulaError";
+import { isFormulaError, propagatedError } from "./formulaError";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellArray, FormulaValue } from "./types";
@@ -69,7 +69,8 @@ export const keepsOperand = (text: string): boolean => {
 };
 
 /** Whether `text` is written exactly once across `args`, inside another argument included. */
-const writtenOnce = (args: readonly string[], text: string): boolean => args.join("\u0000").split(text).length === 2;
+const ARGUMENT_JOINT = "\u0000";
+const writtenOnce = (args: readonly string[], text: string): boolean => args.join(ARGUMENT_JOINT).split(text).length === 2;
 
 /** Whether an argument may hand the call a callback (`LAMBDA(…)` or a bare name), whose body the call evaluates
  *  through its own readers, with names written in, so a body may come to read like the operand. */
@@ -77,7 +78,7 @@ const mayHandCallback = (arg: string): boolean => writtenNames(arg).some((writte
 
 const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);
 
-/** Keeps a one-cell call operand's value, calculated to decide how the call `name` is lifted, for the call's own
+/** Keeps a one-cell call operand's value (any shape for one that draws), calculated to decide how the call `name` is lifted, for the call's own
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written
  *  once in the call (an operand written again, alone or inside another
  *  argument, draws on its own), no other argument may hand a callback, the call is one `keptCall` permits (a Database
@@ -90,16 +91,17 @@ export const operandKeeper =
     const others = args.filter((arg) => keptKey(arg) !== key);
     const lone = isCellArray(value) ? value[0]?.[0] : value;
     if (others.length === args.length || !keptCall(name) || !writtenOnce(args, key) || others.some(mayHandCallback)) return;
-    if ((!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
+    const oneCell = !isCellArray(value) || (value.length === 1 && value[0]?.length === 1);
+    if ((oneCell || drawsAnew(text)) && (!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
   };
 
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, and no other
  *  argument may hand a callback whose body could come to read like it. */
-const keepsDrawn = (args: readonly string[], arg: string): boolean => {
+const keepsDrawn = (args: readonly string[], arg: string, joined: string, handsCallback: readonly boolean[]): boolean => {
   const key = keptKey(arg);
-  if (!writtenOnce(args, key) || !keepsDrawnNames(arg)) return false;
-  return args.every((other) => keptKey(other) === key || !mayHandCallback(other));
+  if (joined.split(key).length !== 2 || !keepsDrawnNames(arg)) return false;
+  return args.every((other, place) => keptKey(other) === key || handsCallback[place] !== true);
 };
 
 /** Whether every name written in `text` is a call `keptCall` permits that draws no chart: a bare name may be a callback. */
@@ -116,9 +118,13 @@ const NO_KEYS: DrawnKeys = new Map();
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check
  *  first, so a call drawing nothing scans no sibling. */
 export const drawnArgumentKeys = (name: string, args: readonly string[]): DrawnKeys => {
-  if (!args.some(drawsAnew) || !keptCall(name)) return NO_KEYS;
+  const drawing = args.map(drawsAnew);
+  if (!drawing.includes(true) || !keptCall(name)) return NO_KEYS;
   const places = new Set(rangeArgumentPlaces(name, args.length));
-  return new Map(args.flatMap<[string, boolean]>((arg, place) => (drawsAnew(arg) && keepsDrawn(args, arg) ? [[keptKey(arg), places.has(place)]] : [])));
+  const joined = args.join(ARGUMENT_JOINT);
+  const handsCallback = args.map(mayHandCallback);
+  const kept = (arg: string, place: number): boolean => drawing[place] === true && keepsDrawn(args, arg, joined, handsCallback);
+  return new Map(args.flatMap<[string, boolean]>((arg, place) => (kept(arg, place) ? [[keptKey(arg), places.has(place)]] : [])));
 };
 
 const grid = (value: FormulaValue): CellArray => (isCellArray(value) ? value : [[value]]);
@@ -151,15 +157,29 @@ const failingAtRangePlace =
  *  an error included, so no later reading of the call draws again. */
 function keptFinder(context: EvaluatorContext, values: ReadonlyMap<string, FormulaValue>, drawnKeys: DrawnKeys) {
   const kept = new Map(values);
-  const tried = new Set<string>();
+  const failed = new Map<string, unknown>();
+  const evaluate = context.evaluateKeepingBlanks;
   return (text: string): FormulaValue | undefined => {
     const key = keptKey(text);
-    if (kept.has(key) || !drawnKeys.has(key) || tried.has(key) || !context.evaluateKeepingBlanks) return kept.get(key);
-    tried.add(key);
-    const value = context.evaluateKeepingBlanks(text);
+    if (failed.has(key)) throw failed.get(key);
+    if (kept.has(key) || !drawnKeys.has(key) || !evaluate) return kept.get(key);
+    const value = keptOrFailed(
+      () => evaluate(text),
+      (failure) => failed.set(key, failure),
+    );
     kept.set(key, value);
-    return kept.get(key);
+    return value;
   };
+}
+
+/** What `draw` answers; a formula failure is handed to `fail` and thrown on, so every later reading fails alike. */
+function keptOrFailed(draw: () => FormulaValue, fail: (failure: unknown) => void): FormulaValue {
+  try {
+    return draw();
+  } catch (failure) {
+    if (isFormulaError(failure)) fail(failure);
+    throw failure;
+  }
 }
 
 // Only calls that answer tables go through evaluation in the flat range and criteria readers.
