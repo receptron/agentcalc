@@ -255,13 +255,14 @@ function shrinkable(s: Solver, i: number, gmax1: number, gmax2: number): boolean
 
 /** do_shrinking: unshrink once near the stop, then move each shrinkable variable behind the active set. */
 function shrink(s: Solver): void {
-  s.budget.left -= 2 * s.activeSize;
+  s.budget.left -= s.activeSize;
   const { gmax1, gmax2 } = violations(s);
   if (!s.unshrink && gmax1 + gmax2 <= s.eps * UNSHRINK_FACTOR) {
     s.unshrink = true;
     reconstructGradient(s);
     s.activeSize = s.l;
   }
+  s.budget.left -= s.activeSize;
   for (let i = 0; i < s.activeSize; i++) {
     if (!shrinkable(s, i, gmax1, gmax2)) continue;
     s.activeSize--;

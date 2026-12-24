@@ -83,7 +83,14 @@ function sheetOf(c: SvmCase, asText: boolean): { rows: StoredCellValue[][]; rang
 /** The settings arguments a case passes: kernel, C and gamma. */
 const settingsOf = (c: SvmCase): string => `"${c.kernel}",${c.C},${typeof c.gamma === "string" ? `"${c.gamma}"` : c.gamma}`;
 const taskOf = (c: SvmCase): string => (c.task === "regression" ? ',"regression"' : "");
-const numbers = (cells: CellValue[][]): number[][] => cells.map((row) => row.map(Number));
+/** A spill's numbers, failing on any cell that is not a number. */
+function numbers(cells: CellValue[][]): number[][] {
+  assert.ok(
+    cells.every((row) => row.every((cell) => typeof cell === "number")),
+    "every cell a number",
+  );
+  return cells.map((row) => row.map(Number));
+}
 /** A one-column spill's numbers, failing unless every row holds exactly one number. */
 function columnOf(cells: CellValue[][], what: string): number[] {
   assert.ok(
@@ -114,7 +121,10 @@ function expectFit(c: SvmCase): void {
     "n_iter",
   );
   assertClose(columnOf(partOf(c, "intercept"), "intercept"), c.intercept, "intercept");
-  if (c.support.length === 0) return assert.deepEqual(partOf(c, "dual_coef"), [["#CALC!"]]);
+  if (c.support.length === 0) {
+    ["dual_coef", "support_vectors"].forEach((part) => assert.deepEqual(partOf(c, part), [["#CALC!"]], part));
+    return;
+  }
   const dual = numbers(partOf(c, "dual_coef"));
   assert.equal(dual.length, c.dual_coef.length, "dual_coef rows");
   dual.forEach((row, r) => assertClose(row, c.dual_coef[r] ?? [], `dual_coef row ${r}`));
@@ -163,6 +173,19 @@ describe("SVM against scikit-learn's SVC and SVR", () => {
     assert.ok(CASES.filter((c) => c.name.includes("two classes")).every((c) => c.n_support.length === 2));
     const atBound = (c: SvmCase): boolean => c.dual_coef.flat().length > 0 && c.dual_coef.flat().every((value) => Math.abs(value) === c.C);
     assert.ok(EDGES.some((c) => c.support.length === 0) && EDGES.some(atBound));
+    assert.deepEqual(
+      EDGES.map((c) => c.name),
+      [
+        "shrinking and unshrinking over many iterations",
+        "a vote tie one-vs-one and one-vs-rest break differently",
+        "every support vector at its bound",
+        "a constant target with no support vector",
+        "x with no spread",
+        "gamma 0",
+        "poly with gamma auto, regression",
+        "a kernel entry that overflows float32 when doubled",
+      ],
+    );
     assert.ok(
       EDGES.some((c) => (c.n_iter[0] ?? 0) > 100),
       "a fit long enough to shrink and unshrink",
@@ -196,7 +219,9 @@ describe("SVM's arguments and refusals", () => {
       threeClasses.predict.map((code) => [TEXT_CLASSES[code] ?? ""]),
     );
     assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6,D1:E2)").length, 2);
-    assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6)").length, 6);
+    assert.deepEqual(answer("=SVM.PREDICT(A1:B6,C1:C6)"), answer("=SVM.PREDICT(A1:B6,C1:C6,A1:B6)"));
+    assert.deepEqual(answer("=SVM(A1:B6,C1:C6)"), [[0], [3], [5], [1], [2], [4]]);
+    assert.deepEqual(answer("=SVM(A1:B6,C1:C6)"), answer('=SVM(A1:B6,C1:C6,,,,"support")'));
     const byColumns = answer("=SVM.PREDICT(A1:B6,C1:C6,D1:E2)");
     assert.deepEqual(answer("=SVM.PREDICT(TRANSPOSE(A1:B6),TRANSPOSE(C1:C6),TRANSPOSE(D1:E2))"), [byColumns.map(([value]) => value ?? "")]);
   });
@@ -210,7 +235,7 @@ describe("SVM's arguments and refusals", () => {
 
   it("reads gamma as a word in any case or a number from 0, and refuses others", () => {
     assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,"SCALE","intercept")'), answer('=SVM(A1:B6,C1:C6,,,,"intercept")'));
-    assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,0,"n_iter")').length, 1);
+    assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,0,"n_iter")'), [[3]]);
     assert.deepEqual(answer("=SVM(A1:B6,C1:C6,,,-1)"), [["#NUM!"]]);
     assert.deepEqual(answer('=SVM(A1:B6,C1:C6,,,"wide")'), [["#VALUE!"]]);
     assert.deepEqual(answer("=SVM(A1:B6,C1:C6,,,TRUE)"), [["#VALUE!"]]);
@@ -314,7 +339,9 @@ describe("SVM's limits, case by case", () => {
     Object.defineProperty(many, "labels", { get: () => assert.fail("the labels should not be coded") });
     assert.equal(fitsBounds(many, "classification", 0), false);
   });
+});
 
+describe("SVM's running budget", () => {
   it("finishes a solve on exactly the work it charges and fails one unit short, a solve of no step included", () => {
     // Counted by hand: reads of the diagonal, each working-set scan and its column, the step's columns, Ḡ's columns, rho.
     const solves = [
@@ -341,6 +368,26 @@ describe("SVM's limits, case by case", () => {
     const kernel = trainingKernel({ kernel: "linear", gamma: shrinking.gamma_value }, shrinking.x);
     assert.ok(fitSvc(shrinking.y, 2, shrinking.C, kernel, budget));
     assert.equal(MAX_WORK - budget.left, 31243);
+  });
+
+  it("charges both shrinking scans over every variable once unshrinking restores them", () => {
+    const poly = CASES.find((c) => c.name === "poly, two classes, C 10.0, gamma auto");
+    assert.ok(poly);
+    const kernel = trainingKernel({ kernel: "poly", gamma: poly.gamma_value }, poly.x);
+    assert.ok(fitSvc(poly.y, 2, poly.C, kernel, { left: 150303 }));
+    assert.equal(fitSvc(poly.y, 2, poly.C, kernel, { left: 150302 }), undefined);
+  });
+
+  it("leaves the solver only what the kernel matrix does not use", () => {
+    const data = (columns: number) => ({
+      rows: Array.from({ length: MAX_ROWS }, () => Array<number>(columns).fill(0)),
+      labels: Array<number>(MAX_ROWS).fill(1),
+      byRows: false,
+    });
+    const setting: KernelSetting = { kernel: "linear", gamma: 1 };
+    assert.equal(trainedSvm(data(63), "regression", 1, setting), NUM_ERROR);
+    const fit = trainedSvm(data(62), "regression", 1, setting);
+    assert.ok(!isSpreadsheetErrorValue(fit) && fit.model.iterations[0] === 0);
   });
 
   it("stops at the first pair the budget cannot finish, starting no later pair", () => {
