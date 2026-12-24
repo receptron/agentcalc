@@ -194,6 +194,6 @@ functionRegistry.register({
   category: "Mathematical",
   spills: true,
   description:
-    "Spills the Taylor coefficients f(k)(x0)/k! for k = 0 to order (1-50) of a one-parameter LAMBDA at x0, by Taylor-mode automatic differentiation over the functions DERIV.TEXT supports, exact to rounding; #NUM! where the function is not analytic at x0 (not an Excel function)",
+    "Spills the Taylor coefficients f(k)(x0)/k! for k = 0 to order (1-50) of a one-parameter LAMBDA at x0, by Taylor-mode automatic differentiation over the functions DERIV.TEXT supports, each coefficient carrying the rounding of its inputs and of the terms it sums; #NUM! where it finds the function not analytic at x0 (not an Excel function)",
   examples: ["TAYLOR(LAMBDA(x, EXP(x)), 0, 5)", "TAYLOR(LAMBDA(x, SIN(x)/(1+x)), 0.5, 4)"],
 });
