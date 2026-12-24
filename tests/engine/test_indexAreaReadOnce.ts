@@ -42,6 +42,11 @@ describe("INDEX over a union with an array of positions and an area that draws",
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [["#DIV/0!", "#DIV/0!"]], draws: 1 });
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,3))`, [HIGH, LOW]), { answer: [["#REF!", "#REF!"]], draws: 1 });
   });
+  it("answers an area written with an exponent as the whole area it picks, drawn once", () => {
+    const below = (area: string): unknown => drawnBelow(`=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,${area}))`, [HIGH, LOW, LOW]);
+    assert.deepEqual(below("1E-8"), { answer: [["#VALUE!", "#VALUE!"]], draws: 1 });
+    assert.deepEqual(below("1E22"), { answer: [["#REF!", "#REF!"]], draws: 1 });
+  });
   // Where a reference is asked of the call, the reference reading reads the area ahead for its error first.
   it("draws once more where a reference is asked of it", () => {
     assert.deepEqual(drawnBelow(`=ISREF(INDEX(${UNION},{1,2},1,${DRAWN_AREA}))`, [HIGH, LOW, LOW]), { answer: [[false]], draws: 2 });
@@ -68,6 +73,15 @@ describe("INDEX over a union with an array of positions and an area that does no
     it(`area ${area} answers as written`, () => {
       assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,${area})`, []), { answer: expected, draws: 0 });
     });
+  });
+  it("an area naming a sheet the workbook lacks is read as written, its sheet before any draw", () => {
+    assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(TRUE,2,XX!A1))`, []), { answer: [["#REF!", "#REF!"]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IFERROR(XX!A1,2))`, []), { answer: [["#REF!", "#REF!"]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,XX!A1))`, [HIGH]).draws, 0);
+  });
+  it("an array, which takes no area, keeps its fallback's draws", () => {
+    const formula = `=IFERROR(INDEX({1;2},{1,2},1,${DRAWN_AREA}),RAND())`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[HIGH, LOW]], draws: 2 });
   });
   it("a single position reads the area once, as before", () => {
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},2,1,${DRAWN_AREA})`, [HIGH]), { answer: [[4]], draws: 1 });
