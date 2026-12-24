@@ -18,7 +18,7 @@ const STRATUM_SIZE = 3;
 const OUTCOMES = [0, 0, 1, 1, 1, 0];
 const SEPARATED = [0, 0, 0, 1, 1, 1];
 const SHARES = [1 / 3, 1 / 3, 1 / 3, 2 / 3, 2 / 3, 2 / 3];
-// The strata's slope is ln((2/3)/(1/3)) over 2s and its standard error √(1/(3·(1/3)(2/3)) · 2)/(2s): ln 2 / s and √3/2 / s.
+// The strata's log-odds are −ln 2 at −s and ln 2 at s, so the slope is ln 4 / (2s) = ln 2 / s; its error is √3/2 / s.
 const STRATA_SLOPE = Math.LN2;
 const STRATA_ERROR = Math.sqrt(3) / 2;
 const ERROR_COLUMN = 2;
@@ -76,9 +76,31 @@ const TERM_TRIALS = 20_000;
 const WIDE_EXPONENT = 2000;
 const NARROW_EXPONENT = 200;
 const DESIGN_EXPONENT = 1100;
-const binade = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
-// The binades of the normal doubles below the largest one, where a product is compared.
-const NORMAL_BINADES = 1021;
+const MANTISSA_BITS = 52;
+const EXPONENT_MASK = 0x7ff;
+const EXPONENT_BIAS = 1075;
+const SMALLEST_NORMAL = 2 ** -1022;
+// A pair's x a step past the smallest normal double, split between two columns of opposite sign.
+const PAIRED_X = 1.5 * 2 ** -1024;
+const PAIRED_OUTCOMES = [0, 0, 0, 1, 1, 1, 1, 1, 0, 0];
+const PAIRED_HALF = 5;
+const RESCALE = 4;
+/** A finite nonzero double as an integer mantissa and a power of two, read from its bits. */
+function exactParts(value: number): { mantissa: bigint; power: number } {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  const stored = Number((bits >> BigInt(MANTISSA_BITS)) & BigInt(EXPONENT_MASK));
+  const fraction = bits & ((1n << BigInt(MANTISSA_BITS)) - 1n);
+  const mantissa = stored === 0 ? fraction : fraction | (1n << BigInt(MANTISSA_BITS));
+  return { mantissa: value < 0 ? -mantissa : mantissa, power: Math.max(stored, 1) - EXPONENT_BIAS };
+}
+/** x · coefficient · 2^−exponent rounded once, where it is a normal double: the integer product rounds once to a
+ *  double, and a normal result scales it exactly. */
+function exactTerm(x: number, coefficient: number, exponent: number): number {
+  const [left, right] = [exactParts(x), exactParts(coefficient)];
+  return timesPowerOfTwo(Number(left.mantissa * right.mantissa), left.power + right.power - exponent);
+}
 
 const seedText = process.env["LOGIT_UNITS_SEED"];
 const baseSeed = seedText === undefined ? Math.floor(Math.random() * 1e6) : Number(seedText);
@@ -125,13 +147,30 @@ describe(`a prediction's term x · coefficient · 2^−exponent (seed ${baseSeed
     Array.from({ length: TERM_TRIALS }).forEach(() => {
       const [x, coefficient] = [drawn(random), drawn(random)];
       const exponent = 2 * Math.floor((random() - 0.5) * DESIGN_EXPONENT);
-      const mantissas = timesPowerOfTwo(x, -binade(x)) * timesPowerOfTwo(coefficient, -binade(coefficient));
-      const power = binade(x) + binade(coefficient) - exponent;
-      if (Math.abs(power + binade(mantissas)) > NORMAL_BINADES) return;
-      const found = scaledTerm(x, coefficient, exponent);
-      assert.equal(found, timesPowerOfTwo(mantissas, power), `seed ${baseSeed}: ${x} · ${coefficient} · 2^${-exponent}`);
+      const expected = exactTerm(x, coefficient, exponent);
+      if (Math.abs(expected) < SMALLEST_NORMAL || !Number.isFinite(expected)) return;
+      assert.equal(scaledTerm(x, coefficient, exponent), expected, `seed ${baseSeed}: ${x} · ${coefficient} · 2^${-exponent}`);
       assert.equal(scaledTerm(0, coefficient, exponent), 0);
       assert.equal(scaledTerm(x, 0, exponent), 0);
     });
+  });
+
+  it("reaches a product by the largest double, by the smallest normal one and below it", () => {
+    assert.equal(scaledTerm(0.75, 0.3125, -1026), 1.875 * 2 ** 1023);
+    assert.equal(scaledTerm(1.5 * SMALLEST_NORMAL, 3 + 2 ** -51, 2), exactTerm(1.5 * SMALLEST_NORMAL, 3 + 2 ** -51, 2));
+    assert.equal(scaledTerm(1.5 * SMALLEST_NORMAL, 1, 53), Number.MIN_VALUE);
+  });
+
+  it("predicts the same when a column and its new x are divided by a power of two, past the doubles' ends", () => {
+    const rows = PAIRED_OUTCOMES.flatMap((y, index): StoredCellValue[][] => {
+      const x = index < PAIRED_HALF ? -PAIRED_X : PAIRED_X;
+      return [
+        [y, x, 0],
+        [y, 0, -x],
+      ];
+    });
+    const rescaled = rows.map(([y, first, second]) => [y ?? 0, Number(first) / RESCALE, second ?? 0]);
+    assert.deepEqual(spilledBeside("=LOGIT.PREDICT(A1:A20,B1:C20,{3,3})", rows), [[0.5]]);
+    assert.deepEqual(spilledBeside(`=LOGIT.PREDICT(A1:A20,B1:C20,{${3 / RESCALE},3})`, rescaled), [[0.5]]);
   });
 });

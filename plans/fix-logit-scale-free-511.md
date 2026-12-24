@@ -25,10 +25,11 @@ step test and also move with an x's units (#545). TREATMENT.EFFECT and PROPENSIT
 
 ## Prediction
 
-A new x is multiplied by its coefficient with the column's power of two applied to whichever factor keeps the
-product a double (`scaledTerm`), so a flat fit predicts the same at any finite new x. Where the direct scaling of x
-stays a normal double the product is computed as before; a differential of old and new over generated inputs agreed
-there, and elsewhere the new term is the exact product rounded once.
+A new x times its coefficient times the column's power of two is formed as the two mantissas' product times one
+power of two (`scaledTerm`), so it is the exact product rounded once wherever that is a normal double. On the inputs
+where the previous form (x scaled, then multiplied) did not leave the normal doubles, the two agree: compared over
+generated inputs with no difference. A flat fit now predicts its probability at any finite new x, and a column
+divided by a power of two predicts the same past the doubles' ends.
 
 ## Tests
 
@@ -37,5 +38,7 @@ tests/engine/test_logitUnits.ts:
   standard error times s against their closed forms, and `#NUM!` for separated data.
 - A flat fit predicts its probability at any finite new x.
 - Generated non-separated data whose slope times s and constant match the unscaled fit.
-- `scaledTerm` against the exact product over generated inputs, with a printed seed.
+- `scaledTerm` against an exact integer-mantissa product over generated inputs, with a printed seed, and at the
+  largest double, the smallest normal one and below it.
+- A column and its new x divided by a power of two past the doubles' ends predict the same.
 - Reverting the column rule turns the strata tests red; reverting the prediction term turns the flat-fit test red.

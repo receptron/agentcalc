@@ -8,13 +8,12 @@
  * round to 0 or 1, where the information matrix is singular.
  */
 
-import { SMALLEST_NORMAL } from "../decimalText";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { nearOneExponent, scaleExponent, scaledBy } from "./pairScale";
+import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
@@ -196,14 +195,15 @@ export function zSummary(source: CoefficientSource, yName: CellValue, rows: Cell
 /** LOGIT: the coefficient table under a header row, then the summary rows. */
 export const logitSummary = (summary: LogitSummary): CellValue[][] => zSummary(summary, summary.yName, summaryRows(summary));
 
-/** x · coefficient · 2^−exponent; where x · 2^−exponent leaves the normal doubles, x is brought near 1 instead and
- *  the power moved onto the coefficient, so a product that is a double is not lost to the scaling; a zero factor gives 0. */
+const binadeOf = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
+
+/** x · coefficient · 2^−exponent as their mantissas' product times one power of two, so it is the exact product
+ *  rounded once wherever that is a normal double, however far past the doubles x · 2^−exponent alone would be. */
 export function scaledTerm(x: number, coefficient: number, exponent: number): number {
   if (x === 0 || coefficient === 0) return 0;
-  const direct = timesPowerOfTwo(x, -exponent);
-  if (Number.isFinite(direct) && Math.abs(direct) >= SMALLEST_NORMAL) return direct * coefficient;
-  const own = nearOneExponent([x]);
-  return timesPowerOfTwo(x, -own) * timesPowerOfTwo(coefficient, own - exponent);
+  const [ofX, ofCoefficient] = [binadeOf(x), binadeOf(coefficient)];
+  const mantissas = timesPowerOfTwo(x, -ofX) * timesPowerOfTwo(coefficient, -ofCoefficient);
+  return timesPowerOfTwo(mantissas, ofX + ofCoefficient - exponent);
 }
 
 /** The fitted probability at one set of x values, in the fit's own scale. */
