@@ -9,13 +9,14 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 
 const binadeOf = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
 
-/** The product of finite factors, each brought near 1 by a power of two first. */
-export function wideProduct(factors: readonly number[]): ScaledNumber {
-  if (factors.some((factor) => factor === 0)) return ZERO;
+/** The product of finite factors, each mantissa brought near 1 by a power of two first. */
+export function wideProduct(factors: readonly ScaledNumber[]): ScaledNumber {
+  if (factors.some((factor) => factor.mantissa === 0)) return ZERO;
   return factors.reduce<ScaledNumber>(
     (product, factor) => {
-      const exponent = binadeOf(factor);
-      return normalised({ mantissa: product.mantissa * timesPowerOfTwo(factor, -exponent), exponent: product.exponent + exponent });
+      const exponent = binadeOf(factor.mantissa);
+      const mantissa = product.mantissa * timesPowerOfTwo(factor.mantissa, -exponent);
+      return normalised({ mantissa, exponent: product.exponent + factor.exponent + exponent });
     },
     { mantissa: 1, exponent: 0 },
   );
@@ -30,7 +31,10 @@ export function wideAdd(a: ScaledNumber, b: ScaledNumber): ScaledNumber {
   return normalised({ mantissa, exponent: top });
 }
 
+/** A double as a scaled number. */
+export const scaledOf = (value: number): ScaledNumber => ({ mantissa: value, exponent: 0 });
+
 /** Σₖ of the products of each term's factors, as a double: past the largest double it is infinite, below the
  *  smallest 0, as the answer itself is. */
-export const wideSumOfProducts = (terms: readonly (readonly number[])[]): number =>
+export const wideSumOfProducts = (terms: readonly (readonly ScaledNumber[])[]): number =>
   plainValue(terms.reduce<ScaledNumber>((sum, factors) => wideAdd(sum, wideProduct(factors)), ZERO));

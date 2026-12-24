@@ -1,129 +1,113 @@
 /**
- * The rows a sandwich covariance's middle is the Gram matrix of, from LINEST's orthogonalisation (basis, squared
- * lengths D, unit upper-triangular R). A row is summed in the basis' coordinates, where the data cancel: each
- * coordinate the exact sum of basisⱼᵢ · factorᵢ, as partials, with nothing divided yet. It is then taken into the
- * coefficients' coordinates by the weights R⁻¹ⱼ / D, where a variance is a sum of squares, so a small one is not lost
- * among larger terms that cancel, and a sum that is exactly 0 stays 0. Pure.
+ * The middle of a sandwich covariance as the Gram matrix of rows in the coefficients' coordinates, where a variance is
+ * a sum of squares. Cluster sums its factor-weighted design rows within each group and HAC over every run of up to
+ * L + 1 neighbours, exactly, before exact-scores-math.ts takes them into those coordinates; HC uses each
+ * observation's own row. Pure.
  */
 
 import { ROUNDING_ALLOWANCE } from "./collinearity";
-import { compensatedDot, productWithError } from "./compensatedDot";
-import { withValue } from "./exact-sum-math";
-import type { Orthogonalised } from "./linest-math";
-import { unitUpperInverse } from "./linest-math";
-import { wideSumOfProducts } from "./wide-sum-math";
+import type { DesignSums } from "./exact-scores-math";
+import type { ScaledNumber } from "./scaledNumber";
+import { scaledOf, wideSumOfProducts } from "./wide-sum-math";
 
-/** A fit's orthogonal basis, its squared lengths D and its unit upper-triangular R. */
-export type BasisFit = Pick<Orthogonalised, "basis" | "squaredLengths" | "r">;
+const zeros = (size: number): bigint[] => Array.from({ length: size }, () => 0n);
 
-/** A row in the basis' coordinates: each coordinate's exact sum, as partials. */
-export type BasisRow = number[][];
-
-/** Each observation's row: basisⱼᵢ · factorᵢ, each product exactly as its rounded value and error. */
-export const basisRows = (fit: BasisFit, factors: readonly number[]): BasisRow[] =>
-  factors.map((factor, row) => fit.basis.map((column) => productWithError(column[row] ?? 0, factor).reduce<number[]>(withValue, [])));
-
-const emptyRow = (size: number): BasisRow => Array.from({ length: size }, () => []);
-
-/** `sum` with `row` added exactly, or taken away when `sign` is −1. */
-const withRow = (sum: BasisRow, row: BasisRow, sign: number): BasisRow =>
-  sum.map((partials, j) => (row[j] ?? []).reduce((kept, value) => withValue(kept, sign * value), partials));
+const added = (sum: readonly bigint[], row: readonly bigint[], sign: bigint): bigint[] => sum.map((value, c) => value + sign * (row[c] ?? 0n));
 
 /** The rows summed within each group, `groups` each row's group from 0 to count − 1. */
-export function groupRows(rows: readonly BasisRow[], groups: readonly number[], count: number, size: number): BasisRow[] {
-  const sums = Array.from({ length: count }, () => emptyRow(size));
+export function groupSums({ rows, power }: DesignSums, groups: readonly number[], count: number, size: number): DesignSums {
+  const sums = Array.from({ length: count }, () => zeros(size));
   rows.forEach((row, at) => {
     const group = groups[at] ?? 0;
-    sums[group] = withRow(sums[group] ?? emptyRow(size), row, 1);
+    sums[group] = added(sums[group] ?? zeros(size), row, 1n);
   });
-  return sums;
+  return { rows: sums, power };
 }
 
-/** The rows summed over every run of up to `span` neighbours that holds one, the ends' shorter runs included, each run
- *  the one before with its next row added and its first taken away, exactly. */
-export function windowRows(rows: readonly BasisRow[], span: number, size: number): BasisRow[] {
-  if (span === 1) return [...rows];
-  const state = { sum: emptyRow(size) };
-  return Array.from({ length: rows.length + span - 1 }, (_, end) => {
-    const incoming = rows[end];
-    const outgoing = rows[end - span];
-    if (incoming) state.sum = withRow(state.sum, incoming, 1);
-    if (outgoing) state.sum = withRow(state.sum, outgoing, -1);
+/** The rows summed over every run of up to `span` neighbours that holds one, the ends' shorter runs included: each
+ *  run the one before with its next row added and its first taken away. */
+export function windowSums({ rows, power }: DesignSums, span: number, size: number): DesignSums {
+  if (span === 1) return { rows: [...rows], power };
+  const state = { sum: zeros(size) };
+  const runs = Array.from({ length: rows.length + span - 1 }, (_, end) => {
+    const [incoming, outgoing] = [rows[end], rows[end - span]];
+    if (incoming) state.sum = added(state.sum, incoming, 1n);
+    if (outgoing) state.sum = added(state.sum, outgoing, -1n);
     return state.sum;
   });
+  return { rows: runs, power };
 }
 
-/** The weights R⁻¹ⱼ / Dⱼ that take a row in the basis' coordinates into the coefficients'. */
-const transformWeights = (fit: BasisFit): number[][] => unitUpperInverse(fit.r).map((row) => row.map((entry, j) => entry / (fit.squaredLengths[j] ?? 1)));
+// Inside 2^±SAFE_POWER a factor, a weight and two scores multiply, and sum over any count of rows, within the
+// normal doubles.
+const SAFE_POWER = 240;
 
-/** Each observation's influence on each coefficient, Σⱼ R⁻¹ⱼ basisⱼᵢ / Dⱼ, a row of (XᵀX)⁻¹Xᵀ. One within the rounding
- *  its terms' sizes allow is 0: the design cannot tell it from 0, and squared beside a large residual it would be
- *  read as a variance. */
-export function influenceRows(fit: BasisFit, count: number): number[][] {
-  const weights = transformWeights(fit);
-  const roundingShare = ROUNDING_ALLOWANCE * weights.length * Number.EPSILON;
-  return Array.from({ length: count }, (_, row) => {
-    const entries = fit.basis.map((column) => column[row] ?? 0);
-    return weights.map((coordinate) => {
-      const influence = compensatedDot(coordinate, entries);
-      const reach = entries.reduce((sum, entry, j) => sum + Math.abs((coordinate[j] ?? 0) * entry), 0);
-      return Math.abs(influence) <= roundingShare * reach ? 0 : influence;
-    });
-  });
-}
+const isSafe = (mantissa: number, exponent: number): boolean => mantissa === 0 || Math.abs(exponent + Math.log2(Math.abs(mantissa))) < SAFE_POWER;
 
-/** Each row taken into the coefficients' coordinates by the weights R⁻¹ⱼ / Dⱼ, in one compensated dot product per
- *  coordinate over the row's partials. */
-export function coefficientRows(fit: BasisFit, rows: readonly BasisRow[]): number[][] {
-  const weights = transformWeights(fit);
-  return rows.map((row) => {
-    const values = row.flat();
-    const owners = row.flatMap((partials, j) => partials.map(() => j));
-    return weights.map((coordinate) =>
-      compensatedDot(
-        owners.map((j) => coordinate[j] ?? 0),
-        values,
-      ),
-    );
-  });
-}
+/** Whether every score, weight and the factor lies where plain doubles keep their products' digits. */
+const isPlainSafe = (rows: readonly ScaledNumber[][], weights: readonly number[], factor: number): boolean =>
+  [factor, ...weights].every((value) => isSafe(value, 0)) && rows.every((row) => row.every((score) => isSafe(score.mantissa, score.exponent)));
 
-// Below 2^SAFE_POWER no product of the entries, nor their sum over every row, can pass the largest double.
-const SAFE_POWER = 1000;
+/** A score inside 2^±SAFE_POWER as a double: its mantissa and exponent are each well inside the range, so the product
+ *  is exact. */
+const safeValue = (score: ScaledNumber): number => score.mantissa * 2 ** score.exponent;
 
-const largestOf = (values: readonly number[]): number => values.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+const plainGram = (rows: readonly number[][], weights: readonly number[], size: number, factor: number): number[][] =>
+  Array.from({ length: size }, (_, j) =>
+    Array.from({ length: size }, (_cell, l) => rows.reduce((sum, row, i) => sum + factor * (weights[i] ?? 0) * (row[j] ?? 0) * (row[l] ?? 0), 0)),
+  );
 
-/** Whether every term factor · ωᵢ · uᵢⱼ · uᵢₗ, and their sum, stays below the largest double. */
-function cannotOverflow(rows: readonly number[][], weights: readonly number[], factor: number): boolean {
-  const columnLargest = largestOf(rows.map(largestOf));
-  const bound = Math.log2(Math.abs(factor)) + Math.log2(largestOf(weights)) + 2 * Math.log2(columnLargest) + Math.log2(rows.length);
-  return !(bound >= SAFE_POWER);
-}
+const ZERO_SCORE: ScaledNumber = { mantissa: 0, exponent: 0 };
 
-/** Σᵢ ωᵢ uᵢuᵢᵀ times `factor`: summed in doubles where nothing can overflow, else with the exponent carried apart, so
- *  no product or partial sum passes the largest double where the answer does not. */
-export function weightedGram(rows: readonly number[][], weights: readonly number[], size: number, factor: number): number[][] {
-  const plain = cannotOverflow(rows, weights, factor);
-  return Array.from({ length: size }, (_, j) =>
+const carriedGram = (rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] =>
+  Array.from({ length: size }, (_, j) =>
     Array.from({ length: size }, (_cell, l) =>
-      plain
-        ? rows.reduce((sum, row, i) => sum + factor * (weights[i] ?? 0) * (row[j] ?? 0) * (row[l] ?? 0), 0)
-        : wideSumOfProducts(rows.map((row, i) => [factor, weights[i] ?? 0, row[j] ?? 0, row[l] ?? 0])),
+      wideSumOfProducts(rows.map((row, i) => [scaledOf(factor), scaledOf(weights[i] ?? 0), row[j] ?? ZERO_SCORE, row[l] ?? ZERO_SCORE])),
     ),
   );
+
+/** Σᵢ ωᵢ uᵢuᵢᵀ times `factor`: in doubles where every term lies safely inside their range, else with the exponent
+ *  carried apart, so no product or partial sum leaves the doubles where the answer does not. */
+export const weightedGram = (rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] =>
+  isPlainSafe(rows, weights, factor)
+    ? plainGram(
+        rows.map((row) => row.map(safeValue)),
+        weights,
+        size,
+        factor,
+      )
+    : carriedGram(rows, weights, size, factor);
+
+/** The block as correlations, each entry over the square roots of its two variances, so its scale cannot overflow or
+ *  underflow the elimination; null where a variance is not positive and finite. */
+function correlationsOf(block: readonly number[][]): number[][] | null {
+  const roots = block.map((row, k) => Math.sqrt(row[k] ?? 0));
+  if (!roots.every((root) => root > 0 && Number.isFinite(root))) return null;
+  return block.map((row, j) => row.map((value, l) => value / (roots[j] ?? 1) / (roots[l] ?? 1)));
 }
 
-/** The block with its first row and column eliminated: the Schur complement after the first pivot. */
-const eliminatedFirst = (block: readonly number[][]): number[][] => {
-  const pivot = block[0]?.[0] ?? 0;
-  return block.slice(1).map((row) => row.slice(1).map((value, col) => value - ((row[0] ?? 0) * (block[0]?.[col + 1] ?? 0)) / pivot));
-};
+const largestDiagonal = (m: readonly number[][]): number => m.reduce((best, row, k) => ((row[k] ?? 0) > (m[best]?.[best] ?? 0) ? k : best), 0);
 
-/** Whether a covariance block is singular to rounding: eliminated in order, a pivot no larger than the rounding of its
- *  coordinate's own variance is 0. A Gram matrix of rank below its size has such a pivot, wherever rounding left it. */
-export function isSingularToRounding(block: readonly number[][], variances = block.map((row, k) => row[k] ?? 0), size = block.length): boolean {
-  if (block.length === 0) return false;
-  const pivot = block[0]?.[0] ?? 0;
-  if (!(pivot > ROUNDING_ALLOWANCE * size * Number.EPSILON * Math.abs(variances[0] ?? 0)) || pivot === 0) return true;
-  return isSingularToRounding(eliminatedFirst(block), variances.slice(1), size);
+/** m with row and column `at` eliminated: the Schur complement on that pivot. */
+function eliminated(m: readonly number[][], at: number): number[][] {
+  const pivot = m[at]?.[at] ?? 0;
+  const rest = m.map((_, k) => k).filter((k) => k !== at);
+  return rest.map((j) => rest.map((l) => (m[j]?.[l] ?? 0) - ((m[j]?.[at] ?? 0) * (m[at]?.[l] ?? 0)) / pivot));
+}
+
+/** Whether correlations are singular to rounding: eliminated largest pivot first, a pivot within the rounding a unit
+ *  diagonal allows is 0. */
+function isCorrelationSingular(m: readonly number[][], size: number): boolean {
+  if (m.length === 0) return false;
+  const at = largestDiagonal(m);
+  if (!((m[at]?.[at] ?? 0) > ROUNDING_ALLOWANCE * size * Number.EPSILON)) return true;
+  return isCorrelationSingular(eliminated(m, at), size);
+}
+
+/** Whether a covariance block is singular to rounding: a variance that is not positive, or, as correlations eliminated
+ *  largest pivot first, a pivot no larger than rounding. A Gram matrix of rank below its size has such a pivot,
+ *  wherever rounding left it. */
+export function isSingularToRounding(block: readonly number[][]): boolean {
+  const correlations = correlationsOf(block);
+  return correlations === null || isCorrelationSingular(correlations, block.length);
 }

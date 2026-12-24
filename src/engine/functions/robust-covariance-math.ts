@@ -11,7 +11,9 @@ import type { CellValue } from "../types";
 import { orthogonalise, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import { influenceRows, isSingularToRounding, weightedGram } from "./score-rows-math";
+import type { ScaledNumber } from "./scaledNumber";
+import { coefficientScores, designRows, exactDesign } from "./exact-scores-math";
+import { isSingularToRounding, weightedGram } from "./score-rows-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -26,14 +28,20 @@ export const LEVERAGE_ROUNDING = 1e-10;
 export const leverages = (basis: readonly number[][], squaredLengths: readonly number[], count: number): number[] =>
   Array.from({ length: count }, (_, row) => basis.reduce((sum, column, j) => sum + (column[row] ?? 0) ** 2 / (squaredLengths[j] ?? 1), 0));
 
-/** ω for each observation; HC2 and HC3 with a leverage of 1 have none: #NUM!. */
-function residualWeights(residuals: readonly number[], hats: readonly number[], type: RobustType, df: number): Read<number[]> {
-  const squares = residuals.map((residual) => residual * residual);
-  if (type === "hc0") return squares;
-  if (type === "hc1") return squares.map((square) => (square * residuals.length) / df);
+/** ω for each observation over its residual squared; HC2 and HC3 with a leverage of 1 have none: #NUM!. */
+function residualWeights(hats: readonly number[], type: RobustType, df: number): Read<number[]> {
+  if (type === "hc0") return hats.map(() => 1);
+  if (type === "hc1") return hats.map(() => hats.length / df);
   if (hats.some((hat) => 1 - hat <= LEVERAGE_ROUNDING)) return NUM_ERROR;
   const power = type === "hc2" ? 1 : 2;
-  return squares.map((square, row) => square / (1 - (hats[row] ?? 0)) ** power);
+  return hats.map((hat) => 1 / (1 - hat) ** power);
+}
+
+/** Each observation's residual times its row of (XᵀX)⁻¹Xᵀ over the design's kept columns, exactly then rounded once;
+ *  #NUM! where those columns are exactly dependent. */
+export function residualScores(design: readonly number[][], kept: readonly boolean[], residuals: readonly number[]): Read<ScaledNumber[][]> {
+  const exact = exactDesign(design.filter((_, column) => kept[column]));
+  return exact === null ? NUM_ERROR : coefficientScores(exact, designRows(exact, residuals));
 }
 
 /** A·M·Aᵀ. */
@@ -56,9 +64,10 @@ export function robustCovariance(design: number[][], residuals: readonly number[
   const fit = orthogonalise(design, withConstant);
   const df = residuals.length - fit.basis.length;
   if (df <= 0) return NUM_ERROR;
-  const weights = residualWeights(residuals, leverages(fit.basis, fit.squaredLengths, residuals.length), type, df);
+  const weights = residualWeights(leverages(fit.basis, fit.squaredLengths, residuals.length), type, df);
   if (isSpreadsheetErrorValue(weights)) return weights;
-  return weightedGram(influenceRows(fit, residuals.length), weights, fit.basis.length, 1);
+  const scores = residualScores(design, fit.kept, residuals);
+  return isSpreadsheetErrorValue(scores) ? scores : weightedGram(scores, weights, fit.basis.length, 1);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'

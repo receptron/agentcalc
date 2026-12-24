@@ -27,7 +27,7 @@ function exactlyShifted(value: number, shift: number): number | null {
 
 /** u·v and its rounding error: exact for factors in Dekker's range; else worked from the factors scaled near 1, the
  *  error rounded once where it falls off the grid, and the product rounded once with no error where it cannot come back. */
-export function productWithError(u: number, v: number): readonly [number, number] {
+function productWithError(u: number, v: number): readonly [number, number] {
   if (u === 0 || v === 0 || !Number.isFinite(u) || !Number.isFinite(v)) return [u * v, 0];
   if (isSplittable(u) && isSplittable(v)) return twoProduct(u, v);
   const [uPower, vPower] = [binaryPower(u), binaryPower(v)];
