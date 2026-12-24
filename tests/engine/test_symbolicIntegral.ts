@@ -324,7 +324,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "LN(x)*SIN(x)^2",
       "TAN(x)*COS(x)",
       "x*EXP(x)*SIN(x)*COS(x)",
-      "1/(x^3 + 2)",
+      "1/(x^5 + x + 3)",
       "ABS(x)",
       "SIGN(x)",
       "LN(x^2)",
