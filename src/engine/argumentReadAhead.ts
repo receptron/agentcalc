@@ -3,7 +3,7 @@
  * and the values read ahead so the call does not evaluate them again.
  */
 import { boundReferenceOf } from "./answeredReferences";
-import { keptKey, readKeeping } from "./computedRangeReads";
+import { keptKey, readKeeping, type DrawnKeys } from "./computedRangeReads";
 import { operandErrorCode, readOutcome, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry } from "./registry";
 import type { CellValue, FormulaValue } from "./types";
@@ -46,17 +46,18 @@ type ReadAhead = Map<string, CellValue>;
 const LOGICAL_LITERAL = /^\s*(TRUE|FALSE)\s*$/i;
 
 /** Whether an argument is read ahead: not a range of cells, nor one that may answer otherwise when
- *  evaluated again (a draw); in a place taking an array, only one cell or a logical written there,
- *  since anything else may be a whole array computed for nothing. */
-const readsAhead = (arg: string, arrayPlace: boolean): boolean =>
+ *  evaluated again (a draw) unless the call keeps its value for its own reading (`drawnArgumentKeys`); in a
+ *  place taking an array, only one cell or a logical written there, since anything else may be a whole array
+ *  computed for nothing. */
+const readsAhead = (arg: string, arrayPlace: boolean, drawnKeys: DrawnKeys): boolean =>
   !isSoleRangeReference(arg) &&
-  evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
+  (evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) || drawnKeys.has(keptKey(arg))) &&
   (!arrayPlace || isSoleReference(arg) || LOGICAL_LITERAL.test(arg));
 
 /** An argument's value read ahead of the call, or undefined when it is not read. An array constant
  *  holding no error, in a place taking an array, is read as its rows: it is not the error answered first. */
-function argumentReading(arg: string, arrayPlace: boolean, context: EvaluatorContext, readAhead: ReadAhead): ArgumentReading {
-  if (!readsAhead(arg, arrayPlace)) return arrayPlace ? errorFreeArrayConstant(arg) : undefined;
+function argumentReading(arg: string, arrayPlace: boolean, context: EvaluatorContext, readAhead: ReadAhead, drawnKeys: DrawnKeys): ArgumentReading {
+  if (!readsAhead(arg, arrayPlace, drawnKeys)) return arrayPlace ? errorFreeArrayConstant(arg) : undefined;
   try {
     const value = context.evaluateFormula(arg);
     readAhead.set(arg.trim(), value);
@@ -67,10 +68,11 @@ function argumentReading(arg: string, arrayPlace: boolean, context: EvaluatorCon
   }
 }
 
-/** Whether an Analysis ToolPak function answers #VALUE! for a logical among its arguments. */
-const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext, readAhead: ReadAhead): boolean =>
+/** Whether an Analysis ToolPak function answers #VALUE! for a logical among its arguments. A drawing argument is
+ *  read through `context`, which keeps it under `drawnKeys` for the call. */
+const refusesLogicalAhead = (name: string, args: readonly string[], context: EvaluatorContext, readAhead: ReadAhead, drawnKeys: DrawnKeys): boolean =>
   isToolPakFunction(name) &&
-  refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", takesArrayAt(name, place), context, readAhead));
+  refusesLogicalArgument(name, args.length, (place) => argumentReading(args[place] ?? "", takesArrayAt(name, place), context, readAhead, drawnKeys));
 
 /** `evaluate`, answering an argument read ahead with the value it was read as. */
 const readAheadFirst =
