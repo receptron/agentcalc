@@ -28,6 +28,11 @@ edge, and only rounding decided which side it landed.
   toward the constant-only fit; the directional rise certifies a move only for a concave likelihood
   (`moveRises`). The negative binomial's identity link is not concave, so its answer is a local maximum, as
   statsmodels' — the docs say so rather than searching the edge for a higher one.
+- Round 4: IRLS settles on each row's predictor move against the largest predictor (`glm-settle-math.ts`; also
+  against 1 for a dimensionless link), not on coefficient steps with an absolute floor, so tiny or huge outcomes
+  settle alike in any units; the start fallback finds a constant column in any units; polishing reads each row's
+  likelihood gain from the step's predictor move, summed exactly, so a gain below what two whole log-likelihoods
+  resolve still counts; an accepted fit takes one more observed step, settling it to rounding.
 - Earlier rounds tried a mean within the predictor's rounding of the edge, score stationarity relative to each
   row's room, and per-row mean settling under Fisher scoring. Review defeated each: IRLS settles true edge maxima
   far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and

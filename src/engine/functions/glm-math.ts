@@ -15,11 +15,12 @@ import type { CellValue } from "../types";
 import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
-import { etasAt, identified, settled, type LogitFit } from "./logit-math";
+import { etasAt, identified, type LogitFit } from "./logit-math";
+import { constantEntry, predictorSettled } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
-import { exactDot } from "./exact-residual-math";
+import { exactDot, exactSum } from "./exact-residual-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -106,13 +107,11 @@ function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: numb
   if (remaining === 0) return model.observed === undefined ? NUM_ERROR : beta;
   const target = irlsStep(data, model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(target)) return target;
-  if (
-    settled(
-      target.map((value, j) => value - (beta[j] ?? 0)),
-      target,
-    )
-  )
-    return target;
+  const moves = etasAt(
+    data.design,
+    target.map((value, j) => value - (beta[j] ?? 0)),
+  );
+  if (predictorSettled(moves, etasAt(data.design, target), model.link.carriesUnits)) return target;
   const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
   if (next === null) return NUM_ERROR;
   return irlsFrom(
@@ -127,11 +126,10 @@ function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: numb
 /** The first IRLS step, from the family's starting means, then IRLS from there. */
 const meansInside = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean => !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, beta)));
 
-/** The constant-only fit at the average, where the design's first column is the constant; null without one. */
+/** The constant-only fit at the average, through whichever column is the constant; null without one. */
 function constantFit(data: GlmData, model: GlmModel, average: number): number[] | null {
-  const constant = data.design[0];
-  if (constant === undefined || !constant.every((entry) => entry === 1)) return null;
-  return data.design.map((_, j) => (j === 0 ? model.link.link(average) : 0));
+  const constant = constantEntry(data.design);
+  return constant === null ? null : data.design.map((_, j) => (j === constant.column ? model.link.link(average) / constant.entry : 0));
 }
 
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
@@ -191,12 +189,8 @@ function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, 
   const covariance = inverse(curvature);
   if (isSpreadsheetErrorValue(covariance)) return { accepted: false, step: null };
   const rowScores = terms.map((term) => term.score);
-  const step = covariance.map((row) =>
-    dot(
-      row,
-      data.design.map((column) => exactDot(column, rowScores)),
-    ),
-  );
+  const scores = data.design.map((column) => exactDot(column, rowScores));
+  const step = covariance.map((row) => dot(row, scores));
   const corrections = etasAt(data.design, step);
   const correctionErrors = correctionRounding(data.design, covariance, rowScores);
   const rows = etas.map((eta, row) => ({
@@ -211,8 +205,14 @@ function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, 
   return { accepted: correctionAccepted(rows, observed.edgeDistance), step };
 }
 
-const totalLogLikelihood = ({ family }: GlmModel, data: GlmData, means: readonly number[]): number =>
-  sum(data.ys.map((y, row) => family.logLikelihood(y, means[row] ?? 1, data.weights[row] ?? 1, 1)));
+/** The log-likelihood gain of moving beta along step, row by row from each predictor's move, summed exactly. */
+function likelihoodGain(data: GlmData, model: GlmModel, observed: ObservedModel, beta: readonly number[], step: readonly number[]): number {
+  const moves = etasAt(data.design, step);
+  const gains = etasAt(data.design, beta).map((eta, row) =>
+    observed.gain(data.ys[row] ?? 0, { eta, mean: model.link.mean(eta) }, moves[row] ?? Number.NaN, data.weights[row] ?? 1),
+  );
+  return exactSum(gains);
+}
 
 /** The observed score along `step` at `candidate`: the likelihood's slope at the end of the move. */
 function endSlope(data: GlmData, model: GlmModel, observed: ObservedModel, candidate: readonly number[], step: readonly number[]): number {
@@ -235,14 +235,7 @@ function improvingMove(
   const candidate = beta.map((value, j) => value + (step[j] ?? 0));
   const means = meansOf(model, etasAt(data.design, candidate));
   const inside = !isSpreadsheetErrorValue(here) && !isSpreadsheetErrorValue(means);
-  if (
-    inside &&
-    moveRises(
-      observed.concave,
-      endSlope(data, model, observed, candidate, step),
-      totalLogLikelihood(model, data, means) - totalLogLikelihood(model, data, here),
-    )
-  )
+  if (inside && moveRises(observed.concave, endSlope(data, model, observed, candidate, step), likelihoodGain(data, model, observed, beta, step)))
     return candidate;
   return halvings === 0
     ? null
@@ -262,7 +255,8 @@ function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: 
   const { observed } = model;
   if (observed === undefined) return beta;
   const { accepted, step } = observedCheck(data, model, observed, beta);
-  if (accepted) return beta;
+  // An accepted fit's correction is within a small share of its room, so one more full step settles it to rounding.
+  if (accepted) return (step === null ? null : improvingMove(data, model, observed, beta, step, 0)) ?? beta;
   if (step === null || remaining === 0) return NUM_ERROR;
   const next = improvingMove(data, model, observed, beta, step, MAX_HALVINGS);
   return next === null ? NUM_ERROR : interiorFit(data, model, next, remaining - 1);

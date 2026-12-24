@@ -11,6 +11,7 @@ import {
   predictorRounding,
 } from "../../src/engine/functions/glm-observed-math.ts";
 import { DEFAULT_ALPHA } from "../../src/engine/functions/glm-families.ts";
+import { constantEntry, predictorSettled, STEP_SHARE } from "../../src/engine/functions/glm-settle-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
@@ -42,6 +43,15 @@ const REPEATS = 50;
 const HUGE_COUNT = 1e155;
 const TINY_COUNT = 1e-160;
 const LARGE_COUNT = 1e16;
+// Codex's Gamma outcomes, tiny against IRLS's absolute step floor, and a negative binomial alpha near the Poisson.
+const GAMMA_UNIT = 1e-11;
+const NEAR_POISSON_ALPHA = 1e-6;
+// The slowly converging negative binomial settles to within a few roundings of one answer in every unit.
+const SETTLED_TOLERANCE = 1e-12;
+// A small move's gain holds its second-order term to a few digits, where a log ratio loses it entirely.
+const SMALL_MOVE_TOLERANCE = 1e-3;
+// Gamma's identity fit is equivariant in y: outcomes times this give coefficients times it.
+const OUTCOME_FACTORS = [1e-11, 1e11];
 const MANY_TRIALS = 1e9;
 // A log-link predictor so far below 0 that 1 − e^η rounds to 1.
 const FAR_PREDICTOR = -200;
@@ -63,19 +73,22 @@ const numberAt = (table: CellValue[][], row: number, column: number): number => 
   assert.equal(typeof value, "number", JSON.stringify(table[0]));
   return Number(value);
 };
-const isNear = (value: number, reference: number): boolean => Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
+const isNear = (value: number, reference: number, tolerance = RELATIVE_TOLERANCE): boolean => Math.abs(value - reference) <= tolerance * Math.abs(reference);
 
 /** The slope and its standard error, each times the scale. */
 function scaledSlope(formula: string, rowsAt: (scale: number) => number[][], slopeRow: number, scale: number): [number, number] {
   const table = spilledBeside(formula, rowsAt(scale));
-  return [numberAt(table, slopeRow, COEFFICIENT_COLUMN) * scale, numberAt(table, slopeRow, ERROR_COLUMN) * scale];
+  return [numberAt(table, slopeRow, COEFFICIENT_COLUMN) * scale, numberAt(table, slopeRow, ERROR_COLUMN) * Math.abs(scale)];
 }
 
-function expectUnitFree(formula: string, rowsAt: (scale: number) => number[][], slopeRow: number): void {
+function expectUnitFree(formula: string, rowsAt: (scale: number) => number[][], slopeRow: number, tolerance = RELATIVE_TOLERANCE): void {
   const [unitSlope, unitError] = scaledSlope(formula, rowsAt, slopeRow, UNIT_SCALE);
-  SCALES.forEach((scale) => {
+  EDGE_SCALES.forEach((scale) => {
     const [slope, error] = scaledSlope(formula, rowsAt, slopeRow, scale);
-    assert.ok(isNear(slope, unitSlope) && isNear(error, unitError), `${formula} at ${scale}: ${slope}, ${error} against ${unitSlope}, ${unitError}`);
+    assert.ok(
+      isNear(slope, unitSlope, tolerance) && isNear(error, unitError, tolerance),
+      `${formula} at ${scale}: ${slope}, ${error} against ${unitSlope}, ${unitError}`,
+    );
   });
 }
 
@@ -222,6 +235,38 @@ describe("GLM's fits that rounding could carry across the edge", () => {
     );
     expectAtEveryScale("fit", '=GLM(A1:A3,B1:B3,"negativebinomial","identity",FALSE)', (scale) => [0, 1, 2].map(() => [LARGE_COUNT, scale]));
   });
+});
+
+describe("GLM's convergence and start in any units", () => {
+  it("settles tiny Gamma outcomes and a slowly converging negative binomial the same in any units", () => {
+    expectUnitFree('=GLM(A1:A4,B1:B4,"gamma","identity")', (scale) => [1, 1, 1, 31].map((y, x) => [GAMMA_UNIT * y, x * scale]), SLOPE_ROW_WITH_CONSTANT);
+    const counts = [0, 50632, 40000, 28200];
+    expectUnitFree(
+      `=GLM(A1:A4,B1:B4,"negativebinomial","identity",,,,${NEAR_POISSON_ALPHA})`,
+      (scale) => scaledRows(counts, scale),
+      SLOPE_ROW_WITH_CONSTANT,
+      SETTLED_TOLERANCE,
+    );
+  });
+
+  it("settles Gamma's identity fit to the same coefficients in y's units, however small or large", () => {
+    const rows = (factor: number): number[][] => COUNTS.map((y, row) => [factor * y, row + 1]);
+    const [unitSlope] = scaledSlope('=GLM(A1:A6,B1:B6,"gamma","identity")', () => rows(1), SLOPE_ROW_WITH_CONSTANT, 1);
+    OUTCOME_FACTORS.forEach((factor) => {
+      const [slope] = scaledSlope('=GLM(A1:A6,B1:B6,"gamma","identity")', () => rows(factor), SLOPE_ROW_WITH_CONSTANT, 1);
+      assert.ok(isNear(slope / factor, unitSlope, SETTLED_TOLERANCE), `y times ${factor}: ${slope / factor} against ${unitSlope}`);
+    });
+  });
+
+  it("starts from a constant column given in any units", () => {
+    const outcomes = [0, 0, 1, 0, 0, 0, 0, 0, 1, 1];
+    const formula = '=GLM(A1:A10,B1:C10,"binomial","identity",FALSE)';
+    const [unitConstant] = scaledSlope(formula, (scale) => outcomes.map((y, x) => [y, scale, x]), SLOPE_ROW_ALONE, 1);
+    EDGE_SCALES.forEach((scale) => {
+      const [constant] = scaledSlope(formula, (unit) => outcomes.map((y, x) => [y, unit, x]), SLOPE_ROW_ALONE, scale);
+      assert.ok(isNear(constant, unitConstant), `at ${scale}: ${constant} against ${unitConstant}`);
+    });
+  });
 
   it("fits groups a row's absent coefficient does not reach, whatever the other column's units", () => {
     [1, 2].forEach((scale) => {
@@ -325,6 +370,46 @@ describe("a move that raises the likelihood", () => {
     assert.equal(moveRises(false, 1, 0), false);
     assert.equal(moveRises(true, -1, -1), false);
     assert.equal(moveRises(true, Number.NaN, Number.NaN), false);
+  });
+});
+
+describe("each row's gain from a small move", () => {
+  it("keeps the second-order gain a log ratio or a predictor difference would round away", () => {
+    const [mean, move] = [1e6, 1e-6];
+    const secondOrder = (-move * move) / (2 * mean);
+    const poisson = observedFor("poisson", "identity", DEFAULT_ALPHA)?.gain(mean, { eta: mean, mean }, move, 1) ?? 0;
+    assert.ok(isNear(poisson, secondOrder, SMALL_MOVE_TOLERANCE), String(poisson));
+    const negativeBinomial = observedFor("negativebinomial", "identity", NEAR_POISSON_ALPHA)?.gain(mean, { eta: mean, mean }, move, 1) ?? 0;
+    assert.ok(negativeBinomial < 0 && negativeBinomial > 2 * secondOrder, String(negativeBinomial));
+  });
+});
+
+describe("IRLS's settling and start", () => {
+  it("settles a predictor move against the largest predictor, and against 1 where the predictor is dimensionless", () => {
+    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME, -2 * TINY_OUTCOME], true), true);
+    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME / 2], true), false);
+    assert.equal(predictorSettled([STEP_SHARE / 2], [TINY_OUTCOME], false), true);
+    assert.equal(predictorSettled([Number.NaN], [1], false), false);
+    assert.equal(predictorSettled([0], [Number.NaN], true), false);
+  });
+
+  it("finds a constant column in any units, and none where every column varies or is 0", () => {
+    assert.deepEqual(
+      constantEntry([
+        [1, 2],
+        [-3, -3],
+      ]),
+      { column: 1, entry: -3 },
+    );
+    assert.deepEqual(
+      constantEntry([
+        [0, 0],
+        [1, 2],
+      ]),
+      null,
+    );
+    assert.deepEqual(constantEntry([[Infinity, Infinity]]), null);
+    assert.deepEqual(constantEntry([]), null);
   });
 });
 

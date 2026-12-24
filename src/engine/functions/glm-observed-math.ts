@@ -28,8 +28,20 @@ export interface ObservedModel {
   coordinate: (eta: number, mean: number) => number;
   edgeDistance: (coordinate: number) => number;
   terms: (y: number, eta: number, mean: number, weight: number) => ObservedTerm;
+  /** The row's log-likelihood gain when its predictor moves by `move` from a place, taken from the move itself rather
+   *  than by subtracting two log-likelihoods or two rounded predictors. */
+  gain: (y: number, from: Place, move: number, weight: number) => number;
   concave: boolean;
 }
+
+/** A row's predictor and mean. */
+export interface Place {
+  eta: number;
+  mean: number;
+}
+
+/** y·ln(1 + share), read as 0 where y is 0. */
+const timesLogOnePlus = (y: number, share: number): number => (y === 0 ? 0 : y * Math.log1p(share));
 
 /** y/m, read as 0 where y is 0 so a vanishing term never divides by an underflowed m. */
 const ratio = (y: number, m: number): number => (y === 0 ? 0 : y / m);
@@ -40,6 +52,7 @@ const poissonIdentity: ObservedModel = {
   coordinate: (_eta, mean) => mean,
   edgeDistance: (mean) => mean,
   terms: (y, _eta, mean) => ({ score: (y - mean) / mean, curvature: ratioSquared(y, mean) }),
+  gain: (y, from, move) => timesLogOnePlus(y, move / from.mean) - move,
   concave: true,
 };
 
@@ -50,6 +63,7 @@ const binomialIdentity: ObservedModel = {
     score: (weight * (y - mean)) / (mean * (1 - mean)),
     curvature: weight * (ratioSquared(y, mean) + ratioSquared(1 - y, 1 - mean)),
   }),
+  gain: (y, from, move, weight) => weight * (timesLogOnePlus(y, move / from.mean) + timesLogOnePlus(1 - y, -move / (1 - from.mean))),
   concave: true,
 };
 
@@ -63,6 +77,8 @@ const binomialLog: ObservedModel = {
     const failureOdds = ratio(1 - y, failure) * mean;
     return { score: weight * (y - failureOdds), curvature: (weight * failureOdds) / failure };
   },
+  // ln(1 − e^η′) − ln(1 − e^η) = ln(1 − e^η·(e^(η′ − η) − 1)/(1 − e^η)).
+  gain: (y, from, move, weight) => weight * (y * move + timesLogOnePlus(1 - y, (-from.mean * Math.expm1(move)) / -Math.expm1(from.eta))),
   concave: true,
 };
 
@@ -76,6 +92,7 @@ function negativeBinomialIdentity(alpha: number): ObservedModel {
       const share = (alpha * mean) / (1 + alpha * mean);
       return { score: (y - mean) / spread, curvature: (ratio(y, mean) + share * (ratio(y, mean) - 1)) / spread };
     },
+    gain: (y, from, move) => timesLogOnePlus(y, move / from.mean) - (y + 1 / alpha) * Math.log1p((alpha * move) / (1 + alpha * from.mean)),
     concave: false,
   };
 }
