@@ -38,17 +38,32 @@ describe("INTEG.TEXT's rule for a polynomial times or over SQRT of a quadratic",
     [1.5, 3.5, 5.9].forEach((at) => assert.ok(derivativeMatches(body, text, at), `${text} at ${at}`));
   });
 
-  it("answers #N/A for a double root left in ∫dx/√q, a second root or function, another power of √q, a q that is not exact, or p·q past 10^15", () => {
+  it("answers #N/A for a double root left in ∫dx/√q, a second root or function, another power of √q, a q that is not exact, or p·q or λ past 10^15", () => {
     [
       "(600000000000000*x + 1)*SQRT(2*x^2)",
+      // λ = 10^15 before it is divided by √4.
+      "(x + 999999999999999)/SQRT(4*x^2 - 8*x + 5)",
+      // An exponent read as ±1/2 exactly that the engine computes 2^-53 off.
+      "(x^2 + 1)^(1/2 + (0.1 + 0.2 - 0.3)*2)",
+      "(x^2 + 1)^(-1/2 + (0.1 + 0.2 - 0.3)*2)",
       "1/SQRT(x^2)",
       "SQRT(x^2 + 1)*SQRT(x^2 + 2)",
       "SQRT(x^2 + 1)*EXP(x)",
       "SQRT(x^2 + 1)^3",
       "(x^2 + 1)^(3/2)",
       "SQRT(x^3 + 1)",
-      "SQRT(y*x^2 + 1)",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+    // A second parameter in q is no exact coefficient.
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, SQRT(y*x^2 + 1)))"), "#N/A");
+  });
+
+  it("scales J by 1/√|c| for c other than ±1", () => {
+    [
+      ["1/SQRT(1 - 2*x^2)", 0.25],
+      ["SQRT(3 - 0.5*x^2)", 1.1],
+      ["1/SQRT(2*x^2 - 3)", 1.6],
+      ["1/SQRT(3*x^2 + 2)", -0.7],
+    ].forEach(([body, at]) => assert.ok(derivativeMatches(String(body), String(integralOf(String(body))), Number(at)), String(body)));
   });
 
   it("integrates p·q up to the degree cap and declines past it", () => {

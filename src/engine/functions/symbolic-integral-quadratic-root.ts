@@ -119,7 +119,7 @@ export function rootIntegral(tools: QuadraticRootTools, factor: RootFactor, p: R
   const reduced = factor.sign === 1 ? polyMultiply(p, factor.q) : p;
   const fits = reduced.length - 1 <= MAX_ROOT_DEGREE && reduced.every((coefficient) => written(coefficient) !== null);
   const reduction = fits ? rootReduction(reduced, factor.q) : null;
-  if (reduction === null || reduced.length === 0) return null;
+  if (reduction === null || reduced.length === 0 || written(reduction.lambda) === null) return null;
   const { algebra } = tools;
   const r = reduction.r.length === 0 ? null : tools.polynomial(reduction.r);
   const lead = r === null ? null : algebra.multiply(r, algebra.call("SQRT", factor.inner));
