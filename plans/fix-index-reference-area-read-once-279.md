@@ -10,15 +10,16 @@ area_num for its error, then sees the positions lift and leaves the call to be t
 ## Change
 
 - `readAheadValues.ts` (new): values read ahead, kept in a scope under the call's name, the argument's place and every
-  argument as written; each is taken once, earliest first, and only in the innermost scope, the one that kept it,
-  and a scope's values are gone when it ends. A scope inside it is another call's and takes nothing. A value is kept only
-  where the scope's call writes the INDEX call once among its arguments (case aside, text literals not read): written twice (`TRIMRANGE(I,I)`,
-  `TRIMRANGE(I,SUM(I)-3)`), one reading cannot be told from the other by its text, so nothing is kept and each draws as
-  on main. A scope is opened for every function call's handler
-  (`evaluator.ts`), so a reader's reading of its argument and its own calculation of it pair up inside it, and for every
-  call the resolution passes rewrite (`resolveOffsetAndIndirect`, `resolveIndexRanges`, `resolvedAt` in
-  `choiceRanges.ts`), so the probes of one call share a reading. A call written alike elsewhere in the formula, read by
-  another call, reads its own.
+  argument as written. A scope is opened for every function call's handler (`evaluator.ts`) and for every call the
+  resolution passes rewrite (`resolveOffsetAndIndirect`, `resolveIndexRanges`, `resolvedAt` in `choiceRanges.ts`). What
+  is PERMITTED, all else refused:
+  - a value is kept only in a call's scope, and only where that call writes the INDEX call once among its arguments
+    (case aside, text literals read as written and never as calls). Written twice (`TRIMRANGE(I,I)`), one reading
+    cannot be told from the other, so nothing is kept and each draws as on main;
+  - it is taken by that call's own later probe (the innermost scope), or by the evaluation the call asks for directly:
+    `sheetEvaluation.ts` marks each evaluation a call asks for, and a taker two evaluations down (`SUM(I)-3`, a call
+    another argument comes to write alike once resolved) is another call's and reads its own;
+  - it is taken once, earliest first, and is gone when the call ends.
 - `referenceCalls.ts`: where the positions lift, `pickedIndexReference` takes a value an earlier reading of the same
   call left in scope, or reads the area, and keeps it once the reading found no error. The area is still read first,
   so the error a caller answers is unchanged (skipping the reading turns `ROWS(…,3)`'s `#REF!` into 1). An area written

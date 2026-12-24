@@ -112,6 +112,23 @@ describe("INDEX over a union read as a reference, written more than once in one 
       assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer: [[3]], draws: 1 }, formula),
     );
   });
+  it("a call another argument comes to write alike, once resolved, reads its own draw", () => {
+    const drawnArea = "1+INT(2*RAND())";
+    ['INDIRECT("A1:A2")', "OFFSET(A1,0,0,2,1)", "A1:INDEX(A1:A2,2)"].forEach((range) => {
+      const formula = `=TRIMRANGE(INDEX(${UNION},{1},1,${drawnArea}),INDEX((${range},A3:A4),{1},1,${drawnArea})-3,IF(TRUE,1,1))`;
+      assert.deepEqual(drawnBelow(formula, [LOW, HIGH, HIGH, HIGH]), { answer: [[1]], draws: 2 }, formula);
+    });
+  });
+  it("calls told apart only inside their text literals are two calls, whatever the literals' lengths", () => {
+    const drawn = (text: string): string => `INDEX(${UNION},{1},1,IF(RAND()<0.5+N("${text}"),1,2))`;
+    [
+      ["1", "2"],
+      ["1", "22"],
+    ].forEach(([first = "", second = ""]) => {
+      const formula = `=TRIMRANGE(${drawn(first)},${drawn(second)})`;
+      assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW, LOW]), { answer: [[3]], draws: 2 }, formula);
+    });
+  });
   it("a call written once beside another reads its own draw", () => {
     const formula = `=TRIMRANGE(INDEX(${UNION},{1},1,${DRAWN_AREA}),INDEX(${UNION},{1},1,${DRAWN_AREA}+0))`;
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [[3]], draws: 2 });

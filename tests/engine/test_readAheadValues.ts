@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { keepReadAhead, readAheadKey, takeReadAhead, withReadAheadScope } from "../../src/engine/readAheadValues.ts";
+import { keepReadAhead, readAheadKey, takeReadAhead, withReadAheadEvaluation, withReadAheadScope } from "../../src/engine/readAheadValues.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 
@@ -104,5 +104,24 @@ describe("where values read ahead are kept", () => {
     assert.equal(keptIn(`${CALL},${CALL.toLowerCase()}`, CALL), undefined);
     assert.deepEqual(keptIn(CALL.toLowerCase(), CALL), { value: 1 });
     assert.deepEqual(keptIn(`${CALL},"${CALL}"`, CALL), { value: 1 });
+  });
+
+  it("are taken through the one evaluation the call asks for, not through two, and an evaluation keeps none", () => {
+    const cell = { row: 6, col: 0 };
+    withReadAheadScope(cell, undefined, () => {
+      keepReadAhead(cell, key, 1, CALL);
+      keepReadAhead(cell, key, 2, CALL);
+      assert.equal(
+        withReadAheadEvaluation(cell, () => withReadAheadEvaluation(cell, () => takeReadAhead(cell, key))),
+        undefined,
+      );
+      assert.deepEqual(
+        withReadAheadEvaluation(cell, () => takeReadAhead(cell, key)),
+        { value: 1 },
+      );
+      withReadAheadEvaluation(cell, () => keepReadAhead(cell, key, 3, CALL));
+      assert.deepEqual(takeReadAhead(cell, key), { value: 2 });
+      assert.equal(takeReadAhead(cell, key), undefined);
+    });
   });
 });
