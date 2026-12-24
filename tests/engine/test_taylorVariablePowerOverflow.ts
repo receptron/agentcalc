@@ -35,17 +35,17 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(0.5+1E155*x)^(1+1E-5*x)),0,3)", [0.5, 1e155, 3.068528194400547e149, 1.0000000000000001e305]],
 ];
 
+// From generate_taylor_variable_power_reference.py's DIRECT_CASES.
+const CANCELLING_BASE = [0.5422217180021107, 14.814670854248106, 0.10475591449066997, -11.69324538204819, -1.3037130131851882, 14.369552826974541];
+const CANCELLING_EXPONENT = [1, 0.0006270366723183543, -0.0009696622611954809, -0.0005043962204363198, 0.13602897932287306, -1.4465410839766264];
+const CANCELLING_REFERENCE = [0.5422217180021107, 14.814462751295116, 0.10868128790931174, -11.571725190142674, -2.7048024498201193, 32.88218153979998];
+
 // #NUM! on purpose. The first's x² coefficient lies past the largest double (mpmath: inf). In the next two the
 // factored route's doubles stay finite but are wrong, the slope cancelled (mpmath −9.32524315160453E−17) or
 // underflowed, and its bound does not vouch for them. The rest are outside the permitted list, whatever a recovery
 // would give: an exponent starting at 1/2; a power another rule reads; an exponent whose slope a rounded quotient
 // formed; a base a rounded quotient formed; a point other than 0; a base starting at 0; a parameter spelled POWER,
 // which shadows the function.
-// From generate_taylor_variable_power_reference.py's DIRECT_CASES.
-const CANCELLING_BASE = [0.5422217180021107, 14.814670854248106, 0.10475591449066997, -11.69324538204819, -1.3037130131851882, 14.369552826974541];
-const CANCELLING_EXPONENT = [1, 0.0006270366723183543, -0.0009696622611954809, -0.0005043962204363198, 0.13602897932287306, -1.4465410839766264];
-const CANCELLING_REFERENCE = [0.5422217180021107, 14.814462751295116, 0.10868128790931174, -11.571725190142674, -2.7048024498201193, 32.88218153979998];
-
 const REFUSED = [
   "=TAYLOR(LAMBDA(x,(0.25+x)^(1+1.5E308*x)),0,2)",
   "=TAYLOR(LAMBDA(x,(0.1+x+1E307*x^2)^(2+8.68588963806504*x)),0,2)",
