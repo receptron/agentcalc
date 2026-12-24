@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 import { keepReadAhead, readAheadKey, takeReadAhead, withReadAheadScope } from "../../src/engine/readAheadValues.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
-describe("values read ahead for the cell being calculated", () => {
-  const key = readAheadKey("index", ["(A1,A2)", " {1,2}", "1", "IF(RAND()<0.5,1,2) "], 3);
+const key = readAheadKey("index", ["(A1,A2)", " {1,2}", "1", "IF(RAND()<0.5,1,2) "], 3);
 
+describe("values read ahead for the cell being calculated", () => {
   it("are taken once each, earliest first", () => {
     const cell = { row: 0, col: 0 };
     withReadAheadScope(cell, () => {
@@ -26,7 +26,9 @@ describe("values read ahead for the cell being calculated", () => {
       assert.deepEqual(takeReadAhead(cell, key), { value: "" });
     });
   });
+});
 
+describe("the scopes values read ahead are kept in", () => {
   it("are taken in a scope inside the one that kept them, and are gone once it ends", () => {
     const cell = { row: 2, col: 0 };
     withReadAheadScope(cell, () => {
