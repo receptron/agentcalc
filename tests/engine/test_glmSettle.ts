@@ -2,15 +2,7 @@
 // rounding a move carries through the weighted hat matrix, a row's size, and the constant column a start goes through.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  constantEntry,
-  escapesOutcome,
-  hatRounding,
-  predictorSettled,
-  settlingSize,
-  STEP_SHARE,
-  termSize,
-} from "../../src/engine/functions/glm-settle-math.ts";
+import { constantEntry, hatRounding, predictorSettled, settlingSize, STEP_SHARE, termSize } from "../../src/engine/functions/glm-settle-math.ts";
 
 // A small predictor's units, and a far larger row's rounding beside it.
 const TINY_OUTCOME = 1e-8;
@@ -110,21 +102,6 @@ describe("the weighted hat matrix's rounding", () => {
     ];
     const rounding = hatRounding(shared, covariance, [1, 1, vanishing, vanishing], [1, 1, 1, 1], 2);
     assert.ok(rounding <= 4 * Number.EPSILON * 2 * (1 + UNIT_SUM_ROUNDING), `${rounding}`);
-  });
-});
-
-describe("a row escaping toward a mean its link reaches only at an infinite predictor", () => {
-  it("escapes where the mean is below its outcome's rounding and the link cannot reach 0", () => {
-    assert.equal(escapesOutcome(1, Number.EPSILON, false), true);
-    assert.equal(escapesOutcome(-1, -Number.EPSILON, false), true);
-    assert.equal(escapesOutcome(1, 0, false), true);
-  });
-
-  it("does not escape at a mean its outcome's rounding keeps, an outcome of 0, or a link that reaches 0", () => {
-    assert.equal(escapesOutcome(1, 4 * Number.EPSILON, false), false);
-    assert.equal(escapesOutcome(0, 0, false), false);
-    assert.equal(escapesOutcome(1, Number.EPSILON, true), false);
-    assert.equal(escapesOutcome(Number.NaN, 0, false), false);
   });
 });
 

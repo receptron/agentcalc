@@ -16,7 +16,7 @@ import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
-import { constantEntry, escapesOutcome, hatRounding, predictorSettled, RESOLVED_SHARE, settlingSize, termSize } from "./glm-settle-math";
+import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { scaledBy, scaleExponent } from "./pairScale";
@@ -104,11 +104,7 @@ const rowSizes = (data: GlmData, coefficients: readonly number[]): number[] =>
 
 /** One IRLS step from beta, solved for its increment from exactly summed scores, and the rounding each row's move
  *  carries from the working residuals and predictors it was solved from. */
-function irlsStepFrom(
-  data: GlmData,
-  model: GlmModel,
-  beta: readonly number[],
-): Read<{ target: number[]; rounding: (row: number) => number; unresolved: boolean }> {
+function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; rounding: (row: number) => number }> {
   const means = meansOf(model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(means)) return means;
   const weights = scaledIrlsWeights(model, data.weights, means).scaled;
@@ -122,20 +118,11 @@ function irlsStepFrom(
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
-  const escaping = means.map((mean, row) => escapesOutcome(data.ys[row] ?? 0, mean, model.link.reachesZeroMean));
-  const roundingOf = (row: number): number => hatRounding(data.design, covariance, weights, deviations, row);
-  // An escaping row settles only within its share: the rounding allowance would read its steady move as noise.
-  const rounding = (row: number): number => (escaping[row] ? 0 : roundingOf(row));
-  const room = (row: number): number => RESOLVED_SHARE * settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits);
-  const across = acrossZero(data, model, means);
-  const unresolved = across.some((crosses, row) => crosses && !(roundingOf(row) <= room(row)));
-  return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding, unresolved };
+  // Only an identity predictor can sit at 0 with no settling room; under every other link a row's room is at least
+  // its share of 1 or of a predictor that cannot vanish, and an allowance there reads a steady escape as rounding.
+  const rounding = (row: number): number => (model.link.reachesZeroMean ? hatRounding(data.design, covariance, weights, deviations, row) : 0);
+  return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
 }
-
-/** Each row whose outcome lies across 0 from its mean under a link that reaches 0 only at an infinite predictor:
- *  signed outcomes that can cancel toward that 0, which counts never do. */
-const acrossZero = (data: GlmData, model: GlmModel, means: readonly number[]): boolean[] =>
-  means.map((mean, row) => !model.link.reachesZeroMean && (data.ys[row] ?? 0) * mean < 0);
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
  *  a mean far below the outcomes, whose own terms then decide the score. */
@@ -191,8 +178,7 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
   if (isSpreadsheetErrorValue(step)) return step;
   const target = step.target;
   const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), model.link.carriesUnits, step.rounding);
-  // A row across 0 from its mean whose predictor's rounding passes RESOLVED_SHARE is unresolved, in any units of x.
-  if (settledHere && meansInside(data, model, target)) return step.unresolved ? NUM_ERROR : target;
+  if (settledHere && meansInside(data, model, target)) return target;
   const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
   // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.
   if (next === null) return model.observed === undefined ? NUM_ERROR : beta;

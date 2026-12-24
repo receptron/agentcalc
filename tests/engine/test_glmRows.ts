@@ -49,11 +49,19 @@ const POSITIVE_TRIPLE = [1.5, 1, 1.5];
 // The positive triple's mean 4/3 against the base's 4: log slope·s = ln(1/3), inverse slope·s = 3/4 − 1/4.
 const TRIPLE_LOG_SLOPE = Math.log(1 / 3);
 const TRIPLE_INVERSE_SLOPE = 0.5;
-// Triples whose sum cancels to 2^−k: the mean 2^−k/3 is unresolved below the outcomes' rounding (k = 50) and
-// resolved above it (k = 30) only to the cancellation's share of the outcomes, ε·2^k.
+// Triples whose sum cancels to 2^−k: the outcomes fix their mean 2^−k/3 only to the cancellation's share
+// ε·Σ|y|/|Σy|, a half at k = 50 and about 5e−7 at k = 30, so where GLM answers, its mean is within that share.
 const UNRESOLVED_SHARE = 2 ** -50;
 const RESOLVED_SHARE = 2 ** -30;
-const CANCELLATION_TOLERANCE = 1e-6;
+const cancellationShare = (outcomes: readonly number[]): number =>
+  (Number.EPSILON * outcomes.reduce((total, y) => total + Math.abs(y), 0)) / Math.abs(outcomes.reduce((total, y) => total + y, 0));
+// The group's fitted mean from its slope·s against the base group's mean 4: e^(b·s)·4 for log, 1/(1/4 + b·s) inverse.
+const fittedMean = (link: string, slopeTimesScale: number): number =>
+  link === "log" ? BASE_OUTCOME * Math.exp(slopeTimesScale) : 1 / (1 / BASE_OUTCOME + slopeTimesScale);
+const meanWithin = (link: string, slopeTimesScale: number, outcomes: readonly number[]): boolean => {
+  const exact = outcomes.reduce((total, y) => total + y, 0) / outcomes.length;
+  return Math.abs(fittedMean(link, slopeTimesScale) - exact) <= cancellationShare(outcomes) * exact;
+};
 const cancellingTriple = (share: number): number[] => [0.5, -1 + share, 0.5];
 // Fits a single row's tiny mean does not decide, the other rows identifying the slope (no constant):
 // Poisson log's root of 190 − 2e^b + 10e^(−10b), Gaussian log's ln 0.2, and binomial logit's slope with its SE.
@@ -82,7 +90,6 @@ const ROOTED_CASES: [number[], number][] = [
 // A signed escaping row inside the span of the resolving rows, beside a contrast only outcomes of 0 pin at 0.
 const SPANNED_SLOPE = Math.log(0.2);
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
-const closedForms = (share: number): Record<string, number> => ({ log: Math.log(share / 12), inverse: 3 / share - 1 / 4 });
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
   typeof value === "number" && Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
@@ -219,28 +226,17 @@ describe("GLM's copied rows whose weights pass the doubles", () => {
 });
 
 describe("GLM's Gaussian log and inverse fits over a nearly cancelling group", () => {
-  it("is #NUM! in every unit of x where the group's mean is below its outcomes' rounding", () => {
-    ["log", "inverse"].forEach((link) =>
-      SCALES.forEach((scale) => {
-        const table = spilledBeside(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(cancellingTriple(UNRESOLVED_SHARE), scale));
-        assert.equal(table[0]?.[0], "#NUM!", `${link} at ${scale}`);
-      }),
+  it("answers, where it answers, a mean within the outcomes' cancellation share, in every unit of x", () => {
+    [UNRESOLVED_SHARE, RESOLVED_SHARE].forEach((share) =>
+      ["log", "inverse"].forEach((link) =>
+        SCALES.forEach((scale) => {
+          const table = spilledBeside(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(cancellingTriple(share), scale));
+          const slope = table.find((row) => row[0] === "x1")?.[1];
+          const answers = typeof slope === "number" && meanWithin(link, slope * scale, cancellingTriple(share));
+          assert.ok(answers || (share === UNRESOLVED_SHARE && table[0]?.[0] === "#NUM!"), `${share}, ${link} at ${scale}: ${slope}`);
+        }),
+      ),
     );
-  });
-
-  it("fits a mean above that rounding alike in every unit of x, to the cancellation's share", () => {
-    ["log", "inverse"].forEach((link) => {
-      const slopes = SCALES.map(
-        (scale) => Number(slopeRow(`=GLM(A1:A6,B1:C6,"gaussian","${link}")`, tripleRows(cancellingTriple(RESOLVED_SHARE), scale))[1]) * scale,
-      );
-      const [first = Number.NaN] = slopes;
-      const closedForm = closedForms(RESOLVED_SHARE)[link] ?? Number.NaN;
-      assert.ok(Math.abs(first - closedForm) <= CANCELLATION_TOLERANCE * Math.abs(closedForm), `${link}: ${first} against ${closedForm}`);
-      assert.ok(
-        slopes.every((slope) => isNear(slope, first)),
-        `${link}: ${JSON.stringify(slopes)}`,
-      );
-    });
   });
 });
 
@@ -286,7 +282,7 @@ describe("GLM's covariance where the dispersion brings it back into range", () =
   });
 });
 
-describe("GLM's escape refusal kept to signed cancellation", () => {
+describe("GLM's fits beside signed and zero outcomes, as main", () => {
   it("fits a Poisson contrast that rests only on tiny means, as main does", () => {
     SCALES.forEach((scale) => {
       const rows = [
@@ -301,19 +297,22 @@ describe("GLM's escape refusal kept to signed cancellation", () => {
     });
   });
 
-  it("refuses a cancelling Gaussian group whose other rows are outcomes of 0 or negligible", () => {
+  it("answers a cancelling Gaussian group's mean, where it answers, within the cancellation's share", () => {
     [ZERO_RANK_TAIL, NEGLIGIBLE_TAIL].forEach((tail) =>
       ["log", "inverse"].forEach((link) =>
         SCALES.forEach((scale) => {
           const rows = [...FIVE_X.map((x) => [BASE_OUTCOME, 0, x]), ...tail.map((y, row) => [y, scale, FIVE_X[row] ?? 0])];
-          assert.equal(spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows)[0]?.[0], "#NUM!", `${link} at ${scale}`);
+          const table = spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows);
+          const slope = table.find((row) => row[0] === "x1")?.[1];
+          const answers = typeof slope === "number" && meanWithin(link, slope * scale, tail);
+          assert.ok(answers || table[0]?.[0] === "#NUM!", `${link} at ${scale}: ${slope}`);
         }),
       ),
     );
   });
 });
 
-describe("GLM's escape refusal kept to the directions the escaping rows reach", () => {
+describe("GLM's fits where an escaping row stands beside resolving rows, as main", () => {
   it("fits a Gaussian log contrast pinned by outcomes of 0 when the signed escaping row adds no direction", () => {
     SCALES.forEach((scale) => {
       const rows = [

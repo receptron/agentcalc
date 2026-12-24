@@ -64,20 +64,17 @@ edge, and only rounding decided which side it landed.
   row's 1/(V·g′²) is scaled before its weight multiplies it, so a merged row's count cannot carry it past the doubles.
   Where 1/(V·g′²) itself passes the doubles (a starting mean whose fourth power does, under Gaussian inverse) the
   fit is still `#NUM!`.
-- Distinct rows can hide the same escape: a row whose mean is below its outcome's rounding (|μ| < 4ε|y|) under a link
-  that reaches μ = 0 only at an infinite predictor (every link but identity) settles only within its share, with no
-  rounding allowance, so IRLS's steady move toward the edge is not read as noise. The increment's scores sum the
-  outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
-  A fit that settles is `#NUM!` only where signed outcomes cancel past their rounding: a row whose outcome lies
-  across 0 from its mean (under a link that reaches 0 only at an infinite predictor) and whose predictor's rounding
-  bound (the same hat rounding the settle uses) passes RESOLVED_SHARE (a thousandth) of its size. That bound is in
-  predictor terms, so the refusal is the same in every unit of x. A group cancelling to 2^−50 is refused, as on main;
-  one cancelling to 2^−30 fits; rows other rows pin (a zero pair, a far row of the slope's own group) and counts fit
-  as on main. Earlier rank-based vetoes (rounds 10–13) each misread one case and are gone.
+- Distinct rows can hide the same escape. The settle's rounding allowance (the hat rounding) is kept to the identity
+  link, the one link whose predictor can sit at 0 with no settling room; under every other link a row settles only
+  within its share, as on main, so IRLS's steady move toward the edge is not read as noise. The increment's scores
+  sum the outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
+- Signed outcomes cancelling to within a few roundings fix their mean only to ε·Σ|y|/|Σy|. Such a Gaussian log or
+  inverse fit answers within that share or is `#NUM!`, and which can depend on the units of x (#630). The refusal
+  vetoes tried in review rounds 10–14 (escape threshold, identification, sign and zero rules, rank, a hat-rounding
+  share) each refused a legitimate fit or accepted a cancellation elsewhere, and are gone.
 - covarianceAt splits the dispersion into a power of two and a near-1 part. The covariance keeps that power and the
   weights' as `covarianceExponent` (even), applied to each error after its square root in `coefficientRows`, so a
-  variance past the doubles whose error is not still answers. A mean above that
-  rounding fits alike in every unit, to the cancellation's share ε·Σ|y|/|Σy| of the outcomes.
+  variance past the doubles whose error is not still answers.
 
 ## Scope
 
