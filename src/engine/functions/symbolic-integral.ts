@@ -19,7 +19,8 @@
  *   (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, their squares, their whole powers from 3 by reduction, and a polynomial of
  *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts);
- * - f(g)·k·g′ for a polynomial g of degree 2 or more, as k·F(g), by the substitution t = g (symbolic-integral-substitution.ts).
+ * - f(g)·k·g′ for a polynomial g of degree 2 or more, as k·F(g), by the substitution t = g (symbolic-integral-substitution.ts),
+ *   and else a polynomial times or over SQRT of a quadratic, as R·√q + λ·∫dx/√q (symbolic-integral-quadratic-root.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader; a constant written as
  * arithmetic only where the engine computes the same value, symbolic-float.ts), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
@@ -96,9 +97,13 @@ interface Context extends RatioReading {
   x: Expr;
   mentions: (node: Expr) => boolean;
   fractions: RatioSlots<Expr>;
-  // Off on the first pass, so a body the other rules integrate keeps their text, an outer retry's included.
-  substitution: boolean;
+  // Off on the first pass and without quadratic roots on the second, so a body an earlier pass integrates keeps its text,
+  // an outer retry's included.
+  substitution: SubstitutionPass;
 }
+
+type SubstitutionPass = false | "composite" | "root";
+const PASSES: readonly SubstitutionPass[] = [false, "composite", "root"];
 
 type Arithmetic = Expr & { kind: "arithmetic" };
 type Polynomial = RationalPolynomial;
@@ -385,7 +390,7 @@ function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null 
   const name = node.name.toUpperCase();
   const [first, second] = node.args;
   if (name === "POWER" && node.args.length === 2 && first !== undefined && second !== undefined) return powerRule(context, first, second);
-  if (name === "SQRT" && node.args.length === 1 && first !== undefined) return rootRule(context, first);
+  if (name === "SQRT" && node.args.length === 1 && first !== undefined) return rootRule(context, first) ?? substitutedProduct(context, [node]);
   if (isTangentName(name) && node.args.length === 1 && first !== undefined) return tangentRule(context, name, first);
   const rule = partsRuleOf(context, node);
   return rule === null ? null : rule([ONE]);
@@ -399,15 +404,15 @@ const substitutedProduct = (context: Context, varying: Expr[]): Expr | null =>
 function substitutionTools(context: Context): SubstitutionTools {
   return {
     algebra: context.algebra,
+    polynomial: (p) => polynomialExpr(context, p),
+    roots: context.substitution === "root",
     mentions: context.mentions,
     polynomialOf: (node) => exactPolynomial(context, node),
     exponentOf: (node) => exponentConstant(context, node),
     isExponentialBase: (base) => isExponentialBase(context, base),
     rest: (varying, taken) => {
-      const rest = productOf(
-        context.algebra,
-        varying.filter((_, k) => k !== taken),
-      );
+      const others = varying.filter((_, k) => k !== taken);
+      const rest = productOf(context.algebra, others);
       return rest === null ? null : exactPolynomial(context, rest);
     },
   };
@@ -762,12 +767,13 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     ...ratioReading(mentions, MAX_FRACTION_DEGREE),
     fractions: ratioSlots<Expr>(),
   };
-  const firstPass = new Map<Expr, Expr | null>();
-  const integral = integratePass({ ...shared, substitution: false }, body, firstPass);
-  if (integral !== null) return integral;
-  // A part the first pass integrated keeps that text inside the whole the second pass takes, as it would alone.
-  const integrated = [...firstPass].filter((entry): entry is [Expr, Expr] => entry[1] !== null);
-  return integratePass({ ...shared, substitution: true }, body, new Map<Expr, Expr | null>(integrated));
+  // A part an earlier pass integrated keeps that text inside the whole a later pass takes, as it would alone.
+  const known = new Map<Expr, Expr | null>();
+  return PASSES.reduce<Expr | null>((found, substitution) => {
+    if (found !== null) return found;
+    [...known].forEach(([node, text]) => text === null && known.delete(node));
+    return integratePass({ ...shared, substitution }, body, known);
+  }, null);
 }
 /** ∫ body on one pass of the rules, each node integrated once on it and recorded in `integrated`. */
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
@@ -780,7 +786,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
     if (isZeroPart({ ...context, read: context.readUnrestricted }, node, MAX_PRODUCT_FACTORS))
       return writtenProductSize(node) <= MAX_PRODUCT_FACTORS ? node : null;
     const parts = powerParts(node);
-    const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
+    const direct = parts === null ? null : (powerRule(context, parts[0], parts[1]) ?? substitutedProduct(context, [node]));
     if (direct !== null) return direct;
     const trigPower = parts === null ? null : (trigProduct(context, [node]) ?? tangentPowerRule(context, parts[0], parts[1]));
     if (trigPower !== null) return trigPower;

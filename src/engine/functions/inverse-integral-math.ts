@@ -22,6 +22,7 @@ import {
   ZERO,
   type RationalPolynomial,
 } from "./rational-polynomial-math";
+import { rootReduction } from "./quadratic-root-math";
 
 /** ∫ Σ cₖxᵏ = Σ cₖxᵏ⁺¹/(k + 1), with no constant term. */
 export const integratedPolynomial = (p: RationalPolynomial): Fraction[] => [fraction(0n), ...p.map((c, k) => divide(c, fraction(BigInt(k + 1))))];
@@ -58,17 +59,10 @@ export interface RootParts {
   inverse: Fraction;
 }
 
-/** ∫Q(t)/√(εt² + δ) dt = S(t)·√(εt² + δ) + λ·f(t), from S′·w + ε·t·S + λ = Q; ε ≠ 0. */
+/** ∫Q(t)/√(εt² + δ) dt = S(t)·√(εt² + δ) + λ·f(t), from S′·w + ε·t·S + λ = Q (quadratic-root-math.ts); ε ≠ 0. */
 export function rootParts(q: RationalPolynomial, epsilon: Fraction, delta: Fraction): RootParts {
-  const n = q.length - 1;
-  const coefficients = Array.from<Fraction>({ length: Math.max(n, 0) }).fill(ZERO);
-  // Qₘ = ε·m·sₘ₋₁ + δ·(m + 1)·sₘ₊₁ for m ≥ 1, so sₘ₋₁ follows from Qₘ and sₘ₊₁, top down.
-  Array.from({ length: Math.max(n, 0) }, (_, k) => n - k).forEach((m) => {
-    const above = multiply(delta, multiply(fraction(BigInt(m + 1)), coefficients[m + 1] ?? ZERO));
-    coefficients[m - 1] = divide(subtract(q[m] ?? ZERO, above), multiply(epsilon, fraction(BigInt(m))));
-  });
-  const inverse = subtract(q[0] ?? ZERO, multiply(delta, coefficients[1] ?? ZERO));
-  return { root: trim(coefficients), inverse };
+  const reduction = rootReduction(q, [delta, ZERO, epsilon]);
+  return reduction === null ? { root: [], inverse: ZERO } : { root: reduction.r, inverse: reduction.lambda };
 }
 
 export interface QuadraticParts {
