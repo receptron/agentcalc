@@ -13,6 +13,9 @@ import {
   isFlatInterval,
   massUnit,
   tailMassPer,
+  LOG_TAIL_END,
+  truncatedNormalLogCdf,
+  truncatedNormalLogCdfAtMiddle,
   truncatedNormalTails,
   truncatedNormalTailsAtMiddle,
 } from "./truncnorm-mass-math";
@@ -28,6 +31,9 @@ const [LOWER_QUARTER, UPPER_QUARTER] = [0.25, 0.75];
 // A flat interval lies within a small fraction of 0, so scaled by this its ends and steps are normal numbers, and its
 // quantile is rounded to a subnormal once, at the end.
 const FLAT_SCALE = 2 ** 600;
+// Below this q, the smallest normal double, a tail's CDF is solved in logs: a subnormal target and the measure near its
+// root carry too few digits to place it. Above, the CDF itself keeps more digits than its log would.
+const LOG_TARGET_BELOW = 2 ** -1022;
 
 /** A measure of y, increasing (1) or decreasing (−1), the value it must reach, the measure halfway between adjacent
  *  doubles, and whether it is the mass from 0. */
@@ -100,7 +106,22 @@ function tailEquation(q: number, a: number, b: number, isLower: boolean): Equati
   };
 }
 
-/** The CDF at q from the lower part, the SF at 1 − q from the upper; across 0 the mass from 0 where y is near 0. */
+/** ln CDF solved for ln q, for a q so small that the CDF itself would be rounded near the subnormals. */
+const logCdfEquation = (q: number, a: number, b: number): Equation => ({
+  measure: (y) => truncatedNormalLogCdf(y, a, b),
+  atMiddle: (low, high) => truncatedNormalLogCdfAtMiddle(low, high, a, b),
+  direction: 1,
+  target: Math.log(q),
+  fromZero: false,
+});
+
+/** The root of ln CDF = ln q, held at or below the CDF equation's root at the smallest normal q, so that the quantile
+ *  cannot fall where the two equations meet. */
+const logTailQuantile = (q: number, a: number, b: number): number =>
+  Math.min(searched(logCdfEquation(q, a, b), a, b), searched(equationOf(LOG_TARGET_BELOW, a, b), a, b));
+
+/** The CDF at q from the lower part; the SF at 1 − q from the upper; across 0 the mass from 0
+ *  where y is near 0. */
 function equationOf(q: number, a: number, b: number): Equation {
   if (!(a < 0 && b > 0)) return tailEquation(q, a, b, q <= HALF);
   const halves = halvesOf(a, b);
@@ -172,6 +193,7 @@ function flatQuantile(q: number, a: number, b: number): number {
 export function polishedTruncnormQuantile(start: number, q: number, a: number, b: number): number {
   if (!(q > 0 && q < 1 && a < b)) return start;
   if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
+  if (q < LOG_TARGET_BELOW && a <= LOG_TAIL_END) return logTailQuantile(q, a, b);
   const equation = equationOf(q, a, b);
   // The mass from 0 is 0 only at 0.
   if (equation.fromZero && equation.target === 0) return 0;

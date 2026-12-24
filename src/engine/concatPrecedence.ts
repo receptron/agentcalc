@@ -10,7 +10,7 @@
 
 import { isEscapedAt } from "./escapes";
 import { replaceConcatOperator } from "./translateFormula";
-import { cutJoins } from "./joinOperator";
+import { cutJoins, joinCall } from "./joinOperator";
 import { joinedArithmetic } from "./joinedArithmetic";
 
 export interface Place {
@@ -61,8 +61,13 @@ export function topLevelGroups(expr: string): { open: number; close: number }[] 
   return opens.map((open) => ({ open, close: closeOf(open) })).filter(({ close }) => close > 0);
 }
 
-/** `expr` with the inside of every top-level `( … )` group translated too. */
+/** Whether `expr` holds a `&` outside its literals, at any depth. */
+const holdsJoin = (expr: string): boolean => expr.includes("&") && placesOf(expr).some((place) => isOperator(place, "&"));
+
+/** `expr` with the inside of every top-level `( … )` group translated too; without a `&` that changes nothing, and
+ *  skipping the walk keeps a long chain of power calls from being descended one group at a time. */
 function translateGroups(expr: string): string {
+  if (!holdsJoin(expr)) return expr;
   const groups = topLevelGroups(expr);
   const start: Assembly = { pieces: [], cursor: 0 };
   const { pieces, cursor } = groups.reduce<Assembly>(
@@ -98,6 +103,21 @@ function translate(expr: string): string {
   return cutJoins(operands.map(asConcatOperand));
 }
 
+/** Whether `concatToSum` rewrites `expr` in place rather than joining it: it compares, or an operand is empty. */
+function rewritesInPlace(expr: string): boolean {
+  if (placesOf(expr).some((place) => isOperator(place, "=<>"))) return true;
+  const operands = topLevelOperands(expr);
+  return operands.length > 1 && operands.some((operand) => operand.trim() === "");
+}
+
+/** The operands `concatToSum` joins at the top level, each as JavaScript passed through the join call; null when it does
+ *  not join there (it rewrites in place, or there is one operand). */
+export function joinedOperands(expr: string): string[] | null {
+  if (rewritesInPlace(expr)) return null;
+  const operands = topLevelOperands(expr).map(translateGroups);
+  return operands.length > 1 ? operands.map((operand) => joinCall(asConcatOperand(operand))) : null;
+}
+
 /**
  * Excel `&` → a JS expression that concatenates with Excel's precedence.
  *
@@ -109,17 +129,14 @@ function translate(expr: string): string {
  * `=A1&B1=3` TRUE where Excel compares "12" with 3.
  */
 export function concatToSum(expr: string): string {
-  const places = placesOf(expr);
-  if (places.some((place) => isOperator(place, "=<>"))) return replaceConcatOperator(expr);
-  const operands = topLevelOperands(expr);
-  if (operands.length > 1 && operands.some((operand) => operand.trim() === "")) return replaceConcatOperator(expr);
-  return translate(expr);
+  return rewritesInPlace(expr) ? replaceConcatOperator(expr) : translate(expr);
 }
 
 /** Every operand of every `&` in `expr`, nested groups included, so the evaluator
  *  can check each one the way it checks an expression without `&`: joined as text,
  *  `1/0` would read "Infinity" where Excel answers #DIV/0!. */
 export function concatOperands(expr: string): string[] {
+  if (!holdsJoin(expr)) return [];
   const operands = topLevelOperands(expr);
   const nested = operands.flatMap((operand) => topLevelGroups(operand).flatMap(({ open, close }) => concatOperands(operand.slice(open + 1, close))));
   return operands.length > 1 ? [...operands, ...nested] : nested;
