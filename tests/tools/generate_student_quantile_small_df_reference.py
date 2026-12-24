@@ -88,6 +88,9 @@ SCALED_TARGETS = [
 # #469's adjacent levels either side of where the critical value's closed form takes over from the search. (ν, level)
 CLOSED_FORM_LEVELS = [(0.05, 1.0762927250509018e-10), (0.05, 1.076292725050902e-10), (0.9, 9.786973160383301e-10), (0.5, 1e-12)]
 
+# A level by twice the smallest normal double, whose half rounds, where the mass is linear in t: the root is
+# level / (2 f(0)) = level·√ν·B(ν/2, ½)/2 to far below a unit. (ν, level)
+LINEAR_LEVELS = [(0.0686, 2.0**-1021 - sys.float_info.min * sys.float_info.epsilon)]
 # #151's tails whose roots are past 2^1023: one still a double, one past the largest double. (q, ν)
 PAST_BRACKET_TAILS = [(0.49999999999999994, 2.0**-53 / 732), (1e-146, 0.24)]
 
@@ -187,6 +190,11 @@ def half_row(p):
     return {"p": p, "df": HALF_DF, "t": float(quantile(mpmath.mpf(p) / 2, HALF_DF, LARGEST_DOUBLE))}
 
 
+def linear_critical_row(df, level):
+    v = mpmath.mpf(df)
+    return {"df": df, "level": level, "t": float(mpmath.mpf(level) * mpmath.sqrt(v) * mpmath.beta(v / 2, HALF) / 2)}
+
+
 def scaled_target_row(kind, p, df):
     target = mpmath.mpf(p) / (2 if kind == "twoTail" else 1)
     root = quantile(target, df, LARGEST_DOUBLE)
@@ -212,6 +220,7 @@ def main():
     past_bracket = [boundary_row(df, q) for q, df in PAST_BRACKET_TAILS]
     tails = {"uncertain": uncertain_rows(), "capSides": sides, "halves": halves, "scaledTargets": scaled, "closedFormCriticals": closed}
     tails["pastBracketTails"] = past_bracket
+    tails["linearCriticals"] = [linear_critical_row(df, level) for df, level in LINEAR_LEVELS]
     FIXTURE.write_text(json.dumps({**groups, **tails}, indent=2) + "\n")
 
 

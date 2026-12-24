@@ -136,6 +136,7 @@ const isScaledTargetRow = (value: unknown): value is ScaledTargetRow =>
 const SCALED_TARGETS = groupOf("scaledTargets", isScaledTargetRow);
 const CLOSED_FORM_CRITICALS = groupOf("closedFormCriticals", isCriticalRow);
 const PAST_BRACKET_TAILS = groupOf("pastBracketTails", isBoundaryRow);
+const LINEAR_CRITICALS = groupOf("linearCriticals", isCriticalRow);
 // Below POLISH_FROM_DF the search's root is not polished: it is close to mpmath's, not within a unit of it.
 const UNPOLISHED_RELATIVE_ERROR = 1e-12;
 const unscaled = (scaled: number): PairTarget => ({ scaled, scale: 1 });
@@ -148,6 +149,9 @@ function doublesAround(center: number, steps: number): number[] {
 }
 const isOrdered = (values: number[], rising: boolean): boolean =>
   values.every((value, index) => index === 0 || (rising ? value >= values[index - 1] : value <= values[index - 1]));
+/** Whether `answer` keeps its order over the doubles around `center`. */
+const isOrderedAround = (center: number, answer: (at: number) => number, rising: boolean): boolean =>
+  isOrdered(doublesAround(center, STEPS_EACH_SIDE).map(answer), rising);
 // Boundary rows that are a q and the next double at the same ν.
 const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
@@ -274,10 +278,10 @@ describe("the polishing step's parts", () => {
     });
   });
 
-  it("polishes a two-sided p whose half is exact, and not the p below it, whose half rounds to the same double", () => {
+  it("polishes two adjacent two-sided p whose halves round to the same double, each to its own root", () => {
     const [rounded, exact] = HALVES;
     assert.equal(rounded.p / 2, exact.p / 2);
-    assert.ok(unitsApart(studentTwoTailQuantile(exact.p, exact.df), exact.t) <= UNITS_ALLOWED);
+    HALVES.forEach(({ p, df, t }) => assert.ok(unitsApart(studentTwoTailQuantile(p, df), t) <= UNITS_ALLOWED, `p ${p}`));
     assert.notEqual(studentTwoTailQuantile(rounded.p, rounded.df), studentTwoTailQuantile(exact.p, exact.df));
   });
 
@@ -321,31 +325,29 @@ describe("Student's t quantile at a fractional ν, a target read at its scale an
   });
 
   it("keeps adjacent tails in order across the smallest normal double, one- and two-tailed", () => {
-    [0.99648, 0.998, 0.9999].forEach((df) => {
+    [0.99648, 0.998, 0.9999, 11, 20].forEach((df) => {
       assert.ok(
-        isOrdered(
-          doublesAround(SMALLEST_NORMAL, STEPS_EACH_SIDE).map((p) => studentUpperQuantile(p, df)),
-          false,
-        ),
+        isOrderedAround(SMALLEST_NORMAL, (p) => studentUpperQuantile(p, df), false),
         `upper at ν ${df}`,
       );
       assert.ok(
-        isOrdered(
-          doublesAround(2 * SMALLEST_NORMAL, STEPS_EACH_SIDE).map((p) => studentTwoTailQuantile(p, df)),
-          false,
-        ),
+        isOrderedAround(2 * SMALLEST_NORMAL, (p) => studentTwoTailQuantile(p, df), false),
         `two tails at ν ${df}`,
       );
+    });
+  });
+
+  it("answers a level whose half rounds by its exact mass where that mass is linear in t", () => {
+    assert.ok(LINEAR_CRITICALS.length > 0);
+    LINEAR_CRITICALS.forEach(({ df, level, t }) => {
+      [studentCritical, cappedStudentCritical].forEach((critical) => assert.ok(unitsApart(critical(level, df), t) <= UNITS_ALLOWED, `ν ${df}`));
     });
   });
 
   it("keeps adjacent levels' critical values in order where the closed form takes over", () => {
     CLOSED_FORM_CRITICALS.forEach(({ df, level }) => {
       assert.ok(
-        isOrdered(
-          doublesAround(level, STEPS_EACH_SIDE).map((at) => studentCritical(at, df)),
-          true,
-        ),
+        isOrderedAround(level, (at) => studentCritical(at, df), true),
         `${level} at ν ${df}`,
       );
     });

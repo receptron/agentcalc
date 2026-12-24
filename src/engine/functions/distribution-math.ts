@@ -199,7 +199,7 @@ interface QuantileEquation {
   scale: number;
   rule: BracketRule;
   reachesTarget?: (t: number, df: number) => boolean;
-  /** Whether the pair residual may read this target: it is the probability itself, a normal double at scale 1. */
+  /** Whether the pair residual may read this target: the probability itself, a normal double at its scale. */
   readsPair: boolean;
 }
 
@@ -268,8 +268,16 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
 /** Student's t density at 0, the normal's at an infinite ν. */
 const studentDensityAtZero = (df: number): number => (df === Number.POSITIVE_INFINITY ? 1 / SQRT_2PI : studentDensity(0, df));
 
-/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `tail`; a central one as `massTarget`. */
+/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `tail`; a central one as `massTarget`. A target
+ *  worked at a subnormal scale is held at or above the root at the smallest normal q, so the change of scale there
+ *  never puts a smaller q's root below a larger one's. */
 function studentUpperQuantileHalf(q: number, df: number, tail = tailTarget(q), rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
+  const solved = solvedUpperQuantileHalf(q, df, tail, rule, massTarget);
+  return tail.scale > 1 ? Math.max(solved, solvedUpperQuantileHalf(SMALLEST_NORMAL, df, tailTarget(SMALLEST_NORMAL), rule, 0.5 - SMALLEST_NORMAL)) : solved;
+}
+
+/** studentUpperQuantileHalf's search and polish. */
+function solvedUpperQuantileHalf(q: number, df: number, tail: TailTarget, rule: BracketRule, massTarget: number): number {
   if (massTarget === 0) return 0;
   const equation = quantileEquation(q, tail, rule, massTarget);
   const bracket = { low: 0, high: upperBracket(equation, df) };
@@ -309,7 +317,8 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
 function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
   const closed = tinyFreedomCritical(level, df) ?? linearCritical(level, df, studentDensityAtZero(df));
   if (closed === null) return studentUpperQuantileHalf((1 - level) / 2, df, tailTarget((1 - level) / 2), rule, level / 2);
-  const scale = targetScale(level / 2);
+  // level / 2 itself may round, so the scale is chosen from the level against twice the smallest normal double.
+  const scale = level < 2 * SMALLEST_NORMAL ? SUBNORMAL_TARGET_SCALE : 1;
   return polishedStudentRoot(closed, df, { scaled: (level * scale) / 2, scale }, false);
 }
 
