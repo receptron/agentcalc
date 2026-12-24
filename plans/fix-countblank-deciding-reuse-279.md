@@ -19,8 +19,9 @@ occurrence, for the same operand occurrence, in the same cell.
 ## Left out
 
 - ROW / COLUMN and TRIMRANGE: the next piece on #279.
-- A choice written inside another choice's branch, a choice whose branch is rewritten before it is calculated and a
-  one-cell deciding table still draw as on main: the later pieces on #279.
+- A choice written inside another choice's branch, a choice whose branch is rewritten before it is calculated (a
+  reference call such as `INDIRECT`, `OFFSET` or `INDEX` there) and a one-cell deciding table still draw as on main:
+  the later pieces on #279.
 
 ## Verification
 
