@@ -13,7 +13,10 @@ import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, drawnChoiceInPlace, referenceNamedBy } from "./functions/chosenArgument";
-import { evaluatesAlike, handsDrawByName } from "./answersAlike";
+import { calledNames } from "./answersAlike";
+import { handsDrawWithoutReference } from "./drawnChoiceText";
+import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { blankedLiterals } from "./percentOperator";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
@@ -27,7 +30,7 @@ import type { PassingReader } from "./passedReference";
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
   const isCellEmpty = context.isCellEmpty;
   // A draw handed by name is decided once where it is read (`drawnChoiceInPlace`), never ahead of that reading.
-  if (!isCellEmpty || handsDrawByName(text)) return null;
+  if (!isCellEmpty || handsDrawWithoutReference(text, (name) => functionRegistry.isBuiltIn(name))) return null;
   const cell = blankChosen(text, {
     evaluate: (part) => outcomeOf(part, context),
     isCellEmpty,
@@ -142,15 +145,15 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
 }
 
 /** What each call operand that is a drawn choice (`drawnChoiceInPlace`) chose, by its start, decided left to right
- *  while nothing before it in the formula may still draw, so deciding it first keeps the draws in their order. */
+ *  while nothing before it in the formula calls anything, so deciding it first keeps every draw in its order. */
 function operandsDecidedInOrder(formula: string, operands: ArrayOperand[], context: EvaluatorContext): Map<number, string> {
   const decided = new Map<number, string>();
   const state = { from: 0, inOrder: true };
   operands.forEach(({ kind, start, end, text }) => {
     if (!state.inOrder || kind !== "call" || (start === 0 && end === formula.length)) return;
-    const chosen = mayDraw(formula.slice(state.from, start)) ? null : drawnChoiceInPlace(text, context);
+    const chosen = callsNothing(formula.slice(state.from, start)) ? drawnChoiceInPlace(text, context) : null;
     if (chosen !== null) decided.set(start, chosen);
-    state.inOrder = !mayDraw(chosen ?? formula.slice(state.from, end));
+    state.inOrder = callsNothing(chosen ?? formula.slice(state.from, end));
     state.from = end;
   });
   return decided;
@@ -163,22 +166,22 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return argumentsDecidedInOrder(args.map(withoutGroupingBrackets), context).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
+  return argumentsDecidedInOrder(name, args.map(withoutGroupingBrackets), context).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
 /** Each argument that is a drawn choice (`drawnChoiceInPlace`) written as what it chose, decided left to right while
- *  no argument before it may still draw, so deciding it ahead of the call keeps the draws in their order. */
-function argumentsDecidedInOrder(args: string[], context: EvaluatorContext): string[] {
+ *  no argument before it calls anything, so deciding it ahead of the call keeps every draw in its order; one `name`
+ *  reads only when it needs it is left to that reading, and so is everything after it. */
+function argumentsDecidedInOrder(name: string, args: string[], context: EvaluatorContext): string[] {
   const state = { inOrder: true };
-  return args.map((arg) => {
-    if (!state.inOrder || !mayDraw(arg)) return arg;
-    const chosen = drawnChoiceInPlace(arg, context);
-    state.inOrder = chosen !== null && !mayDraw(chosen);
+  return args.map((arg, place) => {
+    if (!state.inOrder) return arg;
+    const chosen = readsArgumentWhenNeeded(name, place) ? null : drawnChoiceInPlace(arg, context);
+    state.inOrder = !readsArgumentWhenNeeded(name, place) && callsNothing(chosen ?? arg);
     return chosen ?? arg;
   });
 }
 
-/** Whether evaluating `text` may draw, or call a workbook function that does. */
-const mayDraw = (text: string): boolean => handsDrawByName(text) || !evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name));
+const callsNothing = (text: string): boolean => calledNames(blankedLiterals(text)).length === 0;
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };

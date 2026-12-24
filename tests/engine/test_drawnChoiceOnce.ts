@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { handsDrawByName } from "../../src/engine/answersAlike.ts";
+import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 
 const STORED = {
   name: "S",
@@ -52,6 +54,31 @@ describe("a choice handing a draw to a helper by name", () => {
     });
   });
 
+  it("is decided inside another choice, once", () => {
+    const chosen = firstDraw > 70 ? THEN : OTHERWISE;
+    const [value] = String(answer(written("INDEX(%s,1)", chosen))).split("|");
+    assert.equal(answer(written("INDEX(IF(TRUE,%s,0),1)", `IF(${HANDED_DRAW}>70,${THEN},${OTHERWISE})`)), `${value ?? ""}|${secondDraw ?? ""}`);
+  });
+
+  it("leaves an argument read only when needed, and every call before it, to its own reading", () => {
+    const choice = `IF(${HANDED_DRAW}>50,1,4)`;
+    [`=XLOOKUP(1,{1;2},{7;8},%s)&"|"&RAND()`, `=INDEX(FILTER({7;8},{TRUE;FALSE},%s),1)&"|"&RAND()`].forEach((reader) =>
+      assert.equal(answer(reader.replace("%s", choice)), answer(reader.replace("%s", "0")), reader),
+    );
+    assert.equal(answer(`=SUM(SAMPLE({1;2;3},1),${choice})`), answer(`=LET(s,SAMPLE({1;2;3},1),c,${choice},SUM(s,c))`));
+  });
+
+  it("stays a reference when it may choose one, as before", () => {
+    const pairs: [string, CellValue][] = [
+      [`=ISREF(LET(x,IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),x))`, true],
+      [`=ROW(LET(v,IF(${HANDED_DRAW}>50,S!A1,S!B1),v))`, 1],
+      [`=COUNTA(LET(v,IF(${HANDED_DRAW}>50,S!C1,S!C2),v))`, 0],
+      [`=COUNTA(IFERROR(S!C1,${HANDED_DRAW}))`, 0],
+      ["=ISREF(LET(rand,S!A1,rand))", true],
+    ];
+    pairs.forEach(([formula, expected]) => assert.equal(answer(formula), expected, formula));
+  });
+
   it("stays a reference when it chooses one", () => {
     assert.equal(answer(`=LET(x,IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3),ISREF(x))`), true);
     assert.equal(answer(`=ISREF(IF(${HANDED_DRAW}>70,S!A1:A3,S!B1:B3))`), true);
@@ -65,8 +92,24 @@ describe("handsDrawByName", () => {
   });
 
   it("sees no draw that is called, quoted, a reference or another name", () => {
-    ["RAND()", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "RANDBETWEEN(1,2)", "S!A1", "", "RANDS", "TRUE"].forEach((text) =>
+    ["RAND()", "REDUCE(1,{100},SUM)", 'IF(TRUE,"RAND")', "RANDBETWEEN(1,2)", "S!A1", "", "RANDS", "TRUE", "LET(rand,S!A1,rand)"].forEach((text) =>
       assert.equal(handsDrawByName(text), false, text),
+    );
+  });
+});
+
+describe("answersNoReference", () => {
+  const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+  it("sees no reference in logicals, built-in calls, functions handed by name and names bound in the text", () => {
+    [HANDED_DRAW, `IF(${HANDED_DRAW}>70,{1;2},TRUE)`, "LET(v,MAP({1},RAND),INDEX(v,1))", 'IF(TRUE,"S!A1")', ""].forEach((text) =>
+      assert.equal(answersNoReference(text, isBuiltIn), true, text),
+    );
+  });
+
+  it("sees a reference, a sheet, a defined name, a workbook function or INDIRECT", () => {
+    ["IF(TRUE,A1,1)", "IF(TRUE,S!A1,1)", "IF(TRUE,'My S'!A1,1)", "IF(TRUE,A:A,1)", "IF(TRUE,Sales,1)", "MYFN(1)", 'INDIRECT("A1")', "T1[C]"].forEach((text) =>
+      assert.equal(answersNoReference(text, isBuiltIn), false, text),
     );
   });
 });

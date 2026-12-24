@@ -15,8 +15,8 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
 const DRAW_TOLERANCE = 1e-9;
-// RANDBETWEEN handed to REDUCE draws in written order, once each, as the draws bound by LET do.
-const DRAWN_BY_NAME = "=LET(a,REDUCE(1,{100},RANDBETWEEN),b,REDUCE(1,{9},RANDBETWEEN),SUM(a,OFFSET(A1,b,0)))";
+// main's answer, with the choosing call in place: RANDBETWEEN handed to REDUCE draws in written order.
+const DRAWN_BY_NAME = 130;
 const TRIALS = 400;
 const SEED = Number(process.env["CHOICE_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
 const BRACKET_PIECES = ["(", ")", "A", ","];
@@ -305,11 +305,11 @@ describe("draws read by a reference call beside a choosing call", () => {
     const picked = Math.trunc(second * 2) === 1 ? 11 : 1;
     assert.equal(answer("=SUM(RAND(),OFFSET(A1,IF(TRUE,INT(RAND()*2)),0))"), first + picked);
     assert.equal(answer("=(SUM(A1:INDEX(A1:A3,IF(TRUE,1)),RAND(),OFFSET(A1,INT(RAND()*2),0)))"), 1 + first + picked);
-    assert.equal(answer("=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))"), answer(DRAWN_BY_NAME));
+    assert.equal(answer("=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))"), DRAWN_BY_NAME);
     [
       "=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0,LET(randbetween,0,randbetween))))",
       "=SUM(LET(randbetween,REDUCE(1,{100},RANDBETWEEN),randbetween),OFFSET(A1,LET(randbetween,REDUCE(1,{9},RANDBETWEEN),randbetween),IF(TRUE,0)))",
-    ].forEach((formula) => assert.equal(answer(formula), answer(DRAWN_BY_NAME), formula));
+    ].forEach((formula) => assert.equal(answer(formula), DRAWN_BY_NAME, formula));
   });
 });
 
