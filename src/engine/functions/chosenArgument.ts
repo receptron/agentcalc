@@ -165,10 +165,12 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
 const READING_SOURCES = { decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression };
 const CALL_NAME = /^\s*([A-Za-z_][\w.]*)\s*\(/;
 
-/** Whether `arg` is a choosing call with a call in a deciding place, whose decision may hand the call's tables on. */
+/** Whether `arg` is one choosing call, and nothing after it, with a call in a deciding place: its decision may hand the
+ *  call's tables on. */
 export function handsDecidingOperands(arg: string): boolean {
   const name = CALL_NAME.exec(arg)?.[1];
-  return name !== undefined && answersChosenArgument(name) && decidingOperands(name, arg.trim()).some(({ kind }) => kind === "call");
+  if (name === undefined || !answersChosenArgument(name) || callParts(arg) === null) return false;
+  return decidingOperands(name, arg.trim()).some(({ kind }) => kind === "call");
 }
 
 /** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided

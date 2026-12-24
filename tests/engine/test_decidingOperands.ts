@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { noteDirectOperands, notingAttempt, type NotedOperand } from "../../src/engine/decidingOperands.ts";
 import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
+import "../../src/engine/index.ts";
+import { handsDecidingOperands } from "../../src/engine/functions/chosenArgument.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 
 const TABLE: FormulaValue = [[1, 2]];
@@ -44,5 +46,25 @@ describe("noteDirectOperands", () => {
       [],
     );
     assert.doesNotThrow(() => noteDirectOperands(text, [operand("SEQUENCE(1,2)", 0)], [TABLE], cell));
+  });
+});
+
+describe("handsDecidingOperands", () => {
+  it("is a whole choosing call with a call in a deciding place", () => {
+    ["IF(SEQUENCE(1,2)>0,1,0)", " IFERROR(RANDARRAY(1,A2),0) ", "IFS(FALSE,1,SEQUENCE(2)>1,2)"].forEach((arg) =>
+      assert.equal(handsDecidingOperands(arg), true, arg),
+    );
+  });
+
+  it("is not an expression that starts with one, a choice deciding on values, or another call", () => {
+    [
+      "IF(SEQUENCE(1,2)>0,1,0)+A2",
+      "IF(SEQUENCE(1,2)>0,1,0)+SUM(A2)",
+      "IF(A1,1,0)",
+      "IF(A1:A2>0,1,0)",
+      "SUM(SEQUENCE(2))",
+      "(IF(SEQUENCE(1,2)>0,1,0))",
+      "",
+    ].forEach((arg) => assert.equal(handsDecidingOperands(arg), false, arg));
   });
 });
