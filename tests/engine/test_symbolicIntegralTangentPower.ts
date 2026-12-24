@@ -27,6 +27,12 @@ describe("INTEG.TEXT's rule for powers of TAN, COT, SEC, CSC and TANH", () => {
       assert.equal(integralOf(body), "#N/A", body),
     );
   });
+
+  it("integrates the cap's own power, one below the first #N/A", () => {
+    const text = integralOf("SEC(x)^12");
+    assert.equal(typeof text, "string");
+    assert.ok(derivativeMatches("SEC(x)^12", String(text), 0.7), String(text));
+  });
 });
 
 // TAN, COT, SEC or CSC whose u stays on one branch, between two poles, for every point in [−4, 4]; or TANH of any linear u.
