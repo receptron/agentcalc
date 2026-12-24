@@ -17,7 +17,6 @@ const ERROR_LITERAL = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/
 
 // Draw from the sheet's random stream when their seed is left out (seed-arg.ts).
 const STREAM_DRAWS: ReadonlySet<string> = new Set(["SAMPLE", "RANDOM.DRAW", "LHS"]);
-const callsStreamDraw = (text: string): boolean => calledNames(blankedLiterals(text)).some((name) => STREAM_DRAWS.has(name.toUpperCase()));
 
 // Calls that answer a reference from no reference written: built from text.
 const BUILDS_REFERENCE = "INDIRECT";
@@ -75,7 +74,7 @@ function writesGroupedList(text: string, blanked: string): boolean {
 export function isDrawnValue(text: string): boolean {
   // Each error literal blanked at its width, so a name written after one (`#N/A/FOO(1)`) is still read.
   const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
-  if (!callsADraw(scanned) || choosesCallables(text, isFunctionValueName)) return false;
+  if (!callsADraw(text, scanned) || choosesCallables(text, isFunctionValueName)) return false;
   const blanked = blankedLiterals(scanned);
   const outside = workbookArgumentsBlanked(scanned, blanked);
   if (REFERENCE_SIGN.test(outside) || writesGroupedList(scanned, outside)) return false;
@@ -84,23 +83,30 @@ export function isDrawnValue(text: string): boolean {
   return names.every(keepsReadingOf) || names.every(namesNoReference);
 }
 
-/** Whether `text` calls a drawing built-in or a workbook function, given an argument count it takes, and every other
- *  call it makes is a built-in one; the calls are those `writtenNames` opens, so a fragment such as `1RAND(` is none. */
-function callsADraw(text: string): boolean {
-  if (evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name))) return false;
+/** Whether `text` (`scanned`: its error literals blanked at their width) calls a drawing built-in or a workbook function,
+ *  and every call it makes is a known one given an argument count it takes (one that is not never runs, nor do the calls
+ *  inside it); the calls are those `writtenNames` opens, so a fragment such as `1RAND(` is none. */
+function callsADraw(text: string, scanned: string): boolean {
+  if (evaluatesAlike(scanned, (name) => functionRegistry.isBuiltIn(name))) return false;
   const blanked = blankedLiterals(text);
-  const calls = writtenNames(text).filter((written) => written.callOpen !== -1);
+  const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
   const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
   const draws = (written: WrittenName): boolean => answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase());
-  return calls.every(known) && calls.some((written) => draws(written) && takesItsArguments(text, blanked, written));
+  return calls.every((written) => known(written) && takesItsArguments(text, blanked, written)) && calls.some(draws);
 }
 
+/** Whether calculating `arg` can take a draw only through a call it writes: every call in it is a kept built-in (no
+ *  Database function, whose criteria cells are calculated in the call) or a workbook function, it hands no function by
+ *  name or LAMBDA, and it calls no function drawing from the stream when unseeded, which the draw list does not name. */
+const drawsOnlyAsWritten = (arg: string): boolean =>
+  !mayHandCallback(arg) &&
+  calledNames(blankedLiterals(arg)).every((name) => !STREAM_DRAWS.has(name.toUpperCase()) && (keptCall(name) || isWorkbookCall(name.toUpperCase())));
+
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;
- *  none when any argument that may answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
+ *  none when any argument may draw other than through a call it writes (`drawsOnlyAsWritten`) or any argument that may
+ *  answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
 export function drawnPlaces(args: readonly string[], first: number): number[] {
   const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
-  // A function handed by name may draw when the call runs it, after the drawn arguments; so may one drawing from the
-  // sheet's stream when its seed is left out, which the draw list does not name.
-  if (args.slice(first).some((arg) => mayHandCallback(arg) || callsStreamDraw(arg))) return [];
+  if (!args.slice(first).every(drawsOnlyAsWritten)) return [];
   return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
 }

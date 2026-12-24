@@ -59,6 +59,8 @@ describe("isDrawnValue", () => {
       'IFERROR(.RAND(),"2")',
       'IFERROR(RAND(1),"2")',
       'IFERROR(RANDBETWEEN(1),"2")',
+      'IFERROR(RAND(#N/A),"2")',
+      'IFERROR(ABS(1,RAND()),"2")',
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
   });

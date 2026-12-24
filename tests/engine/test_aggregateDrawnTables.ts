@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { calculateWorkbook } from "../../src/engine/index.ts";
+import { calculateWorkbook, SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
 
@@ -100,7 +100,9 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(withWorkbookDraw(formula), withWorkbookDraw(bound), formula));
     assert.deepEqual(withWorkbookDraw("=AGGREGATE(9,6,K(),K())"), [K_STEP + 2 * K_STEP, 2]);
   });
+});
 
+describe("AGGREGATE calls whose arguments are read as before", () => {
   it("reads every argument as before when one that draws may answer a reference or chooses a callable", () => {
     [
       ["AGGREGATE(9,6,A1,RANDARRAY(2)*SUM(A1:A2),RAND())", "LET(a,RANDARRAY(2)*SUM(A1:A2),b,RAND(),AGGREGATE(9,6,A1,a,b))"],
@@ -125,6 +127,19 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     ].forEach((text) =>
       [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
     );
+  });
+
+  it("reads every argument as before beside a Database function, whose criteria cells may draw", () => {
+    const sheet = (formula: string): unknown =>
+      new SpreadsheetEngine().calculate({
+        name: "S",
+        data: [
+          [{ v: "V" }, { v: "X" }, { v: formula }],
+          [{ v: 10 }, { v: "=RAND()>0.5" }],
+          [{ v: 20 }, { v: "" }],
+        ],
+      }).data[0]?.[2];
+    assert.equal(sheet("=AGGREGATE(9,4,DSUM(A1:A3,1,B1:B2),A2,RAND())"), sheet("=LET(d,DSUM(A1:A3,1,B1:B2),r,RAND(),AGGREGATE(9,4,d,A2,r))"));
   });
 
   it("keeps the answers of arguments that draw nothing", () => {
