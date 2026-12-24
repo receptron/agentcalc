@@ -183,6 +183,18 @@ export function errorAtRangeArgument(
   return earlier ?? found.code;
 }
 
+/** The error of the first argument before `place` the call reads as one value and passes an error of on (`errorOf`). */
+export function earlierValueError(
+  name: string,
+  args: readonly string[],
+  place: number,
+  errorOf: (arg: string) => SpreadsheetErrorCode | undefined,
+): SpreadsheetErrorCode | undefined {
+  const earlier = earlierValueArguments(name, args, rangeArgumentPlaces(name, args.length), place);
+  const failing = earlier.find((arg) => errorOf(arg) !== undefined);
+  return failing === undefined ? undefined : errorOf(failing);
+}
+
 /** Whether the argument at `place` is the first a call reads that may draw: every argument before it is decided ahead
  *  (`decidedAhead`) and none read as one value before it is an error (`errorOf`), which the call would answer first;
  *  each of those is one `readsAhead` lets be evaluated ahead of the call. */

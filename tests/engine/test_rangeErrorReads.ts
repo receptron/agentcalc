@@ -93,6 +93,13 @@ describe("a range argument that draws and is an error", () => {
     assert.equal(withNextDraw("MATCH(NA(),RAND(),0)"), `E|${DRAWN[0]}`);
     assert.equal(withNextDraw("MATCH(NA(),IF(TRUE,1/0,RAND()),0)"), `E|${DRAWN[0]}`);
   });
+
+  it("fails with its error where a dead branch draws at a range's end", () => {
+    ["COUNTIF(IF(TRUE,1/0,SUM(B1:RAND())),1)", "COUNTIF(IF(TRUE,1/0,SUM(B1: RAND())),1)", "COUNTBLANK(IF(TRUE,1/0,SUM(B1:RAND())))"].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+      assert.equal(callsOf("RAND", `=${formula}`), 0, formula);
+    });
+  });
 });
 
 describe("a range argument that draws and is an error, beside charts and other calls", () => {
@@ -162,6 +169,8 @@ describe("a range argument that draws and is an error, beside earlier arguments"
       ["SUMIF(S!A1,SPARKLINE({1,2}),RAND()/0)", 0],
       ["COUNTIFS(B1,B1:SPARKLINE({1,2}),RAND()/0,1)", "#VALUE!"],
       ["COUNTIFS(B1,SUM(B1: SPARKLINE({1,2})),RAND()/0,1)", "#VALUE!"],
+      ["COUNTIFS(B1,SUM(B1:SPARKLINE({1,2}))+LET(SPARKLINE,1,1),RAND()/0,1)", "#VALUE!"],
+      ["COUNTIFS(B1,SUM(B1:SPARKLINE({1,2}))+SUM(MAP({1},LAMBDA(SPARKLINE,1))),RAND()/0,1)", "#VALUE!"],
     ].forEach(([formula, expected]) => {
       assert.equal(answer(`=${formula}`), expected, String(formula));
       assert.equal(callsOf("SPARKLINE", `=${formula}`), 1, String(formula));
@@ -169,11 +178,20 @@ describe("a range argument that draws and is an error, beside earlier arguments"
     });
   });
 
-  it("fails with its error where a dead branch draws at a range's end", () => {
-    ["COUNTIF(IF(TRUE,1/0,SUM(B1:RAND())),1)", "COUNTIF(IF(TRUE,1/0,SUM(B1: RAND())),1)", "COUNTBLANK(IF(TRUE,1/0,SUM(B1:RAND())))"].forEach((formula) => {
-      assert.equal(answer(`=${formula}`), "#DIV/0!", formula);
+  it("fails with an earlier lookup value's error, calculated once, drawing nothing", () => {
+    [
+      "MATCH(NA(),RAND(),0)",
+      "XMATCH(NA(),RAND())",
+      "VLOOKUP(NA(),RAND(),1)",
+      "HLOOKUP(NA(),RAND(),1)",
+      "LOOKUP(NA(),RAND())",
+      "XLOOKUP(NA(),RAND(),RAND())",
+    ].forEach((formula) => {
+      assert.equal(answer(`=${formula}`), "#N/A", formula);
+      assert.equal(callsOf("NA", `=${formula}`), 1, formula);
       assert.equal(callsOf("RAND", `=${formula}`), 0, formula);
     });
+    assert.equal(callsOf("ABS", "=MATCH(ABS(1)/0,RAND(),0)"), 1);
   });
 
   it("is settled behind an earlier argument binding a name", () => {

@@ -6,7 +6,7 @@ import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
-import { answersAnew, calledNames } from "./answersAlike";
+import { answersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
 import { randomCallsMade } from "./randomCalls";
@@ -35,11 +35,10 @@ const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(nam
  *  LAMBDA in it binds, so evaluating it again changes nothing (`keepsValue` without its refusal of every bare name). */
 export function callsOnlyPureFunctions(text: string): boolean {
   const scopes = bindingScopes(text);
-  const bound = (name: string): boolean => scopes.some((scope) => scope.names.has(name));
   // `writtenNames` skips a name just after `:`, a range's end, where `B1:SPARKLINE(…)` still calls it.
-  const calls = calledNames(blankedLiterals(text)).map((name) => name.toUpperCase());
+  const calls = calledNamesAt(blankedLiterals(text)).map(({ name, start }) => ({ name: name.toUpperCase(), start }));
   return (
-    calls.every((name) => isPureCall(name) || bound(name)) &&
+    calls.every(({ name, start }) => isPureCall(name) || isBoundAt(scopes, name, start)) &&
     writtenNames(text).every((written) => {
       const name = written.name.toUpperCase();
       return (written.callOpen === -1 && !isBareName(written)) || isBoundAt(scopes, name, written.start) || isPureCall(name);

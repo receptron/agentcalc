@@ -9,7 +9,7 @@ import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { readOutcome } from "./operandOutcomes";
-import { mayNameReference, readsFirstAt } from "./rangeArguments";
+import { earlierValueError, mayNameReference, readsFirstAt } from "./rangeArguments";
 import { settledText, settlesWhereRead, type Settlement, type SettlingTests } from "./rangeErrorReads";
 import { randomCallsMade } from "./randomCalls";
 import { isSpreadsheetError, isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadsheet-errors";
@@ -68,9 +68,11 @@ const readAheadOnce =
   (earlier: string): boolean =>
     !tests.answersTable(earlier);
 
+const NO_ERROR = (): undefined => undefined;
+
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
- *  before it is decided ahead and none read as one value is an error (`readsFirstAt`). A settled argument is written
- *  into `args` for the call; any other place is checked by `unsettled`. */
+ *  before it permits it (`readsFirstAt`), and an earlier one read as one value that is an error answers first, read
+ *  once. A settled argument is written into `args` for the call; any other place is checked by `unsettled`. */
 export const settlingRangeError =
   (
     name: string,
@@ -80,8 +82,10 @@ export const settlingRangeError =
     unsettled: (arg: string, place: number) => SpreadsheetErrorCode | undefined,
   ) =>
   (arg: string, place: number): SpreadsheetErrorCode | undefined => {
-    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, settlesAfter(context.tests), errorOf, readAheadOnce(context.tests)))
+    if (!settlesWhereRead(arg, context.tests) || !readsFirstAt(name, args, place, settlesAfter(context.tests), NO_ERROR, readAheadOnce(context.tests)))
       return unsettled(arg, place);
+    const earlier = earlierValueError(name, args, place, errorOf);
+    if (earlier !== undefined) return earlier;
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;
     const text = settledText(settlement, (value) => writtenValue(value));
