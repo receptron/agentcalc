@@ -9,7 +9,8 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { closingBracket, keptRangeRead, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
-import { referenceNamedBy } from "./chosenArgument";
+import { argumentReading, referenceNamedBy } from "./chosenArgument";
+import { evaluatesAlike } from "../answersAlike";
 import { areaCount, unionPieces } from "../referenceAreas";
 import { stripOuterParens } from "../outerParens";
 import { parseFunctionArgs } from "../expressionText";
@@ -51,13 +52,24 @@ function arrayAnswered(args: string[], context: FunctionContext, kept: FormulaVa
   return kept ?? (context.evaluateValue ?? context.evaluateFormula)(args[0] ?? "");
 }
 
+/** TRIMRANGE's range as the text it trims, or the one value a choice in it answered while deciding. A range that may
+ *  answer anew is decided once (argumentReading), so the array reading does not take its draws again. */
+function rangeRead(range: string, context: FunctionContext): string | { value: FormulaValue } {
+  if (evaluatesAlike(range, (name) => functionRegistry.isBuiltIn(name))) return referenceNamedBy(range, context) ?? range;
+  const reading = argumentReading(range, context);
+  if (reading === null) return range;
+  return reading.kind === "value" ? { value: reading.value } : reading.text;
+}
+
 /** TRIMRANGE: the cells of the reference it trims to, its range followed through IF, CHOOSE and LET. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
   const [range = "", ...modes] = args;
-  const named = [referenceNamedBy(range, context) ?? range, ...modes];
-  const { read, kept } = keptRangeRead(context);
-  const reference = trimmedReference(named, context, read);
-  return reference === null ? arrayAnswered(named, context, kept()) : cellsOf(reference, context);
+  const read = rangeRead(range, context);
+  if (typeof read !== "string") return arrayAnswered(args, context, read.value);
+  const named = [read, ...modes];
+  const reading = keptRangeRead(context);
+  const reference = trimmedReference(named, context, reading.read);
+  return reference === null ? arrayAnswered(named, context, reading.kept()) : cellsOf(reference, context);
 };
 
 functionRegistry.register({
