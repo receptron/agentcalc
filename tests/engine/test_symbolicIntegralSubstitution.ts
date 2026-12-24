@@ -98,7 +98,7 @@ describe("the bodies outside INTEG.TEXT's substitution rule", () => {
       "x*EXP(1000000000000000*x^2)",
       "COS(x)*EXP(SIN(x))",
       // k = 1/1200000000000000 is past 10^15, though 2k would be written.
-      "x/SQRT(600000000000000*x^2)",
+      "x^2/SQRT(400000000000000*x^3)",
       // The engine computes these exponents as −1 and 1, though they read just off them: 1/(e + 1) would magnify that.
       "x*(x^2 + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)",
       "x/(x^2 + 1)^(1 - 1/2^46 + (0.1 + 0.2 - 0.3)*256)",
