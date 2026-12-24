@@ -1,4 +1,4 @@
-// The class readers (LDA, QDA, NAIVEBAYES, KNN, TREE, SVM, MNLOGIT, ORDLOGIT and their predictions) over a
+// The class readers (LDA, QDA, NAIVEBAYES, KNN, TREE, MLP, SVM, MNLOGIT, ORDLOGIT and their predictions) over a
 // reference reaching past the sheet read only its stored cells: a huge, mostly blank block answers its shape's error at once
 // rather than being laid out, and a whole-column reference answers as the block holding the data does. Then the
 // shared readers both ways: a block kept as its stored cells reads as the same block laid out, over generated grids
@@ -61,6 +61,8 @@ function sheetOf(formula: string): CellValue[][] {
 }
 
 const HUGE = "E!A1:XFD262144";
+/** Starting weights for MLP over D: two inputs, one hidden unit, three classes. */
+const MLP_WEIGHTS = "{0.5,-0.5,0.1,1,-1,0.5,0,0.2,-0.2}";
 
 describe("a class reader over a huge, mostly blank reference", () => {
   it("answers #REF! for known_x, known_y or new_x of the wrong shape at once, as for a small block", AT_ONCE, () => {
@@ -76,6 +78,9 @@ describe("a class reader over a huge, mostly blank reference", () => {
     assert.equal(sheetOf(`=COXPH.PREDICT(C!A1:A6,C!B1:B6,C!C1:C6,${HUGE})`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=MNLOGIT(${HUGE},1)`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=MNLOGIT(1,${HUGE},TRUE)`)[0]?.[0], "#REF!");
+    assert.equal(sheetOf(`=MLP(${HUGE},1,1,0)`)[0]?.[0], "#REF!");
+    assert.equal(sheetOf(`=MLP(1,${HUGE},1,0)`)[0]?.[0], "#REF!");
+    assert.equal(sheetOf(`=MLP.PREDICT({0;1},{0;1},1,{1,1,0,0},${HUGE})`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=SVM(${HUGE},1)`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=SVM(1,${HUGE})`)[0]?.[0], "#REF!");
     assert.equal(sheetOf(`=SVM.PREDICT({0;1},{0;1},${HUGE})`)[0]?.[0], "#REF!");
@@ -87,6 +92,7 @@ describe("a class reader over a huge, mostly blank reference", () => {
   it("answers #VALUE! for new_x of the right width holding a blank cell past the sheet", AT_ONCE, () => {
     assert.equal(sheetOf("=TREE.PREDICT(D!A1:B15,D!C1:C15,D!A1:B1048576)")[0]?.[0], "#VALUE!");
     assert.equal(sheetOf("=LDA(D!A1:B15,D!C1:C15,D!A1:B1048576)")[0]?.[0], "#VALUE!");
+    assert.equal(sheetOf(`=MLP.PREDICT(D!A1:B15,D!C1:C15,1,${MLP_WEIGHTS},D!A1:B1048576)`)[0]?.[0], "#VALUE!");
     assert.equal(sheetOf("=SVM.PREDICT(D!A1:B15,D!C1:C15,D!A1:B1048576)")[0]?.[0], "#VALUE!");
     assert.equal(sheetOf("=MNLOGIT.PREDICT(H!A2:A16,H!B2:C16,D!A1:B1048576)")[0]?.[0], "#VALUE!");
     assert.equal(sheetOf("=COXPH.PREDICT(C!A1:A6,C!B1:B6,C!C1:C6,C!C1:C1048576)")[0]?.[0], "#VALUE!");
@@ -98,6 +104,7 @@ describe("a class reader over a huge, mostly blank reference", () => {
       ['=TREE(D!A:B,D!C:C,,,,"importance")', '=TREE(D!A1:B15,D!C1:C15,,,,"importance")'],
       ['=LDA(D!A:B,D!C:C,D!A1:B3,"proba")', '=LDA(D!A1:B15,D!C1:C15,D!A1:B3,"proba")'],
       ["=KNN(D!A:B,D!C:C,D!A1:B3,3)", "=KNN(D!A1:B15,D!C1:C15,D!A1:B3,3)"],
+      [`=MLP.PREDICT(D!A:B,D!C:C,1,${MLP_WEIGHTS},D!A1:B3,,"proba")`, `=MLP.PREDICT(D!A1:B15,D!C1:C15,1,${MLP_WEIGHTS},D!A1:B3,,"proba")`],
       ['=SVM.PREDICT(D!A:B,D!C:C,D!A1:B3,,,,"decision")', '=SVM.PREDICT(D!A1:B15,D!C1:C15,D!A1:B3,,,,"decision")'],
       ['=MNLOGIT(H!A:A,H!B:C,TRUE,"coef")', '=MNLOGIT(H!A1:A16,H!B1:C16,TRUE,"coef")'],
       ["=MNLOGIT.PREDICT(H!A2:A1048576,H!B2:C1048576,D!A1:B3)", "=MNLOGIT.PREDICT(H!A2:A16,H!B2:C16,D!A1:B3)"],
