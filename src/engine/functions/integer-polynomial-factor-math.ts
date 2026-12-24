@@ -20,7 +20,8 @@ import {
   type ModularPolynomial,
 } from "./modular-polynomial-math";
 import type { Fraction } from "./rational-math";
-import { bigGcd, fraction, polyDerivative, polyDivide, polyGcd, polySubtract, type RationalPolynomial } from "./rational-polynomial-math";
+import { bigGcd } from "./integer-remainder-sequence-math";
+import { fraction, polyDerivative, polyDivide, polyGcd, polySubtract, type RationalPolynomial } from "./rational-polynomial-math";
 
 export type IntegerPolynomial = bigint[];
 
