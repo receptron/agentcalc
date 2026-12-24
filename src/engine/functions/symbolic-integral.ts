@@ -17,7 +17,7 @@
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS, or of SINH and COSH, of linear angles, by the product-to-sum formulas
  *   (trig-product-math.ts), alone or times a polynomial, then by parts.
- * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, the squares of TAN, SEC, CSC, COT and TANH, and a polynomial of
+ * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, their squares, their whole powers from 3 by reduction, and a polynomial of
  *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts);
  * - f(g)·k·g′ for a polynomial g of degree 2 or more, as k·F(g), by the substitution t = g (symbolic-integral-substitution.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader; a constant written as
@@ -56,8 +56,9 @@ import {
   isTangentName,
   linearSecantParts,
   secantProduct,
-  squareAntiderivative,
   tangentAntiderivative,
+  tangentPowerText,
+  tangentSquareText,
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
@@ -309,19 +310,19 @@ function tangentRule(context: Context, name: TangentName, u: Expr): Expr | null 
 
 const SQUARE = fraction(2n);
 
-/** ∫ TAN, SEC, CSC, COT or TANH of a linear u, squared: sign·call(u)/a, less x for TAN and COT, from x for TANH; else null. */
-function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr | null {
+/**
+ * ∫ TAN, COT, SEC, CSC or TANH of a linear u to a whole power: the square from its identity, the powers from 3 by
+ * reduction (symbolic-integral-tangent.ts); else null.
+ */
+function tangentPowerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   const n = exponentConstant(context, exponent);
-  const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
-  const rule = base.kind === "call" ? squareAntiderivative(base.name.toUpperCase()) : null;
-  const slope = u === undefined || rule === null || n === null || !isZero(subtract(n, SQUARE)) ? null : slopeOf(context, u);
-  if (u === undefined || rule === null || slope === null) return null;
-  const { algebra, x } = context;
-  // x − c·call(u) for TANH, so the text does not read x + -c·call(u).
-  if (rule.uTerm === 1)
-    return outside(scaled(context.algebra, divide(fraction(BigInt(-rule.sign)), slope), algebra.call(rule.call, u)), (wave) => algebra.subtract(x, wave));
-  const wave = scaled(context.algebra, divide(fraction(BigInt(rule.sign)), slope), algebra.call(rule.call, u));
-  return wave === null || rule.uTerm === 0 ? wave : algebra.subtract(wave, x);
+  const name = base.kind === "call" && base.args.length === 1 ? base.name.toUpperCase() : "";
+  const [u] = base.kind === "call" ? base.args : [];
+  const slope = u === undefined || !isTangentName(name) || n === null || n.denominator !== 1n ? null : slopeOf(context, u);
+  if (u === undefined || !isTangentName(name) || n === null || slope === null) return null;
+  const power = Number(n.numerator);
+  if (power === 2) return tangentSquareText(context.algebra, name, u, context.x, slope);
+  return tangentPowerText(context.algebra, name, u, context.x, slope, power);
 }
 
 interface SecantFactor {
@@ -781,7 +782,7 @@ function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr 
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
-    const trigPower = parts === null ? null : (trigProduct(context, [node]) ?? tangentSquareRule(context, parts[0], parts[1]));
+    const trigPower = parts === null ? null : (trigProduct(context, [node]) ?? tangentPowerRule(context, parts[0], parts[1]));
     if (trigPower !== null) return trigPower;
     const rational = readRatioIntegral(context, node);
     if (rational !== null) return rational;
