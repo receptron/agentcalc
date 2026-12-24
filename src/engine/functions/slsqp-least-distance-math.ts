@@ -117,8 +117,7 @@ export function isColumnUnrepresentable(input: SubproblemInput, reference: reado
   });
 }
 
-/** Whether scipy's least-distance step loses its denominator here, on its first attempt (status 4, then its retry,
- *  which MINIMIZE does not follow). */
+/** Whether scipy's least-distance step loses its denominator here (mode 4, which sends lsq to its augmented retry). */
 export function isDenominatorLost(input: SubproblemInput, step: Step): boolean {
   const reference = equalityOnlyStep(input, step.d.length);
   if (reference && isColumnUnrepresentable(input, reference)) return true;
