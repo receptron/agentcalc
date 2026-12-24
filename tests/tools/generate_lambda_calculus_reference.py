@@ -7,7 +7,8 @@
 Writes tests/engine/fixtures/lambda-calculus-reference.json, which tests/engine/test_lambdaCalculus.ts
 compares the engine against:
 - integrate: scipy.integrate.quad (QAGS, QAGI for an infinite limit) at its default tolerances, with its
-  abserr; the engine must agree within its own error estimate plus quad's.
+  abserr and the number of pieces it summed; the engine must agree within its own error estimate plus quad's,
+  and where quad settles in one piece its estimate must be quad's, as both sum that piece by the same rule.
 - root: scipy.optimize.brentq in a bracket (xtol 2e-12, rtol 4ε) and root_scalar(x0=…, method="secant") (the
   secant method from one guess, tol 1.48e-8); the engine must agree within that tolerance, and fail (root null) where brentq does.
 - derivative: scipy.differentiate.derivative (first) and hessian (second), with their error estimates
@@ -48,6 +49,14 @@ INTEGRALS = [
     ("LAMBDA(x, LN(1+x)/x)", lambda x: math.log1p(x) / x, 0.5, 2),
     ("LAMBDA(x, 1E-12*x)", lambda x: 1e-12 * x, 0, 1),
     ("LAMBDA(x, 1E+12*COS(x))", lambda x: 1e12 * math.cos(x), 0, 1),
+    ("LAMBDA(x, x^30)", lambda x: x**30, 0, 1),
+    ("LAMBDA(x, 1/((1+x)*(1+x)*(1+x)*(1+x)))", lambda x: 1 / ((1 + x) * (1 + x) * (1 + x) * (1 + x)), 0, "inf"),
+    (
+        "LAMBDA(x, 0.5*TANH(2*x+1) - 0.5*COSH(-2*x-0.5)*(2*x^2+2*x+1.5) + 2*3^(-0.5*x+0.5))",
+        lambda x: 0.5 * math.tanh(2 * x + 1) - 0.5 * math.cosh(-2 * x - 0.5) * (2 * x**2 + 2 * x + 1.5) + 2 * 3 ** (-0.5 * x + 0.5),
+        3.18,
+        -2.49,
+    ),
 ]
 
 # (LAMBDA text, Python function, lower, upper) for brentq.
@@ -98,9 +107,9 @@ def written(value):
 
 def integral_cases():
     for text, f, lower, upper in INTEGRALS:
-        value, abserr = quad(f, limit(lower), limit(upper))
+        value, abserr, info = quad(f, limit(lower), limit(upper), full_output=1)[:3]
         formula = f"=INTEGRATE({text}, {written(lower)}, {written(upper)})"
-        yield {"formula": formula, "value": value, "abserr": abserr}
+        yield {"formula": formula, "value": value, "abserr": abserr, "pieces": info["last"]}
 
 
 def root_cases():
