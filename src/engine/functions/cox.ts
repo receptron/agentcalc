@@ -10,22 +10,36 @@ import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetEr
 import type { CellValue } from "../types";
 import { pointsOf } from "./class-data-math";
 import { coxSummary, fitCox, hazardRatio, survivalCurves, TIES, type CoxFit, type CoxSubject } from "./cox-math";
-import { coxSubjects } from "./cox-subjects";
+import { coxSubjects, subjectsAtRisk } from "./cox-subjects";
 import { defaultNames } from "./ols-math";
 import { finiteOrDivZero } from "./tested-coefficients-math";
 import { booleanArg, cellBlock, cellGrid, isLeftOut } from "./table-args";
 import { wordArg } from "./wordArg";
+import { rowColumnExponents, scaledRow } from "./pairScale";
 
 type Read<T> = T | SpreadsheetError;
 
 const [DURATIONS_AT, EVENTS_AT, COVARIATES_AT] = [0, 1, 2];
 const PREDICT_PARTS = ["hazard_ratio", "survival"] as const;
 
+/** A fit over the subjects in some risk set, each covariate divided by its column's power of two near 1, so it does
+ *  not depend on the covariates' units; `exponents` are those powers. `subjects` are those the fit and baseline read;
+ *  `counted` are every subject read, for the summary's counts. */
 interface CoxModel {
   subjects: CoxSubject[];
+  counted: CoxSubject[];
   fit: CoxFit;
   names: CellValue[];
   yName: CellValue;
+  exponents: number[];
+}
+
+/** The subjects in some risk set, scaled: the others add nothing to the partial likelihood or the baseline, and a
+ *  covariate of theirs far from the rest would set its column's power or overflow its centring. */
+function scaledSubjects(subjects: readonly CoxSubject[]): { subjects: CoxSubject[]; exponents: number[] } {
+  const atRisk = subjectsAtRisk(subjects);
+  const exponents = rowColumnExponents(atRisk.map((subject) => subject.x));
+  return { subjects: atRisk.map((subject) => ({ ...subject, x: scaledRow(subject.x, exponents) })), exponents };
 }
 
 /** The subjects of the arguments, the first cell of each a name under a header, strata at `strataAt`. */
@@ -53,8 +67,9 @@ function modelOf(args: string[], context: FunctionContext, hasHeader: boolean, s
   const ties = tiesAt === null ? "breslow" : wordArg(args, context, tiesAt, TIES, "breslow");
   if (isSpreadsheetErrorValue(ties)) return ties;
   if (!read.subjects.some((subject) => subject.event)) return DIV_ZERO_ERROR;
-  const fit = fitCox(read.subjects, ties);
-  return isSpreadsheetErrorValue(fit) ? fit : { ...read, fit };
+  const { subjects, exponents } = scaledSubjects(read.subjects);
+  const fit = fitCox(subjects, ties);
+  return isSpreadsheetErrorValue(fit) ? fit : { ...read, subjects, counted: read.subjects, fit, exponents };
 }
 
 // COXPH(durations, events, covariates, [ties], [has_header], [strata])
@@ -62,12 +77,12 @@ const coxHandler: FunctionHandler = (args, context) => {
   const hasHeader = booleanArg(args, context, 4);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const model = modelOf(args, context, hasHeader, 5, 3);
-  return isSpreadsheetErrorValue(model) ? model : coxSummary(model.fit, model.subjects, model.names, model.yName);
+  return isSpreadsheetErrorValue(model) ? model : coxSummary(model.fit, model.counted, model.names, model.yName, model.exponents);
 };
 
 /** Each point's survival at each event time: a header of "time" and the points' numbers, then a row per time. */
 function survivalTable(model: CoxModel, points: number[][]): CellValue[][] {
-  const { times, rows } = survivalCurves(model.fit, model.subjects, points);
+  const { times, rows } = survivalCurves(model.fit, model.subjects, points, model.exponents);
   const header: CellValue[] = ["time", ...points.map((_, at) => at + 1)];
   return [header, ...times.map((time, k): CellValue[] => [time].concat(rows[k] ?? []))];
 }
@@ -76,12 +91,12 @@ function survivalTable(model: CoxModel, points: number[][]): CellValue[][] {
 const predictHandler: FunctionHandler = (args, context) => {
   const model = modelOf(args, context, false, null, null);
   if (isSpreadsheetErrorValue(model)) return model;
-  const points = pointsOf(cellBlock(args, context, 3), model.names.length, false);
-  if (isSpreadsheetErrorValue(points)) return points;
-  if (points.length === 0) return CALC_ERROR;
+  const read = pointsOf(cellBlock(args, context, 3), model.names.length, false);
+  if (isSpreadsheetErrorValue(read)) return read;
+  if (read.length === 0) return CALC_ERROR;
   const part = wordArg(args, context, 4, PREDICT_PARTS, "hazard_ratio");
   if (isSpreadsheetErrorValue(part)) return part;
-  return part === "survival" ? survivalTable(model, points) : points.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point))]);
+  return part === "survival" ? survivalTable(model, read) : read.map((point) => [finiteOrDivZero(hazardRatio(model.fit, point, model.exponents))]);
 };
 
 [
