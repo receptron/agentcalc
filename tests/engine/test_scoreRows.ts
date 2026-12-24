@@ -5,8 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { columnBits, exactDesign, isExactAffordable, refittedResiduals, scaledQuotient, wholeColumn } from "../../src/engine/functions/exact-scores-math.ts";
-import { groupSums, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
-import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { groupSums, PIECES_ROW_BUDGET, unitWeights, weightedGram, windowSums } from "../../src/engine/functions/score-rows-math.ts";
+import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { bitLength, dyadicOf } from "../../src/engine/functions/dyadic-sum-math.ts";
 
 const SEED = 525;
@@ -24,6 +24,21 @@ const INCREMENT = 12345;
 const LARGEST_SIZE = 4;
 const WIDE_COLUMNS = 60;
 const WIDE_POWERS = 2000;
+// Weights alternately this power of two and its reciprocal: whole numbers twice its bits wide at the lowest one.
+const WIDE_WEIGHT = 2 ** 1000;
+// Scores whose products 2^160, 2^100, 2^40, −2^160 and −2^100, in that order and in one band, leave Sum2 carrying
+// 2^100 + 2^40, which rounds the last away; exact pieces keep it.
+const CARRIED_SCORES = [2 ** 80, 2 ** 50, 2 ** 20];
+const CARRIED_REMAINDER = 2 ** 40;
+// Wider than the span one coordinate's scores can share a power-of-two shift across.
+const PAST_SHARED_SPAN = 500;
+// A score whose square, restored from its shift, is below the normal doubles.
+const UNDERFLOWING_POWER = 520;
+// Scores of 2^-511 times these, whose squares sum to just below the smallest normal double, a first rounding to 53 bits
+// landing on the midpoint below it.
+const NEAR_NORMAL_UNIT = 2 ** -511;
+const NEAR_NORMAL_SCORES = [1 - 2 ** -52, 2 ** -26, 2 ** -27, 2 ** -28, 2 ** -28, 2 ** -420];
+const NEAR_NORMAL_SQUARES = (2 ** 52 - 1) * Number.MIN_VALUE;
 const LONGEST_QUOTIENT_BITS = 3000;
 // A plain sum of the mantissas' products rounds within this of the Gram matrix's compensated one.
 const RELATIVE_SUM_ROUNDING = 1e-12;
@@ -132,6 +147,14 @@ describe("the exact scores' work budget (#525)", () => {
     assert.ok(affordable(TALL_AFFORDABLE_ROWS));
     assert.ok(!affordable(TALL_COSTLY_ROWS));
   });
+
+  it("counts a weighted fit's weights' widths in the budget (#595)", () => {
+    const columns = [0, 1, 2].map((j) => Array.from({ length: CASES }, (_, i) => (i % 3 === j ? 1 : 0)));
+    const factors = columns[0] ?? [];
+    const wideWeights = Array.from({ length: CASES }, (_, i) => (i % 2 === 0 ? WIDE_WEIGHT : 1 / WIDE_WEIGHT));
+    assert.ok(isExactAffordable({ columns, factors, refitted: true, weights: factors.map(() => 1) }, CASES));
+    assert.ok(!isExactAffordable({ columns, factors, refitted: true, weights: wideWeights }, CASES));
+  });
 });
 
 describe("quotients and refitted residuals (#525)", () => {
@@ -164,6 +187,32 @@ describe("quotients and refitted residuals (#525)", () => {
       const inSpan = design[size - 1]?.map((value) => 2 * value) ?? [];
       assert.ok(refittedResiduals(exact, inSpan).integers.every((value) => value === 0n));
     });
+  });
+
+  it("refits with weights exactly: residuals orthogonal to every column times the weights, unit weights as none (#595)", () => {
+    const next = streamFrom(SEED);
+    const fitted = Array.from({ length: CASES }).filter(() => {
+      const size = 1 + Math.floor(next() * LARGEST_SIZE);
+      const columns = Array.from({ length: size }, () => wholeColumn(randomColumn(next, size + 3)));
+      const weights = wholeColumn(randomColumn(next, size + 3).map(Math.abs)).integers;
+      const ys = randomColumn(next, size + 3);
+      const weighted = exactDesign(columns, weights);
+      if (weighted === null || weights.every((weight) => weight === weights[0])) return false;
+      const residuals = refittedResiduals(weighted, ys).integers;
+      columns.forEach(({ integers }) =>
+        assert.equal(
+          integers.reduce((sum, value, i) => sum + value * (weights[i] ?? 0n) * (residuals[i] ?? 0n), 0n),
+          0n,
+        ),
+      );
+      const units = exactDesign(
+        columns,
+        weights.map(() => 1n),
+      );
+      assert.deepEqual(units && refittedResiduals(units, ys), refittedResiduals(exactDesign(columns) ?? weighted, ys));
+      return true;
+    });
+    assert.ok(fitted.length > CASES / 2);
   });
 });
 
@@ -217,8 +266,51 @@ describe("the Gram matrix of score rows and the Wald block's rounding test (#525
     FAR_POWERS.forEach((left, j) =>
       FAR_POWERS.forEach((right, l) => {
         const exact = rows.reduce((sum, row, i) => sum + (weights[i] ?? 0) * (row[j]?.mantissa ?? 0) * (row[l]?.mantissa ?? 0), 0) * 2 ** (left + right);
-        assert.ok(Math.abs((gram[j]?.[l] ?? 0) - exact) <= RELATIVE_SUM_ROUNDING * Math.abs(exact), `${j}, ${l}`);
+        assert.ok(Math.abs((gram?.[j]?.[l] ?? Number.NaN) - exact) <= RELATIVE_SUM_ROUNDING * Math.abs(exact), `${j}, ${l}`);
       }),
     );
+  });
+});
+
+describe("the Gram matrix's budget of rows summed from exact pieces (#595)", () => {
+  it("charges each entry summed from exact pieces its rows, and sums one the budget cannot pay with Dot2's accuracy (#595)", () => {
+    const scaled = (value: number): ScaledNumber => ({ mantissa: value, exponent: 0 });
+    const padded = (rows: ScaledNumber[][], count: number): ScaledNumber[][] =>
+      Array.from({ length: count }, (_, i) => rows[i] ?? rows[0]?.map(() => scaled(0)) ?? []);
+    const [big = 0, middle = 0, small = 0] = CARRIED_SCORES;
+    const unsharedFirst = [
+      [big, big],
+      [middle, middle],
+      [small, small],
+      [big, -big],
+      [middle, -middle],
+      [2 ** -PAST_SHARED_SPAN, 0],
+    ].map((row) => row.map(scaled));
+    const half = PIECES_ROW_BUDGET / 2;
+    const crossOf = (count: number): number | undefined => weightedGram(padded(unsharedFirst, count), unitWeights(count), 2, 1)[0]?.[1];
+    assert.deepEqual([crossOf(half), crossOf(half + 1)], [CARRIED_REMAINDER, 0]);
+    const underflowingFirst = [big, middle, small, big, middle, 2 ** -PAST_SHARED_SPAN].map((value) => [scaled(2 ** -UNDERFLOWING_POWER), scaled(value)]);
+    const signs = [1, 1, 1, -1, -1, 1];
+    const third = Math.floor(PIECES_ROW_BUDGET / 3);
+    const lastOf = (count: number): number | undefined => {
+      const weights = Array.from({ length: count }, (_, i) => signs[i] ?? 1);
+      return weightedGram(padded(underflowingFirst, count), weights, 2, 1)[1]?.[1];
+    };
+    assert.deepEqual([lastOf(third), lastOf(third + 1)], [CARRIED_REMAINDER, 2 ** (-2 * PAST_SHARED_SPAN)]);
+  });
+
+  it("rounds an entry the budget cannot pay once, as one it can, at the subnormal and normal boundaries (#595)", () => {
+    const padded = (rows: ScaledNumber[][], count: number): ScaledNumber[][] =>
+      Array.from({ length: count }, (_, i) => rows[i] ?? rows[0]?.map(() => ({ mantissa: 0, exponent: 0 })) ?? []);
+    const scaledRow = (values: readonly number[]): ScaledNumber[] => values.map((value) => ({ mantissa: value, exponent: 0 }));
+    const subnormalCross = [scaledRow([2 ** 300, 1]), scaledRow([2 ** 300, -1]), scaledRow([1.5 * 2 ** -774, 1])];
+    const half = PIECES_ROW_BUDGET / 2;
+    [half, half + 1].forEach((count) => {
+      assert.equal(weightedGram(padded(subnormalCross, count), unitWeights(count), 2, 1)[0]?.[1], 1.5 * 2 ** -774, `cross, ${count} rows`);
+    });
+    const belowNormal = NEAR_NORMAL_SCORES.map((value) => scaledRow([value * NEAR_NORMAL_UNIT]));
+    [PIECES_ROW_BUDGET, PIECES_ROW_BUDGET + 1].forEach((count) => {
+      assert.equal(weightedGram(padded(belowNormal, count), unitWeights(count), 1, 1)[0]?.[0], NEAR_NORMAL_SQUARES, `square, ${count} rows`);
+    });
   });
 });

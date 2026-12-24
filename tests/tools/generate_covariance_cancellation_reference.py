@@ -8,6 +8,10 @@ far smaller than the rest, in two or three clusters. The covariances are compute
 CRV1 (G/(G - 1)·(n - 1)/(n - k)) and Newey-West with one lag and n/(n - k), as statsmodels defines them. Only the
 diagonal is stored, as a float rounded once.
 
+The weighted cases are WLS fits of y on the same cell dummies with positive weights: the weighted least-squares
+coefficients are solved exactly, and the sandwich is statsmodels' on the whitened fit, its scores wᵢ·xᵢ·eᵢ over
+XᵀWX and its leverages wᵢ·xᵢᵀ(XᵀWX)⁻¹xᵢ, with eᵢ the unwhitened residual.
+
 Writes tests/engine/fixtures/covariance-cancellation-reference.json, read by tests/engine/test_covarianceCancellation.ts.
 Regenerate with:  python3 tests/tools/generate_covariance_cancellation_reference.py && yarn format
 """
@@ -19,6 +23,9 @@ from pathlib import Path
 
 SEED = 525
 CASES = 40
+WEIGHTED_CASES = 30
+# Weights whose square roots are not doubles, beside some that are.
+WEIGHT_CHOICES = [1, 2, 3, 5, 0.1, 7.5]
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "covariance-cancellation-reference.json"
 # The issue's case: cells (treated, post) repeated in two clusters, y = 1 ± [e, 2, 3, 4].
 ISSUE_SMALL = 2.0**-30
@@ -57,16 +64,19 @@ def outer_sum(vectors, weights, size):
     return [[sum(w * v[a] * v[b] for v, w in zip(vectors, weights)) for b in range(size)] for a in range(size)]
 
 
-def covariances(columns, residuals, groups):
+def covariances(columns, residuals, groups, weights=None):
     xs = transpose([[Fraction(v) for v in col] for col in columns])
     es = [Fraction(v) for v in residuals]
+    ws = [Fraction(v) for v in weights] if weights else [Fraction(1)] * len(xs)
     n, k = len(xs), len(columns)
-    bread = inverse(product(transpose(xs), xs))
+    bread = inverse([[sum(w * x[a] * x[b] for x, w in zip(xs, ws)) for b in range(k)] for a in range(k)])
     if bread is None:
         return None
-    hats = [sum(x[a] * bread[a][b] * x[b] for a in range(k) for b in range(k)) for x in xs]
+    hats = [w * sum(x[a] * bread[a][b] * x[b] for a in range(k) for b in range(k)) for x, w in zip(xs, ws)]
     if any(h == 1 for h in hats):
         return None
+    # The whitened rows √w·x times the whitened residuals √w·e are w·x·e, so √w never appears.
+    xs = [[w * v for v in x] for x, w in zip(xs, ws)]
     squares = [e * e for e in es]
     weights = {
         "hc0": squares,
@@ -105,6 +115,38 @@ def drawn_case(rng):
     return columns, residuals, groups
 
 
+def weighted_residuals(columns, ys, weights):
+    """y less its exact weighted least-squares fit on the columns, or None where XᵀWX is singular."""
+    xs = transpose([[Fraction(v) for v in col] for col in columns])
+    ws = [Fraction(w) for w in weights]
+    k = len(columns)
+    bread = inverse([[sum(w * x[a] * x[b] for x, w in zip(xs, ws)) for b in range(k)] for a in range(k)])
+    if bread is None:
+        return None
+    moments = [sum(w * x[a] * Fraction(y) for x, w, y in zip(xs, ws, ys)) for a in range(k)]
+    beta = [sum(bread[a][b] * moments[b] for b in range(k)) for a in range(k)]
+    return [Fraction(y) - sum(x[a] * beta[a] for a in range(k)) for x, y in zip(xs, ys)]
+
+
+def weighted_case(rng, issue):
+    """y about cell means 1, 2, 3, 4 off by the drawn residuals (the issue's in its own case), with drawn weights."""
+    columns, residuals, groups = issue_case() if issue else drawn_case(rng)
+    means = [1 + col[1] + 2 * col[2] for col in transpose(columns)]
+    ys = [m + e for m, e in zip(means, residuals)]
+    return columns, ys, [rng.choice(WEIGHT_CHOICES) for _ in ys], groups
+
+
+def weighted_cases(rng):
+    cases = []
+    for index in range(WEIGHTED_CASES):
+        columns, ys, weights, groups = weighted_case(rng, index == 0)
+        residuals = weighted_residuals(columns, ys, weights)
+        found = None if residuals is None or len(set(groups)) < 2 else covariances(columns, residuals, groups, weights)
+        if found is not None:
+            cases.append({"columns": columns, "ys": ys, "weights": weights, "groups": groups, "diagonals": found})
+    return cases
+
+
 def main():
     rng = random.Random(SEED)
     cases = []
@@ -117,7 +159,7 @@ def main():
         found = covariances(columns, residuals, groups)
         if found is not None:
             cases.append({"columns": columns, "residuals": residuals, "groups": groups, "diagonals": found})
-    OUT.write_text(json.dumps({"cases": cases}, indent=2) + "\n")
+    OUT.write_text(json.dumps({"cases": cases, "weighted": weighted_cases(rng)}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
