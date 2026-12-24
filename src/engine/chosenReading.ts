@@ -112,7 +112,7 @@ const caughtBlank = (text: string): ChosenReading => {
 
 /** The functions answering their first argument's value unless it is an error: a blank is none, so one
  *  whose first argument is a blank element answers with that argument, as IF answers with the one it chooses. */
-export const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
+const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
 
 /** What `text` is read as, when it is a choosing call that one value decides; null for anything else. */
 export function chosenReading(text: string, sources: ChoosingSources): ChosenReading | null {

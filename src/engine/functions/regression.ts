@@ -20,9 +20,8 @@ import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from 
 import { withTableRead } from "./tableReadServed";
 import { chosenOf } from "./chosenArgument";
 import { callParts } from "../unionCalls";
-import { CHOICE_OUTCOMES } from "../choiceOutcome";
-import { CATCHERS, type ChosenReading } from "../chosenReading";
-import { isCellArray } from "../cellArray";
+import { isCellFreeChoice } from "../aggregateCalculated";
+import { blankedLiterals } from "../percentOperator";
 import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -61,23 +60,26 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
-/** New x as its choosing calls decide it, each decided once: the argument chosen, written in its place, or the one
- *  value chosen. Any other text, and a choice no one value decides, is itself. */
+/** New x as a choice of literals and draws decides it, decided once: the argument chosen, written in its place, or
+ *  the one value chosen. Any other text is itself. */
 type DecidedNewX = { readonly text: string } | { readonly value: CellValue };
 
-/** Whether what a choosing call chose reads alike in its place and through the call. A catcher's own first argument
- *  does not: through the call it is read as a table cell (a text, a logical or a blank one is #VALUE! there). */
-function readsAsChosen(name: string, firstArg: string, chosen: ChosenReading): boolean {
-  if (!CATCHERS.has(name)) return chosen.kind === "argument" || !isCellArray(chosen.value);
-  return chosen.kind === "argument" ? chosen.text.trim() !== firstArg.trim() : typeof chosen.value === "number";
+// Choosing calls that pick an argument by a separate decision; a catcher's decision is its own first argument's value.
+const DECIDED_AHEAD: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
+const ARRAY_CONSTANT = "{";
+
+/** Whether `arg` is an IF or CHOOSE written only with literals other than arrays, operators and the cell-free
+ *  choosing, logical and drawing calls: deciding it ahead reads no cell, sets no shape and throws nothing. */
+function decidesAhead(arg: string): boolean {
+  const name = callParts(arg)?.name;
+  return name !== undefined && DECIDED_AHEAD.has(name) && !blankedLiterals(arg).includes(ARRAY_CONSTANT) && isCellFreeChoice(arg);
 }
 
 function decidedNewX(arg: string, context: FunctionContext): DecidedNewX {
-  const call = callParts(arg);
-  if (call === null || CHOICE_OUTCOMES[call.name] === undefined) return { text: arg };
+  if (!decidesAhead(arg)) return { text: arg };
   const chosen = chosenOf(arg, context);
-  if (chosen === null || !readsAsChosen(call.name, call.args[0] ?? "", chosen)) return { text: arg };
-  return chosen.kind === "argument" ? decidedNewX(chosen.text.trim(), context) : { value: chosen.value };
+  if (chosen?.kind === "argument") return decidedNewX(chosen.text.trim(), context);
+  return chosen?.kind === "value" ? { value: chosen.value } : { text: arg };
 }
 
 /** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading

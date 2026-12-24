@@ -1,4 +1,4 @@
-// A choosing call as TREND's new x is decided once, and what it chooses is read in its place as main reads it.
+// An IF or CHOOSE of literals and draws as TREND's new x is decided once; anything else is read as on main.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,11 +15,19 @@ const DATA = [
 const FORMULA_ROW = DATA.length;
 const SEPARATOR = "|";
 const KNOWN = "{1;2;3},{2;4;6}";
+const SPILL_WIDTH = 3;
 
 /** What `formula` answers in A5. */
 function answer(formula: string): CellValue {
   const data = [...DATA.map((row) => [...row]), [{ v: formula }]];
   return new SpreadsheetEngine().calculate({ name: "S", data }).data[FORMULA_ROW]?.[0] ?? null;
+}
+
+/** What `formula` spills from A5, row by row. */
+function spill(formula: string): CellValue[][] {
+  const data = [...DATA.map((row) => [...row]), [{ v: formula }]];
+  const rows = new SpreadsheetEngine().calculate({ name: "S", data }).data.slice(FORMULA_ROW);
+  return rows.map((row) => row.slice(0, SPILL_WIDTH).filter((cell) => cell !== "" && cell !== null && cell !== undefined)).filter((row) => row.length > 0);
 }
 
 /** The cell's first draws, in order. */
@@ -36,23 +44,16 @@ function answerAndDraws(formula: string): [string, number] {
   return [answered, firstDraws().indexOf(Number(drawn))];
 }
 
-describe("TREND's chosen new x is decided once", () => {
+describe("TREND's new x, an IF or CHOOSE of literals and draws, is decided once", () => {
   const cases: readonly (readonly [string, string])[] = [
     ["IF(RAND()<2,5,6)", "2.5"],
-    ["IFS(RAND()<2,5)", "2.5"],
-    ['IFS(RAND()<2,"5")', "2.5"],
-    ["IFERROR(1/0*RAND(),4)", "2"],
-    ["IFNA(RAND()*0+5,1)", "2.5"],
-    ["SWITCH(RANDBETWEEN(1,1),1,7,8)", "3.5"],
-    ["SWITCH(RANDBETWEEN(1,1),1,TRUE,8)", "0.5"],
     ["CHOOSE(RANDBETWEEN(1,1),5,6)", "2.5"],
-    ["IF(RAND()<2,A3,6)", "2"],
     ['IF(RAND()<2,"5",6)', "2.5"],
     ["IF(RAND()<2,TRUE,6)", "0.5"],
     ["IF(RAND()<2,,6)", "0"],
-    ["IF(RAND()<2,D1,6)", "error"],
-    ["IF(RAND()<2,5,LET(t,,t))", "2.5"],
+    ["IF(RAND()<2,5)", "2.5"],
     ["IF(RAND()<2,IF(RAND()<2,5,6),6)", "2.5"],
+    ["CHOOSE(RANDBETWEEN(1,1),IF(RAND()<2,5,6),6)", "2.5"],
   ];
   cases.forEach(([newX, expected]) => {
     it(`TREND(${KNOWN},${newX}) answers ${expected} from its first draws`, () => {
@@ -64,10 +65,10 @@ describe("TREND's chosen new x is decided once", () => {
   it("reads the argument its first draw chose, whichever kind it is", () => {
     const [first] = firstDraws();
     assert.ok(first !== undefined);
-    const fives = { "<": first < 0.5, ">=": first >= 0.5 };
-    Object.entries(fives).forEach(([comparison, choosesText]) => {
-      [`IF(RAND()${comparison}0.5,"5",A1)`, `IF(RAND()${comparison}0.5,1/0,5)`].forEach((newX, form) => {
-        const chosen = form === 0 ? (choosesText ? "2.5" : "0.5") : choosesText ? "error" : "2.5";
+    const choosesFirst = { "<": first < 0.5, ">=": first >= 0.5 };
+    Object.entries(choosesFirst).forEach(([comparison, isFirst]) => {
+      [`IF(RAND()${comparison}0.5,"5",-1)`, `IF(RAND()${comparison}0.5,1/0,5)`].forEach((newX, form) => {
+        const chosen = form === 0 ? (isFirst ? "2.5" : "-0.5") : isFirst ? "error" : "2.5";
         assert.deepEqual(answerAndDraws(`TREND(${KNOWN},${newX})`), [chosen, 1], newX);
       });
     });
@@ -99,6 +100,19 @@ describe("what TREND's chosen new x chooses is read as main reads it", () => {
   it("reads a catcher's own first argument through the call, as main", () => {
     assert.equal(answer('=TREND({1;2;3},{1;2;3},IFERROR(IF(FALSE,{1,2},{"5"}),{1,2}),FALSE)'), "#VALUE!");
     assert.equal(answer("=TREND({1;2;3},{1;2;3},IFNA(LET(x,,x),A1:B1),TRUE)"), 0);
+  });
+
+  it("spills as main where other operands or a computed range shape the choice", () => {
+    const cases: readonly (readonly [string, CellValue[][]])[] = [
+      ["IFERROR(A1:INDEX(A1:A3,2),5)", [[0.5], [1]]],
+      ["IF(A1:INDEX(A1:A3,2),5,4)", [[2.5], [2.5]]],
+      ["IF(LET(x,1,x),5,{1,2})", [[2.5, 2.5]]],
+      ["IFERROR(LET(x,1,x),{1,2})", [[0.5, 0.5]]],
+      ["IFNA((LET(x,,x)),{1,2})", [[0, 0]]],
+      ["IF(1,5,{1,2})", [[2.5]]],
+      ["IF(TRUE,5,6)+{0,0}", [[2.5, 2.5]]],
+    ];
+    cases.forEach(([newX, expected]) => assert.deepEqual(spill(`=TREND(${KNOWN},${newX})`), expected, newX));
   });
 
   it("spills what a choice of a table chooses, as main", () => {
