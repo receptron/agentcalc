@@ -160,4 +160,14 @@ describe("a drawn table argument that answers an error", () => {
       assert.equal(answerOf(`=IFERROR(RANDARRAY(1),${failing})`), answerOf(`=LET(t,RANDARRAY(1),IFERROR(t,${failing}))`));
     });
   });
+
+  [
+    ["IF(RAND()>0.5,NA(),SEQUENCE(1))", "MATCH(XLOOKUP(1,A1,D),1/0)", "a later range error"],
+    ["IF(RAND()>0.5,1/0,SEQUENCE(1))", "EDATE(XLOOKUP(1,A1,D),)", "an empty required argument"],
+  ].forEach(([draw = "", shape = "", what = ""]) => {
+    it(`weighs a lifted operand's kept error against ${what} as bound by LET`, () => {
+      const around = (inner: string): string => `IFERROR(${shape.replace(/\bD\b/, inner)},"e")`;
+      assert.equal(answerOf(`=${around(draw)}&"|"&RAND()`), answerOf(`=LET(t,${draw},${around("t")})&"|"&RAND()`));
+    });
+  });
 });

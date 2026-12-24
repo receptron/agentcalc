@@ -285,8 +285,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const writtenArgs = parseFunctionArgs(argsStr);
       const refusedEmpty = refusedEmptyArgument(normalizedFuncName, writtenArgs, func.minArgs ?? 0);
       const failsWhole = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+      // The early error checks read an operand the lift probe drew from its kept value, not from a new draw.
+      const liftKept = withComputedRanges(context, ranges);
       if (refusedEmpty !== undefined) {
-        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), context);
+        const refusal = emptyArgumentError(writtenArgs.slice(0, refusedEmpty), liftKept);
         refuseMissingSheetBehind(normalizedFuncName, writtenArgs, spreadsheetError(refusal.display), failsWhole);
         throw refusal;
       }
@@ -303,7 +305,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
-        (arg) => errorOfArgument(arg, context),
+        (arg) => errorOfArgument(arg, liftKept),
         (arg, place) =>
           computedRangeError(arg, reading, () =>
             readsFirstAt(
@@ -311,7 +313,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
               args,
               place,
               (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-              (earlier) => errorOfArgument(earlier, context),
+              (earlier) => errorOfArgument(earlier, liftKept),
             ),
           ),
       );
