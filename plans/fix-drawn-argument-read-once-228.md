@@ -25,7 +25,8 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
   does (`LET` binds it so); anywhere else it is that cell.
 - `arrayEvaluation.ts`: a call operand that fails while a call is lifted hands its error to the keeper, and
   `operandKeeper` keeps the error of an operand that draws, so `IFERROR(XLOOKUP(…,drawn),…)` reads the error the lift
-  saw instead of drawing again; when a later operand fails, the one-cell values of those read before it are kept too.
+  saw instead of drawing again; when a later operand fails, the values of those read before it are kept too (any shape for a drawing operand,
+  one cell for another, as `operandKeeper` permits).
 
 ## Verification
 
@@ -39,7 +40,9 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
 
 - A one-value draw (`RAND()`, `RANDBETWEEN`) at a range place: the flat range and criteria readers serve only calls that
   answer tables.
-- A drawn argument inside a larger argument, written twice, beside a callback or bare name, or in a Database function.
+- A drawn argument inside a larger argument, written twice, beside a callback or bare name, or in a Database function:
+  that call keeps no draw for it. A call nested inside still keeps its own drawn arguments, so the cell's answer can
+  still change (`=IFERROR(RANDARRAY(1),XLOOKUP(1,A1,RANDARRAY(1)))`, where the inner XLOOKUP keeps its draw).
 - An argument the evaluator lifts element by element (#546).
 - A call with more arguments than Excel allows one call: `drawnArgumentKeys` names none of its arguments, so the
   per-argument scan stays bounded (the lift probe's keep is unchanged and may still keep one), and a failed lift probe
