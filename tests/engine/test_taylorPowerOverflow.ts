@@ -274,9 +274,13 @@ describe("a start whose power is below the normal numbers (#503)", () => {
   });
 
   // A subnormal a_0^r carried as a pair could round a coefficient the plain series had right, near a tie.
+  const PLAIN_LINEAR = 2.154199736365079e-46;
+  const PLATFORM_ULPS = 4;
   it("leaves the plain series where the start's power is subnormal and not formed exactly", () => {
     assert.deepEqual(powerSeries([1e308, 0, 5e307], -1.0000001), [9.99929082893831e-309, 0, -0]);
-    assert.equal(powerSeries([4.469444793151709e-247, 6665190414856574, 1e-300], 1.25)?.[1], 2.154199736365079e-46);
+    // The plain route rests on Math.pow, whose last digit differs between platforms' math libraries.
+    const linear = powerSeries([4.469444793151709e-247, 6665190414856574, 1e-300], 1.25)?.[1] ?? NaN;
+    assert.ok(Math.abs(linear - PLAIN_LINEAR) <= PLATFORM_ULPS * Number.EPSILON * PLAIN_LINEAR, String(linear));
   });
 
   // Exact ties, worked by hand: a pair's approximation of a_0^r would round them away from even.
