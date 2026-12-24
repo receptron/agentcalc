@@ -135,9 +135,15 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
     const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
     if (reference === null) return text;
     const [before, after] = [text.slice(0, start), text.slice(end)];
-    return joinedOnSheets(before, reference, after, context.currentSheet ?? null) ?? before + reference + after;
+    const joined = nextToRangeOperator(before, after) ? joinedOnSheets(before, reference, after, context.currentSheet ?? null) : null;
+    return joined ?? before + reference + after;
   }, formula);
 }
+
+// A range operator beside the operand, across spaces and grouping brackets; only there can it stand in a chain.
+const COLON_BEFORE = /:[\s(]*$/;
+const COLON_AFTER = /^[\s)]*:/;
+const nextToRangeOperator = (before: string, after: string): boolean => COLON_BEFORE.test(before) || COLON_AFTER.test(after);
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);

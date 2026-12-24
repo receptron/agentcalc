@@ -43,7 +43,13 @@ describe("a call operand's reference in a range chain naming a sheet", () => {
   });
 
   it("is the chain of two sheets an INDEX or LET operand ends, as with the call written alone in it", () => {
-    ["Sheet2!A1:INDEX(B2:D4,1,1)", "Sheet2!A1:LET(x,B2,x)", "'My Sheet'!$D1:INDEX(B2:D4,1,1)%"].forEach((chain) => {
+    [
+      "Sheet2!A1:INDEX(B2:D4,1,1)",
+      "Sheet2!A1:LET(x,B2,x)",
+      "'My Sheet'!$D1:INDEX(B2:D4,1,1)%",
+      "(INDEX(B2:D4,1,1)):Sheet2!A1",
+      "Sheet2!A1 : ( INDEX(B2:D4,1,1) )",
+    ].forEach((chain) => {
       assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${chain})`), "#VALUE!", chain);
       assert.equal(answerOf(`=${chain}`), "#VALUE!", chain);
     });
