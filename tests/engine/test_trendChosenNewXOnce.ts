@@ -115,6 +115,11 @@ describe("what TREND's chosen new x chooses is read as main reads it", () => {
       ["IFNA((LET(x,,x)),{1,2})", [[0, 0]]],
       ["IF(1,5,{1,2})", [[2.5]]],
       ["IF(TRUE,0^0,4)", [["#VALUE!"]]],
+      ["IF (TRUE,5,6)", [[2.5]]],
+      ["CHOOSE (1,5,6)", [[2.5]]],
+      ["IF(TRUE,IF (TRUE,5,6),4)", [[2.5]]],
+      ["IF(TRUE,IFERROR (5,6),4)", [[2.5]]],
+      ["IF(TRUE,IFNA (5,6),4)", [[2.5]]],
       ["IF(TRUE,5,6)+{0,0}", [[2.5, 2.5]]],
     ];
     cases.forEach(([newX, expected]) => assert.deepEqual(spill(`=TREND(${KNOWN},${newX})`), expected, newX));

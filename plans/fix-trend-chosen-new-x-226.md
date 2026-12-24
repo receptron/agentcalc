@@ -15,7 +15,8 @@ than main, and an answer following a later decision.)
 
 What is permitted (`decidesAhead`), from the text alone so that nothing is calculated and then discarded: an `IF` or
 `CHOOSE` that `isCellFreeChoice` accepts (literals, operators and the cell-free choosing, logical and drawing calls,
-each with an argument count it takes) and that writes no array constant. It reads no cell and answers one value, so that
+each with an argument count it takes) that writes no array constant, and that writes no space
+between a call's name and its bracket (the choosing path reads that spelling, `evaluateFormula` does not). It reads no cell and answers one value, so that
 value is every reading TREND makes of it. Everything else is read as before. The review rounds showed why each wider form fails:
 
 - a cell, a picker or a computed range read in its place is not read as through the call (a blank cell is 0 one way
@@ -35,5 +36,6 @@ on main), and TRIMRANGE of a computed array that draws (`TRIMRANGE(IF(RAND()<2,S
   both branch orders, red on main; answers and spills pinned to main's for the forms the rule leaves alone.
 - Old and new over generated TREND formulas (IF, CHOOSE, IFS, SWITCH, IFERROR, IFNA and nested choices over literals,
   cells, blanks, pickers, computed ranges, LET bindings, array constants, tables, errors and draws), comparing the whole
-  spill and, for formulas with a draw, the answer and the draws taken: no formula without a draw differs, and every
-  formula with one that differs takes fewer draws.
+  spill and, for formulas with a draw, the answer and the draws taken, also with spaces before brackets: no formula without
+  a draw differs, and every generated formula with one that differs takes fewer draws. Draws in a later argument (const)
+  may rise, where the first decision now reaches it and main's second did not.

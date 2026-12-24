@@ -21,6 +21,7 @@ import { withTableRead } from "./tableReadServed";
 import { callParts } from "../unionCalls";
 import { isCellFreeChoice } from "../aggregateCalculated";
 import { blankedLiterals } from "../percentOperator";
+import { writtenNames } from "../calledText";
 import { asRegressionFailure } from "./regressionFailure";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -68,7 +69,9 @@ const ARRAY_CONSTANT = "{";
  *  every reading TREND makes of it. */
 function decidesAhead(arg: string): boolean {
   const name = callParts(arg)?.name;
-  return name !== undefined && DECIDED_AHEAD.has(name) && !blankedLiterals(arg).includes(ARRAY_CONSTANT) && isCellFreeChoice(arg);
+  if (name === undefined || !DECIDED_AHEAD.has(name) || blankedLiterals(arg).includes(ARRAY_CONSTANT) || !isCellFreeChoice(arg)) return false;
+  // A space before a call's bracket is read by the choosing path but not by evaluateFormula.
+  return writtenNames(arg).every((written) => written.callOpen === -1 || written.callOpen === written.end);
 }
 
 /** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading
