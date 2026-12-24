@@ -178,6 +178,7 @@ import "./date-range";
 import "./holidays";
 import "./reshape";
 import "./blank-element";
+import "./missing-sheet";
 import "./subtotal";
 import "./aggregate";
 import "./information";

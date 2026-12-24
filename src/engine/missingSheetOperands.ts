@@ -9,6 +9,7 @@
 
 import { invalidRefError, isFormulaError } from "./formulaError";
 import { formulaTokens, type FormulaToken } from "./formulaTokens";
+import { MISSING_SHEET_CALL } from "./boundNames";
 import { isOnExcelGrid } from "./excelGrid";
 import { sheetNameMatching, unquotedSheetName } from "./sheetNames";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
@@ -26,6 +27,8 @@ interface Operand {
   /** How many bracketed parts it holds, and the missing reference the last of them is, if it is a group that is one. */
   groups: number;
   groupMissing: string | undefined;
+  /** The expressions of the groups in it to answer ahead, unless the expression around answers for them. */
+  readonly pending: Span[];
 }
 
 interface Slot {
@@ -47,9 +50,12 @@ interface Frame {
   readonly closer: string;
   slot: Slot;
   slots: number;
-  /** The missing reference its first expression stands for, and the expressions to answer ahead of their errors. */
+  /** The missing reference its first expression stands for. */
   missing: string | undefined;
-  readonly ahead: Span[];
+  /** A group's own expressions to answer ahead, and those of the groups standing for a reference in it: left to the
+   *  expression around the group when the group stands for one. */
+  readonly own: Span[];
+  readonly held: Span[];
 }
 
 interface Reading {
@@ -66,9 +72,17 @@ const VALUE_CLOSERS = new Set([")", "}", "%"]);
 /** Whether `token` can end a whole value: a name, number, text, error, closing bracket or percent. */
 const endsValue = (token: FormulaToken | undefined): boolean => token !== undefined && (VALUE_KINDS.has(token.kind) || VALUE_CLOSERS.has(token.text));
 
-const newOperand = (afterValue: boolean): Operand => ({ pieces: [], afterValue, groups: 0, groupMissing: undefined });
+const newOperand = (afterValue: boolean): Operand => ({ pieces: [], afterValue, groups: 0, groupMissing: undefined, pending: [] });
 const newSlot = (start: number): Slot => ({ start, operands: [newOperand(true)], last: undefined });
-const newFrame = (kind: FrameKind, closer: string, start: number): Frame => ({ kind, closer, slot: newSlot(start), slots: 0, missing: undefined, ahead: [] });
+const newFrame = (kind: FrameKind, closer: string, start: number): Frame => ({
+  kind,
+  closer,
+  slot: newSlot(start),
+  slots: 0,
+  missing: undefined,
+  own: [],
+  held: [],
+});
 
 /** The operand an operator after `slot` starts. */
 function nextOperand(slot: Slot): Operand {
@@ -107,13 +121,30 @@ function operandMissing(operand: Operand, sheetNames: readonly string[]): string
   return operand.groups === 1 && text.trim() === "" ? operand.groupMissing : undefined;
 }
 
-/** Ends the expression of `frame` before token `end`; one with an operator and a missing operand is answered ahead. */
-function closeSlot(frame: Frame, end: number, sheetNames: readonly string[]): void {
+type Fate = "dropped" | "held" | "answered";
+
+/** What becomes of the expressions inside an operand: dropped where its expression answers for it, held by a group
+ *  standing for its reference, answered ahead anywhere else. */
+function fateOf(frame: Frame, counts: boolean, covered: boolean): Fate {
+  if (!counts) return "answered";
+  if (covered) return "dropped";
+  return frame.kind === "group" ? "held" : "answered";
+}
+
+/** Ends the expression of `frame` before token `end`: one in a call or a group with an operator and a missing operand is
+ *  answered ahead, which answers for the groups among its operands too; the formula's own is answered as a whole. */
+function closeSlot(reading: Reading, frame: Frame, end: number, sheetNames: readonly string[]): void {
   const { operands, start } = frame.slot;
-  const missing = operands.map((operand) => operandMissing(operand, sheetNames)).find((found) => found !== undefined);
+  const found = operands.map((operand) => operandMissing(operand, sheetNames));
+  const missing = found.find((reference) => reference !== undefined);
   if (frame.slots === 0) frame.missing = missing;
   frame.slots += 1;
-  if (missing !== undefined && operands.length > 1) frame.ahead.push({ start, end });
+  const ahead = missing !== undefined && operands.length > 1 && (frame.kind === "call" || frame.kind === "group");
+  operands.forEach((operand, at) => {
+    const fate = fateOf(frame, found[at] !== undefined, ahead || frame.kind === "formula");
+    if (fate !== "dropped") (fate === "held" ? frame.held : reading.ahead).push(...operand.pending);
+  });
+  if (ahead) (frame.kind === "group" ? frame.own : reading.ahead).push({ start, end });
 }
 
 /** Whether a `(` after `before` opens a call's arguments: it follows a name or a closing bracket. */
@@ -126,19 +157,19 @@ function openedFrame(reading: Reading, text: string, index: number, outer: Frame
   return newFrame(kind, CLOSER_OF[text] ?? "", index + 1);
 }
 
-/** Whether `frame`'s expressions are each one value: a call's arguments, or a group that is no union. */
-const holdsValues = (frame: Frame): boolean => frame.kind === "call" || (frame.kind === "group" && frame.slots === 1);
-
 /** Ends `frame` at its closing bracket, the token at `end`, and notes it in the operand of the frame around it. */
 function closeFrame(reading: Reading, frame: Frame, end: number, sheetNames: readonly string[]): void {
-  closeSlot(frame, end, sheetNames);
-  if (holdsValues(frame)) reading.ahead.push(...frame.ahead);
+  closeSlot(reading, frame, end, sheetNames);
   reading.frames.pop();
   const outer = reading.frames.at(-1);
   const operand = outer?.slot.operands.at(-1);
   if (outer === undefined || operand === undefined) return;
+  const standsFor = frame.kind === "group" && frame.slots === 1 ? frame.missing : undefined;
   operand.groups += 1;
-  operand.groupMissing = frame.kind === "group" && frame.slots === 1 ? frame.missing : undefined;
+  operand.groupMissing = standsFor;
+  // A union's pieces are no values, so only the groups inside them are answered ahead.
+  if (standsFor === undefined) reading.ahead.push(...frame.held);
+  else operand.pending.push(...frame.own, ...frame.held);
   outer.slot.last = { kind: "other", text: frame.closer };
 }
 
@@ -152,7 +183,7 @@ function readToken(reading: Reading, tokens: readonly FormulaToken[], index: num
   if (opens) reading.frames.push(openedFrame(reading, token.text, index, frame));
   else if (closes) closeOrBreak(reading, frame, { text: token.text, index }, sheetNames);
   else if (token.text === ARGUMENT_SEPARATOR && frame.kind !== "formula" && frame.kind !== "constant") {
-    closeSlot(frame, index, sheetNames);
+    closeSlot(reading, frame, index, sheetNames);
     frame.slot = newSlot(index + 1);
   } else stepSlot(frame.slot, token);
   if (token.text.trim() !== "") reading.previous = token;
@@ -187,7 +218,7 @@ function weighed(written: string, sheetNames: readonly string[] | undefined): We
   const read = tokens.reduce((reading: Reading, _token, index) => readToken(reading, tokens, index, sheetNames), start);
   const [formula, ...open] = read.frames;
   if (read.broken || formula === undefined || open.length > 0) return NOTHING_WEIGHED;
-  closeSlot(formula, tokens.length, sheetNames);
+  closeSlot(read, formula, tokens.length, sheetNames);
   return { tokens, missing: formula.missing, ahead: read.ahead };
 }
 
@@ -195,20 +226,27 @@ function weighed(written: string, sheetNames: readonly string[] | undefined): We
  *  bracketed expression with such an operand. Pure. */
 export const missingSheetOperand = (written: string, sheetNames: readonly string[] | undefined): string | undefined => weighed(written, sheetNames).missing;
 
-const AHEAD_START = "IFERROR(";
-const AHEAD_END = `${ARGUMENT_SEPARATOR}${REF_ERROR.code})`;
+const AHEAD_START = `${MISSING_SHEET_CALL}(`;
+const AHEAD_END = ")";
 
-/** The formula `written` with each call argument and bracketed expression inside it that has a missing operand
- *  answering that #REF! in place of any error, decided on the text as written. Pure. */
-export function withMissingSheetOperandsAhead(written: string, sheetNames: readonly string[] | undefined): string {
-  const { tokens, ahead } = weighed(written, sheetNames);
-  if (ahead.length === 0) return written;
+/** `sheetNames` when the formula `written` may be weighed: one holding a `[` outside its text is not, as a structured
+ *  reference's brackets could hold operator text and the reading after tables are written no longer shows them. */
+export const sheetNamesWeighed = (written: string, sheetNames: readonly string[] | undefined): readonly string[] | undefined =>
+  formulaTokens(written, SPREADSHEET_ERRORS).some(holdsBracket) ? undefined : sheetNames;
+
+/** The formula `text` with each call argument and bracketed expression inside it that has a missing operand written
+ *  in SHEET.MISSING, which answers that #REF! in place of each error; one whose errors the expression around it already
+ *  answers for is left to that. Pure. */
+export function withMissingSheetOperandsAhead(text: string, sheetNames: readonly string[] | undefined): string {
+  const { tokens, ahead } = weighed(text, sheetNames);
+  if (ahead.length === 0) return text;
   const starts = new Set(ahead.map((span) => span.start));
   const ends = new Set(ahead.map((span) => span.end));
   return tokens.map((token, index) => `${ends.has(index) ? AHEAD_END : ""}${starts.has(index) ? AHEAD_START : ""}${token.text}`).join("");
 }
 
-const asRefError = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? REF_ERROR : value);
+/** `value`, an error as #REF!. */
+export const asRefError = (value: CellValue): CellValue => (isSpreadsheetErrorValue(value) ? REF_ERROR : value);
 
 /** The formula's answer, its errors (each one of a table) the #REF! of `missing` when that operand is on a missing sheet. */
 export function answeredAheadOfMissingOperand<Answer extends { value: FormulaValue }>(missing: string | undefined, answer: () => Answer): Answer {

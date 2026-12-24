@@ -19,7 +19,7 @@ import { isCodeText } from "./codeText";
 import { TEXT_FORMAT } from "./writtenEntry";
 import { splitSheetReference } from "./sheetReference";
 import { sheetNameMatching } from "./sheetNames";
-import { answeredAheadOfMissingOperand, missingSheetOperand, withMissingSheetOperandsAhead } from "./missingSheetOperands";
+import { answeredAheadOfMissingOperand, missingSheetOperand, sheetNamesWeighed, withMissingSheetOperandsAhead } from "./missingSheetOperands";
 import { withSheetNamedOnceAtEnds } from "./sheetRangeEnds";
 import { withRangeOperandBracketsDropped, withSheetedChainsWritten } from "./rangeOperandBrackets";
 import { withRedundantBracketsDropped } from "./redundantBrackets";
@@ -337,9 +337,10 @@ function openSheet(
     if (tracedKey !== null) trace.stack.push(tracedKey);
     try {
       // drop the leading "="; the literals are read as Excel writes them
-      const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
-      const aheadOfMissing = withMissingSheetOperandsAhead(formulaText.substring(1), sheetNames);
-      const resolved = withNamesAndTablesWritten(aheadOfMissing, typedNamesRead, (text) => withTables(text, { row, col }));
+      // The engine's call for a missing-sheet operand goes in after typed engine names are refused, before names are written.
+      const weighed = sheetNamesWeighed(formulaText.substring(1), sheetNames);
+      const typedNamesRead = (text: string): string => withNames(withMissingSheetOperandsAhead(withTypedInternalNamesUnknown(text, isEngineName), weighed));
+      const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(formulaText.substring(1), sheetNames), () =>

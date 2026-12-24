@@ -16,8 +16,16 @@ function reading it sees `#REF!` (`ISNA` is FALSE, `IFNA` passes it on, `IFERROR
 #490 showed that re-deriving this from the text the evaluator rewrites leaks (INDIRECT results, inlined LAMBDA
 bodies, defined names). So the decision is taken once, on the cell's formula as written, and carried through the
 rewrites by writing it into the text before them: each such argument or bracketed part `E` becomes
-`IFERROR(E,#REF!)`. Every element of `E` is an error (its missing operand is), so that is `E` with each error read as
-`#REF!`; the other operands are still calculated, so reads, loops and volatile calls are unchanged.
+`SHEET.MISSING(E)`, an engine-internal call answering `E` with each error read as `#REF!`. Every element of `E` is an
+error (its missing operand is), so nothing else changes; the other operands are still calculated, so reads, loops and
+volatile calls are unchanged.
+
+- The call is the engine's, not `IFERROR`: a formula may bind `IFERROR` in LET or LAMBDA, and a typed
+  `SHEET.MISSING` is `#NAME?` like the other engine names. It is written after typed engine names are refused and
+  before names are written.
+- It answers a table only when `E` is over one, so a single value is read in turn as `E`'s own would be.
+- A group standing for its reference inside an expression that is itself rewritten, or the formula's own, is left to
+  that expression: one call per chain of groups, and a circular read beside the group is reported as without it.
 
 ## What counts (stated by what is permitted)
 

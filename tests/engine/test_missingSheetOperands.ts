@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { answeredAheadOfMissingOperand, missingSheetOperand, withMissingSheetOperandsAhead } from "../../src/engine/missingSheetOperands.ts";
 import { isFormulaError, propagatedError } from "../../src/engine/formulaError.ts";
 import { NA_ERROR, REF_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { SheetData } from "../../src/engine/index.ts";
+import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -295,18 +295,33 @@ describe(`operators over a missing sheet answer #REF! wherever it stands (seed $
   });
 });
 
+/** `expression` written in the engine's call that answers #REF! for its errors. */
+const sheetMissing = (expression: string): string => `SHEET.MISSING(${expression})`;
+
 describe("withMissingSheetOperandsAhead", () => {
   it("answers ahead each argument and bracketed part with an operator beside a missing operand, as written", () => {
     const rewritten: [string, string][] = [
-      ["ROUND(NA()+Missing!B1,0)", "ROUND(IFERROR(NA()+Missing!B1,#REF!),0)"],
-      ["LET(x,NA(),x+Missing!B1)", "LET(x,NA(),IFERROR(x+Missing!B1,#REF!))"],
-      ["LAMBDA(x,NA()+Missing!B1)(1)", "LAMBDA(x,IFERROR(NA()+Missing!B1,#REF!))(1)"],
-      ["NA()+(Missing!B1*2)", "NA()+(IFERROR(Missing!B1*2,#REF!))"],
-      ["SUM( 1 , -Missing!B1 )", "SUM( 1 ,IFERROR( -Missing!B1 ,#REF!))"],
-      ["F(G(NA()&(Missing!B1=1)))", "F(G(IFERROR(NA()&(IFERROR(Missing!B1=1,#REF!)),#REF!)))"],
-      ["LAMBDA(x,x)(NA()+Missing!B1)", "LAMBDA(x,x)(IFERROR(NA()+Missing!B1,#REF!))"],
+      ["ROUND(NA()+Missing!B1,0)", `ROUND(${sheetMissing("NA()+Missing!B1")},0)`],
+      ["LET(x,NA(),x+Missing!B1)", `LET(x,NA(),${sheetMissing("x+Missing!B1")})`],
+      ["LAMBDA(x,NA()+Missing!B1)(1)", `LAMBDA(x,${sheetMissing("NA()+Missing!B1")})(1)`],
+      ["SUM( 1 , -Missing!B1 )", `SUM( 1 ,${sheetMissing(" -Missing!B1 ")})`],
+      ["F(G(NA()&(Missing!B1=1)))", `F(G(${sheetMissing("NA()&(Missing!B1=1)")}))`],
+      ["LAMBDA(x,x)(NA()+Missing!B1)", `LAMBDA(x,x)(${sheetMissing("NA()+Missing!B1")})`],
+      ["ROUND((1+Missing!B1),0)", `ROUND((${sheetMissing("1+Missing!B1")}),0)`],
+      ["ROUND(1+(2*(3+Missing!B1)),0)", `ROUND(${sheetMissing("1+(2*(3+Missing!B1))")},0)`],
+      ["ROUND(1+((2+Missing!B1)),0)", `ROUND(${sheetMissing("1+((2+Missing!B1))")},0)`],
+      ["ROUND(1+(2+Missing!B1)%,0)", `ROUND(1+(${sheetMissing("2+Missing!B1")})%,0)`],
+      ["SUM(((1+Missing!B1),D!A1))", `SUM(((${sheetMissing("1+Missing!B1")}),D!A1))`],
+      ["NA()+ROUND(1+'a\"b'!A1,0)", `NA()+ROUND(${sheetMissing("1+'a\"b'!A1")},0)`],
     ];
     rewritten.forEach(([written, ahead]) => assert.equal(withMissingSheetOperandsAhead(written, SHEETS), ahead, written));
+  });
+
+  it("writes one call however deep the groups standing for the reference nest", () => {
+    const depth = 200;
+    const nested = `ERROR.TYPE(${"(1+".repeat(depth)}Missing!B1${")".repeat(depth)})`;
+    const calls = withMissingSheetOperandsAhead(nested, SHEETS).split("SHEET.MISSING(").length - 1;
+    assert.equal(calls, 1);
   });
 
   it("leaves a lone reference, the formula's own operands, a union, an array constant, a call's operand and malformed text as written", () => {
@@ -314,6 +329,8 @@ describe("withMissingSheetOperandsAhead", () => {
       "SUM(Missing!B1)",
       "ROUND((Missing!B1),0)",
       "NA()+Missing!B1",
+      "NA()+(Missing!B1*2)",
+      "NA()+(1+(2*(3+Missing!B1)))",
       "SUM((NA()+Missing!B1,D!A1))",
       "SUM({1,2}+Missing!B1",
       "INDEX({Missing!B1;1}+1,1)",
@@ -345,11 +362,51 @@ describe("a missing sheet as an operand inside a call or a bracketed part, in th
       ["=ERROR.TYPE(NA()+Missing!B1)", 4],
       ["=IF(TRUE,1,NA()+Missing!B1)", 1],
       ["=ROWS(NA()+Missing!B1:B2)", 2],
+      ["=NA()+ROUND(1+Missing!B1,0)", "#N/A"],
+      ["=ROUND({1,2}&(Missing!B1&1),0)", "#REF!"],
+      ["=(LAMBDA(x,x)(LET(x,1,x)+Missing!B1)/{1,2})", "#REF!"],
     ];
     assert.deepEqual(
       answers(cases.map(([formula]) => formula)),
       cases.map(([, answer]) => answer),
     );
+  });
+});
+
+describe("the engine's call for a missing-sheet operand", () => {
+  it("is out of reach of a name a formula binds or types", () => {
+    const cases: [string, CellValue][] = [
+      ["=LET(IFERROR,LAMBDA(a,b,42),1+Missing!B1)", "#REF!"],
+      ["=LAMBDA(IFERROR,ROUND(1+Missing!B1,0))(LAMBDA(a,b,42))", "#REF!"],
+      ["=LET(IFERROR,LAMBDA(a,b,42),IFERROR(NA(),1))", 42],
+      ["=SHEET.MISSING(1)", "#NAME?"],
+      ["=LET(SHEET.MISSING,LAMBDA(a,b,42),ROUND(1+Missing!B1,0))", "#NAME?"],
+    ];
+    assert.deepEqual(
+      answers(cases.map(([formula]) => formula)),
+      cases.map(([, answer]) => answer),
+    );
+  });
+
+  it("keeps a circular read reported as it is without it", () => {
+    const formulas = [
+      "=IFERROR((1+Missing!B1)+A1,5)",
+      "=(1+Missing!B1)+A1",
+      '=ROUND((1+Missing!B1)+INDIRECT("A1"),0)',
+      "=ROUND((1+Missing!B1)%+A1,0)",
+      "=ROUND((1+Missing!B1)+B1,0)",
+    ];
+    const reported = formulas.map((formula) => {
+      const sheet = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }, { v: 1 }]] } satisfies SheetData);
+      return [sheet.data[0]?.[0], sheet.errors?.map((error) => error.type)];
+    });
+    assert.deepEqual(reported, [
+      ["#REF!", ["circular"]],
+      ["#REF!", ["circular"]],
+      ["#REF!", ["circular"]],
+      ["#REF!", ["invalid_ref"]],
+      ["#REF!", ["invalid_ref"]],
+    ]);
   });
 });
 
