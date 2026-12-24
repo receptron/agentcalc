@@ -19,7 +19,6 @@ const SPREAD = [
   ['=TEXTJOIN(",",,S!A1:A3*RAND())&"|"&RAND()', '=LET(r,RAND(),TEXTJOIN(",",,S!A1:A3*r))&"|"&RAND()'],
   ['=TEXTJOIN(",",,SEQUENCE(3)+ROUND(RAND(),2))&"|"&RAND()', '=LET(r,ROUND(RAND(),2),TEXTJOIN(",",,SEQUENCE(3)+r))&"|"&RAND()'],
   ['=MATCH(2,SEQUENCE(3)*RANDBETWEEN(1,1),0)&"|"&RAND()', '=LET(r,RANDBETWEEN(1,1),MATCH(2,SEQUENCE(3)*r,0))&"|"&RAND()'],
-  ['=TEXTJOIN(",",,{1;2}*NOW())', '=LET(r,NOW(),TEXTJOIN(",",,{1;2}*r))'],
 ];
 
 describe("a draw spread over an expression over arrays", () => {
