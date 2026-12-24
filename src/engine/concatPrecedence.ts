@@ -50,7 +50,7 @@ function topLevelOperands(expr: string): string[] {
 /** Where each top-level `( … )` group of `expr` opens and closes. */
 export function topLevelGroups(expr: string): { open: number; close: number }[] {
   const groups: { open: number; close: number }[] = [];
-  // Depth returns to 0 only through a top-level `(`, so a top-level `)` closes the last one still open.
+  // After a top-level `(` the depth stays positive until a top-level `)`, so that `)` closes the one still pending.
   const pending = { open: -1 };
   placesOf(expr).forEach((place, index) => {
     if (place.depth !== 0) return;

@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { concatOperands, placesOf, topLevelGroups } from "../../src/engine/concatPrecedence.ts";
+import { concatOperands, concatToSum, placesOf, topLevelGroups } from "../../src/engine/concatPrecedence.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
 const SEED = Number(process.env["CONCAT_GROUPS_SEED"] ?? Date.now() % 1_000_000);
@@ -12,6 +12,8 @@ const TRIALS = 20_000;
 const LONGEST = 24;
 const PIECES = ["(", ")", "(", ")", "(1)", '"', "'", "&", "^", "+", "1", "a", ",", " ", "\\", "x("];
 const SIBLINGS = 20_000;
+// Copying the pieces once per group shows within the budget only past this many groups.
+const TRANSLATED_SIBLINGS = 80_000;
 // A one-pass reading takes well under this on a loaded machine; a scan per group takes many times more.
 const BUDGET_MS = 5_000;
 
@@ -42,6 +44,13 @@ describe(`topLevelGroups (seed ${SEED})`, () => {
     assert.deepEqual(concatOperands(`${powers}&2`), [powers, "2"]);
     const joined = Array.from({ length: SIBLINGS }, () => "(1&2)").join("+");
     assert.equal(concatOperands(`${joined}&3`).length, 2 + 2 * SIBLINGS);
+    assert.ok(performance.now() - started < BUDGET_MS, `took ${Math.round(performance.now() - started)} ms`);
+  });
+
+  it("translates the inside of thousands of sibling groups at once, each as it is translated alone", () => {
+    const started = performance.now();
+    const joined = Array.from({ length: TRANSLATED_SIBLINGS }, () => "(1&2)").join("+");
+    assert.equal(concatToSum(joined), Array.from({ length: TRANSLATED_SIBLINGS }, () => `(${concatToSum("1&2")})`).join("+"));
     assert.ok(performance.now() - started < BUDGET_MS, `took ${Math.round(performance.now() - started)} ms`);
   });
 });
