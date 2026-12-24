@@ -10,18 +10,14 @@ const SIDE = 7;
 const SHOWN = 3;
 const FORMULA_COLUMN = 4;
 
-const blankGrid = (rows: number, cols: number): SourceCell[][] =>
-  Array.from({ length: rows }, () => Array.from({ length: cols }, (): SourceCell => ({ v: "" })));
+/** A grid of blank cells holding `filled` (keyed `row,col`, 0-based). */
+const gridOf = (filled: Readonly<Record<string, string | number>>): SourceCell[][] =>
+  Array.from({ length: SIDE }, (_, row) => Array.from({ length: SIDE }, (_, col): SourceCell => ({ v: filled[`${row},${col}`] ?? "" })));
 
 /** The cells `formula` fills from E1, three by three, on a workbook of Sheet1, My Sheet and Sheet2. */
 function spillOf(formula: string): CellValue[][] {
-  const own = blankGrid(SIDE, SIDE);
-  own[4]![5] = { v: "=1/0" };
-  own[5]![5] = { v: 3 };
-  own[0]![FORMULA_COLUMN] = { v: formula };
-  const mine = blankGrid(SIDE, SIDE);
-  mine[4]![2] = { v: "text" };
-  mine[0]![3] = { v: 2 };
+  const own = gridOf({ "4,5": "=1/0", "5,5": 3, [`0,${FORMULA_COLUMN}`]: formula });
+  const mine = gridOf({ "4,2": "text", "0,3": 2 });
   const [sheet] = calculateWorkbook([
     { name: "Sheet1", data: own },
     { name: "My Sheet", data: mine },
