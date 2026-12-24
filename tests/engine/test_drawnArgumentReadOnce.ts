@@ -52,6 +52,7 @@ const shapes = [
   "AGGREGATE(9,4,A1:A3,#)",
   "AGGREGATE(9,6,A1:A3,#)",
   "AGGREGATE(4,4,A1:A3,B1:B3,#)",
+  "AGGREGATE(2,4,A1:A3,#)",
 ];
 const drawn = [
   "RANDARRAY(3,1,-1,1)",
@@ -85,6 +86,8 @@ describe("a drawn table argument", () => {
     "MEDIAN(RANDARRAY(-1))",
     "AGGREGATE(9,4,A1:A3,RANDARRAY(2))",
     "AGGREGATE(9,6,A1:A3,RANDARRAY(1,1))",
+    "AGGREGATE(2,4,A1:A3,RANDARRAY(2))",
+    "AGGREGATE(2,6,A1:A3,RANDARRAY(1,1))",
   ].forEach((call) => {
     it(`draws once in =${call}`, () => assert.equal(drawsIn(`=${call}`), 1));
   });

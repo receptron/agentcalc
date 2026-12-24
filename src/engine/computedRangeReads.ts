@@ -220,6 +220,7 @@ export function withComputedRanges(context: EvaluatorContext, values: ReadonlyMa
     getRangeGrid: wholeTable(context.getRangeGrid, (value) => grid(blankElementsAsZero(value))),
     getRangeValues: wholeTable(context.getRangeValues, numericCells, true) ?? context.getRangeValues,
     getFilledRangeValues: wholeTable(context.getFilledRangeValues, filledCells, true),
+    getRangeNumbersKeepingBlanks: wholeTable(context.getRangeNumbersKeepingBlanks, numericCells, true),
     getRangeValuesRaw: wholeTable(context.getRangeValuesRaw, rawCells, true),
     getRangeValuesKeepingBlanks: wholeTable(context.getRangeValuesKeepingBlanks, rawCells, true),
     getCriteriaRangeCells: keptTable(context.getCriteriaRangeCells, (value) => calledCriteriaCells(cellsOf(value)), true),
