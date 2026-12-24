@@ -89,7 +89,8 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
-const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);
+/** Whether `arg` calls a function that answers anew each time it is calculated. */
+export const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew);
 
 /** Keeps a one-cell call operand's value (any shape for one that draws), calculated to decide how the call `name` is lifted, for the call's own
  *  reading of it: only where it is a whole argument (a reading of a larger one never asks for it), its text is written

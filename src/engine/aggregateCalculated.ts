@@ -8,7 +8,7 @@ import { calledNames } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { takesArgumentCount } from "./functionArity";
 import { closingBracket } from "./referenceCalls";
-import { DRAWS_A_CHART, keptCall } from "./computedRangeReads";
+import { DRAWS_A_CHART, drawsAnew, keptCall } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
 import { answersTable, functionRegistry } from "./registry";
 import { isUnion } from "./referenceAreas";
@@ -98,6 +98,10 @@ export function readsAsOneValue(text: string): boolean {
   if (calledNames(blanked).length === 0 || REFERENCE_SIGN.test(blanked) || isUnion(written) || answersTable(written)) return false;
   return keepsReading(written);
 }
+
+/** Whether `text` is a calculation that draws and answers a table, every name in it one `keepsReading` permits: each
+ *  reading of it is a new draw, and it may answer no reference, so its value is all a function reads of it. */
+export const isDrawnTable = (text: string): boolean => drawsAnew(text) && answersTable(text.trim()) && keepsReading(text);
 
 /** `value` written as the operand that reads as it: a number, text, logical or error; null for a table or none. */
 export function writtenValue(value: FormulaValue | undefined): string | null {

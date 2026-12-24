@@ -20,7 +20,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { answerOverNothing, namesCell, rangesWithout } from "../subtotalRanges";
-import { keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
+import { isDrawnTable, keepsReading, readsAsOneValue, isCellFreeChoice, writtenValue } from "../aggregateCalculated";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
@@ -77,6 +77,13 @@ const constantElement = (value: CellValue): string => (typeof value === "boolean
  *  reads `arg` (aggregateCalculated.ts), so it is not calculated again; else `arg` as written. */
 const asHanded = (arg: string, value: FormulaValue): string[] => [(readsAsOneValue(arg) ? writtenValue(value) : null) ?? arg];
 
+/** A calculated one value as handed (`asHanded`); a drawn table that answered one cell as that one-cell table, so the
+ *  function does not draw it again. */
+function oneCellHanded(arg: string, value: FormulaValue): string[] {
+  const written = isDrawnTable(arg) ? writtenValue(value) : null;
+  return written === null ? asHanded(arg, value) : [`{${written}}`];
+}
+
 /** A calculated argument (`A1:A3*2`) with its errors gone, as an array constant; as written when the options keep
  *  errors or it answers no table. `known` is the value it was already calculated to, used where it reads as one value
  *  and, with errors left out, where it is a table, which is written as its kept values either way. */
@@ -84,7 +91,7 @@ function withoutErrors(arg: string, context: FunctionContext, options: Aggregate
   const reused = known !== undefined && readsAsOneValue(arg) ? known : undefined;
   if (!options.skipErrors || !context.evaluateValue) return reused === undefined ? [arg] : asHanded(arg, reused);
   const value = reused ?? (isCellArray(known) ? known : context.evaluateValue(arg));
-  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : asHanded(arg, value);
+  if (!isCellArray(value)) return isSpreadsheetErrorValue(value) ? [] : oneCellHanded(arg, value);
   const kept = cellsOf(value).filter((cell) => !isSpreadsheetErrorValue(cell));
   return kept.length === 0 ? [] : [`{${kept.map(constantElement).join(",")}}`];
 }
@@ -145,7 +152,10 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
  *  keeps its reading ahead, whose timing may decide a spill, a diagnostic or a chart. */
 function readingUnused(functionNumber: number, args: string[]): boolean {
   const text = args[K_INDEX];
-  if (takesArrayAndK(functionNumber) || text === undefined || !argumentIsUndecided(text) || keepsReading(text)) return false;
+  if (takesArrayAndK(functionNumber) || text === undefined || !argumentIsUndecided(text)) return false;
+  // A drawn table is read by the inner function in its turn, as bound by LET; read ahead it would draw out of order.
+  if (isDrawnTable(text)) return true;
+  if (keepsReading(text)) return false;
   const others = args.filter((_, index) => index >= LEADING_ARGS && index !== K_INDEX);
   return isCellFreeChoice(text) && others.every((arg) => arg.trim() === "" || isSoleReference(arg.trim()));
 }
