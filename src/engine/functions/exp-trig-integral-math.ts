@@ -3,11 +3,26 @@
  * e^u·(cos v + i·sin v) is e^(b + id)·e^(kx), and ∫p·e^(kx) = e^(kx)·Σⱼ (−1)ʲ p⁽ʲ⁾·wʲ⁺¹ for w = 1/k = (a − ic)/(a² + c²)
  * (by parts repeated). With R + iI that sum, ∫p·e^u·cos v = e^u·(R·cos v − I·sin v) and ∫p·e^u·sin v =
  * e^u·(R·sin v + I·cos v). For p = 1 these are e^u·(a·sin v − c·cos v)/(a² + c²) and e^u·(c·sin v + a·cos v)/(a² + c²).
+ * For SINH(u) or COSH(u) in place of EXP(u), e^u and e^(−u) are each taken so, and e^(±u) = cosh u ± sinh u gives
+ * ∫p·sinh(u)·trig(v) = cosh u·(W₊ − W₋)/2 + sinh u·(W₊ + W₋)/2 (the halves swapped for cosh), W± the pair for slope ±a.
  * Every coefficient is an exact fraction. Pure.
  */
 
 import type { Fraction } from "./rational-math";
-import { add, divide, isZero, multiply, negate, ONE, polyAdd, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
+import {
+  add,
+  divide,
+  fraction,
+  isZero,
+  multiply,
+  negate,
+  ONE,
+  polyAdd,
+  polyDerivative,
+  polyScale,
+  subtract,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
 
 export type TrigName = "SIN" | "COS";
 
@@ -48,4 +63,44 @@ export function expTrigPolynomials(p: RationalPolynomial, a: Fraction, c: Fracti
     };
   }, start);
   return trig === "SIN" ? { norm, sine: real, cosine: imaginary } : { norm, sine: polyScale(imaginary, negate(ONE)), cosine: real };
+}
+
+export type HyperbolicName = "SINH" | "COSH";
+
+/** S(x) and C(x) of one hyperbolic factor's part, S(x)·SIN(v) + C(x)·COS(v). */
+export interface WavePair {
+  sine: Fraction[];
+  cosine: Fraction[];
+}
+
+export interface HyperbolicTrigPolynomials {
+  /** a² + c². */
+  norm: Fraction;
+  /** The factor of COSH(u). */
+  cosh: WavePair;
+  /** The factor of SINH(u). */
+  sinh: WavePair;
+}
+
+const HALF = fraction(1n, 2n);
+
+const halfCombination = (rising: WavePair, falling: WavePair, sign: Fraction): WavePair => ({
+  sine: polyScale(polyAdd(rising.sine, polyScale(falling.sine, sign)), HALF),
+  cosine: polyScale(polyAdd(rising.cosine, polyScale(falling.cosine, sign)), HALF),
+});
+
+/** The pairs in ∫p·hyperbolic(u)·trig(v) = COSH(u)·(…) + SINH(u)·(…), for slopes a of u and c of v; null when both are 0. */
+export function hyperbolicTrigPolynomials(
+  p: RationalPolynomial,
+  a: Fraction,
+  c: Fraction,
+  trig: TrigName,
+  hyperbolic: HyperbolicName,
+): HyperbolicTrigPolynomials | null {
+  const rising = expTrigPolynomials(p, a, c, trig);
+  const falling = expTrigPolynomials(p, negate(a), c, trig);
+  if (rising === null || falling === null) return null;
+  const sum = halfCombination(rising, falling, ONE);
+  const difference = halfCombination(rising, falling, negate(ONE));
+  return hyperbolic === "SINH" ? { norm: rising.norm, cosh: difference, sinh: sum } : { norm: rising.norm, cosh: sum, sinh: difference };
 }
