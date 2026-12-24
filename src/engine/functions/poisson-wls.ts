@@ -10,10 +10,10 @@ import { functionRegistry, requiredArg, toNumber, type FunctionContext, type Fun
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { gridArg } from "./linest";
-import { logitDesign, zSummary, type LogitFit } from "./logit-math";
+import { logitDesign, zSummary } from "./logit-math";
 import { choiceAt, olsData, type OlsData } from "./ols";
 import { olsSummary, withoutHeader } from "./ols-math";
-import { nearOneExponent, scaleExponent } from "./pairScale";
+import { nearOneExponent } from "./pairScale";
 import { fitPoisson, isCountOutcome, poissonRows } from "./poisson-math";
 import { asRegressionFailure } from "./regressionFailure";
 import type { CovarianceChoice } from "./robust-covariance-args";
@@ -29,17 +29,6 @@ export const shown = (table: CellValue[][], summary: boolean, rows: number): Cel
 
 export const coefficientCount = ({ names, withConstant }: OlsData): number => names.length + (withConstant ? 1 : 0);
 
-/** The fit with every x at a power of two near 1, so it settles alike in any units; where that puts a count's
- *  information past the doubles' range, the fit at the columns' own scale, whose range differs. */
-function poissonFit(read: OlsData): Read<ReturnType<typeof logitDesign> & { fit: LogitFit }> {
-  return [nearOneExponent, scaleExponent].reduce<Read<ReturnType<typeof logitDesign> & { fit: LogitFit }>>((found, exponentOf) => {
-    if (!isSpreadsheetErrorValue(found)) return found;
-    const design = logitDesign(read.data.ys, read.data.columns, read.withConstant, exponentOf);
-    const fit = fitPoisson(design.data);
-    return isSpreadsheetErrorValue(fit) ? fit : { ...design, fit };
-  }, NUM_ERROR);
-}
-
 // POISSON.REG(known_y, [known_x], [const], [has_header], [summary])
 const poissonHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 3);
@@ -47,9 +36,9 @@ const poissonHandler: FunctionHandler = (args, context) => {
   const summary = summaryArg(args, context, 4);
   if (isSpreadsheetErrorValue(summary)) return summary;
   if (!isCountOutcome(read.data.ys)) return NUM_ERROR;
-  const fitted = poissonFit(read);
-  if (isSpreadsheetErrorValue(fitted)) return fitted;
-  const { data, exponents, fit } = fitted;
+  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant, nearOneExponent);
+  const fit = fitPoisson(data);
+  if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, poissonRows(data, fit));
   return shown(table, summary, coefficientCount(read));
 };

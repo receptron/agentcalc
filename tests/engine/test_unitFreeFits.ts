@@ -310,7 +310,14 @@ const DEEPER_COUNTS: [number, number[]][] = [
   [1e-316, [1, 5, 5242880]],
   [1e-320, [1, 1000]],
 ];
-const TWO_COLUMN_UNITS = [2, 3, 4, 5, 6, 16];
+const TWO_COLUMN_UNITS = [1, 2, 3, 4, 5, 6, 16, 1e50];
+const SECOND_UNITS = [1, 1e50];
+// A second column of count c on its own row: the two columns' supports are disjoint, so each keeps its closed form.
+const DISJOINT_COUNTS = [1, 1500];
+const DISJOINT_UNIT = 1e9;
+const SEPARATED_UNITS = [1, 1e12];
+// ln 1 = 0 reached by iteration: within a few roundings of 0 in the column's units.
+const ZERO_SLOPE_TOLERANCE = 1e-12;
 
 /** POISSON.REG's slope and SE against the closed form ln(y)/s and 1/(s·√(n·y)) for n informative rows of count y. */
 function expectSubnormalFit(rows: number[][], count: number, scale: number, informative: number): void {
@@ -353,16 +360,45 @@ describe("POISSON.REG over counts whose information passes the doubles", () => {
         ),
       ),
     );
-    TWO_COLUMN_UNITS.forEach((scale) => {
-      const rows = [
-        [SUBNORMAL_COUNT, scale, 0],
-        [1, 0, 1],
-        [1, 0, 0],
-      ];
-      expectSubnormalFit(rows, SUBNORMAL_COUNT, scale, 1);
-      const second = spilledBeside("=POISSON.REG(A1:A3,B1:C3,FALSE)", rows)[2] ?? [];
-      assert.deepEqual([second[1], second[Z_TABLE.error ?? 0]], [0, 1], `${scale}: ${JSON.stringify(second)}`);
-    });
+    TWO_COLUMN_UNITS.forEach((scale) =>
+      SECOND_UNITS.forEach((unit) => {
+        const rows = [
+          [SUBNORMAL_COUNT, scale, 0],
+          [1, 0, unit],
+          [1, 0, 0],
+        ];
+        expectSubnormalFit(rows, SUBNORMAL_COUNT, scale, 1);
+        const [, slope, error] = spilledBeside("=POISSON.REG(A1:A3,B1:C3,FALSE)", rows)[2] ?? [];
+        const fits = Math.abs(Number(slope) * unit) <= ZERO_SLOPE_TOLERANCE && isNear(Number(error) * unit, 1, RELATIVE_TOLERANCE);
+        assert.ok(fits, `${scale}, ${unit}: ${slope}, ${error}`);
+      }),
+    );
+    DISJOINT_COUNTS.forEach((count) =>
+      expectSubnormalFit(
+        [
+          [DEEPER_COUNTS[1]?.[0] ?? 0, DISJOINT_UNIT, 0],
+          [count, 0, 1],
+          [1, 0, 0],
+        ],
+        DEEPER_COUNTS[1]?.[0] ?? 0,
+        DISJOINT_UNIT,
+        1,
+      ),
+    );
+  });
+
+  it("is #NUM! for a count of 0 that only an infinite slope reaches, in any units", () => {
+    SEPARATED_UNITS.forEach((scale) =>
+      assert.equal(
+        spilledBeside("=POISSON.REG(A1:A3,B1:B3,FALSE)", [
+          [0, scale],
+          [1, 0],
+          [1, 0],
+        ])[0]?.[0],
+        "#NUM!",
+        `${scale}`,
+      ),
+    );
   });
 
   it("answers the error of identical subnormal counts", () => {
