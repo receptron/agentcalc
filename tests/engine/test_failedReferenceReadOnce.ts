@@ -26,6 +26,13 @@ function drawnBelow(formula: string, draws: readonly number[]): { answer: CellVa
   }
 }
 
+/** Everything `formula` below A1:A4 holding 1 to 4 spills, row by row. */
+function spilledBelow(formula: string): CellValue[][] {
+  const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return (sheet?.data.slice(data.length - 1) ?? []).map((row) => row.filter((cell) => cell !== null && cell !== ""));
+}
+
 const answered = (answer: CellValue, draws: number): { answer: CellValue; draws: number } => ({ answer, draws });
 
 describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
@@ -45,7 +52,7 @@ describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
     assert.deepEqual(drawnBelow(area, [HIGH, LOW]), answered("#REF!", 1));
     assert.deepEqual(drawnBelow(area, [LOW, HIGH]), answered(3, 1));
   });
-  it("a choice deciding no argument answers its error from the one draw", () => {
+  it("a choice deciding no argument answers its error from the one draw (as on main)", () => {
     const formula = "=AGGREGATE(14,4,A1:A4,CHOOSE(IF(RAND()>0.2,5,1),A2))";
     assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), answered("#VALUE!", 1));
     assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), answered(3, 1));
@@ -55,5 +62,11 @@ describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
     assert.deepEqual(drawnBelow("=AGGREGATE(14,6,A1:A4,OFFSET(A1,{-1,1},0))", []), answered("#VALUE!", 0));
     assert.deepEqual(drawnBelow("=AGGREGATE(9,6,A1:A4,INDEX(A1:A4,{1,9}))", []), answered(11, 0));
     assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IF(RAND()>0.2,XX!A1,A1))", [HIGH]), answered("#REF!", 0));
+  });
+  it("keeps calculating k as a value where the failed call lifts or a LET named it", () => {
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,INDEX(A1:A4,A1:A3))"), [[4], [3], [2]]);
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,INDEX((A1,A2),{1,2},1,3))"), [["#VALUE!", "#VALUE!"]]);
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,LET(x,,IF(ISBLANK(x),1,#N/A)))"), [[4]]);
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,LET(x,,INDEX(A1:A4,x)))"), [[4], [3], [2], [1]]);
   });
 });

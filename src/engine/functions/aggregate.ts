@@ -133,7 +133,7 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
   if (text === undefined || text.trim() === "" || isSoleReference(text.trim())) return null;
   const reading = referenced(text, context);
   if (reading.kind === "value") return { text, kind: reading.kind, value: reading.value, decided: text };
-  // An error the calculation answered or a reference named is the value k was read as; a throw is read again.
+  // An error the calculation answered, or a reference call over single values named, is the value k was read as.
   const value = reading.kind === "error" && reading.returned ? reading.error : undefined;
   return { text, kind: reading.kind, value, decided: reading.read };
 }
