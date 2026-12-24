@@ -90,7 +90,7 @@ describe("the bodies outside INTEG.TEXT's substitution rule", () => {
       "x*SEC(x^2)^2",
       "x*LN(x^2 + 1)",
       "x/EXP(x^2)",
-      "x/(x^4 + 1)",
+      "x/(x^4 + x + 1)",
       "(x - x)*EXP(x^2)",
       "x*EXP(y*x^2)",
       "x*EXP(x^2 + SIGN(x))",
