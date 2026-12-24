@@ -20,17 +20,19 @@ area_num for its error, then sees the positions lift and leaves the call to be t
     A first design kept values per function call and by text alone; review found a call written alike elsewhere taking
     them (another argument, a mode resolved into the same text, a text literal), so the handoff was narrowed to one
     argument of one reader.
-- `referenceCalls.ts`: where the positions lift, `pickedIndexReference` takes a value an earlier reading of the same
-  call left in scope, or reads the area, and keeps it once the reading found no error. The area is still read first,
-  so the error a caller answers is unchanged (skipping the reading turns `ROWS(…,3)`'s `#REF!` into 1). An area written
-  as a plain number, which the element-by-element call never reads, is not kept.
+- `referenceCalls.ts`: INDEX lifting over its positions goes to `liftedIndexReference`, which keeps the area its
+  reading found once that reading found no error; `areaNumberAt` reads the area, taking first a value an earlier reading
+  of the same call left in scope. The area is still read first, so the error a caller answers is unchanged (skipping
+  the reading turns `ROWS(…,3)`'s `#REF!` into 1). An area written as a plain number, which the element-by-element call
+  never reads, is not kept. INDEX at fixed positions keeps main's path through `pickedIndexReference`, so a chain of
+  cells through it costs no more stack.
 - `evaluator.ts`: the lifted call's `evaluate` takes a value kept for that call and argument, the last argument written
   alike when two are, before calculating it.
 
 ## Left out
 
 - Readers that read and calculate the argument in separate places, or read other arguments in between (`OFFSET`,
-  `TRIMRANGE`), keep nothing and draw as on main.
+  `TRIMRANGE`), keep nothing and draw as on main, as do readers that open no scope (`ROW`, `COLUMN`, `SINGLE`).
 - An area that reads ahead to an error is kept by no one, since that error is then the answer for most readers; where a
   reader still takes the call element by element (AGGREGATE's k with area 0) it is drawn again, as on main.
 - A range ending in the call (`A1:INDEX(…)`, which answers `#VALUE!`), positions written as a bare range
