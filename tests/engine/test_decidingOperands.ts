@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { noteDirectOperands, notingAttempt, type NotedOperand } from "../../src/engine/decidingOperands.ts";
+import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
+import "../../src/engine/index.ts";
+import { handsDecidingOperands } from "../../src/engine/functions/chosenArgument.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
+
+const TABLE: FormulaValue = [[1, 2]];
+const operand = (text: string, start: number): ArrayOperand => ({ kind: "call", start, end: start + text.length, text });
+
+/** What a deciding argument `text`, written at `start`, notes while `evaluate` runs inside it for the cell `cell`. */
+function notedWhile(cell: { row: number; col: number }, text: string, start: number, evaluate: () => void): NotedOperand[] {
+  const noted: NotedOperand[] = [];
+  const starts = [start];
+  notingAttempt({ cell, starts, noted, wholeCall: () => null }, () => (evaluate(), 0))(text, 0);
+  return noted;
+}
+
+describe("noteDirectOperands", () => {
+  const cell = { row: 0, col: 0 };
+  const text = "SEQUENCE(1,2)>0";
+
+  it("notes a direct call operand at its place in the choice", () => {
+    const noted = notedWhile(cell, text, 3, () => noteDirectOperands(` ${text}`, [operand("SEQUENCE(1,2)", 1)], [TABLE], cell));
+    assert.deepEqual(noted, [{ place: 3, text: "SEQUENCE(1,2)", value: TABLE }]);
+  });
+
+  it("notes nothing for another cell, other text, a later evaluation, one value, or no decision under way", () => {
+    const other = { row: 1, col: 0 };
+    assert.deepEqual(
+      notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand("SEQUENCE(1,2)", 0)], [TABLE], other)),
+      [],
+    );
+    assert.deepEqual(
+      notedWhile(cell, text, 3, () => noteDirectOperands("SEQUENCE(1,2)<0", [operand("SEQUENCE(1,2)", 0)], [TABLE], cell)),
+      [],
+    );
+    const twice = notedWhile(cell, text, 3, () => {
+      noteDirectOperands(text, [], [], cell);
+      noteDirectOperands(text, [operand("SEQUENCE(1,2)", 0)], [TABLE], cell);
+    });
+    assert.deepEqual(twice, []);
+    assert.deepEqual(
+      notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand("SEQUENCE(1,1)", 0)], [[[1]]], cell)),
+      [],
+    );
+    assert.doesNotThrow(() => noteDirectOperands(text, [operand("SEQUENCE(1,2)", 0)], [TABLE], cell));
+  });
+});
+
+describe("handsDecidingOperands", () => {
+  it("is a whole choosing call with a call in a deciding place", () => {
+    ["IF(SEQUENCE(1,2)>0,1,0)", " IFERROR(RANDARRAY(1,A2),0) ", "IFS(FALSE,1,SEQUENCE(2)>1,2)"].forEach((arg) =>
+      assert.equal(handsDecidingOperands(arg), true, arg),
+    );
+  });
+
+  it("is not an expression that starts with one, a choice deciding on values, or another call", () => {
+    [
+      "IF(SEQUENCE(1,2)>0,1,0)+A2",
+      "IF(SEQUENCE(1,2)>0,1,0)+SUM(A2)",
+      "IF(A1,1,0)",
+      "IF(A1:A2>0,1,0)",
+      "SUM(SEQUENCE(2))",
+      "(IF(SEQUENCE(1,2)>0,1,0))",
+      "",
+    ].forEach((arg) => assert.equal(handsDecidingOperands(arg), false, arg));
+  });
+});

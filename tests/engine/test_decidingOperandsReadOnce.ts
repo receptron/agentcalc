@@ -1,0 +1,142 @@
+// A choosing call decided by a table that a call operand answers (`IF(RANDARRAY(1,A2)<0.2,1,2)`) is taken element by
+// element over its operands after the decision: the operands the decision calculated are taken there, not calculated
+// again, so a draw is drawn once (#279).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
+import type { CellArray, CellValue } from "../../src/engine/types.ts";
+
+const FIRST: CellArray = [[0.1, 0.9]];
+const SECOND: CellArray = [[0.9, 0.1]];
+const UNEVEN: CellArray = [[0.8, 0.7]];
+const PINNED_SQUARE = { answer: [[4]], draws: 2 };
+const PINNED_REWRITE = { answer: [[3, 3]], draws: 2 };
+
+/** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
+function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
+  const randArray = functionRegistry.get("RANDARRAY");
+  assert.ok(randArray);
+  const queue = [...tables];
+  const drawn = { count: 0 };
+  const scripted: FunctionDefinition = { ...randArray, handler: () => ((drawn.count += 1), queue.shift() ?? 0) };
+  functionRegistry.register(scripted);
+  try {
+    const data = [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }], [{ v: 4 }], [{ v: formula }]];
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+    const rows = sheet?.data.slice(data.length - 1) ?? [];
+    return { answer: rows.map((row) => row.filter((cell) => cell !== null && cell !== "")), draws: drawn.count };
+  } finally {
+    functionRegistry.register(randArray);
+  }
+}
+
+const once = (answer: CellValue[][]): { answer: CellValue[][]; draws: number } => ({ answer, draws: 1 });
+
+describe("a choice decided by a table a call operand answers takes that operand once", () => {
+  it("AGGREGATE's k answers from the first table", () => {
+    const k = "IF(RANDARRAY(1,A2)<0.2,1,2)";
+    assert.deepEqual(drawnBelow(`=AGGREGATE(14,4,A1:A4,${k})`, [FIRST, SECOND]), once([[4, 3]]));
+    assert.deepEqual(drawnBelow(`=AGGREGATE(14,6,A1:A4,${k})`, [SECOND, FIRST]), once([[3, 4]]));
+  });
+
+  it("a later IFS or SWITCH condition the decision reaches is drawn once", () => {
+    assert.deepEqual(drawnBelow("=SUM(IFS(FALSE,1,RANDARRAY(1,2)<0.2,1,TRUE,2))", [FIRST, SECOND]), once([[3]]));
+    assert.deepEqual(drawnBelow("=SUM(SWITCH(1,2,3,RANDARRAY(1,2)<0.2,1,2))", [FIRST, SECOND]), once([[4]]));
+  });
+
+  it("two choices written alike draw once each", () => {
+    const k = "IF(RANDARRAY(1,A2)<0.2,1,2)";
+    assert.deepEqual(drawnBelow(`=SUM(${k},${k})`, [FIRST, SECOND]), { answer: [[6]], draws: 2 });
+  });
+
+  it("the same operand written outside the choice draws its own", () => {
+    const formula = "=SUM(IF(RANDARRAY(1,A2)<0.2,1,2))+SUM(RANDARRAY(1,A2))";
+    assert.deepEqual(drawnBelow(formula, [FIRST, SECOND]), { answer: [[4]], draws: 2 });
+  });
+
+  it("a decision one value settles keeps nothing for the operand written again", () => {
+    const formula = "=SUM(IF(INDEX(RANDARRAY(1,A2),1,1)<0.2,1,2))+SUM(RANDARRAY(1,A2))";
+    assert.deepEqual(drawnBelow(formula, [FIRST, SECOND]), { answer: [[2]], draws: 2 });
+  });
+
+  it("a one-cell table is decided as before", () => {
+    const cells: CellArray[] = [[[0.1]], [[0.9]], [[0.1]]];
+    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,1)<0.2,1,2))", cells).draws, cells.length);
+  });
+});
+
+describe("a decision's operands are taken only by their own occurrence", () => {
+  const drawn = "RANDARRAY(1,A2)";
+
+  it("an operand another cell calculates while the decision reads it is not the choice's", () => {
+    const choice = "=SUM(IF(SEQUENCE(1,2,%)>0,SEQUENCE(1,2,ROW()),0))";
+    const sheets = (other: string) => [
+      { name: "S", data: [[{ v: choice.replace("%", other) }], [{ v: "=SUM(SEQUENCE(1,2,ROW())+0)" }]] },
+      { name: "T", data: [[{ v: 1 }], [{ v: "=SUM(SEQUENCE(1,2,ROW())+0)" }]] },
+    ];
+    ["A2", "T!A2"].forEach((other) => assert.deepEqual(new SpreadsheetEngine().calculateWorkbook(sheets(other))[0]?.data[0], [3], other));
+  });
+
+  it("an operand written again elsewhere in the choice draws its own", () => {
+    assert.deepEqual(drawnBelow(`=SUM(IF(SORT(${drawn}+0)>0,${drawn},0))`, [FIRST, UNEVEN]), { answer: [[1.5]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=SUM(IFS(FALSE,${drawn},${drawn}<0.2,1,TRUE,2))`, [FIRST, UNEVEN]), { answer: [[3]], draws: 2 });
+  });
+
+  it("an argument's place is the one the choice is evaluated with, however its text is bracketed", () => {
+    const repeated = `=SUM(IFS(FALSE,[1,0,2],${drawn}<0.2,1,${drawn}<0.2,2,TRUE,3))`;
+    assert.deepEqual(drawnBelow(repeated, [FIRST, UNEVEN]), PINNED_SQUARE);
+  });
+
+  it("a deciding argument that is the call itself, bare or in brackets, is drawn once", () => {
+    [drawn, `(${drawn})`, ` ( (${drawn}) ) `].forEach((whole) =>
+      assert.deepEqual(drawnBelow(`=SUM(IFERROR(${whole},0))`, [FIRST, SECOND]), once([[1]]), whole),
+    );
+  });
+
+  it("a choice rewritten before it is taken element by element is handed nothing, and draws as before", () => {
+    const rewritten = `=AGGREGATE(14,4,A1:A4,IF(${drawn}<0.2,INDEX(A1:A4,1),2))`;
+    assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), PINNED_REWRITE);
+  });
+});
+
+const DECIDERS = [
+  "RANDARRAY(1,A2)<0.2",
+  "1/(RANDARRAY(1,A2)<0.2)",
+  "RANDARRAY(1,A2)<#N/A",
+  "RANDARRAY(1,2,0,1)<0.2",
+  "RANDARRAY(1,A2)",
+  " ( (RANDARRAY(1,A2)) ) ",
+];
+const CHOOSERS: readonly ((decider: string, x: string, y: string) => string)[] = [
+  (d, x, y) => `IF(${d},${x},${y})`,
+  (d, x) => `IFERROR(${d},${x})`,
+  (d, x) => `IFNA(${d},${x})`,
+  (d, x, y) => `IFS(${d},${x},TRUE,${y})`,
+  (d, x, y) => `CHOOSE((${d})+1,${x},${y})`,
+  (d, x, y) => `SWITCH(${d},TRUE,${x},${y})`,
+];
+const BRANCHES: readonly (readonly [string, string])[] = [
+  ["1", "2"],
+  ["A1", "A2:A3"],
+  ['"t"', "TRUE"],
+  ["#N/A", "{1,2}"],
+];
+const READERS = ["=AGGREGATE(14,4,A1:A4,_)", "=AGGREGATE(9,6,_)", "=SUM(_)", "=COUNT(_)", "=ISREF(_)", "=ROWS(_)", "=AREAS(_)", "=_"];
+
+describe("a choice decided by a table a call operand answers answers from its first draw, whatever reads it", () => {
+  it("answers as a RANDARRAY answering the first table every time, from one draw", () => {
+    DECIDERS.forEach((decider) =>
+      CHOOSERS.forEach((choose) =>
+        BRANCHES.forEach(([x, y]) =>
+          READERS.forEach((reader) => {
+            const formula = reader.replace("_", choose(decider, x, y));
+            const scripted = drawnBelow(formula, [FIRST, SECOND]);
+            assert.deepEqual(scripted, once(drawnBelow(formula, [FIRST, FIRST, FIRST]).answer), formula);
+          }),
+        ),
+      ),
+    );
+  });
+});
