@@ -20,6 +20,7 @@ const LONGEST = 6;
 const RELATIVE_TOLERANCE = 2 ** -44;
 // Two routes that each cancel terms in doubles agree to the size of the series, not of each coefficient.
 const ROUTE_TOLERANCE = 2 ** -36;
+const MOST_ANSWERED = 0.95;
 const START_POWERS = [0, 1, 2];
 const LATER_DECADES = [-3, -1, 0, 1];
 
@@ -30,17 +31,24 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1+1E308*x)^(1+x)),0,2)", [1, 1e308, 1e308]],
   ["=TAYLOR(LAMBDA(x,(0.25+x)^(1+1.5E308*x^2)),0,2)", [0.25, 1, -5.19860385419959e307]],
   ["=TAYLOR(LAMBDA(x,(0.25+x)^(2+1.5E308*x)),0,1)", [0.0625, -1.2996509635498976e307]],
+  ["=TAYLOR(LAMBDA(x,(0.5+1E155*x)^(1+1E-5*x)),0,3)", [0.5, 1e155, 3.068528194400547e149, 1.0000000000000001e305]],
 ];
 
-// #NUM! on purpose. The first's x² coefficient lies past the largest double (mpmath: inf). The rest are outside the
-// permitted list, whatever a recovery would give: an exponent starting at 1/2; a power another rule reads; an
-// exponent whose slope a rounded quotient formed; a base starting at 0; a parameter spelled
-// POWER, which shadows the function.
+// #NUM! on purpose. The first's x² coefficient lies past the largest double (mpmath: inf). In the next two the
+// factored route's doubles stay finite but are wrong, the slope cancelled (mpmath −9.32524315160453E−17) or
+// underflowed, and its bound does not vouch for them. The rest are outside the permitted list, whatever a recovery
+// would give: an exponent starting at 1/2; a power another rule reads; an exponent whose slope a rounded quotient
+// formed; a base a rounded quotient formed; a point other than 0; a base starting at 0; a parameter spelled POWER,
+// which shadows the function.
 const REFUSED = [
   "=TAYLOR(LAMBDA(x,(0.25+x)^(1+1.5E308*x)),0,2)",
+  "=TAYLOR(LAMBDA(x,(0.1+x+1E307*x^2)^(2+8.68588963806504*x)),0,2)",
+  "=TAYLOR(LAMBDA(x,(1E-170-1E138*x)^(2+4E305*x)),0,1)",
   "=TAYLOR(LAMBDA(x,(0.25+x)^(0.5+1.5E308*x)),0,1)",
   "=TAYLOR(LAMBDA(x,0.5*(0.25+x)^(1+1.5E308*x)),0,1)",
   "=TAYLOR(LAMBDA(x,(0.25+x)^(1+(1.6E308/1.1)*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,(0.25+x/1.1)^(1+1.5E308*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,(0.05*x)^(8E307*x-8E307*x^2+1)),1,1)",
   "=TAYLOR(LAMBDA(x,(x)^(1+1.5E308*x)),0,1)",
   "=TAYLOR(LAMBDA(power,POWER(0.25+power,1+1.5E308*power)),0,1)",
 ];
@@ -104,15 +112,28 @@ const coefficient = (random: Random): number => (random() < 1 / 2 ? -1 : 1) * (1
 const seriesOf = (random: Random, start: number, length: number): number[] => Array.from({ length }, (_, k) => (k === 0 ? start : coefficient(random)));
 
 describe("TAYLOR's factored variable power on ordinary series", () => {
-  it(`agrees with the plain EXP(g·LN f) route (seed ${SEED})`, () => {
-    forTrials(SEED, TRIALS, (random) => {
+  it(`agrees with the plain EXP(g·LN f) route where it answers, and answers most (seed ${SEED})`, () => {
+    const answered = forTrialsCount(SEED, TRIALS, (random) => {
       const length = 2 + Math.floor(random() * (LONGEST - 1));
       const [base, exponent] = [seriesOf(random, 1 / 2 + random() * 2, length), seriesOf(random, pick(random, START_POWERS), length)];
       const [plain, factored] = [power(base, exponent), recoveredVariablePower(base, exponent)];
       const label = `seed ${SEED}: ${JSON.stringify([base, exponent])}`;
-      assert.ok(Array.isArray(plain) && factored !== null, `${label}: ${JSON.stringify([plain, factored])}`);
+      assert.ok(Array.isArray(plain), label);
+      if (factored === null) return false;
       const size = Math.max(1, ...plain.map(Math.abs));
       plain.forEach((value, k) => assert.ok(Math.abs(value - (factored[k] ?? Number.NaN)) <= ROUTE_TOLERANCE * size, `${label} at k = ${k}`));
+      return true;
     });
+    // The route declines where cancellation leaves its bound above the limit; that must stay the exception.
+    assert.ok(answered >= MOST_ANSWERED * TRIALS, `seed ${SEED}: answered ${answered} of ${TRIALS}`);
   });
 });
+
+/** The trials for which `trial` returned true. */
+function forTrialsCount(seed: number, trials: number, trial: (random: Random) => boolean): number {
+  const counted = { answered: 0 };
+  forTrials(seed, trials, (random) => {
+    counted.answered += trial(random) ? 1 : 0;
+  });
+  return counted.answered;
+}

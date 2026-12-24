@@ -59,11 +59,12 @@ cancel, as in `(1+1E308*x)^(1+x)`.
 - `taylor-variable-power-math.ts`: with m = g₀ ∈ {0, 1, 2}, f^g = f^m · EXP((g − m)·LN f). The exponential starts at
   exactly 1, and the cancelling terms are never formed. LN f, (g − m)·LN f, its EXP, f^m and the product are built
   interleaved on `rangeKeptParts`, each step taking the bounds of the steps before it, and only the product is taken.
+  No plain value is offered, so every coefficient comes from the bounded route: this route's own doubles can be finite
+  and still wrong, by cancellation or underflow (review round 1).
 - `taylor-mode.ts`: tried only when the plain answer is an error, for a root `^` or `POWER` of two exact polynomials at
   0 (the same gate as the sine and cosine recovery), so every answer the plain route gives is kept.
 - Not covered: a power another rule reads, a start of g that is no whole number up to 2, a point other than 0. The
-  underflow side is #582, and a constant power whose start's power underflows is #584; the second also keeps a power
-  at a tiny point other than 0 out of reach of a formula-level test of the point gate.
+  underflow side is #582, and a constant power whose start's power underflows is #584.
 
 ## Left for #169
 

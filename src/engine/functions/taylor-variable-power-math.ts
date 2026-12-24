@@ -4,7 +4,7 @@
  * exactly 1, and the terms of order (LN f)² that the plain route sums and cancels are never formed. Five series are
  * built interleaved on the bounded scaled route, step 5k + s for coefficient k of the s-th:
  *   L = LN f, E = (g − m)·L, Q = EXP E, P = f^m, H = P·Q,
- * each step reading the bounds of the ones before it, and only H is taken, where every one of its lost coefficients is
+ * each step reading the bounds of the ones before it, and only H is taken, where every one of its coefficients is
  * vouched for. f and g are taken as exact: the caller admits only exact polynomials at 0. Pure.
  */
 
@@ -67,30 +67,12 @@ const factoredTerms =
     return (steps[series] ?? steps[ANSWER])();
   };
 
-/** LN f's step k: ln f₀ within an ulp, then (k f_k − Σ j l_j f_{k−j}) / k / f₀. */
+/** LN f's step k: ln f₀ within an ulp (as lnSeries takes Math.log to be; ECMAScript leaves it approximate), then (k f_k − Σ j l_j f_{k−j}) / k / f₀. */
 function logStep(base: Series, k: number, log: (j: number) => Bounded): ScaledStep {
   const f0 = at(base, 0);
   if (k === 0) return { products: [[rounded(scaledOf(Math.log(f0)), Number.EPSILON)]], divisors: [] };
   const rest = indices(k - 1).map((i) => [exact(-(i + 1)), log(i + 1), exact(at(base, k - i - 1))]);
   return { products: [[exact(k), exact(at(base, k))], ...rest], divisors: [k, f0] };
-}
-
-/** The same five series in plain doubles, interleaved. */
-function plainInterleaved({ base, shifted, startPower }: PowerInputs): number[] {
-  const length = base.length;
-  const sum = (count: number, term: (j: number) => number): number => indices(count).reduce((total, j) => total + term(j), 0);
-  const [log, exponent, exponential, basePower, answer]: number[][] = [[], [], [], [], []];
-  indices(length).forEach((k) => {
-    const f0 = at(base, 0);
-    log.push(k === 0 ? Math.log(f0) : (at(base, k) - sum(k - 1, (i) => (i + 1) * at(log, i + 1) * at(base, k - i - 1)) / k) / f0);
-    exponent.push(sum(k + 1, (j) => at(shifted, j) * at(log, k - j)));
-    exponential.push(k === 0 ? 1 : sum(k, (i) => (i + 1) * at(exponent, i + 1) * at(exponential, k - i - 1)) / k);
-    basePower.push(startPower === 0 ? (k === 0 ? 1 : 0) : startPower === 1 ? at(base, k) : sum(k + 1, (j) => at(base, j) * at(base, k - j)));
-    answer.push(sum(k + 1, (j) => at(basePower, j) * at(exponential, k - j)));
-  });
-  return indices(SERIES_COUNT * length).map((step) =>
-    at([log, exponent, exponential, basePower, answer][step % SERIES_COUNT] ?? [], Math.floor(step / SERIES_COUNT)),
-  );
 }
 
 /** f^g by the factored route, each coefficient vouched for to the scaled route's limit; null where the route does not
@@ -99,7 +81,10 @@ export function recoveredVariablePower(base: Series, exponent: Series): Series |
   const inputs = powerInputs(base, exponent);
   if (inputs === null) return null;
   const positions = indices(base.length).map((k) => SERIES_COUNT * k + ANSWER);
-  const kept = rangeKeptParts(plainInterleaved(inputs), factoredTerms(inputs), [positions]);
+  // No plain value is offered, so every coefficient is the bounded route's: finite doubles of this route can still have
+  // cancelled or underflowed, and rangeKeptParts keeps a finite plain value unchecked.
+  const unknown = indices(SERIES_COUNT * base.length).map(() => Number.NaN);
+  const kept = rangeKeptParts(unknown, factoredTerms(inputs), [positions]);
   const answer = positions.map((step) => kept[step] ?? Number.NaN);
   return answer.every(Number.isFinite) ? answer : null;
 }
