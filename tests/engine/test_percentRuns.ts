@@ -6,7 +6,6 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { forTrials, pick } from "./seededRandom.ts";
 import { flushedSubnormal } from "../../src/engine/subnormalFlush.ts";
 
 // A run longer than the nested form's depth could take, inside Excel's longest formula.
@@ -15,7 +14,8 @@ const PERCENT_DIVISOR = 100;
 const RUNS = [1, 2, 3, 7, 40, 160, 400];
 const OPERANDS = ["1", "5E300", "-2.5", "A2", '"7"', "(1+2)", "SUM(A2,3)", "1E-300", "0"];
 const CELL_VALUE = 4;
-const SEED = 502;
+// A run long enough to nest deep, whose answer on 5E300 is still far from 0.
+const LONG_NONZERO_RUN = 160;
 
 /** A1's answer on a sheet holding `formula` there and A2 below it. */
 function answerOf(formula: string): CellValue | undefined {
@@ -36,10 +36,10 @@ describe("a run of postfix %", () => {
   });
 
   it("divides its operand by 100 once per %, left to right", () => {
-    forTrials(SEED, OPERANDS.length * RUNS.length, (random) => {
-      const [operand, run] = [pick(random, OPERANDS), pick(random, RUNS)];
-      assert.equal(answerOf(`=${operand}${"%".repeat(run)}`), dividedInTurn(operandValue(operand), run), `${operand} with ${run} %`);
-    });
+    OPERANDS.forEach((operand) =>
+      RUNS.forEach((run) => assert.equal(answerOf(`=${operand}${"%".repeat(run)}`), dividedInTurn(operandValue(operand), run), `${operand} with ${run} %`)),
+    );
+    assert.notEqual(answerOf(`=5E300${"%".repeat(LONG_NONZERO_RUN)}`), 0);
   });
 
   it("binds tighter than ^ and a leading minus, a run as one %", () => {
