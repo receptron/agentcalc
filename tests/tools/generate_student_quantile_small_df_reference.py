@@ -74,7 +74,8 @@ CAP_SIDES = [(CAP_SIDE_LEVEL, CAP_SIDE_DF), (CAP_SIDE_LEVEL * (1 - 2.0**-40), CA
 HALF_DF = 0.9974075034014024
 HALVES = [2.0**-1021 - sys.float_info.min * sys.float_info.epsilon, 2.0**-1021]
 # Subnormal targets read at their power-of-two scale: #470's one- and two-tailed rows, whose roots sit by the largest
-# double, and #469's adjacent p either side of the smallest normal double. (kind, p, ν); a two-tailed p's target is p / 2.
+# double, #469's adjacent p either side of the smallest normal double, and a subnormal q at a large ν that the scaled
+# search answers exactly. (kind, p, ν); a two-tailed p's target is p / 2.
 SCALED_TARGETS = [
     ("upper", 7.319422587321e-309, 0.998),
     ("upper", 3.60002525430521e-309, 0.999),
@@ -84,6 +85,7 @@ SCALED_TARGETS = [
     ("upper", 2.2250738585072014e-308, 0.99648),
     ("twoTail", 4.450147717014402e-308, 0.998),
     ("twoTail", 4.450147717014403e-308, 0.998),
+    ("upper", 2.2250738585072e-308, 270.0),
 ]
 # #469's adjacent levels either side of where the critical value's closed form takes over from the search. (ν, level)
 CLOSED_FORM_LEVELS = [(0.05, 1.0762927250509018e-10), (0.05, 1.076292725050902e-10), (0.9, 9.786973160383301e-10), (0.5, 1e-12)]

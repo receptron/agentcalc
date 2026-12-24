@@ -19,7 +19,11 @@
   - The error scale is ½·scale/scaled.
 - `PairTarget {scaled, scale}` is carried through `rootStep`, `pairRootShare`, `certainPairRootShare` and
   `polishedStudentRoot`. `readsPairResidual` accepts any scale ≥ 1 with a normal scaled target.
-- `studentTwoTailQuantile`: scales whenever p is below twice the smallest normal double.
+- `studentTwoTailQuantile`: where the root is polished (2^-26 ≤ ν < 1), scales whenever p is below twice the smallest
+  normal double, so the half keeps its last bit. At other ν it keeps the scale of p itself, as before: there the
+  scaled and unscaled searches are not polished, so the scaled half would come out of order with the next p.
+- `studentReach`: a critical value the search finds past the largest double stays past it for any scale of at least
+  1, so DIST's t quantile at scale 1 is `#NUM!` there instead of a finite value from the logarithmic fallback.
 - `criticalOfLevel`: polishes the closed form's t on the mass at the level's scale.
 
 ## Left for later (#469)
@@ -27,12 +31,16 @@
 - The capped search's answer for a root past its cap is the search's last point below the cap, so adjacent tails can
   come out of order there. Answering the cap itself changes POWER.TTEST and BAYES.NORMAL's capped callers, which
   makes it a separate change.
+- At ν outside the polished range, the one tail's search at a subnormal q (scaled) and at the smallest normal q
+  (unscaled) can come out of order. Main does the same, and neither answer is polished there.
 
 ## Tests
 
 - Fixture groups `scaledTargets`, `closedFormCriticals` and `pastBracketTails`, from the mpmath generator:
   - The engine equals mpmath exactly for the first two.
   - The #151 tails keep their uncapped roots.
-- Order sweeps across the smallest normal double (one and two tails) and across the closed-form crossover.
+- Order sweeps across the smallest normal double (one tail at polished ν, two tails at polished and integer ν) and
+  across the closed-form crossover.
+- DIST's t quantile past the largest double at scale 1 is `#NUM!`, and finite at a scale that brings it back.
 - A scaled normal target's residual equals the unscaled one within the residual's error bound.
 - Reverting either the two-tail scale or the closed-form polish turns its tests red.

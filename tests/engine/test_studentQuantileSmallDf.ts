@@ -16,6 +16,7 @@ import {
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { SMALLEST_NORMAL } from "../../src/engine/decimalText.ts";
+import { formulaValue } from "./formulaAnswers.ts";
 import { SUBNORMAL_TARGET_SCALE } from "../../src/engine/functions/subnormal-target-math.ts";
 import {
   certainPairRootShare,
@@ -140,6 +141,10 @@ const LINEAR_CRITICALS = groupOf("linearCriticals", isCriticalRow);
 // Below POLISH_FROM_DF the search's root is not polished: it is close to mpmath's, not within a unit of it.
 const UNPOLISHED_RELATIVE_ERROR = 1e-12;
 const unscaled = (scaled: number): PairTarget => ({ scaled, scale: 1 });
+// ν where the root is polished, and integer ν where the one tail's searches either side of the smallest normal q are
+// not ordered but T.INV.2T's are.
+const POLISHED_ORDER_DFS = [0.99648, 0.998, 0.9999];
+const UNPOLISHED_ORDER_DFS = [11, 20, 270];
 // Adjacent inputs walked on each side of a route change.
 const STEPS_EACH_SIDE = 64;
 /** The doubles from `steps` below `center` to `steps` above it, in order. */
@@ -311,7 +316,7 @@ describe("the polishing step's parts", () => {
 
 describe("Student's t quantile at a fractional ν, a target read at its scale and a closed-form critical value (#469, #470)", () => {
   it("answers a subnormal target as mpmath does, past the largest double included", () => {
-    assert.equal(SCALED_TARGETS.length, 8);
+    assert.equal(SCALED_TARGETS.length, 9);
     SCALED_TARGETS.forEach(({ kind, p, df, t }) => {
       const found = kind === "upper" ? studentUpperQuantile(p, df) : studentTwoTailQuantile(p, df);
       assert.ok(Object.is(found, t ?? Number.NaN), `${kind} ${p} at ν ${df}: ${found}`);
@@ -324,17 +329,19 @@ describe("Student's t quantile at a fractional ν, a target read at its scale an
     });
   });
 
-  it("keeps adjacent tails in order across the smallest normal double, one- and two-tailed", () => {
-    [0.99648, 0.998, 0.9999, 11, 20].forEach((df) => {
+  it("keeps adjacent tails in order across the smallest normal double: one-tailed where polished, two-tailed at any ν", () => {
+    POLISHED_ORDER_DFS.forEach((df) =>
       assert.ok(
         isOrderedAround(SMALLEST_NORMAL, (p) => studentUpperQuantile(p, df), false),
         `upper at ν ${df}`,
-      );
+      ),
+    );
+    [...POLISHED_ORDER_DFS, ...UNPOLISHED_ORDER_DFS].forEach((df) =>
       assert.ok(
         isOrderedAround(2 * SMALLEST_NORMAL, (p) => studentTwoTailQuantile(p, df), false),
         `two tails at ν ${df}`,
-      );
-    });
+      ),
+    );
   });
 
   it("answers a level whose half rounds by its exact mass where that mass is linear in t", () => {
@@ -370,5 +377,12 @@ describe("Student's t quantile at a fractional ν, a target read at its scale an
       if (t === undefined) return assert.ok(Number.isNaN(studentUpperQuantile(q, df)), `${q} at ν ${df}: ${found}`);
       assert.ok(-found > BRACKET_CAP && Math.abs(-found / t - 1) <= UNPOLISHED_RELATIVE_ERROR, `${q} at ν ${df}: ${found}`);
     });
+  });
+});
+
+describe("DIST's t quantile where the root is past the largest double (#470)", () => {
+  it("answers DIST's t quantile past the largest double as #NUM! at scale 1, and finite where the scale brings it back", () => {
+    assert.equal(formulaValue('=DIST("t",7.319422587321E-309,{0.998,0,1},"ppf")'), "#NUM!");
+    assert.ok(Number.isFinite(formulaValue('=DIST("t",7.319422587321E-309,{0.998,0,0.5},"ppf")')));
   });
 });

@@ -268,16 +268,8 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
 /** Student's t density at 0, the normal's at an infinite ν. */
 const studentDensityAtZero = (df: number): number => (df === Number.POSITIVE_INFINITY ? 1 / SQRT_2PI : studentDensity(0, df));
 
-/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `tail`; a central one as `massTarget`. A target
- *  worked at a subnormal scale is held at or above the root at the smallest normal q, so the change of scale there
- *  never puts a smaller q's root below a larger one's. */
+/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `tail`; a central one as `massTarget`. */
 function studentUpperQuantileHalf(q: number, df: number, tail = tailTarget(q), rule = TO_LARGEST_DOUBLE, massTarget = 0.5 - q): number {
-  const solved = solvedUpperQuantileHalf(q, df, tail, rule, massTarget);
-  return tail.scale > 1 ? Math.max(solved, solvedUpperQuantileHalf(SMALLEST_NORMAL, df, tailTarget(SMALLEST_NORMAL), rule, 0.5 - SMALLEST_NORMAL)) : solved;
-}
-
-/** studentUpperQuantileHalf's search and polish. */
-function solvedUpperQuantileHalf(q: number, df: number, tail: TailTarget, rule: BracketRule, massTarget: number): number {
   if (massTarget === 0) return 0;
   const equation = quantileEquation(q, tail, rule, massTarget);
   const bracket = { low: 0, high: upperBracket(equation, df) };
@@ -341,15 +333,20 @@ export function isCappedStudentCriticalPastCap(level: number, df: number): boole
   return isBelowRootAtCap(equation, BRACKET_CAP, df);
 }
 
-/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A p whose half is below the
- *  normal doubles is halved after it is scaled, so the half keeps its last bit and is read as the one tail's target at
- *  that half is. */
+/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. Where the root is polished, a p
+ *  whose half is below the normal doubles is halved after it is scaled, so the half keeps its last bit and is read as
+ *  the one tail's target at that half is. */
 export function studentTwoTailQuantile(p: number, df: number): number {
-  // p / 2 itself may round up to the smallest normal double, so the half is tested as p against twice that.
-  const scale = p < 2 * SMALLEST_NORMAL ? SUBNORMAL_TARGET_SCALE : 1;
+  const scale = halvedTargetScale(p, df);
   const half = (p * scale) / 2;
   return studentUpperQuantileHalf(p / 2, df, tailTarget(half, scale, half * 2 === p * scale));
 }
+
+/** The scale p is halved at: p / 2 may round up to the smallest normal double, so it is p that is tested, against
+ *  twice that. An unpolished root keeps the one-tail scale of p itself: its search at the scaled half and the one at the
+ *  smallest normal half are not ordered. */
+const halvedTargetScale = (p: number, df: number): number =>
+  p < SMALLEST_NORMAL || (p < 2 * SMALLEST_NORMAL && isPolishedDf(df)) ? SUBNORMAL_TARGET_SCALE : 1;
 
 /** The t with P(T ≤ t) = p, for 0 < p < 1. */
 export const studentQuantile = (p: number, df: number): number => negate(studentUpperQuantile(p, df));

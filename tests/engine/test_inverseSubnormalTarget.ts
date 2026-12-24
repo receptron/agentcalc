@@ -18,7 +18,7 @@ import {
   gammaQuantile,
   gammaUpperQuantile,
 } from "../../src/engine/functions/distribution-families-math.ts";
-import { studentQuantile, studentTwoTailQuantile, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { cappedStudentUpperQuantile, studentQuantile, studentTwoTailQuantile, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { bracketMidpoint, doubledBracketTop } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { SUBNORMAL_TARGET_SCALE, scaledExp, targetScale } from "../../src/engine/functions/subnormal-target-math.ts";
 import { predictionModel, predictionRow } from "../../src/engine/functions/ols-prediction-math.ts";
@@ -231,9 +231,10 @@ describe(`continuous inverses against closed forms (seed ${baseSeed}; rerun with
     });
   });
 
-  it("T.INV.2T of a normal p whose half is subnormal halves it at the half's scale, as the one tail at that half", () => {
+  it("T.INV.2T of the smallest normal p halves it at scale 1, as before", () => {
+    // Its half is subnormal, but p is not: a scale taken from the half would move the answer by units in its last bit.
     const p = 2 ** -1022;
-    assert.equal(studentTwoTailQuantile(p, 20), studentUpperQuantile(p / 2, 20));
+    assert.equal(studentTwoTailQuantile(p, 20), cappedStudentUpperQuantile(p / 2, 20));
   });
 });
 
