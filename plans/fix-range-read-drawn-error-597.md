@@ -27,7 +27,8 @@ Propagate the error at the actual range read rather than reading the argument ah
 - Such an argument is now evaluated once by the call, as every other argument is and as the same argument drawing
   nothing is evaluated ahead; main never evaluated it, so a later draw in the cell follows one draw later where the
   argument draws and answers no error. Evaluated once per call however often the call reads it (`SUMIF(E,1,E)`).
-- A text answering a table keeps its path (the readers evaluate it already), as does an argument naming a reference.
+- A text answering a table keeps its path (the readers evaluate it already), as do an argument naming a reference and a
+  range chain ending at a call (`A1:SQRT(-RAND())`, valueCallRangeEnd.ts), which is read as a range.
 - Nested calls: each level evaluates its argument once, so the draws grow at most linearly with depth (tested by
   counting RANDBETWEEN's calls, not a trailing RAND).
 
