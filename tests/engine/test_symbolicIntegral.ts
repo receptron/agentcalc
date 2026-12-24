@@ -355,7 +355,6 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(0.1*x + 0.2*x - 0.3*x)",
       "x^1E16",
       "(x^((10^18 + 1)/10^18) - x)*10^18",
-      "x*EXP(100000001*x)",
       "1/(x^2 + 1E200*x + 1)",
       "10^15*x^1E15",
       "(2 - 1)^x",
@@ -402,8 +401,6 @@ describe("the arguments", () => {
     assert.equal(integralOf(sum), "#NUM!");
     const seventeen = integralOf("x^17*EXP(x)");
     assert.ok(typeof seventeen === "string" && seventeen.includes("355687428096000*EXP(x)"), String(seventeen));
-    // 18! is past 10^15, and the engine reads a written number to 15 digits, so the sum is not written.
-    assert.equal(integralOf("x^18*EXP(x)"), "#N/A");
     assert.equal(integralOf("x^51*EXP(x)"), "#N/A");
     assert.equal(integralOf("1/(x - 1)^70"), "#N/A");
     // A power past degree 60 is declined before it is expanded.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `INTEG.TEXT` writes the by-parts sum of a polynomial times `EXP`, `SIN`, `COS`, `SINH` or `COSH` nested where its expanded coefficients would pass 10^15, so `x^18*EXP(x)` is `"x^18*EXP(x) - 18*(x^17*EXP(x) - 17*(…))"` where it was `#N/A` (part of [#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `SINH` or `COSH` of a linear u times `SIN` or `COS` of a linear v, alone or times a polynomial, by parts as it does `EXP` times them, written with `COSH(u)` and `SINH(u)`: `=INTEG.TEXT(LAMBDA(x, SIN(x)*SINH(x)))` is `"COSH(x)*(1/2*SIN(x)) - SINH(x)*(1/2*COS(x))"`, where it was `#N/A` (part of [#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `ACOSH` of a linear u, alone or times a polynomial, by parts as it does `ASINH`: `=INTEG.TEXT(LAMBDA(x, ACOSH(x)))` is `"x*ACOSH(x) - SQRT(x^2 - 1)"`, where it was `#N/A` (part of [#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates a polynomial times or over the square root of a quadratic, as R·√q plus a multiple of ∫dx/√q written with `ASINH`, a half-angle `ATAN` or a signed `LN`: `=INTEG.TEXT(LAMBDA(x, SQRT(1 - x^2)))` is `"1/2*x*SQRT(1 - x^2) + 1/2*(2*ATAN(x/(1 + SQRT(1 - x^2))))"` and `=INTEG.TEXT(LAMBDA(x, 1/SQRT(x^2 + x + 1)))` is `"ASINH((2*x + 1)/SQRT(3))"`, where they were `#N/A`; bodies the substitution rule answered keep their text (part of [#128](https://github.com/receptron/agentcalc/issues/128)).
