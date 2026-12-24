@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request supersedes its earlier runs. Every other run is in a group of its own.
+concurrency:
+  group: ever-better-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: ever-better check
