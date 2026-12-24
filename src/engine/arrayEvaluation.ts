@@ -18,6 +18,7 @@ import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
+import { randomCallsMade } from "./randomCalls";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -30,6 +31,8 @@ interface OperandTable {
   isRange?: boolean;
   /** A call operand's value, as calculated here. */
   value?: FormulaValue;
+  /** Whether calculating an operand marked `spreadDraw` drew from the cell's stream. */
+  drew?: boolean;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -81,8 +84,10 @@ function operandTable({ kind, text, spreadDraw }: ArrayOperand, context: Evaluat
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
+  const drawsBefore = randomCallsMade(context.currentCell);
   const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context);
-  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
+  const drew = randomCallsMade(context.currentCell) !== drawsBefore;
+  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value, drew };
 }
 
 /** A drawing operand's value; its failure is its error, which every element then answers as it would its own. */
@@ -208,10 +213,13 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
+  const read = operands.map((operand) => ({ operand, table: operandTable(operand, context, errors) }));
+  // A value call that drew nothing answers alike in every element, so it is left in each element's formula as before.
+  const spread = read.filter(({ operand, table }) => operand.spreadDraw !== true || table.drew === true);
   return evaluateOverTables(
     formula,
-    operands,
-    operands.map((operand) => operandTable(operand, context, errors)),
+    spread.map(({ operand }) => operand),
+    spread.map(({ table }) => table),
     context,
   );
 }

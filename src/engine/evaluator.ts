@@ -398,7 +398,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
-    return evaluateOverArrays(formula, operandsSpreadingDraws(formula, CALL_NAMES), context);
+    return evaluateOverArrays(
+      formula,
+      operandsSpreadingDraws(formula, CALL_NAMES, (name) => functionRegistry.isBuiltIn(name)),
+      context,
+    );
   }
 
   // Handle simple arithmetic expressions with cell references
