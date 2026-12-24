@@ -19,14 +19,15 @@ closed-form critical value); this was the one left.
 ## Scope
 
 The capped searches only; the uncapped ones answer NaN past the largest double as before. Outside the polished range
-of ν the root is the search's own, a few units off, and where the route changes (a one-tailed subnormal q searched at
-a scale, the smallest normal q without one) two adjacent inputs can still be out of order by those units, as at
-ν = 11 and 270. `docs/functions.md` says so; making them agree would need polishing there, outside this issue's
-routes.
+of ν nothing is polished, so where the route changes two adjacent inputs can still be out of order: a one-tailed
+subnormal q searched at a scale beside the smallest normal q searched without one (ν = 11 and 270), and a t critical
+value's linear closed form beside the search (ν = 2^-27). `docs/functions.md` names both; making them agree would need
+polishing outside the range the polish covers.
 
 ## Verification
 
 - `tests/engine/test_studentQuantileSmallDf.ts`: the issue's pair both answer the cap; at ν across the polished range a
-  bisected tail where the capped root crosses the cap has ordered answers over the doubles around it; a capped search
+  bisected tail where the capped root crosses the cap answers the cap, the next double up answers below it, and the
+  answers over the doubles around it are ordered; a near-cap critical value is still below the cap; a capped search
   whose root is past the cap answers `BRACKET_CAP` (the test pinned main's last point below it).
 - The suites of every caller of the capped searches (power, Bayesian posterior and noncentral t) pass unchanged.

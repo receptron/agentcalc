@@ -444,8 +444,10 @@ describe("Student's t quantile at a fractional ν, a target read at its scale an
 describe("a capped Student's t quantile whose root is past its cap (#469)", () => {
   it("answers the cap for every root past it, so adjacent tails stay in order where the capped root crosses it", () => {
     CAP_REACH_PAIR.forEach((q) => assert.equal(cappedStudentUpperQuantile(q, CAP_REACH_DF), BRACKET_CAP, `q ${q}`));
+    assert.ok(cappedStudentCritical(NEAR_CAP.level, NEAR_CAP.df) < BRACKET_CAP);
     CAP_CROSSING_DFS.forEach((df) => {
       const crossing = capCrossing(df);
+      assert.equal(cappedStudentUpperQuantile(crossing, df), BRACKET_CAP, `ν ${df}`);
       assert.ok(cappedStudentUpperQuantile(nextAfter(crossing, 1), df) < BRACKET_CAP, `ν ${df}`);
       assert.ok(
         isOrderedAround(crossing, (q) => cappedStudentUpperQuantile(q, df), false),
