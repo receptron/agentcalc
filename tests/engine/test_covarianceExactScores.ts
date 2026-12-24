@@ -1,5 +1,5 @@
-// Where the caller's source allows exact scores (not PANELOLS with effects or IV2SLS), the design is within their work
-// budget and their Gram matrix within its pieces budget, a sandwich covariance's scores are exact before they are rounded (#525), from the
+// Where the caller's source allows exact scores (not PANELOLS with effects or IV2SLS) and the design is within their
+// work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the
 // response's exact residuals: a small genuine one survives, a structural zero stays 0 however the fitted residuals
 // round, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way where the
 // variance itself is a double. The Wald test reads the doubles' covariance, as before.

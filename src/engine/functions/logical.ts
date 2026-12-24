@@ -10,7 +10,8 @@ import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray, scalarOf } from "../cellArray";
 import { blankElementsAsZero } from "../blankElement";
-import { chosenOf } from "./chosenArgument";
+import { chosenOf, handsDecidingOperands } from "./chosenArgument";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { ifOutcome, iferrorOutcome, ifnaOutcome, ifsOutcome } from "../choiceOutcome";
 import { choosingHandler } from "./choosingHandler";
 import type { CellValue, FormulaValue } from "../types";
@@ -47,6 +48,17 @@ function argValues(arg: string, context: FunctionContext, readsTable: TableReadi
   return cellsOf(value).filter(countsInRange);
 }
 
+/** `argValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope
+ *  (readAheadValues.ts). Only such a choice keeps anything there, so other arguments are read without one. */
+function choiceArgValues(arg: string, context: FunctionContext, readsTable: TableReading): CellValue[] {
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    return argValues(arg, context, readsTable);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
 /** How a table argument is read: OR and XOR read a blank element as 0; AND skips it, as Excel records
  *  (`AND(SORT(A1:A3))` with A2 blank is TRUE). */
 type TableReading = (context: FunctionContext) => ((formula: string) => FormulaValue) | undefined;
@@ -59,7 +71,7 @@ const tableKeepingBlanks: TableReading = (context) => context.evaluateKeepingBla
 const overArgValues =
   (combine: (values: CellValue[]) => boolean | SpreadsheetError, readsTable: TableReading = tableValue): FunctionHandler =>
   (args, context) => {
-    const values = args.flatMap((arg) => argValues(arg, context, readsTable));
+    const values = args.flatMap((arg) => (handsDecidingOperands(arg) ? choiceArgValues(arg, context, readsTable) : argValues(arg, context, readsTable)));
     return values.length === 0 ? VALUE_ERROR : combine(values);
   };
 

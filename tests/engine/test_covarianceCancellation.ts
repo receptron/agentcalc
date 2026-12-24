@@ -1,9 +1,8 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
-// exact scores, the design is within their work budget and their Gram matrix within its pieces budget: every variance
-// is then a sum of squares in the coefficients' coordinates, the scores formed exactly before they are rounded; a
-// weighted fit's from its unwhitened data and weights. Past either budget, for PANELOLS with effects and for IV2SLS,
-// the arithmetic is main's (past the pieces budget, an HC middle that leaves the number range is formed from the
-// scores). The reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// exact scores and the design is within their work budget: every variance is then a sum of squares in the
+// coefficients' coordinates, the scores formed exactly before they are rounded; a weighted fit's from its unwhitened
+// data and weights. A Gram entry past the pieces budget is summed with Dot2's accuracy. Past the work budget, for
+// PANELOLS with effects and for IV2SLS, the arithmetic is main's. The reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -107,11 +106,27 @@ const clusterRule = ({ groups }: Case): ScoreRule => ({ kind: "cluster", groups,
 const SCALED_COLUMNS = { a: 2 ** 180, b: 2 ** -775, c: 2 ** -358, d: 2 ** 120 };
 const SCALED_WEIGHTS = [2 ** 236, 2 ** 240];
 const SCALED_ERROR = Math.SQRT1_2 * 2 ** -477;
-// Columns whose scores span too far to share a shift in all three Gram entries, and whose plain HC middle underflows.
+// Columns whose scores span too far to share a shift in every Gram entry, and whose doubles' HC middle underflows; b
+// moved by UNDERFLOW_SHIFT leaves that middle finite but its numerator lost.
 const TINY_COLUMNS = { a: 2 ** -240, b: 2 ** -273, c: 2 ** -300, d: 2 ** -720 };
-const WIDE_ENTRIES = 3;
+const UNDERFLOW_SHIFT = 13;
+// The powers of a, b, t, c and d in amplifiedRows.
+const AMPLIFIED_POWERS = [-240, -273, -32, -580, -1000];
+// The slopes whose HC0 variances amplifiedRows keeps positive.
+const AMPLIFIED_SLOPES = 2;
+// y/16 pairs ±2^-543·v whose squares sum, over HALFWAY_VALUES, to half the smallest double exactly.
+const HALFWAY_UNIT = 2 ** -539;
+const HALFWAY_VALUES = [1, 2, 3, 13, 29];
+const HALFWAY_ROWS = 16;
+// Scores 2^-530 times carriedScores' values on CARRIED_ROWS rows; CARRY_BITS spans the target's bits.
+const CARRIED_UNIT = 2 ** -530;
+const CARRIED_ROWS = 256;
+const CARRY_BITS = 53;
+// Few enough rows that every Gram entry is summed from exact pieces.
+const FEW_ROWS = 16;
+const CODE_OF_A = "A".charCodeAt(0);
 // A weighted perfect fit has residuals of exactly 0 however its whitened products round.
-const PERFECT_WLS_ROWS = [3, 3, 3, 3].map((y, row) => [y, row < 2 ? 0 : 1, row + 1, (row % 2) + 1]);
+const PERFECT_WLS_ROWS = [1, 2, 3, 4].map((y, row) => [y, row, row + 1, (row % 2) + 1]);
 const WLS_RULES = ['"hc0"', '"hac:1"', '"cluster",D1:D4'];
 // Each triple's residuals [1, −2, 1] have both moments 0; a diagonal block of this size and value takes the design past
 // the budget without touching the triples.
@@ -276,24 +291,89 @@ describe("a weighted fit's sandwich beside cancelling terms (#595)", () => {
   });
 });
 
-/** OLS's HC0 errors of y on two columns with no constant, padded with rows of 0 to `count` rows. */
-function paddedErrors(count: number): CellValue[] {
-  const { a, b, c, d } = TINY_COLUMNS;
-  const [ys, first, second] = [[1, c, -c, d, -d], [a], [a, b, b, b, b]];
-  const rows = Array.from({ length: count }, (_, i) => [ys[i] ?? 0, first[i] ?? 0, second[i] ?? 0]);
-  return spilledBeside(`=OLS(A1:A${count},B1:C${count},FALSE,FALSE,"hc0")`, rows)
-    .slice(1, 3)
-    .map((row) => row[2] ?? "");
+/** OLS's errors with no constant for `rule`, the rows padded with rows of 0 (each its own cluster) to `count` rows. */
+function paddedErrors(rows: readonly number[][], count: number, rule: string): number[] {
+  const width = rows[0]?.length ?? 1;
+  const padded = Array.from({ length: count }, (_, i) => [...(rows[i] ?? Array.from({ length: width }, () => 0)), i + 1]);
+  const last = String.fromCharCode(CODE_OF_A + width - 1);
+  const ruleArgument = rule.replace("GROUPS", `${String.fromCharCode(CODE_OF_A + width)}1:${String.fromCharCode(CODE_OF_A + width)}${count}`);
+  return spilledBeside(`=OLS(A1:A${count},B1:${last}${count},FALSE,FALSE,${ruleArgument})`, padded)
+    .slice(1, width)
+    .map((row) => Number(row[2]));
 }
 
-describe("an HC covariance past the Gram matrix's pieces budget (#595)", () => {
-  it("forms a middle that leaves the number range from the scores, within rounding of the exact errors", () => {
-    const exact = paddedErrors(Math.floor(PIECES_ROW_BUDGET / WIDE_ENTRIES));
-    const past = paddedErrors(Math.floor(PIECES_ROW_BUDGET / WIDE_ENTRIES) + 1);
-    exact.forEach((error, j) => {
-      assert.equal(typeof error, "number");
-      assert.ok(Math.abs(Number(past[j]) - Number(error)) <= RELATIVE_TOLERANCE.plain * Number(error), `${past[j]} vs ${error}`);
+/** Rows (y, x₁, x₂) whose scores span too far to share a shift in every Gram entry, and whose doubles' middle underflows. */
+function tinyRows(b: number): number[][] {
+  const { a, c, d } = TINY_COLUMNS;
+  return [
+    [1, a, a],
+    [c, 0, b],
+    [-c, 0, b],
+    [d, 0, b],
+    [-d, 0, b],
+  ];
+}
+
+/** Rows (y, x₁, x₂, x₃) whose scores in LINEST's basis square to 0 before R⁻¹ brings them back. */
+function amplifiedRows(): number[][] {
+  const [a, b, t, c, d] = AMPLIFIED_POWERS.map((power) => 2 ** power);
+  const pairs = [
+    [1, a, a, 1],
+    [0, 0, b, t],
+  ];
+  return [...pairs, ...pairs, ...[c, -c, d, -d].map((y) => [y, 0, 0, t])];
+}
+
+const assertClose = (actual: readonly number[], expected: readonly number[], label: string): void =>
+  expected.forEach((error, j) => {
+    assert.ok(error > 0, `${label} ${j}: ${error}`);
+    assert.ok(Math.abs((actual[j] ?? 0) - error) <= RELATIVE_TOLERANCE.plain * error, `${label} ${j}: ${actual[j]} vs ${error}`);
+  });
+
+/** WLS's HC0 error with unit weights and no constant over `count` rows: x is 1 on the first `ones` rows, where y is
+ *  given and sums to 0, so the fit is 0 and the variance Σ(y/ones)², then a row of x 0 and y 1 that adds no score. */
+function halfwayError(ys: readonly number[], ones: number, count: number): CellValue {
+  const rows = Array.from({ length: count }, (_, i) => [i === ones ? 1 : (ys[i] ?? 0), i < ones ? 1 : 0, 1]);
+  return spilledBeside(`=WLS(A1:A${count},B1:B${count},C1:C${count},FALSE,FALSE,FALSE,"hc0")`, rows)[1]?.[2] ?? "";
+}
+
+const halfwayPairs = (values: readonly number[]): number[] => values.flatMap((value) => [HALFWAY_UNIT * value, -HALFWAY_UNIT * value]);
+
+/** Scores whose squares Sum2 adds with a carry of 2^-106 beside residuals +2^-53 and −2^-52, so adding those to the
+ *  carry one at a time loses the tie's bit: their sum is 0 and their squares' 2 + 2^-106, before 2^-1060. */
+function carriedScores(): number[] {
+  const start = [1 / 2, 2 ** -27, 2 ** -27, 2 ** -54, -(2 ** -54), 2 ** -54, -(2 ** -54), -(1 + 2 ** -26), 1 / 2];
+  const target = 2n ** 52n - 2n ** 28n - 3n;
+  const powers = Array.from({ length: CARRY_BITS + 1 }, (_, k) => k).filter((k) => k > 0 && ((target >> BigInt(CARRY_BITS - k)) & 1n) === 1n);
+  const pairs = powers.flatMap((k) => {
+    const value = 2 ** -(Math.floor(k / 2) + 1);
+    return Array.from({ length: k % 2 === 1 ? 1 : 2 }, () => [value, -value]).flat();
+  });
+  return [...start, ...pairs].map((value) => value * CARRIED_UNIT);
+}
+
+describe("a sandwich whose Gram matrix is past the pieces budget, from the exact scores still (#595)", () => {
+  it("keeps HC0's errors where the doubles' middle underflows, at any count of rows of 0", () => {
+    [TINY_COLUMNS.b, TINY_COLUMNS.b * 2 ** UNDERFLOW_SHIFT].forEach((b) => {
+      const rows = tinyRows(b);
+      assertClose(paddedErrors(rows, PIECES_ROW_BUDGET, '"hc0"'), paddedErrors(rows, FEW_ROWS, '"hc0"'), `b ${b}`);
     });
+  });
+
+  it("rounds a variance at half the smallest double once, above it up and at it to even, either side of the budget", () => {
+    [PIECES_ROW_BUDGET, PIECES_ROW_BUDGET + 1].forEach((count) => {
+      assert.equal(halfwayError(halfwayPairs([...HALFWAY_VALUES, 2 ** -31]), HALFWAY_ROWS, count), Math.sqrt(Number.MIN_VALUE), `above, ${count} rows`);
+      assert.equal(halfwayError(halfwayPairs(HALFWAY_VALUES), HALFWAY_ROWS, count), 0, `at, ${count} rows`);
+      assert.equal(halfwayError(carriedScores(), CARRIED_ROWS, count), Math.sqrt(Number.MIN_VALUE), `carried, ${count} rows`);
+    });
+  });
+
+  it("keeps the variances whose scores in LINEST's basis square to 0, for HC0 and singleton clusters", () => {
+    const rows = amplifiedRows();
+    const width = rows[0]?.length ?? 1;
+    assertClose(paddedErrors(rows, PIECES_ROW_BUDGET, '"hc0"'), paddedErrors(rows, FEW_ROWS, '"hc0"').slice(0, AMPLIFIED_SLOPES), "hc0");
+    const cluster = (count: number): number[] => paddedErrors(rows, count, '"cluster",GROUPS').map((error) => error / Math.sqrt(count / (count - width + 1)));
+    assertClose(cluster(PIECES_ROW_BUDGET), cluster(FEW_ROWS).slice(0, 1), "cluster");
   });
 });
 

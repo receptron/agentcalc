@@ -17,11 +17,12 @@ those doubles is not the weighted fit's, and a small variance beside cancelling 
 - `wls-math.ts` passes the unwhitened data as given, with the powers of two the whitened fit was scaled by; the exact
   read subtracts them from each column's and y's power, so no unwhitened value rounds on the way. The doubles' path,
   the leverages (HC2, HC3) and the Wald F are unchanged.
-- `score-rows-math.ts`: the Gram matrix's exact-pieces route has a budget of rows (`PIECES_ROW_BUDGET`). Entries with
-  a coordinate too wide to share a shift are charged before any is summed, an underflowing restore as it happens;
-  past the budget `weightedGram` answers null and the caller answers the doubles' covariance. HC's plain doubles
-  middle divides by Dⱼ·Dₗ after its products, so where it leaves the number range there, the middle is formed from
-  each residual times its basis row over its squared length instead, the Wald test still reading the plain one.
+- `score-rows-math.ts`: the Gram matrix's exact-pieces route has a budget of rows (`PIECES_ROW_BUDGET`). Each entry
+  summed from pieces (a coordinate too wide to share a shift, or a shifted sum whose restore underflows) is charged
+  its rows, in order; an entry the rest of the budget cannot pay is summed with Dot2's accuracy, the shared shift's: each
+  product's two exact parts summed by Sum2 within bands of its binary order, the bands' sums and carries rounded
+  once together, so no product leaves the number range and nothing is rounded twice. Every covariance stays the exact scores' Gram matrix: falling back to the
+  doubles' basis instead lost variances whose basis scores square below the number range.
 
 ## Verification
 

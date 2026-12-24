@@ -7,7 +7,8 @@
 
 import type { DesignSums } from "./exact-scores-math";
 import { compensatedDot } from "./compensatedDot";
-import { productPieces, roundedSum, scaledOf } from "./exact-residual-math";
+import { twoProduct, twoSum } from "./double-double-math";
+import { productPieces, roundedSum, scaledOf, type Piece } from "./exact-residual-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 const zeros = (size: number): bigint[] => Array.from({ length: size }, () => 0n);
@@ -73,66 +74,109 @@ const weightedRows = (rows: readonly ScaledNumber[][], weights: readonly number[
     return row.map(({ mantissa, exponent }) => ({ mantissa: mantissa * weight, exponent }));
   });
 
-const entryAt = (row: readonly ScaledNumber[], column: number): ScaledNumber => {
-  const { mantissa, exponent } = row[column] ?? ZERO_SCORE;
-  return scaledOf(mantissa, exponent);
-};
-
-/** One side of the Gram matrix: its rows, and each coordinate shifted to doubles where it can share one shift. */
+/** One side of the Gram matrix: its rows, each coordinate shifted to doubles where it can share one shift, and each
+ *  coordinate's entries with their mantissas brought near 1, formed once when an entry first needs them. */
 interface GramSide {
   rows: readonly ScaledNumber[][];
   shifts: (number | null)[];
   shifted: (number[] | null)[];
+  normal: Map<number, ScaledNumber[]>;
 }
 
 function gramSide(rows: readonly ScaledNumber[][], size: number): GramSide {
   const shifts = sharedPowers(rows, size);
-  return { rows, shifts, shifted: shifts.map((shift, c) => (shift === null ? null : shiftedColumn(rows, c, shift))) };
+  return { rows, shifts, shifted: shifts.map((shift, c) => (shift === null ? null : shiftedColumn(rows, c, shift))), normal: new Map() };
+}
+
+/** Coordinate c of every row with its mantissa brought near 1. */
+function normalColumn(side: GramSide, c: number): ScaledNumber[] {
+  const known = side.normal.get(c);
+  if (known) return known;
+  const column = side.rows.map((row) => {
+    const { mantissa, exponent } = row[c] ?? ZERO_SCORE;
+    return scaledOf(mantissa, exponent);
+  });
+  side.normal.set(c, column);
+  return column;
 }
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
-// The rows, over every entry, that may be summed from exact pieces: each costs a product's pieces and their share of
-// the rounded sum, many times a compensated product, so past this the Gram matrix is left to the doubles. Entries with a
-// coordinate too wide to share a shift are charged before any is summed; an underflowing restore as it happens.
+// The rows, over every entry, that may be summed from exact pieces: each costs a product's pieces and their share of the
+// rounded sum, many times a compensated product, so an entry the rest of this cannot pay is summed with Dot2's accuracy instead.
 export const PIECES_ROW_BUDGET = 2 ** 15;
 
-/** What is left of the pieces budget, below 0 once spent. */
+/** What is left of the pieces budget. */
 interface PiecesBudget {
   rows: number;
 }
 
 /** Σᵢ left[i][j]·right[i][l], rounded once from each product's exact pieces. */
-const piecesEntry = (left: GramSide, right: GramSide, j: number, l: number): number =>
-  roundedSum(left.rows.flatMap((row, i) => productPieces(entryAt(row, j), entryAt(right.rows[i] ?? [], l))));
-
-/** Σᵢ left[i][j]·right[i][l]: by Dot2 on the two coordinates shifted by powers of two where each can share one and the
- *  shift back lands on a normal double, so only the restoring can round again; else from each product's exact pieces,
- *  a restore that underflows charged to the budget as it happens (NaN, unsummed, once it is spent). */
-function gramEntry(left: GramSide, right: GramSide, at: { j: number; l: number }, budget: PiecesBudget): number {
-  const { j, l } = at;
-  const [u, v] = [left.shifted[j], right.shifted[l]];
-  if (!u || !v) return piecesEntry(left, right, j, l);
-  const shifted = compensatedDot(u, v);
-  const restored = timesPowerOfTwo(shifted, (left.shifts[j] ?? 0) + (right.shifts[l] ?? 0));
-  if (shifted === 0 || Math.abs(restored) >= SMALLEST_NORMAL) return restored;
-  budget.rows -= left.rows.length;
-  return budget.rows < 0 ? Number.NaN : piecesEntry(left, right, j, l);
+function piecesEntry(left: GramSide, right: GramSide, j: number, l: number): number {
+  const rightColumn = normalColumn(right, l);
+  return roundedSum(normalColumn(left, j).flatMap((u, i) => productPieces(u, rightColumn[i] ?? ZERO_SCORE)));
 }
 
-/** The upper triangle's entries with a coordinate that shares no shift, each summed from exact pieces. */
-const unsharedEntries = (left: GramSide, right: GramSide): number =>
-  left.shifted.reduce((count, u, j) => count + right.shifted.filter((v, l) => l >= j && (!u || !v)).length, 0);
+// Products are summed in bands of this many binary orders, each band's products scaled to doubles exactly at its floor.
+const BAND_SPAN = 512;
+
+/** A band's running sum and the error each addition left, as Ogita, Rump and Oishi's Sum2. */
+interface BandSum {
+  sum: number;
+  carry: number;
+}
+
+function addInto(bands: Map<number, BandSum>, band: number, term: number): void {
+  const running = bands.get(band) ?? { sum: 0, carry: 0 };
+  const [sum, error] = twoSum(running.sum, term);
+  bands.set(band, { sum, carry: running.carry + error });
+}
+
+/** Σᵢ left[i][j]·right[i][l] with Dot2's accuracy, as a shared shift has, whatever the products' range: each product's
+ *  two exact parts summed by Sum2 within its band, every band's sum and carry then rounded once together. */
+function bandedEntry(left: GramSide, right: GramSide, j: number, l: number): number {
+  const rightColumn = normalColumn(right, l);
+  const bands = new Map<number, BandSum>();
+  normalColumn(left, j).forEach((u, i) => {
+    const v = rightColumn[i] ?? ZERO_SCORE;
+    if (u.mantissa === 0 || v.mantissa === 0) return;
+    const exponent = u.exponent + v.exponent;
+    const band = Math.floor(exponent / BAND_SPAN);
+    const scale = 2 ** (exponent - band * BAND_SPAN);
+    twoProduct(u.mantissa, v.mantissa).forEach((part) => addInto(bands, band, part * scale));
+  });
+  return roundedSum(
+    [...bands].flatMap(([band, { sum, carry }]): Piece[] => [
+      [sum, band * BAND_SPAN],
+      [carry, band * BAND_SPAN],
+    ]),
+  );
+}
+
+/** The entry from exact pieces where the budget still holds its rows, charged to it; else as bandedEntry. */
+function chargedEntry(left: GramSide, right: GramSide, at: { j: number; l: number }, budget: PiecesBudget): number {
+  if (budget.rows < left.rows.length) return bandedEntry(left, right, at.j, at.l);
+  budget.rows -= left.rows.length;
+  return piecesEntry(left, right, at.j, at.l);
+}
+
+/** Σᵢ left[i][j]·right[i][l]: by Dot2 on the two coordinates shifted by powers of two where each can share one and the
+ *  shift back lands on a normal double, so only the restoring can round again; else as chargedEntry. */
+function gramEntry(left: GramSide, right: GramSide, at: { j: number; l: number }, budget: PiecesBudget): number {
+  const [u, v] = [left.shifted[at.j], right.shifted[at.l]];
+  if (!u || !v) return chargedEntry(left, right, at, budget);
+  const shifted = compensatedDot(u, v);
+  const restored = timesPowerOfTwo(shifted, (left.shifts[at.j] ?? 0) + (right.shifts[at.l] ?? 0));
+  return shifted === 0 || Math.abs(restored) >= SMALLEST_NORMAL ? restored : chargedEntry(left, right, at, budget);
+}
 
 /** Σᵢ ωᵢ uᵢuᵢᵀ times `factor`, the upper triangle summed with its roundings carried and mirrored: rows whose scores are
- *  parallel give a matrix of rank one to rounding, however many there are. Null where the entries summed from exact
- *  pieces would take more than PIECES_ROW_BUDGET rows. */
-export function weightedGram(rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] | null {
+ *  parallel give a matrix of rank one to rounding, however many there are. Entries taken from exact pieces share
+ *  PIECES_ROW_BUDGET rows, in order. */
+export function weightedGram(rows: readonly ScaledNumber[][], weights: readonly number[], size: number, factor: number): number[][] {
   const [left, right] = [gramSide(weightedRows(rows, weights, factor), size), gramSide(rows, size)];
-  const budget = { rows: PIECES_ROW_BUDGET - unsharedEntries(left, right) * rows.length };
-  if (budget.rows < 0) return null;
+  const budget = { rows: PIECES_ROW_BUDGET };
   const upper = Array.from({ length: size }, (_, j) => Array.from({ length: size }, (_cell, l) => (l < j ? 0 : gramEntry(left, right, { j, l }, budget))));
-  if (budget.rows < 0) return null;
   return upper.map((row, j) => row.map((value, l) => (l < j ? (upper[l]?.[j] ?? 0) : value)));
 }
 

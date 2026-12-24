@@ -6,8 +6,7 @@
  * Where the caller's score source allows it and the design is within the exact scores' work budget, S is the Gram
  * matrix of exact group or run sums in the coefficients' coordinates (score-rows-math.ts), HAC's lag products the
  * overlaps of runs of L + 1 neighbours, each run's outer product over L + 1, so a variance is a sum of squares.
- * Otherwise, or where that Gram matrix is past its budget of rows summed from exact pieces, the scores are taken in
- * LINEST's orthogonal basis in doubles, as robust-covariance-math.ts takes HC's.
+ * Otherwise the scores are taken in LINEST's orthogonal basis in doubles, as robust-covariance-math.ts takes HC's.
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -114,8 +113,8 @@ function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, r
   return congruent(unitUpperInverse(r), read.middle).map((row) => row.map((value) => value * read.factor));
 }
 
-/** The covariance from the exact scores' group or run sums; null where their Gram matrix is past the pieces budget. */
-function exactScoreCovariance({ exact, factors }: ExactScoreInputs, rule: ScoreRule, size: number): Read<number[][] | null> {
+/** The covariance from the exact scores' group or run sums. */
+function exactScoreCovariance({ exact, factors }: ExactScoreInputs, rule: ScoreRule, size: number): Read<number[][]> {
   const factor = sumsFactor(rule, factors.integers.length, size);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const scores = coefficientScores(exact, exactSums(designRows(exact, factors), rule, exact.weighted.length));
@@ -123,8 +122,7 @@ function exactScoreCovariance({ exact, factors }: ExactScoreInputs, rule: ScoreR
 }
 
 /** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is #NUM!, as HC's.
- *  From the exact scores where `source` allows them, the design is within their work budget and their Gram matrix within
- *  its pieces budget, else in doubles. */
+ *  From the exact scores where `source` allows them and the design is within their work budget, else in doubles. */
 export function scoreCovariance(
   design: number[][],
   residuals: readonly number[],
@@ -139,6 +137,5 @@ export function scoreCovariance(
   const inputs = exactScoreInputs({ design, kept: fit.kept, residuals, source }, sumRows);
   if (inputs === null || isSpreadsheetErrorValue(doubles)) return doubles;
   const exact = exactScoreCovariance(inputs, rule, fit.basis.length);
-  if (exact === null) return doubles;
   return isSpreadsheetErrorValue(exact) ? exact : withWaldCovariance(exact, doubles);
 }
