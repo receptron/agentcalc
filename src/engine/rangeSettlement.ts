@@ -26,13 +26,15 @@ export interface SettlingContext {
 /** What a value read for a settled argument settles it as. */
 const valueSettlement = (value: CellValue): Settlement => (isSpreadsheetErrorValue(value) ? { kind: "error", code: value.code } : { kind: "value", value });
 
-/** What the operand a decided choice leaves reads as: itself when it names a reference (handed to the call as written,
- *  its choice already decided), else its one value, evaluated once. The whole argument read back after deciding drew
- *  is left unsettled, as evaluating it would decide again; a whole reference call is the call's to read. */
+/** What the operand a decided choice leaves reads as: itself when it names a reference or may answer a table (handed
+ *  to the call as written, unread, its choice already decided), else its one value, evaluated once. The whole argument
+ *  read back after deciding drew is left unsettled, as evaluating it would decide again; a whole reference call is the
+ *  call's to read. */
 function operandSettlement(operand: string, arg: string, drewDeciding: boolean, context: SettlingContext): Settlement {
   const whole = keptKey(operand) === keptKey(arg);
   if (whole && drewDeciding) return { kind: "unsettled" };
   if (namesReference(operand, context.tests)) return whole ? { kind: "unsettled" } : { kind: "reference", text: operand };
+  if (context.tests.answersTable(keptKey(operand))) return whole ? { kind: "unsettled" } : { kind: "operand", text: operand };
   const value = readOutcome(operand, context.evaluator.evaluateFormula);
   return Array.isArray(value) ? { kind: "unsettled" } : valueSettlement(value);
 }
@@ -71,6 +73,15 @@ const readAheadOnce =
 
 const NO_ERROR = (): undefined => undefined;
 
+/** How a settled value is written: the one-cell table a choice that may answer a table reads its value as (a range
+ *  reader counts it as a cell, where a lone value is none), else the value. */
+const writtenAs =
+  (asTable: boolean) =>
+  (value: CellValue): string | null => {
+    const written = writtenValue(value);
+    return written !== null && asTable ? `TOCOL(${written})` : written;
+  };
+
 /** The range error check of `name`'s call, settling a drawing argument where the call reads it first: every argument
  *  before it permits it (`readsFirstAt`), and an earlier one read as one value that is an error answers first, read
  *  once. A settled argument is written into `args` for the call; any other place is checked by `unsettled`. */
@@ -93,8 +104,8 @@ export const settlingRangeError =
     if (earlier !== undefined) return earlier;
     const settlement = settlementOf(name, arg, context);
     if (settlement.kind === "error") return settlement.code;
-    const text = settledText(settlement, (value) => writtenValue(value));
+    const text = settledText(settlement, writtenAs(context.tests.answersTable(keptKey(arg))));
     if (text === null) return unsettled(arg, place);
     args[place] = text;
-    return settlement.kind === "reference" ? unsettled(text, place) : undefined;
+    return settlement.kind === "reference" || settlement.kind === "operand" ? unsettled(text, place) : undefined;
   };

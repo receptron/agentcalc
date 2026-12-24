@@ -8,6 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { handedDrawStarts } from "../../src/engine/drawnOperands.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
+import { picksAsOperand } from "../../src/engine/rangeErrorReads.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
 
@@ -22,6 +23,20 @@ const STORED = {
 
 /** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
 const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] ?? null;
+
+/** How many times `name` is called while `formula` is calculated. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answer(formula);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.length;
+}
 
 const HANDED_DRAW = "REDUCE(1,{100},RANDBETWEEN)";
 const [THEN, OTHERWISE] = ["{1;2;4}", "{4;2;2}"];
@@ -127,8 +142,8 @@ describe("a call around a choice handing a draw by name", () => {
   it("is read in turn, each spelling once, where the call holds another draw or the same choice twice", () => {
     const [, , thirdDraw] = String(answer('=RAND()&"|"&RAND()&"|"&RAND()')).split("|");
     const third = (formula: string): string | undefined => String(answer(`${formula}&"|"&RAND()`)).split("|")[1];
-    const choice = `IF(${HANDED_DRAW}>40,{1;2},1/0)`;
-    const fours = choice.replace("1/0", "{3;4}");
+    const choice = `IF(${HANDED_DRAW}>40,{1;2},{5;6})`;
+    const fours = choice.replace("{5;6}", "{3;4}");
     [`=SUMIF(${choice},1,${choice})`, `=COUNTIFS(${fours},1,${fours},3)`].forEach((formula) => assert.equal(third(formula), thirdDraw, formula));
     assert.equal(answer(`=SUMIF(${choice},1,${choice})`), answer(`=SUMIF(${choice},1,${choice.replace(">", " >")})`));
     const ranged = `IF(${HANDED_DRAW}>20,{2;1},{1;2})`;
@@ -204,7 +219,32 @@ describe("a choice mixing a scalar and an array branch, beside the same draw bou
 });
 
 // Repeated, beside a callback or another error, and with a function value that is no draw (`RAND` bare in a branch).
-const ERROR_DECIDING_FORMULAS = ["=SUMIF(%E,1,%E)", "=COUNTIFS(%E,1,%E,2)", "=SUMIF(%E,1,MAP({1;2},ABS))", "=SUMIF(%E,1,NA())", '=SUMIF(%E,1)&"|"&RAND()'];
+// The branch the error leaves may hold the draw beside a chart or Database call, which is not evaluated.
+const ERROR_DECIDING_CHOICES = [
+  "IF(TRUE,1/0,%D)",
+  "IF(%D>0,1/0,1)",
+  "IF(TRUE,1/0,IF(%D>0,RAND,NOW))",
+  "IF(TRUE,1/0,IF(FALSE,%D,SPARKLINE({1;2})))",
+  "IF(TRUE,1/0,IF(FALSE,%D,DSUM({1},1,1)))",
+];
+const ERROR_DECIDING_FORMULAS = [
+  "=SUMIF(%E,1,%E)",
+  "=COUNTIFS(%E,1,%E,2)",
+  "=SUMIF(%E,1,MAP({1;2},ABS))",
+  "=SUMIF(%E,1,NA())",
+  "=SUMIF(%E,1,#N/A)",
+  '=SUMIF(%E,1)&"|"&RAND()',
+  "=COUNTIF(%E,1)",
+  "=COUNTBLANK(%E)",
+  "=COUNTIFS(ABS(1),1,%E,1,%E,2)",
+  "=XMATCH(1,%E,99)",
+  "=XLOOKUP(1,%E,S!A1:A3)",
+  "=XLOOKUP(1,S!A1:A3,%E)",
+  "=HAS(%E,1)",
+  "=HASANY(%E,1)",
+  "=OFFSET(%E,0,0)",
+  "=ANCHORARRAY(%E)",
+];
 
 // A choice that decides on an error without drawing keeps it at a range place, called or handed (#597).
 describe("a choice deciding on an error before the draw it hands", () => {
@@ -215,13 +255,19 @@ describe("a choice deciding on an error before the draw it hands", () => {
     });
   });
 
-  it("keeps the error where it is repeated, beside a callback or another error", () => {
-    ERROR_DECIDING_FORMULAS.forEach((template) =>
-      ["IF(TRUE,1/0,%D)", "IF(TRUE,1/0,IF(%D>0,RAND,NOW))"].forEach((choice) => {
-        const formula = template.replaceAll("%E", choice);
-        assert.equal(answer(formula.replaceAll("%D", HANDED_DRAW)), answer(formula.replaceAll("%D", "ABS(1)")), formula);
-      }),
-    );
+  ERROR_DECIDING_FORMULAS.forEach((template) =>
+    ERROR_DECIDING_CHOICES.forEach((choice) => {
+      const formula = template.replaceAll("%E", choice);
+      it(`keeps the error where it is repeated, beside a callback or another error: ${formula}`, () =>
+        assert.equal(answer(formula.replaceAll("%D", HANDED_DRAW)), answer(formula.replaceAll("%D", "ABS(1)"))));
+    }),
+  );
+
+  it("calls no chart or Database function in the branch it leaves", () => {
+    ["SPARKLINE({1;2})", "DSUM({1},1,1)"].forEach((call) => {
+      const formula = `=SUMIF(IF(TRUE,1/0,IF(FALSE,${HANDED_DRAW},${call})),1)`;
+      assert.equal(callsOf(call.slice(0, call.indexOf("(")), formula), 0, formula);
+    });
   });
 
   it("keeps it with a bare function value in a branch", () => {
@@ -298,5 +344,39 @@ describe("holdsDrawnChoice", () => {
       "IF(TRUE,1/0,IF(FALSE,NOW,DSUM({1},1,1)))",
       "",
     ].forEach((text) => assert.equal(holdsDrawnChoice(text), false, text));
+  });
+});
+
+describe("a choice handing a draw beside a function spelled like a cell", () => {
+  it("answers as the same draw called through a LAMBDA", () => {
+    const reader = (draw: string): string => `=INDEX(IF(${draw}+LOG10(1)>50,{1;2},{4;2}),1)&"|"&RAND()`;
+    assert.equal(answer(reader(HANDED_DRAW)), answer(reader("REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))")));
+    assert.equal(holdsDrawnChoice(`IF(${HANDED_DRAW}+LOG10(1)>50,{1;2},{4;2})`), true);
+    assert.equal(holdsDrawnChoice(`IF(${HANDED_DRAW}+LOG10>50,{1;2},{4;2})`), false);
+  });
+});
+
+describe("picksAsOperand", () => {
+  const answersTable = (text: string): boolean => text.includes("{") || text.includes("REDUCE");
+
+  it("tells a choice answering the shape of what it picks", () => {
+    [
+      "IF(RAND()>0.5,{1;2},1)",
+      `IF(${HANDED_DRAW}>50,{1;2},{2;1})`,
+      `IF(${HANDED_DRAW}>0,1/0,1)`,
+      "CHOOSE(1,{1;2},IF(TRUE,{3},4))",
+      "SWITCH(1,1,{1;2},3)",
+    ].forEach((text) => assert.equal(picksAsOperand(text, answersTable), true, text));
+  });
+
+  it("refuses a table condition beside a branch of another shape, and any text but a choice", () => {
+    [
+      `IF(${HANDED_DRAW}>50,{1;2},1)`,
+      `IF(TRUE,1,IF(${HANDED_DRAW}>50,{1;2},{1;2;3}))`,
+      `IFS(${HANDED_DRAW}>50,{1;2},TRUE,1)`,
+      "IF(TRUE,1,2)+1",
+      "SUM({1;2})",
+      "",
+    ].forEach((text) => assert.equal(picksAsOperand(text, answersTable), false, text));
   });
 });

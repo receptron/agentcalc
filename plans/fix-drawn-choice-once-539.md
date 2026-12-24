@@ -28,6 +28,13 @@ paths the called form already takes, with no trial read of its own.
 - In computedRangeReads.ts it counts as a drawing argument (`drawsAnew`). Its bare draw name is not taken for a
   callback, so it is kept for the call's own reading, as a called draw is.
 
+- A choosing call that may answer a table, at a range place, is settled as #603 settles a scalar one when it answers
+  the shape of what it picks (`picksAsOperand`, rangeErrorReads.ts, pure). That excludes a condition that may answer a
+  table beside branches of different shapes, since a table condition spreads the call over its branches. A picked
+  operand that may answer a table is handed to the readers as written, unread. A picked value is written as the
+  one-cell table `TOCOL(v)`, which a range reader counts as a cell where a lone value is none. An error fails the call.
+  So `SUMIF(E,1,E)` with `E = IF(REDUCE(…)>0,1/0,1)` fails with `#DIV/0!`, as the same choice drawing nothing does.
+
 ## Scope
 
 Everything else reads as before:

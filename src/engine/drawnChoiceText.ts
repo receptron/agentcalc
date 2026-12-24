@@ -30,8 +30,9 @@ const withoutErrorLiterals = (text: string): string =>
     .join("");
 
 function isFunctionWord(written: WrittenName, isBuiltIn: (name: string) => boolean): boolean {
-  if (written.isReference) return false;
+  // A call spelled like a cell (`LOG10(1)`) is a call: no cell is followed by a bracket.
   if (written.callOpen !== -1) return isBuiltIn(written.name) && !REFUSED_CALLS.test(written.name);
+  if (written.isReference) return false;
   return isLogicalName(written.name) || (isBareName(written) && isBuiltIn(written.name));
 }
 
