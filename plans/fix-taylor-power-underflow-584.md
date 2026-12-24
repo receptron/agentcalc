@@ -11,8 +11,13 @@ series reports no lost bits (its products are exact zeros), and the exact route 
 Where p₀ rounds to 0 and r and every coefficient are finite, the series goes to `exactPowerSeries` at once: p₀ is formed
 exactly (or as a double-double for a power that is not formed exactly) and each coefficient rounded once. That route
 grows with the bits it spans, so it runs only where some coefficient could reach the doubles (`mayReachDoubles`):
-p_k/p₀ is at most k·2^k·((|r| + k)·M)^k with M the largest |a_j/a₀|; past it every coefficient is 0, which the plain
-series already answers. A subnormal p₀ keeps #503's rule.
+p_k/p₀ is at most k·2^k·((|r| + k)·M)^k with M the largest |a_j/a₀|; past it every coefficient is 0, answered as such
+rather than by the plain series, whose weight times a slope can overflow beside the lost start. A subnormal p₀ keeps #503's rule.
+
+## Left out
+
+A later division reads a coefficient that rounded to 0 as exact, so `x^2/x` at 1E-200 now answers what `x*x/x` already
+does on main (0, 2, −1E200). Settled with Codex as a defect of the division, filed as #618.
 
 ## Tests
 
@@ -21,4 +26,6 @@ series already answers. A subnormal p₀ keeps #503's rule.
 - `(1E290+1.7E308*x)^-1.12`, pinned in test_taylorPowerOverflow.ts as the plain `[0, NaN]`, now answers its x
   coefficient (mpmath); that pin moves to the reference list.
 - `x^2` answers as `x*x`; a power past the reach answers 0 throughout without working it.
+- `(0.5+1E300*x)^1E300` is 0 throughout, not `#NUM!`; `(2^-600 + 2^-475·x)^2` answers the smallest double exactly, and
+  its tie below rounds to 0.
 - Generated: a = 2^e·b(2^t·x) with p₀ below the doubles answers 2^(e·r + t·k) times b^r's exactly rounded coefficients.

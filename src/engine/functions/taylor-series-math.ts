@@ -132,7 +132,8 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
- *  power is not finite answers null; one whose power rounds to 0 is worked exactly at once. A term that is not finite
+ *  power is not finite answers null; one whose power rounds to 0 is worked exactly at once, or is 0 throughout where no
+ *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite
  *  leaves the plain series, as does a start whose power is below the normal numbers and not formed exactly
  *  (`startPowerIsExact`). */
 function powerFromNonzero(a: Series, r: number): Series | null {
@@ -140,7 +141,7 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   if (!Number.isFinite(p0)) return null;
   const workable = Number.isFinite(r) && a.every(Number.isFinite);
   // Every plain coefficient is a multiple of p_0, so a p_0 lost to 0 would answer 0 for each, representable or not.
-  if (p0 === 0 && workable && mayReachDoubles(a, r)) return exactPowerSeries(a, r);
+  if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
   if (!plain.lost) return plain.series;
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
@@ -152,7 +153,7 @@ const SMALLEST_EXPONENT = -1075;
 
 /** Whether some coefficient of a^r could round to a nonzero double: p_k / p_0 is the x^k coefficient of
  *  (1 + Σ_j (a_j/a_0)·x^j)^r, at most k·2^k·((|r| + k)·M)^k in size for M the largest |a_j/a_0| (at least 1). Past that
- *  every coefficient rounds to 0, as the plain series answers, and the exact route's integers stay within this reach. */
+ *  every coefficient rounds to 0, and the exact route's integers stay within this reach. */
 function mayReachDoubles(a: Series, r: number): boolean {
   const k = a.length - 1;
   const log2Start = Math.log2(Math.abs(at(a, 0)));

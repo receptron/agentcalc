@@ -57,6 +57,19 @@ describe("TAYLOR of a constant power whose start's power rounds to 0 (#584)", ()
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.5+x)^1E300),0,2)", [[0]]), [0, 0, 0]);
     assert.deepEqual(powerSeries([0.9999999999999999, 1, 0], 1e20), [0, 0, 0]);
   });
+
+  // The plain recurrence's weight times a slope overflows before it meets p₀ = 0, which answered NaN there.
+  it("answers 0 throughout, not #NUM!, where a plain weight would overflow beside a lost start", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.5+1E300*x)^1E300),0,2)", [[0]]), [0, 0, 0]);
+    assert.deepEqual(powerSeries([0.5, 1e300, 0], 1e300), [0, 0, 0]);
+    assert.deepEqual(powerSeries([0.5, 0, 0], Number.MAX_VALUE), [0, 0, 0]);
+  });
+
+  // 2·2^-600·2^-475 is the smallest double exactly; with 2^-476 it is half of it, a tie that rounds to even 0.
+  it("answers the smallest double where it is exact, and 0 at the tie below it", () => {
+    assert.deepEqual(powerSeries([2 ** -600, 2 ** -475], 2), [0, Number.MIN_VALUE]);
+    assert.deepEqual(powerSeries([2 ** -600, 2 ** -476], 2), [0, 0]);
+  });
 });
 
 const signed = (random: Random): number => (random() < 1 / 2 ? -1 : 1) * (1 / 2 + (random() * 3) / 2);
