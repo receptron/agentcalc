@@ -92,7 +92,8 @@ describe("intersectedArea", () => {
   });
 });
 
-const written = (body: string): string => withIntersectionsWritten(body, SHEET);
+const CALLED = new Set(["SUM", "LOG10", "ABS", "INDEX", "LAMBDA"]);
+const written = (body: string): string => withIntersectionsWritten(body, SHEET, undefined, (name) => CALLED.has(name.toUpperCase()));
 
 describe("withIntersectionsWritten", () => {
   it("writes an intersection of written references as their overlap", () => {
@@ -152,10 +153,15 @@ describe("withIntersectionsWritten over brackets", () => {
     assert.equal(written("(Sheet2!A1:C3) B2"), "#REF!");
   });
 
-  it("leaves brackets that call, invoke or stand beside @, # or another operator", () => {
-    const calling = (name: string): boolean => ["SUM", "LOG10"].includes(name);
-    ["SUM (A1) B1", "LOG10 (A3) A1:A3"].forEach((body) => assert.equal(withIntersectionsWritten(body, SHEET, undefined, calling), body, body));
-    ["SUM(A1) B1", "LAMBDA(x,x)(A1) B1", "A1 (A1)(B1)", "@(A1:B2) B1", "(A1:B2)# B1", "(A1)% B1", "(A1)+(B1)", "(A1 + B1) C1", "(x) A1"].forEach((body) =>
+  it("leaves brackets that call, invoke or stand beside @, # or another operator, and a chain with an operand that writes no area as on main", () => {
+    ["SUM (A1) B1", "LOG10 (A3) A1:A3", "( A1 )A1", "(A1)B1", "A1(B1) C1"].forEach((body) => assert.equal(written(body), body, body));
+    ["A2 (A1:A3)", "x (A1)"].forEach((body) => assert.equal(withIntersectionsWritten(body, SHEET), body, `${body} without the registry`));
+    [
+      ["ROWS((1) $A$1:B2 B1)", "ROWS((1) B1)"],
+      ["(x) A1", "(x) A1"],
+      ["((B2)) A:A  (#REF!)", "((B2)) A:A  (#REF!)"],
+    ].forEach(([body = "", asOnMain = ""]) => assert.equal(written(body), asOnMain, body));
+    ["SUM(A1) B1", "LAMBDA(x,x)(A1) B1", "A1 (A1)(B1)", "@(A1:B2) B1", "(A1:B2)# B1", "(A1)% B1", "(A1)+(B1)", "(A1 + B1) C1"].forEach((body) =>
       assert.equal(written(body), body, body),
     );
   });
