@@ -130,35 +130,25 @@ const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | 
  *  written as the reference, read as it is, on its own sheet where it stands in a range chain holding a reference
  *  written on a sheet; a call that is the whole formula stays, as a cell showing it shows 0 for an empty cell. */
 function referencedOperands(formula: string, operands: ArrayOperand[], context: EvaluatorContext): string {
-  const { pieces, spliced, from } = operands.reduce<Splicing>(
-    (splicing, { kind, start, end }) => {
-      const whole = start === 0 && end === formula.length;
-      const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
-      return reference === null ? splicing : withSplice(splicing, formula.slice(splicing.from, start), reference, end);
-    },
-    { pieces: [], spliced: [], from: 0, length: 0 },
-  );
-  const text = [...pieces, formula.slice(from)].join("");
-  return withSplicedReferencesOnSheets(text, spliced, context.currentSheet ?? null);
-}
-
-/** The text written so far, the spans of the references in it, where the formula is read up to and the written length. */
-interface Splicing {
-  readonly pieces: readonly string[];
-  readonly spliced: readonly TextSpan[];
-  readonly from: number;
-  readonly length: number;
-}
-
-const withSplice = ({ pieces, spliced, length }: Splicing, between: string, reference: string, end: number): Splicing => {
-  const start = length + between.length;
-  return {
-    pieces: [...pieces, between, reference],
-    spliced: [...spliced, { start, end: start + reference.length }],
-    from: end,
-    length: start + reference.length,
+  const pieces: string[] = [];
+  const written = { length: 0 };
+  const spliced: TextSpan[] = [];
+  const write = (piece: string): void => {
+    pieces.push(piece);
+    written.length += piece.length;
   };
-};
+  const read = operands.reduce((from, { kind, start, end }) => {
+    const whole = start === 0 && end === formula.length;
+    const reference = kind !== "call" || whole ? null : referenceAnsweredBy(formula.slice(start, end), context);
+    if (reference === null) return from;
+    write(formula.slice(from, start));
+    spliced.push({ start: written.length, end: written.length + reference.length });
+    write(reference);
+    return end;
+  }, 0);
+  write(formula.slice(read));
+  return withSplicedReferencesOnSheets(pieces.join(""), spliced, context.currentSheet ?? null);
+}
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);

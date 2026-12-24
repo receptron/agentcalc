@@ -10,11 +10,13 @@ before the call is read. It spliced the bare reference (`B2`) into the text, so 
 
 ## Change
 
-`referencedOperands` joins the reference through `joinedOnSheets` (`rangeOperandBrackets.ts`), as `resolveIndexRanges`,
-`resolvedAt` and the evaluator's call-operand path already do, writing it on its own sheet (the formula's when it names
-none). What is permitted: only an operand of a range chain that holds a reference written on a sheet (`Sheet2!A1:…`,
-`(Sheet2!A1):…`), as `sheetedChainOperandSpans` finds them once per formula (no `!`, no parse). Every other operand is
-spliced as before, a chain whose sheet is named only inside a call operand (`INDEX(B2,1):IFNA(B2,Sheet2!B2)`) included.
+`referencedOperands` first splices every reference it answers, recording where each one landed, then hands the text to
+`withSplicedReferencesOnSheets` (`rangeOperandBrackets.ts`). That tokenises it once and, for each spliced reference
+standing in a range chain with an operand written on a sheet or across sheets (`Sheet2!A1:…`, `(Sheet2!A1):…`,
+`Sheet1:Sheet2!A1:…`), writes the reference bracketed on its own sheet (the formula's when it names none), then reads
+those chains once with `withSheetedChainsWritten`, as `joinedOnSheets` does for the other reference splices. The chain is
+judged after every splice, so a sheet named only inside a call (`INDEX(B2,1):IFNA(B2,Sheet2!B2)`, an unchosen argument)
+does not count; every other reference is spliced as before. A formula with no `!` is not parsed.
 
 ## Left in #265
 
@@ -27,12 +29,12 @@ beside the space answer as their bare forms.
 Also left, the same before and after this change (found in review): a grouped intersection of three
 (`=SUM(A1 A1:B2 A1)` is 1, `=SUM((A1 A1:B2) A1)` `#ERROR!`), and redundant brackets around an end of a chain holding
 a call (`=Sheet2!A1:LET(y,Sheet2!B2,y)` vs `=(Sheet2!A1):LET(y,Sheet2!B2,y)`; `IF(FALSE,Sheet2!B2,A1):B2` vs
-`IF(FALSE,Sheet2!B2,A1):(B2)`).
+`IF(FALSE,Sheet2!B2,A1):(B2)`; a span of sheets in brackets before such an end).
 
 ## Verification
 
 - `tests/engine/test_referencedOperandSheet.ts`: the status row bracketed and bare, chains of two sheets, chains on one
-  sheet, catcher operands, long runs of spaces and brackets, and every chain of a grid of starts × call operands × tails inside `IF` with a deciding call against the chain
+  sheet, catcher operands, spans of sheets, long runs of spaces and brackets, and every chain of a grid of starts × call operands × tails inside `IF` with a deciding call against the chain
   alone. Red on main's source.
 - Differential (scratch harness, two seeds): generated formulas with call operands in range chains, main vs branch. In
   that sample every answer that moved is now `#VALUE!` and stands in a chain of two sheets.

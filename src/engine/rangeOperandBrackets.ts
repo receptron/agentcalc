@@ -363,17 +363,14 @@ export interface TextSpan {
 }
 
 /** `text` (in the evaluator's form) with each span in `spliced`, a reference written in place of a call, that stands
- *  in a range chain holding a reference written on a sheet, written bracketed on its own sheet (`own` when it names
+ *  in a range chain holding a reference written on a sheet or across sheets, written bracketed on its own sheet (`own` when it names
  *  none) and those chains read as `withSheetedChainsWritten` reads them; `text` as it is when there is none. A chain
  *  whose sheet is named only inside a call (`B2:IFNA(B2,Sheet2!B2)`) keeps the bare reference. */
 export function withSplicedReferencesOnSheets(text: string, spliced: readonly TextSpan[], own: string | null): string {
   if (own === null || spliced.length === 0 || !text.includes(SHEET_MARK)) return text;
   const tokens = evaluatorFormTokens(text);
-  const indexAt = new Map<number, number>();
-  tokens.reduce((offset, token, index) => (indexAt.set(offset, index), offset + token.text.length), 0);
-  const sheeted = rangeChains(tokens).filter(({ operands }) => operands.some((operand) => operand.sheet !== null));
-  const inSheetedChain = ({ start }: TextSpan): boolean =>
-    sheeted.some(({ operands }) => operands.some(({ first, last }) => first <= (indexAt.get(start) ?? -1) && (indexAt.get(start) ?? -1) <= last));
+  const sheeted = sheetedChainOffsets(tokens);
+  const inSheetedChain = ({ start }: TextSpan): boolean => sheeted.has(start);
   const joining = spliced.filter((span) => inSheetedChain(span) && onOwnSheet(text.slice(span.start, span.end), own) !== null);
   if (joining.length === 0) return text;
   const joined = joining.reduceRight(
@@ -381,6 +378,17 @@ export function withSplicedReferencesOnSheets(text: string, spliced: readonly Te
     text,
   );
   return withSheetedChainsWritten(joined, own, evaluatorFormTokens(joined));
+}
+
+/** The offsets of the tokens standing in a range chain with an operand written on a sheet or across sheets. */
+function sheetedChainOffsets(tokens: readonly FormulaToken[]): ReadonlySet<number> {
+  const offsets: number[] = [];
+  tokens.reduce((offset, token) => (offsets.push(offset), offset + token.text.length), 0);
+  const sheeted = new Set<number>();
+  rangeChains(tokens)
+    .filter(({ operands }) => operands.some((operand) => operand.sheet !== null || operand.spansSheets))
+    .forEach(({ operands }) => operands.forEach(({ first, last }) => offsets.slice(first, last + 1).forEach((offset) => sheeted.add(offset))));
+  return sheeted;
 }
 
 /** `reference` written on its sheet, `own` when it names none; null for an error or anything but a whole reference. */

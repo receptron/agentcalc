@@ -67,12 +67,23 @@ describe("a call operand's reference in a range chain naming a sheet", () => {
       ["", "", ""],
     ]);
   });
+});
 
+describe("which chains a call operand's reference joins on its sheet", () => {
   it("keeps a chain whose sheet is named only inside a call operand as before", () => {
     ["INDEX(F6,1,1)", "LET(y,F6,y)", 'INDIRECT("F6")'].forEach((end) =>
       ["IFNA(F6,Sheet2!B2)", "IFERROR(F6,Sheet2!B2)"].forEach((catcher) => {
         assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${end}:${catcher})`), 3, `${end}:${catcher}`);
         assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${catcher}:${end})`), 3, `${catcher}:${end}`);
+      }),
+    );
+  });
+
+  it("answers a chain from a span of sheets inside IF as the chain alone", () => {
+    ["Sheet1:Sheet2!A1", "'Sheet1:Sheet2'!A1"].forEach((span) =>
+      ["INDEX(F6,1,1)", "LET(y,F6,y)", 'INDIRECT("F6")'].forEach((end) => {
+        const chain = `${span}:${end}`;
+        assert.equal(answerOf(`=IF(INDEX(B9,1,1),19,${chain})`), answerOf(`=${chain}`), chain);
       }),
     );
   });
