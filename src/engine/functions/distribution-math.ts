@@ -19,7 +19,7 @@ import { linearCritical, subnormalLinearCritical, tinyFreedomCritical } from "./
 import type { ScaledNumber } from "./scaledNumber";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
-import { certainPairRootShare, isPolishedDf, polishedStudentRoot, readsPairResidual, type PairTarget } from "./student-quantile-polish-math";
+import { certainPairRootShare, isPolishedDf, pairRootShare, polishedStudentRoot, readsPairResidual, type PairTarget } from "./student-quantile-polish-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { SUBNORMAL_TARGET_SCALE, targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -290,9 +290,25 @@ function studentUpperQuantileHalf(q: number, df: number, tail = tailTarget(q), r
 /** The t with P(T > t) = q, for 0 < q < 1. */
 export function studentUpperQuantile(q: number, df: number): number {
   if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df));
-  const scale = targetScale(q);
-  return studentUpperQuantileHalf(q, df, tailTarget(q * scale, scale));
+  return studentUpperQuantileHalf(q, df, upperTarget(q));
 }
+
+/** P(T > t) = q's tail target, at the scale that keeps a subnormal q's digits. */
+function upperTarget(q: number): TailTarget {
+  const scale = targetScale(q);
+  return tailTarget(q * scale, scale);
+}
+
+/** The polish step from the largest double toward a root past it, as a share of it, for the tail target the search
+ *  reads; undefined where the search does not read the pair residual there. */
+function shareFromLargest(q: number, df: number, tail: TailTarget): number | undefined {
+  const equation = quantileEquation(q, tail, TO_LARGEST_DOUBLE);
+  return equation.readsPair ? pairRootShare(Number.MAX_VALUE, df, pairTargetOf(equation), equation.falling) : undefined;
+}
+
+/** `shareFromLargest` for P(T > t) = q, 0 < q ≤ ½, and for P(|T| > t) = p. */
+export const upperShareFromLargest = (q: number, df: number): number | undefined => shareFromLargest(q, df, upperTarget(q));
+export const twoTailShareFromLargest = (p: number, df: number): number | undefined => shareFromLargest(p / 2, df, halvedTarget(p, df));
 
 /** The t with P(T > t) = q for a normal q, its bracket stopped below the largest double: the cap is answered where
  *  the root is past it. */
@@ -318,7 +334,18 @@ export const studentCritical = (level: number, df: number): number => criticalOf
 
 /** `studentCritical(level, df)` as a normal mantissa times a power of two where it is below the normal doubles, so a
  *  product with a large scale keeps its digits; otherwise null. */
-export const subnormalStudentCritical = (level: number, df: number): ScaledNumber | null => subnormalLinearCritical(level, studentDensityAtZero(df));
+export const subnormalStudentCritical = (level: number, df: number): ScaledNumber | null => subnormalLinearCritical(level, polishedDensityAtZero(df));
+
+// A power of two where the mass is linear in t to far past a double's digits, and f(0)·t is a normal double, exact.
+const LINEAR_REFERENCE_T = 2 ** -600;
+
+/** f(0) as a polished root reads it: the rounded density over one plus the polish step where the mass is linear, a
+ *  step that is the same at every t there. A subnormal critical value then meets the polished normal ones in order. */
+function polishedDensityAtZero(df: number): number {
+  const density = studentDensityAtZero(df);
+  const share = pairRootShare(LINEAR_REFERENCE_T, df, { scaled: density * LINEAR_REFERENCE_T, scale: 1 }, false);
+  return share === undefined ? density : density / (1 + share);
+}
 
 /** `studentCritical` with its bracket stopped below the largest double, as `cappedStudentUpperQuantile`'s. */
 export const cappedStudentCritical = (level: number, df: number): number => criticalOfLevel(level, df, CAPPED_BELOW_LARGEST);
@@ -336,10 +363,13 @@ export function isCappedStudentCriticalPastCap(level: number, df: number): boole
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. Where the root is polished, a p
  *  whose half is below the normal doubles is halved after it is scaled, so the half keeps its last bit and is read as
  *  the one tail's target at that half is. */
-export function studentTwoTailQuantile(p: number, df: number): number {
+export const studentTwoTailQuantile = (p: number, df: number): number => studentUpperQuantileHalf(p / 2, df, halvedTarget(p, df));
+
+/** p / 2's tail target, exact where halving the scaled p loses nothing. */
+function halvedTarget(p: number, df: number): TailTarget {
   const scale = halvedTargetScale(p, df);
   const half = (p * scale) / 2;
-  return studentUpperQuantileHalf(p / 2, df, tailTarget(half, scale, half * 2 === p * scale));
+  return tailTarget(half, scale, half * 2 === p * scale);
 }
 
 /** The scale p is halved at: p / 2 may round up to the smallest normal double, so it is p that is tested, against

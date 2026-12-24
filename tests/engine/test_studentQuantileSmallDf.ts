@@ -16,7 +16,7 @@ import {
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { SMALLEST_NORMAL } from "../../src/engine/decimalText.ts";
-import { formulaValue } from "./formulaAnswers.ts";
+import { answerBeside, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { SUBNORMAL_TARGET_SCALE } from "../../src/engine/functions/subnormal-target-math.ts";
 import {
   certainPairRootShare,
@@ -138,6 +138,16 @@ const SCALED_TARGETS = groupOf("scaledTargets", isScaledTargetRow);
 const CLOSED_FORM_CRITICALS = groupOf("closedFormCriticals", isCriticalRow);
 const PAST_BRACKET_TAILS = groupOf("pastBracketTails", isBoundaryRow);
 const LINEAR_CRITICALS = groupOf("linearCriticals", isCriticalRow);
+const POSTERIOR_LINEAR_CRITICALS = groupOf("posteriorLinearCriticals", isCriticalRow);
+interface ScaledReachRow {
+  df: number;
+  p: number;
+  scale: number;
+  value: number;
+}
+const isScaledReachRow = (value: unknown): value is ScaledReachRow =>
+  typeof value === "object" && value !== null && ["df", "p", "scale", "value"].every((key) => typeof Reflect.get(value, key) === "number");
+const SCALED_REACHES = groupOf("scaledReaches", isScaledReachRow);
 // Below POLISH_FROM_DF the search's root is not polished: it is close to mpmath's, not within a unit of it.
 const UNPOLISHED_RELATIVE_ERROR = 1e-12;
 const unscaled = (scaled: number): PairTarget => ({ scaled, scale: 1 });
@@ -393,6 +403,25 @@ describe("DIST's t quantile where the root is past the largest double (#470)", (
   it("answers DIST's t quantile past the largest double as #NUM! at scale 1, and finite where the scale brings it back", () => {
     assert.equal(formulaValue('=DIST("t",7.319422587321E-309,{0.998,0,1},"ppf")'), "#NUM!");
     assert.ok(Number.isFinite(formulaValue('=DIST("t",7.319422587321E-309,{0.998,0,0.5},"ppf")')));
+  });
+
+  it("answers a scaled quantile whose root is just past the largest double to mpmath's, in order", () => {
+    assert.equal(SCALED_REACHES.length, 3);
+    const found = SCALED_REACHES.map(({ df, p, scale }) => answerBeside([p], `=DIST("t",A1,{${df},0,${scale}},"ppf")`));
+    found.forEach((value, at) => assert.equal(value, SCALED_REACHES[at]?.value, `row ${at}`));
+    assert.ok(Number(found[1]) < Number(found[2]));
+  });
+
+  it("orders BAYES.NORMAL's ends either side of where its linear critical value turns subnormal", () => {
+    const ends = POSTERIOR_LINEAR_CRITICALS.map(({ level, t }) => {
+      const upper = spilledBeside("=BAYES.NORMAL(B1:B2,0,1,0.049,0.049,A1)", [
+        [level, ""],
+        ["", ""],
+      ])[0]?.[5];
+      assert.ok(unitsApart(Number(upper), t) <= UNITS_ALLOWED, `level ${level}: ${upper}`);
+      return Number(upper);
+    });
+    assert.ok((ends[0] ?? 0) < (ends[1] ?? 0));
   });
 
   it("keeps the logarithmic reach above the polished range, where the search's verdict at its cap is from a rounded tail", () => {

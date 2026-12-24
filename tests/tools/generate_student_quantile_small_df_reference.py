@@ -93,6 +93,11 @@ CLOSED_FORM_LEVELS = [(0.05, 1.0762927250509018e-10), (0.05, 1.076292725050902e-
 # A level by twice the smallest normal double, whose half rounds, where the mass is linear in t: the root is
 # level / (2 f(0)) = level·√ν·B(ν/2, ½)/2 to far below a unit. (ν, level)
 LINEAR_LEVELS = [(0.0686, 2.0**-1021 - sys.float_info.min * sys.float_info.epsilon)]
+# Scaled quantiles whose unscaled root is just past the largest double, or just below it, while the scaled one is a
+# double: Codex's round-7 DIST cases. The root is bisected up to twice the largest double. (ν, p, scale)
+SCALED_REACHES = [(0.99651, 2.106941939472862e-308, 0.99999999999999), (0.9965, 2.1219457997479273e-308, 0.5), (0.9965, 2.121945799747928e-308, 0.5)]
+# Adjacent BAYES.NORMAL levels either side of where the linear critical value turns subnormal, at 2αn = 0.098. (ν, level)
+POSTERIOR_LINEAR_LEVELS = [(0.098, 6.53217351575797e-309), (0.098, 6.532173515757973e-309)]
 # #151's tails whose roots are past 2^1023: one still a double, one past the largest double. (q, ν)
 PAST_BRACKET_TAILS = [(0.49999999999999994, 2.0**-53 / 732), (1e-146, 0.24)]
 
@@ -204,6 +209,11 @@ def scaled_target_row(kind, p, df):
     return {**found, "past": True} if root is None else {**found, "t": float(root)}
 
 
+def scaled_reach_row(df, p, scale):
+    root = quantile(mpmath.mpf(p), df, 2 * mpmath.mpf(LARGEST_DOUBLE))
+    return {"df": df, "p": p, "scale": scale, "value": float(-root * mpmath.mpf(scale))}
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
     assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
@@ -223,6 +233,8 @@ def main():
     tails = {"uncertain": uncertain_rows(), "capSides": sides, "halves": halves, "scaledTargets": scaled, "closedFormCriticals": closed}
     tails["pastBracketTails"] = past_bracket
     tails["linearCriticals"] = [linear_critical_row(df, level) for df, level in LINEAR_LEVELS]
+    tails["scaledReaches"] = [scaled_reach_row(*spec) for spec in SCALED_REACHES]
+    tails["posteriorLinearCriticals"] = [linear_critical_row(df, level) for df, level in POSTERIOR_LINEAR_LEVELS]
     FIXTURE.write_text(json.dumps({**groups, **tails}, indent=2) + "\n")
 
 
