@@ -1,5 +1,6 @@
-// An Analysis ToolPak function refuses a logical in a number place even when an earlier argument draws: the drawing
-// argument is read once ahead, kept for the call, and the scan goes on, as for the same argument bound by LET (#228).
+// An Analysis ToolPak function refuses a logical in a number place even when an earlier argument draws: in each scalar
+// call (after any lifting over arrays) the drawing argument is read once ahead, kept for the call, and the scan goes on,
+// as for the same argument bound by LET (#228). Computed arrays in array places are not read ahead.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -19,14 +20,7 @@ function measured(formula: string): [unknown, number] {
 
 const DRAWING = ["RAND()*100", "ROWS(RANDARRAY(3))", "RANDBETWEEN(1,9)", "RAND()/0", "SUM(RANDARRAY(2))"];
 // `$` is the drawing argument; each logical sits in a place taking a number, but WORKDAY.INTL's weekend, which takes one.
-const CALLS = [
-  "EDATE($,TRUE)",
-  "EDATE($,1)",
-  "EOMONTH($,FALSE)",
-  "WORKDAY.INTL($,1,TRUE)",
-  "NETWORKDAYS($,TRUE)",
-  "CUMIPMT($,10,1000,1,1,TRUE)",
-];
+const CALLS = ["EDATE($,TRUE)", "EDATE($,1)", "EOMONTH($,FALSE)", "WORKDAY.INTL($,1,TRUE)", "NETWORKDAYS($,TRUE)", "CUMIPMT($,10,1000,1,1,TRUE)"];
 
 describe("a ToolPak function after a drawing argument", () => {
   it("answers and draws as the argument bound by LET", () => {
@@ -41,6 +35,14 @@ describe("a ToolPak function after a drawing argument", () => {
   it("refuses the logical after one draw, and answers a number place as before", () => {
     assert.deepEqual(measured("EDATE(ROWS(RANDARRAY(3)),TRUE)"), [answer("=EDATE(3,TRUE)"), 1]);
     assert.deepEqual(measured("EDATE(ROWS(RANDARRAY(3)),1)"), [answer("=EDATE(3,1)"), 1]);
+  });
+
+  it("draws the argument as LET does even where the handler would fail on an earlier value", () => {
+    ["COUPNUM(45000,46000,3,$)", 'CONVERT("x","m",$)'].forEach((call) =>
+      ["RAND()", "RAND()>0"].forEach((draw) =>
+        assert.deepEqual(measured(call.replace("$", draw)), measured(`LET(v_1,${draw},${call.replace("$", "v_1")})`), call),
+      ),
+    );
   });
 
   // LET binds its names first, so its form draws here; the call reads no further than the logical.

@@ -13,10 +13,15 @@ and `LHS` as draws.
 
 A drawing argument the call keeps for its own reading (`drawnArgumentKeys`: written once, no callback beside it) is
 read ahead through the call's readers, which keep its value, so the scan goes on and the handler reads the same value:
-one draw, and the refusal LET gives. A drawing argument the call does not keep is still not read ahead.
+one draw, and the refusal LET gives. A drawing argument the call does not keep is still not read ahead, nor is a
+computed array in a place taking an array (so `XIRR`'s logical guess after a computed array is still not refused, a
+gap that predates this). The claims are per scalar call: a call lifted over an array is several calls.
+
+The draw is taken even where the handler would have failed on an earlier value (`COUPNUM(45000,46000,3,RAND())`):
+LET binds it, and Excel evaluates every argument of a non-lazy function before calling it (settled with Codex).
 
 ## Verification
 
-- `tests/engine/test_toolpakLogicalAfterDraw.ts`: seven ToolPak calls × five drawing arguments against the `LET` form
-  (answer and the draw a trailing `RAND()` takes); a logical ahead of the drawing argument refuses with no draw. Red on
-  main's source.
+- `tests/engine/test_toolpakLogicalAfterDraw.ts`: ToolPak calls × drawing arguments against the `LET` form (answer
+  and the draw a trailing `RAND()` takes), including calls whose handler fails on an earlier value; a logical ahead of
+  the drawing argument refuses with no draw. Red on main's source.
