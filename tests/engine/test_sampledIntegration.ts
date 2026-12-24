@@ -20,6 +20,8 @@ const SAMPLE_TOLERANCE = 1e-12;
 const QUADRATURE_FLOOR = 1e-10;
 // Tighter than |x − y|'s kink lets the inner quadratures settle without spending the whole budget.
 const UNREACHABLE_TOLERANCE = 1e-14;
+// INTEGRATE2's default tolerance, as quad's epsabs and epsrel.
+const DEFAULT_TOLERANCE = 1.49e-8;
 
 interface IntegrationCase {
   function: string;
@@ -111,6 +113,17 @@ describe("sampled integration arguments", () => {
     const answer = integrateDouble((x, y) => Math.sqrt(Math.abs(x - y)), { lower: 0, upper: 1 }, { lower: 0, upper: 1 }, UNREACHABLE_TOLERANCE, tell);
     assert.equal(answer, NUM_ERROR);
     assert.equal(told.steps, MAX_SURFACE_EVALUATIONS);
+  });
+
+  it("settles an integrable singularity on an edge within the budget", () => {
+    const cases: [(x: number, y: number) => number, number][] = [
+      [(x, y) => Math.sqrt(x * y), 4 / 9],
+      [(x, y) => Math.sqrt(x) + Math.sqrt(y), 4 / 3],
+    ];
+    cases.forEach(([f, exact]) => {
+      const answer = integrateDouble(f, { lower: 0, upper: 1 }, { lower: 0, upper: 1 }, DEFAULT_TOLERANCE);
+      assert.ok(!isSpreadsheetErrorValue(answer) && Math.abs(answer.value - exact) <= answer.error + DEFAULT_TOLERANCE * exact, JSON.stringify(answer));
+    });
   });
 
   it("answers #NUM! for a divergent double integral", () =>
