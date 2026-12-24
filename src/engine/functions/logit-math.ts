@@ -114,11 +114,16 @@ export function fitLogit(data: LogitData): Read<LogitFit> {
   return { coefficients: final.beta, covariance, logLikelihood: logLikelihoodAt(data, final.beta) };
 }
 
-/** The design over x columns, a column of 1s first when there is a constant; a column of values
- *  near the largest or smallest number is divided by a power of two near its largest (an exact
- *  step that keeps XᵀWX finite). */
-export function logitDesign(ys: number[], columns: readonly number[][], withConstant: boolean): { data: LogitData; exponents: number[] } {
-  const exponents = columns.map(scaleExponent);
+/** The design over x columns, a column of 1s first when there is a constant; a column is divided by the power of
+ *  two `exponentOf` gives it (an exact step): by default only one near the largest or smallest number, which keeps
+ *  XᵀWX finite. */
+export function logitDesign(
+  ys: number[],
+  columns: readonly number[][],
+  withConstant: boolean,
+  exponentOf: (column: readonly number[]) => number = scaleExponent,
+): { data: LogitData; exponents: number[] } {
+  const exponents = columns.map(exponentOf);
   const scaled = columns.map((column, index) => scaledBy(column, exponents[index] ?? 0));
   const ones = withConstant ? [ys.map(() => 1)] : [];
   return { data: { ys, design: [...ones, ...scaled] }, exponents: [...ones.map(() => 0), ...exponents] };
