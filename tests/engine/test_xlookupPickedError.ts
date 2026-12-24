@@ -107,7 +107,7 @@ function pickContext(reads: { count: number }): FunctionContext {
   return {
     functionName: "XLOOKUP",
     getCellValue: (reference) => (reference === "D1" ? spreadsheetError("#N/A") : 0),
-    getRangeValues: () => [],
+    getRangeValues: (reference) => (reference === "D1" ? [spreadsheetError("#N/A")] : []),
     evaluateFormula: () => 0,
     getRangeGrid: table,
     getCalledTableKeepingBlanks: table,
