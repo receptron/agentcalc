@@ -249,7 +249,7 @@ describe("INTEG.TEXT's rule for SINH or COSH times SIN or COS", () => {
     assert.equal(integralOf("SINH(2)*SIN(x)"), "-(SINH(2)*COS(x))");
   });
 
-  it("answers #N/A for a power, a third call, an argument that is not linear, a zero polynomial or a coefficient past 10^15", () => {
+  it("answers #N/A for a power, a third call that is not polynomial, an argument that is not linear, a zero polynomial or a coefficient past 10^15", () => {
     [
       "SINH(x)*COS(x)^2",
       "SINH(x)^2*COS(x)",
