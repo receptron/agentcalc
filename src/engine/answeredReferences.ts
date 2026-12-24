@@ -144,9 +144,12 @@ function referencedOperands(formula: string, operands: ArrayOperand[], context: 
 // before is read backward from its end, so each operand costs only the spaces and brackets beside it.
 const COLON_AFTER = /^[\s)]*:/;
 const OPENING_OR_SPACE = /[\s(]/;
-const lastBeforeOperand = (text: string, at: number): string =>
-  at >= 0 && OPENING_OR_SPACE.test(text.charAt(at)) ? lastBeforeOperand(text, at - 1) : text.charAt(at);
-const nextToRangeOperator = (before: string, after: string): boolean => lastBeforeOperand(before, before.length - 1) === ":" || COLON_AFTER.test(after);
+function lastBeforeOperand(text: string): string {
+  let at = text.length - 1;
+  while (at >= 0 && OPENING_OR_SPACE.test(text.charAt(at))) at -= 1;
+  return text.charAt(at);
+}
+const nextToRangeOperator = (before: string, after: string): boolean => lastBeforeOperand(before) === ":" || COLON_AFTER.test(after);
 
 // These evaluate an argument only when they need it, so one is never evaluated ahead for them.
 const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);

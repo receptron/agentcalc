@@ -68,6 +68,12 @@ describe("a call operand's reference in a range chain naming a sheet", () => {
     ]);
   });
 
+  it("reads an operand after a long run of spaces and brackets without failing", () => {
+    const RUN = 30000;
+    assert.equal(answerOf(`=ABS(${" ".repeat(RUN)}INDEX(F6,1,1))`), 3);
+    assert.equal(answerOf(`=ABS(${"(".repeat(RUN)}INDEX(F6,1,1)${")".repeat(RUN)})`), answerOf("=ABS(INDEX(F6,1,1))"));
+  });
+
   it("answers each chain inside IF with a call deciding as the chain alone", () => {
     const starts = ["A1", "Sheet1!A1", "Sheet2!A1", "'My Sheet'!$D1", "$A$1"];
     const calls = ["INDEX(B2:D4,1,1)", "INDEX(Sheet2!A1:B2,2,2)", "LET(x,B2,x)", "LET(x,Sheet2!B2,x)", "INDEX('My Sheet'!A1:D2,1,1)"];
