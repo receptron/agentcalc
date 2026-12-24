@@ -32,7 +32,8 @@ import {
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
 
-const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "i");
+// "s": a line break kept in a text literal or quoted sheet name is part of the arguments.
+const SIMPLE_CALL = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\((.*)\\)$`, "is");
 const CALL_START = new RegExp(`^(${FUNCTION_NAME_SOURCE})\\(`, "i");
 const FOLLOWS_NAME = new RegExp(String.raw`[${NAME_CHARACTERS}$]$`, "u");
 import type { CellValue, FormulaValue } from "./types";
@@ -42,7 +43,8 @@ import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
-import { matchCallOverArray } from "./arrayMatchType";
+import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
+import { indexCallOverArray } from "./arrayIndexArea";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -87,16 +89,27 @@ import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 
-/** A MATCH call taken element by element, its match type written as it is read then (see arrayMatchType.ts). */
-function matchOverArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
-  return matchCallOverArray({
+// Calls taken element by element with an argument every element reads alike written once as calculated.
+const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
+
+/** A call taken element by element with an argument every element reads alike written as calculated (arrayMatchType.ts,
+ *  arrayIndexArea.ts); null for a call written as it is taken. */
+function overArrayCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): string | null {
+  const rewritten = OVER_ARRAY_CALLS[funcName.toUpperCase()];
+  return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
+}
+
+function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
+  const onKnownSheets = (text: string): boolean =>
+    namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
+  return {
     name: funcName,
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
     evaluate: failureAsValue(context.evaluateFormula),
-    writableAsValue: (text) =>
-      keepsOperand(text) && namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null),
-  });
+    writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
+    onKnownSheets,
+  };
 }
 
 /** The value of the call `fullMatch` written at `at` in `expr`, a blank element read as text where the call
@@ -254,8 +267,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const lifted = liftedOperands(normalizedFuncName, formula);
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
-      const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
-      if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
+      const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
+      if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(
