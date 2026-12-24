@@ -19,8 +19,7 @@ layout cap, instead of inspecting blanks or building the table. Ordinary-sized i
 
 - `table-args.ts`: `referenceSize` gives a grid reference's written size; `cellGridUnlessOversized` uses it.
 - `linest.ts`: `gridReadUnlessOversized` resolves an argument once and keeps it as its size when it is too large, else
-  its `GridRead`; `tableRead` is its table; `fitTablesOf` and
-  `laidOutFit` lay out known_y and known_x: an oversized known_y is `#NUM!`; an oversized known_x answers known_y's
+  its `GridRead`; `tableRead` is its table; `fitTablesOf` and `laidOutFit` lay out known_y and known_x: an oversized known_y is `#NUM!`; an oversized known_x answers known_y's
   number errors, then the shape check (`xLayout`, `#REF!` where neither orientation fits), then `#NUM!`
   (`oversizedXError` in `linest-math.ts`, with `withoutHeaderSize` in `ols-math.ts` for a header row or column).
   `fitGrids` returns an error, so every caller checks it. New x past the cap is `#NUM!`; TREND reads new x once.
@@ -39,7 +38,7 @@ layout cap, instead of inspecting blanks or building the table. Ordinary-sized i
 - A sheet storing more cells than the cap, whose range read is then dense: the calculation runs out of memory before
   any reader, whatever the formula.
 - `pointsArg`'s logical-length check and the other dense readers (`cellGrid`'s remaining callers, CURVEFIT's start
-  values, the series groups, grid interpolation, `tableReadServed`): a follow-up issue, so #450 stays open.
+  values, the series groups, grid interpolation, `tableReadServed`): listed on #450, which stays open.
 
 ## Verification
 
