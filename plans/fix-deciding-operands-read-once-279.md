@@ -27,6 +27,8 @@ reaches still drew twice.
 ## Left out
 
 - A one-cell table deciding (`IF(RANDARRAY(1,1)<0.2,…)`), still calculated three times.
+- A choice that is only part of the reader's argument (`SUM(IF(…)+0)`), or read by a reader that opens no scope, draws
+  as before.
 - A scalar draw inside an expression over arrays, drawn once per element (#546).
 - The other residuals listed on #279.
 
@@ -36,4 +38,6 @@ reaches still drew twice.
   (multi- and one-cell, calculated sizes, errors, picks, filters, spills), in aggregates, reference readers, callbacks,
   `LET` and pairs: no difference.
 - `tests/engine/test_decidingOperandsReadOnce.ts`: AGGREGATE, later conditions, two occurrences, the operand written
-  again outside, and every chooser, reader and branch answering as RANDARRAY answering its first table every time.
+  again outside, and every chooser, reader and branch in its matrix answering as RANDARRAY answering its first table
+  every time.
+- Chains of `SUM`, `SUM(…+0)` and `COUNT` cells overflow at the same length with and without this change.
