@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: Student's t quantile at a fractional ν reads a tail below the smallest normal double at a power-of-two scale,
+  so it is polished to mpmath's root and its side of the largest double is read correctly: `=DIST("t",3.60002525430521E-309,{0.999,0,1},"ppf")`
+  was `#NUM!` and is the root just below the largest double, and `T.INV.2T` of a p by the smallest normal double no
+  longer reverses beside the next p. A t critical value from the closed form is polished as the search's is, so
+  adjacent levels where that form takes over come in order. `DIST("t",0.49999999999999994,…,"ppf")` at a tiny ν,
+  whose root is past 2^1023, is pinned as that root ([#469](https://github.com/receptron/agentcalc/issues/469),
+  [#470](https://github.com/receptron/agentcalc/issues/470), [#151](https://github.com/receptron/agentcalc/issues/151)).
 - Fixed: `INDEX` over a union with an array of positions reads an area_num that answers one value once, so every element picks from the same area and such an area that draws (`IF(RAND()<0.5,1,2)`) draws once (part of [#279](https://github.com/receptron/agentcalc/issues/279)).
 - Fixed: `HAMILTON.FILTER` refined its fit by projecting the residuals as rounded, so a tiny trend beside large targets took their rounding for a correction: `=HAMILTON.FILTER({0;0;0;0;1;7.77156117237609E-16;-1;0},4,1)` gave a trend of 1.8041124150158774E-16 where the targets' mean, and now the trend, is 1.9428902930940225E-16. The residual is now carried with each difference's exact rounding error and its projection weights are summed with both parts compensated, so the refinement no longer takes the differences' rounding for a correction ([#494](https://github.com/receptron/agentcalc/issues/494)).
 - Fixed: `LDA`, `QDA`, `NAIVEBAYES`, `KNN`, `KNN.REGRESS`, `TREE`, `TREE.PREDICT`, `MNLOGIT`, `MNLOGIT.PREDICT`, `ORDLOGIT` and `COXPH.PREDICT`'s new_covariates laid out every place of a reference reaching past the sheet before checking it, so `=TREE(S!A1:XFD262144,1)` on a nearly empty sheet answered `#ERROR!` and a smaller block filled millions of blank places first. They now read such a reference by its stored cells: the first error cell, then `#REF!` for a shape that does not match, then only the observations the sheet holds, so whole columns (`MNLOGIT(B:B,C:E,TRUE)`) answer as the block holding the data. A new_x past the sheet of the right width is `#VALUE!`, its blank cell, as before ([#499](https://github.com/receptron/agentcalc/issues/499)).

@@ -19,9 +19,9 @@ import { linearCritical, subnormalLinearCritical, tinyFreedomCritical } from "./
 import type { ScaledNumber } from "./scaledNumber";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
-import { certainPairRootShare, isPolishedDf, polishedStudentRoot, readsPairResidual } from "./student-quantile-polish-math";
+import { certainPairRootShare, isPolishedDf, polishedStudentRoot, readsPairResidual, type PairTarget } from "./student-quantile-polish-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
-import { targetScale } from "./subnormal-target-math";
+import { SUBNORMAL_TARGET_SCALE, targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
@@ -232,6 +232,8 @@ function quantileEquation(q: number, tail: TailTarget, rule: BracketRule, massTa
   };
 }
 
+const pairTargetOf = ({ target, scale }: QuantileEquation): PairTarget => ({ scaled: target, scale });
+
 const directionOf = (equation: QuantileEquation): number => (equation.falling ? 1 : -1);
 /** Whether a measure of `value` puts t below the root. */
 const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
@@ -240,7 +242,7 @@ const isBelowRoot = (equation: QuantileEquation, value: number): boolean => dire
  *  sign is certain, else the central mass's own test, else the rounded measure. A rounded measure at a cap can be off
  *  by more than the root's distance from it. */
 function isBelowRootAtCap(equation: QuantileEquation, t: number, df: number): boolean {
-  const share = equation.readsPair ? certainPairRootShare(t, df, equation.target, equation.falling) : undefined;
+  const share = equation.readsPair ? certainPairRootShare(t, df, pairTargetOf(equation), equation.falling) : undefined;
   if (share !== undefined) return share > 0;
   if (equation.reachesTarget !== undefined) return !equation.reachesTarget(t, df);
   return isBelowRoot(equation, equation.measure(t, df));
@@ -282,7 +284,7 @@ function studentUpperQuantileHalf(q: number, df: number, tail = tailTarget(q), r
     if (converged) break;
   }
   // Bounded by the rule's cap, not the bracket: the rounded measure can stop the doubling a few units short of the root.
-  return equation.readsPair ? Math.min(polishedStudentRoot(state.t, df, equation.target, equation.falling), rule.cap) : state.t;
+  return equation.readsPair ? Math.min(polishedStudentRoot(state.t, df, pairTargetOf(equation), equation.falling), rule.cap) : state.t;
 }
 
 /** The t with P(T > t) = q, for 0 < q < 1. */
@@ -302,11 +304,13 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
 /** The t ≥ 0 with P(|T| > t) = 1 − level for 0 < level < 1. In the body the mass P(0 < T < t) = level/2 is solved
  *  from the level itself: below a level of ½, ½ − (1 − level)/2 loses what 1 − level rounded away, which a tiny ν
  *  magnifies many times in t. From ½ up the two targets are the same double. Where the mass has a closed form to a
- *  double's digits (a tiny ν, or a mass linear in t), t comes from it, within 1e-12 (small-level-critical-math),
- *  always below the cap. */
+ *  double's digits (a tiny ν, or a mass linear in t), t comes from it (small-level-critical-math), always below the
+ *  cap, and at a fractional ν is polished on the mass as the search's root is, so the two routes meet in order. */
 function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
   const closed = tinyFreedomCritical(level, df) ?? linearCritical(level, df, studentDensityAtZero(df));
-  return closed ?? studentUpperQuantileHalf((1 - level) / 2, df, tailTarget((1 - level) / 2), rule, level / 2);
+  if (closed === null) return studentUpperQuantileHalf((1 - level) / 2, df, tailTarget((1 - level) / 2), rule, level / 2);
+  const scale = targetScale(level / 2);
+  return polishedStudentRoot(closed, df, { scaled: (level * scale) / 2, scale }, false);
 }
 
 export const studentCritical = (level: number, df: number): number => criticalOfLevel(level, df, TO_LARGEST_DOUBLE);
@@ -328,11 +332,12 @@ export function isCappedStudentCriticalPastCap(level: number, df: number): boole
   return isBelowRootAtCap(equation, BRACKET_CAP, df);
 }
 
-/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it
- *  is scaled, so it keeps its last bit; a normal p whose half is subnormal is halved at scale 1, as before, and a half
- *  that rounds is not the probability, so the pair does not read it. */
+/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A p whose half is below the
+ *  normal doubles is halved after it is scaled, so the half keeps its last bit and is read as the one tail's target at
+ *  that half is. */
 export function studentTwoTailQuantile(p: number, df: number): number {
-  const scale = targetScale(p);
+  // p / 2 itself may round up to the smallest normal double, so the half is tested as p against twice that.
+  const scale = p < 2 * SMALLEST_NORMAL ? SUBNORMAL_TARGET_SCALE : 1;
   const half = (p * scale) / 2;
   return studentUpperQuantileHalf(p / 2, df, tailTarget(half, scale, half * 2 === p * scale));
 }

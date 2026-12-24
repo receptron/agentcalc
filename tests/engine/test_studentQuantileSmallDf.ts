@@ -24,6 +24,7 @@ import {
   POLISH_BELOW_DF,
   POLISH_FROM_DF,
   polishedStudentRoot,
+  type PairTarget,
   readsPairResidual,
   RELATIVE_RESIDUAL_ERROR,
 } from "../../src/engine/functions/student-quantile-polish-math.ts";
@@ -119,6 +120,34 @@ interface HalfRow {
 const isHalfRow = (value: unknown): value is HalfRow =>
   typeof value === "object" && value !== null && ["p", "df", "t"].every((key) => typeof Reflect.get(value, key) === "number");
 const HALVES = groupOf("halves", isHalfRow);
+interface ScaledTargetRow {
+  kind: "upper" | "twoTail";
+  p: number;
+  df: number;
+  t?: number;
+  past?: true;
+}
+const isScaledTargetRow = (value: unknown): value is ScaledTargetRow =>
+  typeof value === "object" &&
+  value !== null &&
+  ["upper", "twoTail"].includes(String(Reflect.get(value, "kind"))) &&
+  ["p", "df"].every((key) => typeof Reflect.get(value, key) === "number") &&
+  (typeof Reflect.get(value, "t") === "number" || Reflect.get(value, "past") === true);
+const SCALED_TARGETS = groupOf("scaledTargets", isScaledTargetRow);
+const CLOSED_FORM_CRITICALS = groupOf("closedFormCriticals", isCriticalRow);
+const PAST_BRACKET_TAILS = groupOf("pastBracketTails", isBoundaryRow);
+// Below POLISH_FROM_DF the search's root is not polished: it is close to mpmath's, not within a unit of it.
+const UNPOLISHED_RELATIVE_ERROR = 1e-12;
+const unscaled = (scaled: number): PairTarget => ({ scaled, scale: 1 });
+// Adjacent inputs walked on each side of a route change.
+const STEPS_EACH_SIDE = 64;
+/** The doubles from `steps` below `center` to `steps` above it, in order. */
+function doublesAround(center: number, steps: number): number[] {
+  const below = Array.from({ length: steps }).reduce<number[]>((found) => [nextAfter(found[0], 0), ...found], [center]);
+  return Array.from({ length: steps }).reduce<number[]>((found) => [...found, nextAfter(found[found.length - 1], 1)], below);
+}
+const isOrdered = (values: number[], rising: boolean): boolean =>
+  values.every((value, index) => index === 0 || (rising ? value >= values[index - 1] : value <= values[index - 1]));
 // Boundary rows that are a q and the next double at the same ν.
 const ADJACENT_PAIRS = 2;
 // #152's examples and its claim comment's: every one is kept, its root below the generator's cap.
@@ -191,7 +220,7 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
   });
 
   it("keeps the search's root from a ν of 1 up", () => {
-    [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(polishedStudentRoot(ROOT_SAMPLE, df, 0.3, true), ROOT_SAMPLE));
+    [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(polishedStudentRoot(ROOT_SAMPLE, df, unscaled(0.3), true), ROOT_SAMPLE));
   });
 
   it("keeps a capped search at its cap where the root is past it", () => {
@@ -200,13 +229,13 @@ describe("Student's t quantile at a fractional ν (#152)", () => {
   });
 
   it("leaves 0, an infinite or a NaN root as it is", () => {
-    [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.ok(Object.is(polishedStudentRoot(t, SMALL_DF, 0.3, true), t)));
+    [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.ok(Object.is(polishedStudentRoot(t, SMALL_DF, unscaled(0.3), true), t)));
   });
 
   it("keeps the search's root where ν is so small that the residual cannot place the root within half a unit", () => {
-    assert.equal(pairRootShare(FAR_T, TINY_DF, 0.3, true), undefined);
-    assert.equal(polishedStudentRoot(FAR_T, TINY_DF, 0.3, true), FAR_T);
-    assert.equal(typeof pairRootShare(FAR_T, SMALL_DF, 0.3, true), "number");
+    assert.equal(pairRootShare(FAR_T, TINY_DF, unscaled(0.3), true), undefined);
+    assert.equal(polishedStudentRoot(FAR_T, TINY_DF, unscaled(0.3), true), FAR_T);
+    assert.equal(typeof pairRootShare(FAR_T, SMALL_DF, unscaled(0.3), true), "number");
   });
 
   it("reads the side of the cap as the polished root does, below it where mpmath has the root", () => {
@@ -240,8 +269,8 @@ describe("the polishing step's parts", () => {
   it("does not take the sign of a residual inside its error bound, at a ν it polishes", () => {
     assert.ok(UNCERTAIN.length > 0);
     UNCERTAIN.forEach(({ df, t, target, falling }) => {
-      assert.equal(typeof pairRootShare(t, df, target, falling), "number");
-      assert.equal(certainPairRootShare(t, df, target, falling), undefined, `ν ${df}, t ${t}`);
+      assert.equal(typeof pairRootShare(t, df, unscaled(target), falling), "number");
+      assert.equal(certainPairRootShare(t, df, unscaled(target), falling), undefined, `ν ${df}, t ${t}`);
     });
   });
 
@@ -252,20 +281,20 @@ describe("the polishing step's parts", () => {
     assert.notEqual(studentTwoTailQuantile(rounded.p, rounded.df), studentTwoTailQuantile(exact.p, exact.df));
   });
 
-  it("reads the pair residual only for a normal target at scale 1", () => {
+  it("reads the pair residual for a target that is a normal double at its power-of-two scale", () => {
     [SMALLEST_NORMAL, ROOT_SAMPLE].forEach((target) => assert.ok(readsPairResidual(target, 1), `${target}`));
     [nextAfter(SMALLEST_NORMAL, 0), Number.MIN_VALUE].forEach((target) => assert.ok(!readsPairResidual(target, 1), `${target}`));
-    assert.ok(!readsPairResidual(ROOT_SAMPLE, SUBNORMAL_TARGET_SCALE));
+    [ROOT_SAMPLE, SMALLEST_NORMAL].forEach((target) => assert.ok(readsPairResidual(target, SUBNORMAL_TARGET_SCALE), `${target}`));
   });
 
   it("polishes from POLISH_FROM_DF up whatever the q, and not below it", () => {
-    assert.equal(typeof pairRootShare(FAR_T, POLISH_FROM_DF, 0.3, true), "number");
-    assert.equal(pairRootShare(ROOT_SAMPLE, POLISH_FROM_DF / 2, 0.3, true), undefined);
+    assert.equal(typeof pairRootShare(FAR_T, POLISH_FROM_DF, unscaled(0.3), true), "number");
+    assert.equal(pairRootShare(ROOT_SAMPLE, POLISH_FROM_DF / 2, unscaled(0.3), true), undefined);
   });
 
   it("has no share from a ν of 1 up, or at 0, an infinite or a NaN t", () => {
-    [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(pairRootShare(ROOT_SAMPLE, df, 0.3, true), undefined));
-    [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.equal(pairRootShare(t, SMALL_DF, 0.3, true), undefined));
+    [POLISH_BELOW_DF, ORDINARY_DF].forEach((df) => assert.equal(pairRootShare(ROOT_SAMPLE, df, unscaled(0.3), true), undefined));
+    [0, Number.POSITIVE_INFINITY, Number.NaN].forEach((t) => assert.equal(pairRootShare(t, SMALL_DF, unscaled(0.3), true), undefined));
   });
 
   it("gives ln(t·f(t)) where t² overflows, and agrees with the pair's slope at an ordinary t", () => {
@@ -273,5 +302,71 @@ describe("the polishing step's parts", () => {
     const [t, df, h] = [3, ORDINARY_DF, 1e-6];
     const slope = (studentCdfAboveMedianPair(t * (1 + h), df).hi - studentCdfAboveMedianPair(t * (1 - h), df).hi) / (2 * h);
     assert.ok(Math.abs(slope / Math.exp(logRateInLogT(t, df)) - 1) < 1e-6);
+  });
+});
+
+describe("Student's t quantile at a fractional ν, a target read at its scale and a closed-form critical value (#469, #470)", () => {
+  it("answers a subnormal target as mpmath does, past the largest double included", () => {
+    assert.equal(SCALED_TARGETS.length, 8);
+    SCALED_TARGETS.forEach(({ kind, p, df, t }) => {
+      const found = kind === "upper" ? studentUpperQuantile(p, df) : studentTwoTailQuantile(p, df);
+      assert.ok(Object.is(found, t ?? Number.NaN), `${kind} ${p} at ν ${df}: ${found}`);
+    });
+  });
+
+  it("answers a critical value its closed form finds as mpmath does, on both sides of where that form takes over", () => {
+    CLOSED_FORM_CRITICALS.forEach(({ df, level, t }) => {
+      [studentCritical, cappedStudentCritical].forEach((critical) => assert.equal(critical(level, df), t, `${level} at ν ${df}`));
+    });
+  });
+
+  it("keeps adjacent tails in order across the smallest normal double, one- and two-tailed", () => {
+    [0.99648, 0.998, 0.9999].forEach((df) => {
+      assert.ok(
+        isOrdered(
+          doublesAround(SMALLEST_NORMAL, STEPS_EACH_SIDE).map((p) => studentUpperQuantile(p, df)),
+          false,
+        ),
+        `upper at ν ${df}`,
+      );
+      assert.ok(
+        isOrdered(
+          doublesAround(2 * SMALLEST_NORMAL, STEPS_EACH_SIDE).map((p) => studentTwoTailQuantile(p, df)),
+          false,
+        ),
+        `two tails at ν ${df}`,
+      );
+    });
+  });
+
+  it("keeps adjacent levels' critical values in order where the closed form takes over", () => {
+    CLOSED_FORM_CRITICALS.forEach(({ df, level }) => {
+      assert.ok(
+        isOrdered(
+          doublesAround(level, STEPS_EACH_SIDE).map((at) => studentCritical(at, df)),
+          true,
+        ),
+        `${level} at ν ${df}`,
+      );
+    });
+  });
+
+  it("reads a normal target's residual within its own error bound whether or not the target is scaled", () => {
+    COMPLEMENTED.forEach(({ df, t, target, falling }) => {
+      const scaled = { scaled: target * SUBNORMAL_TARGET_SCALE, scale: SUBNORMAL_TARGET_SCALE };
+      const plain = measureRatioExcess(t, df, target, falling);
+      const found = measureRatioExcess(t, df, scaled.scaled, falling, scaled.scale);
+      assert.equal(found.errorScale, plain.errorScale);
+      assert.ok(Math.abs(found.excess - plain.excess) <= RELATIVE_RESIDUAL_ERROR * plain.errorScale, `ν ${df}, t ${t}`);
+    });
+  });
+
+  it("answers a root past 2^1023 that is a double as that root, and one past the largest double as NaN (#151)", () => {
+    assert.equal(PAST_BRACKET_TAILS.length, 2);
+    PAST_BRACKET_TAILS.forEach(({ df, q, t }) => {
+      const found = studentQuantile(q, df);
+      if (t === undefined) return assert.ok(Number.isNaN(studentUpperQuantile(q, df)), `${q} at ν ${df}: ${found}`);
+      assert.ok(-found > BRACKET_CAP && Math.abs(-found / t - 1) <= UNPOLISHED_RELATIVE_ERROR, `${q} at ν ${df}: ${found}`);
+    });
   });
 });

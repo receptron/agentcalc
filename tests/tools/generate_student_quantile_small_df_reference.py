@@ -73,6 +73,23 @@ CAP_SIDES = [(CAP_SIDE_LEVEL, CAP_SIDE_DF), (CAP_SIDE_LEVEL * (1 - 2.0**-40), CA
 # and the next p up, whose half is exact. The root is that of the exact half, mpf(p) / 2.
 HALF_DF = 0.9974075034014024
 HALVES = [2.0**-1021 - sys.float_info.min * sys.float_info.epsilon, 2.0**-1021]
+# Subnormal targets read at their power-of-two scale: #470's one- and two-tailed rows, whose roots sit by the largest
+# double, and #469's adjacent p either side of the smallest normal double. (kind, p, ν); a two-tailed p's target is p / 2.
+SCALED_TARGETS = [
+    ("upper", 7.319422587321e-309, 0.998),
+    ("upper", 3.60002525430521e-309, 0.999),
+    ("twoTail", 2.9763115311853123e-308, 0.997),
+    ("twoTail", 2.8725645822991966e-308, 0.99705),
+    ("upper", 2.225073858507201e-308, 0.99648),
+    ("upper", 2.2250738585072014e-308, 0.99648),
+    ("twoTail", 4.450147717014402e-308, 0.998),
+    ("twoTail", 4.450147717014403e-308, 0.998),
+]
+# #469's adjacent levels either side of where the critical value's closed form takes over from the search. (ν, level)
+CLOSED_FORM_LEVELS = [(0.05, 1.0762927250509018e-10), (0.05, 1.076292725050902e-10), (0.9, 9.786973160383301e-10), (0.5, 1e-12)]
+
+# #151's tails whose roots are past 2^1023: one still a double, one past the largest double. (q, ν)
+PAST_BRACKET_TAILS = [(0.49999999999999994, 2.0**-53 / 732), (1e-146, 0.24)]
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)
@@ -170,6 +187,13 @@ def half_row(p):
     return {"p": p, "df": HALF_DF, "t": float(quantile(mpmath.mpf(p) / 2, HALF_DF, LARGEST_DOUBLE))}
 
 
+def scaled_target_row(kind, p, df):
+    target = mpmath.mpf(p) / (2 if kind == "twoTail" else 1)
+    root = quantile(target, df, LARGEST_DOUBLE)
+    found = {"kind": kind, "p": p, "df": df}
+    return {**found, "past": True} if root is None else {**found, "t": float(root)}
+
+
 def main():
     examples = [found for found in (row(df, q) for df, q in EXAMPLES) if found is not None]
     assert len(examples) == len(EXAMPLES), "an example's root is past ROOT_CAP"
@@ -183,7 +207,12 @@ def main():
     assert [row["past"] for row in sides] == [True, False], "the cap-side rows lost their sides"
     assert HALVES[0] / 2 == HALVES[1] / 2 and HALVES[0] < HALVES[1], "the two-sided p no longer share a half"
     halves = [half_row(p) for p in HALVES]
-    FIXTURE.write_text(json.dumps({**groups, "uncertain": uncertain_rows(), "capSides": sides, "halves": halves}, indent=2) + "\n")
+    scaled = [scaled_target_row(*spec) for spec in SCALED_TARGETS]
+    closed = [critical_row(df, level) for df, level in CLOSED_FORM_LEVELS]
+    past_bracket = [boundary_row(df, q) for q, df in PAST_BRACKET_TAILS]
+    tails = {"uncertain": uncertain_rows(), "capSides": sides, "halves": halves, "scaledTargets": scaled, "closedFormCriticals": closed}
+    tails["pastBracketTails"] = past_bracket
+    FIXTURE.write_text(json.dumps({**groups, **tails}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
