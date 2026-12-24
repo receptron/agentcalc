@@ -62,6 +62,8 @@ edge, and only rounding decided which side it landed.
 - Each system's weights (first step, increment, final covariance, observed curvature) are divided by a common power
   of two when their largest is past 2^±240, so an information sum that would pass the doubles still solves. Each
   row's 1/(V·g′²) is scaled before its weight multiplies it, so a merged row's count cannot carry it past the doubles.
+  The first step's working response is divided by a power of two as well, so its moments for outcomes near the
+  largest double stay in range.
   Where 1/(V·g′²) itself passes the doubles (a starting mean whose fourth power does, under Gaussian inverse) the
   fit is still `#NUM!`.
 - Distinct rows can hide the same escape. The settle's rounding allowance (the hat rounding) is kept to the identity

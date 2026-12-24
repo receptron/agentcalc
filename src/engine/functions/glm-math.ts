@@ -90,7 +90,10 @@ function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read
   const means = meansOf(model, etas);
   if (isSpreadsheetErrorValue(means)) return means;
   const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
-  return weightedRegression(data.design, scaledIrlsWeights(model, data.weights, means).scaled, working);
+  // The solution is linear in the working response, so a power of two taken out of it keeps its moments in range.
+  const response = commonlyScaled(working);
+  const beta = weightedRegression(data.design, scaledIrlsWeights(model, data.weights, means).scaled, response.scaled);
+  return isSpreadsheetErrorValue(beta) ? beta : scaledBy(beta, -response.exponent);
 }
 
 /** Each row's size Σ|x·β| at the coefficients. */

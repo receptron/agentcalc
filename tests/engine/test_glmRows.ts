@@ -89,6 +89,11 @@ const ROOTED_CASES: [number[], number][] = [
 ];
 // A signed escaping row inside the span of the resolving rows, beside a contrast only outcomes of 0 pin at 0.
 const SPANNED_SLOPE = Math.log(0.2);
+// The signed pair alone, without the zero pair: main's slope SE and contrast SE·s (the pair barely pins the contrast).
+const SIGNED_PAIR_ERRORS = [0.0035355339059327364, 6.280369834734996e31];
+// Poisson identity counts near the largest double, whose weighted moments pass it unless a power of two is taken out.
+const NEAR_MAX_COUNTS = [2e307, 4e307, 6e307];
+const NEAR_MAX_SCALES = [1, 2, 3, 4, 1e6];
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -348,6 +353,34 @@ describe("GLM's signed rows whose means the other rows resolve", () => {
         assert.ok(fits && isNear(Number(contrast[2]) * scale, PAIRED_ERRORS[1] ?? 0), `${share}, ${scale}: ${JSON.stringify(table)}`);
       }),
     );
+  });
+});
+
+describe("GLM's fits whose sums pass the largest double", () => {
+  it("fits a Gaussian log contrast a signed pair alone holds at 0, as main", () => {
+    SCALES.forEach((scale) => {
+      const rows = [
+        [0.2, 1, 0],
+        [0.2, 1, 0],
+        [-0.001, 50, scale],
+        [-0.001, 50, -scale],
+      ];
+      const table = spilledBeside(`=GLM(A1:A4,B1:C4,"gaussian","log",FALSE)`, rows);
+      const [slope = [], contrast = []] = ["x1", "x2"].map((name) => table.find((row) => row[0] === name));
+      const fits = isNear(slope[1], SPANNED_SLOPE) && isNear(slope[2], SIGNED_PAIR_ERRORS[0] ?? 0) && contrast[1] === 0;
+      assert.ok(fits && Math.abs((Number(contrast[2]) * scale) / (SIGNED_PAIR_ERRORS[1] ?? 0) - 1) <= RELATIVE_TOLERANCE, `${scale}: ${JSON.stringify(table)}`);
+    });
+  });
+
+  it("fits Poisson identity counts near the largest double in every unit of x", () => {
+    NEAR_MAX_SCALES.forEach((scale) => {
+      const [coefficient, error] = slopeRow(
+        `=GLM(A1:A3,B1:B3,"poisson","identity",FALSE)`,
+        NEAR_MAX_COUNTS.map((count) => [count, scale]),
+      ).slice(1, 3);
+      const mean = (NEAR_MAX_COUNTS[1] ?? 0) / scale;
+      assert.ok(isNear(coefficient, mean) && isNear(error, Math.sqrt(mean / scale / NEAR_MAX_COUNTS.length)), `${scale}: ${coefficient}, ${error}`);
+    });
   });
 });
 
