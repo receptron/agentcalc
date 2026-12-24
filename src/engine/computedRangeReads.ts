@@ -113,7 +113,7 @@ export type DrawnKeys = ReadonlyMap<string, boolean>;
 
 const NO_KEYS: DrawnKeys = new Map();
 
-/** Excel's most arguments to one call: a call past it keeps no draw, so the scan per drawing argument stays bounded. */
+/** Excel's most arguments to one call: past it no drawn argument is named, so the scan per drawing argument stays bounded. */
 const KEPT_ARGUMENTS_AT_MOST = 255;
 
 /** The keys of the whole arguments of `name`'s call that draw and that `keepsDrawn` permits; the cheap draw check

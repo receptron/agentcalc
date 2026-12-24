@@ -39,6 +39,7 @@ Each reading drew anew, so the answer mixed draws (`=SUMIF(1/(RANDARRAY(3)>0.5),
   answer tables.
 - A drawn argument inside a larger argument, written twice, beside a callback or bare name, or in a Database function.
 - An argument the evaluator lifts element by element (#546).
-- A call with more arguments than Excel allows one call: it keeps no draw, so the per-argument scan stays bounded.
+- A call with more arguments than Excel allows one call: `drawnArgumentKeys` names none of its arguments, so the
+  per-argument scan stays bounded (the lift probe's keep is unchanged and may still keep one).
 - A choosing call (`XLOOKUP`) with a drawn argument inside an aggregate: the pick path refuses a call that may
   answer anew, so it is evaluated whole and fails on a drawn error at its range place (#557).

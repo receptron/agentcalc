@@ -146,7 +146,7 @@ describe("a drawn table argument that answers an error", () => {
     assert.equal(answerOf(`=KS.TEST(B1:B3,${failing})`), answerOf(`=LET(t,IF(RAND()>0.7,NA(),SEQUENCE(1)),KS.TEST(B1:B3,XLOOKUP(1,A1,t)))`));
   });
 
-  it("keeps no draw for a call past Excel's argument count", () => {
+  it("names no drawn argument of a call past Excel's argument count", () => {
     const many = Array.from({ length: MANY_ARGUMENTS }, (_, place) => `RANDBETWEEN(1,${place + 2})`);
     assert.equal(drawnArgumentKeys("SUM", many).size, 0);
     assert.equal(drawnArgumentKeys("SUM", many.slice(0, EXCEL_ARGUMENTS)).size, EXCEL_ARGUMENTS);
