@@ -14,7 +14,7 @@ import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { trendAt } from "./regression-math";
 import { booleanArg } from "./table-args";
 import { asRegressionFailure } from "./regressionFailure";
-import { alikeReferenceOf } from "./chosenArgument";
+import { onceReadReferenceOf } from "./chosenArgument";
 
 /** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table, and so is a calculation
  *  that fails (`1/0`), as its error value, read in its turn like an error cell. A formula the engine
@@ -23,7 +23,7 @@ import { alikeReferenceOf } from "./chosenArgument";
 export const gridArg = (arg: string, context: FunctionContext): CellValue[][] => gridRead(arg, context).grid;
 
 /** `arg`, or the range a slice ISREF calls a reference (TAKE, DROP) names, so its blanks are read blank. */
-const namedRange = (arg: string, context: FunctionContext): string => alikeReferenceOf(context)(arg.trim()) ?? arg;
+const namedRange = (arg: string, context: FunctionContext): string => onceReadReferenceOf(context)(arg.trim()) ?? arg;
 
 /** gridArg's table, and the failure it holds as an error cell when it caught one. */
 export interface GridRead {

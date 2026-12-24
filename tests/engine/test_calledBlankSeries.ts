@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { SheetData } from "../../src/engine/index.ts";
+import type { CellValue, SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
 const SERIES_LENGTH = 5;
@@ -58,9 +58,20 @@ describe("a blank cell of a call's table read by a series or LINEST", () => {
 
   it("is read as the values a slice answers, a blank as 0, where ISREF does not call the slice a reference", () => {
     const sheets = [seriesSheet(0)];
-    const [drawn, written] = valuesOn(sheets, ["=AUTOCORREL(TAKE(S!A1:A4,RANDBETWEEN(4,4)),1)", "=AUTOCORREL({0;5;4;9},1)"]);
-    assert.equal(drawn, written);
-    assert.equal(typeof drawn, "number");
+    const drawn = valuesOn(sheets, ["=AUTOCORREL(TAKE(S!A1:A4,RANDBETWEEN(4,4)),1)", "=INDEX(LINEST(TAKE(S!A1:A4,RANDBETWEEN(4,4))),1,1)"]);
+    const written = valuesOn(sheets, ["=AUTOCORREL({0;5;4;9},1)", "=INDEX(LINEST({0;5;4;9}),1,1)"]);
+    assert.deepEqual(drawn, written);
+    drawn.forEach((value) => assert.equal(typeof value, "number"));
+  });
+
+  it("draws once where a choice hands a draw to a helper by name", () => {
+    // A cell's draws follow its sheet, its place and how many it has made, so each formula stands alone in one cell.
+    const draw = "REDUCE(1,{100},RANDBETWEEN)";
+    const choice = `IF(${draw}>70,{1;2;4},{4;2;1})`;
+    const aloneInPlace = (formula: string): CellValue => valuesOn([seriesSheet(0)], [formula])[0] ?? null;
+    const drawsHigh = Number(aloneInPlace(`=${draw}`)) > 70;
+    assert.equal(aloneInPlace(`=INDEX(EMA(${choice},1),1)`), drawsHigh ? 1 : 4);
+    assert.equal(aloneInPlace(`=INDEX(LINEST(${choice}),1,1)`), drawsHigh ? 1.5 : -1.5);
   });
 
   it("is #VALUE! where it was 0", () => {
