@@ -15,7 +15,8 @@ import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
 import { scaledOnce } from "./scaled-once-math";
-import { linearCritical, tinyFreedomCritical } from "./small-level-critical-math";
+import { linearCritical, subnormalLinearCritical, tinyFreedomCritical } from "./small-level-critical-math";
+import type { ScaledNumber } from "./scaledNumber";
 import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { studentCdfAboveMedian } from "./student-cdf-pair-math";
 import { certainPairRootShare, isPolishedDf, polishedStudentRoot, readsPairResidual } from "./student-quantile-polish-math";
@@ -309,6 +310,10 @@ function criticalOfLevel(level: number, df: number, rule: BracketRule): number {
 }
 
 export const studentCritical = (level: number, df: number): number => criticalOfLevel(level, df, TO_LARGEST_DOUBLE);
+
+/** `studentCritical(level, df)` as a normal mantissa times a power of two where it is below the normal doubles, so a
+ *  product with a large scale keeps its digits; otherwise null. */
+export const subnormalStudentCritical = (level: number, df: number): ScaledNumber | null => subnormalLinearCritical(level, studentDensityAtZero(df));
 
 /** `studentCritical` with its bracket stopped below the largest double, as `cappedStudentUpperQuantile`'s. */
 export const cappedStudentCritical = (level: number, df: number): number => criticalOfLevel(level, df, CAPPED_BELOW_LARGEST);
