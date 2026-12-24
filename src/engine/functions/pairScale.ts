@@ -36,6 +36,13 @@ export function scaleExponent(values: readonly number[]): number {
   return exponent === null || Math.abs(exponent) <= SAFE_EXPONENT ? 0 : evenBelow(exponent);
 }
 
+/** The even exponent e that brings `values` only to the edge of 2^±SAFE_EXPONENT divided by 2^e, or 0 within it: the
+ *  smallest shift that keeps their products in range, so values far below the largest keep their digits. */
+export function headroomExponent(values: readonly number[]): number {
+  const exponent = scaleExponent(values);
+  return exponent > 0 ? exponent - SAFE_EXPONENT : exponent < 0 ? exponent + SAFE_EXPONENT : 0;
+}
+
 /** The even exponent e that brings `values` near 1 divided by 2^e, whatever their size; 0 for all-zero or
  *  non-finite ones. */
 export function nearOneExponent(values: readonly number[]): number {

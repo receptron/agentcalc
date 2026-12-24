@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { pairScaled, scaleExponent } from "../../src/engine/functions/pairScale.ts";
+import { headroomExponent, pairScaled, scaleExponent } from "../../src/engine/functions/pairScale.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import type { NumericPairs } from "../../src/engine/functions/numericPairs.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -220,5 +220,20 @@ describe("a slope shifted back into the subnormal numbers is rounded once", () =
       const { ys, xs } = subnormalSlopeData(random);
       assertSlopeRoundedOnce(ys, xs, `seed ${baseSeed}: ${String(ys)} | ${String(xs)}`);
     });
+  });
+});
+
+describe("headroomExponent", () => {
+  it("shifts the largest value only to the edge of 2^±240, keeping an even exponent", () => {
+    assert.equal(headroomExponent([2 ** 1020, 1]), 780);
+    assert.equal(headroomExponent([-(2 ** -1000)]), -760);
+    assert.equal(headroomExponent([2 ** 241]), 0);
+    assert.equal(headroomExponent([2 ** 243]), 2);
+  });
+
+  it("leaves values within the band, all-zero or non-finite ones unshifted", () => {
+    [[2 ** 240, 1], [2 ** -240], [0, 0], [], [Number.NaN], [Infinity, 1]].forEach((values) =>
+      assert.equal(headroomExponent(values), 0, JSON.stringify(values)),
+    );
   });
 });

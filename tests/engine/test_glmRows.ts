@@ -100,6 +100,21 @@ const REPEATED_NEAR_MAX_ROWS = 5;
 const NEAR_MAX_TRIALS = [1e308, 1e308];
 // Each trials row's mean share 1/2 gives information 1e308/4 per row: SE √(2/1e308)/s.
 const NEAR_MAX_TRIALS_ERROR = Math.sqrt(2 / 1e308);
+// Blocks of far different sizes in one fit: a Gaussian pair at ±1e150 beside a pair at 1e-190 whose own column is 1,
+// and binomial trials of 1e308 beside a block of 2 trials whose SEs are √82 and 8.
+const MIXED_GAUSSIAN_ROWS = [
+  [1e150, 1, 0],
+  [-1e150, -1, 0],
+  [1e-190, 0, 1e-190],
+  [1e-190, 0, 1e-190],
+];
+const MIXED_TRIALS_ROWS = [
+  [5e307, 1, 0, 0, 1e308],
+  [5e307, 1, 0, 0, 1e308],
+  [1, 0, 1, 1, 2],
+  [1, 0, 1, 1.25, 2],
+];
+const MIXED_TRIALS_ERRORS = [Math.sqrt(2 / 1e308), Math.sqrt(82), 8];
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -394,6 +409,18 @@ describe("GLM's fits whose sums pass the largest double", () => {
       const [logit, logitError] = slopeRow(`=GLM(A1:A2,B1:B2,"binomial","logit",FALSE,,,C1:C2)`, trials).slice(1, 3);
       assert.ok(logit === 0 && isNear(logitError, NEAR_MAX_TRIALS_ERROR / scale), `${scale}: ${logit}, ${logitError}`);
     });
+  });
+
+  it("keeps a small block's digits and inverse beside a block near the largest double", () => {
+    const gaussian = spilledBeside(`=GLM(A1:A4,B1:C4,"gaussian","identity",FALSE)`, MIXED_GAUSSIAN_ROWS);
+    const [large = [], small = []] = ["x1", "x2"].map((name) => gaussian.find((row) => row[0] === name));
+    assert.ok(isNear(large[1], 1e150) && isNear(small[1], 1), JSON.stringify(gaussian));
+    const binomial = spilledBeside(`=GLM(A1:A4,B1:D4,"binomial","logit",FALSE,,,E1:E4)`, MIXED_TRIALS_ROWS);
+    const rows = ["x1", "x2", "x3"].map((name) => binomial.find((row) => row[0] === name) ?? []);
+    assert.ok(
+      rows.every((row, j) => row[1] === 0 && isNear(row[2], MIXED_TRIALS_ERRORS[j] ?? 0)),
+      JSON.stringify(binomial),
+    );
   });
 
   it("fits Poisson identity counts near the largest double in every unit of x", () => {

@@ -19,7 +19,7 @@ import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
-import { scaledBy, scaleExponent } from "./pairScale";
+import { headroomExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
 import { mergedRows, type MergedRows } from "./glm-rows-math";
@@ -65,11 +65,18 @@ function commonlyScaled(weights: readonly number[]): { scaled: number[]; exponen
   return { scaled: scaledBy(weights, exponent), exponent };
 }
 
+/** Values divided by the smallest power of two that brings their largest within 2^±240, and its exponent: a system
+ *  mixing blocks of far different sizes keeps the small block's digits and its inverse in range. */
+function shiftedIntoRange(values: readonly number[]): { scaled: number[]; exponent: number } {
+  const exponent = headroomExponent(values);
+  return { scaled: scaledBy(values, exponent), exponent };
+}
+
 /** The IRLS weights w / (V(μ)·g′(μ)²) at the means, divided by a common power of two, and its exponent. Each
  *  1/(V·g′²) is scaled before w multiplies it, so a merged row's count does not carry it past the doubles. */
 function scaledIrlsWeights({ family, link }: GlmModel, weights: readonly number[], means: readonly number[]): { scaled: number[]; exponent: number } {
   const bases = commonlyScaled(means.map((mean) => 1 / (family.variance(mean) * link.slope(mean) ** 2)));
-  const weighted = commonlyScaled(bases.scaled.map((base, row) => (weights[row] ?? 1) * base));
+  const weighted = shiftedIntoRange(bases.scaled.map((base, row) => (weights[row] ?? 1) * base));
   return { scaled: weighted.scaled, exponent: bases.exponent + weighted.exponent };
 }
 
@@ -91,7 +98,7 @@ function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read
   if (isSpreadsheetErrorValue(means)) return means;
   const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
   // The solution is linear in the working response, so a power of two taken out of it keeps its moments in range.
-  const response = commonlyScaled(working);
+  const response = shiftedIntoRange(working);
   const beta = weightedRegression(data.design, scaledIrlsWeights(model, data.weights, means).scaled, response.scaled);
   return isSpreadsheetErrorValue(beta) ? beta : scaledBy(beta, -response.exponent);
 }
@@ -132,7 +139,7 @@ function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): 
  *  restored after the sum, so terms that cancel are not lost to an overflow first. */
 function splitScores(data: GlmData, model: GlmModel, weights: readonly number[], means: readonly number[]): number[] {
   const slopes = means.map((mean, row) => (weights[row] ?? 0) * model.link.slope(mean));
-  const values = commonlyScaled([...data.ys, ...means]);
+  const values = shiftedIntoRange([...data.ys, ...means]);
   const terms = values.scaled.map((value, index) => (index < data.ys.length ? 1 : -1) * (slopes[index % data.ys.length] ?? 0) * value);
   return scaledBy(
     data.design.map((column) => exactDot([...column, ...column], terms)),
