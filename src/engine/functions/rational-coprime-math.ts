@@ -6,12 +6,10 @@
  * lasts, and the answer is null past either. Pure but for the budget each gcd draws down.
  */
 
-import { gcdMod, inverseMod, mod, trimMod } from "./modular-polynomial-math";
+import { COPRIMALITY_PRIME as PRIME, gcdMod, inverseMod, mod, trimMod } from "./modular-polynomial-math";
 import type { Fraction } from "./rational-math";
 import { divide, leading, monic, multiply, ONE, subtract, trim, ZERO, type RationalPolynomial } from "./rational-polynomial-math";
 
-// The largest prime below 2^26, so every product of two residues is an exact double.
-const PRIME = 67108859;
 // Far above the remainders of the polynomials a rule integrates, far below where the exact remainders take seconds.
 const MAX_REMAINDER_BITS = 512;
 // Far above the coefficient bits the integrals the rules answer rewrite, far below a second of them in one call.
