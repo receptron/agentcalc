@@ -12,7 +12,9 @@ import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import type { Matrix } from "./matrix-math";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
-import { finiteOrDivZero, testedRow } from "./tested-coefficients-math";
+import { scaledLinear } from "./logit-math";
+import { timesPowerOfTwo } from "./scaledNumber";
+import { finiteOrDivZero, rowInColumnUnits, testedRow } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -186,15 +188,25 @@ const DEVIANCE_PER_LOG_LIKELIHOOD = 2;
 const HEADER = ["coef", "exp(coef)", "std err", "z", "P>|z|", "[0.025", "0.975]"];
 
 const exponential = (cell: CellValue): CellValue => (typeof cell === "number" ? finiteOrDivZero(Math.exp(cell)) : cell);
+const finiteCell = (cell: CellValue): CellValue => (typeof cell === "number" ? finiteOrDivZero(cell) : cell);
 
 /** One covariate's row: coefficient, hazard ratio, error, z, p and the interval for the ratio. */
-function coxRow(name: CellValue, coefficient: number, error: number): CellValue[] {
-  const [, , se, z, p, lower, upper] = testedRow(name, coefficient, error, { df: null });
-  return [name, coefficient, finiteOrDivZero(Math.exp(coefficient)), se ?? "", z ?? "", p ?? "", exponential(lower ?? ""), exponential(upper ?? "")];
+function coxRow(name: CellValue, coefficient: number, error: number, exponent: number): CellValue[] {
+  // The log bounds stay numbers until exponentiated: a log bound past the doubles can still be a ratio of 0.
+  const [, , se, z, p, lower, upper] = rowInColumnUnits(testedRow(name, coefficient, error, { df: null }), exponent);
+  const inUnits = timesPowerOfTwo(coefficient, -exponent);
+  return [name, inUnits, finiteOrDivZero(Math.exp(inUnits)), finiteCell(se ?? ""), z ?? "", p ?? "", exponential(lower ?? ""), exponential(upper ?? "")];
 }
 
-/** COXPH: the covariates' rows under a header, then the likelihood rows. */
-export function coxSummary(fit: CoxFit, subjects: readonly CoxSubject[], names: readonly CellValue[], yName: CellValue): CellValue[][] {
+/** COXPH: the covariates' rows under a header, then the likelihood rows; a fit over covariates divided by 2^exponents
+ *  answers its coefficients in the covariates' own units. */
+export function coxSummary(
+  fit: CoxFit,
+  subjects: readonly CoxSubject[],
+  names: readonly CellValue[],
+  yName: CellValue,
+  exponents: readonly number[],
+): CellValue[][] {
   const blank = HEADER.slice(1).map(() => "");
   const ratio = DEVIANCE_PER_LOG_LIKELIHOOD * (fit.logLikelihood - fit.nullLogLikelihood);
   const rows: [string, number][] = [
@@ -207,15 +219,16 @@ export function coxSummary(fit: CoxFit, subjects: readonly CoxSubject[], names: 
   ];
   return [
     [yName, ...HEADER],
-    ...names.map((name, j) => coxRow(name, fit.coefficients[j] ?? 0, Math.sqrt(fit.covariance[j]?.[j] ?? Number.NaN))),
+    ...names.map((name, j) => coxRow(name, fit.coefficients[j] ?? 0, Math.sqrt(fit.covariance[j]?.[j] ?? Number.NaN), exponents[j] ?? 0)),
     ...rows.map(([label, value]): CellValue[] => [label, finiteOrDivZero(value)].concat(blank)),
   ];
 }
 
 const linear = (fit: CoxFit, x: readonly number[]): number => x.reduce((sum, value, j) => sum + value * (fit.coefficients[j] ?? 0), 0);
 
-/** The hazard ratio e^(x·β) at covariates x, as statsmodels' predict(pred_type="hr"): relative to x = 0. */
-export const hazardRatio = (fit: CoxFit, x: readonly number[]): number => Math.exp(linear(fit, x));
+/** The hazard ratio e^(x·β) at covariates x in their own units, β fitted over x / 2^exponents, as statsmodels'
+ *  predict(pred_type="hr"): relative to x = 0. */
+export const hazardRatio = (fit: CoxFit, x: readonly number[], exponents: readonly number[]): number => Math.exp(scaledLinear(x, fit.coefficients, exponents));
 
 /** At each distinct event time, earliest first, the logarithm of Breslow's increment d / Σ_risk e^(x·β) to the
  *  baseline cumulative hazard. One stratum. */
@@ -241,9 +254,14 @@ function pointHazards(logs: readonly number[], pointLinear: number): number[] {
   });
 }
 
-/** Each point's survival exp(−H₀(t)·e^(x·β)) at each event time, a row per time. */
-export function survivalCurves(fit: CoxFit, subjects: readonly CoxSubject[], points: readonly (readonly number[])[]): { times: number[]; rows: number[][] } {
+/** Each point's survival exp(−H₀(t)·e^(x·β)) at each event time, a row per time; the points in their own units. */
+export function survivalCurves(
+  fit: CoxFit,
+  subjects: readonly CoxSubject[],
+  points: readonly (readonly number[])[],
+  exponents: readonly number[],
+): { times: number[]; rows: number[][] } {
   const { times, logs } = logIncrements(fit, subjects);
-  const curves = points.map((point) => pointHazards(logs, linear(fit, point)).map((hazard) => Math.exp(-hazard)));
+  const curves = points.map((point) => pointHazards(logs, scaledLinear(point, fit.coefficients, exponents)).map((hazard) => Math.exp(-hazard)));
   return { times, rows: times.map((_, k) => curves.map((curve) => curve[k] ?? Number.NaN)) };
 }
