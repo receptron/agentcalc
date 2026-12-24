@@ -109,6 +109,8 @@ describe("ISOMITTED's argument is text, never read", () => {
       ["LET(ISOMITTED,LAMBDA(t,t),ISOMITTED(5))", 5],
       ["LET(SUM,LAMBDA(t,[u],u),ISOMITTED(SUM(1)))", true],
       ["MAP({1},LAMBDA(a,LET(ABS,LAMBDA(t,t),ISOMITTED(ABS()))))", true],
+      ["SUM(MAP({1,2,3},LAMBDA (a,[b],IF(ISOMITTED(b),a*10,0))))", 60],
+      ["REDUCE(0,{1,2,3},LAMBDA (acc,v,[w],acc+v+ISOMITTED(w)))", 9],
     ];
     cases.forEach(([formula, expected]) => assert.deepEqual(answer(`=${formula}`), expected, formula));
   });

@@ -11,8 +11,8 @@ import { followsNameCharacter } from "./nameCharacters";
 
 // ASCII case only, as function names are matched; the bracket right after the name, as a call is written.
 const ISOMITTED_CALL = /ISOMITTED\(/gi;
-// LET, LAMBDA and the engine's forms of them (LAMBDA.OMITTED, LAMBDA.APPLY, LET.VALUE, …), called.
-const BINDING_CALL = /(?:LET|LAMBDA)(?:\.[A-Z.]*)?\(/gi;
+// LET, LAMBDA and the engine's forms of them (LAMBDA.OMITTED, LAMBDA.APPLY, LET.VALUE, …), called, with the space the binder accepts.
+const BINDING_CALL = /(?:LET|LAMBDA)(?:\.[A-Z.]*)?\s*\(/gi;
 const INERT_ARGUMENT = "0";
 const DOLLAR = "$";
 const OPENS = new Set(["(", "{"]);

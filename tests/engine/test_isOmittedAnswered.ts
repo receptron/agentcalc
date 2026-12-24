@@ -32,6 +32,9 @@ describe("withIsOmittedAnswered", () => {
     [
       "LET(x,1,ISOMITTED(1))",
       "lambda(x,ISOMITTED(1))",
+      "LAMBDA (x,ISOMITTED(1))",
+      "LET\t(x,1,ISOMITTED(1))",
+      "LAMBDA.APPLY (f,ISOMITTED(1))",
       "ISOMITTED(LAMBDA.OMITTED())",
       "ISOMITTED(LAMBDA.APPLY(f,1))",
       "ISOMITTED(1)+LET.VALUE(1)",

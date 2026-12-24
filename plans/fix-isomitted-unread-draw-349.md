@@ -22,6 +22,10 @@ come from (`src/engine/isOmittedAnswered.ts`, first step of `evaluateNamed`):
   pairs come from one pass over the formula.
 - A formula that binds names is left as it is; each LET or LAMBDA body is evaluated again with its names written in,
   and the rule applies there.
+- The space the binder accepts before a LET or LAMBDA bracket counts too (`LAMBDA (a,[b],…)` handed to MAP binds `b`
+  later).
+- An ISOMITTED beside a LET or LAMBDA rather than in its body is left as on main: the formula binds names, and no body
+  holds the call.
 - The call stays, so it answers FALSE, as before, to whatever reads it.
 
 Answers that change: an argument that reads the formula's own cell is FALSE (main's ahead reading made it a circular
