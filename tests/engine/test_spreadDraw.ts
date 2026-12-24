@@ -52,6 +52,10 @@ describe("a draw spread over an expression over arrays", () => {
     const pairs = [
       ['=IFERROR(SUM({1;2}+NA()+ABS(S!A1)),"caught")', '=IFERROR(SUM({1;2}+NA()),"caught")'],
       ["=IFERROR(SUM({1;2}+NA()+RAND()),RAND())", "=RAND()"],
+      ["=IFERROR(SUM({1;2}+ABS(NOSUCH())+RAND()),RAND())", "=RAND()"],
+      ["=IFERROR(SUM({1}+SQRT(-1-RAND())+RAND()),RAND())", "=IFERROR(SUM({1}+SQRT(-1-RAND())),RAND())"],
+      ["=IFERROR(SUM({1}+SQRT(-1-RAND())+ABS(1)+RAND()),RAND())", "=IFERROR(SUM({1}+SQRT(-1-RAND())),RAND())"],
+      ["=IFERROR(SUM({1}+RANDBETWEEN(5,1)+RAND()),RAND())", "=IFERROR(SUM({1}+RANDBETWEEN(5,1)),RAND())"],
     ];
     pairs.forEach(([formula = "", same = ""]) => assert.deepEqual(answer(formula), answer(same), formula));
     assert.deepEqual(shownChart('=SPARKLINE({1,2})&SPARKLINE({3,4}+0*RAND())&{"";""}'), [3, 4]);
@@ -122,6 +126,8 @@ describe("operandsSpreadingDraws", () => {
 
   it("marks no call after one left in the formula's text, so no draw is taken ahead of it", () => {
     assert.deepEqual(spread("{1;2}+ABS(1)+RAND()"), [["constant", "{1;2}", false]]);
+    assert.deepEqual(spread("{1;2}+ABS(NOSUCH(RAND()))+RAND()"), [["constant", "{1;2}", false]]);
+    assert.deepEqual(spread("{1;2}+SUM(REDUCE(1,{9},MYDRAW))+RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("IF(RAND()>0.5,B1,2)&{1;2}*RAND()"), [["constant", "{1;2}", false]]);
     assert.deepEqual(spread("RAND()+IF(TRUE,B1)&{1;2}*RAND()"), [
       ["call", "RAND()", true],

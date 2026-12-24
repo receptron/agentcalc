@@ -3,16 +3,24 @@
  * answering one value is calculated once and spread over the elements, as any scalar operand is (`{1;2;3}*RAND()`).
  */
 import { arrayOperands, type ArrayOperand, type CallNames } from "./arrayExpression";
-import { calledNames } from "./answersAlike";
+import { answersAnew, calledNames } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { mayNameReference } from "./rangeArguments";
-import { answersAlikeAhead } from "./referenceCalls";
+import { namesHandedAlone } from "./pieceByPieceCalls";
 
-/** `names`, with a built-in call counted as an operand too when it draws anew by its text (a draw, the clock, one
- *  handed to a helper by name) and cannot answer a reference, whose blank cell a value would read as 0. */
+/** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, and calls or hands
+ *  over only built-in functions: an unknown or workbook function may answer anything, so it keeps its turn. */
+function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolean {
+  const blanked = blankedLiterals(call);
+  const [called, handed] = [calledNames(blanked), namesHandedAlone(blanked)];
+  return called.every(isBuiltIn) && handed.every(isBuiltIn) && [...called, ...handed].some(answersAnew);
+}
+
+/** `names`, with a built-in call that draws by its text and cannot answer a reference, whose blank cell a value would
+ *  read as 0, counted as an operand too. */
 const countingDraws = (names: CallNames, isBuiltIn: (name: string) => boolean): CallNames => ({
   isCall: names.isCall,
-  answersTable: (name, call) => names.answersTable(name, call) || (isBuiltIn(name) && !mayNameReference(call) && !answersAlikeAhead(call)),
+  answersTable: (name, call) => names.answersTable(name, call) || (!mayNameReference(call) && drawsByText(call, isBuiltIn)),
 });
 
 const callsNothing = (text: string): boolean => calledNames(blankedLiterals(text)).length === 0;

@@ -9,14 +9,15 @@ it; per-element numbers are what RANDARRAY is for. The same formula with the dra
 
 ## Change
 
-`operandsSpreadingDraws` (drawnOperands.ts) scans the expression's operands again with every built-in call that draws
-anew by its text (`answersAlikeAhead`: RAND, RANDBETWEEN, NOW, TODAY, or one handed to a helper by name) and cannot
-answer a reference counted as one, marked `spreadDraw`. A call is marked only while no call left in the formula's
+`operandsSpreadingDraws` (drawnOperands.ts) scans the expression's operands again with every call that draws anew by
+its text (RAND, RANDBETWEEN, NOW or TODAY called or handed to a helper by name), calls or hands over only built-in
+functions, and cannot answer a reference counted as one, marked `spreadDraw`. A call is marked only while no call left in the formula's
 text stands before it, so nothing is calculated ahead of a call written earlier: its draw, its error and its chart
 keep their turn. The evaluator hands that list to `evaluateOverArrays` only once the plain scan has found an array
 operand, so a formula with none is untouched. A marked call is calculated once and spread over the elements. A
-failing draw becomes its error value, and every element answers that error, as before. A call that draws nothing is
-never calculated ahead.
+failing draw stops the draws after it, as a failing call stops the formula's own reading, and every element answers
+its error. A call is marked by its text alone, so one whose draw no element would reach (`SUM(IF(FALSE,RAND(),1))`)
+is still calculated once ahead.
 
 ## Scope
 
