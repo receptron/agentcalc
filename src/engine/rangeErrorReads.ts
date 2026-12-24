@@ -5,6 +5,7 @@
  * fails ahead of the call. Every range place after it waits for its reading too, so an error there does not come first.
  */
 import { stripOuterParens } from "./outerParens";
+import { blankedLiterals } from "./percentOperator";
 import { rangeArgumentPlaces } from "./rangeArguments";
 import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
@@ -18,8 +19,9 @@ export interface ErrorReadTests {
 }
 
 /** Whether the range readers read `inner` as no cells, so its error is found only by evaluating it: no reference, union
- *  or table. */
-const readAsNoCells = (inner: string, tests: ErrorReadTests): boolean => inner !== "" && !isSoleReference(inner) && !tests.answersTable(inner);
+ *  or table, and no range operator, as a range ending at a call is read as a range (valueCallRangeEnd.ts). */
+const readAsNoCells = (inner: string, tests: ErrorReadTests): boolean =>
+  inner !== "" && !isSoleReference(inner) && !blankedLiterals(inner).includes(":") && !tests.answersTable(inner);
 
 const innerOf = (arg: string): string => (isUnion(arg.trim()) ? "" : stripOuterParens(arg.trim()).trim());
 

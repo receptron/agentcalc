@@ -121,6 +121,8 @@ describe("which range arguments wait for the call's reading", () => {
     assert.deepEqual(keys("COUNTIF", ["", "D"], ["D"]), []);
     assert.deepEqual(keys("SUM", ["D"], ["D"]), []);
     assert.deepEqual(keys("COUNTIFS", ["D", "1", "D"], ["D"]), []);
+    assert.deepEqual(keys("COUNTBLANK", ["A1:D"], ["A1:D"]), []);
+    assert.deepEqual(keys("COUNTIF", ["D", '"a:b"'], ["D"]), ["D"]);
   });
 
   it("checks a key picked, or a branch of one that is no reference", () => {
