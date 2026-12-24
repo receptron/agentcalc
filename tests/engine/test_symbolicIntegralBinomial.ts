@@ -74,5 +74,9 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
     ["1/(x^3 + 2)^2", "1/(x^5 + x + 3)", "1/(x^31 + 2)", "1/(x^3 + y)", "1/((x^3 + 2)*(x^3 + 3)*(x^5 + x + 3))"].forEach((body) =>
       assert.equal(integralOf(body), "#N/A", body),
     );
+    // n·b is the residues' denominator, so the text is #N/A from there on, and one unwritable summand is never dropped.
+    assert.notEqual(integralOf("x/(x^5 + 199999999999999)"), "#N/A");
+    assert.equal(integralOf("x/(x^5 + 200000000000000)"), "#N/A");
+    assert.equal(integralOf("(1 + x/200000000000000)/(x^5 + 1)"), "#N/A");
   });
 });
