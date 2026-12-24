@@ -43,6 +43,12 @@ edge, and only rounding decided which side it landed.
   Cauchy–Schwarz in W's inner product as √(x·H⁻¹·x)·‖δ‖_W (`settleRounding`). An absolute-value propagation instead
   carries H's condition, which let a Gaussian inverse fit stop while Fisher scoring was still closing in. A Gamma fit's
   log-likelihood near a perfect fit turns on its scale's rounding; the docs say so.
+- Round 7: the Cauchy–Schwarz bound used every row's rounding in one norm, so a large group loosened a small one, and
+  √(x·H⁻¹·x) grows without bound as a group's weights vanish, so diverging fits settled. The allowance is now the
+  row's own weighted hat row, Σₖ |x·H⁻¹·xₖ|·wₖ·δₖ (`hatRounding`): zero across rows no column joins and bounded under
+  separation. It is read only for a row the share has not settled, so a fit pays for it only where a row's terms
+  vanish. The working residual is formed before its weight, which alone can leave the doubles' range; the step's score
+  sums are hoisted; the generated stationarity property now goes through the observed correction.
 - Earlier rounds tried a mean within the predictor's rounding of the edge, score stationarity relative to each
   row's room, and per-row mean settling under Fisher scoring. Review defeated each: IRLS settles true edge maxima
   far outside rounding, unequal trials dilute a relative score, the share scaled the rounding allowance, and

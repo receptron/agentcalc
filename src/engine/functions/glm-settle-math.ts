@@ -8,6 +8,8 @@
 
 // IRLS's settling share, as LOGIT's step test.
 export const STEP_SHARE = 1e-11;
+// Each row's working residual and predictor, in ulps, as the rounding a step's solve carries from them.
+const RESIDUAL_ROUNDINGS = 4;
 
 /** A row's predictor size: the sum of its terms' magnitudes, Σ|x·β|. */
 export const termSize = (entries: readonly number[], coefficients: readonly number[]): number =>
@@ -16,42 +18,36 @@ export const termSize = (entries: readonly number[], coefficients: readonly numb
 /** A row's size for settling: its terms' magnitudes, and at least 1 where the predictor is dimensionless. */
 export const settlingSize = (size: number, carriesUnits: boolean): number => Math.max(size, carriesUnits ? 0 : 1);
 
-/** Whether every row's predictor move is within its settling room and its rounding; a move, size or rounding that is
- *  not finite has not settled. */
-export function predictorSettled(moves: readonly number[], sizes: readonly number[], roundings: readonly number[], carriesUnits: boolean): boolean {
+/** Whether every row's predictor move is within STEP_SHARE of its settling size or, past that, within the rounding
+ *  `rounding(row)` says it carries; the first unsettled row ends the reading, and a value that is not finite has not
+ *  settled. */
+export function predictorSettled(moves: readonly number[], sizes: readonly number[], carriesUnits: boolean, rounding: (row: number) => number): boolean {
   return moves.every((move, row) => {
-    const [size, rounding] = [settlingSize(sizes[row] ?? Number.NaN, carriesUnits), roundings[row] ?? Number.NaN];
-    return [move, size, rounding].every(Number.isFinite) && Math.abs(move) <= STEP_SHARE * size + rounding;
+    const room = STEP_SHARE * settlingSize(sizes[row] ?? Number.NaN, carriesUnits);
+    if (!Number.isFinite(move) || !Number.isFinite(room)) return false;
+    if (Math.abs(move) <= room) return true;
+    const allowance = rounding(row);
+    return Number.isFinite(allowance) && Math.abs(move) <= room + allowance;
   });
 }
 
-// Each row's working residual and predictor, in ulps, as the rounding a step's solve carries from them.
-const RESIDUAL_ROUNDINGS = 4;
-
-/** The Euclidean length of `values`, scaled by the largest so no square overflows or underflows. */
-export function scaledLength(values: readonly number[]): number {
-  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  if (largest === 0 || !Number.isFinite(largest)) return largest;
-  return largest * Math.sqrt(values.reduce((total, value) => total + (value / largest) ** 2, 0));
-}
-
 /**
- * The rounding each row's move carries from the step's working residuals r and predictors: a move is x·H⁻¹·Xᵀ·W·δ for
- * the residuals' rounding δ (RESIDUAL_ROUNDINGS ulps of |r| and of each row's settling size), so by Cauchy–Schwarz in
- * W's inner product it is at most √(x·H⁻¹·x) · ‖δ‖_W, with no factor of H's condition.
+ * The rounding row `row`'s move carries from each row's working residual and predictor: the move is the weighted hat
+ * matrix's row times their rounding δ (RESIDUAL_ROUNDINGS ulps of |r| and of the settling size), at most
+ * Σₖ |x·H⁻¹·xₖ|·wₖ·δₖ. That is 0 across rows no column joins, and stays bounded as a group's weights vanish.
  */
-export function settleRounding(
+export function hatRounding(
   columns: readonly (readonly number[])[],
   covariance: readonly (readonly number[])[],
   weights: readonly number[],
   deviations: readonly number[],
-): number[] {
-  const residualLength = scaledLength(weights.map((weight, row) => Math.sqrt(weight) * RESIDUAL_ROUNDINGS * Number.EPSILON * (deviations[row] ?? Number.NaN)));
-  return weights.map((_, row) => {
-    const entries = columns.map((column) => column[row] ?? 0);
-    const spread = covariance.reduce((total, line, j) => total + (entries[j] ?? 0) * line.reduce((sum, value, k) => sum + value * (entries[k] ?? 0), 0), 0);
-    return Math.sqrt(Math.max(spread, 0)) * residualLength;
-  });
+  row: number,
+): number {
+  const reach = covariance.map((line) => line.reduce((total, value, k) => total + value * (columns[k]?.[row] ?? 0), 0));
+  return weights.reduce((total, weight, other) => {
+    const hat = Math.abs(columns.reduce((sum, column, j) => sum + (column[other] ?? 0) * (reach[j] ?? 0), 0));
+    return total + hat * (weight * RESIDUAL_ROUNDINGS * Number.EPSILON * (deviations[other] ?? Number.NaN));
+  }, 0);
 }
 
 /** The first column whose entries are one finite, nonzero value: the constant, in whatever units it is given. */

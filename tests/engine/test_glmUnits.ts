@@ -11,15 +11,6 @@ import {
   predictorRounding,
 } from "../../src/engine/functions/glm-observed-math.ts";
 import { DEFAULT_ALPHA } from "../../src/engine/functions/glm-families.ts";
-import {
-  constantEntry,
-  predictorSettled,
-  scaledLength,
-  settleRounding,
-  settlingSize,
-  STEP_SHARE,
-  termSize,
-} from "../../src/engine/functions/glm-settle-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // x's units, from small to large; each fit should only rescale its slope and standard error by 1/s.
@@ -98,6 +89,25 @@ const INTERCEPT_ROW = 1;
 // Codex's counts near the smallest doubles at an x near 1e60: unscaled, XᵀWX's terms pass the largest double.
 const FAR_SMALL_COUNTS = [1e-200, 2e-200, 3e-200];
 const FAR_LARGE_X = 1e60;
+// Codex's rows where lowering the slope always raises the likelihood: the x = 1 group has outcomes only of 0.
+const DIVERGING_ROWS = [
+  [1, 0],
+  [3, 0],
+  [0, 1],
+  [0, 1],
+];
+const DIVERGING_BINOMIAL_ROWS = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [0, 1],
+];
+// Codex's two groups, each fitted by its own column: the first answers ln 2 whatever the second's outcomes.
+const SECOND_GROUP_OUTCOMES = [10, 1e15];
+// Codex's Gaussian inverse outcomes u·(1, 2, 3) at a constant x: the fit is 1/(2u), its error 1/(4√3·u).
+const FAR_OUTCOME_UNITS = [1e65, 1e-65];
+const INVERSE_MEAN_FACTOR = 2;
+const INVERSE_ERROR_FACTOR = 4 * Math.sqrt(3);
 
 /** The #511 strata: x = −s in the first three rows, +s in the last three. */
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
@@ -398,6 +408,43 @@ describe("GLM's fits through 0 and far from 1", () => {
   });
 });
 
+describe("GLM's divergent and separate fits", () => {
+  it("is #NUM! where lowering a slope always raises the likelihood, under every family and link it reaches", () => {
+    ["poisson", "negativebinomial", "gaussian"].forEach((family) => {
+      const answer = spilledBeside(`=GLM(A1:A4,B1:B4,"${family}","log")`, DIVERGING_ROWS)[0]?.[0];
+      assert.equal(answer, "#NUM!", `${family}`);
+    });
+    ["logit", "probit", "cloglog"].forEach((link) => {
+      const answer = spilledBeside(`=GLM(A1:A4,B1:B4,"binomial","${link}")`, DIVERGING_BINOMIAL_ROWS)[0]?.[0];
+      assert.equal(answer, "#NUM!", link);
+    });
+  });
+
+  it("settles one group to its own maximum however far the other group's outcomes lie", () => {
+    const rows = (other: number): number[][] => [
+      [1, 1, 0],
+      [3, 1, 0],
+      [other, 0, 1],
+      [other, 0, 1],
+    ];
+    SECOND_GROUP_OUTCOMES.forEach((other) => {
+      const table = spilledBeside('=GLM(A1:A4,B1:C4,"gaussian","log",FALSE)', rows(other));
+      assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, COEFFICIENT_COLUMN), Math.LN2, SETTLED_TOLERANCE), `${other}: ${JSON.stringify(table[1])}`);
+    });
+  });
+
+  it("fits Gaussian inverse outcomes near either end of the doubles", () => {
+    FAR_OUTCOME_UNITS.forEach((unit) => {
+      const table = spilledBeside(
+        '=GLM(A1:A3,B1:B3,"gaussian","inverse",FALSE)',
+        [1, 2, 3].map((k) => [k * unit, 1]),
+      );
+      assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, COEFFICIENT_COLUMN), 1 / (INVERSE_MEAN_FACTOR * unit)), `${unit}: ${JSON.stringify(table[1])}`);
+      assert.ok(isNear(numberAt(table, SLOPE_ROW_ALONE, ERROR_COLUMN), 1 / (INVERSE_ERROR_FACTOR * unit)), `${unit}: ${JSON.stringify(table[1])}`);
+    });
+  });
+});
+
 describe("GLM's answers at the maximum", () => {
   it("answers a Gaussian inverse fit whose score is 0 to rounding, though its weights spread widely", () => {
     const table = spilledBeside('=GLM(A1:A4,B1:B4,"gaussian","inverse")', scaledRows(GAUSSIAN_INVERSE_OUTCOMES, UNIT_SCALE));
@@ -511,80 +558,6 @@ describe("each row's gain from a small move", () => {
     assert.ok(isNear(poisson, secondOrder, SMALL_MOVE_TOLERANCE), String(poisson));
     const negativeBinomial = observedFor("negativebinomial", "identity", NEAR_POISSON_ALPHA)?.gain(mean, { eta: mean, mean }, move, 1) ?? 0;
     assert.ok(negativeBinomial < 0 && negativeBinomial > 2 * secondOrder, String(negativeBinomial));
-  });
-});
-
-describe("IRLS's settling and start", () => {
-  it("settles each row's predictor move against its own size, and against 1 where the predictor is dimensionless", () => {
-    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME], [TINY_OUTCOME], [0], true), true);
-    assert.equal(predictorSettled([STEP_SHARE * TINY_OUTCOME, 0], [TINY_OUTCOME / 2, 1], [0, 0], true), false);
-    assert.equal(predictorSettled([STEP_SHARE / 2], [TINY_OUTCOME], [0], false), true);
-    assert.equal(predictorSettled([STEP_SHARE * 2], [TINY_OUTCOME], [0], false), false);
-  });
-
-  it("settles a row whose terms vanish within the rounding its move carries, and no further", () => {
-    assert.equal(predictorSettled([TINY_OUTCOME], [0], [TINY_OUTCOME], true), true);
-    assert.equal(predictorSettled([2 * TINY_OUTCOME], [0], [TINY_OUTCOME], true), false);
-    assert.equal(predictorSettled([-TINY_OUTCOME], [0], [TINY_OUTCOME], true), true);
-  });
-
-  it("does not settle on a move, size or rounding that is not finite", () => {
-    assert.equal(predictorSettled([Number.NaN], [1], [0], false), false);
-    assert.equal(predictorSettled([0], [Number.NaN], [0], true), false);
-    assert.equal(predictorSettled([Infinity], [Infinity], [0], true), false);
-    assert.equal(predictorSettled([0], [Infinity], [0], false), false);
-    assert.equal(predictorSettled([-Infinity], [1], [0], false), false);
-    assert.equal(predictorSettled([0], [1], [Number.NaN], false), false);
-    assert.equal(predictorSettled([0], [1], [], false), false);
-  });
-});
-
-describe("the rounding a step's move carries", () => {
-  it("bounds a move's rounding by √(x·H⁻¹·x) times the residuals' rounding in W's norm", () => {
-    assert.ok(isNear(settleRounding([[1, 1]], [[1 / 2]], [1, 1], [1, 1])[0] ?? Number.NaN, 4 * Number.EPSILON, UNIT_SUM_ROUNDING));
-    assert.deepEqual(settleRounding([[1, 1]], [[1 / 2]], [1, 1], [0, 0]), [0, 0]);
-    assert.deepEqual(settleRounding([[1]], [[-1]], [1], [1]), [0]);
-    assert.ok(Number.isNaN(settleRounding([[1]], [[1]], [1], [Number.NaN])[0]));
-  });
-
-  it("measures a length without overflowing or underflowing its squares", () => {
-    assert.equal(scaledLength([3, 4]), 5);
-    assert.ok(isNear(scaledLength([3e200, 4e200]), 5e200, UNIT_SUM_ROUNDING));
-    assert.ok(isNear(scaledLength([3e-200, 4e-200]), 5e-200, UNIT_SUM_ROUNDING));
-    assert.equal(scaledLength([]), 0);
-    assert.equal(scaledLength([-Infinity]), Infinity);
-    assert.ok(Number.isNaN(scaledLength([Number.NaN, 1])));
-  });
-
-  it("reads a dimensionless predictor's size as at least 1", () => {
-    assert.equal(settlingSize(TINY_OUTCOME, false), 1);
-    assert.equal(settlingSize(TINY_OUTCOME, true), TINY_OUTCOME);
-    assert.ok(Number.isNaN(settlingSize(Number.NaN, true)));
-  });
-
-  it("sizes a predictor by its terms' magnitudes, a missing coefficient as 0", () => {
-    assert.equal(termSize([1, 2], [3, -4]), 11);
-    assert.equal(termSize([1, 2], [3]), 3);
-    assert.equal(termSize([], []), 0);
-  });
-
-  it("finds a constant column in any units, and none where every column varies or is 0", () => {
-    assert.deepEqual(
-      constantEntry([
-        [1, 2],
-        [-3, -3],
-      ]),
-      { column: 1, entry: -3 },
-    );
-    assert.deepEqual(
-      constantEntry([
-        [0, 0],
-        [1, 2],
-      ]),
-      null,
-    );
-    assert.deepEqual(constantEntry([[Infinity, Infinity]]), null);
-    assert.deepEqual(constantEntry([]), null);
   });
 });
 

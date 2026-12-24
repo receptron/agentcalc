@@ -16,7 +16,7 @@ import type { Family } from "./glm-families";
 import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
-import { constantEntry, predictorSettled, settleRounding, settlingSize, termSize } from "./glm-settle-math";
+import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
 import { dot } from "./projection";
@@ -85,25 +85,22 @@ const rowSizes = (data: GlmData, coefficients: readonly number[]): number[] =>
 
 /** One IRLS step from beta, solved for its increment from exactly summed scores, and the rounding each row's move
  *  carries from the working residuals and predictors it was solved from. */
-function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; roundings: number[] }> {
+function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; rounding: (row: number) => number }> {
   const means = meansOf(model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(means)) return means;
   const weights = irlsWeights(model, data.weights, means);
-  const rowScores = means.map((mean, row) => (weights[row] ?? 0) * ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
+  // The working residual is formed before its weight, which alone can pass the doubles' range.
+  const residuals = means.map((mean, row) => ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
-  const move = covariance.map((row) =>
-    dot(
-      row,
-      data.design.map((column) => exactDot(column, rowScores)),
-    ),
-  );
+  const rowScores = residuals.map((residual, row) => (weights[row] ?? 0) * residual);
+  const scores = data.design.map((column) => exactDot(column, rowScores));
+  const move = covariance.map((line) => dot(line, scores));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
-  const deviations = means.map(
-    (mean, row) => Math.abs(((data.ys[row] ?? 0) - mean) * model.link.slope(mean)) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits),
-  );
-  return { target: beta.map((value, j) => value + (move[j] ?? 0)), roundings: settleRounding(data.design, covariance, weights, deviations) };
+  const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
+  const rounding = (row: number): number => hatRounding(data.design, covariance, weights, deviations, row);
+  return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
 }
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring
@@ -147,7 +144,7 @@ function irlsFrom(data: GlmData, model: GlmModel, beta: number[], previous: numb
   const step = irlsStepFrom(data, model, beta);
   if (isSpreadsheetErrorValue(step)) return step;
   const target = step.target;
-  const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), step.roundings, model.link.carriesUnits);
+  const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), model.link.carriesUnits, step.rounding);
   if (settledHere && meansInside(data, model, target)) return target;
   const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
   // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.
