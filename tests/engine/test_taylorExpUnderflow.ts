@@ -61,6 +61,12 @@ describe("TAYLOR of EXP whose start is below the normal doubles (#582)", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-718.1+9.25929857020101E206*x)),0,3)", [[0]]), ["#NUM!"]);
   });
 
+  // e^(−2000000) is past what the exact reduction holds, so its scaled start would read as an exact 0; e^(−700) is
+  // normal, so the overflowing x² is left to the plain recurrence's recovery, which its subnormal x declines.
+  ["=TAYLOR(LAMBDA(x,EXP(-2000000+1E308*x^2)),0,2)", "=TAYLOR(LAMBDA(x,EXP(-700+1E-10*x+1E308*x^2)),0,2)"].forEach((formula) => {
+    it(`leaves ${formula} to the plain recurrence's #NUM!`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]));
+  });
+
   // Each would answer 0, 1.9016849634750064E−18 on the scaled route: a parameter named EXP shadows it, a nonzero centre
   // shifts the series with a rounding, and two terms of one degree sum with one.
   ["=TAYLOR(LAMBDA(EXP,EXP(-750+1E308*EXP)),0,1)", "=TAYLOR(LAMBDA(x,EXP(-750+1E308*x)),1E-320,1)", "=TAYLOR(LAMBDA(x,EXP(-750+1E308*x+1E292*x)),0,1)"].forEach(
