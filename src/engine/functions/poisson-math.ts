@@ -36,11 +36,21 @@ const weightedMoments = (design: readonly number[][], weights: readonly number[]
 /** The information matrix XᵀWX, W the weights (the means, for Poisson). */
 export const information = (design: readonly number[][], weights: readonly number[]): Matrix => design.map((left) => weightedMoments(design, weights, left));
 
-/** The means e^η divided by the largest, so counts near the largest number neither overflow nor lose
- *  the smaller means; the IRLS step and the identification check do not depend on that common factor. */
-function relativeMeans(etas: readonly number[]): number[] {
-  const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
-  return etas.map((eta) => Math.exp(eta - largest));
+/** Whether each row's design is not all 0: a row that is adds nothing to XᵀWX or XᵀWz. */
+const reachedRows = (design: readonly number[][], rows: number): boolean[] =>
+  Array.from({ length: rows }, (_, row) => design.some((column) => (column[row] ?? 0) !== 0));
+
+/** The largest η among the rows the design reaches. */
+const largestReached = (etas: readonly number[], reached: readonly boolean[]): number =>
+  etas.reduce((top, eta, row) => (reached[row] ? Math.max(top, eta) : top), -Infinity);
+
+/** The means e^η divided by the largest the design reaches, so counts near the largest number neither overflow nor
+ *  lose the smaller means, and a row of zeros beside them cannot leave them subnormal; such a row weighs 0. The IRLS
+ *  step and the identification check do not depend on that common factor. */
+function relativeMeans(etas: readonly number[], design: readonly number[][]): number[] {
+  const reached = reachedRows(design, etas.length);
+  const largest = largestReached(etas, reached);
+  return etas.map((eta, row) => (reached[row] ? Math.exp(eta - largest) : 0));
 }
 
 /** y / μ from ln μ, without forming μ. */
@@ -50,7 +60,7 @@ const countOverMean = (y: number, eta: number): number => (y === 0 ? 0 : Math.ex
  *  the working response η + (y − μ)/μ. */
 function irlsStep({ ys, design }: LogitData, etas: readonly number[]): Read<number[]> {
   const working = etas.map((eta, row) => eta + countOverMean(ys[row] ?? 0, eta) - 1);
-  return weightedRegression(design, relativeMeans(etas), working);
+  return weightedRegression(design, relativeMeans(etas, design), working);
 }
 
 /** An information matrix divided by a power of two when its largest entry is far from 1, and that exponent. */
@@ -96,10 +106,10 @@ const logLikelihood = (ys: readonly number[], means: readonly number[]): number 
  *  means: (XᵀWX)⁻¹ is the relative one's inverse divided by the largest mean. */
 function fisherCovariance(design: readonly number[][], beta: readonly number[]): Read<Pick<LogitFit, "covariance" | "covarianceExponent">> {
   const etas = etasAt(design, beta);
-  const { system: fisher, exponent } = nearOneSystem(information(design, relativeMeans(etas)));
+  const { system: fisher, exponent } = nearOneSystem(information(design, relativeMeans(etas, design)));
   const relative = inverse(fisher);
   if (isSpreadsheetErrorValue(relative) || !identified(fisher, relative)) return NUM_ERROR;
-  const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
+  const largest = largestReached(etas, reachedRows(design, etas.length));
   const covariance = relative.map((row) => scaledBy(row, exponent).map((value) => value * Math.exp(-largest)));
   return covariance.flat().every(Number.isFinite) ? { covariance } : covarianceBeyondDoubles(relative, exponent, largest);
 }

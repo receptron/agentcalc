@@ -305,9 +305,18 @@ const IDENTICAL_COUNT = 1e-309;
 const IDENTICAL_X = 16;
 const IDENTICAL_ROWS = 3;
 
+// Counts nearer the smallest double, whose weights only a row of zeros' mean would have made subnormal.
+const DEEPER_COUNTS: [number, number[]][] = [
+  [1e-316, [1, 5, 5242880]],
+  [1e-320, [1, 1000]],
+];
+const TWO_COLUMN_UNITS = [2, 3, 4, 5, 6, 16];
+
 /** POISSON.REG's slope and SE against the closed form ln(y)/s and 1/(s·√(n·y)) for n informative rows of count y. */
 function expectSubnormalFit(rows: number[][], count: number, scale: number, informative: number): void {
-  const row = spilledBeside(`=POISSON.REG(A1:A${rows.length},B1:B${rows.length},FALSE)`, rows)[1] ?? [];
+  const last = rows[0]?.length === 3 ? "C" : "B";
+  const table = spilledBeside(`=POISSON.REG(A1:A${rows.length},B1:${last}${rows.length},FALSE)`, rows);
+  const row = table[1] ?? [];
   const [slope, error] = [Math.log(count) / scale, 1 / (scale * Math.sqrt(informative * count))];
   assert.ok(isNear(Number(row[1]), slope, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(row)}`);
   assert.ok(isNear(Number(row[Z_TABLE.error ?? 0]), error, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(row)} against ${error}`);
@@ -327,6 +336,33 @@ describe("POISSON.REG over counts whose information passes the doubles", () => {
         1,
       ),
     );
+  });
+
+  it("fits counts nearer the smallest double, and beside a second column, at every unit of x", () => {
+    DEEPER_COUNTS.forEach(([count, units]) =>
+      units.forEach((scale) =>
+        expectSubnormalFit(
+          [
+            [count, scale],
+            [1, 0],
+            [1, 0],
+          ],
+          count,
+          scale,
+          1,
+        ),
+      ),
+    );
+    TWO_COLUMN_UNITS.forEach((scale) => {
+      const rows = [
+        [SUBNORMAL_COUNT, scale, 0],
+        [1, 0, 1],
+        [1, 0, 0],
+      ];
+      expectSubnormalFit(rows, SUBNORMAL_COUNT, scale, 1);
+      const second = spilledBeside("=POISSON.REG(A1:A3,B1:C3,FALSE)", rows)[2] ?? [];
+      assert.deepEqual([second[1], second[Z_TABLE.error ?? 0]], [0, 1], `${scale}: ${JSON.stringify(second)}`);
+    });
   });
 
   it("answers the error of identical subnormal counts", () => {
