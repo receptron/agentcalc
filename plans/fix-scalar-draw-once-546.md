@@ -9,21 +9,25 @@ it; per-element numbers are what RANDARRAY is for. The same formula with the dra
 
 ## Change
 
-The rule says what is PERMITTED, after three rounds of review each found a new way that spreading ahead of another call
+The rule says what is PERMITTED, after review rounds each found a new way that spreading ahead of another call
 changed an order. A call is spread only when it is the one call in the expression read as one value, so no other call
 is left whose draw, error or chart could come before or after it. Everything else is evaluated per element as before.
 
 `operandsSpreadingDraws` (drawnOperands.ts) scans the expression's operands again, this time also counting a call
-that draws anew by its text: RAND, RANDBETWEEN, RANDARRAY, NOW or TODAY, called or handed to a helper by name. Such a
-call must be written only in PERMITTED tokens: text, numbers, operators and brackets, a built-in function it calls
-or hands over, a logical, a cell, or a sheet's name, no word run into the token before it. It must hold no LET or
-LAMBDA and no error literal, and must be unable to answer a reference. Anything else could hide what the text calls,
+that draws anew by its text: RAND, RANDBETWEEN, RANDARRAY, NOW or TODAY, called, or handed by name as the whole last
+argument at a helper's function place (MAP from its second argument on, REDUCE, SCAN and MAKEARRAY third, BYROW and
+BYCOL second); a function's name anywhere else is read as a value and refuses the call. Such a call must be written
+only in PERMITTED tokens: text, numbers, operators and brackets, a built-in function it calls or hands over, a
+logical, a cell, or a sheet's name naming a cell; an array constant holds only literals. No word or sheet may run into
+the token before it, a number, text, word, `)`, `}` or `%`, and a space between a name and its `(` or beside `!` (the
+evaluator reads no call or reference there) refuses the call. It must hold no LET or LAMBDA and no error literal, and
+must be unable to answer a reference. Anything else could hide what the text calls,
 so a call containing it keeps its turn. The scan reads the text the evaluator holds, after defined names, LAMBDA calls,
 ISOMITTED and references are resolved: what that resolution leaves is all the formula still calls, so a call it
 removed is no barrier. This deliberately rejects some calls
-that would spread safely, after three rounds each found a new spelling past a list of what to exclude. A call is
-marked `spreadDraw` only when it is the sole call outside the table operands and the text between operands calls
-nothing.
+that would spread safely, after review rounds each found a new spelling past a list of what to exclude. A call is
+marked `spreadDraw` only when it is the sole call outside the table operands, it stands after nothing or an operator
+(no sheet's `!`, no completed operand), and the text between operands calls nothing.
 The evaluator hands that list to `evaluateOverArrays` only once the plain scan has found an array operand, so a
 formula with none is untouched.
 
@@ -46,4 +50,6 @@ spreading there needs its own rule (#575).
 
 tests/engine/test_spreadDraw.ts: the issue's formulas answer as the LET form, a later draw included; the elements
 share one draw; a failing draw is each element's error, an earlier element's error kept; a call beside another keeps
-its turn; the operand scan in both directions.
+its turn; the operand scan in both directions, malformed spellings (spaced names, glued words and sheets, a
+function's name read as a value or at a helper's data place, words in an array constant) left unmarked, and each
+helper's function place marked.
