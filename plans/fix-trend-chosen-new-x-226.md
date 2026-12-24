@@ -8,14 +8,15 @@ decided twice: a draw in its condition was taken twice, and the answer followed 
 
 ## Fix
 
-`decidedNewX` (`regression.ts`) decides new x once with `chosenOf`, before anything else reads it, and TREND reads
-what it chose in its place by its existing path: the chosen argument's text (decided again the same way if it is
-itself such a choice), or the one value chosen, coerced as a scalar new x is.
+`trendHandler` (`regression.ts`) calculates a permitted new x once with `evaluateFormula`, before anything else reads
+it, and coerces the value as a scalar new x is; the table read and the value read are skipped. (Substituting the chosen
+argument's text instead, through `chosenOf`, read a nested catcher through the table and value paths again: more draws
+than main, and an answer following a later decision.)
 
 What is permitted (`decidesAhead`), from the text alone so that nothing is calculated and then discarded: an `IF` or
 `CHOOSE` that `isCellFreeChoice` accepts (literals, operators and the cell-free choosing, logical and drawing calls,
-each with an argument count it takes) and that writes no array constant. Deciding it ahead reads no cell, sets no shape
-and throws nothing. Everything else is read as before. The review rounds showed why each wider form fails:
+each with an argument count it takes) and that writes no array constant. It reads no cell and answers one value, so that
+value is every reading TREND makes of it. Everything else is read as before. The review rounds showed why each wider form fails:
 
 - a cell, a picker or a computed range read in its place is not read as through the call (a blank cell is 0 one way
   and `#VALUE!` the other; `A1:INDEX(…)` is resolved by the table read before the choice);

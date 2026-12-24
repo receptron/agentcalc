@@ -54,6 +54,8 @@ describe("TREND's new x, an IF or CHOOSE of literals and draws, is decided once"
     ["IF(RAND()<2,5)", "2.5"],
     ["IF(RAND()<2,IF(RAND()<2,5,6),6)", "2.5"],
     ["CHOOSE(RANDBETWEEN(1,1),IF(RAND()<2,5,6),6)", "2.5"],
+    ["IF(RAND()<2,IFERROR(RAND()*0+5,2),4)", "2.5"],
+    ["IF(TRUE,0^0,4)", "error"],
   ];
   cases.forEach(([newX, expected]) => {
     it(`TREND(${KNOWN},${newX}) answers ${expected} from its first draws`, () => {
@@ -67,10 +69,12 @@ describe("TREND's new x, an IF or CHOOSE of literals and draws, is decided once"
     assert.ok(first !== undefined);
     const choosesFirst = { "<": first < 0.5, ">=": first >= 0.5 };
     Object.entries(choosesFirst).forEach(([comparison, isFirst]) => {
-      [`IF(RAND()${comparison}0.5,"5",-1)`, `IF(RAND()${comparison}0.5,1/0,5)`].forEach((newX, form) => {
-        const chosen = form === 0 ? (isFirst ? "2.5" : "-0.5") : isFirst ? "error" : "2.5";
-        assert.deepEqual(answerAndDraws(`TREND(${KNOWN},${newX})`), [chosen, 1], newX);
-      });
+      [`IF(RAND()${comparison}0.5,"5",-1)`, `IF(RAND()${comparison}0.5,1/0,5)`, `IF(TRUE,IFERROR(IF(RAND()${comparison}0.5,5,6),2),4)`].forEach(
+        (newX, form) => {
+          const chosen = [isFirst ? "2.5" : "-0.5", isFirst ? "error" : "2.5", isFirst ? "2.5" : "3"][form];
+          assert.deepEqual(answerAndDraws(`TREND(${KNOWN},${newX})`), [chosen, 1], newX);
+        },
+      );
     });
   });
 });
@@ -110,6 +114,7 @@ describe("what TREND's chosen new x chooses is read as main reads it", () => {
       ["IFERROR(LET(x,1,x),{1,2})", [[0.5, 0.5]]],
       ["IFNA((LET(x,,x)),{1,2})", [[0, 0]]],
       ["IF(1,5,{1,2})", [[2.5]]],
+      ["IF(TRUE,0^0,4)", [["#VALUE!"]]],
       ["IF(TRUE,5,6)+{0,0}", [[2.5, 2.5]]],
     ];
     cases.forEach(([newX, expected]) => assert.deepEqual(spill(`=TREND(${KNOWN},${newX})`), expected, newX));

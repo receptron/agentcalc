@@ -18,7 +18,6 @@ import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
 import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
-import { chosenOf } from "./chosenArgument";
 import { callParts } from "../unionCalls";
 import { isCellFreeChoice } from "../aggregateCalculated";
 import { blankedLiterals } from "../percentOperator";
@@ -60,26 +59,16 @@ function withConstantArg(args: string[], context: FunctionContext): boolean | Sp
 const valuesOf = (arg: string, grid: CellValue[][] | null, context: FunctionContext): CellValue[] =>
   blankAwareRangeReader(grid === null ? context : withTableRead(context, arg, grid))(arg);
 
-/** New x as a choice of literals and draws decides it, decided once: the argument chosen, written in its place, or
- *  the one value chosen. Any other text is itself. */
-type DecidedNewX = { readonly text: string } | { readonly value: CellValue };
-
 // Choosing calls that pick an argument by a separate decision; a catcher's decision is its own first argument's value.
 const DECIDED_AHEAD: ReadonlySet<string> = new Set(["IF", "CHOOSE"]);
 const ARRAY_CONSTANT = "{";
 
-/** Whether `arg` is an IF or CHOOSE written only with literals other than arrays, operators and the cell-free
- *  choosing, logical and drawing calls: deciding it ahead reads no cell, sets no shape and throws nothing. */
+/** Whether new x is an IF or CHOOSE written only with literals other than arrays, operators and the cell-free
+ *  choosing, logical and drawing calls: it reads no cell and answers one value, so calculating it once as a value is
+ *  every reading TREND makes of it. */
 function decidesAhead(arg: string): boolean {
   const name = callParts(arg)?.name;
   return name !== undefined && DECIDED_AHEAD.has(name) && !blankedLiterals(arg).includes(ARRAY_CONSTANT) && isCellFreeChoice(arg);
-}
-
-function decidedNewX(arg: string, context: FunctionContext): DecidedNewX {
-  if (!decidesAhead(arg)) return { text: arg };
-  const chosen = chosenOf(arg, context);
-  if (chosen?.kind === "argument") return decidedNewX(chosen.text.trim(), context);
-  return chosen?.kind === "value" ? { value: chosen.value } : { text: arg };
 }
 
 /** TREND at one new x, `newXRead` the table new_x was read as: each argument is calculated once, its table reading
@@ -102,18 +91,15 @@ function trendAtNewX(args: string[], context: FunctionContext, newX: number | Sp
   return typeof withConstant === "boolean" ? trendAt(knownYs, knownXs, newX, withConstant) : withConstant;
 }
 
-/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. A choosing
- *  call as new x is decided once, and what it chooses read in its place. */
+/** TREND: at one new x as before, and at a table of new x (or known_x, when new_x is left out) a table. An IF or
+ *  CHOOSE of literals and draws as new x is calculated once, as one value. */
 const trendHandler: FunctionHandler = (args, context) => {
-  const writtenNewX = args[2]?.trim();
-  const decided = writtenNewX ? decidedNewX(writtenNewX, context) : null;
-  if (decided !== null && "value" in decided) return trendAtNewX(args, context, asRegressionFailure(toScalarNumber(decided.value, context)));
-  const newXArg = decided?.text ?? writtenNewX;
-  const readArgs = decided === null ? args : args.map((arg, place) => (place === 2 ? (newXArg ?? arg) : arg));
+  const newXArg = args[2]?.trim();
+  if (newXArg && decidesAhead(newXArg)) return trendAtNewX(args, context, asRegressionFailure(toScalarNumber(context.evaluateFormula(newXArg), context)));
   const read = newXArg && context.getRangeGrid ? gridRead(newXArg, context) : null;
   const grid = read?.grid ?? null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
-  return isOneValue ? trendAtOneX(readArgs, context, read) : trendOverTable(readArgs, context, grid);
+  return isOneValue ? trendAtOneX(args, context, read) : trendOverTable(args, context, grid);
 };
 
 /** A covariance argument's values: a reference's or a table's cells, or the value written (`COVAR(1,2)` pairs 1 with 2). */
