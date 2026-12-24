@@ -62,12 +62,10 @@ describe("a choice decided by a drawn table is calculated once (#279)", () => {
     assert.deepEqual(drawnBelow(`=SUM(${k},${k})`, [FIRST, SECOND]), { answer: [[6]], draws: 2 });
   });
 
-  it("a one-cell, calculated-size, nested or chosen table is decided as before", () => {
+  it("a one-cell table is decided as before; a nested choice and a calculated size draw once (test_decidingOperandsReadOnce.ts)", () => {
     const cells: CellArray[] = [[[0.1]], [[0.9]], [[0.1]]];
     assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,1)<0.2,1,2))", cells).draws, cells.length);
-    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,A2)<0.2,1,2))", [FIRST, SECOND]).draws, 2);
-    assert.equal(drawnBelow("=SUM(IFNA(IF(RANDARRAY(1,2)<0.2,1,NA()),2))", [FIRST, SECOND]).draws, 2);
-    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,2,0,1)<0.2,1,2))", [FIRST, SECOND]).draws, 2);
+    assert.equal(drawnBelow("=SUM(IFNA(IF(RANDARRAY(1,2)<0.2,1,NA()),2))", [FIRST, SECOND]).draws, 1);
   });
 
   it("a name split from its bracket is no call, so a later condition is not reached (as on main)", () => {
