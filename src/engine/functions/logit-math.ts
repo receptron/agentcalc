@@ -39,7 +39,10 @@ export interface LogitData {
  *  and the log-likelihood. */
 export interface LogitFit {
   coefficients: number[];
+  /** The covariance divided by 2^covarianceExponent (an even power; 0 when absent), so a variance past the doubles
+   *  whose square root is not keeps its error. */
   covariance: Matrix;
+  covarianceExponent?: number;
   logLikelihood: number;
 }
 
@@ -146,7 +149,7 @@ function coefficientRow(name: CellValue, coefficient: number, error: number): Ce
 /** What a summary's coefficient rows come from: a fit over the design logitDesign made, with the
  *  exponent each column was divided by, and the names of the x variables. */
 export interface CoefficientSource {
-  fit: Pick<LogitFit, "coefficients" | "covariance">;
+  fit: Pick<LogitFit, "coefficients" | "covariance" | "covarianceExponent">;
   exponents: number[];
   withConstant: boolean;
   names: CellValue[];
@@ -165,7 +168,8 @@ function coefficientRows({ fit, exponents, withConstant, names }: CoefficientSou
   const labels = [...(withConstant ? ["const"] : []), ...names];
   return labels.map((label, j) => {
     const back = (value: number): number => timesPowerOfTwo(value, -(exponents[j] ?? 0));
-    return coefficientRow(label, back(fit.coefficients[j] ?? 0), back(Math.sqrt(fit.covariance[j]?.[j] ?? 0)));
+    const error = timesPowerOfTwo(Math.sqrt(fit.covariance[j]?.[j] ?? 0), (fit.covarianceExponent ?? 0) / 2 - (exponents[j] ?? 0));
+    return coefficientRow(label, back(fit.coefficients[j] ?? 0), error);
   });
 }
 

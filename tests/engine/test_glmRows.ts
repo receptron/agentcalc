@@ -65,6 +65,15 @@ const LOGIT_ERROR = 0.017595724054775462;
 // the doubles.
 const DISPERSED_OUTCOME = 9e-78;
 const DISPERSED_ROWS = [0.99, 1, 1.01];
+// Round 12: a Poisson contrast resting on two tiny-mean rows (main fits it), a Gaussian group whose zero outcome
+// would supply the rank the cancelling rows lack, and Gaussian identity errors past the doubles before their root.
+const COSH_SLOPE = 4.499809670330265;
+const ZERO_RANK_TAIL = [0.5, -0.5 + 2 ** -50, 0, -0.5 + 2 ** -50, 0.5];
+const FIVE_X = [-2, -1, 0, 1, 2];
+const ROOTED_CASES: [number[], number][] = [
+  [[0, 2 ** -536], 3 * 2 ** -199],
+  [[-7e153, 9e153], 0.5],
+];
 const closedForms = (share: number): Record<string, number> => ({ log: Math.log(share / 12), inverse: 3 / share - 1 / 4 });
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -266,5 +275,44 @@ describe("GLM's covariance where the dispersion brings it back into range", () =
       isNear(half[2], 2 * Number(whole[2])) && isNear(half[3], Number(whole[3])) && half[4] === whole[4],
       `${JSON.stringify(whole)} / ${JSON.stringify(half)}`,
     );
+  });
+});
+
+describe("GLM's escape refusal kept to signed cancellation", () => {
+  it("fits a Poisson contrast that rests only on tiny means, as main does", () => {
+    SCALES.forEach((scale) => {
+      const rows = [
+        [100, 1, 0],
+        [100, 1, 0],
+        [1, -10, scale],
+        [1, -10, -scale],
+      ];
+      const table = spilledBeside(`=GLM(A1:A4,B1:C4,"poisson","log",FALSE)`, rows);
+      const [slope, contrast] = ["x1", "x2"].map((name) => table.find((row) => row[0] === name) ?? []);
+      assert.ok(isNear(slope?.[1], COSH_SLOPE) && contrast?.[1] === 0 && typeof contrast[2] === "number", `${scale}: ${JSON.stringify(table)}`);
+    });
+  });
+
+  it("refuses a cancelling Gaussian group whose only other rank is an outcome of 0", () => {
+    ["log", "inverse"].forEach((link) =>
+      SCALES.forEach((scale) => {
+        const rows = [...FIVE_X.map((x) => [BASE_OUTCOME, 0, x]), ...ZERO_RANK_TAIL.map((y, row) => [y, scale, FIVE_X[row] ?? 0])];
+        assert.equal(spilledBeside(`=GLM(A1:A10,B1:C10,"gaussian","${link}")`, rows)[0]?.[0], "#NUM!", `${link} at ${scale}`);
+      }),
+    );
+  });
+});
+
+describe("GLM's errors restored after their root", () => {
+  it("answers Gaussian identity's SE, half the outcomes' range over |s|, where the variance passes the doubles", () => {
+    ROOTED_CASES.forEach(([ys, scale]) => {
+      const [, coefficient, error, z] = slopeRow(
+        `=GLM(A1:A2,B1:B2,"gaussian","identity",FALSE)`,
+        ys.map((y) => [y, scale]),
+      );
+      const [low = 0, high = 0] = ys;
+      const expected = (high - low) / 2 / scale;
+      assert.ok(isNear(error, expected) && isNear(z, (low + high) / 2 / scale / expected), `${scale}: ${coefficient}, ${error}, ${z}`);
+    });
   });
 });

@@ -86,7 +86,8 @@ const ZERO_INTERCEPT_OUTCOMES = [1, 0, 5, 6, 8];
 const OLS_SLOPE = 2;
 const OLS_SCALE = 2;
 const INTERCEPT_ROW = 1;
-// Codex's counts near the smallest doubles at an x near 1e60: unscaled, XᵀWX's terms pass the largest double.
+// Codex's counts near the smallest doubles at an x near 1e60: unscaled, the covariance (about 6.7e−321) is subnormal
+// and loses its digits.
 const FAR_SMALL_COUNTS = [1e-200, 2e-200, 3e-200];
 const FAR_LARGE_X = 1e60;
 // Codex's rows where lowering the slope always raises the likelihood: the x = 1 group has outcomes only of 0.

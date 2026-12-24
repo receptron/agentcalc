@@ -1,8 +1,8 @@
 /**
  * GLM's rules, as statsmodels' `sm.GLM(y, X, family=…).fit()`: iteratively reweighted least squares
  * from the family's starting means, each step regressing the working response η + (y − μ)·g′(μ) with
- * weights w / (V(μ)·g′(μ)²), stopped as LOGIT stops Newton. A move that turns back
- * on the one before without shrinking well below it is halved: Fisher scoring alone can swing around
+ * weights w / (V(μ)·g′(μ)²), settled when no row's predictor moves past its share (glm-settle-math.ts).
+ * A move that turns back on the one before without shrinking well below it is halved: Fisher scoring alone can swing around
  * the maximum without closing in for a link that is not the family's canonical one. A move that
  * leaves the family's means is halved too, as R's glm.fit halves it. The covariance is the inverse of XᵀWX at
  * the fit times the scale (Pearson χ² over the residual degrees of freedom for Gaussian and Gamma, 1
@@ -185,22 +185,25 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
   return irlsFrom(data, model, next, predictorMoves(data, beta, next), remaining - 1);
 }
 
-/** Whether some coefficient rests only on rows whose means at beta lie below their outcomes' rounding toward a 0 the
- *  link reaches only at an infinite predictor: those outcomes no longer resolve the means, so the fit settles in some
- *  units of x and not in others. Rows that keep their means and identify every coefficient decide it alone. */
+/** Whether signed outcomes cancel below their rounding: a row escaping toward a 0 the link reaches only at an infinite
+ *  predictor whose outcome lies across 0 from its mean, with some coefficient resting only on such rows and on
+ *  outcomes of 0 (which favour that escape themselves). Their means are then unresolved, so the fit settles in some
+ *  units of x and not in others. Outcomes of one sign, as counts, never cancel, and rows that identify every
+ *  coefficient decide it alone. */
 function escapingFit(data: GlmData, model: GlmModel, beta: readonly number[]): boolean {
-  const escaping = etasAt(data.design, beta).map((eta, row) => escapesOutcome(data.ys[row] ?? 0, model.link.mean(eta), model.link.reachesZeroMean));
-  if (!escaping.includes(true)) return false;
-  const resolved = data.design.map((column) => column.filter((_, row) => !escaping[row]));
+  const means = etasAt(data.design, beta).map(model.link.mean);
+  const escaping = means.map((mean, row) => escapesOutcome(data.ys[row] ?? 0, mean, model.link.reachesZeroMean));
+  if (!escaping.some((escapes, row) => escapes && (data.ys[row] ?? 0) * (means[row] ?? 0) < 0)) return false;
+  const resolving = escaping.map((escapes, row) => !escapes && (data.ys[row] ?? 0) !== 0);
   const system = information(
-    resolved,
-    escaping.filter((escapes) => !escapes).map(() => 1),
+    data.design.map((column) => column.filter((_, row) => resolving[row])),
+    resolving.filter(Boolean).map(() => 1),
   );
   const unscaled = inverse(system);
   return isSpreadsheetErrorValue(unscaled) || !identified(system, unscaled);
 }
 
-/** The first IRLS step, from the family's starting means, then IRLS from there. */
+/** Whether every mean at beta is inside the family's range. */
 const meansInside = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean => !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, beta)));
 
 /** The constant-only fit at the average, through whichever column is the constant; null without one. */
@@ -247,21 +250,17 @@ function logLikelihood(model: GlmModel, data: GlmData, means: readonly number[],
   return sum(data.ys.map((y, row) => model.family.logLikelihood(y, means[row] ?? 1, data.weights[row] ?? 1, llfScale)));
 }
 
-/** The covariance scale·(XᵀWX)⁻¹ at the fit, or #NUM! when a coefficient is not identified. */
-function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], scale: number): Read<Matrix> {
+/** The covariance scale·(XᵀWX)⁻¹ at the fit, divided by an even power of two it keeps as its exponent, or #NUM! when a
+ *  coefficient is not identified. */
+function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], scale: number): Read<{ covariance: Matrix; covarianceExponent: number }> {
   const { scaled, exponent } = scaledIrlsWeights(model, data.weights, means);
   const fisher = information(data.design, scaled);
   const unscaled = inverse(fisher);
   if (isSpreadsheetErrorValue(unscaled) || !identified(fisher, unscaled)) return NUM_ERROR;
-  // The dispersion's own power joins the weights' before either is applied, so neither overflows the other's undoing.
+  // The dispersion's and the weights' powers stay apart from the entries, so an error is restored after its root.
   const dispersion = commonlyScaled([scale]);
   const factor = dispersion.scaled[0] ?? Number.NaN;
-  return unscaled.map((row) =>
-    scaledBy(
-      row.map((value) => value * factor),
-      exponent - dispersion.exponent,
-    ),
-  );
+  return { covariance: unscaled.map((row) => row.map((value) => value * factor)), covarianceExponent: dispersion.exponent - exponent };
 }
 
 /** The observed Newton step at beta, in coefficients, and whether the fit there is accepted as interior; a null step
@@ -361,7 +360,7 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, scale);
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  return { coefficients, covariance, logLikelihood: logLikelihood(model, data, means, scale), means, scale };
+  return { coefficients, ...covariance, logLikelihood: logLikelihood(model, data, means, scale), means, scale };
 }
 
 /** The constant-only model's log-likelihood, statsmodels' llnull: every mean the weighted mean of
