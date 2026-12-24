@@ -36,13 +36,15 @@ export interface SubproblemInput extends Linearised {
 export type HeldSide = "lower" | "upper" | undefined;
 
 /** The step, how far the constraints were relaxed (0: not at all, 1: wholly), and the multipliers at the step; on a
- *  plain step, also the box side the solve held for each coordinate, which d may miss by a rounding. */
+ *  plain step, also the box side the solve held for each coordinate, which d may miss by a rounding; `inconsistent`
+ *  on scipy's augmented step, which takes the iteration out of its stationarity test. */
 export interface Step {
   d: number[];
   relaxation: number;
   inequalityMultipliers: number[];
   equalityMultipliers: number[];
   heldSides?: HeldSide[];
+  inconsistent?: boolean;
 }
 
 const rowsOf = (gradients: Matrix, values: number[], shift: (value: number) => number[]): LinearRows => ({
@@ -51,13 +53,13 @@ const rowsOf = (gradients: Matrix, values: number[], shift: (value: number) => n
 });
 
 /** B's factors, with δ's own curvature appended when relaxed. */
-const relaxedCurvature = (curvature: LdlFactor, relaxed: boolean): LdlFactor =>
-  relaxed
-    ? {
+const relaxedCurvature = (curvature: LdlFactor, deltaCurvature: number | undefined): LdlFactor =>
+  deltaCurvature === undefined
+    ? curvature
+    : {
         lower: [...curvature.lower.map((row) => [...row, 0]), [...curvature.diagonal.map(() => 0), 1]],
-        diagonal: [...curvature.diagonal, RELAXATION_WEIGHT],
-      }
-    : curvature;
+        diagonal: [...curvature.diagonal, deltaCurvature],
+      };
 
 /** The step's quadratic program without its curvature, with one more variable δ ∈ [0, 1] when relaxed. */
 function program(input: SubproblemInput, relaxed: boolean): UncurvedProgram {
@@ -95,10 +97,10 @@ function heldSidesOf(box: readonly VariableBound[], boxMultipliers: readonly num
 /** QUADPROG on the program in its curvature's Cholesky coordinates, the answer mapped back; #NUM! where B is not
  *  positive definite. A row a·x ≤ b is the row C⁻¹·a over y = Cᵀ·x, and the scaling by D leaves J·d alike, so each
  *  row's multiplier carries over unchanged; the box's rows follow the linearised ones and are left out. */
-function solvedFactored(input: SubproblemInput, relaxed: boolean): ScaledSolution | SpreadsheetError {
-  const lower = choleskyLower(relaxedCurvature(input.curvature, relaxed));
+function solvedFactored(input: SubproblemInput, deltaCurvature?: number): ScaledSolution | SpreadsheetError {
+  const lower = choleskyLower(relaxedCurvature(input.curvature, deltaCurvature));
   if (isSpreadsheetErrorValue(lower)) return lower;
-  const solved = solveQuadraticProgramWithMultipliers(factoredProgram(program(input, relaxed), lower));
+  const solved = solveQuadraticProgramWithMultipliers(factoredProgram(program(input, deltaCurvature !== undefined), lower));
   if (isSpreadsheetErrorValue(solved)) return solved;
   return {
     scaledD: unfactored(lower, solved.x),
@@ -108,23 +110,40 @@ function solvedFactored(input: SubproblemInput, relaxed: boolean): ScaledSolutio
   };
 }
 
+/** The step solving the subproblem unrelaxed; the solve's error where the linearised rows are incompatible. */
+export function plainStep(input: SubproblemInput): Step | SpreadsheetError {
+  const exponents = diagonalExponents(input.curvature);
+  const plain = solvedFactored(scaledSubproblem(input, exponents));
+  if (isSpreadsheetErrorValue(plain)) return plain;
+  const { scaledD, inequalityMultipliers, equalityMultipliers, heldSides } = plain;
+  return { d: unscaledStep(scaledD.slice(0, input.gradient.length), exponents), relaxation: 0, inequalityMultipliers, equalityMultipliers, heldSides };
+}
+
 /** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when even that fails. */
 export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
+  const plain = plainStep(input);
+  if (!isSpreadsheetErrorValue(plain)) return plain;
   const exponents = diagonalExponents(input.curvature);
-  const scaled = scaledSubproblem(input, exponents);
-  const plain = solvedFactored(scaled, false);
-  const n = input.gradient.length;
-  if (!isSpreadsheetErrorValue(plain)) {
-    const { scaledD, inequalityMultipliers, equalityMultipliers, heldSides } = plain;
-    return { d: unscaledStep(scaledD.slice(0, n), exponents), relaxation: 0, inequalityMultipliers, equalityMultipliers, heldSides };
-  }
-  const relaxed = solvedFactored(scaled, true);
+  const relaxed = solvedFactored(scaledSubproblem(input, exponents), RELAXATION_WEIGHT);
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
   // Relaxed, δ's upper side and a relaxed row can both hold at δ = 1, and QUADPROG may keep the row, whose multiplier
   // then carries δ's own large curvature; the step's own stationarity gives the rows their weights instead.
+  const n = input.gradient.length;
   const [d, relaxation] = [unscaledStep(relaxed.scaledD.slice(0, n), exponents), relaxed.scaledD[n] ?? 0];
   return { d, relaxation, ...multipliersAt(input, d, relaxation) };
 }
+
+/** The subproblem scipy's lsq solves for inconsistent rows: δ ∈ [0, 1] one more coordinate with its least-squares
+ *  weight squared as its curvature, each violated inequality and each equality relaxed by δ times its value. */
+export const augmentedInput = (input: SubproblemInput, weight: number): SubproblemInput => ({
+  curvature: relaxedCurvature(input.curvature, weight * weight),
+  gradient: [...input.gradient, 0],
+  box: [...input.box, { lower: 0, upper: 1 }],
+  inequalityValues: input.inequalityValues,
+  inequalityGradients: input.inequalityGradients.map((row, at) => [...row, -Math.max(input.inequalityValues[at] ?? 0, 0)]),
+  equalityValues: input.equalityValues,
+  equalityGradients: input.equalityGradients.map((row, at) => [...row, -(input.equalityValues[at] ?? 0)]),
+});
 
 /** Whether c + J·d is within ACTIVE_SHARE of its terms (|c| and each |Jₖ·dₖ|). */
 function isActive(row: number[], value: number, d: number[]): boolean {

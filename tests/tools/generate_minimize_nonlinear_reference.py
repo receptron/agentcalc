@@ -249,7 +249,7 @@ CASES = [
         1,
         None,
     ),
-    # A zero derivative at a bound, where scipy's first step lowers the miss only a little (ENGINE_ERRORS).
+    # A zero derivative at a bound, where scipy's first step lowers the miss only a little.
     (
         "=MINIMIZE(LAMBDA(p,(p-0.01)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
         lambda p: (p[0] - 0.01) ** 2,
@@ -259,7 +259,7 @@ CASES = [
         1,
         None,
     ),
-    # A zero derivative at a bound, which a one-sided difference cannot resolve; scipy follows f to 2 (ENGINE_ERRORS).
+    # A zero derivative at a bound, which a one-sided difference cannot resolve; scipy's augmented step follows f to 2.
     (
         "=MINIMIZE(LAMBDA(p,(p-2)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
         lambda p: (p[0] - 2) ** 2,
@@ -309,7 +309,7 @@ CASES = [
         1,
         None,
     ),
-    # A row with no slope at the start where f's step leads away from it; scipy still reaches it (ENGINE_ERRORS).
+    # A row with no slope at the start where f's step leads away from it; scipy still reaches it.
     (
         "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
         lambda p: (p[0] + 0.01) ** 2,
@@ -319,7 +319,7 @@ CASES = [
         1,
         None,
     ),
-    # A row with no slope at the start and f falling to the bound; scipy goes on to the bound (ENGINE_ERRORS).
+    # A row with no slope at the start and f falling to the bound; scipy goes on to the bound.
     (
         "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
         lambda p: -0.0003 * p[0],
@@ -329,7 +329,7 @@ CASES = [
         1,
         None,
     ),
-    # A row with no slope at the start where scipy's full step meets the row but raises f, so it backs off (ENGINE_ERRORS).
+    # A row with no slope at the start where scipy's full step meets the row but raises f, so it backs off.
     (
         "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
         lambda p: (p[0] - 2) ** 2 + 3000 * p[0] ** 2 * (3 - p[0]) - 10000 * (p[0] * (2 - p[0])) ** 2,
@@ -358,6 +358,93 @@ CASES = [
         1,
         None,
     ),
+    # Rows whose linearisation at the start the box or the step misses, by a little or wholly: scipy's lsq finds them
+    # inconsistent and takes its augmented step, which reaches the minimum.
+    (
+        "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))",
+        lambda p: 0.1 * p[0] / (1 + 10 * p[0]),
+        [0],
+        [(0, 2)],
+        [at_most_zero(lambda p: 1 - 1000 * p[0] ** 2)],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1E-10*(1-1000*p^2)))",
+        lambda p: 0.1 * p[0] / (1 + 10 * p[0]),
+        [0],
+        [(0, 2)],
+        [at_most_zero(lambda p: 1e-10 * (1 - 1000 * p[0] ** 2))],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,0.25*(p-0.25)^2),0,0,0.5,,,,,,LAMBDA(p,1-1.999999*p-p^2))",
+        lambda p: 0.25 * (p[0] - 0.25) ** 2,
+        [0],
+        [(0, 0.5)],
+        [at_most_zero(lambda p: 1 - 1.999999 * p[0] - p[0] ** 2)],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000001-p-p^4))",
+        lambda p: 0.25 * (p[0] - 0.5) ** 2,
+        [0],
+        [(0, 1)],
+        [at_most_zero(lambda p: 1.0000000001 - p[0] - p[0] ** 4)],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,(1.0000000001-p-p^4)/1024))",
+        lambda p: 0.25 * (p[0] - 0.5) ** 2,
+        [0],
+        [(0, 1)],
+        [at_most_zero(lambda p: (1.0000000001 - p[0] - p[0] ** 4) / 1024)],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000000004-p-p^4))",
+        lambda p: 0.25 * (p[0] - 0.5) ** 2,
+        [0],
+        [(0, 1)],
+        [at_most_zero(lambda p: 1.0000000000004 - p[0] - p[0] ** 4)],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,p),0.1,0,3,,,,,,LAMBDA(p,1-p^2))",
+        lambda p: p[0],
+        [0.1],
+        [(0, 3)],
+        [at_most_zero(lambda p: 1 - p[0] ** 2)],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0.2},0,2,,,,,,LAMBDA(p,1-SUMSQ(p)))",
+        SQUARES,
+        [0.2],
+        [(0, 2)],
+        [at_most_zero(lambda p: 1 - p[0] ** 2)],
+        1,
+        None,
+    ),
+    *(
+        (
+            "=MINIMIZE(LAMBDA(p,-INDEX(p,3)/2048),{0,0,0},0,{999999.999999,2000000,1},,,,,,,LAMBDA(p,HSTACK(IF(INDEX(p,2)>500000,"
+            f"INDEX(p,1)-999999.999999,{factor}*(INDEX(p,1)-INDEX(p,2))),INDEX(p,2)-1000000)))",
+            lambda p: -p[2] / 2048,
+            [0, 0, 0],
+            [(0, 999999.999999), (0, 2000000), (0, 1)],
+            [equal_zero(lambda p, scale=scale: [p[0] - 999999.999999 if p[1] > 500000 else scale * (p[0] - p[1]), p[1] - 1000000])],
+            1,
+            None,
+        )
+        for factor, scale in (("1E302", 1e302), ("1", 1.0))
+    ),
 ]
 
 # (formula, start, total violation): constraints no point meets. The Nelder-Mead run of the least total violation is a
@@ -378,19 +465,15 @@ INFEASIBLE = [
 ]
 LEAST_VIOLATION = 0.1
 
-# Cases the engine answers with an error, scipy's answer kept beside it for the later part of #148 that can restore it.
+# Cases the engine answers with an error, scipy's answer kept beside it.
 FLAT_ROW = (
     "#N/A",
-    "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves "
-    "the box, so the linearised rows cannot be met; going on past such a row is a later part of #148",
+    "the violated row's differenced slope at the start is so small that the exact augmented step is d = 0 with delta "
+    "= 1, so the penalty has no descent and the search stops short of the row; scipy's own solve misses its row by "
+    "a rounding, which gives it a descent, and moves on",
 )
 ENGINE_ERRORS = {
-    "=MINIMIZE(LAMBDA(p,(p-0.01)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))": FLAT_ROW,
-    "=MINIMIZE(LAMBDA(p,(p-2)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))": FLAT_ROW,
     "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,3,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,
-    "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))": FLAT_ROW,
-    "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))": FLAT_ROW,
-    "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))": FLAT_ROW,
     "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,0.5,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,
     "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, , , , , , , , , LAMBDA(p, SUMSQ(p)+1))": (
         "#NUM!",
