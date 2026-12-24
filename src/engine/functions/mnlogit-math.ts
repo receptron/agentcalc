@@ -159,8 +159,8 @@ export function multinomialCoefficients(fit: MultinomialFit, data: ClassDesign, 
 export const classProbabilities = (fit: MultinomialFit, row: readonly number[], exponents: readonly number[]): number[] =>
   sharesOf([0, ...fit.coefficients.map((beta) => scaledLinear(row, beta, exponents))]);
 
-/** e^(η − top) over their sum, so the shares add to 1 however large η is. A single η past the doubles takes the whole
- *  share; more than one leaves no class decided (NaN). */
+/** e^(η − top) over their sum, so the shares add to 1 however large η is. A single η of +∞ takes the whole share (−∞
+ *  takes none); more than one +∞ leaves no class decided (NaN). */
 function sharesOf(etas: readonly number[]): number[] {
   const winners = etas.filter((eta) => eta === Infinity).length;
   if (etas.some(Number.isNaN) || winners > 1) return etas.map(() => Number.NaN);

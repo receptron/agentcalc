@@ -184,7 +184,8 @@ describe("COXPH in any units of x", () => {
 });
 
 // Subjects censored before the first event, so in no risk set, whose covariate dwarfs the rest: (time, event, x).
-const UNRISKED_X = 3e154;
+// Their x stays at ±8e307 while the others are scaled, so scaled with the rest they would overflow.
+const UNRISKED_X = 8e307;
 const UNRISKED_SUBJECTS = [
   [1, 1, -1],
   [2, 1, -1],
@@ -193,17 +194,24 @@ const UNRISKED_SUBJECTS = [
   [0, 0, UNRISKED_X],
   [0, 0, -UNRISKED_X],
 ];
-const UNRISKED_UNITS = [1, 2, 3, 4];
+const UNRISKED_UNITS = [0.25, 1, 2, 3, 4, 1e-100, 1e100];
+const [UNRISKED_COUNT, UNRISKED_EVENTS] = [6, 4];
 // x = ±1 at each event time: slope 0 with error 1/2 per unit of x, ratio 1 and survival at 2 of e^−(1/4 + 1/4).
 const UNRISKED_ERROR = 0.5;
-const unrisked = (scale: number): number[][] => UNRISKED_SUBJECTS.map(([time = 0, died = 0, x = 0], row) => [time, died, x * scale, row === 0 ? scale : 0]);
+const unrisked = (scale: number): number[][] =>
+  UNRISKED_SUBJECTS.map(([time = 0, died = 0, x = 0], row) => [time, died, died ? x * scale : x, row === 0 ? scale : 0, died]);
 
 describe("COXPH over subjects outside every risk set", () => {
   it("fits and predicts as the risk sets alone do, whatever the units", () => {
     UNRISKED_UNITS.forEach((scale) => {
-      const fit = spilledBeside("=COXPH(A1:A6,B1:B6,C1:C6)", unrisked(scale))[1] ?? [];
-      const error = Number(fit[COX_TABLE.error ?? 0]) * scale;
-      assert.ok(fit[COX_TABLE.coefficients[0] ?? 0] === 0 && isNear(error, UNRISKED_ERROR, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(fit)}`);
+      const table = spilledBeside("=COXPH(A1:A6,B1:B6,C1:C6)", unrisked(scale));
+      ["=COXPH(A1:A6,B1:B6,C1:C6)", '=COXPH(A1:A6,B1:B6,C1:C6,"efron",FALSE,E1:E6)'].forEach((formula) => {
+        const fit = spilledBeside(formula, unrisked(scale))[1] ?? [];
+        const error = Number(fit[COX_TABLE.error ?? 0]) * scale;
+        assert.ok(fit[COX_TABLE.coefficients[0] ?? 0] === 0 && isNear(error, UNRISKED_ERROR, RELATIVE_TOLERANCE), `${scale}: ${JSON.stringify(fit)}`);
+      });
+      const counts = table.filter((row) => row[0] === "No. Observations" || row[0] === "No. Events").map((row) => row[1]);
+      assert.deepEqual(counts, [UNRISKED_COUNT, UNRISKED_EVENTS], `${scale}`);
       assert.deepEqual(spilledBeside("=COXPH.PREDICT(A1:A6,B1:B6,C1:C6,D1:D1)", unrisked(scale)), [[1]], `${scale}`);
       const survival = spilledBeside('=COXPH.PREDICT(A1:A6,B1:B6,C1:C6,D1:D1,"survival")', unrisked(scale)).at(-1)?.[1];
       assert.ok(isNear(Number(survival), Math.exp(-UNRISKED_ERROR), RELATIVE_TOLERANCE), `${scale}: ${survival}`);
@@ -277,7 +285,8 @@ describe("the fitters' answers at the edge of the doubles", () => {
   });
 });
 
-// Two classes split by x = ±s at s = 4e−309: the slope ln 2 / s passes the doubles, so class 1 wins at x = 10.
+// Two classes split by x = ±s at s = 4e−309: the slope ln 2 / s ≈ 1.7e308 is a double, but its predictor at x = 10
+// overflows, so class 1 wins there.
 const SPLIT_CLASSES = [0, 0, 1, 1, 1, 0];
 const SPLIT_SIGNS = [-1, -1, -1, 1, 1, 1];
 const SPLIT_UNIT = 4e-309;

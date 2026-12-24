@@ -18,7 +18,7 @@ the way out, an exact step:
   MNLOGIT's `coef` part through `inColumnUnits`; ORDLOGIT's thresholds carry no x and stay as fitted.
 - MNLOGIT.PREDICT and COXPH.PREDICT form each x·β with `scaledLinear`: one rounded product of the raw point and the
   coefficient at the column's power, so a far point on a slope of 0 predicts as any other. MNLOGIT's shares are
-  e^(η − max) over their sum; a single class past the doubles takes 1, several are `#NUM!`.
+  e^(η − max) over their sum; a single class past the doubles upward (+∞) takes 1, several are `#NUM!`.
 - COXPH: the covariates are scaled before the fit by powers set from the subjects in some event's risk set
   (`subjectsAtRisk`), so a subject censored before every event does not set them; centring and strata are unchanged.
   The summary converts each cell alone, and the ratio bounds are exponentiated before they are checked.

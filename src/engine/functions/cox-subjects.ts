@@ -47,8 +47,7 @@ export function coxSubjects(
   return firstError([durations, events, covariates.flat(), strata ?? []]) ?? subjectsOf(rows, width);
 }
 
-/** The subjects in some event's risk set: at or after their stratum's first event. The others add nothing to the
- *  partial likelihood, so a covariate of theirs far from the rest must not set its column's power. */
+/** The subjects in some event's risk set: at or after their stratum's first event. */
 export function subjectsAtRisk(subjects: readonly CoxSubject[]): CoxSubject[] {
   const firstEvents = new Map<number, number>();
   subjects
