@@ -42,6 +42,8 @@ export interface ChoosingSources {
   mayAnswerTable: (text: string) => boolean;
   /** Whether the function takes `count` arguments; a call it refuses is left to answer its own error. */
   takesArgumentCount: (name: string, count: number) => boolean;
+  /** Whether an argument's text surely answers a table, so deciding by it would only evaluate it to find one. */
+  surelyAnswersTable: (text: string) => boolean;
 }
 
 /** Whether the function accepts the call's arguments; IFS also refuses an odd number of them. */
@@ -121,6 +123,8 @@ export function chosenReading(text: string, sources: ChoosingSources): ChosenRea
   if (!call || !outcomeOf || !accepts(call.name, call.args, sources.takesArgumentCount)) return null;
   const kind = sources.decidingKind(call.name, text);
   if (kind === "array") return null;
+  // Every choosing function reads its first argument first, so one surely answering a table decides by elements unread.
+  if (kind === "calls" && sources.surelyAnswersTable(call.args[0] ?? "")) return null;
   const placed = sources.placed(call.args);
   const read = decidingReader(kind, call.args, placed, sources.mayAnswerTable);
   const outcome = decided(outcomeOf, call.args, read, kind);
