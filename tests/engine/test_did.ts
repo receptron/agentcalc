@@ -218,3 +218,52 @@ describe("DID's offsets, covariate units and binary checks", () => {
     assert.equal(didSummary(data, { kind: "unadjusted" }), NUM_ERROR);
   });
 });
+
+describe("DID's row order and extremes", () => {
+  const EIGHT = 8;
+  const treatedAt = (i: number): number => i % 2;
+  const postAt = (i: number): number => Number(i >= EIGHT / 2);
+  const rowsOf = (ys: readonly number[], xs: readonly number[] = []): StoredCellValue[][] => ys.map((y, i) => [y, treatedAt(i), postAt(i), xs[i] ?? 0]);
+  const reversed = (rows: StoredCellValue[][]): StoredCellValue[][] => [...rows].reverse();
+  const standardErrors = (table: CellValue[][]): CellValue[] => table.slice(2, EIGHT).map((row) => row[2]);
+  const ERROR_COLUMN = 2;
+
+  it("answers a treated shift too large for y's last place the same in either row order", () => {
+    const base = [1, 1, 1, 1, 1, 2, 1, 3];
+    const shifted = base.map((y, i) => y + 2 ** 52 * treatedAt(i));
+    const expected = answerOf(rowsOf(base), formula("", EIGHT))[4]?.[ERROR_COLUMN];
+    [rowsOf(shifted), reversed(rowsOf(shifted))].forEach((rows) => assert.equal(answerOf(rows, formula("", EIGHT))[4]?.[ERROR_COLUMN], expected));
+  });
+
+  it("gives a covariate's offset no say in any standard error, in either row order", () => {
+    const xs = [1, 3, 2, 5, 3, 6, 8, 9];
+    const ys = xs.map((x, i) => x + ([1, 3, 4, 2, 2, 1, 4, 3][i] ?? 0) / 2 ** 20);
+    const expected = standardErrors(answerOf(rowsOf(ys, xs), formula(",D1:D8", EIGHT)));
+    const offset = rowsOf(
+      ys,
+      xs.map((x) => x + 2 ** 40),
+    );
+    [offset, reversed(offset)].forEach((rows) => {
+      standardErrors(answerOf(rows, formula(",D1:D8", EIGHT))).forEach((error, k) =>
+        assert.ok(close(Number(error), Number(expected[k])), `${k}: ${String(error)}`),
+      );
+    });
+  });
+
+  it("restores a constant near the largest double instead of overflowing, in either row order", () => {
+    const ys = Array.from({ length: EIGHT }, (_, i) => (treatedAt(i) === 1 ? 1e308 : -1e308));
+    [rowsOf(ys), reversed(rowsOf(ys))].forEach((rows) => assert.equal(valueAt(answerOf(rows, formula("", EIGHT)), "const"), -1e308));
+  });
+
+  it("keeps the constant's t and p when y is scaled into the subnormals", () => {
+    const ys = [1, 3, 2, 5, 3, 6, 8, 9];
+    const tested = (table: CellValue[][]): CellValue[] => table[1]?.slice(3, 5) ?? [];
+    const expected = tested(answerOf(rowsOf(ys), formula("", EIGHT)));
+    assert.deepEqual(tested(answerOf(rowsOf(ys.map((y) => y * Number.MIN_VALUE)), formula("", EIGHT))), expected);
+  });
+
+  it("answers a post value other than 0 or 1 ahead of a later argument's error", () => {
+    const rows = rowsOf([1, 3, 2, 5, 3, 6, 8, 9]).map((row, i) => (i === 0 ? [row[0] ?? 0, row[1] ?? 0, 2, row[3] ?? 0] : row));
+    assert.deepEqual(answerOf(rows, "=DID(A1:A8,B1:B8,C1:C8,D1:D7)"), [["#NUM!"]]);
+  });
+});

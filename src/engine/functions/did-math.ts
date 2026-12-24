@@ -11,7 +11,7 @@ import type { CellValue } from "../types";
 import { isTooLargeToLayOut } from "./completeRows";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import { inference } from "./ols-math";
-import { baseCovariance, fullRankCoefficients, residualsOf, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
+import { baseCovariance, fullRankFit, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { exponentOf } from "./treatment-effect-scale-math";
 
@@ -82,30 +82,39 @@ function inferenceOf(design: number[][], residuals: readonly number[], type: Pan
   return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k), factor), degrees: type.count - 1 };
 }
 
+/** y about its first value: y brought near 1 by 2^-scale, the deviations by a further 2^-second. */
+interface YAboutOrigin {
+  origin: number;
+  scale: number;
+  second: number;
+  deviations: number[];
+}
+
 /** The data as it is fitted: y about its first value and near 1, each covariate near 1, all by powers of two; with
  *  y's origin and each coefficient's power of two (y's less its covariate's) to carry the answers back. */
 interface FittedUnits {
   data: DidData;
-  origin: number;
+  y: YAboutOrigin;
   exponents: number[];
 }
 
 /** y about its first value, brought near 1 before and after the subtraction so that neither can overflow. */
-function yAboutOrigin(ys: readonly number[]): { origin: number; exponent: number; deviations: number[] } {
+function yAboutOrigin(ys: readonly number[]): YAboutOrigin {
   const [origin = 0, scale] = [ys[0], exponentOf(ys)];
   const centred = ys.map((y) => timesPowerOfTwo(y, -scale) - timesPowerOfTwo(origin, -scale));
   const second = exponentOf(centred);
-  return { origin, exponent: scale + second, deviations: centred.map((d) => timesPowerOfTwo(d, -second)) };
+  return { origin, scale, second, deviations: centred.map((d) => timesPowerOfTwo(d, -second)) };
 }
 
 /** A common offset of y moves only the constant and a power-of-two change of y's or a covariate's units only that
  *  coefficient's units, so the fit sees neither: squared residuals and scores can then neither overflow nor underflow. */
 function fittedUnits(data: DidData): FittedUnits {
   const y = yAboutOrigin(data.ys);
+  const exponent = y.scale + y.second;
   const covariateExponents = data.covariates.map(exponentOf);
   const covariates = data.covariates.map((column, j) => column.map((x) => timesPowerOfTwo(x, -(covariateExponents[j] ?? 0))));
-  const fixed = Array.from({ length: widthOf(data) - data.covariates.length }, () => y.exponent);
-  return { data: { ...data, ys: y.deviations, covariates }, origin: y.origin, exponents: [...fixed, ...covariateExponents.map((x) => y.exponent - x)] };
+  const fixed = Array.from({ length: widthOf(data) - data.covariates.length }, () => exponent);
+  return { data: { ...data, ys: y.deviations, covariates }, y, exponents: [...fixed, ...covariateExponents.map((x) => exponent - x)] };
 }
 
 /** A coefficient row's cells carried back by 2^exponent; one past the doubles is #NUM!. */
@@ -116,25 +125,25 @@ const inYUnits = (row: readonly CellValue[], exponent: number): CellValue[] =>
     return Number.isFinite(value) ? value : NUM_ERROR;
   });
 
-/** The constant's row: its estimate moved back by y's origin, so its t, p and interval are formed again about it. */
-function constantRow(row: readonly CellValue[], exponent: number, origin: number, degrees: number): CellValue[] {
+/** The constant's row: moved back by y's origin and its t, p and interval formed again, in y's units at a power of two
+ *  near 1, where neither the sum nor the test can leave the doubles; only then carried to y's units. */
+function constantRow(row: readonly CellValue[], y: YAboutOrigin, degrees: number): CellValue[] {
   const [name = "", fitted, error] = row;
-  if (typeof fitted !== "number" || typeof error !== "number") return inYUnits(row, exponent);
-  const [coefficient, standardError] = [timesPowerOfTwo(fitted, exponent) + origin, timesPowerOfTwo(error, exponent)];
-  if (!Number.isFinite(coefficient) || !Number.isFinite(standardError)) return inYUnits(row, exponent);
-  return [name, coefficient, standardError, ...inference(coefficient, standardError, degrees)];
+  if (typeof fitted !== "number" || typeof error !== "number") return inYUnits(row, y.scale + y.second);
+  const coefficient = timesPowerOfTwo(fitted, y.second) + timesPowerOfTwo(y.origin, -y.scale);
+  const standardError = timesPowerOfTwo(error, y.second);
+  return inYUnits([name, coefficient, standardError, ...inference(coefficient, standardError, degrees)], y.scale);
 }
 
 /** The coefficient table, fitted in the units fittedUnits chooses and carried back to y's and the covariates'. */
 function scaledTable(data: DidData, type: PanelCovariance): Read<CellValue[][]> {
   const units = fittedUnits(data);
   const design = designOf(units.data);
-  const coefficients = fullRankCoefficients(design.columns, units.data.ys, true);
-  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const { covariance, degrees } = inferenceOf(design.columns, residualsOf(units.data.ys, design.columns, coefficients), type);
-  const [header = [], ...rows] = coefficientTable("", { names: design.names, coefficients, covariance }, degrees);
-  const exponentAt = (k: number): number => units.exponents[k] ?? 0;
-  return [header, ...rows.map((row, k) => (k === 0 ? constantRow(row, exponentAt(k), units.origin, degrees) : inYUnits(row, exponentAt(k))))];
+  const fit = fullRankFit(design.columns, units.data.ys, true);
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  const { covariance, degrees } = inferenceOf(design.columns, fit.residuals, type);
+  const [header = [], ...rows] = coefficientTable("", { names: design.names, coefficients: fit.coefficients, covariance }, degrees);
+  return [header, ...rows.map((row, k) => (k === 0 ? constantRow(row, units.y, degrees) : inYUnits(row, units.exponents[k] ?? 0)))];
 }
 
 /** DID's table: the coefficients with t tests, then the observations, residual degrees of freedom and clusters. A
