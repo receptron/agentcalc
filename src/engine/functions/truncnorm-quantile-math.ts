@@ -34,6 +34,12 @@ const FLAT_SCALE = 2 ** 600;
 // Below this q, the smallest normal double, a tail's CDF is solved in logs: a subnormal target and the measure near its
 // root carry too few digits to place it. Above, the CDF itself keeps more digits than its log would.
 const LOG_TARGET_BELOW = 2 ** -1022;
+// A step past a lower end above LOG_TAIL_END across which the density is flat to below a unit, and at whose end the CDF
+// is a normal number: the narrowest interval the quantile does not interpolate across.
+const SLOPE_PROBE = 2 ** -60;
+// The density above LOG_TAIL_END is bounded below, so from an end this far from 0 the root for a subnormal q is less
+// than half the end's unit away: the end itself.
+const LINEAR_REACH = 2 ** -960;
 
 /** A measure of y, increasing (1) or decreasing (−1), the value it must reach, the measure halfway between adjacent
  *  doubles, and whether it is the mass from 0. */
@@ -174,6 +180,16 @@ function searched(equation: Equation, a: number, b: number): number {
   return nearerEnd(state, equation);
 }
 
+/** Below the smallest normal q with a lower end above LOG_TAIL_END, the root lies a subnormal step from a, across which
+ *  the density is flat: y = a + q·w/CDF(a + w) for a short w. The CDF there is a subnormal too coarse to tell the
+ *  doubles near the root apart, so the step is formed scaled, and held at or below the root at the smallest normal q. */
+function linearTailQuantile(q: number, a: number, b: number): number {
+  if (Math.abs(a) >= LINEAR_REACH) return a;
+  const probe = a + SLOPE_PROBE;
+  const step = q * FLAT_SCALE * ((probe - a) / truncatedNormalTails(probe, a, b).cdf);
+  return Math.min((a * FLAT_SCALE + step) / FLAT_SCALE, searched(equationOf(LOG_TARGET_BELOW, a, b), a, b));
+}
+
 /** On a flat interval the quantile interpolates, from the nearer end or, about ½, from the ends' sum, whose rounding is
  *  carried and which is halved last, so that neither the offset from 0 nor a subnormal half-unit is lost. */
 function flatQuantile(q: number, a: number, b: number): number {
@@ -193,7 +209,7 @@ function flatQuantile(q: number, a: number, b: number): number {
 export function polishedTruncnormQuantile(start: number, q: number, a: number, b: number): number {
   if (!(q > 0 && q < 1 && a < b)) return start;
   if (isFlatInterval(a, b)) return flatQuantile(q, a, b);
-  if (q < LOG_TARGET_BELOW && a <= LOG_TAIL_END) return logTailQuantile(q, a, b);
+  if (q < LOG_TARGET_BELOW) return a <= LOG_TAIL_END ? logTailQuantile(q, a, b) : linearTailQuantile(q, a, b);
   const equation = equationOf(q, a, b);
   // The mass from 0 is 0 only at 0.
   if (equation.fromZero && equation.target === 0) return 0;

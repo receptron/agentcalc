@@ -399,15 +399,11 @@ describe("truncnorm's ln CDF where the CDF is subnormal", () => {
     });
   });
 
-  it("answers a quantile at a subnormal q, and one just above the subnormals, as mpmath's double where a ≤ -1", () => {
+  it("answers a quantile at a subnormal q, and one just above the subnormals, as mpmath's double on either side of -1", () => {
     const rows = EXTREMES.filter(({ kind, x }) => kind === "ppf" && x < 2 ** -1000);
     assert.ok(rows.some(({ x }) => x < 2 ** -1022) && rows.some(({ x }) => x >= 2 ** -1022));
-    assert.ok(rows.filter(({ a }) => a <= -1).length > 0);
-    rows.forEach((row) => {
-      const found = viaDist("ppf", row.x, row.a, row.b);
-      const exact = row.a <= -1;
-      assert.ok(exact ? found === row.value : isWithinUnits(found, row.value, QUANTILE_UNITS), `${extremeLabel(row)}: ${String(found)} against ${row.value}`);
-    });
+    assert.ok(rows.some(({ a }) => a <= -1) && rows.some(({ a, x }) => a > -1 && x < 2 ** -1022));
+    rows.forEach((row) => assert.equal(viaDist("ppf", row.x, row.a, row.b), row.value, extremeLabel(row)));
   });
 
   it("has ln CDF and its middle agree with the plain logs where those are normal, and keep both branches, across the switch", () => {
@@ -444,7 +440,15 @@ describe("truncnorm's ln CDF where the CDF is subnormal", () => {
     const [step, normal] = [Number.MIN_VALUE, 2 ** -1022];
     const qs = [...Array.from({ length: SWEEP }, (_, k) => normal + (k - SWEEP / 2) * step), ...Array.from({ length: 75 }, (_, e) => 2 ** (e - 1074))];
     qs.sort((p, q) => p - q);
-    [...LOG_TAILS, { a: 0, b: 1 }, { a: -3e-308, b: 10 }, { a: -step, b: 10 }].forEach(({ a, b }) => {
+    const linearTails = [
+      { a: 0, b: 1 },
+      { a: 0, b: 0.77 },
+      { a: -3e-308, b: 10 },
+      { a: -step, b: 10 },
+      { a: 3 * step, b: 2 },
+      { a: 0.5, b: 2 },
+    ];
+    [...LOG_TAILS, ...linearTails].forEach(({ a, b }) => {
       const ys = qs.map((q) => truncnorm.ppf(q, [a, b]));
       ys.slice(1).forEach((y, at) => assert.ok(y >= (ys[at] ?? a), JSON.stringify([qs[at + 1], a, b])));
     });
