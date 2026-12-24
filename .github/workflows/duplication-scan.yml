@@ -13,9 +13,10 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request supersedes its earlier runs. Every other run is in a group of its own.
+# A newer push to a pull request cancels its earlier runs. Every other run, a re-run included, has a
+# group of its own: re-running an old commit's run must not cancel the newest one.
 concurrency:
-  group: duplication-scan-${{ github.event.pull_request.number || github.run_id }}
+  group: duplication-scan-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
