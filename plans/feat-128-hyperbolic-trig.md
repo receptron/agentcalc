@@ -12,8 +12,8 @@ v, alone or times an exact polynomial. The issue stays open for its other famili
   cosh; each pair is written S(x)·SIN(v) + C(x)·COS(v) as the EXP rule writes it. `=INTEG.TEXT(LAMBDA(x,
 SIN(x)*SINH(x)))` is `"COSH(x)*(1/2*SIN(x)) - SINH(x)*(1/2*COS(x))"`.
 - **Limits.** As the EXP rule: a² + c² and every coefficient below 10^15, the polynomial up to degree 50. A power of
-  either call, a third call varying with x, or a second varying hyperbolic or circular factor is `#N/A`; a factor free
-  of x stays as written.
+  either call, or a further varying factor that is not polynomial, is `#N/A`; a factor free of x stays as written, and
+  a polynomial factor such as `POWER(x,2)` is taken as the polynomial.
 - **Domain.** The text's COSH(u) and SINH(u) overflow where the body's own call does; a product of one with its scaled
   wave can still overflow before the terms cancel, as the docs' floating-point limits say.
 
