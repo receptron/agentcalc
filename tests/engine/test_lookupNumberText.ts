@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { arrayLookupMatchType, matchCallOverArray, type MatchCall } from "../../src/engine/arrayMatchType.ts";
+import { arrayLookupMatchType, matchCallOverArray, type LiftedCall } from "../../src/engine/arrayMatchType.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -55,12 +55,13 @@ describe("arrayLookupMatchType", () => {
   });
 });
 
-const call = (overrides: Partial<MatchCall>): MatchCall => ({
+const call = (overrides: Partial<LiftedCall>): LiftedCall => ({
   name: "MATCH",
   args: ["A1:A2", "D1:D3", "2"],
   liftsAt: (place) => place === 0,
   evaluate: (arg) => Number(arg),
   writableAsValue: () => true,
+  onKnownSheets: () => true,
   ...overrides,
 });
 
