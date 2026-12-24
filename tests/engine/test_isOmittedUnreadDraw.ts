@@ -40,6 +40,14 @@ describe("a reference call inside ISOMITTED draws nothing", () => {
     ["SUM(ISOMITTED(OFFSET(A1,RAND(),0)),1)", 0, 1],
     ["LAMBDA(x,ISOMITTED(OFFSET(A1,RAND(),0)))(1)", 0, false],
     ["MAP({1,2},LAMBDA(v,ISOMITTED(OFFSET(A1,RAND(),0))))", 0, false],
+    ["ISOMITTED(OFFSET(A1,MAKEARRAY(1,1,RANDBETWEEN),0))", 0, false],
+    ["ISOMITTED(A1:IF(RAND()>0,A2,A3))", 0, false],
+    ["ISOMITTED(IF(RAND()>0,A2,A3):A5)", 0, false],
+    ["LAMBDA(x,y,ISOMITTED(OFFSET(x,RAND(),0)))(A1,)", 0, false],
+    // A call that is not ISOMITTED as written keeps its draw: a longer name, or a space before the bracket.
+    ["ISERROR(税ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
+    ["ISERROR(1ISOMITTED(OFFSET(A1,RAND(),0)))", 1, true],
+    ["ISERROR(ISOMITTED (OFFSET(A1,RAND(),0)))", 1, true],
     // A reference call beside ISOMITTED is resolved ahead as before.
     ["ISOMITTED(OFFSET(A1,RAND(),0))&OFFSET(A1,RAND()*0,0)", 1, "FALSE1"],
     ["SUM(OFFSET(A1,RAND(),0))+ISOMITTED(1)", 1, 1],
@@ -52,5 +60,18 @@ describe("a reference call inside ISOMITTED draws nothing", () => {
       assert.equal(drawsBefore(formula), count);
       assert.deepEqual(answer(`=${formula}`), expected);
     });
+  });
+});
+
+describe("ISOMITTED's argument is text, never read", () => {
+  it("answers as on main for a missing sheet and beside an earlier error", () => {
+    assert.equal(answer('=ISOMITTED(INDIRECT("Missing!A1"))'), false);
+    assert.deepEqual(answer('=SUM(1/0,ISOMITTED(INDIRECT("Missing!A1")))'), answer("=1/0"));
+  });
+
+  it("names its own cell without a circular read, as a written reference there does (the formula is in A13)", () => {
+    ["ISOMITTED(A13)", "ISOMITTED(A1:A13)", "ISOMITTED(A1:INDEX(A1:A5,A13))", "ISOMITTED(OFFSET(A1,A13,0))"].forEach((formula) =>
+      assert.equal(answer(`=${formula}`), false, formula),
+    );
   });
 });

@@ -5,7 +5,7 @@
  */
 
 import { codeUnits } from "./codeUnits";
-import { isNameSpelling } from "./nameCharacters";
+import { isNameSpelling, matchesStartingNames } from "./nameCharacters";
 import { DEFERRED_CALL } from "./boundNames";
 
 const PIECE_BY_PIECE_NAMES = ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"] as const;
@@ -55,12 +55,7 @@ export const readsArgumentWhenNeeded = (name: string, place: number): boolean =>
   return HOLDS_EVERY_ARGUMENT.has(upper) || ARGUMENT_READ_WHEN_NEEDED.get(upper) === place;
 };
 
-/** Whether a call to `name` holds its argument at `place` (counted from 0) back from being read ahead. */
-type HoldsArgument = (name: string, place: number) => boolean;
-
-const holdsBack = ({ name, argument, inherited }: OpenBracket, holds: HoldsArgument): boolean => inherited || holds(name, argument);
-
-const ISOMITTED_NAME = "ISOMITTED";
+const holdsBack = ({ name, argument, inherited }: OpenBracket): boolean => inherited || readsArgumentWhenNeeded(name, argument);
 
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHARACTER = /[\w.]/;
@@ -91,9 +86,9 @@ function scanned(scan: NameScan, char: string): void {
 const openedName = (char: string, scan: NameScan): string => (char === ARRAY_CONSTANT ? ARRAY_CONSTANT : nameOfRun(scan.run));
 
 /** `open` after the bracket or comma `char`, the name before it read from `scan`; an array constant's commas are its own. */
-function bracketed(open: OpenBracket[], char: string, scan: NameScan, holds: HoldsArgument): void {
+function bracketed(open: OpenBracket[], char: string, scan: NameScan): void {
   const innermost = open.at(-1);
-  const inherited = innermost !== undefined && holdsBack(innermost, holds);
+  const inherited = innermost !== undefined && holdsBack(innermost);
   if (OPENS.has(char)) open.push({ name: openedName(char, scan), argument: 0, inherited });
   else if (CLOSES.has(char)) open.pop();
   else if (char === "," && innermost !== undefined) innermost.argument += 1;
@@ -102,21 +97,32 @@ function bracketed(open: OpenBracket[], char: string, scan: NameScan, holds: Hol
 /** For each position of literal-blanked text, whether an argument read only when needed holds it: any argument of IF,
  *  IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, ISOMITTED or a deferred LAMBDA call, FILTER's if_empty or XLOOKUP's
  *  if_not_found. One pass, each position decided by the innermost bracket alone. */
-export const heldBackPositions = (blanked: string): readonly boolean[] => positionsHeldBy(blanked, readsArgumentWhenNeeded);
-
-/** For each position of literal-blanked text, whether an ISOMITTED call's argument holds it: ISOMITTED reads its
- *  argument's text alone, so nothing in it is ever calculated. */
-export const isOmittedArgumentPositions = (blanked: string): readonly boolean[] => positionsHeldBy(blanked, (name) => name.toUpperCase() === ISOMITTED_NAME);
-
-/** For each position of literal-blanked text, whether a bracket around it holds its argument back as `holds` says. */
-function positionsHeldBy(blanked: string, holds: HoldsArgument): readonly boolean[] {
+export function heldBackPositions(blanked: string): readonly boolean[] {
   const open: OpenBracket[] = [];
   const scan: NameScan = { run: "", afterSpace: false };
   return codeUnits(blanked).map((char) => {
     const innermost = open.at(-1);
-    const held = innermost !== undefined && holdsBack(innermost, holds);
-    bracketed(open, char, scan, holds);
+    const held = innermost !== undefined && holdsBack(innermost);
+    bracketed(open, char, scan);
     scanned(scan, char);
+    return held;
+  });
+}
+
+// ISOMITTED as a call: its name starting a name (not `税ISOMITTED(`) and its bracket right after it, as a call is written.
+const ISOMITTED_CALL = /ISOMITTED\(/gi;
+
+/** For each position of literal-blanked text, whether an ISOMITTED call's argument holds it, at any depth: ISOMITTED
+ *  reads its argument's text alone, so nothing in it is ever calculated. One pass over the brackets. */
+export function isOmittedArgumentPositions(blanked: string): readonly boolean[] {
+  const opens = new Set(matchesStartingNames(blanked, ISOMITTED_CALL).map((match) => (match.index ?? 0) + match[0].length - 1));
+  const open: boolean[] = [];
+  const state = { holding: 0 };
+  return codeUnits(blanked).map((char, at) => {
+    const held = state.holding > 0;
+    if (OPENS.has(char)) open.push(opens.has(at));
+    if (opens.has(at)) state.holding += 1;
+    if (CLOSES.has(char) && open.pop() === true) state.holding -= 1;
     return held;
   });
 }
