@@ -67,6 +67,8 @@ describe("isDrawnValue", () => {
       'IFERROR(RAND(#N/A),"2")',
       'IFERROR(ABS(1,RAND()),"2")',
       'IFERROR(RAND (),"2")',
+      'IFERROR(SUM({RAND()}),"2")',
+      'IFERROR(SUM({1,RAND()}),"2")',
       `${"ABS(".repeat(EXCEL_NESTING)}RAND()${")".repeat(EXCEL_NESTING)}`,
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));

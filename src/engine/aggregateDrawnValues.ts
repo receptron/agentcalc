@@ -111,14 +111,32 @@ export function isDrawnValue(text: string): boolean {
  *  `writtenNames` opens, so a fragment such as `1RAND(` is none. */
 function callsADraw(text: string, scanned: string): boolean {
   if (evaluatesAlike(scanned, (name) => functionRegistry.isBuiltIn(name))) return false;
-  const closes = closingBrackets(blankedLiterals(text));
+  const blanked = blankedLiterals(text);
+  const closes = closingBrackets(blanked);
+  const inConstant = arrayConstantDepths(blanked);
   const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
   const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
-  // A name spaced from its bracket (`RAND ()`) is not called as written, so it is no evidence of a draw.
   const draws = (written: WrittenName): boolean =>
-    written.end === written.callOpen && (answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase()));
+    dispatchedAsWritten(written, inConstant) && (answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase()));
   return calls.every((written) => known(written) && passesCountCheck(text, closes, written)) && calls.some(draws);
 }
+
+/** Whether the evaluator dispatches `written` as the call it is written as: its bracket follows the name directly
+ *  (`RAND ()` is not called) and it stands outside an array constant, whose elements are refused before any is
+ *  calculated (`{RAND()}`). Only such a call is evidence of a draw. */
+const dispatchedAsWritten = (written: WrittenName, inConstant: readonly number[]): boolean =>
+  written.end === written.callOpen && (inConstant[written.start] ?? 0) === 0;
+
+/** For each position of `blanked` (literals blanked), how deep in array-constant braces it stands. */
+const arrayConstantDepths = (blanked: string): number[] =>
+  blanked.split("").reduce<{ depth: number; depths: number[] }>(
+    (scan, char) => {
+      const depth = Math.max(0, scan.depth + (char === "{" ? 1 : 0) - (char === "}" ? 1 : 0));
+      scan.depths.push(Math.max(depth, scan.depth));
+      return { depth, depths: scan.depths };
+    },
+    { depth: 0, depths: [] },
+  ).depths;
 
 /** Whether the call opened at `written` (`closes`: `closingBrackets` of `text` with literals blanked) passes the
  *  evaluator's own count check, after its handling of arguments written empty. A count a handler refuses later (an odd

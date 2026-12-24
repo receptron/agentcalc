@@ -83,6 +83,8 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
       ['AGGREGATE(9,6,A1,IF(TRUE,"2",RAND()))', 'LET(a,IF(TRUE,"2",RAND()),AGGREGATE(9,6,A1,a))'],
       // A count its handler refuses (an odd IFS) is a call that may draw.
       ['AGGREGATE(9,6,A1,IFERROR(IFS(TRUE,RAND(),1),"2"))', 'LET(a,IFERROR(IFS(TRUE,RAND(),1),"2"),AGGREGATE(9,6,A1,a))'],
+      // So is a text the evaluator refuses before calculating it (a spill reference after a call): it answers as LET does.
+      ['AGGREGATE(9,6,A1,IFERROR(RAND()#,"2"))', 'LET(a,IFERROR(RAND()#,"2"),AGGREGATE(9,6,A1,a))'],
     ].forEach(([formula = "", bound = ""]) => assertAsBound([formula, bound]));
   });
 
@@ -130,6 +132,8 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
       'IFERROR(RAND(#N/A),"2")',
       'IFERROR(ABS(1,RAND()),"2")',
       'IFERROR(RAND (),"2")',
+      'IFERROR(SUM({RAND()}),"2")',
+      'IFERROR(SUM({1,RAND()}),"2")',
     ].forEach((text) =>
       [4, 6].forEach((options) => assert.equal(answer(`=AGGREGATE(9,${options},A1,${text})`), answer(`=AGGREGATE(9,${options},A1,IFERROR(1/0,"2"))`), text)),
     );
