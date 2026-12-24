@@ -21,16 +21,15 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
     denominator, then `#NUM!` (status 4). The failure statuses are checked on the augmented rows too. The step keeps the solve's
     own multipliers, which carry δ's curvature onto a relaxed row as scipy's do (scipy's trace on case 3: the row's
     multiplier is δ's curvature less a rounding), and is marked `inconsistent`.
-  - The whole-relaxation rule says what is permitted (three review rounds each found a δ ≈ 1 false success while it
-    listed bad cases). The δ = 1 face, formed without δ so c − c·δ cannot round into its step, is taken with its own
-    multipliers where they press δ onto its bound at least as hard as δ's curvature ρ² pulls it off. Otherwise a δ
-    below 1 is permitted only where the augmented direction, clamped into the box, lowers every missed row's
-    linearisation, read from J·d so progress below one rounding of the value counts, and keeps every row it does not
-    relax (a met inequality, a zero equality) to within the rounding of its own terms, once the solve's residual on
-    those rows is projected back onto them along the coordinates the box still lets move; a row whose value is within
-    the rounding of its own J·d counts as met. δ is then at least 1 less the least share shed. Anything else is the face
-    with the augmented solve's multipliers, or `#NUM!` where the face solve fails. It deliberately rejects any
-    interior step whose clamped direction leaves a missed row where it is.
+  - The augmented step is stated as what is permitted (review rounds 1–3 each found a δ ≈ 1 false success while the
+    rule listed bad cases, and rounds 5–7 each found a new way past a projection onto the rows it leaves whole). It is
+    a plain solve at a fixed δ, each missed row's value scaled by 1 − δ and formed without δ, so the solver holds the
+    box, the rows the relaxation leaves whole and their coupling. δ = 1 is taken with that solve's multipliers where
+    they press δ onto its bound at least as hard as δ's curvature ρ² pulls it off. Otherwise the augmented solve's δ
+    is permitted only where the solve at it succeeds and lowers every missed row's linearisation, read from J·d so
+    progress below one rounding of the value counts; a row whose value is within the rounding of its own J·d counts as
+    met. δ is then at least 1 less the least share shed. Anything else is δ = 1 with the augmented solve's
+    multipliers, or `#NUM!` where that solve fails.
   - Every step is clamped into the box before slsqp reads it, as lsq clamps its solve.
   - Equalities as many as the free coordinates, full rank, are solved alone with the bounds skipped and the step
     clipped, as scipy's lsei (`me == n`) and lsq's clamp do.
@@ -62,5 +61,5 @@ option A of the Codex consult on #148: port scipy's augmented solve for LAMBDA r
   results compared (the count is in the PR).
 - Mutations of each new rule checked against the suites. The weight, the multipliers, the three consistency tests,
   the square rules, the whole relaxation, the augmented failure statuses and the skipped first-order test (through
-  the out-of-reach departure above) are each caught. The retries and their growth are not: in the probes where scipy
+  the out-of-reach departure above) are each caught. The progress gate on the interior step is not either: where no missed row moves, its δ bound alone puts δ at 1, so the answers agree; the gate only keeps δ from exceeding 1. The retries and their growth are not: in the probes where scipy
   retries, the whole relaxation reaches the same step at once. They stay as scipy's code has them.

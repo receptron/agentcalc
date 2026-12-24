@@ -248,6 +248,21 @@ describe("the search with LAMBDA constraints: rows whose linearisation cannot be
 });
 
 describe("MINIMIZE: the augmented step beside a met row", () => {
+  it("goes on where met rows are coupled or scaled far from 1, as scipy does", () => {
+    // x86_64 scipy 1.18.1: status 0 at x ≈ 0.941798, the other coordinates 0, for each.
+    const ROW = "1-0.12*INDEX(p,1)-INDEX(p,1)^2";
+    const coupled = (rows: string): string => `=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0,0},{0,-2,-2},2,,,,,,LAMBDA(p,HSTACK(${ROW}-2*INDEX(p,2),${rows})))`;
+    const scaled = (scale: string): string => `=MINIMIZE(LAMBDA(p,INDEX(p,1)),{0,0},{0,-2},2,,,,,,LAMBDA(p,HSTACK(${ROW}-INDEX(p,2),${scale}*INDEX(p,2))))`;
+    [coupled("INDEX(p,2)+INDEX(p,3),-INDEX(p,3)"), coupled("-INDEX(p,3),INDEX(p,2)+INDEX(p,3)"), scaled("2^520"), scaled("2^-550")].forEach((formula) => {
+      const [x, ...rest] = spilled(formula);
+      const others = rest.slice(0, -2);
+      assert.ok(
+        typeof x === "number" && Math.abs(x - 0.94179846591) <= 1e-8 && others.every((e) => typeof e === "number" && Math.abs(e) <= 1e-8),
+        `${formula}: ${String([x, ...rest])}`,
+      );
+    });
+  });
+
   it("goes on where a bound stops part of taking that rounding back, as scipy does", () => {
     // x86_64 scipy 1.18.1: status 0 at x ≈ (0.941798, 0, 0).
     const [x, y, z] = spilled(

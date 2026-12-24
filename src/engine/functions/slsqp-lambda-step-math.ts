@@ -80,19 +80,25 @@ function augmentedStep(input: SubproblemInput, weight: number, retries: number):
   return lost ? REFUSED : solved;
 }
 
-/** Every missed row wholly relaxed (δ = 1) where the face's own multipliers press δ onto its bound at least as hard as
- *  δ's curvature ρ² pulls it off; else the augmented solve's step where its clipped direction lowers every missed row's
- *  linearisation, δ then at least the share of each row's value that direction leaves; else the face again, with the
- *  augmented solve's multipliers. The face is formed without δ, so c − c·δ cannot round into its step. */
+/** The augmented step as a plain solve at a fixed δ, formed without δ so c − c·δ is exact and the rows it leaves whole,
+ *  the box and their coupling are the solver's to hold: δ = 1 where the face's own multipliers press δ onto its bound
+ *  at least as hard as δ's curvature ρ² pulls it off; else the augmented solve's δ, where that solve succeeds and
+ *  lowers every missed row's linearisation; else δ = 1 with the augmented solve's multipliers. */
 function settledStep(input: SubproblemInput, solved: Step, weight: number): Step | Refused {
-  const n = input.gradient.length;
-  const face = wholeRelaxation(input);
+  const face = stepAtRelaxation(input, 1);
   if (face && relaxingForce(input, face) >= weight * weight) return face;
-  const d = ontoMetRows(input, clippedStep(solved.d.slice(0, n), input.box));
-  const progress = leastProgress(input, d);
-  if (progress > 0 && keepsMetRows(input, d)) return { ...relaxedStep(solved, n, Math.max(Math.min(Math.max(solved.d[n] ?? 0, 0), 1), 1 - progress)), d };
-  if (face === undefined) return REFUSED;
-  return { ...face, inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
+  const multipliers = { inequalityMultipliers: solved.inequalityMultipliers, equalityMultipliers: solved.equalityMultipliers };
+  const interior = interiorStep(input, Math.min(Math.max(solved.d[input.gradient.length] ?? 0, 0), 1));
+  if (interior) return { ...interior, ...multipliers };
+  return face === undefined ? REFUSED : { ...face, ...multipliers };
+}
+
+/** The plain step at a δ below 1, where it lowers every missed row's linearisation, δ then at least the share left. */
+function interiorStep(input: SubproblemInput, relaxation: number): Step | undefined {
+  const atRelaxation = relaxation < 1 ? stepAtRelaxation(input, relaxation) : undefined;
+  if (atRelaxation === undefined) return undefined;
+  const progress = leastProgress(input, atRelaxation.d);
+  return progress > 0 ? { ...atRelaxation, relaxation: Math.max(relaxation, 1 - progress) } : undefined;
 }
 
 /** The least share of a missed row's value its linearisation sheds along d (1 − δ at most), read from J·d alone so
@@ -107,88 +113,26 @@ function leastProgress(input: SubproblemInput, d: number[]): number {
   return resolved.length === 0 ? 0 : resolved.reduce((least, { value, row }) => Math.min(least, -dotRow(row, d) / value), Infinity);
 }
 
-/** Whether d keeps every row the relaxation leaves whole (an inequality already met, an equality at 0) within the
- *  rounding of its own terms: the augmented solve must meet those exactly, so a miss there is its rounding. */
-const keepsMetRows = (input: SubproblemInput, d: number[]): boolean =>
-  input.inequalityValues.every(
-    (value, j) =>
-      value > 0 || value + dotRow(input.inequalityGradients[j], d) <= Math.abs(value) * Number.EPSILON + roundingOf(input.inequalityGradients[j] ?? [], d),
-  ) &&
-  input.equalityValues.every((value, i) => value !== 0 || Math.abs(dotRow(input.equalityGradients[i], d)) <= roundingOf(input.equalityGradients[i] ?? [], d));
-
-/** d with the solve's residual on each row the relaxation leaves whole taken back onto that row, along the coordinates
- *  the box still lets move that way, so a solver's rounding there neither discards a real step nor lends a stuck one
- *  progress. */
-const ontoMetRows = (input: SubproblemInput, d: number[]): number[] =>
-  metRows(input).reduce((step, { value, row }) => ontoRow(value, row, step, input.box, d.length), d);
-
-/** d moved back onto value + row·d ≤ 0 along its movable coordinates, again where a bound stops one, at most once per
- *  coordinate. */
-function ontoRow(value: number, row: number[], d: number[], box: readonly VariableBound[], passes: number): number[] {
-  const excess = value + dotRow(row, d);
-  const movable = row.map((entry, k) => (canLower(entry, d[k] ?? 0, box[k]) ? entry : 0));
-  const norm = dotRow(movable, movable);
-  if (!(excess > 0) || norm === 0 || passes === 0) return d;
-  return ontoRow(
-    value,
-    row,
-    clippedStep(
-      d.map((e, k) => e - (excess / norm) * (movable[k] ?? 0)),
-      box,
-    ),
-    box,
-    passes - 1,
-  );
-}
-
-/** Whether moving coordinate e against a row's entry stays inside its side of the box. */
-const canLower = (entry: number, e: number, side: VariableBound | undefined): boolean =>
-  (entry > 0 && e > (side?.lower ?? -Infinity)) || (entry < 0 && e < (side?.upper ?? Infinity));
-
-/** The rows the relaxation leaves whole, each as an inequality: a met one, and a zero equality from both sides. */
-const metRows = (input: SubproblemInput): { value: number; row: number[] }[] => [
-  ...input.inequalityValues.flatMap((value, j) => (value > 0 ? [] : [{ value, row: input.inequalityGradients[j] ?? [] }])),
-  ...input.equalityValues.flatMap((value, i) => {
-    const row = input.equalityGradients[i] ?? [];
-    return value === 0
-      ? [
-          { value, row },
-          { value, row: row.map((entry) => -entry) },
-        ]
-      : [];
-  }),
-];
-
 /** A bound on the rounding of a row's J·d summed in order. */
 const roundingOf = (row: number[], d: number[]): number => Number.EPSILON * d.length * dotRow(row.map(Math.abs), d.map(Math.abs));
 
 const dotRow = (row: number[] | undefined, d: number[]): number => d.reduce((total, e, k) => total + e * (row?.[k] ?? 0), 0);
 
-/** The step on the δ = 1 face: each missed row's value cancelled exactly, the other rows as they are. */
-function wholeRelaxation(input: SubproblemInput): Step | undefined {
-  const face = plainStep({
+/** The plain step with each missed row's value scaled by 1 − δ, the other rows as they are. */
+function stepAtRelaxation(input: SubproblemInput, relaxation: number): Step | undefined {
+  const kept = 1 - relaxation;
+  const step = plainStep({
     ...input,
-    inequalityValues: input.inequalityValues.map((value) => Math.min(value, 0)),
-    equalityValues: input.equalityValues.map(() => 0),
+    inequalityValues: input.inequalityValues.map((value) => (value > 0 ? value * kept : value)),
+    equalityValues: input.equalityValues.map((value) => value * kept),
   });
-  return isSpreadsheetErrorValue(face) ? undefined : { ...face, relaxation: 1, inconsistent: true };
+  return isSpreadsheetErrorValue(step) ? undefined : { ...step, relaxation, inconsistent: true };
 }
 
 /** Σ λ·c over the missed rows: how hard the face's multipliers push δ toward 1. */
 const relaxingForce = (input: SubproblemInput, face: Step): number =>
   input.inequalityValues.reduce((total, value, j) => total + Math.max(value, 0) * (face.inequalityMultipliers[j] ?? 0), 0) +
   input.equalityValues.reduce((total, value, i) => total + value * (face.equalityMultipliers[i] ?? 0), 0);
-
-/** The augmented solve's step on the first n coordinates, δ its relaxation, with the solve's own multipliers, which
- *  carry δ's curvature onto a relaxed row as scipy's penalties take them. */
-const relaxedStep = (solved: Step, n: number, relaxation: number): Step => ({
-  d: solved.d.slice(0, n),
-  relaxation,
-  inequalityMultipliers: solved.inequalityMultipliers,
-  equalityMultipliers: solved.equalityMultipliers,
-  heldSides: solved.heldSides?.slice(0, n),
-  inconsistent: true,
-});
 
 /** Whether scipy's lsq stops on these rows with a failure status other than inconsistency: equalities singular as it
  *  judges them (status 6), a reduction or solve that overflows, or a singular least-squares factor (status 5 or 7). */
