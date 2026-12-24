@@ -55,9 +55,9 @@ function step(p: RationalPolynomial, denominator: RationalPolynomial, cofactor: 
   return { term: { numerator: polyScale(T, fraction(-1n, BigInt(power - 1))), power: power - 1 }, next: polyAdd(S, polyScale(polyDerivative(T), share)) };
 }
 
-/** ∫p/Dᵐ as Σ Nₖ/Dᵏ + ∫r/D, for deg p < m·deg D, D squarefree of degree 1 or more and m ≥ 1; else null. */
+/** ∫p/Dᵐ as Σ Nₖ/Dᵏ + ∫r/D, for deg p < m·deg D, D squarefree of degree 1 or more and an integer m ≥ 1; else null. */
 export function hermiteReduction(p: RationalPolynomial, denominator: RationalPolynomial, power: number): HermiteReduction | null {
-  if (denominator.length < 2 || power < 1 || p.length > power * (denominator.length - 1)) return null;
+  if (denominator.length < 2 || !Number.isInteger(power) || power < 1 || p.length > power * (denominator.length - 1)) return null;
   const cofactor = cofactorOf(denominator);
   if (cofactor === null) return null;
   const powers = Array.from({ length: power - 1 }, (_, k) => power - k);

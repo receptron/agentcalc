@@ -74,12 +74,12 @@ describe("Hermite's reduction of ∫p/Dᵐ", () => {
     assert.deepEqual(reduced, { rational: [{ numerator: [fraction(0n), fraction(1n, 6n)], power: 1 }], remainder: [fraction(1n, 3n)] });
   });
 
-  it("declines a D that is not squarefree, a constant D, a power below 1 and a numerator of degree m·deg D or more", () => {
+  it("declines a D that is not squarefree, a constant D, a power that is not an integer of 1 or more and a numerator of degree m·deg D or more", () => {
     const [one, two] = [fraction(1n), fraction(2n)];
     const line = [one, one];
     assert.equal(hermiteReduction([one], polyMultiply(line, line), 2), null);
     assert.equal(hermiteReduction([], [two], 2), null);
-    assert.equal(hermiteReduction([one], line, 0), null);
+    [0, 1.5, 2.5, Number.NaN, Number.POSITIVE_INFINITY].forEach((power) => assert.equal(hermiteReduction([one], line, power), null, String(power)));
     assert.equal(hermiteReduction([one, one, one], line, 2), null);
   });
 });

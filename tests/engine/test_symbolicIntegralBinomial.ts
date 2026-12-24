@@ -71,6 +71,18 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
     });
   });
 
+  it("answers #N/A for a power of another irreducible base, another irreducible factor, a degree past 30 or a parameter", () => {
+    ["1/(x^5 + x + 3)^2", "1/(x^5 + x + 3)", "1/(x^31 + 2)", "1/(x^3 + y)", "1/((x^3 + 2)*(x^3 + 3)*(x^5 + x + 3))"].forEach((body) =>
+      assert.equal(integralOf(body), "#N/A", body),
+    );
+    // n·b is the residues' denominator, so the text is #N/A from there on, and one unwritable summand is never dropped.
+    assert.notEqual(integralOf("x/(x^5 + 199999999999999)"), "#N/A");
+    assert.equal(integralOf("x/(x^5 + 200000000000000)"), "#N/A");
+    assert.equal(integralOf("(1 + x/200000000000000)/(x^5 + 1)"), "#N/A");
+  });
+});
+
+describe("INTEG.TEXT's rule for a power of a binomial a·xⁿ + b", () => {
   it("writes a power of the binomial as Hermite's rational part and the rule's text for the rest", () => {
     const square = String(integralOf("1/(x^3 + 2)^2"));
     assert.ok(square.startsWith("1/6*x/(x^3 + 2) + "), square);
@@ -78,6 +90,11 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
     assert.equal(integralOf("x^2/(x^3 + 2)^2"), "-(1/3)*(x^3 + 2)^-1");
     // x^7 + 1 is reducible, so APART splits its square into non-binomial parts and the whole ratio is reduced instead.
     ["1/(3*x^7 + 3)^2", "x^2/(2*x^7 + 2)^3"].forEach((body) => assert.ok(derivativeMatches(body, String(integralOf(body)), 0.4), body));
+    // A body an earlier pass integrates keeps that text: here term by term, whose divisor keeps its value near the root.
+    const sum = "x^2/(x^3 + 2/3)^2 + 1/(x^5 + 13)";
+    const text = String(integralOf(sum));
+    assert.ok(text.startsWith("-(1/3)*(x^3 + 2/3)^-1"), text);
+    assert.equal(typeof answerBeside([-0.8735804647362989], `=LAMBDA(x, ${text})(A1)`), "number");
     const mixed = "x/((x^4 - 2)^3*(x + 1))";
     assert.ok(derivativeMatches(mixed, String(integralOf(mixed)), 0.4), mixed);
   });
@@ -95,15 +112,5 @@ describe("INTEG.TEXT's rule for a binomial a·xⁿ + b in a denominator", () => 
       const [a, b] = [point(random), point(random)];
       assert.ok(integralMatches(body, String(integralOf(body)), a, b), `seed ${baseSeed}: ${body} on [${a}, ${b}]`);
     });
-  });
-
-  it("answers #N/A for a power of another irreducible base, another irreducible factor, a degree past 30 or a parameter", () => {
-    ["1/(x^5 + x + 3)^2", "1/(x^5 + x + 3)", "1/(x^31 + 2)", "1/(x^3 + y)", "1/((x^3 + 2)*(x^3 + 3)*(x^5 + x + 3))"].forEach((body) =>
-      assert.equal(integralOf(body), "#N/A", body),
-    );
-    // n·b is the residues' denominator, so the text is #N/A from there on, and one unwritable summand is never dropped.
-    assert.notEqual(integralOf("x/(x^5 + 199999999999999)"), "#N/A");
-    assert.equal(integralOf("x/(x^5 + 200000000000000)"), "#N/A");
-    assert.equal(integralOf("(1 + x/200000000000000)/(x^5 + 1)"), "#N/A");
   });
 });

@@ -11,6 +11,9 @@ Hermite's reduction (`hermite-reduction-math.ts`, pure, exact): with s·D + t·D
 S = (p − T·D′)/D, ∫p/Dᵐ = −T/((m − 1)Dᵐ⁻¹) + ∫(S + T′/(m − 1))/Dᵐ⁻¹, repeated down to the power 1. The rational part
 is written as Nₖ/Dᵏ; the ∫r/D left is the existing binomial rule.
 
+- A last pass, `binomialPowers`, after fallback: fallback plus the two hooks below, with its own ratio slots sharing the
+  one cap, run only where every earlier pass failed. In fallback itself the hooks changed earlier answers, since a sum is
+  tried as one ratio before term by term.
 - `partialFractionTerm`: an `APART` term over a binomial to a power above 1 goes through `binomialPowerText`.
 - The whole-ratio fallback: a reduced denominator c·Bᵐ (B = D/gcd(D, D′), checked by expanding back) goes through
   `binomialPowerRatioText`. A reducible binomial such as x⁷ + 1 is split by `APART` into parts that are not
