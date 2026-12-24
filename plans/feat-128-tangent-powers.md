@@ -29,8 +29,8 @@ a value wherever the body's fⁿ does, so the text does where the body does, wit
 (`x*TAN(x)^3`, which by parts leaves ∫ln cos), a product with another tangent-family call (`TAN(x)^3*SEC(x)`), and a u
 that is not linear or not exact. The square keeps its own rule's text.
 
-**Precision.** The terms alternate in sign, so they cancel near u = 0 where the integral is small, as the core table's
-expanded terms do.
+**Precision.** For `TAN` and `TANH` the terms alternate in sign, so they can cancel near u = 0 where the integral is
+small, as the core table's expanded terms do.
 
 ## Ground truth
 
