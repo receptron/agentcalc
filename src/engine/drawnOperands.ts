@@ -21,7 +21,7 @@ function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolea
   const tokens = spokenTokens(call);
   const depths = braceDepths(tokens);
   if (depths === null) return false;
-  const scan: Scan = { tokens, depths, callees: enclosingCallees(tokens), isBuiltIn };
+  const scan: Scan = { tokens, depths, callees: enclosingCalls(tokens), isBuiltIn };
   return tokens.every((_, at) => isPermittedToken(scan, at)) && tokens.some((_, at) => namesDraw(tokens, at));
 }
 
@@ -29,20 +29,31 @@ function drawsByText(call: string, isBuiltIn: (name: string) => boolean): boolea
 interface Scan {
   readonly tokens: readonly FormulaToken[];
   readonly depths: readonly number[];
-  readonly callees: readonly string[];
+  readonly callees: readonly EnclosingCall[];
   readonly isBuiltIn: (name: string) => boolean;
 }
 
-/** The name of the call whose bracket holds each token, in one pass; "" outside any call's bracket. */
-function enclosingCallees(tokens: readonly FormulaToken[]): string[] {
-  const open: string[] = [];
+/** The call whose bracket holds a token, and which of its arguments the token is in. */
+interface EnclosingCall {
+  callee: string;
+  place: number;
+}
+
+/** The call whose bracket holds each token, in one pass; callee "" outside any call's bracket or inside braces. */
+function enclosingCalls(tokens: readonly FormulaToken[]): EnclosingCall[] {
+  const open: EnclosingCall[] = [];
   return tokens.map((token, at) => {
-    const callee = open.at(-1) ?? "";
-    if (token.text === "(") open.push(tokens[at - 1]?.kind === "word" ? (tokens[at - 1]?.text.toUpperCase() ?? "") : "");
-    if (token.text === ")") open.pop();
-    return callee;
+    const inner = open.at(-1);
+    const enclosing = { callee: inner?.callee ?? "", place: inner?.place ?? 0 };
+    if (token.text === "," && inner) inner.place += 1;
+    if (token.text === "(" || token.text === "{") open.push({ callee: token.text === "(" ? calleeBefore(tokens, at) : "", place: 0 });
+    if (token.text === ")" || token.text === "}") open.pop();
+    return enclosing;
   });
 }
+
+const calleeBefore = (tokens: readonly FormulaToken[], at: number): string =>
+  tokens[at - 1]?.kind === "word" ? (tokens[at - 1]?.text.toUpperCase() ?? "") : "";
 
 /** Whether a space stands between a name and its `(` or beside a `!`, where the evaluator reads no call or reference. */
 function spacesSplitAName(text: string): boolean {
@@ -64,16 +75,19 @@ const OPERATORS = new Set(["+", "-", "*", "/", "^", "&", "=", "<", ">", "%", "("
 const BINDS_NAMES = /^(?:LET|LAMBDA)$/i;
 const CELL = /^\$?[A-Z]+\$?\d+$/i;
 const RUNS_INTO_WORD = new Set<FormulaToken["kind"]>(["word", "number", "text", "sheet"]);
+// A completed operand a word written right after would run into, as it would into a number.
+const ENDS_OPERAND = new Set([")", "}", "%"]);
+const runsIntoWord = (token: FormulaToken | undefined): boolean => token !== undefined && (RUNS_INTO_WORD.has(token.kind) || ENDS_OPERAND.has(token.text));
 
 function isPermittedToken({ tokens, depths, callees, isBuiltIn }: Scan, at: number): boolean {
   const { kind, text } = tokens[at] ?? { kind: "other", text: "" };
-  if (kind === "word" && RUNS_INTO_WORD.has(tokens[at - 1]?.kind ?? "other")) return false;
+  if (kind === "word" && runsIntoWord(tokens[at - 1])) return false;
   if ((depths[at] ?? 0) > 0 && text !== "}") return isConstantToken(tokens[at]);
   if (kind === "text" || kind === "number") return true;
   if (kind === "sheet") return tokens[at + 1]?.text === "!" && isWrittenSheetPrefix(`${text}!`);
   if (text === "!") return isSheetBefore(tokens, at) && isCellAt(tokens, at + 1);
   if (kind === "other") return OPERATORS.has(text);
-  const handed = isHandedToHelper(tokens, at, callees[at] ?? "");
+  const handed = isHandedToHelper(tokens, at, callees[at]);
   return kind === "word" && isPermittedWord(text, wordPlace(tokens, at), isBuiltIn, handed);
 }
 
@@ -121,12 +135,22 @@ function isPermittedWord(word: string, place: WordPlace, isBuiltIn: (name: strin
   return isCell(word) || (place === "alone" && (isLogicalName(word) || (handed && isBuiltInWord())));
 }
 
-// The helpers that call a function handed to them by name; anywhere else a function's name is read as a value.
-const CALLS_HANDED_FUNCTION = new Set(["MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY"]);
+// Where each helper takes the function it calls, as its last argument; anywhere else a function's name is read as a value.
+const CALLBACK_PLACE = new Map([
+  ["MAP", 1],
+  ["REDUCE", 2],
+  ["SCAN", 2],
+  ["BYROW", 1],
+  ["BYCOL", 1],
+  ["MAKEARRAY", 2],
+]);
 
-/** Whether the word at `at` is a whole argument of a helper that calls it (`REDUCE(1,{100},RANDBETWEEN)`). */
-const isHandedToHelper = (tokens: readonly FormulaToken[], at: number, callee: string): boolean =>
-  CALLS_HANDED_FUNCTION.has(callee) && [",", "("].includes(tokens[at - 1]?.text ?? "") && [",", ")"].includes(tokens[at + 1]?.text ?? "");
+/** Whether the word at `at` is the whole last argument of a helper that calls it there (`REDUCE(1,{100},RANDBETWEEN)`). */
+function isHandedToHelper(tokens: readonly FormulaToken[], at: number, enclosing: EnclosingCall | undefined): boolean {
+  const callbackPlace = CALLBACK_PLACE.get(enclosing?.callee ?? "");
+  if (callbackPlace === undefined || enclosing === undefined || tokens[at - 1]?.text !== "," || tokens[at + 1]?.text !== ")") return false;
+  return enclosing.place === callbackPlace || (enclosing.callee === "MAP" && enclosing.place > callbackPlace);
+}
 
 // The registry folds case past ASCII (`ABſ` finds ABS) where the evaluator calls no such name.
 const ASCII_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
@@ -166,7 +190,7 @@ export function operandsSpreadingDraws(formula: string, names: CallNames, isBuil
 /** Whether the operand at `start` follows nothing or an operator, not a sheet's `!` or a token it would run into. */
 function standsAlone(formula: string, start: number): boolean {
   const before = spokenTokens(formula.slice(0, start)).at(-1);
-  return before === undefined || (before.kind === "other" && OPERATORS.has(before.text) && before.text !== "!");
+  return before === undefined || (before.kind === "other" && OPERATORS.has(before.text) && before.text !== "!" && !runsIntoWord(before));
 }
 
 /** Whether `text` calls what a bracket answers (`RAND()(1)`), which taking the operands out would hide. */

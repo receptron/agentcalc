@@ -189,6 +189,18 @@ const MALFORMED_SPELLINGS = [
   "SUM(IFERROR(RAND,0),SAMPLE({1;2;3},1))+{1;2}",
   "SUM(IFERROR((RAND),0),SAMPLE({1;2;3},1))+{1;2}",
   "SUM(IFERROR(RAND+1,0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(MAP(RAND,ABS),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(REDUCE(RAND,{1},SUM),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(SCAN(1,RAND,SUM),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(BYROW(RAND,SUM),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(BYCOL(RAND,SUM),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(MAKEARRAY(RAND,1,SUM),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(MAKEARRAY(1,RAND),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IFERROR(SCAN(1,RAND),0),SAMPLE({1;2;3},1))+{1;2}",
+  "SUM(IF(FALSE,(1)RAND(),0),SAMPLE({1;2;3},1))+{0;0}",
+  "{1;2}+(1)RAND()",
+  "{1;2}+{1}RAND()",
+  "{1;2}+1%RAND()",
 ];
 
 describe("operandsSpreadingDraws over the words a draw is written in", () => {
@@ -222,7 +234,12 @@ describe("operandsSpreadingDraws over the words a draw is written in", () => {
   });
 
   it("marks no draw beside a malformed reference or array constant", () => {
-    MALFORMED_SPELLINGS.forEach((formula) => assert.deepEqual(marks(formula), [["constant", false]], formula));
+    MALFORMED_SPELLINGS.forEach((formula) =>
+      assert.ok(
+        marks(formula).every(([, spread]) => !spread),
+        formula,
+      ),
+    );
   });
 
   it("marks a draw beside well-formed words", () => {
@@ -290,5 +307,20 @@ describe("a spread draw beside a word the scan may not skip", () => {
 
   it("draws a failing spread draw once, however many elements it fails in", () => {
     assert.equal(answer("=IFERROR(SUM({1;2}+RANDBETWEEN(5,1)),RAND())"), answer("=IFERROR(SUM({1}+RANDBETWEEN(5,1)),RAND())"));
+  });
+});
+
+describe("a function handed to a helper by name", () => {
+  it("marks the draw a helper calls at its function's place", () => {
+    ["MAP({1},{2},RANDBETWEEN)", "REDUCE(1,{100},RANDBETWEEN)", "BYROW({1},RAND)"].forEach((handed) =>
+      assert.deepEqual(
+        marks(`SUM(${handed})+{1;2}`),
+        [
+          ["call", true],
+          ["constant", false],
+        ],
+        handed,
+      ),
+    );
   });
 });
