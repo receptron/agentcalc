@@ -22,8 +22,9 @@
 - `studentTwoTailQuantile`: where the root is polished (2^-26 ≤ ν < 1), scales whenever p is below twice the smallest
   normal double, so the half keeps its last bit. At other ν it keeps the scale of p itself, as before: there the
   scaled and unscaled searches are not polished, so the scaled half would come out of order with the next p.
-- `studentReach`: a critical value the search finds past the largest double stays past it for any scale of at least
-  1, so DIST's t quantile at scale 1 is `#NUM!` there instead of a finite value from the logarithmic fallback.
+- `studentReach`: at polished ν, a critical value the search finds past the largest double stays past it for any
+  scale of at least 1, so DIST's t quantile at scale 1 is `#NUM!` there instead of a finite value from the logarithmic
+  fallback. Above the polished range the search's verdict at its cap comes from a rounded tail, so the fallback stays.
 - `criticalOfLevel`: polishes the closed form's t on the mass at the level's scale.
 
 ## Left for later (#469)

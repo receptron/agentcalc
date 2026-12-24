@@ -385,4 +385,8 @@ describe("DIST's t quantile where the root is past the largest double (#470)", (
     assert.equal(formulaValue('=DIST("t",7.319422587321E-309,{0.998,0,1},"ppf")'), "#NUM!");
     assert.ok(Number.isFinite(formulaValue('=DIST("t",7.319422587321E-309,{0.998,0,0.5},"ppf")')));
   });
+
+  it("keeps the logarithmic reach above the polished range, where the search's verdict at its cap is from a rounded tail", () => {
+    assert.ok(Number.isFinite(formulaValue('=DIST("t",4.283447909576E-310,{1.002,0,1},"ppf")')));
+  });
 });

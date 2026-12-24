@@ -6,8 +6,8 @@
   so it is polished to mpmath's root and its side of the largest double is read correctly:
   `=DIST("t",3.60002525430521E-309,{0.999,0,1},"ppf")` answered from a logarithmic fallback far from the root and is
   now the root just below the largest double, and `=DIST("t",7.319422587321E-309,{0.998,0,1},"ppf")`, whose root is
-  past it, is `#NUM!` instead of a finite value. `T.INV.2T` of a p by twice the smallest normal double no longer
-  reverses beside the next p. A t critical value from the closed form is polished as the search's is, so
+  past it, is `#NUM!` instead of a finite value. Within that range of ν, the two-tailed quantile of a p by twice the
+  smallest normal double no longer reverses beside the next p (`T.INV.2T` itself truncates ν to a whole number). A t critical value from the closed form is polished as the search's is, so
   adjacent levels where that form takes over come in order. `DIST("t",0.49999999999999994,…,"ppf")` at a tiny ν,
   whose root is past 2^1023, is pinned as that root ([#469](https://github.com/receptron/agentcalc/issues/469),
   [#470](https://github.com/receptron/agentcalc/issues/470), [#151](https://github.com/receptron/agentcalc/issues/151)).

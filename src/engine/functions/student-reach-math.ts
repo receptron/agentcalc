@@ -7,6 +7,7 @@
 import { NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { studentTwoTailQuantile, studentUpperQuantile } from "./distribution-math";
+import { isPolishedDf } from "./student-quantile-polish-math";
 import { logGamma, stirlingCorrectionRiseOverB } from "./special-functions";
 import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
 
@@ -49,8 +50,8 @@ export function logFarQuantile(logTwoTail: number, df: number): number {
 export function studentReach(critical: StudentCritical, scale: number): number {
   if (scale === 0) return 0;
   if (!Number.isNaN(critical.value)) return critical.value * scale;
-  // The search's verdict that the critical value is past the largest double holds for any scale of at least 1.
-  if (scale >= 1) return Number.POSITIVE_INFINITY;
+  // A polished search's verdict that the critical value is past the largest double holds for any scale of at least 1.
+  if (scale >= 1 && isPolishedDf(critical.df)) return Number.POSITIVE_INFINITY;
   // Infinity past the largest double even where a center would bring an end back; near it, rounding may decide.
   return Math.exp(logFarQuantile(critical.logTwoTail, critical.df) + Math.log(scale));
 }
