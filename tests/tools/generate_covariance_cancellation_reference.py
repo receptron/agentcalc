@@ -244,9 +244,10 @@ def panel_diagonals(within, residuals, bread, entities, extra):
 def panel_case(rng, effects, blocks=1):
     """y = 2·x₂ + a whole level for each effect taken out (so y holds the small residuals), off by residuals: each
     entity's a multiple of [1, -2, 1] over its three periods, the multiples summing to 0 within each block of entities,
-    beside a far smaller one along t. Each regressor is t times an entity's own slope, x₁'s plus an entity's own shift,
-    both off whole numbers by tenths, whose means round; so with either effect or both every within regressor is
-    orthogonal to the large residuals, and each cluster's scores cancel but for the small ones. With blocks, each block
+    beside a far smaller one along t. x₁ is t times an entity's own slope plus its own shift, off whole numbers by tenths,
+    whose means round, and x₂ whole numbers; so before rounding to doubles every within regressor is orthogonal to the
+    large residuals with either effect or both, and each cluster's scores cancel but for the small ones (the reference
+    reads the stored doubles). With blocks, each block
     of entities has its own periods, so the panel falls apart into that many parts."""
     per_block = 2 * rng.randint(1, 2) if blocks > 1 else rng.randint(PANEL_ENTITIES[0], PANEL_ENTITIES[1])
     entity_count = per_block * blocks
@@ -324,8 +325,8 @@ def iv_diagonals(hats, residuals, bread, groups):
 def iv_case(rng, with_exog, instrument_count):
     """y = 2·x + residuals: each cluster's a multiple of [1, -2, 1] over its three steps, beside a far smaller one along
     the step. Every instrument and the exogenous regressor are each cluster's own line in the step, off whole numbers by
-    tenths, so the projections are lines in the step within each cluster too, orthogonal to the large residuals: each
-    cluster's scores cancel but for the small ones. x is the first instrument off by tenths of its own."""
+    tenths, so before rounding to doubles the projections are lines in the step within each cluster too, orthogonal to the
+    large residuals: each cluster's scores cancel but for the small ones (the reference reads the stored doubles). x is the first instrument off by tenths of its own."""
     clusters = rng.randint(IV_CLUSTERS[0], IV_CLUSTERS[1])
     steps = [(c, t) for c in range(clusters) for t in range(PANEL_PERIODS)]
     instruments = [tenths_line(rng, steps, clusters) for _ in range(instrument_count)]
