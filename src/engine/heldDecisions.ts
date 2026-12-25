@@ -15,6 +15,7 @@ import { isLoneLiteral } from "./stringLiterals";
 import { soleCell } from "./blankChoice";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { deepestBracket } from "./aggregateDrawnValues";
+import { followsNameCharacter, NAME_SOURCE } from "./nameCharacters";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -45,7 +46,7 @@ export const isChoosingCall = (name: string): boolean => CHOOSING.has(name);
 /** Whether a call's count is one its handler takes, beyond the registry's bounds: IFS in pairs. */
 export const takesOwnCount = (name: string, count: number): boolean => name !== "IFS" || count % PAIR === 0;
 
-const CALL_NAME = /^([A-Za-z_][\w.]*)\s*\(/;
+const CALL_NAME = new RegExp(String.raw`^(${NAME_SOURCE})\s*\(`, "u");
 
 /** A call that is `text` whole, brackets around it aside: its name and arguments; or null. */
 export function wholeCall(text: string): { name: string; args: string[] } | null {
@@ -122,9 +123,15 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
  *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
  *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. */
-export const decisionSpans = (formula: string, reader: DecisionReader): Span[] =>
-  // Past Excel's nesting limit a formula keeps main's path, so the scan stays bounded however deep it is written.
-  reader.mentionsMissingSheet(formula) || deepestBracket(blankedLiterals(formula)) > MAX_BRACKET_DEPTH ? [] : spansIn(formula, reader, 0);
+export const decisionSpans = (formula: string, reader: DecisionReader): Span[] => (vetoesDecisions(formula, reader) ? [] : spansIn(formula, reader, 0));
+
+const OPEN_BRACKET = /\(/g;
+
+/** Whether `formula` holds no decision, nor does anything it evaluates: it may name a sheet the workbook lacks, or is
+ *  nested past Excel's limit, where the scan would grow with the depth. */
+export const vetoesDecisions = (formula: string, reader: DecisionReader): boolean =>
+  reader.mentionsMissingSheet(formula) ||
+  ((formula.match(OPEN_BRACKET)?.length ?? 0) > MAX_BRACKET_DEPTH && deepestBracket(blankedLiterals(formula)) > MAX_BRACKET_DEPTH);
 
 function spansIn(formula: string, reader: DecisionReader, offset: number): Span[] {
   return topLevelCalls(formula).flatMap(({ start, end }) => {
@@ -155,8 +162,10 @@ function readArguments(text: string, reader: DecisionReader): { text: string; st
   return spans;
 }
 
-const CALL_START = /[A-Za-z_][\w.]*\s*\(/y;
-const NAME_CHARACTER = /[\w.!$]/;
+const CALL_START = new RegExp(String.raw`${NAME_SOURCE}\s*\(`, "uy");
+const REFERENCE_MARK = /[!$]/;
+const BEFORE_CALL = /[\s(]/;
+const AFTER_CALL = /[\s)]/;
 
 /** The calls written in `formula` outside every call and array, brackets that only group looked into, by position;
  *  but one beside a range operator (`:`). None for a formula with a call left open. */
@@ -177,7 +186,7 @@ function callAt(blanked: string, state: { at: number; arrays: number; open: bool
   const char = blanked[state.at] ?? "";
   if (char === "{") state.arrays += 1;
   if (char === "}") state.arrays -= 1;
-  if (state.arrays !== 0 || NAME_CHARACTER.test(blanked[state.at - 1] ?? "")) return null;
+  if (state.arrays !== 0 || followsNameCharacter(blanked, state.at) || REFERENCE_MARK.test(blanked[state.at - 1] ?? "")) return null;
   CALL_START.lastIndex = state.at;
   const match = CALL_START.exec(blanked);
   if (match === null) return null;
@@ -186,13 +195,13 @@ function callAt(blanked: string, state: { at: number; arrays: number; open: bool
   return close < 0 ? null : { start: state.at, end: close + 1 };
 }
 
+/** The first character from `at` on, stepping by `step`, that `skipped` does not match; "" past either end. */
+function firstSignificant(text: string, at: number, step: number, skipped: RegExp): string {
+  const cursor = { at };
+  while (skipped.test(text[cursor.at] ?? "")) cursor.at += step;
+  return text[cursor.at] ?? "";
+}
+
 /** Whether a range operator stands next to the call, spaces and brackets aside. */
 const besideRange = (blanked: string, { start, end }: Span): boolean =>
-  blanked
-    .slice(0, start)
-    .replace(/[\s(]*$/, "")
-    .endsWith(":") ||
-  blanked
-    .slice(end)
-    .replace(/^[\s)]*/, "")
-    .startsWith(":");
+  firstSignificant(blanked, start - 1, -1, BEFORE_CALL) === ":" || firstSignificant(blanked, end, 1, AFTER_CALL) === ":";

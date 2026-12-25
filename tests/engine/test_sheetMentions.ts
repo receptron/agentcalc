@@ -18,6 +18,7 @@ describe("mentionsMissingSheet", () => {
       "SUM(#REF!,1)",
       'SUM(INDIRECT("XX!A1"),1)',
       'indirect ("A"&"1")',
+      'MAP("A1",INDIRECT)',
     ].forEach((text) => assert.equal(mentionsMissingSheet(text, SHEETS), true, text));
   });
 

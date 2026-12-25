@@ -23,6 +23,12 @@ const MAIN_SWITCH_OVER_CASES = 6.3;
 /** `SUM(RAND(),IF(RAND()<0.5,A1,A2))` drawn in turn, as main draws it: A2 after a first draw of 0.3. */
 const MAIN_IN_TURN_SUM = 11.3;
 
+/** Spaces written ahead of a call, more than a scan should look back over for each later call. */
+const SPACES = 4000;
+
+/** ABS calls around a choice that nest it past Excel's limit of brackets. */
+const PAST_NESTING_LIMIT = 62;
+
 /** `formula` with every `RAND()<0.5` decided as written, drawing nothing. */
 const undrawn = (formula: string): string => formula.replaceAll("RAND()<0.5", "TRUE");
 
@@ -163,24 +169,9 @@ describe("which choices decided by a draw are held", () => {
     assert.deepEqual(measured("SUM(RAND(),IFS(RAND()<0.5,A1,{TRUE,FALSE},5))"), ["#N/A", 3]);
   });
 
-  it("draws as before in a formula naming a sheet the workbook lacks, which may fail first", () => {
-    [
-      "IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())",
-      "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
-      'IFERROR(SUM(LEN("a""b"),INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())',
-      "IFERROR(SUM(INDEX(XX:Sheet2!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
-      "IFERROR(SUM(INDEX('XX:Sheet2'!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
-      'IFERROR(SUM(INDIRECT("XX!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
-      'IFERROR(SUM(INDIRECT("X"&"X!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
-    ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula));
-    ["IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1)", "LET(x,IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1),x)"].forEach((formula) =>
-      assert.deepEqual(measured(formula), [MAIN_IN_TURN_SUM, 2], formula),
-    );
-  });
-
-  it("keeps main's reading by design in a formula writing #REF! or INDIRECT, where holding would be safe", () => {
-    assert.deepEqual(measured("ISBLANK(IF(RAND()<2,A11,A1))+ISERROR(#REF!)"), [1, 1]);
-    assert.deepEqual(measured('ISBLANK(IF(RAND()<2,A11,A1))+ISREF(INDIRECT("A1"))'), [1, 1]);
+  it("draws nothing for a choice in a fallback its call leaves unread", () => {
+    assert.deepEqual(measured("XLOOKUP(1,A1:A3,B1:B3,IF(RAND()<0.5,A1,A2))"), [2, 0]);
+    assert.deepEqual(measured("FILTER(A1,TRUE,IF(RAND()<0.5,A1,A2))"), [1, 0]);
   });
 
   it("draws nothing where a call fails before reading the choice, or the choice takes no such count", () => {
@@ -194,6 +185,34 @@ describe("which choices decided by a draw are held", () => {
       "LET(x,IF(RAND()<0.5,A1,B1,5),x)",
     ].forEach((formula) => assert.deepEqual(measured(formula), [answer(`=${undrawn(formula)}`), 0], formula));
     assert.deepEqual(measured("ISREF(IFERROR(RAND(),A1,5))"), [answer("=ISREF(IFERROR(1,A1,5))"), 0]);
+  });
+});
+
+describe("a formula that may name a missing sheet", () => {
+  it("draws as before in a formula naming a sheet the workbook lacks, which may fail first", () => {
+    [
+      "IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())",
+      "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      'IFERROR(SUM(LEN("a""b"),INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())',
+      "IFERROR(SUM(INDEX(XX:Sheet2!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      "IFERROR(SUM(INDEX('XX:Sheet2'!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      'IFERROR(SUM(INDIRECT("XX!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
+      'IFERROR(SUM(INDIRECT("X"&"X!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
+      'IFERROR(SUM(INDEX(MAP("XX!A1",INDIRECT),1),IF(RAND()<0.5,A1,A2)),RAND())',
+      "IFERROR(税IF(RAND()<0.5,A1,A2),RAND())",
+    ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula));
+    [
+      "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1)",
+      "LET(x,IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1),x)",
+      "LET(x,XX!A1,fn,IF,SUM(RAND(),fn(RAND()<0.5,A1,A2)))",
+    ].forEach((formula) => assert.deepEqual(measured(formula), [MAIN_IN_TURN_SUM, 2], formula));
+  });
+
+  it("keeps main's reading by design in a formula writing #REF! or INDIRECT, or nested past Excel's limit", () => {
+    assert.deepEqual(measured("ISBLANK(IF(RAND()<2,A11,A1))+ISERROR(#REF!)"), [1, 1]);
+    const deep = `${"ABS(".repeat(PAST_NESTING_LIMIT)}ISBLANK(IF(RAND()<0.5,A11,A1))${")".repeat(PAST_NESTING_LIMIT)}`;
+    assert.deepEqual(measured(deep), [0, 1]);
+    assert.deepEqual(measured('ISBLANK(IF(RAND()<2,A11,A1))+ISREF(INDIRECT("A1"))'), [1, 1]);
   });
 });
 
@@ -376,6 +395,8 @@ describe("topLevelCalls", () => {
     assert.deepEqual(texts('RAND()+IF(RAND()<2,A1,"(")&Sheet2!A1&T.TEST(A1:A2,B1:B2,1,1)'), ["RAND()", 'IF(RAND()<2,A1,"(")', "T.TEST(A1:A2,B1:B2,1,1)"]);
     assert.deepEqual(texts("SUM((IF(RAND()<2,A1)+1)*{1,ABS(2)})"), ["SUM((IF(RAND()<2,A1)+1)*{1,ABS(2)})"]);
     assert.deepEqual(texts("((IF(RAND()<2,A1)+1)*{1,ABS(2)})"), ["IF(RAND()<2,A1)"]);
+    assert.deepEqual(texts("税IF(1)+ABS(1)"), ["税IF(1)", "ABS(1)"]);
+    assert.deepEqual(texts(`1+${" ".repeat(SPACES)}IF(RAND()<2,A1,A2)+ABS(1)`), ["IF(RAND()<2,A1,A2)", "ABS(1)"]);
   });
 
   it("leaves out calls in arrays, beside a range operator, and all of a formula with a call left open", () => {
