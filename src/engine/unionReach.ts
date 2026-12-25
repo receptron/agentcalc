@@ -17,10 +17,24 @@ import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { isLoneLiteral } from "./stringLiterals";
 
-/** What a name a LET binds around the text may answer (whether its value may answer a union, asked once), or undefined
- *  for a name none binds. Each LET links its names to the scope around it, so a wide LET holds one entry per name. */
-type Scope = (name: string) => (() => boolean) | undefined;
 type IsBuiltIn = (name: string) => boolean;
+/** The names one LET binds, in capitals, each with whether its value may answer a union (asked once), and the scope
+ *  around the LET. */
+interface Frame {
+  keys: string[];
+  answers: (() => boolean)[];
+  outer: Scope | null;
+}
+/** The names visible at a place: the first `visible` names of a LET, then those around it. */
+interface Scope {
+  frame: Frame;
+  visible: number;
+}
+/** What a reading may still spend: past its budget a text answers true, and the probe decides as before. */
+interface Walk {
+  isBuiltIn: IsBuiltIn;
+  stepsLeft: number;
+}
 interface Call {
   name: string;
   args: string[];
@@ -31,24 +45,27 @@ const CHOOSERS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"])
 const VALUE_OPERATOR = /[-+*/^&=<>%]/;
 const ORDINARY_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 const WRITTEN_AS_OTHER = new Set(["LAMBDA", "TRUE", "FALSE"]);
-const NO_NAMES: Scope = () => undefined;
+// The texts one reading looks at before it gives up; a formula this wide is probed as before.
+const MOST_STEPS = 1000;
 const LITERAL = /^(?:[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
 
 /** Whether `text` may answer a union (see the file's note). */
-export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, NO_NAMES, isBuiltIn);
+export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, null, { isBuiltIn, stepsLeft: MOST_STEPS });
 
 /** False only for: an empty argument; a single reference; a call of a built-in function no LET name shadows, other than IF, IFS,
  *  CHOOSE, SWITCH and LET (whose answer is a value; IFERROR and IFNA included, which `unionAnsweredBy` reads no union
  *  through); such a chooser, or a LET binding only ordinary names (see `bindsOrdinaryName`), whose every result is one
  *  of these; a LET name whose value is; a literal; an expression an operator answers at its top level. */
-function reaches(text: string, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
+function reaches(text: string, scope: Scope | null, walk: Walk): boolean {
+  walk.stepsLeft -= 1;
+  if (walk.stepsLeft < 0) return true;
   const bare = stripOuterParens(text);
   if (isUnion(text) || parseFunctionArgs(bare).length > 1) return true;
-  const bound = scope(bare.trim().toUpperCase());
+  const bound = lookUp(scope, bare.trim().toUpperCase());
   if (bound !== undefined) return bound();
   if (bare.trim() === "" || (isSoleReference(bare) && !isValidName(bare))) return false;
   const call = wholeCall(bare);
-  if (call !== null) return callReaches(call, scope, isBuiltIn);
+  if (call !== null) return callReaches(call, scope, walk);
   return isValidName(bare) || !answersValue(bare);
 }
 
@@ -60,11 +77,18 @@ function wholeCall(bare: string): Call | null {
   return { name: name.toUpperCase(), args: parseFunctionArgs(bare.slice(open + 1, -1)) };
 }
 
-function callReaches(call: Call, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
-  if (scope(call.name) !== undefined) return true;
-  if (call.name === "LET") return letReaches(call.args, scope, isBuiltIn);
-  if (CHOOSERS.has(call.name)) return resultPlaces(call.name, call.args.length).some((at) => reaches(call.args[at] ?? "", scope, isBuiltIn));
-  return !isBuiltIn(call.name);
+/** Whether a name is bound around the text, and what it answers: found without recursing along the names of one LET. */
+function lookUp(scope: Scope | null, key: string): (() => boolean) | undefined {
+  if (scope === null) return undefined;
+  const at = scope.visible === 0 ? -1 : scope.frame.keys.lastIndexOf(key, scope.visible - 1);
+  return at === -1 ? lookUp(scope.frame.outer, key) : scope.frame.answers[at];
+}
+
+function callReaches(call: Call, scope: Scope | null, walk: Walk): boolean {
+  if (lookUp(scope, call.name) !== undefined) return true;
+  if (call.name === "LET") return letReaches(call.args, scope, walk);
+  if (CHOOSERS.has(call.name)) return resultPlaces(call.name, call.args.length).some((at) => reaches(call.args[at] ?? "", scope, walk));
+  return !walk.isBuiltIn(call.name);
 }
 
 /** The places of the arguments IF, IFS, CHOOSE or SWITCH answers with. */
@@ -78,16 +102,15 @@ function resultPlaces(name: string, count: number): number[] {
 
 /** Whether a LET's calculation may answer a union, each name standing for whether its value may, asked once. A malformed
  *  LET may: it is left to the probe as before. */
-function letReaches(args: string[], outer: Scope, isBuiltIn: IsBuiltIn): boolean {
+function letReaches(args: string[], outer: Scope | null, walk: Walk): boolean {
   const names = args.slice(0, -1).filter((_, at) => at % 2 === 0);
-  if (args.length < 3 || args.length % 2 === 0 || !names.every((name) => bindsOrdinaryName(name, isBuiltIn))) return true;
-  const scope = names.reduce<Scope>((before, name, at) => {
-    const key = name.trim().toUpperCase();
+  if (args.length < 3 || args.length % 2 === 0 || !names.every((name) => bindsOrdinaryName(name, walk.isBuiltIn))) return true;
+  const frame: Frame = { keys: names.map((name) => name.trim().toUpperCase()), answers: [], outer };
+  names.forEach((_, at) => {
     const asked: { answer?: boolean } = {};
-    const answer = (): boolean => (asked.answer ??= reaches(args[2 * at + 1] ?? "", before, isBuiltIn));
-    return (looked) => (looked === key ? answer : before(looked));
-  }, outer);
-  return reaches(args.at(-1) ?? "", scope, isBuiltIn);
+    frame.answers.push(() => (asked.answer ??= reaches(args[2 * at + 1] ?? "", { frame, visible: at }, walk)));
+  });
+  return reaches(args.at(-1) ?? "", { frame, visible: names.length }, walk);
 }
 
 /** Whether a LET binding `name` leaves the text the resolver writes in readable as written: a valid ASCII name that no

@@ -161,3 +161,18 @@ describe("a LET whose names each double the one before", () => {
     assert.deepEqual(withScriptedDraws(SCRIPT, () => answer(`=LET(t,${value},t)`)).draws, 1);
   });
 });
+
+describe("a LET of many names in a branch not chosen", () => {
+  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`].map((wide) => `LET(t,IF(TRUE,SUM((A1,B1)),${wide}),t)`);
+
+  it("is read without recursing along its names, and gives up on a long chain of them", () => {
+    assert.deepEqual(
+      formulas.map((formula) => mayAnswerUnion(formula.slice("LET(t,".length, -",t)".length))),
+      [false, true],
+    );
+  });
+
+  it("leaves the cell's answer as it was", () => {
+    formulas.forEach((formula) => assert.equal(answer(`=${formula}`), 3));
+  });
+});

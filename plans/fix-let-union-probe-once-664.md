@@ -22,7 +22,9 @@ true and is probed as before:
 
 A name a LET binds is looked up before anything else. A LET binding a name that text written in for another name could
 be captured by (one spelt as a function, LAMBDA or a logical value, or not plain ASCII) answers true and keeps the
-probe, since the resolver writes names in as text.
+probe, since the resolver writes names in as text. So `LET(t,LET(rate,RAND(),SUM((A1,B1))*rate),t)` still draws
+twice; #664 stays open for that. A reading stops after a fixed number of texts and answers true, so a very wide or
+deeply aliased LET is probed as before rather than exhausting the stack.
 
 ## Left out
 
