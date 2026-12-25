@@ -6,6 +6,7 @@
  */
 
 import { evaluatesAlike } from "./answersAlike";
+import { handedDrawStarts } from "./drawnOperands";
 import { parseFunctionArgs } from "./expressionText";
 import { stripOuterParens } from "./outerParens";
 import { blankedLiterals } from "./percentOperator";
@@ -115,8 +116,7 @@ function decisionShaped(text: string, reader: DecisionReader): DrawnDecision | n
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!rest.every(alike) || answers.some(reader.namesFunction)) return null;
-  // A decider handing a function by name is decided in turn as before.
-  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn)) return null;
+  if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
