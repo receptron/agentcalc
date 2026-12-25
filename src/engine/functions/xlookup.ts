@@ -19,7 +19,7 @@ import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
-import { writesMissingSheet } from "./missingSheetWritten";
+import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
 import { firstWrittenError } from "../errorLiterals";
 import { literallyChosenReference } from "./literalChoice";
 import { takesArgumentCount } from "../functionArity";
@@ -150,11 +150,12 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
 const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
 
 /** The lookup array as XLOOKUP alone reads it: the reference brackets, and IF or CHOOSE decided by a literal, name,
- *  read from the text so nothing is calculated ahead. Any other, and one writing a missing sheet or an error value
- *  anywhere (a 3-D span over a missing sheet is read as `#REF!`), is searched as written. */
+ *  read from the text so nothing is calculated ahead. Any other, and one writing a missing sheet, another workbook or
+ *  an error value anywhere (a 3-D span over a missing sheet is read as `#REF!`), is searched as written. */
 function searchedLookupArray(arg: string, sheetNames: readonly string[] | undefined): string {
   const named = literallyChosenReference(arg, takesArguments);
-  return named === null || writesMissingSheet(arg, sheetNames) || firstWrittenError(arg) !== undefined ? arg : named;
+  const leftAsWritten = writesMissingSheet(arg, sheetNames) || writesBracket(arg) || firstWrittenError(arg) !== undefined;
+  return named === null || leftAsWritten ? arg : named;
 }
 
 const takesArguments = (name: string, count: number): boolean => {

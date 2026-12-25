@@ -1,7 +1,8 @@
 /**
- * Whether formula text may name a sheet the workbook does not have, read from its text alone.
+ * Whether formula text may name a sheet the workbook does not have, or another workbook, read from its text alone.
  */
 import { evaluatorFormTokens } from "../evaluatorFormTokens";
+import { blankedLiterals } from "../percentOperator";
 import { splitSheetReference } from "../sheetReference";
 import { sheetNameMatching } from "../sheetNames";
 
@@ -17,3 +18,6 @@ const isMissingSheet = (written: string, sheetNames: readonly string[]): boolean
   const sheet = splitSheetReference(`${written}!A1`)?.sheetName;
   return sheet === undefined || sheetNameMatching(sheetNames, sheet) === null;
 };
+
+/** Whether `text` writes a bracket outside its text literals, as a cell of another workbook (`[1]S!A1`) is written. */
+export const writesBracket = (text: string): boolean => blankedLiterals(text).includes("[");

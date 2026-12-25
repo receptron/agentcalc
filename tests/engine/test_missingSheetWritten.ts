@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { writesMissingSheet } from "../../src/engine/functions/missingSheetWritten.ts";
+import { writesBracket, writesMissingSheet } from "../../src/engine/functions/missingSheetWritten.ts";
 
 const SHEETS = ["S", "My Sheet"];
 
@@ -17,5 +17,12 @@ describe("writesMissingSheet", () => {
 
   it("checks nothing when the workbook's sheets are not known", () => {
     assert.equal(writesMissingSheet("Missing!A1", undefined), false);
+  });
+});
+
+describe("writesBracket", () => {
+  it("finds another workbook's bracket, and not one inside text", () => {
+    ["IF(TRUE,A1,[1]S!A1)", "[Book.xlsx]S!A1"].forEach((text) => assert.equal(writesBracket(text), true, text));
+    ['IF(TRUE,A1,"[1]S!A1")', "IF(TRUE,A1,S!A1)", ""].forEach((text) => assert.equal(writesBracket(text), false, text));
   });
 });

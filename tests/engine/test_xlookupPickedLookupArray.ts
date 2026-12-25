@@ -159,8 +159,8 @@ describe("the literal a lookup array's choice is decided by", () => {
     });
   });
 
-  it("keeps main's reading beside an unused 3-D span over a missing sheet", () => {
-    ["Missing:S!A1", "S:Missing!A1", "'Missing:S'!A1"].forEach((span) => {
+  it("keeps main's reading beside an unused 3-D span over a missing sheet, or another workbook's cell", () => {
+    ["Missing:S!A1", "S:Missing!A1", "'Missing:S'!A1", "[1]S!A1", "[Book.xlsx]S!A1"].forEach((span) => {
       const call = `XLOOKUP(1,IF(TRUE,A1,${span}),C1,99,1)`;
       const forms = [`=${call}`, `=COUNTBLANK(${call})`, `=ROW(${call})`, `=ISREF(${call})`, `=COUNTA(${call})`];
       assert.deepEqual(answersOnS(forms), [0, 0, "#VALUE!", false, 1], call);

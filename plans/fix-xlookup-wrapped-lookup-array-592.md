@@ -17,7 +17,7 @@ call taking its registered argument count. It ends only at one reference on one 
 the formula as the engine reads it: number literals are normalized (a long one is written with an exponent) and
 intersections resolved before the picker sees it, so those normalized forms count as literals too.
 `xlookup.ts` `searchedLookupArray` searches that reference in place of the wrapper. Anything else, and a lookup array
-writing a missing sheet or an error value anywhere (an unused branch on a missing sheet is still read by the call
+writing a missing sheet, another workbook (`[1]S!A1`) or an error value anywhere (an unused branch on a missing sheet is still read by the call
 alone, and a 3-D span over one reaches the picker as `#REF!`), is searched as written, as on main. The picker
 calculates nothing it did not calculate before.
 
@@ -35,7 +35,7 @@ safe wrappers as before.
 
 ## Verification
 
-- `tests/engine/test_literalChoice.ts`: the forms named and the forms refused (signed, percent, exponent, text and
+- `tests/engine/test_literalChoice.ts`: the forms named and the forms refused (signed, percent, non-finite, text and
   out-of-range literals, empty and surplus arguments, CHOOSE past its registered count, spills, off-grid cells, unions).
 - `tests/engine/test_xlookupPickedLookupArray.ts`: a grid of lookup values, literal wrappers (same sheet and qualified,
   a range and one error cell) and modes, each alone against under SUM; reference readers beside an unused missing
