@@ -37,6 +37,7 @@ function modelArg(args: string[], context: FunctionContext, name: FamilyName, al
     link: LINKS[linkName],
     mleScale: name === "gaussian" && linkName === "identity",
     observed: observedFor(name, linkName, alpha),
+    concave: linkName === "identity" && (name === "binomial" || name === "poisson"),
   };
 }
 
