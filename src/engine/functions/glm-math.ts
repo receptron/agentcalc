@@ -60,6 +60,9 @@ export interface GlmModel {
   observed?: ObservedModel;
   /** Whether the log-likelihood is concave in the coefficients, so an interior stationary point is the maximum. */
   concave?: boolean;
+  /** beta, or a coefficient vector near it, that is exactly the saturated fit over the user's own numbers, else
+   *  null; where given, a fit the rows' interior check refuses is taken when it is. */
+  saturatedNear?: (beta: readonly number[]) => number[] | null;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -451,10 +454,15 @@ function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: 
   const { accepted, step } = observedCheck(data, model, observed, beta);
   // An accepted fit's correction is within a small share of its room, so one more full step settles it to rounding.
   if (accepted) return (step === null ? null : improvingMove(data, model, observed, beta, step, 0)) ?? beta;
-  if (step === null || remaining === 0) return NUM_ERROR;
+  if (step === null || remaining === 0) return saturatedInterior(model, beta);
   const next = improvingMove(data, model, observed, beta, step, MAX_HALVINGS);
-  return next === null ? NUM_ERROR : interiorFit(data, model, next, remaining - 1);
+  return next === null ? saturatedInterior(model, beta) : interiorFit(data, model, next, remaining - 1);
 }
+
+/** The exactly saturated fit near beta where the rows' own check could not accept beta, else #NUM!: repeated rows'
+ *  large scores can cancel exactly while their rounding bound does not, and a fit matching every group's share has
+ *  the largest likelihood any fit can, inside the range when every share is. */
+const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => model.saturatedNear?.(beta) ?? NUM_ERROR;
 
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
