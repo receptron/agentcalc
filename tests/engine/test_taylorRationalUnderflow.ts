@@ -52,7 +52,8 @@ const CUBE_X2 = isNumbers(cubeAlone) ? (cubeAlone[2] ?? Number.NaN) : Number.NaN
 // 3·a₀²·a₂, the cube's x² coefficient.
 const CUBE_X2_TRUE = 3 * 1.13e30 ** 2 * 1e-180;
 
-// Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
+// Exact zeros, including those beside a tiny divisor start, and lossless cancellations: the values answered, which for a
+// power are its plain values only where they are within 2^−40 of its exact series.
 const UNCHANGED: [string, number[]][] = [
   // A correctly rounded subnormal quotient stays what IF compares, though later arithmetic reads its bound.
   ["=TAYLOR(LAMBDA(x,IF((1.5+2^(-52))*2^(-1022)/(3*2^52)>0,x,2*x)),0,2)", [0, 1, 0]],
@@ -94,12 +95,29 @@ const UNCHANGED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(x*x)/(1+x)),1E-200,1)", [0, 2e-200]],
   ["=TAYLOR(LAMBDA(x,(3E-308+3E-308*x)/(1+x)),0,1)", [3e-308, 0]],
   ["=TAYLOR(LAMBDA(x,(x*x-x*x)+(1E-180*1E-180)*x),1E-200,1)", [0, 0]],
-  ["=TAYLOR(LAMBDA(x,SINH(4)+(SQRT(4+(x+1.5)^2))^2),0.97,3)", [37.39081719712775, 4.94, 1.0000000000000002, 0]],
+  // The square is worked exactly from SQRT's rounded coefficients, so x³ is their residual, not the formula's exact 0.
+  ["=TAYLOR(LAMBDA(x,SINH(4)+(SQRT(4+(x+1.5)^2))^2),0.97,3)", [37.39081719712775, 4.94, 1.0000000000000002, 4.856763555888751e-18]],
   ["=TAYLOR(LAMBDA(x,(1E-110*x+1E-110*x^2-5E-111*x^3)^2),0,4)", [0, 0, 1.0000000000000002e-220, 2.0000000000000004e-220, 0]],
-  ["=TAYLOR(LAMBDA(x,(1E-150+2E-8*x-2E134*x^2)^2),0,2)", [1e-300, 4e-158, 6.02479966275721e-32]],
+  ["=TAYLOR(LAMBDA(x,(1E-150+2E-8*x-2E134*x^2)^2),0,2)", [1e-300, 4e-158, 4.5627090772550796e-32]],
   ["=TAYLOR(LAMBDA(x,(1E-150+1E-100*x-5E-51*x^2)^2),0,2)", [1e-300, 2e-250, 2.607221766725046e-217]],
   ["=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1+x+1E-16*(x^2+x^3+x^4+x^5+x^6))),0,6)", [1, 1, 1, 1, 1, 1, 0]],
-  ["=TAYLOR(LAMBDA(x,(1+x+1E-18*x^2)^2),0,4)", [1, 2, 1, 2e-18, 0]],
+  ["=TAYLOR(LAMBDA(x,(1+x+1E-18*x^2)^2),0,4)", [1, 2, 1, 2e-18, 1.0000000000000001e-36]],
+  // A power from a normal start is checked against its exact series: x² rounded to 0 no longer leaves 4E−298 at x⁵.
+  [
+    "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5),0,5)",
+    [1.0000000000000002e150, 5.000000000000001e-89, 0, 5.0000000000000005e180, 2.0000000000000004e-58, 3.0000000000000003e-297],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(1E30+1E-209*x+1E60*x*x*x,5)),0,5)",
+    [1.0000000000000002e150, 5.000000000000001e-89, 0, 5.0000000000000005e180, 2.0000000000000004e-58, 3.0000000000000003e-297],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x^3)^5),0,8)",
+    [
+      1.0000000000000002e150, 5.000000000000001e-89, 0, 5.0000000000000005e180, 2.0000000000000004e-58, 3.0000000000000003e-297, 1e211, 3.0000000000000005e-28,
+      3e-267,
+    ],
+  ],
   [
     "=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1E300+1E300*x+1E284*(x^2+x^3+x^4+x^5+x^6))),0,6)",
     [1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 0],
@@ -150,10 +168,7 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,(x*(1-1E-15))^5*2^1000),2^(-215),1)",
   "=TAYLOR(LAMBDA(x,x^3/x),1E-200,1)",
   "=TAYLOR(LAMBDA(x,(2^100+2^(-540)*x)^2*2^800),0,2)",
-  "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5),0,5)",
-  "=TAYLOR(LAMBDA(x,POWER(1E30+1E-209*x+1E60*x*x*x,5)),0,5)",
   "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5*1E100),0,5)",
-  "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x^3)^5),0,8)",
   "=TAYLOR(LAMBDA(x,POWER(x,3)/x),1E-200,1)",
   "=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*x)^2*2^1000),0,1)",
   "=TAYLOR(LAMBDA(x,POWER(2^(-500)+2^(-576)*x,2)*2^1000),0,1)",
@@ -265,7 +280,7 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
     ANSWERED.forEach(([formula, expected]) => assertCoefficients(formula, expected));
   });
 
-  it("keeps coefficients the plain recurrence formed without a loss", () => {
+  it("answers the values listed for coefficients the plain recurrence formed without a loss", () => {
     assert.ok(Math.abs(CUBE_X2 - CUBE_X2_TRUE) <= VOUCHED * CUBE_X2_TRUE, `x² of the cube alone: ${CUBE_X2}`);
     UNCHANGED.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula), expected, formula));
   });

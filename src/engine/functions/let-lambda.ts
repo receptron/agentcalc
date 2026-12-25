@@ -28,6 +28,7 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { unionPieces } from "../referenceAreas";
 import { writesUnion } from "../unionArguments";
 import { unionAnsweredBy } from "../unionCalls";
+import { mayAnswerUnion } from "../unionReach";
 import { recursionLimit } from "../recursionLimit";
 import { alikeReferenceOf } from "./chosenArgument";
 import { initialReference } from "./accumulatorStart";
@@ -117,6 +118,8 @@ export function shapedValueOf(formula: string, context: FunctionContext): Formul
   return evaluateTable ? valueOf(formula, { ...context, evaluateValue: evaluateTable }) : valueOf(formula, context);
 }
 
+const isBuiltInName = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
 /** What a name bound to `written` stands for: a blank when written empty, a LAMBDA, a function's
  *  name, a reference as written, or its value. */
 function bindingFor(name: string, written: string, context: FunctionContext, holdings: Holdings): Binding {
@@ -131,7 +134,7 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   // A choice among functions is bound as written below, so its decision is not drawn here.
   const decided = choosesCallables(written, isFunctionValueName) ? written : withDecisionHeld(written, context, holdings);
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
-  const union = writesUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context)) : null;
+  const union = writesUnion(decided) && mayAnswerUnion(decided, isBuiltInName) ? unionAnsweredBy(decided, (text) => valueOf(text, context)) : null;
   if (union !== null) return { name, text: union.trim() };
   const reference = boundReference(decided, context);
   if (reference !== null) return { name, text: reference };

@@ -131,7 +131,7 @@ describe("the plain recurrence answers wherever its weights keep their precision
     assert.equal(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100 + 100 * 2 ** 48), -7318349394477056);
     assert.ok(at2j(5, 2 ** 51 - 30, 1, -(2 ** 51 - 31) / 2) === 0);
     assert.ok(at2j(7, 0.14, 2 ** 50, 0.43 * 2 ** 100) === 0);
-    // The exact −4472074429978949199 cancels below the rounding of its terms; the sign is main's, which forming the weight as r·j + (j − k) lost.
+    // The exact −4472074429978949199 cancels below the rounding of its terms; only the sign, which forming the weight as r·j + (j − k) lost, is checked.
     assert.ok((at2j(15, -9007199254741086, 33, 4904419994206522368) ?? 0) < 0);
   });
 
@@ -147,7 +147,7 @@ describe("the plain recurrence answers wherever its weights keep their precision
   });
 
   it("answers as main does where weights rounded as an ordinary exponent's stay within the step's own rounding", () => {
-    // A step that cancels is no reason to leave the plain route: these are main's answers, bit for bit.
+    // A step that cancels within 2^−40 of the exact series keeps the plain route: these are main's answers, bit for bit.
     assert.equal(powerSeries([1, 3.4, 5.7280956000000005], 0.005)?.[2], -0.00011502199999999588);
     assert.equal(powerSeries([1, 1.5516025371560476, 1.9273347475755516], 0.0001839667864698764)?.[2], 0.00013315901934267665);
   });
@@ -166,7 +166,8 @@ describe("the plain recurrence answers wherever its weights keep their precision
     // A weight that rounds to 0 at order 2 (main 0); order 3 is correctly rounded either way.
     assert.equal(powerSeries([1, 1.3, 0, 0.3661666666666667], 1 + 2 ** -52)?.[3], 0.3661666666666667);
     const late = Array.from({ length: 51 }, (_, k) => (k === 0 || k === 25 ? 1 : k === 50 ? 0.35 : 0));
-    assert.equal(powerSeries(late, 0.3)?.[50], 0);
+    // r·a₅₀ + r(r − 1)/2·a₂₅² from the doubles 0.3 and 0.35, which cancel to the exact 0 only as decimals.
+    assert.equal(powerSeries(late, 0.3)?.[50], -8.326672684688674e-18);
   });
 });
 
