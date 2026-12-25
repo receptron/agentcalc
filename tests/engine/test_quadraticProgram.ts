@@ -367,6 +367,36 @@ const amplified = (slack: number): QuadraticProgramSpec => {
   };
 };
 
+// A step that crosses the vertex ends farther from it yet still leaves y where the last row cuts z.
+const crossing = (): QuadraticProgramSpec => {
+  const ulp = 2 ** -52;
+  const tilt = 1 / 32;
+  const reach = 1 + 16 * ulp;
+  return {
+    ...spec(
+      [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ],
+      [0, -1 - tilt / 2, -1, 0],
+      [1, 0, -1, 1],
+      [3, 3, 3, 3],
+    ),
+    inequalities: {
+      coefficients: [
+        [-1, -0.25, 0, 0],
+        [1, tilt, 0, -0.5],
+        [0, -1, 0, 0],
+        [0, 0, -1, 0],
+        [0, -1, 2 ** -14, 0],
+      ],
+      rhs: [-1.25 - 4 * ulp, 0.5 + tilt * reach, -1 - 11 * ulp, 0, 2 ** -14 - reach],
+    },
+  };
+};
+
 describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
   it("takes a real move to a row through the vertex where x is a real move short of it", () => {
     // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
@@ -403,6 +433,13 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
       assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
       checkAgainstExact(program, answer.x, "amplified");
     });
+  });
+
+  it("takes a step that crosses the vertex its rows define", () => {
+    const program = crossing();
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "crossing");
   });
 });
 

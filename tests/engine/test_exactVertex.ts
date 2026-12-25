@@ -51,17 +51,23 @@ describe("meetsHeldVertex", () => {
   });
 
   it("is true for x a few ulps from the point, and false for x a real move away", () => {
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], AWAY), true);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1 - 2 ** -52, 2], AWAY), true);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -33], AWAY), false);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 1], AWAY), false);
-    assert.equal(meetsHeldVertex([row([1, 0], 0), row([0, 1], 0)], row([1, 1], 0), [0, Number.MIN_VALUE], AWAY), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 + 2 ** -50]), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1 - 2 ** -52, 2], [1 - 2 ** -52, 2]), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -33], [1, 2 + 2 ** -33]), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 1], [1, 1]), false);
+    assert.equal(meetsHeldVertex([row([1, 0], 0), row([0, 1], 0)], row([1, 1], 0), [0, Number.MIN_VALUE], [0, Number.MIN_VALUE]), false);
   });
 
-  it("is false where the step would bring x nearer the point, however little", () => {
+  it("is false where the step starts toward the point, however little, even if it ends farther", () => {
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2]), false);
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 + 2 ** -51]), false);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 - 2 ** -50]), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 - 2 ** -48]), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1 + 2 ** -52, 2]), false);
+  });
+
+  it("is true where the step moves straight away from the point or across it, or x is on it", () => {
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 + 2 ** -49]), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1 + 2 ** -50, 2 + 2 ** -50]), true);
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT, AT), true);
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT, [1, Number.NaN]), false);
   });

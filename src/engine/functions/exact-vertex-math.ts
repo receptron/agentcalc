@@ -52,7 +52,7 @@ const wholeRow = (values: readonly number[]): bigint[] => wholeNumbers(values.ma
 const VERTEX_SLACK_BITS = 46n;
 
 /** Whether `held` defines one point over x's variables, `blocker` passes exactly through it, x lies within
- *  VERTEX_SLACK_BITS of it, and `stepped` (x after the step to the blocker) is no nearer it than x: the held normals
+ *  VERTEX_SLACK_BITS of it, and the segment to `stepped` (x after the step to the blocker) never nears it: the held normals
  *  have full rank, neither their right-hand sides nor the blocker raise it, and the step would only move x off the
  *  vertex its rounding already reaches. False for a non-finite entry. */
 export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, x: readonly number[], stepped: readonly number[]): boolean {
@@ -65,7 +65,7 @@ export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, 
   const offsets = offsetsFrom(vertex, x, shift);
   const steppedOffsets = offsetsFrom(vertex, stepped, shift);
   const largest = vertex.numerators.reduce((most, value) => (absolute(value) > most ? absolute(value) : most), 0n) << shift;
-  return offsets.every((offset) => absolute(offset) << VERTEX_SLACK_BITS <= largest) && sumOfSquares(steppedOffsets) >= sumOfSquares(offsets);
+  return offsets.every((offset) => absolute(offset) << VERTEX_SLACK_BITS <= largest) && !approaches(offsets, steppedOffsets);
 }
 
 /** The first rows, in order, that each raise the rank of those before them. */
@@ -93,6 +93,9 @@ const offsetsFrom = (vertex: ExactPoint, x: readonly number[], shift: bigint): b
     return ((entry.integer * vertex.denominator) << (BigInt(entry.power) + shift)) - ((vertex.numerators[k] ?? 0n) << shift);
   });
 
-const sumOfSquares = (values: readonly bigint[]): bigint => values.reduce((sum, value) => sum + value * value, 0n);
+/** Whether the segment from x to `stepped` starts toward the vertex: as distance along a segment is convex, one that
+ *  does not start toward it never comes nearer, so the step cannot reach any point the vertex's rows would not. */
+const approaches = (offsets: readonly bigint[], steppedOffsets: readonly bigint[]): boolean =>
+  offsets.reduce((sum, offset, k) => sum + offset * ((steppedOffsets[k] ?? 0n) - offset), 0n) < 0n;
 
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
