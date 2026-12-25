@@ -6,7 +6,8 @@
 import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlation, numericPairs } from "./analysis-math";
+import { correlation } from "./analysis-math";
+import { pairedSides, pairSide, valuesOf, type PairSide } from "./pairSides";
 import { completeRows, type CompleteRows } from "./completeRows";
 import { blockCount, blockFirstError, blockHeight, isSparse, type CellBlock } from "./cellBlock";
 import { sharperComplement } from "./correlation-complement-math";
@@ -52,15 +53,17 @@ const partialCorrelationHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(result) ? result : partialCorrelationTable(result);
 };
 
-/** CORREL's pairs of the first two arguments, as CORREL reads them, except that the second side is read only once
- *  the first holds no error, so its failing calculation cannot answer for the first side's error. */
+/** CORREL's pairs of the first two arguments, as CORREL reads them (a reference too large to lay out as its stored
+ *  cells), except that the second side is read only once the first holds no error, so its failing calculation cannot
+ *  answer for the first side's error. */
 function pairsInOrder(args: string[], context: FunctionContext): NumericPairs | SpreadsheetError {
   const readRaw = blankAwareRangeReader(context);
-  const first = readRaw(requiredArg(context, args, 0));
-  const firstError = first.find(isSpreadsheetErrorValue);
+  const side = (index: number): PairSide => pairSide(requiredArg(context, args, index), context, readRaw);
+  const first = side(0);
+  const firstError = valuesOf(first).find(isSpreadsheetErrorValue);
   if (firstError !== undefined) return firstError;
-  const second = readRaw(requiredArg(context, args, 1));
-  return second.find(isSpreadsheetErrorValue) ?? numericPairs(first, second);
+  const second = side(1);
+  return valuesOf(second).find(isSpreadsheetErrorValue) ?? pairedSides(first, second);
 }
 
 // CORREL.CI: lower and upper in a row; confidence strictly between 0 and 1, else #NUM!.
