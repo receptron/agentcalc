@@ -7,34 +7,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DIV_ZERO_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SheetData } from "../../src/engine/index.ts";
-import { valuesOn } from "./formulaAnswers.ts";
-import { answerOn, onEmpty, TALL } from "./oversizedSheets.ts";
-import { pick, runSeededChecks, type Random } from "./seededRandom.ts";
+import { answerOn, onEmpty } from "./oversizedSheets.ts";
+import { generatedSheet, huge, storedAgreesWithLaidOut, type Cell } from "./oversizedEquivalence.ts";
 
-type Cell = SheetData["data"][number][number];
-
-// The generated cells sit in the first columns of the first rows, so the reference to just those rows and columns
-// lays the same cells out in the same reading order as the full-width one keeps them; the blank cells it leaves out
-// are skipped either way. Each sheet draws its own rows and row lengths, so the sheets' stored places fall out of step.
-const [MIN_ROWS, MORE_ROWS, SPAN] = [2, 4, 3];
-const huge = (sheet: string): string => `${sheet}!A1:XFD${TALL}`;
-const laidOut = (sheet: string): string => `${sheet}!A1:C${MIN_ROWS + MORE_ROWS}`;
-
-const ERROR_CELLS: Cell[] = [{ v: "=1/0" }, { v: "=NA()" }];
-// Error cells are rare, so most generated formulas answer a number rather than an error.
-const ERROR_ODDS = 0.02;
 const VALUES: Cell[] = [1, 2, 2.5, -3, 4, true, false, "x", { v: '=""' }, { v: "=2*3" }, null];
 const WEIGHTS: Cell[] = [1, 2, 0.5, 3, 4, null, "w"];
 const LABELS: Cell[] = ["east", "west", "East", 1, null];
 const BASE_SEED = 748;
 const SEEDS = 30;
-
-const sheetOf = (random: Random, name: string, cells: readonly Cell[]): SheetData => ({
-  name,
-  data: Array.from({ length: MIN_ROWS + Math.floor(random() * MORE_ROWS) }, () =>
-    Array.from({ length: 1 + Math.floor(random() * SPAN) }, () => (random() < ERROR_ODDS ? pick(random, ERROR_CELLS) : pick(random, cells))),
-  ),
-});
 
 // Each formula over the sheets V (values), W (weights) and L (labels), `@` standing for a sheet's name.
 const FORMULAS = [
@@ -57,26 +37,6 @@ const FORMULAS = [
   "ARRAYTOTEXT(META.ANALYSIS(@V,@W))",
   'ARRAYTOTEXT(META.ANALYSIS(@V,@W,"pm",@L))',
 ];
-
-const written = (formula: string, reference: (sheet: string) => string): string =>
-  `=${formula.replaceAll(/@([VWL])/g, (_, sheet: string) => reference(sheet))}`;
-
-const isErrorText = (answer: unknown): boolean => typeof answer === "string" && answer.startsWith("#");
-
-/** Each reader over stored cells beside the same cells laid out; counts the formulas that answered more than an error. */
-function storedAndLaidOut(answered: number[]): (random: Random, where: string) => void {
-  return (random, where) => {
-    const sheets = [sheetOf(random, "V", VALUES), sheetOf(random, "W", WEIGHTS), sheetOf(random, "L", LABELS)];
-    const answers = valuesOn(
-      sheets,
-      FORMULAS.flatMap((formula) => [written(formula, huge), written(formula, laidOut)]),
-    );
-    FORMULAS.forEach((formula, at) => {
-      assert.deepEqual(answers[2 * at], answers[2 * at + 1], `${where} ${formula}`);
-      if (!isErrorText(answers[2 * at])) answered[at] = (answered[at] ?? 0) + 1;
-    });
-  };
-}
 
 describe("the weighted statistics, the A functions and the unique counts on an empty reference too large to lay out (part of #748)", () => {
   it("reads no value from its blank cells", () => {
@@ -106,9 +66,11 @@ describe("the weighted statistics, the A functions and the unique counts on a re
   // The rule is that stored cells read as the same cells laid out, so it is checked over generated sheets rather
   // than listed case by case.
   it("answer generated stored cells as the same cells laid out", () => {
-    const answered = FORMULAS.map(() => 0);
-    runSeededChecks(BASE_SEED, SEEDS, [storedAndLaidOut(answered)]);
-    FORMULAS.forEach((formula, at) => assert.ok((answered[at] ?? 0) > 0, `${formula} answered only errors`));
+    storedAgreesWithLaidOut(BASE_SEED, SEEDS, FORMULAS, (random) => [
+      generatedSheet(random, "V", VALUES),
+      generatedSheet(random, "W", WEIGHTS),
+      generatedSheet(random, "L", LABELS),
+    ]);
   });
 
   it("answers the first error cell, values before weights", () => {
