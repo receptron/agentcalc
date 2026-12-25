@@ -7,7 +7,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { inverseNormal, scoreCovariance, type ScoreRule } from "./cluster-hac-covariance-math";
-import { mappedWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
+import { scaledWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 import type { ScoreSource } from "./exact-scores-math";
 import { orthogonalise, unitUpperInverse } from "./linest-math";
 import { dot, projectedOut } from "./projection";
@@ -58,7 +58,7 @@ export function baseCovariance(
 
 /** A covariance times a factor, its error and the covariance its Wald test reads scaled alike. */
 export const scaledCovariance = (covariance: Read<WaldCovariance>, factor: number): Read<WaldCovariance> =>
-  isSpreadsheetErrorValue(covariance) ? covariance : mappedWaldCovariance(covariance, (matrix) => scaled(matrix, factor));
+  isSpreadsheetErrorValue(covariance) ? covariance : scaledWaldCovariance(covariance, factor);
 
 /** 1 − Σe² over the total sum of squares, about the mean with a constant (Σy² without); a total of 0
  *  is #NUM!. */

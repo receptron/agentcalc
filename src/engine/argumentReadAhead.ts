@@ -19,6 +19,8 @@ import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
 import { endsAtValueCall, namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { withoutOneValueFolds } from "./oneValueFolds";
+import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import type { EvaluatorContext } from "./evaluatorContext";
 
 /** The error the argument `arg` is, read as one value, if any. */
@@ -119,10 +121,14 @@ const keepingIn =
 
 /** How a range place's argument is read for the error it is: it is evaluated ahead only when it answers
  *  alike again, as a LET's binding is (a draw evaluated twice shifts the formula's draws), and when the
- *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). */
+ *  reference it may name is known ahead (an OFFSET of a calculation's reference is not). A choice handing a draw to a
+ *  helper draws as one calling it does, so it is not read ahead either. */
 const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaValue>): RangeReading => ({
   referenceOf: boundReferenceOf(context),
-  decidedAhead: (arg) => evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
+  decidedAhead: (arg) =>
+    evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) &&
+    !holdsOffsetOfCalculation(arg) &&
+    !holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)),
   endsAtValue: (arg) => endsAtValueCall(arg, (name) => functionRegistry.isBuiltIn(name)),
   evaluate: keepingIn(values, context, (arg) => readOutcome(arg, rangeReader(context))),
   sheetNames: context.sheetNames,
@@ -132,7 +138,7 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
 const settlingTests = (reading: RangeReading): SettlingTests => ({
   decidedAhead: reading.decidedAhead,
   decidedBesideDraws: (arg) => alikeBesideDraws(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  answersTable,
+  answersTable: (arg) => answersTable(holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) ? withoutOneValueFolds(arg) : arg),
   isRangeChain: isRangeWithNonReferenceText,
   namesSheet: (inner) => !namesOnlyKnownSheets(inner, () => false),
 });
