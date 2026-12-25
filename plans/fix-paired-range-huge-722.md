@@ -35,9 +35,10 @@ is split to #736.
 ## Unchanged on ordinary inputs
 
 Two sides that are not too large to lay out are read by the same reader and paired by `numericPairs`, as on main. An
-old-against-new run of generated paired formulas on generated sheets gave identical answers; the permanent form is the
-`storedNumericPairs` property in `test_sparseProducts.ts`, against the previous rule over the lists read whole, and
-`cellAt`'s property in `test_sparseCells.ts`, against a Map of the kept places.
+old-against-new run of generated paired formulas on generated sheets gave identical answers. No permanent property
+covers `pairsFrom` itself: the `storedNumericPairs` property in `test_sparseProducts.ts` checks the pairing sums'
+helper against the previous rule over the lists read whole, `cellAt`'s property in `test_sparseCells.ts` checks it
+against a Map of the kept places, and the error-order cases in `test_pairedRangesOversized.ts` pin `pairedSides`.
 
 ## Tests
 
