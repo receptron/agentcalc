@@ -26,7 +26,7 @@ sides with its own blank-aware read, past the paired-range fix of #733.
 ## Left out
 
 The one-value slots are #736. Readers of other families that the sweep found still laying such a reference out are
-listed in their own issue.
+listed in #748.
 
 ## Unchanged on ordinary inputs
 
