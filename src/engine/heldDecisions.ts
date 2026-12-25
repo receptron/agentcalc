@@ -158,7 +158,25 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
  *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
  *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. */
-export const decisionSpans = (formula: string, reader: DecisionReader): Span[] => (vetoesDecisions(formula, reader) ? [] : spansIn(formula, reader, 0));
+export const decisionSpans = (formula: string, reader: DecisionReader): Span[] =>
+  vetoesDecisions(formula, reader) ? [] : heldInDrawOrder(formula, spansIn(formula, reader, 0), reader);
+
+/** Whether `text`, read outside every held decision, takes no draw: built-in calls answering alike, none handed by name. */
+const drawsNothing = (text: string, reader: DecisionReader): boolean =>
+  evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
+
+/** The spans held in `formula`, up to the first whose text before it (earlier held decisions aside) may draw: a held
+ *  decision draws ahead of the formula, so one after a draw would take its draw out of the order written. */
+export function heldInDrawOrder(formula: string, spans: readonly Span[], reader: DecisionReader): Span[] {
+  const kept: Span[] = [];
+  spans.reduce<number | undefined>((from, span) => {
+    if (from === undefined || !drawsNothing(formula.slice(from, span.start), reader)) return undefined;
+    if (drawnDecision(formula.slice(span.start, span.end), reader) === null) return from;
+    kept.push(span);
+    return span.end;
+  }, 0);
+  return kept;
+}
 
 const OPEN_BRACKET = /\(/g;
 

@@ -111,11 +111,24 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["ISREF(IFNA(IF($,A11,A1),A2))", "RAND()>0.5"],
 ];
 
+/** `call` with `draw` at `$` as LET binds it, after a `RAND()` written before it, so each is drawn in the order written. */
+function boundInOrder(call: string, draw: string): string {
+  const [before = "", after = ""] = call.split("$");
+  return before.includes("RAND()") ? `LET(r,RAND(),t,${draw},${before.replace("RAND()", "r")}t${after})` : `LET(t,${draw},${call.replace("$", "t")})`;
+}
+
+/** A choice decided by an array, its decider, and the choice reading the decider bound as `u`. */
+const ARRAY_DECIDED = [
+  ["IF(IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),A1,A2)", "IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE})", "IF(u,A1,A2)"],
+  ["CHOOSE(IF(RAND()<0.5,{1,1},{2,2}),A1,A2)", "IF(RAND()<0.5,{1,1},{2,2})", "CHOOSE(u,A1,A2)"],
+  ["IF(RAND()<0.5+{0,0},A1,A2)", "RAND()<0.5+{0,0}", "IF(u,A1,A2)"],
+];
+
 describe("a choosing call decided by a draw", () => {
-  it("answers and draws as its decision bound by LET", () => {
+  it("answers and draws as its draws bound by LET in the order written", () => {
     DECISIONS.forEach(([call, draw]) => {
       const formula = call.replace("$", draw);
-      assert.deepEqual(measured(formula), measured(`LET(t,${draw},${call.replace("$", "t")})`), formula);
+      assert.deepEqual(measured(formula), measured(boundInOrder(call, draw)), formula);
     });
   });
 
@@ -134,12 +147,12 @@ describe("a choosing call decided by a draw", () => {
     ].forEach(([bound = "", formula = ""]) => assert.deepEqual(measured(formula), measured(`LET(t,RAND()<0.5,u,RAND()<0.5,${bound})`), formula));
   });
 
-  it("holds a decision ahead of the calls beside it, in brackets too", () => {
+  it("answers a decision beside calls, in brackets too, as LET binding its draws in the order written", () => {
     [
-      ["SUM(RAND(),IF(t,A1,A2))", "SUM(RAND(),IF(RAND()<0.5,A1,A2))"],
-      ["SUM((IF(t,A1,B1)+1)*{1,1})", "SUM((IF(RAND()<0.5,A1,B1)+1)*{1,1})"],
-      ['(IF(t,A11,A1)&"!")', '(IF(RAND()<0.5,A11,A1)&"!")'],
-    ].forEach(([bound = "", formula = ""]) => assert.deepEqual(measured(formula), measured(`LET(t,RAND()<0.5,${bound})`), formula));
+      ["LET(r,RAND(),t,RAND()<0.5,SUM(r,IF(t,A1,A2)))", "SUM(RAND(),IF(RAND()<0.5,A1,A2))"],
+      ["LET(t,RAND()<0.5,SUM((IF(t,A1,B1)+1)*{1,1}))", "SUM((IF(RAND()<0.5,A1,B1)+1)*{1,1})"],
+      ['LET(t,RAND()<0.5,(IF(t,A11,A1)&"!"))', '(IF(RAND()<0.5,A11,A1)&"!")'],
+    ].forEach(([bound = "", formula = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
 
   it("is bound by LET as the reference it chooses", () => {
@@ -203,15 +216,15 @@ describe("a choosing call deciding another", () => {
     ["IF(RAND()<0.5,B1,ABS)", "CHOOSE(1+(RAND()<0.5),B1,B1,ABS)"].forEach((decider) => {
       const formula = `SUM(RAND(),IF(${decider},C1,D1),${sibling})`;
       // `+0` binds the value: LET binds a choice among functions as written, a function to call.
-      const bound = `LET(t,${decider}+0,v,RAND()<0.5,SUM(RAND(),IF(t,C1,D1),${sibling.replace("RAND()<0.5", "v")}))`;
+      const bound = `LET(r,RAND(),t,${decider}+0,v,RAND()<0.5,SUM(r,IF(t,C1,D1),${sibling.replace("RAND()<0.5", "v")}))`;
       assert.deepEqual(rowMeasured(formula, [1, 11, 2, 22]), rowMeasured(bound, [1, 11, 2, 22]), decider);
     });
   });
 
   it("holds the draw inside a catcher deciding a choice, not the catcher's answer", () => {
     ["IFERROR", "IFNA"].forEach((catcher) => {
-      const read = (decision: string): string => `SUM(RAND(),ROW(IF(${catcher}(IF(${decision},A11:A11,A1),0),A11,A1)))`;
-      assert.deepEqual(measured(read("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${read("u")})`), catcher);
+      const read = (first: string, decision: string): string => `SUM(${first},ROW(IF(${catcher}(IF(${decision},A11:A11,A1),0),A11,A1)))`;
+      assert.deepEqual(measured(read("RAND()", "RAND()<0.5")), measured(`LET(r,RAND(),u,RAND()<0.5,${read("r", "u")})`), catcher);
     });
   });
 });
@@ -273,12 +286,15 @@ describe("a choice reading a function by name", () => {
   });
 
   it("holds a choice decided by an array by its written form, as an outer LET binds it", () => {
-    [
-      ["IF(IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),A1,A2)", "IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE})", "IF(u,A1,A2)"],
-      ["CHOOSE(IF(RAND()<0.5,{1,1},{2,2}),A1,A2)", "IF(RAND()<0.5,{1,1},{2,2})", "CHOOSE(u,A1,A2)"],
-      ["IF(RAND()<0.5+{0,0},A1,A2)", "RAND()<0.5+{0,0}", "IF(u,A1,A2)"],
-    ].forEach(([choice = "", decider = "", bound = ""]) =>
-      assert.deepEqual(measured(`SUM(RAND(),${choice})`), measured(`LET(u,${decider},SUM(RAND(),${bound}))`), choice),
+    ARRAY_DECIDED.forEach(([choice = "", decider = "", bound = ""]) =>
+      assert.deepEqual(measured(`SUM(${choice},RAND())`), measured(`LET(u,${decider},r,RAND(),SUM(${bound},r))`), choice),
+    );
+  });
+
+  // Not held after an earlier draw, it is read as before holding: the answer LET gives, its decider drawn again.
+  it("answers as LET binding its draws in the order written where a draw comes before it", () => {
+    ARRAY_DECIDED.forEach(([choice = "", decider = "", bound = ""]) =>
+      assert.deepEqual(measured(`SUM(RAND(),${choice})`)[0], measured(`LET(r,RAND(),u,${decider},SUM(r,${bound}))`)[0], choice),
     );
   });
 });
