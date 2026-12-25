@@ -501,7 +501,9 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. A TRIMRANGE call that is the whole formula reads its range through `readWholeRange`. */
-export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
+export function resolveReferenceCalls(writtenFormula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
+  // A fallback surely left unread is not read ahead: its draws are not taken (drawingFallback.ts).
+  const formula = context.unreadFallbacksAsBase?.(writtenFormula) ?? writtenFormula;
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;

@@ -54,8 +54,6 @@ const SCRIPT_FIRST_TRUE_ROW = 11;
 const SCRIPT_SECOND_FALSE_ROW = 1;
 /** The sibling decision taking the first draw (E1), then B1 its own (FALSE, so D1). */
 const SIBLING_FIRST_SUM = 13;
-/** `ISBLANK(IF(SUM(MAP(…,RANDBETWEEN)),A11,A1))` as main draws it: the decider read twice. */
-const MAIN_HANDED_DECIDER_DRAWS = 4;
 /** `XLOOKUP (` spelled with a space, as main draws it. */
 const MAIN_SPACED_LOOKUP_DRAWS = 3;
 /** XLOOKUP whose key draws twice through MAP, missing and so taking its drawing fallback, as main draws it. */
@@ -261,8 +259,8 @@ describe("which choices decided by a draw are held", () => {
 });
 
 describe("a choice reading a function by name", () => {
-  it("decides in turn, as main does, a decider handing a function by name", () => {
-    assert.deepEqual(measured(`ISBLANK(IF(${HANDED_DRAWS},A11,A1))`), [true, MAIN_HANDED_DECIDER_DRAWS]);
+  it("draws a decider handing a function by name once, as LET binds it", () => {
+    assert.deepEqual(measured(`ISBLANK(IF(${HANDED_DRAWS},A11,A1))`), measured(`LET(t,${HANDED_DRAWS},ISBLANK(IF(t,A11,A1)))`));
   });
 
   it("leaves a pick deciding a choice to be read in turn, as LET binds the reference it picks", () => {
