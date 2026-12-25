@@ -55,9 +55,9 @@ describe("a run of postfix %", () => {
     assert.equal(answerOf("=%%"), "#ERROR!");
   });
 
-  it("flattens only a % whose operand is the bracket the % before it wrote, holding no range", () => {
+  it("flattens only a % whose operand is the bracket the % before it wrote, holding no range chain but a whole reference", () => {
     assert.equal(percentAsDivision(":1%%"), "((:1/100)/100)");
-    assert.equal(percentAsDivision("A1:B2%%"), "((A1:B2/100)/100)");
+    assert.equal(percentAsDivision("A1:B2%%"), "(A1:B2/100/100)");
     assert.equal(percentAsDivision('2^:"7"%%'), '2^(:("7"/100)/100)');
     assert.equal(percentAsDivision('":"%%'), '(":"/100/100)');
     const malformed: [string, CellValue][] = [

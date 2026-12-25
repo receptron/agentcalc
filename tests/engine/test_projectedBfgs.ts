@@ -4,8 +4,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bfgsUpdated } from "../../src/engine/functions/bfgs-update-math.ts";
+import { clampedIntoBox } from "../../src/engine/functions/box-step-math.ts";
 import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
-import { ruleHolds } from "./scipyStopRules.ts";
+import { GRADIENT_TOLERANCE, ruleHolds } from "./scipyStopRules.ts";
 import { forTrials } from "./seededRandom.ts";
 
 // scipy's gtol bounds the projected gradient where the search stops; a quadratic with curvature 2a is then within
@@ -308,28 +309,66 @@ const MIN_WEIGHT = 0.1;
 const CENTRE_RANGE = 20;
 const BOX_RANGE = 10;
 const HALF = 0.5;
-// scipy's ftol can stop the search once a step lowers the value by less than 2.2e-9 of it, so the value, not the
-// point, is what the search pins; the gap left is of that order, and this allows for it with room.
-const VALUE_TOLERANCE = 1e-7;
+// f's rounding, in units of its largest value per term, where the value at the minimum and at the stop are compared.
+const VALUE_ROUNDINGS = 4;
+// Seeds a fixed gap above the minimum once failed: a gtol stop within gtol of the bound its slope pushes into (873),
+// and ftol stops where a step nearly across the slope lowered f by little or nothing, short of the minimum scipy's
+// L-BFGS-B reaches there.
+const PINNED_SEEDS = [767378, 873, 2165, 4427, 4607, 4724];
+
+interface BoxedQuadratic {
+  weights: number[];
+  centre: number[];
+  box: { lower: number[]; upper: number[] };
+  start: number[];
+}
+
+/** A random Σ a_i (x_i − c_i)² in a random box, and a start. */
+function boxedQuadratic(random: () => number): BoxedQuadratic {
+  const size = 1 + Math.floor(random() * MAX_SIZE);
+  const draw = (range: number): number[] => Array.from({ length: size }, () => (random() - HALF) * range);
+  const weights = Array.from({ length: size }, () => MIN_WEIGHT + random() * WEIGHT_RANGE);
+  const centre = draw(CENTRE_RANGE);
+  const corners = [draw(BOX_RANGE), draw(BOX_RANGE)];
+  const box = {
+    lower: corners[0]?.map((value, i) => Math.min(value, corners[1]?.[i] ?? value)) ?? [],
+    upper: corners[0]?.map((value, i) => Math.max(value, corners[1]?.[i] ?? value)) ?? [],
+  };
+  return { weights, centre, box, start: draw(CENTRE_RANGE) };
+}
+
+/** What a gtol stop can leave above the minimum: a slope within gtol leaves at most g² / 4a; a larger one is within gtol
+ *  of the bound it pushes into, and leaves at most gtol·|g| there. */
+const gtolGap = (weights: readonly number[], gradient: readonly number[]): number =>
+  gradient.reduce(
+    (total, slope, i) => total + (Math.abs(slope) <= GRADIENT_TOLERANCE ? slope ** 2 / (4 * (weights[i] ?? 1)) : GRADIENT_TOLERANCE * Math.abs(slope)),
+    0,
+  );
+
+/** The search's stop on `quadratic`: settled by scipy's rule in the box, its value f's own, between the minimum and the
+ *  start's, and at a gtol stop within what that rule leaves. ftol bounds only the last step's decrease, not the gap. */
+function assertStopsWell({ weights, centre, box, start }: BoxedQuadratic, context: string): void {
+  const f = diagonalQuadratic(weights, centre);
+  const answer = projectedBfgs(f, start, box);
+  const [lowest, highest] = [f(clampedIntoBox(centre, box)).value, f(clampedIntoBox(start, box)).value];
+  const rounding = VALUE_ROUNDINGS * weights.length * Number.EPSILON * Math.max(highest, 1);
+  assert.ok(answer.settled && ruleHolds(answer, f, box), `${context}: ${answer.stop}`);
+  assert.equal(answer.value, f(answer.x).value, context);
+  assert.deepEqual(clampedIntoBox(answer.x, box), answer.x, context);
+  assert.ok(answer.value >= lowest - rounding && answer.value <= highest + rounding, `${context}: ${answer.value} vs ${lowest}`);
+  if (answer.stop === "gtol") assert.ok(answer.value - lowest <= gtolGap(weights, f(answer.x).gradient) + rounding, `${context}: ${answer.value} vs ${lowest}`);
+}
+
+/** assertStopsWell on TRIALS quadratics drawn from `seed`. */
+const assertStopsWellFrom = (seed: number): void => forTrials(seed, TRIALS, (random) => assertStopsWell(boxedQuadratic(random), `seed ${seed}`));
 
 describe(`generated box-constrained quadratics (seed ${baseSeed}; rerun with PROJECTED_BFGS_SEED=${baseSeed})`, () => {
-  it("ends within a hair of the value at the centre clamped into the box, Σ a_i (x_i − c_i)²'s minimum there", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const size = 1 + Math.floor(random() * MAX_SIZE);
-      const draw = (range: number): number[] => Array.from({ length: size }, () => (random() - HALF) * range);
-      const weights = Array.from({ length: size }, () => MIN_WEIGHT + random() * WEIGHT_RANGE);
-      const centre = draw(CENTRE_RANGE);
-      const corners = [draw(BOX_RANGE), draw(BOX_RANGE)];
-      const box = {
-        lower: corners[0]?.map((value, i) => Math.min(value, corners[1]?.[i] ?? value)) ?? [],
-        upper: corners[0]?.map((value, i) => Math.max(value, corners[1]?.[i] ?? value)) ?? [],
-      };
-      const f = diagonalQuadratic(weights, centre);
-      const answer = projectedBfgs(f, draw(CENTRE_RANGE), box);
-      const lowest = f(centre.map((value, i) => Math.min(Math.max(value, box.lower[i] ?? value), box.upper[i] ?? value))).value;
-      const gap = answer.value - lowest;
-      assert.ok(gap >= 0 && gap <= VALUE_TOLERANCE * Math.max(Math.abs(lowest), 1), `seed ${baseSeed}: ${answer.value} vs ${lowest}`);
-    });
+  it("stops by scipy's rule between Σ a_i (x_i − c_i)²'s minimum in the box and the start, within gtol's gap at a gtol stop", () => {
+    assertStopsWellFrom(baseSeed);
+  });
+
+  it("does so at the seeds a fixed gap above the minimum once failed", () => {
+    PINNED_SEEDS.forEach(assertStopsWellFrom);
   });
 });
 
