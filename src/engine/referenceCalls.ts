@@ -218,7 +218,7 @@ function offsetReference(args: string[], context: EvaluatorContext, referenceOf?
 /** `base` without its brackets when it is one INDEX call lifting over its positions with an area written other than a
  *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
  *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
-function liftedIndexCall(base: string): string | null {
+export function liftedIndexCall(base: string): string | null {
   const text = stripOuterParens(base).trim();
   const open = text.indexOf("(");
   if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
