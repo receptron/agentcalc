@@ -45,6 +45,13 @@ const LARGE_COUNT = 1e16;
 // Codex's Gamma outcomes, tiny against IRLS's absolute step floor, and a negative binomial alpha near the Poisson.
 const GAMMA_UNIT = 1e-11;
 const NEAR_POISSON_ALPHA = 1e-6;
+// A binomial identity fit without a constant whose first step puts a mean exactly on 0: its maximum is (1/(8s), 1/4).
+const NO_CONSTANT_OUTCOMES = [1, 0, 1, 0];
+const NO_CONSTANT_X = [1, 0, 0, 3];
+const NO_CONSTANT_OTHER = [0, 1, 1, 1];
+const NO_CONSTANT_SLOPE = 1 / 8;
+const NO_CONSTANT_OTHER_COEFFICIENT = 1 / 4;
+const NO_CONSTANT_SCALES = [2, 4, 0.5];
 // The slowly converging negative binomial settles to within a few roundings of one answer in every unit.
 const SETTLED_TOLERANCE = 1e-12;
 // A small move's gain holds its second-order term to a few digits, where a log ratio loses it entirely.
@@ -320,6 +327,18 @@ describe("GLM's convergence and start in any units", () => {
     EDGE_SCALES.forEach((scale) => {
       const [constant] = scaledSlope(formula, (unit) => outcomes.map((y, x) => [y, unit, x]), SLOPE_ROW_ALONE, scale);
       assert.ok(isNear(constant, unitConstant), `at ${scale}: ${constant} against ${unitConstant}`);
+    });
+  });
+
+  it("starts a binomial identity fit without a constant inside the range, so it fits in any units", () => {
+    const formula = '=GLM(A1:A4,B1:C4,"binomial","identity",FALSE)';
+    [...EDGE_SCALES, ...NO_CONSTANT_SCALES].forEach((scale) => {
+      const table = spilledBeside(
+        formula,
+        NO_CONSTANT_OUTCOMES.map((y, row) => [y, scale * (NO_CONSTANT_X[row] ?? 0), NO_CONSTANT_OTHER[row] ?? 0]),
+      );
+      const [slope, other] = [numberAt(table, 1, COEFFICIENT_COLUMN) * scale, numberAt(table, 2, COEFFICIENT_COLUMN)];
+      assert.ok(isNear(slope, NO_CONSTANT_SLOPE) && isNear(other, NO_CONSTANT_OTHER_COEFFICIENT), `at ${scale}: ${slope}, ${other}`);
     });
   });
 

@@ -267,14 +267,18 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
 /** Whether every mean at beta is inside the family's range. */
 const meansInside = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean => !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, beta)));
 
-/** The constant-only fit at the average, through whichever column is the constant; null without one. */
+/** The constant-only fit at the average, through whichever column is the constant; without one, the columns'
+ *  weighted least-squares fit to that constant predictor, which scales with each column's units. Null where neither forms. */
 function constantFit(data: GlmData, model: GlmModel, average: number): number[] | null {
   const constant = constantEntry(data.design);
-  return constant === null ? null : data.design.map((_, j) => (j === constant.column ? model.link.link(average) / constant.entry : 0));
+  const target = model.link.link(average);
+  if (constant !== null) return data.design.map((_, j) => (j === constant.column ? target / constant.entry : 0));
+  const projected = weightedRegression(data.design, data.weights, data.ys.map(() => target));
+  return isSpreadsheetErrorValue(projected) ? null : projected;
 }
 
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
- *  link) is halved back toward the constant-only fit, which is inside it. */
+ *  link) is halved back toward the constant-only fit, or its projection on the columns, where that is inside it. */
 function irls(data: GlmData, model: GlmModel, starts: readonly number[], average: number): Read<number[]> {
   const first = irlsStep(data, model, starts.map(model.link.link));
   if (isSpreadsheetErrorValue(first)) return first;
