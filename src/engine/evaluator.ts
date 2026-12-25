@@ -102,6 +102,7 @@ import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
+import type { NameScope } from "./definedNameExpansion";
 import { evaluatedWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
@@ -109,6 +110,22 @@ import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange }
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
 const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+
+const BINDS_NAMES = /(?<![\w.$])(?:LET|LAMBDA)\s*\(/i;
+
+/** Whether `name` is a defined name `scope` holds, on the workbook or on any sheet. */
+const isDefinedName = (name: string, scope: NameScope | undefined): boolean =>
+  scope !== undefined && (scope.table.workbook.has(name) || [...scope.table.sheets.values()].some((names) => names.has(name)));
+
+/** Whether a call `name` given `count` arguments in `formula` reads them: a registered function taking that many, or a
+ *  name a LET, a LAMBDA or a defined name may bind; a name nothing binds is #NAME? before its arguments are read. */
+const readsArgumentsIn =
+  (formula: string, context: EvaluatorContext) =>
+  (name: string, count: number): boolean => {
+    const definition = functionRegistry.get(name);
+    if (definition !== undefined) return takesArgumentCount(definition, count);
+    return BINDS_NAMES.test(formula) || isDefinedName(name, context.definedNames);
+  };
 
 /** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
  *  the cell's own formula (a part of it may hold a rewrite of a draw), unchanged by that resolution, drawing in its range
@@ -296,7 +313,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
   const resolved = withRangeChainsBoundedInEvaluatorForm(
-    resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
+    resolveReferenceCalls(
+      resolveChoiceRanges(inlined, context, readsArgumentsIn(inlined, context)),
+      context,
+      calledReferenceOf(context),
+      resolutionRangeRead(context, ranges),
+    ),
   );
   const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.

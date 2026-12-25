@@ -30,6 +30,7 @@ import { calledReferenceOf, passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { heldBackPositions, insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { rangeEndUnread, type ReadsArguments } from "./unreadRangeEnd";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 // A cell written where the choosing call stood, to read the formula around it.
@@ -90,25 +91,32 @@ function readAhead(text: string, blanked: string, start: number, close: number, 
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
  *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand. */
-function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext): string {
+function resolvedAt(text: string, match: RegExpMatchArray, gates: ResolvingGates, context: EvaluatorContext): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
-  if (insidePieceByPieceCall(blanked, start)) return text;
+  if (insidePieceByPieceCall(blanked, start) || rangeEndUnread(text, start, gates.readsArguments)) return text;
   const call = text.slice(start, close + 1);
-  if (passesDirectly(call) && isBracketed()) return text;
+  if (passesDirectly(call) && gates.isBracketed()) return text;
   const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]));
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
+/** What decides whether a choosing call beside `:` is read ahead, besides its place: whether the formula holds a
+ *  bracketed range operand, and which calls read their arguments (`rangeEndUnread`). */
+interface ResolvingGates {
+  isBracketed: () => boolean;
+  readsArguments: ReadsArguments;
+}
+
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
-export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
+export function resolveChoiceRanges(formula: string, context: EvaluatorContext, readsArguments: ReadsArguments): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), CHOOSING_CALL);
   const known: { bracketed?: boolean } = {};
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context), formula);
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, { isBracketed, readsArguments }, context), formula);
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }

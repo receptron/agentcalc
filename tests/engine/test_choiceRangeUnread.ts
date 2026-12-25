@@ -1,0 +1,54 @@
+// A drawn choosing call beside `:` is read ahead only where its range is read: not inside a call refused before its
+// arguments are read, and not after an operand that already decides the range (unreadRangeEnd.ts).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { rangeEndUnread, type ReadsArguments } from "../../src/engine/unreadRangeEnd.ts";
+import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
+
+const SCRIPT = [0.3, 0.8, 0.1];
+const CHOICE = "IF(RAND()>2,A1,A2)";
+
+describe("a drawn choice ending a range that is never read", () => {
+  it("is not drawn, so the cell's next draw is the first", () => {
+    [
+      `IFERROR(PI(${CHOICE}:A3),0)+RAND()`,
+      `IFERROR(BOGUS(${CHOICE}:A3),0)+RAND()`,
+      `IFERROR(SUM(#N/A:${CHOICE}),0)+RAND()`,
+      `IFERROR(SUM(5:${CHOICE}),0)+RAND()`,
+      `IFERROR(SUM((1+1):${CHOICE}),0)+RAND()`,
+      `IFERROR(ABS(${CHOICE}:A3,1),0)+RAND()`,
+      `IFERROR(PI(IFERROR(RAND()/0,A1):A3),0)+RAND()`,
+    ].forEach((formula) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=${formula}`)),
+        { answer: 0.3, draws: 1 },
+        formula,
+      ),
+    );
+  });
+
+  it("is still drawn first where its range is read", () => {
+    [`IFERROR(SUM(${CHOICE}:A3),0)+RAND()`, `IFERROR(SUM(A1:${CHOICE}),0)+RAND()`, `IFERROR(SUM(${CHOICE}:#N/A),0)+RAND()`].forEach((formula) =>
+      assert.equal(withScriptedDraws(SCRIPT, () => answer(`=${formula}`)).draws, 2, formula),
+    );
+  });
+});
+
+const READS: ReadsArguments = (name, count) => !(name === "BOGUS" || (name === "PI" && count > 0));
+const endAt = (text: string): number => text.indexOf("C");
+
+describe("rangeEndUnread", () => {
+  it("is true inside a refused call or after a deciding operand", () => {
+    ["PI(C:A3)", "BOGUS(C:A3)", "SUM(BOGUS(C:A3))", "SUM(#N/A:C)", "SUM(5:C)", "SUM((1+1):C)", "SUM(A1:5:C)", 'SUM("a":C)'].forEach((text) =>
+      assert.equal(rangeEndUnread(text, endAt(text), READS), true, text),
+    );
+  });
+
+  it("is false where the range is read", () => {
+    ["SUM(C:A3)", "SUM(A1:C)", "SUM(C:#N/A)", "SUM(C:5)", "PI()+SUM(C:A3)", "SUM(A1:B1:C)", "C:A3", ""].forEach((text) =>
+      assert.equal(rangeEndUnread(text, Math.max(0, endAt(text)), READS), false, text),
+    );
+  });
+});
