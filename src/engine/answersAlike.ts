@@ -4,7 +4,12 @@
  */
 
 import { blankedLiterals } from "./percentOperator";
-import { NAME_CHARACTERS } from "./nameCharacters";
+import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
+import { refusedCoverage, SAMPLERS, samplesUnseeded, scanBrackets, type BracketScan } from "./streamSeedSlot";
+import { functionRegistry, handedArguments } from "./registry";
+import { takesArgumentCount } from "./functionArity";
+import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { bindingScopes, type BindingScope } from "./bindingScopes";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -29,9 +34,79 @@ export function calledNamesAt(blanked: string): { name: string; start: number }[
 /** Whether the function `name` answers anew each time it is called: a draw or the clock. */
 export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name.toUpperCase());
 
+// What the sampler checks read of the text last asked about, so a walk over one text's calls computes it once.
+const lastText: { blanked: string; facts: SamplerFacts | undefined } = { blanked: "", facts: undefined };
+
+interface SamplerFacts {
+  scan: BracketScan;
+  /** For each sampler name a LET or LAMBDA in the text binds, how many such calls surround each position. */
+  bound: ReadonlyMap<string, readonly number[]>;
+  /** How many calls surround each position in arguments the evaluator leaves unread. */
+  refused: readonly number[];
+}
+
+// Placeholder argument texts: the count rules read only whether each argument is written empty.
+const [EMPTY_ARGUMENT, WRITTEN_ARGUMENT] = ["", "x"];
+
+/** The first argument of a built-in call the evaluator leaves unread, as `passesCountCheck` reads the registry's bounds
+ *  (built-ins only, so a workbook's functions cannot change it): 0 for a refused count, the refused empty place, or none. */
+function unreadFrom(name: string, writtenEmpty: readonly boolean[]): number | undefined {
+  const upper = name.toUpperCase();
+  const definition = functionRegistry.isBuiltIn(upper) ? functionRegistry.get(upper) : undefined;
+  if (definition === undefined) return undefined;
+  const args = writtenEmpty.map((empty) => (empty ? EMPTY_ARGUMENT : WRITTEN_ARGUMENT));
+  const refusedEmpty = refusedEmptyArgument(upper, args, definition.minArgs ?? 0);
+  if (refusedEmpty !== undefined) return refusedEmpty;
+  return takesArgumentCount(definition, handedArguments(emptyArgumentsAsRead(upper, args), definition).length) ? undefined : 0;
+}
+
+/** For each sampler name `scopes` bind, how many of those scopes surround each position of a text `length` long. */
+function boundCoverage(scopes: readonly BindingScope[], length: number): Map<string, number[]> {
+  const coverage = new Map<string, number[]>();
+  scopes.forEach(({ names, open, close }) =>
+    Array.from(SAMPLERS.keys())
+      .filter((name) => names.has(name))
+      .forEach((name) => {
+        const steps = coverage.get(name) ?? new Array<number>(length + 1).fill(0);
+        steps[open + 1] = (steps[open + 1] ?? 0) + 1;
+        steps[close] = (steps[close] ?? 0) - 1;
+        coverage.set(name, steps);
+      }),
+  );
+  coverage.forEach((steps) => steps.reduce((total, step, at) => (steps[at] = total + step), 0));
+  return coverage;
+}
+
+function factsOf(blanked: string): SamplerFacts {
+  if (lastText.blanked !== blanked || lastText.facts === undefined) {
+    const scan = scanBrackets(blanked);
+    const refused = refusedCoverage(blanked, scan, wholeCalledNames(blanked), unreadFrom);
+    const facts = { scan, bound: boundCoverage(bindingScopes(blanked), blanked.length), refused };
+    Object.assign(lastText, { blanked, facts });
+  }
+  return lastText.facts ?? { scan: scanBrackets(blanked), bound: new Map(), refused: [] };
+}
+
+/** `calledNamesAt`, less any run on from a name character, digit or dot, which the evaluator never calls. */
+const wholeCalledNames = (blanked: string): { name: string; start: number }[] =>
+  calledNamesAt(blanked).filter(({ start }) => !followsNameCharacter(blanked, start));
+
+/** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler (SAMPLE,
+ *  RANDOM.DRAW, LHS) the evaluator dispatches there (a whole name, its `(` right after it, in no call refused for its
+ *  argument count), bound by no LET or LAMBDA call around it in this text, whose seed is left out, so it draws it from the stream. */
+export function callAnswersAnew(blanked: string, name: string, start: number): boolean {
+  if (answersAnew(name)) return true;
+  const open = start + name.length;
+  const upper = name.toUpperCase();
+  if (blanked[open] !== "(" || !SAMPLERS.has(upper) || followsNameCharacter(blanked, start)) return false;
+  const facts = factsOf(blanked);
+  const inRefusedCall = (facts.refused[start] ?? 0) > 0;
+  return samplesUnseeded(upper, blanked, open, facts.scan, unreadFrom) && !inRefusedCall && (facts.bound.get(upper)?.[start] ?? 0) === 0;
+}
+
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
  *  not answer anew. */
 export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  const names = calledNames(blankedLiterals(text)).map((name) => name.toUpperCase());
-  return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
+  const blanked = blankedLiterals(text);
+  return calledNamesAt(blanked).every(({ name, start }) => isBuiltIn(name.toUpperCase()) && !callAnswersAnew(blanked, name, start));
 }
