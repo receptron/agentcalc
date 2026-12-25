@@ -7,8 +7,9 @@
 import type { FunctionContext } from "../registry";
 import { denseCells, type SparseCells, type SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { numericPairs, storedNumericPairs } from "./analysis-math";
+import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { numericPairs } from "./analysis-math";
+import { keptPairs } from "../sparseProducts";
 import type { NumericPairs } from "./numericPairs";
 import { gridUnlessOversized } from "./oversizedBlock";
 import { referenceSize } from "./table-args";
@@ -31,10 +32,16 @@ export type PairSide = CellValue[] | SparseGrid;
 export const pairSide = (arg: string, context: FunctionContext, readRaw: (arg: string) => CellValue[]): PairSide =>
   oversizedCells(arg, context) ?? readRaw(arg);
 
-/** Two sides paired by position: lists read whole as `numericPairs` pairs them after the first error in either, and a
- *  side kept as its stored cells through `storedNumericPairs`, so a laid-out list is never copied place by place. */
+const valuesOf = (side: PairSide): readonly CellValue[] => (Array.isArray(side) ? side : side.values);
+const sizeOf = (side: PairSide): number => (Array.isArray(side) ? side.length : side.size);
+const storedOf = (side: PairSide): SparseCells => (Array.isArray(side) ? denseCells(side) : side);
+
+/** Two sides paired by position, read in place: the first error cell in either, then #N/A for different sizes, then
+ *  the numeric pairs. Only a stored side is paired through its places; a laid-out side is wrapped only beside a
+ *  stored side of its size. */
 export function pairedSides(ys: PairSide, xs: PairSide): NumericPairs | SpreadsheetError {
-  if (Array.isArray(ys) && Array.isArray(xs)) return [...ys, ...xs].find(isSpreadsheetErrorValue) ?? numericPairs(ys, xs);
-  const stored = (side: PairSide): SparseCells => (Array.isArray(side) ? denseCells(side) : side);
-  return storedNumericPairs(stored(ys), stored(xs));
+  const failed = valuesOf(ys).find(isSpreadsheetErrorValue) ?? valuesOf(xs).find(isSpreadsheetErrorValue);
+  if (failed !== undefined) return failed;
+  if (sizeOf(ys) !== sizeOf(xs)) return NA_ERROR;
+  return Array.isArray(ys) && Array.isArray(xs) ? numericPairs(ys, xs) : numericPairs(...keptPairs(storedOf(ys), storedOf(xs)));
 }
