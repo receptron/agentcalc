@@ -5,7 +5,7 @@ import type { Box } from "../../src/engine/functions/nelder-mead-math.ts";
 import { freshStepFails, type ProjectedBfgsResult, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
 
 // scipy's L-BFGS-B defaults: gtol on the projected gradient, and ftol, factr 1e7 times ε.
-const GRADIENT_TOLERANCE = 1e-5;
+export const GRADIENT_TOLERANCE = 1e-5;
 const DECREASE_TOLERANCE = 1e7 * Number.EPSILON;
 // scipy's maxiter and maxfun, checked after each accepted step.
 const MAX_ITERATIONS = 15000;
