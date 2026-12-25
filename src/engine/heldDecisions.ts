@@ -158,8 +158,8 @@ function isClockCall(text: string): boolean {
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
 export interface Holding {
   readonly evaluate: (text: string) => FormulaValue;
-  /** The text standing for `value`, given the text it was evaluated from. */
-  readonly hold: (value: FormulaValue, written: string) => string;
+  /** The text standing for `value`, given the text it was evaluated from when that text decides alone. */
+  readonly hold: (value: FormulaValue, written?: string) => string;
   /** The reference a decider picks without drawing (XLOOKUP finding its key), as LET binds it; null for any other. */
   readonly reference: (text: string) => string | null;
 }
@@ -190,7 +190,7 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
 function heldText(text: string, reader: DecisionReader, holding: Holding): string {
   const decision = drawnDecision(text, reader);
   if (decision !== null) return decision.decidedBy(heldDecider(decision.decider, holding));
-  return isDirectDraw(text, reader) ? holding.hold(holding.evaluate(text), text) : text;
+  return isDirectDraw(text, reader) ? holding.hold(holding.evaluate(text)) : text;
 }
 
 /** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the

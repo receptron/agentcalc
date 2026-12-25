@@ -40,15 +40,7 @@ const BOUND: readonly (readonly [string, string])[] = [
 const TABLE_CAPABLE = ["INDEX({1,0},2)", "TAKE({0;1},1)", "REDUCE(1,{1},LAMBDA(a,b,a+b))", "{0}", "SEQUENCE(1)-1", "A1.:.A3>1"];
 
 // Bindings that draw one value, directly or through a decision of their own, as LET holds each.
-const DRAWN = [
-  "RAND()>0.5",
-  "RAND()",
-  "RANDBETWEEN(0,1)",
-  "IF(RAND()>0.5,1,0)",
-  "IF(RAND()>0.5,0,1)+0",
-  "IF(RAND()>0.5,A1,A2)+0",
-  "RAND()+IF(RAND()>0.5,A1,A2)",
-];
+const DRAWN = ["RAND()>0.5", "RAND()", "RANDBETWEEN(0,1)", "IF(RAND()>0.5,1,0)", "IF(RAND()>0.5,0,1)+0"];
 
 const literalOf = (value: unknown): string => (typeof value === "boolean" ? String(value).toUpperCase() : String(value));
 

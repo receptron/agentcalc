@@ -51,6 +51,7 @@ import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
 import { mayHoldDecisions } from "../heldDecisionVeto";
+import { isOneValueHold, markOneValueHold, releaseOneValueHold } from "../oneValueHolds";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -65,22 +66,16 @@ const nextNumber = { value: 0 };
 /** The calls a calculation wrote for its values, released when it is done. */
 type Holdings = number[];
 
-// Held values whose text answers no table where it is written (no array, range or call that may answer one stands in it),
-// so a choice they decide is not lifted, as that text is not; any other may stand for a one-cell table.
-const oneValueHolds = new Set<number>();
-const HELD_NUMBER = /\(\s*(\d+)\s*\)\s*$/;
-
-/** Whether `written`, which evaluated to `value`, answers one value wherever it is written. */
-const writesOneValue = (written: string, value: FormulaValue): boolean => !isCellArray(value) && arrayOperands(written, CALL_NAMES).length === 0;
-
-/** Whether the held value `call` stands for may answer a table. */
-const heldValueAnswersTable = (call: string): boolean => !oneValueHolds.has(Number(HELD_NUMBER.exec(call)?.[1]));
+/** Whether `written`, which evaluated to `value`, answers one value where it is written (oneValueHolds.ts): a held value
+ *  standing in it alone must be one so marked. */
+const writesOneValue = (written: string, value: FormulaValue): boolean =>
+  !isCellArray(value) && arrayOperands(written, CALL_NAMES).every(({ text }) => isOneValueHold(text));
 
 /** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
 function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
   nextNumber.value += 1;
   heldValues.set(nextNumber.value, value);
-  if (written !== undefined && writesOneValue(written, value)) oneValueHolds.add(nextNumber.value);
+  if (written !== undefined && writesOneValue(written, value)) markOneValueHold(nextNumber.value);
   holdings.push(nextNumber.value);
   return `${HELD_VALUE}(${nextNumber.value})`;
 }
@@ -93,7 +88,7 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
   } finally {
     holdings.forEach((number) => {
       heldValues.delete(number);
-      oneValueHolds.delete(number);
+      releaseOneValueHold(number);
     });
   }
 }
@@ -166,7 +161,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
   const reader = decisionReader(context.sheetNames);
   const holding = {
     evaluate: (text: string) => shapedValueOf(text, context),
-    hold: (value: FormulaValue, written?: string) => hold(value, holdings, written),
+    hold: (value: FormulaValue) => hold(value, holdings),
     reference: (text: string) => boundReference(text, context),
   };
   const spans = decisionSpans(written, reader);
@@ -522,7 +517,6 @@ LET_LAMBDA_FUNCTIONS.forEach((definition) => functionRegistry.register({ ...defi
 functionRegistry.register({
   name: HELD_VALUE,
   handler: heldValueHandler,
-  answersTableFor: heldValueAnswersTable,
   minArgs: 1,
   maxArgs: 1,
   description: "The value a LET name or a LAMBDA parameter stands for while it is calculated; written by the engine, not by a formula",

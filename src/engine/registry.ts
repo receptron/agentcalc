@@ -34,6 +34,7 @@ import { isElementwise } from "./elementwiseFunctions";
 import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty, numberWritten } from "./emptyArgumentNumber";
 import { isLastPlaceRequired } from "./requiredPlace";
 import type { SparklineChart } from "./functions/sparklineChart";
+import { isOneValueHold } from "./oneValueHolds";
 export type { CellValue };
 type CellGetter = (ref: string) => CellValue;
 export type RangeGetter = (range: string) => CellValue[];
@@ -323,7 +324,8 @@ export const decidingOperands = (name: string, call: string): ArrayOperand[] => 
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
   if (answersChosenArgument(name)) {
-    const decides = decidingOperands(name, call).length > 0;
+    // A held value marked as answering one value decides as its text written in place would: without a lift.
+    const decides = decidingOperands(name, call).some(({ text }) => !isOneValueHold(text));
     return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
   }
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];

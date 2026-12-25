@@ -1,0 +1,24 @@
+/**
+ * The held values (`LET.VALUE(n)`) whose text answers no table where it is written: no array, range or call that may
+ * answer one stands in it, and the value is not a table. A choosing function they decide is not lifted over its
+ * arguments, as it would not be with that text written in place (registry.ts, `liftedOperands`).
+ */
+
+const oneValueHolds = new Set<number>();
+const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*(\d+)\s*\)\s*$/i;
+
+/** Marks the held value numbered `number` as answering one value. */
+export const markOneValueHold = (number: number): void => {
+  oneValueHolds.add(number);
+};
+
+/** Forgets the mark of the held value numbered `number`, once it is released. */
+export const releaseOneValueHold = (number: number): void => {
+  oneValueHolds.delete(number);
+};
+
+/** Whether `text` is nothing but a held value marked as answering one value. */
+export function isOneValueHold(text: string): boolean {
+  const match = HELD_VALUE_CALL.exec(text);
+  return match !== null && oneValueHolds.has(Number(match[1]));
+}
