@@ -27,13 +27,17 @@ export const observationSpan =
   ({ weighted, gram }: ExactDesign, factors: readonly bigint[]): (() => ScoreSpan) =>
   () => ({ rows: factors.flatMap((factor, i) => (factor === 0n ? [] : [weighted.map((column) => column[i] ?? 0n)])), gram });
 
-/** Whether eliminating `count` rows over `width` columns, entries of `widestBits`, is within the work budget: step s works
- *  on minors of s rows. */
-export function isEliminationAffordable(count: number, width: number, widestBits: number): boolean {
+/** The work of eliminating `count` rows over `width` columns, entries of `widestBits`, in products of words: step s
+ *  works on minors of s rows. */
+export function eliminationCost(count: number, width: number, widestBits: number): number {
   const entryBits = widestBits + bitLength(BigInt(width));
   const steps = Array.from({ length: width }, (_, step) => wordsOf((step + 1) * entryBits) ** 2).reduce((sum, cost) => sum + cost, 0);
-  return ELIMINATION_PRODUCTS * count * width * steps <= EXACT_WORK_BUDGET;
+  return ELIMINATION_PRODUCTS * count * width * steps;
 }
+
+/** Whether that elimination is within the work budget. */
+export const isEliminationAffordable = (count: number, width: number, widestBits: number): boolean =>
+  eliminationCost(count, width, widestBits) <= EXACT_WORK_BUDGET;
 
 /** Whether the elimination of `rows` over `width` columns is within the work budget. */
 export function isRankAffordable(rows: readonly (readonly bigint[])[], width: number): boolean {
@@ -42,7 +46,7 @@ export function isRankAffordable(rows: readonly (readonly bigint[])[], width: nu
 }
 
 /** One fraction-free step: every row below the pivot's combined with it, divided exactly by the previous pivot. */
-function eliminateBelow(rows: bigint[][], at: number, column: number, previous: bigint): void {
+export function eliminateBelow(rows: bigint[][], at: number, column: number, previous: bigint): void {
   const pivotRow = rows[at] ?? [];
   const pivot = pivotRow[column] ?? 0n;
   rows.slice(at + 1).forEach((row) => {

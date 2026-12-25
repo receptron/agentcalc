@@ -129,7 +129,10 @@ function exactScoreCovariance(
   const numerators = coefficientNumerators(exact, sums);
   const scores = roundedScores(numerators);
   const span = rule.kind === "cluster" ? () => ({ rows: sums.rows, gram: exact.gram }) : observationSpan(exact, factors.integers);
-  return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients, span } };
+  return {
+    covariance: weightedGram(scores, unitWeights(scores.length), size, factor),
+    wald: { numerators, weights: null, factor, coefficients, span, sums: { ...sums, gram: exact.gram } },
+  };
 }
 
 /** The covariance of the kept coefficients, in the design's order, times `scale`; no residual degrees of freedom is
