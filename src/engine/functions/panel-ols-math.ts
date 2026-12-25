@@ -13,7 +13,7 @@ import type { CellValue } from "../types";
 import { fUpper } from "./distribution-families-math";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import type { ScoreSource } from "./exact-scores-math";
-import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
+import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, type PanelCovariance } from "./full-rank-fit-math";
 import { effectsInputs } from "./panel-exact-scores-math";
 import { isAbsorbed, isNested, withinTransform, type PanelEffects } from "./panel-within-math";
 import { robustF } from "./robust-covariance-math";
@@ -49,10 +49,10 @@ function panelCovariance(design: number[][], residuals: number[], type: PanelCov
   const source = withinSource(data, rank);
   const n = residuals.length;
   const df = n - design.length - rank;
-  if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, df, source);
+  if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, { divisor: df, source });
   const extra = type.kind === "clustered" ? clusteredExtra(effects, type.groups, rank) : rank;
   const effective = n - design.length - extra;
-  return effective <= 0 ? NUM_ERROR : scaledCovariance(baseCovariance(design, residuals, false, type, n, source), n / effective);
+  return effective <= 0 ? NUM_ERROR : baseCovariance(design, residuals, false, type, { divisor: n, source, scale: n / effective });
 }
 
 interface PanelFit {

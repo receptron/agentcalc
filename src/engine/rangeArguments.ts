@@ -145,9 +145,62 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
 /** Whether `inner`, not decided ahead, is evaluated ahead for the error it is: a range ending at a value call
  *  (`endsAtValue`) that names no missing sheet, which the call answers first, where it is the call's first draw. */
 const drawsToItsError = (inner: string, reading: RangeReading, readsFirst: () => boolean): boolean =>
-  reading.endsAtValue?.(inner) === true &&
-  namesOnlyKnownSheets(inner, (sheet) => reading.sheetNames === undefined || sheetNameMatching(reading.sheetNames, sheet) !== null) &&
-  readsFirst();
+  reading.endsAtValue?.(inner) === true && namesOnlyKnownSheets(inner, knownSheetOf(reading)) && readsFirst();
+
+const knownSheetOf =
+  (reading: RangeReading) =>
+  (sheet: string): boolean =>
+    reading.sheetNames === undefined || sheetNameMatching(reading.sheetNames, sheet) !== null;
+
+/** How a call reads ahead a range argument it would draw itself (`deferred` tells which, `errorOf` reads one once): only
+ *  where a later range place is an error, as the call is then never run and the draw comes in written order. */
+export interface DeferredReading {
+  readonly deferred: (arg: string) => boolean;
+  readonly errorOf: (arg: string) => SpreadsheetErrorCode | undefined;
+  /** Whether `arg` is left to the call and not deferred: before it, nothing is read ahead. */
+  readonly leftUnread: (arg: string) => boolean;
+}
+
+const NOTHING_DEFERRED: DeferredReading = { deferred: () => false, errorOf: () => undefined, leftUnread: () => false };
+
+/** Whether `arg`, at a range place, is a calculation `computedRangeError` leaves to the call: not decided ahead and
+ *  naming only known sheets. */
+function leftToCall(arg: string, reading: RangeReading): boolean {
+  const inner = stripOuterParens(arg.trim()).trim();
+  if (inner === "" || errorCodeOf(inner) !== undefined || isSoleReference(inner) || isUnion(arg.trim())) return false;
+  return !reading.decidedAhead(inner) && namesOnlyKnownSheets(inner, knownSheetOf(reading));
+}
+
+const innerOf = (arg: string): string => stripOuterParens(arg.trim()).trim();
+
+/** The deferred reading of a call's range places through `reading`: a calculation left to the call that `isDrawnTable`
+ *  tells is a drawn table, read for the error its whole value (`valueOf`, as LET binds it) is; a table holding errors is
+ *  none. */
+export const drawnTableReading = (
+  reading: RangeReading,
+  isDrawnTable: (inner: string) => boolean,
+  valueOf: (inner: string) => FormulaValue,
+): DeferredReading => ({
+  deferred: (arg) => leftToCall(arg, reading) && isDrawnTable(innerOf(arg)),
+  leftUnread: (arg) => leftToCall(arg, reading) && !isDrawnTable(innerOf(arg)),
+  errorOf: (arg) => {
+    const value = valueOf(innerOf(arg));
+    return isSpreadsheetErrorValue(value) ? value.code : undefined;
+  },
+});
+
+/** Whether every argument of the call `name(writtenArgs)` that draws (`draws`) is a drawn table (`isDrawnTable`) at a
+ *  range place: only then can its draws be read in written order ahead of the call. A draw anywhere else (a key, a
+ *  criterion, a reference call resolved ahead) is refused, though some would be safe, on purpose. */
+export function drawsOnlyInRangeTables(
+  name: string,
+  writtenArgs: readonly string[],
+  draws: (text: string) => boolean,
+  isDrawnTable: (inner: string) => boolean,
+): boolean {
+  const places = rangeArgumentPlaces(name, writtenArgs.length);
+  return writtenArgs.every((arg, place) => !draws(arg) || (places.includes(place) && isDrawnTable(innerOf(arg))));
+}
 
 /** The error a range that is one whatever it draws answers: its value's, or #VALUE! for a range ending at a value. */
 const valueRangeError = (value: FormulaValue): SpreadsheetErrorCode => (isSpreadsheetErrorValue(value) ? value.code : VALUE_ERROR.code);
@@ -166,21 +219,43 @@ function firstRangeError(
 /**
  * The error a call answers for an error at one of its range places (`rangeErrorOf` tells, the error
  * written there by default): the first error of the arguments read as one value before it (`errorOf`
- * tells), else the error at that place.
+ * tells), else the error at that place. A range place before it that `deferred` reads is read too, each
+ * in written order, the first error answering.
  */
 export function errorAtRangeArgument(
   name: string,
   args: readonly string[],
   errorOf: (arg: string) => SpreadsheetErrorCode | undefined,
   rangeErrorOf: (arg: string, place: number) => SpreadsheetErrorCode | undefined = loneWrittenError,
+  deferred: DeferredReading = NOTHING_DEFERRED,
 ): SpreadsheetErrorCode | undefined {
   const places = rangeArgumentPlaces(name, args.length);
   const found = firstRangeError(places, (place) => rangeErrorOf(args[place] ?? "", place));
   if (found === undefined) return undefined;
-  const earlier = earlierValueArguments(name, args, places, found.place)
-    .map(errorOf)
-    .find((code) => code !== undefined);
-  return earlier ?? found.code;
+  const before = places.filter((place) => place < found.place);
+  const readFirst = before.some((place) => deferred.leftUnread(args[place] ?? "")) ? [] : before.filter((place) => deferred.deferred(args[place] ?? ""));
+  if (readFirst.length > 0) return errorInWrittenOrder(name, args.slice(0, found.place), { places, readFirst, errorOf, deferred }) ?? found.code;
+  const earlier = earlierValueArguments(name, args, places, found.place);
+  return earlier.map(errorOf).find((code) => code !== undefined) ?? found.code;
+}
+
+/** How the arguments before a range place's error are read in written order. */
+interface OrderedReads {
+  readonly places: readonly number[];
+  readonly readFirst: readonly number[];
+  readonly errorOf: (arg: string) => SpreadsheetErrorCode | undefined;
+  readonly deferred: DeferredReading;
+}
+
+/** The first error of `before`, read in written order: a deferred range place through `deferred`, an argument read as
+ *  one value (none for a criteria function) through `errorOf`; later ones are not read. */
+function errorInWrittenOrder(name: string, before: readonly string[], reads: OrderedReads): SpreadsheetErrorCode | undefined {
+  const passesErrorOn = (place: number): boolean => !reads.places.includes(place) && !CRITERIA_FUNCTIONS.has(name.toUpperCase());
+  const readAt = (arg: string, place: number): SpreadsheetErrorCode | undefined => {
+    if (reads.readFirst.includes(place)) return reads.deferred.errorOf(arg);
+    return passesErrorOn(place) ? reads.errorOf(arg) : undefined;
+  };
+  return before.reduce<SpreadsheetErrorCode | undefined>((code, arg, place) => code ?? readAt(arg, place), undefined);
 }
 
 /** The error of the first argument before `place` the call reads as one value and passes an error of on (`errorOf`). */

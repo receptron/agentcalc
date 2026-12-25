@@ -173,7 +173,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
-  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false): { value: FormulaValue; refusal: string | null } => {
+  const evaluateAnswer = (formula: string, anchor: CellCoordinates, fitsRange = false, asWritten = false): { value: FormulaValue; refusal: string | null } => {
     const found: { refusal: string | null } = { refusal: null };
     const refusesTable = (shape: TableShape): boolean => {
       if (fitsRange) return false;
@@ -182,10 +182,12 @@ export function sheetEvaluation(sources: EvaluationSources) {
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, cellReading, "standing alone"), {
+    const standing = withUnreadFallbacksAsBase(formula, cellReading, "standing alone");
+    const value = evaluateFormulaFn(standing, {
       ...evaluationContext(),
       refusesTable,
       rootEvaluation: evaluateAtRoot,
+      rootFormula: asWritten ? standing : undefined,
     });
     return { value, refusal: found.refusal };
   };
