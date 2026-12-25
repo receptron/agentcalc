@@ -12,7 +12,6 @@ import { parseFunctionArgs } from "./expressionText";
 import { switchCases } from "./functions/choose-math";
 import { stripOuterParens } from "./outerParens";
 import { blankedLiterals } from "./percentOperator";
-import { isUnion } from "./referenceAreas";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { isLoneLiteral } from "./stringLiterals";
@@ -60,7 +59,7 @@ function reaches(text: string, scope: Scope | null, walk: Walk): boolean {
   walk.stepsLeft -= 1;
   if (walk.stepsLeft < 0) return true;
   const bare = stripOuterParens(text);
-  if (isUnion(text) || parseFunctionArgs(bare).length > 1) return true;
+  if (parseFunctionArgs(bare).length > 1) return true;
   const bound = lookUp(scope, bare.trim().toUpperCase());
   if (bound !== undefined) return bound();
   if (bare.trim() === "" || (isSoleReference(bare) && !isValidName(bare))) return false;

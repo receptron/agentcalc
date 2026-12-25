@@ -123,6 +123,7 @@ describe("mayAnswerUnion", () => {
       "LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1))*f(v))",
       "LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0))",
       '"(A1,B1)"',
+      "LET(v,1,LET(v,v,v))",
       "1",
       "A1",
       "",
@@ -162,13 +163,14 @@ describe("a LET whose names each double the one before", () => {
   });
 });
 
-describe("a LET of many names in a branch not chosen", () => {
-  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`].map((wide) => `LET(t,IF(TRUE,SUM((A1,B1)),${wide}),t)`);
+describe("a LET of many names, or a deeply nested union, in a branch not chosen", () => {
+  const nested = `${"(".repeat(4000)}A1${",A1)".repeat(4000)}`;
+  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`, nested].map((wide) => `LET(t,IF(TRUE,SUM((A1,B1)),${wide}),t)`);
 
   it("is read without recursing along its names, and gives up on a long chain of them", () => {
     assert.deepEqual(
       formulas.map((formula) => mayAnswerUnion(formula.slice("LET(t,".length, -",t)".length))),
-      [false, true],
+      [false, true, true],
     );
   });
 
