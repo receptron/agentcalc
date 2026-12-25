@@ -23,11 +23,24 @@ any other start powerSeries already takes the exact route past a lost product, s
 losing bits below the normal doubles and summed them to exactly 0 reading only coefficients themselves read exactly (the
 plain route's own cancellation, kept as it left it); any other 0 is answered as 0 and read by later operations through
 its bound. With nothing tainted the plain answer stands and nothing is bounded. Otherwise an untainted coefficient is
-the plain one, carried as exact; a tainted one is the bounded coefficient rounded once where it is within 2^−40 of
-itself, or within half the smallest subnormal of 0, else the answer is #NUM!. A tainted coefficient is trusted only
-where it is normal or exactly its bound, so a 0 rounded from a bound is read through its bound by later operations. The
-power recurrence itself (`plainPower`) also takes its exact route where a step's quotient by k·a₀ rounds below the
-normal doubles and a later step reads it, since that step's lost digits move every coefficient that reads it. A coefficient takes the exact value only where its plain value lies more than 2^−40 (below the normals, one step of their grid) from it; every other coefficient keeps its plain rounding, so a sibling worked plainly still cancels it. The guard follows the same rule: a tainted coefficient is #NUM! where its bound cannot vouch for it, the bound rounded once where the bound shows the plain value off (farther than 2^−40 of itself, or half a grid step below the normals, from every value it allows), and its plain value otherwise; a kept subnormal stays untrusted, so later arithmetic reads its bound.
+the plain one, carried as exact. A tainted one is #NUM! where its bound cannot vouch for it (within 2^−40 of itself,
+or within half the smallest subnormal of 0); the bound rounded once where the bound shows the plain value off (farther
+than 2^−40 of itself, or half a grid step below the normals, from every value it allows); and its plain value
+otherwise. A tainted coefficient is trusted only where it is normal and its bound does not show it off by more than
+ordinary rounding (2^−48), or where it is exactly its bound; any other is read through its bound by later operations,
+so a power cannot lift what a kept value lost. The power recurrence itself (`plainPower`) takes its exact route where a
+step's quotient by k·a₀ rounds below the normal doubles, by the same rule: from that step on, a coefficient takes the
+exact value only where its plain value lies more than 2^−40 (below the normals, one step of their grid) from it; every
+other coefficient, and every one before that step, keeps its plain rounding, so a sibling worked plainly still cancels
+it.
+
+Products and quotients skip their per-term check where the smallest nonzero coefficients of the two series multiply to
+a normal double; a power's step products (whole exponent) where the smallest nonzero base coefficient is normal and
+times the smallest nonzero power coefficient stays normal; a power from a start of 0 skips replaying its squaring where
+n times the base's finest binary place is at least the smallest normal exponent, since every product the squaring forms
+is a multiple of that power of 2; and a power's 0 whose every step term reads a 0 is its own cancellation without
+summing the step. Each skip answers as the full check does: the pre-skip and skipped code agree bit for bit on the
+generated formulas run beside each other.
 
 taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
 their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other
@@ -46,6 +59,6 @@ node is trusted and taken as exact.
 ## Tests
 
 tests/engine/test_taylorRationalUnderflow.ts: recovered, unchanged and refused fixtures, one per rule (mutating a rule
-turns the suite red), and a property over drawn formulas against mpmath references
+turns the suite red, except the ones listed as surviving in the PR's triage), and a property over drawn formulas against mpmath references
 (tests/tools/generate_taylor_rational_underflow_reference.py): every answer is #NUM! or within 2^−39 of its
 coefficient's scale, and most are answered.

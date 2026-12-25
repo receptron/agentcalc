@@ -146,10 +146,12 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
   if (plain.lost === "none") return plain.series;
+  // Coefficients before the first lost quotient never read it, so they stay as the plain recurrence formed them.
+  const stands = (k: number, value: number): boolean => k < plain.firstLost || plainStands(at(plain.series, k), value);
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
   if (!exactlyWorkable) return plain.series;
   const exactValues = exactPowerSeries(a, r);
-  return plain.lost === "whole" ? exactValues : exactValues.map((value, k) => (plainStands(at(plain.series, k), value) ? at(plain.series, k) : value));
+  return plain.lost === "whole" ? exactValues : exactValues.map((value, k) => (stands(k, value) ? at(plain.series, k) : value));
 }
 
 // A plain coefficient this close to the exact one, relatively, keeps its own rounding.
@@ -177,22 +179,31 @@ function mayReachDoubles(a: Series, r: number): boolean {
 
 /** The plain recurrence, and what it lost: "whole" where a step left the range, lost bits to a product below the normal
  *  numbers or lost a weight; "quotient" where the only loss is a quotient by k·a_0 rounded inexactly below them. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; lost: "none" | "quotient" | "whole" } {
+function plainPower(a: Series, r: number, p0: number): { series: Series; lost: "none" | "quotient" | "whole"; firstLost: number } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const sums = steps.map((_, k) => (k === 0 ? 0 : powerStepSum(a, steps, k, r)));
   const inRange = (k: number): boolean => Number.isFinite(at(sums, k)) && Number.isFinite(k * at(a, 0));
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
-  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, lost: "whole" };
-  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, lost: "whole" };
-  const quotientLost = orders.some((k) => inexactQuotientBelowNormal(at(sums, k), k * at(a, 0)));
-  return { series: steps, lost: quotientLost ? "quotient" : "none" };
+  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, lost: "whole", firstLost: 0 };
+  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, lost: "whole", firstLost: 0 };
+  const firstLost = orders.find((k) => inexactQuotientBelowNormal(at(sums, k), k * at(a, 0)));
+  return firstLost === undefined ? { series: steps, lost: "none", firstLost: a.length } : { series: steps, lost: "quotient", firstLost };
 }
+
+/** The smallest nonzero magnitude in a series, Infinity where it has none. */
+export const smallestMagnitude = (series: readonly number[]): number => Math.min(...series.filter((value) => value !== 0).map(Math.abs));
+
+/** Whether no product of a power step can fall below the normal numbers: for a whole r each nonzero weight is at least
+ *  1, so each product is at least the smallest nonzero |a_j|, and that times the smallest nonzero |p_i|. */
+const stepProductsStayNormal = (a: Series, p: readonly number[], r: number): boolean =>
+  Number.isInteger(r) && smallestMagnitude(a) >= SMALLEST_NORMAL && smallestMagnitude(a) * smallestMagnitude(p) >= SMALLEST_NORMAL;
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
  *  any loss, however small, takes the exact route. */
 export function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
+  if (stepProductsStayNormal(a, p, r)) return false;
   return indices(k).some((i) => {
     const j = i + 1;
     const [weight, term, earlier] = [shiftedWeight(r, j, k), at(a, j), at(p, k - j)];
