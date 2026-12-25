@@ -108,6 +108,31 @@ describe("INDEX over a union read as a reference where the reader's argument is 
   });
 });
 
+describe("an INDEX taken element by element standing as a range end, whose area draws", () => {
+  const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
+  it("reads the end for its reference and calculates it from the one draw", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue[][]])[] = [
+      [`=SUM(A1:${rows})`, [HIGH, LOW], [["#VALUE!"]]],
+      [`=SUM(${rows}:A4)`, [LOW, HIGH], [["#VALUE!"]]],
+      [`=ROWS(A1:(${rows}))`, [HIGH, LOW], [["#VALUE!"]]],
+      [`=SUM(A1:INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,3)))`, [HIGH, LOW], [["#REF!"]]],
+      [`=SUM(A1:INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,3)))`, [LOW, HIGH], [["#VALUE!"]]],
+      [`=SUM(A1:INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,1/0)))`, [HIGH, LOW], [["#DIV/0!"]]],
+      [`=SUM(A1:INDEX(${UNION},1,{1,2},${DRAWN_AREA}))`, [HIGH, LOW], [["#VALUE!"]]],
+    ];
+    cases.forEach(([formula, draws, answer]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: 1 }, formula));
+  });
+  it("leaves another occurrence to draw its own", () => {
+    assert.deepEqual(drawnBelow(`=IFERROR(SUM(A1:${rows}),0)+IFERROR(SUM(A1:${rows}),0)`, [HIGH, LOW]), { answer: [[0]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=IFERROR(SUM(A1:${rows}),SUM(${rows}))`, [HIGH, LOW]), { answer: [[3]], draws: 2 });
+  });
+  it("keeps an area written as a plain number, and a picked INDEX, as before", () => {
+    assert.deepEqual(drawnBelow(`=SUM(A1:INDEX(${UNION},{1;2},1,2))`, []), { answer: [["#VALUE!"]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=SUM(A1:INDEX(${UNION},{1;2},1,3))`, []), { answer: [["#REF!"]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=SUM(A1:INDEX(${UNION},2,1,${DRAWN_AREA}))`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 1 });
+  });
+});
+
 describe("INDEX over a union with an array of positions and an area that does not draw", () => {
   const pins: readonly (readonly [string, CellValue[][]])[] = [
     ["2", [[3, 4]]],

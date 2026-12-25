@@ -7,6 +7,9 @@
 
 import { isOther, isWhitespace, lastSolidIndex, nextSolidToken, type FormulaToken } from "./formulaTokens";
 import { startsColumnRange } from "./sheetlessReferences";
+import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
+import { isOnExcelGrid } from "./excelGrid";
+import { stripOuterParens } from "./outerParens";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { CELL_FORM, EVALUATOR_FORM, type TextForm } from "./textForm";
@@ -107,8 +110,14 @@ function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
   const text = expandedDefinition(defined, expansion);
   const lambda = isLambdaBody(text) ? parseLambda(text, expansion.form) : null;
   if (lambda !== null) return { name: defined.name, lambda, keepsLineRanges: true };
-  return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name), keepsLineRanges: true };
+  const keepsCalls = expansion.scope.isFunctionName(defined.name);
+  return { name: defined.name, text: `(${text})`, keepsCalls, standsForReference: isGridReference(stripOuterParens(text).trim()), keepsLineRanges: true };
 }
+
+/** Whether `text` is nothing but a reference on the sheet's grid: a range, or a cell whose column fits (`ATAN2`, a
+ *  function's name, is no cell). */
+const isGridReference = (text: string): boolean =>
+  isSoleReference(text) && (isSoleRangeReference(text) || isOnExcelGrid(text.slice(text.lastIndexOf("!") + 1)));
 
 /** In a definition, each spelling another scope defines that the definition's own does not: undefined there, #NAME?,
  *  rather than left for the formula's sheet to read as its own name when the text is evaluated. */

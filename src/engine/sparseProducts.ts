@@ -53,6 +53,5 @@ export function sumOfSparseProducts(grids: readonly SparseGrid[]): number | Spre
 /** The cells of both reads at the places the first keeps, in order: every pair that can hold a number
  *  on both sides. */
 export function keptPairs(first: SparseCells, second: SparseCells): [CellValue[], CellValue[]] {
-  const secondAt = cellAt(second);
-  return [[...first.values], first.places.map(secondAt)];
+  return [[...first.values], first.places.map(cellAt(second))];
 }

@@ -32,8 +32,11 @@ export interface WrittenLambda {
 
 /** A name and what it stands for: text written in its place, or a LAMBDA, which a call inlines. With `keepsCalls`, a
  *  call of the name is left as written: a defined name spelled as a function is the name, and its call the function.
- *  With `keepsLineRanges`, an end of a column range spelled as the name (`A` of `A:A`) is left as the column. */
-export type Binding = ({ name: string; text: string; keepsCalls?: boolean } | { name: string; lambda: Lambda }) & { keepsLineRanges?: boolean };
+ *  With `keepsLineRanges`, an end of a column range spelled as the name (`A` of `A:A`) is left as the column. With
+ *  `standsForReference`, the name spaced from a bracket after it (`x (y)`) is an intersection operand, not a call. */
+export type Binding = ({ name: string; text: string; keepsCalls?: boolean; standsForReference?: boolean } | { name: string; lambda: Lambda }) & {
+  keepsLineRanges?: boolean;
+};
 
 /** The first index from `from`, outside quoted text, at which `found` holds; -1 when there is none. */
 function findOutsideQuotes(text: string, from: number, found: (index: number) => boolean, form: TextForm = EVALUATOR_FORM): number {
@@ -244,6 +247,12 @@ function endOfVerbatim(text: string, index: number, form: TextForm): number | nu
 
 const NO_OFFSETS: ReadonlySet<number> = new Set();
 
+/** Whether `identifier`, bound to a reference and spaced from the bracket after it, is an intersection operand there:
+ *  a reference is never called, so the space is Excel's intersection operator. A name spelled as a function keeps its
+ *  call (`keepsCalls`). */
+const intersectsReference = (identifier: string, after: string, binding: Binding): boolean =>
+  /^\s+\(/.test(after) && "text" in binding && binding.standsForReference === true && binding.keepsCalls !== true && sameName(identifier, binding.name);
+
 /** `text` with `binding` written in. */
 export function substituteName(text: string, binding: Binding, form: TextForm = EVALUATOR_FORM): string {
   const pieces: string[] = [];
@@ -261,7 +270,7 @@ export function substituteName(text: string, binding: Binding, form: TextForm = 
       continue;
     }
     const after = text.slice(state.index + identifier.length);
-    const isCall = /^\s*\(/.test(after);
+    const isCall = /^\s*\(/.test(after) && !intersectsReference(identifier, after, binding);
     const call = isCall ? rewrittenCall(text, state.index, identifier, binding, form) : null;
     if (call) {
       pieces.push(call.replacement);
