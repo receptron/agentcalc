@@ -10,6 +10,8 @@ import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isLogicalName } from "./boundNames";
 import { isOnExcelGrid } from "./excelGrid";
 import { isWrittenSheetPrefix } from "./sheetReference";
+import { argumentStarts } from "./argumentStarts";
+import { parseFunctionArgs } from "./expressionText";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
@@ -182,8 +184,9 @@ const countingDraws = (names: CallNames, isBuiltIn: (name: string) => boolean): 
 const callsNothing = (text: string): boolean => spokenTokens(text).every((token, at, tokens) => token.text !== "(" || tokens[at - 1]?.kind !== "word");
 
 /** The array operands of `formula`, with a drawing call `names` alone would not count marked `spreadDraw` when it is
- *  the only call in the formula read as one value: no other call is left to keep its turn before or after it, so a
- *  draw, an error or a chart is read in the order it was, and a failing draw is its error in its own place. */
+ *  the only call in the formula read as one value: no other scalar call is left to keep its turn before or after it,
+ *  so its draw, error or chart keeps its order among the scalar calls, the operands being read in written order
+ *  (arrayEvaluation.ts), and a failing draw is its error in its own place. */
 export function operandsSpreadingDraws(formula: string, names: CallNames, isBuiltIn: (name: string) => boolean): ArrayOperand[] {
   const tableStarts = new Set(arrayOperands(formula, names).map(({ start }) => start));
   const operands = arrayOperands(formula, countingDraws(names, isBuiltIn));
@@ -213,3 +216,58 @@ const invokesAnAnswer = (text: string): boolean => spokenTokens(text).some((toke
 /** `formula` with every operand taken out. */
 const textBetween = (formula: string, operands: ArrayOperand[]): string =>
   operands.reduceRight((text, { start, end }) => text.slice(0, start) + text.slice(end), formula);
+
+/** The operands a call over arrays, named `name` and written `call`, is lifted over (`lifted`, its tables), with the
+ *  one drawing call among its arguments, as `operandsSpreadingDraws` marks it in an expression, added as its whole
+ *  argument and marked `spreadDraw`: drawn once and spread over every element, as the same draw bound by LET is. Only
+ *  where that argument holds no table and `keepsWhole` says the call's own reading keeps its value, so a lift that falls
+ *  back to that reading does not draw it again. A choosing function, which reads a branch only for the elements that
+ *  take it, keeps `lifted` as it is. */
+export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOperand[], scan: SpreadScan): ArrayOperand[] {
+  const open = call.indexOf("(");
+  if (lifted.length === 0 || !READS_NUMBERS_IN_ORDER.has(name) || open === -1) return lifted;
+  const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), scan.names, scan.isBuiltIn).map((operand) => shifted(operand, open + 1));
+  const tableStarts = new Set(lifted.map(({ start }) => start));
+  const tables = spread.filter(({ spreadDraw }) => spreadDraw !== true);
+  const draw = spread.find(({ spreadDraw }) => spreadDraw === true);
+  const keepsTables = tables.length === lifted.length && tables.every(({ start }) => tableStarts.has(start));
+  const readsAgain = (): boolean => tables.every(({ kind, text }) => kind !== "call" || scan.readsAgain(text));
+  const whole = keepsTables && draw !== undefined && readsAgain() ? wholeArgument(call, draw, tables) : null;
+  return whole !== null && scan.keepsWhole(whole.text) ? [...tables, whole].sort((one, other) => one.start - other.start) : lifted;
+}
+
+/** Functions whose handler reads every argument as a number in written order (mathematical.ts `overNumbers`), stopping
+ *  only at one that fails: given numbers before the draw, every element reads it. Other handlers check an argument
+ *  before reading the draw, or read later ones first (RATIONAL, VALUETOTEXT, BASE), so they are not listed. */
+const READS_NUMBERS_IN_ORDER: ReadonlySet<string> = new Set(["ROUND", "ROUNDUP", "ROUNDDOWN", "FLOOR", "CEILING", "POWER", "MOD", "TRUNC", "LOG"]);
+
+/** What `liftedSpreadingDraws` scans a call with: its call names, which names are built in, and whether the call's own
+ *  reading keeps a whole argument's drawn value. */
+export interface SpreadScan {
+  names: CallNames;
+  isBuiltIn: (name: string) => boolean;
+  keepsWhole: (text: string) => boolean;
+  /** Whether a table's call, read again where the lift falls back to the call's own reading, answers alike. */
+  readsAgain: (text: string) => boolean;
+}
+
+/** The argument of `call` holding `draw`, as an operand drawn once; null where it also holds a table, is not found, or an
+ *  argument before it is not exactly one table, whose elements are then read for numbers. */
+function wholeArgument(call: string, draw: ArrayOperand, tables: ArrayOperand[]): ArrayOperand | null {
+  const starts = argumentStarts(call) ?? [];
+  const args = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
+  const at = starts.findIndex((start, index) => start <= draw.start && draw.end <= start + (args[index]?.length ?? 0));
+  const [start, text] = [starts[at], args[at]];
+  if (start === undefined || text === undefined) return null;
+  const end = start + text.length;
+  const tablesBefore = starts.slice(0, at).every((before, index) => isTableArgument(args[index] ?? "", before, tables));
+  const inside = tables.some((table) => table.start < end && table.end > start);
+  return tablesBefore && !inside ? { kind: "call", start, end, text, spreadDraw: true } : null;
+}
+
+/** Whether `arg`, starting at `start`, is exactly one of `tables`. */
+const isTableArgument = (arg: string, start: number, tables: ArrayOperand[]): boolean =>
+  tables.some((table) => table.start === start && table.end === start + arg.length);
+
+/** `operand` moved `by` characters on. */
+const shifted = (operand: ArrayOperand, by: number): ArrayOperand => ({ ...operand, start: operand.start + by, end: operand.end + by });

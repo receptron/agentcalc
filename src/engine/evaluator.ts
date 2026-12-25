@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -29,6 +29,7 @@ import {
   liftedOperands,
   answersChosenArgument,
   tooFewArgumentsError,
+  type FunctionDefinition,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
@@ -46,7 +47,8 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
-import { keepsReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { rekeyedCall } from "./rewrittenCallKeys";
+import { carryReadAheadThroughRewrite, enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -59,6 +61,7 @@ import { stripOuterParens } from "./outerParens";
 import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { takesArgumentCount } from "./functionArity";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
@@ -73,7 +76,7 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
@@ -95,7 +98,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
-import { operandsSpreadingDraws } from "./drawnOperands";
+import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
 import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -262,6 +265,24 @@ const keepingBlanksIn =
     evaluateKeepingBlanks(formula, context);
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
+/** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
+function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
+  const parsed: { args?: string[] } = {};
+  const args = (): string[] => (parsed.args ??= parseFunctionArgs(argsStr));
+  return {
+    names: CALL_NAMES,
+    isBuiltIn: (called) => functionRegistry.isBuiltIn(called),
+    keepsWhole: (text) => readsArguments(name, func, args()) && keepsDrawnArgument(name, args(), text),
+    readsAgain: (text) => readsAlikeAgain(name, args(), text),
+  };
+}
+
+/** Whether the call `name` (`func`) reads `writtenArgs` at all: one refusing an empty place, or given too few or too
+ *  many arguments once its empty places are read, is refused before any is read. */
+const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: readonly string[]): boolean =>
+  refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
+  takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
+
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
@@ -316,9 +337,17 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedOperands(normalizedFuncName, formula);
+      const lifted = liftedSpreadingDraws(
+        normalizedFuncName,
+        formula,
+        liftedOperands(normalizedFuncName, formula),
+        spreadScan(normalizedFuncName, func, argsStr),
+      );
       const withReferences = referencedOperands(formula, lifted, context);
-      if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
+      if (withReferences !== formula) {
+        carryReadAheadThroughRewrite(context.currentCell, formula, withReferences, rekeyedCall(funcName, argsStr, withReferences));
+        return evaluateKeepingBlanks(withReferences, context);
+      }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
       if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
       const liftedValue =
@@ -522,14 +551,26 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         searchIndex = funcStartIndex + blankCell.length;
         continue;
       }
-      const operandReference = besideRangeOperator(expr, funcStartIndex, argsEndIndex) ? calledReference(fullMatch, context) : null;
+      const beside = besideRangeOperator(expr, funcStartIndex, argsEndIndex);
+      // An INDEX taken element by element is read for its reference and calculated in one scope, so its area is drawn
+      // once; read inline, as OFFSET's base is, so a chain of cells costs no more stack than it did.
+      const lifted = beside ? liftedIndexCall(fullMatch) : null;
+      const read: { reference?: string | null; value?: { result: CellValue } } = {};
+      if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+      try {
+        read.reference = beside ? calledReference(fullMatch, context) : null;
+        if (lifted !== null && read.reference === null) read.value = { result: callValue(expr, fullMatch, funcStartIndex, context) };
+      } finally {
+        if (lifted !== null) leaveReadAheadArgument();
+      }
+      const { reference: operandReference = null } = read;
       // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
       if (operandReference !== null)
         return evaluateKeepingBlanks(
           joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex), context.currentSheet),
           context,
         );
-      const result = callValue(expr, fullMatch, funcStartIndex, context);
+      const result = read.value === undefined ? callValue(expr, fullMatch, funcStartIndex, context) : read.value.result;
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.
       // Only the error VALUE counts: text that merely spells an error (CONCAT)

@@ -5,13 +5,12 @@
  * #NUM! — and registers the names.
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { booleanArg, degreesOfFreedom, numberArg, numberArgs, numericHandler } from "./distribution-args";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
 import { rangeNumbers } from "./statistical";
 import { tDistDomain, tInvTwoTailedDomain } from "./distribution-domains";
-import { numericPairs } from "./analysis-math";
+import { pairedSides, readSides, valuesOf, type PairSide } from "./pairSides";
 import { isLeftOut } from "./table-args";
 import { DETAIL_SPILLS, tailsArg } from "./testArgs";
 import { testAnswer } from "./testResult";
@@ -82,19 +81,16 @@ const PAIRED = 1;
 const EQUAL_VARIANCE = 2;
 const UNEQUAL_VARIANCE = 3;
 
-/** The two sample ranges, each read once and blank-aware (a blank as "", so a paired row with one
- *  drops out as it does from CORREL). */
-type Samples = [CellValue[], CellValue[]];
-
 /** The paired t: the rows where both ranges hold a number, differenced. */
-function pairedStatistic([first, second]: Samples): TStatistic | SpreadsheetError {
-  const pairs = numericPairs(first, second);
+function pairedStatistic([first = [], second = []]: PairSide[]): TStatistic | SpreadsheetError {
+  const pairs = pairedSides(first, second);
   return "ys" in pairs ? pairedT(pairs.ys.map((y, index) => y - (pairs.xs[index] ?? 0))) : pairs;
 }
 
 /** The two-sample t, pooled or Welch, over the numbers of each range. */
-function twoSampleStatistic([first, second]: Samples, type: number): TStatistic | SpreadsheetError {
-  const [firstSummary, secondSummary] = [summarize(rangeNumbers(first)), summarize(rangeNumbers(second))];
+function twoSampleStatistic([first = [], second = []]: PairSide[], type: number): TStatistic | SpreadsheetError {
+  const numbersOf = (side: PairSide): number[] => rangeNumbers(valuesOf(side));
+  const [firstSummary, secondSummary] = [summarize(numbersOf(first)), summarize(numbersOf(second))];
   return type === EQUAL_VARIANCE ? pooledT(firstSummary, secondSummary) : welchT(firstSummary, secondSummary);
 }
 
@@ -116,11 +112,9 @@ function tailAndType(args: string[], context: FunctionContext): { tail: TTail; t
 /** T.TEST(range1, range2, tails, type, [detail]): Excel's four arguments, then a flag that spills t,
  *  the p-value and df. */
 const tTest: FunctionHandler = (args, context) => {
-  const readRaw = blankAwareRangeReader(context);
-  const samples: Samples = [readRaw(requiredArg(context, args, 0)), readRaw(requiredArg(context, args, 1))];
   // The first error cell in the two ranges, in argument order, is Excel's answer.
-  const rangeError = samples.flat().find(isSpreadsheetErrorValue);
-  if (rangeError) return rangeError;
+  const samples = readSides(args, context, 2);
+  if (isSpreadsheetErrorValue(samples)) return samples;
   const options = tailAndType(args, context);
   const detail = isLeftOut(args, 4) ? false : booleanArg(args, context, 4);
   if (isSpreadsheetErrorValue(options) || isSpreadsheetErrorValue(detail)) return isSpreadsheetErrorValue(options) ? options : detail;

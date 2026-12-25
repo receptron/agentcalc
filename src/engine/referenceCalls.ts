@@ -9,7 +9,7 @@ import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
-import { isSoleReference } from "./spillCandidate";
+import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
@@ -19,7 +19,16 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
+import {
+  enterReadAheadArgument,
+  enterReadAheadArgumentOf,
+  keepReadAhead,
+  leaveReadAheadArgument,
+  leaveReadAheadArgumentHanding,
+  readAheadKey,
+  readsArgument,
+  takeReadAhead,
+} from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -209,7 +218,7 @@ function offsetReference(args: string[], context: EvaluatorContext, referenceOf?
 /** `base` without its brackets when it is one INDEX call lifting over its positions with an area written other than a
  *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
  *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
-function liftedIndexCall(base: string): string | null {
+export function liftedIndexCall(base: string): string | null {
   const text = stripOuterParens(base).trim();
   const open = text.indexOf("(");
   if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
@@ -304,7 +313,17 @@ export function trimRangeModes(args: string[], context: EvaluatorContext): [Trim
  *  trimmed by the function itself. The range read ahead for its error is read through `readRange`. */
 function trimRangeReference(args: string[], context: EvaluatorContext, _referenceOf?: ReferenceOf, readRange?: RangeRead): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
-  const failed = rangeArgumentError("TRIMRANGE", args, context, readRange);
+  // Read inline, scope included, as OFFSET's base is: a chain of cells costs no more stack than it did.
+  const lifted = readsArgument(context.currentCell, `TRIMRANGE(${args.join(",")})`) ? liftedIndexCall(args[0] ?? "") : null;
+  const read: { failed?: SpreadsheetError } = {};
+  // A probe repeated before the call's own calculation takes what an earlier one handed out, and hands it on again.
+  if (lifted !== null) enterReadAheadArgumentOf(context.currentCell, lifted, `TRIMRANGE(${lifted})`);
+  try {
+    read.failed = rangeArgumentError("TRIMRANGE", args, context, readRange);
+  } finally {
+    if (lifted !== null) leaveReadAheadArgumentHanding(`TRIMRANGE(${lifted})`);
+  }
+  const { failed } = read;
   if (failed !== undefined) return failed;
   const reference = stripOuterParens(args[0] ?? "");
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
@@ -434,8 +453,17 @@ const indexReference = (args: string[], context: EvaluatorContext, pick: IndexPi
     context,
   );
 
+/** Whether a picked INDEX keeps the area it reads: a position written as a range is taken element by element once the
+ *  reference is refused, and that calculation reads a written area again; a plain-number area is not kept. */
+function keepsPickedArea(args: string[]): boolean {
+  const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
+  return area !== "" && !PLAIN_NUMBER.test(area) && args.slice(1, INDEX_AREA_ARGUMENT).some(isSoleRangeReference);
+}
+
 function pickedIndexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
-  const reference = indexedReference(args, context);
+  const areaRead = keepsPickedArea(args) ? [] : undefined;
+  const reference = indexedReference(args, context, areaRead);
+  areaRead?.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value, `INDEX(${args.join(",")})`));
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!bounds || args.length < 2) return null;

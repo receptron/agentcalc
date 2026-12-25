@@ -29,6 +29,7 @@ import { blankReferenceAnswer } from "../blankReferenceArgument";
 import type { NumericPairs } from "./numericPairs";
 import { isSoleReference } from "../spillCandidate";
 import { cellsOf } from "../cellArray";
+import { oversizedCells } from "./pairSides";
 import type { CellValue, FormulaValue } from "../types";
 
 const forecastHandler: FunctionHandler = (args, context) => {
@@ -113,14 +114,19 @@ const covarianceSides =
   (arg: string): CellValue[] =>
     isSoleReference(arg) || answersTable(arg) ? blankAwareRangeReader(context)(arg) : cellsOf(context.evaluateFormula(arg));
 
+/** The first error an argument holds as the covariances read it, a reference too large to lay out by its stored cells. */
+function argumentError(arg: string, context: FunctionContext): SpreadsheetError | undefined {
+  const stored = oversizedCells(arg, context);
+  const values = stored ? stored.values : collectArgumentValues([arg], context, blankAwareRangeReader(context)).map(({ value }) => value);
+  return values.find(isSpreadsheetErrorValue);
+}
+
 /** A covariance: an argument naming one blank cell is #VALUE!, after an error in the range before it. */
 const covarianceHandler = (rule: (pairs: NumericPairs) => number | SpreadsheetError): FunctionHandler => {
   const paired = pairedHandler(rule, covarianceSides);
   return (args, context) => {
     const errorAmong = (before: string[]): SpreadsheetError | undefined =>
-      collectArgumentValues(before, context, blankAwareRangeReader(context))
-        .map(({ value }) => value)
-        .find(isSpreadsheetErrorValue);
+      before.map((arg) => argumentError(arg, context)).find((error) => error !== undefined);
     return blankReferenceAnswer(args, context.isBlankReference, errorAmong) ?? paired(args, context);
   };
 };

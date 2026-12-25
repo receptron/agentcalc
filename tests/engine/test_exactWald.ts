@@ -87,6 +87,7 @@ const wald = (rows: bigint[][], weights: number[] | null = null, coefficients: E
   factor: 1,
   coefficients,
   span: null,
+  sums: null,
 });
 
 describe("the robust Wald F from the exact scores (#600)", () => {
@@ -138,6 +139,22 @@ describe("the robust Wald F from the exact scores (#600)", () => {
     const covariance = robustCovariance([SUBNORMAL_X], residuals, false, "hc0", { kind: "refit", ys });
     assert.ok(Array.isArray(covariance));
     assert.equal(waldF([slope], covariance, 0), Number.MIN_VALUE);
+  });
+});
+
+describe("the doubles' F past the exact Wald budget (#643)", () => {
+  it("is #NUM! when the doubles' covariance makes it negative", () => {
+    const wide = Array.from({ length: 4 }, () => Array.from({ length: 2 }, () => 1n << 1_000_000n));
+    const displayed = [
+      [1, 0],
+      [0, 1],
+    ];
+    const indefinite = [
+      [2, 0],
+      [0, -8],
+    ];
+    assert.ok(isSpreadsheetErrorValue(waldF([2, 8], withWaldCovariance(displayed, indefinite, wald(wide)), 0)));
+    assert.equal(waldF([2, 8], indefinite, 0), -3);
   });
 });
 

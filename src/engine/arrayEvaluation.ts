@@ -33,6 +33,10 @@ interface OperandTable {
   isRange?: boolean;
   /** A call operand's value, as calculated here. */
   value?: FormulaValue;
+  /** A spread draw left in each element as written, read by each element that reads it. */
+  unreadDraw?: boolean;
+  /** The value at an element of a constant or a call's table. */
+  valueAt?: (row: number, col: number) => CellValue;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -75,7 +79,7 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
     if (isBlankElement(value)) return BLANK_ELEMENT_CALL;
     return typeof value === "string" ? renderOperand(value) : bracketedOperand(value);
   };
-  return { shape, elementAt };
+  return { shape, elementAt, valueAt: (row, col) => rows[row]?.[col] ?? null };
 }
 
 /** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
@@ -180,7 +184,8 @@ function sharedElements(
   evaluateAt: (row: number, col: number) => CellValue,
 ): ((row: number, col: number) => CellValue) | null {
   const { rows, columns } = combinedShape(tables.map((table) => table.shape));
-  if (rows * columns < SHARED_ELEMENTS_FROM || !elementsAlikeOverBlanks(formula, operands)) return null;
+  const drawsPerElement = tables.some(({ unreadDraw }) => unreadDraw === true);
+  if (rows * columns < SHARED_ELEMENTS_FROM || drawsPerElement || !elementsAlikeOverBlanks(formula, operands)) return null;
   const blanksOnce: { blanks?: (((row: number, col: number) => boolean) | null)[] } = {};
   const keyAt = (row: number, col: number): string | null => {
     blanksOnce.blanks ??= operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
@@ -216,20 +221,14 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
-  const tables = tablesDrawnLast(operands, context, errors);
+  const tables = tablesInWrittenOrder(operands, context, errors);
   noteDirectOperands(formula, operands, valuesOf(tables), context.currentCell);
   return evaluateOverTables(formula, operands, tables, context);
 }
 
-/** Each operand's table, a spread draw read after every other, as each element would read it after the tables. */
-function tablesDrawnLast(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] {
-  const tables: OperandTable[] = [];
-  const drawnLast = [...operands.entries()].sort(([, first], [, second]) => Number(first.spreadDraw === true) - Number(second.spreadDraw === true));
-  drawnLast.forEach(([index, operand]) => {
-    tables[index] = operandTable(operand, context, errors);
-  });
-  return tables;
-}
+/** Each operand's table, read in written order, a spread draw at its own place as the same draws bound by LET are. */
+const tablesInWrittenOrder = (operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] =>
+  operands.map((operand) => operandTable(operand, context, errors));
 
 /** Each call operand's value as its call answered it: a one-cell array as that table, so it is handed back as one. */
 const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] =>
@@ -284,10 +283,47 @@ function eitherHanded(
 const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
   handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
 
+/** A call operand's table, read after the operands written before it (`before`). A spread draw is drawn here only where
+ *  every element certainly reads it: each holds a number in every operand before it, so no element stops at one of
+ *  them first. Otherwise it is left in each element as written, read by the elements that read it, as before. */
+function calledOperandTable(operand: HandedOperand, context: EvaluatorContext, errors: ErrorElements, before: readonly OperandTable[]): OperandTable {
+  const unread = operand.spreadDraw === true && !holdsNumbersEverywhere(before, context);
+  return unread ? { shape: { rows: 1, columns: 1 }, elementAt: () => operand.text, unreadDraw: true } : operandTable(operand, context, errors);
+}
+
+/** Whether every element over `tables` holds a number in each, a range's cell read for it; a table of
+ *  SHARED_ELEMENTS_FROM elements or more is not looked through, so a huge one is not visited before its spill is refused. */
+function holdsNumbersEverywhere(tables: readonly OperandTable[], context: EvaluatorContext): boolean {
+  const shape = combinedShape(tables.map((table) => table.shape));
+  if (shape.rows * shape.columns >= SHARED_ELEMENTS_FROM) return false;
+  const numbersAt = (row: number, col: number): boolean => tables.every((table) => isNumberAt(table, row, col, context));
+  const indices = (length: number): number[] => Array.from({ length }, (_, index) => index);
+  return indices(shape.rows).every((row) => indices(shape.columns).every((col) => numbersAt(row, col)));
+}
+
+/** Whether `table` holds a number at an element of the shape it is aligned in. */
+function isNumberAt(table: OperandTable, row: number, col: number, context: EvaluatorContext): boolean {
+  const [tableRow, tableCol] = [alignedIndex(table.shape.rows, row), alignedIndex(table.shape.columns, col)];
+  if (tableRow < 0 || tableCol < 0) return false;
+  const element = table.elementAt(tableRow, tableCol);
+  const value = table.isRange === true && typeof element === "string" ? cellValue(element, context) : table.valueAt?.(tableRow, tableCol);
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** The value of the cell `reference` names; null where reading it fails. */
+function cellValue(reference: string, context: EvaluatorContext): FormulaValue | null {
+  try {
+    return context.evaluateValue?.(reference) ?? null;
+  } catch (failure) {
+    if (isFormulaError(failure)) return null;
+    throw failure;
+  }
+}
+
 function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors))));
+    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => calledOperandTable(operand, context, errors, read))));
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;

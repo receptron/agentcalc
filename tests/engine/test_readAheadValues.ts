@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "../../src/engine/readAheadValues.ts";
+import {
+  carryReadAheadThroughRewrite,
+  enterReadAheadArgument,
+  enterReadAheadArgumentOf,
+  keepReadAhead,
+  leaveReadAheadArgument,
+  leaveReadAheadArgumentHanding,
+  readAheadKey,
+  readsArgument,
+  takeReadAhead,
+} from "../../src/engine/readAheadValues.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { rekeyedCall } from "../../src/engine/rewrittenCallKeys.ts";
 
 const CALL = "INDEX((A1,A2),{1,2},1,IF(RAND()<0.5,1,2))";
 /** `read` inside the scope of a reader's argument, closed however `read` ends. */
@@ -111,5 +122,124 @@ describe("the scope of a reader's argument", () => {
       );
       assert.deepEqual(takeReadAhead(cell, key), { value: 8 });
     });
+  });
+});
+
+interface Cell {
+  row: number;
+  col: number;
+}
+const TRIMMED = `TRIMRANGE(${CALL})`;
+/** Keeps `value` in a scope of CALL, handing it to the scope around as that scope ends. */
+const handedWithin = (cell: Cell, value: number): void => {
+  enterReadAheadArgument(cell, CALL);
+  try {
+    keepReadAhead(cell, key, value, CALL);
+  } finally {
+    leaveReadAheadArgumentHanding(TRIMMED);
+  }
+};
+/** What a scope of CALL opened for `call` takes under `key`, or nothing taken when `take` is false. */
+const takenOf = (cell: Cell, call: string, take = true): unknown => {
+  enterReadAheadArgumentOf(cell, CALL, call);
+  try {
+    return take ? takeReadAhead(cell, key) : undefined;
+  } finally {
+    leaveReadAheadArgument();
+  }
+};
+describe("values handed from a call's argument to the call's own calculation", () => {
+  it("tell whether the innermost scope, the same cell's, reads a call", () => {
+    const cell = { row: 7, col: 0 };
+    withinArgument(cell, TRIMMED, () => {
+      assert.equal(readsArgument(cell, ` trimrange( ${CALL} ) `), true);
+      assert.equal(readsArgument(cell, CALL), false);
+      assert.equal(readsArgument({ row: 7, col: 0 }, TRIMMED), false);
+    });
+    assert.equal(readsArgument(cell, TRIMMED), false);
+  });
+  it("are taken once by the scope opened for the call they were handed for", () => {
+    const cell = { row: 8, col: 0 };
+    withinArgument(cell, TRIMMED, () => {
+      handedWithin(cell, 9);
+      assert.deepEqual(takenOf(cell, ` trimrange( ${CALL} ) `), { value: 9 });
+      assert.equal(takenOf(cell, TRIMMED), undefined);
+      assert.equal(takeReadAhead(cell, key), undefined);
+    });
+  });
+  it("are moved, not copied: a scope that took them and read nothing leaves nothing for the next", () => {
+    const cell = { row: 9, col: 0 };
+    withinArgument(cell, TRIMMED, () => {
+      handedWithin(cell, 10);
+      takenOf(cell, TRIMMED, false);
+      assert.equal(takenOf(cell, TRIMMED), undefined);
+    });
+  });
+  it("are taken by no scope opened for another call or in another cell", () => {
+    const cell = { row: 10, col: 0 };
+    withinArgument(cell, TRIMMED, () => {
+      handedWithin(cell, 11);
+      assert.equal(takenOf(cell, `OFFSET(${CALL})`), undefined);
+      assert.equal(takenOf(cell, `TRIMRANGE(${CALL},1)`), undefined);
+      assert.equal(takenOf({ row: 10, col: 0 }, TRIMMED), undefined);
+      assert.deepEqual(takenOf(cell, TRIMMED), { value: 11 });
+    });
+  });
+  it("are dropped where the scope around is another cell's, or there is none", () => {
+    const cell = { row: 11, col: 0 };
+    const other = { row: 11, col: 0 };
+    handedWithin(cell, 12);
+    withinArgument(other, TRIMMED, () => {
+      handedWithin(cell, 13);
+      assert.equal(takenOf(other, TRIMMED), undefined);
+      assert.equal(takeReadAhead(other, key), undefined);
+    });
+    withinArgument(cell, TRIMMED, () => assert.equal(takenOf(cell, TRIMMED), undefined));
+  });
+});
+
+describe("values kept for a call carried over to the same call rewritten with the reference an operand answers", () => {
+  const ARGS = "(A1,A2),{1,2}+0*INDEX(A1,1),1,IF(RAND()<0.5,1,2)";
+  const FROM = `INDEX(${ARGS})`;
+  const TO = "INDEX((A1,A2),{1,2}+0*A1,1,IF(RAND()<0.5,1,2))";
+  const fromKey = readAheadKey("INDEX", ["(A1,A2)", "{1,2}+0*INDEX(A1,1)", "1", "IF(RAND()<0.5,1,2)"], 3);
+  const toKey = readAheadKey("INDEX", ["(A1,A2)", "{1,2}+0*A1", "1", "IF(RAND()<0.5,1,2)"], 3);
+  /** What the scope of FROM takes under the rewritten key after a carry, and which call it then reads. */
+  const carried = (cell: Cell, scopeCell: Cell, from: string): { taken: unknown; reads: string } =>
+    withinArgument(scopeCell, FROM, () => {
+      keepReadAhead(scopeCell, fromKey, 7, FROM);
+      carryReadAheadThroughRewrite(cell, from, TO, rekeyedCall("INDEX", ARGS, TO));
+      const reads = readsArgument(scopeCell, TO) ? "to" : readsArgument(scopeCell, FROM) ? "from" : "neither";
+      return { taken: takeReadAhead(scopeCell, toKey), reads };
+    });
+  it("are taken under the rewritten call's key by the scope reading the call, which then reads the rewritten call", () => {
+    const cell = { row: 12, col: 0 };
+    assert.deepEqual(carried(cell, cell, FROM), { taken: { value: 7 }, reads: "to" });
+    assert.deepEqual(carried(cell, cell, ` index( ${ARGS} ) `), { taken: { value: 7 }, reads: "to" });
+  });
+  it("are left as they were, the scope still reading the call, for another call, another cell, or no scope", () => {
+    const cell = { row: 13, col: 0 };
+    assert.deepEqual(carried(cell, cell, `INDEX(${ARGS},1)`), { taken: undefined, reads: "from" });
+    assert.deepEqual(carried({ row: 13, col: 0 }, cell, FROM), { taken: undefined, reads: "from" });
+    assert.doesNotThrow(() => carryReadAheadThroughRewrite(cell, FROM, TO, (k) => k));
+  });
+});
+
+describe("a kept key renamed for its call rewritten", () => {
+  const rekey = rekeyedCall("SUM", "A1, INDEX(B1,1)", "SUM(A1,B1)");
+  it("renames each argument's key to the rewritten call's, and leaves any other key", () => {
+    assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
+    assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 0)), readAheadKey("SUM", ["A1", "B1"], 0));
+    assert.equal(rekey("other"), "other");
+    const atPlace = (place: string): string => readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 0).replace("\u00000\u0000", `\u0000${place}\u0000`);
+    ["01", "-1", "-0", "1.0", "1e0", " 1", "2", "", "0x1", "Infinity"].forEach((place) => assert.equal(rekey(atPlace(place)), atPlace(place), place));
+    assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 2)), readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 2));
+    assert.equal(rekeyedCall("sum", "A1,INDEX(B1,1)", " sum( A1 , B1 ) ")(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
+  });
+  it("leaves every key when the rewrite is not the same call with as many arguments", () => {
+    const key0 = readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1);
+    ["MAX(A1,B1)", "SUM(A1)", "SUM(A1,B1)+1", "SUM(A1,B1)*SUM(C1)", "SUM(A1)+SUM(B1)", "", "A1"].forEach((rewritten) =>
+      assert.equal(rekeyedCall("SUM", "A1, INDEX(B1,1)", rewritten)(key0), key0, rewritten),
+    );
   });
 });

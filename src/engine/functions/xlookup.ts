@@ -140,7 +140,8 @@ export const xlookupHandler: FunctionHandler = (args, context) => {
 export const xlookupChosenArgument = (args: string[], context: FunctionContext): string | null => {
   const [lookupArg = "", , returnArray = ""] = args;
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
-  const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
+  const returnReference = referenceNamedBy(returnArray, context) ?? returnArray;
+  const returnBounds = writesMissingSheet(returnReference, context.sheetNames) ? null : writtenBounds(returnReference);
   if (returnBounds === null) return null;
   const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
   return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));

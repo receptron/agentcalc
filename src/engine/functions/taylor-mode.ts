@@ -21,7 +21,7 @@ import {
 } from "./taylor-series-math";
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
-import { recoveredVariablePower } from "./taylor-variable-power-math";
+import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -45,10 +45,10 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
   const { evaluate, isRefused } = guardedEvaluator(point);
   const evaluated = evaluate(root);
   const answer = isSeries(evaluated) && isRefused(root) ? NUM_ERROR : evaluated;
-  const underflowed = recoveredUnderflow(root, point, evaluate);
+  const underflowed = recoveredUnderflow(root, point, evaluate) ?? exactPowerOf(root, point, evaluate, underflowedVariablePower);
   if (underflowed !== null) return underflowed;
-  if (!isSpreadsheetErrorValue(answer)) return answer;
-  return recoveredAnswer(root, point, evaluate) ?? recoveredPower(root, point, evaluate) ?? answer;
+  if (isSeries(answer)) return exactPowerOf(root, point, evaluate, (base, exponent) => correctedVariablePower(base, exponent, answer)) ?? answer;
+  return recoveredAnswer(root, point, evaluate) ?? exactPowerOf(root, point, evaluate, recoveredVariablePower) ?? answer;
 }
 
 /** Every node's series through the guard, once: #NUM! where it reads a refused child as a plain double. */
@@ -73,7 +73,7 @@ function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outco
 /** The root EXP's series on the scaled route where its start e^{a_0} is below the normal doubles
  *  (underflowedExpSeries), under recoveredAnswer's gate; null otherwise. Tried whatever the plain answer, which there is
  *  a finite series of wrong zeros; only the root, since a later step would lift a coefficient's lost digits. A variable
- *  power is left out: its EXP reads LN f and a product, which are rounded, as exact. */
+ *  power takes the factored route instead (underflowedVariablePower), which bounds LN f and the product it reads. */
 function recoveredUnderflow(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
   if (root.kind !== "call" || root.name !== "EXP" || !permitsRecovery(root.name, root.args, point)) return null;
   const args = allSeries(root.args, evaluate);
@@ -81,13 +81,18 @@ function recoveredUnderflow(root: Expr, point: TaylorPoint, evaluate: (node: Exp
   return series !== null && series.every(Number.isFinite) ? series : null;
 }
 
-/** The root power's series by the factored route, where the root is base^exponent or POWER(base, exponent) of two exact
- *  polynomials expanded at 0, for the same reason as recoveredAnswer's gate; null otherwise. */
-function recoveredPower(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
+/** The root power's series by a factored route (`route`), where the root is base^exponent or POWER(base, exponent) of two
+ *  exact polynomials expanded at 0, for the same reason as recoveredAnswer's gate; null otherwise. */
+function exactPowerOf(
+  root: Expr,
+  point: TaylorPoint,
+  evaluate: (node: Expr) => Outcome,
+  route: (base: Series, exponent: Series) => Series | null,
+): Series | null {
   const operands = powerOperands(root, point);
   if (operands === null || point.x0 !== 0 || !operands.every((operand) => isExactPolynomial(operand, point.variable))) return null;
   const args = allSeries(operands, evaluate);
-  return isSpreadsheetErrorValue(args) ? null : recoveredVariablePower(args[0] ?? [], args[1] ?? []);
+  return isSpreadsheetErrorValue(args) ? null : route(args[0] ?? [], args[1] ?? []);
 }
 
 /** A power's base and exponent, or null for any other node; a parameter spelled POWER shadows the function. */
