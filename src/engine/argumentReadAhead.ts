@@ -138,7 +138,7 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
 const settlingTests = (reading: RangeReading): SettlingTests => ({
   decidedAhead: reading.decidedAhead,
   decidedBesideDraws: (arg) => alikeBesideDraws(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  answersTable: (arg) => answersTable(withoutOneValueFolds(arg)),
+  answersTable: (arg) => answersTable(holdsChoiceHandingDraw(arg, (name) => functionRegistry.isBuiltIn(name)) ? withoutOneValueFolds(arg) : arg),
   isRangeChain: isRangeWithNonReferenceText,
   namesSheet: (inner) => !namesOnlyKnownSheets(inner, () => false),
 });

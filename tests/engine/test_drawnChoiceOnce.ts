@@ -363,6 +363,14 @@ describe("withoutOneValueFolds", () => {
     assert.equal(withoutOneValueFolds(`REDUCE(1,${HANDED_DRAW},RANDBETWEEN)+{1;2}>0+0+0`), "0+{1;2}>0+0+0");
   });
 
+  it("scans sibling and nested folds in linear work", () => {
+    const COPIES = 2000;
+    const siblings = Array.from({ length: COPIES }, () => "REDUCE(1,{1},RAND)").join("+");
+    assert.equal(withoutOneValueFolds(siblings), Array.from({ length: COPIES }, () => "0").join("+"));
+    const nested = `${"REDUCE(A1,".repeat(COPIES)}REDUCE(1,{1},RAND)${",SUM)".repeat(COPIES)}`;
+    assert.equal(withoutOneValueFolds(nested), `${"REDUCE(A1,".repeat(COPIES)}0${",SUM)".repeat(COPIES)}`);
+  });
+
   it("keeps any other REDUCE, and text naming one", () => {
     ["REDUCE(1,{1},RANDARRAY)", "REDUCE(A1,{1},RAND)", "REDUCE(1,{1})", "REDUCE(1,{1},LAMBDA(a,b,RAND()))", 'MAP({1},RAND)&"REDUCE(1,{1},RAND)"', ""].forEach(
       (text) => assert.equal(withoutOneValueFolds(text), text),
@@ -389,6 +397,20 @@ describe("a choice deciding on an error that may answer a table", () => {
       assert.equal(answer(formula.replaceAll("%D", HANDED_DRAW)), answer(formula.replaceAll("%D", "RANDBETWEEN(1,100)")), formula),
     );
   });
+});
+
+describe("a one-value fold outside a reference-free choice", () => {
+  const fold = "REDUCE(1,{1},RANDBETWEEN)";
+  [`${fold}+0*RAND()`, `IF(RAND()<0,B1,${fold})`].forEach((range) =>
+    [
+      ["COUNTIF(@,1)", 1],
+      ["SUMIF(@,1)", 1],
+      ["MATCH(1,@,0)", 1],
+    ].forEach(([template, expected]) => {
+      const formula = `=${String(template).replace("@", range)}`;
+      it(`is read as the one-cell table it answers: ${formula}`, () => assert.equal(answer(formula), expected));
+    }),
+  );
 });
 
 describe("a choice handing a draw beside a whole row", () => {

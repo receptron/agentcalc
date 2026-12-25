@@ -32,6 +32,9 @@ paths the called form already takes, with no trial read of its own.
   literal as the one value it answers, as Excel's REDUCE answers its accumulator. The settlement tests
   (argumentReadAhead.ts) ask whether an argument may answer a table through it, so #603 settles a handed draw as it
   settles the called one. So `SUMIF(E,1,E)` with `E = IF(REDUCE(…)>0,1/0,1)` fails with `#DIV/0!`.
+  Only a text holding a reference-free choice handing a draw is read so; any other keeps the one-cell table. The cost
+  of that parity: `COUNTIF(IF(TRUE,1,REDUCE(…)),1)` answers 0 and `MATCH` #N/A, as the called form does, where they
+  answered 1 (a `LET` binding of the choice still answers 1).
 - A cell-like built-in called (`LOG10(1)`) is a call. A range (`1:1`) is refused as a cell is.
 
 ## Scope
