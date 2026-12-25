@@ -94,6 +94,12 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     );
   });
 
+  it("binds a drawing LET argument as an outer LET binds it, its names read as values", () => {
+    const LET_DRAWN = ["LET(x,RAND(),x)", "LET(x,RANDARRAY(2),y,x*2,x+y)", "LET(x,RAND(),SEQUENCE(3)*x)", 'LET(x,RAND(),IF(x>0.5,"t",x))', "LET(x,1,RAND()+x)"];
+    [2, 3, 9].forEach((fn) => [4, 6].forEach((options) => LET_DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).forEach(assertAsBound))));
+    assert.deepEqual(withWorkbookDraw("=AGGREGATE(9,4,A1:A4,LET(x,K(),x+1))"), withWorkbookDraw("=LET(k,LET(x,K(),x+1),AGGREGATE(9,4,A1:A4,k))"));
+  });
+
   it("calls a workbook function in an argument once, as bound by LET", () => {
     [
       ["=AGGREGATE(9,4,A1:A4,K())", "=LET(k,K(),AGGREGATE(9,4,A1:A4,k))"],

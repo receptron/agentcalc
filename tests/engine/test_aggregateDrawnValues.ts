@@ -57,7 +57,6 @@ describe("isDrawnValue", () => {
       "x+RAND()",
       "RANDARRAY(2)*SUM(A1:A2)",
       "IF(RAND()<0.5,5,LAMBDA(2))",
-      "LET(z,RANDARRAY(2),z)",
       "#N/A/FOO(1)+RAND()",
       'IFERROR(#N/A/INDIRECT("A1"),RAND())',
       'IFERROR(1RAND(),"2")',
@@ -72,5 +71,27 @@ describe("isDrawnValue", () => {
       `${"ABS(".repeat(EXCEL_NESTING)}RAND()${")".repeat(EXCEL_NESTING)}`,
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["K(A1)+A1:A2", "K(SPARKLINE({1,2}))", "UNKNOWN(1)"].forEach((text) => assert.equal(withK(text), false, text));
+  });
+});
+
+describe("isDrawnValue of a LET", () => {
+  it("takes a LET whose values and calculation can answer only values, its names bound before read as values", () => {
+    ["LET(z,RANDARRAY(2),z)", " LET(x, RAND(), y, x*2, x+y) ", 'LET(x,1,RAND()+x&"x")'].forEach((text) => assert.equal(isDrawnValue(text), true, text));
+    [
+      "LET(z,A1:A2,z+RAND())",
+      "LET(z,RAND(),IF(z<0.5,A1,A2))",
+      "LET(z,RAND(),z(1))",
+      "LET(z,y,y,RAND(),z)",
+      "LET(z,RAND(),z:A2)",
+      "LET(z,RAND(),z,1,z)",
+      "LET(z,,z+RAND())",
+      "LET(z,RAND(),MAP(z,LAMBDA(v,v)))",
+      "LET(z,RAND(),LET(y,z,y))",
+      "LET(z,RAND(),LET(y,1,y+z))",
+      "LET(z,RAND(),z)+1",
+      "(LET(z,RAND(),z))",
+      "LET(A1,RAND(),A1)",
+      "LET(z,RAND())",
+    ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
   });
 });
