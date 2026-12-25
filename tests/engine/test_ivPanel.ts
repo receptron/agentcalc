@@ -243,3 +243,25 @@ describe(`generated data (seed ${baseSeed}; rerun with IV_PANEL_SEED=${baseSeed}
     });
   });
 });
+
+// Past the exact scores' budget, a robust Wald χ² whose F times the count tested passes the largest double (#643).
+const OVERFLOW_ROWS = 100;
+const OVERFLOW_YS = [2 - 2 ** -52, 1, 2 ** -25.5, 1, 0, 1];
+const OVERFLOW_SPLIT = 2 ** -511;
+
+function overflowRows(): StoredCellValue[][] {
+  const entry = (i: number, block: number): number => (Math.floor(i / 2) === block ? (i % 2 === 0 ? 1 : OVERFLOW_SPLIT) : 0);
+  return Array.from({ length: OVERFLOW_ROWS }, (_, i) => [OVERFLOW_YS[i] ?? 0, entry(i, 0), entry(i, 1), entry(i, 2)]);
+}
+
+describe("IV2SLS's robust Wald χ² past the largest double", () => {
+  it("is #NUM!, its p with it", () => {
+    const rows = spilledBeside(
+      `=IV2SLS(A1:A${OVERFLOW_ROWS},B1:C${OVERFLOW_ROWS},D1:D${OVERFLOW_ROWS},D1:D${OVERFLOW_ROWS},FALSE,FALSE,"robust")`,
+      overflowRows(),
+    );
+    const at = (name: string): CellValue | undefined => rows.find((row) => row[0] === name)?.[1];
+    assert.equal(at("Wald chi2"), "#NUM!");
+    assert.equal(at("Prob (Wald chi2)"), "#NUM!");
+  });
+});
