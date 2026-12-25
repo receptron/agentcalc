@@ -4,7 +4,7 @@
  * it for its first error cell, its height, one row, and its complete numeric rows (completeRows.ts). Pure.
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { cellAt, type SparseGrid } from "../sparseCells";
 import type { CellArray, CellValue } from "../types";
 import { completeRows, firstErrorCell, isTooLargeToLayOut, type CompleteRows } from "./completeRows";
@@ -103,3 +103,11 @@ function sparseCompleteRows(block: SparseGrid, skipped: number): CompleteRows | 
 /** The block's complete numeric rows below its first `skipped` rows; its first error cell is the answer. */
 export const blockCompleteRows = (block: CellBlock, skipped = 0): CompleteRows | SpreadsheetError =>
   isSparse(block) ? sparseCompleteRows(block, skipped) : completeRows(block.slice(skipped));
+
+/** A block too large to lay out read as a table of numbers: its first error cell, then #VALUE! for a place holding no
+ *  number (a blank at every place no cell is kept), else #NUM!, the cap's answer, for numbers it could not lay out. */
+export function storedNumberTableRefusal(block: SparseGrid, isNumberCell: (cell: CellValue) => boolean): SpreadsheetError {
+  const error = block.values.find(isSpreadsheetErrorValue);
+  if (error !== undefined) return error;
+  return block.places.length === block.size && block.values.every(isNumberCell) ? NUM_ERROR : VALUE_ERROR;
+}

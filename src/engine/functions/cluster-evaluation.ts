@@ -4,19 +4,28 @@
  * and cluster-agreement-math.ts.
  */
 
-import { functionRegistry, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { finiteOrNum, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { AGREEMENT_METRICS, agreementScore, AVERAGE_METHODS } from "./cluster-agreement-math";
-import { CLUSTER_SCORES, clusterScore, labelledRows } from "./cluster-score-table-math";
+import { CLUSTER_SCORES, clusterScore, labelledCompleteRows } from "./cluster-score-table-math";
+import { blockCompleteRows } from "./cellBlock";
+import { oversizedCells } from "./pairSides";
+import { denseCells, type SparseCells } from "../sparseCells";
 import { labelClasses } from "./label-classes-math";
 import { labelsOf } from "./metric-pairs-math";
 import { metricPairsArg } from "./metricPairsArg";
 import { metricArg } from "./metric-arg";
-import { cellGrid } from "./table-args";
+import { cellGrid, cellGridUnlessOversized } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const METRIC_AT = 2;
 const OPTION_AT = 3;
+
+/** The labels in reading order, or the stored cells of a labelling too large to lay out. */
+function labelCells(args: string[], context: FunctionContext): SparseCells {
+  const stored = oversizedCells(requiredArg(context, args, 1), context);
+  return stored ?? denseCells(cellGrid(args, context, 1).flat());
+}
 
 // CLUSTER.SCORE(data, labels, [metric], [distance])
 const scoreHandler: FunctionHandler = (args, context) => {
@@ -24,7 +33,7 @@ const scoreHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(score)) return score;
   const metric = metricArg(args, context, OPTION_AT);
   if (isSpreadsheetErrorValue(metric)) return metric;
-  const paired = labelledRows(cellGrid(args, context, 0), cellGrid(args, context, 1).flat());
+  const paired = labelledCompleteRows(blockCompleteRows(cellGridUnlessOversized(args, context, 0)), labelCells(args, context));
   return isSpreadsheetErrorValue(paired) ? paired : clusterScore(paired, score, metric);
 };
 
