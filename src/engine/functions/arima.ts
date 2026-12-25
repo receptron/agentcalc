@@ -20,7 +20,6 @@ import {
   MAX_POINTS,
   ordersOf,
   seriesPoints,
-  storedSeriesPoints,
   trendAllowed,
   trendNames,
   TRENDS,
@@ -33,7 +32,7 @@ import type { ArimaData } from "./arima-start-math";
 import { arimaNames, forecastTable, residualCells, summaryTable, type FitSummary } from "./arima-table-math";
 import type { Matrix } from "./matrix-math";
 import { lineWithMissingArg } from "./series-fill";
-import { allRead, isGridReference, isLeftOut, numberCellsArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, isLeftOut, numberCellsArg, optionalNumberArg, referenceSize, tableArg, type Read } from "./table-args";
 import { isLineShape } from "./lineReference";
 import { alongSeries } from "./time-series";
 import { wordArg } from "./wordArg";
@@ -45,29 +44,35 @@ const DEFAULT_HORIZON = 1;
 const PARTS = ["summary", "forecast", "residuals"] as const;
 type Part = (typeof PARTS)[number];
 
-/** The series' points and whether it lies in a row. */
+/** The series' points, how many places it has, and whether it lies in a row. A series longer than its reader takes
+ *  has a count and no points: every reader refuses it by its length or its missing places. */
 export interface Points {
   values: (number | null)[];
+  count: number;
   isRow: boolean;
 }
 
-/** A reference to a line longer than any fit runs over, read from its stored cells rather than laid out; null for any
- *  other argument, and for a sheet whose places not kept are not blank. */
-function longLinePoints(args: string[], context: FunctionContext): Read<Points> | null {
+/** A reference to a line of more than `longest` places that are not all kept, checked over its stored cells alone;
+ *  null for any other argument, and for a sheet whose places not kept are not blank. */
+function longLinePoints(args: string[], context: FunctionContext, longest: number): Read<Points> | null {
   const arg = args[0]?.trim() ?? "";
-  const stored = isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null;
-  if (!stored || stored.fillers || stored.size <= MAX_POINTS || !isLineShape(stored.size, stored.columns)) return null;
-  const values = storedSeriesPoints(stored);
-  return isSpreadsheetErrorValue(values) ? values : { values, isRow: stored.columns > 1 };
+  const size = referenceSize(arg);
+  if (!size || size.rows * size.columns <= longest) return null;
+  const stored = context.getSparseRangeValues?.(arg);
+  if (!stored || stored.fillers || stored.size <= longest || stored.places.length === stored.size) return null;
+  if (!isLineShape(stored.size, stored.columns)) return null;
+  const kept = seriesPoints(stored.values);
+  return isSpreadsheetErrorValue(kept) ? kept : { values: [], count: stored.size, isRow: stored.columns > 1 };
 }
 
-export function pointsArg(args: string[], context: FunctionContext): Read<Points> {
-  const long = longLinePoints(args, context);
+/** The series at the first argument; one longer than `longest` points is not laid out. */
+export function pointsArg(args: string[], context: FunctionContext, longest = MAX_POINTS): Read<Points> {
+  const long = longLinePoints(args, context, longest);
   if (long) return long;
   const line = lineWithMissingArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const values = seriesPoints(line.cells);
-  return isSpreadsheetErrorValue(values) ? values : { values, isRow: line.isRow };
+  return isSpreadsheetErrorValue(values) ? values : { values, count: values.length, isRow: line.isRow };
 }
 
 /** The series with every point a number: a blank or #N/A point is #VALUE!. */
@@ -75,7 +80,7 @@ export function completePointsArg(args: string[], context: FunctionContext): Rea
   const points = pointsArg(args, context);
   if (isSpreadsheetErrorValue(points)) return points;
   const values = points.values.filter((value): value is number => value !== null);
-  return values.length === points.values.length ? values : VALUE_ERROR;
+  return values.length === points.count ? values : VALUE_ERROR;
 }
 
 /** Whole orders at `at`, `fallback` when left out. */
@@ -129,8 +134,8 @@ export const fitted = (table: CellValue[][]): FormulaValue => (fitsInSheet(table
 const emptyRows = (count: number): Matrix => Array.from({ length: count }, (): number[] => []);
 
 /** The exogenous columns and their future rows (none when exog is left out); future rows without exog are #VALUE!. */
-function exogArgs(args: string[], context: FunctionContext, points: number, horizon: number): Read<{ exog: Matrix; future: Matrix }> {
-  if (isLeftOut(args, 4)) return isLeftOut(args, 5) ? { exog: emptyRows(points), future: emptyRows(horizon) } : VALUE_ERROR;
+function exogArgs(args: string[], context: FunctionContext, points: number, horizon: number): Read<{ exog: Matrix | null; future: Matrix }> {
+  if (isLeftOut(args, 4)) return isLeftOut(args, 5) ? { exog: null, future: emptyRows(horizon) } : VALUE_ERROR;
   const exog = regressorsArg(args, context, 4, points);
   if (isSpreadsheetErrorValue(exog) || isLeftOut(args, 5)) return isSpreadsheetErrorValue(exog) ? exog : { exog, future: [] };
   const future = regressorsArg(args, context, 5, horizon);
@@ -146,10 +151,11 @@ interface Prepared {
   names: string[];
 }
 
-function prepared(model: ModelArgs, trend: Trend, exog: Matrix, future: Matrix): Read<Prepared> {
+/** `exog` null: the model has no exogenous columns. */
+function prepared(model: ModelArgs, trend: Trend, exog: Matrix | null, future: Matrix): Read<Prepared> {
   // Every refusal below is #NUM! too, so a series past the bound is answered before each point's regressors are built.
-  if (model.points.values.length > MAX_POINTS) return NUM_ERROR;
-  const regressors = withTrend(trend, 0, exog);
+  if (model.points.count > MAX_POINTS) return NUM_ERROR;
+  const regressors = withTrend(trend, 0, exog ?? emptyRows(model.points.count));
   const spec = arimaSpecOf(model.order, model.seasonal, regressors[0]?.length ?? 0);
   if (isSpreadsheetErrorValue(spec)) return spec;
   const short = enoughPoints(model.points.values, leastPoints(spec));
@@ -190,7 +196,7 @@ const arimaHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trend)) return trend;
   const part = wordArg(args, context, 7, PARTS, "summary");
   if (isSpreadsheetErrorValue(part)) return part;
-  const exog = exogArgs(args, context, model.points.values.length, horizon);
+  const exog = exogArgs(args, context, model.points.count, horizon);
   if (isSpreadsheetErrorValue(exog)) return exog;
   const ready = prepared(model, trend, exog.exog, exog.future);
   return isSpreadsheetErrorValue(ready) ? ready : arimaAnswer(ready, part, model.points.isRow);
@@ -214,7 +220,7 @@ const arimaFilterHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(horizon)) return horizon;
   const trend = trendArg(args, context, 5, model.order, model.seasonal);
   if (isSpreadsheetErrorValue(trend)) return trend;
-  const ready = prepared(model, trend, emptyRows(model.points.values.length), emptyRows(horizon));
+  const ready = prepared(model, trend, null, emptyRows(horizon));
   return isSpreadsheetErrorValue(ready) ? ready : filterAnswer(ready, params);
 };
 

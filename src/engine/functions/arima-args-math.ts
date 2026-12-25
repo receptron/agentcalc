@@ -11,7 +11,6 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { armaStates, differencingStates, type ArimaSpec } from "./arima-model-math";
 import type { Matrix } from "./matrix-math";
-import type { SparseCells } from "../sparseCells";
 import { isMissing } from "./series-fill-math";
 import type { Read } from "./table-args";
 
@@ -37,17 +36,6 @@ export function seriesPoints(cells: readonly CellValue[]): Read<(number | null)[
   if (error !== undefined && isSpreadsheetErrorValue(error)) return error;
   if (!cells.every((cell) => isMissing(cell) || holdsNumber(cell))) return VALUE_ERROR;
   return cells.map((cell) => (isMissing(cell) ? null : toNumber(cell)));
-}
-
-/** seriesPoints of a line read as its stored cells: the same points, each place not kept a blank, so missing. */
-export function storedSeriesPoints(cells: SparseCells): Read<(number | null)[]> {
-  const kept = seriesPoints(cells.values);
-  if (isSpreadsheetErrorValue(kept)) return kept;
-  const points: (number | null)[] = new Array<number | null>(cells.size).fill(null);
-  cells.places.forEach((place, index) => {
-    points[place] = kept[index] ?? null;
-  });
-  return points;
 }
 
 /** `count` whole non-negative orders; a different count #VALUE!, a fraction or negative #NUM!. */
@@ -89,8 +77,9 @@ export const withTrend = (trend: Trend, first: number, exog: Matrix): Matrix => 
 export const leastPoints = (spec: ArimaSpec): number =>
   spec.d + spec.seasonalD * spec.period + spec.p + spec.q + (spec.seasonalP + spec.seasonalQ) * spec.period + 1 + spec.regressors;
 
-/** A series long enough for the model and within MAX_POINTS. */
-export function enoughPoints(points: readonly (number | null)[], least: number): SpreadsheetError | null {
+/** A series of `count` places, its points `points`, long enough for the model and within MAX_POINTS. */
+export function enoughPoints(points: readonly (number | null)[], least: number, count = points.length): SpreadsheetError | null {
+  if (count > MAX_POINTS) return NUM_ERROR;
   const known = points.filter((point) => point !== null).length;
-  return known >= least && points.length <= MAX_POINTS ? null : NUM_ERROR;
+  return known >= least ? null : NUM_ERROR;
 }
