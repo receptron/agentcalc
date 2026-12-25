@@ -4,6 +4,9 @@ import { excelFormMentionsMissingSheet, mentionsMissingSheet } from "../../src/e
 
 const SHEETS = ["Sheet1", "My Sheet"];
 
+// Past any recursion depth the runtime allows, so a walk back over spaces must not recurse.
+const LONG_SPACE_RUN = 12000;
+
 describe("mentionsMissingSheet", () => {
   it("finds a sheet the workbook lacks anywhere in the text", () => {
     [
@@ -45,5 +48,11 @@ describe("mentionsMissingSheet", () => {
   it("reads a formula as a cell holds it, quotes doubled and error literals whole", () => {
     assert.equal(excelFormMentionsMissingSheet('SUM(LEN("a""b"),XX!A1)', SHEETS), true);
     assert.equal(excelFormMentionsMissingSheet('LEN("\\")+LEN("XX!A1")+ISERROR(#CALC!)', SHEETS), false);
+  });
+
+  it("reads a long run of spaces before a sheet name without exhausting the stack", () => {
+    const spaced = `SUM(${" ".repeat(LONG_SPACE_RUN)}Sheet1!A1)`;
+    assert.equal(mentionsMissingSheet(spaced, SHEETS), false);
+    assert.equal(excelFormMentionsMissingSheet(spaced, SHEETS), false);
   });
 });

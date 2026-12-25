@@ -25,10 +25,15 @@ function endsSheetSpan(tokens: readonly FormulaToken[], at: number): boolean {
 
 /** The index of the last token before `index` that is not whitespace, -1 for none; walks back only over whitespace. */
 function solidBefore(tokens: readonly FormulaToken[], index: number): number {
-  const previous = index - 1;
-  const token = tokens[previous];
-  return token !== undefined && isWhitespace(token) ? solidBefore(tokens, previous) : previous;
+  let previous = index - 1;
+  while (isSpaceAt(tokens, previous)) previous -= 1;
+  return previous;
 }
+
+const isSpaceAt = (tokens: readonly FormulaToken[], at: number): boolean => {
+  const token = tokens[at];
+  return token !== undefined && isWhitespace(token);
+};
 
 /** Whether the token at `at` names INDIRECT, called or passed as a function, which names its reference in text. */
 const namesIndirectAt = (tokens: readonly FormulaToken[], at: number): boolean => tokens[at]?.kind === "word" && tokens[at]?.text.toUpperCase() === NAMING_CALL;

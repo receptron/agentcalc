@@ -165,6 +165,13 @@ describe("a choosing call deciding another", () => {
     const bound = (decision: string): string => `LET(x,IF(IF(${decision},A11:A11,A1),A11,A1),ISREF(x))`;
     assert.deepEqual(measured(bound("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${bound("u")})`));
   });
+
+  it("holds the draw inside a catcher deciding a choice, not the catcher's answer", () => {
+    ["IFERROR", "IFNA"].forEach((catcher) => {
+      const read = (decision: string): string => `ROW(IF(${catcher}(IF(${decision},A11:A11,A1),0),A11,A1))`;
+      assert.deepEqual(measured(read("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${read("u")})`), catcher);
+    });
+  });
 });
 
 describe("which choices decided by a draw are held", () => {

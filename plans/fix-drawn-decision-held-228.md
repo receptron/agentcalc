@@ -40,7 +40,9 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
   only when needed (`if_not_found`) left out; a picked argument that may answer anew is left to be evaluated as written.
 
 The decisions are drawn where the evaluation reads them eagerly, ahead of the formula's other calls and in the order
-written, as when bound by an outer `LET`. Left as before: a choice whose answers are calculations (`INDEX(…)`, a
+written, as when an outer `LET` binds each draw held: where a choice or a catcher decides another choice, that is the
+innermost draw (`ROW(IF(IFERROR(IF(RAND()<0.5,A11:A11,A1),0),A11,A1))` as `LET(u,RAND()<0.5,…)`), not the deciding
+call's answer. Left as before: a choice whose answers are calculations (`INDEX(…)`, a
 catcher, another choice, a LET) rather than references written, a draw in a branch, an `IFS`'s later conditions, a
 choice inside another choice's branch (#614), a formula naming a missing sheet (left to its readers, which decide the
 sheet before drawing where they check sheets first), a choice whose cases or later conditions are calculations, and a choice written as a range end (#606).
