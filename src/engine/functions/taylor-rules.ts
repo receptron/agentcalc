@@ -14,6 +14,7 @@ import {
   integratedSeries,
   isConstantSeries,
   lnSeries,
+  scaledLnSeries,
   multiplySeries,
   negateSeries,
   powerSeries,
@@ -219,6 +220,7 @@ export const RECOVERED_AS_ANSWER: Readonly<Record<string, SeriesRule>> = {
   COT: exactTangent(COT_RULE, COT_START.start, COT_START.rounding, COT_START.sign),
   SEC: exactSecant(SEC_RULE, TAN_START, secant),
   CSC: exactSecant(CSC_RULE, COT_START, cosecant),
+  LN: ([a]) => (a === undefined ? VALUE_ERROR : orNum(scaledLnSeries(a))),
 };
 
 /** LN(a)/LN(base). */
