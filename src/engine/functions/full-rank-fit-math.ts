@@ -5,9 +5,8 @@
  * the estimator's own scale.
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { inverseNormal, scoreCovariance, type ScoreRule } from "./cluster-hac-covariance-math";
-import { scaledWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 import type { ScoreSource } from "./exact-scores-math";
 import { orthogonalise, unitUpperInverse } from "./linest-math";
 import { dot, projectedOut } from "./projection";
@@ -40,25 +39,21 @@ export const residualsOf = (ys: readonly number[], columns: readonly number[][],
 
 const scaled = (matrix: number[][], factor: number): number[][] => matrix.map((row) => row.map((value) => value * factor));
 
-/** (XᵀX)⁻¹ times Σe²/`divisor` for unadjusted; the sandwich of the scores (summed per group when
- *  clustered) for the rest, unscaled, its exact scores from `source`. */
+/** (XᵀX)⁻¹ times Σe²/`divisor` for unadjusted; the sandwich of the scores (summed per group when clustered) times
+ *  `scale` for the rest, its exact scores from `source` and `scale` taken into their sums before they round, so a
+ *  variance the scale lifts above the subnormal floor is not lost there first. */
 export function baseCovariance(
   design: number[][],
   residuals: readonly number[],
   withConstant: boolean,
   type: PanelCovariance,
-  divisor: number,
-  source: ScoreSource,
+  { divisor, source, scale = 1 }: { divisor: number; source: ScoreSource; scale?: number },
 ): Read<number[][]> {
   if (type.kind === "unadjusted") return scaled(inverseNormal(design, withConstant), dot([...residuals], [...residuals]) / divisor);
   const rule: ScoreRule =
     type.kind === "robust" ? { kind: "hac", maxLags: 0, corrected: false } : { kind: "cluster", groups: type.groups, count: type.count, corrected: false };
-  return scoreCovariance(design, residuals, withConstant, rule, source);
+  return scoreCovariance(design, residuals, withConstant, rule, source, scale);
 }
-
-/** A covariance times a factor, its error and the covariance its Wald test reads scaled alike. */
-export const scaledCovariance = (covariance: Read<WaldCovariance>, factor: number): Read<WaldCovariance> =>
-  isSpreadsheetErrorValue(covariance) ? covariance : scaledWaldCovariance(covariance, factor);
 
 /** 1 − Σe² over the total sum of squares, about the mean with a constant (Σy² without); a total of 0
  *  is #NUM!. */
