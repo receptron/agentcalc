@@ -36,8 +36,9 @@ const BOTH_VARYING = { base: false, exponent: false };
 const START_POWERS = [0, 1, 2];
 const LONGEST = 6;
 
+// The gap is divided by the tolerance, exactly, as a product with a small reference could round up on the subnormal grid.
 const isClose = (value: unknown, reference: number): boolean =>
-  typeof value === "number" && Math.abs(value - reference) <= RELATIVE_TOLERANCE * Math.abs(reference);
+  typeof value === "number" && Math.abs(value - reference) / RELATIVE_TOLERANCE <= Math.abs(reference);
 
 /** Every coefficient within the route's limit of mpmath's; a case with one outside the normal doubles is another route's. */
 function assertCancelCase({ formula, coefficients }: CancelCase): void {
@@ -65,6 +66,16 @@ describe("TAYLOR's correction of a variable power, and where it stops", () => {
   it("keeps the plain coefficients bit for bit where the factored route agrees with them", () => {
     const plain = power([1e-100, 1, 0], [2, 1, 0], BOTH_VARYING);
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,POWER(1E-100+x,2+x)),0,2)", [[0]]), plain);
+  });
+
+  it("keeps a plain series exactly at the cutoff, and replaces all of one a step past it", () => {
+    const [base, exponent] = [
+      [1, 1],
+      [1, 1],
+    ];
+    assert.deepEqual(recoveredVariablePower(base, exponent), [1, 1]);
+    assert.equal(correctedVariablePower(base, exponent, [1 + 2 ** -45, 1 + SHOWN_WRONG]), null);
+    assert.deepEqual(correctedVariablePower(base, exponent, [1 + 2 ** -45, 1 + SHOWN_WRONG + Number.EPSILON]), [1, 1]);
   });
 
   it(`answers an ordinary series from the factored route only where that route shows the plain one off (seed ${SEED})`, () => {
