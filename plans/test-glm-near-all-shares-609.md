@@ -10,5 +10,6 @@ which is the fix the issue proposed. The fits agree with statsmodels' to the pre
 ## Change (test only)
 
 `tests/engine/test_glmShares.ts` pins the case: under logit and probit the fit is the complement's (successes 1, 2, 4)
-mirrored, coefficients negated and errors equal, within the share rounding; under cloglog it is a finite fit. Red at
-2af58ba69, green on main.
+mirrored, coefficients negated and errors equal, within the share rounding; under cloglog it is a finite fit. Every
+fit must answer four finite numbers, so any one link answering `#NUM!` fails it. Red at 2af58ba69 (all three
+`#NUM!`) and at the parent of c464161f5 (logit alone `#NUM!`), green on main.

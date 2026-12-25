@@ -152,11 +152,14 @@ const SHORT_TRIALS = 1e8;
 const SHORT_BY = [1, 2, 4];
 const MIRROR_TOLERANCE = 1e-7;
 
-/** The constant's and the slope's coefficient and error for successes `successes` of SHORT_TRIALS at x = 0, 1, 2. */
+/** The constant's and the slope's coefficient and error for successes `successes` of SHORT_TRIALS at x = 0, 1, 2,
+ *  failing unless all four are finite numbers. */
 function shortFit(link: string, successes: readonly number[]): number[] {
   const rows = successes.map((count, x) => [count, x, SHORT_TRIALS]);
   const table = spilledBeside(`=GLM(A1:A3,B1:B3,"binomial","${link}",,,,C1:C3)`, rows);
-  return ["const", "x1"].flatMap((name) => (table.find((row) => row[0] === name) ?? []).slice(1, 3).map(Number));
+  const cells = ["const", "x1"].flatMap((name) => (table.find((row) => row[0] === name) ?? [name]).slice(1, 3));
+  assert.ok(cells.length === 4 && cells.every((cell) => typeof cell === "number" && Number.isFinite(cell)), `${link}: ${JSON.stringify(table)}`);
+  return cells.map(Number);
 }
 
 describe("GLM's rows each a few successes short of all their trials", () => {
@@ -174,10 +177,9 @@ describe("GLM's rows each a few successes short of all their trials", () => {
         assert.ok(Math.abs(value - (mirrored[at] ?? Number.NaN)) <= MIRROR_TOLERANCE * Math.abs(mirrored[at] ?? 0), `${link} ${at}: ${value}`),
       );
     });
-    const cloglog = shortFit(
+    shortFit(
       "cloglog",
       SHORT_BY.map((short) => SHORT_TRIALS - short),
     );
-    assert.ok(cloglog.length === 4 && cloglog.every(Number.isFinite), JSON.stringify(cloglog));
   });
 });
