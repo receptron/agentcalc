@@ -67,6 +67,30 @@ describe("a choice decided by a LET name bound to one value", () => {
   });
 });
 
+// Readers of a choice picking a volatile answer beside a range answer.
+const RANGE_READERS: readonly ((choice: string) => string)[] = [
+  (choice) => `ROWS(${choice})`,
+  (choice) => `COUNTA(TRIMRANGE(${choice}))`,
+  (choice) => `SUMIF(A1:A12,">0",${choice})`,
+  (choice) => `SORT(${choice})`,
+  (choice) => `ISREF(${choice})`,
+  (choice) => `ROWS(${choice}+0)`,
+  (choice) => `INDEX(${choice},1)`,
+  (choice) => `TOCOL(${choice})`,
+  (choice) => `ROWS(TAKE(${choice},5))`,
+  (choice) => `MATCH(0.3,${choice},0)`,
+];
+
+describe("a choice decided by a drawn LET name, picking a volatile answer beside a range", () => {
+  it("reads the volatile answer once, as the literal decision does, after the name's own draw", () => {
+    RANGE_READERS.forEach((reader) => {
+      const literal = measured(`=${reader("SWITCH(1,1,RAND(),A1:A12)")}`);
+      const formula = `=LET(t,RANDBETWEEN(1,1),${reader("SWITCH(t,1,RAND(),A1:A12)")})`;
+      assert.deepEqual(measured(formula), { answer: literal.answer, draws: literal.draws + 1 }, formula);
+    });
+  });
+});
+
 describe("a choice decided by a LET that draws", () => {
   it("reads as before: its decider is not drawn again by the choice's own reading", () => {
     assert.deepEqual(measured("=ROWS(IF(LET(u,RAND(),u>0.5)*1,{1;2;3},{1;2}))"), { answer: 3, draws: 2 });

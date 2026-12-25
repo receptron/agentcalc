@@ -295,12 +295,12 @@ function keptCalls(operands: ArrayOperand[], tables: OperandTable[], keep: KeepO
   return null;
 }
 
-/** Whether every deciding operand of a choosing call is among those `read` and is a call that answered one value, not an
- *  array: the choice then answers its chosen argument whole, as Excel does, and its other arguments are not read here. */
+/** Whether every deciding operand of a choosing call is among those `read` and answered one value, read for its shape
+ *  (`decidingCallValue`): the choice then answers its chosen argument whole, as Excel does, and the arguments after its
+ *  deciders are not read here. */
 function decidedByOneValue(operands: readonly ArrayOperand[], read: readonly OperandTable[]): boolean {
   const deciding = operands.flatMap((operand, index) => (operand.decides === true ? [index] : []));
-  const answersOne = (index: number): boolean => operands[index]?.kind === "call" && read[index]?.answersOneValue === true;
-  return deciding.length > 0 && deciding.every((index) => index < read.length && answersOne(index));
+  return deciding.length > 0 && deciding.every((index) => read[index]?.answersOneValue === true);
 }
 
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */

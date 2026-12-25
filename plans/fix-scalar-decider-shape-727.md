@@ -1,4 +1,4 @@
-# Fix: a choice decided by a LET name answering one value answers the chosen argument's shape (#727)
+# Fix: a choice decided by a LET name answering one value answers the chosen argument whole (#727, #732)
 
 ## Symptom
 
@@ -6,7 +6,9 @@
 bound to any computed value is held as `LET.VALUE(n)`, a call that may answer a table, so `liftedOperands` lifts the
 choice over every argument. The lift then pairs up the branches (3 rows and 2), and reads the branch the choice does not
 take (`IF(t,RANDARRAY(3),RANDARRAY(2))` draws both). A choice decided by a draw is held the same way
-(`heldDecisions.ts`), so `=ROWS(IF(RAND()>0.5,A1:A3,SEQUENCE(2)))` answered 3 too.
+(`heldDecisions.ts`), so `=ROWS(IF(RAND()>0.5,A1:A3,SEQUENCE(2)))` answered 3 too. The same lift read a volatile answer once for each
+cell of a range answer beside it, and answered the range's shape (#732:
+`=LET(t,RANDBETWEEN(1,1),ROWS(SWITCH(t,1,RAND(),A1:A12)))`).
 
 ## Rule
 
@@ -31,4 +33,5 @@ take (`IF(t,RANDARRAY(3),RANDARRAY(2))` draws both). A choice decided by a draw 
 
 `tests/engine/test_heldDeciderShape.ts`: a generated property (bindings × choices × readers) that a LET name bound to
 one value answers and draws as the value written in its place; pinned shapes; a drawn decider equal to LET; one-cell
-arrays still lifted.
+arrays still lifted; #732's readers (ROWS, TRIMRANGE, SUMIF, SORT, ISREF, `+0`, INDEX, TOCOL, TAKE, MATCH) equal to the
+literal decision plus the name's own draw; a deciding LET that draws, as before.
