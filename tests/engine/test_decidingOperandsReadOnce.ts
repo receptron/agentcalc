@@ -170,7 +170,15 @@ describe("a choice a choosing call chooses is read once by the list readers foll
       assert.deepEqual(drawnBelow(`=SUM(${outer})`, [LOW, HIGH]), once([[2]]), outer);
       assert.deepEqual(drawnBelow(`=AVERAGE(${outer})`, [HIGH, LOW]), once([[2]]), outer);
       assert.deepEqual(drawnBelow(`=MAX(${outer},0)`, [LOW, HIGH]), once([[1]]), outer);
-      assert.deepEqual(drawnBelow(`=XOR(${outer})`, [LOW, HIGH]), once([[false]]), outer);
+    });
+  });
+
+  it("XOR answers from the first table, from one draw", () => {
+    const zeroOrOne = "IF(RANDARRAY(1,A2)<0.2,1,0)";
+    const MIXED: CellArray = [[0.1, 0.9]];
+    [`IF(TRUE,${zeroOrOne},0)`, `CHOOSE(2,0,${zeroOrOne})`].forEach((outer) => {
+      assert.deepEqual(drawnBelow(`=XOR(${outer})`, [MIXED, HIGH]), once([[true]]), outer);
+      assert.deepEqual(drawnBelow(`=XOR(${outer})`, [HIGH, MIXED]), once([[false]]), outer);
     });
   });
 
