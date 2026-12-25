@@ -78,7 +78,7 @@ describe("isDrawnValue", () => {
 });
 
 describe("isDrawnValue of a LET", () => {
-  it("takes a LET whose values and calculation can answer only values, its names bound before read as values", () => {
+  it("takes a LET written only with built-in calls, logicals, numbers, operators and its names bound before as values", () => {
     ["LET(z,RANDARRAY(2),z)", " LET(x, RAND(), y, x*2, x+y) ", 'LET(x,1,RAND()+x&"x")'].forEach((text) => assert.equal(isDrawnValue(text), true, text));
     [
       "LET(z,A1:A2,z+RAND())",
@@ -101,8 +101,12 @@ describe("isDrawnValue of a LET", () => {
       "(LET(z,RAND(),z))",
       "LET(A1,RAND(),A1)",
       "LET(z,RAND())",
+      "LET(x,RAND(),x+A1)",
+      "LET(x,RAND(),MAP(x,Z9))",
+      "LET(x,RAND(),IFERROR(1x,x))",
+      "LET(ß,RAND(),IFERROR(1ß,ß))",
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
-    ["LET(x,RAND(),K((A1,A2))+x)", "LET(x,K(A1),y,RAND(),x+y)"].forEach((text, at) => assert.equal(withK(text), at === 1, text));
+    ["LET(x,RAND(),K((A1,A2))+x)", "LET(x,K(),y,RAND(),x+y)", "LET(x,RAND(),MAP(x,K))"].forEach((text) => assert.equal(withK(text), false, text));
   });
 });
 
@@ -118,5 +122,7 @@ describe("letBoundParts", () => {
       assert.equal(letBoundParts(`LET(x,RAND(),K(${before}LET(x,A2,x)))`), null, before),
     );
     assert.equal(letBoundParts("LET(x,1,#N/A/x)"), null);
+    assert.equal(letBoundParts("LET(x,1,1x)"), null);
+    assert.deepEqual(letBoundParts("LET(x,1,y,TRUE,x+y*{1;2})"), ["1", "TRUE", "0+0*{1;2}"]);
   });
 });

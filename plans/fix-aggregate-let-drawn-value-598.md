@@ -18,17 +18,24 @@ calculation, each with the names bound before it written as a number of the name
 - its calculation, the names read as values, passes the existing value check;
 - every part, the names read as values, draws only through calls it writes.
 
-A part is turned away, and the whole text with it, when a name the LET binds is written there called, as a sheet or
-range start, or before its binding; when it writes a `LET` of its own; or when it is written empty. Names must be
-distinct valid names, and the call within the count `LET` takes. The split is permitted only when the name scan reads
-every call the draw scan reads (a call after `:`, `#`, `!`, `$` or an error literal turns it away) and no bound name is
-left written after the substitution (`#N/A/x`); this refuses some safe texts, which read every argument as before.
+The split is permitted only for a `LET` written in a narrow grammar, and every other text reads every argument as
+before (this refuses some safe texts, by choice):
 
-An argument that draws nothing keeps the check on its whole text, so a `LET` there reads every argument as before.
+- outside its string literals it writes only ASCII letters, digits, `_`, `.`, spaces, operators, brackets, braces, `,`
+  and `;`, so no reference sign (`:`, `#`, `!`, `$`) and no error literal;
+- every name in a part is a name the `LET` binds, written bare after its binding, a built-in function called (not
+  `LET`), or `TRUE`/`FALSE`: no reference, no workbook function, no callback by name;
+- the name scan reads every call the draw scan reads, and no bound name is left written after the substitution (`1x`);
+- the names are distinct valid names, no part is empty, and the call is within the count `LET` takes.
+
+An argument that writes no draw keeps the check on its whole text, so a `LET` there reads every argument as before.
+A `LET` writing a draw it may not reach (`LET(x,1,IF(TRUE,x,RAND()))`) is bound once like any other argument that
+writes one.
 
 ## Scope
 
-Only the `LET` row of #598. The other shapes listed there (`MAP`/`BYROW` callbacks, reference calls around a draw,
+Only the `LET` row of #598. The other shapes listed there (`MAP`/`BYROW` callbacks, calls answering a reference
+around a draw (`INDEX` over values is a value),
 ranges in arithmetic, `SPARKLINE`, unions, LAMBDA calls, Database functions, empty arguments, deep nesting, samplers)
 stay turned away. A `LET` binding a reference (`LET(x,A1:A2,x+RAND())`, `LET(x,A1,…)`) stays turned away too.
 
@@ -38,5 +45,6 @@ The comparison with an outer `LET` holds for `AGGREGATE`'s function and options 
 
 - `tests/engine/test_aggregateDrawnValues.ts`: accepted and turned-away `LET` texts.
 - `tests/engine/test_aggregateDrawnTables.ts`: answers and draws equal to the outer `LET` binding, for functions
-  2, 3, 9 with options 4 and 6 and every argument shape there, and a workbook function inside the `LET`.
+  2, 3, 9 with options 4 and 6 and every argument shape there; texts outside the grammar (a workbook function,
+  a callback, a sampler, a call or name after an error, range or spill sign) pinned at main's answers and draws.
 - Old against new `isDrawnValue` and `drawnPlaces` over generated texts: identical for every text not led by `LET`.

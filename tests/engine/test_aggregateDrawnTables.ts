@@ -99,7 +99,6 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
   it("binds a drawing LET argument as an outer LET binds it, its names read as values", () => {
     const LET_DRAWN = ["LET(x,RAND(),x)", "LET(x,RANDARRAY(2),y,x*2,x+y)", "LET(x,RAND(),SEQUENCE(3)*x)", 'LET(x,RAND(),IF(x>0.5,"t",x))', "LET(x,1,RAND()+x)"];
     [2, 3, 9].forEach((fn) => [4, 6].forEach((options) => LET_DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).forEach(assertAsBound))));
-    assert.deepEqual(withWorkbookDraw("=AGGREGATE(9,4,A1:A4,LET(x,K(),x+1))"), withWorkbookDraw("=LET(k,LET(x,K(),x+1),AGGREGATE(9,4,A1:A4,k))"));
   });
 
   it("reads every argument as before beside a LET that draws nothing, or one binding a reference", () => {
@@ -177,6 +176,13 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
 });
 
 describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
+  it("reads every argument as before beside a LET calling a sampler", () => {
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),SAMPLE({1;2;3;4},2)))")),
+      { answer: 17, draws: 2 },
+    );
+  });
+
   it("reads every argument as before beside a LET whose call or name follows an error, a range or a spill sign", () => {
     ["#N/A/LET(x,1,x)", "#N/A/ LET(x,1,x)"].forEach((hidden) =>
       assert.deepEqual(
@@ -185,18 +191,21 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
         hidden,
       ),
     );
-    assert.deepEqual(
-      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(#N/A/LAMBDA(x),x)))")),
-      { answer: 12.8, draws: 2 },
-    );
-    // Spaced from the error, the uncalled LAMBDA is written as #VALUE! before the call, and the LET binds as LET does.
-    assertAsBound(["AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(#N/A/ LAMBDA(x),x)))", "LET(q,LET(x,RAND(),IFERROR(#N/A/ LAMBDA(x),x)),AGGREGATE(9,4,A1:A2,q))"]);
-    ["K(A1:LET(x,A2,x))", "K(A1:LAMBDA(x))", "K(A1:SPARKLINE({1,2}))", "K(A1:RAND(1))", "K(A1#/LET(x,1,x))"].forEach((hidden) =>
+    ["#N/A/LAMBDA(x)", "#N/A/ LAMBDA(x)"].forEach((hidden) =>
       assert.deepEqual(
-        withScriptedDraws(SCRIPT, () => withWorkbookDraw(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),${hidden}))`)),
-        { answer: [32, 2], draws: 2 },
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(${hidden},x)))`)),
+        { answer: 12.8, draws: 2 },
         hidden,
       ),
+    );
+    // A workbook function, called or handed as a callback, reads every argument as before.
+    ["K()", "MAP(x,K)", "BYROW(x,K)", "K(A1:LET(x,A2,x))", "K(A1:LAMBDA(x))", "K(A1:SPARKLINE({1,2}))", "K(A1:RAND(1))", "K(A1#/LET(x,1,x))"].forEach(
+      (hidden) =>
+        assert.deepEqual(
+          withScriptedDraws(SCRIPT, () => withWorkbookDraw(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),${hidden}))`)),
+          { answer: [32, 2], draws: 2 },
+          hidden,
+        ),
     );
   });
 });
