@@ -8,7 +8,7 @@ import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
-import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
@@ -25,6 +25,8 @@ import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrac
 import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { answersAlikeReadAhead } from "./referenceCalls";
+import { blankedLiterals } from "./percentOperator";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
@@ -117,28 +119,18 @@ function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | 
 /** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
 function chosenReferenceBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
-  const reference = chosenReferenceOrErrorBy(text, referenceOf);
-  return reference === null || !isSoleReference(reference) ? null : reference;
-}
-
-/** `chosenReferenceBy`, or the error code finding the reference failed with, which is the error the call answers. Only
- *  a call naming no sheet hands its error: one naming a sheet the workbook lacks fails the whole formula instead. */
-function chosenReferenceOrErrorBy(text: string, referenceOf: ReferenceOf): string | null {
   const call = callParts(text);
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
   const reference = referenceOf(text);
-  if (reference === null || isSoleReference(reference)) return reference;
-  return isSpreadsheetError(reference) && !text.includes(SHEET_MARK) ? reference : null;
+  return reference === null || !isSoleReference(reference) ? null : reference;
 }
 
-// What sets a sheet's name before a reference.
-const SHEET_MARK = "!";
-
-/** `referenceOf` finding each text's reference once: a call it decides ahead answers alike, so finding it again only
- *  calculates its arguments again. */
+/** `referenceOf` finding the reference of a text that answers alike when calculated again only once; any other text,
+ *  one handing a draw or a workbook function to a helper by name included, is found each time as before. */
 function foundOnce(referenceOf: ReferenceOf): ReferenceOf {
   const found = new Map<string, string | null>();
   return (text) => {
+    if (!answersAlikeReadAhead(text, blankedLiterals(text))) return referenceOf(text);
     if (!found.has(text)) found.set(text, referenceOf(text));
     return found.get(text) ?? null;
   };
@@ -153,11 +145,11 @@ function slicedReferenceBy(text: string, context: EvaluatorContext): string | nu
 }
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
- *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers, each found once; the
- *  error code finding it failed with; null for anything else. */
+ *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
+ *  anything else. Both probes share one `foundOnce` finder. */
 function referenceAnsweredBy(text: string, context: EvaluatorContext): string | null {
   const referenceOf = foundOnce(boundReferenceOf(context));
-  return blankChosenBy(text, context, referenceOf) ?? letRangeBy(text, context) ?? chosenReferenceOrErrorBy(text, referenceOf);
+  return blankChosenBy(text, context, referenceOf) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
 }
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
