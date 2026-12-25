@@ -19,7 +19,7 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { keepReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -250,6 +250,19 @@ function trimModeAt(args: string[], index: number, context: EvaluatorContext): T
   return trimModeOf(value) ?? VALUE_ERROR;
 }
 
+/** `trimModeAt` in a scope of its own, so a mode written like the range does not take what the range's reading kept. */
+function scopedTrimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
+  enterReadAheadArgument(context.currentCell, args[index] ?? "");
+  try {
+    return trimModeAt(args, index, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+/** A mode with no call in it (left out, or no `(` but in a quoted sheet name) can take nothing and needs no scope. */
+const callsNothing = (mode: string | undefined): boolean => mode === undefined || !mode.includes("(") || isSoleReference(mode.trim());
+
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
 const filledOn =
   (bounds: RangeBounds, context: EvaluatorContext) =>
@@ -258,7 +271,9 @@ const filledOn =
 
 /** TRIMRANGE's trim modes, rows then columns, or the first error of them. */
 export function trimRangeModes(args: string[], context: EvaluatorContext): [TrimMode, TrimMode] | SpreadsheetError {
-  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
+  // Chosen here, not in a helper, so a chain of cells through a mode that calls nothing costs no extra frame.
+  const rowMode = callsNothing(args[1]) ? trimModeAt(args, 1, context) : scopedTrimModeAt(args, 1, context);
+  const colMode = callsNothing(args[2]) ? trimModeAt(args, 2, context) : scopedTrimModeAt(args, 2, context);
   if (isSpreadsheetErrorValue(rowMode)) return rowMode;
   return isSpreadsheetErrorValue(colMode) ? colMode : [rowMode, colMode];
 }

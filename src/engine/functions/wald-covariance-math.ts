@@ -1,19 +1,28 @@
 /**
- * A robust covariance and the covariance its Wald test reads. Where the variances come from the exact scores
- * (exact-scores-math.ts), the Wald test still reads the doubles' covariance, as before #525: inverting the exact
- * scores' rounded Gram matrix can move an F far from its value where the block is near singular, and the doubles'
- * arithmetic decides which blocks have no inverse. Pure.
+ * A robust covariance and what its Wald test reads. Where the variances come from the exact scores
+ * (exact-scores-math.ts), the Wald test reads those scores' numerators (exact-wald-math.ts), so the tested block's
+ * singularity and bᵀV⁻¹b are decided without rounding; past that route's work budget it reads the doubles' covariance,
+ * as before. Pure.
  */
 
-/** A covariance and, where its variances come from the exact scores, the doubles' covariance the Wald test reads. */
-export type WaldCovariance = number[][] & { readonly forWald?: number[][] };
+import type { ExactWald } from "./exact-wald-math";
 
-/** The exact scores' covariance, carrying the doubles' one for the Wald test. */
-export const withWaldCovariance = (exact: number[][], doubles: number[][]): WaldCovariance => Object.assign(exact, { forWald: doubles });
+/** A covariance and, where its variances come from the exact scores, the doubles' covariance and the exact scores the
+ *  Wald test reads. */
+export type WaldCovariance = number[][] & { readonly forWald?: number[][]; readonly exactWald?: ExactWald };
 
-/** The covariance the Wald test reads. */
+/** The exact scores' covariance, carrying the doubles' one and the exact scores for the Wald test. */
+export const withWaldCovariance = (exact: number[][], doubles: number[][], wald: ExactWald): WaldCovariance =>
+  Object.assign(exact, { forWald: doubles, exactWald: wald });
+
+/** The covariance the doubles' Wald test reads. */
 export const waldCovarianceOf = (covariance: WaldCovariance): number[][] => covariance.forWald ?? covariance;
 
-/** Both covariances transformed alike, as a positive factor or a change of units does. */
-export const mappedWaldCovariance = (covariance: WaldCovariance, map: (matrix: number[][]) => number[][]): WaldCovariance =>
-  covariance.forWald === undefined ? map(covariance) : withWaldCovariance(map(covariance), map(covariance.forWald));
+const timesFactor = (matrix: number[][], factor: number): number[][] => matrix.map((row) => row.map((value) => value * factor));
+
+/** Both covariances, and the exact scores' factor, times a positive factor. */
+export function scaledWaldCovariance(covariance: WaldCovariance, factor: number): WaldCovariance {
+  const { forWald, exactWald } = covariance;
+  if (forWald === undefined || exactWald === undefined) return timesFactor(covariance, factor);
+  return withWaldCovariance(timesFactor(covariance, factor), timesFactor(forWald, factor), { ...exactWald, factor: exactWald.factor * factor });
+}

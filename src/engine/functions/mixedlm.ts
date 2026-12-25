@@ -6,17 +6,17 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { cellIdentity } from "./array-functions-math";
 import { sortedLabels } from "./classification-metrics-math";
-import { firstErrorCell } from "./completeRows";
 import { longData } from "./long-data-math";
 import type { Label } from "./metric-pairs-math";
 import { fitMixed, type MixedFit } from "./mixedlm-fit-math";
 import type { MixedDesign } from "./mixedlm-likelihood-math";
 import { mixedTable, randomEffectsTable, type MixedNames } from "./mixedlm-table-math";
-import { booleanArg, cellGrid, isLeftOut } from "./table-args";
+import { booleanArg, cellGridUnlessOversized, isLeftOut } from "./table-args";
+import { blockFirstError, blockHeight, isSparse, type CellBlock } from "./cellBlock";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -43,16 +43,21 @@ function groupMembers(labels: readonly Label[]): { order: Label[]; members: numb
 /** The tables of known_y (a column), known_x, groups (a column) and random_x, and has_header: the first
  *  error cell in argument order (header rows included), then has_header's error, then the heights equal
  *  (#N/A else) and y and groups single columns (#VALUE! else). */
-function readGrids(args: string[], context: FunctionContext): Read<{ grids: CellValue[][][]; hasHeader: boolean }> {
-  const grids = [0, 1, 2].map((index) => cellGrid(args, context, index));
-  const all = isLeftOut(args, RANDOM_AT) ? grids : [...grids, cellGrid(args, context, RANDOM_AT)];
-  const failed = all.map(firstErrorCell).find((error) => error !== undefined);
+function readGrids(args: string[], context: FunctionContext): Read<{ grids: CellBlock[]; hasHeader: boolean }> {
+  const grids = [0, 1, 2].map((index) => cellGridUnlessOversized(args, context, index));
+  const all = isLeftOut(args, RANDOM_AT) ? grids : [...grids, cellGridUnlessOversized(args, context, RANDOM_AT)];
+  const failed = all.map(blockFirstError).find((error) => error !== undefined);
   if (failed) return failed;
   const hasHeader = booleanArg(args, context, HEADER_AT);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  if ([all[0], all[2]].some((grid) => grid?.some((row) => row.length !== 1))) return VALUE_ERROR;
-  return all.every((grid) => grid.length === all[0]?.length) ? { grids: all, hasHeader } : NA_ERROR;
+  if ([all[0], all[2]].some((grid) => grid !== undefined && !isOneColumn(grid))) return VALUE_ERROR;
+  return all.every((grid) => blockHeight(grid) === blockHeight(all[0] ?? [])) ? { grids: all, hasHeader } : NA_ERROR;
 }
+
+/** Whether every row of the block is one cell wide; a block too large to lay out never is. */
+const isOneColumn = (grid: CellBlock): boolean => !isSparse(grid) && grid.every((row) => row.length === 1);
+
+const isLaidOut = (grids: readonly CellBlock[]): grids is CellValue[][][] => !grids.some(isSparse);
 
 const namesFrom = (header: readonly CellValue[] | undefined, count: number, prefix: string, hasHeader: boolean): CellValue[] =>
   Array.from({ length: count }, (_, index) => (hasHeader ? (header?.[index] ?? "") : `${prefix}${index + 1}`));
@@ -90,6 +95,7 @@ function model(args: string[], context: FunctionContext): Read<Model> {
   const { grids, hasHeader } = readArguments;
   const reml = booleanArg(args, context, REML_AT, true);
   if (isSpreadsheetErrorValue(reml)) return reml;
+  if (!isLaidOut(grids)) return NUM_ERROR;
   const read = designOf(
     grids.map((grid) => (hasHeader ? grid.slice(1) : grid)),
     reml,

@@ -42,6 +42,9 @@ export function blockCellAt(block: CellBlock): (row: number, column: number) => 
   return (row, column) => at(row * block.columns + column);
 }
 
+/** How many places the block has read as one line, its blanks included. */
+export const blockCount = (block: CellBlock): number => (isSparse(block) ? block.size : block.reduce((count, row) => count + row.length, 0));
+
 /** The block's cells in reading order, without the blank places a sparse block does not keep. */
 export const blockKeptCells = (block: CellBlock): CellValue[] => (isSparse(block) ? [...block.values] : block.flat());
 

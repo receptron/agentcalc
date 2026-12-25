@@ -7,7 +7,16 @@
  */
 
 import { bitLength } from "./dyadic-sum-math";
-import { columnBits, exactDesign, isExactWorkAffordable, sumOfProducts, wholeColumn, type ExactScoreInputs, type WholeColumn } from "./exact-scores-math";
+import {
+  columnBits,
+  exactDesign,
+  isExactWorkAffordable,
+  sumOfProducts,
+  wholeColumn,
+  type ExactDesign,
+  type ExactScoreInputs,
+  type WholeColumn,
+} from "./exact-scores-math";
 
 /** y, the exogenous columns (the constant's among them), the endogenous columns and the excluded instruments. */
 export interface IvColumns {
@@ -66,14 +75,20 @@ export function ivInputs(data: IvColumns, sumRows: number): ExactScoreInputs | n
   const projections = scaledProjections(z, x, instruments.adjugate, count);
   const exact = exactDesign(projections);
   if (exact === null) return null;
-  const y = wholeColumn(data.ys);
-  const solution = exact.adjugate.map((row) =>
-    sumOfProducts(
-      row,
-      projections.map((column) => sumOfProducts(column.integers, y.integers)),
-    ),
-  );
-  const fitted = combined(x, solution, count);
-  const integers = y.integers.map((value, i) => instruments.determinant * (exact.determinant * value - instruments.determinant * (fitted[i] ?? 0n)));
-  return { exact, factors: { integers, power: y.power, denominator: exact.determinant } };
+  return { exact, ...structuralFit(exact, x, wholeColumn(data.ys), instruments.determinant) };
+}
+
+/** The structural residuals' factors, d times each residual's numerator over det(HᵀH), and β = d·adj(HᵀH)·Hᵀy over
+ *  det(HᵀH) at y's power less each column's, d = det(ZᵀZ). */
+function structuralFit(exact: ExactDesign, x: readonly WholeColumn[], y: WholeColumn, d: bigint): Pick<ExactScoreInputs, "factors" | "coefficients"> {
+  const moments = exact.columns.map((column) => sumOfProducts(column.integers, y.integers));
+  const solution = exact.adjugate.map((row) => sumOfProducts(row, moments));
+  const fitted = combined(x, solution, y.integers.length);
+  const integers = y.integers.map((value, i) => d * (exact.determinant * value - d * (fitted[i] ?? 0n)));
+  const coefficients = {
+    integers: solution.map((value) => d * value),
+    powers: exact.columns.map((column) => y.power - column.power),
+    denominator: exact.determinant,
+  };
+  return { factors: { integers, power: y.power, denominator: exact.determinant }, coefficients };
 }
