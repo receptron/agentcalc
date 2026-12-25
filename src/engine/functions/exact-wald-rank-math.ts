@@ -28,7 +28,7 @@ export const observationSpan =
   () => ({ rows: factors.flatMap((factor, i) => (factor === 0n ? [] : [weighted.map((column) => column[i] ?? 0n)])), gram });
 
 /** Whether the elimination of `rows` over `width` columns is within the work budget: step s works on minors of s rows. */
-function isRankAffordable(rows: readonly (readonly bigint[])[], width: number): boolean {
+export function isRankAffordable(rows: readonly (readonly bigint[])[], width: number): boolean {
   const entryBits = rows.reduce((bits, row) => row.reduce((widest, value) => Math.max(widest, bitLength(absolute(value))), bits), 1) + bitLength(BigInt(width));
   const steps = Array.from({ length: width }, (_, step) => wordsOf((step + 1) * entryBits) ** 2).reduce((sum, cost) => sum + cost, 0);
   return ELIMINATION_PRODUCTS * rows.length * width * steps <= EXACT_WORK_BUDGET;
