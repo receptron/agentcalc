@@ -25,9 +25,21 @@ const SPREAD = [
   ['=TEXTJOIN(",",,{0;0}+SUM(REDUCE(1,{100},RANDBETWEEN)))&"|"&RAND()', '=LET(s,SUM(REDUCE(1,{100},RANDBETWEEN)),TEXTJOIN(",",,{0;0}+s))&"|"&RAND()'],
   ['=TEXTJOIN(",",,{0;0}+RANDBETWEEN(B1,100))&"|"&RAND()', '=LET(r,RANDBETWEEN(B1,100),TEXTJOIN(",",,{0;0}+r))&"|"&RAND()'],
   ['=TEXTJOIN(",",,{1;2}+ROUND(RAND(),B1+2))&"|"&RAND()', '=LET(r,ROUND(RAND(),B1+2),TEXTJOIN(",",,{1;2}+r))&"|"&RAND()'],
-  ['=TEXTJOIN(",",,{0;0}+RAND()-RANDARRAY(1))&"|"&RAND()', '=LET(t,RANDARRAY(1),r,RAND(),TEXTJOIN(",",,{0;0}+r-t))&"|"&RAND()'],
+  ['=TEXTJOIN(",",,{0;0}+RAND()-RANDARRAY(1))&"|"&RAND()', '=LET(r,RAND(),t,RANDARRAY(1),TEXTJOIN(",",,{0;0}+r-t))&"|"&RAND()'],
   ['=TEXTJOIN(",",,{0;0}+SUM(RANDARRAY(2)))&"|"&RAND()', '=LET(s,SUM(RANDARRAY(2)),TEXTJOIN(",",,{0;0}+s))&"|"&RAND()'],
 ];
+
+describe("a draw spread beside a table operand that draws", () => {
+  it("is drawn in written order beside an operand drawing through a helper", () => {
+    [
+      ["=RAND()+(REDUCE(1,{100},RANDBETWEEN)>50)", "=LET(a,RAND(),b,REDUCE(1,{100},RANDBETWEEN),a+(b>50))"],
+      ["=RAND()+(INDEX(RANDARRAY(1)*100,1)>50)", "=LET(a,RAND(),b,INDEX(RANDARRAY(1)*100,1),a+(b>50))"],
+      ["=RAND()+(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50)", "=LET(a,RAND(),b,REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b))),a+(b>50))"],
+      ["=RAND()+RANDARRAY(1)*0", "=LET(a,RAND(),b,RANDARRAY(1),a+b*0)"],
+      ["=RANDARRAY(1)-RAND()", "=LET(b,RANDARRAY(1),a,RAND(),b-a)"],
+    ].forEach(([written = "", bound = ""]) => assert.equal(answer(written), answer(bound), written));
+  });
+});
 
 describe("a draw spread over an expression over arrays", () => {
   it("answers as the draw bound by LET", () => {
