@@ -184,8 +184,9 @@ const countingDraws = (names: CallNames, isBuiltIn: (name: string) => boolean): 
 const callsNothing = (text: string): boolean => spokenTokens(text).every((token, at, tokens) => token.text !== "(" || tokens[at - 1]?.kind !== "word");
 
 /** The array operands of `formula`, with a drawing call `names` alone would not count marked `spreadDraw` when it is
- *  the only call in the formula read as one value: no other call is left to keep its turn before or after it, so a
- *  draw, an error or a chart is read in the order it was, and a failing draw is its error in its own place. */
+ *  the only call in the formula read as one value: no other scalar call is left to keep its turn before or after it,
+ *  so its draw, error or chart keeps its order among the scalar calls, the operands being read in written order
+ *  (arrayEvaluation.ts), and a failing draw is its error in its own place. */
 export function operandsSpreadingDraws(formula: string, names: CallNames, isBuiltIn: (name: string) => boolean): ArrayOperand[] {
   const tableStarts = new Set(arrayOperands(formula, names).map(({ start }) => start));
   const operands = arrayOperands(formula, countingDraws(names, isBuiltIn));
