@@ -85,6 +85,7 @@ describe("the spans held with an answer that reads the clock", () => {
     [
       ["IF(IF(RAND()<2,A1,NOW()),A11,A2)&RAND()", ["IF(IF(RAND()<2,A1,NOW()),A11,A2)"]],
       ["SUM(IF(IF(RAND()>2,A1,NOW())>0.7,A1,A2),IF(RAND()>0.7,B1,B3))", ["IF(IF(RAND()>2,A1,NOW())>0.7,A1,A2)", "IF(RAND()>0.7,B1,B3)"]],
+      ["SUM(RAND(),IF(IF(RAND()<2,A1,NOW()),A11,A2))", ["RAND()", "IF(IF(RAND()<2,A1,NOW()),A11,A2)"]],
     ].forEach(([formula = "", spans]) => assert.deepEqual(spanTexts(String(formula), READER), spans, String(formula)));
     assert.deepEqual(measured("SUM(IF(IF(RAND()>2,A1,NOW())>0.7,A1,A2),IF(RAND()>0.7,B1,B3))").slice(1), [3, 2]);
   });
@@ -118,6 +119,17 @@ describe("the spans held with an answer that reads the clock, where they would r
       const formula = `SUM(IF(RAND()<2,A1,TODAY()),${sibling},IF(RAND()<0.7,B1,B3))`;
       assert.deepEqual(spanTexts(formula, READER), [sibling, "IF(RAND()<0.7,B1,B3)"], formula);
       assert.deepEqual(measured(formula).slice(1), [24, 3], formula);
+    });
+  });
+
+  it("hold only main's spans where a unary plus is written", () => {
+    const blank = "ISBLANK(IF(RAND()<2,+A11,TODAY()))";
+    [
+      [`SUM(--ISBLANK(IF(${blank},A11,NOW())),IF(RAND()<0.7,B1,B3))`, "IF(RAND()<0.7,B1,B3)", 2],
+      [`SUM(--ISBLANK(IF(RAND()<0.7,A11,TODAY())),IF(${blank},B1,B3))`, `IF(${blank},B1,B3)`, 22],
+    ].forEach(([formula = "", span, expected]) => {
+      assert.deepEqual(spanTexts(String(formula), READER), [span], String(formula));
+      assert.deepEqual(measured(String(formula)).slice(1), [expected, 2], String(formula));
     });
   });
 

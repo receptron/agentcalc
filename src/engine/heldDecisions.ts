@@ -185,8 +185,8 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
  *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. With them, the direct draw the
  *  formula reads first (`leadingDraw`) when nothing else in it draws and it reads no value held ahead, so both are drawn in the order written, as LET
- *  binding them in that order. A choice an answer of which may answer anew is held only where nothing else in the
- *  formula draws. */
+ *  binding them in that order. A choice an answer of which may answer anew is held only where nothing in the formula
+ *  outside the held decisions and a held leading draw may answer anew, and no unary plus is written. */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
   const loose = spansIn(formula, reader, 0, true);
@@ -194,9 +194,10 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (loose.every(({ start, end }) => decisionShaped(formula.slice(start, end), reader, false) !== null)) return held;
   const strict = spansIn(formula, reader, 0, false);
   // A choice with an answer that may answer anew was not held before: it adds to the holds only where it displaces
-  // none and nothing else in the formula may answer anew (a draw, a clock or a sampler named).
+  // none and nothing else in the formula may answer anew (a draw, a clock or a sampler named). The evaluator drops a
+  // unary plus before LET binds, which may bare a decision LET finds and the held decider does not.
   const rest = masked(formula, held);
-  const alone = drawsNothing(rest, reader) && !NAMES_SAMPLER.test(blankedLiterals(rest));
+  const alone = drawsNothing(rest, reader) && !NAMES_SAMPLER.test(blankedLiterals(rest)) && withoutUnaryPlus(formula) === formula;
   return keepsEvery(loose, strict) && alone && loose.every(bindsAsHeld(formula, reader)) ? held : withLeadingDraw(formula, strict, reader);
 }
 
@@ -205,9 +206,7 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
 const bindsAsHeld =
   (formula: string, reader: DecisionReader) =>
   ({ start, end }: Span): boolean => {
-    const written = decisionShaped(formula.slice(start, end), reader, true)?.decider;
-    // The evaluator drops a unary plus before LET binds the decider.
-    const decider = written === undefined ? undefined : withoutUnaryPlus(written);
+    const decider = decisionShaped(formula.slice(start, end), reader, true)?.decider;
     return decider === undefined || !(writesUnion(decider) || reader.choosesCallables(decider));
   };
 
