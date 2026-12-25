@@ -42,6 +42,9 @@ const BOUND_MARGIN = 1 + 2 ** -30;
 const SMALLEST_NORMAL = 2 ** -1022;
 // Below half the smallest subnormal a value rounds to 0, whatever its bound within it.
 const HALF_SMALLEST_POWER = -1075;
+// The subnormal grid's step, the smallest double.
+const SMALLEST_POWER = -1074;
+const SMALLEST_STEP = 2 ** SMALLEST_POWER;
 // A normal plain coefficient is refused where the bound shows it farther than this, relatively, from the truth.
 const PLAIN_KEPT_LIMIT = 2 ** -40;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
@@ -221,11 +224,16 @@ export function lossKeptRecurrence(plain: readonly number[], terms: ScaledTerms,
   return plain.map((value, k) => (stands(value, k) ? value : (vouched[k] ?? Number.NaN)));
 }
 
-/** Whether a plain coefficient stands where the scaled route may take its place: a normal one where every value its bound
- *  allows is within the limit of it, so the answer meets the limit whichever it is; a smaller one by boundKeepsPlain. */
+/** Whether a plain coefficient stands where the scaled route may take its place: where every value its bound allows is
+ *  within the limit of it, plus, below the normal doubles, one step of their grid, so the answer meets that whichever it
+ *  is; a smaller one must also pass boundKeepsPlain. */
 function boundHoldsPlain(plainCoefficient: number, bounded: Bounded): boolean {
-  if (!(Number.isFinite(plainCoefficient) && Math.abs(plainCoefficient) >= SMALLEST_NORMAL)) return boundKeepsPlain(plainCoefficient, bounded);
-  return reachBeyond(plainCoefficient, bounded, 1, [PLAIN_KEPT_LIMIT * Math.abs(plainCoefficient), 0]) <= 0;
+  if (!Number.isFinite(plainCoefficient)) return false;
+  const size = Math.abs(plainCoefficient);
+  if (size >= SMALLEST_NORMAL) return reachBeyond(plainCoefficient, bounded, 1, [PLAIN_KEPT_LIMIT * size, 0]) <= 0;
+  // In units of the grid's step: size / SMALLEST_STEP is whole and below 2^52, so this sum is exact.
+  const allowance: Piece = [(size / SMALLEST_STEP) * PLAIN_KEPT_LIMIT + 1, SMALLEST_POWER];
+  return boundKeepsPlain(plainCoefficient, bounded) && reachBeyond(plainCoefficient, bounded, 1, allowance) <= 0;
 }
 
 /** Every coefficient from the scaled route, each rounded once, where the route vouches for all of them and their bounds

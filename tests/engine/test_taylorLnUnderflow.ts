@@ -89,6 +89,13 @@ describe("TAYLOR of LN whose recurrence underflows before its division by a₀ (
     assert.ok(isClose(Number(answer[2]), -3.1515561800000006e-212), `${answer[2]}`);
   });
 
+  // x²'s plain value, a subnormal 1.2179169654985233E−308, is near some value its bound allows but not within 2^−40 of
+  // itself plus one step of every one: the root takes the scaled series, within that of mpmath's 1.217916965499655E−308.
+  it("takes the scaled answer where the bound does not hold a subnormal plain one", () => {
+    const answer = spilledColumnBeside("=TAYLOR(LAMBDA(x,LN(0.000295381708846425+1.69635642343313E-156*x+4.87462544701068E-309*x^2)),0,2)", [[0]]);
+    assert.ok(isClose(Number(answer[2]), 1.217916965499655e-308), `${answer[2]}`);
+  });
+
   // l₃ overflows before any step loses digits, and x², a cancellation, is far off: the series stays #NUM!, where a
   // recovery from steps past the overflow would show that x².
   it("leaves #NUM! where a coefficient overflows before any loss", () => {
@@ -153,7 +160,7 @@ function shrinkingSeries(random: Random): number[] {
 
 describe("LN's series against its exact coefficients", () => {
   // Each step's products are exact, but x³'s sum, 2^−1060, divided by 3 rounds below the normal doubles; and, in the
-  // second, x²'s quotient by a₀ = 2^272 does, a coefficient x³'s product with 2^476 lifts back.
+  // second, x's quotient by a₀ = 2^272, 2^−1131, rounds to 0, a coefficient x⁴'s product with a₃ = 2^476 lifts back.
   [
     [2 ** -73, -(2 ** -402), 0, 0],
     [2 ** 272, 2 ** -859, 0, 2 ** 476, 0],
