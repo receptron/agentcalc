@@ -2,9 +2,9 @@
  * POISSON.REG's rules: Poisson regression with the log link, as statsmodels' `sm.GLM(y, X,
  * family=sm.families.Poisson()).fit()`: iteratively reweighted least squares from statsmodels' starting
  * mean (y + ȳ)/2, each step weighting by the mean μ and regressing the working response η + (y − μ)/μ,
- * stopped as LOGIT stops Newton. Data where a coefficient runs off to infinity (every count 0 where an x
- * marks them) does not settle, or settles with a coefficient not identified: #NUM!, as LOGIT answers
- * separation.
+ * stopped once a step moves no linear predictor η by more than LOGIT's share of it (or of 1), so x's units
+ * do not move the stop. Data where a coefficient runs off to infinity (every count 0 where an x marks them)
+ * does not settle, or settles with a coefficient not identified: #NUM!, as LOGIT answers separation.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -63,20 +63,21 @@ export function weightedRegression(design: readonly number[][], weights: readonl
 
 const meansAt = (design: readonly number[][], beta: readonly number[]): number[] => etasAt(design, beta).map(Math.exp);
 
+/** Whether a step settled on the linear predictor η rather than on the coefficients, so x's units do not move the test. */
+const predictorSettled = (next: readonly number[], previous: readonly number[]): boolean =>
+  settled(
+    next.map((eta, row) => eta - (previous[row] ?? 0)),
+    next,
+  );
+
 /** IRLS until a step settles, at most `remaining` more; #NUM! when it does not or fails on the way. */
 function irlsFrom(data: LogitData, etas: number[], beta: number[] | null, remaining: number): Read<number[]> {
   if (remaining === 0) return NUM_ERROR;
   const next = irlsStep(data, etas);
   if (isSpreadsheetErrorValue(next)) return next;
-  if (
-    beta &&
-    settled(
-      next.map((value, j) => value - (beta[j] ?? 0)),
-      next,
-    )
-  )
-    return next;
-  return irlsFrom(data, etasAt(data.design, next), next, remaining - 1);
+  const nextEtas = etasAt(data.design, next);
+  if (beta && predictorSettled(nextEtas, etas)) return next;
+  return irlsFrom(data, nextEtas, next, remaining - 1);
 }
 
 /** Σ y ln μ − μ − ln Γ(y + 1). */

@@ -1,6 +1,7 @@
 // MNLOGIT, MNLOGIT.PREDICT, ORDLOGIT, COXPH and COXPH.PREDICT in any units of an x: each fit is worked
 // with every x column at a power of two near 1, so an x times s answers its coefficient divided by s and its standard
-// error by |s|, and a prediction at points in the same units is unchanged.
+// error by |s|, and a prediction at points in the same units is unchanged. POISSON.REG answers the same way, its IRLS
+// stopped on the linear predictor.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -41,6 +42,11 @@ const SEPARATING_COVARIATE = [1, 2, 3, 4, 5, 6];
 // Three later stratum durations tie, so Breslow and Efron part.
 const TIED_DURATIONS = [1, 2, 2, 2, 3, 4, 2, 3, 3, 5, 1, 4];
 const STRATUM_OF = (row: number): number => row % 2;
+// A count of 0 where x is set and counts elsewhere: the slope runs to −∞.
+const SEPARATED_COUNTS = [0, 1, 1];
+// A count near the smallest double, whose fit puts the information μx² near the doubles' edge at these units.
+const TINY_COUNT = 2e-309;
+const TINY_COUNT_UNITS = [4, 5, 6, 16];
 
 /** Where a table's cells sit: the columns holding coefficients, and those of the error, z and p if it has them. */
 interface Layout {
@@ -161,6 +167,37 @@ describe("the class regressions in any units of x", () => {
 
   it("predicts the same MNLOGIT probabilities at points in the same units", () => {
     expectSamePrediction("=MNLOGIT.PREDICT(A1:A12,B1:C12,D1:E2)", (scales) => withPoints(classRows(scales), scales));
+  });
+});
+
+describe("POISSON.REG in any units of x", () => {
+  it("rescales each coefficient and error by its column's units, with or without a constant", () => {
+    expectUnitFree("=POISSON.REG(A1:A6,B1:B6,FALSE)", strata, Z_TABLE);
+    ["FALSE", "TRUE"].forEach((constant) => expectUnitFree(`=POISSON.REG(A1:A12,B1:C12,${constant})`, classRows, Z_TABLE));
+  });
+
+  it("is #NUM! for a column whose rows with counts are all 0, whatever its units", () => {
+    [UNIT_SCALES, ...SCALES].forEach(([scale]) =>
+      assert.equal(
+        spilledBeside(
+          "=POISSON.REG(A1:A3,B1:B3,FALSE)",
+          SEPARATED_COUNTS.map((y, row) => [y, row === 0 ? scale : 0]),
+        )[0]?.[0],
+        "#NUM!",
+        `at ${scale}`,
+      ),
+    );
+  });
+
+  it("still fits a count near the smallest double beside counts of 1", () => {
+    TINY_COUNT_UNITS.forEach((scale) => {
+      const slope = spilledBeside("=POISSON.REG(A1:A3,B1:B3,FALSE)", [
+        [TINY_COUNT, scale],
+        [1, 0],
+        [1, 0],
+      ]).find((row) => row[0] === "x1")?.[1];
+      assert.ok(typeof slope === "number" && Number.isFinite(slope), `at ${scale}: ${slope}`);
+    });
   });
 });
 
