@@ -90,16 +90,26 @@ function deficientMatrix(random: Random): Matrix {
   });
 }
 
-// A·vⱼ rounds each row's sum by up to its length times ε of Σ|aᵢₖvₖ|; this many times that allows for the division.
+// Near σmax·ε, A·vⱼ/σⱼ cancels, so the rounding of vⱼ and of each row's sum is magnified by Σ|aᵢₖvₖ|/σⱼ: this many times
+// a row's length of ε of that covers the measured cases.
 const PRODUCT_ROUNDINGS = 4;
-// Where A·vⱼ/σⱼ's rounding passes this, it no longer names a direction, and the column is judged as a completion.
-const NAMED_DIRECTION = 1e-6;
+// Where that allowance passes √ε, A·vⱼ/σⱼ names a direction to fewer than half the digits, too few to tell it from a
+// completion beside it, and the column is judged as a completion.
+const NAMED_DIRECTION = Math.sqrt(Number.EPSILON);
 
-/** Whether U's column `index` is the SVD's own direction A·vⱼ/σⱼ rather than a completion, each entry within the
- *  rounding of its row's product, which near σmax·ε is far past CLOSE. */
+/** Whether U's column `index` is unit and orthogonal to every other column, to CLOSE. */
+function isOrthonormalIn(u: Matrix, index: number): boolean {
+  const columns = (u[0] ?? []).map((_, at) => column(u, at));
+  const own = columns[index] ?? [];
+  return columns.every((other, at) => Math.abs(dotOf(own, other) - (at === index ? 1 : 0)) <= CLOSE);
+}
+
+/** Whether U's column `index` is the SVD's own direction A·vⱼ/σⱼ rather than a completion: each entry within the
+ *  rounding of its row's product, which near σmax·ε is far past CLOSE, and the column orthonormal in U to CLOSE, so a
+ *  completion that slips within that rounding is still judged as one. */
 function isComputed(matrix: Matrix, svd: Svd, index: number): boolean {
   const value = svd.values[index] ?? 0;
-  if (!(value > 0)) return false;
+  if (!(value > 0) || !isOrthonormalIn(svd.u, index)) return false;
   const v = column(svd.v, index);
   const rounding = (row: readonly number[]): number =>
     (PRODUCT_ROUNDINGS * row.length * Number.EPSILON * row.reduce((sum, entry, at) => sum + Math.abs(entry * (v[at] ?? 0)), 0)) / value;
@@ -118,11 +128,27 @@ function dependentColumnMatrix(random: Random): Matrix {
   });
 }
 
-/** The left vectors completed for `matrix`: those whose singular value is at or below σmax·ε and that are not its own
- *  direction, each with the vectors it was completed off (every kept one, and the completions before it). */
-function completedColumns(matrix: Matrix): { completed: number[]; before: number[][] }[] {
+function svdOf(matrix: Matrix): Svd {
   const svd = singularValueDecomposition(matrix);
   assert.ok(!isSpreadsheetErrorValue(svd));
+  return svd;
+}
+
+/** Whether each of `svd`'s completed left vectors is the residual of the coordinate with the largest residual. The SVD
+ *  turns each column's sign; the residual's direction is the same either way. */
+const completionsHold = (matrix: Matrix, svd: Svd = svdOf(matrix)): boolean =>
+  completedColumns(matrix, svd).every(
+    ({ completed, before }) =>
+      isLargestResidual(completed, before) ||
+      isLargestResidual(
+        completed.map((value) => -value),
+        before,
+      ),
+  );
+
+/** The left vectors completed for `matrix`: those whose singular value is at or below σmax·ε and that are not its own
+ *  direction, each with the vectors it was completed off (every kept one, and the completions before it). */
+function completedColumns(matrix: Matrix, svd: Svd = svdOf(matrix)): { completed: number[]; before: number[][] }[] {
   const floor = (svd.values[0] ?? 0) * Number.EPSILON;
   const columns = svd.values.map((_, index) => column(svd.u, index));
   const kept = svd.values.map((value, index) => value > floor || isComputed(matrix, svd, index));
@@ -136,19 +162,7 @@ describe("the SVD's completed left vectors", () => {
 
   it(`are the residual of the coordinate with the largest residual (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_CASES }, () => deficientMatrix(random)).forEach((matrix, index) =>
-      completedColumns(matrix).forEach(({ completed, before }) =>
-        // The SVD turns each column's sign; the residual's direction is the same either way.
-        assert.ok(
-          isLargestResidual(completed, before) ||
-            isLargestResidual(
-              completed.map((value) => -value),
-              before,
-            ),
-          `case ${index}`,
-        ),
-      ),
-    );
+    Array.from({ length: GENERATED_CASES }, () => deficientMatrix(random)).forEach((matrix, index) => assert.ok(completionsHold(matrix), `case ${index}`));
   });
 
   it(`complete every vector below σmax·ε of a table with a repeated or scaled column, whose direction is rounding (seed ${baseSeed})`, () => {
@@ -189,25 +203,40 @@ describe("the SVD's completed left vectors", () => {
   });
 });
 
-describe("a direction resolved just below σmax·ε", () => {
-  // SVD_COMPLETION_SEED=834041's case 26: σ₂ sits just below σmax·ε, and A·v₂/σ₂ rounds 1E-11 from U's resolved column.
-  it("leave alone a direction just below σmax·ε that A·v/σ names only to its rounding", () => {
+// A·v/σ's rounding near σmax·ε, and a corruption within it (Codex review of #639).
+const CORRUPTION = 1e-9;
+
+/** `svd` with U's column `index` moved by CORRUPTION in its first entry. */
+const corruptedAt = (svd: Svd, index: number): Svd => ({
+  ...svd,
+  u: svd.u.map((row, at) => row.map((entry, place) => (at === 0 && place === index ? entry + CORRUPTION : entry))),
+});
+
+describe("a direction just below σmax·ε, where A·v/σ rounds far past CLOSE", () => {
+  // SVD_COMPLETION_SEED=834041's case 26: the sweeps resolve σ₂, and U keeps that direction rather than completing it.
+  it("is left alone where the sweeps resolved it, and rejected when corrupted within its rounding", () => {
     const matrix = [
       [0.00048828125, 33554432, 0.00146484375],
       [1.862645149230957e-9, 0.00000762939453125, 5.587935447692871e-9],
       [9.313225746154785e-10, 0.0000152587890625, 2.7939677238464355e-9],
     ];
-    const completions = completedColumns(matrix);
-    assert.equal(completions.length, 1);
-    completions.forEach(({ completed, before }) =>
-      assert.ok(
-        isLargestResidual(completed, before) ||
-          isLargestResidual(
-            completed.map((value) => -value),
-            before,
-          ),
-      ),
-    );
+    const svd = svdOf(matrix);
+    assert.equal(completedColumns(matrix, svd).length, 1);
+    assert.ok(completionsHold(matrix, svd));
+    assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
+  });
+
+  // Columns x, y, 3x: σ₂ is not resolved, so U₂ is completed, and A·v₂/σ₂ lies within its rounding of it.
+  it("is still checked as a completion where U completed it, and rejected when corrupted within that rounding", () => {
+    const [x, y] = [
+      [2 ** -4, 2 ** -29, 2 ** -30],
+      [2 ** 25, 2 ** -10, 2 ** -1],
+    ];
+    const matrix = x.map((entry, row) => [entry, y[row] ?? 0, 3 * entry]);
+    const svd = svdOf(matrix);
+    assert.equal(completedColumns(matrix, svd).length, 2);
+    assert.ok(completionsHold(matrix, svd));
+    assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
   });
 });
 
