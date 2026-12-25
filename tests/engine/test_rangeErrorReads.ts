@@ -59,11 +59,11 @@ const CALLS = [
 ];
 
 describe("a range argument that draws and is an error", () => {
-  DRAWS.flatMap(failing).forEach((choice) => {
-    it(`fails the call with its error: ${choice}`, () => {
-      CALLS.forEach((call) => assert.equal(answer(`=${call.replaceAll("@", choice)}`), "#DIV/0!", call));
-    });
-  });
+  DRAWS.flatMap(failing).forEach((choice) =>
+    CALLS.forEach((call) => {
+      it(`fails the call with its error: ${call} with ${choice}`, () => assert.equal(answer(`=${call.replaceAll("@", choice)}`), "#DIV/0!"));
+    }),
+  );
 
   it("draws only where its condition does, once, however many places fail", () => {
     ["RANDBETWEEN(1,100)", "RAND()"].forEach((draw) => {

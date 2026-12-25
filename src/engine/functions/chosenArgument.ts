@@ -8,6 +8,7 @@ import { isCellArray, scalarOf } from "../cellArray";
 import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
+import { holdsChoiceHandingDraw } from "../drawnChoiceText";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -132,7 +133,7 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
   const pick = functionRegistry.get(name)?.chosenArgument;
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
+  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called)) || holdsDrawnChoice(call)) return null;
   const args = parseFunctionArgs(call.slice(open + 1, -1));
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
@@ -324,4 +325,10 @@ export function decidedReading(arg: string, context: FunctionContext): ArgumentR
 export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
-    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;
+    evaluatesAlike(text, isBuiltIn) && !holdsDrawnChoice(text) ? referenceNamedBy(text, context) : null;
+
+const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+/** Whether `text` holds a choosing call handing a draw to a helper by name and can answer no reference as a whole
+ *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
+export const holdsDrawnChoice = (text: string): boolean => holdsChoiceHandingDraw(text, isBuiltIn);

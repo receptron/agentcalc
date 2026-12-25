@@ -13,8 +13,9 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetErr
 import { orthogonalise, unitUpperInverse, type Orthogonalised } from "./linest-math";
 import { congruent } from "./robust-covariance-math";
 import {
-  coefficientScores,
+  coefficientNumerators,
   designRows,
+  roundedScores,
   exactScoreInputs,
   GIVEN_RESIDUALS,
   type DesignSums,
@@ -23,6 +24,7 @@ import {
 } from "./exact-scores-math";
 import { groupSums, unitWeights, weightedGram, windowSums } from "./score-rows-math";
 import { withWaldCovariance } from "./wald-covariance-math";
+import type { ExactWald } from "./exact-wald-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -114,11 +116,16 @@ function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, r
 }
 
 /** The covariance from the exact scores' group or run sums. */
-function exactScoreCovariance({ exact, factors }: ExactScoreInputs, rule: ScoreRule, size: number): Read<number[][]> {
+function exactScoreCovariance(
+  { exact, factors, coefficients }: ExactScoreInputs,
+  rule: ScoreRule,
+  size: number,
+): Read<{ covariance: number[][]; wald: ExactWald }> {
   const factor = sumsFactor(rule, factors.integers.length, size);
   if (isSpreadsheetErrorValue(factor)) return factor;
-  const scores = coefficientScores(exact, exactSums(designRows(exact, factors), rule, exact.weighted.length));
-  return weightedGram(scores, unitWeights(scores.length), size, factor);
+  const numerators = coefficientNumerators(exact, exactSums(designRows(exact, factors), rule, exact.weighted.length));
+  const scores = roundedScores(numerators);
+  return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients } };
 }
 
 /** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is #NUM!, as HC's.
@@ -137,5 +144,5 @@ export function scoreCovariance(
   const inputs = exactScoreInputs({ design, kept: fit.kept, residuals, source }, sumRows);
   if (inputs === null || isSpreadsheetErrorValue(doubles)) return doubles;
   const exact = exactScoreCovariance(inputs, rule, fit.basis.length);
-  return isSpreadsheetErrorValue(exact) ? exact : withWaldCovariance(exact, doubles);
+  return isSpreadsheetErrorValue(exact) ? exact : withWaldCovariance(exact.covariance, doubles, exact.wald);
 }
