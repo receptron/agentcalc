@@ -1,4 +1,4 @@
-// Where the caller's source allows exact scores (not IV2SLS) and the design is within their
+// Where the caller's source allows exact scores and the design is within their
 // work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the
 // response's exact residuals: a small genuine one survives, a structural zero stays 0 however the fitted residuals
 // round, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way where the
