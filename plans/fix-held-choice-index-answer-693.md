@@ -10,8 +10,12 @@ answers A11 but is no written reference, so the choice was not held and the pick
 ## Rule
 
 An answer counts as a written reference also when it is `INDEX` of a reference written on the grid (on a sheet or
-not) with two or three positions, each written as a whole number (`INDEX(A11,1)`, `INDEX(A11:B12,2,1)`). Such a call
-reads nothing that may answer anew, so it answers alike and keeps every other check `decisionShaped` makes. A
+not) with one or two positions (two or three arguments in all), each written as a whole number (`INDEX(A11,1)`,
+`INDEX(A11:B12,2,1)`). Such a call reads nothing that may answer anew, so it answers alike and keeps every other check
+`decisionShaped` makes. It is held exactly as a written reference is: a position past the reference answers its error
+(`INDEX(A11,2)` is #REF!), a zero position an area, as `LET` binding the decider answers. A shape a written reference
+also holds differently from `LET` (an earlier draw inside an expression, a decider that may choose a union or a
+function) is tracked on its own issue, not narrowed here. A
 position that is computed, fractional or negative, an array or union as the reference, a name past the grid, or an
 area number keeps main's path.
 

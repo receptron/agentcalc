@@ -53,6 +53,7 @@ describe("a choice decided by a draw answering INDEX of a written reference", ()
       "ISBLANK(IF(RAND()<0.5,INDEX(A11,-1),0))",
       "ISBLANK(IF(RAND()<0.5,INDEX({1;2},1),0))",
       "ISBLANK(IF(RAND()<0.5,INDEX((A11,A12),1,1,2),0))",
+      "ISBLANK(IF(RAND()<0.5,INDEX((A11,A12),1,1),0))",
       "ISBLANK(IF(RAND()<0.5,INDEX(XFE1,1),0))",
       "ISBLANK(IF(RAND()<0.5,INDEX(A11,1,1,1),0))",
       "ISBLANK(IF(RAND()<0.5,INDEX(A11),0))",

@@ -463,6 +463,7 @@ const FOUND: readonly (readonly [string, string, string])[] = [
   ['SWITCH(RAND(),"a\\"b",1,A1)', "RAND()", 'SWITCH(X,"a\\"b",1,A1)'],
   ["SWITCH(RAND(),日本!A1,1,A1)", "RAND()", "SWITCH(X,日本!A1,1,A1)"],
   ["IF(RAND()<2,XFD1048576,1)", "RAND()<2", "IF(X,XFD1048576,1)"],
+  ["IF(RAND()<2,INDEX(A1:A3,2),1)", "RAND()<2", "IF(X,INDEX(A1:A3,2),1)"],
 ];
 
 const REFUSED: readonly string[] = [
@@ -498,7 +499,6 @@ const REFUSED: readonly string[] = [
   "IF(RAND()<2,IF({TRUE,FALSE},A1,2),5)",
   "IF(RAND()<2,IFERROR({1,2},A1),5)",
   "IFS(RAND()<2,A1,TRUE)",
-  "IF(RAND()<2,INDEX(A1:A3,2),1)",
   "IF(RAND()<2,IF(TRUE,1,IF(1,A1)),2)",
   "IF(RAND()<2,IFERROR(A11,5),5)",
   "IF(RAND()<2,XLOOKUP(1,A1:A3,B1:B3),5)",

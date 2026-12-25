@@ -53,8 +53,8 @@ function isWrittenReference(text: string): boolean {
 
 const WHOLE_NUMBER = /^\d+$/;
 
-/** Whether `text` is INDEX of a reference written on the grid at positions written as whole numbers (`INDEX(A11,1)`):
- *  a call answering that reference's cell without reading anything that may answer anew. */
+/** Whether `text` is INDEX of a reference written on the grid at one or two positions written as whole numbers
+ *  (`INDEX(A11,1)`): a call answering part of that reference, or its error, without reading anything that may answer anew. */
 function isWrittenIndexReference(text: string): boolean {
   const call = wholeCall(text);
   if (call?.name !== "INDEX" || call.args.length < PAIR || call.args.length > PAIR + 1) return false;
