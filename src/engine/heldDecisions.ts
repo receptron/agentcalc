@@ -141,41 +141,84 @@ export interface Span {
   readonly end: number;
 }
 
-/** `formula` with each drawn decision in `spans` written with its deciding value held, in order. */
+/** `formula` with each drawn decision in `spans` written with its deciding value held, and each direct draw with its
+ *  value held, in order. */
 export function withDecisionsHeld(formula: string, spans: readonly Span[], reader: DecisionReader, holding: Holding): string {
   const pieces: string[] = [];
   const from = spans.reduce((at, span) => {
-    const text = formula.slice(span.start, span.end);
-    const decision = drawnDecision(text, reader);
-    pieces.push(formula.slice(at, span.start), decision === null ? text : decision.decidedBy(heldDecider(decision.decider, holding)));
+    pieces.push(formula.slice(at, span.start), heldText(formula.slice(span.start, span.end), reader, holding));
     return span.end;
   }, 0);
   pieces.push(formula.slice(from));
   return pieces.join("");
 }
 
+/** What stands for the held span `text`: a decision with its decider held, a direct draw's value, or `text`. */
+function heldText(text: string, reader: DecisionReader, holding: Holding): string {
+  const decision = drawnDecision(text, reader);
+  if (decision !== null) return decision.decidedBy(heldDecider(decision.decider, holding));
+  return isDirectDraw(text, reader) ? holding.hold(holding.evaluate(text)) : text;
+}
+
 /** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the
  *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
- *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. */
-export const decisionSpans = (formula: string, reader: DecisionReader): Span[] =>
-  vetoesDecisions(formula, reader) ? [] : heldInDrawOrder(formula, spansIn(formula, reader, 0), reader);
+ *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. With them, the direct draws read
+ *  before the last (`RAND()`), so every draw is taken in the order written, as LET binding them in that order; but
+ *  none of those when another draw may come before it. */
+export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
+  if (vetoesDecisions(formula, reader)) return [];
+  const decisions = spansIn(formula, reader, 0);
+  const lastEnd = Math.max(...decisions.map(({ end }) => end));
+  const ahead = drawsAhead(formula, reader, 0);
+  if (decisions.length === 0 || ahead.opaque.some((at) => at < lastEnd)) return decisions;
+  return [...decisions, ...ahead.direct.filter(({ start }) => start < lastEnd)].sort((one, other) => one.start - other.start);
+}
 
-/** Whether `text`, read outside every held decision, takes no draw: built-in calls answering alike, none handed by name. */
+/** The draws read in `formula` outside every drawn decision: direct ones held by value, and where any other may draw. */
+interface DrawsAhead {
+  readonly direct: Span[];
+  readonly opaque: number[];
+}
+
+const DIRECT_DRAWS = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
+
+/** Calls whose arguments are not read once in place: a LAMBDA's body, a LET's names. */
+const BINDING_CALLS = new Set(["LAMBDA", "LET"]);
+
+/** Whether `text` takes no draw: built-in calls answering alike, none handed by name. */
 const drawsNothing = (text: string, reader: DecisionReader): boolean =>
   evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
 
-/** The spans held in `formula`, up to the first whose text before it (earlier held decisions aside) may draw: a held
- *  decision draws ahead of the formula, so one after a draw would take its draw out of the order written. */
-export function heldInDrawOrder(formula: string, spans: readonly Span[], reader: DecisionReader): Span[] {
-  const kept: Span[] = [];
-  spans.reduce<number | undefined>((from, span) => {
-    if (from === undefined || !drawsNothing(formula.slice(from, span.start), reader)) return undefined;
-    if (drawnDecision(formula.slice(span.start, span.end), reader) === null) return from;
-    kept.push(span);
-    return span.end;
-  }, 0);
-  return kept;
+/** Whether `text` is a call of RAND, RANDBETWEEN or RANDARRAY holding no decision, whose value LET binds as drawn. */
+function isDirectDraw(text: string, reader: DecisionReader): boolean {
+  const call = wholeCall(text);
+  return call !== null && DIRECT_DRAWS.has(call.name) && reader.takesArguments(call.name, call.args.length) && spansIn(text, reader, 0).length === 0;
+}
+
+function drawsAhead(formula: string, reader: DecisionReader, offset: number): DrawsAhead {
+  const calls = topLevelCalls(formula);
+  const between = calls.reduceRight((text, { start, end }) => `${text.slice(0, start)}0${text.slice(end)}`, formula);
+  const found: DrawsAhead = { direct: [], opaque: drawsNothing(between, reader) ? [] : [offset] };
+  calls.forEach(({ start, end }) => {
+    const inner = drawsIn(formula.slice(start, end), reader, offset + start);
+    found.direct.push(...inner.direct);
+    found.opaque.push(...inner.opaque);
+  });
+  return found;
+}
+
+/** The draws the call `text`, at `at` in the formula, reads outside every drawn decision. */
+function drawsIn(text: string, reader: DecisionReader, at: number): DrawsAhead {
+  if (decisionShaped(text, reader) !== null || drawsNothing(text, reader)) return { direct: [], opaque: [] };
+  if (isDirectDraw(text, reader)) return { direct: [{ start: at, end: at + text.length }], opaque: [] };
+  const args = BINDING_CALLS.has(wholeCall(text)?.name ?? "") ? [] : readArguments(text, reader);
+  const unread = args.reduceRight((rest, arg) => `${rest.slice(0, arg.start)}0${rest.slice(arg.start + arg.text.length)}`, text);
+  const inner = args.map((arg) => drawsAhead(arg.text, reader, at + arg.start));
+  return {
+    direct: inner.flatMap(({ direct }) => direct),
+    opaque: [...(drawsNothing(unread, reader) ? [] : [at]), ...inner.flatMap(({ opaque }) => opaque)],
+  };
 }
 
 const OPEN_BRACKET = /\(/g;

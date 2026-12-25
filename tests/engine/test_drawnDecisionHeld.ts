@@ -291,10 +291,9 @@ describe("a choice reading a function by name", () => {
     );
   });
 
-  // Not held after an earlier draw, it is read as before holding: the answer LET gives, its decider drawn again.
-  it("answers as LET binding its draws in the order written where a draw comes before it", () => {
+  it("answers and draws as LET binding its draws in the order written where a direct draw comes before it", () => {
     ARRAY_DECIDED.forEach(([choice = "", decider = "", bound = ""]) =>
-      assert.deepEqual(measured(`SUM(RAND(),${choice})`)[0], measured(`LET(r,RAND(),u,${decider},SUM(r,${bound}))`)[0], choice),
+      assert.deepEqual(measured(`SUM(RAND(),${choice})`), measured(`LET(r,RAND(),u,${decider},SUM(r,${bound}))`), choice),
     );
   });
 });
