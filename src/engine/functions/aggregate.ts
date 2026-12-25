@@ -28,7 +28,7 @@ import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
 import { numberWritten } from "../emptyArgumentNumber";
 import { numberArg } from "./distribution-args";
-import { referenced } from "./workbook-info";
+import { referenced, referencedInReaderScope } from "./workbook-info";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 // Excel takes up to 253 references after function_num and options.
@@ -142,10 +142,11 @@ const INDEX_CALL = /\bINDEX\s*\(/i;
 
 /** k holding an INDEX call, read and read again where AGGREGATE may lift it, in one scope: the second takes what the first
  *  kept. */
-function readFourthKeeping(functionNumber: number, text: string, context: FunctionContext): FourthReading | null {
+function readFourthKeeping(functionNumber: number, args: string[], context: FunctionContext): FourthReading | null {
+  const text = args[K_INDEX] ?? "";
   enterReadAheadArgument(context.currentCell, text);
   try {
-    return withLiftingValue(functionNumber, fourthReadingOf(text, referenced(text, context, false)), context);
+    return withLiftingValue(functionNumber, fourthReadingOf(text, referencedInReaderScope(text, context)), context);
   } finally {
     leaveReadAheadArgument();
   }
@@ -245,12 +246,11 @@ const aggregateHandler: FunctionHandler = (args, context) => {
 /** AGGREGATE over its written arguments, its function and options numbers already read. */
 function aggregateOver(call: AggregateCall, args: string[]): FormulaValue {
   const { functionNumber, context } = call;
-  const k = args[K_INDEX] ?? "";
   // Chosen here, not in a helper, so a chain of cells through a k with no INDEX call costs no extra frame.
   const fourth = readingUnused(functionNumber, args)
     ? null
-    : INDEX_CALL.test(k)
-      ? readFourthKeeping(functionNumber, k, context)
+    : INDEX_CALL.test(args[K_INDEX] ?? "")
+      ? readFourthKeeping(functionNumber, args, context)
       : withLiftingValue(functionNumber, readFourth(args, context), context);
   const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;

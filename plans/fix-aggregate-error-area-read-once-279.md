@@ -17,8 +17,9 @@ same cell, under the reader's scope on that argument and no other.
 
 - `liftedIndexReference` keeps the area it read whatever it answered, an error included.
 - AGGREGATE opens the reader scope on its fourth argument around both its reading and its calculation again
-  (`readFourthKeeping`), where k holds an INDEX call: only an INDEX call keeps what its reading read. `referenced` is
-  told its reader opened the scope, so what it keeps is still there for the calculation. Any other k is read as on main,
+  (`readFourthKeeping`), where k holds an INDEX call: only an INDEX call keeps what its reading read. It reads through
+  `referencedInReaderScope`, the form of `referenced` that opens no scope of its own (both made once by one factory, each
+  with two arguments), so what it keeps is still there for the calculation. Any other k is read as on main,
   chosen inline in `aggregateOver`, so a chain of cells through it costs no extra frame.
 
 ## Left out
