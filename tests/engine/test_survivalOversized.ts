@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { answerOn, onEmpty, TALL } from "./oversizedSheets.ts";
@@ -165,6 +165,10 @@ const COX_DATA: SheetData = {
   ],
 };
 const subjectsSheet = (data: Cell[][]): SheetData => ({ name: "Y", data });
+const TWO_SUBJECTS: Cell[][] = [
+  [1, 1],
+  [2, 1],
+];
 const COX_SUBJECTS: SheetData = {
   name: "Y",
   data: [
@@ -208,16 +212,18 @@ describe("COXPH's covariates too large to lay out (part of #748)", () => {
 
   it("answers a stored covariate's error cell before #NUM!", () => {
     const covariates: SheetData = { name: "X", data: [fullRow, [{ v: "=NA()" }]] };
-    assert.deepEqual(
-      coxOn([
-        subjectsSheet([
-          [1, 1],
-          [2, 1],
-        ]),
-        covariates,
-      ]),
-      NA_ERROR.code,
-    );
+    assert.deepEqual(coxOn([subjectsSheet(TWO_SUBJECTS), covariates]), NA_ERROR.code);
+  });
+
+  // The header row's error is skipped, and the rest are read row by row: a column-first read would find =NA() first.
+  it("answers the first stored covariate error past the header row, in reading order", () => {
+    const covariates: SheetData = { name: "X", data: [[null, { v: "=1/0" }], [null, { v: '=VALUE("x")' }], [{ v: "=NA()" }]] };
+    const subjects = subjectsSheet([
+      ["t", "e"],
+      [1, 1],
+      [2, 1],
+    ]);
+    assert.deepEqual(answerOn([subjects, covariates], `=COXPH(Y!A1:A${TALL},Y!B1:B${TALL},${huge("X")},,TRUE)`), VALUE_ERROR.code);
   });
 
   // Reading every place of a covariate column that is filled down its height, across the other blank columns, would
