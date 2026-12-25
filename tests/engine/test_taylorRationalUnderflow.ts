@@ -80,8 +80,6 @@ const RECOVERED: [string, number[]][] = [
 
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
-  // A coefficient another route would only re-round keeps the plain rounding its twin, worked plainly, cancels.
-  ["=TAYLOR(LAMBDA(x,(5*2^(-1022)+3*x+3.003*x^2)/(10+10*x)-(3*x+3.003*x^2)/(10+10*x)+1E-20*x^2),0,2)", [1.1125369292536007e-308, 0, 1e-20]],
   // A correctly rounded subnormal quotient stays what IF compares, though later arithmetic reads its bound.
   ["=TAYLOR(LAMBDA(x,IF((1.5+2^(-52))*2^(-1022)/(3*2^52)>0,x,2*x)),0,2)", [0, 1, 0]],
   // A kept normal value off its bound is read through the bound, so a power of it is not off by the power's multiple.
@@ -95,6 +93,15 @@ const UNCHANGED: [string, number[]][] = [
   [
     "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-540)*x^2+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6,2)-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
     [0, 0, 7.044203657368268e-133, 0, 0, 5.556896915114802e-163, 8.673617379884035e-19],
+  ],
+  // A coefficient a lost quotient cannot move past the limit keeps the plain rounding its twin cancels.
+  [
+    "=TAYLOR(LAMBDA(x,(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9+2^(-540)*x^2)^2-(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9)^2+x^9*2^(-60)),0,9)",
+    [0, 0, 7.044203657368268e-133, 0, 0, 0, 0, 6.560425886295985e-142, 0, 8.673617379884035e-19],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9+2^(-540)*x^2,2)-(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9)^2+x^9*2^(-60)),0,9)",
+    [0, 0, 7.044203657368268e-133, 0, 0, 0, 0, 6.560425886295985e-142, 0, 8.673617379884035e-19],
   ],
   // A power's 0 whose weighted term past the doubles meets a 0 is still its own cancellation.
   ["=TAYLOR(LAMBDA(x,(0.5+1E308*x^2)^2*(1+0.1*x-4E307*x^3)),0,3)", [0.25, 0.025, 1e308, 1.2474001934592e291]],
@@ -119,9 +126,6 @@ const UNCHANGED: [string, number[]][] = [
     "=TAYLOR(LAMBDA(x,POWER(1E40+2E-184*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-225*x^5),0,5)",
     [0, 6.000000000000002e-104, 0, 0, 1.2000000000000004e-13, 1e-225],
   ],
-  ["=TAYLOR(LAMBDA(x,(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2+x^3),0,3)", [0, 7.213264545145106e-130, 8.095e-320, 1]],
-  ["=TAYLOR(LAMBDA(x,POWER(2^100+2^(-530)*x+1.6*x^3,2)-POWER(2^100+1.6*x^3,2)+x^3),0,3)", [0, 7.213264545145106e-130, 8.095e-320, 1]],
-  ["=TAYLOR(LAMBDA(x,((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2),0,2)", [0, 1.1125369292536007e-288, 1]],
   // The first cube's x² rounds below the normals, and what that drops leaves its x³ within the limit of the plain one.
   [
     "=TAYLOR(LAMBDA(x,(1E40+1E-192*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-240*x^5),0,5)",
@@ -179,7 +183,17 @@ const UNCHANGED: [string, number[]][] = [
 const REFUSED = [
   // The bound of a power of a power leaves the range the bounded series carry.
   "=TAYLOR(LAMBDA(x,(x^64)^64),1E-200,1)",
-  // A kept value its bound shows off by a few ulps is read through its bound, which nested powers widen past the limit.
+  // A kept value off its bound's centre, or held only loosely, is read through the bound, which nested powers widen.
+  "=TAYLOR(LAMBDA(x,((((1+2^(-50))*2^(-522)*2^(-522)*2^522*2^522)^64)^64)^64*((1-2^(-32))*2^(-522)*2^(-522)*2^522*2^522)*x),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(POWER(POWER((1+2^(-50))*2^(-522)*2^(-522)*2^522*2^522,64),64),64)*((1-2^(-32))*2^(-522)*2^(-522)*2^522*2^522)*x),0,1)",
+  // A tainted twin is read through a bound centred on its true value, the other at its rounding: their roundings no
+  // longer cancel.
+  "=TAYLOR(LAMBDA(x,(5*2^(-1022)+3*x+3.003*x^2)/(10+10*x)-(3*x+3.003*x^2)/(10+10*x)+1E-20*x^2),0,2)",
+  "=TAYLOR(LAMBDA(x,(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-530)*x+1.6*x^3,2)-POWER(2^100+1.6*x^3,2)+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2),0,2)",
+  // A quotient carries its tainted step into every later one, so a later cancellation of its own is bounded too.
+  "=TAYLOR(LAMBDA(x,(2^(-1030)+x+x^3)/(1+x^2)),0,3)",
   "=TAYLOR(LAMBDA(x,(((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520)^64)^64*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
   "=TAYLOR(LAMBDA(x,POWER(POWER((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520,64),64)*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
   "=TAYLOR(LAMBDA(x,x*x/x),1E-200,2)",

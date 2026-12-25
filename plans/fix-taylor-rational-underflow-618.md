@@ -26,13 +26,16 @@ its bound. With nothing tainted the plain answer stands and nothing is bounded. 
 the plain one, carried as exact. A tainted one is #NUM! where its bound cannot vouch for it (within 2^−40 of itself,
 or within half the smallest subnormal of 0); the bound rounded once where the bound shows the plain value off (farther
 than 2^−40 of itself, or half a grid step below the normals, from every value it allows); and its plain value
-otherwise. A tainted coefficient is trusted only where it is normal and its bound does not show it off by more than
-its own rounding (one ulp), or where it is exactly its bound; any other is read through its bound by later operations,
+otherwise. A tainted coefficient is trusted only where it is normal, is its bound's rounded centre and the bound holds
+it within its own rounding (one ulp), or where it is exactly its bound; any other is read through its bound by later operations,
 so a power cannot lift what a kept value lost. The power recurrence itself (`plainPower`) takes its exact route where a
-step's quotient by k·a₀ rounds below the normal doubles, by the same rule: a coefficient that is such a quotient or
-reads one, through a term whose weight and base coefficient are nonzero, takes the exact value only where its plain
-value lies more than 2^−40 (below the normals, one step of their grid) from it; every other coefficient keeps its plain
-rounding, so a sibling worked plainly still cancels it. The guard's test of a power's 0 as its own cancellation reads
+step's quotient by k·a₀ rounds below the normal doubles, by the same rule: each such quotient's loss (at most half
+the smallest subnormal) is carried through every later step that reads it with a nonzero weight and base coefficient,
+and a coefficient takes the exact value only where that carried loss can move it by more than 2^−40 of itself and its
+plain value lies more than 2^−40 (below the normals, one step of their grid) from the exact one; every other
+coefficient keeps its plain rounding, so a sibling worked plainly still cancels it. A power's 0 that reads such a
+quotient stays the plain route's own cancellation where the carried loss is below its step's rounding of its largest
+term. The guard's test of a power's 0 as its own cancellation reads
 the same terms, and sums the step leaving out each term whose earlier coefficient is 0, so a weighted term past the
 doubles that a 0 multiplies does not make it NaN.
 
@@ -53,8 +56,12 @@ node is trusted and taken as exact.
 - A function's own recurrence losing a coefficient to underflow (`LN(1E-100+1E-250*x)` keeps 0 for −5E−301) enters as
   exact; filed as #632.
 - The bounds are independent, so correlated tiny terms that cancel (`x*x/x` at 1E−200 to order 2, `(x*x)/(x*x)` at
-  1E−160, `(x*x-x*x)*1E300` at 1E−200) are #NUM!.
-- A coefficient the plain recurrence formed by cancellation keeps that rounding, as before.
+  1E−160, `(x*x-x*x)*1E300` at 1E−200) are #NUM!. So are twins where only one read such a loss: its bound holds the
+  true value while the twin is taken at its rounding, so roundings that cancel in plain arithmetic no longer do
+  (`(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2` at 0, which main answers). Settled with the reviewer in round 14:
+  a refusal there is accepted, where a trust rule that kept them answered let nested powers return wrong values.
+- A coefficient the plain recurrence formed by cancellation keeps that rounding, as before, except within a quotient
+  past a tainted step, which bounds every later step (`(2^(-1030)+x+x^3)/(1+x^2)` at 0 is #NUM!).
 - A bound past the range the bounded series carry is #NUM!, as a power of a power can reach (`(x^64)^64` at 1E−200,
   which main answers 0, 0).
 

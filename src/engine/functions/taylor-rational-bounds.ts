@@ -16,6 +16,7 @@ import {
   lostBitsBelowNormal,
   multiplySeries,
   powerStepSumOverNonzero,
+  quotientLossesBelowRounding,
   shiftedWeight,
   smallestMagnitude,
   type Series,
@@ -48,7 +49,7 @@ const HALF_SMALLEST_POWER = -1075;
 const ROUNDING = Number.EPSILON;
 // A normal plain coefficient is replaced only where the bound shows it farther than this, relatively, from the truth.
 const PLAIN_KEPT_LIMIT = 2 ** -40;
-// A kept normal value its bound shows off by more than its own rounding, relatively, is not read as exact: a power lifts it.
+// A normal value is read as exact only where its bound holds it within this, relatively: its own rounding.
 const TRUSTED_LIMIT = Number.EPSILON;
 // The reciprocal's bound is worked in rounded arithmetic; this keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
@@ -123,11 +124,11 @@ function roundsToZero({ value, uncertainty }: Bounded): boolean {
   return beyondHalf.mantissa <= 0;
 }
 
-/** Whether a coefficient answered from the bounded route may be taken as the plain route takes it: a normal double its
- *  bound does not show off by more than ordinary rounding, or the bounded value itself, known exactly. A 0 or subnormal
- *  rounded from a bound is not, nor a normal one shown off: a factor can lift what it lost. */
+/** Whether a coefficient answered from the bounded route may be taken as the plain route takes it: a normal double that
+ *  is its bound's rounded centre, the bound holding it within its own rounding, or the bounded value itself, known
+ *  exactly. Any other is read through its bound: a product or power can lift what it lost. */
 const isExactlyKept = (value: number, bounded: Bounded): boolean =>
-  (Math.abs(value) >= SMALLEST_NORMAL && reachBeyond(value, bounded, -1, [TRUSTED_LIMIT * Math.abs(value), 0]) <= 0) ||
+  (Math.abs(value) >= SMALLEST_NORMAL && value === plainValue(bounded.value) && reachBeyond(value, bounded, 1, [TRUSTED_LIMIT * Math.abs(value), 0]) <= 0) ||
   (bounded.uncertainty.mantissa === 0 && value === plainValue(bounded.value));
 
 /** The sign of |value − centre| + side·uncertainty − tolerance: with side 1, whether some value the bound allows lies
@@ -221,12 +222,13 @@ function keptFrom(plain: Series, tainted: readonly boolean[], bounded: () => Bou
   return { answer, view: { plain: answer, trusted, bounds: carried } };
 }
 
-/** A thunk working its series once, on first call. */
-function once(work: () => BoundedSeries): () => BoundedSeries {
-  const memory: BoundedSeries[] = [];
+/** A thunk working its value once, on first call. */
+function once<T>(work: () => T): () => T {
+  const memory: { value: T }[] = [];
   return () => {
-    if (memory.length === 0) memory.push(work());
-    return memory[0] ?? [];
+    const known = memory[0] ?? { value: work() };
+    if (memory.length === 0) memory.push(known);
+    return known.value;
   };
 }
 
@@ -283,13 +285,16 @@ function squaringLosses(base: Series, n: number): PlainPower {
  *  themselves read exactly. */
 function exactlyReadPower(base: Series, power: Series, n: number): boolean[] {
   const support = indices(base.length).filter((j) => j > 0 && plainAt(base, j) !== 0);
+  const harmless = once(() => quotientLossesBelowRounding(base, power, n));
   const read: boolean[] = [];
   power.forEach((value, k) => {
     const reading = support.filter((j) => j <= k && shiftedWeight(n, j, k) !== 0);
     // A step whose every term reads a 0 sums exactly to 0: its whole weights lose nothing below the normal doubles.
     const sumsToZero = (): boolean =>
       reading.every((j) => plainAt(power, k - j) === 0) || (!lostBitsBelowNormal(base, power, k, n) && powerStepSumOverNonzero(base, power, k, n) === 0);
-    const cancelled = (): boolean => k > 0 && reading.every((j) => read[k - j] === true) && sumsToZero();
+    // A read of a lost quotient that moved this step by less than its own rounding leaves the cancellation its own.
+    const readsExactly = (): boolean => reading.every((j) => read[k - j] === true) || harmless()?.[k] === true;
+    const cancelled = (): boolean => k > 0 && readsExactly() && sumsToZero();
     read.push(value !== 0 || cancelled());
   });
   return read;
