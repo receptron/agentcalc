@@ -13,7 +13,8 @@ import type { CellValue } from "../types";
 import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
-import { coefficientScores, designRows, exactScoreInputs, GIVEN_RESIDUALS, type ScoreSource } from "./exact-scores-math";
+import { coefficientNumerators, designRows, exactScoreInputs, GIVEN_RESIDUALS, roundedScores, type ScoreSource } from "./exact-scores-math";
+import { exactWaldF } from "./exact-wald-math";
 import { unitWeights, weightedGram } from "./score-rows-math";
 import { waldCovarianceOf, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 
@@ -88,16 +89,20 @@ export function robustCovariance(
   const doubles = congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
   if (inputs === null) return doubles;
-  const scores = coefficientScores(inputs.exact, designRows(inputs.exact, inputs.factors));
-  return withWaldCovariance(weightedGram(scores, scoreWeights, basis.length, 1), doubles);
+  const numerators = coefficientNumerators(inputs.exact, designRows(inputs.exact, inputs.factors));
+  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients };
+  return withWaldCovariance(weightedGram(roundedScores(numerators), scoreWeights, basis.length, 1), doubles, wald);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
- *  robust `fvalue`, V the doubles' covariance (wald-covariance-math.ts); none to test, or a covariance that has no
- *  inverse (a perfect fit), is #NUM!. */
+ *  robust `fvalue`, from the exact scores where the covariance carries them and they are within their work budget
+ *  (exact-wald-math.ts), else from the doubles' covariance; none to test, or a block that has no inverse (a perfect
+ *  fit), is #NUM!. */
 export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number): Read<number> {
   const tested = coefficients.slice(first);
   if (tested.length === 0) return NUM_ERROR;
+  const exact = covariance.exactWald === undefined ? null : exactWaldF(covariance.exactWald, coefficients, first);
+  if (exact !== null) return exact;
   const inverted = inverse(
     waldCovarianceOf(covariance)
       .slice(first)

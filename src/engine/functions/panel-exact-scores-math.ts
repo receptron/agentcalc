@@ -12,8 +12,7 @@ import {
   columnBits,
   exactDesign,
   isExactWorkAffordable,
-  refittedResiduals,
-  refittedWhole,
+  refittedFit,
   wholeColumn,
   type ExactDesign,
   type ExactScoreInputs,
@@ -69,7 +68,7 @@ export function oneWayInputs(columns: readonly (readonly number[])[], ys: readon
     columns.map((column) => centred(wholeColumn(column), grouping, sizes)),
     weights,
   );
-  return exact === null ? null : { exact, factors: refittedWhole(exact, centred(wholeColumn(ys), grouping, sizes)) };
+  return exact === null ? null : { exact, ...refittedFit(exact, centred(wholeColumn(ys), grouping, sizes)) };
 }
 
 /** The root of `node`, every node on the way pointed at it. */
@@ -122,7 +121,10 @@ export function twoWayInputs(
   const size = columns.length + effects.entityCount + effects.timeCount - 1;
   if (!isExactWorkAffordable({ size, count: ys.length, widest, weightBits: 0, factorBits: columnBits(ys), refitted: true }, sumRows)) return null;
   const exact = exactDesign([...columns, ...effectIndicators(effects, times)].map(wholeColumn));
-  return exact === null ? null : { exact: leadingCoordinates(exact, columns.length), factors: refittedResiduals(exact, ys) };
+  if (exact === null) return null;
+  const { factors, coefficients } = refittedFit(exact, wholeColumn(ys));
+  const leading = { ...coefficients, integers: coefficients.integers.slice(0, columns.length), powers: coefficients.powers.slice(0, columns.length) };
+  return { exact: leadingCoordinates(exact, columns.length), factors, coefficients: leading };
 }
 
 /** The panel's exact scores with its effects taken out, as PanelOLS takes them: null where no effect is, past the

@@ -5,13 +5,14 @@
  */
 
 import { functionRegistry, type FunctionHandler } from "../registry";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { coxSubjects } from "./cox-subjects";
 import { defaultNames } from "./ols-math";
 import { DISTRIBUTIONS, type Distribution } from "./survreg-laws";
 import { aftMedian, aftSummary, fitAft, type AftFit, type AftSubject } from "./survreg-math";
-import { cellGrid, type Read } from "./table-args";
+import { cellGridUnlessOversized, type Read } from "./table-args";
+import { blockCount, blockFirstError, blockHeight, isSparse, type CellBlock } from "./cellBlock";
 import { wordArg } from "./wordArg";
 
 const [DURATIONS_AT, EVENTS_AT, COVARIATES_AT, DISTRIBUTION_AT, PART_AT] = [0, 1, 2, 3, 4];
@@ -34,10 +35,21 @@ function predictions(fit: AftFit, covariates: readonly (readonly CellValue[])[],
   });
 }
 
+/** Where an argument is too large to lay out: lengths that differ #N/A, then the first error cell of durations, events
+ *  and covariates, as coxSubjects checks them; else #NUM!, the layout cap, before any subject is formed. */
+function oversizedSubjectsError(covariates: CellBlock, durations: CellBlock, events: CellBlock): SpreadsheetError {
+  const height = blockHeight(covariates);
+  if (blockCount(durations) !== height || blockCount(events) !== height) return NA_ERROR;
+  return [durations, events, covariates].map(blockFirstError).find((error) => error !== undefined) ?? NUM_ERROR;
+}
+
 // SURVREG(durations, events, covariates, [distribution], [part])
 const survregHandler: FunctionHandler = (args, context) => {
-  const covariates = cellGrid(args, context, COVARIATES_AT);
-  const subjects = aftSubjects(cellGrid(args, context, DURATIONS_AT).flat(), cellGrid(args, context, EVENTS_AT).flat(), covariates);
+  const covariates = cellGridUnlessOversized(args, context, COVARIATES_AT);
+  const durations = cellGridUnlessOversized(args, context, DURATIONS_AT);
+  const events = cellGridUnlessOversized(args, context, EVENTS_AT);
+  if (isSparse(covariates) || isSparse(durations) || isSparse(events)) return oversizedSubjectsError(covariates, durations, events);
+  const subjects = aftSubjects(durations.flat(), events.flat(), covariates);
   if (isSpreadsheetErrorValue(subjects)) return subjects;
   const distribution = wordArg(args, context, DISTRIBUTION_AT, DISTRIBUTIONS, "weibull");
   if (isSpreadsheetErrorValue(distribution)) return distribution;
