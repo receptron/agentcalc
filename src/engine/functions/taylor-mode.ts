@@ -221,12 +221,13 @@ function derivedFrom(node: Expr, evaluate: (node: Expr) => Outcome, steady: Pred
 }
 
 /** The children a node reads as plain doubles rather than through their views: every child, except an operation's
- *  operands, a whole power's base, a negation's operand and an IF's arms. A refused one refuses the node. */
+ *  operands, the base of a whole power from 1, a negation's operand and an IF's arms. A refused one refuses the node. */
 function strictlyRead(node: Expr, evaluate: (node: Expr) => Outcome, settled: Predicate): Expr[] {
   if ((node.kind === "arithmetic" && node.operator !== "^") || node.kind === "negate") return [];
   if (node.kind === "call" && node.name === "IF") return node.args.slice(0, 1);
   const operands = powerOperandsOf(node);
-  if (operands !== null && wholeExponent(operands[1], evaluate, settled) !== null) return [operands[1]];
+  // A 0th power reads its base only as a domain check, so the base is read as a plain value there.
+  if (operands !== null && (wholeExponent(operands[1], evaluate, settled) ?? 0) > 0) return [operands[1]];
   return childrenOf(node);
 }
 

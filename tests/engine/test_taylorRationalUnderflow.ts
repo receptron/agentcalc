@@ -176,6 +176,11 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,IF(((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1>0,x,2*x)),0,1)",
   "=TAYLOR(LAMBDA(x,-((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1),0,1)",
   "=TAYLOR(LAMBDA(x,((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))^2),0,1)",
+  // A 0th power reads a refused base as a plain value, so it refuses too.
+  "=TAYLOR(LAMBDA(x,IF((1/(2^(-100)-2^(-550)*2^(-550)*2^1000))^0,x,2*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,(1/(2^(-100)-2^(-550)*2^(-550)*2^1000))^0),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(1/(2^(-100)-2^(-550)*2^(-550)*2^1000),0)),0,1)",
+  "=TAYLOR(LAMBDA(x,EXP((2^(-100)-2^(-550)*2^(-550)*2^1000)^0)),0,1)",
   // A quotient read as its bound's centre but held only loosely is not read as exact.
   "=TAYLOR(LAMBDA(x,(((2^(-1030)/(10*2^(-1030)))^64*10^64)^64)^64*x),0,1)",
   // The bound of a power of a power leaves the range the bounded series carry.
