@@ -50,6 +50,13 @@ describe("TAYLOR of a power whose Miller recurrence cancels (#651)", () => {
     assert.equal(spilledColumnBeside("=TAYLOR(LAMBDA(x,POWER(5*2^(-293)+7*2^(111)*x+5*2^(-51)*x^2,2)),0,4)", [[0]])[4], 25 * 2 ** -102);
   });
 
+  // At x⁴ the step's terms, 2·a₁²·a₂ apart, cancel to 4·a₀·a₂²: a ratio a₁²/(2·a₀·a₂) = 15000 rounds the plain sum
+  // about 2^−39 off, past the limit, where a ratio near 1700 (a₁ = 10) stays within it.
+  it("takes the exact series from a cancellation that moves the plain answer just past the limit", () => {
+    assert.ok(isClose(powerSeries([0.1, 30, 0.3, 0, 0], 2)?.[4] ?? Number.NaN, 0.3 * 0.3));
+    assert.ok(isClose(powerSeries([0.1, 10, 0.3, 0, 0], 2)?.[4] ?? Number.NaN, 0.3 * 0.3));
+  });
+
   // x⁴'s terms cancel to about a hundredth of themselves, and the plain coefficient is within the limit of the exact
   // one, so every plain coefficient stands, though the exact route differs in the last digits.
   it("keeps a plain coefficient within the limit where its step cancels", () => {
