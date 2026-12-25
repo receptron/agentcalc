@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 
 // A1:A4 hold 1, "x", #N/A and a blank; B1:B4 the answers.
 const STORED_ROWS = [
@@ -21,6 +22,30 @@ function answersOnS(formulas: readonly string[]): CellValue[] {
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
   return formulas.map((_, row) => sheet?.data[STORED_ROWS.length + row]?.[0] ?? null);
 }
+
+/** How many times `name` is called while `formula` is calculated on S. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answersOnS([formula]);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.length;
+}
+
+// Wrappers naming A1 that also write, or may build, a reference on a sheet the workbook does not have.
+const MISSING_BESIDE = [
+  "IF(TRUE,A1,Missing!A1)",
+  'IFERROR(INDIRECT("Missing!A1"),A1)',
+  "CHOOSE(1,A1,Missing!A1)",
+  "SWITCH(1,1,A1,Missing!A1)",
+  "IFS(TRUE,A1,FALSE,Missing!A1)",
+];
+const AGGREGATES = ["SUM", "AVERAGE", "MIN", "MAX", "PRODUCT"];
 
 const WRAPPERS = ["%", "IF(TRUE,%)", "(%)", "CHOOSE(1,%)", "IFERROR(1/0,%)", "LET(q,%,q)", "IF(FALSE,0,%)"];
 const LOOKED_UP: readonly (readonly [string, string])[] = [
@@ -50,6 +75,26 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
     const [alone, summed] = answersOnS(["=XLOOKUP(8,IF(TRUE,A3),B3,9,1)", "=SUM(XLOOKUP(8,IF(TRUE,A3),B3,9,1))"]);
     assert.equal(alone, 30);
     assert.equal(summed, 30);
+  });
+
+  it("leaves a wrapper that also names a missing sheet to the whole call", () => {
+    MISSING_BESIDE.forEach((lookupArray) =>
+      [",0", ",1"].forEach((mode) => {
+        const call = `XLOOKUP(1,${lookupArray},B1,99${mode})`;
+        const answers = answersOnS([`=${call}`, ...AGGREGATES.map((name) => `=${name}(${call})`)]);
+        answers.forEach((answer, at) => assert.equal(answer, answers[0], `${at} ${call}`));
+      }),
+    );
+  });
+
+  it("still picks through a wrapper whose missing sheet is only in an INDIRECT left unread", () => {
+    const call = 'XLOOKUP(1,IF(TRUE,A1,INDIRECT("Missing!A1")),B1,99)';
+    assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`]), [10, 10]);
+  });
+
+  it("calculates the lookup array's choice only where the call alone reaches it", () => {
+    assert.equal(callsOf("SPARKLINE", '=IFERROR(SUM(XLOOKUP(ABS(),IF(LEN(SPARKLINE({1,2}))=0,A1),B1,99)),"")'), 0);
+    assert.equal(callsOf("SPARKLINE", '=IF(SUM(XLOOKUP(8,IF(LEN(SPARKLINE({1,2}))=0,A1),{1},99,1)),"","")'), 1);
   });
 
   it("leaves a lookup array on a missing sheet to the whole call", () => {

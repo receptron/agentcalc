@@ -18,7 +18,7 @@ import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
-import { namesMissingSheet } from "../rangeArguments";
+import { mayNameMissingSheet } from "./missingSheetWritten";
 import { stripOuterParens } from "../outerParens";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
@@ -138,18 +138,27 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   const [lookupArg = "", , returnArray = ""] = args;
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
   const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
-  const lookupArray = searchedLookupArray(args[1] ?? "", context);
-  if (returnBounds === null || lookupArray === null) return null;
-  const searched = args.map((arg, place) => (place === 1 ? lookupArray : arg));
-  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
+  if (returnBounds === null) return null;
+  const once = readingOnce(context);
+  return pickedOrNone(() => {
+    if (isSpreadsheetErrorValue(blankKeepingLookupValue(once, requiredArg(once, args, 0)))) return null;
+    const lookupArray = searchedLookupArray(args[1] ?? "", once);
+    return lookupArray === null
+      ? null
+      : pickedArgument(
+          args.map((arg, place) => (place === 1 ? lookupArray : arg)),
+          once,
+          returnBounds,
+        );
+  });
 };
 
 /** The lookup array as XLOOKUP alone reads it: the reference a choice or brackets around it name, its error cells
- *  included; null for one on a sheet the workbook does not have, whose #REF! the whole call answers. */
+ *  included; null where the call's own #REF! may stand, for a wrapper that may name a sheet the workbook does not have. */
 function searchedLookupArray(arg: string, context: FunctionContext): string | null {
   const named = stripOuterParens((referenceNamedBy(arg, context) ?? arg).trim());
   if (!isSoleReference(named)) return arg;
-  return namesMissingSheet(named, context.sheetNames) ? null : named;
+  return mayNameMissingSheet(arg, context.sheetNames) ? null : named;
 }
 
 /** `pick`, a formula error it throws answered as no pick: the whole call then answers that error, as it does alone. */
