@@ -2,7 +2,8 @@
  * How the reliability functions read a ratings table (subjects or units in rows, items or raters in
  * columns): numbers listwise (completeRows.ts), labels listwise, or every rating present with a blank as
  * missing. The first error cell is the answer. A table too large to lay out is read as its stored cells (cellBlock.ts):
- * its units keep only their ratings, and a complete row in it is past the layout cap. Pure.
+ * its units keep only their ratings, and a complete row (numbers, counts or labels) in it is past the layout cap;
+ * KRIPPENDORFF.ALPHA reads units, not complete rows, so it has no such cap. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";

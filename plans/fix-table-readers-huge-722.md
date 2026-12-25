@@ -22,7 +22,9 @@ same order: the first error cell, then the refusal the shape implies, then the c
 - The reliability readers take a `CellBlock`. `numberRows` and `countRows` read complete rows through
   `blockCompleteRows`. `unitRatings` keeps a stored unit's ratings only. A unit's blank places add nothing to an
   agreement, so KRIPPENDORFF.ALPHA answers as the same cells inside the sheet do; its two-rater check reads the
-  reference's width. A complete row in a table too large to lay out is #NUM!, as in `blockCompleteRows`.
+  reference's width. A complete row in a table too large to lay out is #NUM! for the readers that keep complete rows
+  (CRONBACH.ALPHA, ICC, FLEISS.KAPPA, KENDALL.W), as in `blockCompleteRows`; KRIPPENDORFF.ALPHA reads units and has
+  no such cap.
 
 ## Left out
 

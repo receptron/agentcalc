@@ -78,6 +78,10 @@ describe("the table readers on a reference too large to lay out, holding cells (
     assert.deepEqual(answerOn([ratings], `=MANTELHAENSZEL.TEST(${HUGE_K})`), NA_ERROR.code);
   });
 
+  it("keep no labels row as complete when its stored ratings fall short of the reference's width", () => {
+    assert.deepEqual(answerOn([ratings], `=FLEISS.KAPPA(${HUGE_K})`), NA_ERROR.code);
+  });
+
   it("answer the first error cell in reading order, before the shape", () => {
     const errors: SheetData = { name: "K", data: [[1, 2, { v: "=1/0" }], [{ v: "=NA()" }]] };
     const formulas = [
