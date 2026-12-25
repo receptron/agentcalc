@@ -118,9 +118,9 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
-  // A held call is probed and spread before it is read, so an answer that may answer anew must take one read.
-  if (!answers.every(alike) && !answers.every(readsOnce)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
+  // A held call is probed and spread before it is read, so an answer that may answer anew must take one read.
+  if (!answers.every(alike) && !(answers.every(readsOnce) && decidesOnce(decider))) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
@@ -129,15 +129,24 @@ const CALL_NAME_START = /[^\s(]/;
 
 const LONE_VOLATILE_CALLS: Readonly<Record<string, number>> = { RAND: 0, NOW: 0, TODAY: 0, RANDBETWEEN: 2 };
 
-/** Whether `answer` is left empty, a single value written, or RAND(), NOW(), TODAY() or RANDBETWEEN of two values written. */
+/** Whether `answer` is left empty, a single value written, or RAND(), NOW(), TODAY() or RANDBETWEEN of two values written, its arguments as many as it takes. */
 const readsOnce = (answer: string): boolean => answer.trim() === "" || isWrittenScalar(answer) || isLoneVolatileCall(answer);
 
-/** Whether `text` is RAND(), NOW(), TODAY() or RANDBETWEEN of two values written. */
+/** Whether `text` is RAND(), NOW(), TODAY() or RANDBETWEEN of two values written, its arguments as many as it takes. */
 function isLoneVolatileCall(text: string): boolean {
   const call = wholeCall(text);
   const count = call === null ? undefined : LONE_VOLATILE_CALLS[call.name];
-  const args = call?.args.filter((arg) => arg.trim() !== "") ?? [];
-  return count !== undefined && args.length === count && args.every(isWrittenScalar);
+  return count !== undefined && call !== null && call.args.length === count && call.args.every(isWrittenScalar);
+}
+
+const SCALAR_OPERAND = /"(?:[^"]|"")*"|\b[A-Z]+\([^()]*\)|\$?\b[A-Z]{1,3}\$?\d+\b|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|\b(?:TRUE|FALSE)\b/gi;
+const OPERATORS_ONLY = /^[\s+\-*/^&=<>%()]*$/;
+
+/** Whether `decider` is written of single values, lone volatile calls and operators, so it answers one value. */
+function decidesOnce(decider: string): boolean {
+  const operands = decider.match(SCALAR_OPERAND) ?? [];
+  const single = operands.every((operand) => isWrittenScalar(operand) || isLoneVolatileCall(operand));
+  return single && OPERATORS_ONLY.test(decider.replace(SCALAR_OPERAND, " "));
 }
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */

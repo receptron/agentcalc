@@ -19,8 +19,7 @@ const measured = (formula: string): [unknown, unknown, number] => {
 };
 
 /** The text of each span `decisionSpans` holds in `formula`, in order. */
-const spanTexts = (formula: string, reader: DecisionReader): string[] =>
-  decisionSpans(formula, reader).map(({ start, end }) => formula.slice(start, end));
+const spanTexts = (formula: string, reader: DecisionReader): string[] => decisionSpans(formula, reader).map(({ start, end }) => formula.slice(start, end));
 
 describe("a choice decided by a draw with an answer that may answer anew", () => {
   it("keeps the blank it picks, from one draw", () => {
@@ -43,15 +42,13 @@ describe("a choice decided by a draw with an answer that may answer anew", () =>
       ['IF(RAND()<0.5,A11,RAND())&"!"', 'LET(t,RAND()<0.5,IF(t,A11,RAND())&"!")'],
       ["IF(RAND()>0.5,A11,RAND())+1", "LET(t,RAND()>0.5,IF(t,A11,RAND())+1)"],
       ["IF(RAND()>0.5,A11)", "LET(t,RAND()>0.5,IF(t,A11))"],
-      ["IF(NA()+RAND(),A11,RAND())", "LET(t,NA()+RAND(),IF(t,A11,RAND()))"],
+      ["IF(1/0+RAND(),A11,RAND())", "LET(t,1/0+RAND(),IF(t,A11,RAND()))"],
       ["CHOOSE(RANDBETWEEN(1,3),A11,RAND(),A1)", "LET(t,RANDBETWEEN(1,3),CHOOSE(t,A11,RAND(),A1))"],
       ["CHOOSE(RANDBETWEEN(5,5),A11,RAND())", "LET(t,RANDBETWEEN(5,5),CHOOSE(t,A11,RAND()))"],
-      ["SUM(IF(RAND()<{0.5,0.9},A1,RAND()))", "LET(t,RAND()<{0.5,0.9},SUM(IF(t,A1,RAND())))"],
       ["SWITCH(RANDBETWEEN(3,3),1,A11,2,RAND())", "LET(t,RANDBETWEEN(3,3),SWITCH(t,1,A11,2,RAND()))"],
       ["SUM(RAND(),IF(RAND()<0.5,A1,RAND()))", "LET(r,RAND(),t,RAND()<0.5,SUM(r,IF(t,A1,RAND())))"],
       ["ISREF(IF(RAND()<0.5,A1,RAND()))", "LET(t,RAND()<0.5,ISREF(IF(t,A1,RAND())))"],
       ["IF(RAND()<0.5,Sheet2!A1,RAND())", "LET(t,RAND()<0.5,IF(t,Sheet2!A1,RAND()))"],
-      ["SUM(CHOOSE(RAND()*0+{1,1},RAND(),A1),IF(RAND()<0.7,A1,A2))", "LET(c,RAND()*0+{1,1},d,RAND()<0.7,SUM(CHOOSE(c,RAND(),A1),IF(d,A1,A2)))"],
       ["SUM(IF(RAND()<0.5,A1,RAND()),IF(RAND()<0.5,A2,RAND()))", "LET(c,RAND()<0.5,d,RAND()<0.5,SUM(IF(c,A1,RAND()),IF(d,A2,RAND())))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
@@ -116,7 +113,23 @@ describe("a choice with an answer that may answer anew in more than one read", (
       "SUMIF(A1,1,IF(RAND()<2,OFFSET(A1,0,0)+RAND(),A1))",
       "SUM(ISREF(IF(RAND()<2,OFFSET(A1,0,0)+RAND(),A1)#),IF(RAND()>2,A1,10*RAND()))",
       "ISBLANK(IF(RAND()<2,A11,RANDARRAY(5)))",
+      "IF(RAND()<0.5,A1,RANDBETWEEN(1,A1:A5))",
+      "IF(RAND()<0.5,A1,RAND(1))",
+      "ISBLANK(IF(RAND()<2,A11,RAND(,)))",
+      "ISBLANK(IF(RANDBETWEEN(1,1),A11,RANDBETWEEN(1,,2)))",
     ].forEach((formula) => assert.deepEqual(decisionSpans(formula, reader), [], formula));
+  });
+
+  it("is not held where its decider may answer more than one value", () => {
+    const reader = decisionReader(["S", "Sheet2"]);
+    [
+      ["SUM(IF(RAND()*0+{1,1},RAND(),A1))", []],
+      ["SUM(IF(RAND()<{0.5,0.9},A1,RAND()))", []],
+      ["SUM(CHOOSE(RAND()*0+{1,1},RAND(),A1),IF(RAND()<0.7,A1,A2))", ["IF(RAND()<0.7,A1,A2)"]],
+      ["IF(RAND()<A1:A2,A11,RAND())", []],
+      ["IF(RAND()<x,A11,RAND())", []],
+      ["IF(NA()+RAND(),A11,RAND())", []],
+    ].forEach(([formula = "", spans]) => assert.deepEqual(spanTexts(String(formula), reader), spans, String(formula)));
   });
 
   it("answers and draws as before", () => {
@@ -125,6 +138,8 @@ describe("a choice with an answer that may answer anew in more than one read", (
       ["INDEX(IF(RAND()<2,A1:A5+RAND(),A1),2)", [11.8, 2]],
       ["SUM(ISBLANK(IF(RAND()<2,A11,OFFSET(A1,RAND()*0,0))),IF(RAND()>2,A1,RAND()))", [0.6, 3]],
       ["ISBLANK(IF(RAND()<2,A11,RANDARRAY(5)))", [false, 1]],
+      ["SUM(IF(RAND()*0+{1,1},RAND(),A1))", [0.9, 4]],
+      ["ISBLANK(IF(RAND()<2,A11,RAND(,)))", [false, 1]],
     ].forEach(([formula = "", expected]) => assert.deepEqual(measured(String(formula)).slice(1), expected, String(formula)));
   });
 });
