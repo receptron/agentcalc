@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mentionsMissingSheet } from "../../src/engine/sheetMentions.ts";
+import { excelFormMentionsMissingSheet, mentionsMissingSheet } from "../../src/engine/sheetMentions.ts";
 
 const SHEETS = ["Sheet1", "My Sheet"];
 
@@ -19,15 +19,30 @@ describe("mentionsMissingSheet", () => {
       'SUM(INDIRECT("XX!A1"),1)',
       'indirect ("A"&"1")',
       'MAP("A1",INDIRECT)',
+      "SUM(XX!A1:XX!A2)",
+      "SUM(Sheet1!A1:XX!A2)",
     ].forEach((text) => assert.equal(mentionsMissingSheet(text, SHEETS), true, text));
   });
 
   it("finds none where every sheet named is the workbook's, in text, or where the sheets are unknown", () => {
-    ["Sheet1!A1", "SUM('My Sheet'!A1,sheet1!B2)", '"XX!A1"', "A1+1", "", "IF(A1,1,2)", '"a\\"XX!A1"'].forEach((text) =>
-      assert.equal(mentionsMissingSheet(text, SHEETS), false, text),
-    );
+    [
+      "Sheet1!A1",
+      "SUM('My Sheet'!A1,sheet1!B2)",
+      '"XX!A1"',
+      "A1+1",
+      "",
+      "IF(A1,1,2)",
+      "SUM(Sheet1!A1:Sheet1!B2)",
+      "SUM(#CALC!,#SPILL!,#ERROR!)",
+      '"a\\"XX!A1"',
+    ].forEach((text) => assert.equal(mentionsMissingSheet(text, SHEETS), false, text));
     assert.equal(mentionsMissingSheet("XX!A1", undefined), false);
     assert.equal(mentionsMissingSheet("#REF!", undefined), true);
     assert.equal(mentionsMissingSheet('"INDIRECT(1)"', SHEETS), false);
+  });
+
+  it("reads a formula as a cell holds it, quotes doubled and error literals whole", () => {
+    assert.equal(excelFormMentionsMissingSheet('SUM(LEN("a""b"),XX!A1)', SHEETS), true);
+    assert.equal(excelFormMentionsMissingSheet('LEN("\\")+LEN("XX!A1")+ISERROR(#CALC!)', SHEETS), false);
   });
 });

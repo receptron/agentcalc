@@ -25,7 +25,7 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
   may hold decisions only when every sheet it names before `!` is the workbook's, read from the evaluator's tokens,
   with no 3-D span, no square bracket outside text, no `INDIRECT` (called or passed) and no `#REF!` (`sheetMentions.ts`), and that is nested
   within Excel's limit. The check is made on the cell's formula as written, names written in, before any reference is
-  rewritten (`calculator.ts`), and again once its literals are in the evaluator's form; a cell failing it holds nothing in any part of its calculation, LET bindings included,
+  rewritten (`calculator.ts`), and again on the text the evaluator receives, literals converted (`internalLiterals`); a cell failing it holds nothing in any part of its calculation, LET bindings included,
   while a cell calculated on the way answers by its own formula (`heldDecisionVeto.ts`). Each evaluated text is checked
   again, for formulas evaluated outside a cell. Only names spelled as a built-in's (ASCII) are read as one. Names are read whole, in any
   script (`nameCharacters.ts`). `withDecisionsHeld` writes each with its deciding value held in place of its first
