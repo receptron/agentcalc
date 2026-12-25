@@ -21,7 +21,11 @@ gone. Anywhere else it is left to its own reading, when the piece holding it is 
 other reference call from its turn (Codex round 6). Where anything else in the formula draws, that check refuses, so
 the catcher is decided when its piece is evaluated and its draw keeps its written turn
 (`=RAND()+SUM(IFERROR(RAND()/0,A1):A3)` takes the left draw first, as LET binding the draws in written order does). A
-catcher spaced from its bracket (`IFERROR (`) is no call and is never read ahead. Removing a catcher read ahead can let
+catcher spaced from its bracket (`IFERROR (`) is no call and is never read ahead. Where an enclosing expression is lifted over a table (`ERROR.TYPE(IFNA(IF(RAND()<0.5,1,1/0),A1):A2+{1;2})`), the
+catcher read ahead is drawn once for every element, as LET binding it is and as main's drawn IF beside `:` already is;
+main drew it per element. A piece smaller than the formula is read ahead only where it passes the same check itself, so
+two drawing catchers as the two ends of one range (`SUM(IFERROR(RAND()/0,A1):IFERROR(RAND()/0,A2))`) each refuse the
+other and still answer #VALUE! as on main. Removing a catcher read ahead can let
 an alike reference call beside it resolve earlier: `=ROW(A1:INDEX(A1:A3,2))+ISERROR(SUM(IFERROR(TODAY(),A1):A2))` now
 spills as the range `A1:A2` written in place does, where main answered #VALUE!. Where the
 range is never read (inside a call refused before its arguments are read, or beside an operand that already decides
@@ -55,7 +59,7 @@ answering #VALUE!, is filed as #712.
 - `tests/engine/test_catcherDrawnRangeEnd.ts`: the issue's rows answer as LET, with the same draws; a fallback holding
   a value passes on either side of `:`, and a nest draws once; in XLOOKUP's and FILTER's fallback it draws only where
   that fallback is read; a draw written to its left keeps its turn; an INDEX range end beside it answers as the range it
-  names. Those five tests fail on main. Three more pass on main and guard its answers and draws: where no
+  names. In an expression lifted over a table it draws once, as LET does. Those six tests fail on main. Three more pass on main and guard its answers and draws: where no
   reference is passed, the call draws once and answers the range end's error (dropping the error handoff turns it red);
   a nest draws once at each depth, with a cell or a range fallback (a fallback range read ahead turns it red); and a
   fallback holding a number past the doubles (#NUM!). A second group pins what is left to the call's own reading, as
