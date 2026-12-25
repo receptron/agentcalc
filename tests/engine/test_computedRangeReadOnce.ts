@@ -175,8 +175,7 @@ describe("a computed range that draws a chart", () => {
   });
 });
 
-// Answers recorded on main: a SAMPLE without a seed draws, and so does a criteria cell holding RAND.
-const MAIN_SAMPLE = [4, "4|0.537845424143597"];
+// Answer recorded on main: a criteria cell holding RAND draws.
 const MAIN_DCOUNT = 0;
 
 describe("a computed range that passes a function by name", () => {
@@ -188,8 +187,10 @@ describe("a computed range that passes a function by name", () => {
     ]);
   });
 
-  it("reads a calculation that drew again, so draws and answers stay as before", () => {
-    assert.deepEqual(["=INDEX(SAMPLE({1;2;3;4;5},2),1)", '=INDEX(SAMPLE({1;2;3;4;5},2),1)&"|"&RAND()'].map(formulaValue), MAIN_SAMPLE);
+  it("reads a SAMPLE without a seed once, as bound by LET, and a criteria cell that drew again as before", () => {
+    const sample = "SAMPLE({1;2;3;4;5},2)";
+    const read = (inner: string): ReturnType<typeof formulaValue>[] => [`=${inner}`, `=${inner}&"|"&RAND()`].map(formulaValue);
+    assert.deepEqual(read(`INDEX(${sample},1)`), read(`LET(t,${sample},INDEX(t,1))`));
     const data = [
       [{ v: "k" }, { v: "x" }, { v: "" }, { v: "=INDEX(DCOUNT(A1:A3,1,B1:B2),1)" }],
       [{ v: 1 }, { v: "=RAND()>0.5" }],
