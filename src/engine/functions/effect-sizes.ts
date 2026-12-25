@@ -7,7 +7,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { numericPairs } from "./analysis-math";
+import { pairedSides, readSides, valuesOf } from "./pairSides";
 import { bootstrapDistribution, bootstrapInterval, type IntervalMethod, type Statistic } from "./bootstrap-math";
 import { cohenD, hedgesG } from "./effect-sizes-math";
 import { wordArg } from "./wordArg";
@@ -31,13 +31,13 @@ const [CONFIDENCE_INDEX, RESAMPLES_INDEX, SEED_INDEX, METHOD_INDEX] = [2, 3, 4, 
 
 /** The two groups, paired by row (the rows where both hold a number) or each on its own. */
 function twoGroups(args: string[], context: FunctionContext): { first: number[]; second: number[]; paired: boolean } | SpreadsheetError {
-  const ranges = readRanges(args, context, 2);
-  if (!Array.isArray(ranges)) return ranges;
+  const sides = readSides(args, context, 2);
+  if (isSpreadsheetErrorValue(sides)) return sides;
   const paired = booleanArg(args, context, PAIRED_INDEX);
   if (isSpreadsheetErrorValue(paired)) return paired;
-  const [first = [], second = []] = ranges;
-  if (!paired) return { first: rangeNumbers(first), second: rangeNumbers(second), paired };
-  const pairs = numericPairs(first, second);
+  const [first = [], second = []] = sides;
+  if (!paired) return { first: rangeNumbers(valuesOf(first)), second: rangeNumbers(valuesOf(second)), paired };
+  const pairs = pairedSides(first, second);
   return "ys" in pairs ? { first: pairs.ys, second: pairs.xs, paired } : pairs;
 }
 

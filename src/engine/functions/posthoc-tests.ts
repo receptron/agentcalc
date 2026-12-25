@@ -12,7 +12,8 @@ import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { DUNNETT_ALTERNATIVES, dunnett } from "./dunnett-math";
 import { gamesHowell } from "./games-howell-math";
-import { overSamples, readRanges } from "./hypothesis-tests";
+import { overSamples } from "./hypothesis-tests";
+import { readSides } from "./pairSides";
 import { nemenyi } from "./nemenyi-math";
 import { blocksOf } from "./normality-tests";
 import { ADJUST_METHOD_NAMES, adjustMethod } from "./padjust-math";
@@ -39,9 +40,9 @@ const rankTest = (rule: typeof dunn): FunctionHandler =>
 const dunnettHandler = overGroupsWithWord(DUNNETT_ALTERNATIVES, "two-sided", dunnett, MAX_DUNNETT_GROUPS);
 
 const nemenyiHandler: FunctionHandler = (args, context) => {
-  const ranges = readRanges(args, context, args.length);
-  if (!Array.isArray(ranges)) return ranges;
-  const blocks = blocksOf(ranges);
+  const sides = readSides(args, context, args.length);
+  if (isSpreadsheetErrorValue(sides)) return sides;
+  const blocks = blocksOf(sides);
   return isSpreadsheetErrorValue(blocks) ? blocks : nemenyi(blocks);
 };
 
