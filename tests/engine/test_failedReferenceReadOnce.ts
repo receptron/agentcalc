@@ -130,3 +130,27 @@ describe("a catcher's first argument written as one reference call is read once 
     });
   });
 });
+
+describe("a catcher's first reference call answering no error is read once, whatever its fallback (#279)", () => {
+  const FALLBACKS = ["A3", "A1:A2", '"t"', "{1;2}", "SUM(A1)", "INDEX(A1:A4,1)", "OFFSET(A1,0,0)", "INDEX(A1:A4,2):A3", "0"];
+  const READERS = ["=AGGREGATE(14,4,A1:A4,_)", "=SINGLE(_)", "=SUM(_)", "=ROWS(_)", "=ISREF(_)"];
+
+  it("answers as RAND answering its first draw every time, from one draw", () => {
+    FALLBACKS.forEach((fallback) =>
+      READERS.forEach((reader) =>
+        [
+          [HIGH, LOW],
+          [LOW, HIGH],
+        ].forEach(([first = 0, second = 0]) => {
+          const drawn = reader.replace("_", `IFERROR(INDEX(A1:A4,IF(RAND()>0.2,2,3)),${fallback})`);
+          const steady = drawnBelow(drawn, [first, first, first]).answer;
+          assert.deepEqual(drawnBelow(drawn, [first, second]), answered(steady ?? "", 1), drawn);
+        }),
+      ),
+    );
+  });
+
+  it("an IFNA reads its first reference call once too", () => {
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,IF(RAND()>0.2,2,3)),INDEX(A1:A4,1)))", [HIGH, LOW]), answered(3, 1));
+  });
+});

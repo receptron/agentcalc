@@ -5,14 +5,18 @@ import {
   enterReadAheadArgument,
   enterReadAheadArgumentOf,
   keepReadAhead,
+  keepSingleReadAhead,
   leaveReadAheadArgument,
   leaveReadAheadArgumentHanding,
+  peekSingleReadAhead,
   readAheadKey,
   readsArgument,
   takeReadAhead,
+  takeSingleReadAhead,
 } from "../../src/engine/readAheadValues.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { rekeyedCall } from "../../src/engine/rewrittenCallKeys.ts";
+import { caughtKeyName } from "../../src/engine/caughtArgument.ts";
 
 const CALL = "INDEX((A1,A2),{1,2},1,IF(RAND()<0.5,1,2))";
 /** `read` inside the scope of a reader's argument, closed however `read` ends. */
@@ -241,5 +245,32 @@ describe("a kept key renamed for its call rewritten", () => {
     ["MAX(A1,B1)", "SUM(A1)", "SUM(A1,B1)+1", "SUM(A1,B1)*SUM(C1)", "SUM(A1)+SUM(B1)", "", "A1"].forEach((rewritten) =>
       assert.equal(rekeyedCall("SUM", "A1, INDEX(B1,1)", rewritten)(key0), key0, rewritten),
     );
+  });
+});
+
+describe("a catcher's kept first argument carried over to the catcher rewritten with the reference its fallback answers", () => {
+  const ARGS = "INDEX(A1:A4,IF(RAND()<0.5,1,2)),INDEX(A1:A4,1)";
+  const FROM = `IFERROR(${ARGS})`;
+  const TO = "IFERROR(INDEX(A1:A4,IF(RAND()<0.5,1,2)),A1)";
+  const caughtKey = (args: string[]): string => readAheadKey(caughtKeyName("IFERROR"), args, 0);
+  const [fromKey, toKey] = [caughtKey(["INDEX(A1:A4,IF(RAND()<0.5,1,2))", "INDEX(A1:A4,1)"]), caughtKey(["INDEX(A1:A4,IF(RAND()<0.5,1,2))", "A1"])];
+
+  it("is taken under the rewritten catcher's key", () => {
+    const cell = { row: 14, col: 0 };
+    withinArgument(cell, FROM, () => {
+      keepSingleReadAhead(cell, fromKey, 7, FROM);
+      carryReadAheadThroughRewrite(cell, FROM, TO, rekeyedCall("IFERROR", ARGS, TO));
+      assert.equal(peekSingleReadAhead(cell, fromKey), undefined);
+      assert.deepEqual(takeSingleReadAhead(cell, toKey), { value: 7 });
+    });
+  });
+
+  it("renames only the catcher's own key, at its first place, for the same catcher", () => {
+    const rekey = rekeyedCall("IFERROR", ARGS, TO);
+    assert.equal(rekey(fromKey), toKey);
+    assert.equal(rekey(fromKey.replace("\u00000\u0000", "\u00009\u0000")), fromKey.replace("\u00000\u0000", "\u00009\u0000"));
+    assert.equal(rekeyedCall("IFNA", ARGS, TO)(fromKey), fromKey);
+    const otherCaught = readAheadKey(caughtKeyName("IFNA"), ["INDEX(A1:A4,IF(RAND()<0.5,1,2))", "INDEX(A1:A4,1)"], 0);
+    assert.equal(rekey(otherCaught), otherCaught);
   });
 });
