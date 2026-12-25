@@ -163,7 +163,8 @@ const ROUNDING = Number.EPSILON;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
- *  of that keeps its precision it is the answer, bit for bit. Where one overflows, loses bits to a product rounded
+ *  of that keeps its precision, each coefficient within the limit of a finite exact one stands bit for bit, and any
+ *  other takes the exact one (keptOrExact), where the exact series can be formed. Where one overflows, loses bits to a product rounded
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
@@ -179,26 +180,18 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
-  if (!plain.lost) return exactlyWorkable && stepsCancel(a, plain.series, r) ? keptOrExact(plain.series, exactPowerSeries(a, r)) : plain.series;
-  return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
+  if (!exactlyWorkable) return plain.series;
+  return plain.lost ? exactPowerSeries(a, r) : keptOrExact(plain.series, exactPowerSeries(a, r));
 }
 
-// The plain step's rounding is about this many units of its terms' sizes; the steps it reads add their own.
-const CANCELLATION_ROUNDINGS = 4;
-
-/** Whether some plain step's terms are large enough beside their sum that its rounding could move it past the limit
- *  of itself: Miller's weights carry both signs, so the sum can cancel where the function's coefficients do not. */
-function stepsCancel(a: Series, p: Series, r: number): boolean {
-  return indices(a.length - 1).some((i) => {
-    const k = i + 1;
-    const size = sum(1, k, (j) => Math.abs(shiftedWeight(r, j, k) * at(a, j) * at(p, k - j)));
-    return CANCELLATION_ROUNDINGS * k * ROUNDING * size > SCALED_ERROR_LIMIT * Math.abs(powerStepSum(a, p, k, r));
-  });
-}
-
-/** Each plain coefficient where it is within the limit of the exact one, else the exact one. */
+/** Each plain coefficient where the exact one is finite and the plain one within the limit of it, else the exact one.
+ *  Miller's weights carry both signs, so a step can cancel terms far larger than its answer, and each cancellation
+ *  carries the errors of the steps it reads; checking against the exact series bounds what no estimate of that did. */
 const keptOrExact = (plain: Series, exact: Series): Series =>
-  plain.map((value, k) => (Math.abs(value - at(exact, k)) / SCALED_ERROR_LIMIT <= Math.abs(at(exact, k)) ? value : at(exact, k)));
+  plain.map((value, k) => {
+    const reference = at(exact, k);
+    return Number.isFinite(reference) && Math.abs(value - reference) / SCALED_ERROR_LIMIT <= Math.abs(reference) ? value : reference;
+  });
 
 // 2^SMALLEST_EXPONENT is half the smallest double: a value below it rounds to 0.
 const SMALLEST_EXPONENT = -1075;

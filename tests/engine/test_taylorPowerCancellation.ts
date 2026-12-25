@@ -1,7 +1,7 @@
 /**
  * TAYLOR of a power a^r whose Miller recurrence, p_k = Σ ((r + 1)·j − k)·a_j·p_(k−j) / (k·a₀), sums terms of both signs
  * far larger than its answer, as from a start a₀ tiny beside the later coefficients, and answered a wrong 0 or a wrong
- * normal value (#651). Reference values from tests/tools/generate_taylor_power_cancellation_reference.py (mpmath); the
+ * normal value (#651); every coefficient is now checked against the exact series. Reference values from tests/tools/generate_taylor_power_cancellation_reference.py (mpmath); the
  * generated check compares whole powers of positive dyadic polynomials with their exact expansion. Rerun it with
  * TAYLOR_POWER_CANCEL_SEED=<seed>.
  */
@@ -51,10 +51,31 @@ describe("TAYLOR of a power whose Miller recurrence cancels (#651)", () => {
   });
 
   // At x⁴ the step's terms, 2·a₁²·a₂ apart, cancel to 4·a₀·a₂²: a ratio a₁²/(2·a₀·a₂) = 15000 rounds the plain sum
-  // about 2^−39 off, past the limit, where a ratio near 1700 (a₁ = 10) stays within it.
-  it("takes the exact series from a cancellation that moves the plain answer just past the limit", () => {
-    assert.ok(isClose(powerSeries([0.1, 30, 0.3, 0, 0], 2)?.[4] ?? Number.NaN, 0.3 * 0.3));
-    assert.ok(isClose(powerSeries([0.1, 10, 0.3, 0, 0], 2)?.[4] ?? Number.NaN, 0.3 * 0.3));
+  // about 2^−39 off, past the limit, so the exact 0.09 stands, while x's plain 6.000000000000001, within it, stays; a
+  // ratio near 1700 (a₁ = 10) leaves x⁴'s plain 0.09000000000002117 within the limit, so it stays.
+  it("keeps a plain coefficient within the limit of the exact one and replaces one past it", () => {
+    const past = powerSeries([0.1, 30, 0.3, 0, 0], 2);
+    assert.equal(past?.[4], 0.09);
+    assert.equal(past?.[1], 6.000000000000001);
+    assert.equal(powerSeries([0.1, 10, 0.3, 0, 0], 2)?.[4], 0.09000000000002117);
+  });
+
+  // Each cancellation carries the errors of the steps before it, so a series whose every step cancels mildly drifts
+  // past the limit (19.20529211068023 at x²⁰ of the first); the weight r + 1 rounds and a cancellation multiplies that
+  // (the second); and a step whose terms are subnormal rounds its comparison to 0 = 0.
+  it("checks every coefficient against the exact series, whatever the cause of its error", () => {
+    assert.ok(isClose(Number(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.1+x/(1-x))^2),0,20)", [[0]])[20]), 19.2));
+    assert.ok(isClose(Number(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.1+0.2*x+0.1*x^2)^2.25),0,50)", [[0]])[50]), -5.478116663277697e-11));
+    assert.ok(isClose(Number(spilledColumnBeside("=TAYLOR(LAMBDA(x,(3+15*x+30*x^2+30*x^3+15*x^4+3*x^5)^(-1)),0,40)", [[0]])[40]), 45250.333333333336));
+    assert.ok(isClose(powerSeries([1, 1, -0.0001425], 1.0003)?.[2] ?? Number.NaN, 7.50224999998348e-6));
+    assert.equal(spilledColumnBeside("=TAYLOR(LAMBDA(x,(2^(-120)+2^(-270)*x+2^(-500)*x^2)^2),0,4)", [[0]])[4], 2 ** -1000);
+    assert.equal(spilledColumnBeside("=TAYLOR(LAMBDA(x,(2^(-120)+2^(-270)*x+2^(-510)*x^2)^2),0,4)", [[0]])[4], 2 ** -1020);
+  });
+
+  // x⁴ is 2^1024, past the largest double: the exact series' Infinity is no reference a plain value can be within.
+  it("keeps no plain coefficient beside an exact one that overflows", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(2^(-60)+2^254*x+2^512*x^2)^2),0,4)", [[0]]), ["#NUM!"]);
+    assert.equal(powerSeries([2 ** -60, 2 ** 254, 2 ** 512, 0, 0], 2)?.[4], Number.POSITIVE_INFINITY);
   });
 
   // x⁴'s terms cancel to about a hundredth of themselves, and the plain coefficient is within the limit of the exact
