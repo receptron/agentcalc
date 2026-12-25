@@ -9,11 +9,15 @@
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
 
-// `kept` is made on the first value kept: most readings keep none.
+/** An evaluation's outcome: its value, or what it threw. */
+export type Attempted = { value: FormulaValue } | { thrown: unknown };
+
+// `kept` and `attempts` are made on the first one kept: most readings keep none.
 interface Scope {
   cell: CellCoordinates | undefined;
   argument: string;
   kept?: Map<string, FormulaValue[]>;
+  attempts?: Map<string, Attempted>;
 }
 
 const scopes: Scope[] = [];
@@ -67,4 +71,26 @@ export function takeReadAhead(cell: CellCoordinates | undefined, key: string): {
   if (!queue || queue.length === 0) return undefined;
   const [value] = queue.splice(0, 1);
   return value === undefined ? undefined : { value };
+}
+
+/** Keeps `attempted`, an evaluation read ahead for the cell being calculated by `call`, under `key` in the innermost scope
+ *  when its argument is `call`: one per key, as a call written alike inside `call` cannot be `call` itself. */
+export function keepAttemptReadAhead(cell: CellCoordinates | undefined, key: string, attempted: Attempted, call: string): void {
+  const scope = scopes.at(-1);
+  if (!cell || scope?.cell !== cell || scope.argument !== comparable(call)) return;
+  scope.attempts ??= new Map<string, Attempted>();
+  scope.attempts.set(key, attempted);
+}
+
+/** The evaluation kept under `key` in the innermost scope, the cell being calculated's, left kept; else undefined. */
+export function peekAttemptReadAhead(cell: CellCoordinates | undefined, key: string): Attempted | undefined {
+  const scope = scopes.at(-1);
+  return cell && scope?.cell === cell ? scope.attempts?.get(key) : undefined;
+}
+
+/** `peekAttemptReadAhead`, the evaluation taken now. */
+export function takeAttemptReadAhead(cell: CellCoordinates | undefined, key: string): Attempted | undefined {
+  const attempted = peekAttemptReadAhead(cell, key);
+  if (attempted !== undefined) scopes.at(-1)?.attempts?.delete(key);
+  return attempted;
 }

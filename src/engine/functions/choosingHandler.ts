@@ -8,6 +8,7 @@ import { scalarOf } from "../cellArray";
 import { answerArgumentWhole, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isLoneLiteral, literalText } from "../stringLiterals";
 import type { FormulaValue } from "../types";
+import { takeCaughtArgument } from "../caughtArgument";
 
 /** How a deciding argument is read: as one value, or as one value with a blank element kept, for IFERROR
  *  and IFNA, which answer their first argument itself when it is no error (blankElement.ts). */
@@ -26,6 +27,9 @@ function deciding(args: string[], context: FunctionContext, reading: DecidingRea
   const keepingBlanks = reading === "blank kept" ? context.evaluateKeepingBlanks : undefined;
   return (at) => {
     const arg = requiredArg(context, args, at);
+    const kept = at === 0 ? takeCaughtArgument(context.currentCell, context.functionName, args) : undefined;
+    if (kept !== undefined && "thrown" in kept) throw kept.thrown;
+    if (kept !== undefined) return scalarOf(kept.value);
     return keepingBlanks ? scalarOf(keepingBlanks(arg)) : context.evaluateFormula(arg);
   };
 }

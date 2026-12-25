@@ -28,7 +28,9 @@ import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 import { isDrawnTableExpression } from "../drawnTableExpression";
-import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
+import { keepDecidingOperands, notingAttempt, type NotedOperand } from "../decidingOperands";
+import type { Attempted } from "../readAheadValues";
+import { keepCaughtArgument } from "../caughtArgument";
 import { argumentStarts, wholeCallIn } from "../argumentStarts";
 
 type Remembered = Attempted;
@@ -221,9 +223,22 @@ export function handsDecidingOperands(arg: string): boolean {
 function handingChosenOf(choice: string, context: FunctionContext, evaluateDeciding: (text: string) => FormulaValue): ChosenReading | null {
   const noted: NotedOperand[] = [];
   const attemptNoting = notingAttempt({ cell: context.currentCell, starts: argumentStarts(choice), noted, wholeCall: wholeCallIn }, evaluateDeciding);
-  const reading = chosenReading(choice, { placed: (args) => placedAttempts(args, attemptNoting), ...READING_SOURCES });
+  const first: Attempted[] = [];
+  const recording = (text: string, at: number): Attempted => {
+    const attempted = attemptNoting(text, at);
+    if (at === 0) first.push(attempted);
+    return attempted;
+  };
+  const reading = chosenReading(choice, { placed: (args) => placedAttempts(args, recording), ...READING_SOURCES });
   if (reading === null) keepDecidingOperands(context.currentCell, noted, choice);
+  keepFirstCaught(context, choice, first[0]);
   return reading;
+}
+
+/** Keeps a catcher's first argument as its decision evaluated it (caughtArgument.ts), for the catcher's own calculation. */
+function keepFirstCaught(context: FunctionContext, choice: string, attempted: Attempted | undefined): void {
+  const call = callParts(choice);
+  if (call !== null && attempted !== undefined) keepCaughtArgument(context.currentCell, { name: call.name, args: call.args, text: choice }, attempted);
 }
 
 /** The argument `arg` is read as, written in its place: what a choosing call or LET chooses, the reference

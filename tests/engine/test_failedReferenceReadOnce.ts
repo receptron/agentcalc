@@ -76,3 +76,41 @@ describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
     assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,OFFSET(CHOOSE(1,1/0,A1),0,0))"), [["#DIV/0!"]]);
   });
 });
+
+describe("a catcher's first argument written as one reference call is read once (#279)", () => {
+  it("AGGREGATE's k answers from the one draw, a failed reference IFNA does not catch included", () => {
+    const ifna = "=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,IF(RAND()>0.2,9,1)),1))";
+    assert.deepEqual(drawnBelow(ifna, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(ifna, [LOW, HIGH]), answered(4, 1));
+    const offset = "=AGGREGATE(14,4,A1:A4,IFERROR(OFFSET(A1,IF(RAND()>0.2,-9,1),0),3))";
+    assert.deepEqual(drawnBelow(offset, [HIGH, LOW]), answered(2, 1));
+    assert.deepEqual(drawnBelow(offset, [LOW, HIGH]), answered(3, 1));
+    const indirect = '=AGGREGATE(15,4,A1:A4,IFNA(INDIRECT(IF(RAND()>0.2,"zz","A2")),1))';
+    assert.deepEqual(drawnBelow(indirect, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(indirect, [LOW, HIGH]), answered(2, 1));
+  });
+  it("ISREF, CELL and ROWS read the catcher with one draw", () => {
+    const caught = "IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1)";
+    [`=ISREF(${caught})`, `=CELL("address",${caught})`, "=ROWS(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),A1:A2))"].forEach((formula) => {
+      assert.equal(drawnBelow(formula, [HIGH, LOW]).draws, 1, formula);
+      assert.equal(drawnBelow(formula, [LOW, HIGH]).draws, 1, formula);
+    });
+  });
+  it("two catchers written alike draw once each", () => {
+    const caught = "ISREF(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
+    assert.deepEqual(drawnBelow(`=${caught}+${caught}`, [HIGH, LOW]), answered(0, 2));
+  });
+  it("answers as the catcher calculated alone, from the same draw", () => {
+    ["IFNA(INDEX(A1:A4,IF(RAND()>0.2,9,1)),1)", "IFERROR(OFFSET(A1,IF(RAND()>0.2,-9,1),0),3)"].forEach((caught) => {
+      [
+        [HIGH, LOW],
+        [LOW, HIGH],
+      ].forEach((draws) => {
+        const alone = drawnBelow(`=${caught}`, draws).answer;
+        const k = typeof alone === "number" ? alone : null;
+        const aggregate = drawnBelow(`=AGGREGATE(14,4,A1:A4,${caught})`, draws).answer;
+        assert.deepEqual(aggregate, k === null ? alone : 5 - k, caught);
+      });
+    });
+  });
+});
