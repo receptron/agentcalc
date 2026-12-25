@@ -57,6 +57,11 @@ const RECOVERED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,POWER(x,5)*2^1000),2^(-215),1)", [2 ** -75, 5 * 2 ** 140]],
   ["=TAYLOR(LAMBDA(x,(x*(1-1E-15))^5*2^1000),2^(-215),1)", [2.6469779601696753e-23, 6.968982874540785e42]],
   ["=TAYLOR(LAMBDA(x,x^3/x),1E-200,1)", [0, 2e-200]],
+  ["=TAYLOR(LAMBDA(x,(2^100+2^(-540)*x)^2*2^800),0,2)", [2 ** 1000, 2 ** 361, 2 ** -280]],
+  // The plain recurrence divides a normal sum to 0 at x², which 13·a₃·p₂ reads at x⁵.
+  ["=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5),0,5)", [1e150, 5e-89, 0, 5e180, 2e-58, 3e-297]],
+  ["=TAYLOR(LAMBDA(x,POWER(1E30+1E-209*x+1E60*x*x*x,5)),0,5)", [1e150, 5e-89, 0, 5e180, 2e-58, 3e-297]],
+  ["=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5*1E100),0,5)", [1e250, 5e11, 1e-227, 5e280, 2e42, 3e-197]],
   ["=TAYLOR(LAMBDA(x,POWER(x,3)/x),1E-200,1)", [0, 2e-200]],
   ["=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*x)^2*2^1000),0,1)", [1, 2 ** -75]],
   ["=TAYLOR(LAMBDA(x,POWER(2^(-500)+2^(-576)*x,2)*2^1000),0,1)", [1, 2 ** -75]],

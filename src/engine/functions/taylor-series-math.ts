@@ -163,13 +163,14 @@ function mayReachDoubles(a: Series, r: number): boolean {
 }
 
 /** The plain recurrence, and whether a step of it left the range, lost bits to a product below the normal numbers or
- *  lost a weight. A quotient by k·a_0 that loses bits does not by itself count. */
+ *  lost a weight. A quotient by k·a_0 that loses bits there counts only where a later step reads it. */
 function plainPower(a: Series, r: number, p0: number): { series: Series; lost: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
     const inRange = Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
-    return inRange && !lostBitsBelowNormal(a, steps, k, r);
+    const readLater = k < a.length - 1;
+    return inRange && !lostBitsBelowNormal(a, steps, k, r) && !(readLater && inexactQuotientBelowNormal(powerStepSum(a, steps, k, r), k * at(a, 0)));
   };
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
   if (!orders.every(keeps)) return { series: steps, lost: true };
@@ -193,6 +194,13 @@ function inexactBelowNormal(u: number, v: number): boolean {
   const product = u * v;
   if (Math.abs(product) >= SMALLEST_NORMAL || u === 0 || v === 0) return false;
   return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;
+}
+
+/** Whether s/d, rounded, lies below the normal numbers and differs from the exact quotient. */
+function inexactQuotientBelowNormal(s: number, d: number): boolean {
+  const quotient = s / d;
+  if (Math.abs(quotient) >= SMALLEST_NORMAL || s === 0) return false;
+  return scaledSum([...productPieces(scaledOf(quotient), scaledOf(d)), [-s, 0]]).mantissa !== 0;
 }
 
 /** The weight r·j + (j − k) as the plain recurrence forms it. */
