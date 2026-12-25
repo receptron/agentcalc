@@ -85,6 +85,9 @@ export interface EvaluatorContext {
   /** Only for a cell's own formula, never a part of it: evaluates a formula standing for the whole one (one
    *  element of it over arrays) the same way. Its presence makes the outermost `+`/`-` snap a cancellation (rootSnap.ts). */
   rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
+  /** The cell's own formula as handed to the evaluator, when no defined name or table was written into it; a part of it,
+   *  or a text rewritten from it, is told apart by not being this text. */
+  rootFormula?: string | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Attach a preferred number format to the formula's cell; see FunctionContext. */
@@ -92,4 +95,7 @@ export interface EvaluatorContext {
   /** The defined names a formula sees, written in again wherever a part of it is evaluated: a named LAMBDA's call of
    *  itself is left as its name until then. */
   definedNames?: NameScope | undefined;
+  /** `formula` with each drawing fallback an XLOOKUP surely leaves unread, as the current sheet is written, replaced by
+   *  its base (drawingFallback.ts); any other formula as given. */
+  unreadFallbacksAsBase?: ((formula: string) => string) | undefined;
 }

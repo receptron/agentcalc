@@ -12,7 +12,7 @@ import { isTooLargeToLayOut } from "./completeRows";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import type { ScoreSource } from "./exact-scores-math";
 import { inference } from "./ols-math";
-import { baseCovariance, fullRankFit, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
+import { baseCovariance, fullRankFit, type PanelCovariance } from "./full-rank-fit-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { exponentOf } from "./treatment-effect-scale-math";
 
@@ -83,14 +83,17 @@ function inferenceOf(
 ): { covariance: Read<number[][]>; degrees: number } {
   const { source, residuals } = fitted;
   const [n, k] = [residuals.length, design.length];
-  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, n - k, source), degrees: n - k };
+  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, { divisor: n - k, source }), degrees: n - k };
   const factor = (type.count / (type.count - 1)) * ((n - 1) / (n - k));
-  return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k, source), factor), degrees: type.count - 1 };
+  return { covariance: baseCovariance(design, residuals, true, type, { divisor: n - k, source, scale: factor }), degrees: type.count - 1 };
 }
 
-/** The exact scores refit y as given: centring it rounds each value on its own, and the constant takes the origin, so
- *  only the fitted units' power of two is carried. */
-const originalSource = (data: DidData, y: YAboutOrigin): ScoreSource => ({ kind: "refit", ys: data.ys, unitsPower: y.scale + y.second });
+/** The exact scores refit y and the covariates as given: centring y rounds each value on its own, and the constant takes
+ *  the origin, so only the fitted units' powers of two are carried. */
+function originalSource(data: DidData, units: FittedUnits): ScoreSource {
+  const exponent = units.y.scale + units.y.second;
+  return { kind: "refit", ys: data.ys, unitsPower: exponent, design: designOf(data).columns, powers: units.exponents.map((power) => exponent - power) };
+}
 
 /** y about its first value: y brought near 1 by 2^-scale, the deviations by a further 2^-second. */
 interface YAboutOrigin {
@@ -151,7 +154,7 @@ function scaledTable(data: DidData, type: PanelCovariance): Read<CellValue[][]> 
   const design = designOf(units.data);
   const fit = fullRankFit(design.columns, units.data.ys, true);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  const { covariance, degrees } = inferenceOf(design.columns, { source: originalSource(data, units.y), residuals: fit.residuals }, type);
+  const { covariance, degrees } = inferenceOf(design.columns, { source: originalSource(data, units), residuals: fit.residuals }, type);
   const [header = [], ...rows] = coefficientTable("", { names: design.names, coefficients: fit.coefficients, covariance }, degrees);
   return [header, ...rows.map((row, k) => (k === 0 ? constantRow(row, units.y, degrees) : inYUnits(row, units.exponents[k] ?? 0)))];
 }

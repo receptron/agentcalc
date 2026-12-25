@@ -76,7 +76,18 @@ import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
-import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
+import { drawsOrSamples, isDrawnTable } from "./drawnTable";
+import { shapedValueOf } from "./functions/let-lambda";
+import {
+  computedRangeError,
+  drawnTableReading,
+  drawsOnlyInRangeTables,
+  errorAtRangeArgument,
+  type DeferredReading,
+  type RangeReading,
+  namesMissingSheet,
+  readsFirstAt,
+} from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -89,10 +100,24 @@ import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { evaluatedWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
+
+const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+
+/** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
+ *  the cell's own formula (a part of it may hold a rewrite of a draw), unchanged by that resolution, drawing in its range
+ *  places' drawn tables alone. */
+function deferredReadingOf(name: string, written: string, resolved: string, context: EvaluatorContext, reading: RangeReading): DeferredReading | undefined {
+  if (context.rootFormula?.trim() !== written.trim() || resolved.trim() !== written.trim()) return undefined;
+  const [, writtenName, argsStr] = written.trim().match(SIMPLE_CALL) ?? [];
+  if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
+  const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsOrSamples, isDrawnTableText);
+  return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText, (inner) => shapedValueOf(inner, { ...context, functionName: name })) : undefined;
+}
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
 const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
@@ -230,6 +255,12 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
+/** `evaluateKeepingBlanks` in `context`. */
+const keepingBlanksIn =
+  (context: EvaluatorContext) =>
+  (formula: string): FormulaValue =>
+    evaluateKeepingBlanks(formula, context);
+
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
@@ -238,6 +269,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
+  // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
+  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
@@ -331,6 +365,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
+        deferredReadingOf(normalizedFuncName, inlined, resolved, context, reading),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);

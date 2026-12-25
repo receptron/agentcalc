@@ -134,10 +134,12 @@ jobs:
       - run: yarn run build
       - run: yarn run test
 
-  # A scheduled run has no pull request to turn red, so its failure is filed as an issue.
+  # A scheduled run has no pull request to turn red, so its failure is filed as an issue. always(), because a job
+  # cancelled for want of a runner makes neither failure() nor cancelled() true; the called workflow decides whether
+  # there is anything to report.
   report-failure:
     needs: [checks, docs, test, mcp]
-    if: (failure() || cancelled()) && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule'
     permissions:
       actions: read
       contents: read

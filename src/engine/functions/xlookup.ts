@@ -1,7 +1,7 @@
 /**
  * XLOOKUP and XMATCH: their match and search modes, the search, and what XLOOKUP answers.
  */
-import { numberArgument, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
+import { functionRegistry, numberArgument, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
 import { binarySearchIndex, firstMatchingText, isNearerOnSide, isSameLookupCell, type LookupCell } from "./lookup-math";
 import { compiledPattern, regexTest } from "./regex-math";
 import type { CellValue, FormulaValue } from "../types";
@@ -16,8 +16,13 @@ import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
 import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
+import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
+import { writesBracket, writesMissingSheet } from "./missingSheetWritten";
+import { firstWrittenError } from "../errorLiterals";
+import { literallyChosenReference } from "./literalChoice";
+import { takesArgumentCount } from "../functionArity";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -136,7 +141,26 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   const [lookupArg = "", , returnArray = ""] = args;
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
   const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
-  return returnBounds === null ? null : pickedOrNone(() => pickedArgument(args, readingOnce(context), returnBounds));
+  if (returnBounds === null) return null;
+  const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
+  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
+};
+
+/** `args` with `lookupArray` searched in place of the one written. */
+const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
+
+/** The lookup array as XLOOKUP alone reads it: the reference brackets, and IF or CHOOSE decided by a literal, name,
+ *  read from the text so nothing is calculated ahead. Any other, and one writing a missing sheet, another workbook or
+ *  an error value anywhere (a 3-D span over a missing sheet is read as `#REF!`), is searched as written. */
+function searchedLookupArray(arg: string, sheetNames: readonly string[] | undefined): string {
+  const named = literallyChosenReference(arg, takesArguments);
+  const leftAsWritten = writesMissingSheet(arg, sheetNames) || writesBracket(arg) || firstWrittenError(arg) !== undefined;
+  return named === null || leftAsWritten ? arg : named;
+}
+
+const takesArguments = (name: string, count: number): boolean => {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count);
 };
 
 /** `pick`, a formula error it throws answered as no pick: the whole call then answers that error, as it does alone. */
@@ -231,9 +255,10 @@ function matchedLine(table: LookupTable, alongRow: boolean, matchIdx: number): F
 
 /** XMATCH(lookup, lookup_array, [match_mode], [search_mode]): the 1-based position XLOOKUP would
  *  take its answer from; a mode it does not have is #VALUE!. */
-export const xmatchHandler: FunctionHandler = (args, context) => {
-  const lookupValue = blankKeepingLookupValue(context, requiredArg(context, args, 0));
+export const xmatchHandler: FunctionHandler = (args, called) => {
+  const lookupValue = blankKeepingLookupValue(called, requiredArg(called, args, 0));
   if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
+  const context = tableReadInPlace(args, called, 1);
   const modes = writtenModes(args, context, 2, 3);
   if (isSpreadsheetErrorValue(modes)) return modes;
   const index = xPosition(context, requiredArg(context, args, 1), lookupValue, modes);

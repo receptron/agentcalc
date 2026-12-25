@@ -5,6 +5,8 @@
  */
 
 import { lineBreaksAsSpaces } from "./lineBreaks";
+import { withCellHolding } from "./heldDecisionVeto";
+import { cellMayHoldDecisions } from "./decisionReader";
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
@@ -344,7 +346,14 @@ function openSheet(
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col }, arrayRanges.has(positionKey)),
+        withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
+          evaluateAnswer(
+            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+            { row, col },
+            arrayRanges.has(positionKey),
+            resolved === source,
+          ),
+        ),
       );
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
       cells[col] = result;

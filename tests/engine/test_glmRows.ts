@@ -14,6 +14,83 @@ const ONE_COLUMN = [[1, 2, 3]];
 const CANCELLING_OUTCOMES = [1e300, 1, -1e300];
 const BINOMIAL_SHARES = [0.5, 0.25];
 const BINOMIAL_TRIALS = [2, 4];
+// #649's rows (successes, x, trials): two of 2^220 trials at a tiny x whose scores cancel, and two of 2 at 1.5.
+const HUGE_TRIALS = 2 ** 220;
+const TINY_X = 1.2 * 2 ** -110;
+const CANCELLING_SCORE_ROWS = [
+  [0, TINY_X, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, HUGE_TRIALS],
+  [1, 1.5, 2],
+  [1, 1.5, 2],
+];
+const CANCELLING_SCORE_SCALES = [1, 13, 3, 1e-6, 25, 50, 85, 100];
+// Codex's fifth row, one balanced pair more at the tiny x: the group's trials total 2^221 + 2, which no double holds.
+const UNMERGEABLE_ROW = [1, TINY_X, 2];
+const CANCELLING_SCORE_TOLERANCE = 1e-12;
+// Codex's five rows beside 2^110 trials: a maximum with a group on the edge, and a fit main polishes to an intercept.
+const EDGE_TRIALS = 2 ** 110;
+const EDGE_GROUP_ROWS = [
+  [0, 0, 1],
+  [EDGE_TRIALS, 1, EDGE_TRIALS],
+  [0, 1, 3 * EDGE_TRIALS],
+  [3 * EDGE_TRIALS, 3, 3 * EDGE_TRIALS],
+  [0, 3, EDGE_TRIALS],
+];
+const POLISHED_SHIFT = 12 * 2 ** 58;
+const POLISHED_ROWS = [
+  [0, 0, 1],
+  [EDGE_TRIALS + POLISHED_SHIFT, 1, EDGE_TRIALS + POLISHED_SHIFT],
+  [0, 1, 6 * EDGE_TRIALS - POLISHED_SHIFT],
+  [2 * EDGE_TRIALS, 2, 2 * EDGE_TRIALS],
+  [0, 2, 5 * EDGE_TRIALS],
+];
+// Codex's rows (successes, x1, x2, trials) whose x2 contrast of 2^-56 a merged group's rounded successes would erase,
+// and with a fifth row whose settled predictor rounds to a spurious x2 though every share is ½.
+const HALF_ULP_SHARE = 2 ** -55;
+const ROUNDED_GROUP_ROWS = [
+  [0, TINY_X, 0, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, 0, HUGE_TRIALS],
+  [HALF_ULP_SHARE * HUGE_TRIALS, TINY_X, 1, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, 1, HUGE_TRIALS],
+  [1, 1.5, 0, 2],
+  [1, 1.5, 0, 2],
+];
+const MISSED_SHARE_ROWS = [
+  ...ROUNDED_GROUP_ROWS.slice(0, 4),
+  [(1 / 16 - HALF_ULP_SHARE) * HUGE_TRIALS, TINY_X, 1, HUGE_TRIALS / 8],
+  ...ROUNDED_GROUP_ROWS.slice(4),
+];
+// Codex's rows whose x2 = 1 successes sum to (3 − 2^-53)·2^220 though their divided shares sum to 1 exactly.
+const ROUNDED_SHARE_ROWS = [
+  [0, TINY_X, 0, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, 0, HUGE_TRIALS],
+  [0.7500000000000003 * HUGE_TRIALS, TINY_X, 1, 3 * HUGE_TRIALS],
+  [2.2499999999999996 * HUGE_TRIALS, TINY_X, 1, 3 * HUGE_TRIALS],
+  [1, 1.5, 0, 2],
+  [1, 1.5, 0, 2],
+];
+// Codex's rows whose first group's predictor passes ½ by the smallest number over 8s, a score scaling or rounding hides.
+const HIDDEN_SCORE_SCALES = [1, 4];
+const hiddenScoreRows = (scale: number): number[][] => [
+  [0, TINY_X, Number.MIN_VALUE, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, Number.MIN_VALUE, HUGE_TRIALS],
+  [1, 1.5, 0, 2],
+  [1, 1.5, 0, 2],
+  [5, TINY_X, scale, 8],
+  [3, TINY_X, -scale, 8],
+];
+// Codex's rows with −m and m successes beside the tiny x: −m's share divides to −0, and the counts cancel in a total.
+const NEGATIVE_COUNT_ROWS = (tiny: number): number[][] => [
+  [-tiny, TINY_X, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, HUGE_TRIALS],
+  [tiny, TINY_X, 1],
+  [1, TINY_X, 1],
+  [1, 1.5, 2],
+  [1, 1.5, 2],
+];
+const twoColumnFormula = (rows: number): string => `=GLM(A1:A${rows},B1:C${rows},"binomial","identity",,,,D1:D${rows})`;
+// Main's polished intercept for POLISHED_ROWS, which the saturation fallback must not cut short.
+const POLISHED_INTERCEPT = 7.237488871900438e-16;
 // #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
 const SCALES = [1, 3, 1e-6, 1e6];
 const ZERO_MEAN_GROUP = [-1, 1];
@@ -485,6 +562,49 @@ describe("GLM's fits whose sums pass the largest double", () => {
       const mean = (NEAR_MAX_COUNTS[1] ?? 0) / scale;
       assert.ok(isNear(coefficient, mean) && isNear(error, Math.sqrt(mean / scale / NEAR_MAX_COUNTS.length)), `${scale}: ${coefficient}, ${error}`);
     });
+  });
+});
+
+describe("GLM's interior check over repeated rows whose scores cancel", () => {
+  it("fits rows of 2^220 trials beside a design spanning 2^110 in any units of x", () => {
+    const formula = '=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)';
+    CANCELLING_SCORE_SCALES.forEach((scale) => {
+      const rows = CANCELLING_SCORE_ROWS.map(([successes = 0, x = 0, trials = 0]) => [successes, x * scale, trials]);
+      const table = spilledBeside(formula, rows);
+      const [constant, slope, slopeError] = [table[1]?.[1], table[2]?.[1], table[2]?.[2]];
+      assert.deepEqual([constant, slope], [0.5, 0], `at ${scale}: ${JSON.stringify(table[0])}`);
+      const scaledError = typeof slopeError === "number" ? slopeError * scale : Number.NaN;
+      assert.ok(Math.abs(scaledError - 1 / 6) <= CANCELLING_SCORE_TOLERANCE, `at ${scale}: ${scaledError}`);
+    });
+  });
+
+  it("keeps #NUM! for a negative count a division rounds to −0, and fits the same rows with both counts 0", () => {
+    const formula = '=GLM(A1:A6,B1:B6,"binomial","identity",,,,C1:C6)';
+    assert.equal(spilledBeside(formula, NEGATIVE_COUNT_ROWS(Number.MIN_VALUE))[0]?.[0], "#NUM!");
+    const control = spilledBeside(formula, NEGATIVE_COUNT_ROWS(0));
+    assert.deepEqual([control[1]?.[1], control[2]?.[1]], [0.5, 0], JSON.stringify(control[0]));
+  });
+
+  it("fits them with a balanced row more whose group's trials no double holds", () => {
+    const table = spilledBeside('=GLM(A1:A5,B1:B5,"binomial","identity",,,,C1:C5)', [...CANCELLING_SCORE_ROWS, UNMERGEABLE_ROW]);
+    assert.deepEqual([table[1]?.[1], table[2]?.[1]], [0.5, 0], JSON.stringify(table[0]));
+  });
+
+  it("keeps #NUM! where a merged group's outcome is on the edge, and main's polishing where the rows accept", () => {
+    const formula = '=GLM(A1:A5,B1:B5,"binomial","identity",,,,C1:C5)';
+    assert.equal(spilledBeside(formula, EDGE_GROUP_ROWS)[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside(formula, POLISHED_ROWS)[1]?.[1], POLISHED_INTERCEPT);
+  });
+
+  it("keeps #NUM! where no fit near the settled one gives every group its share exactly", () => {
+    [ROUNDED_GROUP_ROWS, ROUNDED_SHARE_ROWS, ...HIDDEN_SCORE_SCALES.map(hiddenScoreRows)].forEach((rows) =>
+      assert.equal(spilledBeside(twoColumnFormula(rows.length), rows)[0]?.[0], "#NUM!"),
+    );
+  });
+
+  it("answers the saturated fit, x2 and its z exactly 0, where every share is ½ and the settled x2 is not", () => {
+    const table = spilledBeside(twoColumnFormula(MISSED_SHARE_ROWS.length), MISSED_SHARE_ROWS);
+    assert.deepEqual([table[1]?.[1], table[2]?.[1], table[3]?.[1], table[3]?.[3]], [0.5, 0, 0, 0], JSON.stringify(table[0]));
   });
 });
 

@@ -83,14 +83,25 @@ describe("INDEX over a union with an array of positions, read as a reference, an
   it("a callback calling it draws once per call", () => {
     assert.deepEqual(drawnBelow(`=MAP({1,2},LAMBDA(x,ROWS(${rows})))`, [HIGH, LOW, HIGH]), { answer: [[2, 2]], draws: 2 });
   });
+  it("AGGREGATE's k whose area draws to an error answers from that one draw, as the area written there would", () => {
+    ["0", "3", "1/0"].forEach((bad) => {
+      const formula = `=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,${bad})))`;
+      assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [["#VALUE!", "#VALUE!"]], draws: 1 }, formula);
+      assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), { answer: [[4, 3]], draws: 1 }, formula);
+      assert.deepEqual(drawnBelow(`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1,2},1,${bad}))`, []).answer, [["#VALUE!", "#VALUE!"]], bad);
+    });
+  });
+  it("AGGREGATE's k whose area draws to an error, written twice alike, draws once for each", () => {
+    const k = `INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,0))`;
+    const formula = `=AGGREGATE(14,6,A1:A4,${k})+AGGREGATE(15,6,A1:A4,${k})`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [["#VALUE!"], ["#VALUE!"]], draws: 2 });
+    assert.deepEqual(drawnBelow(formula, [LOW, LOW]), { answer: [[5], [5]], draws: 2 });
+  });
 });
 
 describe("INDEX over a union read as a reference where the reader's argument is not the call itself", () => {
   it("keeps nothing: each reading draws afresh, as on main", () => {
-    const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
     const cases: readonly (readonly [string, readonly number[], CellValue[][], number])[] = [
-      [`=OFFSET(${rows},0,0)`, [HIGH, LOW], [["#VALUE!"]], 2],
-      [`=IFERROR(OFFSET(${rows},0,0),0)+SUM(${rows})`, [HIGH, LOW, LOW], [[3]], 3],
       [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1;2}+0*INDEX(A1,1),1,${DRAWN_AREA}))`, [HIGH, LOW], [[4], [3]], 2],
     ];
     cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: count }, formula));
@@ -162,6 +173,32 @@ describe("OFFSET moving from an INDEX whose area or position draws", () => {
   });
   it("two OFFSET calls written alike draw once each", () => {
     assert.deepEqual(drawnBelow(`=OFFSET(${picked},0,0)+OFFSET(${picked},0,0)*10`, [HIGH, LOW]), { answer: [[13]], draws: 2 });
+  });
+});
+
+describe("OFFSET over an INDEX taken element by element whose area draws", () => {
+  const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
+  it("checks and resolves the base from the one draw", () => {
+    assert.deepEqual(drawnBelow(`=OFFSET(${rows},0,0)`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=OFFSET((${rows}),0,0)`, [LOW, HIGH]), { answer: [["#VALUE!"]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=ROWS(OFFSET(${rows},0,0))`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 1 });
+    const valid = `INDEX(${UNION},{1;2},1,IF(RAND()<0.5,3,2))`;
+    assert.deepEqual(drawnBelow(`=OFFSET(${valid},0,0)`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 1 });
+    const failing = `INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,3))`;
+    assert.deepEqual(drawnBelow(`=OFFSET(${failing},0,0)`, [HIGH, LOW]), { answer: [["#REF!"]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=OFFSET(INDEX(${UNION},1,{1,2},${DRAWN_AREA}),0,0)`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 1 });
+  });
+  it("leaves another occurrence of the INDEX to draw its own", () => {
+    assert.deepEqual(drawnBelow(`=IFERROR(OFFSET(${rows},0,0),0)+SUM(${rows})`, [HIGH, LOW]), { answer: [[3]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=OFFSET(${rows},0,0)+OFFSET(${rows},0,0)`, [HIGH, LOW]), { answer: [["#VALUE!"]], draws: 2 });
+  });
+  it("answers the base's error before a displacement that draws is read", () => {
+    assert.deepEqual(drawnBelow(`=IFERROR(OFFSET(${rows},SUM(${rows})-7,0),0)`, [HIGH, LOW]), { answer: [[0]], draws: 1 });
+  });
+  it("keeps an area written as a plain number or left out, and a single area, as before", () => {
+    assert.deepEqual(drawnBelow(`=OFFSET(INDEX(${UNION},{1;2},1,2),0,0)`, []), { answer: [["#VALUE!"]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=OFFSET(INDEX(${UNION},{1;2},1,3),0,0)`, []), { answer: [["#REF!"]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=OFFSET(INDEX(A1:A4,{1;2}),0,0)`, []), { answer: [["#VALUE!"]], draws: 0 });
   });
 });
 

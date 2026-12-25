@@ -11,10 +11,12 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
+import type { ScaledRegression } from "./linestScale";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
 import { coefficientNumerators, designRows, exactScoreInputs, GIVEN_RESIDUALS, roundedScores, type ScoreSource } from "./exact-scores-math";
 import { exactWaldF } from "./exact-wald-math";
+import { observationSpan } from "./exact-wald-rank-math";
 import { unitWeights, weightedGram } from "./score-rows-math";
 import { waldCovarianceOf, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 
@@ -90,14 +92,15 @@ export function robustCovariance(
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
   if (inputs === null) return doubles;
   const numerators = coefficientNumerators(inputs.exact, designRows(inputs.exact, inputs.factors));
-  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients };
+  const span = observationSpan(inputs.exact, inputs.factors.integers);
+  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients, span };
   return withWaldCovariance(weightedGram(roundedScores(numerators), scoreWeights, basis.length, 1), doubles, wald);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
  *  robust `fvalue`, from the exact scores where the covariance carries them and they are within their work budget
- *  (exact-wald-math.ts), else from the doubles' covariance; none to test, or a block that has no inverse (a perfect
- *  fit), is #NUM!. */
+ *  (exact-wald-math.ts); past that budget a block the score rows show singular is #NUM!, else the doubles' covariance
+ *  decides; none to test, or a block that has no inverse (a perfect fit), is #NUM!. */
 export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number): Read<number> {
   const tested = coefficients.slice(first);
   if (tested.length === 0) return NUM_ERROR;
@@ -120,6 +123,12 @@ export function waldF(coefficients: readonly number[], covariance: WaldCovarianc
 /** The design's columns: a constant first when there is one (1s, or WLS's √w), then each x. */
 export const designOf = ({ ys, columns }: RegressionData, withConstant: boolean, constant?: readonly number[]): number[][] =>
   withConstant ? [constant ? [...constant] : ys.map(() => 1), ...columns] : columns;
+
+/** The design as given and each column's power of two its scaled one was divided by: the exact scores read it in the
+ *  fitted units without rounding it there. */
+export function unscaledDesign(data: RegressionData, withConstant: boolean, scaled: ScaledRegression): { design: number[][]; powers: number[] } {
+  return { design: designOf(data, withConstant), powers: withConstant ? [0, ...scaled.xExponents] : scaled.xExponents };
+}
 
 /** A covariance of the kept coefficients from the design, the residuals and whether there is a constant. */
 export type CovarianceOf = (design: number[][], residuals: readonly number[], withConstant: boolean, source: ScoreSource) => Read<number[][]>;

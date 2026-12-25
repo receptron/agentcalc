@@ -25,6 +25,7 @@ import {
 import { groupSums, unitWeights, weightedGram, windowSums } from "./score-rows-math";
 import { withWaldCovariance } from "./wald-covariance-math";
 import type { ExactWald } from "./exact-wald-math";
+import { observationSpan } from "./exact-wald-rank-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -109,40 +110,45 @@ export function inverseNormal(design: number[][], withConstant: boolean): number
 }
 
 /** The covariance in doubles, as the scores in the basis' coordinates give it. */
-function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, residuals: readonly number[], rule: ScoreRule): Read<number[][]> {
+function floatingScoreCovariance({ basis, squaredLengths, r }: Orthogonalised, residuals: readonly number[], rule: ScoreRule, scale: number): Read<number[][]> {
   const read = middleOf(scoresOf(basis, squaredLengths, residuals), rule, basis.length);
   if (isSpreadsheetErrorValue(read)) return read;
-  return congruent(unitUpperInverse(r), read.middle).map((row) => row.map((value) => value * read.factor));
+  return congruent(unitUpperInverse(r), read.middle).map((row) => row.map((value) => value * (read.factor * scale)));
 }
 
 /** The covariance from the exact scores' group or run sums. */
 function exactScoreCovariance(
   { exact, factors, coefficients }: ExactScoreInputs,
   rule: ScoreRule,
-  size: number,
+  { size, scale }: { size: number; scale: number },
 ): Read<{ covariance: number[][]; wald: ExactWald }> {
-  const factor = sumsFactor(rule, factors.integers.length, size);
-  if (isSpreadsheetErrorValue(factor)) return factor;
-  const numerators = coefficientNumerators(exact, exactSums(designRows(exact, factors), rule, exact.weighted.length));
+  const unscaled = sumsFactor(rule, factors.integers.length, size);
+  if (isSpreadsheetErrorValue(unscaled)) return unscaled;
+  const factor = unscaled * scale;
+  const sums = exactSums(designRows(exact, factors), rule, exact.weighted.length);
+  const numerators = coefficientNumerators(exact, sums);
   const scores = roundedScores(numerators);
-  return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients } };
+  const span = rule.kind === "cluster" ? () => ({ rows: sums.rows, gram: exact.gram }) : observationSpan(exact, factors.integers);
+  return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients, span } };
 }
 
-/** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is #NUM!, as HC's.
- *  From the exact scores where `source` allows them and the design is within their work budget, else in doubles. */
+/** The covariance of the kept coefficients, in the design's order, times `scale`; no residual degrees of freedom is
+ *  #NUM!, as HC's. From the exact scores where `source` allows them and the design is within their work budget, `scale`
+ *  then taken into the exact sums before they round, else in doubles. */
 export function scoreCovariance(
   design: number[][],
   residuals: readonly number[],
   withConstant: boolean,
   rule: ScoreRule,
   source: ScoreSource = GIVEN_RESIDUALS,
+  scale = 1,
 ): Read<number[][]> {
   const fit = orthogonalise(design, withConstant);
   if (residuals.length - fit.basis.length <= 0) return NUM_ERROR;
   const sumRows = rule.kind === "cluster" ? rule.count : residuals.length + rule.maxLags;
-  const doubles = floatingScoreCovariance(fit, residuals, rule);
+  const doubles = floatingScoreCovariance(fit, residuals, rule, scale);
   const inputs = exactScoreInputs({ design, kept: fit.kept, residuals, source }, sumRows);
   if (inputs === null || isSpreadsheetErrorValue(doubles)) return doubles;
-  const exact = exactScoreCovariance(inputs, rule, fit.basis.length);
+  const exact = exactScoreCovariance(inputs, rule, { size: fit.basis.length, scale });
   return isSpreadsheetErrorValue(exact) ? exact : withWaldCovariance(exact.covariance, doubles, exact.wald);
 }
