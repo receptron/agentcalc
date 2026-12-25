@@ -24,9 +24,13 @@ Poisson with the log link, gives it:
 - a mean that rounds to 0 below the doubles is kept (its row adds no information, so separation stays `#NUM!` as
   not identified); a zero count's Pearson term is μ;
 - the score: a count fit's score is the exact sum of x·w·(y − μ) over its rows, from the counts and means as they
-  stand, formed in scaled arithmetic and divided by the weights' power of two once; the scores keep a shared power
-  of two through the covariance product (`countScores`), so no term is lost before the sum, whether near the
-  smallest double or beside a count near the largest, and a score past the doubles whose move is not still moves; its means are the doubles e^η rounds to, and nothing finer is promised;
+  stand, formed in scaled arithmetic and divided by the weights' power of two once; each score keeps its own power
+  of two through its covariance term (`countScores`, `movesOf`), so no term is lost before the sum, whether near the
+  smallest double or beside a count near the largest, a score past the doubles whose move is not still moves, and a
+  small score is not lost beside another column's huge one; its means are the doubles e^η rounds to, and nothing
+  finer is promised;
+- a column nonzero, of one sign, only at weighted zero counts answers `#NUM!` before IRLS (`countsSeparate`): the
+  log-likelihood rises without end along it, and walking there over many unmerged rows takes seconds;
 - rows merged only where both x and the count repeat (`sharedOutcomeRows`): a merged count would round away a far
   smaller one beside it; x times a merged row's multiplicity is split exactly into two parts in the score;
 - the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared (over √μ where that ratio passes the doubles), so huge counts and tiny means do not overflow them;
