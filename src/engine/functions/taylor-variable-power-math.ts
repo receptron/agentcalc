@@ -91,6 +91,18 @@ export function recoveredVariablePower(base: Series, exponent: Series): Series |
   return answer.every(Number.isFinite) ? answer : null;
 }
 
+// Twice the factored route's 2^-40 bound; a difference is divided by it, exactly, as a product could round on the subnormal grid.
+const SHOWN_WRONG = 2 ** -39;
+
+/** f^g by the factored route where it vouches for every coefficient and shows one of the plain route's (`plain`) off by
+ *  more than its own bound, as where EXP(g·LN f) cancels terms far larger than the coefficient; null otherwise. */
+export function correctedVariablePower(base: Series, exponent: Series, plain: Series): Series | null {
+  const factored = recoveredVariablePower(base, exponent);
+  if (factored === null) return null;
+  const shownWrong = (value: number, k: number): boolean => !(Math.abs(value - at(factored, k)) / SHOWN_WRONG <= Math.abs(at(factored, k)));
+  return plain.some(shownWrong) ? factored : null;
+}
+
 const answerPositions = (length: number): number[] => indices(length).map((k) => SERIES_COUNT * k + ANSWER);
 
 /** f^g by the factored route where its start f₀^{g₀} is below the normal doubles, every coefficient taken from the route
