@@ -3,6 +3,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, STEP_SHARE, termSize } from "../../src/engine/functions/glm-settle-math.ts";
+import { correctionAccepted, correctionRounding, projectedCorrectionRounding } from "../../src/engine/functions/glm-observed-math.ts";
+import { inverse } from "../../src/engine/functions/matrix-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 // A small predictor's units, and a far larger row's rounding beside it.
 const TINY_OUTCOME = 1e-8;
@@ -135,5 +138,36 @@ describe("a row's size and the constant column", () => {
     );
     assert.deepEqual(constantEntry([[Infinity, Infinity]]), null);
     assert.deepEqual(constantEntry([]), null);
+  });
+});
+
+// An uncentered year beside the constant: (XᵀX)⁻¹ has entries near 1e6 of opposite sign that cancel along any row.
+const YEAR_COLUMNS = [
+  [1, 1, 1],
+  [2020, 2021, 2022],
+];
+const YEAR_SCORES = [1, -2, 1];
+// How far below the per-column bound the projection must fall here: the entries cancel by about the year's square.
+const YEAR_BOUND_RATIO = 1000;
+
+describe("a correction's rounding projected through the inverse curvature", () => {
+  it("cancels H⁻¹'s opposite entries along each row, and never exceeds the per-column bound", () => {
+    const covariance = inverse(YEAR_COLUMNS.map((left) => YEAR_COLUMNS.map((right) => left.reduce((total, x, row) => total + x * (right[row] ?? 0), 0))));
+    assert.ok(!isSpreadsheetErrorValue(covariance));
+    const perColumn = correctionRounding(YEAR_COLUMNS, covariance, YEAR_SCORES);
+    [0, 1, 2].forEach((row) => {
+      const projected = projectedCorrectionRounding(YEAR_COLUMNS, covariance, YEAR_SCORES, row);
+      assert.ok(projected > 0 && projected * YEAR_BOUND_RATIO < (perColumn[row] ?? 0), `${row}: ${projected} against ${perColumn[row]}`);
+    });
+  });
+
+  it("consults the tighter rounding only for a row the first one refuses", () => {
+    const edge = (coordinate: number): number => coordinate;
+    const refused = { coordinate: 1, correction: 0, rounding: 2 };
+    assert.equal(correctionAccepted([refused], edge), false);
+    assert.equal(correctionAccepted([{ ...refused, tighterRounding: () => 0 }], edge), true);
+    assert.equal(correctionAccepted([{ ...refused, tighterRounding: () => 3 }], edge), false);
+    const accepted = { coordinate: 1, correction: 0, rounding: 0, tighterRounding: (): number => assert.fail("not consulted") };
+    assert.equal(correctionAccepted([accepted], edge), true);
   });
 });

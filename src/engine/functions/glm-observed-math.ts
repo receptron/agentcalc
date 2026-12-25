@@ -12,6 +12,7 @@ import type { FamilyName } from "./glm-families";
 import type { LinkName } from "./glm-links";
 import type { Matrix } from "./matrix-math";
 import { termSize } from "./glm-settle-math";
+import { exactDot, exactSum } from "./exact-residual-math";
 
 // An interior fit's remaining correction is far below this share of a row's room; at a maximum on the edge it is about
 // the whole room.
@@ -142,19 +143,36 @@ export function correctionRounding(columns: readonly (readonly number[])[], cova
   return (columns[0] ?? []).map((_, row) => columns.reduce((total, column, j) => total + Math.abs((column[row] ?? 0) * (propagated[j] ?? 0)), 0));
 }
 
-/** One row's place, observed correction and rounding, as the acceptance test reads them. */
+/** The rounding one row's correction carries from the score sums, each row's score projected onto it through X·H⁻¹
+ *  before its magnitude is taken: the sums are exact, so a score's rounding moves every column alike, and H⁻¹'s large
+ *  entries of opposite sign (a year beside the constant) cancel in that projection. Never above correctionRounding. */
+export function projectedCorrectionRounding(columns: readonly (readonly number[])[], covariance: Matrix, scores: readonly number[], row: number): number {
+  const direction = covariance.map((line) => columns.reduce((total, column, j) => total + (column[row] ?? 0) * (line[j] ?? 0), 0));
+  const projected = scores.map((score, other) => Math.abs(columns.reduce((total, column, j) => total + (direction[j] ?? 0) * (column[other] ?? 0), 0) * score));
+  const sums = columns.map((column) => Math.abs(exactDot(column, scores)));
+  return SCORE_ROUNDINGS * Number.EPSILON * (exactSum(projected) + sums.reduce((total, sum, j) => total + Math.abs(direction[j] ?? 0) * sum, 0));
+}
+
+/** One row's place, observed correction and rounding, as the acceptance test reads them; `tighterRounding`, where
+ *  given, is a costlier bound on the same rounding, consulted only for a row the first one would refuse. */
 export interface RowCorrection {
   coordinate: number;
   correction: number;
   rounding: number;
+  tighterRounding?: () => number;
 }
 
-/** Whether every row stands off the edge by more than its rounding, and its correction is settled and stays inside. */
+/** Whether a row stands off the edge by more than a rounding, and its correction is settled and stays inside. */
+function rowAccepted({ coordinate, correction }: RowCorrection, rounding: number, edgeDistance: (coordinate: number) => number): boolean {
+  const distance = edgeDistance(coordinate);
+  return distance > rounding && Math.abs(correction) <= CORRECTION_SHARE * distance + rounding && edgeDistance(coordinate + correction) > 0;
+}
+
+/** Whether every row is accepted, by its rounding or, where that refuses it, by its tighter rounding. */
 export const correctionAccepted = (rows: readonly RowCorrection[], edgeDistance: (coordinate: number) => number): boolean =>
-  rows.every(({ coordinate, correction, rounding }) => {
-    const distance = edgeDistance(coordinate);
-    return distance > rounding && Math.abs(correction) <= CORRECTION_SHARE * distance + rounding && edgeDistance(coordinate + correction) > 0;
-  });
+  rows.every(
+    (row) => rowAccepted(row, row.rounding, edgeDistance) || (row.tighterRounding !== undefined && rowAccepted(row, row.tighterRounding(), edgeDistance)),
+  );
 
 /** Whether a move raised the likelihood: its gain, or for a concave likelihood a slope still rising at the move's end,
  *  which certifies the whole move where the gain is below what two likelihood totals can resolve. */

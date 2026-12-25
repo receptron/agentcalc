@@ -13,7 +13,15 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import type { Family } from "./glm-families";
-import { correctionAccepted, correctionRounding, moveRises, positiveDefinite, predictorRounding, type ObservedModel } from "./glm-observed-math";
+import {
+  correctionAccepted,
+  correctionRounding,
+  moveRises,
+  positiveDefinite,
+  predictorRounding,
+  projectedCorrectionRounding,
+  type ObservedModel,
+} from "./glm-observed-math";
 import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
@@ -341,15 +349,18 @@ function observedCheck(data: GlmData, model: GlmModel, observed: ObservedModel, 
   const step = covariance.map((row) => dot(row, scores));
   const corrections = etasAt(data.design, step);
   const correctionErrors = correctionRounding(data.design, covariance, rowScores);
-  const rows = etas.map((eta, row) => ({
-    coordinate: observed.coordinate(eta, model.link.mean(eta)),
-    correction: corrections[row] ?? Number.NaN,
-    rounding:
-      predictorRounding(
-        data.design.map((column) => column[row] ?? 0),
-        beta,
-      ) + (correctionErrors[row] ?? Number.NaN),
-  }));
+  const rows = etas.map((eta, row) => {
+    const ownRounding = predictorRounding(
+      data.design.map((column) => column[row] ?? 0),
+      beta,
+    );
+    return {
+      coordinate: observed.coordinate(eta, model.link.mean(eta)),
+      correction: corrections[row] ?? Number.NaN,
+      rounding: ownRounding + (correctionErrors[row] ?? Number.NaN),
+      tighterRounding: () => ownRounding + projectedCorrectionRounding(data.design, covariance, rowScores, row),
+    };
+  });
   return { accepted: correctionAccepted(rows, observed.edgeDistance), step };
 }
 

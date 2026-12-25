@@ -26,6 +26,19 @@ const FEW_FAILURES = 3;
 // Five rows of 2^53 trials with one failure each: main's SE, which merging must keep.
 const COPIES = 5;
 const COPIES_ERROR = 0.053700171679329986;
+// Calendar years beside 2e8 trials whose scores cancel at 2020, and a lone failure at 2022: main fits it.
+const YEAR_ROWS = [
+  [5e7, 2020, 2e8],
+  [1.5e8, 2020, 2e8],
+  [100000001, 2021, 4e8],
+  [0, 2022, 1],
+];
+const YEAR_SLOPE = -0.25;
+const YEAR_TOLERANCE = 1e-8;
+// Two rows of 2^102 trials at x = 2^-51, all failures and all successes, beside a group at ½ at x = 1.
+const HUGE_TRIALS = 2 ** 102;
+const HUGE_TRIALS_X = 2 ** -51;
+const HUGE_TRIALS_SLOPE_ERROR = 0.2500000000000001;
 const FEW_FAILURE_ERRORS = { probit: 0.07043561141432184, cloglog: 0.01620032602772027 } as const;
 // η past which each share link's μ rounds to 1, where only η still holds 1 − μ.
 const TAIL_ETAS = { logit: 38, probit: 9, cloglog: 4 } as const;
@@ -110,5 +123,25 @@ describe("GLM's few failures among 2^53 successes at one x", () => {
         );
       }),
     );
+  });
+});
+
+describe("GLM's binomial identity fits whose rows' scores cancel at one x", () => {
+  it("confirms an interior fit over calendar years and 2e8 trials, as main does", () => {
+    const table = spilledBeside(`=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)`, YEAR_ROWS);
+    const slope = table.find((row) => row[0] === "x1") ?? [];
+    assert.ok(Math.abs(Number(slope[1]) / YEAR_SLOPE - 1) <= YEAR_TOLERANCE && typeof slope[2] === "number", JSON.stringify(table));
+  });
+
+  it("confirms the fit at ½ whose rows carry 2^102 trials near the constant's direction, as main", () => {
+    const rows = [
+      [0, HUGE_TRIALS_X, HUGE_TRIALS],
+      [HUGE_TRIALS, HUGE_TRIALS_X, HUGE_TRIALS],
+      [1, 1, 2],
+      [1, 1, 2],
+    ];
+    const table = spilledBeside(`=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)`, rows);
+    const [constant = [], slope = []] = ["const", "x1"].map((name) => table.find((row) => row[0] === name));
+    assert.ok(constant[1] === 0.5 && slope[1] === 0 && isNear(slope[2], HUGE_TRIALS_SLOPE_ERROR), JSON.stringify(table));
   });
 });
