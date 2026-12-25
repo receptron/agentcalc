@@ -22,9 +22,12 @@ Poisson with the log link, gives it:
   the range instead of failing;
 - without a constant column, a first step outside the range halved back toward coefficients of 0 (means of 1);
 - a mean that rounds to 0 below the doubles is kept (its row adds no information, so separation stays `#NUM!` as
-  not identified), and each score's w·g′ is the weight, with the weights' power of two applied once after the exact
-  sum, never 0/0 and never past the doubles before the counts it multiplies; a zero count's Pearson term is μ;
-- the average from `sampleMean`, and Pearson χ² divided before it is squared, so huge counts do not overflow them;
+  not identified); a zero count's Pearson term is μ;
+- the score: a count fit's score is the exact sum of x·(y − μ) over its rows, formed in scaled arithmetic and
+  multiplied by the weights' and values' power of two once at the end (`scaledColumnScore`), so a term near the
+  smallest double is neither lost before that power nor overflowed by it; its means are the doubles e^η rounds to,
+  and nothing finer is promised;
+- the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared, so huge counts do not overflow them;
 - equal counts through a constant column answered exactly, with those counts as the means, where IRLS's rounding is
   many standard errors.
 
@@ -37,6 +40,9 @@ POISSON.REG keeps its own summary rows (Pearson χ² divided before it is square
   step at coefficients 0 found more fits but made many more verdicts depend on the units, so it was not kept.
 - Where a positive count's fitted mean rounds to 0, the summary's log-likelihood, deviance, Pearson χ² and pseudo r²
   are `#NUM!`: they would need η, which the fit's means no longer carry (#720). The coefficients are answered.
+- A fitted mean is the double e^η rounds to; below the smallest normal double those are 2^−1074 apart, which limits
+  the coefficients there (a count of the smallest double fits a slope inside the interval of η that rounds to it)
+  (#720).
 - A slope whose true value is near 0 under huge counts still carries IRLS's rounding, which can be many standard
   errors; only the all-equal case is exact.
 
