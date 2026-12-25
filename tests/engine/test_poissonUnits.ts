@@ -26,6 +26,11 @@ const SUBNORMAL_UNITS = [1, 2, 3, 4, 16, 0.5];
 // Two groups of equal size whose x differ by this share, and their counts.
 const GROUP_SHARE = 1.001;
 const NEAR_EQUAL_SHARE = 1.0009;
+// x for equal counts without a constant, repeated and summing to 0: the slope is 0 in any units.
+const BALANCED_X = [1, 1, 1, -2, -1];
+const BALANCED_UNITS = [1, 0.1, 3];
+// A count far below a huge one at the same x, beside a huge one at −x: the score balances at 2t² − SMALL_BESIDE·t − 1 = 0.
+const SMALL_BESIDE = 1000;
 const HUGE_COUNT = 1e30;
 // Counts whose fitted means or squared residuals reach past the doubles.
 const SMALL_COUNT = 1e-200;
@@ -162,6 +167,27 @@ describe("POISSON.REG's closed forms in any units of x", () => {
       }),
     );
   });
+
+  it("answers a zero slope with z 0 for equal huge counts at repeated x summing to 0, whatever the units", () =>
+    ["POISSON.REG(A1:A5,B1:B5,FALSE)", 'GLM(A1:A5,B1:B5,"poisson","log",FALSE)'].forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => {
+        const [slope, , z] = x1Of(
+          `=${formula}`,
+          BALANCED_X.map((x) => [HUGE_COUNT, scale * x]),
+        );
+        assert.deepEqual([slope, z], [0, 0], `${formula} at ${scale}`);
+      }),
+    ));
+
+  it("keeps a count far below another at the same x: t = e^slope solves 2t² − count·t − 1 = 0", () =>
+    ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) => {
+      const [slope = Number.NaN] = x1Of(`=${formula}`, [
+        [HUGE_COUNT, 1],
+        [SMALL_BESIDE, 1],
+        [HUGE_COUNT, -1],
+      ]);
+      assert.ok(isNear(slope, Math.log((SMALL_BESIDE + Math.sqrt(SMALL_BESIDE ** 2 + 8)) / 4)), `${formula}: ${slope}`);
+    }));
 
   it("answers a zero slope with z 0 for equal huge counts, whatever the units", () => {
     [1, 3, 10].forEach((scale) => {

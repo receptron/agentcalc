@@ -355,13 +355,20 @@ function startAnchor(data: MergedRows, model: GlmModel, average: number): { poin
 const iterationsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_ITERATIONS : MAX_ITERATIONS);
 const halvingsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_HALVINGS : MAX_HALVINGS);
 
+/** The rows IRLS works on past the starting means: repeated design rows merged, since every step is a function of the
+ *  rows' means, which they share; a count fit's rows as given, since a merged count rounds away a far smaller one
+ *  beside it and x times its multiplicity rounds the score's terms, which counts near the largest double magnify. */
+const fittedRows = (data: GlmData, model: GlmModel): MergedRows =>
+  model.countRange === true
+    ? { ys: [...data.ys], weights: [...data.weights], design: data.design.map((column) => [...column]), counts: data.ys.map(() => 1) }
+    : mergedRows(data.ys, data.weights, data.design);
+
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
  *  link) is halved back toward the constant-only fit, or its projection on the columns, where that is inside it. */
 function irls(data: GlmData, model: GlmModel, starts: readonly number[], average: number): Read<number[]> {
   const first = irlsStep(data, model, starts.map(model.link.link));
   if (isSpreadsheetErrorValue(first)) return first;
-  // Past the starting means every step is a function of the design rows' means, which repeated rows share.
-  const merged = mergedRows(data.ys, data.weights, data.design);
+  const merged = fittedRows(data, model);
   if (meansInside(merged, model, first)) return irlsFrom(merged, model, first, null, iterationsOf(model));
   const anchor = startAnchor(merged, model, average);
   const moved = anchor !== null && anchor.inside(anchor.point) ? dampedMove(merged, anchor.inside, anchor.point, first, null, halvingsOf(model)) : null;
