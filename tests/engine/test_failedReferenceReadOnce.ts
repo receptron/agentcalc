@@ -76,3 +76,57 @@ describe("AGGREGATE's k naming a failed reference is read once (#279)", () => {
     assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,OFFSET(CHOOSE(1,1/0,A1),0,0))"), [["#DIV/0!"]]);
   });
 });
+
+describe("a catcher's first argument written as one reference call is read once (#279)", () => {
+  it("AGGREGATE's k answers from the one draw, a failed reference IFNA does not catch included", () => {
+    const ifna = "=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,IF(RAND()>0.2,9,1)),1))";
+    assert.deepEqual(drawnBelow(ifna, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(ifna, [LOW, HIGH]), answered(4, 1));
+    const offset = "=AGGREGATE(14,4,A1:A4,IFERROR(OFFSET(A1,IF(RAND()>0.2,-9,1),0),3))";
+    assert.deepEqual(drawnBelow(offset, [HIGH, LOW]), answered(2, 1));
+    assert.deepEqual(drawnBelow(offset, [LOW, HIGH]), answered(3, 1));
+    const indirect = '=AGGREGATE(15,4,A1:A4,IFNA(INDIRECT(IF(RAND()>0.2,"zz","A2")),1))';
+    assert.deepEqual(drawnBelow(indirect, [HIGH, LOW]), answered("#REF!", 1));
+    assert.deepEqual(drawnBelow(indirect, [LOW, HIGH]), answered(2, 1));
+  });
+  it("ISREF, CELL and ROWS read the catcher with one draw", () => {
+    const caught = "IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1)";
+    [`=ISREF(${caught})`, `=CELL("address",${caught})`, `=ROWS(${caught})`].forEach((formula) => {
+      assert.equal(drawnBelow(formula, [HIGH, LOW]).draws, 1, formula);
+      assert.equal(drawnBelow(formula, [LOW, HIGH]).draws, 1, formula);
+    });
+  });
+  it("two catchers written alike draw once each", () => {
+    const caught = "ISREF(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
+    assert.deepEqual(drawnBelow(`=${caught}+${caught}`, [HIGH, LOW]), answered(0, 2));
+  });
+  it("hands the kept value to the catcher's handler where the operand is not otherwise reused", () => {
+    const formula = "=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,2,SPARKLINE(A1:A4))),1))";
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), answered(3, 1));
+  });
+  it("takes each catcher's own draw where two written alike share one formula", () => {
+    const k = "AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
+    assert.deepEqual(drawnBelow(`=10*${k}+${k}`, [HIGH, LOW]), answered(43, 2));
+    assert.deepEqual(drawnBelow(`=10*${k}+${k}`, [LOW, HIGH]), answered(34, 2));
+  });
+  it("hands nothing on before a fallback that may answer a table, so a failure stops the catcher as before", () => {
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(1/0,1),{1;2}))"), [["#DIV/0!"]]);
+    assert.deepEqual(spilledBelow("=COUNTA(IFNA(INDEX(A1:A4,Missing!A1),{1;2}))"), [[1]]);
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,Missing!A1),SEQUENCE(2,1,RAND())))", [HIGH]), answered("#REF!", 0));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,Missing!A1),{1;2}+RAND()))", [HIGH]), answered(3, 1));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),{1;2}))", [HIGH, LOW]), answered(3, 2));
+  });
+  it("answers as the catcher calculated alone, from the same draw", () => {
+    ["IFNA(INDEX(A1:A4,IF(RAND()>0.2,9,1)),1)", "IFERROR(OFFSET(A1,IF(RAND()>0.2,-9,1),0),3)"].forEach((caught) => {
+      [
+        [HIGH, LOW],
+        [LOW, HIGH],
+      ].forEach((draws) => {
+        const alone = drawnBelow(`=${caught}`, draws).answer;
+        const k = typeof alone === "number" ? alone : null;
+        const aggregate = drawnBelow(`=AGGREGATE(14,4,A1:A4,${caught})`, draws).answer;
+        assert.deepEqual(aggregate, k === null ? alone : 5 - k, caught);
+      });
+    });
+  });
+});
