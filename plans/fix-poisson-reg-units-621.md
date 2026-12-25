@@ -35,8 +35,11 @@ Poisson with the log link, gives it:
   halvings bring it back inside where they would otherwise never start;
 - a column nonzero, of one sign, only at weighted zero counts answers `#NUM!` before IRLS (`countsSeparate`): the
   log-likelihood rises without end along it, and walking there over many unmerged rows takes seconds;
-- rows merged only where both x and the count repeat (`sharedOutcomeRows`): a merged count would round away a far
-  smaller one beside it; x times a merged row's multiplicity is split exactly into two parts in the score;
+- rows merged by design (`countRows`), each column's fixed Σ x·w·y kept exactly as pieces and summed with the merged
+  rows' −x·W·μ before one rounding: a merged mean count would round away a far smaller one beside it, and x times a
+  merged row's weight is split exactly into two parts; IRLS then works per design, not per row;
+- generated tables' unit-freedom held only for designs not nearly collinear (their fit moves with units by the
+  condition number times the rounding);
 - the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared (over √μ where that ratio passes the doubles), so huge counts and tiny means do not overflow them;
 - equal counts through a constant column answered exactly, with those counts as the means, where IRLS's rounding is
   many standard errors.
