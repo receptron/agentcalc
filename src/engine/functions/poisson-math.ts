@@ -1,31 +1,30 @@
 /**
  * POISSON.REG's rules: Poisson regression with the log link, as statsmodels' `sm.GLM(y, X,
- * family=sm.families.Poisson()).fit()`: iteratively reweighted least squares from statsmodels' starting
- * mean (y + ȳ)/2, each step weighting by the mean μ and regressing the working response η + (y − μ)/μ,
- * stopped as LOGIT stops Newton. Data where a coefficient runs off to infinity (every count 0 where an x
- * marks them) does not settle, or settles with a coefficient not identified: #NUM!, as LOGIT answers
- * separation.
+ * family=sm.families.Poisson()).fit()`, fitted by GLM's IRLS (glm-math.ts) on every x at a power of two near 1, so
+ * x's units move the fit only by rounding; here are the counts it takes, the weighted regression GLM's steps solve, and the
+ * summary rows. Data where a coefficient runs off to infinity (every count 0 where an x marks them) is #NUM!.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { deviance, poissonLogTerm } from "./binomialTerm";
-import { etasAt, identified, settled, type LogitData, type LogitFit } from "./logit-math";
+import type { LogitData, LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { sampleMean } from "./sampleMean";
+import { scaledBy, scaleExponent } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
 
-const SETTLING_ITERATIONS = 100;
-// Where μ is far above y the working response is about η − 1, so IRLS lowers an η that starts too
-// high by about 1 a step; a fit without a constant can start too high by up to ln of the largest number.
-const MAX_ITERATIONS = SETTLING_ITERATIONS + Math.ceil(Math.log(Number.MAX_VALUE));
-// statsmodels' Poisson family starts IRLS from the mean of each count and the counts' mean.
-const START_SHARE = 0.5;
-
 /** Counts statsmodels can fit: numbers at least 0, not all 0 (where the constant would run to −∞). */
 export const isCountOutcome = (ys: readonly number[]): boolean => ys.every((y) => y >= 0 && Number.isFinite(y)) && ys.some((y) => y > 0);
+
+/** The counts' mean, worked on counts shifted to a largest near 1 so their sum does not pass the doubles. */
+export function countAverage(ys: readonly number[]): number {
+  const exponent = scaleExponent(ys);
+  return timesPowerOfTwo(sampleMean(scaledBy(ys, exponent)), exponent);
+}
 
 /** XᵀWv over the design's columns. */
 const weightedMoments = (design: readonly number[][], weights: readonly number[], values: readonly number[]): number[] =>
@@ -33,23 +32,6 @@ const weightedMoments = (design: readonly number[][], weights: readonly number[]
 
 /** The information matrix XᵀWX, W the weights (the means, for Poisson). */
 export const information = (design: readonly number[][], weights: readonly number[]): Matrix => design.map((left) => weightedMoments(design, weights, left));
-
-/** The means e^η divided by the largest, so counts near the largest number neither overflow nor lose
- *  the smaller means; the IRLS step and the identification check do not depend on that common factor. */
-function relativeMeans(etas: readonly number[]): number[] {
-  const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
-  return etas.map((eta) => Math.exp(eta - largest));
-}
-
-/** y / μ from ln μ, without forming μ. */
-const countOverMean = (y: number, eta: number): number => (y === 0 ? 0 : Math.exp(Math.log(y) - eta));
-
-/** One IRLS step from the linear predictor η = ln μ: the coefficients of the weighted regression of
- *  the working response η + (y − μ)/μ. */
-function irlsStep({ ys, design }: LogitData, etas: readonly number[]): Read<number[]> {
-  const working = etas.map((eta, row) => eta + countOverMean(ys[row] ?? 0, eta) - 1);
-  return weightedRegression(design, relativeMeans(etas), working);
-}
 
 /** The coefficients of the weighted least-squares regression of the working response on the
  *  design, or #NUM! when XᵀWX is singular or a coefficient is not finite. */
@@ -61,66 +43,28 @@ export function weightedRegression(design: readonly number[][], weights: readonl
   return beta.every(Number.isFinite) ? beta : NUM_ERROR;
 }
 
-const meansAt = (design: readonly number[][], beta: readonly number[]): number[] => etasAt(design, beta).map(Math.exp);
-
-/** IRLS until a step settles, at most `remaining` more; #NUM! when it does not or fails on the way. */
-function irlsFrom(data: LogitData, etas: number[], beta: number[] | null, remaining: number): Read<number[]> {
-  if (remaining === 0) return NUM_ERROR;
-  const next = irlsStep(data, etas);
-  if (isSpreadsheetErrorValue(next)) return next;
-  if (
-    beta &&
-    settled(
-      next.map((value, j) => value - (beta[j] ?? 0)),
-      next,
-    )
-  )
-    return next;
-  return irlsFrom(data, etasAt(data.design, next), next, remaining - 1);
-}
-
 /** Σ y ln μ − μ − ln Γ(y + 1). */
 const logLikelihood = (ys: readonly number[], means: readonly number[]): number => ys.reduce((sum, y, row) => sum + poissonLogTerm(y, means[row] ?? 1), 0);
-
-/** The inverse information matrix and whether every coefficient is identified, from the relative
- *  means: (XᵀWX)⁻¹ is the relative one's inverse divided by the largest mean. */
-function fisherCovariance(design: readonly number[][], beta: readonly number[]): Read<Matrix> {
-  const etas = etasAt(design, beta);
-  const fisher = information(design, relativeMeans(etas));
-  const relative = inverse(fisher);
-  if (isSpreadsheetErrorValue(relative) || !identified(fisher, relative)) return NUM_ERROR;
-  const largest = etas.reduce((top, eta) => Math.max(top, eta), -Infinity);
-  return relative.map((row) => row.map((value) => value * Math.exp(-largest)));
-}
-
-/** The maximum-likelihood fit, with the inverse information matrix and the log-likelihood. */
-export function fitPoisson(data: LogitData): Read<LogitFit> {
-  const mean = sampleMean(data.ys);
-  const coefficients = irlsFrom(
-    data,
-    data.ys.map((y) => Math.log(START_SHARE * y + START_SHARE * mean)),
-    null,
-    MAX_ITERATIONS,
-  );
-  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const covariance = fisherCovariance(data.design, coefficients);
-  if (isSpreadsheetErrorValue(covariance)) return covariance;
-  return { coefficients, covariance, logLikelihood: logLikelihood(data.ys, meansAt(data.design, coefficients)) };
-}
 
 /** y ln(y/μ) − (y − μ), half a unit deviance (μ at y = 0), by bd0 so a close fit does not cancel. */
 const deviancePart = (y: number, mean: number): number => (y === 0 ? mean : deviance(y, mean));
 
-/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow. */
-const pearsonPart = (y: number, mean: number): number => (y - mean) * ((y - mean) / mean);
+/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow, or over √μ where a
+ *  mean near the smallest double makes that ratio pass the doubles; μ at y = 0, where a mean rounded to 0 leaves 0/0. */
+export function pearsonPart(y: number, mean: number): number {
+  if (y === 0) return mean;
+  const residual = y - mean;
+  const ratio = residual / mean;
+  return Number.isFinite(ratio) ? residual * ratio : (residual / Math.sqrt(mean)) ** 2;
+}
 
 /** The summary rows under the coefficient table, as statsmodels' GLM summary heads them. */
-export function poissonRows(data: LogitData, fit: LogitFit): CellValue[][] {
-  const { ys, design } = data;
-  const means = meansAt(design, fit.coefficients);
+export function poissonRows({ ys }: LogitData, fit: LogitFit & { means: readonly number[] }): CellValue[][] {
+  const { means } = fit;
+  const average = countAverage(ys);
   const nullLikelihood = logLikelihood(
     ys,
-    ys.map(() => sampleMean(ys)),
+    ys.map(() => average),
   );
   const totalDeviance = 2 * ys.reduce((sum, y, row) => sum + deviancePart(y, means[row] ?? 1), 0);
   const pearson = ys.reduce((sum, y, row) => sum + pearsonPart(y, means[row] ?? 1), 0);
