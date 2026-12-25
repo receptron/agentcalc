@@ -178,6 +178,8 @@ const READERS = [
   "=COLUMN(_)",
   "=COUNTBLANK(_)",
   "=COUNTBLANK( _ )",
+  "=SINGLE(_)",
+  "=@_",
   "=_",
 ];
 
