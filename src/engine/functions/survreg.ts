@@ -19,7 +19,7 @@ const [DURATIONS_AT, EVENTS_AT, COVARIATES_AT, DISTRIBUTION_AT, PART_AT] = [0, 1
 const PARTS: readonly ("summary" | "predict")[] = ["summary", "predict"];
 
 /** The subjects with the logarithm of each duration; a duration of 0 has none and is #NUM!. */
-function aftSubjects(durations: readonly CellValue[], events: readonly CellValue[], covariates: readonly (readonly CellValue[])[]): Read<AftSubject[]> {
+function aftSubjects(durations: readonly CellValue[], events: readonly CellValue[], covariates: CellValue[][]): Read<AftSubject[]> {
   const subjects = coxSubjects(durations, events, covariates, null);
   if (isSpreadsheetErrorValue(subjects)) return subjects;
   if (subjects.some((subject) => subject.duration === 0)) return NUM_ERROR;

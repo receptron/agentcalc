@@ -1,10 +1,12 @@
 /**
  * The subjects of KAPLANMEIER and LOGRANK.TEST from their columns: durations, event flags and (for the
- * log-rank test) groups, matched by position. A subject with a blank cell is left out.
+ * log-rank test) groups, matched by position. A subject with a blank cell is left out. A column read from a
+ * reference too large to lay out is kept as its stored cells (sparseCells.ts), so only their places can hold one.
  */
 
 import { fitsInSheet } from "../cellArray";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { cellAt, type SparseCells } from "../sparseCells";
 import type { CellArray, CellValue } from "../types";
 import { allRead, type Read } from "./table-args";
 import { exactIdentity } from "./table-reshape-math";
@@ -28,17 +30,30 @@ function eventOf(cell: CellValue): Read<boolean> {
   return cell === 0 || cell === 1 ? cell === 1 : VALUE_ERROR;
 }
 
+/** A column laid out place by place, or the stored cells of one too large to lay out. */
+export type SubjectColumn = readonly CellValue[] | SparseCells;
+
+export const isStored = (column: SubjectColumn): column is SparseCells => "places" in column;
+export const lengthOf = (column: SubjectColumn): number => (isStored(column) ? column.size : column.length);
+const cellsOf = (column: SubjectColumn): readonly CellValue[] => (isStored(column) ? column.values : column);
+export const readerOf = (column: SubjectColumn): ((place: number) => CellValue) => (isStored(column) ? cellAt(column) : (place) => column[place] ?? "");
+
+/** The places a filled row can be at: a stored column is blank off its kept places. */
+const candidatePlaces = (columns: readonly SubjectColumn[], length: number): readonly number[] =>
+  columns.find(isStored)?.places ?? Array.from({ length }, (_, place) => place);
+
 /** The rows (one cell per column) whose cells are all filled, or #N/A when the columns differ in length. */
-export function filledRows(columns: readonly (readonly CellValue[])[]): Read<CellValue[][]> {
-  const [first = []] = columns;
-  if (columns.some((column) => column.length !== first.length)) return NA_ERROR;
-  const rows = first.map((_cell, at) => columns.map((column) => column[at] ?? ""));
+export function filledRows(columns: readonly SubjectColumn[]): Read<CellValue[][]> {
+  const length = lengthOf(columns[0] ?? []);
+  if (columns.some((column) => lengthOf(column) !== length)) return NA_ERROR;
+  const readers = columns.map(readerOf);
+  const rows = candidatePlaces(columns, length).map((place) => readers.map((at) => at(place)));
   return rows.filter((row) => row.every((cell) => cell !== ""));
 }
 
 /** The first error cell, column by column in argument order. */
-export const firstError = (columns: readonly (readonly CellValue[])[]): SpreadsheetError | undefined =>
-  columns.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
+export const firstError = (columns: readonly SubjectColumn[]): SpreadsheetError | undefined =>
+  columns.flatMap(cellsOf).find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell));
 
 /** Each group's number, in order of first appearance, told apart exactly (1 and "1" differ). */
 export function groupNumbers(groups: readonly CellValue[]): { numbers: number[]; count: number } {
@@ -52,7 +67,7 @@ export function groupNumbers(groups: readonly CellValue[]): { numbers: number[];
 }
 
 /** The cohort of durations, events and optional groups (all one group when left out). */
-export function cohortOf(durations: readonly CellValue[], events: readonly CellValue[], groups?: readonly CellValue[]): Read<Cohort> {
+export function cohortOf(durations: SubjectColumn, events: SubjectColumn, groups?: SubjectColumn): Read<Cohort> {
   const columns = groups ? [durations, events, groups] : [durations, events];
   const rows = filledRows(columns);
   if (isSpreadsheetErrorValue(rows)) return rows;

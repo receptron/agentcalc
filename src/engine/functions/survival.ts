@@ -4,29 +4,32 @@
  * survival-math.ts, logrank-math.ts and survival-subjects.ts.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
 import { logRank } from "./logrank-math";
 import { kaplanMeier, medianSurvival } from "./survival-math";
-import { cohortOf, survivalTable, type Cohort } from "./survival-subjects";
+import { cohortOf, survivalTable, type Cohort, type SubjectColumn } from "./survival-subjects";
+import { oversizedCells } from "./pairSides";
+import { cellsPast } from "../sparseCells";
 import { booleanArg, cellGrid, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const [DURATIONS_AT, EVENTS_AT, GROUPS_AT] = [0, 1, 2];
 const PARTS = ["table", "median"] as const;
 
-/** A column argument's cells in reading order, its first cell left out under a header. */
-export const columnArg = (args: string[], context: FunctionContext, at: number, hasHeader: boolean): CellValue[] =>
-  cellGrid(args, context, at)
-    .flat()
-    .slice(hasHeader ? 1 : 0);
+/** A column argument's cells in reading order, its first cell left out under a header; a reference too large to lay
+ *  out is kept as its stored cells. */
+export function columnArg(args: string[], context: FunctionContext, at: number, hasHeader: boolean): SubjectColumn {
+  const skip = hasHeader ? 1 : 0;
+  const stored = oversizedCells(requiredArg(context, args, at), context);
+  return stored ? cellsPast(stored, skip) : cellGrid(args, context, at).flat().slice(skip);
+}
 
 /** The cohort of the durations, events and (with `withGroups`) groups arguments, has_header at `headerAt`. */
 function cohortArg(args: string[], context: FunctionContext, headerAt: number, withGroups: boolean): Read<Cohort> {
   const hasHeader = booleanArg(args, context, headerAt);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const column = (at: number): CellValue[] => columnArg(args, context, at, hasHeader);
+  const column = (at: number): SubjectColumn => columnArg(args, context, at, hasHeader);
   return cohortOf(column(DURATIONS_AT), column(EVENTS_AT), withGroups ? column(GROUPS_AT) : undefined);
 }
 

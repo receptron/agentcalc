@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   blankCount,
   cellAt,
+  cellsPast,
   countMeetingAll,
   denseCells,
   placesMatchingWithValues,
@@ -80,6 +81,25 @@ describe("cellAt", () => {
       assert.deepEqual(
         asked.map(cellAt(cells)),
         asked.map((place) => byPlace.get(place) ?? ""),
+        `seed ${seed}`,
+      );
+    }));
+});
+
+describe("cellsPast", () => {
+  it(`reads every place as the cells laid out without their first ones (seeds 0–${CELL_AT_SEEDS - 1})`, () =>
+    Array.from({ length: CELL_AT_SEEDS }, (_, seed) => seed).forEach((seed) => {
+      const random = seededRandom(seed);
+      const size = Math.floor(random() * CELL_AT_MAX_SIZE);
+      const places = Array.from({ length: size }, (_, place) => place).filter(() => random() < CELL_AT_KEPT_SHARE);
+      const cells: SparseCells = { size, places, values: places.map(() => pick(random, CELL_AT_VALUES)) };
+      const count = Math.floor(random() * (size + 2));
+      const laidOut = Array.from({ length: size }, (_, place) => cellAt(cells)(place)).slice(count);
+      const past = cellsPast(cells, count);
+      assert.equal(past.size, laidOut.length, `seed ${seed}`);
+      assert.deepEqual(
+        laidOut.map((_, place) => cellAt(past)(place)),
+        laidOut,
         `seed ${seed}`,
       );
     }));
