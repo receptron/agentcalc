@@ -76,6 +76,15 @@ const SEED = Number(process.env["POISSON_UNITS_SEED"] ?? Date.now() % 1_000_000)
 // A design whose columns, each scaled to unit length, span less than this volume is nearly collinear: its fit moves with
 // units by its condition number times the rounding, past the tolerance (#720), so only GLM's answer is held for it.
 const MIN_DESIGN_VOLUME = 1e-4;
+// A fit whose x terms span more than this in η has a row whose mean is below e^−span of another's: its information is
+// nearly singular, and its answer moves with units past the tolerance (#720) however its design stands.
+const MAX_PREDICTOR_SPAN = 10;
+
+/** How far the fit's x terms move η across the rows: Σ |coefficient| · the column's largest |x|. */
+const predictorSpan = (table: CellValue[][], rows: readonly number[][]): number =>
+  table
+    .filter((cells) => String(cells[0]).startsWith("x"))
+    .reduce((total, cells, at) => total + Math.abs(Number(cells[1])) * Math.max(...rows.map((cells) => Math.abs(cells[at + 1] ?? 0))), 0);
 
 /** The determinant of a small square matrix, by cofactors along its first row. */
 const determinant = (matrix: readonly (readonly number[])[]): number =>
@@ -400,10 +409,11 @@ describe(`POISSON.REG over generated tables (POISSON_UNITS_SEED=${SEED})`, () =>
       const last = width === 1 ? "B" : "C";
       ["FALSE", "TRUE"].forEach((constant) => {
         const formula = `=POISSON.REG(A1:A${size},B1:${last}${size},${constant})`;
-        const volume = designVolume(rows, constant === "TRUE");
-        if (volume === 0 || volume >= MIN_DESIGN_VOLUME) expectUnitFree(formula, rows, `table ${table} ${constant}`);
-        const glm = spilledBeside(`=GLM(A1:A${size},B1:${last}${size},"poisson","log",${constant})`, rows);
         const own = spilledBeside(formula, rows);
+        const volume = designVolume(rows, constant === "TRUE");
+        const conditioned = (volume === 0 || volume >= MIN_DESIGN_VOLUME) && predictorSpan(own, rows) <= MAX_PREDICTOR_SPAN;
+        if (conditioned) expectUnitFree(formula, rows, `table ${table} ${constant}`);
+        const glm = spilledBeside(`=GLM(A1:A${size},B1:${last}${size},"poisson","log",${constant})`, rows);
         assert.deepEqual(
           own.filter((cells) => /^(x|const)/.test(String(cells[0]))),
           glm.filter((cells) => /^(x|const)/.test(String(cells[0]))),
