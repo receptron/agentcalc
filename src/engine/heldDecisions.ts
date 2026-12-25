@@ -16,6 +16,7 @@ import { soleCell } from "./blankChoice";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { deepestBracket } from "./aggregateDrawnValues";
 import { followsNameCharacter, NAME_SOURCE } from "./nameCharacters";
+import { FUNCTION_NAME_SOURCE } from "./functionName";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -48,12 +49,16 @@ export const takesOwnCount = (name: string, count: number): boolean => name !== 
 
 const CALL_NAME = new RegExp(String.raw`^(${NAME_SOURCE})\s*\(`, "u");
 
-/** A call that is `text` whole, brackets around it aside: its name and arguments; or null. */
+// A built-in's name is spelled in ASCII; a name in another script that merely upper-cases to one (`ıF`) is no call of it.
+const BUILT_IN_SPELLING = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
+
+/** A call that is `text` whole, brackets around it aside, its name spelled as a built-in's: its name and arguments;
+ *  or null. */
 export function wholeCall(text: string): { name: string; args: string[] } | null {
   const call = stripOuterParens(text.trim()).trim();
   const match = CALL_NAME.exec(call);
   const open = match === null ? -1 : match[0].length - 1;
-  if (match === null || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
+  if (match === null || !BUILT_IN_SPELLING.test(match[1] ?? "") || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
   return { name: (match[1] ?? "").toUpperCase(), args: parseFunctionArgs(call.slice(open + 1, -1)) };
 }
 

@@ -1,17 +1,19 @@
-/** Whether drawn decisions may be held where evaluation now stands: not while a formula naming a sheet the workbook
- *  lacks is evaluated, its parts and LET bindings included, as its failure may come ahead of any draw. */
+/** Whether the cell being calculated may hold drawn decisions: not one whose formula, as written, may fail on a
+ *  missing sheet ahead of a draw, which keeps main's reading in every part of it, LET bindings included. A cell
+ *  calculated on the way has its own answer. */
 
-const vetoes = { open: 0 };
+const cell = { holds: true };
 
-/** `evaluate`'s answer with no decision held in anything it evaluates. */
-export function withHoldingVetoed<Answer>(evaluate: () => Answer): Answer {
-  vetoes.open += 1;
+/** `calculate`'s answer with decisions held in it only where `holds`, the enclosing cell's answer restored after. */
+export function withCellHolding<Answer>(holds: boolean, calculate: () => Answer): Answer {
+  const enclosing = cell.holds;
+  cell.holds = holds;
   try {
-    return evaluate();
+    return calculate();
   } finally {
-    vetoes.open -= 1;
+    cell.holds = enclosing;
   }
 }
 
 /** Whether a decision may be held here. */
-export const mayHoldDecisions = (): boolean => vetoes.open === 0;
+export const mayHoldDecisions = (): boolean => cell.holds;

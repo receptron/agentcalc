@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { decisionSpans, drawnDecision, topLevelCalls, withDecisionsHeld } from "../../src/engine/heldDecisions.ts";
 
 /** RAND's answers in turn: a decision `RAND()<0.5` is TRUE, then FALSE, so two decisions taken in the other order differ. */
@@ -189,6 +190,17 @@ describe("which choices decided by a draw are held", () => {
 });
 
 describe("a formula that may name a missing sheet", () => {
+  it("vetoes only its own cell: a cell it reads on the way holds its decisions as before", () => {
+    const row = (first: string) => [[{ v: first }, { v: "=ISBLANK(IF(RAND()<2,C1,D1))" }, { v: "" }, { v: 4 }]];
+    ["=IF(TRUE,B1,#REF!)", "=B1"].forEach((first) =>
+      assert.deepEqual(new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: row(first) }])[0]?.data[0]?.slice(0, 2), [true, true], first),
+    );
+  });
+
+  it("keeps main's answer, drawing nothing, where nothing draws", () => {
+    assert.deepEqual(measured("ROW(LAMBDA(x,Sheet2!A1:x)(Sheet2!A2))+IF(TRUE,0,#REF!)"), measured("ROW(LAMBDA(x,Sheet2!A1:x)(Sheet2!A2))+IF(TRUE,0,1)"));
+  });
+
   it("draws as before in a formula naming a sheet the workbook lacks, which may fail first", () => {
     [
       "IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())",
@@ -200,11 +212,14 @@ describe("a formula that may name a missing sheet", () => {
       'IFERROR(SUM(INDIRECT("X"&"X!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
       'IFERROR(SUM(INDEX(MAP("XX!A1",INDIRECT),1),IF(RAND()<0.5,A1,A2)),RAND())',
       "IFERROR(税IF(RAND()<0.5,A1,A2),RAND())",
+      "IFERROR(ıF(RAND()<0.5,A1,A2),RAND())",
     ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula));
     [
       "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1)",
       "LET(x,IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1),x)",
       "LET(x,XX!A1,fn,IF,SUM(RAND(),fn(RAND()<0.5,A1,A2)))",
+      "SUM(RAND(),IF(RAND()<0.5,A1,A2),ISOMITTED(XX!A1))",
+      "SUM(RAND(),IF(RAND()<0.5,A1,A2),LAMBDA(x,0)(XX!A1))",
     ].forEach((formula) => assert.deepEqual(measured(formula), [MAIN_IN_TURN_SUM, 2], formula));
   });
 

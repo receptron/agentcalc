@@ -1,6 +1,6 @@
 /** What heldDecisions.ts needs to know of the workbook, from the function registry and the sheets it has. */
 
-import type { DecisionReader } from "./heldDecisions";
+import { vetoesDecisions, type DecisionReader } from "./heldDecisions";
 import { functionRegistry, isFunctionValueName } from "./registry";
 import { mentionsMissingSheet } from "./sheetMentions";
 import { takesArgumentCount } from "./functionArity";
@@ -20,3 +20,7 @@ export const decisionReader = (sheetNames: readonly string[] | undefined): Decis
   readsWhenNeeded: readsArgumentWhenNeeded,
   refusesBeforeReading: isToolPakFunction,
 });
+
+/** Whether a cell whose formula is `written` (names written in, literals in the evaluator's form, sheet spans not yet
+ *  expanded) may hold drawn decisions among `sheetNames`. */
+export const cellMayHoldDecisions = (written: string, sheetNames: readonly string[]): boolean => !vetoesDecisions(written, decisionReader(sheetNames));
