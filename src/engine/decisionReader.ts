@@ -9,7 +9,6 @@ import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
-import { withoutUnaryPlus } from "./unaryPlus";
 
 /** How a decision is found among `sheetNames`. */
 export const decisionReader = (sheetNames: readonly string[] | undefined): DecisionReader => ({
@@ -23,7 +22,7 @@ export const decisionReader = (sheetNames: readonly string[] | undefined): Decis
   readsWhenNeeded: readsArgumentWhenNeeded,
   refusesBeforeReading: isToolPakFunction,
   handsAnew: (text) => !answersAlikeReadAhead(text, blankedLiterals(text)),
-  choosesCallables: (text) => choosesCallables(withoutUnaryPlus(text), isFunctionValueName),
+  choosesCallables: (text) => choosesCallables(text, isFunctionValueName),
 });
 
 /** Whether a cell may hold drawn decisions among `sheetNames`: checked on its formula as written, names written in

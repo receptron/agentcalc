@@ -109,7 +109,12 @@ describe("the spans held with an answer that reads the clock", () => {
 
 describe("the spans held with an answer that reads the clock, where they would read otherwise", () => {
   it("hold only main's spans where a choice held before has a decider LET binds otherwise", () => {
-    ["IF(CHOOSE(1+RAND(),1,SUM),A1,A2)", "IF(IF(RAND()<0.9,1,(A1,B1)),A1,A2)", "IF(+CHOOSE(1+RAND(),1,SUM),A1,A2)"].forEach((sibling) => {
+    [
+      "IF(CHOOSE(1+RAND(),1,SUM),A1,A2)",
+      "IF(IF(RAND()<0.9,1,(A1,B1)),A1,A2)",
+      "IF(+CHOOSE(1+RAND(),1,SUM),A1,A2)",
+      "IF(IF(RAND()<0.9,1,(+A1,B1)),A1,A2)",
+    ].forEach((sibling) => {
       const formula = `SUM(IF(RAND()<2,A1,TODAY()),${sibling},IF(RAND()<0.7,B1,B3))`;
       assert.deepEqual(spanTexts(formula, READER), [sibling, "IF(RAND()<0.7,B1,B3)"], formula);
       assert.deepEqual(measured(formula).slice(1), [24, 3], formula);
@@ -124,6 +129,9 @@ describe("the spans held with an answer that reads the clock, where they would r
     const formula = "SUM(IF(IF(RAND()<0.5,1,(A1,B1)),A1,TODAY()),IF(RAND()<0.7,B1,B3))";
     assert.deepEqual(spanTexts(formula, READER), ["IF(RAND()<0.7,B1,B3)"]);
     assert.deepEqual(measured(formula).slice(1), ["#VALUE!", 3]);
+    const plus = "SUM(IF(IF(RAND()<0.9,1,(+A1,B1)),A1,TODAY()),IF(RAND()<0.7,B1,B3))";
+    assert.deepEqual(spanTexts(plus, READER), ["IF(RAND()<0.7,B1,B3)"]);
+    assert.deepEqual(measured(plus).slice(1), [3, 2]);
   });
 
   it("hold nothing where another draw or clock is left, as before", () => {

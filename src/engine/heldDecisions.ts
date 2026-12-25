@@ -23,6 +23,7 @@ import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
 import { splitSheetReference } from "./sheetReference";
 import { writesUnion } from "./unionArguments";
+import { withoutUnaryPlus } from "./unaryPlus";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -204,7 +205,9 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
 const bindsAsHeld =
   (formula: string, reader: DecisionReader) =>
   ({ start, end }: Span): boolean => {
-    const decider = decisionShaped(formula.slice(start, end), reader, true)?.decider;
+    const written = decisionShaped(formula.slice(start, end), reader, true)?.decider;
+    // The evaluator drops a unary plus before LET binds the decider.
+    const decider = written === undefined ? undefined : withoutUnaryPlus(written);
     return decider === undefined || !(writesUnion(decider) || reader.choosesCallables(decider));
   };
 
