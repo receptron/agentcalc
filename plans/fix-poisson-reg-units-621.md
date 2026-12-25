@@ -29,6 +29,8 @@ Poisson with the log link, gives it:
   smallest double or beside a count near the largest, a score past the doubles whose move is not still moves, and a
   small score is not lost beside another column's huge one; its means are the doubles e^η rounds to, and nothing
   finer is promised;
+- raised weights formed from the original means and weights with the whole power applied once (`raisedProducts`):
+  the shifts first would round a normal mean toward the smallest double before raising it;
 - a column nonzero, of one sign, only at weighted zero counts answers `#NUM!` before IRLS (`countsSeparate`): the
   log-likelihood rises without end along it, and walking there over many unmerged rows takes seconds;
 - rows merged only where both x and the count repeat (`sharedOutcomeRows`): a merged count would round away a far
