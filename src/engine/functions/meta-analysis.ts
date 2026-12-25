@@ -8,11 +8,16 @@ import { failureAsValue } from "../argumentFailure";
 import { invalidRefError } from "../formulaError";
 import { namesMissingSheet } from "../rangeArguments";
 import { functionRegistry, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
-import { weightedTable } from "./sheets-statistics";
+import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isRangeNumber } from "../numericCoercion";
+import { cellAt } from "../sparseCells";
+import type { CellValue } from "../types";
+import { blockKeptCells, isSparse, type CellBlock } from "./cellBlock";
+import { META_METHODS, metaAnalysis, pairingError, studiesOf, type Study } from "./meta-analysis-math";
+import { oversizedCells, storedOf } from "./pairSides";
+import { sideLine, storedShapesAgree, weightedTable } from "./sheets-statistics";
 import { firstError } from "./sheets-statistics-math";
-import { cellGridOrError, isLeftOut } from "./table-args";
+import { cellGridOrError, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const EFFECTS_INDEX = 0;
@@ -27,19 +32,49 @@ const metaAnalysisHandler: FunctionHandler = (args, context) => {
   const missingSheet = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
   const missing = args.find(missingSheet);
   if (missing !== undefined) throw invalidRefError(missing);
-  const effects = weightedTable(args, context, EFFECTS_INDEX);
+  const stored = (at: number): CellBlock | null => oversizedCells(args[at] ?? "", context);
+  const effects = stored(EFFECTS_INDEX) ?? weightedTable(args, context, EFFECTS_INDEX);
   if (isSpreadsheetErrorValue(effects)) return effects;
-  const variances = failureAsValue(() => weightedTable(args, context, VARIANCES_INDEX), missingSheet)(args[VARIANCES_INDEX] ?? "");
-  if (isSpreadsheetErrorValue(variances)) return firstError(effects.flat()) ?? variances;
-  const pairing = pairingError(effects, variances);
+  const variances = stored(VARIANCES_INDEX) ?? failureAsValue(() => weightedTable(args, context, VARIANCES_INDEX), missingSheet)(args[VARIANCES_INDEX] ?? "");
+  if (isSpreadsheetErrorValue(variances)) return firstError(blockKeptCells(effects)) ?? variances;
+  const pairing = isSparse(effects) || isSparse(variances) ? storedPairingError(effects, variances) : pairingError(effects, variances);
   if (pairing !== null) return pairing;
   const method = wordArg(args, context, METHOD_INDEX, META_METHODS, "dl");
   if (isSpreadsheetErrorValue(method)) return method;
-  const labels = isLeftOut(args, LABELS_INDEX) ? null : cellGridOrError(args, context, LABELS_INDEX);
+  const labels = isLeftOut(args, LABELS_INDEX) ? null : (stored(LABELS_INDEX) ?? cellGridOrError(args, context, LABELS_INDEX));
   if (isSpreadsheetErrorValue(labels)) return labels;
-  const studies = studiesOf(effects, variances, labels);
+  const studies = studiesOfBlocks(effects, variances, labels);
   return isSpreadsheetErrorValue(studies) ? studies : metaAnalysis(studies, method);
 };
+
+/** `pairingError` where a table is stored. */
+const storedPairingError = (effects: CellBlock, variances: CellBlock): SpreadsheetError | null =>
+  storedShapesAgree(effects, variances) ? firstError([...blockKeptCells(effects), ...blockKeptCells(variances)]) : VALUE_ERROR;
+
+/** `studiesOf`, or where a table is stored `storedStudiesOf`. */
+function studiesOfBlocks(effects: CellBlock, variances: CellBlock, labels: CellBlock | null): Read<Study[]> {
+  if (!isSparse(effects) && !isSparse(variances) && (labels === null || !isSparse(labels))) return studiesOf(effects, variances, labels);
+  return storedStudiesOf(effects, variances, labels);
+}
+
+/** The cell at each place of a table read as one line. */
+const lineCellAt = (block: CellBlock): ((place: number) => CellValue) => cellAt(storedOf(sideLine(block)));
+
+/** `studiesOf` where a table is stored: a study needs a number in both effects and variances, so only a stored
+ *  side's places can hold one. */
+function storedStudiesOf(effects: CellBlock, variances: CellBlock, labels: CellBlock | null): Read<Study[]> {
+  if (labels !== null && !storedShapesAgree(effects, labels)) return VALUE_ERROR;
+  const error = (labels === null ? [] : blockKeptCells(labels)).find(isSpreadsheetErrorValue);
+  if (error !== undefined) return error;
+  const [effectAt, varianceAt] = [lineCellAt(effects), lineCellAt(variances)];
+  const places = [effects, variances].find(isSparse)?.places ?? [];
+  const kept = places.flatMap((place) => {
+    const [effect, variance] = [effectAt(place), varianceAt(place)];
+    return isRangeNumber(effect) && isRangeNumber(variance) ? [{ place, effect: Number(effect), variance: Number(variance) }] : [];
+  });
+  const labelAt = labels === null ? null : lineCellAt(labels);
+  return kept.map(({ place, effect, variance }, order) => ({ label: labelAt === null ? order + 1 : labelAt(place), effect, variance }));
+}
 
 functionRegistry.register({
   name: "META.ANALYSIS",

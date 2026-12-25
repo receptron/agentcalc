@@ -170,7 +170,7 @@ export const matchedValues = (args: string[], context: FunctionContext): CellVal
 
 /** The matched values as `matchedValues` finds them, but with a range reaching past the sheet read
  *  sparse, so the blank cells there are left out: what an aggregate that skips blanks reads. */
-const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
+export const matchedFilledValues = (args: string[], context: FunctionContext): CellValue[] | SpreadsheetError =>
   matchedOf(conditionalReads(args, context, readCriteriaCells));
 
 /** The sum a lone ordering condition over a range of stored values gives from its order index, or null. */

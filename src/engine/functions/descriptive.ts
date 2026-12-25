@@ -23,6 +23,7 @@ import { allRead } from "./table-args";
 import { handsDecidingOperands, writtenInPlace } from "./chosenArgument";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
+import { oversizedCells } from "./pairSides";
 import {
   averageDeviation,
   averageRank,
@@ -102,8 +103,20 @@ function emptyTextZeros(arg: string, collected: ArgumentValue[], context: Functi
   return Array.from({ length: Math.max(0, context.countFilledCells(arg.trim()) - filled) }, () => 0);
 }
 
+/** A reference too large to lay out, counted from its stored cells: its blanks are skipped, so only those count, and
+ *  each formula among them that answered "" is a 0 as `emptyTextZeros` counts it. Null for any other argument. */
+function storedCountingText(arg: string, context: FunctionContext): (number | SpreadsheetError)[] | null {
+  const stored = oversizedCells(arg, context);
+  if (!stored) return null;
+  const read = aFamilyNumbers("skipped", context);
+  const counted = stored.values.flatMap((value) => read({ value, source: "reference" }));
+  return [...counted, ...Array.from({ length: stored.emptyText?.size ?? 0 }, () => 0)];
+}
+
 /** One argument's values as the A functions count them (see aFamilyReading.ts). */
 function argumentCountingText(arg: string, context: FunctionContext, arrayText: ArrayTextReading): (number | SpreadsheetError)[] {
+  const stored = storedCountingText(arg, context);
+  if (stored) return stored;
   const collected = collectArgumentValues([arg], context, blankAwareRangeReader(context));
   const read = aFamilyNumbers(arrayText, context);
   const counted = collected.flatMap((value) => read({ value: value.value, source: sourceOf(value) }));

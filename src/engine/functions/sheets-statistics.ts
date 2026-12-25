@@ -16,8 +16,10 @@ import {
 } from "../registry";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { rowsOfRange } from "../cellArray";
-import { finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
+import { blockKeptCells, blockShape, isSparse, type CellBlock } from "./cellBlock";
+import { oversizedCells, pairedSides, type PairSide } from "./pairSides";
 import { firstError, isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
 import { invalidRefError } from "../formulaError";
 import { failureAsValue } from "../argumentFailure";
@@ -81,11 +83,36 @@ export function throwOnMissingSheet(args: readonly string[], context: FunctionCo
  *  formula's #REF!, whatever the other holds. */
 export function pairsAt(args: string[], context: FunctionContext, index: number): Weighted[] | SpreadsheetError {
   throwOnMissingSheet([args[index] ?? "", args[index + 1] ?? ""], context);
-  const read = (at: number): CellArray | SpreadsheetError => failureAsValue(() => weightedTable(args, context, at))(args[at] ?? "");
+  const read = (at: number): WeightedSide | SpreadsheetError =>
+    oversizedCells(args[at] ?? "", context) ?? failureAsValue(() => weightedTable(args, context, at))(args[at] ?? "");
   const values = read(index);
   if (isSpreadsheetErrorValue(values)) return values;
   const weights = read(index + 1);
-  return isSpreadsheetErrorValue(weights) ? (firstError(values.flat()) ?? weights) : weightedPairs(values, weights);
+  if (isSpreadsheetErrorValue(weights)) return firstError(blockKeptCells(values)) ?? weights;
+  return isTable(values) && isTable(weights) ? weightedPairs(values, weights) : storedWeightedPairs(values, weights);
+}
+
+/** A side as a table, or the stored cells of a reference too large to lay out. */
+export type WeightedSide = CellBlock;
+
+const isTable = (side: WeightedSide): side is CellArray => !isSparse(side);
+
+/** Whether two sides, one of them stored, have the same rows and columns; a table whose rows differ in length has
+ *  none a stored side shares. */
+export function storedShapesAgree(first: WeightedSide, second: WeightedSide): boolean {
+  const [one, other] = [blockShape(first), blockShape(second)];
+  return one.even && other.even && one.height === other.height && one.width === other.width;
+}
+
+/** A side read as one line in reading order. */
+export const sideLine = (side: WeightedSide): PairSide => (isTable(side) ? side.flat() : side);
+
+/** `weightedPairs` where a side is stored: a different shape #VALUE!, then the first error cell, values before
+ *  weights, then the places where both hold a number. */
+function storedWeightedPairs(values: WeightedSide, weights: WeightedSide): Weighted[] | SpreadsheetError {
+  if (!storedShapesAgree(values, weights)) return VALUE_ERROR;
+  const pairs = pairedSides(sideLine(values), sideLine(weights));
+  return "ys" in pairs ? pairs.ys.map((value, at) => ({ value, weight: pairs.xs[at] ?? 0 })) : pairs;
 }
 
 // AVERAGE.WEIGHTED(values, weights, [additional values, additional weights], …)
