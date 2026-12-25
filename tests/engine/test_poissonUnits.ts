@@ -379,6 +379,32 @@ describe("POISSON.REG's tiny weight beside a huge one in another column", () => 
     ));
 });
 
+// Two zero counts at x1 = ±2^120 whose means stay in a ratio of 2, beside a count near the largest double in x2 that
+// pushes their weights below the normal doubles once shifted: the first column's information is theirs alone.
+const LOST_X = 2 ** 120;
+const LOST_X2 = -0.284;
+const LOST_SCALES = [1, 3, 5];
+
+describe("POISSON.REG's information that no common power keeps", () => {
+  it("answers the first column's closed-form error, or #NUM!, never an error from weights that lost their digits", () =>
+    ["POISSON.REG(A1:A4,B1:C4,FALSE)", 'GLM(A1:A4,B1:C4,"poisson","log",FALSE)'].forEach((formula) =>
+      LOST_SCALES.forEach((scale) => {
+        const rows = [
+          [0, LOST_X, LOST_X2 * scale],
+          [0, -2 * LOST_X, LOST_X2 * scale],
+          [TINY_WEIGHT_BESIDE, 0, scale],
+          [1, Number.MIN_VALUE, 0],
+        ];
+        const table = spilledBeside(`=${formula}`, rows);
+        if (scale === 1 || table[0]?.[0] !== "#NUM!") {
+          const error = Number(row(table, "x1")[2]);
+          const smallMean = 2 ** (1 / 3) * TINY_WEIGHT_BESIDE ** LOST_X2;
+          assert.ok(isNear(error * LOST_X * Math.sqrt(3 * smallMean), 1), `${formula} at ${scale}: ${error}`);
+        }
+      }),
+    ));
+});
+
 describe("POISSON.REG's scores apart in size, one per column", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'];
   const apart = (count: number, scale: number, huge = APART_FROM_HUGE): number[][] => [

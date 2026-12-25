@@ -137,6 +137,15 @@ function irlsWeightsIn(scaling: Scaling, model: GlmModel, weights: readonly numb
   return { scaled: raising ? raisedProducts(bases, scaledWeights, exponent) : weighted.scaled, exponent };
 }
 
+/** Whether a weight the shift left below the normal doubles, rounded by up to its smallest step, can move the
+ *  information of a column it enters by more than that information's own rounding: no common power keeps both. */
+const lostInformation = (data: GlmData, shifted: readonly number[], bases: readonly number[], fisher: Matrix): boolean =>
+  shifted.some(
+    (value, row) =>
+      belowNormal([value], [bases[row] ?? 0], [data.weights[row] ?? 1]) &&
+      data.design.some((column, j) => (column[row] ?? 0) ** 2 * SMALLEST_NORMAL > Math.abs(fisher[j]?.[j] ?? 0)),
+  );
+
 /** Whether a shifted weight lies below the normal doubles where its base and weight are nonzero: it has lost bits. */
 const belowNormal = (shifted: readonly number[], bases: readonly number[], weights: readonly number[]): boolean =>
   shifted.some((value, row) => Math.abs(value) < SMALLEST_NORMAL && (bases[row] ?? 0) !== 0 && (weights[row] ?? 1) !== 0);
@@ -436,6 +445,8 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
   const solved = firstAnswer((scaling) => {
     const { scaled, exponent } = irlsWeightsIn(scaling, model, data.weights, means);
     const fisher = information(data.design, scaled);
+    // An inverse from a count fit's information that lost digits would understate an error rather than fail.
+    if (model.countRange === true && scaling !== "none" && lostInformation(data, scaled, means, fisher)) return NUM_ERROR;
     const unscaled = inverse(fisher);
     return isSpreadsheetErrorValue(unscaled) || !unscaled.flat().every(Number.isFinite) ? NUM_ERROR : { fisher, unscaled, exponent };
   }, scalingsOf(model));
