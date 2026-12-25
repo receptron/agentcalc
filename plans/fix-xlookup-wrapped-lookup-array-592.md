@@ -10,13 +10,16 @@ as the next larger value. The cross-sheet split the issue first listed (`#REF!` 
 
 ## Change
 
-`literalChoice.ts` `literallyChosenReference` reads, from the text alone, the one reference a lookup array names through
-what needs no calculation to decide: brackets, IF whose condition is a written TRUE, FALSE or unsigned finite decimal
-(read by the engine's own truth test, so a subnormal is FALSE), and CHOOSE whose index is written digits naming a
-choice, each call taking its registered argument count. It ends only at
-one reference on one sheet and on Excel's grid. `xlookup.ts` `searchedLookupArray` searches that reference in place of the wrapper.
-Anything else, and a lookup array writing a missing sheet anywhere (an unused branch on one is still read by the call
-alone), is searched as written, as on main. The picker calculates nothing it did not calculate before.
+`literalChoice.ts` `literallyChosenReference` reads, from the lookup array's text alone, the one reference it names
+through what needs no calculation to decide: brackets, IF whose condition is TRUE, FALSE or an unsigned finite number
+(read by the engine's own truth test, so a subnormal is FALSE), and CHOOSE whose index is digits naming a choice, each
+call taking its registered argument count. It ends only at one reference on one sheet and on Excel's grid. The text is
+the formula as the engine reads it: number literals are normalized (a long one is written with an exponent) and
+intersections resolved before the picker sees it, so those normalized forms count as literals too.
+`xlookup.ts` `searchedLookupArray` searches that reference in place of the wrapper. Anything else, and a lookup array
+writing a missing sheet or an error value anywhere (an unused branch on a missing sheet is still read by the call
+alone, and a 3-D span over one reaches the picker as `#REF!`), is searched as written, as on main. The picker
+calculates nothing it did not calculate before.
 
 Earlier rounds decided any choice ahead by evaluating it; each fix opened a new split (a missing sheet, the reference
 readers, a side effect decided twice). The rule is now stated as what is PERMITTED, and it deliberately leaves some

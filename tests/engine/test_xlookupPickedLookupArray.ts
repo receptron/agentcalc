@@ -110,12 +110,6 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
     assert.deepEqual(answersOnS(forms), [0, 0, 1, 1, true]);
   });
 
-  it("reads a subnormal IF condition as FALSE, as IF does", () => {
-    const call = `XLOOKUP("x",IF(0.${"0".repeat(310)}1,A1,A2),B1,99+0*LEN(SPARKLINE({1,2})))`;
-    assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`, `=AVERAGE(${call})`]), [10, 10, 10]);
-    assert.equal(callsOf("SPARKLINE", `=SUM(${call})`), callsOf("SPARKLINE", `=${call}`));
-  });
-
   it("keeps the cell picked beside an unused branch on a missing sheet for a function reading the reference", () => {
     const call = "XLOOKUP(1,IF(TRUE,A1,Missing!A1:A2),C1,99,0)";
     const forms = [`=${call}`, `=COUNTA(${call})`, `=COUNTBLANK(${call})`, `=ISREF(${call})`, `=ROW(${call})`];
@@ -140,6 +134,36 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
         const call = `XLOOKUP(8,${lookupArray},B1,9${mode})`;
         assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`]), ["#REF!", "#REF!"], call);
       });
+    });
+  });
+});
+
+describe("the literal a lookup array's choice is decided by", () => {
+  it("reads a subnormal IF condition as FALSE, as IF does", () => {
+    const call = `XLOOKUP("x",IF(0.${"0".repeat(310)}1,A1,A2),B1,99+0*LEN(SPARKLINE({1,2})))`;
+    assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`, `=AVERAGE(${call})`]), [10, 10, 10]);
+    assert.equal(callsOf("SPARKLINE", `=SUM(${call})`), callsOf("SPARKLINE", `=${call}`));
+  });
+
+  it("reads the lookup array as the engine reads the formula, its literals normalized and intersections resolved", () => {
+    const lookupArrays = [
+      "IF(0.0000001234567890123456,A3,A1)",
+      `IF(0.${"9".repeat(22)},A3,A1)`,
+      "IF(1.0000000000000001E0,A3,A1)",
+      "CHOOSE(1.0000000000000001,A3,A1)",
+      "IF(TRUE,A1:A3 A3:A4)",
+    ];
+    lookupArrays.forEach((lookupArray) => {
+      const call = `XLOOKUP(8,${lookupArray},B3,9,1)`;
+      assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`]), [30, 30], call);
+    });
+  });
+
+  it("keeps main's reading beside an unused 3-D span over a missing sheet", () => {
+    ["Missing:S!A1", "S:Missing!A1", "'Missing:S'!A1"].forEach((span) => {
+      const call = `XLOOKUP(1,IF(TRUE,A1,${span}),C1,99,1)`;
+      const forms = [`=${call}`, `=COUNTBLANK(${call})`, `=ROW(${call})`, `=ISREF(${call})`, `=COUNTA(${call})`];
+      assert.deepEqual(answersOnS(forms), [0, 0, "#VALUE!", false, 1], call);
     });
   });
 });
