@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { exactWaldF, type ExactWald } from "../../src/engine/functions/exact-wald-math.ts";
-import { exactRank, isTestedBlockSingular, observationSpan } from "../../src/engine/functions/exact-wald-rank-math.ts";
+import { exactRank, isTestedBlockSingular, observationSpan, type ScoreSpan } from "../../src/engine/functions/exact-wald-rank-math.ts";
 import { twoWayInputs } from "../../src/engine/functions/panel-exact-scores-math.ts";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import type { WaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
@@ -59,8 +59,9 @@ function assertSameDecision(covariance: WaldCovariance, size: number, where: str
   const { exactWald } = covariance;
   assert.ok(exactWald?.span, where);
   Array.from({ length: size }, (_, first) => first).forEach((first) => {
+    const unasked = { ...exactWald, span: (): ScoreSpan => assert.fail(`${where}: the span is formed only past the budget`) };
     const exact = exactWaldF(
-      exactWald,
+      unasked,
       Array.from({ length: size }, () => 1),
       first,
     );
@@ -170,13 +171,15 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
   });
 
   it("tests from the first tested coordinate past the budget, the earlier ones untested", () => {
-    // Scores wide past the exact Wald budget, all along the second coordinate of an identity design.
+    // Scores wide past the exact Wald budget, all along the second coordinate of an identity design whose third
+    // coordinate is hidden from the covariance, as a two-way panel's indicators are.
     const wide = Array.from({ length: 4 }, () => [0n, 1n << 1_000_000n]);
     const span = {
-      rows: [[0n, 1n]],
+      rows: [[0n, 1n, 0n]],
       gram: [
-        [1n, 0n],
-        [0n, 1n],
+        [1n, 0n, 0n],
+        [0n, 1n, 0n],
+        [0n, 0n, 1n],
       ],
     };
     const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };

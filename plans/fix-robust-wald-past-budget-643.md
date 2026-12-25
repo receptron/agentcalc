@@ -10,8 +10,8 @@ nonzero residuals; pooled `PANELOLS` whose repeated rows carry residuals that ca
 
 - With S the score rows in the design's coordinates (positive weights), G the design's whole-number Gram matrix and U
   the untested coordinates, the tested block is singular exactly when the rows of S and G's rows U together have rank
-  below G's size. The observation rows are as narrow as the design's and cluster sums as wide as the residual
-  numerators; the score numerators adj(G)·S are wider still.
+  below G's size. The observation rows are as narrow as the design's; cluster sums are sums of weighted design rows times residual
+  numerators; the score numerators adj(G)·S multiply in the adjugate besides.
 - The span rows: each weighted design row whose exact factor is not 0 (HC types and HAC, whose runs recover the rows);
   each cluster's exact sum for `"cluster"`.
 - A fraction-free rank with row swaps, under its own work estimate against the same budget. Past the exact Wald
@@ -21,7 +21,7 @@ nonzero residuals; pooled `PANELOLS` whose repeated rows carry residuals that ca
 ## Left open (on #643)
 
 - A full-rank block past the budget keeps the doubles' F (a cheaper exact evaluator, the bordered system
-      [[M, G_U], [G_Uᵀ, 0]], could extend that).
+        [[M, G_U], [G_Uᵀ, 0]], could extend that).
 - Fits past the exact scores' own budget have no exact scores at all.
 
 ## Tests
