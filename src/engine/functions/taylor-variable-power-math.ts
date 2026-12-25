@@ -1,8 +1,9 @@
 /**
  * f^g for series f and g whose plain route, EXP(g·LN f), passes the largest double on the way to finite coefficients.
- * With m = g₀ a whole number of at most MOST_START_POWER, f^g = f^m · EXP((g − m)·LN f): the exponential then starts at
- * exactly 1, and the terms of order (LN f)² that the plain route sums and cancels are never formed. Five series are
- * built interleaved on the bounded scaled route, step 5k + s for coefficient k of the s-th:
+ * With m = g₀, f^g = f^m · EXP((g − m)·LN f): the exponential then starts at exactly 1, and the terms of order (LN f)²
+ * that the plain route sums and cancels are never formed. m is a whole number of at most MOST_START_POWER, or, for a
+ * start below the normal doubles, any finite number, whose f^m is Miller's recurrence (taylor-power-start-math). Five
+ * series are built interleaved on the bounded scaled route, step 5k + s for coefficient k of the s-th:
  *   L = LN f, E = (g − m)·L, Q = EXP E, P = f^m, H = P·Q,
  * each step reading the bounds of the ones before it, and only H is taken, where every one of its coefficients is
  * vouched for. f and g are taken as exact: the caller admits only exact polynomials at 0. Pure.
@@ -10,9 +11,10 @@
 
 import { rangeKeptParts, rounded, exact, scaledPart, type Bounded, type ScaledStep, type ScaledTerms } from "./rangeKeptRecurrence";
 import { scaledOf } from "./exact-residual-math";
+import { powerStep } from "./taylor-power-start-math";
 import type { Series } from "./taylor-series-math";
 
-// Past f² the base power's own recurrence would need recovering too; the small starts cover the issue's shapes.
+// Up to f² the base power is a product of exact coefficients; past it, Miller's recurrence rounds and can cancel.
 const MOST_START_POWER = 2;
 const SERIES_COUNT = 5;
 const [LOG, EXPONENT, EXPONENTIAL, BASE_POWER, ANSWER] = [0, 1, 2, 3, 4];
@@ -29,17 +31,15 @@ interface PowerInputs {
 const indices = (length: number): number[] => Array.from({ length }, (_, k) => k);
 const at = (series: Series, k: number): number => series[k] ?? 0;
 
-/** The inputs of the factored route, or null where it does not apply: a base starting above 0, an exponent starting at
- *  a whole number of at most MOST_START_POWER and not constant, every coefficient finite. */
-function powerInputs(base: Series, exponent: Series): PowerInputs | null {
+/** A start the base's power takes as products of its exact coefficients (1, f, or the Cauchy square). */
+const isSmallWholeStart = (startPower: number): boolean => Number.isInteger(startPower) && startPower >= 0 && startPower <= MOST_START_POWER;
+
+/** The inputs of the factored route, or null where it does not apply: a base starting above 0, an exponent starting
+ *  where `admitsStart` holds and not constant, every coefficient finite. */
+function powerInputs(base: Series, exponent: Series, admitsStart: (startPower: number) => boolean): PowerInputs | null {
   const startPower = at(exponent, 0);
   const applies =
-    at(base, 0) > 0 &&
-    Number.isInteger(startPower) &&
-    startPower >= 0 &&
-    startPower <= MOST_START_POWER &&
-    exponent.some((value, k) => k > 0 && value !== 0) &&
-    [...base, ...exponent].every(Number.isFinite);
+    at(base, 0) > 0 && admitsStart(startPower) && exponent.some((value, k) => k > 0 && value !== 0) && [...base, ...exponent].every(Number.isFinite);
   return applies ? { base, shifted: exponent.map((value, k) => (k === 0 ? 0 : value)), startPower } : null;
 }
 
@@ -63,7 +63,10 @@ const factoredTerms =
         k === 0
           ? { products: [[exact(1)]], divisors: [] }
           : { products: indices(k).map((i) => [exact(i + 1), of(EXPONENT, i + 1), of(EXPONENTIAL, k - i - 1)]), divisors: [k] },
-      [BASE_POWER]: () => ({ products: basePowerProducts(base, startPower, k), divisors: [] }),
+      [BASE_POWER]: () =>
+        isSmallWholeStart(startPower)
+          ? { products: basePowerProducts(base, startPower, k), divisors: [] }
+          : powerStep(base, startPower, k, (j) => of(BASE_POWER, j)),
       [ANSWER]: () => ({ products: indices(k + 1).map((j) => [of(BASE_POWER, j), of(EXPONENTIAL, k - j)]), divisors: [] }),
     };
     return (steps[series] ?? steps[ANSWER])();
@@ -80,7 +83,7 @@ function logStep(base: Series, k: number, log: (j: number) => Bounded): ScaledSt
 /** f^g by the factored route, each coefficient vouched for to the scaled route's limit; null where the route does not
  *  apply or does not vouch for every coefficient. */
 export function recoveredVariablePower(base: Series, exponent: Series): Series | null {
-  const inputs = powerInputs(base, exponent);
+  const inputs = powerInputs(base, exponent, isSmallWholeStart);
   if (inputs === null) return null;
   const positions = answerPositions(base.length);
   // No plain value is offered, so every coefficient is the bounded route's: finite doubles of this route can still have
@@ -109,7 +112,7 @@ const answerPositions = (length: number): number[] => indices(length).map((k) =>
  *  and rounded once, one below the normals included (scaledPart); null where the route does not apply or vouch for all.
  *  Only for a series no later step reads, since a division or difference there would lift a coefficient's lost digits. */
 export function underflowedVariablePower(base: Series, exponent: Series): Series | null {
-  const inputs = powerInputs(base, exponent);
+  const inputs = powerInputs(base, exponent, Number.isFinite);
   if (inputs === null || !(at(base, 0) ** inputs.startPower < SMALLEST_NORMAL)) return null;
   return scaledPart(SERIES_COUNT * base.length, factoredTerms(inputs), answerPositions(base.length));
 }
