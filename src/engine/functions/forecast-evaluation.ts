@@ -15,10 +15,13 @@ import {
   pointColumns,
   trainingPoints,
   type ForecastMetric,
+  type ForecastSide,
   type ForecastOptions,
   type ForecastPoints,
 } from "./forecast-score-math";
 import { finiteCell } from "./series-transforms-math";
+import { oversizedCells } from "./pairSides";
+import type { SubjectColumn } from "./survival-subjects";
 import { booleanArg, cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { wordFrom } from "./wordArg";
 
@@ -38,9 +41,17 @@ function countArg(args: string[], context: FunctionContext, at: number): Read<nu
   return isSpreadsheetErrorValue(count) || (Number.isInteger(count) && count >= 1) ? count : NUM_ERROR;
 }
 
+/** A table argument, or the stored cells of a reference too large to lay out. */
+const sideAt = (args: string[], context: FunctionContext, at: number): ForecastSide =>
+  oversizedCells(requiredArg(context, args, at), context) ?? cellGrid(args, context, at);
+
+/** A series argument, or the stored cells of a reference too large to lay out. */
+const columnAt = (args: string[], context: FunctionContext, at: number): SubjectColumn =>
+  oversizedCells(requiredArg(context, args, at), context) ?? cellGrid(args, context, at).flat();
+
 /** The holdout's points: actual against the point forecast, or against the interval's two bounds. */
 const forecastPoints = (args: string[], context: FunctionContext, metric: ForecastMetric): Read<ForecastPoints> =>
-  forecastColumns(cellGrid(args, context, 0), cellGrid(args, context, 1), isIntervalMetric(metric));
+  forecastColumns(sideAt(args, context, 0), sideAt(args, context, 1), isIntervalMetric(metric));
 
 /** pinball's quantile, from 0 to 1 (0.5 when left out), or winkler's level, strictly between 0 and 1 (0.95). */
 function quantileArg(args: string[], context: FunctionContext, metric: ForecastMetric): Read<number> {
@@ -54,7 +65,7 @@ function quantileArg(args: string[], context: FunctionContext, metric: ForecastM
 function forecastOptions(args: string[], context: FunctionContext, metric: ForecastMetric): Read<ForecastOptions> {
   const scaled = metric === "mase" || metric === "rmsse";
   if (scaled && isLeftOut(args, TRAIN_AT)) return NA_ERROR;
-  const train = scaled ? trainingPoints(cellGrid(args, context, TRAIN_AT).flat()) : [];
+  const train = scaled ? trainingPoints(columnAt(args, context, TRAIN_AT)) : [];
   if (isSpreadsheetErrorValue(train)) return train;
   const season = countArg(args, context, SEASON_AT);
   if (isSpreadsheetErrorValue(season)) return season;
@@ -82,7 +93,7 @@ function lossArg(args: string[], context: FunctionContext): Read<DmLoss> {
 
 // DM.TEST(actual, forecast1, forecast2, [h], [loss], [harvey])
 const dmHandler: FunctionHandler = (args, context) => {
-  const columns = pointColumns([0, 1, 2].map((at) => cellGrid(args, context, at).flat()));
+  const columns = pointColumns([0, 1, 2].map((at) => columnAt(args, context, at)));
   if (isSpreadsheetErrorValue(columns)) return columns;
   const horizon = countArg(args, context, HORIZON_AT);
   if (isSpreadsheetErrorValue(horizon)) return horizon;
