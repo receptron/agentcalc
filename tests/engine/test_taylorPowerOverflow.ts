@@ -265,12 +265,6 @@ describe("a start whose power is below the normal numbers (#503)", () => {
     assert.deepEqual(powerSeries([-1e308, 0, 5e307], -1), [-1e-308, 0, -5e-309]);
   });
 
-  it("answers exactly only the coefficients a quotient lost below the normal numbers moved past the limit", () => {
-    // p₂ rounds below the normals; p₃ stays within the limit of the exact value and keeps its rounding, p₅ does not.
-    const a = [3 * 10 ** 50, 7 * 10 ** -158, 0, 1.13 * 10 ** 94, 0, 0];
-    assert.deepEqual(powerSeries(a, 2), [9e100, 4.2e-107, 4.9e-315, 6.779999999999999e144, 1.5819999999999997e-63, 0]);
-  });
-
   it("keeps the plain series where no step loses precision", () => {
     assert.deepEqual(powerSeries([1e300, 0, 1e300], -1.03), [9.9999999999998e-310, 0, -1.02999999999998e-309]);
     assert.deepEqual(powerSeries([1e308, 0, 1e-300], 0), [1, 0, 0]);
