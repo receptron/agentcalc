@@ -127,6 +127,15 @@ describe("a choice decided by a LET name bound to a draw", () => {
   });
 });
 
+describe("a drawn decision inside a binding", () => {
+  it("binds as the decision written with its value, as a name deciding it does", () => {
+    const literal = measured("=LET(x,IFERROR(IF(TRUE,A11,A1),5),ISBLANK(x))").answer;
+    ["=LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))", "=LET(t,RAND()<0.5,LET(x,IFERROR(IF(t,A11,A1),5),ISBLANK(x)))"].forEach((formula) =>
+      assert.deepEqual(measured(formula), { answer: literal, draws: 1 }, formula),
+    );
+  });
+});
+
 describe("a choice decided by a LET call", () => {
   it("reads as before, lifted over every argument", () => {
     assert.deepEqual(measured("=ROWS(IF(LET(u,RAND(),u>0.5)*1,{1;2;3},{1;2}))"), { answer: 3, draws: 2 });

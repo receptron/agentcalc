@@ -16,7 +16,7 @@ A value held from text is marked as answering one value (`oneValueHolds.ts`) whe
 array operand of its text (`arrayOperands(text, CALL_NAMES)`) is itself a held value so marked: that is when the text
 written in place would not lift a choice. `liftedOperands` lifts a choosing function only when a deciding argument holds
 an array operand that is not such a marked value. The text is known where LET binds a name (after its drawn decisions are
-held) and where a drawn decider is held in a formula (`heldDecisions.ts`). A name bound to another name reads through
+held, each decider with its text) and where a drawn decider is held in a formula (`heldDecisions.ts`). A name bound to another name reads through
 it.
 
 The mark is read only there. `CALL_NAMES.answersTable` is unchanged, since it also decides how functions such as `SUM`

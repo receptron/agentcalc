@@ -161,7 +161,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
   const reader = decisionReader(context.sheetNames);
   const holding = {
     evaluate: (text: string) => shapedValueOf(text, context),
-    hold: (value: FormulaValue) => hold(value, holdings),
+    hold: (value: FormulaValue, written?: string) => hold(value, holdings, written),
     reference: (text: string) => boundReference(text, context),
   };
   const spans = decisionSpans(written, reader);
