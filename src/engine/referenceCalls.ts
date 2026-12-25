@@ -185,16 +185,37 @@ function rangeArgumentError(name: string, args: string[], context: EvaluatorCont
  *  call answers is read through `referenceOf`. */
 function offsetReference(args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): string | SpreadsheetError {
   if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
-  const noted: NotedBase = {};
-  const failed = rangeArgumentError("OFFSET", args, context, undefined, noted);
-  if (failed !== undefined) return failed;
-  const base = offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf));
+  // Read inline, scope included, rather than through a helper: a chain of OFFSET cells costs no more stack than it did.
+  const lifted = liftedIndexCall(args[0] ?? "");
+  const read: { base?: RangeBounds | SpreadsheetError | null } = {};
+  if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+  try {
+    const noted: NotedBase = {};
+    read.base =
+      rangeArgumentError("OFFSET", args, context, undefined, noted) ??
+      offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf));
+  } finally {
+    if (lifted !== null) leaveReadAheadArgument();
+  }
+  const { base = null } = read;
   if (base === null || isSpreadsheetErrorValue(base)) return base ?? VALUE_ERROR;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
   if (error) return error;
   const moved = offsetBounds(base, { rows: numberOnly(rows) ?? 0, cols: numberOnly(cols) ?? 0, height: numberOnly(height), width: numberOnly(width) });
   return moved ? referenceText(moved) : REF_ERROR;
+}
+
+/** `base` without its brackets when it is one INDEX call lifting over its positions with an area written other than a
+ *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
+ *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
+function liftedIndexCall(base: string): string | null {
+  const text = stripOuterParens(base).trim();
+  const open = text.indexOf("(");
+  if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
+  const args = parseFunctionArgs(text.slice(open + 1, -1));
+  const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
+  return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
