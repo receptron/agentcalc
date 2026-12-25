@@ -39,21 +39,41 @@ function groupOutcome(ys: readonly number[], weights: readonly number[], group: 
   );
 }
 
-/** Whether a group's mean outcome keeps what its rows hold: a double, and strictly between its least and greatest
- *  outcome where they differ, since a mean rounded onto one of them (a lone failure among 2^53 successes) erases the
- *  others and with them the fit its rows answer apart. */
+// The share of its exact value a merged mean's distance to the group's least or greatest outcome may miss by: a
+// fit then moves by no more than its settling share, where a mean rounded near an extreme (a few failures among 2^53
+// successes) would carry a different count of them.
+const MERGED_DISTANCE_SHARE = 2 ** -40;
+
+/** The least and greatest outcome of a group, in one pass (a spread over many rows passes the argument limit). */
+const outcomeRange = (ys: readonly number[], group: readonly number[]): [number, number] =>
+  group.reduce<[number, number]>(
+    ([least, greatest], row) => [Math.min(least, ys[row] ?? Number.NaN), Math.max(greatest, ys[row] ?? Number.NaN)],
+    [Infinity, -Infinity],
+  );
+
+/** Whether a merged mean's distance from `edge` (rounded from mean − edge) is within its share of the exact one. */
+function distanceKept(ys: readonly number[], groupWeights: readonly number[], group: readonly number[], total: number, mean: number, edge: number): boolean {
+  const exact = exactDot([...group.map((row) => ys[row] ?? Number.NaN), edge], [...groupWeights, -total]) / total;
+  return Math.abs(mean - edge - exact) <= MERGED_DISTANCE_SHARE * Math.abs(exact);
+}
+
+/** Whether a group's merged row keeps what its rows hold: a summed weight that is exact, and a mean whose distance
+ *  to the group's least and greatest outcome each keeps its share of the exact distance. */
 function meanRepresents(ys: readonly number[], weights: readonly number[], group: readonly number[]): boolean {
+  const groupWeights = group.map((row) => weights[row] ?? 1);
+  const total = exactSum(groupWeights);
+  if (!Number.isFinite(total) || exactSum([total, ...groupWeights.map((weight) => -weight)]) !== 0) return false;
   const mean = groupOutcome(ys, weights, group);
-  const outcomes = group.map((row) => ys[row] ?? Number.NaN);
-  const [least, greatest] = [Math.min(...outcomes), Math.max(...outcomes)];
-  return Number.isFinite(mean) && (least === greatest || (mean > least && mean < greatest));
+  const [least, greatest] = outcomeRange(ys, group);
+  if (!Number.isFinite(mean) || least === greatest) return Number.isFinite(mean);
+  return [least, greatest].every((edge) => distanceKept(ys, groupWeights, group, total, mean, edge));
 }
 
 /** A group kept whole where its summed weight is a double and its mean represents its rows, else split into its
  *  rows: a merged row whose total passes the doubles would lose a fit its rows answer apart. */
 const mergeableGroups = (ys: readonly number[], weights: readonly number[], groups: readonly number[][]): number[][] =>
   groups.flatMap((group) => {
-    const representable = Number.isFinite(exactSum(group.map((row) => weights[row] ?? 1))) && meanRepresents(ys, weights, group);
+    const representable = meanRepresents(ys, weights, group);
     return representable ? [group] : group.map((row) => [row]);
   });
 

@@ -59,8 +59,9 @@ edge, and only rounding decided which side it landed.
   mean outcome, summed exactly first. Signed outcomes that cancel stay cancelled, so a group whose mean only an
   infinite predictor reaches no longer hides its move inside its residuals' rounding; the lazy hat reading runs over
   distinct rows. Swings count each merged row as many times as it stands for, so a fit without repeats is unchanged.
-  A group whose summed weight or mean outcome would pass the doubles, or whose mean rounds onto its least or
-  greatest outcome where they differ (a lone failure among 2^53 successes), is left unmerged.
+  A group is merged only where its summed weight is an exact double and its mean keeps its distance to the group's
+  least and greatest outcome within 2^−40 of the exact distance; otherwise (a total past the doubles, a few failures
+  among 2^53 successes that would round to none or to four) its rows stay apart.
 - Each system (first step, increment, final covariance, observed curvature) is solved as it stands first, as on main.
   Only where that is `#NUM!` (an information sum or moment past the doubles) is it solved again shifted by powers of
   two: each row's 1/(V·g′²) scaled before its weight multiplies it, so a merged row's count cannot carry it past the
