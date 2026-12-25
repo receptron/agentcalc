@@ -60,6 +60,7 @@ import { stripOuterParens } from "./outerParens";
 import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { takesArgumentCount } from "./functionArity";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
@@ -263,9 +264,11 @@ const keepingBlanksIn =
     evaluateKeepingBlanks(formula, context);
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
-/** Whether `func` takes as many arguments as `args`: one given too few or too many is refused before any is read. */
-const takesArguments = (func: FunctionDefinition, args: readonly string[]): boolean =>
-  args.length >= (func.minArgs ?? 0) && (func.maxArgs === undefined || args.length <= func.maxArgs);
+/** Whether the call `name` (`func`) reads `writtenArgs` at all: one refusing an empty place, or given too few or too
+ *  many arguments once its empty places are read, is refused before any is read. */
+const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: readonly string[]): boolean =>
+  refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
+  takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
 
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
@@ -324,7 +327,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       const lifted = liftedSpreadingDraws(normalizedFuncName, formula, liftedOperands(normalizedFuncName, formula), {
         names: CALL_NAMES,
         isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
-        keepsWhole: (text) => takesArguments(func, parseFunctionArgs(argsStr)) && keepsDrawnArgument(normalizedFuncName, parseFunctionArgs(argsStr), text),
+        keepsWhole: (text) =>
+          readsArguments(normalizedFuncName, func, parseFunctionArgs(argsStr)) && keepsDrawnArgument(normalizedFuncName, parseFunctionArgs(argsStr), text),
       });
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);

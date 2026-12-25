@@ -33,6 +33,8 @@ interface OperandTable {
   isRange?: boolean;
   /** A call operand's value, as calculated here. */
   value?: FormulaValue;
+  /** The value at an element of a constant or a call's table. */
+  valueAt?: (row: number, col: number) => CellValue;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -75,7 +77,7 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
     if (isBlankElement(value)) return BLANK_ELEMENT_CALL;
     return typeof value === "string" ? renderOperand(value) : bracketedOperand(value);
   };
-  return { shape, elementAt };
+  return { shape, elementAt, valueAt: (row, col) => rows[row]?.[col] ?? null };
 }
 
 /** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
@@ -278,33 +280,39 @@ function eitherHanded(
 const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
   handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
 
-/** A call operand's table, read after the operands written before it (`before`). A spread draw that every element
- *  already fails before, on an error the call stops at, is left in each element as written: an element that stops at
- *  an earlier argument takes no draw, as the call stopping there does. */
+/** A call operand's table, read after the operands written before it (`before`). A spread draw is drawn here only where
+ *  every element certainly reads it: each holds a number in every operand before it, so no element stops at one of
+ *  them first. Otherwise it is left in each element as written, read by the elements that read it, as before. */
 function calledOperandTable(operand: HandedOperand, context: EvaluatorContext, errors: ErrorElements, before: readonly OperandTable[]): OperandTable {
-  const unread = operand.spreadDraw === true && errors === "answer" && before.length > 0 && failsEverywhere(before, context);
+  const unread = operand.spreadDraw === true && !holdsNumbersEverywhere(before, context);
   return unread ? { shape: { rows: 1, columns: 1 }, elementAt: () => operand.text } : operandTable(operand, context, errors);
 }
 
-/** Whether every element over `tables` holds an error in one of them, a range's cell read for it. */
-function failsEverywhere(tables: readonly OperandTable[], context: EvaluatorContext): boolean {
-  const { rows, columns } = combinedShape(tables.map(({ shape }) => shape));
-  const failsAt = (row: number, col: number): boolean => tables.some((table) => isErrorPiece(table, pieceAt(table, row, col), context));
-  return Array.from({ length: rows }, (_, row) => row).every((row) => Array.from({ length: columns }, (_, col) => col).every((col) => failsAt(row, col)));
+/** Whether every element over `tables` holds a number in each, a range's cell read for it; a shape the sheet refuses
+ *  to spill is not looked through. */
+function holdsNumbersEverywhere(tables: readonly OperandTable[], context: EvaluatorContext): boolean {
+  const shape = combinedShape(tables.map((table) => table.shape));
+  if (tables.length > 0 && context.refusesTable?.(shape) === true) return false;
+  const numbersAt = (row: number, col: number): boolean => tables.every((table) => isNumberAt(table, row, col, context));
+  const indices = (length: number): number[] => Array.from({ length }, (_, index) => index);
+  return indices(shape.rows).every((row) => indices(shape.columns).every((col) => numbersAt(row, col)));
 }
 
-/** Whether `piece`, an element of `table`, is an error: an error element, or a range's reference to a cell holding one. */
-function isErrorPiece(table: OperandTable, piece: string | SpreadsheetError, context: EvaluatorContext): boolean {
-  if (typeof piece !== "string") return true;
-  return table.isRange === true && cellFails(piece, context);
+/** Whether `table` holds a number at an element of the shape it is aligned in. */
+function isNumberAt(table: OperandTable, row: number, col: number, context: EvaluatorContext): boolean {
+  const [tableRow, tableCol] = [alignedIndex(table.shape.rows, row), alignedIndex(table.shape.columns, col)];
+  if (tableRow < 0 || tableCol < 0) return false;
+  const element = table.elementAt(tableRow, tableCol);
+  const value = table.isRange === true && typeof element === "string" ? cellValue(element, context) : table.valueAt?.(tableRow, tableCol);
+  return typeof value === "number";
 }
 
-/** Whether the cell `reference` names holds an error. */
-function cellFails(reference: string, context: EvaluatorContext): boolean {
+/** The value of the cell `reference` names; null where reading it fails. */
+function cellValue(reference: string, context: EvaluatorContext): FormulaValue | null {
   try {
-    return isSpreadsheetErrorValue(context.evaluateValue?.(reference) ?? null);
+    return context.evaluateValue?.(reference) ?? null;
   } catch (failure) {
-    if (isFormulaError(failure)) return true;
+    if (isFormulaError(failure)) return null;
     throw failure;
   }
 }

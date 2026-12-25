@@ -245,16 +245,24 @@ export interface SpreadScan {
   keepsWhole: (text: string) => boolean;
 }
 
-/** The argument of `call` holding `draw`, as an operand drawn once; null where it also holds a table or is not found. */
+/** The argument of `call` holding `draw`, as an operand drawn once; null where it also holds a table, is not found, or an
+ *  argument before it is neither a number written out nor one table, whose elements are then read for numbers. */
 function wholeArgument(call: string, draw: ArrayOperand, tables: ArrayOperand[]): ArrayOperand | null {
-  const starts = argumentStarts(call);
+  const starts = argumentStarts(call) ?? [];
   const args = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
-  const at = (starts ?? []).findIndex((start, index) => start <= draw.start && draw.end <= start + (args[index]?.length ?? 0));
-  const [start, text] = [starts?.[at], args[at]];
+  const at = starts.findIndex((start, index) => start <= draw.start && draw.end <= start + (args[index]?.length ?? 0));
+  const [start, text] = [starts[at], args[at]];
   if (start === undefined || text === undefined) return null;
   const end = start + text.length;
-  return tables.some((table) => table.start < end && table.end > start) ? null : { kind: "call", start, end, text, spreadDraw: true };
+  const plainBefore = starts.slice(0, at).every((before, index) => isPlainArgument(args[index] ?? "", before, tables));
+  return plainBefore && !tables.some((table) => table.start < end && table.end > start) ? { kind: "call", start, end, text, spreadDraw: true } : null;
 }
+
+const WRITTEN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+
+/** Whether `arg`, starting at `start`, is a number written out or exactly one of `tables`. */
+const isPlainArgument = (arg: string, start: number, tables: ArrayOperand[]): boolean =>
+  WRITTEN_NUMBER.test(arg) || tables.some((table) => table.start === start && table.end === start + arg.length);
 
 /** `operand` moved `by` characters on. */
 const shifted = (operand: ArrayOperand, by: number): ArrayOperand => ({ ...operand, start: operand.start + by, end: operand.end + by });
