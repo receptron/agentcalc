@@ -322,31 +322,48 @@ describe("the step's subproblem where its rows conflict", () => {
   });
 });
 
-/** min √(1 + ‖x − target‖²), an increasing function of the distance, over a·x ≤ b, from 0, and its exact answer:
- *  the Euclidean projection of target onto the half-space. */
-function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
+/** √(1 + ‖x − target‖²), an increasing function of the distance to target. */
+const distanceObjective =
+  (target: number[]) =>
+  (x: number[]): number =>
+    Math.sqrt(1 + x.reduce((total, entry, at) => total + (entry - (target[at] ?? 0)) ** 2, 0));
+
+/** The Euclidean projection of target onto the half-space a·x ≤ b. */
+function projectionOnto(target: number[], normal: number[], rhs: number): number[] {
   const excess = Math.max(dot(normal, target) - rhs, 0) / dot(normal, normal);
-  const expected = target.map((entry, at) => entry - excess * (normal[at] ?? 0));
-  const objective = (x: number[]): number => Math.sqrt(1 + x.reduce((total, entry, at) => total + (entry - (target[at] ?? 0)) ** 2, 0));
-  const constraints: ConstraintSet = { linearInequalities: { coefficients: [normal], rhs: [rhs] }, linearEqualities: NO_ROWS };
-  const box = target.map(() => ({ lower: -Infinity, upper: Infinity }));
-  const found = constrainedMinimum({ objective, start: target.map(() => 0), box, constraints, evaluations: EVALUATIONS });
-  return { found, expected, objective };
+  return target.map((entry, at) => entry - excess * (normal[at] ?? 0));
 }
 
-// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still above the
-// projection's, as scipy's do. f's curvature along the boundary is 1/f there, so steps sized for B's start fall short
-// by that ratio and the gap they stop at grows with f; this many shares of f·accuracy leaves room over the worst measured.
-const KRAFT_STOP_SHARES = 10;
+/** MINIMIZE's answer to min √(1 + ‖x − target‖²) over a·x ≤ b, from 0. */
+function halfSpaceMinimum(target: number[], normal: number[], rhs: number) {
+  const constraints: ConstraintSet = { linearInequalities: { coefficients: [normal], rhs: [rhs] }, linearEqualities: NO_ROWS };
+  const box = target.map(() => ({ lower: -Infinity, upper: Infinity }));
+  return constrainedMinimum({ objective: distanceObjective(target), start: target.map(() => 0), box, constraints, evaluations: EVALUATIONS });
+}
 
-/** The projection, or a point Kraft's absolute tests stop at, as scipy's do: f within KRAFT_STOP_SHARES of their
- *  accuracy times the projection's f. */
+// Kraft's first-order test before the search stops once |g·d| is below their accuracy, as scipy's does. With B near
+// the identity along the boundary, a point u along it from the projection has |g·d| ≈ u²/f² while its f is ≈ u²/2f
+// above the projection's, so the gap the test stops at grows with f; this many shares of f·accuracy leaves room for B.
+const KRAFT_STOP_SHARES = 10;
+// A move out of the far projection's half-space below, whose f is lower than the projection's by less than the allowance.
+const OFF_BOUNDARY = 4e-4;
+// A move along that boundary whose f is past the allowance.
+const ALONG_BOUNDARY = 0.3;
+
+/** Whether x is the projection, or a point Kraft's tests stop at, as scipy's do: the row met to their accuracy, apart
+ *  from f, and f within KRAFT_STOP_SHARES of their accuracy times the projection's f. */
+function isProjectedStop(target: number[], normal: number[], rhs: number, x: number[]): boolean {
+  const expected = projectionOnto(target, normal, rhs);
+  const objective = distanceObjective(target);
+  const least = objective(expected);
+  return dot(normal, x) - rhs < KRAFT_ACCURACY && (isNear(x, expected) || Math.abs(objective(x) - least) < KRAFT_STOP_SHARES * KRAFT_ACCURACY * least);
+}
+
 const assertProjected = (target: number[], normal: number[], rhs: number): void => {
-  const { found, expected, objective } = halfSpaceProjection(target, normal, rhs);
+  const found = halfSpaceMinimum(target, normal, rhs);
   const context = JSON.stringify({ target, normal, rhs, found });
   assert.ok(!isSpreadsheetErrorValue(found) && found.converged, context);
-  const least = objective(expected);
-  assert.ok(isNear(found.x, expected) || Math.abs(found.value - least) < KRAFT_STOP_SHARES * KRAFT_ACCURACY * least, context);
+  assert.ok(isProjectedStop(target, normal, rhs, found.x), context);
 };
 
 describe("cases the generated programs once failed", () => {
@@ -380,8 +397,29 @@ describe("cases the generated programs once failed", () => {
   });
 
   // A short normal puts the projection far off, where f is flat along the boundary; scipy's SLSQP stops at this point too.
+  const farTarget = [-1.4119344549253583, -0.45955277793109417];
+  const shortNormal = [-0.015029818285256624, -0.005745768081396818];
+  const farRhs = -0.8443269915878773;
+
   it("stops on a far projection's boundary where Kraft's tests do", () => {
-    assertProjected([-1.4119344549253583, -0.45955277793109417], [-0.015029818285256624, -0.005745768081396818], -0.8443269915878773);
+    assertProjected(farTarget, shortNormal, farRhs);
+  });
+
+  it("would not take that stop moved out of the half-space, or far enough along the boundary", () => {
+    const found = halfSpaceMinimum(farTarget, shortNormal, farRhs);
+    assert.ok(!isSpreadsheetErrorValue(found));
+    const unit = shortNormal.map((entry) => entry / Math.sqrt(dot(shortNormal, shortNormal)));
+    assert.ok(isProjectedStop(farTarget, shortNormal, farRhs, found.x));
+    assert.ok(
+      !isProjectedStop(
+        farTarget,
+        shortNormal,
+        farRhs,
+        found.x.map((entry, at) => entry + OFF_BOUNDARY * (unit[at] ?? 0)),
+      ),
+    );
+    const along = found.x.map((entry, at) => entry + ALONG_BOUNDARY * (at === 0 ? -(unit[1] ?? 0) : (unit[0] ?? 0)));
+    assert.ok(!isProjectedStop(farTarget, shortNormal, farRhs, along));
   });
 });
 
