@@ -25,6 +25,8 @@ import { withSplicedReferencesOnSheets, type TextSpan } from "./rangeOperandBrac
 import { parseFunctionArgs } from "./expressionText";
 import { slicesWrittenRange } from "./ownCellReach";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
+import { answersAlikeReadAhead } from "./referenceCalls";
+import { blankedLiterals } from "./percentOperator";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -94,6 +96,7 @@ const passingReader = (context: EvaluatorContext): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
+  answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
 });
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved

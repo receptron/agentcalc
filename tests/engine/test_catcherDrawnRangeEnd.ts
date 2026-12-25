@@ -1,0 +1,62 @@
+// An IFERROR or IFNA whose first argument draws, written beside `:`, is the plain reference it falls back to where it
+// catches that argument's value, read from one calculation of it, as the same draw bound by LET is (#689).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+
+// A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
+const ROWS: StoredCellValue[][] = [[1], [""], [""]];
+
+/** The answer's error code, or the answer itself. */
+const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
+
+/** How many times RANDBETWEEN's handler runs while `formula` is calculated below `ROWS`, and its answer. */
+function drawsWhile(formula: string): { draws: number; answer: CellValue } {
+  const definition = functionRegistry.get("RANDBETWEEN");
+  assert.ok(definition);
+  const draws = { count: 0 };
+  functionRegistry.register({
+    ...definition,
+    handler: (args, context) => {
+      draws.count += 1;
+      return definition.handler(args, context);
+    },
+  });
+  try {
+    const answer = shown(valueBelow(ROWS, formula));
+    return { draws: draws.count, answer };
+  } finally {
+    functionRegistry.register(definition);
+  }
+}
+
+describe("a catcher with a drawn first argument as a range end", () => {
+  it("answers as the same draw bound by LET", () => {
+    [
+      ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A2):A3)", "=LET(d,RANDBETWEEN(1,1),SUM(IFERROR(d/0,A2):A3))"],
+      ["=SUM(IFNA(RANDBETWEEN(1,1)*NA(),A2):A3)", "=LET(d,RANDBETWEEN(1,1),SUM(IFNA(d*NA(),A2):A3))"],
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,{1},RANDBETWEEN),SUM(IFERROR(d/0,A2):A3))"],
+    ].forEach(([written = "", bound = ""]) => assert.deepEqual(drawsWhile(written), drawsWhile(bound), written));
+  });
+
+  it("passes a fallback holding a value, on either side of `:`", () => {
+    [
+      ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A3)", 1, 1],
+      ["=SUM(A1:IFERROR(RANDBETWEEN(1,1)/0,A3))", 1, 1],
+      ["=COUNTBLANK(IFERROR(RANDBETWEEN(1,1)/0,A2):A3)", 2, 1],
+      ["=SUM(A1:IFERROR(IFERROR(RANDBETWEEN(1,1)/0,A9/0),A3))", 1, 1],
+    ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawsWhile(String(formula)), { draws, answer }, String(formula)));
+  });
+
+  it("draws once where it passes no reference, answering the range end's error", () => {
+    [
+      ["=SUM(IFERROR(RANDBETWEEN(1,1),A2):A3)", "#VALUE!"],
+      ["=SUM(IFNA(RANDBETWEEN(1,1)/0,A2):A3)", "#DIV/0!"],
+      ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
+    ].forEach(([formula = "", answer]) => assert.deepEqual(drawsWhile(formula), { draws: 1, answer }, formula));
+  });
+});
