@@ -23,8 +23,10 @@ where that call surrounds it in the text a reader classifies (`bindingScopes` sp
 text). So a sampler called in its own binding's value is counted where a reader sees it without the `LET` around it,
 as the `LET`-bound form reads it, and left at main's reading where the reader sees the whole `LET`. Only a call the evaluator dispatches
 counts: a whole name (not after a digit, dot or name character), its `(` right after it, outside an array constant,
-with an argument count its definition accepts, and inside no call the evaluator refuses for its own count (the
-registry's bounds read as `passesCountCheck` reads them). One scan per text finds bracket closes, array-constant depth,
+with an argument count it accepts, and in no argument an enclosing call leaves unread: a call refused for its count
+reads none, one refused at an empty ToolPak place reads those before it (the built-in registry's bounds read as
+`passesCountCheck` reads them, a trailing empty argument it drops included; workbook functions are not consulted, so
+the per-text cache cannot go stale). One scan per text finds bracket closes, array-constant depth,
 bound-name and refused-call coverage, and each check walks only its call's top-level characters.
 
 ## Left in #228

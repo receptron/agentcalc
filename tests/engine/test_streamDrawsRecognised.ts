@@ -115,6 +115,18 @@ describe("a sampler the stream rule leaves as on main", () => {
     ].forEach((formula) => assert.equal(answer(`=${formula}`), "#ERROR!", formula));
   });
 
+  it("reads a sampler with a trailing empty argument the evaluator drops once, as LET does", () => {
+    ["LHS(1,3,,)", 'RANDOM.DRAW("normal",{0,1},3,,)', "SAMPLE(A1:A10,3,,TRUE,1,)"].forEach((draw) =>
+      assert.deepEqual(measured(`INDEX(${draw},1)`), measured(`LET(t,${draw},INDEX(t,1))`), draw),
+    );
+  });
+
+  it("reads a sampler before a refused empty ToolPak place once, as LET does", () => {
+    ["EDATE", "GCD"].forEach((call) =>
+      assert.deepEqual(measured(`INDEX(${call}(ROWS(LHS(1,3)),),1)`), measured(`LET(t,LHS(1,3),INDEX(${call}(ROWS(t),),1))`), call),
+    );
+  });
+
   it("reads a sampler in a binding's value once, whatever the bound name is spelled", () => {
     const once = measured("LET(s,SAMPLE(A1:A10,3),INDEX(s,1))");
     assert.deepEqual(measured("LET(sample,INDEX(SAMPLE(A1:A10,3),1),sample)"), once);

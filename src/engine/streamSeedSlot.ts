@@ -4,17 +4,11 @@
  * evaluator dispatches counts: one standing outside an array constant with an argument count it accepts.
  */
 
-interface Sampler {
-  seed: number;
-  minArgs: number;
-  maxArgs: number;
-}
-
-// Zero-based seed slots, as each handler passes them to `seedArg`, and the counts each definition accepts.
-export const SAMPLERS: ReadonlyMap<string, Sampler> = new Map([
-  ["SAMPLE", { seed: 2, minArgs: 2, maxArgs: 5 }],
-  ["RANDOM.DRAW", { seed: 3, minArgs: 3, maxArgs: 4 }],
-  ["LHS", { seed: 2, minArgs: 2, maxArgs: 3 }],
+// Zero-based seed slots, as each handler passes them to `seedArg`.
+export const SAMPLERS: ReadonlyMap<string, number> = new Map([
+  ["SAMPLE", 2],
+  ["RANDOM.DRAW", 3],
+  ["LHS", 2],
 ]);
 
 /** One literal-blanked text's brackets: where each `(` or `{` closes (-1 when it does not), and each position's
@@ -67,37 +61,47 @@ function isBlankSpan(blanked: string, [from, to]: [number, number]): boolean {
   return SPACES.lastIndex >= to;
 }
 
+/** The first argument of a call of `name` the evaluator leaves unread, of which those written empty are `true`: 0 when it
+ *  refuses the call's count, the refused empty place when it reads the ones before it, undefined when it reads them all. */
+export type UnreadFrom = (name: string, writtenEmpty: readonly boolean[]) => number | undefined;
+
 /** Whether the call of `name` whose `(` is at `open` in literal-blanked text is a sampler the evaluator dispatches
- *  with its seed left out. */
-export function samplesUnseeded(name: string, blanked: string, open: number, scan: BracketScan): boolean {
-  const sampler = SAMPLERS.get(name.toUpperCase());
-  if (sampler === undefined || (scan.constantDepths[open] ?? 0) > 0) return false;
+ *  (outside an array constant, every argument read as `unreadFrom` reads them) with its seed left out. */
+export function samplesUnseeded(name: string, blanked: string, open: number, scan: BracketScan, unreadFrom: UnreadFrom): boolean {
+  const seedAt = SAMPLERS.get(name.toUpperCase());
+  if (seedAt === undefined || (scan.constantDepths[open] ?? 0) > 0) return false;
   const spans = argumentSpans(blanked, open, scan.closes);
-  if (spans === undefined || spans.length < sampler.minArgs || spans.length > sampler.maxArgs) return false;
-  const seed = spans[sampler.seed];
+  if (
+    spans === undefined ||
+    unreadFrom(
+      name,
+      spans.map((span) => isBlankSpan(blanked, span)),
+    ) !== undefined
+  )
+    return false;
+  const seed = spans[seedAt];
   return seed === undefined || isBlankSpan(blanked, seed);
 }
 
-/** Whether the evaluator refuses a call of `name` for its arguments, of which those written empty are `true`. */
-export type RefusesCall = (name: string, writtenEmpty: readonly boolean[]) => boolean;
-
-/** For each position of literal-blanked text, how many of `calls` (each name with its `(` right after it) the
- *  evaluator refuses before reading their arguments surround it. */
-export function refusedCoverage(blanked: string, scan: BracketScan, calls: readonly { name: string; start: number }[], refuses: RefusesCall): number[] {
+/** For each position of literal-blanked text, how many of `calls` (each name with its `(` right after it) surround it
+ *  in arguments the evaluator leaves unread (`unreadFrom`). */
+export function refusedCoverage(blanked: string, scan: BracketScan, calls: readonly { name: string; start: number }[], unreadFrom: UnreadFrom): number[] {
   const steps = new Array<number>(blanked.length + 1).fill(0);
   calls.forEach(({ name, start }) => {
     const open = start + name.length;
     const spans = blanked[open] === "(" ? argumentSpans(blanked, open, scan.closes) : undefined;
-    if (
-      spans === undefined ||
-      !refuses(
-        name,
-        spans.map((span) => isBlankSpan(blanked, span)),
-      )
-    )
-      return;
-    steps[open + 1] = (steps[open + 1] ?? 0) + 1;
-    steps[scan.closes[open] ?? open] = (steps[scan.closes[open] ?? open] ?? 0) - 1;
+    const unread =
+      spans === undefined
+        ? undefined
+        : unreadFrom(
+            name,
+            spans.map((span) => isBlankSpan(blanked, span)),
+          );
+    const from = unread === undefined ? undefined : spans?.[unread]?.[0];
+    if (from === undefined) return;
+    const close = scan.closes[open] ?? open;
+    steps[from] = (steps[from] ?? 0) + 1;
+    steps[close] = (steps[close] ?? 0) - 1;
   });
   steps.reduce((total, step, at) => (steps[at] = total + step), 0);
   return steps;

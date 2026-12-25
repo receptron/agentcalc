@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { argumentSpans, refusedCoverage, SAMPLERS, samplesUnseeded, scanBrackets } from "../../src/engine/streamSeedSlot.ts";
+import { argumentSpans, refusedCoverage, SAMPLERS, samplesUnseeded, scanBrackets, type UnreadFrom } from "../../src/engine/streamSeedSlot.ts";
 import { callAnswersAnew, calledNamesAt } from "../../src/engine/answersAlike.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
@@ -15,10 +15,12 @@ function argumentsAt(text: string, open: number): string[] | undefined {
   return argumentSpans(blanked, open, scanBrackets(blanked).closes)?.map(([from, to]) => blanked.slice(from, to).trim());
 }
 
-/** Whether the first call of `name` in `text` is a dispatched sampler left unseeded. */
-function unseeded(name: string, text: string): boolean {
+const READS_ALL = (): undefined => undefined;
+
+/** Whether the first call of `name` in `text` is a sampler left unseeded, its arguments read as `unreadFrom` reads them. */
+function unseeded(name: string, text: string, unreadFrom: UnreadFrom = READS_ALL): boolean {
   const blanked = blankedLiterals(text);
-  return samplesUnseeded(name, blanked, blanked.indexOf(name) + name.length, scanBrackets(blanked));
+  return samplesUnseeded(name, blanked, blanked.indexOf(name) + name.length, scanBrackets(blanked), unreadFrom);
 }
 
 describe("argumentSpans", () => {
@@ -38,11 +40,8 @@ describe("argumentSpans", () => {
 });
 
 describe("samplesUnseeded", () => {
-  it("names each sampler's seed slot and counts as its definition does", () => {
-    SAMPLERS.forEach(({ minArgs, maxArgs }, name) => {
-      const definition = functionRegistry.get(name);
-      assert.deepEqual([definition?.minArgs, definition?.maxArgs], [minArgs, maxArgs], name);
-    });
+  it("names a seed slot for each sampler the registry defines", () => {
+    SAMPLERS.forEach((_, name) => assert.ok(functionRegistry.isBuiltIn(name), name));
   });
 
   it("is true for each sampler whose seed slot is absent or empty", () => {
@@ -59,9 +58,13 @@ describe("samplesUnseeded", () => {
     assert.ok(!unseeded("RANDOM.DRAW", 'RANDOM.DRAW("normal",{0,1},3,7)'));
   });
 
-  it("is false for a call the evaluator refuses before dispatch", () => {
-    ["LHS(1)", "LHS(1,3,7,8)", "{LHS(1,3)}", "{1,LHS(1,3)}", "LHS(1,3"].forEach((text) => assert.ok(!unseeded("LHS", text), text));
-    ["SAMPLE(1)", "{SAMPLE(A1:A3,1)}"].forEach((text) => assert.ok(!unseeded("SAMPLE", text), text));
+  it("is false in an array constant, unclosed, or where the rule leaves any argument unread", () => {
+    ["{LHS(1,3)}", "{1,LHS(1,3)}", "LHS(1,3"].forEach((text) => assert.ok(!unseeded("LHS", text), text));
+    assert.ok(!unseeded("SAMPLE", "{SAMPLE(A1:A3,1)}"));
+    assert.ok(!unseeded("LHS", "LHS(1,3)", () => 0));
+    const seen: boolean[][] = [];
+    unseeded("LHS", "LHS(1, ,)", (_, writtenEmpty) => (seen.push([...writtenEmpty]), undefined));
+    assert.deepEqual(seen, [[false, true, true]]);
   });
 
   it("is case-blind and false for any other function", () => {
@@ -98,6 +101,19 @@ describe("callAnswersAnew", () => {
     assert.ok(!at("SUMIF(XLHS(1,3),1)", "LHS"));
   });
 
+  it("counts no sampler the evaluator refuses for its count, a trailing empty it drops aside", () => {
+    ["LHS(1)", "LHS(1,3,7,8)", "LHS(1,3,,1)"].forEach((text) => assert.ok(!at(text, "LHS"), text));
+    assert.ok(!at("SAMPLE(1)", "SAMPLE"));
+    assert.ok(at("LHS(1,3,,)", "LHS"));
+    assert.ok(at('RANDOM.DRAW("normal",{0,1},3,,)', "RANDOM.DRAW"));
+    assert.ok(at("SAMPLE(A1:A10,3,,TRUE,1,)", "SAMPLE"));
+  });
+
+  it("counts a sampler in the arguments a refused empty place leaves read, and none after it", () => {
+    assert.ok(at("EDATE(ROWS(LHS(1,3)),)", "LHS"));
+    assert.ok(at("GCD(ROWS(LHS(1,3)),)", "LHS"));
+  });
+
   it("counts no sampler inside a call the evaluator refuses for its argument count", () => {
     assert.ok(!at("SUMIF(ROWS(LHS(1,3),1),1)", "LHS"));
     assert.ok(!at("LHS(LHS(1,3))", "LHS", 1));
@@ -114,26 +130,31 @@ describe("callAnswersAnew", () => {
 });
 
 describe("refusedCoverage", () => {
-  /** Which positions of `text` stand inside a call `refuses` refuses. */
-  const covered = (text: string, refuses: (name: string, writtenEmpty: readonly boolean[]) => boolean): string => {
+  /** Which positions of `text` stand in arguments of a call `unreadFrom` leaves unread. */
+  const covered = (text: string, unreadFrom: UnreadFrom): string => {
     const blanked = blankedLiterals(text);
-    const coverage = refusedCoverage(blanked, scanBrackets(blanked), calledNamesAt(blanked), refuses);
+    const coverage = refusedCoverage(blanked, scanBrackets(blanked), calledNamesAt(blanked), unreadFrom);
     return text
       .split("")
       .map((char, at) => ((coverage[at] ?? 0) > 0 ? char : "."))
       .join("");
   };
-  const oneArgument = (name: string, writtenEmpty: readonly boolean[]): boolean => name === "F" && writtenEmpty.length !== 1;
+  const oneArgument = (name: string, writtenEmpty: readonly boolean[]): number | undefined => (name === "F" && writtenEmpty.length !== 1 ? 0 : undefined);
 
   it("covers the inside of each refused call, nested calls included, and nothing else", () => {
     assert.equal(covered("G(F(1,H(2)),3)", oneArgument), "....1,H(2)....");
     assert.equal(covered("F(1)+F(2)", oneArgument), ".........");
   });
 
-  it("hands the rule which arguments are written empty", () => {
-    const seen: boolean[][] = [];
-    covered("F(1, ,{2,3},)", (name, writtenEmpty) => (seen.push([...writtenEmpty]), false));
-    assert.deepEqual(seen, [[false, true, false, true]]);
+  it("hands the rule each call's name and which arguments are written empty", () => {
+    const seen: (string | boolean)[][] = [];
+    covered("F(1, ,{2,3},)", (name, writtenEmpty) => (seen.push([name, ...writtenEmpty]), undefined));
+    assert.deepEqual(seen, [["F", false, true, false, true]]);
+  });
+
+  it("covers only the arguments from the place the rule leaves unread", () => {
+    const fromSecond = (name: string): number | undefined => (name === "F" ? 1 : undefined);
+    assert.equal(covered("F(G(1),H(2))", fromSecond), ".......H(2).");
   });
 
   it("covers nothing for an unclosed call or text with no call", () => {

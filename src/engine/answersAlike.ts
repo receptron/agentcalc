@@ -41,21 +41,23 @@ interface SamplerFacts {
   scan: BracketScan;
   /** For each sampler name a LET or LAMBDA in the text binds, how many such calls surround each position. */
   bound: ReadonlyMap<string, readonly number[]>;
-  /** How many calls the evaluator refuses for their argument count surround each position. */
+  /** How many calls surround each position in arguments the evaluator leaves unread. */
   refused: readonly number[];
 }
 
 // Placeholder argument texts: the count rules read only whether each argument is written empty.
 const [EMPTY_ARGUMENT, WRITTEN_ARGUMENT] = ["", "x"];
 
-/** Whether the evaluator refuses a known built-in call for its argument count, as `passesCountCheck` reads it. */
-function refusesCount(name: string, writtenEmpty: readonly boolean[]): boolean {
+/** The first argument of a built-in call the evaluator leaves unread, as `passesCountCheck` reads the registry's bounds
+ *  (built-ins only, so a workbook's functions cannot change it): 0 for a refused count, the refused empty place, or none. */
+function unreadFrom(name: string, writtenEmpty: readonly boolean[]): number | undefined {
   const upper = name.toUpperCase();
-  const definition = functionRegistry.get(upper);
-  if (definition === undefined) return false;
+  const definition = functionRegistry.isBuiltIn(upper) ? functionRegistry.get(upper) : undefined;
+  if (definition === undefined) return undefined;
   const args = writtenEmpty.map((empty) => (empty ? EMPTY_ARGUMENT : WRITTEN_ARGUMENT));
-  if (refusedEmptyArgument(upper, args, definition.minArgs ?? 0) !== undefined) return true;
-  return !takesArgumentCount(definition, handedArguments(emptyArgumentsAsRead(upper, args), definition).length);
+  const refusedEmpty = refusedEmptyArgument(upper, args, definition.minArgs ?? 0);
+  if (refusedEmpty !== undefined) return refusedEmpty;
+  return takesArgumentCount(definition, handedArguments(emptyArgumentsAsRead(upper, args), definition).length) ? undefined : 0;
 }
 
 /** For each sampler name `scopes` bind, how many of those scopes surround each position of a text `length` long. */
@@ -78,7 +80,7 @@ function boundCoverage(scopes: readonly BindingScope[], length: number): Map<str
 function factsOf(blanked: string): SamplerFacts {
   if (lastText.blanked !== blanked || lastText.facts === undefined) {
     const scan = scanBrackets(blanked);
-    const refused = refusedCoverage(blanked, scan, calledNamesAt(blanked), refusesCount);
+    const refused = refusedCoverage(blanked, scan, calledNamesAt(blanked), unreadFrom);
     const facts = { scan, bound: boundCoverage(bindingScopes(blanked), blanked.length), refused };
     Object.assign(lastText, { blanked, facts });
   }
@@ -95,7 +97,7 @@ export function callAnswersAnew(blanked: string, name: string, start: number): b
   if (blanked[open] !== "(" || !SAMPLERS.has(upper) || followsNameCharacter(blanked, start)) return false;
   const facts = factsOf(blanked);
   const inRefusedCall = (facts.refused[start] ?? 0) > 0;
-  return samplesUnseeded(upper, blanked, open, facts.scan) && !inRefusedCall && (facts.bound.get(upper)?.[start] ?? 0) === 0;
+  return samplesUnseeded(upper, blanked, open, facts.scan, unreadFrom) && !inRefusedCall && (facts.bound.get(upper)?.[start] ?? 0) === 0;
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
