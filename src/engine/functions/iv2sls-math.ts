@@ -13,6 +13,7 @@ import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import { ivInputs } from "./iv-exact-scores-math";
+import { isExactlyIdentified } from "./iv-identification-math";
 import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, type PanelCovariance } from "./full-rank-fit-math";
 import { orthogonalise } from "./linest-math";
 import { projectedOut } from "./projection";
@@ -32,10 +33,12 @@ export interface IvData {
   names: CellValue[];
 }
 
-/** Each endogenous column's projection on the instruments; instruments collinear with each other are #NUM!. */
-function firstStage({ exog, endog, instruments, withConstant }: IvData): Read<number[][]> {
+/** Each endogenous column's projection on the instruments; instruments collinear with each other, or exactly not
+ *  identifying every coefficient, are #NUM!. Past the exact work budget the doubles' projection decides. */
+function firstStage(data: IvData): Read<number[][]> {
+  const { exog, endog, instruments, withConstant } = data;
   const { basis, squaredLengths, kept } = orthogonalise([...exog, ...instruments], withConstant);
-  if (!kept.every(Boolean)) return NUM_ERROR;
+  if (!kept.every(Boolean) || isExactlyIdentified(data) === false) return NUM_ERROR;
   return endog.map((column) => {
     const { residual } = projectedOut(basis, squaredLengths, column);
     return column.map((value, row) => value - (residual[row] ?? 0));
@@ -93,8 +96,8 @@ function ivFit(data: IvData, type: PanelCovariance): Read<IvFit> {
   };
 }
 
-/** IV2SLS's summary: fewer instruments than endogenous columns is #VALUE!, a collinear design or no
- *  residual degrees of freedom #NUM!, one cluster #DIV/0!. */
+/** IV2SLS's summary: fewer instruments than endogenous columns is #VALUE!, a collinear design, instruments that
+ *  exactly do not identify it, or no residual degrees of freedom #NUM!, one cluster #DIV/0!. */
 export function ivSummary(data: IvData, type: PanelCovariance): Read<CellValue[][]> {
   if (data.instruments.length < data.endog.length) return VALUE_ERROR;
   if (type.kind === "clustered" && type.count < 2) return DIV_ZERO_ERROR;
