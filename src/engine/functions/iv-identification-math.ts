@@ -6,7 +6,7 @@
  */
 
 import { columnBits, EXACT_WORK_BUDGET, sumOfProducts, wholeColumn, wordsOf, type WholeColumn } from "./exact-scores-math";
-import { exactRank, isRankAffordable } from "./exact-wald-rank-math";
+import { exactRank, isEliminationAffordable, isRankAffordable } from "./exact-wald-rank-math";
 
 /** The exogenous columns (the constant's among them), the endogenous columns and the excluded instruments. */
 export interface IvDesign {
@@ -17,12 +17,19 @@ export interface IvDesign {
 
 const widestOf = (columns: readonly (readonly number[])[]): number => columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
 
-/** Whether ZᵀZ and ZᵀX are within the work budget: one product of a Z entry with a Z or X entry per row and pair. */
-function areMomentsAffordable(z: readonly (readonly number[])[], x: readonly (readonly number[])[]): boolean {
+/** Whether ZᵀZ and ZᵀX are within the work budget, one product of a Z entry with a Z or X entry per row and pair, and
+ *  both eliminations could be, read from the doubles before any moment is formed: ZᵀZ's diagonal holds the square of Z's
+ *  widest entry, ZᵀX's entries may be as narrow as 1 bit. */
+export function isIdentificationAffordable({ exog, endog, instruments }: IvDesign): boolean {
+  const [z, x] = [
+    [...exog, ...instruments],
+    [...exog, ...endog],
+  ];
   const count = z[0]?.length ?? x[0]?.length ?? 0;
-  const zWords = wordsOf(widestOf(z));
-  const otherWords = wordsOf(Math.max(widestOf(z), widestOf(x)));
-  return count * z.length * (z.length + x.length) * zWords * otherWords <= EXACT_WORK_BUDGET;
+  const [zBits, xBits] = [widestOf(z), widestOf(x)];
+  const products = count * z.length * (z.length + x.length) * wordsOf(zBits) * wordsOf(Math.max(zBits, xBits));
+  const gramBits = 2 * zBits - 1;
+  return products <= EXACT_WORK_BUDGET && isEliminationAffordable(z.length, z.length, gramBits) && isEliminationAffordable(z.length, x.length, 1);
 }
 
 /** Every left column's whole numbers against every right column's: row i holds leftᵢ's sums with each right column. */
@@ -31,11 +38,11 @@ const moments = (left: readonly WholeColumn[], right: readonly WholeColumn[]): b
 
 /** Whether Z has full column rank and ZᵀX rank X's width; null past the work budget. */
 export function isExactlyIdentified({ exog, endog, instruments }: IvDesign): boolean | null {
+  if (!isIdentificationAffordable({ exog, endog, instruments })) return null;
   const [z, x] = [
     [...exog, ...instruments],
     [...exog, ...endog],
   ];
-  if (!areMomentsAffordable(z, x)) return null;
   const [zWhole, xWhole] = [z.map(wholeColumn), x.map(wholeColumn)];
   const [gram, cross] = [moments(zWhole, zWhole), moments(zWhole, xWhole)];
   if (!isRankAffordable(gram, z.length) || !isRankAffordable(cross, x.length)) return null;

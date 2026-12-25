@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isExactlyIdentified, type IvDesign } from "../../src/engine/functions/iv-identification-math.ts";
+import { isExactlyIdentified, isIdentificationAffordable, type IvDesign } from "../../src/engine/functions/iv-identification-math.ts";
 import { ivSummary } from "../../src/engine/functions/iv2sls-math.ts";
 import type { PanelCovariance } from "../../src/engine/functions/full-rank-fit-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -22,7 +22,19 @@ const COVARIANCES = ['"unadjusted"', '"robust"', '"clustered",D1:D4'];
 const PAST_BUDGET_ROWS = 100_000;
 const PROPERTY_CASES = 400;
 const PROPERTY_SEED = 663;
-const LCG = { multiplier: 1103515245, increment: 12345, modulus: 2 ** 31 };
+const SHAPES = 8;
+const LCG = { multiplier: 1664525, increment: 1013904223, range: 2 ** 32 };
+const IDENTITY_SIZE = 24;
+const BUDGET_ROWS = 26;
+const ELIMINATION_PAST_POWER = 300;
+const CROSS_PAST_POWER = 500;
+const SUMMED_ROWS = 4096;
+const SUMMED_POWER = 150;
+const WIDE_CROSS_COLUMNS = 300;
+
+/** `count` columns of `rows` rows, column j holding 2^power in row j and 0 elsewhere. */
+const unitColumns = (count: number, rows: number, power: number): number[][] =>
+  Array.from({ length: count }, (_, j) => Array.from({ length: rows }, (_, i) => (i === j ? 2 ** power : 0)));
 
 const ivFormula = (covariance: string): string => `=IV2SLS(A1:A4,,B1:B4,C1:C4,FALSE,FALSE,${covariance})`;
 
@@ -96,10 +108,44 @@ describe("isExactlyIdentified", () => {
     assert.equal(isExactlyIdentified({ exog: [], endog: [[2 ** 1000, tiny, -(2 ** 1000), -tiny]], instruments: [[1, 1, 1, 1]] }), false);
     assert.equal(isExactlyIdentified({ exog: [], endog: [[2 ** 1000, tiny, -(2 ** 1000), 0]], instruments: [[1, 1, 1, 1]] }), true);
   });
+});
 
-  it("is null past the work budget", () => {
+describe("isExactlyIdentified's work budget", () => {
+  it("is null past the moments' budget", () => {
     const wide = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => (i % 2 === 0 ? 1e300 : 1e-300));
     assert.equal(isExactlyIdentified({ exog: [wide], endog: [wide], instruments: [wide] }), null);
+  });
+
+  it("is null where ZᵀZ's elimination is past the budget, before or after the moments are formed", () => {
+    const scaledIdentity = unitColumns(IDENTITY_SIZE, BUDGET_ROWS, ELIMINATION_PAST_POWER);
+    const preflighted = { exog: [], endog: unitColumns(1, BUDGET_ROWS, 0), instruments: scaledIdentity };
+    assert.equal(isIdentificationAffordable(preflighted), false);
+    assert.equal(isExactlyIdentified(preflighted), null);
+    // Z's widest entry squared is within the preflight; the sums over many rows carry ZᵀZ's entries past the budget.
+    const summed = Array.from({ length: IDENTITY_SIZE }, () => Array.from({ length: SUMMED_ROWS }, (_, i) => (i === 0 ? 1 : 2 ** SUMMED_POWER)));
+    const summedDesign = { exog: [], endog: [Array(SUMMED_ROWS).fill(1)], instruments: summed };
+    assert.equal(isIdentificationAffordable(summedDesign), true);
+    assert.equal(isExactlyIdentified(summedDesign), null);
+  });
+
+  it("is unaffordable before any moment where ZᵀX is too wide to eliminate, whatever its entries", () => {
+    const wideCross = { exog: [], endog: Array.from({ length: WIDE_CROSS_COLUMNS }, () => [1]), instruments: [[1]] };
+    assert.equal(isIdentificationAffordable(wideCross), false);
+    assert.equal(isIdentificationAffordable({ ...wideCross, endog: wideCross.endog.slice(0, 1) }), true);
+  });
+
+  it("is null where ZᵀX's elimination is past the budget, and the fit goes ahead from the doubles", () => {
+    const data = {
+      ys: Array.from({ length: BUDGET_ROWS }, (_, i) => i + 1),
+      exog: [],
+      endog: unitColumns(IDENTITY_SIZE, BUDGET_ROWS, CROSS_PAST_POWER),
+      instruments: unitColumns(IDENTITY_SIZE, BUDGET_ROWS, 0),
+      withConstant: false,
+      yName: "y",
+      names: Array.from({ length: IDENTITY_SIZE }, (_, j) => `x${j}`),
+    };
+    assert.equal(isExactlyIdentified(data), null);
+    assert.ok(Array.isArray(ivSummary(data, { kind: "unadjusted" })));
   });
 });
 
@@ -125,23 +171,46 @@ function identifiedByDeterminants(design: IvDesign): boolean {
   return determinant(gram(z, z)) !== 0n && determinant(gram(transposed, transposed)) !== 0n;
 }
 
+const DEFICIENCIES = [0, 1, 2];
+
+/** The design with one column replaced so it is not identified: an endogenous column of 0s, the last endogenous column a
+ *  copy of the first regressor, or the last instrument a copy of the first, whichever the shape allows. */
+function madeDeficient(design: IvDesign, kind: number): IvDesign {
+  const regressors = [...design.exog, ...design.endog];
+  const instruments = [...design.exog, ...design.instruments];
+  const [first = [], last = []] = [regressors[0], design.endog.at(-1)];
+  if (kind === 1 && regressors.length > 1) return { ...design, endog: [...design.endog.slice(0, -1), [...first]] };
+  if (kind === 2 && instruments.length > 1) return { ...design, instruments: [...design.instruments.slice(0, -1), [...(instruments[0] ?? [])]] };
+  return { ...design, endog: [...design.endog.slice(0, -1), last.map(() => 0)] };
+}
+
 describe("isExactlyIdentified against determinants over generated integer designs", () => {
-  it(`agrees on every case (seed ${PROPERTY_SEED})`, () => {
+  it(`agrees on every case, each shape reaching both answers (seed ${PROPERTY_SEED})`, () => {
     const state = { seed: PROPERTY_SEED };
     const next = (choices: readonly number[]): number => {
-      state.seed = (state.seed * LCG.multiplier + LCG.increment) % LCG.modulus;
-      return choices[state.seed % choices.length] ?? 0;
+      state.seed = (Math.imul(state.seed, LCG.multiplier) + LCG.increment) >>> 0;
+      return choices[Math.floor((state.seed / LCG.range) * choices.length)] ?? 0;
     };
     const entries = [BIG, -BIG, 2 ** 53, 1, -1, 0, 2];
+    const seen = new Map<string, Set<boolean>>();
     Array.from({ length: PROPERTY_CASES }).forEach((_, index) => {
-      const rows = next([3, 4, 5]);
+      const [exogCount, endogCount, extra] = [index % 2, 1 + (Math.floor(index / 2) % 2), Math.floor(index / 4) % 2];
+      const rows = next([4, 5, 6]);
       const column = (): number[] => Array.from({ length: rows }, () => next(entries));
-      const design: IvDesign = {
-        exog: next([0, 1]) === 1 ? [column()] : [],
-        endog: Array.from({ length: next([1, 2]) }, column),
-        instruments: Array.from({ length: next([1, 2]) }, column),
+      const generated: IvDesign = {
+        exog: Array.from({ length: exogCount }, column),
+        endog: Array.from({ length: endogCount }, column),
+        instruments: Array.from({ length: endogCount + extra }, column),
       };
-      assert.equal(isExactlyIdentified(design), identifiedByDeterminants(design), `case ${index}: ${JSON.stringify(design)}`);
+      const design = Math.floor(index / SHAPES) % 2 === 0 ? generated : madeDeficient(generated, next(DEFICIENCIES));
+      const expected = identifiedByDeterminants(design);
+      assert.equal(isExactlyIdentified(design), expected, `case ${index}: ${JSON.stringify(design)}`);
+      const shape = `${exogCount}/${endogCount}/${extra}`;
+      seen.set(shape, (seen.get(shape) ?? new Set<boolean>()).add(expected));
     });
+    assert.deepEqual(
+      [...seen.values()].map((answers) => answers.size),
+      Array(SHAPES).fill(2),
+    );
   });
 });

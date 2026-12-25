@@ -27,11 +27,18 @@ export const observationSpan =
   ({ weighted, gram }: ExactDesign, factors: readonly bigint[]): (() => ScoreSpan) =>
   () => ({ rows: factors.flatMap((factor, i) => (factor === 0n ? [] : [weighted.map((column) => column[i] ?? 0n)])), gram });
 
-/** Whether the elimination of `rows` over `width` columns is within the work budget: step s works on minors of s rows. */
-export function isRankAffordable(rows: readonly (readonly bigint[])[], width: number): boolean {
-  const entryBits = rows.reduce((bits, row) => row.reduce((widest, value) => Math.max(widest, bitLength(absolute(value))), bits), 1) + bitLength(BigInt(width));
+/** Whether eliminating `count` rows over `width` columns, entries of `widestBits`, is within the work budget: step s works
+ *  on minors of s rows. */
+export function isEliminationAffordable(count: number, width: number, widestBits: number): boolean {
+  const entryBits = widestBits + bitLength(BigInt(width));
   const steps = Array.from({ length: width }, (_, step) => wordsOf((step + 1) * entryBits) ** 2).reduce((sum, cost) => sum + cost, 0);
-  return ELIMINATION_PRODUCTS * rows.length * width * steps <= EXACT_WORK_BUDGET;
+  return ELIMINATION_PRODUCTS * count * width * steps <= EXACT_WORK_BUDGET;
+}
+
+/** Whether the elimination of `rows` over `width` columns is within the work budget. */
+export function isRankAffordable(rows: readonly (readonly bigint[])[], width: number): boolean {
+  const widestBits = rows.reduce((bits, row) => row.reduce((widest, value) => Math.max(widest, bitLength(absolute(value))), bits), 1);
+  return isEliminationAffordable(rows.length, width, widestBits);
 }
 
 /** One fraction-free step: every row below the pivot's combined with it, divided exactly by the previous pivot. */

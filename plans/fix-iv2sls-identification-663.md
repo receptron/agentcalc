@@ -11,8 +11,11 @@ null) but null meant only "fall back to the doubles".
 
 - `iv-identification-math.ts` (pure): `isExactlyIdentified` reads Z = [exog, instruments] and X = [exog, endog] as whole
   numbers (`wholeColumn`), forms ZᵀZ and ZᵀX exactly and checks rank(ZᵀZ) = Z's width and rank(ZᵀX) = X's width with
-  `exactRank` (from #700). Column scaling by powers of two changes neither rank. Null past a work budget for the
-  moments (rows × pairs × words²) and for each elimination (`isRankAffordable`, now exported).
+  `exactRank` (from #700). Column scaling by powers of two changes neither rank. Null past a work budget:
+  `isIdentificationAffordable` checks, from the doubles alone and before any moment is formed, the moments' products and
+  both eliminations at the narrowest entries they can have (ZᵀZ's diagonal holds the square of Z's widest entry; ZᵀX's
+  entries may be 1 bit); then each elimination is checked again on the moments themselves (`isRankAffordable`, its
+  cost now `isEliminationAffordable`).
 - `firstStage` in `iv2sls-math.ts` answers `#NUM!` when the check is false, beside the doubles' collinearity check; null
   keeps today's doubles path. The check runs before any covariance, so every cov_type agrees.
 
@@ -23,5 +26,6 @@ null) but null meant only "fall back to the doubles".
   Every answer is identical except where the new one is `#NUM!` and the exact check is false.
 - `tests/engine/test_ivIdentification.ts`: the issue's case under every cov_type, an exactly identified neighbour, a
   case with a constant, the pure check both ways (ZᵀX of 0, Z collinear only when over-identified, an all-0 column, no
-  rows, no columns, subnormal and huge powers of two, null past the budget), and a seeded property suite against
-  determinants of the integer Gram matrices.
+  rows, no columns, subnormal and huge powers of two), null past each budget separately with the fit going ahead from the
+  doubles, and a seeded property suite against determinants of the integer Gram matrices over every shape (with or
+  without exog, one or two endogenous columns, exactly or over-identified), each shape reaching both answers.
