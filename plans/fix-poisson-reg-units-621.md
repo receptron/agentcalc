@@ -40,6 +40,9 @@ Poisson with the log link, gives it:
   merged row's weight is split exactly into two parts; IRLS then works per design, not per row;
 - a count fit's weights raised toward the top of the range wherever the shift leaves one below the normal doubles,
   not only where the shifted solve fails: a finite inverse from rounded weights understates an error;
+- a count fit's covariance answered only from weights a common power keeps: one still below the normal doubles once
+  shifted or raised is permitted where its rounding stays below that of each column's information it enters, and
+  otherwise the fit is `#NUM!` (fitting those is #720's);
 - a count fit's columns shifted toward 1 only as far as every x survives the division exactly, but never less than the
   headroom shift that keeps the largest x's products in range (`losslessNearOneExponent`, POISSON.REG and GLM's
   Poisson/log; other links keep `nearOneExponent`): a shift that rounds an x near the smallest double erases or moves
