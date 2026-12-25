@@ -38,6 +38,8 @@ Poisson with the log link, gives it:
 - rows merged by design (`countRows`), each column's fixed Σ x·w·y kept exactly as pieces and summed with the merged
   rows' −x·W·μ before one rounding: a merged mean count would round away a far smaller one beside it, and x times a
   merged row's weight is split exactly into two parts; IRLS then works per design, not per row;
+- a count fit's weights raised toward the top of the range wherever the shift leaves one below the normal doubles,
+  not only where the shifted solve fails: a finite inverse from rounded weights understates an error;
 - a count fit's columns shifted toward 1 only as far as every x survives the division exactly, but never less than the
   headroom shift that keeps the largest x's products in range (`losslessNearOneExponent`, POISSON.REG and GLM's
   Poisson/log; other links keep `nearOneExponent`): a shift that rounds an x near the smallest double erases or moves
@@ -71,7 +73,7 @@ POISSON.REG keeps its own summary rows (Pearson χ² divided before it is square
 
 - `tests/engine/test_poissonUnits.ts`: #511's strata and generated tables scale with x's units and match GLM's
   Poisson coefficient rows; separation is `#NUM!` at every unit; #610's tiny count (POISSON.REG and GLM), two groups
-  at small and huge counts and equal huge counts answer their closed forms. Every test but the separation control near the ends of the doubles is red on main.
+  at small and huge counts and equal huge counts answer their closed forms. Most of these tests are red on main; the separation controls and a few range cases (the huge-x headroom case among them) pass there too.
 - Differentials against main, run in the review: every other GLM family and link answers byte for byte as before over
   generated tables. Over generated count tables checked against an LP test for MLE existence, POISSON.REG no longer
   fits any table without an MLE, answers `#NUM!` for fewer tables with one, and its verdict depends on x's units in
