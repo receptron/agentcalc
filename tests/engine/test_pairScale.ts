@@ -254,13 +254,23 @@ describe("losslessNearOneExponent", () => {
     assert.equal(losslessNearOneExponent([2 ** 100, -(2 ** -1071)]), 2);
   });
 
-  it("divides every value exactly by what it answers", () =>
+  it("never backs off below headroomExponent's, which keeps the largest value's products in range", () =>
+    [
+      [2 ** 600, Number.MIN_VALUE],
+      [-(2 ** 1000), 3 * Number.MIN_VALUE, 1],
+    ].forEach((values) => {
+      assert.equal(losslessNearOneExponent(values), headroomExponent(values), `${values}`);
+      assert.ok(headroomExponent(values) > 0, `${values}`);
+    }));
+
+  it("divides every value exactly by what it answers where the largest value's products stay in range", () =>
     [
       [3, Number.MIN_VALUE],
-      [1e300, 5e-324, 7e-310],
+      [2 ** 200, 5e-324, 7e-310],
       [12, 3 * Number.MIN_VALUE],
     ].forEach((values) => {
       const exponent = losslessNearOneExponent(values);
+      assert.equal(headroomExponent(values), 0, `${values}`);
       values.forEach((value) => assert.equal(timesPowerOfTwo(timesPowerOfTwo(value, -exponent), exponent), value, `${value} by ${exponent}`));
     }));
 

@@ -288,6 +288,11 @@ const SUBNORMAL_X_SHARE = 3;
 const SUBNORMAL_X_SCALES = [1, 2, 3, 4];
 // The same column with every x a normal double.
 const NORMAL_X_FACTOR = 2 ** 54;
+// A count of 2 at x = s·2^510, whose square passes the doubles, beside a count at the smallest double's x: e^(x·slope)
+// is 2, and the tiny x, below the large one by more than the doubles span, adds nothing.
+const HUGE_X = 2 ** 510;
+const HUGE_X_COUNT = 2;
+const HUGE_X_SCALES = [1, 3, 5];
 
 describe("POISSON.REG's column shifted toward 1 without losing an x", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
@@ -309,6 +314,44 @@ describe("POISSON.REG's column shifted toward 1 without losing an x", () => {
         }),
       ),
     ));
+});
+
+describe("POISSON.REG's column shifted toward 1 within its products' range", () => {
+  it("fits an x whose square passes the doubles beside the smallest double's x, at every scale", () =>
+    ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) =>
+      HUGE_X_SCALES.forEach((scale) => {
+        const rows = [
+          [HUGE_X_COUNT, scale * HUGE_X],
+          [SUBNORMAL_X_SHARE, scale * Number.MIN_VALUE],
+          [1, 0],
+        ];
+        const [slope = Number.NaN, error = Number.NaN] = x1Of(`=${formula}`, rows);
+        assert.ok(isNear(slope * scale * HUGE_X, Math.log(HUGE_X_COUNT)), `${formula} at ${scale}: ${slope}`);
+        assert.ok(isNear(error * scale * HUGE_X * Math.sqrt(HUGE_X_COUNT), 1), `${formula} at ${scale}: ${error}`);
+      }),
+    ));
+});
+
+// Two zero counts whose means must stay apart in a ratio of 2 beside a count near the largest double: shifted by the
+// largest mean, both small means are 0, and a sum that drops them loses the first column's score.
+const SMALL_MEANS_COUNT = 1e300;
+const SMALL_MEANS_ROWS = [
+  [0, 1, -0.1],
+  [0, -2, -0.1],
+  [SMALL_MEANS_COUNT, 0, 1],
+];
+const SMALL_MEANS_SLOPE = Math.log(2) / 3;
+
+describe("POISSON.REG's small means beside a huge one", () => {
+  it("keeps the means the shift would take to 0 in the score", () =>
+    ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'].forEach((formula) => {
+      const [slope = Number.NaN, error = Number.NaN] = row(spilledBeside(`=${formula}`, SMALL_MEANS_ROWS), "x1")
+        .slice(1, 3)
+        .map(Number);
+      const smallMean = (2 ** (1 / 3) / 2) * SMALL_MEANS_COUNT ** -0.1;
+      assert.ok(isNear(slope, SMALL_MEANS_SLOPE), `${formula}: ${slope}`);
+      assert.ok(isNear(error * Math.sqrt(6 * smallMean), 1), `${formula}: ${error}`);
+    }));
 });
 
 describe("POISSON.REG's scores apart in size, one per column", () => {

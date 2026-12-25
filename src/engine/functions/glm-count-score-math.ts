@@ -67,7 +67,13 @@ function plainPiece([value, power]: Piece): number | undefined {
 
 /** The doubles a merged column's score sums exactly: the outcome pieces, and each x·W·μ's parts with their rounding
  *  errors; undefined where a factor or piece lies outside the plain range. */
-function plainTerms(outcome: readonly Piece[], column: readonly number[], weights: readonly number[], means: readonly number[]): number[] | undefined {
+function plainTerms(
+  outcome: readonly Piece[],
+  column: readonly number[],
+  weights: readonly number[],
+  means: readonly number[],
+  shiftedMeans: readonly number[],
+): number[] | undefined {
   const terms: number[] = [];
   const outcomeKept = outcome.every((piece) => {
     const term = plainPiece(piece);
@@ -75,17 +81,18 @@ function plainTerms(outcome: readonly Piece[], column: readonly number[], weight
     return term !== undefined;
   });
   if (!outcomeKept) return undefined;
-  return column.every((x, row) => pushedMeanTerms(terms, x, weights[row] ?? 1, means[row] ?? 0)) ? terms : undefined;
+  return column.every((x, row) => pushedMeanTerms(terms, x, weights[row] ?? 1, means[row] ?? 0, shiftedMeans[row] ?? 0)) ? terms : undefined;
 }
 
-/** Whether −x·w·μ's exact parts were pushed onto `terms`: false where a factor or part lies outside the plain range. */
-function pushedMeanTerms(terms: number[], x: number, weight: number, mean: number): boolean {
+/** Whether −x·w·μ's exact parts, μ shifted, were pushed onto `terms`: false where a factor or part lies outside the
+ *  plain range, a mean the shift took to 0 included. */
+function pushedMeanTerms(terms: number[], x: number, weight: number, mean: number, shiftedMean: number): boolean {
   if (x === 0 || mean === 0) return true;
-  if (!isPlain(x) || !isPlain(weight) || !isPlain(mean)) return false;
+  if (shiftedMean === 0 || !isPlain(x) || !isPlain(weight) || !isPlain(shiftedMean)) return false;
   const [high, low] = twoProduct(x, weight);
   if (!isPlain(high) || !isPlain(low)) return false;
-  terms.push(...twoProduct(high, -mean));
-  if (low !== 0) terms.push(...twoProduct(low, -mean));
+  terms.push(...twoProduct(high, -shiftedMean));
+  if (low !== 0) terms.push(...twoProduct(low, -shiftedMean));
   return true;
 }
 
@@ -119,7 +126,7 @@ const shiftedBy = (values: readonly number[], shift: number): number[] =>
 function plainSum(outcome: readonly Piece[], column: readonly number[], weights: readonly number[], means: readonly number[]): ScaledNumber | undefined {
   const shift = nearOneExponent(means);
   const shiftedOutcome = outcome.map(([value, power]): Piece => [value, power - shift]);
-  const terms = plainTerms(shiftedOutcome, column, weights, shiftedBy(means, shift));
+  const terms = plainTerms(shiftedOutcome, column, weights, means, shiftedBy(means, shift));
   if (terms === undefined) return undefined;
   const sum = boundedSum(terms) ?? exactSum(terms);
   if (sum === 0) return { mantissa: 0, exponent: 0 };
