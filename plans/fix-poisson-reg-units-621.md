@@ -38,11 +38,12 @@ Poisson with the log link, gives it:
 - rows merged by design (`countRows`), each column's fixed Σ x·w·y kept exactly as pieces and summed with the merged
   rows' −x·W·μ before one rounding: a merged mean count would round away a far smaller one beside it, and x times a
   merged row's weight is split exactly into two parts; IRLS then works per design, not per row;
-- a count fit's columns shifted toward 1 only as far as every x survives the division exactly
-  (`losslessNearOneExponent`, POISSON.REG and GLM's Poisson/log; other links keep `nearOneExponent`): a shift that
-  rounds an x near the smallest double erases or moves it;
+- a count fit's columns shifted toward 1 only as far as every x survives the division exactly, but never less than the
+  headroom shift that keeps the largest x's products in range (`losslessNearOneExponent`, POISSON.REG and GLM's
+  Poisson/log; other links keep `nearOneExponent`): a shift that rounds an x near the smallest double erases or moves
+  it, and an x the headroom shift still rounds is too small beside the largest to move its own mean;
 - the score summed as plain doubles where every factor and piece lies safely inside them (`glm-count-score-math.ts`),
-  by a running sum whose rounding is carried apart and accepted only where both ends of its error bound round alike,
+  a mean the shift takes to 0 excepted, by a running sum whose rounding is carried apart and accepted only where both ends of its error bound round alike,
   else exactly; scaled pieces otherwise;
 - generated tables' unit-freedom held only where the information is not nearly singular: designs not nearly
   collinear, and fits whose x terms do not move η so far that a row's mean drops below the others' rounding (such a
