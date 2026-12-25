@@ -17,7 +17,6 @@ describe("a drawn choice ending a range that is never read", () => {
       `IFERROR(BOGUS(${CHOICE}:A3),0)+RAND()`,
       `IFERROR(SUM(#N/A:${CHOICE}),0)+RAND()`,
       `IFERROR(SUM(5:${CHOICE}),0)+RAND()`,
-      `IFERROR(SUM((1+1):${CHOICE}),0)+RAND()`,
       `IFERROR(ABS(${CHOICE}:A3,1),0)+RAND()`,
       `IFERROR(PI(IFERROR(RAND()/0,A1):A3),0)+RAND()`,
     ].forEach((formula) =>
@@ -35,12 +34,15 @@ describe("a drawn choice ending a range that is never read", () => {
     );
   });
 
-  it("answers as main does where its range is read: an empty place the function drops, a calculation", () => {
+  it("answers as main does where its range is read: an empty place the function drops, a calculation, a signed group, an intersection, a reference call", () => {
     const READ_CHOICE = "IF(RAND()>0.5,A1,A2)";
     const cases: [string, { answer: unknown; draws: number }][] = [
       [`SUM(ABS(${READ_CHOICE}:A3,))+RAND()`, { answer: 32.8, draws: 2 }],
       [`IFERROR(SUM(ABS(${CHOICE}:A3,)),0)+RAND()`, { answer: 32.8, draws: 2 }],
       [`SUM(A1:(SUM(${READ_CHOICE}:A3)+1))+RAND()`, { answer: "#VALUE!", draws: 1 }],
+      ["COUNTA((+A1:A2):IF(TRUE,A2,A1))", { answer: 2, draws: 0 }],
+      ["COUNTA(A2 (IF(TRUE,A2,A1):A3))", { answer: 2, draws: 0 }],
+      ["COUNT(OFFSET(IF(TRUE,A2,A1):A3))", { answer: 0, draws: 0 }],
     ];
     cases.forEach(([formula, expected]) =>
       assert.deepEqual(
@@ -52,19 +54,34 @@ describe("a drawn choice ending a range that is never read", () => {
   });
 });
 
-const READS: ReadsArguments = (name, writtenArgs) => !(name === "BOGUS" || (name === "PI" && writtenArgs.length > 0));
+const READS: ReadsArguments = (name, writtenArgs) => !(name === "BOGUS" || name === "OFFSET" || (name === "PI" && writtenArgs.length > 0));
 const endAt = (text: string): number => text.indexOf("C");
 
 describe("rangeEndUnread", () => {
   it("is true inside a refused call or after a deciding operand", () => {
-    ["PI(C:A3)", "BOGUS(C:A3)", "SUM(BOGUS(C:A3))", "SUM(#N/A:C)", "SUM(5:C)", "SUM((1+1):C)", "SUM(A1:5:C)", 'SUM("a":C)'].forEach((text) =>
+    ["PI(C:A3)", "BOGUS(C:A3)", "SUM(BOGUS(C:A3))", "SUM(#N/A:C)", "SUM(5:C)", "SUM(A1:5:C)", 'SUM("a":C)', "𠮷!A1+PI(C:A3)"].forEach((text) =>
       assert.equal(rangeEndUnread(text, endAt(text), READS), true, text),
     );
   });
 
-  it("is false where the range is read", () => {
-    ["SUM(C:A3)", "SUM(A1:C)", "SUM(C:#N/A)", "SUM(C:5)", "PI()+SUM(C:A3)", "SUM(A1:B1:C)", "A1:(SUM(C:A3)+1)", "𠮷!A1+SUM(C:A3)", "C:A3", ""].forEach((text) =>
-      assert.equal(rangeEndUnread(text, Math.max(0, endAt(text)), READS), false, text),
-    );
+  it("is false where the range is read, and for a form it does not permit (left to #757)", () => {
+    [
+      "SUM(C:A3)",
+      "SUM(A1:C)",
+      "SUM(C:#N/A)",
+      "SUM(C:5)",
+      "PI()+SUM(C:A3)",
+      "SUM(A1:B1:C)",
+      "A1:(SUM(C:A3)+1)",
+      "𠮷!A1+SUM(C:A3)",
+      "BOGUS (C:A3)",
+      "税BOGUS(C:A3)",
+      "Sheet1!BOGUS(C:A3)",
+      "OFFSET(C:A3)",
+      "SUM((1+1):C)",
+      "SUM((+A1:A2):C)",
+      "C:A3",
+      "",
+    ].forEach((text) => assert.equal(rangeEndUnread(text, Math.max(0, endAt(text)), READS), false, text));
   });
 });
