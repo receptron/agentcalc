@@ -20,6 +20,9 @@ export interface Link {
   carriesUnits: boolean;
   /** μ = 0 at a finite η (identity), so a mean far below its outcome is a value rather than an escape toward it. */
   reachesZeroMean: boolean;
+  /** 1 − μ formed from η without subtracting from 1, for a share's link: near μ = 1 the rounded μ fixes η only to
+   *  ε/(1 − μ), which IRLS's step would otherwise read as a move. */
+  upperTail?: (eta: number) => number;
 }
 
 const logit: Link = {
@@ -28,6 +31,7 @@ const logit: Link = {
   slope: (mean) => 1 / (mean * (1 - mean)),
   carriesUnits: false,
   reachesZeroMean: false,
+  upperTail: (eta) => (eta >= 0 ? Math.exp(-eta) / (1 + Math.exp(-eta)) : 1 / (1 + Math.exp(eta))),
 };
 
 const probit: Link = {
@@ -36,6 +40,7 @@ const probit: Link = {
   slope: (mean) => 1 / normalDensity(normalQuantile(mean)),
   carriesUnits: false,
   reachesZeroMean: false,
+  upperTail: (eta) => normalCdf(-eta),
 };
 
 const cloglog: Link = {
@@ -44,6 +49,7 @@ const cloglog: Link = {
   slope: (mean) => -1 / ((1 - mean) * Math.log1p(-mean)),
   carriesUnits: false,
   reachesZeroMean: false,
+  upperTail: (eta) => Math.exp(-Math.exp(eta)),
 };
 
 export const LINKS: Record<LinkName, Link> = {

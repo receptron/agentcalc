@@ -74,6 +74,8 @@ edge, and only rounding decided which side it landed.
   link, the one link whose predictor can sit at 0 with no settling room; under every other link a row settles only
   within its share, as on main, so IRLS's steady move toward the edge is not read as noise. The increment's scores
   sum the outcome terms w·g′·y and the fitted terms −w·g′·μ exactly apart, so y − μ rounded first does not erase μ.
+  Above a mean of ½, a share link's (logit, probit, cloglog) residual is taken as 1 − μ formed from η less 1 − y:
+  near μ = 1 the rounded μ fixes η only to ε/(1 − μ), which the step would read as a move and never settle.
 - Signed outcomes cancelling to within a few roundings fix their mean only to ε·Σ|y|/|Σy|. Such a Gaussian log or
   inverse fit answers within that share or is `#NUM!`, and which can depend on the units of x (#630). The refusal
   vetoes tried in review rounds 10–14 (escape threshold, identification, sign and zero rules, rank, a hat-rounding

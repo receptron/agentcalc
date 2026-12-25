@@ -157,7 +157,7 @@ function irlsStepIn(
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const scores = splitScores(data, model, weights, means, valuesIn(scaling, [...data.ys, ...means]));
+  const scores = splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means]));
   const move = covariance.map((line) => dot(line, scores));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
@@ -168,6 +168,15 @@ function irlsStepIn(
   return { target: beta.map((value, j) => value + (move[j] ?? 0)), rounding };
 }
 
+// Above this mean a share's upper tail 1 − μ is the smaller, and the one rounding would lose.
+const HALF = 0.5;
+
+/** A row's score w·g′·(y − μ) as two terms summed exactly later: the outcome and fitted terms apart, so a mean far
+ *  below the outcome is not lost to y − μ's rounding; above ½ a share's residual from its upper tail instead. */
+function rowScoreTerms(slope: number, outcome: number, mean: number, tail: number | null): [number, number] {
+  return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
+}
+
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
  *  a mean far below the outcomes, whose own terms then decide the score. Outcomes and means share one power of two,
  *  restored after the sum, so terms that cancel are not lost to an overflow first. */
@@ -175,12 +184,19 @@ function splitScores(
   data: GlmData,
   model: GlmModel,
   weights: readonly number[],
+  beta: readonly number[],
   means: readonly number[],
   values: { scaled: number[]; exponent: number },
 ): number[] {
   const rows = data.ys.length;
   const slopes = means.map((mean, row) => (weights[row] ?? 0) * model.link.slope(mean));
-  const terms = values.scaled.map((value, index) => (index < rows ? 1 : -1) * (slopes[index % rows] ?? 0) * value);
+  const { upperTail } = model.link;
+  // Above ½ a share's residual is 1 − μ, formed from η, less 1 − y, which is exact there.
+  const tails = upperTail === undefined || values.exponent !== 0 ? null : etasAt(data.design, beta).map(upperTail);
+  const pairs = data.ys.map((_, row) =>
+    rowScoreTerms(slopes[row] ?? 0, values.scaled[row] ?? 0, values.scaled[rows + row] ?? 0, tails === null ? null : (tails[row] ?? null)),
+  );
+  const terms = [...pairs.map(([first]) => first), ...pairs.map(([, second]) => second)];
   return scaledBy(
     data.design.map((column) => exactDot([...column, ...column], terms)),
     -values.exponent,

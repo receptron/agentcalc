@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { mergedRows } from "../../src/engine/functions/glm-rows-math.ts";
+import { LINKS } from "../../src/engine/functions/glm-links.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // Outcomes and weights no merge may round: a single row keeps its own outcome, not y·w/w.
@@ -131,6 +132,16 @@ const MIXED_TOLERANCE = 1e-12;
 // Two repeated rows of 3e307 trials at a share of ½: merged, 6e307 trials times the base 4 would pass the doubles.
 const REPEATED_TRIALS = 3e307;
 const REPEATED_TRIALS_SCALES = [0.25, 1, 3, 1e6];
+// A group whose share is 1 − d/(2T) beside a group at ½: logit's slope is −ln(2T/d − 1) exactly; probit's is main's.
+// Near a share of 1 the rounded mean fixes η only to ε/(1 − μ), so its upper tail is formed from η.
+const UPPER_TAIL_CASES = [
+  { link: "logit", trials: 1e6, short: 1, slope: -Math.log(1999999), error: 1.048809086469255 },
+  { link: "probit", trials: 5e8, short: 3, slope: -5.816757737952537, error: 0.22043585788602615 },
+];
+const UPPER_TAIL_SCALES = [1, 3, -2, 1e-12, 1e12];
+const UPPER_TAIL_TOLERANCE = 1e-9;
+// η past which each share link's μ rounds to 1, where only η still holds 1 − μ.
+const TAIL_ETAS = { logit: 38, probit: 9, cloglog: 4 } as const;
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
 
 const isNear = (value: CellValue | undefined, reference: number): boolean =>
@@ -475,6 +486,40 @@ describe("GLM's systems solved as they stand before any shift", () => {
     const identity = spilledBeside(`=GLM(A1:A4,B1:D4,"binomial","identity",FALSE,,,E1:E4)`, IDENTITY_TRIALS_ROWS);
     const [x1 = [], x2 = [], x3 = []] = ["x1", "x2", "x3"].map((name) => identity.find((row) => row[0] === name));
     assert.ok(isNear(x1[1], 0.5) && isNear(x2[1], 0.5) && x3[1] === 0 && isNear(x3[2], IDENTITY_TRIALS_X3_ERROR), JSON.stringify(identity));
+  });
+});
+
+describe("GLM's shares near 1 under logit and probit", () => {
+  it("forms each share link's upper tail 1 − μ from η, matching 1 − μ where that is exact and resolving it past 1", () => {
+    (["logit", "probit", "cloglog"] as const).forEach((name) => {
+      const { mean, upperTail } = LINKS[name];
+      assert.ok(upperTail !== undefined, name);
+      [-3, -0.5, 0, 0.5, 1].forEach((eta) => assert.ok(Math.abs(upperTail(eta) - (1 - mean(eta))) <= 1e-15, `${name} at ${eta}`));
+      const far = TAIL_ETAS[name];
+      assert.ok(upperTail(far) > 0 && mean(far) === 1, `${name} past 1: ${upperTail(far)}`);
+    });
+    assert.ok(Math.abs((LINKS.logit.upperTail?.(TAIL_ETAS.logit) ?? 0) / Math.exp(-TAIL_ETAS.logit) - 1) <= 1e-12);
+    (["identity", "log", "inverse"] as const).forEach((name) => assert.equal(LINKS[name].upperTail, undefined, name));
+  });
+
+  it("fits a group just short of all successes, and its complement, in every unit of x, as main", () => {
+    UPPER_TAIL_CASES.forEach(({ link, trials, short, slope, error }) =>
+      UPPER_TAIL_SCALES.forEach((scale) =>
+        [1, -1].forEach((orientation) => {
+          const rows = [
+            [trials, 0, trials],
+            [trials - short, 0, trials],
+            [4, scale, 20],
+            [16, scale, 20],
+          ].map(([successes = 0, x = 0, total = 0]) => [orientation === 1 ? successes : total - successes, x, total]);
+          const [coefficient, standardError] = slopeRow(`=GLM(A1:A4,B1:B4,"binomial","${link}",,,,C1:C4)`, rows).slice(1, 3);
+          const fits =
+            Math.abs((Number(coefficient) * scale) / (orientation * slope) - 1) <= UPPER_TAIL_TOLERANCE &&
+            Math.abs((Number(standardError) * Math.abs(scale)) / error - 1) <= UPPER_TAIL_TOLERANCE;
+          assert.ok(fits, `${link} ${orientation} at ${scale}: ${coefficient}, ${standardError}`);
+        }),
+      ),
+    );
   });
 });
 
