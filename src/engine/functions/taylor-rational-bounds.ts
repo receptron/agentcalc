@@ -1,0 +1,327 @@
+/**
+ * TAYLOR's rational arithmetic (+, −, ·, /, whole powers) kept from underflow. The plain recurrences take every
+ * coefficient they read as exact, so a coefficient or term below the normal doubles keeps 0 or a subnormal with few
+ * digits, and a later division or large factor lifts that loss: x·x at 1E−200 keeps 0 for its constant 1E−400, and x·x/x
+ * answered 0, 2, −1E200. Where the plain recurrence read such a value, the coefficient is worked again on bounded series
+ * (rangeKeptRecurrence's scaled value with an error bound, which neither underflows nor overflows). The plain value
+ * stands where that bound vouches for it, and the answer is #NUM! otherwise: no value is replaced, so every consumer
+ * reads the plain value or the error. Pure.
+ */
+
+import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
+import { boundedStep, exact, UNBOUNDED, withinLimit, type Bounded } from "./rangeKeptRecurrence";
+import { plainValue } from "./scaledNumber";
+import { finestBinaryPlace } from "./doubleBits";
+import {
+  constantSeries,
+  inexactQuotientBelowNormal,
+  lostBitsBelowNormal,
+  multiplySeries,
+  powerStepSumOverNonzero,
+  shiftedWeight,
+  smallestMagnitude,
+  type Series,
+} from "./taylor-series-math";
+
+export type BoundedSeries = readonly Bounded[];
+
+/** What a consumer reads of a node: its answered coefficients, which of them it may take as the plain route takes them,
+ *  and its bounded series, worked only when asked for. */
+export interface SeriesView {
+  plain: Series;
+  trusted: readonly boolean[];
+  bounds: () => BoundedSeries;
+}
+
+/** An operation's answer (null for #NUM!) and what consumers read of it. */
+export interface RangeKept {
+  answer: Series | null;
+  view: SeriesView;
+}
+
+export type RationalOperator = "+" | "-" | "*" | "/";
+
+type Step = (series: BoundedSeries, k: number) => Bounded;
+
+const SMALLEST_NORMAL_POWER = -1022;
+const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_POWER;
+// Below half the smallest subnormal a value rounds to 0, whatever its bound within it.
+const HALF_SMALLEST_POWER = -1075;
+const ROUNDING = Number.EPSILON;
+// A normal plain coefficient is refused where the bound shows it farther than this, relatively, from the truth.
+const PLAIN_KEPT_LIMIT = 2 ** -40;
+// A normal value is read as exact only where its bound holds it within this, relatively: its own rounding.
+const TRUSTED_LIMIT = Number.EPSILON;
+// The reciprocal's bound is worked in rounded arithmetic; this keeps it above what it bounds.
+const BOUND_MARGIN = 1 + 2 ** -30;
+
+const ZERO: Bounded = exact(0);
+const indices = (length: number): number[] => Array.from({ length }, (_, k) => k);
+const at = (series: BoundedSeries, k: number): Bounded => series[k] ?? ZERO;
+const plainAt = (series: Series, k: number): number => series[k] ?? 0;
+const negated = ({ value, uncertainty }: Bounded): Bounded => ({ value: { mantissa: -value.mantissa, exponent: value.exponent }, uncertainty });
+const isBelowNormal = (value: number): boolean => value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
+// A product of two nonzero doubles below the normal doubles kept 0 or few digits in the plain recurrence.
+const termUnderflows = (u: number, v: number): boolean => u !== 0 && v !== 0 && Math.abs(u * v) < SMALLEST_NORMAL;
+const termsUnderflow = (u: Series, v: Series, k: number): boolean => indices(k + 1).some((j) => termUnderflows(plainAt(u, j), plainAt(v, k - j)));
+const earlierTermUnderflows = (factor: Series, own: Series, k: number): boolean =>
+  indices(k).some((i) => termUnderflows(plainAt(factor, i + 1), plainAt(own, k - i - 1)));
+/** Per index, whether any flag up to it is set. */
+function anyUpTo(flags: readonly boolean[]): boolean[] {
+  const seen = { any: false };
+  return flags.map((flag) => {
+    seen.any ||= flag;
+    return seen.any;
+  });
+}
+// Every product of a nonzero coefficient of each is at least the product of their smallest, so normal where that is.
+const productsStayNormal = (u: Series, v: Series): boolean => smallestMagnitude(u) * smallestMagnitude(v) >= SMALLEST_NORMAL;
+
+/** The series of plain coefficients taken as exact, as the plain recurrences take them. */
+export const exactSeries = (series: Series): BoundedSeries => series.map(exact);
+
+export const negatedSeries = (series: BoundedSeries): BoundedSeries => series.map(negated);
+
+/** A node no rational operation forms: its coefficients trusted and taken as exact. */
+export const plainView = (plain: Series): SeriesView => ({ plain, trusted: plain.map(() => true), bounds: () => exactSeries(plain) });
+
+/** A refused node with no bound: nothing in it is trusted, and every later bound read through it is unbounded. */
+const unboundedView = (plain: Series): SeriesView => ({ plain, trusted: plain.map(() => false), bounds: () => plain.map(() => UNBOUNDED) });
+
+const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
+  a.map((ak, k) => boundedStep({ products: [[ak], [sign > 0 ? at(b, k) : negated(at(b, k))]], divisors: [] }));
+
+const boundedProduct = (a: BoundedSeries, b: BoundedSeries): BoundedSeries =>
+  a.map((_, k) => boundedStep({ products: indices(k + 1).map((j) => [at(a, j), at(b, k - j)]), divisors: [] }));
+
+/** a^n for a whole n by repeated squaring. */
+export function boundedWholePower(a: BoundedSeries, n: number): BoundedSeries {
+  if (n === 0) return a.map((_, k) => (k === 0 ? exact(1) : ZERO));
+  const half = boundedWholePower(a, Math.floor(n / 2));
+  const square = boundedProduct(half, half);
+  return n % 2 === 0 ? square : boundedProduct(square, a);
+}
+
+/** 1/b within its bound, or null where b's bound reaches 0: |1/b − 1/b̃| ≤ δ/(|b|(|b| − δ)), plus the rounding. */
+function reciprocal({ value, uncertainty }: Bounded): Bounded | null {
+  const remainder = scaledSum([
+    [Math.abs(value.mantissa), value.exponent],
+    [-uncertainty.mantissa, uncertainty.exponent],
+  ]);
+  if (value.mantissa === 0 || !(remainder.mantissa > 0)) return null;
+  const inverse = scaledOf(1 / value.mantissa, -value.exponent);
+  const spreadMantissa = (BOUND_MARGIN * uncertainty.mantissa) / (Math.abs(value.mantissa) * remainder.mantissa);
+  const pieces: Piece[] = [
+    [spreadMantissa, uncertainty.exponent - value.exponent - remainder.exponent],
+    [BOUND_MARGIN * ROUNDING * Math.abs(inverse.mantissa), inverse.exponent],
+  ];
+  return { value: inverse, uncertainty: scaledSum(pieces) };
+}
+
+/** Whether every value a bound allows is at most half the smallest subnormal, so rounds to 0 (a tie to the even 0). */
+function roundsToZero({ value, uncertainty }: Bounded): boolean {
+  const beyondHalf = scaledSum([
+    [Math.abs(value.mantissa), value.exponent],
+    [uncertainty.mantissa, uncertainty.exponent],
+    [-1, HALF_SMALLEST_POWER],
+  ]);
+  return beyondHalf.mantissa <= 0;
+}
+
+/** Whether a coefficient answered from the bounded route may be taken as the plain route takes it: a normal double that
+ *  is its bound's rounded centre, the bound holding it within its own rounding, or the bounded value itself, known
+ *  exactly. Any other is read through its bound: a product or power can lift what it lost. */
+const isExactlyKept = (value: number, bounded: Bounded): boolean =>
+  (Math.abs(value) >= SMALLEST_NORMAL && value === plainValue(bounded.value) && reachBeyond(value, bounded, 1, [TRUSTED_LIMIT * Math.abs(value), 0]) <= 0) ||
+  (bounded.uncertainty.mantissa === 0 && value === plainValue(bounded.value));
+
+/** The sign of |value − centre| + side·uncertainty − tolerance: with side 1, whether some value the bound allows lies
+ *  farther from value than the tolerance; with side −1, whether every value does. */
+function reachBeyond(value: number, { value: centre, uncertainty }: Bounded, side: number, [size, scale]: Piece): number {
+  const offset = scaledSum([
+    [value, 0],
+    [-centre.mantissa, centre.exponent],
+  ]);
+  const reach = scaledSum([
+    [Math.abs(offset.mantissa), offset.exponent],
+    [side * uncertainty.mantissa, uncertainty.exponent],
+    [-size, scale],
+  ]);
+  return Math.sign(reach.mantissa);
+}
+
+/** Whether the bounded route vouches for a coefficient: within the limit of itself, or within half the smallest
+ *  subnormal of 0. */
+const vouched = (coefficient: Bounded): boolean =>
+  (coefficient.value.mantissa === 0 && coefficient.uncertainty.mantissa === 0) || withinLimit(coefficient) || roundsToZero(coefficient);
+
+/** Whether the bound shows the plain coefficient off: farther from every value it allows than the limit of itself, or,
+ *  below the normal doubles, than half a step of their grid, which a correct rounding stays within. */
+function plainShownOff(plainCoefficient: number, bounded: Bounded): boolean {
+  if (!Number.isFinite(plainCoefficient)) return true;
+  const tolerance: Piece = Math.abs(plainCoefficient) >= SMALLEST_NORMAL ? [PLAIN_KEPT_LIMIT * Math.abs(plainCoefficient), 0] : [1, HALF_SMALLEST_POWER];
+  return reachBeyond(plainCoefficient, bounded, -1, tolerance) > 0;
+}
+
+/** Whether a tainted coefficient's plain value stands: the bound vouches for it and does not show it off. */
+const boundKeepsPlain = (plainCoefficient: number, bounded: Bounded): boolean => vouched(bounded) && !plainShownOff(plainCoefficient, bounded);
+
+/** a_k − Σ_{j≥1} b_j q_{k−j}, summed in divideSeries's order. */
+const plainNumerator = (a: Series, b: Series, q: Series, k: number): number =>
+  plainAt(a, k) - indices(k).reduce((total, i) => total + plainAt(b, i + 1) * plainAt(q, k - i - 1), 0);
+
+/** Per coefficient, whether the plain recurrence formed a term below the normal doubles for it, or (a quotient) answered
+ *  one there, divided a nonzero numerator to 0 or read one of its own coefficients there. */
+function plainLossAt(operator: RationalOperator, [a, b]: readonly Series[], answer: Series): boolean[] {
+  const [left, right] = [a ?? [], b ?? []];
+  if (operator === "+" || operator === "-") return answer.map(() => false);
+  if (operator === "*") return productsStayNormal(left, right) ? answer.map(() => false) : answer.map((_, k) => termsUnderflow(left, right, k));
+  const lostWhole = (qk: number, k: number): boolean => isBelowNormal(qk) || (qk === 0 && plainNumerator(left, right, answer, k) !== 0);
+  const termsStayNormal = productsStayNormal(right, answer);
+  return answer.map((qk, k) => lostWhole(qk, k) || (!termsStayNormal && earlierTermUnderflows(right, answer, k)));
+}
+
+/** Per coefficient, whether the plain recurrence read an operand coefficient not trusted or lost a term for it: a sum
+ *  reads its own index, a product, quotient or power every index up to it. A quotient's or power's reading of its own
+ *  earlier coefficients is carriedRecurrence's. */
+const taintedAt = (readsEarlier: boolean, intact: readonly boolean[], lost: readonly boolean[]): boolean[] =>
+  anyUpTo(intact.map((value) => !value)).map((brokenUpTo, k) => (readsEarlier ? brokenUpTo : intact[k] === false) || lost[k] === true);
+
+/** A recurrence reading its own earlier coefficients, worked on bounds: each tainted step bounded and every later one
+ *  with it, each untainted one carried as its plain value. */
+function carriedRecurrence(plain: Series, tainted: readonly boolean[], step: Step): { series: BoundedSeries; tainted: boolean[] } {
+  return plain.reduce<{ series: BoundedSeries; tainted: boolean[] }>(
+    (carried, value, k) => {
+      const bounded = step(carried.series, k);
+      const lost = tainted[k] === true || carried.tainted[k - 1] === true;
+      return { series: [...carried.series, lost ? bounded : exact(value)], tainted: [...carried.tainted, lost] };
+    },
+    { series: [], tainted: [] },
+  );
+}
+
+/** a/b's bounded steps, q_k = (a_k − Σ_{j≥1} b_j q_{k−j}) · (1/b₀), or null where b₀'s bound reaches 0. */
+function quotientStep(a: BoundedSeries, b: BoundedSeries): Step | null {
+  const inverse = reciprocal(at(b, 0));
+  if (inverse === null) return null;
+  return (series, k) =>
+    boundedStep({ products: [[at(a, k), inverse], ...indices(k).map((i) => [negated(at(b, i + 1)), at(series, k - i - 1), inverse])], divisors: [] });
+}
+
+/** The answer and view from per-coefficient taint and bounded values. Every coefficient keeps its plain value; the
+ *  answer is null where a tainted one's bound does not keep it. A coefficient is read as exact where it is untainted and
+ *  read exactly, or tainted, kept and exactly its bound; any other is read through its bound. */
+function keptFrom(plain: Series, tainted: readonly boolean[], bounded: () => BoundedSeries, readExactly: readonly boolean[] = []): RangeKept {
+  const exactly = (k: number): boolean => tainted[k] !== true && readExactly[k] !== false;
+  const kept = plain.map((value, k) => tainted[k] !== true || boundKeepsPlain(value, at(bounded(), k)));
+  const trusted = plain.map((value, k) => exactly(k) || (tainted[k] === true && kept[k] === true && isExactlyKept(value, at(bounded(), k))));
+  const carried = (): BoundedSeries => plain.map((value, k) => (exactly(k) ? exact(value) : at(bounded(), k)));
+  return { answer: kept.every(Boolean) ? plain : null, view: { plain, trusted, bounds: carried } };
+}
+
+/** A thunk working its value once, on first call. */
+function once<T>(work: () => T): () => T {
+  const memory: { value: T }[] = [];
+  return () => {
+    const known = memory[0] ?? { value: work() };
+    if (memory.length === 0) memory.push(known);
+    return known.value;
+  };
+}
+
+function boundedOperation(operator: RationalOperator, plain: Series, operands: readonly SeriesView[], tainted: readonly boolean[]): RangeKept {
+  const [a, b] = [operands[0]?.bounds() ?? [], operands[1]?.bounds() ?? []];
+  if (operator !== "/") {
+    const bounded = operator === "*" ? boundedProduct(a, b) : boundedSum(a, b, operator === "+" ? 1 : -1);
+    return keptFrom(plain, tainted, () => bounded);
+  }
+  const step = quotientStep(a, b);
+  if (step === null) return { answer: null, view: unboundedView(plain) };
+  const quotient = carriedRecurrence(plain, tainted, step);
+  return keptFrom(plain, quotient.tainted, () => quotient.series);
+}
+
+/** +, −, · or / kept from underflow: the plain answer where no coefficient read a value lost to underflow, otherwise
+ *  each such coefficient bounded. */
+export function rangeKeptOperation(operator: RationalOperator, plain: Series, operands: readonly SeriesView[]): RangeKept {
+  const intact = plain.map((_, k) => operands.every(({ trusted }) => trusted[k] !== false));
+  const plainOperands = operands.map((operand) => operand.plain);
+  const tainted = taintedAt(operator === "*" || operator === "/", intact, plainLossAt(operator, plainOperands, plain));
+  return tainted.includes(true) ? boundedOperation(operator, plain, operands, tainted) : { answer: plain, view: plainView(plain) };
+}
+
+interface PlainPower {
+  series: Series;
+  lost: readonly boolean[];
+}
+
+/** u·v as multiplySeries forms it, with per coefficient whether a factor up to it or a product it formed was lost. */
+function productLosses(u: PlainPower, v: PlainPower): PlainPower {
+  const series = multiplySeries(u.series, v.series);
+  const [uLost, vLost] = [anyUpTo(u.lost), anyUpTo(v.lost)];
+  return { series, lost: series.map((_, k) => uLost[k] === true || vLost[k] === true || termsUnderflow(u.series, v.series, k)) };
+}
+
+/** Whether no product of base^n's repeated squaring can fall below the normal doubles: every coefficient formed is a
+ *  multiple of 2^(m·g) for g the base's finest binary place and m the power it is of, rounding never finer, so each
+ *  nonzero product is at least 2^(n·g). */
+const squaringStaysNormal = (base: Series, n: number): boolean =>
+  n * Math.min(0, ...base.filter((value) => value !== 0).map(finestBinaryPlace)) >= SMALLEST_NORMAL_POWER;
+
+/** base^n as powerSeries forms it from a start of 0, by repeated squaring, with the losses of every product on the way. */
+function squaringLosses(base: Series, n: number): PlainPower {
+  if (n === 0) return { series: constantSeries(1, base.length), lost: base.map(() => false) };
+  const half = squaringLosses(base, Math.floor(n / 2));
+  const squared = productLosses(half, half);
+  return n % 2 === 0 ? squared : productLosses(squared, { series: base, lost: base.map(() => false) });
+}
+
+/** Per coefficient of base^n from a nonzero start, whether it is read exactly: a nonzero one, or a 0 that is the plain
+ *  route's own cancellation, past p₀ (a nonzero a₀^n), where its step formed every product without losing bits below
+ *  the normal doubles, summed them to exactly 0 and read, through terms of nonzero weight, only earlier coefficients
+ *  themselves read exactly. */
+function exactlyReadPower(base: Series, power: Series, n: number): boolean[] {
+  const support = indices(base.length).filter((j) => j > 0 && plainAt(base, j) !== 0);
+  const read: boolean[] = [];
+  power.forEach((value, k) => {
+    const reading = support.filter((j) => j <= k && shiftedWeight(n, j, k) !== 0);
+    // A step whose every term reads a 0 sums exactly to 0: its whole weights lose nothing below the normal doubles.
+    const sumsToZero = (): boolean =>
+      reading.every((j) => plainAt(power, k - j) === 0) || (!lostBitsBelowNormal(base, power, k, n) && powerStepSumOverNonzero(base, power, k, n) === 0);
+    const cancelled = (): boolean => k > 0 && reading.every((j) => read[k - j] === true) && sumsToZero();
+    read.push(value !== 0 || cancelled());
+  });
+  return read;
+}
+
+/** Per coefficient of a^n, whether the plain recurrence's quotient by k·a₀ rounded inexactly below the normal numbers. */
+const quotientsLostBelowNormal = (base: Series, power: Series, n: number): boolean[] =>
+  power.map((_, k) => k > 0 && inexactQuotientBelowNormal(powerStepSumOverNonzero(base, power, k, n), k * plainAt(base, 0)));
+
+/** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
+ *  earlier coefficients. A coefficient is lost, with every later one, where a base coefficient up to it is not trusted,
+ *  where it or its step's quotient is below the normal doubles, or (from a start of 0) where a product of the repeated
+ *  squaring was; it then keeps its plain value only where the bounded power keeps it. From a nonzero start, a 0 that is
+ *  not the plain route's own cancellation is read through its bound. Every other coefficient is the plain one, read
+ *  exactly. */
+export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
+  const intact = plain.map((_, k) => base.trusted[k] !== false);
+  const fromZero = plainAt(base.plain, 0) === 0;
+  const squaring = fromZero && !squaringStaysNormal(base.plain, n) ? squaringLosses(base.plain, n).lost : [];
+  const quotients = fromZero ? [] : quotientsLostBelowNormal(base.plain, plain, n);
+  const lostHere = taintedAt(
+    true,
+    intact,
+    plain.map((value, k) => isBelowNormal(value) || squaring[k] === true || quotients[k] === true),
+  );
+  const tainted = anyUpTo(lostHere);
+  const exactlyRead = fromZero ? [] : exactlyReadPower(base.plain, plain, n);
+  const readExactly = plain.map((_, k) => fromZero || tainted[k] === true || exactlyRead[k] === true);
+  if (!tainted.includes(true) && !readExactly.includes(false)) return { answer: plain, view: plainView(plain) };
+  return keptFrom(
+    plain,
+    tainted,
+    once(() => boundedWholePower(base.bounds(), n)),
+    readExactly,
+  );
+}
