@@ -50,6 +50,9 @@ const ARRAY_ANSWERING_FUNCTIONS = new Set([
 // table either is handed is passed on as a table, a value as a value.
 const SHAPE_PASSING_FUNCTIONS = new Set(["LET", "LET.VALUE"]);
 
+/** Whether `functionName` answers the shape it was handed: LET what its calculation answers, a held value what was bound. */
+export const passesShape = (functionName: string): boolean => SHAPE_PASSING_FUNCTIONS.has(functionName.toUpperCase());
+
 /** Whether a table `functionName` answers is an array even with one cell. */
 export const answersArray = (functionName: string): boolean => ARRAY_ANSWERING_FUNCTIONS.has(functionName.toUpperCase());
 

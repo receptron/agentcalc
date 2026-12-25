@@ -319,13 +319,17 @@ function decidingPlaces(name: string, call: string): readonly number[] {
 /** The array operands written in the arguments that decide a choosing function's `call`. */
 export const decidingOperands = (name: string, call: string): ArrayOperand[] => argumentArrayOperands(call, CALL_NAMES, decidingPlaces(name, call));
 
+/** Every array operand of a choosing function's `call`, those in its deciding arguments marked, when any is there. */
+function choiceOperands(name: string, call: string): ArrayOperand[] {
+  const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
+  if (deciding.size === 0) return [];
+  return argumentArrayOperands(call, CALL_NAMES).map((operand) => (deciding.has(operand.start) ? { ...operand, decides: true } : operand));
+}
+
 /** The array operands a call to `name` is evaluated element by element over (none for most functions). */
 export function liftedOperands(name: string, call: string): ArrayOperand[] {
   if (isElementwise(name)) return argumentArrayOperands(call, CALL_NAMES);
-  if (answersChosenArgument(name)) {
-    const decides = decidingOperands(name, call).length > 0;
-    return decides ? argumentArrayOperands(call, CALL_NAMES) : [];
-  }
+  if (answersChosenArgument(name)) return choiceOperands(name, call);
   const positions = PARTLY_ELEMENTWISE[name.toUpperCase()];
   if (positions === undefined) return [];
   const operands = argumentArrayOperands(call, CALL_NAMES, positions);
