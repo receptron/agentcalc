@@ -47,8 +47,8 @@ const GIVEN_DESIGN = [
   [0.5, 0.5, 0, 0],
   [1, 1, 1, 1],
 ];
-// The meat is [[2 + 2⁻¹¹⁹, −1], [−1, 1/2]], of determinant 2⁻¹²⁰: b = (−1/2, 1/4) nearly in its null direction gives
-// F = 1/16; (1/4, −1/2) gives (9/32)·2¹²⁰/2.
+// The meat is [[2 + 2⁻¹¹⁹, −1], [−1, 1/2]], of determinant 2⁻¹²⁰: b = (−1/2, 1/4) gives F = 1/16; (1/4, −1/2) gives
+// 9·2¹¹⁴ + 1/4, which rounds to 9·2¹¹⁴.
 const GIVEN_COEFFICIENTS = [-0.5, 0.25];
 const GIVEN_F = 1 / 16;
 const GIVEN_SWAPPED_COEFFICIENTS = [0.25, -0.5];

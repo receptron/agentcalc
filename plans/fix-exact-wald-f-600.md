@@ -14,8 +14,8 @@ reproductions in the issue).
 - Otherwise bᵀV⁻¹b = q²·2^(2m − w)·vᵀadj(G)v / (c·det(G)·B²), from a fraction-free elimination, rounded once.
 - b is the fit's exact coefficients where the scores came from a refit (refit, weighted, PANELOLS, IV2SLS), the
   doubles read as dyadics where the residuals were given.
-- c is every factor the covariance is multiplied by: HC1's, cluster's and HAC's corrections, PANELOLS's n over its
-  effective count, DID's factor (DID reports no F). HC2 and HC3 weight each row by its leverage weight, read exactly.
+- c is every factor the covariance is multiplied by: cluster's and HAC's corrections, PANELOLS's n over its
+  effective count, DID's factor (DID reports no F). HC1's n/df and HC2's and HC3's leverage weights are row weights, read exactly.
 - Own work budget; past it, and wherever no exact scores exist, the doubles' F as before.
 
 ## Changes
