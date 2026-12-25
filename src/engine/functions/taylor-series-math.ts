@@ -11,7 +11,16 @@ import { twoProduct, twoSum } from "./double-double-math";
 import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exact, lossKeptRecurrence, rangeKeptParts, rangeKeptRecurrence, rounded, scaledRecurrence, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
+import {
+  exact,
+  lossKeptRecurrence,
+  rangeKeptParts,
+  rangeKeptRecurrence,
+  rounded,
+  scaledRecurrence,
+  type Bounded,
+  type ScaledTerms,
+} from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -133,7 +142,9 @@ export function lnSeries(a: Series): Series | null {
   if (!(at(a, 0) > 0)) return null;
   const plain = recurrence(a.length, lnStep(a));
   if (!a.every(Number.isFinite)) return plain;
-  const firstLost = indices(a.length).findIndex((k) => k > 0 && lnStepLoses(a, plain, k));
+  // A step past a coefficient that left the doubles reads it, so shows no loss of its own.
+  const firstOff = plain.findIndex((value) => !Number.isFinite(value));
+  const firstLost = indices(firstOff < 0 ? a.length : firstOff + 1).findIndex((k) => k > 0 && lnStepLoses(a, plain, k));
   return lossKeptRecurrence(plain, lnTerms(a), firstLost < 0 ? a.length : firstLost);
 }
 

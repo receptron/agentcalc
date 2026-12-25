@@ -208,13 +208,24 @@ function plainShownOff(plainCoefficient: number, bounded: Bounded): boolean {
 export const boundKeepsPlain = (plainCoefficient: number, bounded: Bounded): boolean => vouched(bounded) && !plainShownOff(plainCoefficient, bounded);
 
 /** The plain coefficients where a step from `firstLost` on lost digits to a product or quotient below the normal
- *  numbers: those before it, and those after whose bound keeps them (boundKeepsPlain), stand; any other is the scaled
+ *  numbers: those before it, and those after whose bound holds them (boundHoldsPlain), stand; any other is the scaled
  *  route's answer where it vouches for one, else NaN. The plain recurrence alone where nothing was lost. */
 export function lossKeptRecurrence(plain: readonly number[], terms: ScaledTerms, firstLost: number): number[] {
   if (firstLost >= plain.length) return rangeKeptRecurrence(plain, terms);
   const bounded = boundedRecurrence(plain.length, terms);
-  const stands = (value: number, k: number): boolean => (k < firstLost ? Number.isFinite(value) : boundKeepsPlain(value, bounded[k] ?? UNBOUNDED));
-  return plain.map((value, k) => (stands(value, k) ? value : (vouchedAnswer(bounded[k]) ?? Number.NaN)));
+  const vouched = bounded.map(vouchedAnswer);
+  // As in rangeKeptRecurrence, a series that will show #NUM! must not hide a wrong earlier coefficient behind a recovery.
+  const prefixAgrees = plain.every(Number.isFinite) || plain.slice(0, firstLost).every((value, k) => agrees(value, vouched[k] ?? null));
+  if (!prefixAgrees) return [...plain];
+  const stands = (value: number, k: number): boolean => (k < firstLost ? Number.isFinite(value) : boundHoldsPlain(value, bounded[k] ?? UNBOUNDED));
+  return plain.map((value, k) => (stands(value, k) ? value : (vouched[k] ?? Number.NaN)));
+}
+
+/** Whether a plain coefficient stands where the scaled route may take its place: a normal one where every value its bound
+ *  allows is within the limit of it, so the answer meets the limit whichever it is; a smaller one by boundKeepsPlain. */
+function boundHoldsPlain(plainCoefficient: number, bounded: Bounded): boolean {
+  if (!(Number.isFinite(plainCoefficient) && Math.abs(plainCoefficient) >= SMALLEST_NORMAL)) return boundKeepsPlain(plainCoefficient, bounded);
+  return reachBeyond(plainCoefficient, bounded, 1, [PLAIN_KEPT_LIMIT * Math.abs(plainCoefficient), 0]) <= 0;
 }
 
 /** Every coefficient from the scaled route, each rounded once, where the route vouches for all of them and their bounds

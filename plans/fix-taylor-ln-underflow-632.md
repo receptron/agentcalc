@@ -10,13 +10,16 @@ restore it. #618 guards `+`, `−`, `·`, `/` and whole powers at the node level
 
 - `lnSeries` finds the first step that lost digits below the normal doubles: a product j·l_j·a_{k−j}, the quotient of
   the step's sum by k, or the quotient by a₀. From there, `lossKeptRecurrence` (rangeKeptRecurrence.ts) works the
-  bounded series and, per coefficient: keeps the plain value where its bound keeps it (`boundKeepsPlain`, #618's own
-  test, moved verbatim from taylor-rational-bounds.ts so both share it), else takes the bounded value where it is
-  within 2^−40 of itself and a normal double or 0, else NaN (`#NUM!`). No step lost anything: the plain recurrence,
-  bit for bit.
-- As the whole LAMBDA at 0 of an exact polynomial, LN joins `RECOVERED_AS_ANSWER`: where the series has a NaN,
-  `scaledLnSeries` takes it whole from the bounded series, a subnormal coefficient within one step of the grid
-  (`LN(1E-100+1E-250*x)` to order 3 is …, −5E−301, 0).
+  bounded series and, per coefficient: keeps a normal plain value where every value its bound allows is within 2^−40
+  of it (`boundHoldsPlain`; a smaller one by #618's `boundKeepsPlain`, moved verbatim from taylor-rational-bounds.ts
+  so both share it), else takes the bounded value where it is within 2^−40 of itself and a normal double or 0, else
+  NaN (`#NUM!`). No step lost anything: the plain recurrence, bit for bit.
+- The loss search stops at the first coefficient that left the doubles, since a later step reads it. Where a series
+  that will show `#NUM!` has an earlier coefficient the bound does not agree with, it stays plain, as
+  `rangeKeptRecurrence` does.
+- As the whole LAMBDA at 0 of an exact polynomial, LN joins `RECOVERED_AS_ANSWER`: only where the series still has a
+  NaN, `scaledLnSeries` takes it whole from the bounded series if that vouches for every coefficient, a subnormal one
+  within one step of the grid (`LN(1E-100+1E-256*x)` to order 2 is …, −5E−313).
 
 ## Not covered
 
