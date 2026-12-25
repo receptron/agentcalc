@@ -42,7 +42,7 @@ const BOUND_MARGIN = 1 + 2 ** -30;
 const SMALLEST_NORMAL = 2 ** -1022;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 // What a step answers for input outside the supported form: no bound at all, so nothing is vouched for.
-const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
+export const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
 const ONE: Piece = [1, 0];
 
 /** `value` known exactly. */
