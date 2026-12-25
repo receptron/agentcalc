@@ -20,8 +20,9 @@ calculation, each with the names bound before it written as a number of the name
 
 A part is turned away, and the whole text with it, when a name the LET binds is written there called, as a sheet or
 range start, or before its binding; when it writes a `LET` of its own; or when it is written empty. Names must be
-distinct valid names, and the call within the count `LET` takes. Names are read past error literals, so a call glued
-after one (`#N/A/LET(`, `#N/A/LAMBDA(`) is seen.
+distinct valid names, and the call within the count `LET` takes. The split is permitted only when the name scan reads
+every call the draw scan reads (a call after `:`, `#`, `!`, `$` or an error literal turns it away) and no bound name is
+left written after the substitution (`#N/A/x`); this refuses some safe texts, which read every argument as before.
 
 An argument that draws nothing keeps the check on its whole text, so a `LET` there reads every argument as before.
 

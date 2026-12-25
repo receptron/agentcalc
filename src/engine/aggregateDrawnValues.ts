@@ -9,16 +9,17 @@ import { keepsReadingOf } from "./aggregateCalculated";
 import { parseFunctionArgs } from "./expressionText";
 import { takesArgumentCount } from "./functionArity";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 import { closingBrackets } from "./referenceCalls";
 import { choosesCallables } from "./functionValues";
 import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { letBoundParts } from "./letBoundParts";
-import { errorLiteralsBlanked } from "./errorLiteralsBlanked";
 import { writesUnion } from "./unionArguments";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
+const ERROR_LITERAL = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/[/?!]/g, "\\$&")).join("|"), "gi");
 
 // Draw from the sheet's random stream when their seed is left out (seed-arg.ts).
 const STREAM_DRAWS: ReadonlySet<string> = new Set(["SAMPLE", "RANDOM.DRAW", "LHS"]);
@@ -95,7 +96,7 @@ export const deepestBracket = (blanked: string): number =>
  *  turned away. A text that is one LET call is taken as `letAnswersOnlyValue` says. */
 export function isDrawnValue(text: string): boolean {
   // Each error literal blanked at its width, so a name written after one (`#N/A/FOO(1)`) is still read.
-  const scanned = errorLiteralsBlanked(text);
+  const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
   const blanked = blankedLiterals(scanned);
   // Past Excel's nesting limit the per-call scans below would grow with the depth; such a text keeps main's path.
   if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return false;
@@ -122,7 +123,7 @@ function answersOnlyValue(text: string): boolean {
 /** The built-in names `text` writes outside a workbook function's arguments, or null when it chooses a callable, writes
  *  a range, spill, sheet or grouped list there, or draws a chart. */
 function valueNames(text: string): WrittenName[] | null {
-  const scanned = errorLiteralsBlanked(text);
+  const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
   const blanked = blankedLiterals(scanned);
   if (choosesCallables(text, isFunctionValueName)) return null;
   const outside = workbookArgumentsBlanked(scanned, blanked);
@@ -187,7 +188,7 @@ const drawsOnlyAsWritten = (arg: string): boolean =>
  *  as values. Only a drawing argument is bound ahead, so any other keeps the check on its whole text. */
 function drawingDrawsOnlyAsWritten(arg: string): boolean {
   const parts = letBoundParts(arg);
-  return parts === null ? drawsOnlyAsWritten(arg) : parts.every((part) => drawsOnlyAsWritten(errorLiteralsBlanked(part)));
+  return parts === null ? drawsOnlyAsWritten(arg) : parts.every(drawsOnlyAsWritten);
 }
 
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;

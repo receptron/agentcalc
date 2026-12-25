@@ -113,8 +113,10 @@ describe("letBoundParts", () => {
     assert.equal(letBoundParts(written(LET_MOST_NAMES + 1)), null);
   });
 
-  it("reads names past an error literal glued before them", () => {
-    assert.equal(letBoundParts("LET(x,1,IFERROR(#N/A/LET(x,1,x),0))"), null);
-    assert.deepEqual(letBoundParts("LET(x,1,#N/A/x)"), ["1", "#N/A/0"]);
+  it("splits no LET whose name scan passes over a call another scan reads", () => {
+    ["#N/A/", "A1:", "A1#", "A1!", "$", "1", ".", "[", "]"].forEach((before) =>
+      assert.equal(letBoundParts(`LET(x,RAND(),K(${before}LET(x,A2,x)))`), null, before),
+    );
+    assert.equal(letBoundParts("LET(x,1,#N/A/x)"), null);
   });
 });

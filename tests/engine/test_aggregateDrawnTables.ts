@@ -106,20 +106,6 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     [['AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))', 14]].forEach(([formula = "", expected = 0]) =>
       assert.equal(answer(`=${formula}`), expected, String(formula)),
     );
-    ["#N/A/LET(x,1,x)", "#N/A/ LET(x,1,x)"].forEach((hidden) =>
-      assert.deepEqual(
-        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,1,IFERROR(${hidden},RAND()*0)),IF(TRUE,"2",RAND()))`)),
-        { answer: 14, draws: 2 },
-        hidden,
-      ),
-    );
-    const hiddenLambda = "AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(#N/A/LAMBDA(x),x)))";
-    assert.deepEqual(
-      withScriptedDraws(SCRIPT, () => answer(`=${hiddenLambda}`)),
-      { answer: 12.8, draws: 2 },
-    );
-    // Spaced from the error, the uncalled LAMBDA is written as #VALUE! before the call, and the LET binds as LET does.
-    assertAsBound(["AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(#N/A/ LAMBDA(x),x)))", "LET(q,LET(x,RAND(),IFERROR(#N/A/ LAMBDA(x),x)),AGGREGATE(9,4,A1:A2,q))"]);
     // With these draws A1 bound as a reference answers 22; bound as a value it would answer 12.
     const offset = withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1,LET(x,A1,y,RAND(),OFFSET(x,RANDBETWEEN(0,2),0)))"));
     assert.deepEqual(offset, { answer: 22, draws: 4 });
@@ -187,5 +173,30 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     assert.equal(answer("=AGGREGATE(9,4,SEQUENCE(3),SEQUENCE(3))"), 12);
     assert.equal(answer("=AGGREGATE(9,6,A1:A4,SEQUENCE(1,1))"), answer("=SUM(A1:A4)+1"));
     assert.equal(answer("=AGGREGATE(2,6,SEQUENCE(3)/{1;0;1})"), 2);
+  });
+});
+
+describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
+  it("reads every argument as before beside a LET whose call or name follows an error, a range or a spill sign", () => {
+    ["#N/A/LET(x,1,x)", "#N/A/ LET(x,1,x)"].forEach((hidden) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,1,IFERROR(${hidden},RAND()*0)),IF(TRUE,"2",RAND()))`)),
+        { answer: 14, draws: 2 },
+        hidden,
+      ),
+    );
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(#N/A/LAMBDA(x),x)))")),
+      { answer: 12.8, draws: 2 },
+    );
+    // Spaced from the error, the uncalled LAMBDA is written as #VALUE! before the call, and the LET binds as LET does.
+    assertAsBound(["AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(#N/A/ LAMBDA(x),x)))", "LET(q,LET(x,RAND(),IFERROR(#N/A/ LAMBDA(x),x)),AGGREGATE(9,4,A1:A2,q))"]);
+    ["K(A1:LET(x,A2,x))", "K(A1:LAMBDA(x))", "K(A1:SPARKLINE({1,2}))", "K(A1:RAND(1))", "K(A1#/LET(x,1,x))"].forEach((hidden) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => withWorkbookDraw(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),${hidden}))`)),
+        { answer: [32, 2], draws: 2 },
+        hidden,
+      ),
+    );
   });
 });
