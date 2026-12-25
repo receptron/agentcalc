@@ -28,7 +28,6 @@ function deciding(args: string[], context: FunctionContext, reading: DecidingRea
   return (at) => {
     const arg = requiredArg(context, args, at);
     const kept = at === 0 ? takeCaughtArgument(context.currentCell, context.functionName, args) : undefined;
-    if (kept !== undefined && "thrown" in kept) throw kept.thrown;
     if (kept !== undefined) return scalarOf(kept.value);
     return keepingBlanks ? scalarOf(keepingBlanks(arg)) : context.evaluateFormula(arg);
   };

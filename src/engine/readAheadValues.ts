@@ -9,15 +9,12 @@
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
 
-/** An evaluation's outcome: its value, or what it threw. */
-export type Attempted = { value: FormulaValue } | { thrown: unknown };
-
-// `kept` and `attempts` are made on the first one kept: most readings keep none.
+// `kept` and `single` are made on the first one kept: most readings keep none.
 interface Scope {
   cell: CellCoordinates | undefined;
   argument: string;
   kept?: Map<string, FormulaValue[]>;
-  attempts?: Map<string, Attempted>;
+  single?: Map<string, FormulaValue>;
 }
 
 const scopes: Scope[] = [];
@@ -73,24 +70,25 @@ export function takeReadAhead(cell: CellCoordinates | undefined, key: string): {
   return value === undefined ? undefined : { value };
 }
 
-/** Keeps `attempted`, an evaluation read ahead for the cell being calculated by `call`, under `key` in the innermost scope
- *  when its argument is `call`: one per key, as a call written alike inside `call` cannot be `call` itself. */
-export function keepAttemptReadAhead(cell: CellCoordinates | undefined, key: string, attempted: Attempted, call: string): void {
+/** Keeps `value`, read ahead for the cell being calculated by `call`, under `key` in the innermost scope when its argument
+ *  is `call`: one per key, as a call written alike inside `call` cannot be `call` itself. */
+export function keepSingleReadAhead(cell: CellCoordinates | undefined, key: string, value: FormulaValue, call: string): void {
   const scope = scopes.at(-1);
   if (!cell || scope?.cell !== cell || scope.argument !== comparable(call)) return;
-  scope.attempts ??= new Map<string, Attempted>();
-  scope.attempts.set(key, attempted);
+  scope.single ??= new Map<string, FormulaValue>();
+  scope.single.set(key, value);
 }
 
-/** The evaluation kept under `key` in the innermost scope, the cell being calculated's, left kept; else undefined. */
-export function peekAttemptReadAhead(cell: CellCoordinates | undefined, key: string): Attempted | undefined {
+/** The value kept under `key` in the innermost scope, the cell being calculated's, left kept; else undefined. */
+export function peekSingleReadAhead(cell: CellCoordinates | undefined, key: string): { value: FormulaValue } | undefined {
   const scope = scopes.at(-1);
-  return cell && scope?.cell === cell ? scope.attempts?.get(key) : undefined;
+  const value = cell && scope?.cell === cell ? scope.single?.get(key) : undefined;
+  return value === undefined ? undefined : { value };
 }
 
-/** `peekAttemptReadAhead`, the evaluation taken now. */
-export function takeAttemptReadAhead(cell: CellCoordinates | undefined, key: string): Attempted | undefined {
-  const attempted = peekAttemptReadAhead(cell, key);
-  if (attempted !== undefined) scopes.at(-1)?.attempts?.delete(key);
-  return attempted;
+/** `peekSingleReadAhead`, the value taken now. */
+export function takeSingleReadAhead(cell: CellCoordinates | undefined, key: string): { value: FormulaValue } | undefined {
+  const kept = peekSingleReadAhead(cell, key);
+  if (kept !== undefined) scopes.at(-1)?.single?.delete(key);
+  return kept;
 }

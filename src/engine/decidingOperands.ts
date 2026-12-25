@@ -8,7 +8,7 @@ import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
 import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
-import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead, type Attempted } from "./readAheadValues";
+import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
 export interface NotedOperand {
@@ -39,6 +39,9 @@ export interface DecidingChoice {
   noted: NotedOperand[];
   wholeCall: (written: string) => { offset: number; call: string } | null;
 }
+
+/** An argument's evaluation: its value, or what it threw. */
+export type Attempted = { value: FormulaValue } | { thrown: unknown };
 
 /** Attempts the deciding arguments of a choice with `evaluate`, given each argument's text and place. The call operands an
  *  argument's own evaluation calculates are noted, and so is the argument itself when it is one call answering a table. */
@@ -91,8 +94,12 @@ export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: r
 
 /** For the call `call` taken element by element, each call operand's value its decision kept at that operand's place,
  *  taken now; undefined where none is, and for every operand unless the reader's argument is `call` itself. */
-export function takeHandedOperands(cell: CellCoordinates | undefined, call: string, operands: readonly ArrayOperand[]): (Attempted | undefined)[] | undefined {
+export function takeHandedOperands(
+  cell: CellCoordinates | undefined,
+  call: string,
+  operands: readonly ArrayOperand[],
+): (FormulaValue | undefined)[] | undefined {
   if (!readsAheadFor(cell, call)) return undefined;
   const lead = call.length - call.trimStart().length;
-  return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, keyOf(call.trim(), start - lead, text)) : undefined));
+  return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, keyOf(call.trim(), start - lead, text))?.value : undefined));
 }

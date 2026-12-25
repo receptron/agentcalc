@@ -21,7 +21,6 @@ import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
 import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
 import { caughtOperands } from "./caughtArgument";
-import type { Attempted } from "./readAheadValues";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -80,17 +79,16 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
 }
 
 /** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
-type HandedOperand = ArrayOperand & { handed?: Attempted };
+type HandedOperand = ArrayOperand & { handed?: FormulaValue };
 
 function operandTable({ kind, text, spreadDraw, handed }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
-  if (handed !== undefined && "thrown" in handed) throw handed.thrown;
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed?.value);
+  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
 }
 
@@ -273,15 +271,15 @@ const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolea
 
 /** Per operand, what a choice's decision handed it, else what a catcher's decision kept for it. */
 function eitherHanded(
-  byChoice: readonly (Attempted | undefined)[] | undefined,
-  byCatcher: readonly (Attempted | undefined)[] | undefined,
-): (Attempted | undefined)[] | undefined {
+  byChoice: readonly (FormulaValue | undefined)[] | undefined,
+  byCatcher: readonly (FormulaValue | undefined)[] | undefined,
+): (FormulaValue | undefined)[] | undefined {
   if (byChoice === undefined || byCatcher === undefined) return byChoice?.slice() ?? byCatcher?.slice();
-  return byChoice.map((handed, index) => handed ?? byCatcher[index]);
+  return byChoice.map((handed, index) => (handed !== undefined ? handed : byCatcher[index]));
 }
 
 /** `operands`, each with the value handed to it, where any is. */
-const withHanded = (operands: ArrayOperand[], handed: readonly (Attempted | undefined)[] | undefined): HandedOperand[] =>
+const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
   handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
 
 function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {

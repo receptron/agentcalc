@@ -28,8 +28,7 @@ import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 import { isDrawnTableExpression } from "../drawnTableExpression";
-import { keepDecidingOperands, notingAttempt, type NotedOperand } from "../decidingOperands";
-import type { Attempted } from "../readAheadValues";
+import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
 import { keepCaughtArgument } from "../caughtArgument";
 import { argumentStarts, wholeCallIn } from "../argumentStarts";
 

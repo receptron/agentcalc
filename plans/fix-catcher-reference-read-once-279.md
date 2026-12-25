@@ -15,16 +15,15 @@ What is PERMITTED, all else as before: the first argument of IFERROR or IFNA, wr
 call, where the fallback is a number or logical literal or empty (`IFERROR(x,)`), as the catcher's decision evaluated it, is handed to the catcher's own calculation of the same occurrence, in the
 same cell, under the reader's scope on that argument (`readAheadValues.ts`), as #572 hands an INDEX area on.
 
-- `readAheadValues.ts`: a scope also keeps an evaluation (`Attempted`: a value or what it threw), one per key, to be
-  peeked or taken.
-- `caughtArgument.ts` (new): keeps the catcher's first argument where it is one reference call and the evaluation
-  answered one value or threw (a table is taken element by element, as before); `caughtOperands` hands it to the
-  operand that is the whole first argument when the catcher is taken over its operands, leaving it kept;
-  `takeCaughtArgument` hands it to the handler.
+- `readAheadValues.ts`: a scope also keeps a single value per key, to be peeked or taken.
+- `caughtArgument.ts` (new): keeps the catcher's first argument where it is one reference call and its evaluation
+  answered one value, an error value included (a table is taken element by element, as before; a failure the decision
+  does not read as a value ends the decision before anything is kept); `caughtOperands` hands it to the operand that is
+  the whole first argument when the catcher is taken over its operands, leaving it kept; `takeCaughtArgument` hands it to
+  the handler.
 - `chosenArgument.ts` (`handingChosenOf`): records the first argument's evaluation and keeps it.
-- `arrayEvaluation.ts`: a handed operand may be a failure, thrown where the operand would have thrown.
-- `choosingHandler.ts`: the catcher's handler takes its kept first argument, throwing a kept failure, so IFERROR
-  catches it and IFNA passes it on as they would their own.
+- `arrayEvaluation.ts`: an operand takes what a choice's decision handed it, else what a catcher's decision kept.
+- `choosingHandler.ts`: the catcher's handler takes its kept first argument.
 
 `UNSETTLED` is unchanged: the catcher is still calculated as written; only the first argument's evaluation is shared.
 
