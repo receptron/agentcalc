@@ -51,6 +51,17 @@ function isWrittenReference(text: string): boolean {
   return isSoleReference(inner) && cells.split(":").every(isOnExcelGrid);
 }
 
+const WHOLE_NUMBER = /^\d+$/;
+
+/** Whether `text` is INDEX of a reference written on the grid at one or two positions written as whole numbers
+ *  (`INDEX(A11,1)`): a call answering part of that reference, or its error, without reading anything that may answer anew. */
+function isWrittenIndexReference(text: string): boolean {
+  const call = wholeCall(text);
+  if (call?.name !== "INDEX" || call.args.length < PAIR || call.args.length > PAIR + 1) return false;
+  const [reference = "", ...positions] = call.args;
+  return isWrittenReference(reference) && positions.every((position) => WHOLE_NUMBER.test(position.trim()));
+}
+
 /** Whether `text` is written as one value: a number, a text literal, a logical, or one cell. */
 function isWrittenScalar(text: string): boolean {
   const inner = stripOuterParens(text.trim()).trim();
@@ -120,7 +131,7 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   const [decider, ...rest] = call.args;
   const answers = rest.filter((_, at) => answersAt(at + 1, call.args.length));
   const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
-  if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
+  if (!answers.some((answer) => isWrittenReference(answer) || isWrittenIndexReference(answer)) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;

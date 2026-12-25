@@ -10,7 +10,7 @@ import { isHeldValueCall } from "./let-lambda";
 import { letAnswersOneValue } from "../letCalculation";
 import { cellsOf, isCellArray, scalarOf } from "../cellArray";
 import { blankElementsAsZero } from "../blankElement";
-import { chosenOf, handsDecidingOperands } from "./chosenArgument";
+import { chosenOf, followsToHandingChoice, handsDecidingOperands } from "./chosenArgument";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { ifOutcome, iferrorOutcome, ifnaOutcome, ifsOutcome } from "../choiceOutcome";
 import { choosingHandler } from "./choosingHandler";
@@ -35,7 +35,8 @@ function argValues(arg: string, context: FunctionContext, readsTable: TableReadi
   const text = arg.trim();
   // A choosing call one value decides reads as what it chooses, written in its place.
   const chosen = chosenOf(text, context);
-  if (chosen?.kind === "argument") return argValues(chosen.text, context, readsTable);
+  if (chosen?.kind === "argument")
+    return followsToHandingChoice(text, chosen.text) ? choiceArgValues(chosen.text, context, readsTable) : argValues(chosen.text, context, readsTable);
   if (chosen?.kind === "value") return directListValues(chosen.value);
   if (isSoleReference(text)) return referenceValues(text, context).filter(countsInRange);
   const readTable = readsTable(context);
