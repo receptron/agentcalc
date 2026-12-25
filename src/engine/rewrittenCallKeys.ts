@@ -34,11 +34,16 @@ function renaming(name: string, argsStr: string, rewritten: string): (key: strin
   if (after === null) return (key) => key;
   // Permitted: exactly the places the call's own keys are made with, spelled as `readAheadKey` spells them.
   const places = new Set(args.map((_, at) => String(at)));
-  const heads = new Set([name, caughtKeyName(name)].map(headOf));
+  // A catcher's kept first argument is keyed at its first place only (caughtArgument.ts).
+  const placesOf = new Map([
+    [headOf(name), places],
+    [headOf(caughtKeyName(name)), new Set(["0"])],
+  ]);
   const [tail, renamedTail] = [tailOf(args), tailOf(after)];
   return (key) => {
     const [keyName = "", at = "", ...rest] = key.split("\u0000");
-    return heads.has(keyName) && places.has(at) && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
+    const permitted = placesOf.get(keyName)?.has(at) === true;
+    return permitted && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
   };
 }
 

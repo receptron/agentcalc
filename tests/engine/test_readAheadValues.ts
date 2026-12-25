@@ -268,7 +268,12 @@ describe("a catcher's kept first argument carried over to the catcher rewritten 
   it("renames only the catcher's own key, at its first place, for the same catcher", () => {
     const rekey = rekeyedCall("IFERROR", ARGS, TO);
     assert.equal(rekey(fromKey), toKey);
-    assert.equal(rekey(fromKey.replace("\u00000\u0000", "\u00009\u0000")), fromKey.replace("\u00000\u0000", "\u00009\u0000"));
+    ["1", "9"].forEach((place) => {
+      const atPlace = fromKey.replace("\u00000\u0000", `\u0000${place}\u0000`);
+      assert.equal(rekey(atPlace), atPlace, place);
+    });
+    const ownAtOne = readAheadKey("IFERROR", ["INDEX(A1:A4,IF(RAND()<0.5,1,2))", "INDEX(A1:A4,1)"], 1);
+    assert.equal(rekey(ownAtOne), readAheadKey("IFERROR", ["INDEX(A1:A4,IF(RAND()<0.5,1,2))", "A1"], 1));
     assert.equal(rekeyedCall("IFNA", ARGS, TO)(fromKey), fromKey);
     const otherCaught = readAheadKey(caughtKeyName("IFNA"), ["INDEX(A1:A4,IF(RAND()<0.5,1,2))", "INDEX(A1:A4,1)"], 0);
     assert.equal(rekey(otherCaught), otherCaught);

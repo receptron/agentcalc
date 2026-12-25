@@ -150,6 +150,11 @@ describe("a catcher's first reference call answering no error is read once, what
     );
   });
 
+  it("keeps the catcher's shape: lifted over a table fallback, one value before a reference call", () => {
+    assert.deepEqual(drawnBelow("=ROWS(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,2,3)),{1;2}))", [HIGH, LOW]), answered(2, 1));
+    assert.deepEqual(drawnBelow("=ROWS(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,2,3)),INDEX(A1:A4,1)))", [HIGH, LOW]), answered(1, 1));
+  });
+
   it("an IFNA reads its first reference call once too", () => {
     assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,IF(RAND()>0.2,2,3)),INDEX(A1:A4,1)))", [HIGH, LOW]), answered(3, 1));
   });
