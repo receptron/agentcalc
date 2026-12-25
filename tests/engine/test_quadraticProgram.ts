@@ -340,6 +340,36 @@ describe("QUADPROG steps on to a row that misses the vertex its held rows define
   });
 });
 
+describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
+  it("takes a real move to a row through the vertex where x is a real move short of it", () => {
+    // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
+    const slope = 2 ** -14;
+    const bound = 1 + slope + 2 ** -47;
+    const program: QuadraticProgramSpec = {
+      ...spec(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [0, -1 - slope / 2],
+        [1, 0],
+        [3, 3],
+      ),
+      inequalities: {
+        coefficients: [
+          [-1, -slope],
+          [1, slope],
+          [0, -1],
+        ],
+        rhs: [-bound, bound, -1],
+      },
+    };
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "opposite rows");
+  });
+});
+
 describe(`QUADPROG over generated programs (seed ${SEED})`, () => {
   it("stays feasible, reaches the exact optimal value, and beats feasible points", () =>
     forTrials(SEED, TRIALS, (random) => {

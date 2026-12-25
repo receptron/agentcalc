@@ -193,10 +193,10 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   return "moved";
 }
 
-/** Whether `blocking` passes exactly through the vertex the rows held and released at x define. */
+/** Whether `blocking` passes exactly through the vertex the rows held and released at x define, x up to its rounding. */
 const meetsVertexOf = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare): boolean => {
   const rowAt = (index: number): VertexRow => problem.constraints[index] ?? { normal: [], rhs: Number.NaN };
-  return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x.length);
+  return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x);
 };
 
 /** The step to where `blocking` stops it, or in full; "unbounded" for a ray none stops. A step that moves x forgets
