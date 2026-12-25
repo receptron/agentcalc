@@ -31,6 +31,16 @@ describe("noteDirectOperands", () => {
     assert.deepEqual(noted, [{ place: 3, text: "SEQUENCE(1,1)", value: [[1]] }]);
   });
 
+  it("notes no one-cell table of a call with an argument it may be lifted over", () => {
+    ["SEQUENCE({2})", "SEQUENCE(A2)", "INDEX(A1:A2,{0})", "SEQUENCE(ROWS(A1))"].forEach((call) =>
+      assert.deepEqual(
+        notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand(call, 0)], [[[1]]], cell)),
+        [],
+        call,
+      ),
+    );
+  });
+
   it("notes nothing for another cell, other text, a later evaluation, one value, or no decision under way", () => {
     const other = { row: 1, col: 0 };
     assert.deepEqual(

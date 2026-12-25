@@ -14,7 +14,11 @@ The decision's own extra draw, the second, is #279's. The third is #228's.
 
 ## Change
 
-- `decidingOperands.ts`: a call operand, or a whole deciding argument, answering a table of any size is noted.
+- `decidingOperands.ts`: a call operand, or a whole deciding argument, answering a one-cell table is noted too when the
+  call is written with literal arguments only (`literalArgumentsCall.ts`). Such a call is lifted over nothing, so it
+  answers alike whether a one-cell table's shape is kept (the decision) or not (the taker's scalar read). A call with a
+  reference, array or call in an argument can differ: kept shape lifts `SEQUENCE({2})` to one cell, a scalar read
+  answers two rows.
 - `arrayEvaluation.ts`: an operand's value is noted as its call answered it, a one-cell array as that table
   (`OperandTable.value` holds it collapsed to its one value, `isArray` says it was a table), so the call taken element
   by element reads the handed value with the shape it would have calculated.
@@ -25,6 +29,8 @@ A one-cell error a call answers is collapsed to one value (`oneCellTables.ts`), 
 
 - The scalar fallback's draw (#228).
 - A one-cell call whose decision one value settles: nothing is kept, as before.
+- A one-cell call with a reference, array or call in an argument (`RANDARRAY(1,A2)` with A2 holding 1): calculated
+  again, as before.
 
 ## Verification
 
