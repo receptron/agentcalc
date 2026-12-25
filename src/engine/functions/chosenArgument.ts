@@ -19,12 +19,11 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
-import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
 import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
-import { isDrawnTable } from "../drawnTable";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -246,7 +245,7 @@ function isOneCall(text: string): boolean {
 function calledReference(text: string, context: FunctionContext): string | null {
   const [, name, argumentText] = REFERENCE_CALL.exec(text) ?? [];
   if (name !== undefined && argumentText !== undefined && isOneCall(text)) {
-    return resolvedCall(name, argumentText, context, (base) => baseNamedBy(base, context));
+    return resolvedCall(name, argumentText, context, (base) => referenceNamedBy(base, context));
   }
   return indexCallReference(text, context, "area");
 }
@@ -373,25 +372,3 @@ export const alikeReferenceOf =
 /** Whether `text` holds a choosing call handing a draw to a helper by name and can answer no reference as a whole
  *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
 export const holdsDrawnChoice = (text: string): boolean => holdsChoiceHandingDraw(text, isBuiltIn);
-
-/** The error code a base naming no reference answers where only a reference is taken: the error its whole value is,
- *  else #VALUE!. */
-function refusedBaseCode(base: string, context: FunctionContext): string {
-  const value = formulaValueOf(base, context);
-  return isSpreadsheetErrorValue(value) ? value.code : VALUE_ERROR.code;
-}
-
-/** The whole value of `text`, a failure as the error it is. */
-function formulaValueOf(text: string, context: FunctionContext): FormulaValue {
-  try {
-    return context.evaluateValue ? context.evaluateValue(text) : context.evaluateFormula(text);
-  } catch (failure) {
-    if (isFormulaError(failure)) return spreadsheetError(failure.display);
-    throw failure;
-  }
-}
-
-/** The reference a reference function's base names, as `referenceNamedBy` reads it; a drawn table (`isDrawnTable`),
- *  which names none, is calculated once and answers the error its value is, as it would bound by LET. */
-export const baseNamedBy = (base: string, context: FunctionContext): string | null =>
-  isDrawnTable(stripOuterParens(base.trim()).trim(), isBuiltIn) ? refusedBaseCode(base, context) : referenceNamedBy(base, context);

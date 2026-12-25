@@ -73,12 +73,21 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { failsSurely, indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { isDrawnTable } from "./drawnTable";
-import { handsDrawByName } from "./rangeErrorReads";
-import { computedRangeError, drawnTableReading, errorAtRangeArgument, type DrawnTableTests, namesMissingSheet, readsFirstAt } from "./rangeArguments";
+import { drawsRandomly } from "./rangeErrorReads";
+import {
+  computedRangeError,
+  drawnTableReading,
+  drawsOnlyInRangeTables,
+  errorAtRangeArgument,
+  type DeferredReading,
+  type RangeReading,
+  namesMissingSheet,
+  readsFirstAt,
+} from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -97,11 +106,16 @@ import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
 
-const DRAWN_TABLE_TESTS: DrawnTableTests = {
-  isDrawnTable: (inner) => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called)),
-  failsSurely,
-  handsDraw: handsDrawByName,
-};
+const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+
+/** The deferred reading of the call `name` written as `inlined`, before any reference call in it was resolved (which
+ *  may draw, or rewrite a draw away): only when it draws in its range places' drawn tables alone. */
+function deferredReadingOf(name: string, inlined: string, reading: RangeReading): DeferredReading | undefined {
+  const [, writtenName, argsStr] = inlined.trim().match(SIMPLE_CALL) ?? [];
+  if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
+  const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsRandomly, isDrawnTableText);
+  return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText) : undefined;
+}
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
 const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
@@ -349,7 +363,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
-        drawnTableReading(reading, DRAWN_TABLE_TESTS),
+        deferredReadingOf(normalizedFuncName, inlined, reading),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);

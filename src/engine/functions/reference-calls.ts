@@ -9,7 +9,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { closingBracket, keptRangeRead, resolvedCall, spilledReference, trimmedReference, trimRangeModes } from "../referenceCalls";
-import { argumentReading, baseNamedBy, referenceNamedBy } from "./chosenArgument";
+import { argumentReading, referenceNamedBy } from "./chosenArgument";
 import { mayNameReference } from "../rangeArguments";
 import { evaluatesAlike } from "../answersAlike";
 import { areaCount, unionPieces } from "../referenceAreas";
@@ -31,7 +31,7 @@ const referenceHandler =
   (name: string): FunctionHandler =>
   (args, context) =>
     cellsOf(
-      resolvedCall(name, args.join(","), context, (base) => baseNamedBy(base, context)),
+      resolvedCall(name, args.join(","), context, (base) => referenceNamedBy(base, context)),
       context,
     );
 
@@ -102,7 +102,7 @@ functionRegistry.register({
  *  #VALUE! for an anchor that names no reference. */
 const anchorArrayHandler: FunctionHandler = (args, context) => {
   const anchor = requiredArg(context, args, 0);
-  return cellsOf(spilledReference(baseNamedBy(anchor, context) ?? anchor, context), context);
+  return cellsOf(spilledReference(referenceNamedBy(anchor, context) ?? anchor, context), context);
 };
 
 functionRegistry.register({
