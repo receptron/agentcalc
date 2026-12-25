@@ -32,6 +32,8 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)),0,1)", [0, 2e-200]],
   ["=TAYLOR(LAMBDA(x,POWER(1E-200+x,2+x)),0,1)", [0, 2e-200]],
   ["=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)),0,3)", [0, 2e-200, 1, -459.01701859880916]],
+  // The plain route's slope here is finite but off in its fifth digit.
+  ["=TAYLOR(LAMBDA(x,(1E-160+x)^(2+x)),0,1)", [1e-320, 2e-160]],
   ["=TAYLOR(LAMBDA(x,(1E-160+x)^(2+x)),0,2)", [1e-320, 2e-160, 1]],
   ["=TAYLOR(LAMBDA(x,(1E-310+x)^(1+x)),0,2)", [1e-310, 1, -712.8013788281542]],
   ["=TAYLOR(LAMBDA(x,(1E-170-1E138*x)^(2+4E305*x)),0,1)", [0, -3.565757863235951e-32]],
@@ -66,6 +68,7 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
   it("declines a start in the normal doubles, which the plain route keeps", () => {
     assert.equal(underflowedVariablePower([1e-100, 1], [2, 1]), null);
     assert.equal(underflowedVariablePower([0.5, 1], [1, 1]), null);
+    assert.equal(underflowedVariablePower([2 ** -511, 1], [2, 1]), null);
   });
 
   it("declines an exponent starting where the factored route does not apply", () => {
