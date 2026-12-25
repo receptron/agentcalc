@@ -90,12 +90,22 @@ function deficientMatrix(random: Random): Matrix {
   });
 }
 
-/** Whether U's column `index` is the SVD's own direction A·vⱼ/σⱼ rather than a completion. */
+// A·vⱼ rounds each row's sum by up to its length times ε of Σ|aᵢₖvₖ|; this many times that allows for the division.
+const PRODUCT_ROUNDINGS = 4;
+// Where A·vⱼ/σⱼ's rounding passes this, it no longer names a direction, and the column is judged as a completion.
+const NAMED_DIRECTION = 1e-6;
+
+/** Whether U's column `index` is the SVD's own direction A·vⱼ/σⱼ rather than a completion, each entry within the
+ *  rounding of its row's product, which near σmax·ε is far past CLOSE. */
 function isComputed(matrix: Matrix, svd: Svd, index: number): boolean {
   const value = svd.values[index] ?? 0;
   if (!(value > 0)) return false;
   const v = column(svd.v, index);
-  return matrix.every((row, at) => Math.abs(dotOf(row, v) / value - (svd.u[at]?.[index] ?? 0)) <= CLOSE);
+  const rounding = (row: readonly number[]): number =>
+    (PRODUCT_ROUNDINGS * row.length * Number.EPSILON * row.reduce((sum, entry, at) => sum + Math.abs(entry * (v[at] ?? 0)), 0)) / value;
+  const allowances = matrix.map((row) => CLOSE + rounding(row));
+  if (!allowances.every((allowance) => allowance <= NAMED_DIRECTION)) return false;
+  return matrix.every((row, at) => Math.abs(dotOf(row, v) / value - (svd.u[at]?.[index] ?? 0)) <= (allowances[at] ?? 0));
 }
 
 /** A tall matrix of real entries whose last column repeats or triples its first: its σ below σmax·ε is rounding. */
@@ -176,6 +186,28 @@ describe("the SVD's completed left vectors", () => {
     before.forEach((unit) => assert.ok(Math.abs(dotOf(unit, completed)) <= CLOSE));
     // The first row's value is the smallest, so its coordinate has the largest residual.
     assert.ok(completed.every((value) => Math.abs(value) <= Math.abs(completed[0] ?? 0)));
+  });
+});
+
+describe("a direction resolved just below σmax·ε", () => {
+  // SVD_COMPLETION_SEED=834041's case 26: σ₂ sits just below σmax·ε, and A·v₂/σ₂ rounds 1E-11 from U's resolved column.
+  it("leave alone a direction just below σmax·ε that A·v/σ names only to its rounding", () => {
+    const matrix = [
+      [0.00048828125, 33554432, 0.00146484375],
+      [1.862645149230957e-9, 0.00000762939453125, 5.587935447692871e-9],
+      [9.313225746154785e-10, 0.0000152587890625, 2.7939677238464355e-9],
+    ];
+    const completions = completedColumns(matrix);
+    assert.equal(completions.length, 1);
+    completions.forEach(({ completed, before }) =>
+      assert.ok(
+        isLargestResidual(completed, before) ||
+          isLargestResidual(
+            completed.map((value) => -value),
+            before,
+          ),
+      ),
+    );
   });
 });
 
