@@ -131,8 +131,18 @@ function irlsWeightsIn(scaling: Scaling, model: GlmModel, weights: readonly numb
   const scaledWeights = shiftedIntoRange(bases.map((_, row) => weights[row] ?? 1));
   const weighted = shiftedIntoRange(scaledBases.scaled.map((base, row) => (scaledWeights.scaled[row] ?? 1) * base));
   const raised = scaling === "raised" ? raisedExponent(weighted.scaled) : 0;
-  return { scaled: scaledBy(weighted.scaled, raised), exponent: scaledBases.exponent + scaledWeights.exponent + weighted.exponent + raised };
+  const exponent = scaledBases.exponent + scaledWeights.exponent + weighted.exponent + raised;
+  return { scaled: scaling === "raised" ? raisedProducts(bases, scaledWeights, exponent) : weighted.scaled, exponent };
 }
+
+/** Each base times its shifted weight, divided by 2^exponent: the base scaled once, by the whole power less the
+ *  weight's own, so a mean the shifts toward the smallest double would round keeps its digits once raised. */
+const raisedProducts = (bases: readonly number[], weights: { scaled: number[]; exponent: number }, exponent: number): number[] =>
+  bases.map((base, row) => {
+    const weight = weights.scaled[row] ?? 1;
+    const weightPower = weight > 0 && Number.isFinite(weight) ? Math.floor(Math.log2(weight)) : 0;
+    return timesPowerOfTwo(base, weightPower + weights.exponent - exponent) * timesPowerOfTwo(weight, -weightPower);
+  });
 
 /** The inverse of a system formed from weights divided by 2^exponent, multiplied back; #NUM! when it is singular. */
 function unscaledInverse(system: Matrix, exponent: number): Read<Matrix> {

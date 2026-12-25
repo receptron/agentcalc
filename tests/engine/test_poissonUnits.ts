@@ -228,12 +228,15 @@ describe("POISSON.REG's closed forms in any units of x", () => {
 // A count whose slope is ln of it, in a column apart from one whose count is near the largest double.
 const TINY_APART = 1e-45;
 const APART_FROM_HUGE = 1e300;
+// A count whose mean the shifts toward the smallest double would round, beside one near the largest double.
+const NORMAL_APART = 1.5e-16;
+const APART_FROM_HUGE_NORMAL = 1e308;
 
 describe("POISSON.REG's scores apart in size, one per column", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'];
-  const apart = (count: number, scale: number): number[][] => [
+  const apart = (count: number, scale: number, huge = APART_FROM_HUGE): number[][] => [
     [count, scale, 0],
-    [APART_FROM_HUGE, 0, scale],
+    [huge, 0, scale],
     [1, 0, 0],
   ];
 
@@ -242,6 +245,21 @@ describe("POISSON.REG's scores apart in size, one per column", () => {
       BALANCED_UNITS.forEach((scale) => {
         const slope = Number(row(spilledBeside(`=${formula}`, apart(TINY_APART, scale)), "x1")[1]);
         assert.ok(isNear(slope * scale, Math.log(TINY_APART)), `${formula} at ${scale}: ${slope}`);
+      }),
+    ));
+
+  it("answers each column's closed slope and SE where one count's mean is normal and the other's near the largest double", () =>
+    formulas.forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => {
+        const table = spilledBeside(`=${formula}`, apart(NORMAL_APART, scale, APART_FROM_HUGE_NORMAL));
+        [
+          ["x1", NORMAL_APART],
+          ["x2", APART_FROM_HUGE_NORMAL],
+        ].forEach(([label = "", count = Number.NaN]) => {
+          const [slope = Number.NaN, error = Number.NaN] = row(table, String(label)).slice(1, 3).map(Number);
+          assert.ok(isNear(slope * scale, Math.log(Number(count))), `${formula} ${label} at ${scale}: ${slope}`);
+          assert.ok(isNear(error * scale * Math.sqrt(Number(count)), 1), `${formula} ${label} at ${scale}: ${error}`);
+        });
       }),
     ));
 
