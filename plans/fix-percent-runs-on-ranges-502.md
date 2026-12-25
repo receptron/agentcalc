@@ -11,15 +11,17 @@ deep as the run, which the evaluator reads by recursion.
 A run of `%` is decided once, at its first `%`, from the operand there. It divides one bracket once per `%` when that
 operand holds a `:` only inside a well-formed call or group of its own (`SUM(A2:A3)`, `(A1:A2+1/100)`), or is a whole
 reference (`A1:A2`, `S!A1:B2`, `A1:A2:B3`, `(A1):(B2)`, read by `wholeReference`). A range chain of any other shape
-(`(A1):(3)`, `INDEX(…):A2`) and a malformed one (`:1`, `SUM(:1)`, `A1::B2`) keep a bracket per `%`.
+(`(A1):(3)`, `INDEX(…):A2`) and one with a `:` that has nothing on one side (`:1`, `SUM(1,:A2)`, `A2:`, `A1::B2`) keep a bracket per
+`%`.
 
 Division runs left to right, each step rounding as the nested form did, element by element on a range.
 
 ## Change
 
 - `percentOperator.ts`: `percentAsDivision` keeps the run's decision (`PercentRun`), made by `isFlatRunOperand` at the
-  run's first `%`; a later `%` of a flat run divides inside the bracket the one before wrote. Deciding once also keeps
-  a long nested run from rescanning its brackets.
+  run's first `%`; a later `%` of a flat run divides inside the bracket the one before wrote. A `%` that wraps
+  more than the bracket before it ends the flat form, and the rest of the run nests as before. The run is classified
+  once rather than at every `%`; each `%` still scans the text before it.
 - `tests/engine/test_percentRuns.ts`: `A1:B2%%` is now one bracket.
 
 ## Verification

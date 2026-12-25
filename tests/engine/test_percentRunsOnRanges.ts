@@ -1,6 +1,6 @@
 // A run of postfix `%` on an operand holding a range is one bracket too when the operand is a whole reference or holds its
 // ranges inside a call or group of its own: `=SUM(A2:A3)` followed by a thousand `%` overflowed the stack (#ERROR!, #502).
-// A range chain of any other shape, a malformed one most of all, keeps a bracket per `%`.
+// A range chain of any other shape, or a `:` with nothing on one side, keeps a bracket per `%`.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -34,13 +34,20 @@ describe("a % run on an operand holding a range", () => {
     assert.equal(percentAsDivision("INDEX(A1:B2,1,0):A2%%"), "((INDEX(A1:B2,1,0):A2/100)/100)");
     assert.equal(percentAsDivision("SUM(:1)%%"), "((SUM(:1)/100)/100)");
     assert.equal(percentAsDivision("A1::B2%%"), "((A1::B2/100)/100)");
+    assert.equal(percentAsDivision("A2:%%"), "((A2:/100)/100)");
+    assert.equal(percentAsDivision("SUM(A2:)%%"), "((SUM(A2:)/100)/100)");
+    assert.equal(percentAsDivision("SUM(1,:A2)%%"), "((SUM(1,:A2)/100)/100)");
   });
 
   it("decides a run at its first %, from the operand there", () => {
     assert.equal(percentAsDivision("(:1/100)%%"), "(((:1/100)/100)/100)");
     assert.equal(percentAsDivision("A1:A2% %%"), "((A1:A2/100)/100/100)");
+    assert.equal(percentAsDivision("A1:#N/A%%%"), "((A1:(#N/A/100)/100)/100)");
+    assert.equal(percentAsDivision('SUM("a:","(:")%%'), '(SUM("a:","(:")/100/100)');
   });
+});
 
+describe("a % run on a range's answer", () => {
   it("answers a run of thousands, which overflowed the stack", () => {
     assert.deepEqual(valuesOn([{ name: "S", data: [[1], [2]] }], [`=SUM(S!A1:A2)${percents(LONG_RUN)}`, `=1+SUM(S!A1:A2)${percents(LONG_RUN)}`]), [0, 1]);
     assert.deepEqual(spilledBlockBeside(`=A1:A2${percents(LONG_RUN)}`, [[1], [2]]), [[0], [0]]);

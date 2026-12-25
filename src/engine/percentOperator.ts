@@ -140,12 +140,13 @@ function hasTopLevelColon(plain: string): boolean {
   });
 }
 
-// A `:` with no operand on one side (`:1`, `(:1)`, `A1::B2`) makes the range malformed.
+// A `:` with nothing on one side (`:1`, `SUM(1,:A2)`, `A2:`, `A1::B2`) marks a range the rewrite keeps nested.
 const MALFORMED_COLON = /(^|[(,:])\s*:|:\s*($|[),])/;
 
 /** Whether a `%` run may divide its operand inside one bracket: the operand, read where the run starts, holds a `:` only
  *  inside a well-formed call or group of its own, or is a whole reference (`A1:A2`, `A1:A2:B3`); a range chain of any
- *  other shape, a malformed one most of all, keeps one bracket per `%`, the form its answer or leftover text was read in. */
+ *  other shape, or with a `:` that has nothing on one side, keeps one bracket per `%`, the form its answer or leftover
+ *  text was read in. */
 function isFlatRunOperand(operand: string, plainOperand: string): boolean {
   if (!hasTopLevelColon(plainOperand)) return !MALFORMED_COLON.test(plainOperand);
   return wholeReference(formulaTokens(operand)) !== null;
@@ -169,7 +170,8 @@ function withPercentApplied(text: string, followsPercent: boolean, run: PercentR
   if (start === -1) return `${text}%`;
   if (followsPercent && run.flat && isPercentBracket(text, plain, start)) return `${text.slice(0, -1)}${PERCENT_CLOSE}`;
   const end = text.trimEnd().length;
-  if (!followsPercent) run.flat = isFlatRunOperand(text.slice(start, end), plain.slice(start, end));
+  // A `%` that wraps more than the bracket before it ends the run's flat form: the rest nests as it did.
+  run.flat = !followsPercent && isFlatRunOperand(text.slice(start, end), plain.slice(start, end));
   return `${text.slice(0, start)}(${text.slice(start, end)}${PERCENT_CLOSE}`;
 }
 
