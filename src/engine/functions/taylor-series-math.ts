@@ -168,7 +168,7 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; lost: b
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
-    const inRange = Number.isFinite(plainSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
+    const inRange = Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
     return inRange && !lostBitsBelowNormal(a, steps, k, r);
   };
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
@@ -179,7 +179,7 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; lost: b
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
  *  any loss, however small, takes the exact route. */
-function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
+export function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
   return indices(k).some((i) => {
     const j = i + 1;
     const [weight, term, earlier] = [shiftedWeight(r, j, k), at(a, j), at(p, k - j)];
@@ -304,8 +304,9 @@ function weightsKeepPrecision(a: Series, p: readonly number[], k: number, r: num
   return plainComparison(weights) ?? scaledComparison(a, p, k, r, weights);
 }
 
-const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => shiftedWeight(r, j, k) * at(a, j) * at(p, k - j));
-const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
+export const powerStepSum = (a: Series, p: readonly number[], k: number, r: number): number =>
+  sum(1, k, (j) => shiftedWeight(r, j, k) * at(a, j) * at(p, k - j));
+const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => powerStepSum(a, p, k, r) / (k * at(a, 0));
 
 const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
 

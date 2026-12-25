@@ -53,6 +53,14 @@ const RECOVERED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,POWER(x,2)*1E300),1E-160,1)", [1e-20, 2e140]],
   ["=TAYLOR(LAMBDA(x,(1E-160+x^3)^2*1E300),0,1)", [1e-20, 0]],
   ["=TAYLOR(LAMBDA(x,(1E-200+x)^2*1E300),0,1)", [1e-100, 2e100]],
+  ["=TAYLOR(LAMBDA(x,x^5*2^1000),2^(-215),1)", [2 ** -75, 5 * 2 ** 140]],
+  ["=TAYLOR(LAMBDA(x,POWER(x,5)*2^1000),2^(-215),1)", [2 ** -75, 5 * 2 ** 140]],
+  ["=TAYLOR(LAMBDA(x,(x*(1-1E-15))^5*2^1000),2^(-215),1)", [2.6469779601696753e-23, 6.968982874540785e42]],
+  ["=TAYLOR(LAMBDA(x,x^3/x),1E-200,1)", [0, 2e-200]],
+  ["=TAYLOR(LAMBDA(x,POWER(x,3)/x),1E-200,1)", [0, 2e-200]],
+  ["=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*x)^2*2^1000),0,1)", [1, 2 ** -75]],
+  ["=TAYLOR(LAMBDA(x,POWER(2^(-500)+2^(-576)*x,2)*2^1000),0,1)", [1, 2 ** -75]],
+  ["=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*(1-2^(-52))*x)^2*2^1000),0,1)", [1, 2 ** -75 * (1 - 2 ** -52)]],
   ["=TAYLOR(LAMBDA(x,(1E100*x+1E-200*x^2)^3),0,5)", [0, 0, 0, 1e300, 3, 3e-300]],
   ["=TAYLOR(LAMBDA(x,POWER(1E100*x+1E-200*x^2,3)),0,5)", [0, 0, 0, 1e300, 3, 3e-300]],
   ["=TAYLOR(LAMBDA(x,(1E100+1E-150*x+(1E-200*x^2)*1E-200)^2*1E100),0,2)", [1e300, 2e50, 3e-200]],
@@ -92,6 +100,9 @@ const UNCHANGED: [string, number[]][] = [
     "=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1E300+1E300*x+1E284*(x^2+x^3+x^4+x^5+x^6))),0,7)",
     [1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 0, -5e-316],
   ],
+  ["=TAYLOR(LAMBDA(x,(2^(-300)+2^(-530)*x-2^(-761)*(1-2^(-50))*x^2)^2),0,2)", [2 ** -600, 2 ** -829, 0]],
+  // The plain route cancels two normal terms to 0 at x⁴, where the exact coefficient is 2^−1080: an ordinary cancellation.
+  ["=TAYLOR(LAMBDA(x,(1+2^(-240)*x+2^(-540)*x^2)^2*2^1000),0,4)", [2 ** 1000, 2 ** 761, 2 ** 520, 2 ** 221, 0]],
 ];
 
 // The bounds are independent, so a cancellation between correlated tiny terms cannot be vouched for.
@@ -105,6 +116,9 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,(x*x-x*x+1E-180*1E-180)*1E300*1E60),1E-170,1)",
   // q₂'s numerator cancels to a subnormal beside the term 1E-215·q₀, which underflowed.
   "=TAYLOR(LAMBDA(x,(3E-284+7E-288*x+6.999999999996999E-304*x^2)/(1E-124+1E-140*x+1E-215*x^2)),0,2)",
+  // x²'s exact 2^−1110 rounds to 0 and its bound, about 2^−1109 wide, cannot vouch for it once lifted.
+  "=TAYLOR(LAMBDA(x,(2^(-300)+2^(-530)*x-2^(-761)*(1-2^(-50))*x^2)^2*2^1000),0,2)",
+  "=TAYLOR(LAMBDA(x,POWER(2^(-300)+2^(-530)*x-2^(-761)*(1-2^(-50))*x^2,2)*2^1000),0,2)",
 ];
 
 interface ReferenceCase {
