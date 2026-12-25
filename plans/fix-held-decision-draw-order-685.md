@@ -14,8 +14,8 @@ formula reads before anything else (`leadingDraw`): written first, signs and bra
 argument of SUM, PRODUCT, MAX, MIN, AVERAGE or ABS written there, through such calls. A draw inside an expression in
 that argument is not taken, so the aggregate's reading of a scalar stays. It is held only when the formula, that draw and the held decisions written as 0, draws nothing else by
 `drawsNothing`, and the formula as written (`mayLead`) names no sampler (a handed or shadowed one escapes
-`drawsNothing`; a seeded one is declined too), writes no union (its areas spread as arguments may take the call past
-its count), and reads no value held by an earlier pass. `withDecisionsHeld` holds its
+`drawsNothing`; a seeded one is declined too), groups no list in brackets (a union, computed areas too, spread as arguments may take the call
+past its count), and reads no value held by an earlier pass. `withDecisionsHeld` holds its
 value as LET binds it, ahead of the deciders.
 
 Any other expression keeps main's holding, decisions alone. "Formula" here is each expression passed to

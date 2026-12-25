@@ -26,6 +26,7 @@ describe("a choice decided by a draw after a direct draw", () => {
       ["SUM(RAND(),IF(IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),A1,A2))", "LET(r,RAND(),d,IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),SUM(r,IF(d,A1,A2)))"],
       ["RAND()+INDEX(IF(RAND()<0.5,A1,B1),1)", "LET(r,RAND(),d,RAND()<0.5,r+INDEX(IF(d,A1,B1),1))"],
       ["SUM(RAND(),ISBLANK(IF(RANDBETWEEN(1,100)>50,A11,A1)))", "LET(r,RAND(),d,RANDBETWEEN(1,100)>50,SUM(r,ISBLANK(IF(d,A11,A1))))"],
+      ["LET(x,SUM(RAND(),IF(RANDBETWEEN(1,100)>50,A1,A2)),x)", "LET(x,LET(r,RAND(),d,RANDBETWEEN(1,100)>50,SUM(r,IF(d,A1,A2))),x)"],
       ["SUM(RANDARRAY(2),IF(RAND()<0.5,A1,A2))", "LET(r,RANDARRAY(2),d,RAND()<0.5,SUM(r,IF(d,A1,A2)))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
@@ -69,6 +70,10 @@ describe("decisionSpans", () => {
     assert.deepEqual(held("SUM(RAND(),IF(RAND()<0.5,A1,B1))"), ["RAND()", "IF(RAND()<0.5,A1,B1)"]);
     assert.deepEqual(held("-ABS(RANDBETWEEN(1,9))+IF(RAND()<0.5,A1,B1)"), ["RANDBETWEEN(1,9)", "IF(RAND()<0.5,A1,B1)"]);
     assert.deepEqual(held("SUM( (RANDARRAY(2)) ,IF(RAND()<0.5,A1,B1))"), ["RANDARRAY(2)", "IF(RAND()<0.5,A1,B1)"]);
+    ["PRODUCT", "MAX", "MIN", "AVERAGE"].forEach((reader) =>
+      assert.deepEqual(held(`${reader}(RAND(),IF(RAND()<0.5,A1,B1))`), ["RAND()", "IF(RAND()<0.5,A1,B1)"], reader),
+    );
+    assert.deepEqual(held("SUM(MAX(ABS(RAND())),IF(RAND()<0.5,A1,B1))"), ["RAND()", "IF(RAND()<0.5,A1,B1)"]);
   });
 
   it("holds the decisions alone where anything else in the formula draws, or a draw is not read first", () => {
@@ -91,6 +96,7 @@ describe("decisionSpans", () => {
       "SUM(RAND(),LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
       "SUM(RANDBETWEEN(1,100+0*REDUCE(1,{1},LHS)),IF(RAND()<0.5,A1,B1))",
       "SUM(RAND(),(A1,A2),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),(OFFSET(A1,0,0),A2),IF(RAND()<0.5,A1,B1))",
       "SUM(RANDBETWEEN(1,10+RAND()),IF(RAND()<0.5,A1,B1))",
       "SUM(RAND(),ROWS(LHS(1,3,7)),IF(RAND()<0.5,A1,B1))",
     ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
@@ -111,6 +117,6 @@ describe("decisionSpans", () => {
   });
 
   it("holds no direct draw without a decision", () => {
-    assert.deepEqual(held("SUM(RAND(),RANDBETWEEN(1,9))"), []);
+    assert.deepEqual(held("SUM(RAND(),IF(TRUE,A1,A2))"), []);
   });
 });

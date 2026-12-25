@@ -21,7 +21,6 @@ import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isOnExcelGrid } from "./excelGrid";
 import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
-import { writesUnion } from "./unionArguments";
 import { splitSheetReference } from "./sheetReference";
 import type { FormulaValue } from "./types";
 
@@ -178,11 +177,12 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
 }
 
 /** Whether a leading draw may be held in `formula`: it reads no value an earlier pass held, which may have drawn first;
- *  names no sampler, which a helper handed it or a later LET name hides from `drawsNothing`; and writes no union, whose
- *  areas spread as arguments may take a call past the count it takes, failing before it reads its first. */
+ *  names no sampler, which a helper handed it or a later LET name hides from `drawsNothing`; and groups no list in
+ *  brackets, a union whose areas (computed ones too) spread as arguments may take a call past the count it takes,
+ *  failing before it reads its first. */
 function mayLead(formula: string): boolean {
   const blanked = blankedLiterals(formula);
-  return !blanked.toUpperCase().includes(`${HELD_VALUE}(`) && !NAMES_SAMPLER.test(blanked) && !writesUnion(formula);
+  return !blanked.toUpperCase().includes(`${HELD_VALUE}(`) && !NAMES_SAMPLER.test(blanked) && !groupsList(blanked);
 }
 
 /** `formula` with each of `spans` (in order, apart) written as 0. */
@@ -194,6 +194,24 @@ const drawsNothing = (text: string, reader: DecisionReader): boolean =>
   evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
 
 const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "i");
+
+const OPEN = /\(/g;
+
+/** Whether `blanked` (literals blanked) has a bracket that is no call's holding a comma outside its inner brackets and
+ *  arrays. */
+const groupsList = (blanked: string): boolean =>
+  Array.from(blanked.matchAll(OPEN), (match) => match.index).some((open) => !followsNameCharacter(blanked, open) && holdsComma(blanked, open));
+
+/** Whether the bracket opened at `open` holds a comma at its own depth. */
+function holdsComma(blanked: string, open: number): boolean {
+  const close = closingBracket(blanked, open);
+  const depth = { value: 0 };
+  return [...blanked.slice(open + 1, close < 0 ? blanked.length : close)].some((char) => {
+    if ("({".includes(char)) depth.value += 1;
+    if (")}".includes(char)) depth.value -= 1;
+    return char === "," && depth.value === 0;
+  });
+}
 
 const DIRECT_DRAWS = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
 
