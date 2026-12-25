@@ -12,7 +12,8 @@ never tried.
 
 - Where the exact series can be formed (a start whose power is normal or formed exactly, `startPowerIsExact`, and
   every input finite), `powerFromNonzero` forms it for a series that is not lost too, and `keptOrExact` keeps each
-  plain coefficient within 2^−40 of a finite exact coefficient, replacing the others. A coefficient the plain route
+  plain coefficient within 2^−40 of a finite exact coefficient, replacing the others. A lost series still takes the
+  exact series throughout. A coefficient the plain route
   already got right keeps its value bit for bit; an exact one that overflows is no reference, so it stands (`#NUM!`).
 - A first draft estimated each step's cancellation instead (Σ|terms| against the sum). Review showed what an estimate
   misses: errors carried through successive mild cancellations, a rounded weight r + 1 multiplied by a cancellation,
@@ -20,6 +21,14 @@ never tried.
   exact series per power that can form one.
 - A start whose power is subnormal, not formed exactly, with a fractional exponent is not covered: neither route is
   exact there. Filed as #740.
+
+## Changed answers
+
+The exact series is that of the input doubles. Existing expectations that move: `(SQRT(4+(x+1.5)^2))^2` at 0.97
+shows its residual at x³ (the formula's 0 held only before rounding); `(1E-150+2E-8*x-2E134*x^2)^2`'s x² and
+`(1+x+1E-18*x^2)^2`'s x⁴ take the exact values; `(1E30+1E-209*x+1E60*x^3)^5` answers 3E−297 at x⁵ where #618 refused
+it; `(1+x^25+0.35*x^50)^0.3`'s x⁵⁰ is the residual of the doubles 0.3 and 0.35. Each was checked against the input
+doubles' exact expansion (Fractions, or mpmath for the fractional power).
 
 ## Tests
 

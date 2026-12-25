@@ -166,7 +166,8 @@ describe("the plain recurrence answers wherever its weights keep their precision
     // A weight that rounds to 0 at order 2 (main 0); order 3 is correctly rounded either way.
     assert.equal(powerSeries([1, 1.3, 0, 0.3661666666666667], 1 + 2 ** -52)?.[3], 0.3661666666666667);
     const late = Array.from({ length: 51 }, (_, k) => (k === 0 || k === 25 ? 1 : k === 50 ? 0.35 : 0));
-    assert.equal(powerSeries(late, 0.3)?.[50], 0);
+    // r·a₅₀ + r(r − 1)/2·a₂₅² from the doubles 0.3 and 0.35, which cancel to the exact 0 only as decimals.
+    assert.equal(powerSeries(late, 0.3)?.[50], -8.326672684688674e-18);
   });
 });
 

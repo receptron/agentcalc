@@ -60,6 +60,13 @@ describe("TAYLOR of a power whose Miller recurrence cancels (#651)", () => {
     assert.equal(powerSeries([0.1, 10, 0.3, 0, 0], 2)?.[4], 0.09000000000002117);
   });
 
+  // A subnormal or 0 exact coefficient is a reference too: x⁴ of the first is the smallest subnormal, where the plain
+  // route answered 0; x⁵ of the second, past the square's degree, is 0, where it answered about −1.7E−11.
+  it("takes a subnormal or zero exact coefficient over a plain one off it", () => {
+    assert.equal(powerSeries([2 ** 200, 1, 2 ** -537, 0, 0], 2)?.[4], Number.MIN_VALUE);
+    assert.equal(powerSeries([0.1, 30, 0.3, 0, 0, 0], 2)?.[5], 0);
+  });
+
   // Each cancellation carries the errors of the steps before it, so a series whose every step cancels mildly drifts
   // past the limit (19.20529211068023 at x²⁰ of the first); the weight r + 1 rounds and a cancellation multiplies that
   // (the second); and a step whose terms are subnormal rounds its comparison to 0 = 0.
