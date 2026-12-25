@@ -161,3 +161,23 @@ describe("INDEX over a union with an array of positions and an area that does no
     assert.deepEqual(drawnBelow(`=INDEX(${UNION},2,1,${DRAWN_AREA})`, [HIGH]), { answer: [[4]], draws: 1 });
   });
 });
+
+describe("OFFSET moving from an INDEX whose area or position draws", () => {
+  const picked = `INDEX(${UNION},1,1,${DRAWN_AREA})`;
+  it("moves from the cell the one draw picked", () => {
+    assert.deepEqual(drawnBelow(`=OFFSET(${picked},0,0)`, [HIGH, LOW]), { answer: [[3]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=OFFSET(${picked},0,0)`, [LOW, HIGH]), { answer: [[1]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=SUM(OFFSET(${picked},0,0,2))`, [HIGH, LOW]), { answer: [[7]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=OFFSET(INDEX(A1:A4,${DRAWN_AREA}),0,0)`, [HIGH, LOW]), { answer: [[2]], draws: 1 });
+  });
+  it("answers the error the one draw picked", () => {
+    assert.deepEqual(drawnBelow(`=OFFSET(INDEX(${UNION},1,1,IF(RAND()<0.5,1,3)),0,0)`, [HIGH, LOW]), { answer: [["#REF!"]], draws: 1 });
+  });
+  it("is read as that one reference by a function reading the reference", () => {
+    assert.deepEqual(drawnBelow(`=ROW(OFFSET(${picked},0,0))`, [HIGH, LOW]), { answer: [[3]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=CELL("address",OFFSET(${picked},0,0))`, [HIGH, LOW]), { answer: [["$A$3"]], draws: 1 });
+  });
+  it("two OFFSET calls written alike draw once each", () => {
+    assert.deepEqual(drawnBelow(`=OFFSET(${picked},0,0)+OFFSET(${picked},0,0)*10`, [HIGH, LOW]), { answer: [[13]], draws: 2 });
+  });
+});
