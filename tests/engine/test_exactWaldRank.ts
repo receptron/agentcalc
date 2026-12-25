@@ -131,7 +131,7 @@ describe("a robust Wald block singular past the exact Wald F's budget (#643)", (
     });
   });
 
-  it("still answers the doubles' F for a full-rank block past the budget", () => {
+  it("answers a full-rank block past the budget from the score sums, and the doubles' F only without them", () => {
     const [k = 0] = PAST_BUDGET_SIZES;
     const residuals = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => Math.sin(i + 1));
     const covariance = robustCovariance(cosineDesign(k, PAST_BUDGET_ROWS), residuals, false, "hc0");
@@ -139,8 +139,11 @@ describe("a robust Wald block singular past the exact Wald F's budget (#643)", (
     const exactWald = exactWaldOf(covariance);
     assert.ok(exactWald);
     const coefficients = Array.from({ length: k }, (_, j) => 1 + j);
-    assert.equal(exactWaldF(exactWald, coefficients, 0), null);
-    assert.equal(typeof waldF(coefficients, covariance, 0), "number");
+    const exact = exactWaldF(exactWald, coefficients, 0);
+    assert.equal(typeof exact, "number");
+    assert.equal(waldF(coefficients, covariance, 0), exact);
+    assert.equal(exactWaldF({ ...exactWald, sums: null }, coefficients, 0), null);
+    assert.equal(typeof waldF(coefficients, Object.assign([...covariance], { exactWald: { ...exactWald, sums: null } }), 0), "number");
   });
 
   it("answers #NUM! for PANELOLS whose repeated rows' residuals cancel, past the budget", () => {
@@ -213,7 +216,7 @@ describe("which rows and coordinates the span reads, and where it stops", () => 
         [0n, 0n, 1n],
       ],
     };
-    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };
+    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span, sums: null };
     assert.equal(exactWaldF(wald, [1, 1], 1), null);
     assert.ok(isSpreadsheetErrorValue(exactWaldF(wald, [1, 1], 0)));
   });
@@ -228,7 +231,7 @@ describe("which rows and coordinates the span reads, and where it stops", () => 
       ],
     };
     assert.equal(isTestedBlockSingular(span, 0, 2), null);
-    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };
+    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span, sums: null };
     assert.equal(exactWaldF(wald, [1, 1], 0), null);
   });
 });
