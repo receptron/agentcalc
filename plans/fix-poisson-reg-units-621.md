@@ -27,6 +27,8 @@ Poisson with the log link, gives it:
   stand, formed in scaled arithmetic and divided by the weights' power of two once at the end (`countScores`), so no
   term is lost before the sum, whether near the smallest double or beside a count near the largest, and the power
   does not overflow first; its means are the doubles e^η rounds to, and nothing finer is promised;
+- the rows fitted as given, not merged by repeated x (`fittedRows`): a merged count rounds away a far smaller one
+  beside it, and x times its multiplicity rounds the score's terms, which huge counts magnify;
 - the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared (over √μ where that ratio passes the doubles), so huge counts and tiny means do not overflow them;
 - equal counts through a constant column answered exactly, with those counts as the means, where IRLS's rounding is
   many standard errors.
