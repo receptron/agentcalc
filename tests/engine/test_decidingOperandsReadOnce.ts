@@ -166,6 +166,8 @@ const READERS = [
   "=COUNTA(_)",
   "=SUBTOTAL(3,_)",
   "=SUBTOTAL(103,_)",
+  "=ROW(_)",
+  "=COLUMN(_)",
   "=_",
 ];
 
