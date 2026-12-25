@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { underflowedVariablePower } from "../../src/engine/functions/taylor-variable-power-math.ts";
 import { expSeries, lnSeries, multiplySeries, scaleSeries, subtractSeries } from "../../src/engine/functions/taylor-series-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
+import { exact, scaledPart } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
@@ -22,9 +23,9 @@ const ROUTE_TOLERANCE = 2 ** -36;
 const SUBNORMAL_STEP = 2 ** -1074;
 const LONGEST = 6;
 // Powers of two the base starts below its unshifted series: past half the normal doubles' smallest exponent, so its
-// square leaves them, and short of where the base's own coefficients would.
+// square leaves them, and short of where the shifted answer falls below the subnormal grid and checks nothing.
 const FIRST_SHIFT = 512;
-const SHIFTS = 480;
+const SHIFTS = 24;
 const START_POWER = 2;
 
 const REFERENCE: [string, number[]][] = [
@@ -51,18 +52,15 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
     it(formula, () => checkReference(formula, expected));
   });
 
-  // Each would answer 0, 2E−200 on the scaled route: a power another rule reads, which a division would lift; a nonzero
-  // centre, which shifts the series with a rounding; a base a rounded quotient formed; a parameter spelled POWER.
+  // Each keeps the plain route's zeros: a power another rule reads, which a division would lift; a nonzero centre, which
+  // shifts the series with a rounding; a base a rounded quotient formed; a parameter spelled POWER.
   [
     "=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)/1E-300),0,1)",
     "=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)),1E-300,1)",
     "=TAYLOR(LAMBDA(x,(1E-200+x/1.1)^(2+x)),0,1)",
     "=TAYLOR(LAMBDA(power,POWER(1E-200+power,2+power)),0,1)",
   ].forEach((formula) => {
-    it(`leaves ${formula} to the plain route`, () => {
-      const answer = spilledColumnBeside(formula, [[0]]);
-      assert.ok(!isNumbers(answer) || answer[1] !== 2e-200, `${formula}: ${JSON.stringify(answer)}`);
-    });
+    it(`leaves ${formula} to the plain route`, () => assert.deepEqual(spilledColumnBeside(formula, [[0]]), [0, 0]));
   });
 
   it("declines a start in the normal doubles, which the plain route keeps", () => {
@@ -74,13 +72,26 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
     assert.equal(underflowedVariablePower([1e-200, 1], [2.5, 1]), null);
     assert.equal(underflowedVariablePower([1e-200, 1], [3, 1]), null);
   });
+
+  // The first's slope cancels on the route, so its bound does not vouch for it; the second's x² is past the largest double.
+  it("declines a series the route cannot vouch for or that leaves the doubles", () => {
+    assert.equal(underflowedVariablePower([1e-310, 7.13801378828152e-307], [1, 10]), null);
+    assert.equal(underflowedVariablePower([1e-200, 1e200, 0], [2, 1, 0]), null);
+  });
+
+  it("takes no coefficient from a position the recurrence does not reach", () => {
+    assert.equal(
+      scaledPart(1, () => ({ products: [[exact(1)]], divisors: [] }), [1]),
+      null,
+    );
+  });
 });
 
 const laterOf = (random: Random, length: number): number[] => Array.from({ length: length - 1 }, () => (random() < 1 / 2 ? -1 : 1) * (1 / 8 + random()));
 
 describe("TAYLOR's variable power below the normal doubles against the same base shifted into them", () => {
   it(`answers 2^(−2q)·EXP(g·LN u − q·ln 2·(g − 2)) for the base 2^(−q)·u (seed ${SEED})`, () => {
-    const answered = { count: 0 };
+    const counted = { shown: 0, answered: 0 };
     forTrials(SEED, TRIALS, (random) => {
       const q = FIRST_SHIFT + Math.floor(random() * SHIFTS);
       const length = 2 + Math.floor(random() * (LONGEST - 1));
@@ -90,11 +101,13 @@ describe("TAYLOR's variable power below the normal doubles against the same base
         unshifted.map((value) => timesPowerOfTwo(value, -q)),
         exponent,
       );
-      if (answer === null) return;
-      answered.count += 1;
       const shiftedExponent = scaleSeries(subtractSeries(exponent, [START_POWER]), q * Math.LN2);
       const inside = expSeries(subtractSeries(multiplySeries(exponent, lnSeries(unshifted) ?? []), shiftedExponent));
       const size = Math.max(...inside.map(Math.abs));
+      const shown = inside.some((value) => timesPowerOfTwo(value, -START_POWER * q) !== 0);
+      counted.shown += shown ? 1 : 0;
+      if (answer === null) return;
+      counted.answered += shown ? 1 : 0;
       inside.forEach((value, k) => {
         const expected = timesPowerOfTwo(value, -START_POWER * q);
         const allowed = timesPowerOfTwo(ROUTE_TOLERANCE * size, -START_POWER * q) + SUBNORMAL_STEP;
@@ -104,7 +117,7 @@ describe("TAYLOR's variable power below the normal doubles against the same base
         );
       });
     });
-    // A trial the route does not vouch for checks nothing, so most must be answered.
-    assert.ok(answered.count > TRIALS / 2, `seed ${SEED}: ${answered.count} of ${TRIALS} answered`);
+    // A trial whose shifted answer is all zeros, or that the route does not vouch for, checks nothing.
+    assert.ok(counted.shown > TRIALS / 2 && counted.answered > counted.shown / 2, `seed ${SEED}: ${JSON.stringify(counted)} of ${TRIALS}`);
   });
 });

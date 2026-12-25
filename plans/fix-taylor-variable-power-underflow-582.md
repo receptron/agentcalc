@@ -14,7 +14,7 @@ The factored route f^m·EXP((g − m)·LN f) already carries a bound through LN 
 is a power of two exact polynomials expanded at 0 (the gate `recoveredPower` used, now `exactPowerOf`), the exponent
 starts at m = 0, 1 or 2, and f₀^m is below the normal doubles, `underflowedVariablePower` takes every coefficient from
 that route, rounded once, where each is within 2^-40 of itself and below the largest double. Below the normal doubles a
-coefficient stands within one step of the grid, as `scaledRecurrence` lets it for the root EXP: `scaledPart` is that
+coefficient stands within 2^-40 of itself plus one step of the grid, as `scaledRecurrence` lets it for the root EXP: `scaledPart` is that
 rule over the answer's positions of the interleaved recurrence. As for the root EXP, this runs whatever the plain answer,
 since the symptom is a finite series of wrong zeros.
 
