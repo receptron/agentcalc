@@ -87,6 +87,7 @@ const wald = (rows: bigint[][], weights: number[] | null = null, coefficients: E
   factor: 1,
   coefficients,
   span: null,
+  sums: null,
 });
 
 describe("the robust Wald F from the exact scores (#600)", () => {

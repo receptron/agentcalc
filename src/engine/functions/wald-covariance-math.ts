@@ -1,8 +1,9 @@
 /**
  * A robust covariance and what its Wald test reads. Where the variances come from the exact scores
  * (exact-scores-math.ts), the Wald test reads those scores' numerators (exact-wald-math.ts), so the tested block's
- * singularity and bᵀV⁻¹b are decided without rounding; past that route's work budget the score rows decide only whether
- * the block is singular, and past theirs too it reads the doubles' covariance, as before. Pure.
+ * singularity and bᵀV⁻¹b are decided without rounding, from the score rows' sums past that route's work budget; past
+ * theirs the score rows decide only whether the block is singular, and past that too it reads the doubles' covariance,
+ * as before. Pure.
  */
 
 import type { ExactWald } from "./exact-wald-math";
