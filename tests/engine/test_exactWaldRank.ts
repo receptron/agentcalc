@@ -187,21 +187,17 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
     assert.ok(isSpreadsheetErrorValue(exactWaldF(wald, [1, 1], 0)));
   });
 
-  it("answers null past its own work budget", () => {
+  it("answers null past its own work budget, and the exact Wald F leaves the doubles to decide", () => {
     const wide = [[1n << 1_000_000n, 1n]];
-    assert.equal(
-      isTestedBlockSingular(
-        {
-          rows: wide,
-          gram: [
-            [1n, 0n],
-            [0n, 1n],
-          ],
-        },
-        0,
-        2,
-      ),
-      null,
-    );
+    const span = {
+      rows: wide,
+      gram: [
+        [1n, 0n],
+        [0n, 1n],
+      ],
+    };
+    assert.equal(isTestedBlockSingular(span, 0, 2), null);
+    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };
+    assert.equal(exactWaldF(wald, [1, 1], 0), null);
   });
 });
