@@ -74,7 +74,7 @@ function eliminateAround(rows: bigint[][], k: number, previous: bigint): void {
 
 /** [G | I] reduced fraction-free to [det·I | adj]; null where a pivot is 0. G is a Gram matrix, so its leading
  *  minors are positive unless its columns are dependent, and no row needs swapping. */
-function adjugateAndDeterminant(gram: readonly bigint[][]): { adjugate: bigint[][]; determinant: bigint } | null {
+export function adjugateAndDeterminant(gram: readonly bigint[][]): { adjugate: bigint[][]; determinant: bigint } | null {
   const size = gram.length;
   const rows = gram.map((row, i) => [...row, ...gram.map((_, j) => (i === j ? 1n : 0n))]);
   const state = { previous: 1n };
@@ -100,7 +100,7 @@ export function exactDesign(columns: WholeColumn[], weights: readonly bigint[] |
 
 // The BigInt work, counted in products of 64-bit words, past which the exact scores are not formed: elimination works
 // on k² entries for k steps, each a product of determinant-sized numbers; each score sums k such products.
-const EXACT_WORK_BUDGET = 2 ** 27;
+export const EXACT_WORK_BUDGET = 2 ** 27;
 const WORD_BITS = 64;
 const ELIMINATION_PRODUCTS = 2;
 // A score's dot product, its division and conversion cost about this many of its products.
@@ -154,7 +154,7 @@ export function columnBits(values: readonly number[]): number {
   return Number.isFinite(top) ? Math.max(top - bottom + 1, 1) : 1;
 }
 
-const wordsOf = (bits: number): number => bits / WORD_BITS + 1;
+export const wordsOf = (bits: number): number => bits / WORD_BITS + 1;
 
 /** What the exact scores are formed from: the design's columns, the residuals or, where they are refitted, the
  *  response, and a weighted fit's weights. */
@@ -217,10 +217,19 @@ export type ScoreSource =
 
 export const GIVEN_RESIDUALS: ScoreSource = { kind: "given" };
 
-/** The exact design and the factors its scores are formed from. */
+/** A fit's coefficients exactly: coefficientⱼ = integersⱼ · 2^powersⱼ / denominator, the denominator positive. */
+export interface ExactCoefficients {
+  integers: bigint[];
+  powers: number[];
+  denominator: bigint;
+}
+
+/** The exact design and the factors its scores are formed from, with the fit's exact coefficients where it is refitted
+ *  (none where the residuals are given). */
 export interface ExactScoreInputs {
   exact: ExactDesign;
   factors: ExactFactors;
+  coefficients: ExactCoefficients | null;
 }
 
 /** The residuals as given, read exactly over a denominator of 1. */
@@ -230,13 +239,21 @@ export const givenResiduals = (residuals: readonly number[]): ExactFactors => ({
  *  is exactly 0, or a group's that cancel, are so whatever the fitted doubles' rounding. */
 export const refittedResiduals = (exact: ExactDesign, ys: readonly number[]): ExactFactors => refittedWhole(exact, wholeColumn(ys));
 
-/** refittedResiduals of a response already read as whole numbers. */
-export function refittedWhole({ columns, weighted, adjugate, determinant }: ExactDesign, y: WholeColumn): ExactFactors {
+/** The exact fit of a response already read as whole numbers: its residuals and its coefficients, adj(G)·XᵀWY over
+ *  det(G) at the response's power less each column's. */
+export function refittedFit(
+  { columns, weighted, adjugate, determinant }: ExactDesign,
+  y: WholeColumn,
+): { factors: ExactFactors; coefficients: ExactCoefficients } {
   const moments = weighted.map((column) => sumOfProducts(column, y.integers));
   const solution = adjugate.map((weights) => sumOfProducts(weights, moments));
   const fitted = (i: number): bigint => columns.reduce((sum, column, j) => sum + (column.integers[i] ?? 0n) * (solution[j] ?? 0n), 0n);
-  return { integers: y.integers.map((value, i) => determinant * value - fitted(i)), power: y.power, denominator: determinant };
+  const factors = { integers: y.integers.map((value, i) => determinant * value - fitted(i)), power: y.power, denominator: determinant };
+  return { factors, coefficients: { integers: solution, powers: columns.map((column) => y.power - column.power), denominator: determinant } };
 }
+
+/** refittedResiduals of a response already read as whole numbers. */
+export const refittedWhole = (design: ExactDesign, y: WholeColumn): ExactFactors => refittedFit(design, y).factors;
 
 /** Each observation's weighted design row times its factor, exactly. */
 export function designRows({ weighted }: ExactDesign, factors: ExactFactors): DesignSums {
@@ -261,12 +278,25 @@ export function scaledQuotient(numerator: bigint, denominator: bigint, power: nu
 }
 
 /** Each row of sums in the coefficients' coordinates, every entry an exact quotient correctly rounded. */
-export const coefficientScores = (design: ExactDesign, { rows, power, denominator }: DesignSums): ScaledNumber[][] =>
-  rows.map((sums) =>
-    design.adjugate.map((weights, c) =>
-      scaledQuotient(sumOfProducts(weights, sums), design.determinant * denominator, power - (design.columns[c]?.power ?? 0)),
-    ),
-  );
+/** Each row of sums in the coefficients' coordinates before rounding: entry c is rows[c] · 2^powers[c] / denominator. */
+export interface CoefficientNumerators {
+  rows: bigint[][];
+  powers: number[];
+  denominator: bigint;
+}
+
+/** The rows of sums' coordinates adj(G)·S, each at its column's power, over det(G) times the sums' denominator. */
+export const coefficientNumerators = (design: ExactDesign, { rows, power, denominator }: DesignSums): CoefficientNumerators => ({
+  rows: rows.map((sums) => design.adjugate.map((weights) => sumOfProducts(weights, sums))),
+  powers: design.adjugate.map((_, c) => power - (design.columns[c]?.power ?? 0)),
+  denominator: design.determinant * denominator,
+});
+
+/** The numerators' coordinates, each correctly rounded. */
+export const roundedScores = ({ rows, powers, denominator }: CoefficientNumerators): ScaledNumber[][] =>
+  rows.map((row) => row.map((value, c) => scaledQuotient(value, denominator, powers[c] ?? 0)));
+
+export const coefficientScores = (design: ExactDesign, sums: DesignSums): ScaledNumber[][] => roundedScores(coefficientNumerators(design, sums));
 
 /** A source that forms exact scores, with what they are formed from: its design, factors and weights. */
 type ExactSource = Exclude<ScoreSource, { kind: "doubles" } | { kind: "exact" }>;
@@ -301,8 +331,9 @@ export function exactScoreInputs(
   if (source.kind === "exact") return source.inputs(sumRows);
   const exact = sourceDesign(fit, source, sumRows);
   if (exact === null) return null;
-  if (source.kind === "given") return { exact, factors: givenResiduals(fit.residuals) };
-  const refitted = refittedResiduals(exact, source.ys);
+  if (source.kind === "given") return { exact, factors: givenResiduals(fit.residuals), coefficients: null };
+  const { factors, coefficients } = refittedFit(exact, wholeColumn(source.ys));
   const unitsPower = source.kind === "refit" ? (source.unitsPower ?? 0) : source.unitsPower;
-  return { exact, factors: { ...refitted, power: refitted.power - unitsPower } };
+  const powers = coefficients.powers.map((power) => power - unitsPower);
+  return { exact, factors: { ...factors, power: factors.power - unitsPower }, coefficients: { ...coefficients, powers } };
 }

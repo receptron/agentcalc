@@ -1,0 +1,157 @@
+// The robust Wald F from the exact scores (#600): a tested block whose scores are singular is #NUM! whatever the
+// column order or units, and a full-rank block's F is bᵀV⁻¹b over the exact score rows and the fit's exact
+// coefficients, rounded once. Past its work budget the doubles' covariance decides, as before.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { exactWaldF, type ExactWald } from "../../src/engine/functions/exact-wald-math.ts";
+import { robustCovariance, waldF } from "../../src/engine/functions/robust-covariance-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+
+// y = 1 + [1, −2, 1, 1, 0, 2, −1, 0, −2] on a constant and x = s + (row mod 3), three groups of three: the group
+// scores have rank 1, so the clustered block is singular at every shift s.
+const POOLED_DEVIATIONS = [1, -2, 1, 1, 0, 2, -1, 0, -2];
+const POOLED_SHIFTS = [6, 7, 10, 18, 32];
+const POOLED_GROUP_SIZE = 3;
+// Repeated rows whose nonzero residuals sit on identical design rows with opposite signs: every score is parallel.
+const PARALLEL_ROWS = [
+  [2, 1, 0],
+  [1, 0, 1],
+  [4, 1, 3],
+  [0, 1, 0],
+  [1, 0, 1],
+  [4, 1, 3],
+];
+const PARALLEL_REPEATS = 29;
+// Three columns whose HC0 scores span two directions.
+const RANK_TWO_DESIGN = [
+  [1, 0, 0, 1],
+  [0, 1, 0, 1],
+  [0, 0, 1, 1],
+];
+const RANK_TWO_RESIDUALS = [1, 1, 0, 0];
+// A full-rank block whose fitted doubles are not its exact coefficients: read as dyadics they would give F near 4097.
+const NEAR_SINGULAR_TINY = 2 ** -60;
+const NEAR_SINGULAR_LEVEL = 5;
+// The F's agreement across orders and units: a few roundings of the scores and coefficients.
+const UNIT_TOLERANCE = 1e-12;
+// Units the F does not depend on.
+const UNIT_SCALES = [2 ** -30, 1e-3, 10, 2 ** 40];
+const UNIT_ROWS = [
+  [1.5, 1, 0.2],
+  [2.25, 2, -1.1],
+  [0.5, 3, 0.7],
+  [4, 4, 2.9],
+  [3.5, 5, -0.4],
+  [6.25, 6, 1.3],
+];
+
+const statistic = (formula: string, rows: readonly (readonly (number | string)[])[]): unknown =>
+  spilledBeside(
+    formula,
+    rows.map((row) => [...row]),
+  ).find((row) => row[0] === "F-statistic")?.[1];
+
+const wald = (rows: bigint[][], weights: number[] | null = null, coefficients: ExactWald["coefficients"] = null): ExactWald => ({
+  numerators: { rows, powers: rows[0]?.map(() => 0) ?? [], denominator: 1n },
+  weights,
+  factor: 1,
+  coefficients,
+});
+
+describe("the robust Wald F from the exact scores (#600)", () => {
+  it("answers bᵀV⁻¹b over the tested count from the score rows, their weights and the exact coefficients", () => {
+    const identity = [
+      [1n, 0n],
+      [0n, 1n],
+    ];
+    assert.equal(exactWaldF(wald(identity), [2, 3], 0), 13 / 2);
+    assert.equal(exactWaldF(wald(identity, [4, 1]), [2, 3], 0), 10 / 2);
+    assert.equal(exactWaldF(wald(identity, null, { integers: [4n, 6n], powers: [0, 0], denominator: 2n }), [0, 0], 0), 13 / 2);
+    assert.equal(exactWaldF(wald(identity), [2, 3], 1), 9);
+  });
+
+  it("answers #NUM! for a tested block whose score rows are parallel, and null past the work budget", () => {
+    const parallel = [
+      [1n, 2n],
+      [2n, 4n],
+    ];
+    assert.ok(isSpreadsheetErrorValue(exactWaldF(wald(parallel), [1, 1], 0)));
+    const wide = Array.from({ length: 4 }, () => Array.from({ length: 8 }, () => 1n << 100_000n));
+    assert.equal(
+      exactWaldF(
+        wald(wide),
+        Array.from({ length: 8 }, () => 1),
+        0,
+      ),
+      null,
+    );
+  });
+});
+
+describe("a robust Wald F whose scores make the tested block singular (#600)", () => {
+  it("answers #NUM! for PANELOLS's clustered F whose group scores have rank 1, at every shift", () => {
+    POOLED_SHIFTS.forEach((shift) => {
+      const rows = POOLED_DEVIATIONS.map((deviation, row) => [1 + deviation, 1, shift + (row % POOLED_GROUP_SIZE), Math.floor(row / POOLED_GROUP_SIZE), row]);
+      const f = statistic('=PANELOLS(A1:A9,B1:C9,D1:D9,E1:E9,FALSE,FALSE,FALSE,"clustered",D1:D9)', rows);
+      assert.equal(f, "#NUM!", `${shift}`);
+    });
+  });
+
+  it("answers #NUM! for singleton clusters, HC0 and HAC:0 on parallel scores", () => {
+    const rows = Array.from({ length: PARALLEL_REPEATS }, () => PARALLEL_ROWS)
+      .flat()
+      .map((row, at) => [...row, at]);
+    const end = rows.length;
+    [`"cluster",D1:D${end}`, '"hc0"', '"HAC:0"'].forEach((rule) =>
+      assert.equal(statistic(`=OLS(A1:A${end},B1:C${end},FALSE,FALSE,${rule})`, rows), "#NUM!", rule),
+    );
+  });
+
+  it("answers #NUM! for an HC0 block of rank two in either column order", () => {
+    [RANK_TWO_DESIGN, [...RANK_TWO_DESIGN].reverse()].forEach((design, order) => {
+      const covariance = robustCovariance(design, RANK_TWO_RESIDUALS, false, "hc0");
+      assert.ok(Array.isArray(covariance), `${order}`);
+      assert.ok(isSpreadsheetErrorValue(waldF([1, 1, 1], covariance, 0)), `${order}`);
+    });
+  });
+});
+
+describe("a full-rank robust Wald F, exactly (#600)", () => {
+  it("answers a near-singular full-rank block's F from the exact coefficients, not the fitted doubles", () => {
+    const rows = [
+      [NEAR_SINGULAR_TINY, 1, NEAR_SINGULAR_LEVEL],
+      [-NEAR_SINGULAR_TINY, 1, NEAR_SINGULAR_LEVEL],
+      [2, 0, NEAR_SINGULAR_LEVEL],
+      [0, 0, NEAR_SINGULAR_LEVEL],
+    ];
+    assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc0")', rows), 1);
+    assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc1")', rows), 1 / 2);
+  });
+
+  it("answers the same F in reversed column order and in other units, for every robust rule", () => {
+    const end = UNIT_ROWS.length;
+    const reversed = UNIT_ROWS.map(([y = 0, a = 0, b = 0]) => [y, b, a]);
+    ['"hc0"', '"hc1"', '"hc2"', '"hc3"', '"HAC:1",TRUE'].forEach((rule) => {
+      const formula = `=OLS(A1:A${end},B1:C${end},TRUE,FALSE,${rule})`;
+      const base = statistic(formula, UNIT_ROWS);
+      assert.equal(typeof base, "number", rule);
+      const near = (value: unknown, label: string): void =>
+        assert.ok(
+          typeof value === "number" && typeof base === "number" && Math.abs(value - base) <= UNIT_TOLERANCE * base,
+          `${rule} ${label} ${value} ${base}`,
+        );
+      near(statistic(formula, reversed), "reversed");
+      UNIT_SCALES.forEach((scale) =>
+        near(
+          statistic(
+            formula,
+            UNIT_ROWS.map(([y = 0, a = 0, b = 0]) => [y * scale, a / scale, b * scale]),
+          ),
+          `${scale}`,
+        ),
+      );
+    });
+  });
+});
