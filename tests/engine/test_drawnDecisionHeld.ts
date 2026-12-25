@@ -34,6 +34,10 @@ const MAIN_SWITCH_OVER_CASES = 6.3;
 /** `SUM(RAND(),IF(RAND()<0.5,A1,A2))` drawn in turn, as main draws it: A2 after a first draw of 0.3. */
 const MAIN_IN_TURN_SUM = 11.3;
 
+/** IFs each deciding the next, and the registry lookups a linear scan makes per call (reading it, then shaping it). */
+const NESTED_IFS = 12;
+const VISITS_PER_CALL = 2;
+
 /** Spaces written ahead of a call, more than a scan should look back over for each later call. */
 const SPACES = 4000;
 
@@ -45,6 +49,8 @@ const MAIN_HANDED_BRANCH_SUM = 2.3;
 const MAIN_HANDED_BRANCH_DRAWS = 4;
 /** `SUM(RAND(),IF(RAND()<0.5,A1,LET(RAND,1,2)))` as main answers it. */
 const MAIN_IN_TURN_SUM_SPELLED = 2.3;
+/** `ISBLANK(IF(SUM(MAP(…,RANDBETWEEN)),A11,A1))` as main draws it: the decider read twice. */
+const MAIN_HANDED_DECIDER_DRAWS = 4;
 /** `XLOOKUP (` spelled with a space, as main draws it. */
 const MAIN_SPACED_LOOKUP_DRAWS = 3;
 /** XLOOKUP whose key draws twice through MAP, missing and so taking its drawing fallback, as main draws it. */
@@ -93,7 +99,6 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["ISBLANK(IF($,A11,A1))+SUM(Sheet2!A1:Sheet2!A2)", "RAND()<2"],
   ["SUM(RAND(),IF($,Sheet2!A1 :Sheet2!A2,5))", "RAND()<0.5"],
   ["ISBLANK(IF($,A11,A1))+SUM(Sheet2!A1 : Sheet2!A2)", "RAND()<2"],
-  ["ISBLANK(IF($,A11,A1))", HANDED_DRAWS],
   ["IFERROR(IF ($,A1,A2),RAND())", "RAND()<0.5"],
   ['IF ($,A11,A1)&"!"', "RAND()<0.5"],
   ["ISBLANK(IF($,A11,A1))+ISERROR(#CALC!)+ISERROR(#SPILL!)+ISERROR(#ERROR!)", "RAND()<2"],
@@ -241,6 +246,25 @@ describe("which choices decided by a draw are held", () => {
 });
 
 describe("a choice reading a function by name", () => {
+  it("decides in turn, as main does, a decider handing a function by name", () => {
+    assert.deepEqual(measured(`ISBLANK(IF(${HANDED_DRAWS},A11,A1))`), [true, MAIN_HANDED_DECIDER_DRAWS]);
+  });
+
+  it("leaves a pick deciding a choice to be read in turn, as LET binds the reference it picks", () => {
+    ["XLOOKUP(1,C1,B1,RAND())", "XLOOKUP(9,C1,B1,RAND())"].forEach((pick) => {
+      const formula = `SUM(IF(${pick},C1,D1),IF(RAND()<0.5,E1,F1))`;
+      const bound = `LET(t,${pick},u,RAND()<0.5,SUM(IF(t,C1,D1),IF(u,E1,F1)))`;
+      assert.deepEqual(rowMeasured(formula, [1, 11, 2, 22]), rowMeasured(bound, [1, 11, 2, 22]), pick);
+    });
+  });
+
+  it("binds through LET the reference of a choice whose decider still draws once a decision inside it is held", () => {
+    ["ROW", "ISREF"].forEach((reader) => {
+      const bound = (decision: string): string => `LET(x,IF(SUM(IF(${decision},A1,A2),RAND()),A11,A1),${reader}(x))`;
+      assert.deepEqual(measured(bound("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${bound("u")})`), reader);
+    });
+  });
+
   it("reads a decision as main does where a name spelled as a drawing function is bound by LET, refusing by spelling", () => {
     assert.deepEqual(measured("SUM(RAND(),IF(RAND()<0.5,A1,LET(RAND,1,2)))"), [MAIN_IN_TURN_SUM_SPELLED, 2]);
   });
@@ -470,9 +494,18 @@ describe("decisionSpans and withDecisionsHeld", () => {
     handsAnew: (text: string): boolean => text.includes("RANDBETWEEN"),
   };
   const held = (formula: string): string => {
-    const holding = { evaluate: (text: string): string => text, hold: (value: unknown): string => `H(${String(value)})` };
+    const holding = { evaluate: (text: string): string => text, hold: (value: unknown): string => `H(${String(value)})`, reference: (): null => null };
     return withDecisionsHeld(formula, decisionSpans(formula, reader), reader, holding);
   };
+
+  it("finds the innermost of nested decisions visiting each call a bounded number of times", () => {
+    const visits = { count: 0 };
+    const counting = { ...reader, takesArguments: (name: string, count: number): boolean => (visits.count += 1) > 0 && reader.takesArguments(name, count) };
+    const nested = `${"IF(".repeat(NESTED_IFS)}RAND()<0.5${",A1,A2)".repeat(NESTED_IFS)}`;
+    const innermost = nested.indexOf("IF(RAND()");
+    assert.deepEqual(decisionSpans(nested, counting), [{ start: innermost, end: innermost + "IF(RAND()<0.5,A1,A2)".length }]);
+    assert.ok(visits.count <= NESTED_IFS * VISITS_PER_CALL, String(visits.count));
+  });
 
   it("holds each decision the formula reads before answering, in the order written", () => {
     [

@@ -31,10 +31,12 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
   script (`nameCharacters.ts`). `withDecisionsHeld` writes each with its deciding value held in place of its first
   argument.
 - `decisionsHeld.ts`: at the start of each evaluation, each decision found is evaluated once, in that order, held as
-  LET holds a bound value, and the formula evaluated again with `LET.VALUE(n)` in its place; the values are released
+  LET holds a bound value (a decider picking a reference without drawing, `XLOOKUP` finding its key, is held as that
+  reference, read in turn; a decider whose only draw is a function handed by name is decided in turn as before), and the formula evaluated again with `LET.VALUE(n)` in its place; the values are released
   when that evaluation ends. A reader that refuses an argument it was handed (an unknown `CELL` info type, a
   `SUBTOTAL` function number, an odd `COUNTIFS` pair) has drawn the decision, as it has in the LET form.
-- `let-lambda.ts`: a binding holds the decisions it reads the same way before it looks for a union or a reference, so
+- `let-lambda.ts`: a binding holds the decisions it reads the same way, pass after pass until none is left, before it
+  looks for a union or a reference, so
   `LET(x,IFERROR(IF(RAND()<0.5,A11,A1),5),ISBLANK(x))` binds A11; a choice among functions is bound as written.
 - `chosenArgument.ts`: a picking call is decided ahead when the arguments its pick reads answer alike, an argument read
   only when needed (`if_not_found`) left out; a picked argument that may answer anew is left to be evaluated as written.

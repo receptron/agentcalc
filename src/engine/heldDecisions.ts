@@ -99,6 +99,12 @@ export interface DecisionReader {
  *  function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
  *  before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
+  const decision = decisionShaped(text, reader);
+  return decision !== null && spansIn(decision.decider, reader, 0).length === 0 ? decision : null;
+}
+
+/** `text` as a decision to hold when its decider holds none itself (`drawnDecision`), or null. */
+function decisionShaped(text: string, reader: DecisionReader): DrawnDecision | null {
   const call = wholeCall(text);
   const answersAt = call === null ? undefined : ANSWERS_AT[call.name];
   if (call === null || answersAt === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length))
@@ -109,7 +115,8 @@ export function drawnDecision(text: string, reader: DecisionReader): DrawnDecisi
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!rest.every(alike) || answers.some(reader.namesFunction)) return null;
-  if (decider === undefined || alike(decider) || spansIn(decider, reader, 0).length > 0) return null;
+  // A decider handing a function by name is decided in turn as before.
+  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
@@ -120,7 +127,13 @@ const CALL_NAME_START = /[^\s(]/;
 export interface Holding {
   readonly evaluate: (text: string) => FormulaValue;
   readonly hold: (value: FormulaValue) => string;
+  /** The reference a decider picks without drawing (XLOOKUP finding its key), as LET binds it; null for any other. */
+  readonly reference: (text: string) => string | null;
 }
+
+/** What stands for a decider while it is held: the reference it picks, read in turn as LET reads the one it binds, or
+ *  its value. */
+const heldDecider = (decider: string, holding: Holding): string => holding.reference(decider) ?? holding.hold(holding.evaluate(decider));
 
 /** A part of a formula, by position. */
 export interface Span {
@@ -134,7 +147,7 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
   const from = spans.reduce((at, span) => {
     const text = formula.slice(span.start, span.end);
     const decision = drawnDecision(text, reader);
-    pieces.push(formula.slice(at, span.start), decision === null ? text : decision.decidedBy(holding.hold(holding.evaluate(decision.decider))));
+    pieces.push(formula.slice(at, span.start), decision === null ? text : decision.decidedBy(heldDecider(decision.decider, holding)));
     return span.end;
   }, 0);
   pieces.push(formula.slice(from));
@@ -159,8 +172,8 @@ function spansIn(formula: string, reader: DecisionReader, offset: number): Span[
   return topLevelCalls(formula).flatMap(({ start, end }) => {
     const text = formula.slice(start, end);
     const at = { start: offset + start, end: offset + end };
-    if (drawnDecision(text, reader) !== null) return [at];
-    return readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start));
+    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start));
+    return inner.length > 0 || decisionShaped(text, reader) === null ? inner : [at];
   });
 }
 

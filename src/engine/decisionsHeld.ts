@@ -8,6 +8,8 @@ import { failureAsValue } from "./argumentFailure";
 import { withHoldingScope } from "./functions/let-lambda";
 import { decisionReader } from "./decisionReader";
 import { mayHoldDecisions } from "./heldDecisionVeto";
+import { alikeReferenceOf } from "./functions/chosenArgument";
+import { isSoleReference } from "./spillCandidate";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
@@ -20,5 +22,14 @@ export function evaluatedWithDecisionsHeld(formula: string, context: EvaluatorCo
   const spans = decisionSpans(formula, reader);
   if (spans.length === 0) return null;
   const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);
-  return withHoldingScope((hold) => evaluate(withDecisionsHeld(formula, spans, reader, { evaluate: evaluateShaped, hold })));
+  const reference = pickedReferenceOf(context);
+  return withHoldingScope((hold) => evaluate(withDecisionsHeld(formula, spans, reader, { evaluate: evaluateShaped, hold, reference })));
 }
+
+/** The one reference a decider picks without drawing, as LET binds it (`boundReference` in let-lambda.ts). */
+const pickedReferenceOf =
+  (context: EvaluatorContext) =>
+  (text: string): string | null => {
+    const reference = alikeReferenceOf({ ...context, functionName: "LET" })(text);
+    return reference !== null && isSoleReference(reference) ? reference : null;
+  };

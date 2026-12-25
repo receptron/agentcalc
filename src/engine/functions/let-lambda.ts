@@ -145,8 +145,14 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
 function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
   if (!mayHoldDecisions()) return written;
   const reader = decisionReader(context.sheetNames);
-  const holding = { evaluate: (text: string) => shapedValueOf(text, context), hold: (value: FormulaValue) => hold(value, holdings) };
-  return withDecisionsHeld(written, decisionSpans(written, reader), reader, holding);
+  const holding = {
+    evaluate: (text: string) => shapedValueOf(text, context),
+    hold: (value: FormulaValue) => hold(value, holdings),
+    reference: (text: string) => boundReference(text, context),
+  };
+  const spans = decisionSpans(written, reader);
+  // A decision whose decider held one of these is found on the next pass, as the evaluator finds it on re-entry.
+  return spans.length === 0 ? written : withDecisionHeld(withDecisionsHeld(written, spans, reader, holding), context, holdings);
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as
