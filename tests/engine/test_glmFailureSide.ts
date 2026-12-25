@@ -27,6 +27,13 @@ const ROUNDED_THIRDS = [0.3333333333333333, 0.33333333333333326];
 // Codex's trials whose (T − 2)/T round, exactly, to neighbouring doubles; 2/T rounds to a midpoint for the first.
 const TWO_SHORT_TRIALS = [7205759403792793, 2 ** 53];
 const ROUNDED_TWO_SHORT = [0.9999999999999997, 0.9999999999999998];
+// Codex's copies whose summed counts pass 2^53, with (T − k)/T rounded exactly (Python's fractions).
+const UNEVEN_COPIES = [5, 640];
+const UNEVEN_CASES = [
+  { trials: 2 ** 53 - 1, short: 1, rounded: 0.9999999999999999 },
+  { trials: 2 ** 53, short: 1, rounded: 0.9999999999999999 },
+  { trials: 2 ** 53, short: 2, rounded: 0.9999999999999998 },
+];
 // A reflected fit with a slope, its constant near 1 and its other shares moderate.
 const TRIALS_NEAR_EDGE = 1e15;
 const SUMMARY_SUCCESSES = [TRIALS_NEAR_EDGE - 1, 3e14, 4e14];
@@ -113,6 +120,20 @@ describe("GLM's constant column taken on its failures, at the doubles' last digi
       return numberAt(spilledBeside(formula, rows), 1, COEFFICIENT_COLUMN);
     });
     assert.deepEqual(answers, ROUNDED_TWO_SHORT);
+  });
+
+  it("keeps the totals' low digits where copies are not a power of two", () => {
+    const answers = UNEVEN_COPIES.flatMap((copies) =>
+      UNEVEN_CASES.map(({ trials, short }) => {
+        const formula = `=GLM(A1:A${copies},B1:B${copies},"binomial","identity",FALSE,,,C1:C${copies})`;
+        const rows = Array.from({ length: copies }, () => [trials - short, 1, trials]);
+        return numberAt(spilledBeside(formula, rows), 1, COEFFICIENT_COLUMN);
+      }),
+    );
+    assert.deepEqual(
+      answers,
+      UNEVEN_COPIES.flatMap(() => UNEVEN_CASES.map(({ rounded }) => rounded)),
+    );
   });
 });
 
