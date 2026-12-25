@@ -29,6 +29,25 @@ describe("oneCellTables: when a one-cell answer stays a table", () => {
     ["INDEX", "XLOOKUP", "TAKE", "IF", "LAMBDA", "SUM", ""].forEach((name) => assert.equal(keepsOneCellAnswer(name), false, name));
   });
 
+  it("keeps the one-cell slice of an array constant, not of a reference or a calculation", () => {
+    [
+      ["TAKE", "{1;2}"],
+      ["drop", " {1;2} "],
+      ["CHOOSEROWS", "{1;2}"],
+      ["CHOOSECOLS", '{"a",2}'],
+    ].forEach(([name = "", source]) => assert.equal(keepsOneCellAnswer(name, [source ?? "", "1"]), true, name));
+    [
+      ["TAKE", "A1:A2"],
+      ["TAKE", "SEQUENCE(2)"],
+      ["TAKE", "{1;2}+0"],
+      ["TAKE", "{1}+{2}"],
+      ["TAKE", ""],
+      ["INDEX", "{1;2}"],
+      ["XLOOKUP", "{1}"],
+    ].forEach(([name = "", source]) => assert.equal(keepsOneCellAnswer(name, [source ?? "", "1"]), false, `${name}(${source})`));
+    assert.equal(keepsOneCellAnswer("TAKE"), false);
+  });
+
   it("keeps a one-cell table only when asked to", () => {
     assert.deepEqual(answerKeepingOneCell([[1]], true), [[1]]);
     assert.equal(answerKeepingOneCell([[1]], false), 1);
@@ -81,6 +100,13 @@ describe("TYPE of a one-element array", () => {
       ["=TYPE(MAP({1},LAMBDA(v,1/0)))", TYPE_ERROR],
     ];
     cases.forEach(([formula, expected]) => assert.equal(formulaValue(formula), expected, formula));
+  });
+
+  it("is 64 for a one-cell slice of an array constant, and the value's type for one of a reference", () => {
+    ["=TYPE(TAKE({1;2},1))", "=TYPE(DROP({1;2},1))", "=TYPE(CHOOSEROWS({1;2},2))", '=TYPE(CHOOSECOLS({"a",2},1))'].forEach((formula) =>
+      assert.equal(formulaValue(formula), TYPE_OF_ARRAY, formula),
+    );
+    assert.equal(formulaValue("=TYPE(TAKE(B9:B10,1))"), TYPE_NUMBER);
   });
 
   it("leaves the cell showing a one-cell answer its value", () => {
