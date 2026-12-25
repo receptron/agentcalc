@@ -31,6 +31,13 @@ const HUGE_COUNT = 1e30;
 const SMALL_COUNT = 1e-200;
 const LARGE_COUNT = 1e200;
 const LARGEST_EQUAL_COUNT = 1e308;
+// A table whose first fitted mean is near 6E-320 against a count of 1E-10: the residual's ratio to it passes the
+// doubles though its square over the mean does not.
+const TINY_MEAN_TABLE = [
+  [1e-10, 1],
+  [1556.1965278271534, -0.01],
+  [1, 0],
+];
 // A count beside it at this share of it, so the counts are not all equal.
 const UNEQUAL_SHARE = 1.5;
 // Generated tables: how many, the largest count, and how often a count or an x is 0.
@@ -217,6 +224,16 @@ describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles"
     );
     assert.ok(isNear(Number(row(table, "Pearson chi2")[1]), LARGE_COUNT), JSON.stringify(row(table, "Pearson chi2")));
   });
+
+  it("answers a Pearson χ² whose residual over a mean near the smallest double would pass the doubles", () =>
+    formulas.forEach((formula) => {
+      const table = spilledBeside(`=${formula}`, TINY_MEAN_TABLE);
+      const mean = Math.exp(Number(row(table, "x1")[1]));
+      const [[count = Number.NaN]] = TINY_MEAN_TABLE;
+      const pearson = Number(row(table, "Pearson chi2")[1]);
+      // The other rows' terms are near 1, far below this row's.
+      assert.ok(isNear(pearson, count ** 2 / mean), `${formula}: ${pearson}`);
+    }));
 });
 
 describe(`POISSON.REG over generated tables (POISSON_UNITS_SEED=${SEED})`, () => {

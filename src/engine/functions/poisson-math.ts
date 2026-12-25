@@ -49,16 +49,22 @@ const logLikelihood = (ys: readonly number[], means: readonly number[]): number 
 /** y ln(y/μ) − (y − μ), half a unit deviance (μ at y = 0), by bd0 so a close fit does not cancel. */
 const deviancePart = (y: number, mean: number): number => (y === 0 ? mean : deviance(y, mean));
 
-/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow; μ at y = 0, where a
- *  mean rounded to 0 would leave 0/0. */
-export const pearsonPart = (y: number, mean: number): number => (y === 0 ? mean : (y - mean) * ((y - mean) / mean));
+/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow, or over √μ where a
+ *  mean near the smallest double makes that ratio pass the doubles; μ at y = 0, where a mean rounded to 0 leaves 0/0. */
+export function pearsonPart(y: number, mean: number): number {
+  if (y === 0) return mean;
+  const residual = y - mean;
+  const ratio = residual / mean;
+  return Number.isFinite(ratio) ? residual * ratio : (residual / Math.sqrt(mean)) ** 2;
+}
 
 /** The summary rows under the coefficient table, as statsmodels' GLM summary heads them. */
 export function poissonRows({ ys }: LogitData, fit: LogitFit & { means: readonly number[] }): CellValue[][] {
   const { means } = fit;
+  const average = countAverage(ys);
   const nullLikelihood = logLikelihood(
     ys,
-    ys.map(() => countAverage(ys)),
+    ys.map(() => average),
   );
   const totalDeviance = 2 * ys.reduce((sum, y, row) => sum + deviancePart(y, means[row] ?? 1), 0);
   const pearson = ys.reduce((sum, y, row) => sum + pearsonPart(y, means[row] ?? 1), 0);
