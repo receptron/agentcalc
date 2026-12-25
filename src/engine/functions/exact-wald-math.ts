@@ -4,8 +4,9 @@
  * row's weight aᵢ · 2^w, c the rule's factor), P = diag(2^powerⱼ) and q their common denominator. So the tested block is
  * singular exactly when its G is, which no rounding decides, and bᵀV⁻¹b = q²·2^(2m − w)·vᵀadj(G)v / (c·det(G)·B²) for
  * b = v·2^m·P / B read exactly: one quotient of whole numbers, rounded once. Past that elimination's work budget, the
- * score rows in the design's coordinates decide whether the block is singular, within a budget of their own
- * (exact-wald-rank-math.ts); past both, the doubles' F decides. Pure.
+ * same quotient comes from the score rows' sums in the design's coordinates (exact-wald-bordered-math.ts) within its
+ * own; past that, the score rows decide only whether the block is singular, within a budget of their own
+ * (exact-wald-rank-math.ts); past all three, the doubles' F decides. Pure.
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -18,18 +19,22 @@ import {
   wordsOf,
   type CoefficientNumerators,
   type ExactCoefficients,
+  type WholeColumn,
 } from "./exact-scores-math";
+import { borderedQuadratic, isBorderedAffordable, type WholeQuotient } from "./exact-wald-bordered-math";
 import { isTestedBlockSingular, type ScoreSpan } from "./exact-wald-rank-math";
 
 /** What the exact Wald F reads: the score rows' numerators, each row's weight (none for 1), the factor the Gram matrix
- *  of the rows is multiplied by, the fit's exact coefficients (none where the residuals were given), and the rows
- *  spanning the scores in the design's coordinates, formed only past the budget (none where not available). */
+ *  of the rows is multiplied by, the fit's exact coefficients (none where the residuals were given), the rows spanning
+ *  the scores in the design's coordinates, formed only past the budget, and the score rows' sums in the design's
+ *  coordinates with the design's G and their denominator (each none where not available). */
 export interface ExactWald {
   numerators: CoefficientNumerators;
   weights: readonly number[] | null;
   factor: number;
   coefficients: ExactCoefficients | null;
   span: (() => ScoreSpan) | null;
+  sums: { rows: readonly (readonly bigint[])[]; denominator: bigint; gram: readonly (readonly bigint[])[] } | null;
 }
 
 // The elimination's cost in products of its entries' words, per entry and step.
@@ -94,22 +99,52 @@ function aligned(integers: readonly bigint[], shifts: readonly number[], b: bigi
 const pastBudget = (wald: ExactWald, first: number): SpreadsheetError | null =>
   wald.span !== null && isTestedBlockSingular(wald.span(), first, wald.numerators.powers.length) === true ? NUM_ERROR : null;
 
-/** The exact Wald F of the coefficients from `first` on: #NUM! when their Gram matrix is singular, null past the
- *  work budget unless the span shows it singular (the doubles' F decides then). `coefficients` are the fit's doubles,
- *  read where no exact ones are. */
-export function exactWaldF(wald: ExactWald, coefficients: readonly number[], first: number): number | SpreadsheetError | null {
-  const { rows, denominator } = wald.numerators;
-  const tested = coefficients.map((_, c) => c).filter((c) => c >= first);
-  const weights = wald.weights === null ? null : wholeColumn(wald.weights);
-  if (!isWaldAffordable(rows, tested, weights === null ? 0 : bitLength(weights.integers.reduce((a, w) => (w > a ? w : a), 1n)))) return pastBudget(wald, first);
-  const reduced = adjugateAndDeterminant(testedGram(rows, tested, weights?.integers ?? null));
+/** What every exact route reads besides its quadratic form: the tested coordinates, the weights read exactly and the
+ *  tested coefficients. */
+interface WaldRead {
+  tested: number[];
+  weights: WholeColumn | null;
+  scaled: { v: bigint[]; m: number; b: bigint };
+}
+
+/** F = q²·2^(2m − w)·Q / (B²·c·t) for the quadratic form Q in the coordinates the scores' denominator q stands over. */
+function waldQuotient(wald: ExactWald, { tested, weights, scaled: { m, b } }: WaldRead, q: bigint, quadratic: WholeQuotient): number {
+  const factor = wholeColumn([wald.factor]);
+  const below = quadratic.denominator * b * b * (factor.integers[0] ?? 1n) * BigInt(tested.length);
+  return roundedQuotient(q * q * quadratic.numerator, below, 2 * m - (weights?.power ?? 0) - factor.power);
+}
+
+/** vᵀ·adj(G_T)·v over det(G_T), G_T the tested Gram matrix of the numerators; #NUM! where it is singular. */
+function adjugateWaldF(wald: ExactWald, read: WaldRead): number | SpreadsheetError {
+  const reduced = adjugateAndDeterminant(testedGram(wald.numerators.rows, read.tested, read.weights?.integers ?? null));
   if (reduced === null) return NUM_ERROR;
-  const { v, m, b } = scaledCoefficients(wald, coefficients, tested);
+  const { v } = read.scaled;
   const quadratic = sumOfProducts(
     v,
     reduced.adjugate.map((row) => sumOfProducts(row, v)),
   );
-  const factor = wholeColumn([wald.factor]);
-  const below = reduced.determinant * b * b * (factor.integers[0] ?? 1n) * BigInt(tested.length);
-  return roundedQuotient(denominator * denominator * quadratic, below, 2 * m - (weights?.power ?? 0) - factor.power);
+  return waldQuotient(wald, read, wald.numerators.denominator, { numerator: quadratic, denominator: reduced.determinant });
+}
+
+/** The bordered form from the score rows' sums (exact-wald-bordered-math.ts): #NUM! where the tested block is singular,
+ *  null where the sums are not available or past that route's work budget. */
+function borderedWaldF(wald: ExactWald, read: WaldRead): number | SpreadsheetError | null {
+  if (wald.sums === null) return null;
+  const inputs = { sums: wald.sums.rows, weights: read.weights?.integers ?? null, gram: wald.sums.gram };
+  if (!isBorderedAffordable(inputs, read.tested.length, read.scaled.v)) return null;
+  const quadratic = borderedQuadratic(inputs, read.tested, read.scaled.v);
+  return quadratic === null ? NUM_ERROR : waldQuotient(wald, read, wald.sums.denominator, quadratic);
+}
+
+/** The exact Wald F of the coefficients from `first` on: #NUM! when their block is singular. Within the adjugate
+ *  route's work budget from the numerators, else from the score rows' sums within theirs; past both, #NUM! where the
+ *  span shows the block singular, else null (the doubles' F decides then). `coefficients` are the fit's doubles, read
+ *  where no exact ones are. */
+export function exactWaldF(wald: ExactWald, coefficients: readonly number[], first: number): number | SpreadsheetError | null {
+  const tested = coefficients.map((_, c) => c).filter((c) => c >= first);
+  const weights = wald.weights === null ? null : wholeColumn(wald.weights);
+  const weightBits = weights === null ? 0 : bitLength(weights.integers.reduce((a, w) => (w > a ? w : a), 1n));
+  const read = { tested, weights, scaled: scaledCoefficients(wald, coefficients, tested) };
+  if (isWaldAffordable(wald.numerators.rows, tested, weightBits)) return adjugateWaldF(wald, read);
+  return borderedWaldF(wald, read) ?? pastBudget(wald, first);
 }
