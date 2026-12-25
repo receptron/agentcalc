@@ -9,11 +9,13 @@ function pairing two lists through it. The covariances' blank-cell check read th
 ## Fix
 
 - `pairSides.ts`: `oversizedCells` keeps a reference too large to lay out as its stored cells, through
-  `gridUnlessOversized`, the rule #608 and #648 use; `pairSideCells` reads any other argument whole, as before.
+  `gridUnlessOversized`, the rule #608 and #648 use; `pairSide` reads any other argument whole, as before.
 - `storedNumericPairs` (analysis-math.ts): the first error cell in either list, then #N/A for different sizes, then
   `numericPairs` over the places the first list keeps. It is the rule the pairing sums (`SUMXMY2`…) already applied
   inline; they now call it.
-- `pairsFrom` pairs the two sides through it, so every caller (`CORREL`, `PEARSON`, `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`,
+- `pairedSides` pairs two lists read whole exactly as main did (the first error in either, then `numericPairs`), and
+  goes through `storedNumericPairs` only when a side is kept as its stored cells: copying a long laid-out list place
+  by place would hold several times its memory. `pairsFrom` pairs its two sides through it, so every caller (`CORREL`, `PEARSON`, `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`,
   `FORECAST*`, `COVAR`, `COVARIANCE.*`, `SPEARMAN`, `KENDALL`, `CORREL.TEST`, `PROB`, `ENTROPY`, `THEILSLOPES`,
   `SIEGELSLOPES`) reads such a reference by its stored cells.
 - The covariances' blank-cell check takes the first error of such a reference from its stored cells.
@@ -30,7 +32,7 @@ is split to #736.
 
 ## Unchanged on ordinary inputs
 
-A side that is not too large to lay out is read exactly as before and wrapped as every value at its own place. An
+Two sides that are not too large to lay out are read and paired by main's code, unchanged. An
 old-against-new run of generated paired formulas on generated sheets gave identical answers; the permanent form is the
 `storedNumericPairs` property in `test_sparseProducts.ts`, against the previous rule over the lists read whole, and
 `cellAt`'s property in `test_sparseCells.ts`, against a Map of the kept places.

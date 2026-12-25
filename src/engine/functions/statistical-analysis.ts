@@ -21,11 +21,10 @@ import {
   rowsMeetingAll,
   rSquared,
   slope,
-  storedNumericPairs,
   type RangeCondition,
 } from "./analysis-math";
 import type { NumericPairs } from "./numericPairs";
-import { pairSideCells } from "./pairSides";
+import { pairedSides, pairSide, type PairSide } from "./pairSides";
 import { computeAverage } from "./statistical-math";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { isRangeNumber } from "../numericCoercion";
@@ -51,9 +50,9 @@ export const pairsFrom = (
   sideReader: PairSideReader = blankAwareRangeReader,
 ): NumericPairs | SpreadsheetError => {
   const readRaw = sideReader(context);
-  const side = (index: number): SparseCells => pairSideCells(requiredArg(context, args, index), context, readRaw);
+  const side = (index: number): PairSide => pairSide(requiredArg(context, args, index), context, readRaw);
   const ys = side(first);
-  return storedNumericPairs(ys, side(first + 1));
+  return pairedSides(ys, side(first + 1));
 };
 
 export const pairedHandler =
