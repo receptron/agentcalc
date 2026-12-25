@@ -98,9 +98,9 @@ export interface DecisionReader {
 /** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
  *  arguments, whose first argument may answer anew and holds no such decision (then those are held, in the order
  *  written, as the innermost draws), whose arguments other than answers answer alike, each a value written (a SWITCH
- *  case, a later IFS condition), whose answers all answer alike or each read once (`readsOnce`), no answer of which is
- *  a function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
- *  before. */
+ *  case, a later IFS condition), whose answers all answer alike or each draw nothing when read again (`readsTheClock`),
+ *  no answer of which is a function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any
+ *  other call is read as before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const decision = decisionShaped(text, reader, true);
   return decision !== null && spansIn(decision.decider, reader, 0, false).length === 0 ? decision : null;
@@ -119,38 +119,24 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
-  // A held call is probed and spread before it is read, so an answer that may answer anew must take one read.
-  if (!answers.every(alike) && !(answers.every(readsOnce) && decidesOnce(decider))) return null;
+  // A held call may be probed and spread before it is read: an answer read more than once must not draw.
+  if (!answers.every(alike) && !answers.every(readsTheClock)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
 
 const CALL_NAME_START = /[^\s(]/;
 
-const LONE_VOLATILE_CALLS: Readonly<Record<string, number>> = { RAND: 0, NOW: 0, TODAY: 0, RANDBETWEEN: 2 };
-
-/** Whether `answer` is left empty, a single value written, or RAND(), NOW(), TODAY() or RANDBETWEEN of two values written, its arguments as many as it takes. */
-const readsOnce = (answer: string): boolean => answer.trim() === "" || isGridValue(answer) || isLoneVolatileCall(answer);
+/** Whether `answer` is left empty, a single value written, or NOW() or TODAY(): read again, it draws nothing. */
+const readsTheClock = (answer: string): boolean => answer.trim() === "" || isGridValue(answer) || isClockCall(answer);
 
 /** Whether `text` is written as one value, a cell on the grid (not a name spelled as one past it, `XFE1`). */
 const isGridValue = (text: string): boolean => isWrittenScalar(text) && (soleCell(stripOuterParens(text.trim()).trim()) === null || isWrittenReference(text));
 
-/** Whether `text` is RAND(), NOW(), TODAY() or RANDBETWEEN of two values written, its arguments as many as it takes. */
-function isLoneVolatileCall(text: string): boolean {
+/** Whether `text` is NOW() or TODAY(). */
+function isClockCall(text: string): boolean {
   const call = wholeCall(text);
-  const count = call === null ? undefined : LONE_VOLATILE_CALLS[call.name];
-  return count !== undefined && call !== null && call.args.length === count && call.args.every(isGridValue);
-}
-
-const SCALAR_OPERAND = /"(?:[^"]|"")*"|\b[A-Z]+\([^()]*\)|\$?\b[A-Z]{1,3}\$?\d+\b|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|\b(?:TRUE|FALSE)\b/gi;
-const OPERATORS_ONLY = /^[\s+\-*/^&=<>%()]*$/;
-
-/** Whether `decider` is written of single values, lone volatile calls and operators, so it answers one value. Text with
- *  a quote inside, a cell on another sheet and a bracketed argument are not matched: such a decider is read as before. */
-function decidesOnce(decider: string): boolean {
-  const operands = decider.match(SCALAR_OPERAND) ?? [];
-  const single = operands.every((operand) => isGridValue(operand) || isLoneVolatileCall(operand));
-  return single && OPERATORS_ONLY.test(decider.replace(SCALAR_OPERAND, " "));
+  return call !== null && (call.name === "NOW" || call.name === "TODAY") && call.args.length === 0;
 }
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
@@ -310,30 +296,10 @@ function spansIn(formula: string, reader: DecisionReader, offset: number, volati
   return topLevelCalls(formula).flatMap(({ start, end }) => {
     const text = formula.slice(start, end);
     const at = { start: offset + start, end: offset + end };
-    const readOnce = volatileAnswers && READ_ONCE_AROUND.has(wholeCall(text)?.name ?? "");
-    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start, readOnce));
+    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start, volatileAnswers));
     return inner.length > 0 || decisionShaped(text, reader, volatileAnswers) === null ? inner : [at];
   });
 }
-
-// A call lifted over its argument, or reading it once per position, reads a volatile answer more than once.
-const READ_ONCE_AROUND = new Set([
-  "ISBLANK",
-  "ISREF",
-  "ISNUMBER",
-  "ISTEXT",
-  "ISNONTEXT",
-  "ISLOGICAL",
-  "ISERROR",
-  "ISERR",
-  "ISNA",
-  "N",
-  "T",
-  "NOT",
-  "SUM",
-  "IF",
-  "IFERROR",
-]);
 
 /** Whether the call `name` reads its argument at `place` before it answers. */
 const readsBeforeAnswering = (reader: DecisionReader, name: string, place: number): boolean =>
