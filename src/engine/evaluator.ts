@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -29,6 +29,7 @@ import {
   liftedOperands,
   answersChosenArgument,
   tooFewArgumentsError,
+  type FunctionDefinition,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
@@ -60,6 +61,7 @@ import { stripOuterParens } from "./outerParens";
 import { closesBeforeEnd } from "./callExtent";
 import { callInBrackets } from "./bracketedCall";
 import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { takesArgumentCount } from "./functionArity";
 import { nameError, propagatedError, isFormulaError, undefinedNameError, type FormulaError } from "./formulaError";
 import { answeredAheadOfMissingSheet, refuseMissingSheetBehind } from "./missingSheetPrecedence";
 import { advancedScan, type ScanPoint } from "./callScan";
@@ -96,7 +98,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
-import { operandsSpreadingDraws } from "./drawnOperands";
+import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
 import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -263,6 +265,24 @@ const keepingBlanksIn =
     evaluateKeepingBlanks(formula, context);
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
+/** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
+function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
+  const parsed: { args?: string[] } = {};
+  const args = (): string[] => (parsed.args ??= parseFunctionArgs(argsStr));
+  return {
+    names: CALL_NAMES,
+    isBuiltIn: (called) => functionRegistry.isBuiltIn(called),
+    keepsWhole: (text) => readsArguments(name, func, args()) && keepsDrawnArgument(name, args(), text),
+    readsAgain: (text) => readsAlikeAgain(name, args(), text),
+  };
+}
+
+/** Whether the call `name` (`func`) reads `writtenArgs` at all: one refusing an empty place, or given too few or too
+ *  many arguments once its empty places are read, is refused before any is read. */
+const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: readonly string[]): boolean =>
+  refusedEmptyArgument(name, writtenArgs, func.minArgs ?? 0) === undefined &&
+  takesArgumentCount(func, handedArguments(emptyArgumentsAsRead(name, writtenArgs), func).length);
+
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
@@ -317,7 +337,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedOperands(normalizedFuncName, formula);
+      const lifted = liftedSpreadingDraws(
+        normalizedFuncName,
+        formula,
+        liftedOperands(normalizedFuncName, formula),
+        spreadScan(normalizedFuncName, func, argsStr),
+      );
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) {
         carryReadAheadThroughRewrite(context.currentCell, formula, withReferences, rekeyedCall(funcName, argsStr, withReferences));

@@ -7,14 +7,14 @@
  * statistic beside the p value (testResult.ts).
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import type { FisherAlternative } from "./fisher-exact-math";
 import { referenceBounds } from "./reference-math";
 import { numberArg } from "./distribution-args";
 import { rangeNumbers } from "./statistical";
-import { numericPairs } from "./analysis-math";
+import { isLaidOut, pairedSides, readSides, sizeOf, valuesOf, type PairSide } from "./pairSides";
 import { allRead, booleanArg, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { namedFamily, oneSampleTest, PARAMETERS_AT } from "./distribution-fit-args";
@@ -23,11 +23,11 @@ import { chiSquareTest, fTest, kolmogorovSmirnovTest, mannWhitneyTest, shapiroWi
 import { DETAIL_SPILLS, singleValueAt, testOptions } from "./testArgs";
 import { testAnswer, type TestOutcome } from "./testResult";
 
-/** The cells of the first `count` arguments, each range read once, or the first error among them. */
+/** The cells of the first `count` arguments, each range read once, or the first error among them. A reference too
+ *  large to lay out gives only its stored cells, so a reader pairing by position reads `readSides` instead. */
 export function readRanges(args: string[], context: FunctionContext, count: number): CellValue[][] | SpreadsheetError {
-  const read = blankAwareRangeReader(context);
-  const ranges = Array.from({ length: count }, (_, index) => read(requiredArg(context, args, index)));
-  return ranges.flat().find(isSpreadsheetErrorValue) ?? ranges;
+  const sides = readSides(args, context, count);
+  return isSpreadsheetErrorValue(sides) ? sides : sides.map((side) => (isLaidOut(side) ? side : [...side.values]));
 }
 
 /** A test over the numbers of each of its range arguments. */
@@ -88,23 +88,23 @@ function tableShape(arg: string, cellCount: number): TableShape {
 /** CHISQ.TEST(actual, expected): the two tables must have the same shape (#N/A otherwise), and
  *  the cells where both hold a number are compared. */
 const chiSquareTestHandler: FunctionHandler = (args, context) => {
-  const ranges = readRanges(args, context, 2);
-  if (!Array.isArray(ranges)) return ranges;
-  const [observed = [], expected = []] = ranges;
+  const sides = readSides(args, context, 2);
+  if (isSpreadsheetErrorValue(sides)) return sides;
+  const [observed = [], expected = []] = sides;
   const [observedShape, expectedShape] = [
-    tableShape(requiredArg(context, args, 0), observed.length),
-    tableShape(requiredArg(context, args, 1), expected.length),
+    tableShape(requiredArg(context, args, 0), sizeOf(observed)),
+    tableShape(requiredArg(context, args, 1), sizeOf(expected)),
   ];
   if (observedShape.rows !== expectedShape.rows || observedShape.columns !== expectedShape.columns) return NA_ERROR;
-  const pairs = numericPairs(observed, expected);
+  const pairs = pairedSides(observed, expected);
   return "ys" in pairs ? chiSquareTest(pairs.ys, pairs.xs, observedShape) : pairs;
 };
 
 /** The values of one range, or the differences of the rows of two where both hold a number, as
  *  T.TEST's paired type pairs them. */
-function differencesOf([first = [], second]: CellValue[][]): Read<number[]> {
-  if (second === undefined) return rangeNumbers(first);
-  const pairs = numericPairs(first, second);
+function differencesOf([first = [], second]: PairSide[]): Read<number[]> {
+  if (second === undefined) return rangeNumbers(valuesOf(first));
+  const pairs = pairedSides(first, second);
   return "ys" in pairs ? pairs.ys.map((y, index) => y - (pairs.xs[index] ?? 0)) : pairs;
 }
 
@@ -116,11 +116,11 @@ const startsOptions = (value: FormulaValue | undefined): boolean => typeof value
 const wilcoxonHandler: FunctionHandler = (args, context) => {
   const second = args.length > 1 ? singleValueAt(args, context, 1) : undefined;
   const sampleCount = args.length > 1 && !startsOptions(second) ? 2 : 1;
-  const ranges = readRanges(args, context, sampleCount);
-  if (!Array.isArray(ranges)) return ranges;
+  const sides = readSides(args, context, sampleCount);
+  if (isSpreadsheetErrorValue(sides)) return sides;
   const options = testOptions(args, context, sampleCount, sampleCount === 1 ? second : undefined);
   if (isSpreadsheetErrorValue(options)) return options;
-  const differences = differencesOf(ranges);
+  const differences = differencesOf(sides);
   return isSpreadsheetErrorValue(differences) ? differences : testAnswer(wilcoxonTest(differences, options.alternative), options.detail);
 };
 

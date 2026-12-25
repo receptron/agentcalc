@@ -4,7 +4,7 @@ import { vetoesDecisions, type DecisionReader } from "./heldDecisions";
 import { functionRegistry, isFunctionValueName } from "./registry";
 import { excelFormMentionsMissingSheet, mentionsMissingSheet } from "./sheetMentions";
 import { takesArgumentCount } from "./functionArity";
-import { isFunctionValueText } from "./functionValues";
+import { choosesCallables, isFunctionValueText } from "./functionValues";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
 import { answersAlikeReadAhead } from "./referenceCalls";
@@ -22,6 +22,7 @@ export const decisionReader = (sheetNames: readonly string[] | undefined): Decis
   readsWhenNeeded: readsArgumentWhenNeeded,
   refusesBeforeReading: isToolPakFunction,
   handsAnew: (text) => !answersAlikeReadAhead(text, blankedLiterals(text)),
+  choosesCallables: (text) => choosesCallables(text, isFunctionValueName),
 });
 
 /** Whether a cell may hold drawn decisions among `sheetNames`: checked on its formula as written, names written in
