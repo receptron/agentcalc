@@ -21,9 +21,15 @@ describe("the side a binomial identity fit is taken on", () => {
   });
 
   it("keeps the successes where some row's trials less its successes would round", () => {
-    const [trials, share] = [2 ** 120, 0.25 + 2 ** -54];
-    assert.equal(failureSide([share * trials, trials - 1, trials - 1], [trials, trials, trials], [ONES, XS]), null);
-    assert.notEqual(failureSide([0.25 * trials, trials - 2 ** 70, trials - 2 ** 70], [trials, trials, trials], [ONES, XS]), null);
+    const trials = 2 ** 53;
+    const rows = [trials, trials, trials];
+    assert.equal(failureSide([2 ** 51 + 0.5, trials - 1, trials - 1], rows, [ONES, XS]), null);
+    assert.notEqual(failureSide([2 ** 51, trials - 1, trials - 1], rows, [ONES, XS]), null);
+  });
+
+  it("keeps the successes past 2^53 trials, where exact failures can still round to one share", () => {
+    const trials = 1.5 * 2 ** 112;
+    assert.equal(failureSide([2 ** 111, trials - 2 ** 60, trials - 2 ** 60], [trials, trials, trials], [ONES, XS]), null);
   });
 
   it("keeps the successes where the design has no constant column", () => {

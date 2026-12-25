@@ -418,7 +418,7 @@ describe("GLM's binomial identity fit near all its trials, taken on its failures
     );
   });
 
-  it("keeps the successes where the failures would round away a difference between rows", () => {
+  it("keeps the successes where the failures would round away a difference between rows, or past 2^53 trials", () => {
     const [trials, apart] = [2 ** 120, 2 ** -54];
     const grouped = [0.25 + apart, 0.25 - apart, 0.875, 0.875].map((share, row) => [share * trials, row < 2 ? 0 : 1, trials]);
     const pearson = spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', grouped).find((row) => row[0] === "Pearson chi2")?.[1];
@@ -429,6 +429,10 @@ describe("GLM's binomial identity fit near all its trials, taken on its failures
     ].map(([share = 0, x = 0]) => [share * 2 ** 112, x, 2 ** 112]);
     const slopeZ = numberAt(spilledBeside('=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', [...contrast, [1, 0, 1]]), 2, Z_COLUMN);
     assert.ok(slopeZ > 1, `${slopeZ}`);
+    const thirds = 1.5 * 2 ** 112;
+    const rounded = [0.625, 0.625 - 2 ** -53].map((share, row) => [share * 2 ** 112, row === 0 ? -1 : 1, thirds]);
+    const roundedZ = numberAt(spilledBeside('=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', [...rounded, [1, 0, 1]]), 2, Z_COLUMN);
+    assert.ok(roundedZ < -1, `${roundedZ}`);
   });
 
   it("answers a constant column's share and standard error near all the trials in any units", () => {

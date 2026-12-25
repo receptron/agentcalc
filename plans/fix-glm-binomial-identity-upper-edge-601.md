@@ -14,8 +14,10 @@ Following Codex's design consult on #601:
 
 - `src/engine/functions/glm-complement-math.ts`, pure: `failureSide` finds the design's constant column
   (`constantEntry`, so a constant x without `const` counts) and, where the smallest failure share (from the counts)
-  is below the smallest success share and every row's trials less its successes is exact (`twoSum`), gives the
-  failure shares; ties, or a complement that would round away a difference between rows, keep the successes. `successCoefficients`
+  is below the smallest success share, every row's trials are at most 2^53 and its trials less its successes is
+  exact (`twoSum`), gives the failure shares; ties, a complement that would round, or trials past the doubles'
+  integers (where one ulp of a share near ½, coarser among the failures, can be many standard errors) keep the
+  successes. `successCoefficients`
   maps the failures' coefficients back: the constant column's 1/entry less its coefficient, every other negated.
 - `glm.ts` fits the chosen side for binomial + identity, takes the summary rows from that fit (log-likelihood,
   deviance and Pearson χ² are the same either way), and maps only the coefficients; the covariance is unchanged by
@@ -30,7 +32,8 @@ Following Codex's design consult on #601:
 - `test_glmComplement.ts` covers `failureSide` (chosen, kept on ties and nearer-none, no constant column, a constant
   column anywhere, missing trials, no rows) and `successCoefficients`.
 - Mutations that each go red: ties fitted on the failures; the constant's entry ignored; failure shares taken as
-  1 − share; the exactness check dropped (Codex's rows with trials far past 2^53, whose Pearson χ² and contrast it erased).
+  1 − share; the exactness check dropped; the trials cap dropped (Codex's rows with trials far past 2^53, whose
+  Pearson χ² and contrast it erased).
 
 ## Not in scope
 
