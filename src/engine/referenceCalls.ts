@@ -185,14 +185,19 @@ function rangeArgumentError(name: string, args: string[], context: EvaluatorCont
  *  call answers is read through `referenceOf`. */
 function offsetReference(args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): string | SpreadsheetError {
   if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
+  // Read inline, scope included, rather than through a helper: a chain of OFFSET cells costs no more stack than it did.
   const lifted = liftedIndexCall(args[0] ?? "");
-  // Read inline rather than through a helper, so a chain of OFFSET cells costs no more stack than it did.
-  const noted: NotedBase = {};
-  const base =
-    lifted !== null
-      ? scopedOffsetBase(lifted, args, context, referenceOf)
-      : (rangeArgumentError("OFFSET", args, context, undefined, noted) ??
-        offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf)));
+  const read: { base?: RangeBounds | SpreadsheetError | null } = {};
+  if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+  try {
+    const noted: NotedBase = {};
+    read.base =
+      rangeArgumentError("OFFSET", args, context, undefined, noted) ??
+      offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf));
+  } finally {
+    if (lifted !== null) leaveReadAheadArgument();
+  }
+  const { base = null } = read;
   if (base === null || isSpreadsheetErrorValue(base)) return base ?? VALUE_ERROR;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
@@ -201,21 +206,9 @@ function offsetReference(args: string[], context: EvaluatorContext, referenceOf?
   return moved ? referenceText(moved) : REF_ERROR;
 }
 
-/** OFFSET's base `lifted`, one INDEX lifting over its positions, checked for its error and resolved in a scope of its own
- *  (readAheadValues.ts), so the area its check reads is the one it resolves, drawn once. */
-function scopedOffsetBase(lifted: string, args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): RangeBounds | SpreadsheetError | null {
-  enterReadAheadArgument(context.currentCell, lifted);
-  try {
-    const noted: NotedBase = {};
-    const failed = rangeArgumentError("OFFSET", args, context, undefined, noted);
-    return failed ?? offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf));
-  } finally {
-    leaveReadAheadArgument();
-  }
-}
-
 /** `base` without its brackets when it is one INDEX call lifting over its positions with an area written other than a
- *  plain number, whose area its reading keeps (`liftedIndexReference`); null for anything else. */
+ *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
+ *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
 function liftedIndexCall(base: string): string | null {
   const text = stripOuterParens(base).trim();
   const open = text.indexOf("(");

@@ -195,7 +195,7 @@ describe("OFFSET over an INDEX taken element by element whose area draws", () =>
   it("answers the base's error before a displacement that draws is read", () => {
     assert.deepEqual(drawnBelow(`=IFERROR(OFFSET(${rows},SUM(${rows})-7,0),0)`, [HIGH, LOW]), { answer: [[0]], draws: 1 });
   });
-  it("keeps an area written as a plain number or left out, and an INDEX that picks, as before", () => {
+  it("keeps an area written as a plain number or left out, and a single area, as before", () => {
     assert.deepEqual(drawnBelow(`=OFFSET(INDEX(${UNION},{1;2},1,2),0,0)`, []), { answer: [["#VALUE!"]], draws: 0 });
     assert.deepEqual(drawnBelow(`=OFFSET(INDEX(${UNION},{1;2},1,3),0,0)`, []), { answer: [["#REF!"]], draws: 0 });
     assert.deepEqual(drawnBelow(`=OFFSET(INDEX(A1:A4,{1;2}),0,0)`, []), { answer: [["#VALUE!"]], draws: 0 });
