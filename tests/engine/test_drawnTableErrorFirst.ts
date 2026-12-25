@@ -5,6 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { cellAt } from "./cellAccess.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 /** RAND's answers in turn. */
@@ -44,6 +46,10 @@ describe("a drawn table before a later range error answers as bound by LET", () 
     ["AVERAGEIF(RANDARRAY(0),1,#REF!)", ["#CALC!", 1]],
     ["LOOKUP(1,RANDARRAY(0),#REF!)", ["#CALC!", 1]],
     ["COUNTIFS(RANDARRAY(0),1,#REF!,1)", ["#CALC!", 1]],
+    // A criterion the evaluator rewrites as a literal (a logical, a percent, a unary plus) is still the call as written.
+    ["SUMIF(RANDARRAY(0),TRUE,#REF!)", ["#CALC!", 1]],
+    ["SUMIF(RANDARRAY(0),1%,#REF!)", ["#CALC!", 1]],
+    ["SUMIF(RANDARRAY(0),+1,#REF!)", ["#CALC!", 1]],
   ];
   others.forEach(([formula, expected]) => {
     it(formula, () => assert.deepEqual(measured(formula), expected));
@@ -81,6 +87,12 @@ const AS_ON_MAIN: readonly (readonly [string, readonly [unknown, number]])[] = [
   ["SUMIF(IFERROR(RANDARRAY(1)/0,1),1,#REF!)", ["#REF!", 0]],
   ["XLOOKUP(1,IFNA(RANDARRAY(1),1),#REF!)", ["#REF!", 0]],
   ["SUMIFS(NOW()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),LHS(1,2),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),SAMPLE({1;2},1),1,#REF!,1)", ["#REF!", 0]],
+  ['SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),RANDOM.DRAW("normal",{0,1},2),1,#REF!,1)', ["#REF!", 0]],
+  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),LHS(1,2,7),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIF(IF(1,RANDARRAY(0),SUM),1,#REF!)", ["#REF!", 0]],
+  ["SUMIF(CHOOSE(1,RANDARRAY(0),SUM),1,#REF!)", ["#REF!", 0]],
   ["SUMIFS(TODAY()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
   ["XLOOKUP(RAND(),RANDARRAY(0),#REF!)", ["#REF!", 1]],
   ["XLOOKUP(RANDARRAY(1),RANDARRAY(1),#REF!)", ["#REF!", 2]],
@@ -112,8 +124,31 @@ describe("a call outside the rule reads as on main", () => {
   });
 });
 
+/** What `formula` answers in a workbook defining `name` as `refersTo`, RAND answering SCRIPT, and the draws it took. */
+const measuredWithName = (formula: string, name: string, refersTo: string): [unknown, number] => {
+  const sheets = [{ name: "S", data: [[{ v: `=${formula}` }]], names: [{ name, refersTo }] }];
+  const { answer: answered, draws } = withScriptedDraws(SCRIPT, () => cellAt(new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data ?? [], 0, 0));
+  return [answered, draws];
+};
+
+describe("a formula written with a defined name reads as on main", () => {
+  const cases: readonly (readonly [string, string, string])[] = [
+    ["SUMIF(MyTable,1,#REF!)", "MyTable", "=RANDARRAY(0)"],
+    ["SUMIF(RANDARRAY(MyTable),1,#REF!)", "MyTable", "=0"],
+    ["SUMIF(MyTable(0),1,#REF!)", "MyTable", "=LAMBDA(n,RANDARRAY(n))"],
+  ];
+  cases.forEach(([formula, name, refersTo]) => {
+    it(`${formula} with ${name} ${refersTo}`, () => assert.deepEqual(measuredWithName(formula, name, refersTo), ["#REF!", 0]));
+  });
+  it("a name the formula does not write leaves it read in written order", () => {
+    assert.deepEqual(measuredWithName("SUMIF(RANDARRAY(0),1,#REF!)", "Unused", "=1"), ["#CALC!", 1]);
+  });
+});
+
 describe("a call with no later range error reads its drawn table as before", () => {
   const cases: readonly (readonly [string, readonly [unknown, number]])[] = [
+    ['SUMIF(RANDARRAY(2),">0")', [1.3298821630887687, 1]],
+    ['SUMIFS(RANDARRAY(2),RANDARRAY(2),">0")', [1.3298821630887687, 2]],
     ['ROWS(RANDARRAY(2))&"|"&RAND()', ["2|0.3", 2]],
     ['SUMIF(RANDARRAY(2),">0")&"|"&RAND()', ["1.32988216308877|0.3", 2]],
     ["ROWS(RANDARRAY(-1))", ["#VALUE!", 1]],

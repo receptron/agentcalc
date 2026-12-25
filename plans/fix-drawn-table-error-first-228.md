@@ -10,13 +10,15 @@ This is part of the third prerequisite Codex set for PR #586 (counting unseeded 
 ## Decision (Codex design consult on #228, issuecomment-8058742994; narrowed in review rounds 1-3)
 
 - A drawn table (`drawnTable.ts` `isDrawnTable`), stated as what is permitted: a text that calls a drawing function,
-  hands none to a helper by name, writes no error, calls no OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, IFERROR or IFNA,
+  hands no function by name, writes no error, calls no OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, IFERROR, IFNA, SAMPLE,
+  LHS or RANDOM.DRAW,
   and writes no cell, range, sheet or defined name and calls no LET or LAMBDA (`drawnChoiceText.ts`
   `answersNoReference`). Nothing in it can be a reference, so its whole
   value, calculated once, is all a reader takes from it.
-- Which calls (`evaluator.ts` `deferredReadingOf`): the cell's whole formula (`EvaluatorContext.rootFormula`, as a part
-  of a formula may hold a rewrite of a draw), unchanged by its reference calls' resolution, whose every argument that
-  draws is a drawn table at a range place (`rangeArguments.ts` `drawsOnlyInRangeTables`). A draw anywhere
+- Which calls (`evaluator.ts` `deferredReadingOf`): the cell's whole formula written with no defined name or table
+  (`EvaluatorContext.rootFormula`, as a part of a formula may hold a rewrite of a draw), unchanged by its reference
+  calls' resolution, whose every argument that draws or samples (SAMPLE, LHS, RANDOM.DRAW, seeded or not, until #586) is
+  a drawn table at a range place (`rangeArguments.ts` `drawsOnlyInRangeTables`). A draw anywhere
   else (a lookup key, a criterion, a reference call resolved ahead, a draw handed by name) leaves the call as on main,
   rejecting some calls that would be safe, on purpose: each of those needs its own ordering (#704).
 - Range places (`rangeArguments.ts` `errorAtRangeArgument`): in such a call, a range place before the first range
