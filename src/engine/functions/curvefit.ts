@@ -19,7 +19,9 @@ import { tableCallee } from "./let-lambda";
 import { leastSquares } from "./levenberg-marquardt";
 import { fitTablesOf, gridArg, laidOutFit } from "./linest";
 import { regressionData } from "./linest-math";
-import { isLeftOut, type Read } from "./table-args";
+import { isLeftOut, referenceSize, type Read } from "./table-args";
+import { blockFirstError, isSparse, type CellBlock } from "./cellBlock";
+import { gridUnlessOversized } from "./oversizedBlock";
 import { wordArg } from "./wordArg";
 
 const MODEL_INDEX = 2;
@@ -88,10 +90,23 @@ function modelArg(args: string[], context: FunctionContext, data: CurveData): Re
   return isSpreadsheetErrorValue(name) ? name : namedModel(name, data);
 }
 
+/** initial as gridArg reads it, except a reference too large to lay out, kept as its stored cells: such a block never
+ *  holds one cell per parameter. */
+function startBlock(arg: string, context: FunctionContext): CellBlock {
+  const reference = arg.trim();
+  return gridUnlessOversized(
+    referenceSize(reference),
+    () => context.getSparseRangeValues?.(reference),
+    () => gridArg(arg, context),
+  );
+}
+
 /** initial: one number per parameter, or the model's own start when left out; any other count or cell is #VALUE!. */
 function startArg(args: string[], context: FunctionContext, model: FittedModel): Read<number[]> {
   if (isLeftOut(args, INITIAL_INDEX)) return model.start;
-  const cells = gridArg(requiredArg(context, args, INITIAL_INDEX), context).flat();
+  const block = startBlock(requiredArg(context, args, INITIAL_INDEX), context);
+  if (isSparse(block)) return blockFirstError(block) ?? VALUE_ERROR;
+  const cells = block.flat();
   const error = cells.find(isSpreadsheetErrorValue);
   if (error) return error;
   return cells.length === model.names.length && cells.every(isRangeNumber) ? cells.map(toNumber) : VALUE_ERROR;
