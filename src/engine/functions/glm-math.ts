@@ -31,7 +31,8 @@ import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pai
 import { dot } from "./projection";
 import { exactDot, exactSum, scaledSumOfProducts } from "./exact-residual-math";
 import { timesPowerOfTwo } from "./scaledNumber";
-import { mergedRows, type MergedRows } from "./glm-rows-math";
+import { mergedRows, sharedOutcomeRows, type MergedRows } from "./glm-rows-math";
+import { twoProduct } from "./double-double-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -194,11 +195,11 @@ function irlsStepIn(
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const scores =
+  const scores: ScaledScores =
     model.countRange === true
       ? countScores(data, means, weighted.exponent)
-      : splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means]));
-  const move = covariance.map((line) => dot(line, scores));
+      : { scaled: splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means])), exponent: 0 };
+  const move = covariance.map((line) => timesPowerOfTwo(dot(line, scores.scaled), scores.exponent));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
@@ -217,16 +218,26 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: numbe
   return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
 }
 
+/** Scores as doubles times 2^exponent, which the covariance product carries, so a score past the doubles whose move
+ *  is not still moves. */
+interface ScaledScores {
+  scaled: number[];
+  exponent: number;
+}
+
 /** A count fit's Σ x·w·(y − μ) per column (the canonical link's w·g′ is the weight itself), divided by 2^exponent: the
- *  counts and means as they stand, summed exactly in scaled arithmetic and divided once, so neither a term near the
- *  smallest double nor one beside a count near the largest is lost before the sum, nor the power overflow first. */
-function countScores(data: GlmData, means: readonly number[], exponent: number): number[] {
-  const terms = [...data.ys, ...means.map((mean) => -mean)];
-  return data.design.map((column) => {
-    const weighted = column.map((x, row) => x * (data.weights[row] ?? 1));
-    const sum = scaledSumOfProducts(0, [...weighted, ...weighted], terms);
-    return timesPowerOfTwo(sum.mantissa, sum.exponent - exponent);
+ *  counts and means as they stand, x·w split exactly into two parts, summed exactly in scaled arithmetic and divided
+ *  once, so no term is lost before the sum, whether near the smallest double or beside a count near the largest. */
+function countScores(data: GlmData, means: readonly number[], exponent: number): ScaledScores {
+  const values = [...data.ys, ...data.ys, ...means.map((mean) => -mean), ...means.map((mean) => -mean)];
+  const sums = data.design.map((column) => {
+    const parts = column.map((x, row) => twoProduct(x, data.weights[row] ?? 1));
+    const factors = [...parts.map(([high]) => high), ...parts.map(([, low]) => low)];
+    return scaledSumOfProducts(0, [...factors, ...factors], values);
   });
+  const common = Math.max(...sums.map((sum) => (sum.mantissa === 0 ? -Infinity : sum.exponent)));
+  const shared = Number.isFinite(common) ? common : 0;
+  return { scaled: sums.map((sum) => timesPowerOfTwo(sum.mantissa, sum.exponent - shared)), exponent: shared - exponent };
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
@@ -356,12 +367,10 @@ const iterationsOf = (model: GlmModel): number => (model.countRange === true ? C
 const halvingsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_HALVINGS : MAX_HALVINGS);
 
 /** The rows IRLS works on past the starting means: repeated design rows merged, since every step is a function of the
- *  rows' means, which they share; a count fit's rows as given, since a merged count rounds away a far smaller one
- *  beside it and x times its multiplicity rounds the score's terms, which counts near the largest double magnify. */
+ *  rows' means, which they share; a count fit's only where their counts are equal too, since a merged count rounds
+ *  away a far smaller one beside it. */
 const fittedRows = (data: GlmData, model: GlmModel): MergedRows =>
-  model.countRange === true
-    ? { ys: [...data.ys], weights: [...data.weights], design: data.design.map((column) => [...column]), counts: data.ys.map(() => 1) }
-    : mergedRows(data.ys, data.weights, data.design);
+  model.countRange === true ? sharedOutcomeRows(data.ys, data.weights, data.design) : mergedRows(data.ys, data.weights, data.design);
 
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
  *  link) is halved back toward the constant-only fit, or its projection on the columns, where that is inside it. */

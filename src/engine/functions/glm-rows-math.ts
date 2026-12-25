@@ -79,6 +79,26 @@ const mergeableGroups = (ys: readonly number[], weights: readonly number[], grou
     return representable ? [group] : group.map((row) => [row]);
   });
 
+/** The data with each repeated pair of design row and outcome merged into its first, its weight the rows' exact sum
+ *  (a group whose sum is not exact kept apart): no outcome is averaged, so none is rounded into another. */
+export function sharedOutcomeRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): MergedRows {
+  const groups = rowGroups([...design, ys], ys.length).flatMap((group) => (isExactTotal(weights, group) ? [group] : group.map((row) => [row])));
+  const firsts = groups.map((group) => group[0] ?? 0);
+  return {
+    ys: firsts.map((row) => ys[row] ?? Number.NaN),
+    weights: groups.map((group) => exactSum(group.map((row) => weights[row] ?? 1))),
+    design: design.map((column) => firsts.map((row) => column[row] ?? 0)),
+    counts: groups.map((group) => group.length),
+  };
+}
+
+/** Whether a group's weights sum to a finite double exactly. */
+function isExactTotal(weights: readonly number[], group: readonly number[]): boolean {
+  const groupWeights = group.map((row) => weights[row] ?? 1);
+  const total = exactSum(groupWeights);
+  return Number.isFinite(total) && exactSum([total, ...groupWeights.map((weight) => -weight)]) === 0;
+}
+
 /** The data with each repeated design row merged into its first. */
 export function mergedRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): MergedRows {
   const groups = mergeableGroups(ys, weights, rowGroups(design, ys.length));

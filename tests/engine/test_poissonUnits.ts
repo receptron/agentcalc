@@ -29,6 +29,9 @@ const NEAR_EQUAL_SHARE = 1.0009;
 // x for equal counts without a constant, repeated and summing to 0: the slope is 0 in any units.
 const BALANCED_X = [1, 1, 1, -2, -1];
 const BALANCED_UNITS = [1, 0.1, 3];
+// x for counts near the largest double without a constant, three rows at +s and two at −s: e^(s·slope) is the count
+// over 3 up to a share far below rounding, and s times its error is 1/√count.
+const UNEVEN_X = [1, 1, 1, -1, -1];
 // A count far below a huge one at the same x, beside a huge one at −x: the score balances at 2t² − SMALL_BESIDE·t − 1 = 0.
 const SMALL_BESIDE = 1000;
 const HUGE_COUNT = 1e30;
@@ -176,6 +179,18 @@ describe("POISSON.REG's closed forms in any units of x", () => {
           BALANCED_X.map((x) => [HUGE_COUNT, scale * x]),
         );
         assert.ok(isNear(Number(slope) * scale, 0) && isNear(Number(z), 0), `${formula} at ${scale}: ${slope} ${z}`);
+      }),
+    ));
+
+  it("moves past a score beyond the doubles: counts near the largest double at x repeated three to two, any units", () =>
+    ["POISSON.REG(A1:A5,B1:B5,FALSE)", 'GLM(A1:A5,B1:B5,"poisson","log",FALSE)'].forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => {
+        const [slope = Number.NaN, error = Number.NaN] = x1Of(
+          `=${formula}`,
+          UNEVEN_X.map((x) => [LARGEST_EQUAL_COUNT, scale * x]),
+        );
+        assert.ok(isNear(slope * scale, Math.log(LARGEST_EQUAL_COUNT / UNEVEN_X.filter((x) => x > 0).length)), `${formula} at ${scale}: ${slope}`);
+        assert.ok(isNear(error * scale * Math.sqrt(LARGEST_EQUAL_COUNT), 1), `${formula} at ${scale}: ${error}`);
       }),
     ));
 
