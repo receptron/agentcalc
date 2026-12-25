@@ -11,14 +11,20 @@ import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetError, spreadsheetError, VALUE_ERROR } from "../spreadsheet-errors";
 import { withIntersectionsResolved } from "../implicitIntersection";
 import { referenceNamedBy } from "./chosenArgument";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 const singleHandler: FunctionHandler = (args, context) => {
   const arg = requiredArg(context, args, 0);
-  const named = referenceNamedBy(arg, context);
-  if (named !== null && isSpreadsheetError(named)) return spreadsheetError(named);
-  if (named !== null && isSoleReference(named)) return context.evaluateFormula(withIntersectionsResolved(`@${named}`, context.currentCell));
-  const value = (context.evaluateValue ?? context.evaluateFormula)(arg);
-  return isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value;
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    const named = referenceNamedBy(arg, context);
+    if (named !== null && isSpreadsheetError(named)) return spreadsheetError(named);
+    if (named !== null && isSoleReference(named)) return context.evaluateFormula(withIntersectionsResolved(`@${named}`, context.currentCell));
+    const value = (context.evaluateValue ?? context.evaluateFormula)(arg);
+    return isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value;
+  } finally {
+    leaveReadAheadArgument();
+  }
 };
 
 functionRegistry.register({
