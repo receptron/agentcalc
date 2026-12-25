@@ -49,9 +49,8 @@ const MAIN_HANDED_BRANCH_SUM = 2.3;
 const MAIN_HANDED_BRANCH_DRAWS = 4;
 /** `SUM(RAND(),IF(RAND()<0.5,A1,LET(RAND,1,2)))` as main answers it. */
 const MAIN_IN_TURN_SUM_SPELLED = 2.3;
-/** The row a choice `IF(d,A11,A1)` answers when its decider is drawn once (TRUE), and when drawn again (FALSE). */
+/** The row a choice `IF(d,A11,A1)` answers when its decider is drawn once (TRUE). */
 const SCRIPT_FIRST_TRUE_ROW = 11;
-const SCRIPT_SECOND_FALSE_ROW = 1;
 /** The sibling decision taking the first draw (E1), then B1 its own (FALSE, so D1). */
 const SIBLING_FIRST_SUM = 13;
 /** `XLOOKUP (` spelled with a space, as main draws it. */
@@ -299,10 +298,10 @@ describe("a choice reading a function by name", () => {
 });
 
 describe("a decider LET binds differently", () => {
-  it("draws a decider holding an unanswered union once, where LET's union probe draws its binding twice (#664)", () => {
+  it("draws a decider holding a union it cannot answer once, bound by LET or not (#664)", () => {
     ["LET(v,RAND()<0.5,SUM((A1,B1))*v)", "IF(RAND()<0.5,SUM((A1,B1)),0)"].forEach((decider) => {
       assert.deepEqual(measured(`ROW(IF(${decider},A11,A1))`), [SCRIPT_FIRST_TRUE_ROW, 1], decider);
-      assert.deepEqual(measured(`LET(t,${decider},ROW(IF(t,A11,A1)))`), [SCRIPT_SECOND_FALSE_ROW, 2], decider);
+      assert.deepEqual(measured(`LET(t,${decider},ROW(IF(t,A11,A1)))`), [SCRIPT_FIRST_TRUE_ROW, 1], decider);
     });
   });
 
