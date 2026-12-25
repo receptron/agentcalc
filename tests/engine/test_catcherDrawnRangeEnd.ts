@@ -106,6 +106,23 @@ describe("a catcher beside `:` among other calls", () => {
     );
   });
 
+  it("draws once in an expression lifted over a table, as LET and a drawn IF beside `:` do", () => {
+    const pairs = [
+      ["=ERROR.TYPE(IFNA(IF(RAND()<0.5,1,1/0),A1):A2+{1;2})", "=LET(r,IF(RAND()<0.5,1,1/0),ERROR.TYPE(IFNA(r,A1):A2+{1;2}))"],
+      ["=ISNA(IFNA(IF(RAND()<0.5,1,NA()),A1):A2+{1;2})", "=LET(r,IF(RAND()<0.5,1,NA()),ISNA(IFNA(r,A1):A2+{1;2}))"],
+      ["=SUM(IFERROR(RAND()/0,A1):A2+{1;2})", "=SUM(IF(RAND()<2,A1,A3):A2+{1;2})"],
+    ];
+    [
+      [0.3, 0.8],
+      [0.8, 0.3],
+    ].forEach((script) =>
+      pairs.forEach(([formula = "", same = ""]) => {
+        const spilled = (text: string) => withScriptedDraws(script, () => spilledColumnBeside(text, rows));
+        assert.deepEqual(spilled(formula), { ...spilled(same), draws: 1 }, formula);
+      }),
+    );
+  });
+
   it("lets an INDEX range end beside it answer as the range it names", () => {
     ["=ROW(A1:INDEX(A1:A3,2))+ISERROR(SUM(IFERROR(TODAY(),A1):A2))", "=ROW(A1:A2)+ISERROR(SUM(IFERROR(TODAY(),A1):A2))"].forEach((formula) =>
       assert.deepEqual(spilledColumnBeside(formula, rows), [2, 3], formula),
