@@ -33,11 +33,14 @@ const DRAWING = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
 
 /** Whether `text` calls a drawing function, a range's end too (`B1:RAND()`), or hands one to a helper by name
  *  (`REDUCE(1,{100},RANDBETWEEN)`). */
-export function drawsRandomly(text: string): boolean {
-  const blanked = blankedLiterals(text);
-  if (calledNames(blanked).some((name) => DRAWING.has(name.toUpperCase()))) return true;
-  return writtenNames(blanked).some((written) => DRAWING.has(written.name.toUpperCase()) && isBareName(written));
-}
+export const drawsRandomly = (text: string): boolean => callsDrawing(text) || handsDrawByName(text);
+
+/** Whether `text` calls a drawing function. */
+export const callsDrawing = (text: string): boolean => calledNames(blankedLiterals(text)).some((name) => DRAWING.has(name.toUpperCase()));
+
+/** Whether `text` writes a drawing function's bare name, handing it to a helper (`REDUCE(1,{100},RANDBETWEEN)`). */
+export const handsDrawByName = (text: string): boolean =>
+  writtenNames(blankedLiterals(text)).some((written) => DRAWING.has(written.name.toUpperCase()) && isBareName(written));
 
 /** Whether every call in `text` is a built-in (`isBuiltIn`) answering alike, apart from its draws. */
 export function alikeBesideDraws(text: string, isBuiltIn: (name: string) => boolean): boolean {

@@ -9,8 +9,8 @@ import { robustCovariance, waldF, type RobustType } from "../../src/engine/funct
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { scaledCovariance } from "../../src/engine/functions/full-rank-fit-math.ts";
-import { waldCovarianceOf, withWaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
+import { waldCovarianceOf, type WaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
+import { GIVEN_RESIDUALS } from "../../src/engine/functions/exact-scores-math.ts";
 
 const HC_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // A shift so small that the constant is (1 + d) times the first cell's mean less d times the second's.
@@ -25,6 +25,11 @@ const LARGE_COLUMN = 6e153;
 const LARGE_RESIDUAL = 2e154;
 // Each run of HAC:3 contributes 2^-1076; four of them make the smallest double exactly.
 const SUBNORMAL_RESIDUAL = 2 ** -535;
+// Scores ±s/2 give a variance of 2^-1075 before PANELOLS's correction 4/2, which lifts it to the smallest double; DID's
+// clustered correction lifts its treated variance there the same way.
+const FLOOR_RESIDUAL = 2 ** -537;
+
+const exactFactorOf = (covariance: WaldCovariance): number | undefined => covariance.exactWald?.factor;
 
 // Rows (y, x1, x2) whose scores, after the fit, all lie on one line; repeated, their Gram matrix must stay rank one.
 const PARALLEL_ROWS = [
@@ -202,13 +207,6 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     });
   });
 
-  it("scales the covariance the Wald test reads, and the exact scores' factor, with the covariance itself", () => {
-    const wald = { numerators: { rows: [[1n]], powers: [0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: null };
-    const scaledBlock = scaledCovariance(withWaldCovariance([[1]], [[3]], wald), 2);
-    assert.ok(Array.isArray(scaledBlock));
-    assert.deepEqual([scaledBlock.map((row) => [...row]), waldCovarianceOf(scaledBlock), scaledBlock.exactWald?.factor], [[[2]], [[6]], 2]);
-  });
-
   it("answers a full-rank block whose rounded determinant is tiny exactly", () => {
     const tiny = 2 ** -25;
     const rows = [
@@ -236,5 +234,41 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     const groups = residuals.map((residual) => (residual > 0 ? 0 : 1));
     const rule: ScoreRule = { kind: "cluster", groups, count: 2, corrected: false };
     near(firstVariance(scoreCovariance([ones(LONG_COUNT)], residuals, false, rule)), TWO_CLUSTER_VARIANCE, "two clusters");
+  });
+});
+
+describe("a finite-sample factor taken into the exact variance before it rounds (#666)", () => {
+  it("scales the covariance the Wald test reads, and the exact scores' factor, with the covariance itself", () => {
+    const rule: ScoreRule = { kind: "hac", maxLags: 0, corrected: false };
+    const [design, residuals] = [[[1, 2, 3, 4]], [1, -1, 2, -2]];
+    const [plain, scaledBlock] = [scoreCovariance(design, residuals, false, rule), scoreCovariance(design, residuals, false, rule, GIVEN_RESIDUALS, 2)];
+    assert.ok(Array.isArray(plain) && Array.isArray(scaledBlock));
+    const doubled = (matrix: number[][]): number[][] => matrix.map((row) => row.map((value) => 2 * value));
+    assert.deepEqual([scaledBlock.map((row) => [...row]), waldCovarianceOf(scaledBlock)], [doubled(plain), doubled(waldCovarianceOf(plain))]);
+    assert.equal(exactFactorOf(scaledBlock), 2 * (exactFactorOf(plain) ?? 0));
+  });
+
+  it("takes PANELOLS's and DID's correction into the exact variance before it rounds, at the subnormal floor (#666)", () => {
+    const rows = [
+      [FLOOR_RESIDUAL, 1, 0, 1],
+      [-FLOOR_RESIDUAL, 1, 0, 2],
+      [1, 1, 1, 3],
+      [-1, 1, 1, 4],
+    ];
+    const [, first] = spilledBeside('=PANELOLS(A1:A4,B1:C4,D1:D4,,FALSE,FALSE,FALSE,"robust")', rows);
+    assert.equal(first?.[2], FLOOR_RESIDUAL);
+    const s = FLOOR_RESIDUAL;
+    const didRows = [
+      [0, 0, 0, 2],
+      [-s, 0, 1, 1],
+      [0, 1, 0, 2],
+      [-1, 1, 1, 2],
+      [-1, 0, 0, 2],
+      [1, 0, 1, 0],
+      [2 * s, 1, 0, 1],
+      [2 * s, 1, 1, 2],
+    ];
+    const [, , treated] = spilledBeside("=DID(A1:A8,B1:B8,C1:C8,,D1:D8)", didRows);
+    assert.equal(treated?.[2], Math.sqrt(Number.MIN_VALUE));
   });
 });
