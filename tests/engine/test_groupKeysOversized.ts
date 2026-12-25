@@ -16,8 +16,9 @@ const SHEET_ROWS = 1048576;
 const COLUMNS_K = `K!A1:FF${SHEET_ROWS}`;
 const COLUMNS = 162;
 
-// Keys in K: rows 1 and 3 share "a" in column B (text compares without regard to case), row 2 holds "b" further out.
-const keys: SheetData = { name: "K", data: [[null, "a"], [null, null, null, "b"], [null, "A"], [], [1]] };
+// Keys in K: rows 1 and 3 share "a" in column B (text compares without regard to case); rows 2 and 5 each hold 1, in
+// columns D and A, so their keys differ only by where the 1 is.
+const keys: SheetData = { name: "K", data: [[null, "a"], [null, null, null, 1], [null, "A"], [], [1]] };
 
 const joined = (formula: string): string => `=TEXTJOIN(",",FALSE,${formula})`;
 
