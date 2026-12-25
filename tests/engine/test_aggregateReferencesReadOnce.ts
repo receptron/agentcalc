@@ -239,9 +239,6 @@ describe("writtenValue", () => {
   });
 });
 
-// Recorded on main: a choice reading cells is read ahead and again.
-const MAIN_REFERENCE_CHOICE_DRAWS = 2;
-
 /** The answer of `formula` below A1:A4 holding 1 to 4, `RAND()` answering `draws` in turn, and how many it answered. */
 function drawnBelow(formula: string, draws: readonly number[]): { answer: CellValue; draws: number } {
   const rand = functionRegistry.get("RAND");
@@ -290,8 +287,10 @@ describe("a choice in AGGREGATE's reference form (functions 1–13) is decided o
     once(`=AGGREGATE(9,4,A1:A4,${choice},${choice})`, `=LET(c,${choice},d,${choice},AGGREGATE(9,4,A1:A4,c,d))`, [0.1, 0.9, 0.1]);
   });
 
-  it("reads ahead as on main a choice reading cells", () => {
-    assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,A1:A2,A3))", [0.1, 0.1]), { answer: 13, draws: MAIN_REFERENCE_CHOICE_DRAWS });
+  it("decides a choice reading cells once, as its decision bound by LET", () => {
+    const bound = "=LET(t,RAND()<0.5,AGGREGATE(9,4,A1:A4,IF(t,A1:A2,A3)))";
+    assert.deepEqual(drawnBelow("=AGGREGATE(9,4,A1:A4,IF(RAND()<0.5,A1:A2,A3))", [0.1, 0.1]), drawnBelow(bound, [0.1, 0.1]));
+    assert.deepEqual(drawnBelow(bound, [0.1, 0.1]), { answer: 13, draws: 1 });
   });
 });
 

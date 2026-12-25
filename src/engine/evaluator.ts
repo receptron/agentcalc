@@ -89,6 +89,7 @@ import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { evaluatedWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -230,6 +231,12 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
+/** `evaluateKeepingBlanks` in `context`. */
+const keepingBlanksIn =
+  (context: EvaluatorContext) =>
+  (formula: string): FormulaValue =>
+    evaluateKeepingBlanks(formula, context);
+
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
@@ -238,6 +245,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
+  // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
+  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();

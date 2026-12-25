@@ -199,6 +199,7 @@ describe("columns too small for the sweeps to turn", () => {
     const svd = svdOf(matrix);
     const kept = tallKeptSvd(matrix, 0);
     assert.ok(!isSpreadsheetErrorValue(kept));
+    assert.deepEqual(kept.completed, [false, false]);
     [svd.values, singularValues(matrix), kept.values].forEach((values) => assert.deepEqual(values, [2 ** 1023, Math.hypot(small, small)]));
     assert.deepEqual(columnOf(kept.u, 1), columnOf(svd.u, 1));
     assert.ok(Math.abs(solvedSecond(matrix, [0, small, small]) - 1) <= SOLVE_TOLERANCE);
