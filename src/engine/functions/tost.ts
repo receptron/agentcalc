@@ -4,10 +4,10 @@
  * and detail are read as T.TEST reads them; the rule lives in tost-math.ts.
  */
 
-import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { numericPairs } from "./analysis-math";
+import { pairedSides, readSides, valuesOf, type PairSide } from "./pairSides";
 import { numberArg } from "./distribution-args";
 import { rangeNumbers } from "./statistical";
 import { booleanArg, optionalNumberArg, type Read } from "./table-args";
@@ -18,9 +18,9 @@ const [PAIRED, EQUAL_VARIANCE, UNEQUAL_VARIANCE] = [1, 2, 3];
 const [LOW_AT, UPP_AT, TYPE_AT, DETAIL_AT] = [2, 3, 4, 5];
 
 /** The shifted t of the two ranges for the type: paired over the rows where both hold a number. */
-function shiftedT([first, second]: CellValue[][], type: number): Read<ShiftedT> {
-  if (type !== PAIRED) return twoSampleShift(rangeNumbers(first ?? []), rangeNumbers(second ?? []), type === EQUAL_VARIANCE);
-  const pairs = numericPairs(first ?? [], second ?? []);
+function shiftedT([first = [], second = []]: PairSide[], type: number): Read<ShiftedT> {
+  if (type !== PAIRED) return twoSampleShift(rangeNumbers(valuesOf(first)), rangeNumbers(valuesOf(second)), type === EQUAL_VARIANCE);
+  const pairs = pairedSides(first, second);
   return "ys" in pairs ? pairedShift(pairs.ys.map((y, index) => y - (pairs.xs[index] ?? 0))) : pairs;
 }
 
@@ -45,10 +45,8 @@ const tostRows = ({ pvalue, lower, upper, df }: Tost): CellValue[][] => [
 ];
 
 const tostHandler: FunctionHandler = (args, context) => {
-  const readRaw = blankAwareRangeReader(context);
-  const samples = [readRaw(requiredArg(context, args, 0)), readRaw(requiredArg(context, args, 1))];
-  const rangeError = samples.flat().find(isSpreadsheetErrorValue);
-  if (rangeError) return rangeError;
+  const samples = readSides(args, context, 2);
+  if (isSpreadsheetErrorValue(samples)) return samples;
   const options = boundsAndType(args, context);
   if (isSpreadsheetErrorValue(options)) return options;
   const detail = booleanArg(args, context, DETAIL_AT);

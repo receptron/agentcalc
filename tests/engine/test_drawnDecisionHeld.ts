@@ -523,6 +523,7 @@ describe("drawnDecision", () => {
     readsWhenNeeded: (): boolean => false,
     refusesBeforeReading: (): boolean => false,
     handsAnew: (): boolean => false,
+    choosesCallables: (): boolean => false,
   };
 
   it("finds a choosing call whose first argument may answer anew and one of whose answers is a reference", () => {
@@ -548,6 +549,7 @@ describe("decisionSpans and withDecisionsHeld", () => {
     readsWhenNeeded: (name: string): boolean => ["IF", "IFS", "IFERROR", "LET"].includes(name),
     refusesBeforeReading: (name: string): boolean => name === "EDATE",
     handsAnew: (text: string): boolean => text.includes("RANDBETWEEN"),
+    choosesCallables: (): boolean => false,
   };
   const held = (formula: string): string => {
     const holding = { evaluate: (text: string): string => text, hold: (value: unknown): string => `H(${String(value)})`, reference: (): null => null };
