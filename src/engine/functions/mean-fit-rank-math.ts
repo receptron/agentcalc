@@ -18,20 +18,26 @@ function centred(ys: readonly number[]): bigint[] {
   return integers.map((value) => count * value - total);
 }
 
-/** Whether the n·k products of the orthogonality check are within the exact work budget. */
+/** Whether the orthogonality check is within the exact work budget, counted as `isExactWorkAffordable` counts: each of
+ *  the n·k products costs its operands' words multiplied. */
 function isCheckAffordable(columns: readonly (readonly number[])[], ys: readonly number[]): boolean {
-  const widest = Math.max(...columns.map(columnBits));
-  const bits = widest + columnBits(ys) + 2 * bitLength(BigInt(ys.length));
-  return ys.length * columns.length * wordsOf(bits) <= EXACT_WORK_BUDGET;
+  const centredWords = wordsOf(columnBits(ys) + bitLength(BigInt(ys.length)) + 1);
+  const columnWords = columns.reduce((sum, column) => sum + wordsOf(columnBits(column)), 0);
+  return ys.length * columnWords * centredWords <= EXACT_WORK_BUDGET;
 }
 
-/** The distinct design rows among those `active` marks. */
-function distinctRows(columns: readonly (readonly number[])[], active: readonly boolean[]): number {
-  const rows = active.flatMap((isActive, i) => (isActive ? [JSON.stringify(columns.map((column) => column[i]))] : []));
-  return new Set(rows).size;
+/** The distinct design rows among those `active` marks, counted up to `cap`. */
+function distinctRows(columns: readonly (readonly number[])[], active: readonly boolean[], cap: number): number {
+  const rows = new Set<string>();
+  active.some((isActive, i) => {
+    if (isActive) rows.add(JSON.stringify(columns.map((column) => column[i])));
+    return rows.size >= cap;
+  });
+  return rows.size;
 }
 
-/** The bound where y's mean is exactly the fit of `columns`; null where that is not shown or the check is past budget. */
+/** The bound where y's mean is exactly the fit of `columns`, at most their count (no tested block is wider); null where
+ *  that is not shown or the check is past budget. */
 export function meanFitRankBound(columns: readonly (readonly number[])[], ys: readonly number[]): number | null {
   if (!columns.some(isConstant) || !isCheckAffordable(columns, ys)) return null;
   const residuals = centred(ys);
@@ -40,6 +46,7 @@ export function meanFitRankBound(columns: readonly (readonly number[])[], ys: re
     ? distinctRows(
         columns,
         residuals.map((residual) => residual !== 0n),
+        columns.length,
       )
     : null;
 }

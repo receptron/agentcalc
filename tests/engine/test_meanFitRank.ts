@@ -33,6 +33,10 @@ const WIDE_FITS = [
 ];
 // A positive definite block an ordinary floating-point Cholesky would reject; its F is 2^50.
 const NEAR_SINGULAR_STEP = 2 ** -51;
+// A coefficient whose square passes the largest double: the doubles' F is Infinity, or NaN where squares cancel.
+const HUGE_COEFFICIENT = 1e200;
+// Columns of the widest doubles over many rows: the orthogonality check is past its work budget.
+const [WIDE_ROWS, WIDEST, NARROWEST] = [160_000, Number.MAX_VALUE, Number.MIN_VALUE];
 
 const range = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 const columnsOf = (rows: readonly (readonly number[])[]): number[][] => range(rows[0]?.length ?? 0).map((j) => rows.map((row) => row[j] ?? 0));
@@ -91,6 +95,12 @@ describe("meanFitRankBound", () => {
     );
     // A constant column alone: every row is the same row, so any residuals span one direction.
     assert.equal(meanFitRankBound([[1, 1, 1, 1]], [0, 2, 1, 1 + 2 ** -52]), 1);
+  });
+
+  it("is null where the orthogonality check's products are past the work budget", () => {
+    const x = range(WIDE_ROWS).map((i) => (i < 2 ? NARROWEST : WIDEST));
+    const ys = x.map((value, i) => (i % 2 === 0 ? -value : value));
+    assert.equal(meanFitRankBound([range(WIDE_ROWS).map(() => 1), x], ys), null);
   });
 
   it("reads only an unweighted refit, through its own design where it gives one", () => {
@@ -231,6 +241,11 @@ describe("the robust doubles' F guard", () => {
     ];
     assert.equal(waldF([0, 1], withRobustDoubles(indefinite(), null), 0), NUM_ERROR);
     assert.equal(waldF([0, 1], indefinite(), 0), -1 / 2);
+    const overflowing = [HUGE_COEFFICIENT, HUGE_COEFFICIENT];
+    assert.equal(waldF(overflowing.slice(1), withRobustDoubles([[1]], null), 0), NUM_ERROR);
+    assert.equal(waldF(overflowing.slice(1), [[1]], 0), Infinity);
+    assert.equal(waldF(overflowing, withRobustDoubles(indefinite(), null), 0), NUM_ERROR);
+    assert.ok(Number.isNaN(waldF(overflowing, indefinite(), 0)));
   });
 });
 
