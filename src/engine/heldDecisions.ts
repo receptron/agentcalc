@@ -11,6 +11,10 @@ import { stripOuterParens } from "./outerParens";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
+import { isLoneLiteral } from "./stringLiterals";
+import { soleCell } from "./blankChoice";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
+import { deepestBracket } from "./aggregateDrawnValues";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -27,14 +31,12 @@ const ANSWERS_AT: Readonly<Record<string, (place: number, count: number) => bool
 const CHOOSING = new Set([...Object.keys(ANSWERS_AT), "IFERROR", "IFNA"]);
 
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
-const STRING = /^"(?:[^"]|"")*"$/;
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
-const CELL = /^(?:(?:'(?:[^']|'')+'|[\w.]+)!)?\$?[A-Z]{1,3}\$?\d+$/i;
 
-/** Whether `text` is written as one value: a number, a text, a logical, or one cell. */
+/** Whether `text` is written as one value: a number, a text literal, a logical, or one cell. */
 function isWrittenScalar(text: string): boolean {
   const inner = stripOuterParens(text.trim()).trim();
-  return NUMBER.test(inner) || STRING.test(inner) || LOGICAL.test(inner) || CELL.test(inner);
+  return NUMBER.test(inner) || isLoneLiteral(inner) || LOGICAL.test(inner) || soleCell(inner) !== null;
 }
 
 /** Whether `name` reads its first argument before answering and its others only when needed. */
@@ -83,11 +85,11 @@ export function drawnDecision(text: string, reader: DecisionReader): DrawnDecisi
   if (call === null || answersAt === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length))
     return null;
   const [decider, ...rest] = call.args;
-  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || drawnDecision(decider, reader) !== null) return null;
   const answers = rest.filter((_, at) => answersAt(at + 1, call.args.length));
   const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
-  if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || !others.every(isWrittenScalar) || answers.some(reader.namesFunction)) return null;
-  if (!answers.some((answer) => isSoleReference(stripOuterParens(answer.trim()).trim()))) return null;
+  if (!answers.some((answer) => isSoleReference(stripOuterParens(answer.trim()).trim())) || !others.every(isWrittenScalar)) return null;
+  if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || answers.some(reader.namesFunction)) return null;
+  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || drawnDecision(decider, reader) !== null) return null;
   return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };
 }
 
@@ -119,14 +121,17 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
 /** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the
  *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
- *  lacks, whose failure may come ahead of any draw. */
-export const decisionSpans = (formula: string, reader: DecisionReader): Span[] => (reader.mentionsMissingSheet(formula) ? [] : spansIn(formula, reader, 0));
+ *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. */
+export const decisionSpans = (formula: string, reader: DecisionReader): Span[] =>
+  // Past Excel's nesting limit a formula keeps main's path, so the scan stays bounded however deep it is written.
+  reader.mentionsMissingSheet(formula) || deepestBracket(blankedLiterals(formula)) > MAX_BRACKET_DEPTH ? [] : spansIn(formula, reader, 0);
 
 function spansIn(formula: string, reader: DecisionReader, offset: number): Span[] {
   return topLevelCalls(formula).flatMap(({ start, end }) => {
     const text = formula.slice(start, end);
     const at = { start: offset + start, end: offset + end };
-    return drawnDecision(text, reader) !== null ? [at] : readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start));
+    if (drawnDecision(text, reader) !== null) return [at];
+    return readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start));
   });
 }
 

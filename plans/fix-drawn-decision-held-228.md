@@ -22,7 +22,10 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
   group, leaving one beside `:`) and within the arguments a built-in function reads before it answers: a choosing
   call's (catchers included) first argument, never its branches. A call is not looked into when it fails before
   reading: a count outside the registry's bounds or its handler's own (IFS), an Analysis ToolPak function. A formula
-  naming a sheet the workbook lacks anywhere (`sheetMentions.ts`) holds nothing, as its failure may come first. `withDecisionsHeld` writes each with its deciding value held in place of its first
+  may hold decisions only when every sheet it names before `!` is the workbook's, read from the evaluator's tokens,
+  with no 3-D span, no square bracket outside text, no `INDIRECT` call and no `#REF!` (`sheetMentions.ts`); any other formula holds
+  nothing, and nothing evaluated inside it does either (`heldDecisionVeto.ts`), as its failure may come first. A
+  formula nested past Excel's limit keeps main's path, so the scan stays bounded. `withDecisionsHeld` writes each with its deciding value held in place of its first
   argument.
 - `decisionsHeld.ts`: at the start of each evaluation, each decision found is evaluated once, in that order, held as
   LET holds a bound value, and the formula evaluated again with `LET.VALUE(n)` in its place; the values are released

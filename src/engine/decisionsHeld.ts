@@ -7,15 +7,18 @@ import { decisionSpans, withDecisionsHeld } from "./heldDecisions";
 import { failureAsValue } from "./argumentFailure";
 import { withHoldingScope } from "./functions/let-lambda";
 import { decisionReader } from "./decisionReader";
+import { mayHoldDecisions, withHoldingVetoed } from "./heldDecisionVeto";
 import type { EvaluatorContext } from "./evaluatorContext";
 import type { FormulaValue } from "./types";
 
 const DECIDING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
 
-/** `formula` evaluated by `evaluate` with its drawn decisions held, or null when it has none. */
+/** `formula` evaluated by `evaluate` with its drawn decisions held, or with none held in anything it evaluates where it
+ *  names a sheet the workbook lacks; null when it has no decision to hold. */
 export function evaluatedWithDecisionsHeld(formula: string, context: EvaluatorContext, evaluate: (formula: string) => FormulaValue): FormulaValue | null {
-  if (!DECIDING_CALL.test(formula)) return null;
+  if (!mayHoldDecisions() || !DECIDING_CALL.test(formula)) return null;
   const reader = decisionReader(context.sheetNames);
+  if (reader.mentionsMissingSheet(formula)) return withHoldingVetoed(() => evaluate(formula));
   const spans = decisionSpans(formula, reader);
   if (spans.length === 0) return null;
   const evaluateShaped = failureAsValue(context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? context.evaluateFormula);

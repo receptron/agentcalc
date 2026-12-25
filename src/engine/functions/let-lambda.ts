@@ -48,6 +48,7 @@ import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
 import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
 import { decisionReader } from "../decisionReader";
+import { mayHoldDecisions } from "../heldDecisionVeto";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -142,6 +143,7 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
 /** `written` with the drawn decisions it reads before answering held (heldDecisions.ts), so a choice of references is
  *  decided once and binds the reference it chooses; `written` itself when it has none. */
 function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
+  if (!mayHoldDecisions()) return written;
   const reader = decisionReader(context.sheetNames);
   const holding = { evaluate: (text: string) => shapedValueOf(text, context), hold: (value: FormulaValue) => hold(value, holdings) };
   return withDecisionsHeld(written, decisionSpans(written, reader), reader, holding);

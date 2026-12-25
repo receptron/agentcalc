@@ -20,6 +20,9 @@ const measured = (formula: string): [unknown, number] => {
 /** `SUM(RAND(),SWITCH(RAND()<0.5,{TRUE,FALSE},A1,5))` as main answers it: the case table draws the decision twice. */
 const MAIN_SWITCH_OVER_CASES = 6.3;
 
+/** `SUM(RAND(),IF(RAND()<0.5,A1,A2))` drawn in turn, as main draws it: A2 after a first draw of 0.3. */
+const MAIN_IN_TURN_SUM = 11.3;
+
 /** `formula` with every `RAND()<0.5` decided as written, drawing nothing. */
 const undrawn = (formula: string): string => formula.replaceAll("RAND()<0.5", "TRUE");
 
@@ -47,6 +50,9 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["RAND()+IF($,A1,B1)", "RAND()<0.5"],
   ["RAND()&IF($,A11,A1)", "RAND()>0.5"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()<0.5"],
+  ["SUM(RAND(),COUNTIF(IF($,A1:A3,B1:B3),1))", "RAND()<0.5"],
+  ["SUM(RAND(),VLOOKUP(1,IF($,A1:B3,A1:C3),2))", "RAND()<0.5"],
+  ['SUM(RAND(),SWITCH($,"a""b",5,A1))', "RAND()<0.5"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()>0.5"],
   ["ISBLANK(IFERROR(IF($,A11,A1),A2))", "RAND()<0.5"],
   ["ISREF(IFNA(IF($,A11,A1),A2))", "RAND()>0.5"],
@@ -158,9 +164,23 @@ describe("which choices decided by a draw are held", () => {
   });
 
   it("draws as before in a formula naming a sheet the workbook lacks, which may fail first", () => {
-    ["IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())", "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())"].forEach((formula) =>
-      assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula),
+    [
+      "IFERROR(SUM(IF(RAND()<0.5,A1,IF(TRUE,XX!A1,0))),RAND())",
+      "IFERROR(SUM(INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      'IFERROR(SUM(LEN("a""b"),INDEX(XX!A1,1),IF(RAND()<0.5,A1,A2)),RAND())',
+      "IFERROR(SUM(INDEX(XX:Sheet2!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      "IFERROR(SUM(INDEX('XX:Sheet2'!A1,1),IF(RAND()<0.5,A1,A2)),RAND())",
+      'IFERROR(SUM(INDIRECT("XX!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
+      'IFERROR(SUM(INDIRECT("X"&"X!A1"),IF(RAND()<0.5,A1,A2)),RAND())',
+    ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula));
+    ["IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1)", "LET(x,IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1),x)"].forEach((formula) =>
+      assert.deepEqual(measured(formula), [MAIN_IN_TURN_SUM, 2], formula),
     );
+  });
+
+  it("keeps main's reading by design in a formula writing #REF! or INDIRECT, where holding would be safe", () => {
+    assert.deepEqual(measured("ISBLANK(IF(RAND()<2,A11,A1))+ISERROR(#REF!)"), [1, 1]);
+    assert.deepEqual(measured('ISBLANK(IF(RAND()<2,A11,A1))+ISREF(INDIRECT("A1"))'), [1, 1]);
   });
 
   it("draws nothing where a call fails before reading the choice, or the choice takes no such count", () => {
@@ -234,6 +254,8 @@ const FOUND: readonly (readonly [string, string, string])[] = [
   ["IFS(RAND()<2,A1)", "RAND()<2", "IFS(X,A1)"],
   ["IFS(RAND()<2,A1,B1,5)", "RAND()<2", "IFS(X,A1,B1,5)"],
   ["IF(RAND()<2,XX!A1,A1)", "RAND()<2", "IF(X,XX!A1,A1)"],
+  ['SWITCH(RAND(),"a\\"b",1,A1)', "RAND()", 'SWITCH(X,"a\\"b",1,A1)'],
+  ["SWITCH(RAND(),日本!A1,1,A1)", "RAND()", "SWITCH(X,日本!A1,1,A1)"],
 ];
 
 const REFUSED: readonly string[] = [
