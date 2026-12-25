@@ -457,7 +457,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         ),
       );
       if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
-      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName));
+      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName, args));
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
