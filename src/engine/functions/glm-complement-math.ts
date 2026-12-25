@@ -7,7 +7,8 @@
  * most 2^53 and its failures are its trials less its successes exactly. Pure.
  */
 
-import { ddAdd, ddDivideBy, ddOf, ddValue, twoSum } from "./double-double-math";
+import { ddAdd, ddDivide, ddDivideBy, ddOf, ddProduct, ddValue, twoSum } from "./double-double-math";
+import { exactSum } from "./exact-residual-math";
 import { constantEntry } from "./glm-settle-math";
 
 /** The design's first constant column and its entry, through which 1 = entry · (1/entry) enters the predictor. */
@@ -47,3 +48,8 @@ export const successCoefficients = (failureCoefficients: readonly number[], { co
 
 // 1/entry carried to twice the doubles' digits, so a coefficient near it keeps its difference and rounds once.
 const reciprocalLess = (entry: number, coefficient: number): number => ddValue(ddAdd(ddDivideBy(ddOf(1), entry), ddOf(-coefficient)));
+
+/** A constant-only fit's coefficient from its count totals, rounded once: mapped back from the failures' it would be
+ *  rounded twice, once in the failure share and once in 1/entry less it. */
+export const constantOnlyCoefficient = (successes: readonly number[], trials: readonly number[], entry: number): number =>
+  ddValue(ddDivide(ddOf(exactSum([...successes])), ddProduct(exactSum(successes.map((_, row) => trials[row] ?? 1)), entry)));

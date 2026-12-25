@@ -11,7 +11,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { failureSide, successCoefficients } from "./glm-complement-math";
+import { type ConstantColumn, constantOnlyCoefficient, failureSide, successCoefficients } from "./glm-complement-math";
 import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
@@ -65,6 +65,10 @@ function outcomes(family: Family, ys: number[], trials: number[]): { ys: number[
   return family.validOutcomes(shares, trials) ? { ys: shares, weights: trials } : NUM_ERROR;
 }
 
+/** The successes' coefficients from the failures': a constant-only fit's from its count totals, which round once. */
+const mappedBack = (coefficients: readonly number[], constant: ConstantColumn, successes: readonly number[], trials: readonly number[]): number[] =>
+  coefficients.length === 1 ? [constantOnlyCoefficient(successes, trials, constant.entry)] : successCoefficients(coefficients, constant);
+
 /** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its
  *  coefficients mapped back; the rows are the same either way. */
 function orientedFit(name: FamilyName, model: GlmModel, glmData: GlmData, successes: readonly number[]): Read<{ fit: GlmFit; rows: CellValue[][] }> {
@@ -74,7 +78,7 @@ function orientedFit(name: FamilyName, model: GlmModel, glmData: GlmData, succes
   const fit = fitGlm(fitted, model);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const rows = glmRows(model, fitted, fit);
-  return { fit: reflected === null ? fit : { ...fit, coefficients: successCoefficients(fit.coefficients, reflected.constant) }, rows };
+  return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
 }
 
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])

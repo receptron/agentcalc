@@ -24,6 +24,9 @@ const REPLICATED_Z = 4.5;
 const COPIES = 512;
 const SHORT_COUNTS = [1, 2];
 const ROUNDED_THIRDS = [0.3333333333333333, 0.33333333333333326];
+// Codex's trials whose (T − 2)/T round, exactly, to neighbouring doubles; 2/T rounds to a midpoint for the first.
+const TWO_SHORT_TRIALS = [7205759403792793, 2 ** 53];
+const ROUNDED_TWO_SHORT = [0.9999999999999997, 0.9999999999999998];
 // A reflected fit with a slope, its constant near 1 and its other shares moderate.
 const TRIALS_NEAR_EDGE = 1e15;
 const SUMMARY_SUCCESSES = [TRIALS_NEAR_EDGE - 1, 3e14, 4e14];
@@ -101,6 +104,15 @@ describe("GLM's constant column taken on its failures, at the doubles' last digi
       return numberAt(spilledBeside(formula, rows), 1, COEFFICIENT_COLUMN);
     });
     assert.deepEqual(answers, ROUNDED_THIRDS);
+  });
+
+  it("answers a constant of 1 its count totals' share, rounded once", () => {
+    const formula = `=GLM(A1:A${COPIES},B1:B${COPIES},"binomial","identity",FALSE,,,C1:C${COPIES})`;
+    const answers = TWO_SHORT_TRIALS.map((trials) => {
+      const rows = Array.from({ length: COPIES }, () => [trials - 2, 1, trials]);
+      return numberAt(spilledBeside(formula, rows), 1, COEFFICIENT_COLUMN);
+    });
+    assert.deepEqual(answers, ROUNDED_TWO_SHORT);
   });
 });
 

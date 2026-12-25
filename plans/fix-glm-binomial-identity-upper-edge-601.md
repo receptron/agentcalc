@@ -19,6 +19,9 @@ Following Codex's design consult on #601:
   row without successes (its fitted mean can sit near 0, which reflection puts near 1), a complement that would
   round, and trials past the doubles' integers (where one ulp of a share near ½, coarser among the failures, can be
   many standard errors). `successCoefficients` maps the failures' coefficients back: the constant column's 1/entry, carried to twice the doubles' digits, less its coefficient and rounded once, every other negated.
+- A reflected constant-only fit takes its coefficient from the count totals, Σs/(ΣT·entry), in double-double and
+  rounded once (`constantOnlyCoefficient`): mapped back from the failures' it would be rounded twice (Codex's C-bis
+  decision on round 6).
 - `glm.ts` fits the chosen side for binomial + identity, takes the summary rows from that fit (log-likelihood,
   deviance and Pearson χ² are the same either way), and maps only the coefficients; the covariance is unchanged by
   the reflection, and z, p and the intervals are recomputed from the mapped coefficients.
@@ -42,7 +45,7 @@ Following Codex's design consult on #601:
   count.
 - Mutations that each go red: ties fitted on the failures; the constant's entry ignored; failure shares taken as
   1 − share; the exactness check dropped; the trials cap dropped; failure shares of 0 counted; rows without successes
-  allowed; the summary rows taken from the successes with the failures' fit; 1/entry rounded before the subtraction.
+  allowed; the summary rows taken from the successes with the failures' fit; 1/entry rounded before the subtraction; the constant-only totals path dropped.
 
 ## Not in scope
 

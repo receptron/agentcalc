@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { failureSide, successCoefficients } from "../../src/engine/functions/glm-complement-math.ts";
+import { constantOnlyCoefficient, failureSide, successCoefficients } from "../../src/engine/functions/glm-complement-math.ts";
 
 const TRIALS = 1e15;
 const ONES = [1, 1, 1];
@@ -70,6 +70,13 @@ describe("the successes' coefficients from the failures'", () => {
 
   it("rounds the constant once, keeping a failures' constant far below 1/entry", () => {
     assert.deepEqual(successCoefficients([1 / (3 * 2 ** 53)], { column: 0, entry: 3 }), [ONE_THIRD_LESS_A_THIRD_ULP]);
+  });
+
+  it("takes a constant-only fit's coefficient from its count totals over the entry", () => {
+    const trials = 7205759403792793;
+    assert.equal(constantOnlyCoefficient([trials - 2, trials - 2], [trials, trials], 1), 0.9999999999999997);
+    assert.equal(constantOnlyCoefficient([3, 1], [4, 4], 2), 0.25);
+    assert.equal(constantOnlyCoefficient([1], [], 4), 0.25);
   });
 
   it("gives back the failures' coefficients when applied twice", () => {
