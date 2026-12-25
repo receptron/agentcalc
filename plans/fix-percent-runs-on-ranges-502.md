@@ -9,10 +9,12 @@ deep as the run, which the evaluator reads by recursion.
 ## Rule (settled with Codex on #502, comment 8052438263)
 
 A run of `%` is decided once, at its first `%`, from the operand there. It divides one bracket once per `%` when that
-operand holds a `:` only inside a well-formed call or group of its own (`SUM(A2:A3)`, `(A1:A2+1/100)`), or is a whole
-reference (`A1:A2`, `S!A1:B2`, `A1:A2:B3`, `(A1):(B2)`, read by `wholeReference`). A range chain of any other shape
-(`(A1):(3)`, `INDEX(…):A2`) and one with a `:` that has nothing on one side (`:1`, `SUM(1,:A2)`, `A2:`, `A1::B2`) keep a bracket per
-`%`.
+operand holds a `:` only inside a call or group of its own (`SUM(A2:A3)`, `(A1:A2+1/100)`), each `:` touching a
+reference's end on both sides (a letter, digit, `_`, `$`, `.` or quote, `)` on the left, `(` on the right), or is a whole
+reference (`A1:A2`, `S!A1:B2`, `A1:A2:B3`, `(A1):(B2)`, read by `wholeReference`). Any other operand holding a `:` keeps
+a bracket per `%`: a top-level chain that is not a whole reference (`(A1):(3)`, `INDEX(…):A2`), and a `:` with anything
+else beside it (`:1`, `SUM(1,:A2)`, `SUM(A1 :A2)`, `SUM(A1::B2)`). The rule names what may flatten, so a shape it does
+not name keeps the old nested form.
 
 Division runs left to right, each step rounding as the nested form did, element by element on a range.
 

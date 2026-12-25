@@ -16,6 +16,10 @@ describe("a % run on an operand holding a range", () => {
     assert.equal(percentAsDivision("SUM(A2:A3)%%%"), "(SUM(A2:A3)/100/100/100)");
     assert.equal(percentAsDivision("(A1:A2)%%"), "((A1:A2)/100/100)");
     assert.equal(percentAsDivision("INDEX(A1:B2,1,0)%%"), "(INDEX(A1:B2,1,0)/100/100)");
+    assert.equal(
+      percentAsDivision("SUM($A:$A,S!A1:A2,'My Sheet'!B1:B2,INDEX(A1:B2,1,0):A2)%%"),
+      "(SUM($A:$A,S!A1:A2,'My Sheet'!B1:B2,INDEX(A1:B2,1,0):A2)/100/100)",
+    );
     assert.equal(percentAsDivision("(A1:A2+1/100)%%%"), "((A1:A2+1/100)/100/100/100)");
   });
 
@@ -37,6 +41,11 @@ describe("a % run on an operand holding a range", () => {
     assert.equal(percentAsDivision("A2:%%"), "((A2:/100)/100)");
     assert.equal(percentAsDivision("SUM(A2:)%%"), "((SUM(A2:)/100)/100)");
     assert.equal(percentAsDivision("SUM(1,:A2)%%"), "((SUM(1,:A2)/100)/100)");
+    assert.equal(percentAsDivision("SUM(1, :A2)%%"), "((SUM(1, :A2)/100)/100)");
+    assert.equal(percentAsDivision("SUM(A2: ,1)%%"), "((SUM(A2: ,1)/100)/100)");
+    assert.equal(percentAsDivision("SUM(A1::B2)%%"), "((SUM(A1::B2)/100)/100)");
+    assert.equal(percentAsDivision("SUM(A1 :A2)%%"), "((SUM(A1 :A2)/100)/100)");
+    assert.equal(percentAsDivision("SUM(1+:A2)%%"), "((SUM(1+:A2)/100)/100)");
   });
 
   it("decides a run at its first %, from the operand there", () => {

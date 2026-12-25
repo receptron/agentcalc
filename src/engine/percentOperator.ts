@@ -140,15 +140,19 @@ function hasTopLevelColon(plain: string): boolean {
   });
 }
 
-// A `:` with nothing on one side (`:1`, `SUM(1,:A2)`, `A2:`, `A1::B2`) marks a range the rewrite keeps nested.
-const MALFORMED_COLON = /(^|[(,:])\s*:|:\s*($|[),])/;
+// The `:` a flat run allows inside a call or group: one touching a reference's end on each side, as in `A1:B2`,
+// `$A:$A`, `S!A1:A2` or `INDEX(…):A2`. Any other `:` (`SUM(:1)`, `SUM(A1 :A2)`, `SUM(A1::B2)`) keeps the run nested.
+const REFERENCE_COLON = /(?<=[\w$)'.]):(?=[\w$('.])/g;
+
+/** Whether every `:` in the blanked text `plain` touches a reference's end on each side. */
+const hasOnlyReferenceColons = (plain: string): boolean => !plain.replace(REFERENCE_COLON, "").includes(":");
 
 /** Whether a `%` run may divide its operand inside one bracket: the operand, read where the run starts, holds a `:` only
- *  inside a well-formed call or group of its own, or is a whole reference (`A1:A2`, `A1:A2:B3`); a range chain of any
- *  other shape, or with a `:` that has nothing on one side, keeps one bracket per `%`, the form its answer or leftover
- *  text was read in. */
+ *  inside a call or group of its own, each touching a reference's end on both sides, or is a whole reference (`A1:A2`,
+ *  `A1:A2:B3`); any other operand holding a `:` keeps one bracket per `%`, the form its answer or leftover text was read
+ *  in. */
 function isFlatRunOperand(operand: string, plainOperand: string): boolean {
-  if (!hasTopLevelColon(plainOperand)) return !MALFORMED_COLON.test(plainOperand);
+  if (!hasTopLevelColon(plainOperand)) return hasOnlyReferenceColons(plainOperand);
   return wholeReference(formulaTokens(operand)) !== null;
 }
 
