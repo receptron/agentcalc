@@ -6,10 +6,12 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { SparseGrid } from "../sparseCells";
 import type { CellValue, FormulaValue } from "../types";
 import { GRID_METHODS, gridError, gridValueAt, type Grid, type GridMethod } from "./grid-interpolation-math";
 import { matrixArg } from "./matrix";
+import { oversizedCells } from "./pairSides";
 import { booleanArg, isLeftOut, numberCellsArg, type Read } from "./table-args";
 import { seriesArg } from "./time-series";
 
@@ -37,6 +39,25 @@ function methodArg(args: string[], context: FunctionContext): Read<GridMethod> {
 
 const sole = (cells: Read<number>[][]): Read<number> | undefined => (cells.length === 1 && cells[0]?.length === 1 ? cells[0][0] : undefined);
 
+/** Points answered one by one, or the stored cells of a reference too large to lay out, whose answers could not be
+ *  laid out either. */
+export type Points = Read<number>[][] | SparseGrid;
+
+export const isOversizedPoints = (points: Points): points is SparseGrid => !Array.isArray(points);
+
+/** A points argument as `numberCellsArg` reads it, except a reference too large to lay out, kept as its stored cells. */
+export const pointsArg = (args: string[], context: FunctionContext, index: number): Points =>
+  oversizedCells(requiredArg(context, args, index), context) ?? numberCellsArg(args, context, index);
+
+/** `pairedPoints` where points are stored: a single cell pairs with them, else only stored points of the same rows and
+ *  columns do, since no table laid out has as many cells; null when they pair. */
+function oversizedPairing(xs: Points, ys: Points): SpreadsheetError | null {
+  const single = (points: Points): boolean => !isOversizedPoints(points) && sole(points) !== undefined;
+  if (single(xs) || single(ys)) return null;
+  const alike = isOversizedPoints(xs) && isOversizedPoints(ys) && xs.size === ys.size && xs.columns === ys.columns;
+  return alike ? null : NA_ERROR;
+}
+
 /** The (x, y) pairs to answer: a single cell pairs with every cell of the other, else the shapes must match. */
 function pairedPoints(xs: Read<number>[][], ys: Read<number>[][]): [Read<number>, Read<number>][][] | SpreadsheetError {
   const [soleX, soleY] = [sole(xs), sole(ys)];
@@ -57,12 +78,8 @@ function settingsArg(args: string[], context: FunctionContext): { grid: Grid; me
   return gridError(grid, method) ?? { grid, method, extrapolate };
 }
 
-// INTERP2(x, y, grid_x, grid_y, grid_values, [method], [extrapolate])
-const interp2Handler: FunctionHandler = (args, context): FormulaValue => {
-  const points = pairedPoints(numberCellsArg(args, context, 0), numberCellsArg(args, context, 1));
-  if (isSpreadsheetErrorValue(points)) return points;
-  const settings = settingsArg(args, context);
-  if (isSpreadsheetErrorValue(settings)) return settings;
+/** The answer at each pair of points: one answer for one pair, a table in the points' shape otherwise. */
+function answersAt(points: [Read<number>, Read<number>][][], settings: { grid: Grid; method: GridMethod; extrapolate: boolean }): FormulaValue {
   const answers: CellValue[][] = points.map((row) =>
     row.map(([x, y]) => {
       if (isSpreadsheetErrorValue(x)) return x;
@@ -70,6 +87,17 @@ const interp2Handler: FunctionHandler = (args, context): FormulaValue => {
     }),
   );
   return answers.length === 1 && answers[0]?.length === 1 ? (answers[0][0] ?? NA_ERROR) : answers;
+}
+
+// INTERP2(x, y, grid_x, grid_y, grid_values, [method], [extrapolate]): stored points answer #NUM!, the cap's answer,
+// after every other check.
+const interp2Handler: FunctionHandler = (args, context): FormulaValue => {
+  const [xs, ys] = [pointsArg(args, context, 0), pointsArg(args, context, 1)];
+  const points = isOversizedPoints(xs) || isOversizedPoints(ys) ? oversizedPairing(xs, ys) : pairedPoints(xs, ys);
+  if (isSpreadsheetErrorValue(points)) return points;
+  const settings = settingsArg(args, context);
+  if (isSpreadsheetErrorValue(settings)) return settings;
+  return points === null ? NUM_ERROR : answersAt(points, settings);
 };
 
 functionRegistry.register({
