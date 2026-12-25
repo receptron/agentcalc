@@ -26,10 +26,12 @@ function rowGroups(design: readonly (readonly number[])[], rows: number): number
   return [...groups.values()];
 }
 
-/** The weighted mean outcome of a group, rounded once; a single row's own outcome. */
+/** The weighted mean outcome of a group; the rows' common outcome itself where they share one, which the division
+ *  of two rounded sums need not give back (one failure in 2^53 per row would read as two). */
 function groupOutcome(ys: readonly number[], weights: readonly number[], group: readonly number[]): number {
   const [first = 0] = group;
-  if (group.length === 1) return ys[first] ?? Number.NaN;
+  const shared = ys[first] ?? Number.NaN;
+  if (group.every((row) => ys[row] === shared)) return shared;
   const groupWeights = group.map((row) => weights[row] ?? 1);
   return (
     exactDot(

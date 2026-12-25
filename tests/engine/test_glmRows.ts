@@ -172,10 +172,23 @@ describe("GLM's repeated design rows merged", () => {
     assert.deepEqual([merged.counts, merged.ys], [[MANY_ROWS], [1.5]]);
   });
 
+  it("merges rows of one outcome to that outcome, not to a rounded division of their sums", () => {
+    const share = 1 - 2 ** -53;
+    const copies = [share, share, share, share, share];
+    assert.deepEqual(
+      mergedRows(
+        copies,
+        copies.map(() => LONE_FAILURE_TRIALS),
+        [copies.map(() => 1)],
+      ).ys,
+      [share],
+    );
+  });
+
   it("keeps apart repeated rows whose summed weight or mean outcome passes the doubles", () => {
     const halves = [0.5, 0.5];
     assert.deepEqual(mergedRows(halves, NEAR_MAX_TRIALS, [[1, 1]]), { ys: halves, weights: NEAR_MAX_TRIALS, design: [[1, 1]], counts: [1, 1] });
-    assert.deepEqual(mergedRows([Number.MAX_VALUE, Number.MAX_VALUE], [2, 2], [[1, 1]]).counts, [1, 1]);
+    assert.deepEqual(mergedRows([Number.MAX_VALUE, Number.MAX_VALUE / 2], [2, 2], [[1, 1]]).counts, [1, 1]);
   });
 
   it("compares whole design rows and merges nothing from no rows", () => {

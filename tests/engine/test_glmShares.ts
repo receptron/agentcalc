@@ -23,6 +23,9 @@ const LONE_FAILURE_TRIALS = 2 ** 53;
 const LONE_FAILURE_SCALES = [1, 3];
 // Three failures beside 2^53 successes: the total 2^53 + 3 is no double, so merged it would read as four.
 const FEW_FAILURES = 3;
+// Five rows of 2^53 trials with one failure each: main's SE, which merging must keep.
+const COPIES = 5;
+const COPIES_ERROR = 0.053700171679329986;
 const FEW_FAILURE_ERRORS = { probit: 0.07043561141432184, cloglog: 0.01620032602772027 } as const;
 // η past which each share link's μ rounds to 1, where only η still holds 1 − μ.
 const TAIL_ETAS = { logit: 38, probit: 9, cloglog: 4 } as const;
@@ -67,6 +70,16 @@ describe("GLM's shares near 1 under logit and probit", () => {
 });
 
 describe("GLM's few failures among 2^53 successes at one x", () => {
+  it("keeps one failure per row of five identical rows of 2^53 trials, with χ² 0 and main's SE", () => {
+    const rows = Array.from({ length: COPIES }, () => [LONE_FAILURE_TRIALS - 1, 1, LONE_FAILURE_TRIALS]);
+    const table = spilledBeside(`=GLM(A1:A5,B1:B5,"binomial","probit",FALSE,,,C1:C5)`, rows);
+    const [coefficient, error] = (table.find((row) => row[0] === "x1") ?? []).slice(1, 3);
+    const failures = (LINKS.probit.upperTail?.(Number(coefficient)) ?? 0) * COPIES * LONE_FAILURE_TRIALS;
+    const pearson = table.find((row) => String(row[0]).startsWith("Pearson"))?.[1];
+    const fits = Math.abs(failures / COPIES - 1) <= UPPER_TAIL_TOLERANCE && isNear(error, COPIES_ERROR);
+    assert.ok(fits && pearson === 0, `${coefficient}, ${error}, ${pearson}`);
+  });
+
   it("recovers three failures among 2^53 successes with the rows' own SE and Pearson χ²", () => {
     (["probit", "cloglog"] as const).forEach((link) => {
       const rows = [
