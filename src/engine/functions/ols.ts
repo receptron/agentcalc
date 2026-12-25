@@ -11,12 +11,13 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { fitRegression, isOversizedTable, linestTable, regressionData, type RegressionData, type TableRead } from "./linest-math";
 import { fitGrids, tableRead, type FitGrids } from "./linest";
-import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
+import type { ScoreSource } from "./exact-scores-math";
+import { scaledRegression, unscaledFit, unscaledTable, type ScaledRegression } from "./linestScale";
 import { influenceTable } from "./ols-influence-math";
 import { defaultNames, olsSummary, withoutHeader, type OlsFit } from "./ols-math";
 import { asRegressionFailure } from "./regressionFailure";
 import { covarianceChoice, type CovarianceChoice } from "./robust-covariance-args";
-import { designOf, robustLinestTable } from "./robust-covariance-math";
+import { designOf, robustLinestTable, unscaledDesign } from "./robust-covariance-math";
 import { booleanArg } from "./table-args";
 import { varianceInflation } from "./vif-math";
 
@@ -50,6 +51,15 @@ export function olsData(args: string[], context: FunctionContext, headerAt: numb
 
 const NONROBUST: CovarianceChoice = { robust: null };
 
+/** The exact scores' source: the design and y as given, each read at the power of two the fit scaled it by, so no value
+ *  is lost to the scaling's underflow. */
+const givenSource = (data: RegressionData, withConstant: boolean, scaled: ScaledRegression): ScoreSource => ({
+  kind: "refit",
+  ...unscaledDesign(data, withConstant, scaled),
+  ys: data.ys,
+  unitsPower: scaled.yExponent,
+});
+
 /** LINEST's fit with stats over the data, its standard errors and F from the chosen covariance (as
  *  they are when it is nonrobust), at the data's own scale. */
 function olsFit({ data, withConstant, yName, names }: OlsData, choice: CovarianceChoice = NONROBUST): OlsFit {
@@ -58,7 +68,7 @@ function olsFit({ data, withConstant, yName, names }: OlsData, choice: Covarianc
   const classic = linestTable(fit, scaled.data, true);
   const { robust, normal } = choice;
   const table = unscaledTable(
-    robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), { kind: "refit", ys: scaled.data.ys }, robust) : classic,
+    robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), givenSource(data, withConstant, scaled), robust) : classic,
     scaled,
   );
   const summarised = { table, residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant, yName, names };
