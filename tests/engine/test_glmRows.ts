@@ -140,6 +140,9 @@ const UPPER_TAIL_CASES = [
 ];
 const UPPER_TAIL_SCALES = [1, 3, -2, 1e-12, 1e12];
 const UPPER_TAIL_TOLERANCE = 1e-9;
+// 2^53 successes beside a lone failure at one x: merged, the share 1 − 1/(2^53 + 1) would round to 1.
+const LONE_FAILURE_TRIALS = 2 ** 53;
+const LONE_FAILURE_SCALES = [1, 3];
 // η past which each share link's μ rounds to 1, where only η still holds 1 − μ.
 const TAIL_ETAS = { logit: 38, probit: 9, cloglog: 4 } as const;
 const SPANNED_ERRORS = [2.886752067635875, 0.577350413527175];
@@ -157,6 +160,12 @@ describe("GLM's repeated design rows merged", () => {
   it("merges each repeated row into its first, summing its weights and outcomes exactly", () => {
     assert.deepEqual(mergedRows(CANCELLING_OUTCOMES, [1, 1, 1], [[2, 5, 2]]), { ys: [0, 1], weights: [2, 1], design: [[2, 5]], counts: [2, 1] });
     assert.deepEqual(mergedRows(BINOMIAL_SHARES, BINOMIAL_TRIALS, [[1, 1]]), { ys: [1 / 3], weights: [6], design: [[1]], counts: [2] });
+  });
+
+  it("keeps apart repeated rows whose mean outcome rounds onto their least or greatest", () => {
+    const rows = mergedRows([1, 0], [LONE_FAILURE_TRIALS, 1], [[1, 1]]);
+    assert.deepEqual(rows.counts, [1, 1]);
+    assert.deepEqual(mergedRows([1, 0.5], [3, 1], [[1, 1]]), { ys: [0.875], weights: [4], design: [[1]], counts: [2] });
   });
 
   it("keeps apart repeated rows whose summed weight or mean outcome passes the doubles", () => {
@@ -490,6 +499,23 @@ describe("GLM's systems solved as they stand before any shift", () => {
 });
 
 describe("GLM's shares near 1 under logit and probit", () => {
+  it("recovers a lone failure among 2^53 successes at one x under every share link", () => {
+    (["logit", "probit", "cloglog"] as const).forEach((link) =>
+      LONE_FAILURE_SCALES.forEach((scale) => {
+        const rows = [
+          [LONE_FAILURE_TRIALS, scale, LONE_FAILURE_TRIALS],
+          [0, scale, 1],
+        ];
+        const [coefficient, error] = slopeRow(`=GLM(A1:A2,B1:B2,"binomial","${link}",FALSE,,,C1:C2)`, rows).slice(1, 3);
+        const failureShare = (LINKS[link].upperTail?.(Number(coefficient) * scale) ?? 0) * (LONE_FAILURE_TRIALS + 1);
+        assert.ok(
+          Math.abs(failureShare - 1) <= UPPER_TAIL_TOLERANCE && typeof error === "number" && error > 0,
+          `${link} at ${scale}: ${coefficient}, ${error}`,
+        );
+      }),
+    );
+  });
+
   it("forms each share link's upper tail 1 − μ from η, matching 1 − μ where that is exact and resolving it past 1", () => {
     (["logit", "probit", "cloglog"] as const).forEach((name) => {
       const { mean, upperTail } = LINKS[name];

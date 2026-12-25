@@ -39,11 +39,21 @@ function groupOutcome(ys: readonly number[], weights: readonly number[], group: 
   );
 }
 
-/** A group kept whole where its summed weight and mean outcome are doubles, else split into its rows: a merged row
- *  whose total passes the doubles would lose a fit its rows answer apart. */
+/** Whether a group's mean outcome keeps what its rows hold: a double, and strictly between its least and greatest
+ *  outcome where they differ, since a mean rounded onto one of them (a lone failure among 2^53 successes) erases the
+ *  others and with them the fit its rows answer apart. */
+function meanRepresents(ys: readonly number[], weights: readonly number[], group: readonly number[]): boolean {
+  const mean = groupOutcome(ys, weights, group);
+  const outcomes = group.map((row) => ys[row] ?? Number.NaN);
+  const [least, greatest] = [Math.min(...outcomes), Math.max(...outcomes)];
+  return Number.isFinite(mean) && (least === greatest || (mean > least && mean < greatest));
+}
+
+/** A group kept whole where its summed weight is a double and its mean represents its rows, else split into its
+ *  rows: a merged row whose total passes the doubles would lose a fit its rows answer apart. */
 const mergeableGroups = (ys: readonly number[], weights: readonly number[], groups: readonly number[][]): number[][] =>
   groups.flatMap((group) => {
-    const representable = Number.isFinite(exactSum(group.map((row) => weights[row] ?? 1))) && Number.isFinite(groupOutcome(ys, weights, group));
+    const representable = Number.isFinite(exactSum(group.map((row) => weights[row] ?? 1))) && meanRepresents(ys, weights, group);
     return representable ? [group] : group.map((row) => [row]);
   });
 
