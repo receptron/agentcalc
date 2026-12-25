@@ -261,11 +261,17 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const reference = namedReference(requiredArg(context, args, 0), context);
-    if (isSpreadsheetError(reference)) return spreadsheetError(reference);
-    const bounds = referenceBounds(reference);
-    if (bounds) return positionsOf(bounds, axis);
-    return namesValue(reference) ? valuePositions((context.evaluateValue ?? context.evaluateFormula)(reference)) : VALUE_ERROR;
+    const written = requiredArg(context, args, 0);
+    enterReadAheadArgument(context.currentCell, written);
+    try {
+      const reference = namedReference(written, context);
+      if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+      const bounds = referenceBounds(reference);
+      if (bounds) return positionsOf(bounds, axis);
+      return namesValue(reference) ? valuePositions((context.evaluateValue ?? context.evaluateFormula)(reference)) : VALUE_ERROR;
+    } finally {
+      leaveReadAheadArgument();
+    }
   };
 
 /** Whether an argument ROW or COLUMN found no reference in is a value: not written as a reference or union

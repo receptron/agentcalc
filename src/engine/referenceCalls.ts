@@ -19,7 +19,7 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { keepReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -121,13 +121,30 @@ export function holdsOffsetOfCalculation(text: string): boolean {
 /** How OFFSET's reference is read for the error it is. Read ahead, OFFSET follows only an INDEX call to
  *  its reference, so any other call that may name one (`IF(TRUE,C1)`) is left to OFFSET's own reading
  *  rather than evaluated to the value of the cell it names; a draw is not evaluated ahead either. */
-const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context)): RangeReading => ({
-  referenceOf: (arg) => indexCallReference(arg, context, "area"),
+const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context), noted: NotedBase = {}): RangeReading => ({
+  referenceOf: (arg) => notedBase(noted, arg, indexCallReference(arg, context, "area")),
   decidedAhead: (arg) =>
     evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
   evaluate,
   sheetNames: context.sheetNames,
 });
+
+/** The reference an INDEX call written as OFFSET's base named when it was read for its error, and that call. */
+interface NotedBase {
+  text?: string;
+  reference?: string;
+}
+
+const notedBase = (noted: NotedBase, text: string, reference: string | null): string | null => {
+  if (reference !== null) Object.assign(noted, { text, reference });
+  return reference;
+};
+
+/** `referenceOf`, answering for the base its error check read with what that reading named: a base that draws draws once. */
+const takingNoted =
+  (noted: NotedBase, referenceOf: ReferenceOf): ReferenceOf =>
+  (text) =>
+    noted.reference !== undefined && stripOuterParens(text.trim()).trim() === noted.text ? noted.reference : referenceOf(text);
 
 /** How a range argument read ahead for its error is calculated: its value, a failure as the error it is. */
 export type RangeRead = (arg: string) => FormulaValue;
@@ -154,12 +171,12 @@ function tableValueOf(arg: string, context: EvaluatorContext): FormulaValue {
 }
 
 /** The error a reference function answers for an argument whose computed range fails, if any. */
-function rangeArgumentError(name: string, args: string[], context: EvaluatorContext, evaluate?: RangeRead): SpreadsheetError | undefined {
+function rangeArgumentError(name: string, args: string[], context: EvaluatorContext, evaluate?: RangeRead, noted?: NotedBase): SpreadsheetError | undefined {
   const failed = errorAtRangeArgument(
     name,
     args,
     () => undefined,
-    (arg) => computedRangeError(arg, offsetReading(context, evaluate)),
+    (arg) => computedRangeError(arg, offsetReading(context, evaluate, noted)),
   );
   return failed === undefined ? undefined : spreadsheetError(failed);
 }
@@ -168,9 +185,10 @@ function rangeArgumentError(name: string, args: string[], context: EvaluatorCont
  *  call answers is read through `referenceOf`. */
 function offsetReference(args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): string | SpreadsheetError {
   if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
-  const failed = rangeArgumentError("OFFSET", args, context);
+  const noted: NotedBase = {};
+  const failed = rangeArgumentError("OFFSET", args, context, undefined, noted);
   if (failed !== undefined) return failed;
-  const base = offsetBase(stripOuterParens(args[0] ?? ""), referenceOf);
+  const base = offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf));
   if (base === null || isSpreadsheetErrorValue(base)) return base ?? VALUE_ERROR;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
@@ -232,6 +250,19 @@ function trimModeAt(args: string[], index: number, context: EvaluatorContext): T
   return trimModeOf(value) ?? VALUE_ERROR;
 }
 
+/** `trimModeAt` in a scope of its own, so a mode written like the range does not take what the range's reading kept. */
+function scopedTrimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
+  enterReadAheadArgument(context.currentCell, args[index] ?? "");
+  try {
+    return trimModeAt(args, index, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+/** A mode with no call in it (left out, or no `(` but in a quoted sheet name) can take nothing and needs no scope. */
+const callsNothing = (mode: string | undefined): boolean => mode === undefined || !mode.includes("(") || isSoleReference(mode.trim());
+
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
 const filledOn =
   (bounds: RangeBounds, context: EvaluatorContext) =>
@@ -240,7 +271,9 @@ const filledOn =
 
 /** TRIMRANGE's trim modes, rows then columns, or the first error of them. */
 export function trimRangeModes(args: string[], context: EvaluatorContext): [TrimMode, TrimMode] | SpreadsheetError {
-  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
+  // Chosen here, not in a helper, so a chain of cells through a mode that calls nothing costs no extra frame.
+  const rowMode = callsNothing(args[1]) ? trimModeAt(args, 1, context) : scopedTrimModeAt(args, 1, context);
+  const colMode = callsNothing(args[2]) ? trimModeAt(args, 2, context) : scopedTrimModeAt(args, 2, context);
   if (isSpreadsheetErrorValue(rowMode)) return rowMode;
   return isSpreadsheetErrorValue(colMode) ? colMode : [rowMode, colMode];
 }
