@@ -1,0 +1,31 @@
+# Paired-range readers on a reference too large to lay out (part of #722)
+
+## Problem
+
+`pairsFrom` read both lists through the blank-keeping range reader, which lays every place out, so a reference such as
+`S!A1:XFD262144` answered `#ERROR!` (or held gigabytes) in `CORREL`, `SLOPE`, `STEYX`, the covariances and every other
+function pairing two lists through it. The covariances' blank-cell check read the argument before it the same way.
+
+## Fix
+
+- `pairSides.ts`: `oversizedCells` keeps a reference too large to lay out as its stored cells, through
+  `gridUnlessOversized`, the rule #608 and #648 use; `pairSideCells` reads any other argument whole, as before.
+- `storedNumericPairs` (analysis-math.ts): the first error cell in either list, then #N/A for different sizes, then
+  `numericPairs` over the places the first list keeps. It is the rule the pairing sums (`SUMXMY2`…) already applied
+  inline; they now call it.
+- `pairsFrom` pairs the two sides through it, so every caller (`CORREL`, `PEARSON`, `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`,
+  `FORECAST*`, `COVAR`, `COVARIANCE.*`, `SPEARMAN`, `KENDALL`, `CORREL.TEST`, `PROB`, `ENTROPY`, `THEILSLOPES`,
+  `SIEGELSLOPES`) reads such a reference by its stored cells.
+- The covariances' blank-cell check takes the first error of such a reference from its stored cells.
+
+## Unchanged on ordinary inputs
+
+A side that is not too large to lay out is read exactly as before and wrapped as every value at its own place. An
+old-against-new run of generated paired formulas on generated sheets gave identical answers; the permanent form is the
+`storedNumericPairs` property in `test_sparseProducts.ts`, against the previous rule over the lists read whole.
+
+## Tests
+
+`tests/engine/test_pairedRangesOversized.ts`: the issue's formulas with the reference on either side, two such
+references paired, the covariance's blank-cell check, the same cells inside and past the sheet pairing alike, and the
+error order.

@@ -15,16 +15,17 @@ import {
   intercept,
   kthLargest,
   kthSmallest,
-  numericPairs,
   percentileInclusive,
   quartileInclusive,
   rankOf,
   rowsMeetingAll,
   rSquared,
   slope,
+  storedNumericPairs,
   type RangeCondition,
 } from "./analysis-math";
 import type { NumericPairs } from "./numericPairs";
+import { pairSideCells } from "./pairSides";
 import { computeAverage } from "./statistical-math";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { isRangeNumber } from "../numericCoercion";
@@ -41,7 +42,8 @@ export const scalarArg = (args: string[], context: FunctionContext, index: numbe
 /** How one side of a pairing reads its argument: by default as a range, blank cells kept. */
 export type PairSideReader = (context: FunctionContext) => (arg: string) => CellValue[];
 
-/** `(known_y, known_x)` from argument `first` on, read raw so the two ranges stay paired by position. */
+/** `(known_y, known_x)` from argument `first` on, read raw so the two ranges stay paired by position; a reference too
+ *  large to lay out is paired by its stored cells. */
 export const pairsFrom = (
   args: string[],
   context: FunctionContext,
@@ -49,9 +51,9 @@ export const pairsFrom = (
   sideReader: PairSideReader = blankAwareRangeReader,
 ): NumericPairs | SpreadsheetError => {
   const readRaw = sideReader(context);
-  const [yValues, xValues] = [readRaw(requiredArg(context, args, first)), readRaw(requiredArg(context, args, first + 1))];
-  // The first error in either range is the answer; the pairing alone would skip it.
-  return [...yValues, ...xValues].find(isSpreadsheetErrorValue) ?? numericPairs(yValues, xValues);
+  const side = (index: number): SparseCells => pairSideCells(requiredArg(context, args, index), context, readRaw);
+  const ys = side(first);
+  return storedNumericPairs(ys, side(first + 1));
 };
 
 export const pairedHandler =

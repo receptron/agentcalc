@@ -4,9 +4,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { firstErrorOf, gridOfTable, keptPairs, sumOfSparseProducts } from "../../src/engine/sparseProducts.ts";
-import { denseCells, type SparseGrid } from "../../src/engine/sparseCells.ts";
+import { denseCells, type SparseCells, type SparseGrid } from "../../src/engine/sparseCells.ts";
 import { sumOfProducts } from "../../src/engine/functions/matrix-math.ts";
-import { numericPairs } from "../../src/engine/functions/analysis-math.ts";
+import { numericPairs, storedNumericPairs } from "../../src/engine/functions/analysis-math.ts";
 import { DIV_ZERO_ERROR, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -88,6 +88,7 @@ const SHAPE_CHANGE_SHARE = 0.15;
 const KEPT_BLANK_SHARE = 0.2;
 const MAX_SIDE = 5;
 const SEEDS = 2000;
+const DENSE_READ_SHARE = 0.4;
 
 const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
 const errorFree = (random: Random) => (random() < ERROR_SHARE ? CELLS : CELLS.filter((cell) => typeof cell !== "object"));
@@ -111,7 +112,7 @@ function generatedTables(random: Random): CellValue[][][] {
   );
 }
 
-/** The pairing sums' reading of two arrays read whole: the first error in either, else their numeric pairs. */
+/** The pairing reading of two arrays read whole: the first error in either, else their numeric pairs. */
 const densePairs = (first: CellValue[], second: CellValue[]) => [...first, ...second].find((cell) => typeof cell === "object") ?? numericPairs(first, second);
 
 describe("generated tables read sparsely", () => {
@@ -123,14 +124,13 @@ describe("generated tables read sparsely", () => {
       assert.deepEqual(sumOfSparseProducts(reads), sumOfProducts(tables), `seed ${seed}`);
     });
   });
-  it(`the pairing sums pair as the arrays read whole (seeds 0–${SEEDS - 1})`, () => {
+  it(`storedNumericPairs pairs as the arrays read whole (seeds 0–${SEEDS - 1})`, () => {
     Array.from({ length: SEEDS }, (_, seed) => seed).forEach((seed) => {
       const random = seededRandom(seed);
       const [first = [], second = []] = generatedTables(random).concat(generatedTables(random));
-      const [firstRead, secondRead] = [sparseOf(random, first), random() < 0.5 ? sparseOf(random, second) : denseCells(second.flat())];
-      const sparse =
-        firstErrorOf([firstRead, secondRead]) ?? (firstRead.size === secondRead.size ? numericPairs(...keptPairs(firstRead, secondRead)) : NA_ERROR);
-      assert.deepEqual(sparse, densePairs(first.flat(), second.flat()), `seed ${seed}`);
+      const readOf = (rows: CellValue[][]): SparseCells => (random() < DENSE_READ_SHARE ? denseCells(rows.flat()) : sparseOf(random, rows));
+      const [firstRead, secondRead] = [readOf(first), readOf(second)];
+      assert.deepEqual(storedNumericPairs(firstRead, secondRead), densePairs(first.flat(), second.flat()), `seed ${seed}`);
     });
   });
 });
