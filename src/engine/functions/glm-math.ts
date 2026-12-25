@@ -194,9 +194,10 @@ function irlsStepIn(
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const slopes = scoreSlopes(model, data.weights, weighted, means);
-  const values = valuesIn(scaling, [...data.ys, ...means]);
-  const scores = splitScores(data, model, slopes.scaled, beta, { scaled: values.scaled, exponent: values.exponent - slopes.exponent });
+  const scores =
+    model.countRange === true
+      ? countScores(data, means, weighted.exponent)
+      : splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means]));
   const move = covariance.map((line) => dot(line, scores));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
@@ -216,17 +217,16 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: numbe
   return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
 }
 
-/** Each row's w·g′(μ) from its IRLS weight, divided by 2^exponent; a count fit's is its own weight with the weights'
- *  power of two kept apart, since the canonical link's g′ is 1/(Vg′²)'s reciprocal, which a mean rounded to 0 would
- *  leave undefined, and that power alone can pass the doubles before the counts it multiplies. */
-function scoreSlopes(
-  model: GlmModel,
-  weights: readonly number[],
-  weighted: { scaled: number[]; exponent: number },
-  means: readonly number[],
-): { scaled: number[]; exponent: number } {
-  if (model.countRange === true) return { scaled: [...weights], exponent: weighted.exponent };
-  return { scaled: means.map((mean, row) => (weighted.scaled[row] ?? 0) * model.link.slope(mean)), exponent: 0 };
+/** A count fit's Σ x·w·(y − μ) per column (the canonical link's w·g′ is the weight itself), divided by 2^exponent: the
+ *  counts and means as they stand, summed exactly in scaled arithmetic and divided once, so neither a term near the
+ *  smallest double nor one beside a count near the largest is lost before the sum, nor the power overflow first. */
+function countScores(data: GlmData, means: readonly number[], exponent: number): number[] {
+  const terms = [...data.ys, ...means.map((mean) => -mean)];
+  return data.design.map((column) => {
+    const weighted = column.map((x, row) => x * (data.weights[row] ?? 1));
+    const sum = scaledSumOfProducts(0, [...weighted, ...weighted], terms);
+    return timesPowerOfTwo(sum.mantissa, sum.exponent - exponent);
+  });
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
@@ -235,11 +235,13 @@ function scoreSlopes(
 function splitScores(
   data: GlmData,
   model: GlmModel,
-  slopes: readonly number[],
+  weights: readonly number[],
   beta: readonly number[],
+  means: readonly number[],
   values: { scaled: number[]; exponent: number },
 ): number[] {
   const rows = data.ys.length;
+  const slopes = means.map((mean, row) => (weights[row] ?? 0) * model.link.slope(mean));
   const { upperTail } = model.link;
   // Above ½ a share's residual is 1 − μ, formed from η, less 1 − y, which is exact there.
   const tails = upperTail === undefined || values.exponent !== 0 ? null : etasAt(data.design, beta).map(upperTail);
@@ -247,18 +249,10 @@ function splitScores(
     rowScoreTerms(slopes[row] ?? 0, values.scaled[row] ?? 0, values.scaled[rows + row] ?? 0, tails === null ? null : (tails[row] ?? null)),
   );
   const terms = [...pairs.map(([first]) => first), ...pairs.map(([, second]) => second)];
-  if (model.countRange === true) return data.design.map((column) => scaledColumnScore([...column, ...column], terms, values.exponent));
   return scaledBy(
     data.design.map((column) => exactDot([...column, ...column], terms)),
     -values.exponent,
   );
-}
-
-/** Σ column·terms times 2^exponent, the sum kept scaled until then: a count fit's raised weights put that power far
- *  from 1, and a term near the smallest double would round to 0 before it, or the power overflow before the terms. */
-function scaledColumnScore(column: readonly number[], terms: readonly number[], exponent: number): number {
-  const sum = scaledSumOfProducts(0, column, terms);
-  return timesPowerOfTwo(sum.mantissa, sum.exponent + exponent);
 }
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring

@@ -38,6 +38,21 @@ const TINY_MEAN_TABLE = [
   [1556.1965278271534, -0.01],
   [1, 0],
 ];
+// Rows [y, x1, x2] where a count near the largest double sits beside a tiny x1 whose fitted mean is far below it:
+// x1 marks only the first two rows, so its slope runs to −∞ when both counts are 0, and meets ln(count) / x1 when the
+// second is SMALL_SECOND_COUNT.
+const BESIDE_HUGE_X = 1e-120;
+const SMALL_SECOND_COUNT = 1e-110;
+const SPREAD_ROWS = 10;
+const SPREAD_X = 0.25;
+const besideHuge = (second: number): number[][] => [
+  [0, 1, 0],
+  [second, BESIDE_HUGE_X, 0],
+  [LARGEST_EQUAL_COUNT, 0, 0],
+  [0, 0, 1],
+  [0, 0, -0.1],
+  ...Array.from({ length: SPREAD_ROWS }, () => [0, 0, SPREAD_X]),
+];
 // A count beside it at this share of it, so the counts are not all equal.
 const UNEQUAL_SHARE = 1.5;
 // Generated tables: how many, the largest count, and how often a count or an x is 0.
@@ -216,6 +231,16 @@ describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles"
         assert.ok(isNear(slope, Math.log(LARGEST_EQUAL_COUNT)), `${formula} at ${share}: ${slope}`);
       }),
     ));
+  it("keeps a small mean's score beside a count near the largest double: #NUM! when separated, ln(count) when not", () =>
+    ["POISSON.REG(A1:A15,B1:C15,FALSE)", 'GLM(A1:A15,B1:C15,"poisson","log",FALSE)'].forEach((formula) => {
+      assert.equal(spilledBeside(`=${formula}`, besideHuge(0))[0]?.[0], "#NUM!", formula);
+      const slope = Number(row(spilledBeside(`=${formula}`, besideHuge(SMALL_SECOND_COUNT)), "x1")[1]);
+      assert.ok(isNear(slope * BESIDE_HUGE_X, Math.log(SMALL_SECOND_COUNT)), `${formula}: ${slope}`);
+    }));
+});
+
+describe("GLM's Poisson Pearson χ², which POISSON.REG's is, near the ends of the doubles", () => {
+  const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
 
   it("answers a Pearson χ² whose squares would pass the doubles", () => {
     const table = spilledBeside(
