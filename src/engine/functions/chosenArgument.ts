@@ -217,6 +217,14 @@ export function handsDecidingOperands(arg: string): boolean {
   return decidingOperands(name, arg.trim()).some(({ kind }) => kind === "call");
 }
 
+/** Whether a reader following the choosing call `choice` to its chosen argument `chosen` reads `chosen` in a scope of
+ *  its own: `chosen` is a choice whose decision may hand its tables on, and the reader is committed to this occurrence.
+ *  LET and picking calls are no choosing calls, so what they answer is read as before. */
+export function followsToHandingChoice(choice: string, chosen: string): boolean {
+  const name = CALL_NAME.exec(choice)?.[1];
+  return name !== undefined && answersChosenArgument(name) && callParts(choice) !== null && handsDecidingOperands(chosen);
+}
+
 /** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided
  *  once it has calculated an argument, the call is taken over its operands, which then take what was calculated. */
 function handingChosenOf(choice: string, context: FunctionContext, evaluateDeciding: (text: string) => FormulaValue): ChosenReading | null {
