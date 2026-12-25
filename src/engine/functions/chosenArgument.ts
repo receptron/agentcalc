@@ -8,6 +8,7 @@ import { isCellArray, scalarOf } from "../cellArray";
 import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
+import { holdsChoiceHandingDraw } from "../drawnChoiceText";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -154,7 +155,8 @@ function pickingCall(arg: string, calledName: RegExp): PickingCall | null {
  *  (XLOOKUP's if_not_found) unevaluated; then every argument the pick reads, and any function it hands a helper by
  *  name, must answer alike, as the fallback's draw is taken only once it is picked. */
 function alikePickingCall(text: string): { picking: PickingCall; leavesFallback: boolean } | null {
-  const whole = evaluatedAlike(stripOuterParens(text.trim())) ? pickingCall(text, CALLED_NAME) : null;
+  const call = stripOuterParens(text.trim());
+  const whole = evaluatedAlike(call) && !holdsDrawnChoice(call) ? pickingCall(text, CALLED_NAME) : null;
   if (whole !== null) return { picking: whole, leavesFallback: false };
   const picking = pickingCall(text, ADJACENT_CALLED_NAME);
   if (picking === null || !isBuiltIn(picking.name)) return null;
@@ -176,7 +178,7 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
 
 /** Whether `text` may be decided ahead of its own evaluation: it answers alike when evaluated again, or it is a
  *  picking call that may be read ahead (`alikePickingCall`). */
-const decidedAlikeAhead = (text: string): boolean => evaluatedAlike(text) || alikePickingCall(text) !== null;
+const decidedAlikeAhead = (text: string): boolean => (evaluatedAlike(text) && !holdsDrawnChoice(text)) || alikePickingCall(text) !== null;
 
 /** Whether an argument is a reference to one blank cell, for a context that does not say (one built
  *  from an evaluator's, which a lookup's blank lookup value needs). */
@@ -364,3 +366,7 @@ export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
     decidedAlikeAhead(text) ? referenceNamedBy(text, context) : null;
+
+/** Whether `text` holds a choosing call handing a draw to a helper by name and can answer no reference as a whole
+ *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
+export const holdsDrawnChoice = (text: string): boolean => holdsChoiceHandingDraw(text, isBuiltIn);
