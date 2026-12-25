@@ -79,6 +79,16 @@ const mergeableGroups = (ys: readonly number[], weights: readonly number[], grou
     return representable ? [group] : group.map((row) => [row]);
   });
 
+/** Whether a column is nonzero, of one sign, only where a weighted count is 0: the log-likelihood then rises without
+ *  end as its coefficient takes those rows' means to 0, so no count fit exists. */
+export function countsSeparate(ys: readonly number[], weights: readonly number[], column: readonly number[]): boolean {
+  const supported = column.flatMap((x, row) => (x !== 0 && (weights[row] ?? 1) !== 0 ? [row] : []));
+  const [first] = supported;
+  if (first === undefined) return false;
+  const sign = Math.sign(column[first] ?? 0);
+  return supported.every((row) => ys[row] === 0 && (weights[row] ?? 1) > 0 && Math.sign(column[row] ?? 0) === sign);
+}
+
 /** The data with each repeated pair of design row and outcome merged into its first, its weight the rows' exact sum
  *  (a group whose sum is not exact kept apart): no outcome is averaged, so none is rounded into another. */
 export function sharedOutcomeRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): MergedRows {

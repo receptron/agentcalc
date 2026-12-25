@@ -225,6 +225,32 @@ describe("POISSON.REG's closed forms in any units of x", () => {
   });
 });
 
+// A count whose slope is ln of it, in a column apart from one whose count is near the largest double.
+const TINY_APART = 1e-45;
+const APART_FROM_HUGE = 1e300;
+
+describe("POISSON.REG's scores apart in size, one per column", () => {
+  const formulas = ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'];
+  const apart = (count: number, scale: number): number[][] => [
+    [count, scale, 0],
+    [APART_FROM_HUGE, 0, scale],
+    [1, 0, 0],
+  ];
+
+  it("fits ln of a tiny count in one column beside a count near the largest double in another, any units", () =>
+    formulas.forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => {
+        const slope = Number(row(spilledBeside(`=${formula}`, apart(TINY_APART, scale)), "x1")[1]);
+        assert.ok(isNear(slope * scale, Math.log(TINY_APART)), `${formula} at ${scale}: ${slope}`);
+      }),
+    ));
+
+  it("answers #NUM! where that count is 0, any units", () =>
+    formulas.forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => assert.deepEqual(spilledBeside(`=${formula}`, apart(0, scale))[0], ["#NUM!"], `${formula} at ${scale}`)),
+    ));
+});
+
 describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
 

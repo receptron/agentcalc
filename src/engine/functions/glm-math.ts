@@ -31,7 +31,7 @@ import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pai
 import { dot } from "./projection";
 import { exactDot, exactSum, scaledSumOfProducts } from "./exact-residual-math";
 import { timesPowerOfTwo } from "./scaledNumber";
-import { mergedRows, sharedOutcomeRows, type MergedRows } from "./glm-rows-math";
+import { countsSeparate, mergedRows, sharedOutcomeRows, type MergedRows } from "./glm-rows-math";
 import { twoProduct } from "./double-double-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -198,8 +198,8 @@ function irlsStepIn(
   const scores: ScaledScores =
     model.countRange === true
       ? countScores(data, means, weighted.exponent)
-      : { scaled: splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means])), exponent: 0 };
-  const move = covariance.map((line) => timesPowerOfTwo(dot(line, scores.scaled), scores.exponent));
+      : plainScores(splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means])));
+  const move = model.countRange === true ? movesOf(covariance, scores) : covariance.map((line) => dot(line, scores.scaled));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
   const deviations = residuals.map((residual, row) => Math.abs(residual) + settlingSize(sizes[row] ?? Number.NaN, model.link.carriesUnits));
@@ -218,12 +218,20 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: numbe
   return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
 }
 
-/** Scores as doubles times 2^exponent, which the covariance product carries, so a score past the doubles whose move
- *  is not still moves. */
+/** Each score as a double times 2 to its own power, which its covariance term carries, so a score past the doubles
+ *  whose move is not still moves, and one far below another column's is not lost beside it. */
 interface ScaledScores {
   scaled: number[];
-  exponent: number;
+  exponents: number[];
 }
+
+const plainScores = (scores: number[]): ScaledScores => ({ scaled: scores, exponents: scores.map(() => 0) });
+
+/** Σ covariance·score per coefficient, each term scaled by its score's power after the product. */
+const movesOf = (covariance: readonly (readonly number[])[], scores: ScaledScores): number[] =>
+  covariance.map((line) =>
+    line.reduce((total, entry, column) => total + timesPowerOfTwo(entry * (scores.scaled[column] ?? 0), scores.exponents[column] ?? 0), 0),
+  );
 
 /** A count fit's Σ x·w·(y − μ) per column (the canonical link's w·g′ is the weight itself), divided by 2^exponent: the
  *  counts and means as they stand, x·w split exactly into two parts, summed exactly in scaled arithmetic and divided
@@ -235,9 +243,7 @@ function countScores(data: GlmData, means: readonly number[], exponent: number):
     const factors = [...parts.map(([high]) => high), ...parts.map(([, low]) => low)];
     return scaledSumOfProducts(0, [...factors, ...factors], values);
   });
-  const common = Math.max(...sums.map((sum) => (sum.mantissa === 0 ? -Infinity : sum.exponent)));
-  const shared = Number.isFinite(common) ? common : 0;
-  return { scaled: sums.map((sum) => timesPowerOfTwo(sum.mantissa, sum.exponent - shared)), exponent: shared - exponent };
+  return { scaled: sums.map((sum) => sum.mantissa), exponents: sums.map((sum) => sum.exponent - exponent) };
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
@@ -375,6 +381,7 @@ const fittedRows = (data: GlmData, model: GlmModel): MergedRows =>
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
  *  link) is halved back toward the constant-only fit, or its projection on the columns, where that is inside it. */
 function irls(data: GlmData, model: GlmModel, starts: readonly number[], average: number): Read<number[]> {
+  if (model.countRange === true && data.design.some((column) => countsSeparate(data.ys, data.weights, column))) return NUM_ERROR;
   const first = irlsStep(data, model, starts.map(model.link.link));
   if (isSpreadsheetErrorValue(first)) return first;
   const merged = fittedRows(data, model);
