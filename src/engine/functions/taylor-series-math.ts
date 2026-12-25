@@ -119,12 +119,11 @@ const lnTerms =
       : { products: [[exact(k), exactAt(a, k)], ...indices(k - 1).map((i) => [exact(-(i + 1)), l(i + 1), exactAt(a, k - i - 1)])], divisors: [k, at(a, 0)] };
 
 /** Whether step k of LN's plain recurrence lost digits below the normal numbers: in a product j·l_j·a_{k−j}, in the
- *  quotient by k, or in the quotient by a_0 of a coefficient a later step reads. */
+ *  quotient by k, or in the quotient by a_0. */
 function lnStepLoses(a: Series, l: readonly number[], k: number): boolean {
   const products = indices(k - 1).some((i) => inexactBelowNormal((i + 1) * at(l, i + 1), at(a, k - i - 1)));
   const stepSum = lnStepSum(a, l, k);
-  const readLater = k < a.length - 1;
-  return products || inexactQuotientBelowNormal(stepSum, k) || (readLater && inexactQuotientBelowNormal(at(a, k) - stepSum / k, at(a, 0)));
+  return products || inexactQuotientBelowNormal(stepSum, k) || inexactQuotientBelowNormal(at(a, k) - stepSum / k, at(a, 0));
 }
 
 /** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0, worked scaled as

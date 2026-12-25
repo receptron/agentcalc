@@ -95,6 +95,18 @@ function shrinkingSeries(random: Random): number[] {
 }
 
 describe("LN's series against its exact coefficients", () => {
+  // Each step's products are exact, but x³'s sum, 2^−1060, divided by 3 rounds below the normal doubles; and, in the
+  // second, x²'s quotient by a₀ = 2^272 does, a coefficient x³'s product with 2^476 lifts back.
+  [
+    [2 ** -73, -(2 ** -402), 0, 0],
+    [2 ** 272, 2 ** -859, 0, 2 ** 476, 0],
+  ].forEach((a) => {
+    it(`answers ${JSON.stringify(a)}, whose loss only a quotient shows`, () => {
+      const answer = lnSeries(a) ?? [];
+      exactLn(a).forEach((exact, index) => assert.ok(isExactlyClose(answer[index + 1] ?? Number.NaN, exact), `at k = ${index + 1}: ${answer[index + 1]}`));
+    });
+  });
+
   it(`answers every finite coefficient within the tolerance of the exact one (seed ${SEED})`, () => {
     let refused = 0;
     forTrials(SEED, TRIALS, (random) => {
