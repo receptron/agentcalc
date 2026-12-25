@@ -27,7 +27,7 @@ Poisson with the log link, gives it:
   multiplied by the weights' and values' power of two once at the end (`scaledColumnScore`), so a term near the
   smallest double is neither lost before that power nor overflowed by it; its means are the doubles e^η rounds to,
   and nothing finer is promised;
-- the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared, so huge counts do not overflow them;
+- the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared (over √μ where that ratio passes the doubles), so huge counts and tiny means do not overflow them;
 - equal counts through a constant column answered exactly, with those counts as the means, where IRLS's rounding is
   many standard errors.
 
