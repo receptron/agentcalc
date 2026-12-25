@@ -14,7 +14,7 @@ import { scaledRegression, unscaledFit, unscaledTable, type ScaledRegression } f
 import type { OlsFit } from "./ols-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import type { ScoreSource } from "./exact-scores-math";
-import { designOf, robustLinestTable, type RobustCovariance } from "./robust-covariance-math";
+import { designOf, robustLinestTable, unscaledDesign, type RobustCovariance } from "./robust-covariance-math";
 import { dot } from "./projection";
 import { withinUnitInterval } from "./unitInterval";
 
@@ -72,8 +72,7 @@ function weightedTable(table: CellValue[][], fit: Regression, ys: readonly numbe
 /** The exact scores' source: the design, y and weights as given, each column and y read at the power of two its
  *  whitened one was scaled by, so no unwhitened value rounds on the way. */
 function weightedSource(data: RegressionData, weights: readonly number[], withConstant: boolean, scaled: ScaledRegression): ScoreSource {
-  const powers = withConstant ? [0, ...scaled.xExponents] : scaled.xExponents;
-  return { kind: "weighted", design: designOf(data, withConstant), powers, ys: data.ys, unitsPower: scaled.yExponent, weights };
+  return { kind: "weighted", ...unscaledDesign(data, withConstant, scaled), ys: data.ys, unitsPower: scaled.yExponent, weights };
 }
 
 /** The weighted fit OLS's summary lays out: the table at the data's own scale and the whitened residuals;
