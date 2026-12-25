@@ -40,8 +40,8 @@ describe("a choice decided by a draw after a direct draw", () => {
   });
 
   it("keeps main's order where a sampler is handed by name or bound past a later LET name", () => {
-    ["SUM(RAND()*0,REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,A2))", "SUM(RAND()*0,LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,A2))"].forEach((formula) =>
-      assert.deepEqual(answer(`=${formula}`), 1, formula),
+    ["REDUCE(1,{1},LHS)", "LET(x,LHS(1,3),LHS,1,SUM(x))"].forEach((sampled) =>
+      assert.deepEqual(measured(`SUM(RAND(),${sampled}*0,IF(RAND()<0.5,A1,A2))`), measured(`LET(d,RAND()<0.5,SUM(RAND(),${sampled}*0,IF(d,A1,A2)))`), sampled),
     );
   });
 
@@ -87,8 +87,10 @@ describe("decisionSpans", () => {
       "LEFT(RAND(),1)+IF(RAND()<0.5,A1,B1)",
       `SUM(RAND()&"x",IF(RAND()<0.5,A1,B1))`,
       "SUM(-RAND(),IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND()*0,REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,B1))",
-      "SUM(RAND()*0,LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
+      "SUM(RANDBETWEEN(1,100+0*REDUCE(1,{1},LHS)),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),(A1,A2),IF(RAND()<0.5,A1,B1))",
     ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
   });
 
@@ -99,6 +101,11 @@ describe("decisionSpans", () => {
   it("holds no direct draw where a value held ahead is read, an earlier pass having drawn first", () => {
     const formula = "SUM(RAND(),IF(ROWS(LHS(1,3))+IF(LET.VALUE(1),A1,A2)>5,B1,B2))";
     assert.deepEqual(held(formula), [formula.slice("SUM(RAND(),".length, -1)]);
+  });
+
+  it("holds no direct draw where a sampler is named in a choice's arm", () => {
+    const formula = "SUM(RAND(),IF(RAND()<0.5,A1,REDUCE(1,{1},LHS)))";
+    assert.equal(held(formula).includes("RAND()"), false);
   });
 
   it("holds no direct draw without a decision", () => {

@@ -21,6 +21,7 @@ import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isOnExcelGrid } from "./excelGrid";
 import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
+import { writesUnion } from "./unionArguments";
 import { splitSheetReference } from "./sheetReference";
 import type { FormulaValue } from "./types";
 
@@ -171,14 +172,18 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
   const decisions = spansIn(formula, reader, 0);
-  const lead = decisions.length === 0 || holdsValue(formula) ? null : leadingDraw(formula, reader);
-  const rest = lead === null ? "" : masked(formula, [lead, ...decisions]);
-  if (lead === null || lead.end > (decisions[0]?.start ?? 0) || !drawsNothing(rest, reader) || NAMES_SAMPLER.test(blankedLiterals(rest))) return decisions;
+  const lead = decisions.length === 0 || !mayLead(formula) ? null : leadingDraw(formula, reader);
+  if (lead === null || lead.end > (decisions[0]?.start ?? 0) || !drawsNothing(masked(formula, [lead, ...decisions]), reader)) return decisions;
   return [lead, ...decisions];
 }
 
-/** Whether `formula` reads a value held ahead of it, which an earlier pass may have drawn before its first draw. */
-const holdsValue = (formula: string): boolean => blankedLiterals(formula).toUpperCase().includes(`${HELD_VALUE}(`);
+/** Whether a leading draw may be held in `formula`: it reads no value an earlier pass held, which may have drawn first;
+ *  names no sampler, which a helper handed it or a later LET name hides from `drawsNothing`; and writes no union, whose
+ *  areas spread as arguments may take a call past the count it takes, failing before it reads its first. */
+function mayLead(formula: string): boolean {
+  const blanked = blankedLiterals(formula);
+  return !blanked.toUpperCase().includes(`${HELD_VALUE}(`) && !NAMES_SAMPLER.test(blanked) && !writesUnion(formula);
+}
 
 /** `formula` with each of `spans` (in order, apart) written as 0. */
 const masked = (formula: string, spans: readonly Span[]): string =>
@@ -188,7 +193,6 @@ const masked = (formula: string, spans: readonly Span[]): string =>
 const drawsNothing = (text: string, reader: DecisionReader): boolean =>
   evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
 
-// A sampler handed by name or shadowed by a later LET name escapes `drawsNothing`; any mention keeps main's holding.
 const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "i");
 
 const DIRECT_DRAWS = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);

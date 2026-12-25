@@ -12,9 +12,10 @@ order written; the `LET` form binding the draws in written order answers otherwi
 `decisionSpans` also returns the direct draw (`RAND`, `RANDBETWEEN`, `RANDARRAY` whose arguments draw nothing) the
 formula reads before anything else (`leadingDraw`): written first, signs and brackets aside, or the whole first
 argument of SUM, PRODUCT, MAX, MIN, AVERAGE or ABS written there, through such calls. A draw inside an expression in
-that argument is not taken, so the aggregate's reading of a scalar stays. It is held only when the formula, that draw
-and the held decisions written as 0, draws nothing else by `drawsNothing`, mentions no sampler name (a handed or
-shadowed sampler escapes `drawsNothing`), and reads no value held by an earlier pass. `withDecisionsHeld` holds its
+that argument is not taken, so the aggregate's reading of a scalar stays. It is held only when the formula, that draw and the held decisions written as 0, draws nothing else by
+`drawsNothing`, and the formula as written (`mayLead`) names no sampler (a handed or shadowed one escapes
+`drawsNothing`; a seeded one is declined too), writes no union (its areas spread as arguments may take the call past
+its count), and reads no value held by an earlier pass. `withDecisionsHeld` holds its
 value as LET binds it, ahead of the deciders.
 
 Any other formula keeps main's holding, decisions alone.
@@ -29,7 +30,7 @@ expression (third form) changed how the aggregate reads a scalar (`SUM(RAND()&"x
 - `tests/engine/test_heldDecisionDrawOrder.ts` (new): the issue's rows and their siblings (operand, an array decider,
   INDEX around the choice, ISBLANK, RANDARRAY) against `LET` in written order, answer from the engine's
   stream and draw count; each differs on main. Held alone where it comes first or only alike calls precede it;
-  `decisionSpans` over the rule's cases, each fail-closed row with a leading `RAND()` it must not hold.
+  `decisionSpans` over the rule's cases: fail-closed rows, most with a leading `RAND()` it must not hold.
 - `tests/engine/test_drawnDecisionHeld.ts`: rows with a `RAND()` written before the decision compared with `LET`
   binding the decision first, which is #685's order; they now compare with `LET` binding the draws in written order.
 
