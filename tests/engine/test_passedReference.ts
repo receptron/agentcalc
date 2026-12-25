@@ -28,12 +28,32 @@ const pairsOf = (count: number): string => Array.from({ length: count }, (_, at)
 const takes = (count: number): boolean => count <= LET_MOST_ARGUMENTS;
 
 // B2 a number, A11 blank, E8 #N/A and F8 #DIV/0!, as engineValues has them; a LET answers what its plain reference does unless written to disagree.
-const STUB_CELLS: Readonly<Record<string, FormulaValue>> = { B2: 12, A11: BLANK_ELEMENT, C3: 23, E8: NA_ERROR, F8: DIV_ZERO_ERROR, "B2:C3": [[12, 13]] };
+// A calculated first argument answers its error or value; one calling RAND draws.
+const STUB_CELLS: Readonly<Record<string, FormulaValue>> = {
+  B2: 12,
+  A11: BLANK_ELEMENT,
+  C3: 23,
+  E8: NA_ERROR,
+  F8: DIV_ZERO_ERROR,
+  "B2:C3": [[12, 13]],
+  "1/0": DIV_ZERO_ERROR,
+  "NA()": NA_ERROR,
+  "RAND()/0": DIV_ZERO_ERROR,
+  "RAND()": 0.5,
+  "RANDARRAY(2)/0": [[DIV_ZERO_ERROR], [DIV_ZERO_ERROR]],
+};
 const stubEvaluate = (text: string): FormulaValue => {
   const passed = text.includes("DISAGREE") ? null : plainLetReference(text, takes);
   return STUB_CELLS[(passed ?? text).trim()] ?? 0;
 };
-const STUB_READER: PassingReader = { evaluateKeepingTables: stubEvaluate, takesLetArguments: takes, namesMissingSheet: (text) => text.startsWith("Missing!") };
+const STUB_READER: PassingReader = {
+  evaluateKeepingTables: stubEvaluate,
+  takesLetArguments: takes,
+  namesMissingSheet: (text) => text.startsWith("Missing!"),
+  answersAlike: (text) => !text.includes("RAND"),
+  readsAnewAhead: true,
+  liftsOverTable: () => false,
+};
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
 
 describe("directlyPassed", () => {
@@ -71,8 +91,6 @@ describe("directlyPassed", () => {
 
   it("passes nothing for any other form", () => {
     [
-      "IFERROR(1/0,B2)",
-      "IFNA(NA(),B2)",
       "IFERROR(B2:C3,1)",
       "IFERROR(B2:B2,1)",
       "IFERROR((B2),1)",
@@ -87,6 +105,45 @@ describe("directlyPassed", () => {
       "B2",
       "",
     ].forEach((text) => assert.equal(directlyPassed(text, reader), null, text));
+  });
+});
+
+describe("directlyPassed with a calculated first argument", () => {
+  const reader = STUB_READER;
+
+  it("passes the second argument, a plain reference holding no error, when a drawn first argument is caught", () => {
+    assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", reader), "B2");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,A11)", reader), "A11");
+    assert.equal(directlyPassed("IFERROR(RAND()/0, B2 )", reader), "B2");
+  });
+
+  it("passes nothing for a first argument answering alike, or a fallback that is no plain cell", () => {
+    ["IFERROR(1/0,B2)", "IFNA(NA(),B2)", "IFERROR(RAND()/0,1)", "IFERROR(RAND()/0,Missing!A1)", "IFERROR(RAND()/0,B2,C3)", "IFERROR(RAND()/0,B2:C3)"].forEach(
+      (text) => assert.equal(directlyPassed(text, reader), null, text),
+    );
+  });
+
+  it("passes the error a range end answers for a drawn first argument it does not pass on", () => {
+    assert.equal(directlyPassed("IFNA(RAND()/0,B2)", reader), "#DIV/0!");
+    assert.equal(directlyPassed("IFERROR(RAND(),B2)", reader), "#VALUE!");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", reader), "#N/A");
+    assert.equal(directlyPassed("IFERROR(RAND()/0,F8)", reader), "#DIV/0!");
+    assert.equal(directlyPassed("IFERROR(RANDARRAY(2)/0,B2)", reader), "#VALUE!");
+  });
+
+  it("passes nothing where the call stands in an argument read only when needed, or is lifted over a table", () => {
+    const heldBack = { ...reader, readsAnewAhead: false };
+    const lifted = { ...reader, liftsOverTable: (text: string) => text.includes("RANDARRAY") };
+    ["IFERROR(RAND()/0,B2)", "IFNA(RAND()/0,B2)", "IFERROR(RAND(),B2)"].forEach((text) => assert.equal(directlyPassed(text, heldBack), null, text));
+    ["IFERROR(RANDARRAY(2)/0,B2)", "IFNA(RANDARRAY(1)/0,B2)"].forEach((text) => assert.equal(directlyPassed(text, lifted), null, text));
+    assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", lifted), "B2");
+  });
+
+  it("reads the fallback once, an erroneous one included", () => {
+    const read: string[] = [];
+    const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", recording), "#N/A");
+    assert.deepEqual(read, ["RAND()/0", "E8"]);
   });
 });
 
@@ -248,6 +305,17 @@ describe("the permitted forms in the engine", () => {
       ["=SUM(Sheet2!A1:LET(x,Sheet2!B2,x))", 5 + 6 + 7 + 8],
       [`=SUM(A1:LET(${pairsOf(LET_MOST_PAIRS)},B2))`, A1_B2],
       [`=SUM(A1:LET(${pairsOf(LET_MOST_PAIRS + 1)},B2))`, "#ERROR!"],
+    ]);
+  });
+});
+
+describe("a drawn first argument in the engine", () => {
+  it("passes the fallback it catches, on either side of `:`", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR(RAND()/0,B2))", A1_B2],
+      ["=SUM(A1:IFNA(NA()+RAND(),B2))", A1_B2],
+      ["=SUM(IFERROR(RAND()/0,B2):A1)", A1_B2],
+      ["=COUNTBLANK(A11:IFERROR(RAND()/0,B12))", 4],
     ]);
   });
 });
