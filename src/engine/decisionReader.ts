@@ -2,7 +2,7 @@
 
 import { vetoesDecisions, type DecisionReader } from "./heldDecisions";
 import { functionRegistry, isFunctionValueName } from "./registry";
-import { mentionsMissingSheet } from "./sheetMentions";
+import { excelFormMentionsMissingSheet, mentionsMissingSheet } from "./sheetMentions";
 import { takesArgumentCount } from "./functionArity";
 import { isFunctionValueText } from "./functionValues";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
@@ -21,6 +21,7 @@ export const decisionReader = (sheetNames: readonly string[] | undefined): Decis
   refusesBeforeReading: isToolPakFunction,
 });
 
-/** Whether a cell whose formula is `written` (names written in, literals in the evaluator's form, sheet spans not yet
- *  expanded) may hold drawn decisions among `sheetNames`. */
-export const cellMayHoldDecisions = (written: string, sheetNames: readonly string[]): boolean => !vetoesDecisions(written, decisionReader(sheetNames));
+/** Whether a cell may hold drawn decisions among `sheetNames`: checked on its formula as written, names written in
+ *  (`excelForm`, before any reference is rewritten), and again once its literals are in the evaluator's form. */
+export const cellMayHoldDecisions = (excelForm: string, written: string, sheetNames: readonly string[]): boolean =>
+  !excelFormMentionsMissingSheet(excelForm, sheetNames) && !vetoesDecisions(written, decisionReader(sheetNames));

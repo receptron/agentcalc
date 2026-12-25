@@ -346,7 +346,7 @@ function openSheet(
       const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
-        withCellHolding(cellMayHoldDecisions(written, sheetNames), () =>
+        withCellHolding(cellMayHoldDecisions(resolved, written, sheetNames), () =>
           evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col }, arrayRanges.has(positionKey)),
         ),
       );

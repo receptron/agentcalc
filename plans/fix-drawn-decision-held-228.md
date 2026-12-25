@@ -16,7 +16,7 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
 - `heldDecisions.ts` (pure): `drawnDecision` finds a deciding call (`IF`, `IFS`, `CHOOSE`, `SWITCH`) taking its count
   of arguments (IFS in pairs), whose first argument may answer anew and is no such call itself (then that one is held),
   whose other arguments answer alike, whose SWITCH cases and later IFS conditions are values written, no answer of which is a function, and one answer of which, by place (IF's branches, IFS's
-  values, SWITCH's results and default, CHOOSE's choices), is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Every
+  values, SWITCH's results and default, CHOOSE's choices), is a reference written on the grid (`A1`, `A1:B3`, `Sheet2!A1`; not `XFE1`, a name a LET may bind). Every
   other answer is taken as a value, so a choice of nothing but other answers is read as before. `decisionSpans` finds
   such decisions in the order written, among a formula's calls outside every call (looking into brackets that only
   group, leaving one beside `:`) and within the arguments a built-in function reads before it answers: a choosing
@@ -24,8 +24,8 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
   reading: a count outside the registry's bounds or its handler's own (IFS), an Analysis ToolPak function. A formula
   may hold decisions only when every sheet it names before `!` is the workbook's, read from the evaluator's tokens,
   with no 3-D span, no square bracket outside text, no `INDIRECT` (called or passed) and no `#REF!` (`sheetMentions.ts`), and that is nested
-  within Excel's limit. The check is made on the cell's formula as written, names written in and sheet spans not yet
-  expanded (`calculator.ts`); a cell failing it holds nothing in any part of its calculation, LET bindings included,
+  within Excel's limit. The check is made on the cell's formula as written, names written in, before any reference is
+  rewritten (`calculator.ts`), and again once its literals are in the evaluator's form; a cell failing it holds nothing in any part of its calculation, LET bindings included,
   while a cell calculated on the way answers by its own formula (`heldDecisionVeto.ts`). Each evaluated text is checked
   again, for formulas evaluated outside a cell. Only names spelled as a built-in's (ASCII) are read as one. Names are read whole, in any
   script (`nameCharacters.ts`). `withDecisionsHeld` writes each with its deciding value held in place of its first

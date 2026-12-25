@@ -170,6 +170,16 @@ describe("which choices decided by a draw are held", () => {
     assert.deepEqual(measured("SUM(RAND(),IFS(RAND()<0.5,A1,{TRUE,FALSE},5))"), ["#N/A", 3]);
   });
 
+  it("draws in turn where an answer only looks like a cell, past the grid, as a LET may bind such a name", () => {
+    ["XFE1", "A1048577", "FOOBAR1"].forEach((name) =>
+      assert.deepEqual(
+        measured(`IFERROR(SUM(RAND(),IF(RAND()<0.5,${name},5),LET(${name},1,0)),RAND())`),
+        measured(`IFERROR(SUM(RAND(),LET(t,RAND()<0.5,IF(t,${name},5)),LET(${name},1,0)),RAND())`),
+        name,
+      ),
+    );
+  });
+
   it("draws nothing for a choice in a fallback its call leaves unread", () => {
     assert.deepEqual(measured("XLOOKUP(1,A1:A3,B1:B3,IF(RAND()<0.5,A1,A2))"), [2, 0]);
     assert.deepEqual(measured("FILTER(A1,TRUE,IF(RAND()<0.5,A1,A2))"), [1, 0]);
@@ -213,6 +223,7 @@ describe("a formula that may name a missing sheet", () => {
       'IFERROR(SUM(INDEX(MAP("XX!A1",INDIRECT),1),IF(RAND()<0.5,A1,A2)),RAND())',
       "IFERROR(税IF(RAND()<0.5,A1,A2),RAND())",
       "IFERROR(ıF(RAND()<0.5,A1,A2),RAND())",
+      "IFERROR(SUM(INDEX(@XX!A1:A2,1),IF(RAND()<0.5,A1,A2)),RAND())",
     ].forEach((formula) => assert.deepEqual(measured(formula), [SCRIPT[0], 1], formula));
     [
       "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1)",
@@ -220,6 +231,10 @@ describe("a formula that may name a missing sheet", () => {
       "LET(x,XX!A1,fn,IF,SUM(RAND(),fn(RAND()<0.5,A1,A2)))",
       "SUM(RAND(),IF(RAND()<0.5,A1,A2),ISOMITTED(XX!A1))",
       "SUM(RAND(),IF(RAND()<0.5,A1,A2),LAMBDA(x,0)(XX!A1))",
+      "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),@XX!A1:A2)",
+      "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1 XX!B1)",
+      "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!XFE1)",
+      "IF(TRUE,SUM(RAND(),IF(RAND()<0.5,A1,A2)),XX!A1:Sheet2!A2)",
     ].forEach((formula) => assert.deepEqual(measured(formula), [MAIN_IN_TURN_SUM, 2], formula));
   });
 
@@ -290,6 +305,7 @@ const FOUND: readonly (readonly [string, string, string])[] = [
   ["IF(RAND()<2,XX!A1,A1)", "RAND()<2", "IF(X,XX!A1,A1)"],
   ['SWITCH(RAND(),"a\\"b",1,A1)', "RAND()", 'SWITCH(X,"a\\"b",1,A1)'],
   ["SWITCH(RAND(),日本!A1,1,A1)", "RAND()", "SWITCH(X,日本!A1,1,A1)"],
+  ["IF(RAND()<2,XFD1048576,1)", "RAND()<2", "IF(X,XFD1048576,1)"],
 ];
 
 const REFUSED: readonly string[] = [
@@ -336,6 +352,8 @@ const REFUSED: readonly string[] = [
   "SWITCH(RAND()<2,{TRUE,FALSE},A1,5)",
   "IFS(RAND()<2,A1,{TRUE,FALSE},5)",
   "IFS(RAND()<2,A1,B1>0,5)",
+  "IF(RAND()<2,XFE1,5)",
+  "IF(RAND()<2,A1048577,5)",
 ];
 
 describe("drawnDecision", () => {

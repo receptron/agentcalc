@@ -17,6 +17,8 @@ import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { deepestBracket } from "./aggregateDrawnValues";
 import { followsNameCharacter, NAME_SOURCE } from "./nameCharacters";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
+import { isOnExcelGrid } from "./excelGrid";
+import { splitSheetReference } from "./sheetReference";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -34,6 +36,14 @@ const CHOOSING = new Set([...Object.keys(ANSWERS_AT), "IFERROR", "IFNA"]);
 
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const LOGICAL = /^(?:TRUE|FALSE)$/i;
+
+/** Whether `text` is a reference written on the grid (`A1`, `A1:B3`, `Sheet2!A1`): not a name that only looks like a
+ *  cell past it (`XFE1`), which a LET may bind. */
+function isWrittenReference(text: string): boolean {
+  const inner = stripOuterParens(text.trim()).trim();
+  const cells = splitSheetReference(inner)?.ref ?? inner;
+  return isSoleReference(inner) && cells.split(":").every(isOnExcelGrid);
+}
 
 /** Whether `text` is written as one value: a number, a text literal, a logical, or one cell. */
 function isWrittenScalar(text: string): boolean {
@@ -93,7 +103,7 @@ export function drawnDecision(text: string, reader: DecisionReader): DrawnDecisi
   const [decider, ...rest] = call.args;
   const answers = rest.filter((_, at) => answersAt(at + 1, call.args.length));
   const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
-  if (!answers.some((answer) => isSoleReference(stripOuterParens(answer.trim()).trim())) || !others.every(isWrittenScalar)) return null;
+  if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || drawnDecision(decider, reader) !== null) return null;
   return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };

@@ -1,7 +1,7 @@
 /** Whether a formula's text, in the evaluator's form, names a sheet the workbook lacks. Pure. */
 
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
-import { isOther, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
 import { sheetNameMatching, unquotedSheetName } from "./sheetNames";
 
 const REF_ERROR_TEXT = "#REF!";
@@ -20,8 +20,14 @@ const namesIndirectAt = (tokens: readonly FormulaToken[], at: number): boolean =
 /** Whether `text` names a sheet not among `sheetNames`, or may: a span of sheets, another workbook's name or a
  *  structured reference in square brackets, INDIRECT, which names a reference in text, or a #REF! a missing sheet's span
  *  may already have been written as. */
-export function mentionsMissingSheet(text: string, sheetNames: readonly string[] | undefined): boolean {
-  const tokens = evaluatorFormTokens(text);
+export const mentionsMissingSheet = (text: string, sheetNames: readonly string[] | undefined): boolean =>
+  tokensMentionMissingSheet(evaluatorFormTokens(text), sheetNames);
+
+/** `mentionsMissingSheet` for a formula as a cell holds it, its literals in Excel's form (`"a""b"`). */
+export const excelFormMentionsMissingSheet = (text: string, sheetNames: readonly string[] | undefined): boolean =>
+  tokensMentionMissingSheet(formulaTokens(text), sheetNames);
+
+function tokensMentionMissingSheet(tokens: readonly FormulaToken[], sheetNames: readonly string[] | undefined): boolean {
   if (tokens.some((token, at) => (token.kind === "error" && token.text.toUpperCase() === REF_ERROR_TEXT) || namesIndirectAt(tokens, at))) return true;
   if (sheetNames === undefined) return false;
   return tokens.some((token, at) => (token.kind !== "text" && token.text.includes("[")) || namesMissingSheetAt(tokens, at, sheetNames));
