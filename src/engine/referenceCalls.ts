@@ -557,11 +557,28 @@ interface CallReading {
 /** Whether the call at `start`..`close` of `text` is all of it, spaces aside. */
 const isWholeText = (text: string, start: number, close: number): boolean => text.slice(0, start).trim() === "" && text.slice(close + 1).trim() === "";
 
-/** Whether `argumentText` is an OFFSET's arguments whose base is a drawn table (`isDrawnTable`): read ahead it is no
- *  reference (#VALUE!) and draws nothing, so the call is left to read it once, for the error it may be. */
+const isBuiltInName = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+/** Whether `argumentText` is a valid OFFSET's arguments whose base is a drawn table (`isDrawnTable`): read ahead it is
+ *  no reference (#VALUE!) and draws nothing, so the call is left to read it once, for the error it may be. */
 function drawsOffsetBase(name: string, argumentText: string): boolean {
-  if (name.toUpperCase() !== "OFFSET") return false;
-  return isDrawnTable(stripOuterParens((parseFunctionArgs(argumentText)[0] ?? "").trim()).trim(), (called) => functionRegistry.isBuiltIn(called));
+  const args = parseFunctionArgs(argumentText);
+  if (name.toUpperCase() !== "OFFSET" || args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return false;
+  return isDrawnTable(stripOuterParens((args[0] ?? "").trim()).trim(), isBuiltInName);
+}
+
+const SURELY_FAILING_CALL = /^(OFFSET|ANCHORARRAY)\s*\(/i;
+
+/** Whether `text` is one whole OFFSET or ANCHORARRAY call whose base is a drawn table: it names no reference whatever
+ *  it draws, so it answers an error (its base's, else #VALUE!). */
+export function failsSurely(text: string): boolean {
+  const [, name] = SURELY_FAILING_CALL.exec(text) ?? [];
+  const open = text.indexOf("(");
+  if (name === undefined || closingBracket(blankedLiterals(text), open) !== text.length - 1) return false;
+  const argumentText = text.slice(open + 1, -1);
+  if (name.toUpperCase() === "OFFSET") return drawsOffsetBase(name, argumentText);
+  const args = parseFunctionArgs(argumentText);
+  return args.length === 1 && isDrawnTable(stripOuterParens((args[0] ?? "").trim()).trim(), isBuiltInName);
 }
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */

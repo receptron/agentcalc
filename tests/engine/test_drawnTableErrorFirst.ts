@@ -191,3 +191,42 @@ describe("seeded draws are tables decided ahead, as on main, and take nothing fr
     assert.notDeepEqual(measured(`IFERROR(SAMPLE(A1:A3,4),0)${LATER_IN_STREAM}`), untouched);
   });
 });
+
+describe("a later OFFSET or ANCHORARRAY over a drawn table is an error position, read in its written turn", () => {
+  const chosen = "IF(RAND()<0.5,NA(),RANDARRAY(2))";
+  const cases: readonly (readonly [string, string, readonly [unknown, number]])[] = [
+    [`SUMIF(${chosen},1,OFFSET(${chosen},0,0))`, `LET(d,${chosen},SUMIF(d,1,OFFSET(${chosen},0,0)))`, ["#N/A", 1]],
+    ["SUMIF(RANDARRAY(0),1,OFFSET(RANDARRAY(0),0,0))", "LET(d,RANDARRAY(0),SUMIF(d,1,OFFSET(RANDARRAY(0),0,0)))", ["#CALC!", 1]],
+    ["XLOOKUP(1,RANDARRAY(0),OFFSET(RANDARRAY(0),0,0))", "LET(d,RANDARRAY(0),XLOOKUP(1,d,OFFSET(RANDARRAY(0),0,0)))", ["#CALC!", 1]],
+    ["SUMIF(RANDARRAY(0),1,ANCHORARRAY(RANDARRAY(0)))", "LET(d,RANDARRAY(0),SUMIF(d,1,ANCHORARRAY(RANDARRAY(0))))", ["#CALC!", 1]],
+    ["SUMIF(RANDARRAY(2),1,OFFSET(RANDARRAY(0),0,0))", "LET(d,RANDARRAY(2),SUMIF(d,1,OFFSET(RANDARRAY(0),0,0)))", ["#CALC!", 2]],
+    ['SUMIF(RANDARRAY(2),">0",OFFSET(RANDARRAY(2),0,0))', 'LET(d,RANDARRAY(2),SUMIF(d,">0",OFFSET(RANDARRAY(2),0,0)))', ["#VALUE!", 2]],
+  ];
+  cases.forEach(([written, bound, expected]) => {
+    it(written, () => {
+      assert.deepEqual(measured(written), expected);
+      assert.deepEqual(measured(bound), expected);
+    });
+  });
+});
+
+describe("a draw handed by name, a written error, or an OFFSET of the wrong arity keeps main's reading", () => {
+  const handed = "REDUCE(1,{100},RANDBETWEEN)";
+  const cases: readonly (readonly [string, readonly [unknown, number]])[] = [
+    [`OFFSET(${handed},0,0)`, ["#VALUE!", 1]],
+    [`ANCHORARRAY(${handed})`, ["#VALUE!", 1]],
+    [`SUM(OFFSET(${handed},0,0))`, ["#VALUE!", 1]],
+    [`ISREF(OFFSET(${handed},0,0))`, [false, 1]],
+    ["OFFSET(MAP({1;2},{3;4},RANDBETWEEN),0,0)", ["#VALUE!", 2]],
+    [`SUMIFS(RANDARRAY(0),${handed},1,#REF!,1)`, ["#REF!", 1]],
+    [`SUMIF(RANDARRAY(0),1,${handed}/0)`, ["#DIV/0!", 1]],
+    ['SUMIF(RANDARRAY(0)+INDIRECT("foo"),1,#REF!)', ["#REF!", 0]],
+    ["OFFSET(RANDARRAY(0)+OFFSET(A1,-1,0),0,0)", ["#VALUE!", 0]],
+    ['ANCHORARRAY(RANDARRAY(0)+INDIRECT("foo"))', ["#VALUE!", 0]],
+    ["OFFSET(RANDARRAY(0),0)", ["#VALUE!", 0]],
+    ["OFFSET(RANDARRAY(0),0,0,1,1,1)", ["#VALUE!", 0]],
+  ];
+  cases.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(measured(formula), expected));
+  });
+});

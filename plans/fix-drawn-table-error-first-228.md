@@ -11,7 +11,8 @@ for PR #586 (counting unseeded SAMPLE, RANDOM.DRAW and LHS as draws).
 
 ## Decision (Codex design consult on #228, issuecomment-8058742994)
 
-- What is read (`drawnTable.ts` `isDrawnTable`), stated as what is permitted: a text that draws and writes no cell,
+- What is read (`drawnTable.ts` `isDrawnTable`), stated as what is permitted: a text that calls a drawing function,
+  hands none to a helper by name, writes no error (a reference call rewritten ahead leaves one), and writes no cell,
   range, sheet or defined name and calls no INDIRECT, LET or LAMBDA (`drawnChoiceText.ts` `answersNoReference`). Nothing
   in it can be a reference, so its whole value, calculated once, is all a reader takes from it; a choice in it is
   decided by that one calculation. Any other drawing argument keeps main's reading, rejecting some that would be safe
@@ -24,6 +25,9 @@ for PR #586 (counting unseeded SAMPLE, RANDOM.DRAW and LHS as draws).
   then never run. The arguments before the error are then read in written order, each deferred one and each argument
   read as one value, and the first error answers, else the later one; later deferred ones are not read. With no later
   range error nothing changes.
+- A later whole OFFSET (three to five arguments) or ANCHORARRAY over a drawn table names no reference whatever it draws
+  (`referenceCalls.ts` `failsSurely`), so it is an error position too, read after the arguments before it. A call with
+  any argument handing a draw by name defers nothing, as reading ahead would take that draw out of written order.
 - OFFSET's and ANCHORARRAY's base (`chosenArgument.ts` `baseNamedBy`): a drawn table is calculated once and answers the
   error its value is, else `#VALUE!`; any other base is read by `referenceNamedBy` as before. The handlers and
   `calledReference` read the base through it. The resolution ahead of evaluation leaves an OFFSET whose base is a drawn

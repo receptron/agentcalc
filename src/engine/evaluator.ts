@@ -73,11 +73,12 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { failsSurely, indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { isDrawnTable } from "./drawnTable";
-import { computedRangeError, drawnTableReading, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
+import { handsDrawByName } from "./rangeErrorReads";
+import { computedRangeError, drawnTableReading, errorAtRangeArgument, type DrawnTableTests, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -95,6 +96,12 @@ import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
+
+const DRAWN_TABLE_TESTS: DrawnTableTests = {
+  isDrawnTable: (inner) => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called)),
+  failsSurely,
+  handsDraw: handsDrawByName,
+};
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
 const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
@@ -342,7 +349,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
-        drawnTableReading(reading, (inner) => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called))),
+        drawnTableReading(reading, DRAWN_TABLE_TESTS),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
