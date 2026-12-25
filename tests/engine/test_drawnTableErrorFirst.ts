@@ -96,11 +96,12 @@ describe("a drawn table answers its own error before a later one, as bound by LE
   });
 });
 
-describe("arguments before a later range error are read in written order", () => {
+describe("arguments before a later range error are read in written order, as bound by LET", () => {
   const cases: readonly (readonly [string, string, readonly [unknown, number]])[] = [
     ["XLOOKUP(RAND(),RANDARRAY(0),#REF!)", "LET(k,RAND(),d,RANDARRAY(0),XLOOKUP(k,d,#REF!))", ["#CALC!", 2]],
+    // The key draws first: drawn second, the table would take 0.3 and choose NA().
+    ["XLOOKUP(RAND(),IF(RAND()<0.5,NA(),RANDARRAY(0)),#REF!)", "LET(k,RAND(),d,IF(RAND()<0.5,NA(),RANDARRAY(0)),XLOOKUP(k,d,#REF!))", ["#CALC!", 3]],
     ["SUMIFS(RANDARRAY(2),RANDARRAY(0),1,#REF!,1)", "LET(a,RANDARRAY(2),b,RANDARRAY(0),SUMIFS(a,b,1,#REF!,1))", ["#CALC!", 2]],
-    ["SUMIF(IF(RAND()<2,A1:A2),1,#REF!)", "LET(d,IF(RAND()<2,A1:A2),SUMIF(d,1,#REF!))", ["#REF!", 1]],
     ["ROWS(OFFSET(RANDARRAY(0),0,0))", "LET(d,RANDARRAY(0),ROWS(OFFSET(d,0,0)))", ["#CALC!", 1]],
   ];
   cases.forEach(([written, bound, expected]) => {
@@ -114,6 +115,44 @@ describe("arguments before a later range error are read in written order", () =>
   });
   it("an earlier error read as one value answers first, and the table is not drawn", () => {
     assert.deepEqual(measured("XLOOKUP(NA(),RANDARRAY(0),#REF!)"), ["#N/A", 0]);
+  });
+});
+
+describe("any text that draws and writes no cell, range, sheet or name is a drawn table, as bound by LET", () => {
+  const cases: readonly (readonly [string, readonly [unknown, number]])[] = [
+    ["IF(RAND()<2,TRIMRANGE(RANDARRAY(0)))", ["#CALC!", 2]],
+    ["IF(RAND()<2,ANCHORARRAY(RANDARRAY(0)))", ["#CALC!", 2]],
+    ["INDEX(RANDARRAY(0),1)", ["#CALC!", 1]],
+    ["IF(RAND()<2,RANDARRAY(0))+1", ["#CALC!", 2]],
+    ["IFERROR(RANDARRAY(0),RANDARRAY(2))", ["#REF!", 2]],
+  ];
+  cases.forEach(([table, expected]) => {
+    it(table, () => {
+      assert.deepEqual(measured(`SUMIF(${table},1,#REF!)`), expected);
+      assert.deepEqual(measured(`LET(d,${table},SUMIF(d,1,#REF!))`), expected);
+    });
+  });
+  it("OFFSET's base too", () => {
+    assert.deepEqual(measured("OFFSET(IF(RAND()<2,ANCHORARRAY(RANDARRAY(0))),0,0)"), ["#CALC!", 2]);
+  });
+});
+
+describe("a drawing text that writes a cell, range, sheet or name, or calls INDIRECT, LET or LAMBDA, keeps main's reading", () => {
+  const picked = "OFFSET(XLOOKUP(1,A1:A3,B1:B3,RAND()),0,0)";
+  const chosen = "IF(SUM(A1:A2)*0+RAND()<0.5,NA(),RANDARRAY(0))";
+  const cases: readonly (readonly [string, readonly [unknown, number]])[] = [
+    [`ISREF(${picked})`, [true, 0]],
+    [`ROW(${picked})`, [1, 0]],
+    [`CELL("address",${picked})`, ["$B$1", 0]],
+    [`AREAS(${picked})`, [1, 0]],
+    [`SUMIF(${chosen},1,#REF!)`, ["#REF!", 0]],
+    [`OFFSET(${chosen},0,0)`, ["#VALUE!", 1]],
+    ["SUMIF(IF(RAND()<2,A1:A2),1,#REF!)", ["#REF!", 0]],
+    ['SUMIF(INDIRECT(IF(RAND()<2,"A1")),1,#REF!)', ["#REF!", 0]],
+    ["SUMIF(LET(x,RANDARRAY(0),x),1,#REF!)", ["#REF!", 0]],
+  ];
+  cases.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(measured(formula), expected));
   });
 });
 
@@ -131,14 +170,24 @@ describe("a call with no later range error reads its drawn table as before", () 
   });
 });
 
-describe("seeded draws are tables decided ahead, as on main", () => {
-  const cases: readonly (readonly [string, unknown])[] = [
+/** A trailing RANDBETWEEN's answer, which follows the cell's stream: it moves when anything before it takes a draw. */
+const LATER_IN_STREAM = '&"|"&RANDBETWEEN(1,1000000)';
+
+describe("seeded draws are tables decided ahead, as on main, and take nothing from the stream", () => {
+  const cases: readonly (readonly [string, string])[] = [
     ["SUMIF(SAMPLE(A1:A3,4,7),1,#REF!)", "#NUM!"],
     ["OFFSET(SAMPLE(A1:A3,4,7),0,0)", "#NUM!"],
     ["SUMIF(LHS(1,3,7),1,#REF!)", "#REF!"],
     ["OFFSET(LHS(1,3,7),0,0)", "#VALUE!"],
   ];
+  const untouched = measured(`IFERROR(NA(),0)${LATER_IN_STREAM}`);
   cases.forEach(([formula, expected]) => {
-    it(formula, () => assert.deepEqual(measured(formula), [expected, 0]));
+    it(formula, () => {
+      assert.deepEqual(measured(formula), [expected, 0]);
+      assert.deepEqual(measured(`IFERROR(${formula},0)${LATER_IN_STREAM}`), untouched);
+    });
+  });
+  it("the stream check sees a draw taken before it", () => {
+    assert.notDeepEqual(measured(`IFERROR(SAMPLE(A1:A3,4),0)${LATER_IN_STREAM}`), untouched);
   });
 });

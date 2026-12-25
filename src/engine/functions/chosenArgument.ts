@@ -23,7 +23,8 @@ import { isSpreadsheetError, isSpreadsheetErrorValue, spreadsheetError, VALUE_ER
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { answersAlikeReadAhead, closingBracket, drawnArgumentRead, indexCallReference, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { isDrawnTable } from "../drawnTable";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -373,11 +374,10 @@ export const alikeReferenceOf =
  *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
 export const holdsDrawnChoice = (text: string): boolean => holdsChoiceHandingDraw(text, isBuiltIn);
 
-/** The error code a reading that named no reference answers where only a reference is taken: the error its value is,
- *  else #VALUE!; null for one left as written. */
-function refusedReadingCode(reading: ArgumentReading, context: FunctionContext): string | null {
-  if (reading.kind === "reference") return reading.text;
-  const value = reading.kind === "value" ? reading.value : formulaValueOf(reading.text, context);
+/** The error code a base naming no reference answers where only a reference is taken: the error its whole value is,
+ *  else #VALUE!. */
+function refusedBaseCode(base: string, context: FunctionContext): string {
+  const value = formulaValueOf(base, context);
   return isSpreadsheetErrorValue(value) ? value.code : VALUE_ERROR.code;
 }
 
@@ -391,13 +391,7 @@ function formulaValueOf(text: string, context: FunctionContext): FormulaValue {
   }
 }
 
-/** The reference a reference function's base names, as `referenceNamedBy` reads it; a base that draws a table or is a
- *  drawing choice (`drawnArgumentRead`) is read once, each choice decided once, and one naming no reference answers the
- *  error its value is, as it would bound by LET. */
-export const baseNamedBy = (base: string, context: FunctionContext): string | null => {
-  const read = drawnArgumentRead(stripOuterParens(base.trim()).trim());
-  if (read === null) return referenceNamedBy(base, context);
-  if (read === "table") return refusedReadingCode({ kind: "operand", text: base }, context);
-  const reading = argumentReading(base, context);
-  return reading === null ? null : refusedReadingCode(reading, context);
-};
+/** The reference a reference function's base names, as `referenceNamedBy` reads it; a drawn table (`isDrawnTable`),
+ *  which names none, is calculated once and answers the error its value is, as it would bound by LET. */
+export const baseNamedBy = (base: string, context: FunctionContext): string | null =>
+  isDrawnTable(stripOuterParens(base.trim()).trim(), isBuiltIn) ? refusedBaseCode(base, context) : referenceNamedBy(base, context);

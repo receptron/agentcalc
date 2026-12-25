@@ -3,11 +3,11 @@
  * `argumentReading`, the operand it leaves evaluated once, and the argument written for the call as what it read as.
  */
 import { insideElements } from "./elementCalls";
-import { argumentReading, decidedReading } from "./functions/chosenArgument";
+import { decidedReading } from "./functions/chosenArgument";
 import { writtenValue } from "./aggregateCalculated";
 import { callsOnlyPureFunctions, keptKey } from "./computedRangeReads";
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket, drawnArgumentRead } from "./referenceCalls";
+import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { readOutcome } from "./operandOutcomes";
 import { earlierValueError, mayNameReference, readsFirstAt } from "./rangeArguments";
@@ -97,18 +97,4 @@ export const settlingRangeError =
     if (text === null) return unsettled(arg, place);
     args[place] = text;
     return settlement.kind === "reference" ? unsettled(text, place) : undefined;
-  };
-
-/** The error a drawing range argument read ahead of a later range error is (`drawnTableReading`): a drawing choice read
- *  through its choices, each decided once, an error only where it answers one (a reference is the call's to read); a
- *  drawn table the error its whole value is (`wholeError`). */
-export const drawnArgumentError =
-  (name: string, context: EvaluatorContext, wholeError: (inner: string) => SpreadsheetErrorCode | undefined) =>
-  (inner: string): SpreadsheetErrorCode | undefined => {
-    if (drawnArgumentRead(inner) !== "choice") return wholeError(inner);
-    const reading = argumentReading(inner, { ...context, functionName: name });
-    if (reading === null) return undefined;
-    if (reading.kind === "reference") return isSpreadsheetError(reading.text) ? reading.text : undefined;
-    if (reading.kind === "value") return isSpreadsheetErrorValue(reading.value) ? reading.value.code : undefined;
-    return wholeError(reading.text);
   };

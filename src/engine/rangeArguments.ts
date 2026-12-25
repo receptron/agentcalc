@@ -169,23 +169,14 @@ function leftToCall(arg: string, reading: RangeReading): boolean {
   return !reading.decidedAhead(inner) && namesOnlyKnownSheets(inner, knownSheetOf(reading));
 }
 
-/** The error the whole value of a range argument read through `reading` is (a table holding errors is none). */
-export const wholeErrorOf =
-  (reading: RangeReading) =>
-  (inner: string): SpreadsheetErrorCode | undefined => {
-    const value = reading.evaluate(inner);
+/** The deferred reading of a call's range places through `reading`: a calculation left to the call that `isDrawnTable`
+ *  tells is a drawn table, read for the error its whole value is (a table holding errors is none). */
+export const drawnTableReading = (reading: RangeReading, isDrawnTable: (inner: string) => boolean): DeferredReading => ({
+  deferred: (arg) => leftToCall(arg, reading) && isDrawnTable(stripOuterParens(arg.trim()).trim()),
+  errorOf: (arg) => {
+    const value = reading.evaluate(stripOuterParens(arg.trim()).trim());
     return isSpreadsheetErrorValue(value) ? value.code : undefined;
-  };
-
-/** The deferred reading of a call's range places through `reading`: a calculation left to the call that `draws`, read
- *  for its error through `errorOf`. */
-export const drawnTableReading = (
-  reading: RangeReading,
-  draws: (inner: string) => boolean,
-  errorOf: (inner: string) => SpreadsheetErrorCode | undefined = wholeErrorOf(reading),
-): DeferredReading => ({
-  deferred: (arg) => leftToCall(arg, reading) && draws(stripOuterParens(arg.trim()).trim()),
-  errorOf: (arg) => errorOf(stripOuterParens(arg.trim()).trim()),
+  },
 });
 
 /** The error a range that is one whatever it draws answers: its value's, or #VALUE! for a range ending at a value. */

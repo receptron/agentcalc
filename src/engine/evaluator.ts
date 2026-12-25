@@ -73,10 +73,11 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { drawnArgumentRead, indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
-import { drawnArgumentError, settlingRangeError } from "./rangeSettlement";
-import { computedRangeError, drawnTableReading, errorAtRangeArgument, wholeErrorOf, namesMissingSheet, readsFirstAt } from "./rangeArguments";
+import { settlingRangeError } from "./rangeSettlement";
+import { isDrawnTable } from "./drawnTable";
+import { computedRangeError, drawnTableReading, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -341,7 +342,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
-        drawnTableReading(reading, (inner) => drawnArgumentRead(inner) !== null, drawnArgumentError(normalizedFuncName, context, wholeErrorOf(reading))),
+        drawnTableReading(reading, (inner) => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called))),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);

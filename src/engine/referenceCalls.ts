@@ -34,7 +34,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
-import { drawsRandomly } from "./rangeErrorReads";
+import { isDrawnTable } from "./drawnTable";
 import { missingSheetBehindError } from "./missingSheetPrecedence";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
@@ -557,30 +557,11 @@ interface CallReading {
 /** Whether the call at `start`..`close` of `text` is all of it, spaces aside. */
 const isWholeText = (text: string, start: number, close: number): boolean => text.slice(0, start).trim() === "" && text.slice(close + 1).trim() === "";
 
-/** Whether `argumentText` is an OFFSET's arguments whose base is a calculation that draws and names no reference: read
- *  ahead it is no reference (#VALUE!) and draws nothing, so the call is left to read it once, for the error it may be. */
+/** Whether `argumentText` is an OFFSET's arguments whose base is a drawn table (`isDrawnTable`): read ahead it is no
+ *  reference (#VALUE!) and draws nothing, so the call is left to read it once, for the error it may be. */
 function drawsOffsetBase(name: string, argumentText: string): boolean {
   if (name.toUpperCase() !== "OFFSET") return false;
-  return drawsNoReference(stripOuterParens((parseFunctionArgs(argumentText)[0] ?? "").trim()).trim());
-}
-
-const drawsNoReference = (text: string): boolean => drawsRandomly(text) && !mayNameReference(text);
-
-const WHOLE_OFFSET_CALL = /^OFFSET\s*\(/i;
-
-const isWholeCall = (text: string): boolean => closingBracket(blankedLiterals(text), text.indexOf("(")) === text.length - 1;
-
-const CHOICE_CALL = /^(?:IF|IFS|IFERROR|IFNA|CHOOSE|SWITCH)\s*\(/i;
-
-/** How a drawing argument read once where only its error or reference counts is read: "table", its whole value (a
- *  calculation drawing and naming no reference); "choice", one whole choosing call that draws, through its choices; a
- *  whole OFFSET as its base is; null, as any other argument. */
-export function drawnArgumentRead(text: string): "table" | "choice" | null {
-  if (drawsNoReference(text)) return "table";
-  if (!isWholeCall(text)) return null;
-  if (WHOLE_OFFSET_CALL.test(text))
-    return drawnArgumentRead(stripOuterParens((parseFunctionArgs(text.slice(text.indexOf("(") + 1, -1))[0] ?? "").trim()).trim());
-  return CHOICE_CALL.test(text) && drawsRandomly(text) ? "choice" : null;
+  return isDrawnTable(stripOuterParens((parseFunctionArgs(argumentText)[0] ?? "").trim()).trim(), (called) => functionRegistry.isBuiltIn(called));
 }
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
