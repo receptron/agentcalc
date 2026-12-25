@@ -7,6 +7,7 @@
 import { exactSum, productPieces, scaledOf, scaledSum, scaledSumOfProducts, type Piece } from "./exact-residual-math";
 import { twoProduct, twoSum } from "./double-double-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { nearOneExponent, scaledBy } from "./pairScale";
 import type { CountRows } from "./glm-rows-math";
 import type { GlmData } from "./glm-math";
@@ -55,7 +56,6 @@ function rowCountSums(data: GlmData, means: readonly number[]): ScaledNumber[] {
 const PLAIN_POWER = 450;
 const PLAIN_LIMIT = 2 ** PLAIN_POWER;
 const SUMMABLE_LIMIT = 2 ** (2 * PLAIN_POWER);
-const SMALLEST_NORMAL = 2 ** -1022;
 
 const isPlain = (value: number): boolean => value === 0 || (Math.abs(value) <= PLAIN_LIMIT && Math.abs(value) >= 1 / PLAIN_LIMIT);
 

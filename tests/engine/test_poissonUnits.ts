@@ -354,6 +354,31 @@ describe("POISSON.REG's small means beside a huge one", () => {
     }));
 });
 
+// A tiny count at x = 2^120 beside a count near the largest double in another column: shifted by the largest weight,
+// the tiny count's weight falls below the normal doubles and loses its digits.
+const TINY_WEIGHT_COUNT = 1.5e-16;
+const TINY_WEIGHT_X = 2 ** 120;
+const TINY_WEIGHT_BESIDE = 1e308;
+const TINY_WEIGHT_UNITS = [1, 3, 2 ** 40];
+
+describe("POISSON.REG's tiny weight beside a huge one in another column", () => {
+  it("keeps the tiny weight's digits in the first column's error, any units of the second", () =>
+    ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'].forEach((formula) =>
+      TINY_WEIGHT_UNITS.forEach((scale) => {
+        const rows = [
+          [TINY_WEIGHT_COUNT, TINY_WEIGHT_X, 0],
+          [TINY_WEIGHT_BESIDE, 0, scale],
+          [1, Number.MIN_VALUE, 0],
+        ];
+        const [slope = Number.NaN, error = Number.NaN] = row(spilledBeside(`=${formula}`, rows), "x1")
+          .slice(1, 3)
+          .map(Number);
+        assert.ok(isNear(slope * TINY_WEIGHT_X, Math.log(TINY_WEIGHT_COUNT)), `${formula} at ${scale}: ${slope}`);
+        assert.ok(isNear(error * TINY_WEIGHT_X * Math.sqrt(TINY_WEIGHT_COUNT), 1), `${formula} at ${scale}: ${error}`);
+      }),
+    ));
+});
+
 describe("POISSON.REG's scores apart in size, one per column", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'];
   const apart = (count: number, scale: number, huge = APART_FROM_HUGE): number[][] => [

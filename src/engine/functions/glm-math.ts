@@ -32,6 +32,7 @@ import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
 import { countScores, type ScaledScores } from "./glm-count-score-math";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { SMALLEST_NORMAL } from "./survreg-scaling";
 import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -99,8 +100,8 @@ function shiftedIntoRange(values: readonly number[]): { scaled: number[]; expone
 
 // Each system is solved as it stands first; only where that is #NUM! is it solved again with its weights and values
 // shifted by powers of two, since any common shift can round a block far below the largest to 0.
-// A count fit's weights are last raised toward the top of the range, so a mean far below the largest keeps its
-// information's inverse within the doubles.
+// A count fit's weights are raised toward the top of the range wherever the shift leaves one below the normal doubles,
+// and last where the shift fails, so a mean far below the largest keeps its digits and its information's inverse.
 type Scaling = "none" | "shifted" | "raised";
 const SCALINGS: readonly Scaling[] = ["none", "shifted"];
 const COUNT_SCALINGS: readonly Scaling[] = [...SCALINGS, "raised"];
@@ -130,10 +131,15 @@ function irlsWeightsIn(scaling: Scaling, model: GlmModel, weights: readonly numb
   const scaledBases = commonlyScaled(bases);
   const scaledWeights = shiftedIntoRange(bases.map((_, row) => weights[row] ?? 1));
   const weighted = shiftedIntoRange(scaledBases.scaled.map((base, row) => (scaledWeights.scaled[row] ?? 1) * base));
-  const raised = scaling === "raised" ? raisedExponent(weighted.scaled) : 0;
+  const raising = scaling === "raised" || (model.countRange === true && belowNormal(weighted.scaled, bases, weights));
+  const raised = raising ? raisedExponent(weighted.scaled) : 0;
   const exponent = scaledBases.exponent + scaledWeights.exponent + weighted.exponent + raised;
-  return { scaled: scaling === "raised" ? raisedProducts(bases, scaledWeights, exponent) : weighted.scaled, exponent };
+  return { scaled: raising ? raisedProducts(bases, scaledWeights, exponent) : weighted.scaled, exponent };
 }
+
+/** Whether a shifted weight lies below the normal doubles where its base and weight are nonzero: it has lost bits. */
+const belowNormal = (shifted: readonly number[], bases: readonly number[], weights: readonly number[]): boolean =>
+  shifted.some((value, row) => Math.abs(value) < SMALLEST_NORMAL && (bases[row] ?? 0) !== 0 && (weights[row] ?? 1) !== 0);
 
 /** Each base times its shifted weight, divided by 2^exponent: the base scaled once, by the whole power less the
  *  weight's own, so a mean the shifts toward the smallest double would round keeps its digits once raised. */
@@ -374,8 +380,8 @@ const iterationsOf = (model: GlmModel): number => (model.countRange === true ? C
 const halvingsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_HALVINGS : MAX_HALVINGS);
 
 /** The rows IRLS works on past the starting means: repeated design rows merged, since every step is a function of the
- *  rows' means, which they share; a count fit's only where their counts are equal too, since a merged count rounds
- *  away a far smaller one beside it. */
+ *  rows' means, which they share; a count fit's whatever their counts, its score kept from each column's exact Σx·w·y,
+ *  since a merged count rounds away a far smaller one beside it. */
 const fittedRows = (data: GlmData, model: GlmModel): MergedRows =>
   model.countRange === true ? countRows(data.ys, data.weights, data.design) : mergedRows(data.ys, data.weights, data.design);
 
