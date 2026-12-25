@@ -142,6 +142,22 @@ describe("the robust Wald F from the exact scores (#600)", () => {
   });
 });
 
+describe("the doubles' F past the exact Wald budget (#643)", () => {
+  it("is #NUM! when the doubles' covariance makes it negative", () => {
+    const wide = Array.from({ length: 4 }, () => Array.from({ length: 2 }, () => 1n << 1_000_000n));
+    const displayed = [
+      [1, 0],
+      [0, 1],
+    ];
+    const indefinite = [
+      [2, 0],
+      [0, -8],
+    ];
+    assert.ok(isSpreadsheetErrorValue(waldF([2, 8], withWaldCovariance(displayed, indefinite, wald(wide)), 0)));
+    assert.equal(waldF([2, 8], indefinite, 0), -3);
+  });
+});
+
 describe("a robust Wald F whose scores make the tested block singular (#600)", () => {
   it("answers #NUM! for PANELOLS's clustered F whose group scores have rank 1, at every shift", () => {
     POOLED_SHIFTS.forEach((shift) => {
