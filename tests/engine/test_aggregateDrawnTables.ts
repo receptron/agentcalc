@@ -206,6 +206,7 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
     [
       ["LET(x,SUM(1),sum,RAND(),x+sum)", 13.8],
       ["LET(x,LOG10(1),x+RAND())", 12.8],
+      ["LET(x,RAND(),IFERROR(SUM (1),x))", 12.8],
     ].forEach(([argument = "", expected = 0]) =>
       assert.deepEqual(
         withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,${argument})`)),
@@ -217,6 +218,13 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
 });
 
 describe("AGGREGATE beside a LET outside the grammar", () => {
+  it("reads every argument as before beside a LET spaced from its bracket", () => {
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET (x,RAND(),x))")),
+      { answer: "#NAME?", draws: 2 },
+    );
+  });
+
   it("reads every argument as before beside a LET calling a sampler", () => {
     assert.deepEqual(
       withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),SAMPLE({1;2;3;4},2)))")),
