@@ -288,11 +288,11 @@ function calledOperandTable(operand: HandedOperand, context: EvaluatorContext, e
   return unread ? { shape: { rows: 1, columns: 1 }, elementAt: () => operand.text } : operandTable(operand, context, errors);
 }
 
-/** Whether every element over `tables` holds a number in each, a range's cell read for it; a shape the sheet refuses
- *  to spill is not looked through. */
+/** Whether every element over `tables` holds a number in each, a range's cell read for it; a table of
+ *  SHARED_ELEMENTS_FROM elements or more is not looked through, so a huge one is not visited before its spill is refused. */
 function holdsNumbersEverywhere(tables: readonly OperandTable[], context: EvaluatorContext): boolean {
   const shape = combinedShape(tables.map((table) => table.shape));
-  if (tables.length > 0 && context.refusesTable?.(shape) === true) return false;
+  if (shape.rows * shape.columns >= SHARED_ELEMENTS_FROM) return false;
   const numbersAt = (row: number, col: number): boolean => tables.every((table) => isNumberAt(table, row, col, context));
   const indices = (length: number): number[] => Array.from({ length }, (_, index) => index);
   return indices(shape.rows).every((row) => indices(shape.columns).every((col) => numbersAt(row, col)));

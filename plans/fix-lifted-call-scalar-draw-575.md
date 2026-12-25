@@ -23,8 +23,8 @@ given too few or too many arguments is refused before any is read, so it is not 
 
 It is drawn only where every element certainly reads it (the rule states what is permitted, not what is refused). Every
 argument before the draw's is a number written out or exactly one table (`liftedSpreadingDraws`), and every element
-of those tables holds a number, a range's cells read for it (`calledOperandTable`, arrayEvaluation.ts); a shape the
-sheet refuses to spill is not looked through. A function reads its arguments in order and stops at the first that
+of those tables holds a number, a range's cells read for it (`calledOperandTable`, arrayEvaluation.ts); a table of
+SHARED_ELEMENTS_FROM elements or more is not looked through, so it draws per element as before. A function reads its arguments in order and stops at the first that
 fails, so then no element stops before the draw. Anywhere else (an error, text, a blank or an expression such as
 `{1;2}/0` before it, an empty place) the draw is left in each element's formula as written and read as on main, by the
 elements that read it. This deliberately leaves some safe calls drawing per element, such as `ROUND({#N/A;1.26},RAND())`

@@ -81,6 +81,11 @@ describe("a draw among a lifted function's arguments", () => {
     );
   });
 
+  it("does not look through a table of many elements, so it draws per element there", () => {
+    const { draws } = withScriptedDraws([0.2], () => valueBelow([[1]], '=ROWS(ROUND(SEQUENCE(4096),RAND()))&"|"&RAND()'));
+    assert.equal(draws, 4097);
+  });
+
   it("reads a trailing empty place as the call does", () => {
     const drawn = (formula: string) => withScriptedDraws([0.2, 0.8, 0.3], () => valueBelow([[1]], formula));
     assert.deepEqual(drawn('=TEXTJOIN(",",,POWER({1;2},RAND(),))&"|"&RAND()'), drawn('=TEXTJOIN(",",,POWER({1;2},RAND()))&"|"&RAND()'));
