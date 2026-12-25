@@ -2,8 +2,9 @@
 
 ## Problem
 
-Every sample test read its ranges through `readRanges` (hypothesis-tests.ts) or, for `T.TEST`, its own blank-aware
-read (distributions.ts). Both lay the reference out, so a huge, mostly blank reference such as `S!A1:XFD262144`
+The sample tests read their ranges through `readRanges` (hypothesis-tests.ts), or through their own blank-aware read:
+`T.TEST` (distributions.ts), `TOST` (tost.ts), and the sample of `KS.TEST` against a distribution, `KS.1SAMP` and
+`DIST.FIT` (`numbersAt` in distribution-fit-args.ts). Both lay the reference out, so a huge, mostly blank reference such as `S!A1:XFD262144`
 answered #ERROR!.
 
 ## Fix
@@ -18,6 +19,7 @@ answered #ERROR!.
   - `WILCOXON.TEST`'s differences, paired `COHEN.D` / `HEDGES.G` and paired `T.TEST` pair with `pairedSides`;
   - `blocksOf` (`FRIEDMAN.TEST`, `NEMENYI.TEST`) reads every side at the places the first keeps, since a place the
     first leaves blank holds no block.
+- `TOST` reads its samples as `T.TEST` now does; `numbersAt` reads its sample through `pairSide`.
 - `rangeNumbers` takes a readonly list, so a laid-out side is not copied.
 
 ## Left out
