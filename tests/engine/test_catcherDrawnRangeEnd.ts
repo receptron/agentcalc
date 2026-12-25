@@ -61,6 +61,14 @@ describe("a catcher with a drawn first argument as a range end", () => {
     ].forEach(([formula = "", answer]) => assert.deepEqual(drawsWhile(formula), { draws: 1, answer }, formula));
   });
 
+  it("answers #NUM! for a fallback holding a number past the doubles, as main does", () => {
+    [Infinity, Number.NaN].forEach((stored) =>
+      ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A2)", "=SUM(IFERROR(RANDBETWEEN(1,1)/0,A1:A1):A2)"].forEach((formula) =>
+        assert.equal(shown(valueBelow([[stored], [2]], formula)), "#NUM!", `${formula} over ${stored}`),
+      ),
+    );
+  });
+
   it("draws in an argument read only when needed only where that argument is read", () => {
     const fallback = "SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A3)";
     [

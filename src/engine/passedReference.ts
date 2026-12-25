@@ -24,7 +24,7 @@ import { isSoleRangeReference } from "./spillCandidate";
 import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { cellsOf, isCellArray, scalarOf } from "./cellArray";
-import { isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
+import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 
 /** How a call written directly beside a range operator is read: a plain reference evaluated with a table kept
@@ -90,10 +90,12 @@ function calculatedFallbackPassed(name: string, first: string, second: string, r
   return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
 }
 
-/** The error a range end answering `value` fails with: its own error where it is one, else #VALUE!. */
+/** The error a range end answering `value` fails with: its own error where it is one, #NUM! for a number past the
+ *  doubles, else #VALUE!. */
 function endErrorCode(value: FormulaValue | null): string {
   const single = value !== null && cellsOf(value).length === 1 ? scalarOf(value) : VALUE_ERROR;
-  return isSpreadsheetErrorValue(single) ? single.code : VALUE_ERROR.code;
+  const read = typeof single === "number" ? finiteOrNum(single) : single;
+  return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
 /** LET's plain reference, when the LET answers what the reference does. */

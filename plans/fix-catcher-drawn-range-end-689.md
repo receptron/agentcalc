@@ -15,11 +15,15 @@ second is a plain reference. "Answers anew" is `answersAlikeReadAhead` failing: 
 function the engine does not know (`BOGUS()`, caught as #NAME?), so those answer their fallback too. The first argument
 is calculated once, ahead, as `resolveChoiceRanges` already decides a drawn IF or CHOOSE beside `:`. It is not read
 ahead where the call stands in an argument read only when needed (`heldBackPositions`, such as XLOOKUP's or FILTER's
-fallback): there it is read only when that argument is, through its own evaluation.
+fallback): there it is read only when that argument is, through its own evaluation. Otherwise it is read ahead exactly
+where `resolvedAt` already reads a drawn IF or CHOOSE beside `:` ahead, so it draws no more than that IF does. Where the
+range is never read (inside a call refused before its arguments are read, or beside an operand that already decides
+the range) both are still read ahead; that is filed as #719 for every choosing call.
 
 - When the call catches its one value, the fallback is passed if its cells hold no error, as for a plain first cell;
   the fallback is read once for both decisions.
-- Otherwise the error the range end answers is passed in place of the call: the call's own error, else #VALUE!.
+- Otherwise the error the range end answers is passed in place of the call: the call's own error, #NUM! for a number
+  past the doubles, else #VALUE!.
   `chosenCell` already writes an error code there for INDEX. This keeps the draw from being taken again by the call's
   own reading.
 
