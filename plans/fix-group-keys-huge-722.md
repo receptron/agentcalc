@@ -19,7 +19,8 @@ sides with its own blank-aware read, past the paired-range fix of #733.
     their offsets, so every key of blanks only is one group, as laid out.
 - CUMCOUNT on stored keys counts each row as a key, and its spill is as tall as the reference.
 - RESAMPLE puts each group's key cells before its rows, and keys too large to lay out are as wide as the reference.
-  So once their shape fits and they hold no error, RESAMPLE answers #NUM!, the layout cap.
+  So once their shape fits and they hold no error, RESAMPLE answers #NUM!, the layout cap. Keys of this size are
+  refused while they are read, before RESAMPLE checks its function; laid-out keys reach that check first.
 - CORREL.CI reads each side through `pairSide` and pairs them with `pairedSides`. It still reads the second side
   only once the first holds no error.
 
@@ -41,5 +42,6 @@ CUMCOUNT, the series functions with `by` keys of every shape, and CORREL.CI.
 - each reader on an empty huge reference;
 - CUMCOUNT on stored keys against the same cells laid out, and counted down;
 - a row series grouped by the columns of stored keys;
-- RESAMPLE's #NUM!;
+- RESAMPLE's #NUM!, and its key error answering before its function is checked;
+- CORREL.CI's stored cells paired at their places, and repeated keys grouped in both orientations;
 - the first error in reading order, after the shape check.

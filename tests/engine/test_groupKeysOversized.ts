@@ -8,10 +8,9 @@ import assert from "node:assert/strict";
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
-import { answerOn, onEmpty } from "./oversizedSheets.ts";
+import { answerOn, onEmpty, TALL } from "./oversizedSheets.ts";
 
-// The rows of a full-width reference too large to lay out, and the columns of one as tall as the sheet.
-const TALL = 8193;
+// A full-width reference too large to lay out, and one as tall as the sheet.
 const ROWS_K = `K!A1:XFD${TALL}`;
 const SHEET_ROWS = 1048576;
 const COLUMNS_K = `K!A1:FF${SHEET_ROWS}`;
@@ -53,13 +52,34 @@ describe("CUMCOUNT and the by keys on a reference too large to lay out, holding 
 
   it("group a series of rows by the columns of stored keys", () => {
     const row = `{${Array.from({ length: COLUMNS }, (_, at) => at + 1).join(",")}}`;
-    const answers = valuesOn([keys], [joined(`TAKE(CUMSUM(${row},${COLUMNS_K}),,4)`), joined(`TAKE(CUMSUM({1,2,3,4},K!A1:D5),,4)`)]);
-    assert.equal(answers[0], answers[1]);
+    const answers = valuesOn([keys], [joined(`TAKE(CUMSUM(${row},${COLUMNS_K}),,5)`), joined(`CUMSUM({1,2,3,4,5},K!A1:E5)`)]);
+    assert.equal(answers[0], "1,2,3,4,8");
+    assert.equal(answers[1], answers[0]);
+  });
+
+  it("group a series of columns by the rows of stored keys", () => {
+    const answers = valuesOn([keys], [joined(`TAKE(CUMSUM(SEQUENCE(${TALL}),${ROWS_K}),5)`), joined("CUMSUM(SEQUENCE(5),K!A1:D5)")]);
+    assert.equal(answers[0], "1,2,4,4,5");
+    assert.equal(answers[1], answers[0]);
+  });
+
+  it("pair CORREL.CI's stored cells at their places", () => {
+    const left: SheetData = { name: "K", data: [[1], [2], [3], [4]] };
+    const right: SheetData = { name: "L", data: [[4, 999], [3], [2], [1]] };
+    const answers = valuesOn([left, right], [joined(`CORREL.CI(${ROWS_K},L!A1:XFD${TALL})`), joined("CORREL.CI(K!A1:B4,L!A1:B4)")]);
+    assert.equal(answers[0], "-1,-1");
+    assert.equal(answers[1], answers[0]);
   });
 
   it("answer #NUM! for RESAMPLE's keys, each as wide as the reference, once their shape fits", () => {
     const dates = `SEQUENCE(${TALL})`;
     assert.deepEqual(answerOn([keys], `=RESAMPLE(${dates},${dates},"D",SUM,${ROWS_K})`), NUM_ERROR.code);
+  });
+
+  it("answer RESAMPLE's stored key error before its function is checked", () => {
+    const errors: SheetData = { name: "K", data: [[{ v: "=1/0" }]] };
+    const dates = `SEQUENCE(${TALL})`;
+    assert.deepEqual(answerOn([errors], `=RESAMPLE(${dates},${dates},"D",BOGUS,${ROWS_K})`), DIV_ZERO_ERROR.code);
   });
 
   it("answer the first error in the keys' reading order, after the shape", () => {
