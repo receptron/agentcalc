@@ -242,8 +242,8 @@ function scopedTrimModeAt(args: string[], index: number, context: EvaluatorConte
   }
 }
 
-/** A mode left out, empty or a sole reference calculates no call, so it can take nothing and needs no scope. */
-const callsNothing = (mode: string | undefined): boolean => mode === undefined || mode.trim() === "" || isSoleReference(mode.trim());
+/** A mode with no call in it (left out, or no `(` but in a quoted sheet name) can take nothing and needs no scope. */
+const callsNothing = (mode: string | undefined): boolean => mode === undefined || !mode.includes("(") || isSoleReference(mode.trim());
 
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
 const filledOn =

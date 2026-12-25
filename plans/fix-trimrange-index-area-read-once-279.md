@@ -21,8 +21,8 @@ occurrence, in the same cell, under the reader's scope on that argument and no o
   and left in a `finally`.
 - Each mode that calls something is calculated in a scope of its own, opened on that mode. A value is taken only from
   the innermost scope, so a mode cannot take what the range's reading kept, and the range's own calculation still can.
-  A mode left out, empty or a sole reference calls nothing, so it can take nothing and is read without a scope, as on
-  main: a chain of cells through such a mode costs no more stack than it did.
+  A mode with no call in it (left out, or with no `(` outside a quoted sheet name) can take nothing and is read
+  without a scope, as on main: a chain of cells through such a mode costs no more stack than it did.
 
 ## Left out
 
