@@ -202,6 +202,21 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
     );
   });
 
+  it("reads every argument as before beside a LET calling a function named as one of its names, or binding a cell-shaped call", () => {
+    [
+      ["LET(x,SUM(1),sum,RAND(),x+sum)", 13.8],
+      ["LET(x,LOG10(1),x+RAND())", 12.8],
+    ].forEach(([argument = "", expected = 0]) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,${argument})`)),
+        { answer: expected, draws: 2 },
+        String(argument),
+      ),
+    );
+  });
+});
+
+describe("AGGREGATE beside a LET outside the grammar", () => {
   it("reads every argument as before beside a LET calling a sampler", () => {
     assert.deepEqual(
       withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),SAMPLE({1;2;3;4},2)))")),
