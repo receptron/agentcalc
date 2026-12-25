@@ -49,7 +49,7 @@ function firstStage(data: IvData): Read<number[][]> {
 function waldRows(coefficients: number[], covariance: Read<number[][]>, data: IvData, type: PanelCovariance): [string, CellValue][] {
   const first = data.withConstant ? 1 : 0;
   const tested = coefficients.length - first;
-  const f = robustF(coefficients, covariance, first, type.kind === "clustered" ? type.count - 1 : Infinity);
+  const f = robustF(coefficients, covariance, first, type.kind === "clustered" ? type.count - 1 : Infinity, tested);
   const wald = isSpreadsheetErrorValue(f) ? f : f * tested;
   return [
     ["Wald chi2", wald],

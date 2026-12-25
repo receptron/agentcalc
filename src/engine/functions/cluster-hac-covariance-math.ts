@@ -23,7 +23,8 @@ import {
   type ScoreSource,
 } from "./exact-scores-math";
 import { groupSums, unitWeights, weightedGram, windowSums } from "./score-rows-math";
-import { withWaldCovariance } from "./wald-covariance-math";
+import { sourceRankBound } from "./mean-fit-rank-math";
+import { withRobustDoubles, withWaldCovariance } from "./wald-covariance-math";
 import type { ExactWald } from "./exact-wald-math";
 import { observationSpan } from "./exact-wald-rank-math";
 
@@ -151,7 +152,8 @@ export function scoreCovariance(
   const sumRows = rule.kind === "cluster" ? rule.count : residuals.length + rule.maxLags;
   const doubles = floatingScoreCovariance(fit, residuals, rule, scale);
   const inputs = exactScoreInputs({ design, kept: fit.kept, residuals, source }, sumRows);
-  if (inputs === null || isSpreadsheetErrorValue(doubles)) return doubles;
+  if (isSpreadsheetErrorValue(doubles)) return doubles;
+  if (inputs === null) return withRobustDoubles(doubles, sourceRankBound(design, fit.kept, source));
   const exact = exactScoreCovariance(inputs, rule, { size: fit.basis.length, scale });
   return isSpreadsheetErrorValue(exact) ? exact : withWaldCovariance(exact.covariance, doubles, exact.wald);
 }
