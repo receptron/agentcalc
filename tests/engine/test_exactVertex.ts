@@ -1,0 +1,61 @@
+// Whether a row passes exactly through the point other rows define (exact-vertex-math.ts), read bit for bit.
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { exactRank, meetsHeldVertex } from "../../src/engine/functions/exact-vertex-math.ts";
+
+const row = (normal: number[], rhs: number): { normal: number[]; rhs: number } => ({ normal, rhs });
+const AXES = [row([1, 0], 1), row([0, 1], 2)];
+
+describe("exactRank", () => {
+  it("counts independent rows, skipping a column with no pivot", () => {
+    assert.equal(exactRank([]), 0);
+    assert.equal(exactRank([[0n, 0n]]), 0);
+    assert.equal(
+      exactRank([
+        [1n, 2n],
+        [2n, 4n],
+      ]),
+      1,
+    );
+    assert.equal(
+      exactRank([
+        [0n, 1n, 2n],
+        [0n, 2n, 5n],
+        [0n, 0n, 0n],
+      ]),
+      2,
+    );
+    assert.equal(
+      exactRank([
+        [2n, 1n],
+        [1n, 3n],
+        [5n, 5n],
+      ]),
+      2,
+    );
+  });
+});
+
+describe("meetsHeldVertex", () => {
+  it("is true for a row through the point, also among more held rows than variables", () => {
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), 2), true);
+    assert.equal(meetsHeldVertex([...AXES, row([2, -1], 0)], row([-5, 2], -1), 2), true);
+    assert.equal(meetsHeldVertex(AXES, row([2 ** -45, 1], 2 + 2 ** -45), 2), true);
+  });
+
+  it("is false for a row that misses the point by any amount, however small", () => {
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3 + 2 ** -51), 2), false);
+    assert.equal(meetsHeldVertex(AXES, row([2 ** -45, 1], 2 + 2 ** -46), 2), false);
+  });
+
+  it("is false where the held rows define no single point or disagree", () => {
+    assert.equal(meetsHeldVertex([row([1, 0], 1)], row([1, 0], 1), 2), false);
+    assert.equal(meetsHeldVertex([row([1, 1], 1), row([2, 2], 2)], row([1, 1], 1), 2), false);
+    assert.equal(meetsHeldVertex([...AXES, row([1, 1], 4)], row([1, 0], 1), 2), false);
+  });
+
+  it("is false for a non-finite entry", () => {
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], Infinity), 2), false);
+    assert.equal(meetsHeldVertex([row([1, Number.NaN], 1), row([0, 1], 2)], row([1, 1], 3), 2), false);
+  });
+});

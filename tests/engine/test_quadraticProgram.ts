@@ -285,6 +285,61 @@ describe("QUADPROG steps to a row met within its share's rounding", () => {
   });
 });
 
+// The rounding one move leaves in y can cover a later real move along y: only a row through the held vertex is met.
+const TINY_SLOPE = 2 ** -45;
+
+describe("QUADPROG steps on to a row that misses the vertex its held rows define", () => {
+  it("takes a real move to a row whose share is within its rounding after an earlier move", () => {
+    const program: QuadraticProgramSpec = {
+      ...spec(
+        [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        [0, -2, 0],
+        [1, 0, 0],
+        [3, 3, 3],
+      ),
+      inequalities: {
+        coefficients: [
+          [0, 0, -1],
+          [1, TINY_SLOPE, -1],
+          [1, TINY_SLOPE, 0],
+        ],
+        rhs: [-1, TINY_SLOPE / 2, 1 + TINY_SLOPE],
+      },
+    };
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "drifted y");
+  });
+
+  it("takes a move of a few ulps to a row just past the vertex", () => {
+    const program: QuadraticProgramSpec = {
+      ...spec(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [0, -2],
+        [1, 0],
+        [3, 3],
+      ),
+      inequalities: {
+        coefficients: [
+          [0, -1],
+          [1, 2 ** -14],
+        ],
+        rhs: [-1, 1 + 2 ** -14 + 2 ** -47],
+      },
+    };
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "just past");
+  });
+});
+
 describe(`QUADPROG over generated programs (seed ${SEED})`, () => {
   it("stays feasible, reaches the exact optimal value, and beats feasible points", () =>
     forTrials(SEED, TRIALS, (random) => {
