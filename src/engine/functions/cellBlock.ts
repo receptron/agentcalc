@@ -5,7 +5,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { cellAt, type SparseGrid } from "../sparseCells";
+import { cellAt, type SparseCells, type SparseGrid } from "../sparseCells";
 import type { CellArray, CellValue } from "../types";
 import { completeRows, firstErrorCell, isTooLargeToLayOut, type CompleteRows } from "./completeRows";
 
@@ -15,6 +15,19 @@ export const isSparse = (block: CellBlock): block is SparseGrid => !Array.isArra
 
 /** How many rows a sparse block has. */
 const sparseHeight = ({ size, columns }: SparseGrid): number => (columns === 0 ? 0 : size / columns);
+
+/** Each column of a stored block as its own stored cells, a place per row. */
+export function storedColumns(block: SparseGrid): SparseCells[] {
+  const { columns, places, values } = block;
+  const height = sparseHeight(block);
+  const split = Array.from({ length: columns }, (): { places: number[]; values: CellValue[] } => ({ places: [], values: [] }));
+  places.forEach((place, at) => {
+    const column = split[place % columns];
+    column?.places.push(Math.floor(place / columns));
+    column?.values.push(values[at] ?? "");
+  });
+  return split.map((column) => ({ size: height, ...column }));
+}
 
 /** The block's first error cell in reading order. */
 export const blockFirstError = (block: CellBlock): SpreadsheetError | undefined =>
