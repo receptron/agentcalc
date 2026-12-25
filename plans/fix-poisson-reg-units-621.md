@@ -23,10 +23,10 @@ Poisson with the log link, gives it:
 - without a constant column, a first step outside the range halved back toward coefficients of 0 (means of 1);
 - a mean that rounds to 0 below the doubles is kept (its row adds no information, so separation stays `#NUM!` as
   not identified); a zero count's Pearson term is μ;
-- the score: a count fit's score is the exact sum of x·(y − μ) over its rows, formed in scaled arithmetic and
-  multiplied by the weights' and values' power of two once at the end (`scaledColumnScore`), so a term near the
-  smallest double is neither lost before that power nor overflowed by it; its means are the doubles e^η rounds to,
-  and nothing finer is promised;
+- the score: a count fit's score is the exact sum of x·w·(y − μ) over its rows, from the counts and means as they
+  stand, formed in scaled arithmetic and divided by the weights' power of two once at the end (`countScores`), so no
+  term is lost before the sum, whether near the smallest double or beside a count near the largest, and the power
+  does not overflow first; its means are the doubles e^η rounds to, and nothing finer is promised;
 - the average from `countAverage` (the counts shifted to a largest near 1), and Pearson χ² divided before it is squared (over √μ where that ratio passes the doubles), so huge counts and tiny means do not overflow them;
 - equal counts through a constant column answered exactly, with those counts as the means, where IRLS's rounding is
   many standard errors.
