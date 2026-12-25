@@ -46,7 +46,8 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
-import { enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { rekeyedCall } from "./rewrittenCallKeys";
+import { carryReadAheadThroughRewrite, enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -318,7 +319,10 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedOperands(normalizedFuncName, formula);
       const withReferences = referencedOperands(formula, lifted, context);
-      if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
+      if (withReferences !== formula) {
+        carryReadAheadThroughRewrite(context.currentCell, formula, withReferences, rekeyedCall(funcName, argsStr, withReferences));
+        return evaluateKeepingBlanks(withReferences, context);
+      }
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
       if (rewrittenOverArray !== null) return evaluateKeepingBlanks(rewrittenOverArray, context);
       const liftedValue =

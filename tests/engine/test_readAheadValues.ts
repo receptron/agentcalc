@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  carryReadAheadThroughRewrite,
   enterReadAheadArgument,
   enterReadAheadArgumentOf,
   keepReadAhead,
@@ -11,6 +12,7 @@ import {
   takeReadAhead,
 } from "../../src/engine/readAheadValues.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { rekeyedCall } from "../../src/engine/rewrittenCallKeys.ts";
 
 const CALL = "INDEX((A1,A2),{1,2},1,IF(RAND()<0.5,1,2))";
 /** `read` inside the scope of a reader's argument, closed however `read` ends. */
@@ -193,5 +195,45 @@ describe("values handed from a call's argument to the call's own calculation", (
       assert.equal(takeReadAhead(other, key), undefined);
     });
     withinArgument(cell, TRIMMED, () => assert.equal(takenOf(cell, TRIMMED), undefined));
+  });
+});
+
+describe("values kept for a call carried over to the same call rewritten with the reference an operand answers", () => {
+  const ARGS = "(A1,A2),{1,2}+0*INDEX(A1,1),1,IF(RAND()<0.5,1,2)";
+  const FROM = `INDEX(${ARGS})`;
+  const TO = "INDEX((A1,A2),{1,2}+0*A1,1,IF(RAND()<0.5,1,2))";
+  const fromKey = readAheadKey("INDEX", ["(A1,A2)", "{1,2}+0*INDEX(A1,1)", "1", "IF(RAND()<0.5,1,2)"], 3);
+  const toKey = readAheadKey("INDEX", ["(A1,A2)", "{1,2}+0*A1", "1", "IF(RAND()<0.5,1,2)"], 3);
+  const carried = (cell: Cell, scopeCell: Cell, from: string): unknown =>
+    withinArgument(scopeCell, FROM, () => {
+      keepReadAhead(scopeCell, fromKey, 7, FROM);
+      carryReadAheadThroughRewrite(cell, from, TO, rekeyedCall("INDEX", ARGS, TO));
+      return takeReadAhead(scopeCell, toKey);
+    });
+  it("are taken under the rewritten call's key by the scope reading the call", () => {
+    const cell = { row: 12, col: 0 };
+    assert.deepEqual(carried(cell, cell, FROM), { value: 7 });
+    assert.deepEqual(carried(cell, cell, ` index( ${ARGS} ) `), { value: 7 });
+  });
+  it("are left as they were for another call, another cell, or no scope", () => {
+    const cell = { row: 13, col: 0 };
+    assert.equal(carried(cell, cell, `INDEX(${ARGS},1)`), undefined);
+    assert.equal(carried({ row: 13, col: 0 }, cell, FROM), undefined);
+    assert.doesNotThrow(() => carryReadAheadThroughRewrite(cell, FROM, TO, (k) => k));
+  });
+});
+
+describe("a kept key renamed for its call rewritten", () => {
+  const rekey = rekeyedCall("SUM", "A1, INDEX(B1,1)", "SUM(A1,B1)");
+  it("renames each argument's key to the rewritten call's, and leaves any other key", () => {
+    assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
+    assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 0)), readAheadKey("SUM", ["A1", "B1"], 0));
+    assert.equal(rekey("other"), "other");
+  });
+  it("leaves every key when the rewrite is not the same call with as many arguments", () => {
+    const key0 = readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1);
+    ["MAX(A1,B1)", "SUM(A1)", "SUM(A1,B1)+1", "SUM(A1,B1)*SUM(C1)", "SUM(A1)+SUM(B1)", "", "A1"].forEach((rewritten) =>
+      assert.equal(rekeyedCall("SUM", "A1, INDEX(B1,1)", rewritten)(key0), key0, rewritten),
+    );
   });
 });
