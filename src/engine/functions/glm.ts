@@ -18,6 +18,7 @@ import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { nearOneExponent } from "./pairScale";
 import { observedFor } from "./glm-observed-math";
+import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg, type Read } from "./table-args";
@@ -70,13 +71,34 @@ function outcomes(family: Family, ys: number[], trials: number[]): { ys: number[
 const mappedBack = (coefficients: readonly number[], constant: ConstantColumn, successes: readonly number[], trials: readonly number[]): number[] =>
   coefficients.length === 1 ? [constantOnlyCoefficient(successes, trials, constant.entry)] : successCoefficients(coefficients, constant);
 
+/** The supplied design, with each column's power of two, that a saturation check reads beside the counts. */
+interface SaturationFrame {
+  columns: number[][];
+  exponents: number[];
+  withConstant: boolean;
+}
+
+/** A binomial identity model whose saturation check reads these counts (successes, or failures where fitted). */
+const saturatedModel = (model: GlmModel, counts: readonly number[], trials: readonly number[], frame: SaturationFrame): GlmModel => ({
+  ...model,
+  saturatedNear: (beta) => saturatedCandidate({ successes: counts, trials, columns: frame.columns, exponents: frame.exponents }, beta, frame.withConstant),
+});
+
 /** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its
  *  coefficients mapped back; the rows are the same either way. */
-function orientedFit(name: FamilyName, model: GlmModel, glmData: GlmData, successes: readonly number[]): Read<{ fit: GlmFit; rows: CellValue[][] }> {
+function orientedFit(
+  name: FamilyName,
+  model: GlmModel,
+  glmData: GlmData,
+  successes: readonly number[],
+  frame: SaturationFrame,
+): Read<{ fit: GlmFit; rows: CellValue[][] }> {
   const reflectable = name === "binomial" && model.link === LINKS.identity;
   const reflected = reflectable ? failureSide(successes, glmData.weights, glmData.design) : null;
   const fitted = reflected === null ? glmData : { ...glmData, ys: reflected.failures };
-  const fit = fitGlm(fitted, model);
+  // failureSide admits only rows whose trials less successes is exact.
+  const counts = reflected === null ? successes : successes.map((count, row) => (glmData.weights[row] ?? 1) - count);
+  const fit = fitGlm(fitted, reflectable ? saturatedModel(model, counts, glmData.weights, frame) : model);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const rows = glmRows(model, fitted, fit);
   return { fit: reflected === null ? fit : { ...fit, coefficients: mappedBack(fit.coefficients, reflected.constant, successes, glmData.weights) }, rows };
@@ -100,7 +122,8 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(observed)) return observed;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
   const glmData = { ...observed, design: data.design };
-  const oriented = orientedFit(name, model, glmData, read.data.ys);
+  const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
+  const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
   if (isSpreadsheetErrorValue(oriented)) return oriented;
   const table = zSummary({ fit: oriented.fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, oriented.rows);
   return shown(table, summary, coefficientCount(read));
