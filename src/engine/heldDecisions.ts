@@ -22,7 +22,6 @@ import { isOnExcelGrid } from "./excelGrid";
 import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
 import { splitSheetReference } from "./sheetReference";
-import { isCellArray, normalizedValue } from "./cellArray";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -80,14 +79,6 @@ export function wholeCall(text: string): { name: string; args: string[] } | null
 export interface DrawnDecision {
   readonly decider: string;
   readonly decidedBy: (held: string) => string;
-  /** For a call with an answer that may answer anew, how the one it picks is found (`decidedText`). */
-  readonly picking?: Picking;
-}
-
-/** The call written with its held decider and each answer as its place (`IF(held,1,2)`), and the answers by place. */
-export interface Picking {
-  readonly placesBy: (held: string) => string;
-  readonly answerAt: (place: number) => string | undefined;
 }
 
 /** What finding and reaching a decision needs to know of the workbook. */
@@ -110,12 +101,12 @@ export interface DecisionReader {
  *  function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
  *  before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
-  const decision = decisionShaped(text, reader);
-  return decision !== null && spansIn(decision.decider, reader, 0).length === 0 ? decision : null;
+  const decision = decisionShaped(text, reader, true);
+  return decision !== null && spansIn(decision.decider, reader, 0, false).length === 0 ? decision : null;
 }
 
 /** `text` as a decision to hold when its decider holds none itself (`drawnDecision`), or null. */
-function decisionShaped(text: string, reader: DecisionReader): DrawnDecision | null {
+function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: boolean): DrawnDecision | null {
   const call = wholeCall(text);
   const answersAt = call === null ? undefined : ANSWERS_AT[call.name];
   if (call === null || answersAt === undefined || !reader.takesArguments(call.name, call.args.length) || !takesOwnCount(call.name, call.args.length))
@@ -125,24 +116,13 @@ function decisionShaped(text: string, reader: DecisionReader): DrawnDecision | n
   const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
-  if (!others.every(alike) || answers.some(reader.namesFunction)) return null;
+  if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
-  const decidedBy = (held: string): string => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}`;
-  return answers.every(alike) ? { decider, decidedBy } : { decider, decidedBy, picking: pickingOf(call, answersAt) };
+  return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
 
 const CALL_NAME_START = /[^\s(]/;
-
-/** How the call `call` picks among its answers, each answer at its place past the decider. */
-function pickingOf(call: { name: string; args: string[] }, answersAt: (place: number, count: number) => boolean): Picking {
-  const rest = call.args.slice(1);
-  const isAnswer = (place: number): boolean => answersAt(place, call.args.length);
-  return {
-    placesBy: (held) => `${call.name}(${[held, ...rest.map((arg, at) => (isAnswer(at + 1) ? String(at + 1) : arg))].join(",")})`,
-    answerAt: (place) => (Number.isInteger(place) && isAnswer(place) ? rest[place - 1] : undefined),
-  };
-}
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
 export interface Holding {
@@ -165,44 +145,20 @@ export interface Span {
 /** `formula` with each drawn decision in `spans` written with its deciding value held, and each direct draw with its
  *  value held, in order. */
 export function withDecisionsHeld(formula: string, spans: readonly Span[], reader: DecisionReader, holding: Holding): string {
-  const texts = spans.map(({ start, end }) => formula.slice(start, end));
-  // Every decider and draw is held before any choice is resolved, as an outer LET binds them all before its body.
-  const heldParts = texts.map((text) => heldPart(text, reader, holding));
   const pieces: string[] = [];
-  const from = spans.reduce((at, span, index) => {
-    pieces.push(formula.slice(at, span.start), resolvedText(texts[index] ?? "", heldParts[index] ?? "", reader, holding));
+  const from = spans.reduce((at, span) => {
+    pieces.push(formula.slice(at, span.start), heldText(formula.slice(span.start, span.end), reader, holding));
     return span.end;
   }, 0);
   pieces.push(formula.slice(from));
   return pieces.join("");
 }
 
-/** What stands for a decision whose decider is held as `held`: the call reading it; or, for a call with an answer that
- *  may answer anew, the answer it picks written alone, so only that one is read, as LET reads the call; or the value
- *  the call answers where it picks none (an error, FALSE) or answers element by element. */
-// An answer left empty is read as 0 by each choosing call.
-const OMITTED_ANSWER = "0";
-
-function decidedText(decision: DrawnDecision, held: string, holding: Holding): string {
-  if (decision.picking === undefined) return decision.decidedBy(held);
-  const picked = normalizedValue(holding.evaluate(decision.picking.placesBy(held)));
-  const answer = typeof picked === "number" ? decision.picking.answerAt(picked) : undefined;
-  if (answer === undefined) return holding.hold(isCellArray(picked) ? holding.evaluate(decision.decidedBy(held)) : picked);
-  if (answer.trim() === "") return OMITTED_ANSWER;
-  return isWrittenReference(answer) ? answer.trim() : `(${answer})`;
-}
-
-/** What is held for the span `text`: a decision's decider, a direct draw's value, or `text`. */
-function heldPart(text: string, reader: DecisionReader, holding: Holding): string {
+/** What stands for the held span `text`: a decision with its decider held, a direct draw's value, or `text`. */
+function heldText(text: string, reader: DecisionReader, holding: Holding): string {
   const decision = drawnDecision(text, reader);
-  if (decision !== null) return heldDecider(decision.decider, holding);
+  if (decision !== null) return decision.decidedBy(heldDecider(decision.decider, holding));
   return isDirectDraw(text, reader) ? holding.hold(holding.evaluate(text)) : text;
-}
-
-/** What stands for the held span `text` once every span's part is held as `held`. */
-function resolvedText(text: string, held: string, reader: DecisionReader, holding: Holding): string {
-  const decision = drawnDecision(text, reader);
-  return decision === null ? held : decidedText(decision, held, holding);
 }
 
 /** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the
@@ -210,22 +166,14 @@ function resolvedText(text: string, held: string, reader: DecisionReader, holdin
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
  *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. With them, the direct draw the
  *  formula reads first (`leadingDraw`) when nothing else in it draws and it reads no value held ahead, so both are drawn in the order written, as LET
- *  binding them in that order. A choice held for the answer it picks only where nothing else in the formula draws. */
+ *  binding them in that order. A choice an answer of which may answer anew is held only where nothing else in the
+ *  formula draws. */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
-  const held = withLeadingDraw(formula, spansIn(formula, reader, 0), reader);
-  if (drawsNothing(masked(formula, held), reader)) return held;
-  // A choice held for its picked answer was not held before: it stays unheld where another draw may come around it.
-  return withLeadingDraw(
-    formula,
-    spansIn(formula, reader, 0).filter((span) => !picks(formula, span, reader)),
-    reader,
-  );
+  const held = withLeadingDraw(formula, spansIn(formula, reader, 0, true), reader);
+  // A choice with an answer that may answer anew was not held before: beside another draw it is read as before.
+  return drawsNothing(masked(formula, held), reader) ? held : withLeadingDraw(formula, spansIn(formula, reader, 0, false), reader);
 }
-
-/** Whether the decision at `span` is held for the answer it picks (`DrawnDecision.picking`). */
-const picks = (formula: string, span: Span, reader: DecisionReader): boolean =>
-  drawnDecision(formula.slice(span.start, span.end), reader)?.picking !== undefined;
 
 /** `decisions` with the direct draw `formula` reads first ahead of them, where it may be held (`leadingDraw`). */
 function withLeadingDraw(formula: string, decisions: Span[], reader: DecisionReader): Span[] {
@@ -320,12 +268,13 @@ export const vetoesDecisions = (formula: string, reader: DecisionReader): boolea
   reader.mentionsMissingSheet(formula) ||
   ((formula.match(OPEN_BRACKET)?.length ?? 0) > MAX_BRACKET_DEPTH && deepestBracket(blankedLiterals(formula)) > MAX_BRACKET_DEPTH);
 
-function spansIn(formula: string, reader: DecisionReader, offset: number): Span[] {
+/** The decisions in `formula` at `offset`; with `volatileAnswers`, also choices an answer of which may answer anew. */
+function spansIn(formula: string, reader: DecisionReader, offset: number, volatileAnswers: boolean): Span[] {
   return topLevelCalls(formula).flatMap(({ start, end }) => {
     const text = formula.slice(start, end);
     const at = { start: offset + start, end: offset + end };
-    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start));
-    return inner.length > 0 || decisionShaped(text, reader) === null ? inner : [at];
+    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start, volatileAnswers));
+    return inner.length > 0 || decisionShaped(text, reader, volatileAnswers) === null ? inner : [at];
   });
 }
 

@@ -1,5 +1,5 @@
-// A choice decided by a draw, an answer of which may answer anew, is held: its decider drawn once, and only the answer
-// it picks read, as LET binding the decider reads the call.
+// A choice decided by a draw, an answer of which may answer anew, is held: its decider drawn once, ahead, as LET binding
+// the decider reads the call.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -27,11 +27,10 @@ describe("a choice decided by a draw with an answer that may answer anew", () =>
       ["ISBLANK(CHOOSE(RANDBETWEEN(1,1),A11,RAND()))", true],
       ["ISBLANK(IFS(RANDBETWEEN(1,1)=1,A11,TRUE,RAND()))", true],
       ["ISBLANK(SWITCH(RANDBETWEEN(1,1),1,A11,RAND()))", true],
-      ["ISBLANK(IF(RAND()<2,OFFSET(A11,RANDBETWEEN(0,0),0),A1))", true],
     ].forEach(([formula = "", expected]) => {
       const [native, scripted, draws] = measured(String(formula));
       assert.deepEqual([native, scripted], [expected, expected], String(formula));
-      assert.equal(draws, String(formula).includes("OFFSET") ? 2 : 1, String(formula));
+      assert.equal(draws, 1, String(formula));
     });
   });
 
@@ -53,12 +52,19 @@ describe("a choice decided by a draw with an answer that may answer anew", () =>
       ["IF(RAND()<2,INDEX(A1:A3,RANDBETWEEN(1,3)),A1)", "LET(t,RAND()<2,IF(t,INDEX(A1:A3,RANDBETWEEN(1,3)),A1))"],
       ["IF(RAND()>2,A1,MAP(1,RANDBETWEEN))", "LET(t,RAND()>2,IF(t,A1,MAP(1,RANDBETWEEN)))"],
       ["SUM(CHOOSE(RAND()*0+{1,1},RAND(),A1),IF(RAND()<0.7,A1,A2))", "LET(c,RAND()*0+{1,1},d,RAND()<0.7,SUM(CHOOSE(c,RAND(),A1),IF(d,A1,A2)))"],
+      ["SUM(IF(RAND()>2,A1,10*RAND()),CHOOSE(RAND()*0+{1,1},RAND(),A1))", "LET(c,RAND()>2,d,RAND()*0+{1,1},SUM(IF(c,A1,10*RAND()),CHOOSE(d,RAND(),A1)))"],
+      ["SUMIF(A1,1,IF(RAND()<2,OFFSET(A1,0,0)+RAND(),A1))", "LET(t,RAND()<2,SUMIF(A1,1,IF(t,OFFSET(A1,0,0)+RAND(),A1)))"],
+      ["SUMIFS(IF(RAND()<2,OFFSET(A1,0,0)+RAND(),A1),A1,1)", "LET(t,RAND()<2,SUMIFS(IF(t,OFFSET(A1,0,0)+RAND(),A1),A1,1))"],
+      [
+        "SUM(ISREF(IF(RAND()<2,OFFSET(A1,0,0)+RAND(),A1)#),IF(RAND()>2,A1,10*RAND()))",
+        "LET(t,RAND()<2,u,RAND()>2,SUM(ISREF(IF(t,OFFSET(A1,0,0)+RAND(),A1)#),IF(u,A1,10*RAND())))",
+      ],
       ["SUM(IF(RAND()<0.5,A1,RAND()),IF(RAND()<0.5,A2,RAND()))", "LET(c,RAND()<0.5,d,RAND()<0.5,SUM(IF(c,A1,RAND()),IF(d,A2,RAND())))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
 });
 
-describe("a held choice picking an answer that may answer anew", () => {
+describe("a held choice with an answer that may answer anew", () => {
   it("reads an answer left empty as 0", () => {
     ["CHOOSE(RAND()+1,,A1,RAND())", "IFS(RAND()<2,,TRUE,A1,FALSE,RAND())", "SWITCH(RAND()<2,TRUE,,FALSE,A1,RAND())"].forEach((formula) =>
       assert.deepEqual(measured(formula), [0, 0, 1], formula),
@@ -67,6 +73,15 @@ describe("a held choice picking an answer that may answer anew", () => {
 
   it("calls a helper handed a draw in the answer it picks", () => {
     assert.deepEqual(measured("IF(RAND()>2,A1,MAP(1,2,RANDBETWEEN))").slice(1), [1, 2]);
+  });
+
+  it("keeps the choice around one it does not hold, as before", () => {
+    const formula = "IF(IF(RAND()<2,A1,RAND()),A11,A2)&RAND()";
+    assert.deepEqual(measured(formula), measured("LET(t,IF(RAND()<2,A1,RAND()),IF(t,A11,A2)&RAND())"));
+    assert.deepEqual(
+      decisionSpans(formula, decisionReader(["S", "Sheet2"])).map(({ start, end }) => formula.slice(start, end)),
+      ["IF(IF(RAND()<2,A1,RAND()),A11,A2)"],
+    );
   });
 
   it("is not held where another draw may come around it, as before", () => {
