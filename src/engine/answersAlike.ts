@@ -4,9 +4,9 @@
  */
 
 import { blankedLiterals } from "./percentOperator";
-import { NAME_CHARACTERS } from "./nameCharacters";
-import { samplesUnseeded } from "./streamSeedSlot";
-import { bindingScopes, isBoundAt, type BindingScope } from "./bindingScopes";
+import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
+import { SAMPLERS, samplesUnseeded, scanBrackets, type BracketScan } from "./streamSeedSlot";
+import { bindingScopes, type BindingScope } from "./bindingScopes";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -31,22 +31,50 @@ export function calledNamesAt(blanked: string): { name: string; start: number }[
 /** Whether the function `name` answers anew each time it is called: a draw or the clock. */
 export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name.toUpperCase());
 
-// The binding scopes of the text last asked about, so a walk over one text's calls computes them once.
-const lastScopes: { blanked: string; scopes: readonly BindingScope[] | undefined } = { blanked: "", scopes: undefined };
+// What the sampler checks read of the text last asked about, so a walk over one text's calls computes it once.
+const lastText: { blanked: string; facts: SamplerFacts | undefined } = { blanked: "", facts: undefined };
 
-function scopesOf(blanked: string): readonly BindingScope[] {
-  if (lastScopes.blanked !== blanked || lastScopes.scopes === undefined) Object.assign(lastScopes, { blanked, scopes: bindingScopes(blanked) });
-  return lastScopes.scopes ?? [];
+interface SamplerFacts {
+  scan: BracketScan;
+  /** For each sampler name a LET or LAMBDA in the text binds, how many such calls surround each position. */
+  bound: ReadonlyMap<string, readonly number[]>;
 }
 
-/** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or, called there with its
- *  `(` right after it (as the evaluator dispatches it) and bound by no LET or LAMBDA call around it in this text, a
- *  sampler (SAMPLE, RANDOM.DRAW, LHS) whose seed is left out, drawn from the stream. */
+/** For each sampler name `scopes` bind, how many of those scopes surround each position of a text `length` long. */
+function boundCoverage(scopes: readonly BindingScope[], length: number): Map<string, number[]> {
+  const coverage = new Map<string, number[]>();
+  scopes.forEach(({ names, open, close }) =>
+    Array.from(SAMPLERS.keys())
+      .filter((name) => names.has(name))
+      .forEach((name) => {
+        const steps = coverage.get(name) ?? new Array<number>(length + 1).fill(0);
+        steps[open + 1] = (steps[open + 1] ?? 0) + 1;
+        steps[close] = (steps[close] ?? 0) - 1;
+        coverage.set(name, steps);
+      }),
+  );
+  coverage.forEach((steps) => steps.reduce((total, step, at) => (steps[at] = total + step), 0));
+  return coverage;
+}
+
+function factsOf(blanked: string): SamplerFacts {
+  if (lastText.blanked !== blanked || lastText.facts === undefined) {
+    const facts = { scan: scanBrackets(blanked), bound: boundCoverage(bindingScopes(blanked), blanked.length) };
+    Object.assign(lastText, { blanked, facts });
+  }
+  return lastText.facts ?? { scan: scanBrackets(blanked), bound: new Map() };
+}
+
+/** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler (SAMPLE,
+ *  RANDOM.DRAW, LHS) the evaluator dispatches there (a whole name, its `(` right after it), bound by no LET or LAMBDA
+ *  call around it in this text, whose seed is left out, so it draws it from the stream. */
 export function callAnswersAnew(blanked: string, name: string, start: number): boolean {
   if (answersAnew(name)) return true;
   const open = start + name.length;
-  if (blanked[open] !== "(" || !samplesUnseeded(name, blanked, open)) return false;
-  return !isBoundAt(scopesOf(blanked), name.toUpperCase(), start);
+  const upper = name.toUpperCase();
+  if (blanked[open] !== "(" || !SAMPLERS.has(upper) || followsNameCharacter(blanked, start)) return false;
+  const facts = factsOf(blanked);
+  return samplesUnseeded(upper, blanked, open, facts.scan) && (facts.bound.get(upper)?.[start] ?? 0) === 0;
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do

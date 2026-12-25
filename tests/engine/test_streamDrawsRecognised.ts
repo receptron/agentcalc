@@ -70,6 +70,9 @@ describe("a stream draw in an argument", () => {
   });
 
   // Recorded on main before the samplers counted as draws: a seeded call is read ahead there as before.
+});
+
+describe("a sampler the stream rule leaves as on main", () => {
   it("keeps main's answers where a seeded call is read ahead", () => {
     const cases: readonly (readonly [string, unknown])[] = [
       ["EDATE(ROWS(LHS(1,3,7)),TRUE)", "#VALUE!"],
@@ -90,8 +93,17 @@ describe("a stream draw in an argument", () => {
     );
   });
 
-  it("keeps main's #NAME? for a sampler spaced from its bracket, which is never called", () => {
-    ["SUMIF(LHS (1,3),1)", "COUNTIF(LHS (1,3),1)"].forEach((formula) => assert.deepEqual(measured(formula), ["#NAME?", 0], formula));
+  it("keeps main's #NAME? for sampler text the evaluator never calls", () => {
+    ["SUMIF(LHS (1,3),1)", "COUNTIF(LHS (1,3),1)", "SUMIF(1LHS(1,3),1)", "COUNTIF(1.LHS(1,3),1)", "OFFSET(1LHS(1,3),0,0)"].forEach((formula) =>
+      assert.deepEqual(measured(formula), ["#NAME?", 0], formula),
+    );
+  });
+
+  // The whole cell answers the refusal, so no later RAND() in it is read.
+  it("keeps main's refusal of a sampler in an array constant or with a count it refuses", () => {
+    ["SUMIF({LHS(1,3)},1,#REF!)", "XLOOKUP(1,LHS(1),#REF!)", "OFFSET({SAMPLE(A1:A3,1)},0,0)", "OFFSET(SAMPLE(1),0,0)"].forEach((formula) =>
+      assert.equal(answer(`=${formula}`), "#ERROR!", formula),
+    );
   });
 
   it("reads a sampler in a binding's value once, whatever the bound name is spelled", () => {

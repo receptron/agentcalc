@@ -1,41 +1,53 @@
-// A sampler draws its seed from the stream when the seed slot is absent or empty, as `seedArg` reads it.
+// A sampler draws its seed from the stream when the seed slot is absent or empty, as `seedArg` reads it, and only
+// a call the evaluator dispatches counts.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { samplesUnseeded, topLevelArguments } from "../../src/engine/streamSeedSlot.ts";
+import { argumentSpans, SAMPLERS, samplesUnseeded, scanBrackets } from "../../src/engine/streamSeedSlot.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 import { callAnswersAnew } from "../../src/engine/answersAlike.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import "../../src/engine/index.ts";
 
-/** Whether the first call of `name` in `text` is a sampler left unseeded. */
-function unseeded(name: string, text: string): boolean {
+/** The trimmed top-level arguments of the call whose `(` is at `open` in `text`, or undefined when it is unclosed. */
+function argumentsAt(text: string, open: number): string[] | undefined {
   const blanked = blankedLiterals(text);
-  return samplesUnseeded(name, blanked, blanked.indexOf("(", blanked.indexOf(name) + name.length));
+  return argumentSpans(blanked, open, scanBrackets(blanked).closes)?.map(([from, to]) => blanked.slice(from, to).trim());
 }
 
-describe("topLevelArguments", () => {
-  it("splits on top-level commas only, each trimmed", () => {
-    const text = 'F(1, {1,2}, G(3,4), "a,b")';
-    assert.deepEqual(topLevelArguments(blankedLiterals(text), 1), ["1", "{1,2}", "G(3,4)", '"___"']);
+/** Whether the first call of `name` in `text` is a dispatched sampler left unseeded. */
+function unseeded(name: string, text: string): boolean {
+  const blanked = blankedLiterals(text);
+  return samplesUnseeded(name, blanked, blanked.indexOf(name) + name.length, scanBrackets(blanked));
+}
+
+describe("argumentSpans", () => {
+  it("splits on top-level commas only", () => {
+    assert.deepEqual(argumentsAt('F(1, {1,2}, G(3,4), "a,b")', 1), ["1", "{1,2}", "G(3,4)", '"___"']);
   });
 
   it("answers one empty argument for an empty call, and empty slots as written", () => {
-    assert.deepEqual(topLevelArguments("F()", 1), [""]);
-    assert.deepEqual(topLevelArguments("F(1,,)", 1), ["1", "", ""]);
+    assert.deepEqual(argumentsAt("F()", 1), [""]);
+    assert.deepEqual(argumentsAt("F(1,,)", 1), ["1", "", ""]);
   });
 
-  it("stops at the call's own close", () => {
-    assert.deepEqual(topLevelArguments("F(1)+G(2,3)", 1), ["1"]);
-  });
-
-  it("loses the last argument of an unclosed call", () => {
-    assert.deepEqual(topLevelArguments("F(1,2", 1), ["1"]);
+  it("stops at the call's own close, and answers nothing for an unclosed call", () => {
+    assert.deepEqual(argumentsAt("F(1)+G(2,3)", 1), ["1"]);
+    assert.equal(argumentsAt("F(1,2", 1), undefined);
   });
 });
 
 describe("samplesUnseeded", () => {
+  it("names each sampler's seed slot and counts as its definition does", () => {
+    SAMPLERS.forEach(({ minArgs, maxArgs }, name) => {
+      const definition = functionRegistry.get(name);
+      assert.deepEqual([definition?.minArgs, definition?.maxArgs], [minArgs, maxArgs], name);
+    });
+  });
+
   it("is true for each sampler whose seed slot is absent or empty", () => {
-    ["SAMPLE(A1:A10,3)", "SAMPLE(A1:A10,3,)", "SAMPLE(A1:A10,3, )"].forEach((text) => assert.ok(unseeded("SAMPLE", text), text));
-    ["LHS(1,3)", "LHS(1,3,)", "LHS(1)"].forEach((text) => assert.ok(unseeded("LHS", text), text));
+    ["SAMPLE(A1:A10,3)", "SAMPLE(A1:A10,3,)", "SAMPLE(A1:A10,3, )", "SAMPLE(A1:A10,3,,7)"].forEach((text) => assert.ok(unseeded("SAMPLE", text), text));
+    ["LHS(1,3)", "LHS(1,3,)"].forEach((text) => assert.ok(unseeded("LHS", text), text));
     ['RANDOM.DRAW("normal",{0,1},3)', 'RANDOM.DRAW("normal",{0,1},3,)'].forEach((text) => assert.ok(unseeded("RANDOM.DRAW", text), text));
   });
 
@@ -47,8 +59,9 @@ describe("samplesUnseeded", () => {
     assert.ok(!unseeded("RANDOM.DRAW", 'RANDOM.DRAW("normal",{0,1},3,7)'));
   });
 
-  it("reads SAMPLE's slot as the third, so a fourth argument is no seed", () => {
-    assert.ok(unseeded("SAMPLE", "SAMPLE(A1:A10,3,,7)"));
+  it("is false for a call the evaluator refuses before dispatch", () => {
+    ["LHS(1)", "LHS(1,3,7,8)", "{LHS(1,3)}", "{1,LHS(1,3)}", "LHS(1,3"].forEach((text) => assert.ok(!unseeded("LHS", text), text));
+    ["SAMPLE(1)", "{SAMPLE(A1:A3,1)}"].forEach((text) => assert.ok(!unseeded("SAMPLE", text), text));
   });
 
   it("is case-blind and false for any other function", () => {
@@ -61,7 +74,7 @@ describe("samplesUnseeded", () => {
 describe("callAnswersAnew", () => {
   const at = (text: string, name: string, nth = 0): boolean => {
     const blanked = blankedLiterals(text);
-    const starts = Array.from(blanked.matchAll(new RegExp(name, "g")), (found) => found.index ?? 0);
+    const starts = Array.from(blanked.matchAll(new RegExp(name.replace(".", "\\."), "g")), (found) => found.index ?? 0);
     return callAnswersAnew(blanked, name, starts[nth] ?? -1);
   };
 
@@ -71,7 +84,7 @@ describe("callAnswersAnew", () => {
     assert.ok(at("NOW()", "NOW"));
   });
 
-  it("counts a sampler only where it is called unseeded", () => {
+  it("counts a sampler only where the evaluator calls it unseeded", () => {
     assert.ok(at("ROWS(LHS(1,3))", "LHS"));
     assert.ok(!at("ROWS(LHS(1,3,7))", "LHS"));
     assert.ok(!at("LET(lhs,1,lhs)+LHS(1,1,7)", "lhs", 1));
@@ -79,9 +92,16 @@ describe("callAnswersAnew", () => {
     assert.ok(!at("ROWS(LHS (1,3))", "LHS"));
   });
 
-  it("counts no sampler name a LET or LAMBDA binds anywhere inside it, so it reads as on main there", () => {
-    assert.ok(!at("LET(lhs,LAMBDA(x,x),lhs(3))", "lhs", 1));
+  it("counts no sampler written as part of a longer name or a number", () => {
+    assert.ok(!at("SUMIF(1LHS(1,3),1)", "LHS"));
+    assert.ok(!at("SUMIF(1.LHS(1,3),1)", "LHS"));
+    assert.ok(!at("SUMIF(XLHS(1,3),1)", "LHS"));
+  });
+
+  it("counts no sampler name a LET or LAMBDA binds where that call surrounds it", () => {
+    assert.ok(!at("LET(lhs,LAMBDA(x,x),lhs(3,3))", "lhs", 1));
     assert.ok(!at("LET(lhs,LHS(1,3),lhs)", "LHS"));
     assert.ok(at("LET(lhs,1,lhs)+ROWS(LHS(1,3))", "LHS"));
+    assert.ok(at("LET(lhs,1,lhs)+ROWS(LHS(1,3))+LET(sample,1,sample)", "LHS"));
   });
 });

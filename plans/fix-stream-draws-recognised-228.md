@@ -21,8 +21,10 @@ and a sampler only named (handed to a helper, or a token in `drawnOperands`) kee
 with its `(` not right after it is never called (`#NAME?`), and a name a `LET` or `LAMBDA` call binds is not counted
 where that call surrounds it in the text a reader classifies (`bindingScopes` spans the whole call, computed once per
 text). So a sampler called in its own binding's value is counted where a reader sees it without the `LET` around it,
-as the `LET`-bound form reads it, and left at main's reading where the reader sees the whole `LET`. The seed-slot scan
-stops at the call's close, so a walk over one text stays linear.
+as the `LET`-bound form reads it, and left at main's reading where the reader sees the whole `LET`. Only a call the evaluator dispatches
+counts: a whole name (not after a digit, dot or name character), its `(` right after it, outside an array constant,
+with an argument count its definition accepts. One scan per text finds bracket closes, array-constant depth and
+bound-name coverage, and each check walks only its call's top-level characters.
 
 ## Left in #228
 
