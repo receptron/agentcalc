@@ -13,8 +13,10 @@ const RELATIVE_TOLERANCE = 1e-9;
 const ABSOLUTE_TOLERANCE = 1e-9;
 // #511's strata, split by x = −s against +s.
 const STRATA = [0, 0, 1, 1, 1, 0];
-// A count of 0 where x is set and counts elsewhere: the slope runs to −∞.
+// A count of 0 where x is set and counts elsewhere: the slope runs to −∞. Half a unit as well, where the mean at that
+// row reaches the smallest double before the fit stops.
 const SEPARATED_COUNTS = [0, 1, 1];
+const SEPARATED_UNITS = [1, 0.5, ...SCALES];
 // A count near the smallest double beside counts of 1: its mean is that count, μ = e^(slope·s).
 const TINY_COUNT = 2e-309;
 const TINY_COUNT_UNITS = [1, 4, 5, 6, 16];
@@ -79,18 +81,22 @@ describe("POISSON.REG in any units of x", () => {
   });
 
   it("is #NUM! for a column whose rows with counts are all 0, whatever its units", () => {
-    [1, ...SCALES].forEach((scale) =>
-      assert.equal(
-        spilledBeside(
-          "=POISSON.REG(A1:A3,B1:B3,FALSE)",
-          SEPARATED_COUNTS.map((y, at) => [y, at === 0 ? scale : 0]),
-        )[0]?.[0],
-        "#NUM!",
-        `at ${scale}`,
+    ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) =>
+      SEPARATED_UNITS.forEach((scale) =>
+        assert.equal(
+          spilledBeside(
+            `=${formula}`,
+            SEPARATED_COUNTS.map((y, at) => [y, at === 0 ? scale : 0]),
+          )[0]?.[0],
+          "#NUM!",
+          `${formula} at ${scale}`,
+        ),
       ),
     );
   });
+});
 
+describe("POISSON.REG's counts near the smallest double, in any units of x", () => {
   it("fits a count near the smallest double beside counts of 1, its slope ln(count)/s and its error 1/(s·√count)", () => {
     ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) =>
       TINY_COUNT_UNITS.forEach((scale) => {
@@ -120,7 +126,9 @@ describe("POISSON.REG in any units of x", () => {
       }),
     );
   });
+});
 
+describe("POISSON.REG's closed forms in any units of x", () => {
   it("answers two groups' slope ln(ratio)/(s·share) at any units, small counts or huge", () => {
     [1, HUGE_COUNT].forEach((size) =>
       [1, 3, 10].forEach((scale) => {

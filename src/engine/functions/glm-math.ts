@@ -30,7 +30,8 @@ import { information, pearsonPart, weightedRegression } from "./poisson-math";
 import { sampleMean } from "./sampleMean";
 import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
-import { exactDot, exactSum } from "./exact-residual-math";
+import { exactDot, exactSum, scaledSumOfProducts } from "./exact-residual-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { mergedRows, type MergedRows } from "./glm-rows-math";
 
 type Read<T> = T | SpreadsheetError;
@@ -247,10 +248,18 @@ function splitScores(
     rowScoreTerms(slopes[row] ?? 0, values.scaled[row] ?? 0, values.scaled[rows + row] ?? 0, tails === null ? null : (tails[row] ?? null)),
   );
   const terms = [...pairs.map(([first]) => first), ...pairs.map(([, second]) => second)];
+  if (model.countRange === true) return data.design.map((column) => scaledColumnScore([...column, ...column], terms, values.exponent));
   return scaledBy(
     data.design.map((column) => exactDot([...column, ...column], terms)),
     -values.exponent,
   );
+}
+
+/** Σ column·terms times 2^exponent, the sum kept scaled until then: a count fit's raised weights put that power far
+ *  from 1, and a term near the smallest double would round to 0 before it, or the power overflow before the terms. */
+function scaledColumnScore(column: readonly number[], terms: readonly number[], exponent: number): number {
+  const sum = scaledSumOfProducts(0, column, terms);
+  return timesPowerOfTwo(sum.mantissa, sum.exponent + exponent);
 }
 
 /** Whether a move turns back on the one before it without shrinking to at most SWING_SHARE of it: Fisher scoring
