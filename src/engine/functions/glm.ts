@@ -16,8 +16,8 @@ import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
-import { nearOneExponent } from "./pairScale";
-import { observedFor } from "./glm-observed-math";
+import { losslessNearOneExponent, nearOneExponent } from "./pairScale";
+import { glmModel } from "./glm-model";
 import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
@@ -32,14 +32,7 @@ function modelArg(args: string[], context: FunctionContext, name: FamilyName, al
   const family = familyOf(name, alpha);
   const linkName = wordArg(args, context, 3, LINK_NAMES, family.links[0] ?? "identity");
   if (isSpreadsheetErrorValue(linkName)) return linkName;
-  if (!family.links.includes(linkName)) return VALUE_ERROR;
-  return {
-    family,
-    link: LINKS[linkName],
-    mleScale: name === "gaussian" && linkName === "identity",
-    observed: observedFor(name, linkName, alpha),
-    concave: linkName === "identity" && (name === "binomial" || name === "poisson"),
-  };
+  return family.links.includes(linkName) ? glmModel(name, linkName, alpha) : VALUE_ERROR;
 }
 
 /** The binomial's trials: one per y as weights are read, one number for every y, or 1s when left out. */
@@ -120,7 +113,8 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
+  const exponentOf = model.countRange === true ? losslessNearOneExponent : nearOneExponent;
+  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
   const glmData = { ...observed, design: data.design };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
   const oriented = orientedFit(name, model, glmData, read.data.ys, frame);
