@@ -5,11 +5,11 @@
 
 import { blankedLiterals } from "./percentOperator";
 import { NAME_CHARACTERS } from "./nameCharacters";
+import { samplesUnseeded } from "./streamSeedSlot";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
-// SAMPLE, RANDOM.DRAW and LHS draw from that stream unless seeded, which the text cannot always tell, so each counts.
-const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY", "SAMPLE", "RANDOM.DRAW", "LHS"]);
+const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"]);
 const NAME_RUN = new RegExp(`[${NAME_CHARACTERS}]+`, "gu");
 const NAME_START = /[\p{L}_]/u;
 const OPENS_CALL = /\s*\(/y;
@@ -30,9 +30,14 @@ export function calledNamesAt(blanked: string): { name: string; start: number }[
 /** Whether the function `name` answers anew each time it is called: a draw or the clock. */
 export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name.toUpperCase());
 
+/** Whether the call of `name` written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler
+ *  (SAMPLE, RANDOM.DRAW, LHS) whose seed is left out, which draws it from the formula's stream. */
+export const callAnswersAnew = (blanked: string, name: string, start: number): boolean =>
+  answersAnew(name) || samplesUnseeded(name, blanked, blanked.indexOf("(", start + name.length));
+
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
  *  not answer anew. */
 export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  const names = calledNames(blankedLiterals(text)).map((name) => name.toUpperCase());
-  return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
+  const blanked = blankedLiterals(text);
+  return calledNamesAt(blanked).every(({ name, start }) => isBuiltIn(name.toUpperCase()) && !callAnswersAnew(blanked, name, start));
 }

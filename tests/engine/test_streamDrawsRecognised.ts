@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const SEPARATOR = "|";
 const DRAWS_SEEN = 40;
@@ -57,8 +58,38 @@ describe("a stream draw in an argument", () => {
     assert.deepEqual(measured(`ROWS(TRIMRANGE(${sample}))`), measured(`LET(t,${sample},ROWS(TRIMRANGE(t)))`));
   });
 
+  it("spills from TRIMRANGE as the argument bound by LET", () => {
+    const sample = "SAMPLE({1;2;3;4;5},2)";
+    assert.deepEqual(spilled(`=TRIMRANGE(${sample})`), spilled(`=LET(t,${sample},TRIMRANGE(t))`));
+  });
+
   it("answers as before with a seed given, which draws nothing", () => {
-    assert.deepEqual(measured("ROWS(SAMPLE(A1:A10,3,FALSE,7))"), [3, 0]);
+    assert.deepEqual(measured("ROWS(SAMPLE(A1:A10,3,7))"), [3, 0]);
+    assert.deepEqual(measured('ROWS(RANDOM.DRAW("normal",{0,1},3,7))'), [3, 0]);
     assert.deepEqual(measured("SUM(LHS(1,3,7))"), measured("LET(t,LHS(1,3,7),SUM(t))"));
   });
+
+  // Recorded on main before the samplers counted as draws: a seeded call is read ahead there as before.
+  it("keeps main's answers where a seeded call is read ahead", () => {
+    const cases: readonly (readonly [string, unknown])[] = [
+      ["EDATE(ROWS(LHS(1,3,7)),TRUE)", "#VALUE!"],
+      ["ISBLANK(IF(ROWS(LHS(1,3,7)),A11,A1))", true],
+      ["ROW(XLOOKUP(ROWS(LHS(1,3,7)),{1;2;3},B1:B3))", 3],
+      ['ROW(XLOOKUP(ROWS(RANDOM.DRAW("normal",{0,1},3,7)),{1;2;3},B1:B3))', 3],
+      ["ROW(XLOOKUP(ROWS(SAMPLE(A1:A10,3,A1)),{1;2;3},B1:B3))", 3],
+      ["SUMIF(SAMPLE(A1:A3,4,7),1,#REF!)", "#NUM!"],
+    ];
+    cases.forEach(([formula, expected]) => assert.deepEqual(measured(formula), [expected, 0], formula));
+  });
+
+  it("counts a seed slot written empty as left out", () => {
+    assert.deepEqual(measured("ROWS(SAMPLE(A1:A10,3,))"), measured("LET(t,SAMPLE(A1:A10,3,),ROWS(t))"));
+    assert.deepEqual(measured("XLOOKUP(1,A1:A3,LHS(1,3, ))"), measured("LET(t,LHS(1,3, ),XLOOKUP(1,A1:A3,t))"));
+  });
 });
+
+/** The column `formula` spills down from A1 of a sheet holding nothing else. */
+function spilled(formula: string): unknown[] {
+  const { data } = new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: formula }]] });
+  return data.map((row) => row[0]);
+}

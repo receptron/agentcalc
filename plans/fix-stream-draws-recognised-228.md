@@ -11,18 +11,28 @@ the first), `ROWS(LHS(1,3))` took two draws, `SUM(TRIMRANGE(SAMPLE(A1:A10,3)))` 
 
 ## Change
 
-Add the three to `ANSWERS_ANEW`. A seeded call repeats, but the text cannot always tell whether the seed is given (a
-cell, a calculation), so every call counts; a seeded one loses only the reading-ahead savings, and answers as before.
+A sampler call counts as a draw only where its seed slot (zero-based: `SAMPLE` 2, `RANDOM.DRAW` 3, `LHS` 2) is absent
+or empty, as `seedArg` and `isLeftOut` read it; any text written there, a cell or a calculation included, is a seed and
+draws nothing. `streamSeedSlot.ts` decides it from the call's written arguments, and `answersAlike.callAnswersAnew`
+asks it beside `answersAnew` wherever the call's text is in hand: `evaluatesAlike`, `computedRangeReads`
+(`keepsValue`, `callsOnlyPureFunctions`, the drawn-argument check), `rangeErrorReads.alikeBesideDraws` and
+`aggregateDrawnValues`. `answersAnew` by name alone keeps main's list, so a seeded call answers as on main everywhere,
+and a sampler only named (handed to a helper, or a token in `drawnOperands`) keeps main's reading.
 
 ## Left in #228
 
 From the Codex consult posted on #228: a one-value draw at a range place (`COUNTIF(RAND()/0,1)`), a draw written
-twice or beside a callback, Database criteria, compound operands, and MATCH's match type.
+twice or beside a callback, Database criteria, compound operands, and MATCH's match type. An unseeded sampler now
+takes the paths `RANDARRAY` takes on main, so where those differ from the `LET` form (a drawing key losing an
+`XLOOKUP`'s reference, an earlier range error passed over, a whole argument read twice under `IFERROR`) it differs
+alike; those are #228's rows for every draw, not this change's.
 
 ## Verification
 
 - `tests/engine/test_streamDrawsRecognised.ts`: ten readers × four stream draws against the `LET` form (answer and the
-  next draw); seeded controls. Red on main's source.
+  next draw); the full `TRIMRANGE` spill; seeded controls for each sampler; main's answers for seeded calls read
+  ahead; an empty seed slot counted as left out. Red on main's source.
+- `tests/engine/test_streamSeedSlot.ts`: the seed-slot rule, empty, malformed and unclosed calls included.
 - `tests/engine/test_computedRangeReadOnce.ts`: the pin of main's double reading of `SAMPLE` now compares with its
   `LET` form; `tests/engine/test_trimRangeReadOnce.ts`: its two `SAMPLE` pins of main's double reading move to the new
   suite as `LET` comparisons.
