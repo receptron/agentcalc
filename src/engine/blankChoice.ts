@@ -10,6 +10,7 @@ import { stripOuterParens } from "./outerParens";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
 import { blankedLiterals } from "./percentOperator";
 import { evaluatesAlike } from "./answersAlike";
+import { handedDrawStarts } from "./drawnOperands";
 import { closingBracket } from "./referenceCalls";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { callParts, chosenAnswer, letWrittenInPlace, type Evaluate, type InPlaceWriting } from "./unionCalls";
@@ -124,11 +125,11 @@ export function letEvaluatesAlike(text: string, args: string[], isBuiltIn: (name
 const NOT_READ_AHEAD: CellArray = [];
 
 /** `evaluate` for the deciding arguments only when each answers alike when evaluated again, as the
- *  call itself evaluates it after this. */
+ *  call itself evaluates it after this: a draw handed to a helper by name answers anew too. */
 const readAhead =
   (evaluate: Evaluate, isBuiltIn: (name: string) => boolean): Evaluate =>
   (text) =>
-    evaluatesAlike(text, isBuiltIn) ? evaluate(text) : NOT_READ_AHEAD;
+    evaluatesAlike(text, isBuiltIn) && handedDrawStarts(text).size === 0 ? evaluate(text) : NOT_READ_AHEAD;
 
 /** The empty cell the choosing call or the INDEX, OFFSET or INDIRECT call `text` answers, as its
  *  reference (`IF(TRUE,D1)` → `D1` when D1 is empty), or null: for any other call, for a filled cell
