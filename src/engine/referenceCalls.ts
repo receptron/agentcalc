@@ -21,6 +21,7 @@ import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
 import {
   enterReadAheadArgument,
+  enterReadAheadArgumentOf,
   keepReadAhead,
   leaveReadAheadArgument,
   leaveReadAheadArgumentHanding,
@@ -315,11 +316,12 @@ function trimRangeReference(args: string[], context: EvaluatorContext, _referenc
   // Read inline, scope included, as OFFSET's base is: a chain of cells costs no more stack than it did.
   const lifted = readsArgument(context.currentCell, `TRIMRANGE(${args.join(",")})`) ? liftedIndexCall(args[0] ?? "") : null;
   const read: { failed?: SpreadsheetError } = {};
-  if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+  // A probe repeated before the call's own calculation takes what an earlier one handed out, and hands it on again.
+  if (lifted !== null) enterReadAheadArgumentOf(context.currentCell, lifted, `TRIMRANGE(${lifted})`);
   try {
     read.failed = rangeArgumentError("TRIMRANGE", args, context, readRange);
   } finally {
-    if (lifted !== null) leaveReadAheadArgumentHanding();
+    if (lifted !== null) leaveReadAheadArgumentHanding(`TRIMRANGE(${lifted})`);
   }
   const { failed } = read;
   if (failed !== undefined) return failed;

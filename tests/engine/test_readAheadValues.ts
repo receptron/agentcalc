@@ -123,62 +123,75 @@ describe("the scope of a reader's argument", () => {
   });
 });
 
+interface Cell {
+  row: number;
+  col: number;
+}
+const TRIMMED = `TRIMRANGE(${CALL})`;
+/** Keeps `value` in a scope of CALL, handing it to the scope around as that scope ends. */
+const handedWithin = (cell: Cell, value: number): void => {
+  enterReadAheadArgument(cell, CALL);
+  try {
+    keepReadAhead(cell, key, value, CALL);
+  } finally {
+    leaveReadAheadArgumentHanding(TRIMMED);
+  }
+};
+/** What a scope of CALL opened for `call` takes under `key`, or nothing taken when `take` is false. */
+const takenOf = (cell: Cell, call: string, take = true): unknown => {
+  enterReadAheadArgumentOf(cell, CALL, call);
+  try {
+    return take ? takeReadAhead(cell, key) : undefined;
+  } finally {
+    leaveReadAheadArgument();
+  }
+};
 describe("values handed from a call's argument to the call's own calculation", () => {
-  const TRIMMED = `TRIMRANGE(${CALL})`;
-  /** Keeps `value` in a scope of CALL inside the reader's scope of `reader`, handing it out as that scope ends. */
-  const handedWithin = (cell: { row: number; col: number }, value: number): void => {
-    enterReadAheadArgument(cell, CALL);
-    try {
-      keepReadAhead(cell, key, value, CALL);
-    } finally {
-      leaveReadAheadArgumentHanding();
-    }
-  };
-  it("are taken by the call's own argument scope, opened in the reader's scope of that call", () => {
+  it("tell whether the innermost scope, the same cell's, reads a call", () => {
     const cell = { row: 7, col: 0 };
     withinArgument(cell, TRIMMED, () => {
       assert.equal(readsArgument(cell, ` trimrange( ${CALL} ) `), true);
+      assert.equal(readsArgument(cell, CALL), false);
+      assert.equal(readsArgument({ row: 7, col: 0 }, TRIMMED), false);
+    });
+    assert.equal(readsArgument(cell, TRIMMED), false);
+  });
+  it("are taken once by the scope opened for the call they were handed for", () => {
+    const cell = { row: 8, col: 0 };
+    withinArgument(cell, TRIMMED, () => {
       handedWithin(cell, 9);
-      enterReadAheadArgumentOf(cell, CALL, "TRIMRANGE", [CALL]);
-      try {
-        assert.deepEqual(takeReadAhead(cell, key), { value: 9 });
-      } finally {
-        leaveReadAheadArgument();
-      }
+      assert.deepEqual(takenOf(cell, ` trimrange( ${CALL} ) `), { value: 9 });
+      assert.equal(takenOf(cell, TRIMMED), undefined);
       assert.equal(takeReadAhead(cell, key), undefined);
     });
   });
-  it("are taken by nothing else: another call, a later scope of the same call, another cell", () => {
-    const cell = { row: 8, col: 0 };
-    const takenOf = (name: string, args: readonly string[], at: { row: number; col: number }): unknown => {
-      enterReadAheadArgumentOf(at, CALL, name, args);
-      try {
-        return takeReadAhead(at, key);
-      } finally {
-        leaveReadAheadArgument();
-      }
-    };
+  it("are moved, not copied: a scope that took them and read nothing leaves nothing for the next", () => {
+    const cell = { row: 9, col: 0 };
     withinArgument(cell, TRIMMED, () => {
       handedWithin(cell, 10);
-      assert.equal(takenOf("TRIMRANGE", [CALL, "1"], cell), undefined);
-      assert.equal(takenOf("OFFSET", [CALL], cell), undefined);
-      assert.equal(takenOf("TRIMRANGE", [CALL], { row: 8, col: 0 }), undefined);
-      assert.deepEqual(takenOf("TRIMRANGE", [CALL], cell), { value: 10 });
-      assert.equal(takenOf("TRIMRANGE", [CALL], cell), undefined);
+      takenOf(cell, TRIMMED, false);
+      assert.equal(takenOf(cell, TRIMMED), undefined);
     });
   });
-  it("are dropped where no scope of the same cell is around, and gone with the reader's scope", () => {
-    const cell = { row: 9, col: 0 };
-    handedWithin(cell, 11);
-    withinArgument({ row: 9, col: 0 }, TRIMMED, () => handedWithin(cell, 12));
-    withinArgument(cell, TRIMMED, () => assert.equal(readsArgument(cell, CALL), false));
+  it("are taken by no scope opened for another call or in another cell", () => {
+    const cell = { row: 10, col: 0 };
     withinArgument(cell, TRIMMED, () => {
-      enterReadAheadArgumentOf(cell, CALL, "TRIMRANGE", [CALL]);
-      try {
-        assert.equal(takeReadAhead(cell, key), undefined);
-      } finally {
-        leaveReadAheadArgument();
-      }
+      handedWithin(cell, 11);
+      assert.equal(takenOf(cell, `OFFSET(${CALL})`), undefined);
+      assert.equal(takenOf(cell, `TRIMRANGE(${CALL},1)`), undefined);
+      assert.equal(takenOf({ row: 10, col: 0 }, TRIMMED), undefined);
+      assert.deepEqual(takenOf(cell, TRIMMED), { value: 11 });
     });
+  });
+  it("are dropped where the scope around is another cell's, or there is none", () => {
+    const cell = { row: 11, col: 0 };
+    const other = { row: 11, col: 0 };
+    handedWithin(cell, 12);
+    withinArgument(other, TRIMMED, () => {
+      handedWithin(cell, 13);
+      assert.equal(takenOf(other, TRIMMED), undefined);
+      assert.equal(takeReadAhead(other, key), undefined);
+    });
+    withinArgument(cell, TRIMMED, () => assert.equal(takenOf(cell, TRIMMED), undefined));
   });
 });

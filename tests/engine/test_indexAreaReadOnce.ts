@@ -215,6 +215,9 @@ describe("a reader whose argument is TRIMRANGE over an INDEX taken element by el
       [`=ROWS(TRIMRANGE(INDEX(${UNION},{1;2},1,${DRAWN_AREA}),3))`, [HIGH, LOW], [[2]]],
       [`=SINGLE(TRIMRANGE(INDEX(${UNION},1,{1,2},${DRAWN_AREA})))`, [HIGH, LOW], [[3]]],
       [`=SINGLE(IF(A1>0,${trimmed}))`, [HIGH, LOW], [[3]]],
+      [`=SINGLE(TRIMRANGE((INDEX(${UNION},{1;2},1,${DRAWN_AREA}))))`, [HIGH, LOW], [[3]]],
+      [`=SINGLE(TRIMRANGE(((INDEX(${UNION},{1;2},1,${DRAWN_AREA})))))`, [HIGH, LOW], [[3]]],
+      [`=AGGREGATE(14,4,A1:A4,TRIMRANGE((INDEX(${UNION},{1;2},1,${DRAWN_AREA}))))`, [HIGH, LOW], [[2], [1]]],
     ];
     cases.forEach(([formula, draws, answer]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: 1 }, formula));
   });

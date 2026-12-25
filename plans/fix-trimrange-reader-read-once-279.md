@@ -12,26 +12,32 @@ answer depends on the area (`SINGLE`, `AGGREGATE`'s k, an outer `TRIMRANGE`) ans
 
 What is PERMITTED, all else as before:
 
-- `trimRangeReference`, when the innermost scope is a reader's of this TRIMRANGE call itself and its range is one INDEX
-  call lifting over its positions with an area written other than a plain number (`liftedIndexCall`, as OFFSET's base),
-  checks the range in a scope of that INDEX, and on leaving hands what it kept to the reader's scope
-  (`leaveReadAheadArgumentHanding`).
-- TRIMRANGE's handler opens its range's scope with `enterReadAheadArgumentOf`, which takes what the innermost scope
-  queued only when that scope is the reading of this TRIMRANGE call itself. The existing INDEX key does the rest.
+- `trimRangeReference`, when the innermost scope is a reader's of this TRIMRANGE call itself, as written, and its range
+  is one INDEX call lifting over its positions with an area written other than a plain number (`liftedIndexCall`, as
+  OFFSET's base), checks the range in a scope of that INDEX, and on leaving hands what it kept to the reader's scope,
+  marked as handed for `TRIMRANGE(<that INDEX>)` (`leaveReadAheadArgumentHanding`). A repeated check takes what an
+  earlier one handed and hands it on again.
+- TRIMRANGE's handler opens its range's scope on the range out of its brackets with `enterReadAheadArgumentOf`, which
+  takes what the innermost scope, the same cell's, was handed for `TRIMRANGE(<that range>)`, and moves it. The handler
+  is given its range without grouping brackets, so the mark, not the reader's written text, is what it matches.
 
-Only the reader's argument being this call (after a choice is followed to it) lets anything be handed: another
-occurrence written alike is not that argument, and nothing written inside the call can be written alike.
+Only a reader whose argument is this call (after a choice is followed to it) gets anything handed: another occurrence
+written alike is not that argument, and nothing written inside the call can be written alike.
 
 ## Left out
 
+- An area that draws without a choice (`1+INT(2*RAND())`) is read ahead at the formula root before any reader opens a
+  scope, standalone too: #724.
 - Range ends, rewritten positions, d1 and d2 under a reader: later pieces of #279.
 
 ## Verification
 
 - `tests/engine/test_indexAreaReadOnce.ts`: ROWS, ISREF, SINGLE, AGGREGATE's k, an outer TRIMRANGE, a mode written,
-  positions by column, a reader through a choice, an area failing by draw; another occurrence and a mode draw their own.
+  positions by column, a reader through a choice, the INDEX in brackets, an area failing by draw; another occurrence
+  and a mode draw their own.
   Red on main.
-- `tests/engine/test_readAheadValues.ts`: the handoff is taken only by the call's own scope, in the same cell, once.
+- `tests/engine/test_readAheadValues.ts`: the handoff is taken only by a scope opened for the call it was handed for, in
+  the same cell, once; each guard turns a test red when removed.
 - Old and new compared over generated non-volatile TRIMRANGE calls under each reader (unions, single areas and arrays,
   array, range and scalar positions, areas written as calls, text, references, errors, left out or plain, modes,
   brackets): no grid differs.
