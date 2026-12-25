@@ -8,10 +8,12 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import type { CellArray } from "../types";
+import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { SparseGrid } from "../sparseCells";
+import type { CellValue } from "../types";
 import { brunnerMunzel } from "./brunner-munzel-math";
-import { countTable } from "./countTables";
+import { blockFirstError, isSparse, type BlockShape } from "./cellBlock";
+import { anyShape, countTable, oversizedCounts } from "./countTables";
 import { kurtosisTest, normalTest, skewTest } from "./dagostino-math";
 import type { FisherAlternative } from "./fisher-exact-math";
 import { LEVENE_CENTERS } from "./group-tests-math";
@@ -19,15 +21,14 @@ import { readRanges, twoSampleTest } from "./hypothesis-tests";
 import { ansari, fligner, mood } from "./scale-tests-math";
 import { rangeNumbers } from "./statistical";
 import { cochranQ, mantelHaenszel, trendTest } from "./table-association-tests-math";
-import { booleanArg, cellGrid, isLeftOut, type Read } from "./table-args";
+import { booleanArg, cellGridUnlessOversized, isLeftOut, type Read } from "./table-args";
 import { overGroupsWithWord, withDetailFlag } from "./trailingWord";
 import { DETAIL_SPILLS, testOptions } from "./testArgs";
 import { testAnswer, type TestOutcome } from "./testResult";
 
 const MAX_GROUPS = 255;
 const STRATUM_COUNTS = 4;
-const anyShape = (grid: CellArray): boolean => grid.length > 0;
-const isStrata = (grid: CellArray): boolean => grid.length > 0 && grid.every((row) => row.length === STRATUM_COUNTS);
+const isStrata = ({ height, width, even }: BlockShape): boolean => height > 0 && width === STRATUM_COUNTS && even;
 
 // NORMAL.TEST(range, [detail])
 const normalHandler: FunctionHandler = (args, context) => {
@@ -60,7 +61,14 @@ const tableTest =
 /** TREND.TEST's column scores: left out, null; one per column, as numbers (#N/A for another count). */
 function scoresArg(args: string[], context: FunctionContext, columns: number): Read<number[] | null> {
   if (isLeftOut(args, 1)) return null;
-  const cells = cellGrid(args, context, 1).flat();
+  const block = cellGridUnlessOversized(args, context, 1);
+  return isSparse(block) ? (blockFirstError(block) ?? oversizedScores(block)) : laidOutScores(block.flat(), columns);
+}
+
+/** Scores too many for any table's columns: #VALUE! for a blank place or a cell that is not a number first. */
+const oversizedScores = (block: SparseGrid): SpreadsheetError => (oversizedCounts(block) === VALUE_ERROR ? VALUE_ERROR : NA_ERROR);
+
+function laidOutScores(cells: CellValue[], columns: number): Read<number[]> {
   const failed = cells.find(isSpreadsheetErrorValue);
   if (failed) return failed;
   const scores = cells.filter((cell): cell is number => typeof cell === "number");
