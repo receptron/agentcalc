@@ -103,13 +103,20 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
     assert.equal(callsOf("SPARKLINE", '=IFERROR(SUM(XLOOKUP(1,IF(LEN(SPARKLINE({1,2}))=0,A1,Missing!A1),B1,99)),"")'), 0);
   });
 
+  it("decides no choice ahead that it then searches as written", () => {
+    ['IF(LEN(SPARKLINE({1,2}))=0,A1,INDIRECT("S!A1"))', "IF(LEN(SPARKLINE({1,2}))=0,1,2)"].forEach((lookupArray) => {
+      const call = `XLOOKUP(1,${lookupArray},B1,99)`;
+      assert.equal(callsOf("SPARKLINE", `=SUM(${call})`), callsOf("SPARKLINE", `=${call}`), call);
+    });
+  });
+
   it("calculates the lookup array's choice only where the call alone reaches it", () => {
     assert.equal(callsOf("SPARKLINE", '=IFERROR(SUM(XLOOKUP(ABS(),IF(LEN(SPARKLINE({1,2}))=0,A1),B1,99)),"")'), 0);
     assert.equal(callsOf("SPARKLINE", '=IF(SUM(XLOOKUP(8,IF(LEN(SPARKLINE({1,2}))=0,A1),{1},99,1)),"","")'), 1);
   });
 
   it("leaves a lookup array on a missing sheet to the whole call", () => {
-    ['IF(TRUE,INDIRECT("Missing!A1"))', "IF(TRUE,INDEX(Missing!A1,1))"].forEach((lookupArray) => {
+    ["IF(TRUE,INDEX(Missing!A1,1))", "IF(TRUE,A1:A2,Missing!A1)"].forEach((lookupArray) => {
       [",0", ",1"].forEach((mode) => {
         const call = `XLOOKUP(8,${lookupArray},B1,9${mode})`;
         assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`]), ["#REF!", "#REF!"], call);

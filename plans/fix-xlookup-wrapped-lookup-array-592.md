@@ -1,4 +1,4 @@
-# fix: an aggregate over XLOOKUP searches a wrapped lookup array as its reference (closes #592)
+# fix: an aggregate over XLOOKUP searches a wrapped lookup array as its reference (part of #592)
 
 ## Problem
 
@@ -14,17 +14,20 @@ the issue first listed (`#REF!` under SUM) no longer reproduces on main.
 
 `xlookup.ts` `searchedLookupArray`: once the return array is a reference and the lookup value reads without error,
 the lookup array is read as the reference it names (`referenceNamedBy`, brackets around it dropped), as the call alone
-reads it. The reference stands in only when the wrapper writes no sheet the workbook lacks
-(`writesMissingSheet`) and calls no INDIRECT (`callsIndirect`). A wrapper writing a missing sheet is left to the whole
-call before its choice is decided; one calling INDIRECT is searched as written, as before, unless the reference it names
-is on a missing sheet, whose #REF! the whole call answers. Anything else is searched as written, as before. The lookup value is read once, kept for the search. Reading the return array and the lookup value first keeps the choice from being calculated where
+reads it. The choice is decided ahead only for a wrapper that writes a cell
+(`writesCell`), no missing sheet (`writesMissingSheet`) and no INDIRECT call (`callsIndirect`). One writing a missing
+sheet is left to the whole call before its choice is decided. Any other wrapper is searched as written, as before, so
+no choice is decided ahead and then decided again. The lookup value is read once, kept for the search. Reading the return array and the lookup value first keeps the choice from being calculated where
 the call alone never reaches it.
 
 ## Left out
 
 - A catcher around one blank cell (`IFNA(A4,0)`, `IFERROR(A4,0)`) is still read as its value by the picker: #667.
 - A return array on a missing sheet answers if_not_found under an aggregate and #REF! alone: #673.
-- A defined name in the wrapper is not followed to the sheet it names.
+- A wrapper calling INDIRECT is searched as written, as on main: one naming a missing sheet
+  (`IF(TRUE,INDIRECT("Missing!A1"))`) still answers if_not_found under an aggregate, and a blank cell it names is read
+  as 0; left on #592.
+- A wrapper naming a defined name and no cell, and a choice deciding a scalar, are searched as written.
 
 ## Verification
 
@@ -32,6 +35,7 @@ the call alone never reaches it.
   qualified, a range and one error cell) and match/search modes, each alone against under SUM; the error cell under an
   approximate match; the missing-sheet cases; a wrapper also naming a missing sheet, under SUM, AVERAGE, MIN, MAX and
   PRODUCT; an INDIRECT left unread; the choice's SPARKLINE calls where the call alone reaches it or not.
-- `tests/engine/test_missingSheetWritten.ts`: `writesMissingSheet` and `callsIndirect` both ways.
+- `tests/engine/test_missingSheetWritten.ts`: `writesMissingSheet`, `callsIndirect` and `writesCell` both ways.
+- SPARKLINE in a choice searched as written runs as often under SUM as alone.
 - A safe INDIRECT wrapper keeps the picked cell for COUNTA, COUNTBLANK, ROW and ISREF; SPARKLINE in the lookup value runs
   once, and in a choice beside a missing sheet not at all.

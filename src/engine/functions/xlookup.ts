@@ -18,8 +18,7 @@ import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
-import { callsIndirect, writesMissingSheet } from "./missingSheetWritten";
-import { namesMissingSheet } from "../rangeArguments";
+import { callsIndirect, writesCell, writesMissingSheet } from "./missingSheetWritten";
 import { stripOuterParens } from "../outerParens";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
@@ -166,14 +165,13 @@ function keptFor(text: string, context: FunctionContext): FunctionContext {
 }
 
 /** The lookup array as XLOOKUP alone reads it: the reference a choice or brackets around it name, its error cells
- *  included, only for a wrapper that writes no missing sheet and calls no INDIRECT. One calling INDIRECT is searched as
- *  written; one writing or naming a missing sheet is left to the whole call (null), its choice decided there alone. */
+ *  included, decided only for a wrapper that writes a cell, no missing sheet and no INDIRECT call. One writing a
+ *  missing sheet is left to the whole call (null); any other is searched as written, its choice not decided ahead. */
 function searchedLookupArray(arg: string, context: FunctionContext): string | null {
   if (writesMissingSheet(arg, context.sheetNames)) return null;
+  if (callsIndirect(arg) || !writesCell(arg)) return arg;
   const named = stripOuterParens((referenceNamedBy(arg, context) ?? arg).trim());
-  if (!isSoleReference(named)) return arg;
-  if (!callsIndirect(arg)) return named;
-  return namesMissingSheet(named, context.sheetNames) ? null : arg;
+  return isSoleReference(named) ? named : arg;
 }
 
 /** `pick`, a formula error it throws answered as no pick: the whole call then answers that error, as it does alone. */
