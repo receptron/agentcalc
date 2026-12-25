@@ -1,7 +1,8 @@
 /**
  * Series products, quotients, EXP and LN whose plain recurrence passes the largest double while a coefficient does
- * not, which once made TAYLOR answer #NUM!. A coefficient the plain recurrence keeps finite stands bit for bit; one it
- * does not is checked against the same recurrence worked in exact rationals and rounded once, wherever that reference is
+ * not, which once made TAYLOR answer #NUM!. A coefficient the plain recurrence keeps finite stands bit for bit, or for LN,
+ * whose plain steps can lose digits below the normal numbers and so keep a wrong finite value, meets the reference; one it
+ * does not keep is checked against the same recurrence worked in exact rationals and rounded once, wherever that reference is
  * a normal number; EXP's is e^{a_0}, approximated in doubles, times the exact exp(a − a_0).
  * Rerun with TAYLOR_RANGE_SEED=<seed>.
  */
@@ -120,6 +121,8 @@ const nonzeroStart = (series: number[], start: number): number[] => [start, ...s
 
 interface Case {
   readonly label: string;
+  /** Whether a finite plain coefficient may be wrong, so the answer may take the reference in its place. */
+  readonly plainMayLoseDigits?: boolean;
   readonly answer: Series | null;
   readonly plain: number[];
   readonly reference: number[];
@@ -154,17 +157,27 @@ function drawCase(random: Random): Case {
     return { label: `exp ${JSON.stringify(exponent)}`, answer: expSeries(exponent), plain: plain.exp(exponent), reference: references.exp(exponent) };
   }
   const positive = nonzeroStart(a, Math.abs(at(a, 0)) || 1);
-  return { label: `ln ${JSON.stringify(positive)}`, answer: lnSeries(positive), plain: plain.ln(positive), reference: references.ln(positive) };
+  return {
+    label: `ln ${JSON.stringify(positive)}`,
+    plainMayLoseDigits: true,
+    answer: lnSeries(positive),
+    plain: plain.ln(positive),
+    reference: references.ln(positive),
+  };
 }
 
+/** Whether a value meets the reference: within the tolerance of it, plus, below the normal numbers, a step of their grid. */
+const meetsReference = (value: number, expected: number): boolean =>
+  Number.isFinite(value) && Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected) + (isNormal(expected) ? 0 : Number.MIN_VALUE);
+
 /** Checks one case and says whether it recovered a coefficient the plain recurrence lost and the reference checks. */
-function checkCase({ label, answer, plain: before, reference }: Case): boolean {
+function checkCase({ label, answer, plain: before, reference, plainMayLoseDigits = false }: Case): boolean {
   assert.ok(answer !== null, `seed ${SEED}: ${label}`);
   return answer.reduce<boolean>((recovered, value, k) => {
     const old = at(before, k);
     const message = `seed ${SEED}: ${label} at k = ${k}: ${value}, plain ${old}, reference ${at(reference, k)}`;
     if (Number.isFinite(old)) {
-      assert.ok(Object.is(value, old), message);
+      assert.ok(Object.is(value, old) || (plainMayLoseDigits && meetsReference(value, at(reference, k))), message);
       return recovered;
     }
     const expected = at(reference, k);
@@ -192,6 +205,18 @@ describe("a series operation whose plain steps leave the number range", () => {
     assert.ok(checkCase({ label, answer, plain: plain.divide(a, b), reference }), label);
     const [fifth, expected] = [at(answer ?? [], 5), at(reference, 5)];
     assert.ok(Math.abs(fifth - expected) <= RELATIVE_TOLERANCE * Math.abs(expected), `${label} at k = 5: ${fifth}, reference ${expected}`);
+  });
+
+  // The plain l₂ underflowed to 0, so the plain l₆ lost the 2·l₂·a₄ term and kept a wrong finite value.
+  it("takes the reference for the LN coefficient seed 476401 drew past a plain step that lost digits", () => {
+    const a = [1.3546585154253989e100, -1.1160401541274041e-100, 0, 1.325350953033194e-100, -7.682232544757426e306, 9.003605849575252e-101, 0];
+    const [label, answer, reference] = [`ln ${JSON.stringify(a)}`, lnSeries(a), references.ln(a)];
+    checkCase({ label, plainMayLoseDigits: true, answer, plain: plain.ln(a), reference });
+    const [sixth, expected, plainSixth] = [at(answer ?? [], 6), at(reference, 6), at(plain.ln(a), 6)];
+    assert.ok(
+      meetsReference(sixth, expected) && !meetsReference(plainSixth, expected),
+      `${label} at k = 6: ${sixth}, plain ${plainSixth}, reference ${expected}`,
+    );
   });
 
   it("rounds an exact reference once, where truncating it would make a false tie", () => {
