@@ -8,9 +8,11 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
-import { fitGlm, glmRows, type GlmModel } from "./glm-math";
+import { failureSide, successCoefficients } from "./glm-complement-math";
+import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm-math";
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
@@ -18,7 +20,7 @@ import { nearOneExponent } from "./pairScale";
 import { observedFor } from "./glm-observed-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
-import { isLeftOut, optionalNumberArg } from "./table-args";
+import { isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 import { withTableRead } from "./tableReadServed";
 
@@ -63,6 +65,18 @@ function outcomes(family: Family, ys: number[], trials: number[]): { ys: number[
   return family.validOutcomes(shares, trials) ? { ys: shares, weights: trials } : NUM_ERROR;
 }
 
+/** The fit and its summary rows, a binomial identity fit near all its trials taken on its failures and its
+ *  coefficients mapped back; the rows are the same either way. */
+function orientedFit(name: FamilyName, model: GlmModel, glmData: GlmData, successes: readonly number[]): Read<{ fit: GlmFit; rows: CellValue[][] }> {
+  const reflectable = name === "binomial" && model.link === LINKS.identity;
+  const reflected = reflectable ? failureSide(successes, glmData.weights, glmData.design) : null;
+  const fitted = reflected === null ? glmData : { ...glmData, ys: reflected.failures };
+  const fit = fitGlm(fitted, model);
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  const rows = glmRows(model, fitted, fit);
+  return { fit: reflected === null ? fit : { ...fit, coefficients: successCoefficients(fit.coefficients, reflected.constant) }, rows };
+}
+
 // GLM(known_y, [known_x], [family], [link], [const], [has_header], [summary], [trials_or_alpha])
 const glmHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 5, 4);
@@ -81,9 +95,9 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(observed)) return observed;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
   const glmData = { ...observed, design: data.design };
-  const fit = fitGlm(glmData, model);
-  if (isSpreadsheetErrorValue(fit)) return fit;
-  const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, glmRows(model, glmData, fit));
+  const oriented = orientedFit(name, model, glmData, read.data.ys);
+  if (isSpreadsheetErrorValue(oriented)) return oriented;
+  const table = zSummary({ fit: oriented.fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, oriented.rows);
   return shown(table, summary, coefficientCount(read));
 };
 

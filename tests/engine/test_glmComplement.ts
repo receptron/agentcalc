@@ -1,0 +1,50 @@
+// Which side of a binomial identity fit near its edges is fitted, and how the failures' coefficients map back.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { failureSide, successCoefficients } from "../../src/engine/functions/glm-complement-math.ts";
+
+const TRIALS = 1e15;
+const ONES = [1, 1, 1];
+const XS = [0, 1, 2];
+
+describe("the side a binomial identity fit is taken on", () => {
+  it("takes the failures, from the counts, where a row is nearer all its trials than any row is to none", () => {
+    const sided = failureSide([TRIALS - 1, 3e14, 4e14], [TRIALS, TRIALS, TRIALS], [ONES, XS]);
+    assert.deepEqual(sided, { failures: [1 / TRIALS, 0.7, 0.6], constant: { column: 0, entry: 1 } });
+  });
+
+  it("keeps the successes where a row is as near none as any is to all, or nearer", () => {
+    assert.equal(failureSide([1, 3e14, TRIALS - 1], [TRIALS, TRIALS, TRIALS], [ONES, XS]), null);
+    assert.equal(failureSide([2, 1, 3], [4, 4, 4], [ONES, XS]), null);
+    assert.equal(failureSide([0, 4, 2], [4, 4, 4], [ONES, XS]), null);
+  });
+
+  it("keeps the successes where the design has no constant column", () => {
+    assert.equal(failureSide([TRIALS - 1, 3e14, 4e14], [TRIALS, TRIALS, TRIALS], [XS]), null);
+    assert.equal(failureSide([3, 3], [4, 4], []), null);
+  });
+
+  it("finds a constant column wherever it is and whatever its entry", () => {
+    const sided = failureSide([3, 3, 3], [4, 4, 4], [XS, [7, 7, 7]]);
+    assert.deepEqual(sided?.constant, { column: 1, entry: 7 });
+  });
+
+  it("reads a row without trials as one trial, and has nothing to choose among no rows", () => {
+    assert.equal(failureSide([0.2, 0.5], [], [[1, 1]]), null);
+    assert.deepEqual(failureSide([0.9, 0.5], [], [[1, 1]])?.failures, [1 - 0.9, 0.5]);
+    assert.equal(failureSide([], [], [[]]), null);
+  });
+});
+
+describe("the successes' coefficients from the failures'", () => {
+  it("negates every slope and takes the constant's 1/entry less the failures' constant", () => {
+    assert.deepEqual(successCoefficients([0.25, -0.5, 2], { column: 0, entry: 1 }), [0.75, 0.5, -2]);
+    assert.deepEqual(successCoefficients([0.5, 0.25], { column: 1, entry: 4 }), [-0.5, 0]);
+  });
+
+  it("gives back the failures' coefficients when applied twice", () => {
+    const constant = { column: 1, entry: 2 };
+    assert.deepEqual(successCoefficients(successCoefficients([0.125, 0.375], constant), constant), [0.125, 0.375]);
+  });
+});

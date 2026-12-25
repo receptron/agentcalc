@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
 import {
   CORRECTION_SHARE,
   correctionAccepted,
@@ -77,9 +78,9 @@ const STATIONARY_SHARE = 1e-10;
 const BOTH_OUTCOME_SUCCESSES = [1e8, 9e8, 999999999];
 // Its last mean is 1e-9 below 1, so 1 − μ, and the standard errors through it, carry rounding of eps / 1e-9.
 const NEAR_EDGE_ERROR_TOLERANCE = 1e-7;
-// Round 4's upper-edge rows: one failure in HUGE_TRIALS beside two interior rows.
-const HUGE_TRIALS = 1e15;
-const UPPER_EDGE_SUCCESSES = [HUGE_TRIALS - 1, 3e14, 4e14];
+// Three rows one success short of these trials, at a constant column: the share's 1 − μ is 1/T, about 8 ulps of 1.
+const NEAR_EDGE_TRIALS = 1.1e15;
+const CONSTANT_COLUMN_SCALES = [1, 3, 1e12];
 // Codex's outcomes over x = 0…4: the residual [1, −2, 1, 0, 0] is orthogonal to both columns, so least squares fits
 // an intercept of exactly 0, a slope of 2, and a scale of 6 / 3.
 const ZERO_INTERCEPT_OUTCOMES = [1, 0, 5, 6, 8];
@@ -116,6 +117,23 @@ const INVERSE_ERROR_FACTOR = 4 * Math.sqrt(3);
 /** The #511 strata: x = −s in the first three rows, +s in the last three. */
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
 const countLine = (scale: number): number[][] => COUNTS.map((y, row) => [y, (row + 1) * scale]);
+
+// One failure in 1e15 trials beside two interior rows (tests/tools/generate_glm_upper_edge_reference.py).
+interface UpperEdgeCase {
+  successes: number[];
+  trials: number;
+  xs: number[];
+  coefficients: number[];
+  failureCoefficients: number[];
+  standardErrors: number[];
+}
+
+const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
+const isUpperEdgeCase = (value: unknown): value is UpperEdgeCase =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "trials") === "number" &&
+  ["successes", "xs", "coefficients", "failureCoefficients", "standardErrors"].every((key) => isNumberList(Reflect.get(value, key)));
 
 const numberAt = (table: CellValue[][], row: number, column: number): number => {
   const value = table[row]?.[column];
@@ -371,16 +389,45 @@ describe("GLM's slow or edge-side fits in any units", () => {
       assert.ok(isNear(slope, unitSlope) && isNear(error, unitError, NEAR_EDGE_ERROR_TOLERANCE), `at ${scale}: ${slope}, ${error}`);
     });
   });
+});
 
-  it("answers an upper-edge intercept's standard error the same in any units, in either orientation", () => {
+describe("GLM's binomial identity fit near all its trials, taken on its failures", () => {
+  it("answers an upper-edge fit as mpmath does in any units, in either orientation", () => {
     const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)';
-    [false, true].forEach((complement) => {
-      const rowsAt = (scale: number): number[][] => UPPER_EDGE_SUCCESSES.map((y, row) => [complement ? HUGE_TRIALS - y : y, row * scale, HUGE_TRIALS]);
-      const unitError = numberAt(spilledBeside(formula, rowsAt(UNIT_SCALE)), 1, ERROR_COLUMN);
-      EDGE_SCALES.forEach((scale) => {
-        const error = numberAt(spilledBeside(formula, rowsAt(scale)), 1, ERROR_COLUMN);
-        assert.ok(isNear(error, unitError, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${error} against ${unitError}`);
-      });
+    referenceCases("glm-upper-edge-reference.json", isUpperEdgeCase).forEach(({ successes, trials, xs, coefficients, failureCoefficients, standardErrors }) =>
+      [false, true].forEach((complement) => {
+        const [constant = 0, slope = 0] = complement ? failureCoefficients : coefficients;
+        EDGE_SCALES.forEach((scale) => {
+          const table = spilledBeside(
+            formula,
+            successes.map((y, row) => [complement ? trials - y : y, (xs[row] ?? 0) * scale, trials]),
+          );
+          const expected = [constant, slope / scale, standardErrors[0] ?? 0, (standardErrors[1] ?? 0) / Math.abs(scale)];
+          const answers = [
+            numberAt(table, 1, COEFFICIENT_COLUMN),
+            numberAt(table, 2, COEFFICIENT_COLUMN),
+            numberAt(table, 1, ERROR_COLUMN),
+            numberAt(table, 2, ERROR_COLUMN),
+          ];
+          answers.forEach((answer, at) =>
+            assert.ok(isNear(answer, expected[at] ?? 0, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${answer} against ${expected[at]}`),
+          );
+        });
+      }),
+    );
+  });
+
+  it("answers a constant column's share and standard error near all the trials in any units", () => {
+    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)';
+    const expected = Math.sqrt((1 - 1 / NEAR_EDGE_TRIALS) / 3) / NEAR_EDGE_TRIALS;
+    CONSTANT_COLUMN_SCALES.forEach((scale) => {
+      const table = spilledBeside(
+        formula,
+        [0, 1, 2].map(() => [NEAR_EDGE_TRIALS - 1, scale, NEAR_EDGE_TRIALS]),
+      );
+      const [share, error] = [numberAt(table, 1, COEFFICIENT_COLUMN) * scale, numberAt(table, 1, ERROR_COLUMN) * scale];
+      assert.ok(isNear(share, 1 - 1 / NEAR_EDGE_TRIALS, SETTLED_TOLERANCE), `at ${scale}: share ${share}`);
+      assert.ok(isNear(error, expected, SETTLED_TOLERANCE), `at ${scale}: ${error} against ${expected}`);
     });
   });
 });
