@@ -86,15 +86,10 @@ describe("INDEX over a union with an array of positions, read as a reference, an
 describe("INDEX over a union read as a reference where the reader's argument is not the call itself", () => {
   it("keeps nothing: each reading draws afresh, as on main", () => {
     const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
-    const one = `INDEX(${UNION},{1},1,${DRAWN_AREA})`;
-    const added = "INDEX(%,{1},1,1+INT(2*RAND()))";
     const cases: readonly (readonly [string, readonly number[], CellValue[][], number])[] = [
       [`=OFFSET(${rows},0,0)`, [HIGH, LOW], [["#VALUE!"]], 2],
       [`=IFERROR(OFFSET(${rows},0,0),0)+SUM(${rows})`, [HIGH, LOW, LOW], [[3]], 3],
-      [`=TRIMRANGE(${rows},SUM(${rows})-3)`, [HIGH, LOW, LOW, LOW], [[1], [2]], 4],
-      [`=TRIMRANGE(${one},${one})`, [HIGH, LOW, LOW, LOW], [[1]], 4],
       [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1;2}+0*INDEX(A1,1),1,${DRAWN_AREA}))`, [HIGH, LOW], [[4], [3]], 2],
-      [`=TRIMRANGE(${added.replace("%", UNION)},${added.replace("%", '(INDIRECT("A1:A2"),A3:A4)')},IF(TRUE,1,1))`, [LOW, HIGH, HIGH, HIGH], [[3]], 4],
     ];
     cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: count }, formula));
   });
@@ -165,5 +160,29 @@ describe("OFFSET moving from an INDEX whose area or position draws", () => {
   });
   it("two OFFSET calls written alike draw once each", () => {
     assert.deepEqual(drawnBelow(`=OFFSET(${picked},0,0)+OFFSET(${picked},0,0)*10`, [HIGH, LOW]), { answer: [[13]], draws: 2 });
+  });
+});
+
+describe("TRIMRANGE over an INDEX taken element by element whose area draws", () => {
+  const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
+  it("trims the area the one draw picked", () => {
+    assert.deepEqual(drawnBelow(`=TRIMRANGE(${rows})`, [HIGH, LOW]), { answer: [[3], [4]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=TRIMRANGE(${rows})`, [LOW, HIGH]), { answer: [[1], [2]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=SUM(TRIMRANGE(${rows}))`, [HIGH, LOW]), { answer: [[7]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=LET(t,TRIMRANGE(${rows}),SUM(t))`, [HIGH, LOW]), { answer: [[7]], draws: 1 });
+  });
+  it("a mode draws on its own, never taking what the range's reading kept", () => {
+    const one = `INDEX(${UNION},{1},1,${DRAWN_AREA})`;
+    const added = "INDEX(%,{1},1,1+INT(2*RAND()))";
+    const cases: readonly (readonly [string, readonly number[], CellValue[][]])[] = [
+      [`=TRIMRANGE(${rows},SUM(${rows})-3)`, [HIGH, LOW, LOW, LOW], [[3], [4]]],
+      [`=TRIMRANGE(${one},${one})`, [HIGH, LOW, LOW, LOW], [[3]]],
+      [`=TRIMRANGE(${added.replace("%", UNION)},${added.replace("%", '(INDIRECT("A1:A2"),A3:A4)')},IF(TRUE,1,1))`, [LOW, HIGH, HIGH, HIGH], [[1]]],
+    ];
+    cases.forEach(([formula, draws, answer]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: 2 }, formula));
+  });
+  it("two calls written alike, or one a LAMBDA calls per element, draw once each", () => {
+    assert.deepEqual(drawnBelow(`=TRIMRANGE(${rows})+TRIMRANGE(${rows})*10`, [HIGH, LOW]), { answer: [[13], [24]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=MAP({1,2},LAMBDA(x,SUM(TRIMRANGE(${rows}))))`, [HIGH, LOW]), { answer: [[7, 3]], draws: 2 });
   });
 });
