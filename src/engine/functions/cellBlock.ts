@@ -43,6 +43,9 @@ export function blockCellAt(block: CellBlock): (row: number, column: number) => 
 }
 
 /** The block's cells in reading order, without the blank places a sparse block does not keep. */
+/** How many places the block has read as one line, its blanks included. */
+export const blockCount = (block: CellBlock): number => (isSparse(block) ? block.size : block.flat().length);
+
 export const blockKeptCells = (block: CellBlock): CellValue[] => (isSparse(block) ? [...block.values] : block.flat());
 
 /** A sparse block without its first `rows` rows and first `columns` columns, its places renumbered. */
