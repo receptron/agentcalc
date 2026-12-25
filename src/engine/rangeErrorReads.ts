@@ -9,7 +9,7 @@ import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { isBareName, writtenNames } from "./calledText";
 import { blankedLiterals } from "./percentOperator";
-import { answersAnew, calledNames } from "./answersAlike";
+import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import type { SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
 
@@ -43,11 +43,13 @@ export const handsDrawByName = (text: string): boolean =>
   writtenNames(blankedLiterals(text)).some((written) => DRAWING.has(written.name.toUpperCase()) && isBareName(written));
 
 /** Whether every call in `text` is a built-in (`isBuiltIn`) answering alike, apart from its draws. */
-export const alikeBesideDraws = (text: string, isBuiltIn: (name: string) => boolean): boolean =>
-  calledNames(blankedLiterals(text)).every((name) => {
+export function alikeBesideDraws(text: string, isBuiltIn: (name: string) => boolean): boolean {
+  const blanked = blankedLiterals(text);
+  return calledNamesAt(blanked).every(({ name, start }) => {
     const upper = name.toUpperCase();
-    return DRAWING.has(upper) || (isBuiltIn(upper) && !answersAnew(upper));
+    return DRAWING.has(upper) || (isBuiltIn(upper) && !callAnswersAnew(blanked, upper, start));
   });
+}
 
 /** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead only for its draws, and is no reference,
  *  union, table or range chain, which the readers read as such. A text naming a sheet keeps their path: they inspect its
