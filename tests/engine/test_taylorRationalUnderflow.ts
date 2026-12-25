@@ -80,7 +80,19 @@ const RECOVERED: [string, number[]][] = [
 
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
-  // The first cube's x² rounds below the normals, and the residual its x³ reads is far below that coefficient's rounding.
+  // A coefficient another route would only re-round keeps the plain rounding its twin, worked plainly, cancels.
+  [
+    "=TAYLOR(LAMBDA(x,(1E40+2E-184*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-225*x^5),0,5)",
+    [0, 6.000000000000002e-104, 0, 0, 1.2000000000000004e-13, 1e-225],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(1E40+2E-184*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-225*x^5),0,5)",
+    [0, 6.000000000000002e-104, 0, 0, 1.2000000000000004e-13, 1e-225],
+  ],
+  ["=TAYLOR(LAMBDA(x,(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2+x^3),0,3)", [0, 7.213264545145106e-130, 8.095e-320, 1]],
+  ["=TAYLOR(LAMBDA(x,POWER(2^100+2^(-530)*x+1.6*x^3,2)-POWER(2^100+1.6*x^3,2)+x^3),0,3)", [0, 7.213264545145106e-130, 8.095e-320, 1]],
+  ["=TAYLOR(LAMBDA(x,((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2),0,2)", [0, 1.1125369292536007e-288, 1]],
+  // The first cube's x² rounds below the normals, and what that drops leaves its x³ within the limit of the plain one.
   [
     "=TAYLOR(LAMBDA(x,(1E40+1E-192*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-240*x^5),0,5)",
     [0, 3.0000000000000005e-112, 0, 0, 6.000000000000001e-22, 1e-240],

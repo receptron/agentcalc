@@ -3,12 +3,13 @@
  * coefficient they read as exact, so a coefficient or term below the normal doubles keeps 0 or a subnormal with few
  * digits, and a later division or large factor lifts that loss: x·x at 1E−200 keeps 0 for its constant 1E−400, and x·x/x
  * answered 0, 2, −1E200. Where the plain recurrence read such a value, the coefficient is worked again on bounded series
- * (rangeKeptRecurrence's scaled value with an error bound, which neither underflows nor overflows) and rounded once. Pure.
+ * (rangeKeptRecurrence's scaled value with an error bound, which neither underflows nor overflows) and rounded once,
+ * unless the bound puts the plain value within the limit of every value it allows: that one keeps its rounding. Pure.
  */
 
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedStep, exact, withinLimit, type Bounded } from "./rangeKeptRecurrence";
-import { plainValue } from "./scaledNumber";
+import { isWithinRelativeLimit, plainValue } from "./scaledNumber";
 import { constantSeries, lostBitsBelowNormal, multiplySeries, powerStepSum, type Series } from "./taylor-series-math";
 
 export type BoundedSeries = readonly Bounded[];
@@ -35,6 +36,8 @@ const SMALLEST_NORMAL = 2 ** -1022;
 // Below half the smallest subnormal a value rounds to 0, whatever its bound within it.
 const HALF_SMALLEST_POWER = -1075;
 const ROUNDING = Number.EPSILON;
+// A normal plain coefficient the bound puts this close to every value it allows keeps its own rounding.
+const PLAIN_KEPT_LIMIT = 2 ** -40;
 // The reciprocal's bound is worked in rounded arithmetic; this keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
 
@@ -111,6 +114,24 @@ function vouched(coefficient: Bounded): number | null {
   return roundsToZero(coefficient) ? 0 : null;
 }
 
+/** Whether the bound puts a normal plain coefficient within the limit of every value it allows. */
+function boundKeepsPlain(plainCoefficient: number, { value, uncertainty }: Bounded): boolean {
+  if (!(Math.abs(plainCoefficient) >= SMALLEST_NORMAL) || !Number.isFinite(plainCoefficient)) return false;
+  const offset = scaledSum([
+    [plainCoefficient, 0],
+    [-value.mantissa, value.exponent],
+  ]);
+  const spread = scaledSum([
+    [Math.abs(offset.mantissa), offset.exponent],
+    [uncertainty.mantissa, uncertainty.exponent],
+  ]);
+  return isWithinRelativeLimit(scaledOf(plainCoefficient), spread, PLAIN_KEPT_LIMIT);
+}
+
+/** A tainted coefficient's answer: the plain one where the bound keeps it, else the bound rounded once where vouched. */
+const taintedAnswer = (plainCoefficient: number, bounded: Bounded): number | null =>
+  boundKeepsPlain(plainCoefficient, bounded) ? plainCoefficient : vouched(bounded);
+
 /** a_k − Σ_{j≥1} b_j q_{k−j}, summed in divideSeries's order. */
 const plainNumerator = (a: Series, b: Series, q: Series, k: number): number =>
   plainAt(a, k) - indices(k).reduce((total, i) => total + plainAt(b, i + 1) * plainAt(q, k - i - 1), 0);
@@ -153,11 +174,11 @@ function quotientStep(a: BoundedSeries, b: BoundedSeries): Step | null {
 }
 
 /** The answer and view from per-coefficient taint and bounded values: an untainted coefficient is the plain one, carried
- *  as exact where it is read exactly and as its bound otherwise; a tainted one is the bounded one rounded once where
- *  vouched for, else the answer is #NUM!. */
+ *  as exact where it is read exactly and as its bound otherwise; a tainted one is the plain one where the bound keeps
+ *  it, else the bounded one rounded once where vouched for, else the answer is #NUM!. */
 function keptFrom(plain: Series, tainted: readonly boolean[], bounded: () => BoundedSeries, readExactly: readonly boolean[] = []): RangeKept {
   const exactly = (k: number): boolean => tainted[k] !== true && readExactly[k] !== false;
-  const answer = plain.map((value, k) => (tainted[k] === true ? vouched(at(bounded(), k)) : value));
+  const answer = plain.map((value, k) => (tainted[k] === true ? taintedAnswer(value, at(bounded(), k)) : value));
   if (!answer.every((value): value is number => value !== null && Number.isFinite(value))) return { answer: null, view: plainView(plain) };
   const trusted = answer.map((value, k) => exactly(k) || (tainted[k] === true && isExactlyKept(value, at(bounded(), k))));
   const carried = (): BoundedSeries => plain.map((value, k) => (exactly(k) ? exact(value) : at(bounded(), k)));
