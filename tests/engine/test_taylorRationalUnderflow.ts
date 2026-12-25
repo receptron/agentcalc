@@ -46,6 +46,12 @@ function assertCoefficients(formula: string, expected: readonly number[]): void 
 // A lost term whose bound keeps the plain value within the limit stands.
 const ANSWERED: [string, number[]][] = [["=TAYLOR(LAMBDA(x,1E200*((x+3)/(x+3+1E-310*x^2))),0,2)", [1e200, 0, -1e-110 / 3]]];
 
+// x² of (1.13E30 + 1E-180·x²)³ alone: it follows the platform's rounding of 1.13E30³, which differs by an ulp across them.
+const cubeAlone = answerOf("=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3),0,2)");
+const CUBE_X2 = isNumbers(cubeAlone) ? (cubeAlone[2] ?? Number.NaN) : Number.NaN;
+// 3·a₀²·a₂, the cube's x² coefficient.
+const CUBE_X2_TRUE = 3 * 1.13e30 ** 2 * 1e-180;
+
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
   // A correctly rounded subnormal quotient stays what IF compares, though later arithmetic reads its bound.
@@ -69,12 +75,12 @@ const UNCHANGED: [string, number[]][] = [
     [0, 0, 0, 0, 7.044203657368268e-133, 0, 8.673617379884035e-19, 5.556896915114802e-163, 0],
   ],
   // A power's recurrence rounds its x⁴ to 0 here; the coefficients before that keep the plain p₀ the constant cancels.
-  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,4)", [1, 0, 3.8306999999999996e-120, 0, 0]],
-  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,5)", [1, 0, 3.8306999999999996e-120, 0, 0, 0]],
-  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,6)", [1, 0, 3.8306999999999996e-120, 0, 0, 0, 0]],
-  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,4)", [1, 0, 3.8306999999999996e-120, 0, 0]],
-  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,5)", [1, 0, 3.8306999999999996e-120, 0, 0, 0]],
-  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,6)", [1, 0, 3.8306999999999996e-120, 0, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,4)", [1, 0, CUBE_X2, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,5)", [1, 0, CUBE_X2, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,6)", [1, 0, CUBE_X2, 0, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,4)", [1, 0, CUBE_X2, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,5)", [1, 0, CUBE_X2, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,6)", [1, 0, CUBE_X2, 0, 0, 0, 0]],
   ["=TAYLOR(LAMBDA(x,x/x),1E-200,2)", [1, 0, 0]],
   ["=TAYLOR(LAMBDA(x,x*x-x*x),1E-200,2)", [0, 0, 0]],
   ["=TAYLOR(LAMBDA(x,((2*x)*3-6*x)+x*x),1E-200,2)", [0, 2e-200, 1]],
@@ -260,6 +266,7 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
   });
 
   it("keeps coefficients the plain recurrence formed without a loss", () => {
+    assert.ok(Math.abs(CUBE_X2 - CUBE_X2_TRUE) <= VOUCHED * CUBE_X2_TRUE, `x² of the cube alone: ${CUBE_X2}`);
     UNCHANGED.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula), expected, formula));
   });
 
