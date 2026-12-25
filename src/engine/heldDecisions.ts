@@ -93,7 +93,8 @@ export interface DecisionReader {
 }
 
 /** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
- *  arguments, whose first argument may answer anew and is no such decision itself, whose other arguments answer alike,
+ *  arguments, whose first argument may answer anew and holds no such decision (then those are held, in the order
+ *  written, as the innermost draws), whose other arguments answer alike,
  *  each of which is an answer or a value written (a SWITCH case, a later IFS condition), no answer of which is a
  *  function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
  *  before. */
@@ -108,7 +109,7 @@ export function drawnDecision(text: string, reader: DecisionReader): DrawnDecisi
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!rest.every(alike) || answers.some(reader.namesFunction)) return null;
-  if (decider === undefined || alike(decider) || drawnDecision(decider, reader) !== null) return null;
+  if (decider === undefined || alike(decider) || spansIn(decider, reader, 0).length > 0) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }

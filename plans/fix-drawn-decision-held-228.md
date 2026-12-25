@@ -14,7 +14,7 @@ a prerequisite for counting unseeded `SAMPLE`, `RANDOM.DRAW` and `LHS` as draws.
 ## Change
 
 - `heldDecisions.ts` (pure): `drawnDecision` finds a deciding call (`IF`, `IFS`, `CHOOSE`, `SWITCH`) taking its count
-  of arguments (IFS in pairs), whose first argument may answer anew and is no such call itself (then that one is held),
+  of arguments (IFS in pairs), whose first argument may answer anew and holds no such decision anywhere it reads first (then those are held, the innermost draws, so a catcher or a choice deciding a choice is not evaluated ahead of a later decision),
   whose other arguments answer alike, whose SWITCH cases and later IFS conditions are values written, no answer of which is a function, and one answer of which, by place (IF's branches, IFS's
   values, SWITCH's results and default, CHOOSE's choices), is a reference written on the grid (`A1`, `A1:B3`, `Sheet2!A1`; not `XFE1`, a name a LET may bind). Every
   other answer is taken as a value, so a choice of nothing but other answers is read as before. `decisionSpans` finds

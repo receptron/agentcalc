@@ -18,6 +18,16 @@ const measured = (formula: string): [unknown, number] => {
   return [answered, draws];
 };
 
+/** Two decisions, TRUE then FALSE, then B1's own draw, TRUE: B1 drawn ahead of the second decision turns both. */
+const B1_LAST_SCRIPT = [0.3, 0.8, 0.1];
+
+/** A1 holding `formula` beside B1:F1 = RAND()<0.5 and `values`, RAND answering B1_LAST_SCRIPT: A1, B1 and the draws. */
+const rowMeasured = (formula: string, values: readonly number[]): unknown[] => {
+  const cells = [`=${formula}`, "=RAND()<0.5", ...values].map((v) => ({ v }));
+  const { answer: row, draws } = withScriptedDraws(B1_LAST_SCRIPT, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [cells] }])[0]?.data[0]);
+  return [...(row ?? []).slice(0, 2), draws];
+};
+
 /** `SUM(RAND(),SWITCH(RAND()<0.5,{TRUE,FALSE},A1,5))` as main answers it: the case table draws the decision twice. */
 const MAIN_SWITCH_OVER_CASES = 6.3;
 
@@ -164,6 +174,20 @@ describe("a choosing call deciding another", () => {
     });
     const bound = (decision: string): string => `LET(x,IF(IF(${decision},A11:A11,A1),A11,A1),ISREF(x))`;
     assert.deepEqual(measured(bound("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${bound("u")})`));
+  });
+
+  it("draws a competing decision after the draw inside a deciding catcher or choice, not after its answer", () => {
+    const sibling = "IF(RAND()<0.5,E1,F1)";
+    const deciders: readonly (readonly [string, readonly number[]])[] = [
+      ["IFERROR(IF($,B1,C1),0)", [1, 11, 2, 22]],
+      ["IFNA(IF($,B1,C1),0)", [1, 11, 2, 22]],
+      ["IF(IF($,B1,C1),C1,D1)", [1, 0, 2, 22]],
+    ];
+    deciders.forEach(([decider, values]) => {
+      const formula = `SUM(IF(${decider.replace("$", "RAND()<0.5")},C1,D1),${sibling})`;
+      const bound = `LET(u,RAND()<0.5,v,RAND()<0.5,SUM(IF(${decider.replace("$", "u")},C1,D1),${sibling.replace("RAND()<0.5", "v")}))`;
+      assert.deepEqual(rowMeasured(formula, values), rowMeasured(bound, values), decider);
+    });
   });
 
   it("holds the draw inside a catcher deciding a choice, not the catcher's answer", () => {
