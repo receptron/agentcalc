@@ -21,8 +21,9 @@ the base is that same text.
 
 ## Left out
 
-- An INDEX taken element by element (an array of positions) as OFFSET's base names no reference: OFFSET answers
-  `#VALUE!` whatever is drawn, but the area is still drawn twice. It needs the #572 keep under a scope on OFFSET's base.
+- An INDEX taken element by element (an array of positions) as OFFSET's base names no reference, and is still drawn
+  twice: OFFSET answers `#VALUE!` when both draws pick an area that exists, and the error a draw picks otherwise
+  (`IF(RAND()<0.5,1,3)` can answer `#REF!`). It needs the #572 keep under a scope on OFFSET's base.
 - TRIMRANGE over an INDEX area, error areas and bare-range positions: the following INDEX-area pieces on #279.
 - An OFFSET whose reference is computed through a choice answers `#VALUE!` as a range end, drawing or not: #638.
 
