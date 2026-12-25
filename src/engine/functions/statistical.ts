@@ -163,7 +163,7 @@ function numbersOrErrorWithoutBlankRead(
 }
 
 /** The cells of a range read blank-aware that hold a number, as numbers — what the numeric read keeps. */
-export const rangeNumbers = (values: CellValue[]): number[] => values.filter(isRangeNumber).map(toNumber);
+export const rangeNumbers = (values: readonly CellValue[]): number[] => values.filter(isRangeNumber).map(toNumber);
 
 /** GCD, LCM and MULTINOMIAL: a reference to one blank cell is left out, while a blank inside a
  *  larger range is read as the raw read gives it, 0, as Excel's recorded answers show. */

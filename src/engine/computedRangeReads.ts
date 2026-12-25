@@ -142,6 +142,21 @@ export const operandKeeper =
     if ((oneCell || drawsAnew(text)) && (!isSpreadsheetErrorValue(lone) || drawsAnew(text)) && keepsOperand(text)) values.set(key, value);
   };
 
+/** Whether `operandKeeper` keeps a whole drawing argument `text` of the call `name` over `args` for the call's own
+ *  reading, decided from the text alone, so a value drawn for the call's lift is not drawn again where it falls back. */
+/** Whether reading `text`, an argument of the call `name`, again after a lift falls back answers as the first read: every
+ *  call in it is one the call's reading keeps (`keepsOperand`, no Database criteria read again), and it takes no draw or
+ *  the call keeps its value (`keepsDrawnArgument`). */
+export const readsAlikeAgain = (name: string, args: readonly string[], text: string): boolean =>
+  keepsOperand(text) && (!drawsAnew(text) || keepsDrawnArgument(name, args, text));
+
+export function keepsDrawnArgument(name: string, args: readonly string[], text: string): boolean {
+  const key = keptKey(text);
+  const others = args.filter((arg) => keptKey(arg) !== key);
+  if (others.length === args.length || args.length > MAX_CALL_ARGUMENTS || !keptCall(name)) return false;
+  return writtenOnce(args, key) && !others.some(mayHandCallback) && drawsAnew(text) && keepsOperand(text);
+}
+
 /** Whether a whole drawing argument of a call keeps the value its first served reading draws, for the call's later
  *  readings: it is written once in the call, every name in it is a call `keptCall` permits and no chart, `keepsOperand`
  *  permits it (it also sees a name right after `:`), and no other argument may hand a callback that could read like it. */

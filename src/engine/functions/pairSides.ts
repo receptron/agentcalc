@@ -4,7 +4,7 @@
  * any other argument is read whole, as before.
  */
 
-import type { FunctionContext } from "../registry";
+import { blankAwareRangeReader, requiredArg, type FunctionContext } from "../registry";
 import { denseCells, type SparseCells, type SparseGrid } from "../sparseCells";
 import type { CellValue } from "../types";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -32,9 +32,12 @@ export type PairSide = CellValue[] | SparseGrid;
 export const pairSide = (arg: string, context: FunctionContext, readRaw: (arg: string) => CellValue[]): PairSide =>
   oversizedCells(arg, context) ?? readRaw(arg);
 
-const valuesOf = (side: PairSide): readonly CellValue[] => (Array.isArray(side) ? side : side.values);
-const sizeOf = (side: PairSide): number => (Array.isArray(side) ? side.length : side.size);
-const storedOf = (side: PairSide): SparseCells => (Array.isArray(side) ? denseCells(side) : side);
+export const isLaidOut = (side: PairSide): side is CellValue[] => Array.isArray(side);
+
+/** The side's cells: every place of a laid-out side, only the kept cells of a stored one. */
+export const valuesOf = (side: PairSide): readonly CellValue[] => (Array.isArray(side) ? side : side.values);
+export const sizeOf = (side: PairSide): number => (Array.isArray(side) ? side.length : side.size);
+export const storedOf = (side: PairSide): SparseCells => (Array.isArray(side) ? denseCells(side) : side);
 
 /** Two sides paired by position, read in place: the first error cell in either, then #N/A for different sizes, then
  *  the numeric pairs. Only a stored side is paired through its places; a laid-out side is wrapped only beside a
@@ -44,4 +47,12 @@ export function pairedSides(ys: PairSide, xs: PairSide): NumericPairs | Spreadsh
   if (failed !== undefined) return failed;
   if (sizeOf(ys) !== sizeOf(xs)) return NA_ERROR;
   return Array.isArray(ys) && Array.isArray(xs) ? numericPairs(ys, xs) : numericPairs(...keptPairs(storedOf(ys), storedOf(xs)));
+}
+
+/** The first `count` arguments as sides, each read once blank-aware, or the first error cell among them in argument
+ *  order. */
+export function readSides(args: string[], context: FunctionContext, count: number): PairSide[] | SpreadsheetError {
+  const read = blankAwareRangeReader(context);
+  const sides = Array.from({ length: count }, (_, index) => pairSide(requiredArg(context, args, index), context, read));
+  return sides.map((side) => valuesOf(side).find(isSpreadsheetErrorValue)).find((error) => error !== undefined) ?? sides;
 }
