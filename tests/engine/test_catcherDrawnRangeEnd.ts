@@ -8,6 +8,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 // A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [""], [""]];
@@ -95,6 +96,21 @@ describe("a catcher with a drawn first argument as a range end", () => {
 });
 
 describe("a catcher beside `:` left to its own reading, as on main", () => {
+  it("leaves a catcher whose removal would let another reference call be read out of its turn", () => {
+    const rows = [[1], [2], [3]];
+    [
+      ["=XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),0,1)+ISERROR(SUM(IFERROR(RAND(),A1):A2))+RAND()", 2.8, 2],
+      ["=XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A2,INT(RAND()*2)+1),0,1)+ISERROR(SUM(IFERROR(RAND(),A1):A2))+RAND()", 2.8, 2],
+      ["=RAND()+SUM(A1:INDEX(A1:A3,INT(RAND()*3)+1))+ISERROR(SUM(IFERROR(TODAY(),A1):A2))", 7.3, 2],
+    ].forEach(([formula = "", answer, draws]) =>
+      assert.deepEqual(
+        withScriptedDraws([0.3, 0.8, 0.1], () => valueBelow(rows, String(formula))),
+        { answer, draws },
+        String(formula),
+      ),
+    );
+  });
+
   it("leaves a catcher lifted over a table to its own reading, answering as on main", () => {
     [
       ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "#VALUE!"],

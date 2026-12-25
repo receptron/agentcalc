@@ -6,8 +6,8 @@
  *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
  *   plain reference whose cells hold no error.
  * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
- *   not know) and whose second is one plain cell, in no argument read only when needed and lifted over no operand
- *   that may answer a table: the first is calculated once, ahead, as a choosing call's drawn deciding argument is
+ *   not know) and whose second is one plain cell, where the reader may read it anew ahead (`readsAnewAhead`) and lifted
+ *   over no operand that may answer a table: the first is calculated once, ahead, as a choosing call's drawn deciding argument is
  *   (unionCalls.ts); where the call catches its one value, the second when it holds no error; else the error the range
  *   end then answers (the call's own error, #NUM! past the doubles, else #VALUE!), so the draw is not taken again.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts),
@@ -36,7 +36,8 @@ export interface PassingReader {
   /** Whether `text` answers alike however often it is calculated: no draw, clock read or unknown function. */
   answersAlike: (text: string) => boolean;
   /** Whether a first argument that may answer anew can be calculated ahead here: the call stands in no argument read
-   *  only when needed (pieceByPieceCalls.ts), so taking it is no draw a skipped argument would not take. */
+   *  only when needed, and taking it out of the formula leaves no other reference call out of its turn
+   *  (choiceRanges.ts `readsCallAhead`). */
   readsAnewAhead: boolean;
   /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
    *  answer is then a table, whose shape one value read ahead does not tell. */

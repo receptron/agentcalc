@@ -72,13 +72,19 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
   return called !== null && isSoleReference(called) ? called : null;
 }
 
-/** Whether an OFFSET or INDIRECT the choosing call from `start` to `close` chooses may be read ahead: the call stands in
- *  no argument read only when needed, no other reference call does, it draws nothing, and the formula's other reference calls may be read ahead once it
- *  is gone, as the choosing call that kept them in their turn then is. */
-function readsChosenCallAhead(text: string, blanked: string, start: number, close: number): boolean {
+/** Whether the choosing call from `start` to `close` may be read ahead: it stands in no argument read only when needed,
+ *  no reference call in it does, and the formula's other reference calls may be read ahead once it is gone, as the
+ *  choosing call that kept them in their turn then is. */
+function readsCallAhead(text: string, blanked: string, start: number, close: number): boolean {
   if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
-  if (!answersAlikeAhead(text.slice(start, close + 1))) return false;
   return readsReferenceCallsAhead(`${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`);
+}
+
+/** How far the choosing call from `start` to `close` is read ahead: an argument answering anew where the call may be
+ *  read ahead at all, and an OFFSET or INDIRECT it chooses only where, besides, the call draws nothing. */
+function readAhead(text: string, blanked: string, start: number, close: number): ReadAhead {
+  const anew = readsCallAhead(text, blanked, start, close);
+  return { anew, calls: anew && answersAlikeAhead(text.slice(start, close + 1)) };
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
@@ -91,8 +97,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const ahead = { calls: readsChosenCallAhead(text, blanked, start, close), anew: heldBackPositions(blanked)[start] !== true };
-  const cell = chosenCell(call, caughtEvaluate(context), context, ahead);
+  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close));
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 

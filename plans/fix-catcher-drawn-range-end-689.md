@@ -13,10 +13,12 @@ of `:`, and a draw handed to a helper (`REDUCE(1,{1},RANDBETWEEN)`) were affecte
 `fallbackPassed` reads a third permitted form: IFERROR or IFNA of two arguments whose first may answer anew and whose
 second is one plain cell. "Answers anew" is `answersAlikeReadAhead` failing: a draw, a clock read (`TODAY()/0`) or a
 function the engine does not know (`BOGUS()`, caught as #NAME?), so those answer their fallback too. The first argument
-is calculated once, ahead, as `resolveChoiceRanges` already decides a drawn IF or CHOOSE beside `:`. It is not read
-ahead where the call stands in an argument read only when needed (`heldBackPositions`, such as XLOOKUP's or FILTER's
-fallback): there it is read only when that argument is, through its own evaluation. Otherwise it is read ahead exactly
-where `resolvedAt` already reads a drawn IF or CHOOSE beside `:` ahead, so it draws no more than that IF does. Where the
+is calculated once, ahead, as `resolveChoiceRanges` already decides a drawn IF or CHOOSE beside `:`. It is read ahead
+only where `readsCallAhead` (choiceRanges.ts) permits, the check a chosen OFFSET or INDIRECT already passes apart from
+its own draws: the call stands in no argument read only when needed (`heldBackPositions`, such as XLOOKUP's or FILTER's
+fallback), holds no reference call that does, and the formula's other reference calls may be read ahead once it is
+gone. Anywhere else it is left to its own reading, when the piece holding it is evaluated, so removing it keeps no
+other reference call from its turn (Codex round 6). Where the
 range is never read (inside a call refused before its arguments are read, or beside an operand that already decides
 the range) both are still read ahead; that is filed as #719 for every choosing call.
 
