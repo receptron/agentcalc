@@ -20,6 +20,7 @@ import { followsNameCharacter, NAME_SOURCE } from "./nameCharacters";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isOnExcelGrid } from "./excelGrid";
 import { HELD_VALUE } from "./boundNames";
+import { SAMPLERS } from "./streamSeedSlot";
 import { splitSheetReference } from "./sheetReference";
 import type { FormulaValue } from "./types";
 
@@ -170,8 +171,9 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
   const decisions = spansIn(formula, reader, 0);
-  const lead = decisions.length === 0 || holdsValue(formula) ? null : leadingDraw(formula, reader, 0);
-  if (lead === null || lead.end > (decisions[0]?.start ?? 0) || !drawsNothing(masked(formula, [lead, ...decisions]), reader)) return decisions;
+  const lead = decisions.length === 0 || holdsValue(formula) ? null : leadingDraw(formula, reader);
+  const rest = lead === null ? "" : masked(formula, [lead, ...decisions]);
+  if (lead === null || lead.end > (decisions[0]?.start ?? 0) || !drawsNothing(rest, reader) || NAMES_SAMPLER.test(blankedLiterals(rest))) return decisions;
   return [lead, ...decisions];
 }
 
@@ -185,6 +187,9 @@ const masked = (formula: string, spans: readonly Span[]): string =>
 /** Whether `text` takes no draw: built-in calls answering alike, none handed by name. */
 const drawsNothing = (text: string, reader: DecisionReader): boolean =>
   evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
+
+// A sampler handed by name or shadowed by a later LET name escapes `drawsNothing`; any mention keeps main's holding.
+const NAMES_SAMPLER = new RegExp(String.raw`(?<![\w.])(?:${[...SAMPLERS.keys()].map((name) => name.replace(".", String.raw`\.`)).join("|")})(?![\w.])`, "i");
 
 const DIRECT_DRAWS = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
 
@@ -200,19 +205,24 @@ function isDirectDraw(text: string, reader: DecisionReader): boolean {
   return call !== null && DIRECT_DRAWS.has(call.name) && reader.takesArguments(call.name, call.args.length) && drawsNothing(call.args.join(","), reader);
 }
 
-/** The direct draw `formula` reads before anything else, signs and brackets aside, through the first argument of the
- *  calls in LEADING_READERS; null for any other formula: a call ahead of it may fail before reading it. */
-function leadingDraw(formula: string, reader: DecisionReader, offset: number): Span | null {
+/** The direct draw `formula` reads before anything else, signs and brackets aside: one written there, or the whole
+ *  first argument of a call in LEADING_READERS written there (`readFirst`); null for any other formula. */
+function leadingDraw(formula: string, reader: DecisionReader): Span | null {
   LEADING_MARKS.lastIndex = 0;
   LEADING_MARKS.exec(formula);
-  const at = LEADING_MARKS.lastIndex;
-  const first = topLevelCalls(formula).find(({ start }) => start === at);
-  const text = first === undefined ? "" : formula.slice(first.start, first.end);
-  if (first !== undefined && isDirectDraw(text, reader)) return { start: offset + first.start, end: offset + first.end };
+  const first = topLevelCalls(formula).find(({ start }) => start === LEADING_MARKS.lastIndex);
+  return first === undefined ? null : readFirst(formula.slice(first.start, first.end), reader, first.start);
+}
+
+/** The direct draw the call `text`, at `offset`, is or reads first as its whole first argument (an argument written as
+ *  an expression keeps the aggregate's reading of a scalar), through calls in LEADING_READERS; or null. */
+function readFirst(text: string, reader: DecisionReader, offset: number): Span | null {
+  if (isDirectDraw(text, reader)) return { start: offset, end: offset + text.length };
   const call = wholeCall(text);
   const lead = call?.args[0];
   if (call === null || lead === undefined || !LEADING_READERS.has(call.name) || !reader.takesArguments(call.name, call.args.length)) return null;
-  return leadingDraw(lead, reader, offset + at + text.indexOf(lead, text.indexOf("(")));
+  const inner = stripOuterParens(lead.trim()).trim();
+  return wholeCall(inner) === null ? null : readFirst(inner, reader, offset + text.indexOf(inner, text.indexOf("(")));
 }
 
 const OPEN_BRACKET = /\(/g;

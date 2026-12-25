@@ -25,7 +25,6 @@ describe("a choice decided by a draw after a direct draw", () => {
       ["SUM(RANDBETWEEN(1,100),IF(RAND()<0.5,A1,A2))", "LET(r,RANDBETWEEN(1,100),d,RAND()<0.5,SUM(r,IF(d,A1,A2)))"],
       ["SUM(RAND(),IF(IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),A1,A2))", "LET(r,RAND(),d,IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),SUM(r,IF(d,A1,A2)))"],
       ["RAND()+INDEX(IF(RAND()<0.5,A1,B1),1)", "LET(r,RAND(),d,RAND()<0.5,r+INDEX(IF(d,A1,B1),1))"],
-      ["SUM(RAND()+IF(RAND()<0.5,A1,B1)+{1,2})", "LET(r,RAND(),d,RAND()<0.5,SUM(r+IF(d,A1,B1)+{1,2}))"],
       ["SUM(RAND(),ISBLANK(IF(RANDBETWEEN(1,100)>50,A11,A1)))", "LET(r,RAND(),d,RANDBETWEEN(1,100)>50,SUM(r,ISBLANK(IF(d,A11,A1))))"],
       ["SUM(RANDARRAY(2),IF(RAND()<0.5,A1,A2))", "LET(r,RANDARRAY(2),d,RAND()<0.5,SUM(r,IF(d,A1,A2)))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
@@ -33,6 +32,17 @@ describe("a choice decided by a draw after a direct draw", () => {
 
   it("keeps a blank pick after a direct draw", () => {
     assert.deepEqual(measured(`SUM(RANDBETWEEN(1,1),IF(RANDBETWEEN(1,1),A11,A1)&"!")`), [1, 2]);
+  });
+
+  it("keeps an aggregate's reading of a scalar written as an expression", () => {
+    assert.deepEqual(answer(`=SUM(RAND()&"x",IF(RAND()<2,A1,A2))`), "#VALUE!");
+    assert.deepEqual(answer("=SUM(RAND()>-1,IF(RAND()<2,A1,A2))"), 2);
+  });
+
+  it("keeps main's order where a sampler is handed by name or bound past a later LET name", () => {
+    ["SUM(RAND()*0,REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,A2))", "SUM(RAND()*0,LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,A2))"].forEach((formula) =>
+      assert.deepEqual(answer(`=${formula}`), 1, formula),
+    );
   });
 
   it("takes no draw a call failing first leaves unread", () => {
@@ -75,11 +85,15 @@ describe("decisionSpans", () => {
       "SUM(IFERROR(LEFT(NA(),RAND()),0),IF(RAND()<0.5,A1,B1))",
       "SUM(RANDBETWEEN(1,ROWS(LHS(1,3))),IF(RAND()<0.5,A1,B1))",
       "LEFT(RAND(),1)+IF(RAND()<0.5,A1,B1)",
+      `SUM(RAND()&"x",IF(RAND()<0.5,A1,B1))`,
+      "SUM(-RAND(),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND()*0,REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND()*0,LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
     ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
   });
 
   it("holds an inner decision alone where the choice around it draws too", () => {
-    assert.deepEqual(held("IF(RAND()+IF(RAND()<0.5,A1,A2)<2,B1,B2)"), ["IF(RAND()<0.5,A1,A2)"]);
+    assert.deepEqual(held("SUM(RAND(),IF(RAND()+IF(RAND()<0.5,A1,A2)<2,B1,B2))"), ["IF(RAND()<0.5,A1,A2)"]);
   });
 
   it("holds no direct draw where a value held ahead is read, an earlier pass having drawn first", () => {

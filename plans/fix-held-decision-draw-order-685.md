@@ -10,21 +10,24 @@ order written; the `LET` form binding the draws in written order answers otherwi
 ## Change
 
 `decisionSpans` also returns the direct draw (`RAND`, `RANDBETWEEN`, `RANDARRAY` whose arguments draw nothing) the
-formula reads before anything else (`leadingDraw`): signs and brackets aside, through the first argument of SUM,
-PRODUCT, MAX, MIN, AVERAGE and ABS, which read it first as a value. Nothing ahead of it can fail and leave it unread.
-It is held only when the formula, that draw and the held decisions written as 0, draws nothing else, and reads no
-value held by an earlier pass. `withDecisionsHeld` holds its value as LET binds it, ahead of the deciders.
+formula reads before anything else (`leadingDraw`): written first, signs and brackets aside, or the whole first
+argument of SUM, PRODUCT, MAX, MIN, AVERAGE or ABS written there, through such calls. A draw inside an expression in
+that argument is not taken, so the aggregate's reading of a scalar stays. It is held only when the formula, that draw
+and the held decisions written as 0, draws nothing else by `drawsNothing`, mentions no sampler name (a handed or
+shadowed sampler escapes `drawsNothing`), and reads no value held by an earlier pass. `withDecisionsHeld` holds its
+value as LET binds it, ahead of the deciders.
 
 Any other formula keeps main's holding, decisions alone.
 
 Dropping the hold instead (this PR's first form) took the decision back to before #604: a decider drawn per element
 of an array, a blank pick read as `#VALUE!`. Holding every direct draw read before the last decision (second form) also
-held draws a call failing first leaves unread (`LEFT(NA(),RAND())`), and missed draws a residual scan could not see.
+held draws a call failing first leaves unread (`LEFT(NA(),RAND())`), and missed draws a residual scan could not see. A draw inside an aggregate's argument
+expression (third form) changed how the aggregate reads a scalar (`SUM(RAND()&"x",…)`).
 
 ## Tests
 
 - `tests/engine/test_heldDecisionDrawOrder.ts` (new): the issue's rows and their siblings (operand, an array decider,
-  INDEX around the choice, broadcast over an array, ISBLANK) against `LET` in written order, answer from the engine's
+  INDEX around the choice, ISBLANK, RANDARRAY) against `LET` in written order, answer from the engine's
   stream and draw count; each differs on main. Held alone where it comes first or only alike calls precede it;
   `decisionSpans` over the rule's cases, each fail-closed row with a leading `RAND()` it must not hold.
 - `tests/engine/test_drawnDecisionHeld.ts`: rows with a `RAND()` written before the decision compared with `LET`
