@@ -95,6 +95,24 @@ describe("a catcher with a drawn first argument as a range end", () => {
   });
 });
 
+describe("a catcher beside `:` among other calls", () => {
+  const rows = [[1], [2], [3]];
+
+  it("keeps a draw written to its left in its turn", () => {
+    const formula = "=RAND()+SUM(IFERROR(RAND()/0,A1):A3)";
+    assert.deepEqual(
+      withScriptedDraws([0.3, 0.8], () => valueBelow(rows, formula)),
+      { answer: 6.3, draws: 2 },
+    );
+  });
+
+  it("lets an INDEX range end beside it answer as the range it names", () => {
+    ["=ROW(A1:INDEX(A1:A3,2))+ISERROR(SUM(IFERROR(TODAY(),A1):A2))", "=ROW(A1:A2)+ISERROR(SUM(IFERROR(TODAY(),A1):A2))"].forEach((formula) =>
+      assert.deepEqual(spilledColumnBeside(formula, rows), [2, 3], formula),
+    );
+  });
+});
+
 describe("a catcher beside `:` left to its own reading, as on main", () => {
   it("leaves a catcher whose removal would let another reference call be read out of its turn", () => {
     const rows = [[1], [2], [3]];
@@ -120,6 +138,22 @@ describe("a catcher beside `:` left to its own reading, as on main", () => {
       ["=SUM(IFERROR(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#VALUE!"],
       ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#DIV/0!"],
     ].forEach(([formula = "", answer]) => assert.equal(drawsWhile(formula).answer, answer, formula));
+  });
+
+  it("leaves a catcher spaced from its bracket, which is no call", () => {
+    const rows = [[1], [2], [3]];
+    [
+      ["=SUM(A1:IFERROR (RAND()/0,A2))", "#NAME?"],
+      ["=SUM(A1:IFERROR (RAND(),A2))", "#NAME?"],
+      ["=SUM(A1:IFNA (RAND()*NA(),A2))", "#N/A"],
+      ["=SUM(A1:IFNA (RAND(),A2))", "#NAME?"],
+    ].forEach(([formula = "", answer]) =>
+      assert.deepEqual(
+        withScriptedDraws([0.3], () => shown(valueBelow(rows, formula))),
+        { answer, draws: 1 },
+        formula,
+      ),
+    );
   });
 
   it("leaves a fallback of several cells to the call's own reading, its spill kept and its draw taken once", () => {

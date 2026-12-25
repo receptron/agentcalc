@@ -16,9 +16,14 @@ function the engine does not know (`BOGUS()`, caught as #NAME?), so those answer
 is calculated once, ahead, as `resolveChoiceRanges` already decides a drawn IF or CHOOSE beside `:`. It is read ahead
 only where `readsCallAhead` (choiceRanges.ts) permits, the check a chosen OFFSET or INDIRECT already passes apart from
 its own draws: the call stands in no argument read only when needed (`heldBackPositions`, such as XLOOKUP's or FILTER's
-fallback), holds no reference call that does, and the formula's other reference calls may be read ahead once it is
+fallback), no other reference call is held back, and the formula's other reference calls may be read ahead once it is
 gone. Anywhere else it is left to its own reading, when the piece holding it is evaluated, so removing it keeps no
-other reference call from its turn (Codex round 6). Where the
+other reference call from its turn (Codex round 6). Where anything else in the formula draws, that check refuses, so
+the catcher is decided when its piece is evaluated and its draw keeps its written turn
+(`=RAND()+SUM(IFERROR(RAND()/0,A1):A3)` takes the left draw first, as LET binding the draws in written order does). A
+catcher spaced from its bracket (`IFERROR (`) is no call and is never read ahead. Removing a catcher read ahead can let
+an alike reference call beside it resolve earlier: `=ROW(A1:INDEX(A1:A3,2))+ISERROR(SUM(IFERROR(TODAY(),A1):A2))` now
+spills as the range `A1:A2` written in place does, where main answered #VALUE!. Where the
 range is never read (inside a call refused before its arguments are read, or beside an operand that already decides
 the range) both are still read ahead; that is filed as #719 for every choosing call.
 
@@ -49,12 +54,14 @@ answering #VALUE!, is filed as #712.
 
 - `tests/engine/test_catcherDrawnRangeEnd.ts`: the issue's rows answer as LET, with the same draws; a fallback holding
   a value passes on either side of `:`, and a nest draws once; in XLOOKUP's and FILTER's fallback it draws only where
-  that fallback is read. Those three tests fail on main. Three more pass on main and guard its answers and draws: where no
+  that fallback is read; a draw written to its left keeps its turn; an INDEX range end beside it answers as the range it
+  names. Those five tests fail on main. Three more pass on main and guard its answers and draws: where no
   reference is passed, the call draws once and answers the range end's error (dropping the error handoff turns it red);
   a nest draws once at each depth, with a cell or a range fallback (a fallback range read ahead turns it red); and a
   fallback holding a number past the doubles (#NUM!). A second group pins what is left to the call's own reading, as
-  on main: a catcher lifted over a table, and a fallback of several cells, whose spill an enclosing call keeps and
-  whose draw is taken once.
+  on main: a catcher lifted over a table; a fallback of several cells, whose spill an enclosing call keeps and whose
+  draw is taken once; a catcher spaced from its bracket (dropping the spacing check turns it red); and one whose
+  removal would let an XLOOKUP fallback's OFFSET or an INDEX range right of a `RAND()` draw out of its turn.
 - `test_passedReference.ts` also pins that nothing is passed where the call is held back or lifted over a table, and
   that the fallback is read once. Turning either back (the gate always open, a second read of the fallback) turns a test red.
 - `test_passedReference.ts`: the new form's unit cases. `test_passedReferenceReading.ts` now permits a drawn first
