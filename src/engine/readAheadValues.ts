@@ -63,6 +63,16 @@ export function enterReadAheadArgumentOf(cell: CellCoordinates | undefined, argu
   scopes.push({ cell, argument: comparable(argument), ...(handed ? { kept: handed } : {}) });
 }
 
+/** Carries the innermost scope, the same cell's, over to `to` when it is the reading of `from` and a reading rewrote
+ *  the call (an operand written as the reference it answers): the same occurrence, so what was kept for `from` is
+ *  kept for `to`, each key renamed by `rekey`. */
+export function carryReadAheadThroughRewrite(cell: CellCoordinates | undefined, from: string, to: string, rekey: (key: string) => string): void {
+  const scope = scopes.at(-1);
+  if (!cell || scope?.cell !== cell || scope.argument !== comparable(from)) return;
+  scope.argument = comparable(to);
+  if (scope.kept) scope.kept = new Map([...scope.kept].map(([key, queue]) => [rekey(key), queue]));
+}
+
 /** The key an argument is kept under: the call's name, the argument's place and every argument as written. */
 export const readAheadKey = (name: string, args: readonly string[], at: number): string =>
   [name.toUpperCase(), String(at), ...args.map((arg) => arg.trim())].join("\u0000");
