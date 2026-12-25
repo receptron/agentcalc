@@ -56,6 +56,10 @@ describe("sumOfSparseProducts", () => {
   it("is 0 when nothing is kept", () => assert.equal(sumOfSparseProducts([grid(4, 4, []), grid(4, 4, [])]), 0));
 });
 
+// One more kept cell than V8's Map holds, in a read of more places than any sheet.
+const PAST_MAP_LIMIT = 2 ** 24 + 1;
+const HUGE_SIZE = 2 ** 32;
+
 describe("keptPairs and firstErrorOf", () => {
   it("pairs the first read's kept cells with the second's at the same places", () => {
     assert.deepEqual(
@@ -75,6 +79,14 @@ describe("keptPairs and firstErrorOf", () => {
       ],
     );
     assert.deepEqual(keptPairs(grid(1, 9, []), grid(1, 9, [[0, 1]])), [[], []]);
+  });
+  it("pairs against a read keeping more cells than V8's Map size limit", () => {
+    const kept = Array.from({ length: PAST_MAP_LIMIT }, (_, place) => place);
+    const second = { size: HUGE_SIZE, places: kept, values: kept.map((place) => (place === 1 ? 2 : 1)) };
+    assert.deepEqual(keptPairs({ size: HUGE_SIZE, places: [0, 1], values: [1, 2] }, second), [
+      [1, 2],
+      [1, 2],
+    ]);
   });
   it("finds the first error of the reads in order, or none", () => {
     assert.equal(firstErrorOf([grid(1, 2, [[1, 1]]), grid(1, 2, [[0, NA_ERROR]])]), NA_ERROR);

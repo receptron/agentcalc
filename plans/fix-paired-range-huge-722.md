@@ -17,8 +17,10 @@ function pairing two lists through it. The covariances' blank-cell check read th
   `FORECAST*`, `COVAR`, `COVARIANCE.*`, `SPEARMAN`, `KENDALL`, `CORREL.TEST`, `PROB`, `ENTROPY`, `THEILSLOPES`,
   `SIEGELSLOPES`) reads such a reference by its stored cells.
 - The covariances' blank-cell check takes the first error of such a reference from its stored cells.
-- `keptPairs` indexes a read that keeps every place directly instead of through `cellAt`'s Map: a dense list of more
-  places than V8's Map size limit, still under the layout cap (`S!A1:XFD1025`), would otherwise throw.
+- `cellAt` (sparseCells.ts) no longer builds a Map of the kept places, which throws past V8's Map size limit: a
+  read keeping every place is indexed, any other is searched by its ascending places. A dense pair under the layout cap
+  (`S!A1:XFD1025`) and a stored read keeping more cells than that limit both reached the Map through `keptPairs`. Every
+  other `cellAt` caller (the criteria counts, the metric pairs, SUMPRODUCT's sparse path) gets the same lookup.
 
 ## Left out
 
@@ -30,7 +32,8 @@ is split to #736.
 
 A side that is not too large to lay out is read exactly as before and wrapped as every value at its own place. An
 old-against-new run of generated paired formulas on generated sheets gave identical answers; the permanent form is the
-`storedNumericPairs` property in `test_sparseProducts.ts`, against the previous rule over the lists read whole.
+`storedNumericPairs` property in `test_sparseProducts.ts`, against the previous rule over the lists read whole, and
+`cellAt`'s property in `test_sparseCells.ts`, against a Map of the kept places.
 
 ## Tests
 

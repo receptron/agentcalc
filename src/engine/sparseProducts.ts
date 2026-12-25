@@ -53,9 +53,5 @@ export function sumOfSparseProducts(grids: readonly SparseGrid[]): number | Spre
 /** The cells of both reads at the places the first keeps, in order: every pair that can hold a number
  *  on both sides. */
 export function keptPairs(first: SparseCells, second: SparseCells): [CellValue[], CellValue[]] {
-  return [[...first.values], first.places.map(placeReader(second))];
+  return [[...first.values], first.places.map(cellAt(second))];
 }
-
-/** The cell at each place; a read keeping every place is indexed, as a Map of its places can pass V8's size limit. */
-const placeReader = (cells: SparseCells): ((place: number) => CellValue) =>
-  cells.places.length === cells.size ? (place) => cells.values[place] ?? "" : cellAt(cells);
