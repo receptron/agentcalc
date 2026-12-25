@@ -45,7 +45,7 @@ const POLISHED_ROWS = [
   [0, 2, 5 * EDGE_TRIALS],
 ];
 // Codex's rows (successes, x1, x2, trials) whose x2 contrast of 2^-56 a merged group's rounded successes would erase,
-// and with a fifth group whose settled predictor rounds to a spurious x2 though every share is ½.
+// and with a fifth row whose settled predictor rounds to a spurious x2 though every share is ½.
 const HALF_ULP_SHARE = 2 ** -55;
 const ROUNDED_GROUP_ROWS = [
   [0, TINY_X, 0, HUGE_TRIALS],
@@ -79,7 +79,7 @@ const hiddenScoreRows = (scale: number): number[][] => [
   [5, TINY_X, scale, 8],
   [3, TINY_X, -scale, 8],
 ];
-// Codex's rows with −m and m successes beside the tiny x, whose shares divide to −0 and cancel in a group total.
+// Codex's rows with −m and m successes beside the tiny x: −m's share divides to −0, and the counts cancel in a total.
 const NEGATIVE_COUNT_ROWS = (tiny: number): number[][] => [
   [-tiny, TINY_X, HUGE_TRIALS],
   [HUGE_TRIALS, TINY_X, HUGE_TRIALS],
