@@ -3,25 +3,34 @@
 ## Problem
 
 `GLM`'s negative-binomial unit deviance was taken as 2·(y·ln(y/μ) − (y + 1/α)·ln((1 + αy)/(1 + αμ))). At large counts
-the two terms are each far larger than their difference, so the deviance was the rounding of those terms: #623's
-counts near 1e14 gave a different deviance at each unit of x, though the fits agree.
+with means near them the two terms are each far larger than their difference, so the deviance was the rounding of
+those terms: #623's counts near 1e14 gave a different deviance at each unit of x, though the fits agree.
 
 ## Fix
 
-With δ = y − μ and φ(t) = ln(1 + t) − t (`log1pmx`), the half deviance is exactly
+`src/engine/functions/nb-deviance-math.ts`, a pure function. With δ = y − μ, u = δ/(μ(1 + αy)), w = δ/(1 + αμ),
+v = αw and φ(t) = ln(1 + t) − t (`log1pmx`), half the deviance is exactly y·ln(1 + u) − ln(1 + v)/α, and also
+w·u − φ(v)/α + y·φ(u).
 
-δ²/(μ(1 + αy)(1 + αμ)) + y·φ(δ/(μ(1 + αy))) − φ(αδ/(1 + αμ))/α,
-
-whose terms do not cancel: the first and last are at least 0 and dominate, the middle one is smaller by a factor of
-about 1/(αy). A count of 0 keeps ln(1 + αμ)/α.
+- While u is at most 1 (means near their counts, or αy large) the second form's terms do not cancel and it is used.
+- Past that the logarithms are far apart and the first form is used directly.
+- ln(1 + u) and ln(1 + v) for u, v near −1 or past the doubles are the logarithms of 1 + u = y(1 + αμ)/(μ(1 + αy))
+  and 1 + v = (1 + αy)/(1 + αμ), formed as whole ratios; their logarithms are taken apart only where a ratio leaves
+  the doubles.
+- Divisions by α go through w (ln(1 + v)/α = w·ln(1 + v)/v), and products with α are formed in 1/α where α is large,
+  so neither a tiny nor a huge α overflows or loses the answer.
+- A count of 0 is −ln(1 + v)/α = ln(1 + αμ)/α by the same route.
 
 ## Verification
 
-- Scratch check against an 80-digit evaluation of the direct formula over generated (y, μ, α), from counts near 1 to
-  far past 1e14: the new form matches to a few ulps; the old one is off by orders of magnitude at large counts.
-- `tests/engine/test_glm.ts`: the rearranged form agrees with the direct one at small counts, is 2·ln(1 + αμ)/α at 0
-  and 0 at y = μ; #623's deviance is the same in every unit of x (red on main).
+- `tests/tools/generate_nb_deviance_reference.py` (mpmath) writes the half deviance over counts from 1e-20 to 1e300,
+  means from far below to far above them and α from 1e-300 to 1e308, leaving out answers below the normal doubles; and
+  the deviance of a log-link fit to counts near 1e14 solved at that precision.
+- `tests/engine/test_nbDeviance.ts`: the function against the first fixture, the family's deviance as twice it, 0 at
+  y = μ, and `GLM`'s deviance against the second in several units of x.
+- Mutations that each go red: the direct formula; the ratio of sides formed with α where α is large; dividing by α
+  directly; ln(1 + u) by `log1p` everywhere; the split used past u = 1.
 
 ## Not in scope
 
-The negative binomial's log-likelihood at such counts cancels in its ln Γ terms the same way; filed separately.
+The negative binomial's log-likelihood at such counts cancels in its ln Γ terms the same way: #674.

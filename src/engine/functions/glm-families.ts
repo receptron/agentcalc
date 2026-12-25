@@ -6,7 +6,7 @@
  */
 
 import { binomialLogTerm, deviance as bd0, poissonLogTerm } from "./binomialTerm";
-import { log1pmx } from "./log1pmx";
+import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
 import { logGamma } from "./special-functions";
@@ -87,17 +87,6 @@ const binomial: Family = {
   // ln C(n, ny) μ^(ny) (1 − μ)^(n − ny) by the saddle point: ln Γ of n would cancel away past a million trials.
   logLikelihood: (y, mean, weight) => binomialLogTerm(weight * y, weight, mean, 1 - mean),
 };
-
-/** Half the negative binomial's unit deviance, y·ln(y/μ) − (y + 1/α)·ln((1 + αy)/(1 + αμ)), as
- *  δ²/(μ(1 + αy)(1 + αμ)) + y·φ(δ/(μ(1 + αy))) − φ(αδ/(1 + αμ))/α with δ = y − μ and φ(t) = ln(1 + t) − t: the two
- *  logarithms nearly cancel at large counts, and these terms do not. */
-function negativeBinomialHalfDeviance(y: number, mean: number, alpha: number): number {
-  if (y === 0) return Math.log1p(alpha * mean) / alpha;
-  const residual = y - mean;
-  const [outcomeSide, meanSide] = [1 + alpha * y, 1 + alpha * mean];
-  const leading = ((residual / mean) * (residual / outcomeSide)) / meanSide;
-  return leading + y * log1pmx(residual / (mean * outcomeSide)) - log1pmx((alpha * residual) / meanSide) / alpha;
-}
 
 /** The negative binomial family with variance μ + αμ², α fixed. */
 function negativeBinomial(alpha: number): Family {
