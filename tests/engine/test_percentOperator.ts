@@ -35,8 +35,10 @@ describe("percentAsDivision", () => {
     assert.equal(percentAsDivision("'A'!A1+'B''s'!B1%"), "'A'!A1+('B''s'!B1/100)");
   });
 
-  it("applies each % of a run in turn", () => {
-    assert.equal(percentAsDivision("10%%"), "((10/100)/100)");
+  it("applies a run of % as one bracket dividing by 100 once per %, left to right", () => {
+    assert.equal(percentAsDivision("10%%"), "(10/100/100)");
+    assert.equal(percentAsDivision("2^50%%%"), "2^(50/100/100/100)");
+    assert.equal(percentAsDivision("10% %"), "((10/100)/100)");
   });
 
   it("drops the space between an operand and its %", () => {

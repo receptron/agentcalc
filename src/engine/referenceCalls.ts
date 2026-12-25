@@ -19,6 +19,8 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
+import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
 const INDEX_AREA_ARGUMENT = 3;
@@ -119,13 +121,30 @@ export function holdsOffsetOfCalculation(text: string): boolean {
 /** How OFFSET's reference is read for the error it is. Read ahead, OFFSET follows only an INDEX call to
  *  its reference, so any other call that may name one (`IF(TRUE,C1)`) is left to OFFSET's own reading
  *  rather than evaluated to the value of the cell it names; a draw is not evaluated ahead either. */
-const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context)): RangeReading => ({
-  referenceOf: (arg) => indexCallReference(arg, context, "area"),
+const offsetReading = (context: EvaluatorContext, evaluate: RangeRead = (arg) => tableValueOf(arg, context), noted: NotedBase = {}): RangeReading => ({
+  referenceOf: (arg) => notedBase(noted, arg, indexCallReference(arg, context, "area")),
   decidedAhead: (arg) =>
     evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) && (!mayNameReference(arg) || indexCallReference(arg, context, "area") !== null),
   evaluate,
   sheetNames: context.sheetNames,
 });
+
+/** The reference an INDEX call written as OFFSET's base named when it was read for its error, and that call. */
+interface NotedBase {
+  text?: string;
+  reference?: string;
+}
+
+const notedBase = (noted: NotedBase, text: string, reference: string | null): string | null => {
+  if (reference !== null) Object.assign(noted, { text, reference });
+  return reference;
+};
+
+/** `referenceOf`, answering for the base its error check read with what that reading named: a base that draws draws once. */
+const takingNoted =
+  (noted: NotedBase, referenceOf: ReferenceOf): ReferenceOf =>
+  (text) =>
+    noted.reference !== undefined && stripOuterParens(text.trim()).trim() === noted.text ? noted.reference : referenceOf(text);
 
 /** How a range argument read ahead for its error is calculated: its value, a failure as the error it is. */
 export type RangeRead = (arg: string) => FormulaValue;
@@ -152,12 +171,12 @@ function tableValueOf(arg: string, context: EvaluatorContext): FormulaValue {
 }
 
 /** The error a reference function answers for an argument whose computed range fails, if any. */
-function rangeArgumentError(name: string, args: string[], context: EvaluatorContext, evaluate?: RangeRead): SpreadsheetError | undefined {
+function rangeArgumentError(name: string, args: string[], context: EvaluatorContext, evaluate?: RangeRead, noted?: NotedBase): SpreadsheetError | undefined {
   const failed = errorAtRangeArgument(
     name,
     args,
     () => undefined,
-    (arg) => computedRangeError(arg, offsetReading(context, evaluate)),
+    (arg) => computedRangeError(arg, offsetReading(context, evaluate, noted)),
   );
   return failed === undefined ? undefined : spreadsheetError(failed);
 }
@@ -166,15 +185,37 @@ function rangeArgumentError(name: string, args: string[], context: EvaluatorCont
  *  call answers is read through `referenceOf`. */
 function offsetReference(args: string[], context: EvaluatorContext, referenceOf?: ReferenceOf): string | SpreadsheetError {
   if (args.length < OFFSET_ARGS.min || args.length > OFFSET_ARGS.max) return VALUE_ERROR;
-  const failed = rangeArgumentError("OFFSET", args, context);
-  if (failed !== undefined) return failed;
-  const base = offsetBase(stripOuterParens(args[0] ?? ""), referenceOf);
+  // Read inline, scope included, rather than through a helper: a chain of OFFSET cells costs no more stack than it did.
+  const lifted = liftedIndexCall(args[0] ?? "");
+  const read: { base?: RangeBounds | SpreadsheetError | null } = {};
+  if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+  try {
+    const noted: NotedBase = {};
+    read.base =
+      rangeArgumentError("OFFSET", args, context, undefined, noted) ??
+      offsetBase(stripOuterParens(args[0] ?? ""), referenceOf && takingNoted(noted, referenceOf));
+  } finally {
+    if (lifted !== null) leaveReadAheadArgument();
+  }
+  const { base = null } = read;
   if (base === null || isSpreadsheetErrorValue(base)) return base ?? VALUE_ERROR;
   const [rows, cols, height, width] = [numberAt(args, 1, context, 0), numberAt(args, 2, context, 0), numberAt(args, 3, context), numberAt(args, 4, context)];
   const error = [rows, cols, height, width].find(isSpreadsheetErrorValue);
   if (error) return error;
   const moved = offsetBounds(base, { rows: numberOnly(rows) ?? 0, cols: numberOnly(cols) ?? 0, height: numberOnly(height), width: numberOnly(width) });
   return moved ? referenceText(moved) : REF_ERROR;
+}
+
+/** `base` without its brackets when it is one INDEX call lifting over its positions with an area written other than a
+ *  plain number, whose area its reading keeps (`liftedIndexReference`): OFFSET reads it in a scope of its own
+ *  (readAheadValues.ts), so the area its error check reads is the one it resolves. Null for anything else. */
+function liftedIndexCall(base: string): string | null {
+  const text = stripOuterParens(base).trim();
+  const open = text.indexOf("(");
+  if (!WHOLE_INDEX_CALL.test(text) || closingBracket(blankedLiterals(text), open) !== text.length - 1) return null;
+  const args = parseFunctionArgs(text.slice(open + 1, -1));
+  const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
+  return args.length >= 2 && liftsOverPositions(args) && area !== "" && !PLAIN_NUMBER.test(area) ? text : null;
 }
 
 /** INDIRECT(ref_text, [a1]) as the reference it names, or its error. */
@@ -230,6 +271,19 @@ function trimModeAt(args: string[], index: number, context: EvaluatorContext): T
   return trimModeOf(value) ?? VALUE_ERROR;
 }
 
+/** `trimModeAt` in a scope of its own, so a mode written like the range does not take what the range's reading kept. */
+function scopedTrimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
+  enterReadAheadArgument(context.currentCell, args[index] ?? "");
+  try {
+    return trimModeAt(args, index, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+/** A mode with no call in it (left out, or no `(` but in a quoted sheet name) can take nothing and needs no scope. */
+const callsNothing = (mode: string | undefined): boolean => mode === undefined || !mode.includes("(") || isSoleReference(mode.trim());
+
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
 const filledOn =
   (bounds: RangeBounds, context: EvaluatorContext) =>
@@ -238,7 +292,9 @@ const filledOn =
 
 /** TRIMRANGE's trim modes, rows then columns, or the first error of them. */
 export function trimRangeModes(args: string[], context: EvaluatorContext): [TrimMode, TrimMode] | SpreadsheetError {
-  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
+  // Chosen here, not in a helper, so a chain of cells through a mode that calls nothing costs no extra frame.
+  const rowMode = callsNothing(args[1]) ? trimModeAt(args, 1, context) : scopedTrimModeAt(args, 1, context);
+  const colMode = callsNothing(args[2]) ? trimModeAt(args, 2, context) : scopedTrimModeAt(args, 2, context);
   if (isSpreadsheetErrorValue(rowMode)) return rowMode;
   return isSpreadsheetErrorValue(colMode) ? colMode : [rowMode, colMode];
 }
@@ -325,12 +381,26 @@ function missingSheetChecked(
   return missingSheetBehindError(name, args, reference, (arg) => namesMissingSheet(arg, context.sheetNames)) === undefined ? reference : REF_ERROR;
 }
 
+/** area_num as a number or its error, 1 when left out, its value pushed to `areaRead`: taken from an
+ *  earlier reading of the same call by the same reader where there is one (readAheadValues.ts). */
+function areaNumberAt(args: string[], context: EvaluatorContext, areaRead: FormulaValue[]): number | SpreadsheetError | undefined {
+  const text = args[INDEX_AREA_ARGUMENT];
+  if (text === undefined || text.trim() === "") return numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
+  const value = takeReadAhead(context.currentCell, indexAreaKey(args))?.value ?? valueOf(text, context);
+  areaRead.push(value);
+  return numberOrError(scalarOf(value), context);
+}
+
+const indexAreaKey = (args: string[]): string => readAheadKey("INDEX", args, INDEX_AREA_ARGUMENT);
+const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
+
 /** The area INDEX(reference, row, [column], [area_num]) picks from: area_num's area of a union, the
  *  first when left out; its error, #VALUE! below 1 and #REF! past the last. Null for no reference. */
-function indexedReference(args: string[], context: EvaluatorContext): string | SpreadsheetError | null {
+function indexedReference(args: string[], context: EvaluatorContext, areaRead?: FormulaValue[]): string | SpreadsheetError | null {
   const areas = unionPieces(args[0] ?? "");
   if (areas === null || args.length > INDEX_MOST_ARGUMENTS) return null;
-  const areaNumber = numberAt(args, INDEX_AREA_ARGUMENT, context, 1);
+  // Called directly where nothing is kept, so a chain of cells costs no more stack than it did.
+  const areaNumber = areaRead === undefined ? numberAt(args, INDEX_AREA_ARGUMENT, context, 1) : areaNumberAt(args, context, areaRead);
   if (areaNumber === undefined || isSpreadsheetErrorValue(areaNumber)) return areaNumber ?? null;
   const area = Math.trunc(areaNumber);
   if (area < 1) return VALUE_ERROR;
@@ -345,16 +415,30 @@ export type IndexPick = "cell" | "area";
  *  element by element, values rather than a reference. */
 const liftsOverPositions = (args: string[]): boolean => args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()));
 
+/** INDEX lifting over its positions, taken element by element: only the error its area answers, else null. A written
+ *  area is calculated again there, so its reading, an error too, is kept for that calculation to take; a plain number is not. */
+function liftedIndexReference(args: string[], context: EvaluatorContext): SpreadsheetError | null {
+  const areaRead = PLAIN_NUMBER.test((args[INDEX_AREA_ARGUMENT] ?? "").trim()) ? undefined : [];
+  const reference = indexedReference(args, context, areaRead);
+  areaRead?.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value, `INDEX(${args.join(",")})`));
+  return reference === null || isSpreadsheetErrorValue(reference) ? reference : null;
+}
+
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
  *  of a written reference; null when it does not (a table, an array), so the call is left as written. */
 const indexReference = (args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null =>
-  missingSheetChecked("INDEX", args, pickedIndexReference(args, context, pick), context);
+  missingSheetChecked(
+    "INDEX",
+    args,
+    args.length >= 2 && liftsOverPositions(args) ? liftedIndexReference(args, context) : pickedIndexReference(args, context, pick),
+    context,
+  );
 
 function pickedIndexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
   const reference = indexedReference(args, context);
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
-  if (!bounds || args.length < 2 || liftsOverPositions(args)) return null;
+  if (!bounds || args.length < 2) return null;
   const [first, second] = [numberAt(args, 1, context, 0), numberAt(args, 2, context)];
   const error = [first, second].find(isSpreadsheetErrorValue);
   if (error) return error;
@@ -438,7 +522,9 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names, innermost first
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. A TRIMRANGE call that is the whole formula reads its range through `readWholeRange`. */
-export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
+export function resolveReferenceCalls(writtenFormula: string, context: EvaluatorContext, referenceOf?: ReferenceOf, readWholeRange?: RangeRead): string {
+  // A fallback surely left unread is not read ahead: its draws are not taken (drawingFallback.ts).
+  const formula = context.unreadFallbacksAsBase?.(writtenFormula) ?? writtenFormula;
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
@@ -475,7 +561,7 @@ export const answersAlikeAhead = (text: string): boolean => answersAlikeReadAhea
 
 /** Whether `text` (`blanked` its literal-blanked text) answers alike however often it is read: it calls nothing that
  *  answers anew and hands no such function to a helper by name. */
-const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
+export const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
   evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && !handsAnewByName(blanked);
 
 /** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the

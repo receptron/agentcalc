@@ -7,25 +7,22 @@
 
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isRangeNumber } from "../numericCoercion";
-import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { fitRegression, linestTable, regressionData, type RegressionData } from "./linest-math";
-import { fitGrids, gridArg, type FitGrids } from "./linest";
+import { fitRegression, isOversizedTable, linestTable, regressionData, type RegressionData, type TableRead } from "./linest-math";
+import { fitGrids, tableRead, type FitGrids } from "./linest";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { influenceTable } from "./ols-influence-math";
 import { defaultNames, olsSummary, withoutHeader, type OlsFit } from "./ols-math";
 import { asRegressionFailure } from "./regressionFailure";
 import { covarianceChoice, type CovarianceChoice } from "./robust-covariance-args";
 import { designOf, robustLinestTable } from "./robust-covariance-math";
-import { booleanArg, isLeftOut } from "./table-args";
+import { booleanArg } from "./table-args";
 import { varianceInflation } from "./vif-math";
 
 /** const or has_header, an error read as #VALUE!, as LINEST reads its flags. */
 const flagArg = (args: string[], context: FunctionContext, index: number, fallback: boolean): boolean | SpreadsheetError =>
   asRegressionFailure(booleanArg(args, context, index, fallback));
-
-export const optionalGrid = (args: string[], context: FunctionContext, index: number): CellValue[][] | null =>
-  isLeftOut(args, index) ? null : gridArg(requiredArg(context, args, index), context);
 
 export interface OlsData {
   data: RegressionData;
@@ -41,7 +38,8 @@ export interface OlsData {
 export function olsData(args: string[], context: FunctionContext, headerAt: number | null, constAt = 2): OlsData | SpreadsheetError {
   const hasHeader = headerAt === null ? false : flagArg(args, context, headerAt, false);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const grids = fitGrids(args, context);
+  const grids = fitGrids(args, context, hasHeader);
+  if (isSpreadsheetErrorValue(grids)) return grids;
   const read = hasHeader ? withoutHeader(grids.yGrid, grids.xGrid) : { ...grids, yName: "", names: null };
   const data = regressionData(read.yGrid, read.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;
@@ -59,7 +57,10 @@ function olsFit({ data, withConstant, yName, names }: OlsData, choice: Covarianc
   const fit = fitRegression(scaled.data, withConstant);
   const classic = linestTable(fit, scaled.data, true);
   const { robust, normal } = choice;
-  const table = unscaledTable(robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), robust) : classic, scaled);
+  const table = unscaledTable(
+    robust ? robustLinestTable(classic, fit, designOf(scaled.data, withConstant), { kind: "refit", ys: scaled.data.ys }, robust) : classic,
+    scaled,
+  );
   const summarised = { table, residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant, yName, names };
   return normal ? { ...summarised, normal } : summarised;
 }
@@ -84,8 +85,10 @@ const residualsHandler: FunctionHandler = (args, context) => {
   return read.data.byRows ? [residuals] : residuals.map((residual) => [residual]);
 };
 
-/** known_x's columns as numbers; a cell that is not a number, an error included, is #VALUE!. */
-function numberColumns(grid: CellValue[][]): number[][] | SpreadsheetError {
+/** known_x's columns as numbers; a cell that is not a number, an error included, is #VALUE!, and a table too large to
+ *  lay out #NUM!, the layout cap. */
+function numberColumns(grid: TableRead): number[][] | SpreadsheetError {
+  if (isOversizedTable(grid)) return NUM_ERROR;
   if (!grid.flat().every(isRangeNumber)) return VALUE_ERROR;
   return Array.from({ length: grid[0]?.length ?? 0 }, (_, column) => grid.map((row) => toNumber(row[column] ?? "")));
 }
@@ -98,7 +101,7 @@ const influenceHandler: FunctionHandler = (args, context) => {
 
 // VIF(known_x): one factor per column of known_x, in a row beneath them.
 const vifHandler: FunctionHandler = (args, context) => {
-  const columns = numberColumns(gridArg(requiredArg(context, args, 0), context));
+  const columns = numberColumns(tableRead(requiredArg(context, args, 0), context));
   return isSpreadsheetErrorValue(columns) ? columns : [varianceInflation(columns)];
 };
 

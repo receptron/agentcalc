@@ -7,11 +7,12 @@ import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } fr
 import {
   type ReadAhead,
   emptyArgumentError,
-  errorOfArgument,
+  errorReadOnce,
   rangeReadingOf,
   readAheadFirst,
   refusesLogicalAhead,
   resolutionRangeRead,
+  settlingTests,
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
@@ -45,6 +46,7 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
+import { keepsReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -73,6 +75,7 @@ import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
+import { settlingRangeError } from "./rangeSettlement";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
@@ -81,10 +84,12 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
+import { operandsSpreadingDraws } from "./drawnOperands";
 import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
 import type { EvaluatorContext } from "./evaluatorContext";
+import { evaluatedWithDecisionsHeld } from "./decisionsHeld";
 import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm } from "./evaluatorFormReading";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
@@ -100,6 +105,17 @@ function overArrayCall(funcName: string, argsStr: string, formula: string, conte
   return rewritten === undefined ? null : rewritten(liftedCall(funcName, argsStr, formula, context));
 }
 
+/** An argument's value as a reading ahead already calculated it for this call (readAheadValues.ts), else calculated. */
+function readAheadOr(funcName: string, args: string[], context: EvaluatorContext): (text: string) => FormulaValue {
+  const calculated = failureAsValue(context.evaluateFormula);
+  return (text) => {
+    // The argument calculated is the last written so (INDEX's area, MATCH's match type), when two are written alike.
+    const at = args.findLastIndex((arg) => arg.trim() === text.trim());
+    const taken = takeReadAhead(context.currentCell, readAheadKey(funcName, args, at));
+    return taken === undefined ? calculated(text) : taken.value;
+  };
+}
+
 function liftedCall(funcName: string, argsStr: string, formula: string, context: EvaluatorContext): LiftedCall {
   const onKnownSheets = (text: string): boolean =>
     namesOnlyKnownSheets(text, (sheet) => context.sheetNames !== undefined && sheetNameMatching(context.sheetNames, sheet) !== null);
@@ -107,7 +123,8 @@ function liftedCall(funcName: string, argsStr: string, formula: string, context:
     name: funcName,
     args: parseFunctionArgs(argsStr),
     liftsAt: (place) => argumentArrayOperands(formula, CALL_NAMES, [place]).length > 0,
-    evaluate: failureAsValue(context.evaluateFormula),
+    // Only where a value is kept, so a calculation with none costs no more stack than it did.
+    evaluate: keepsReadAhead(context.currentCell) ? readAheadOr(funcName, parseFunctionArgs(argsStr), context) : failureAsValue(context.evaluateFormula),
     writableAsValue: (text) => keepsOperand(text) && onKnownSheets(text),
     onKnownSheets,
   };
@@ -214,6 +231,12 @@ export function evaluateKeepingBlanks(writtenFormula: string, context: Evaluator
   return named === writtenFormula ? evaluateNamed(named, context) : oneLevelDeeper(() => evaluateNamed(named, context));
 }
 
+/** `evaluateKeepingBlanks` in `context`. */
+const keepingBlanksIn =
+  (context: EvaluatorContext) =>
+  (formula: string): FormulaValue =>
+    evaluateKeepingBlanks(formula, context);
+
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
@@ -222,6 +245,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const inlined = withIsOmittedAnswered(withFunctionValuesWritten(sheetOnce));
   // A function's name written alone is the function as a value, which a cell cannot show (Excel's #CALC!).
   if (isBareFunctionName(inlined, isFunctionValueName)) return CALC_ERROR;
+  // A choice decided by a draw is decided once, ahead of the rest, as an outer LET binds it (heldDecisions.ts).
+  const held = evaluatedWithDecisionsHeld(inlined, context, keepingBlanksIn(context));
+  if (held !== null) return held;
   // OFFSET and INDIRECT name a reference: each call is replaced by it before anything reads the formula.
   // A TRIMRANGE call that is the whole formula keeps the range its resolution read, for the call's own reading.
   const ranges = new Map<string, FormulaValue>();
@@ -304,28 +330,26 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
       const reading = rangeReadingOf(context, ranges);
+      const earlierError = errorReadOnce(liftKept, ranges);
+      // A drawing range argument settled where it is read is written into `args` as what it read as.
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
-        (arg) => errorOfArgument(arg, liftKept),
-        (arg, place) =>
+        earlierError,
+        settlingRangeError(normalizedFuncName, args, { evaluator: context, tests: settlingTests(reading) }, earlierError, (arg, place) =>
           computedRangeError(arg, reading, () =>
-            readsFirstAt(
-              normalizedFuncName,
-              args,
-              place,
-              (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-              (earlier) => errorOfArgument(earlier, liftKept),
-            ),
+            readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
+        ),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
         throw propagatedError(rangeError);
       }
-      const readers = withComputedRanges(context, ranges, drawnArgumentKeys(normalizedFuncName, args));
+      const drawnKeys = drawnArgumentKeys(normalizedFuncName, args);
+      const readers = withComputedRanges(context, ranges, drawnKeys);
       const readAhead: ReadAhead = new Map();
-      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead)) {
+      if (refusesLogicalAhead(normalizedFuncName, args, readers, readAhead, drawnKeys)) {
         refuseMissingSheetBehind(normalizedFuncName, args, VALUE_ERROR, failsWhole);
         return VALUE_ERROR;
       }
@@ -397,7 +421,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   if (operands.length > 0) {
     const withReferences = referencedOperands(formula, operands, context);
     if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
-    return evaluateOverArrays(formula, operands, context);
+    return evaluateOverArrays(
+      formula,
+      operandsSpreadingDraws(formula, CALL_NAMES, (name) => functionRegistry.isBuiltIn(name)),
+      context,
+    );
   }
 
   // Handle simple arithmetic expressions with cell references

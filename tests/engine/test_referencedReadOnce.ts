@@ -160,8 +160,9 @@ const MIXED_COLUMN = [1, "=SUBTOTAL(9,A1)", 3, "", true, "text", "=1/0"];
 
 describe("AGGREGATE's functions 1 to 13 read a reference the same in either place", () => {
   [
-    ["9,0", "A1", "IF(RAND()<2,A2,0)", 2],
-    ["2,6", "A1", "IF(RAND()<2,A4:A7,0)", 2],
+    ["9,0", "A1", "IF(TRUE,A2,0)", 1],
+    ["9,0", "A1", "IF(RAND()<2,A2,0)", 1],
+    ["2,6", "A1", "IF(RAND()<2,A4:A7,0)", 1],
     ["9,4", "A1", "IFERROR(NA(),(A1,A3))", "#VALUE!"],
     ["9,4", "A1", "IFNA(NA(),(A1,A3))", "#VALUE!"],
   ].forEach(([leading, first, second, expected]) => {

@@ -46,6 +46,9 @@ import { alignedIndex, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
+import { decisionSpans, withDecisionsHeld } from "../heldDecisions";
+import { decisionReader } from "../decisionReader";
+import { mayHoldDecisions } from "../heldDecisionVeto";
 
 const HELD_VALUE_CALL = /^\s*LET\.VALUE\(\s*\d+\s*\)\s*$/i;
 
@@ -77,6 +80,14 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
     holdings.forEach((number) => heldValues.delete(number));
   }
 }
+
+/** `calculate`'s answer given the texts standing for `values` (as LET writes a name bound to each), released after. */
+export const withValuesHeld = (values: FormulaValue[], calculate: (texts: string[]) => FormulaValue): FormulaValue =>
+  withHoldings((holdings) => calculate(values.map((value) => hold(value, holdings))));
+
+/** `calculate`'s answer given a way to hold a value as the text standing for it, each value held released after. */
+export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue) => string) => FormulaValue): FormulaValue =>
+  withHoldings((holdings) => calculate((value) => hold(value, holdings)));
 
 // LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held).
 const heldValueHandler: FunctionHandler = (args, context) => heldValues.get(Number(requiredArg(context, args, 0))) ?? REF_ERROR;
@@ -117,14 +128,31 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (named !== null) return { name, text: named };
   // A union stays as written, so a function reading it area by area still sees each area.
   if (isSoleReference(written) || (unionPieces(written)?.length ?? 0) > 1) return { name, text: written.trim() };
+  // A choice among functions is bound as written below, so its decision is not drawn here.
+  const decided = choosesCallables(written, isFunctionValueName) ? written : withDecisionHeld(written, context, holdings);
   // So does a union a call answers (`LET(x, IF(c, (A1,B1), A2), SUM(x))`), its condition evaluated once.
-  const union = writesUnion(written) ? unionAnsweredBy(written, (text) => valueOf(text, context)) : null;
+  const union = writesUnion(decided) ? unionAnsweredBy(decided, (text) => valueOf(text, context)) : null;
   if (union !== null) return { name, text: union.trim() };
-  const reference = boundReference(written, context);
+  const reference = boundReference(decided, context);
   if (reference !== null) return { name, text: reference };
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
-  return { name, text: hold(shapedValueOf(written, context), holdings) };
+  return { name, text: hold(shapedValueOf(decided, context), holdings) };
+}
+
+/** `written` with the drawn decisions it reads before answering held (heldDecisions.ts), so a choice of references is
+ *  decided once and binds the reference it chooses; `written` itself when it has none. */
+function withDecisionHeld(written: string, context: FunctionContext, holdings: Holdings): string {
+  if (!mayHoldDecisions()) return written;
+  const reader = decisionReader(context.sheetNames);
+  const holding = {
+    evaluate: (text: string) => shapedValueOf(text, context),
+    hold: (value: FormulaValue) => hold(value, holdings),
+    reference: (text: string) => boundReference(text, context),
+  };
+  const spans = decisionSpans(written, reader);
+  // A decision whose decider held one of these is found on the next pass, as the evaluator finds it on re-entry.
+  return spans.length === 0 ? written : withDecisionHeld(withDecisionsHeld(written, spans, reader, holding), context, holdings);
 }
 
 /** The one reference a call bound answers (`INDEX(A1:A5,3)`, `IF(c,A3)`), so the name stands for it as

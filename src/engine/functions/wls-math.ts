@@ -3,15 +3,17 @@
  * are multiplied by √w and fitted by LINEST's own least squares, the constant's column being √w, so
  * the coefficients and standard errors are those of the whitened fit; r² and F come from the weighted
  * sums of squares, about the weighted mean with a constant (Σ w y² without one), and Durbin-Watson from
- * the whitened residuals, as statsmodels' summary computes them.
+ * the whitened residuals, as statsmodels' summary computes them. A robust covariance's exact scores refit the
+ * unwhitened data with the weights, so no whitened product rounds before them.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { fitRegression, linestTable, type Regression, type RegressionData } from "./linest-math";
-import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
+import { scaledRegression, unscaledFit, unscaledTable, type ScaledRegression } from "./linestScale";
 import type { OlsFit } from "./ols-math";
 import { scaleExponent, scaledBy } from "./pairScale";
+import type { ScoreSource } from "./exact-scores-math";
 import { designOf, robustLinestTable, type RobustCovariance } from "./robust-covariance-math";
 import { dot } from "./projection";
 import { withinUnitInterval } from "./unitInterval";
@@ -67,6 +69,13 @@ function weightedTable(table: CellValue[][], fit: Regression, ys: readonly numbe
   return [table[0] ?? [], table[1] ?? [], pad([rSquared, sey ?? NUM_ERROR]), pad([f, df ?? NUM_ERROR]), pad([ssreg, ssresid])];
 }
 
+/** The exact scores' source: the design, y and weights as given, each column and y read at the power of two its
+ *  whitened one was scaled by, so no unwhitened value rounds on the way. */
+function weightedSource(data: RegressionData, weights: readonly number[], withConstant: boolean, scaled: ScaledRegression): ScoreSource {
+  const powers = withConstant ? [0, ...scaled.xExponents] : scaled.xExponents;
+  return { kind: "weighted", design: designOf(data, withConstant), powers, ys: data.ys, unitsPower: scaled.yExponent, weights };
+}
+
 /** The weighted fit OLS's summary lays out: the table at the data's own scale and the whitened residuals;
  *  with `robust`, its standard errors and F from that covariance of the whitened fit. */
 export function weightedFit(
@@ -79,6 +88,8 @@ export function weightedFit(
   const scaled = scaledRegression({ ...data, ys: times(data.ys, roots), columns: data.columns.map((column) => times(column, roots)) });
   const fit = fitRegression(scaled.data, withConstant, roots);
   const weighted = weightedTable(linestTable(fit, scaled.data, true), fit, scaled.data.ys, roots);
-  const table = robust ? robustLinestTable(weighted, fit, designOf(scaled.data, withConstant, roots), robust) : weighted;
+  const robustTable = (covariance: RobustCovariance): CellValue[][] =>
+    robustLinestTable(weighted, fit, designOf(scaled.data, withConstant, roots), weightedSource(data, weights, withConstant, scaled), covariance);
+  const table = robust ? robustTable(robust) : weighted;
   return { table: unscaledTable(table, scaled), residuals: unscaledFit(fit, scaled).residuals, kept: fit.kept, withConstant };
 }

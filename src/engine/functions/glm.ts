@@ -11,8 +11,12 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
 import { fitGlm, glmRows, type GlmModel } from "./glm-math";
-import { gridArg } from "./linest";
+import { tableRead } from "./linest";
+import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
+import { nearOneExponent } from "./pairScale";
+import { observedFor } from "./glm-observed-math";
+import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg } from "./table-args";
@@ -27,15 +31,21 @@ function modelArg(args: string[], context: FunctionContext, name: FamilyName, al
   const linkName = wordArg(args, context, 3, LINK_NAMES, family.links[0] ?? "identity");
   if (isSpreadsheetErrorValue(linkName)) return linkName;
   if (!family.links.includes(linkName)) return VALUE_ERROR;
-  return { family, link: LINKS[linkName], mleScale: name === "gaussian" && linkName === "identity" };
+  return {
+    family,
+    link: LINKS[linkName],
+    mleScale: name === "gaussian" && linkName === "identity",
+    observed: observedFor(name, linkName, alpha),
+    concave: linkName === "identity" && (name === "binomial" || name === "poisson"),
+  };
 }
 
 /** The binomial's trials: one per y as weights are read, one number for every y, or 1s when left out. */
 function trialsArg(args: string[], context: FunctionContext, read: OlsData): number[] | SpreadsheetError {
   const ones = read.data.ys.map(() => 1);
   if (isLeftOut(args, PARAMETER_AT)) return ones;
-  const grid = gridArg(requiredArg(context, args, PARAMETER_AT), context);
-  if (grid.length !== 1 || grid[0]?.length !== 1) return weightsArg(args, context, read, PARAMETER_AT, grid);
+  const grid = tableRead(requiredArg(context, args, PARAMETER_AT), context);
+  if (isOversizedTable(grid) || grid.length !== 1 || grid[0]?.length !== 1) return weightsArg(args, context, read, PARAMETER_AT, grid);
   const only = grid[0]?.[0];
   if (isSpreadsheetErrorValue(only)) return only;
   const trials = optionalNumberArg(args, withTableRead(context, args[PARAMETER_AT] ?? "", grid), PARAMETER_AT, 1);
@@ -71,9 +81,12 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant);
+  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
   const glmData = { ...observed, design: data.design };
-  const fit = fitGlm(glmData, model);
+  const columns = [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns];
+  const saturation = { successes: read.data.ys, trials, columns, exponents };
+  const saturating = name === "binomial" && model.link === LINKS.identity;
+  const fit = fitGlm(glmData, saturating ? { ...model, saturatedNear: (beta) => saturatedCandidate(saturation, beta, read.withConstant) } : model);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, glmRows(model, glmData, fit));
   return shown(table, summary, coefficientCount(read));

@@ -16,7 +16,7 @@ import {
 import { collectArgumentValues } from "./statistical";
 import { pairedHandler, pairsFrom, scalarArg } from "./statistical-analysis";
 import { defaultKnownXs, forecastLinear, populationCovariance, sampleCovariance, standardErrorOfEstimate, trendAt } from "./regression-math";
-import { fitDataError, fitGrids, gridRead, trendOverTable, type GridRead } from "./linest";
+import { fitDataError, fitGrids, gridReadUnlessOversized, isGridRead, trendOverTable, type GridRead } from "./linest";
 import { withTableRead } from "./tableReadServed";
 import { callParts } from "../unionCalls";
 import { isCellFreeChoice } from "../aggregateCalculated";
@@ -85,6 +85,7 @@ function trendAtOneX(args: string[], context: FunctionContext, newXRead: GridRea
 function trendAtNewX(args: string[], context: FunctionContext, newX: number | SpreadsheetError): FormulaValue {
   if (typeof newX !== "number") return newX;
   const grids = fitGrids(args, context);
+  if (isSpreadsheetErrorValue(grids)) return grids;
   const dataError = fitDataError(grids);
   if (dataError) return dataError;
   const knownYs = valuesOf(requiredArg(context, args, 0), grids.yGrid, context);
@@ -99,7 +100,8 @@ function trendAtNewX(args: string[], context: FunctionContext, newX: number | Sp
 const trendHandler: FunctionHandler = (args, context) => {
   const newXArg = args[2]?.trim();
   if (newXArg && decidesAhead(newXArg)) return trendAtNewX(args, context, asRegressionFailure(toScalarNumber(context.evaluateFormula(newXArg), context)));
-  const read = newXArg && context.getRangeGrid ? gridRead(newXArg, context) : null;
+  const read = newXArg && context.getRangeGrid ? gridReadUnlessOversized(newXArg, context) : null;
+  if (read && !isGridRead(read)) return trendOverTable(args, context, read);
   const grid = read?.grid ?? null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
   return isOneValue ? trendAtOneX(args, context, read) : trendOverTable(args, context, grid);

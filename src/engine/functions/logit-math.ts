@@ -15,6 +15,7 @@ import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { rowInColumnUnits } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -39,7 +40,10 @@ export interface LogitData {
  *  and the log-likelihood. */
 export interface LogitFit {
   coefficients: number[];
+  /** The covariance divided by 2^covarianceExponent (an even power; 0 when absent), so a variance past the doubles
+   *  whose square root is not keeps its error. */
   covariance: Matrix;
+  covarianceExponent?: number;
   logLikelihood: number;
 }
 
@@ -114,11 +118,16 @@ export function fitLogit(data: LogitData): Read<LogitFit> {
   return { coefficients: final.beta, covariance, logLikelihood: logLikelihoodAt(data, final.beta) };
 }
 
-/** The design over x columns, a column of 1s first when there is a constant; a column of values
- *  near the largest or smallest number is divided by a power of two near its largest (an exact
- *  step that keeps XᵀWX finite). */
-export function logitDesign(ys: number[], columns: readonly number[][], withConstant: boolean): { data: LogitData; exponents: number[] } {
-  const exponents = columns.map(scaleExponent);
+/** The design over x columns, a column of 1s first when there is a constant; a column is divided by the power of
+ *  two `exponentOf` gives it (an exact step): by default only one near the largest or smallest number, which keeps
+ *  XᵀWX finite. */
+export function logitDesign(
+  ys: number[],
+  columns: readonly number[][],
+  withConstant: boolean,
+  exponentOf: (column: readonly number[]) => number = scaleExponent,
+): { data: LogitData; exponents: number[] } {
+  const exponents = columns.map(exponentOf);
   const scaled = columns.map((column, index) => scaledBy(column, exponents[index] ?? 0));
   const ones = withConstant ? [ys.map(() => 1)] : [];
   return { data: { ys, design: [...ones, ...scaled] }, exponents: [...ones.map(() => 0), ...exponents] };
@@ -141,7 +150,7 @@ function coefficientRow(name: CellValue, coefficient: number, error: number): Ce
 /** What a summary's coefficient rows come from: a fit over the design logitDesign made, with the
  *  exponent each column was divided by, and the names of the x variables. */
 export interface CoefficientSource {
-  fit: Pick<LogitFit, "coefficients" | "covariance">;
+  fit: Pick<LogitFit, "coefficients" | "covariance" | "covarianceExponent">;
   exponents: number[];
   withConstant: boolean;
   names: CellValue[];
@@ -154,13 +163,13 @@ export interface LogitSummary extends CoefficientSource {
   yName: CellValue;
 }
 
-/** The coefficient rows, the constant first, each coefficient and error multiplied back to the
- *  scale of its x. */
+/** The coefficient rows, the constant first, each found in the fit's scale and answered in the scale of its x. */
 function coefficientRows({ fit, exponents, withConstant, names }: CoefficientSource): CellValue[][] {
   const labels = [...(withConstant ? ["const"] : []), ...names];
   return labels.map((label, j) => {
-    const back = (value: number): number => timesPowerOfTwo(value, -(exponents[j] ?? 0));
-    return coefficientRow(label, back(fit.coefficients[j] ?? 0), back(Math.sqrt(fit.covariance[j]?.[j] ?? 0)));
+    // The covariance's own power of two is restored after the root, so an error whose variance passes the doubles is kept.
+    const error = timesPowerOfTwo(Math.sqrt(fit.covariance[j]?.[j] ?? 0), (fit.covarianceExponent ?? 0) / 2);
+    return rowInColumnUnits(coefficientRow(label, fit.coefficients[j] ?? 0, error), exponents[j] ?? 0);
   });
 }
 
@@ -190,10 +199,24 @@ export function zSummary(source: CoefficientSource, yName: CellValue, rows: Cell
 /** LOGIT: the coefficient table under a header row, then the summary rows. */
 export const logitSummary = (summary: LogitSummary): CellValue[][] => zSummary(summary, summary.yName, summaryRows(summary));
 
+const binadeOf = (value: number): number => Math.floor(Math.log2(Math.abs(value)));
+
+/** x · coefficient · 2^−exponent as their mantissas' product times one power of two, so it is the exact product
+ *  rounded once wherever that is a normal double, however far past the doubles x · 2^−exponent alone would be. */
+export function scaledTerm(x: number, coefficient: number, exponent: number): number {
+  if (x === 0 || coefficient === 0) return 0;
+  const [ofX, ofCoefficient] = [binadeOf(x), binadeOf(coefficient)];
+  const mantissas = timesPowerOfTwo(x, -ofX) * timesPowerOfTwo(coefficient, -ofCoefficient);
+  return timesPowerOfTwo(mantissas, ofX + ofCoefficient - exponent);
+}
+
+/** Σ x_j·β_j·2^−e_j, x in its own units and β fitted over x / 2^e, each term formed by scaledTerm. */
+export const scaledLinear = (values: readonly number[], coefficients: readonly number[], exponents: readonly number[]): number =>
+  values.reduce((sum, x, j) => sum + scaledTerm(x, coefficients[j] ?? 0, exponents[j] ?? 0), 0);
+
 /** The fitted probability at one set of x values, in the fit's own scale. */
 export function probabilityAt(fit: LogitFit, exponents: readonly number[], withConstant: boolean, xs: readonly number[]): number {
-  const values = [...(withConstant ? [1] : []), ...xs];
-  return logistic(values.reduce((sum, x, j) => sum + timesPowerOfTwo(x, -(exponents[j] ?? 0)) * (fit.coefficients[j] ?? 0), 0));
+  return logistic(scaledLinear([...(withConstant ? [1] : []), ...xs], fit.coefficients, exponents));
 }
 
 /** Outcomes that are each 0 or 1, holding both (one alone is separated by any constant). */

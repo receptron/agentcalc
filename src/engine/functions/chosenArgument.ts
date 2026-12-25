@@ -8,6 +8,8 @@ import { isCellArray, scalarOf } from "../cellArray";
 import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
+import { holdsChoiceHandingDraw } from "../drawnChoiceText";
+import { mayHoldDecisions } from "../heldDecisionVeto";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -15,19 +17,21 @@ import { readsArgumentWhenNeeded } from "../pieceByPieceCalls";
 import { namesMissingSheet } from "../rangeArguments";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
+import { answersChosenArgument, answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 import { isDrawnTableExpression } from "../drawnTableExpression";
+import { keepDecidingOperands, notingAttempt, type Attempted, type NotedOperand } from "../decidingOperands";
+import { argumentStarts, wholeCallIn } from "../argumentStarts";
 
-type Remembered = { value: FormulaValue } | { thrown: unknown };
+type Remembered = Attempted;
 
 function attempt(evaluate: (text: string) => FormulaValue, text: string): Remembered {
   try {
@@ -41,11 +45,25 @@ function attempt(evaluate: (text: string) => FormulaValue, text: string): Rememb
  *  once per argument): a later read answers, or throws, what the first did. */
 export function placedArguments(args: string[], evaluate: (text: string) => FormulaValue): PlacedArguments {
   const seen = new Map<number, Remembered>();
-  const rememberedAt = (at: number): Remembered => {
+  return placedReading((at) => {
     const remembered = seen.get(at) ?? attempt(evaluate, args[at] ?? "");
     seen.set(at, remembered);
     return remembered;
-  };
+  });
+}
+
+/** `placedArguments` with each argument attempted knowing its place, `attemptAt`. */
+function placedAttempts(args: string[], attemptAt: (text: string, at: number) => Remembered): PlacedArguments {
+  const seen = new Map<number, Remembered>();
+  return placedReading((at) => {
+    const remembered = seen.get(at) ?? attemptAt(args[at] ?? "", at);
+    seen.set(at, remembered);
+    return remembered;
+  });
+}
+
+/** The readings of arguments whose evaluation, once per place, `rememberedAt` answers. */
+function placedReading(rememberedAt: (at: number) => Remembered): PlacedArguments {
   return {
     read: (at) => {
       const remembered = rememberedAt(at);
@@ -107,21 +125,62 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
 }
 
 const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
+// Excel calls a function only when its bracket follows the name: `XLOOKUP (` is no call.
+const ADJACENT_CALLED_NAME = /^([A-Z][\w.]*)\(/i;
 
-/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
- *  written; null for any other text and for a call that may answer anew when evaluated again. */
-function pickedArgument(arg: string, context: FunctionContext): string | null {
+const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn);
+
+const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
+
+type Pick = (args: string[], context: FunctionContext) => string | null;
+
+interface PickingCall {
+  readonly name: string;
+  readonly pick: Pick;
+  readonly args: string[];
+}
+
+/** A whole call to a function answering a reference it picks (XLOOKUP): its name, the picking, and its arguments. */
+function pickingCall(arg: string, calledName: RegExp): PickingCall | null {
   const call = stripOuterParens(arg.trim());
-  const name = (CALLED_NAME.exec(call)?.[1] ?? "").toUpperCase();
+  const name = (calledName.exec(call)?.[1] ?? "").toUpperCase();
   const pick = functionRegistry.get(name)?.chosenArgument;
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
-  const args = parseFunctionArgs(call.slice(open + 1, -1));
+  return { name, pick, args: parseFunctionArgs(call.slice(open + 1, -1)) };
+}
+
+/** A picking call that may be read ahead, and whether it is read leaving a fallback it reads only when needed
+ *  (XLOOKUP's if_not_found) unevaluated; then every argument the pick reads, and any function it hands a helper by
+ *  name, must answer alike, as the fallback's draw is taken only once it is picked. */
+function alikePickingCall(text: string): { picking: PickingCall; leavesFallback: boolean } | null {
+  const call = stripOuterParens(text.trim());
+  const whole = evaluatedAlike(call) && !holdsDrawnChoice(call) ? pickingCall(text, CALLED_NAME) : null;
+  if (whole !== null) return { picking: whole, leavesFallback: false };
+  if (!mayHoldDecisions()) return null;
+  const picking = pickingCall(text, ADJACENT_CALLED_NAME);
+  if (picking === null || !isBuiltIn(picking.name)) return null;
+  const readsAlike = picking.args.every((arg, place) => readsArgumentWhenNeeded(picking.name, place) || readAheadAlike(arg));
+  return readsAlike ? { picking, leavesFallback: true } : null;
+}
+
+/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
+ *  written; null for any other text and for a call whose pick, or the argument picked, may answer anew when evaluated again. */
+function pickedArgument(arg: string, context: FunctionContext): string | null {
+  const reading = alikePickingCall(arg);
+  if (reading === null) return null;
+  const { name, pick, args } = reading.picking;
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
-  return pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  const picked = pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  return picked === null || !reading.leavesFallback || readAheadAlike(picked) ? picked : null;
 }
+
+/** Whether `text` may be decided ahead of its own evaluation: it answers alike when evaluated again, or it is a
+ *  picking call that may be read ahead (`alikePickingCall`). */
+const decidedAlikeAhead = (text: string): boolean => (evaluatedAlike(text) && !holdsDrawnChoice(text)) || alikePickingCall(text) !== null;
 
 /** Whether an argument is a reference to one blank cell, for a context that does not say (one built
  *  from an evaluator's, which a lookup's blank lookup value needs). */
@@ -141,8 +200,30 @@ export function chosenOf(arg: string, context: FunctionContext): ChosenReading |
   if (picked !== null) return { kind: "argument", text: picked };
   // A deciding call answering a one-cell array (`SEQUENCE(1)`) is an array, as a written `{1}` is.
   const evaluateDeciding = context.evaluateTableKeepingBlanks ?? context.evaluateTable ?? evaluate;
+  if (handsDecidingOperands(arg)) return handingChosenOf(arg.trim(), context, evaluateDeciding);
   const placed = (args: string[]): PlacedArguments => placedArguments(args, evaluateDeciding);
-  return chosenReading(arg, { placed, decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression });
+  return chosenReading(arg, { placed, ...READING_SOURCES });
+}
+
+const READING_SOURCES = { decidingKind, mayAnswerTable: answersTable, takesArgumentCount, surelyAnswersTable: isDrawnTableExpression };
+const CALL_NAME = /^\s*([A-Za-z_][\w.]*)\s*\(/;
+
+/** Whether `arg` is one choosing call, and nothing after it, with a call in a deciding place: its decision may hand the
+ *  call's tables on. */
+export function handsDecidingOperands(arg: string): boolean {
+  const name = CALL_NAME.exec(arg)?.[1];
+  if (name === undefined || !answersChosenArgument(name) || callParts(arg) === null) return false;
+  return decidingOperands(name, arg.trim()).some(({ kind }) => kind === "call");
+}
+
+/** `chosenOf` of the choice `choice`, whose calls in deciding places are noted as the decision calculates them. Undecided
+ *  once it has calculated an argument, the call is taken over its operands, which then take what was calculated. */
+function handingChosenOf(choice: string, context: FunctionContext, evaluateDeciding: (text: string) => FormulaValue): ChosenReading | null {
+  const noted: NotedOperand[] = [];
+  const attemptNoting = notingAttempt({ cell: context.currentCell, starts: argumentStarts(choice), noted, wholeCall: wholeCallIn }, evaluateDeciding);
+  const reading = chosenReading(choice, { placed: (args) => placedAttempts(args, attemptNoting), ...READING_SOURCES });
+  if (reading === null) keepDecidingOperands(context.currentCell, noted, choice);
+  return reading;
 }
 
 /** The argument `arg` is read as, written in its place: what a choosing call or LET chooses, the reference
@@ -270,9 +351,24 @@ export function argumentReading(arg: string, context: FunctionContext): Argument
   return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
 }
 
-/** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
- *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
+/** `argumentReading` for an argument that answers no table, its choices read as decided: the branch a choice decided
+ *  on is read on, where `argumentReading` reads back the whole choice whose decision evaluated a range operator. */
+export function decidedReading(arg: string, context: FunctionContext): ArgumentReading | null {
+  const chosen = (text: string): ChosenReading | string | null => {
+    const decided = decidedChoice(text, context);
+    return typeof decided !== "string" && decided?.kind === "argument" && decided.answeredBlank ? { kind: "value", value: BLANK_ELEMENT } : decided;
+  };
+  const reading = readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen });
+  return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
+}
+
+/** `referenceNamedBy` for a call that may be decided ahead (`decidedAlikeAhead`), null for any other: a call
+ *  whose decision holds a draw or a workbook function is never decided ahead of its own evaluation. */
 export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
-    evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) ? referenceNamedBy(text, context) : null;
+    decidedAlikeAhead(text) ? referenceNamedBy(text, context) : null;
+
+/** Whether `text` holds a choosing call handing a draw to a helper by name and can answer no reference as a whole
+ *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
+export const holdsDrawnChoice = (text: string): boolean => holdsChoiceHandingDraw(text, isBuiltIn);

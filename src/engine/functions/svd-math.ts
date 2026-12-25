@@ -25,6 +25,8 @@ export interface Svd {
   u: Matrix;
   /** n×k. */
   v: Matrix;
+  /** Per column of U, whether it was completed rather than computed as A·vⱼ/σⱼ. */
+  completed: boolean[];
 }
 
 /** The working columns of one sweep, the same columns of V, and each working column's rounding estimate. */
@@ -262,16 +264,17 @@ function keptVectors({ work, roundings }: Sweeping, norms: number[], order: numb
 
 /** The left vectors uⱼ = wⱼ/σⱼ in σ's order; one not kept is completed off every kept vector and the completions
  *  before it. */
-function leftVectors(sweeping: Sweeping, norms: number[], order: number[]): number[][] {
+function leftVectors(sweeping: Sweeping, norms: number[], order: number[]): { columns: number[][]; completed: boolean[] } {
   const vectors = keptVectors(sweeping, norms, order);
   const basis = vectors.filter((vector): vector is number[] => vector !== null);
   const length = sweeping.work[0]?.length ?? 0;
-  return vectors.map((vector) => {
+  const columns = vectors.map((vector) => {
     if (vector !== null) return vector;
     const completed = completion(basis, length);
     basis.push(completed);
     return completed;
   });
+  return { columns, completed: vectors.map((vector) => vector === null) };
 }
 
 /** A tall matrix's columns swept to orthogonality, worked on the matrix shifted by a power of two to bring its
@@ -301,12 +304,13 @@ function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
   if (swept === null) return null;
   const { sweeping, exponent } = swept;
   const { lengths, norms, order } = measured(sweeping.work);
-  const uColumns = leftVectors(sweeping, norms, order);
+  const left = leftVectors(sweeping, norms, order);
   const { vColumns } = sweeping;
   return {
     values: order.map((index) => lengthTimesPowerOfTwo(lengths[index] ?? ZERO_LENGTH, exponent)),
-    u: transpose(uColumns),
+    u: transpose(left.columns),
     v: transpose(order.map((index) => vColumns[index] ?? [])),
+    completed: left.completed,
   };
 }
 
@@ -329,10 +333,10 @@ export function rightSingularVectors(matrix: Matrix): { shiftedValues: number[];
 }
 
 /** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */
-function signed({ values, u, v }: Svd): Svd {
+function signed({ values, u, v, completed }: Svd): Svd {
   const signs = transpose(u).map(leadingSign);
   const turn = (matrix: Matrix): Matrix => matrix.map((row) => row.map((value, col) => timesSign(value, signs[col] ?? 1)));
-  return { values, u: turn(u), v: turn(v) };
+  return { values, u: turn(u), v: turn(v), completed };
 }
 
 /** The thin SVD of any non-empty matrix: one wider than tall is worked as its transpose. #NUM! when a
@@ -341,7 +345,8 @@ export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork 
   const tall = matrix.length >= (matrix[0]?.length ?? 0);
   const worked = tallSvd(tall ? matrix : transpose(matrix), sweepWork);
   if (worked === null || !worked.values.every(Number.isFinite)) return NUM_ERROR;
-  return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u });
+  // A wide matrix's completions are in V, its transpose's U.
+  return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u, completed: worked.values.map(() => false) });
 }
 
 /** singularValueDecomposition's values alone, from the same sweeps; no left vector is built or completed, so a
@@ -369,5 +374,6 @@ export function tallKeptSvd(matrix: Matrix, cutoff: number, sweepWork: SweepWork
     values: kept.map(({ index }) => lengthTimesPowerOfTwo(lengths[index] ?? ZERO_LENGTH, exponent)),
     u: transpose(kept.map(({ index }) => unitAtOwnScale(work[index] ?? []))),
     v: transpose(kept.map(({ index }) => vColumns[index] ?? [])),
+    completed: kept.map(() => false),
   };
 }

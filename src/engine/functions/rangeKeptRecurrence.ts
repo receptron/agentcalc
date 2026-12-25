@@ -42,7 +42,7 @@ const BOUND_MARGIN = 1 + 2 ** -30;
 const SMALLEST_NORMAL = 2 ** -1022;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 // What a step answers for input outside the supported form: no bound at all, so nothing is vouched for.
-const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
+export const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
 const ONE: Piece = [1, 0];
 
 /** `value` known exactly. */
@@ -160,6 +160,15 @@ export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms
   const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouched[k] ?? Number.NaN)));
   const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, vouched[k] ?? null) : Number.isFinite(recovered[k])));
   return consistent ? recovered : [...plain];
+}
+
+/** Every coefficient from the scaled route, each rounded once, where the route vouches for all of them and their bounds
+ *  stay below the largest double; otherwise null. Unlike vouchedAnswer, an answer below the normal numbers stands, within
+ *  the limit of its value and one step of the subnormal grid: only for a series no later step reads, since a division or
+ *  difference there would lift the digits it lost. */
+export function scaledRecurrence(length: number, terms: ScaledTerms): number[] | null {
+  const steps = boundedRecurrence(length, terms);
+  return steps.every((step) => isBelowCeiling(step) && withinLimit(step)) ? steps.map((step) => plainValue(step.value)) : null;
 }
 
 // A coefficient whose value plus its bound reaches this may be past the largest double: a double is finite only below

@@ -9,7 +9,8 @@ import { isRangeNumber } from "../numericCoercion";
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { gridArg } from "./linest";
+import { tableRead } from "./linest";
+import { isOversizedTable, type TableRead } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { choiceAt, olsData, type OlsData } from "./ols";
 import { olsSummary, withoutHeader } from "./ols-math";
@@ -43,9 +44,11 @@ const poissonHandler: FunctionHandler = (args, context) => {
 };
 
 /** The weights at `at` (`written` where the caller has read them already), laid out as known_y and without its header
- *  when it has one: #REF! for another shape, #VALUE! for a cell that is not a number. */
-export function weightsArg(args: string[], context: FunctionContext, read: OlsData, at = 2, written: CellValue[][] | null = null): number[] | SpreadsheetError {
-  const [yGrid, wGrid] = [read.grids.yGrid, written ?? gridArg(requiredArg(context, args, at), context)];
+ *  when it has one: #REF! for another shape (a table too large to lay out is never known_y's), #VALUE! for a cell that
+ *  is not a number. */
+export function weightsArg(args: string[], context: FunctionContext, read: OlsData, at = 2, written: TableRead | null = null): number[] | SpreadsheetError {
+  const [yGrid, wGrid] = [read.grids.yGrid, written ?? tableRead(requiredArg(context, args, at), context)];
+  if (isOversizedTable(wGrid)) return REF_ERROR;
   const hasHeader = read.hasHeader;
   const sameShape = wGrid.length === yGrid.length && wGrid.every((row, index) => row.length === (yGrid[index]?.length ?? 0));
   if (!sameShape) return REF_ERROR;

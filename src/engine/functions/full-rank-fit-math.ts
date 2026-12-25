@@ -7,6 +7,8 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { inverseNormal, scoreCovariance, type ScoreRule } from "./cluster-hac-covariance-math";
+import { scaledWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
+import type { ScoreSource } from "./exact-scores-math";
 import { orthogonalise, unitUpperInverse } from "./linest-math";
 import { dot, projectedOut } from "./projection";
 
@@ -39,23 +41,24 @@ export const residualsOf = (ys: readonly number[], columns: readonly number[][],
 const scaled = (matrix: number[][], factor: number): number[][] => matrix.map((row) => row.map((value) => value * factor));
 
 /** (XᵀX)⁻¹ times Σe²/`divisor` for unadjusted; the sandwich of the scores (summed per group when
- *  clustered) for the rest, unscaled. */
+ *  clustered) for the rest, unscaled, its exact scores from `source`. */
 export function baseCovariance(
   design: number[][],
   residuals: readonly number[],
   withConstant: boolean,
   type: PanelCovariance,
   divisor: number,
+  source: ScoreSource,
 ): Read<number[][]> {
   if (type.kind === "unadjusted") return scaled(inverseNormal(design, withConstant), dot([...residuals], [...residuals]) / divisor);
   const rule: ScoreRule =
     type.kind === "robust" ? { kind: "hac", maxLags: 0, corrected: false } : { kind: "cluster", groups: type.groups, count: type.count, corrected: false };
-  return scoreCovariance(design, residuals, withConstant, rule);
+  return scoreCovariance(design, residuals, withConstant, rule, source);
 }
 
-/** A covariance times a factor, its error kept. */
-export const scaledCovariance = (covariance: Read<number[][]>, factor: number): Read<number[][]> =>
-  isSpreadsheetErrorValue(covariance) ? covariance : scaled(covariance, factor);
+/** A covariance times a factor, its error and the covariance its Wald test reads scaled alike. */
+export const scaledCovariance = (covariance: Read<WaldCovariance>, factor: number): Read<WaldCovariance> =>
+  isSpreadsheetErrorValue(covariance) ? covariance : scaledWaldCovariance(covariance, factor);
 
 /** 1 − Σe² over the total sum of squares, about the mean with a constant (Σy² without); a total of 0
  *  is #NUM!. */

@@ -35,6 +35,8 @@ import type { CellValue } from "../types";
 import { propagatedError } from "../formulaError";
 import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
+import { tableReadInPlace } from "./drawnArgumentOrder";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -142,31 +144,36 @@ function tableOffset(args: string[], context: FunctionContext, written: WrittenV
   return resolveTableOffset(whole, size) ?? positionOutsideError(whole, "lookup");
 }
 
-/** VLOOKUP (`alongRow` false) and HLOOKUP: the lookup value, an error written in any other argument,
- *  range_lookup, a value written as the table, and the search come first; a referenced index is read
- *  only once the value is found. */
+/** VLOOKUP (`alongRow` false) and HLOOKUP: the lookup value, the table where a call that may answer anew answers it,
+ *  an error written in any other argument, range_lookup, a value written as the table, and the search come first; a
+ *  referenced index is read only once the value is found. */
 const tableLookupHandler =
   (alongRow: boolean): FunctionHandler =>
   (args, context) => {
     const lookupValue = classicLookupValue(context, requiredArg(context, args, 0));
     if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
-    const tableArg = requiredArg(context, args, 1);
-    const written = writtenValues(args, context);
-    const writtenError = firstWrittenError(written);
-    if (writtenError) return writtenError;
-    const matchType = classicMatchType(args, context, written);
-    if (isSpreadsheetErrorValue(matchType)) return matchType;
-    const table = searchedTable(args, context, written);
-    if (isSpreadsheetErrorValue(table)) return table;
-    const matchIdx = tableMatchIndex(context, tableArg, table, lookupValue, matchType, alongRow);
-    if (matchIdx === -1) return NA_ERROR;
-    const offset = tableOffset(args, context, written, table.bounds, alongRow);
-    if (isSpreadsheetErrorValue(offset)) return offset;
-    const { startRow, startCol } = table.bounds;
-    return alongRow
-      ? foundCell(tableArg, table, startRow + offset, startCol + matchIdx, context)
-      : foundCell(tableArg, table, startRow + matchIdx, startCol + offset, context);
+    return tableLookup(args, tableReadInPlace(args, context, 1), lookupValue, alongRow);
   };
+
+/** VLOOKUP's or HLOOKUP's answer once its lookup value is read. */
+function tableLookup(args: string[], context: FunctionContext, lookupValue: LookupCell, alongRow: boolean): CellValue {
+  const tableArg = requiredArg(context, args, 1);
+  const written = writtenValues(args, context);
+  const writtenError = firstWrittenError(written);
+  if (writtenError) return writtenError;
+  const matchType = classicMatchType(args, context, written);
+  if (isSpreadsheetErrorValue(matchType)) return matchType;
+  const table = searchedTable(args, context, written);
+  if (isSpreadsheetErrorValue(table)) return table;
+  const matchIdx = tableMatchIndex(context, tableArg, table, lookupValue, matchType, alongRow);
+  if (matchIdx === -1) return NA_ERROR;
+  const offset = tableOffset(args, context, written, table.bounds, alongRow);
+  if (isSpreadsheetErrorValue(offset)) return offset;
+  const { startRow, startCol } = table.bounds;
+  return alongRow
+    ? foundCell(tableArg, table, startRow + offset, startCol + matchIdx, context)
+    : foundCell(tableArg, table, startRow + matchIdx, startCol + offset, context);
+}
 
 /** The cell VLOOKUP or HLOOKUP found: a blank cell of a referenced table as a blank element, as a call's table holds one. */
 function foundCell(tableArg: string, table: LookupTable, row: number, col: number, context: FunctionContext): CellValue {
@@ -182,9 +189,10 @@ const matchTypeOf = (args: string[], context: FunctionContext, written: WrittenV
   return isSpreadsheetErrorValue(matchType) ? matchType : Math.trunc(matchType);
 };
 
-const matchHandler: FunctionHandler = (args, context) => {
-  const lookupValue = classicLookupValue(context, requiredArg(context, args, 0));
+const matchHandler: FunctionHandler = (args, called) => {
+  const lookupValue = classicLookupValue(called, requiredArg(called, args, 0));
   if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
+  const context = tableReadInPlace(args, called, 1);
   const lookupArrayRange = requiredArg(context, args, 1);
   const written = writtenValues(args, context);
   const writtenError = firstWrittenError(written);
@@ -260,11 +268,17 @@ const positionHandler =
       if (!cell) return VALUE_ERROR;
       return axis === "row" ? cell.row + 1 : cell.col + 1;
     }
-    const reference = namedReference(requiredArg(context, args, 0), context);
-    if (isSpreadsheetError(reference)) return spreadsheetError(reference);
-    const bounds = referenceBounds(reference);
-    if (bounds) return positionsOf(bounds, axis);
-    return namesValue(reference) ? valuePositions((context.evaluateValue ?? context.evaluateFormula)(reference)) : VALUE_ERROR;
+    const written = requiredArg(context, args, 0);
+    enterReadAheadArgument(context.currentCell, written);
+    try {
+      const reference = namedReference(written, context);
+      if (isSpreadsheetError(reference)) return spreadsheetError(reference);
+      const bounds = referenceBounds(reference);
+      if (bounds) return positionsOf(bounds, axis);
+      return namesValue(reference) ? valuePositions((context.evaluateValue ?? context.evaluateFormula)(reference)) : VALUE_ERROR;
+    } finally {
+      leaveReadAheadArgument();
+    }
   };
 
 /** Whether an argument ROW or COLUMN found no reference in is a value: not written as a reference or union
@@ -294,13 +308,19 @@ function referenceOrValueSize(arg: string, context: FunctionContext, of: (bounds
 const sizeHandler =
   (of: (bounds: RangeBounds) => number): FunctionHandler =>
   (args, context) => {
-    const arg = namedReference(requiredArg(context, args, 0), context);
-    if (isSpreadsheetError(arg)) return spreadsheetError(arg);
-    // A union has no one size: Excel answers #REF!.
-    if (isUnion(arg)) return REF_ERROR;
-    if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
-    const table = lookupTable(arg, context);
-    return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
+    const written = requiredArg(context, args, 0);
+    enterReadAheadArgument(context.currentCell, written);
+    try {
+      const arg = namedReference(written, context);
+      if (isSpreadsheetError(arg)) return spreadsheetError(arg);
+      // A union has no one size: Excel answers #REF!.
+      if (isUnion(arg)) return REF_ERROR;
+      if (!answersTable(arg)) return referenceOrValueSize(arg, context, of);
+      const table = lookupTable(arg, context);
+      return (table && soleError(table)) ?? sizeOrValueError(table?.bounds ?? null, of);
+    } finally {
+      leaveReadAheadArgument();
+    }
   };
 
 // Register functions

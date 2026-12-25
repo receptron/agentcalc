@@ -6,6 +6,7 @@
  */
 
 import { binomialLogTerm, deviance as bd0, poissonLogTerm } from "./binomialTerm";
+import { negativeBinomialHalfDeviance } from "./nb-deviance-math";
 import type { LinkName } from "./glm-links";
 import { isCountOutcome } from "./poisson-math";
 import { logGamma } from "./special-functions";
@@ -97,7 +98,7 @@ function negativeBinomial(alpha: number): Family {
     validOutcomes: isCountOutcome,
     validMean: positive,
     start: halfwayToAverage,
-    deviance: (y, mean) => 2 * ((y === 0 ? 0 : y * Math.log(y / mean)) - (y + size) * Math.log((1 + alpha * y) / (1 + alpha * mean))),
+    deviance: (y, mean) => 2 * negativeBinomialHalfDeviance(y, mean, alpha),
     logLikelihood: (y, mean) =>
       y * Math.log((alpha * mean) / (1 + alpha * mean)) - Math.log1p(alpha * mean) / alpha + logGamma(y + size) - logGamma(y + 1) - logGamma(size),
   };

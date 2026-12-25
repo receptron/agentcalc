@@ -1,0 +1,168 @@
+// Which arguments AGGREGATE's reference form (functions 1–13) takes as LET would bind them: calculated once, in written
+// order, ahead of the call. Each may answer anew and can answer only a value.
+
+import { blankedLiterals } from "./percentOperator";
+import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
+import { answersAnew, calledNames, evaluatesAlike } from "./answersAlike";
+import { isBareName, writtenNames, type WrittenName } from "./calledText";
+import { keepsReadingOf } from "./aggregateCalculated";
+import { parseFunctionArgs } from "./expressionText";
+import { takesArgumentCount } from "./functionArity";
+import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
+import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
+import { closingBrackets } from "./referenceCalls";
+import { choosesCallables } from "./functionValues";
+import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
+import { MAX_BRACKET_DEPTH } from "./drawingFallback";
+
+// A range, a spill reference or a sheet name in the text may make it answer a reference.
+const REFERENCE_SIGN = /[:#!]/;
+const ERROR_LITERAL = new RegExp(SPREADSHEET_ERRORS.map((code) => code.replace(/[/?!]/g, "\\$&")).join("|"), "gi");
+
+// Draw from the sheet's random stream when their seed is left out (seed-arg.ts).
+const STREAM_DRAWS: ReadonlySet<string> = new Set(["SAMPLE", "RANDOM.DRAW", "LHS"]);
+
+// Calls that answer a reference from no reference written: built from text.
+const BUILDS_REFERENCE = "INDIRECT";
+
+/** Whether `name` is a function the workbook defines, picking no argument: what it answers is a value, and the
+ *  engine cannot tell whether it answers anew, so it is taken as drawing. */
+function isWorkbookCall(name: string): boolean {
+  const definition = functionRegistry.isBuiltIn(name) ? undefined : functionRegistry.get(name);
+  return definition !== undefined && definition.chosenArgument === undefined;
+}
+
+/** Whether a written name may stand in a text that writes no reference: a logical word, or a built-in call that
+ *  builds no reference from text, draws no chart and is no Database function. */
+const namesNoReference = (written: WrittenName): boolean => {
+  if (written.isReference || isBareName(written)) return false;
+  const name = written.name.toUpperCase();
+  return written.callOpen === -1 || (keptCall(name) && name !== BUILDS_REFERENCE && name !== DRAWS_A_CHART);
+};
+
+/** Each name `text` writes, but a workbook function's call, which answers a value whatever it is given. */
+const builtInNames = (text: string): WrittenName[] =>
+  writtenNames(text).filter((written) => written.callOpen === -1 || !isWorkbookCall(written.name.toUpperCase()));
+
+/** `blanked` with each outermost workbook call's arguments blanked: what such a call is given cannot make it answer a
+ *  reference, so a range or sheet written there is no reference sign. */
+function workbookArgumentsBlanked(text: string, blanked: string): string {
+  const closes = closingBrackets(blanked);
+  const chars = blanked.split("");
+  const opens = writtenNames(text)
+    .filter((written) => written.callOpen !== -1 && isWorkbookCall(written.name.toUpperCase()))
+    .map((written) => written.callOpen)
+    .sort((left, right) => left - right);
+  opens.reduce((blankedTo, open) => {
+    if (open < blankedTo) return blankedTo;
+    const close = closes[open] ?? -1;
+    const end = close === -1 ? chars.length : close;
+    chars.fill(" ", open + 1, end);
+    return end;
+  }, 0);
+  return chars.join("");
+}
+
+/** Whether `blanked` (literals blanked) writes a list in a grouping bracket, as a union is written: `(RAND(),RAND())`.
+ *  A bracket is a call's when a call opens there (`writtenNames`, which reads `IF (` as one). */
+function writesGroupedList(text: string, blanked: string): boolean {
+  const callOpens = new Set(writtenNames(text).map((written) => written.callOpen));
+  const open: string[] = [];
+  return blanked.split("").some((char, index) => {
+    if (char === "(") open.push(callOpens.has(index) ? "call" : "group");
+    else if (char === "{") open.push("constant");
+    else if (char === ")" || char === "}") open.pop();
+    return char === "," && open.at(-1) === "group";
+  });
+}
+
+/** The deepest nesting of round brackets in `blanked` (literals blanked). */
+export const deepestBracket = (blanked: string): number =>
+  blanked.split("").reduce(
+    (depth, char) => {
+      const at = depth.at + (char === "(" ? 1 : 0) - (char === ")" ? 1 : 0);
+      return { at, deepest: Math.max(depth.deepest, at) };
+    },
+    { at: 0, deepest: 0 },
+  ).deepest;
+
+/** Whether `text` may answer anew (it calls a drawing built-in or a workbook function, and no unknown function) and
+ *  can answer only a value: it
+ *  writes no range, spill, sheet or grouped list (a union) outside a workbook function's arguments, chooses no callable,
+ *  draws no chart, and every other name in it is one `keepsReading` permits, or no reference is written at all, so a
+ *  choice or lookup in it picks only values. Error literals are no reference sign; a text nested past Excel's limit is
+ *  turned away. */
+export function isDrawnValue(text: string): boolean {
+  // Each error literal blanked at its width, so a name written after one (`#N/A/FOO(1)`) is still read.
+  const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
+  const blanked = blankedLiterals(scanned);
+  // Past Excel's nesting limit the per-call scans below would grow with the depth; such a text keeps main's path.
+  if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return false;
+  if (!callsADraw(text, scanned) || choosesCallables(text, isFunctionValueName)) return false;
+  const outside = workbookArgumentsBlanked(scanned, blanked);
+  if (REFERENCE_SIGN.test(outside) || writesGroupedList(scanned, outside)) return false;
+  if (writtenNames(scanned).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return false;
+  const names = builtInNames(scanned).filter((written) => outside[written.start] !== " ");
+  return names.every(keepsReadingOf) || names.every(namesNoReference);
+}
+
+/** Whether `text` (`scanned`: its error literals blanked at their width) calls a drawing built-in or a workbook function,
+ *  and every call it makes is a known one passing the evaluator's count check (`passesCountCheck`); the calls are those
+ *  `writtenNames` opens, so a fragment such as `1RAND(` is none. */
+function callsADraw(text: string, scanned: string): boolean {
+  if (evaluatesAlike(scanned, (name) => functionRegistry.isBuiltIn(name))) return false;
+  const blanked = blankedLiterals(text);
+  const closes = closingBrackets(blanked);
+  const inConstant = arrayConstantDepths(blanked);
+  const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
+  const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
+  const draws = (written: WrittenName): boolean =>
+    dispatchedAsWritten(written, inConstant) && (answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase()));
+  return calls.every((written) => known(written) && passesCountCheck(text, closes, written)) && calls.some(draws);
+}
+
+/** Whether the evaluator dispatches `written` as the call it is written as: its bracket follows the name directly
+ *  (`RAND ()` is not called) and it stands outside an array constant, whose elements are refused before any is
+ *  calculated (`{RAND()}`). Only such a call is evidence of a draw. */
+const dispatchedAsWritten = (written: WrittenName, inConstant: readonly number[]): boolean =>
+  written.end === written.callOpen && (inConstant[written.start] ?? 0) === 0;
+
+/** For each position of `blanked` (literals blanked), how deep in array-constant braces it stands. */
+const arrayConstantDepths = (blanked: string): number[] =>
+  blanked.split("").reduce<{ depth: number; depths: number[] }>(
+    (scan, char) => {
+      const depth = Math.max(0, scan.depth + (char === "{" ? 1 : 0) - (char === "}" ? 1 : 0));
+      scan.depths.push(Math.max(depth, scan.depth));
+      return { depth, depths: scan.depths };
+    },
+    { depth: 0, depths: [] },
+  ).depths;
+
+/** Whether the call opened at `written` (`closes`: `closingBrackets` of `text` with literals blanked) passes the
+ *  evaluator's own count check, after its handling of arguments written empty. A count a handler refuses later (an odd
+ *  `IFS`) is a call that may draw, bound as LET binds it. */
+function passesCountCheck(text: string, closes: readonly number[], written: WrittenName): boolean {
+  const name = written.name.toUpperCase();
+  const definition = functionRegistry.get(name);
+  const close = closes[written.callOpen] ?? -1;
+  if (definition === undefined || close <= written.callOpen) return false;
+  const writtenArgs = parseFunctionArgs(text.slice(written.callOpen + 1, close));
+  if (refusedEmptyArgument(name, writtenArgs, definition.minArgs ?? 0) !== undefined) return false;
+  return takesArgumentCount(definition, handedArguments(emptyArgumentsAsRead(name, writtenArgs), definition).length);
+}
+
+/** Whether calculating `arg` can take a draw only through a call it writes: every call in it is a kept built-in (no
+ *  Database function, whose criteria cells are calculated in the call) or a workbook function, it hands no function by
+ *  name or LAMBDA, and it calls no function drawing from the stream when unseeded, which the draw list does not name. */
+const drawsOnlyAsWritten = (arg: string): boolean =>
+  !mayHandCallback(arg) &&
+  calledNames(blankedLiterals(arg)).every((name) => !STREAM_DRAWS.has(name.toUpperCase()) && (keptCall(name) || isWorkbookCall(name.toUpperCase())));
+
+/** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;
+ *  none when any argument may draw other than through a call it writes (`drawsOnlyAsWritten`) or any argument that may
+ *  answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
+export function drawnPlaces(args: readonly string[], first: number): number[] {
+  const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
+  if (!args.slice(first).every(drawsOnlyAsWritten)) return [];
+  return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
+}

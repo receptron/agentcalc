@@ -10,7 +10,7 @@ import type { CellValue } from "../types";
 import { fitsInSheet } from "../cellArray";
 import { alphaGrid, crossValidatedAlpha, pathFits, pathTable } from "./elastic-net-path-math";
 import { regressionData, type RegressionData } from "./linest-math";
-import { gridArg } from "./linest";
+import { fitTablesOf, laidOutFit } from "./linest";
 import { defaultNames, withoutHeader } from "./ols-math";
 import { centred } from "./penalized-regression-math";
 import { penalizedFit, penaltyTable } from "./penalized-table-math";
@@ -38,7 +38,9 @@ interface Fitted {
 function fittedArgs(args: string[], context: FunctionContext, headerAt: number | null): Read<Fitted> {
   const hasHeader = headerAt === null ? false : asRegressionFailure(booleanArg(args, context, headerAt, false));
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const [yGrid, xGrid] = [gridArg(requiredArg(context, args, 0), context), gridArg(requiredArg(context, args, 1), context)];
+  const grids = laidOutFit(fitTablesOf(requiredArg(context, args, 0), requiredArg(context, args, 1), context), hasHeader);
+  if (isSpreadsheetErrorValue(grids)) return grids;
+  const { yGrid, xGrid } = grids;
   const read = hasHeader ? withoutHeader(yGrid, xGrid) : { yGrid, xGrid, names: null };
   const data = regressionData(read.yGrid, read.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;

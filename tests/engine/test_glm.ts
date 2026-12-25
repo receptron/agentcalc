@@ -12,6 +12,7 @@ import { expectTable, isClose, summaryCases } from "./summaryTable.ts";
 import { familyOf, FAMILY_NAMES } from "../../src/engine/functions/glm-families.ts";
 import { LINKS } from "../../src/engine/functions/glm-links.ts";
 import { fitGlm, type GlmData, type GlmModel } from "../../src/engine/functions/glm-math.ts";
+import { observedFor } from "../../src/engine/functions/glm-observed-math.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const cases = summaryCases("glm-reference.json");
@@ -183,7 +184,7 @@ describe(`generated data (seed ${baseSeed}; rerun with GLM_SEED=${baseSeed})`, (
         const rows = generated(random, 30, 1);
         const ys = rows.map(([y = 0]) => (name === "binomial" ? Math.min(y, 10) / 10 : y + (name === "gamma" ? 1 : 0)));
         const data: GlmData = { ys, weights: ys.map(() => 1), design: [ys.map(() => 1), rows.map(([, x = 0]) => x)] };
-        const model: GlmModel = { family: familyOf(name, 1), link: LINKS[linkName], mleScale: false };
+        const model: GlmModel = { family: familyOf(name, 1), link: LINKS[linkName], mleScale: false, observed: observedFor(name, linkName, 1) };
         const fit = fitGlm(data, model);
         if (!("means" in fit)) {
           assert.notEqual(place, 0, `seed ${baseSeed + 2} ${name} ${linkName} did not fit`);

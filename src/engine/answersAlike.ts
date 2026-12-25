@@ -16,11 +16,14 @@ const OPENS_CALL = /\s*\(/y;
 
 /** The names called in literal-blanked text: each run of name characters followed by `(`, from its first letter or `_`.
  *  Each run is read once, so a long name followed by no `(` costs no more than its length. */
-export function calledNames(blanked: string): string[] {
+export const calledNames = (blanked: string): string[] => calledNamesAt(blanked).map(({ name }) => name);
+
+/** `calledNames`, each with the offset it starts at. */
+export function calledNamesAt(blanked: string): { name: string; start: number }[] {
   return Array.from(blanked.matchAll(NAME_RUN)).flatMap((run) => {
     OPENS_CALL.lastIndex = (run.index ?? 0) + run[0].length;
     const start = run[0].search(NAME_START);
-    return start !== -1 && OPENS_CALL.test(blanked) ? [run[0].slice(start)] : [];
+    return start !== -1 && OPENS_CALL.test(blanked) ? [{ name: run[0].slice(start), start: (run.index ?? 0) + start }] : [];
   });
 }
 

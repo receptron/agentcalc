@@ -10,6 +10,8 @@
 import { errorStartBefore } from "./errorLiterals";
 import { endOfStringLiteral } from "./expressionText";
 import { UNQUOTED_SHEET_NAME_CHARACTERS } from "./sheetReference";
+import { formulaTokens } from "./formulaTokens";
+import { wholeReference } from "./rangeOperands";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 // A sheet name may hold letters and digits of any script (`日本!B1%`).
@@ -18,6 +20,7 @@ const SIGNED_EXPONENT = /\d[eE][+-]$/;
 const SIGNED_EXPONENT_LENGTH = 3;
 const SURROGATE_PAIR = /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/;
 const WHITE_SPACE = /\s/;
+const PERCENT_CLOSE = "/100)";
 const LONGEST_ERROR_LENGTH = Math.max(...SPREADSHEET_ERRORS.map((code) => code.length));
 
 /** `text` with the inside of each string literal blanked to `_`, the length unchanged, so the
@@ -115,10 +118,9 @@ function operandStartIn(plain: string, end: number): number {
   return last !== undefined && OPERAND_CHAR.test(last) ? startOfNameBefore(plain, end) : -1;
 }
 
-/** Where the operand of a `%` after `text` starts: while the operand found starts at a `:`, `:` binding tighter than
+/** Where the operand of a `%` after the blanked formula `plain` starts: while the operand found starts at a `:`, `:` binding tighter than
  *  `%`, it takes in the operand before that `:` too (`(A1):(3)%` divides `(A1):(3)`, not `:(3)`). */
-function percentChainStart(text: string): number {
-  const plain = blankedLiterals(text);
+function percentChainStart(plain: string): number {
   const walk = { start: operandStartIn(plain, plain.trimEnd().length) };
   while (walk.start > 0 && plain[walk.start] === ":") {
     const before = operandStartIn(plain, endBeforeSpaces(plain, walk.start));
@@ -128,12 +130,53 @@ function percentChainStart(text: string): number {
   return walk.start;
 }
 
-/** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. */
-function withPercentApplied(text: string): string {
-  const start = percentChainStart(text);
+/** Whether the blanked text `plain` holds a `:` outside every bracket in it. */
+function hasTopLevelColon(plain: string): boolean {
+  const scan = { depth: 0 };
+  return [...plain].some((char) => {
+    if (char === "(") scan.depth++;
+    if (char === ")") scan.depth--;
+    return char === ":" && scan.depth === 0;
+  });
+}
+
+// The `:` a flat run allows inside a call or group: one between characters a reference can end and start with, as in `A1:B2`,
+// `$A:$A`, `S!A1:A2` or `INDEX(…):A2`. Any other `:` (`SUM(:1)`, `SUM(A1 :A2)`, `SUM(A1::B2)`) keeps the run nested.
+const REFERENCE_COLON = /(?<=[\w$)'.]):(?=[\w$('.])/g;
+
+/** Whether every `:` in the blanked text `plain` sits between characters a reference can end and start with. */
+const hasOnlyReferenceColons = (plain: string): boolean => !plain.replace(REFERENCE_COLON, "").includes(":");
+
+/** Whether a `%` run may divide its operand inside one bracket: the operand, read where the run starts, holds a `:` only
+ *  inside a call or group of its own, each between characters a reference can end and start with, or is a whole reference (`A1:A2`,
+ *  `A1:A2:B3`); any other operand holding a `:` keeps one bracket per `%`, the form its answer or leftover text was read
+ *  in. */
+function isFlatRunOperand(operand: string, plainOperand: string): boolean {
+  if (!hasTopLevelColon(plainOperand)) return hasOnlyReferenceColons(plainOperand);
+  return wholeReference(formulaTokens(operand)) !== null;
+}
+
+/** Whether the operand starting at `start` is the whole bracket the `%` just before wrote. */
+const isPercentBracket = (text: string, plain: string, start: number): boolean =>
+  text.endsWith(PERCENT_CLOSE) && openingBracketOf(plain, text.length - 1) === start;
+
+/** Whether the run the `%` before belongs to divides inside one bracket; decided at its first `%`, from its operand. */
+interface PercentRun {
+  flat: boolean;
+}
+
+/** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. A `%` right after one of
+ *  a flat run divides inside the bracket that `%` wrote once more, `(1/100/100)`: the nested form's arithmetic left to
+ *  right, so a long run of `%` is no deeper than one. */
+function withPercentApplied(text: string, followsPercent: boolean, run: PercentRun): string {
+  const plain = blankedLiterals(text);
+  const start = percentChainStart(plain);
   if (start === -1) return `${text}%`;
+  if (followsPercent && run.flat && isPercentBracket(text, plain, start)) return `${text.slice(0, -1)}${PERCENT_CLOSE}`;
   const end = text.trimEnd().length;
-  return `${text.slice(0, start)}(${text.slice(start, end)}/100)`;
+  // A `%` that wraps more than the bracket before it ends the run's flat form: the rest nests as it did.
+  run.flat = !followsPercent && isFlatRunOperand(text.slice(start, end), plain.slice(start, end));
+  return `${text.slice(0, start)}(${text.slice(start, end)}${PERCENT_CLOSE}`;
 }
 
 /** `formula` with every postfix `%` outside a string literal written as a division by 100. A `%`
@@ -142,11 +185,12 @@ export function percentAsDivision(formula: string): string {
   if (!formula.includes("%")) return formula;
   const pieces: string[] = [];
   const cursor = { at: 0 };
+  const run: PercentRun = { flat: false };
   while (cursor.at < formula.length) {
     const char = formula[cursor.at] ?? "";
     const isQuote = char === '"' || char === "'";
     const end = isQuote ? endOfStringLiteral(formula, cursor.at) : cursor.at + 1;
-    if (char === "%") pieces.splice(0, pieces.length, withPercentApplied(pieces.join("")));
+    if (char === "%") pieces.splice(0, pieces.length, withPercentApplied(pieces.join(""), formula[cursor.at - 1] === "%", run));
     else pieces.push(formula.slice(cursor.at, end));
     cursor.at = end;
   }
