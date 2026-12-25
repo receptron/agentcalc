@@ -18,15 +18,18 @@ const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
  *  a logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a range (`1:1`),
  *  a sheet and a defined name are refused too; this rejects some texts that answer no reference, on purpose. */
 export function answersNoReference(text: string, isBuiltIn: (name: string) => boolean): boolean {
-  const blanked = blankedLiterals(text);
-  return !/[!'[\]:]/.test(withoutErrorLiterals(blanked)) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
+  const blanked = blankedWords(text);
+  return !/[!'[\]:]/.test(blanked) && !SPACED_CALL.test(blanked) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
 }
 
-/** `text` without its error literals, whose `!` (`#DIV/0!`) is no sheet qualifier. */
-const withoutErrorLiterals = (text: string): string =>
-  formulaTokens(text, SPREADSHEET_ERRORS)
-    .filter(({ kind }) => kind !== "error")
-    .map(({ text: piece }) => piece)
+// A name spaced from its bracket is no call the evaluator makes (`REDUCE (…)` is #NAME?), so it is refused.
+const SPACED_CALL = /[\w.]\s+\(/;
+
+/** `text` with its string literals blanked and its error literals as spaces of their length: an error's `!` is no sheet
+ *  qualifier, and a name after its `/` (`#N/A/B1`) is read on its own. */
+const blankedWords = (text: string): string =>
+  formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS)
+    .map(({ kind, text: piece }) => (kind === "error" ? " ".repeat(piece.length) : piece))
     .join("");
 
 function isFunctionWord(written: WrittenName, isBuiltIn: (name: string) => boolean): boolean {
@@ -43,7 +46,7 @@ const CHOOSING_CALL = /^(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA)$/i;
  *  helper inside it (`handedDrawStarts`), in one pass over its names. */
 export function holdsChoiceHandingDraw(text: string, isBuiltIn: (name: string) => boolean): boolean {
   if (!answersNoReference(text, isBuiltIn)) return false;
-  const blanked = blankedLiterals(text);
+  const blanked = blankedWords(text);
   const names = writtenNames(blanked);
   const drawStarts = handedDrawStarts(text);
   if (drawStarts.size === 0) return false;

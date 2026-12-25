@@ -372,9 +372,16 @@ describe("withoutOneValueFolds", () => {
   });
 
   it("keeps any other REDUCE, and text naming one", () => {
-    ["REDUCE(1,{1},RANDARRAY)", "REDUCE(A1,{1},RAND)", "REDUCE(1,{1})", "REDUCE(1,{1},LAMBDA(a,b,RAND()))", 'MAP({1},RAND)&"REDUCE(1,{1},RAND)"', ""].forEach(
-      (text) => assert.equal(withoutOneValueFolds(text), text),
-    );
+    [
+      "X.REDUCE(1,{1},RAND)",
+      "REDUCE (1,{1},RAND)",
+      "REDUCE(1,{1},RANDARRAY)",
+      "REDUCE(A1,{1},RAND)",
+      "REDUCE(1,{1})",
+      "REDUCE(1,{1},LAMBDA(a,b,RAND()))",
+      'MAP({1},RAND)&"REDUCE(1,{1},RAND)"',
+      "",
+    ].forEach((text) => assert.equal(withoutOneValueFolds(text), text));
   });
 });
 
@@ -411,6 +418,16 @@ describe("a one-value fold outside a reference-free choice", () => {
       it(`is read as the one-cell table it answers: ${formula}`, () => assert.equal(answer(formula), expected));
     }),
   );
+});
+
+describe("a text the reference-free scan must not take for a handed choice", () => {
+  const fold = "REDUCE(1,{1},RANDBETWEEN)";
+  [`IF(TRUE,1,${fold}+#N/A/B1)`, `IF(TRUE,1,${fold}+#DIV/0!/B1)`, `IF(TRUE,1,${fold}+#N/A/ B1)`, "IF(TRUE,1,REDUCE (1,{1},RANDBETWEEN))"].forEach((range) => {
+    it(`refuses it and reads as before: ${range}`, () => {
+      assert.equal(holdsDrawnChoice(range), false);
+      [`=COUNTIF(${range},1)`, `=SUMIF(${range},1)`, `=MATCH(1,${range},0)`].forEach((formula) => assert.equal(answer(formula), 1, formula));
+    });
+  });
 });
 
 describe("a choice handing a draw beside a whole row", () => {

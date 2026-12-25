@@ -5,7 +5,8 @@
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
 
-const REDUCE_CALL = /\bREDUCE\s*\(/gi;
+// A whole name next to its bracket: `X.REDUCE(` and `REDUCE (` are no REDUCE calls.
+const REDUCE_CALL = /(?<![\w.$])REDUCE\(/gi;
 const LITERAL_ARGUMENT = /\s*(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"[^"]*")\s*/iy;
 // A draw answering one value from one-value operands; RANDARRAY answers a table.
 const ONE_VALUE_DRAW_ARGUMENT = /\s*(?:RANDBETWEEN|RAND)\s*/iy;
