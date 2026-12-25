@@ -37,6 +37,10 @@ CUMCOUNT, the series functions with `by` keys of every shape, and CORREL.CI.
 
 ## Tests
 
+`tests/engine/test_storedKeyGroups.ts` checks `storedKeysByRow` and `storedKeyGroups` against `keysPerPoint` and
+`groupedPoints` on the same cells laid out, over generated rectangles and point counts: the same shape decision, and
+the same groups in the same order.
+
 `tests/engine/test_groupKeysOversized.ts` covers:
 
 - each reader on an empty huge reference;
