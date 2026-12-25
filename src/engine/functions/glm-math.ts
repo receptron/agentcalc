@@ -194,7 +194,9 @@ function irlsStepIn(
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const scores = splitScores(data, model, scoreSlopes(model, data.weights, weighted, means), beta, valuesIn(scaling, [...data.ys, ...means]));
+  const slopes = scoreSlopes(model, data.weights, weighted, means);
+  const values = valuesIn(scaling, [...data.ys, ...means]);
+  const scores = splitScores(data, model, slopes.scaled, beta, { scaled: values.scaled, exponent: values.exponent - slopes.exponent });
   const move = covariance.map((line) => dot(line, scores));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
@@ -214,11 +216,17 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: numbe
   return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
 }
 
-/** Each row's w·g′(μ) from its IRLS weight; a count fit's is its own weight times the weights' power of two, since the
- *  canonical link's g′ is 1/(Vg′²)'s reciprocal, which a mean rounded to 0 would leave undefined. */
-function scoreSlopes(model: GlmModel, weights: readonly number[], weighted: { scaled: number[]; exponent: number }, means: readonly number[]): number[] {
-  if (model.countRange === true) return scaledBy(weights, weighted.exponent);
-  return means.map((mean, row) => (weighted.scaled[row] ?? 0) * model.link.slope(mean));
+/** Each row's w·g′(μ) from its IRLS weight, divided by 2^exponent; a count fit's is its own weight with the weights'
+ *  power of two kept apart, since the canonical link's g′ is 1/(Vg′²)'s reciprocal, which a mean rounded to 0 would
+ *  leave undefined, and that power alone can pass the doubles before the counts it multiplies. */
+function scoreSlopes(
+  model: GlmModel,
+  weights: readonly number[],
+  weighted: { scaled: number[]; exponent: number },
+  means: readonly number[],
+): { scaled: number[]; exponent: number } {
+  if (model.countRange === true) return { scaled: [...weights], exponent: weighted.exponent };
+  return { scaled: means.map((mean, row) => (weighted.scaled[row] ?? 0) * model.link.slope(mean)), exponent: 0 };
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses

@@ -18,6 +18,9 @@ const SEPARATED_COUNTS = [0, 1, 1];
 // A count near the smallest double beside counts of 1: its mean is that count, μ = e^(slope·s).
 const TINY_COUNT = 2e-309;
 const TINY_COUNT_UNITS = [1, 4, 5, 6, 16];
+// Counts below the smallest normal double, in the ratio 1:2:3, at one x: their mean is the middle one.
+const SUBNORMAL_COUNT = 5e-310;
+const SUBNORMAL_UNITS = [1, 2, 3, 4, 16, 0.5];
 // Two groups of equal size whose x differ by this share, and their counts.
 const GROUP_SHARE = 1.001;
 const NEAR_EQUAL_SHARE = 1.0009;
@@ -102,6 +105,22 @@ describe("POISSON.REG in any units of x", () => {
     );
   });
 
+  it("fits counts below the smallest normal double at one x in any units: slope ln(mean)/s, error 1/(s·√Σy)", () => {
+    const counts = [1, 2, 3].map((share) => share * SUBNORMAL_COUNT);
+    const mean = counts[1] ?? Number.NaN;
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) =>
+      SUBNORMAL_UNITS.forEach((scale) => {
+        const [slope = Number.NaN, error = Number.NaN] = x1Of(
+          `=${formula}`,
+          counts.map((count) => [count, scale]),
+        );
+        assert.ok(isNear(slope * scale, Math.log(mean)), `${formula} at ${scale}: ${slope}`);
+        assert.ok(isNear(error * scale * Math.sqrt(total), 1), `${formula} at ${scale}: ${error}`);
+      }),
+    );
+  });
+
   it("answers two groups' slope ln(ratio)/(s·share) at any units, small counts or huge", () => {
     [1, HUGE_COUNT].forEach((size) =>
       [1, 3, 10].forEach((scale) => {
@@ -136,14 +155,24 @@ describe("POISSON.REG in any units of x", () => {
 describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
 
-  it("fits a slope whose mean at another row rounds to 0: 1e-200 = t + 2t², t = e^slope", () =>
+  it("fits a slope whose mean at another row rounds to 0, its summary that of the row at x = 0, whose mean is 1", () =>
     formulas.forEach((formula) => {
-      const [slope = Number.NaN] = x1Of(`=${formula}`, [
+      const rows = [
         [0, 2],
         [SMALL_COUNT, 1],
         [SMALL_COUNT, 0],
-      ]);
-      assert.ok(isNear(slope, Math.log(SMALL_COUNT)), `${formula}: ${slope}`);
+      ];
+      const table = spilledBeside(`=${formula}`, rows);
+      const cell = (label: string): number => Number(row(table, label)[1]);
+      assert.ok(isNear(cell("x1"), Math.log(SMALL_COUNT)), `${formula}: ${cell("x1")}`);
+      // Every other term is below ε: ln L = −μ, deviance 2μ, Pearson μ, and the null fit's ln L rounds to 0.
+      const expected: [string, number][] = [
+        ["Log-Likelihood", -1],
+        ["Deviance", 2],
+        ["Pearson chi2", 1],
+        ["Pseudo R-squ. (CS)", -Math.expm1(2 / rows.length)],
+      ];
+      expected.forEach(([label, value]) => assert.ok(isNear(cell(label), value), `${formula} ${label}: ${cell(label)}`));
     }));
 
   it("is #NUM! where every row x marks has a count of 0, as its mean rounds to 0", () =>

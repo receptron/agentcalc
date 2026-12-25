@@ -41,8 +41,9 @@ const logLikelihood = (ys: readonly number[], means: readonly number[]): number 
 /** y ln(y/μ) − (y − μ), half a unit deviance (μ at y = 0), by bd0 so a close fit does not cancel. */
 const deviancePart = (y: number, mean: number): number => (y === 0 ? mean : deviance(y, mean));
 
-/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow. */
-export const pearsonPart = (y: number, mean: number): number => (y - mean) * ((y - mean) / mean);
+/** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow; μ at y = 0, where a
+ *  mean rounded to 0 would leave 0/0. */
+export const pearsonPart = (y: number, mean: number): number => (y === 0 ? mean : (y - mean) * ((y - mean) / mean));
 
 /** The summary rows under the coefficient table, as statsmodels' GLM summary heads them. */
 export function poissonRows({ ys }: LogitData, fit: LogitFit & { means: readonly number[] }): CellValue[][] {
