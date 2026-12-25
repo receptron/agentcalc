@@ -49,7 +49,14 @@ const MOST_STEPS = 1000;
 const LITERAL = /^(?:[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
 
 /** Whether `text` may answer a union (see the file's note). */
-export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, null, { isBuiltIn, stepsLeft: MOST_STEPS });
+export function mayAnswerUnion(text: string, isBuiltIn: IsBuiltIn): boolean {
+  try {
+    return reaches(text, null, { isBuiltIn, stepsLeft: MOST_STEPS });
+  } catch {
+    // A text deep enough to exhaust a parser's stack is left to the probe, which answers it as before.
+    return true;
+  }
+}
 
 /** False only for: an empty argument; a single reference; a call of a built-in function no LET name shadows, other than IF, IFS,
  *  CHOOSE, SWITCH and LET (whose answer is a value; IFERROR and IFNA included, which `unionAnsweredBy` reads no union
@@ -62,11 +69,15 @@ function reaches(text: string, scope: Scope | null, walk: Walk): boolean {
   if (parseFunctionArgs(bare).length > 1) return true;
   const bound = lookUp(scope, bare.trim().toUpperCase());
   if (bound !== undefined) return bound();
-  if (bare.trim() === "" || (isSoleReference(bare) && !isValidName(bare))) return false;
+  if (bare.trim() === "" || isPlainReference(bare)) return false;
   const call = wholeCall(bare);
   if (call !== null) return callReaches(call, scope, walk);
   return isValidName(bare) || !answersValue(bare);
 }
+
+/** Whether `bare` is a single reference written without brackets, which is no name: a text with a bracket outside
+ *  quotes is never handed to the range parser, whose recursion a deep expression could exhaust. */
+const isPlainReference = (bare: string): boolean => !/[()]/.test(blankedLiterals(bare)) && isSoleReference(bare) && !isValidName(bare);
 
 /** The call `bare` is as a whole, its name in capitals, or null. */
 function wholeCall(bare: string): Call | null {

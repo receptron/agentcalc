@@ -165,16 +165,20 @@ describe("a LET whose names each double the one before", () => {
 
 describe("a LET of many names, or a deeply nested union, in a branch not chosen", () => {
   const nested = `${"(".repeat(4000)}A1${",A1)".repeat(4000)}`;
-  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`, nested].map((wide) => `LET(t,IF(TRUE,SUM((A1,B1)),${wide}),t)`);
+  const ranged = `'x'+${"A1:(".repeat(3000)}A1${")".repeat(3000)}+Sheet2!A1:B1`;
+  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`, nested, ranged].map(
+    (wide) => `LET(t,IF(TRUE,SUM((A1,B1)),${wide}),t)`,
+  );
 
   it("is read without recursing along its names, and gives up on a long chain of them", () => {
     assert.deepEqual(
       formulas.map((formula) => mayAnswerUnion(formula.slice("LET(t,".length, -",t)".length))),
-      [false, true, true],
+      [false, true, true, false],
     );
   });
 
   it("leaves the cell's answer as it was", () => {
-    formulas.forEach((formula) => assert.equal(answer(`=${formula}`), 3));
+    // The deep range expression is left out: the evaluator's own range parser fails on it on main too.
+    formulas.slice(0, -1).forEach((formula) => assert.equal(answer(`=${formula}`), 3));
   });
 });
