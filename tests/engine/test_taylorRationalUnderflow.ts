@@ -81,6 +81,9 @@ const RECOVERED: [string, number[]][] = [
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
   // A coefficient another route would only re-round keeps the plain rounding its twin, worked plainly, cancels.
+  ["=TAYLOR(LAMBDA(x,(5*2^(-1022)+3*x+3.003*x^2)/(10+10*x)-(3*x+3.003*x^2)/(10+10*x)+1E-20*x^2),0,2)", [1.1125369292536007e-308, 0, 1e-20]],
+  // A correctly rounded subnormal quotient stays what IF compares, though later arithmetic reads its bound.
+  ["=TAYLOR(LAMBDA(x,IF((1.5+2^(-52))*2^(-1022)/(3*2^52)>0,x,2*x)),0,2)", [0, 1, 0]],
   [
     "=TAYLOR(LAMBDA(x,(1E40+2E-184*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-225*x^5),0,5)",
     [0, 6.000000000000002e-104, 0, 0, 1.2000000000000004e-13, 1e-225],
