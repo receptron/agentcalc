@@ -124,6 +124,7 @@ describe("CUMCOUNT and the by keys on a reference too large to lay out, holding 
     const errors: SheetData = { name: "K", data: [[null, { v: "=1/0" }], [{ v: "=NA()" }]] };
     assert.deepEqual(answerOn([errors], `=CUMCOUNT(${ROWS_K})`), DIV_ZERO_ERROR.code);
     assert.deepEqual(answerOn([errors], `=CUMSUM({1;2},${ROWS_K})`), VALUE_ERROR.code);
+    assert.deepEqual(answerOn([errors], `=RESAMPLE({1;2},{3;4},"D",SUM,${ROWS_K})`), VALUE_ERROR.code);
     const row = `{${Array.from({ length: COLUMNS }, (_, at) => at + 1).join(",")}}`;
     assert.deepEqual(answerOn([errors], `=CUMSUM(${row},${COLUMNS_K})`), NA_ERROR.code);
   });
