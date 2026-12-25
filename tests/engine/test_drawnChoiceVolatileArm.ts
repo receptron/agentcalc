@@ -43,6 +43,9 @@ describe("a choice decided by a draw with an answer that may answer anew", () =>
       ["IF(RAND()>0.5,A11,RAND())+1", "LET(t,RAND()>0.5,IF(t,A11,RAND())+1)"],
       ["IF(RAND()>0.5,A11)", "LET(t,RAND()>0.5,IF(t,A11))"],
       ["IF(1/0+RAND(),A11,RAND())", "LET(t,1/0+RAND(),IF(t,A11,RAND()))"],
+      ["ISBLANK(IF(rand()<+$A$1*100%,A11,RAND()))", "LET(t,rand()<+$A$1*100%,ISBLANK(IF(t,A11,RAND())))"],
+      ['ISBLANK(IF(RAND()&"ab"<>"z",A11,RAND()))', 'LET(t,RAND()&"ab"<>"z",ISBLANK(IF(t,A11,RAND())))'],
+      ["NOT(ISNUMBER(N(IF(RAND()<0.5,A11,RAND()))))", "LET(t,RAND()<0.5,NOT(ISNUMBER(N(IF(t,A11,RAND())))))"],
       ["CHOOSE(RANDBETWEEN(1,3),A11,RAND(),A1)", "LET(t,RANDBETWEEN(1,3),CHOOSE(t,A11,RAND(),A1))"],
       ["CHOOSE(RANDBETWEEN(5,5),A11,RAND())", "LET(t,RANDBETWEEN(5,5),CHOOSE(t,A11,RAND()))"],
       ["SWITCH(RANDBETWEEN(3,3),1,A11,2,RAND())", "LET(t,RANDBETWEEN(3,3),SWITCH(t,1,A11,2,RAND()))"],
@@ -120,6 +123,16 @@ describe("a choice with an answer that may answer anew in more than one read", (
     ].forEach((formula) => assert.deepEqual(decisionSpans(formula, reader), [], formula));
   });
 
+  it("is not held inside a call that may read it more than once", () => {
+    const reader = decisionReader(["S", "Sheet2"]);
+    [
+      "SUM(INDEX(IF(RAND()<2,RAND(),A1),{1,1}))",
+      "ABS(IF(RAND()<2,RAND(),A1))",
+      "CHOOSE(IF(RAND()<2,RAND(),A1)+1,1,2)",
+      "MATCH(1,IF(RAND()<2,RAND(),A1),0)",
+    ].forEach((formula) => assert.deepEqual(decisionSpans(formula, reader), [], formula));
+  });
+
   it("is not held where its decider may answer more than one value", () => {
     const reader = decisionReader(["S", "Sheet2"]);
     [
@@ -129,6 +142,10 @@ describe("a choice with an answer that may answer anew in more than one read", (
       ["IF(RAND()<A1:A2,A11,RAND())", []],
       ["IF(RAND()<x,A11,RAND())", []],
       ["IF(NA()+RAND(),A11,RAND())", []],
+      ["IF(RAND()<XFE1,RAND(),A1)", []],
+      ["IF(RAND()<A1048577,RAND(),A1)", []],
+      ["ISBLANK(IF(RAND()<Sheet2!A1,A11,RAND()))", []],
+      ["ISBLANK(IF(RANDBETWEEN((1),1),A11,RAND()))", []],
     ].forEach(([formula = "", spans]) => assert.deepEqual(spanTexts(String(formula), reader), spans, String(formula)));
   });
 
@@ -140,6 +157,7 @@ describe("a choice with an answer that may answer anew in more than one read", (
       ["ISBLANK(IF(RAND()<2,A11,RANDARRAY(5)))", [false, 1]],
       ["SUM(IF(RAND()*0+{1,1},RAND(),A1))", [0.9, 4]],
       ["ISBLANK(IF(RAND()<2,A11,RAND(,)))", [false, 1]],
+      ["SUM(INDEX(IF(RAND()<2,RAND(),A1),{1,1}))", [0.9, 4]],
     ].forEach(([formula = "", expected]) => assert.deepEqual(measured(String(formula)).slice(1), expected, String(formula)));
   });
 });

@@ -130,22 +130,26 @@ const CALL_NAME_START = /[^\s(]/;
 const LONE_VOLATILE_CALLS: Readonly<Record<string, number>> = { RAND: 0, NOW: 0, TODAY: 0, RANDBETWEEN: 2 };
 
 /** Whether `answer` is left empty, a single value written, or RAND(), NOW(), TODAY() or RANDBETWEEN of two values written, its arguments as many as it takes. */
-const readsOnce = (answer: string): boolean => answer.trim() === "" || isWrittenScalar(answer) || isLoneVolatileCall(answer);
+const readsOnce = (answer: string): boolean => answer.trim() === "" || isGridValue(answer) || isLoneVolatileCall(answer);
+
+/** Whether `text` is written as one value, a cell on the grid (not a name spelled as one past it, `XFE1`). */
+const isGridValue = (text: string): boolean => isWrittenScalar(text) && (soleCell(stripOuterParens(text.trim()).trim()) === null || isWrittenReference(text));
 
 /** Whether `text` is RAND(), NOW(), TODAY() or RANDBETWEEN of two values written, its arguments as many as it takes. */
 function isLoneVolatileCall(text: string): boolean {
   const call = wholeCall(text);
   const count = call === null ? undefined : LONE_VOLATILE_CALLS[call.name];
-  return count !== undefined && call !== null && call.args.length === count && call.args.every(isWrittenScalar);
+  return count !== undefined && call !== null && call.args.length === count && call.args.every(isGridValue);
 }
 
 const SCALAR_OPERAND = /"(?:[^"]|"")*"|\b[A-Z]+\([^()]*\)|\$?\b[A-Z]{1,3}\$?\d+\b|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|\b(?:TRUE|FALSE)\b/gi;
 const OPERATORS_ONLY = /^[\s+\-*/^&=<>%()]*$/;
 
-/** Whether `decider` is written of single values, lone volatile calls and operators, so it answers one value. */
+/** Whether `decider` is written of single values, lone volatile calls and operators, so it answers one value. Text with
+ *  a quote inside, a cell on another sheet and a bracketed argument are not matched: such a decider is read as before. */
 function decidesOnce(decider: string): boolean {
   const operands = decider.match(SCALAR_OPERAND) ?? [];
-  const single = operands.every((operand) => isWrittenScalar(operand) || isLoneVolatileCall(operand));
+  const single = operands.every((operand) => isGridValue(operand) || isLoneVolatileCall(operand));
   return single && OPERATORS_ONLY.test(decider.replace(SCALAR_OPERAND, " "));
 }
 
@@ -306,10 +310,30 @@ function spansIn(formula: string, reader: DecisionReader, offset: number, volati
   return topLevelCalls(formula).flatMap(({ start, end }) => {
     const text = formula.slice(start, end);
     const at = { start: offset + start, end: offset + end };
-    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start, volatileAnswers));
+    const readOnce = volatileAnswers && READ_ONCE_AROUND.has(wholeCall(text)?.name ?? "");
+    const inner = readArguments(text, reader).flatMap((arg) => spansIn(arg.text, reader, at.start + arg.start, readOnce));
     return inner.length > 0 || decisionShaped(text, reader, volatileAnswers) === null ? inner : [at];
   });
 }
+
+// A call lifted over its argument, or reading it once per position, reads a volatile answer more than once.
+const READ_ONCE_AROUND = new Set([
+  "ISBLANK",
+  "ISREF",
+  "ISNUMBER",
+  "ISTEXT",
+  "ISNONTEXT",
+  "ISLOGICAL",
+  "ISERROR",
+  "ISERR",
+  "ISNA",
+  "N",
+  "T",
+  "NOT",
+  "SUM",
+  "IF",
+  "IFERROR",
+]);
 
 /** Whether the call `name` reads its argument at `place` before it answers. */
 const readsBeforeAnswering = (reader: DecisionReader, name: string, place: number): boolean =>
