@@ -12,7 +12,9 @@ again in the function's own reading.
 
 `referenceAnsweredBy` makes one finder (`foundOnce`) and hands it to both probes. It keeps a text's reference only when
 the text answers alike when calculated again (`answersAlikeReadAhead`: no draw, no clock, no workbook function, and none
-handed to a helper by name); any other text is found each time, as before, so the order of its draws is unchanged.
+handed to a helper by name); any other text is found each time, as before, so the order of its draws is unchanged. A
+call reading the current year implicitly (`DATEPARSE` or `DATEVALUE` of a yearless date) is kept from its first read, where
+main read the clock again in the second probe; across a New Year the two probes could decide from different years.
 
 Round 1 of the review also handed a failed pick's error code to the function in place of the call. That changed
 answers (a lifted INDEX lost its shape, SLOPE and the other pair readers took another error, a spaced name took
