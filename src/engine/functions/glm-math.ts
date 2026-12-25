@@ -237,11 +237,22 @@ interface ScaledScores {
 
 const plainScores = (scores: number[]): ScaledScores => ({ scaled: scores, exponents: scores.map(() => 0) });
 
-/** Σ covariance·score per coefficient, each term scaled by its score's power after the product. */
-const movesOf = (covariance: readonly (readonly number[])[], scores: ScaledScores): number[] =>
-  covariance.map((line) =>
-    line.reduce((total, entry, column) => total + timesPowerOfTwo(entry * (scores.scaled[column] ?? 0), scores.exponents[column] ?? 0), 0),
-  );
+// The power of two a count fit's move past the doubles is brought within, its direction kept: halving goes on from it.
+const LARGEST_MOVE_POWER = 1022;
+
+/** Σ covariance·score per coefficient, each term scaled by its score's power after the product; a move past the
+ *  doubles is shrunk, all coefficients by one power of two, so halving can still bring it back inside. */
+function movesOf(covariance: readonly (readonly number[])[], scores: ScaledScores): number[] {
+  const powerOf = (column: number): number => scores.exponents[column] ?? 0;
+  const termsOf = (line: readonly number[]): number[] => line.map((entry, column) => entry * (scores.scaled[column] ?? 0));
+  const moves = covariance.map((line) => termsOf(line).reduce((total, term, column) => total + timesPowerOfTwo(term, powerOf(column)), 0));
+  if (moves.every(Number.isFinite)) return moves;
+  const top = Math.max(...scores.scaled.map((_, column) => powerOf(column)));
+  const reduced = covariance.map((line) => termsOf(line).reduce((total, term, column) => total + timesPowerOfTwo(term, powerOf(column) - top), 0));
+  const largest = Math.max(...reduced.map((value) => Math.abs(value)));
+  const shrink = largest > 0 ? Math.ceil(Math.log2(largest)) + top - LARGEST_MOVE_POWER : 0;
+  return reduced.map((value) => timesPowerOfTwo(value, top - Math.max(shrink, 0)));
+}
 
 /** A count fit's Σ x·w·(y − μ) per column (the canonical link's w·g′ is the weight itself), divided by 2^exponent: the
  *  counts and means as they stand, x·w split exactly into two parts, summed exactly in scaled arithmetic and divided

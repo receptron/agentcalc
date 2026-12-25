@@ -32,6 +32,11 @@ const BALANCED_UNITS = [1, 0.1, 3];
 // x for counts near the largest double without a constant, three rows at +s and two at −s: e^(s·slope) is the count
 // over 3 up to a share far below rounding, and s times its error is 1/√count.
 const UNEVEN_X = [1, 1, 1, -1, -1];
+// Counts near the largest double at one small negative x, beside a zero count at x = 1: the first move passes the
+// doubles though e^(x·slope) is the count.
+const OVERSIZED_COUNT = 1.7e308;
+const OVERSIZED_X = -0.143;
+const OVERSIZED_ROWS = 3;
 // A count far below a huge one at the same x, beside a huge one at −x: the score balances at 2t² − SMALL_BESIDE·t − 1 = 0.
 const SMALL_BESIDE = 1000;
 const HUGE_COUNT = 1e30;
@@ -182,18 +187,6 @@ describe("POISSON.REG's closed forms in any units of x", () => {
       }),
     ));
 
-  it("moves past a score beyond the doubles: counts near the largest double at x repeated three to two, any units", () =>
-    ["POISSON.REG(A1:A5,B1:B5,FALSE)", 'GLM(A1:A5,B1:B5,"poisson","log",FALSE)'].forEach((formula) =>
-      BALANCED_UNITS.forEach((scale) => {
-        const [slope = Number.NaN, error = Number.NaN] = x1Of(
-          `=${formula}`,
-          UNEVEN_X.map((x) => [LARGEST_EQUAL_COUNT, scale * x]),
-        );
-        assert.ok(isNear(slope * scale, Math.log(LARGEST_EQUAL_COUNT / UNEVEN_X.filter((x) => x > 0).length)), `${formula} at ${scale}: ${slope}`);
-        assert.ok(isNear(error * scale * Math.sqrt(LARGEST_EQUAL_COUNT), 1), `${formula} at ${scale}: ${error}`);
-      }),
-    ));
-
   it("keeps a count far below another at the same x: t = e^slope solves 2t² − count·t − 1 = 0", () =>
     ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) => {
       const [slope = Number.NaN] = x1Of(`=${formula}`, [
@@ -231,6 +224,31 @@ const APART_FROM_HUGE = 1e300;
 // A count whose mean the shifts toward the smallest double would round, beside one near the largest double.
 const NORMAL_APART = 1.5e-16;
 const APART_FROM_HUGE_NORMAL = 1e308;
+
+describe("POISSON.REG's moves past the doubles, in any units of x", () => {
+  it("moves past a score beyond the doubles: counts near the largest double at x repeated three to two, any units", () =>
+    ["POISSON.REG(A1:A5,B1:B5,FALSE)", 'GLM(A1:A5,B1:B5,"poisson","log",FALSE)'].forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => {
+        const [slope = Number.NaN, error = Number.NaN] = x1Of(
+          `=${formula}`,
+          UNEVEN_X.map((x) => [LARGEST_EQUAL_COUNT, scale * x]),
+        );
+        assert.ok(isNear(slope * scale, Math.log(LARGEST_EQUAL_COUNT / UNEVEN_X.filter((x) => x > 0).length)), `${formula} at ${scale}: ${slope}`);
+        assert.ok(isNear(error * scale * Math.sqrt(LARGEST_EQUAL_COUNT), 1), `${formula} at ${scale}: ${error}`);
+      }),
+    ));
+
+  it("halves a first move past the doubles back inside: counts near the largest double at a small negative x, any units", () =>
+    ["POISSON.REG(A1:A4,B1:B4,FALSE)", 'GLM(A1:A4,B1:B4,"poisson","log",FALSE)'].forEach((formula) =>
+      BALANCED_UNITS.forEach((scale) => {
+        const rows = [[0, scale], ...Array.from({ length: OVERSIZED_ROWS }, () => [OVERSIZED_COUNT, OVERSIZED_X * scale])];
+        const [slope = Number.NaN, error = Number.NaN] = x1Of(`=${formula}`, rows);
+        assert.ok(isNear(slope * scale * OVERSIZED_X, Math.log(OVERSIZED_COUNT)), `${formula} at ${scale}: ${slope}`);
+        const information = OVERSIZED_X * Math.sqrt(OVERSIZED_ROWS) * Math.sqrt(OVERSIZED_COUNT);
+        assert.ok(isNear(Math.abs(error * scale * information), 1), `${formula} at ${scale}: ${error}`);
+      }),
+    ));
+});
 
 describe("POISSON.REG's scores apart in size, one per column", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'];
