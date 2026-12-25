@@ -19,6 +19,12 @@ export interface BlockingShare {
 export const isRoundingRelease = (released: readonly number[], blocking: BlockingShare | undefined, ray: boolean): boolean =>
   blocking !== undefined && released.includes(blocking.index) && blocking.length <= blocking.lengthNoise && (ray || blocking.length < 1);
 
+/** The share of the step taken to `blocking`: none where that share is within its own rounding, as x then meets the
+ *  row already and the step would move x by its rounding alone; a row released at this x keeps its share, so the
+ *  search does not take a release back without x moving. */
+export const blockingShareTaken = (released: readonly number[], blocking: BlockingShare): number =>
+  blocking.length <= blocking.lengthNoise && !released.includes(blocking.index) ? 0 : blocking.length;
+
 /** Whether two lists of row indices, each holding a row at most once, name the same rows. */
 export const isSameRowSet = (rows: readonly number[], others: readonly number[]): boolean =>
   rows.length === others.length && rows.every((row) => others.includes(row));

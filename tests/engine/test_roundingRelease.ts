@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isRoundingRelease, isSameRowSet } from "../../src/engine/functions/rounding-release-math.ts";
+import { blockingShareTaken, isRoundingRelease, isSameRowSet } from "../../src/engine/functions/rounding-release-math.ts";
 
 describe("isRoundingRelease", () => {
   it("is true when the released constraint blocks the step at length 0", () => {
@@ -43,6 +43,30 @@ describe("isRoundingRelease", () => {
 
   it("reads index 0 as a constraint like any other", () => {
     assert.equal(isRoundingRelease([0], { index: 0, length: 0, lengthNoise: 0 }, false), true);
+  });
+});
+
+describe("blockingShareTaken", () => {
+  it("is 0 for a row the search did not release whose share is within its rounding", () => {
+    assert.equal(blockingShareTaken([], { index: 9, length: 4.9e-13, lengthNoise: 5e-12 }), 0);
+    assert.equal(blockingShareTaken([3], { index: 9, length: 1e-18, lengthNoise: 1e-18 }), 0);
+    assert.equal(blockingShareTaken([], { index: 0, length: 0, lengthNoise: 0 }), 0);
+  });
+
+  it("is the share itself beyond its rounding", () => {
+    assert.equal(blockingShareTaken([], { index: 9, length: 1e-17, lengthNoise: 1e-18 }), 1e-17);
+    assert.equal(blockingShareTaken([], { index: 2, length: 0.5, lengthNoise: 0 }), 0.5);
+    assert.equal(blockingShareTaken([], { index: 2, length: 3, lengthNoise: 1e-9 }), 3);
+  });
+
+  it("is the share itself for a row released at this x, however small", () => {
+    assert.equal(blockingShareTaken([9], { index: 9, length: 4.9e-13, lengthNoise: 5e-12 }), 4.9e-13);
+    assert.equal(blockingShareTaken([4, 9], { index: 4, length: 1e-20, lengthNoise: 1e-18 }), 1e-20);
+  });
+
+  it("keeps a share that rounding cannot tell from the step's own length", () => {
+    assert.equal(blockingShareTaken([], { index: 1, length: Number.NaN, lengthNoise: 1 }), Number.NaN);
+    assert.equal(blockingShareTaken([], { index: 1, length: Infinity, lengthNoise: 1 }), Infinity);
   });
 });
 

@@ -29,7 +29,7 @@ import {
   type SubspaceStep,
 } from "./quadratic-step-math";
 import { isExactKktVertex } from "./exact-kkt-math";
-import { isRoundingRelease, isSameRowSet, type BlockingShare } from "./rounding-release-math";
+import { blockingShareTaken, isRoundingRelease, isSameRowSet, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
 export interface Constraint {
@@ -200,7 +200,8 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
     if (step.ray) return "unbounded";
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
   } else {
-    Object.assign(state, { ...moved(state, step.direction, blocking.length, blocking.lengthNoise), working: [...state.working, blocking.index] });
+    const length = blockingShareTaken(state.released, blocking);
+    Object.assign(state, { ...moved(state, step.direction, length, blocking.lengthNoise), working: [...state.working, blocking.index] });
     state.x = heldAtBounds(problem, state);
   }
   if (state.x.some((value, at) => value !== before[at])) Object.assign(state, { released: [], failedVertex: [] });

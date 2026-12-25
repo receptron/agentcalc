@@ -184,6 +184,42 @@ describe("QUADPROG under rounding", () => {
     );
     assert.ok(!isSpreadsheetErrorValue(answer) && near(answer.fun, -2), JSON.stringify(answer));
   });
+
+  it("answer a degenerate vertex at its exact optimum, not a step of rounding past it", () => {
+    // Seed 169072's program: two equalities, both x0 and x1 at their upper bounds and the second row all meet at
+    // (−2, −2, 3); a step to that row shorter than its own rounding moved x off the vertex, past the verdict.
+    const program: QuadraticProgramSpec = {
+      q: [
+        [27, 1, 24],
+        [1, 31, -18],
+        [24, -18, 35],
+      ],
+      c: [0, -2, 5],
+      inequalities: {
+        coefficients: [
+          [4, 0, 2],
+          [-5, 5, 2],
+          [4, 4, 5],
+        ],
+        rhs: [1, 6, 0],
+      },
+      equalities: {
+        coefficients: [
+          [-3, 0, 2],
+          [3, 4, -3],
+        ],
+        rhs: [12, -23],
+      },
+      bounds: [
+        { lower: -3, upper: -2 },
+        { lower: -3, upper: -2 },
+        { lower: 1, upper: 5 },
+      ],
+    };
+    const answer = solveQuadraticProgram(program);
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "seed 169072");
+  });
 });
 
 /** A box-only program. */
