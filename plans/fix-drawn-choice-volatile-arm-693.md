@@ -9,17 +9,19 @@ FALSE where `LET` binding the decider answers TRUE. IFS, CHOOSE and SWITCH the s
 
 ## Change
 
-`decisionShaped` requires the conditions and cases (the arguments that are not answers) to answer alike, no longer the
-answers. Such a choice is held as any other: its decider is drawn once, ahead, and the call is read with the held value
-in its place (`decidedBy`), which is the call `LET` binding the decider reads.
-
-Its answers that answer alike must be single values (a cell, a number, a text, a logical): beside a range answer, a
-choice decided by a held value reads its volatile answer once per cell of the range (#732).
+`decisionShaped` requires the conditions and cases (the arguments that are not answers) to answer alike, no longer
+every answer. Where an answer may answer anew, each answer must take one read: left empty, a single value written (a
+cell, a number, a text, a logical) or a lone `RAND()`, `NOW()`, `TODAY()` or `RANDBETWEEN` of two values written
+(`readsOnce`). A held call is probed and spread before it is read, so a range or array answer, or a volatile answer that
+expands or is probed by more than one read, would read its draw more than once (#732, Codex round 3); those choices are
+read as before. Such a choice is held as any other: its decider is drawn once, ahead, and the call is read with the held
+value in its place (`decidedBy`), which is the call `LET` binding the decider reads.
 
 Such a choice was not held before, so `decisionSpans` holds it only where the formula, its held spans written as 0,
-draws nothing else; otherwise it scans again with answers required to answer alike (`spansIn`'s `volatileAnswers`),
-which finds the decisions main holds, a choice around one not held included. `drawnDecision` checks its decider for
-decisions in that strict form, so a choice whose decider holds a newly held one is held whole, as on main.
+draws nothing else, and the spans keep every span main holds (a choice newly held inside a held decider would replace
+that one); otherwise it scans again with answers required to answer alike (`spansIn`'s `volatileAnswers`), which finds
+the decisions main holds. `drawnDecision` checks its decider for decisions in that strict form, so a choice whose
+decider holds a newly held one is held whole, as on main.
 
 This PR's first form wrote the picked answer alone in the choice's place; Codex's rounds showed that reads differently
 from LET (range readers, spill and reference probes, order of an array answer), and the call with its decider held
@@ -29,10 +31,10 @@ already answers as LET does.
 
 - `tests/engine/test_drawnChoiceVolatileArm.ts` (new): the issue's rows by literal answer and draw count, native and
   scripted; LET parity rows for IF, IFS, CHOOSE, SWITCH, errors, no match, an array decider, a reference picked, a
-  sheet reference, an earlier direct draw, sibling choices, range readers, a spill probe, an empty answer, a helper
-  called in the picked answer; a choice around one not held keeps main's span. Three of the tests fail on main.
-- `tests/engine/test_drawnDecisionHeld.ts`: two rows pinned as not held (an answer drawing in INDEX, a draw handed to
-  MAP) are held now; they move to the new suite with LET parity.
+  sheet reference, an earlier direct draw, sibling choices, an empty answer; held span texts in order, a leading draw
+  included; a choice around one not held, and choices held before around a newly eligible one, keep main's spans;
+  answers that take more than one read (an expression, INDEX, MAP, OFFSET, RANDARRAY, a range) are not held and answer
+  and draw as on main. Three of the tests fail on main.
 
 ## Left as is
 

@@ -97,8 +97,9 @@ export interface DecisionReader {
 
 /** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
  *  arguments, whose first argument may answer anew and holds no such decision (then those are held, in the order
- *  written, as the innermost draws), whose arguments other than answers answer alike, each of its others an answer or a value written (a SWITCH case, a later IFS condition), no answer of which is a
- *  function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
+ *  written, as the innermost draws), whose arguments other than answers answer alike, each a value written (a SWITCH
+ *  case, a later IFS condition), whose answers all answer alike or each read once (`readsOnce`), no answer of which is
+ *  a function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as
  *  before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const decision = decisionShaped(text, reader, true);
@@ -117,14 +118,27 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
-  // Beside an answer that may answer anew, a range answer has that one read for each of its cells.
-  if (!answers.every(alike) && !answers.filter(alike).every(isWrittenScalar)) return null;
+  // A held call is probed and spread before it is read, so an answer that may answer anew must take one read.
+  if (!answers.every(alike) && !answers.every(readsOnce)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
 
 const CALL_NAME_START = /[^\s(]/;
+
+const LONE_VOLATILE_CALLS: Readonly<Record<string, number>> = { RAND: 0, NOW: 0, TODAY: 0, RANDBETWEEN: 2 };
+
+/** Whether `answer` is left empty, a single value written, or RAND(), NOW(), TODAY() or RANDBETWEEN of two values written. */
+const readsOnce = (answer: string): boolean => answer.trim() === "" || isWrittenScalar(answer) || isLoneVolatileCall(answer);
+
+/** Whether `text` is RAND(), NOW(), TODAY() or RANDBETWEEN of two values written. */
+function isLoneVolatileCall(text: string): boolean {
+  const call = wholeCall(text);
+  const count = call === null ? undefined : LONE_VOLATILE_CALLS[call.name];
+  const args = call?.args.filter((arg) => arg.trim() !== "") ?? [];
+  return count !== undefined && args.length === count && args.every(isWrittenScalar);
+}
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
 export interface Holding {
@@ -172,10 +186,18 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
  *  formula draws. */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
-  const held = withLeadingDraw(formula, spansIn(formula, reader, 0, true), reader);
-  // A choice with an answer that may answer anew was not held before: beside another draw it is read as before.
-  return drawsNothing(masked(formula, held), reader) ? held : withLeadingDraw(formula, spansIn(formula, reader, 0, false), reader);
+  const loose = spansIn(formula, reader, 0, true);
+  const held = withLeadingDraw(formula, loose, reader);
+  if (loose.every(({ start, end }) => decisionShaped(formula.slice(start, end), reader, false) !== null)) return held;
+  const strict = spansIn(formula, reader, 0, false);
+  // A choice with an answer that may answer anew was not held before: it adds to the holds only where it displaces
+  // none and nothing else in the formula draws.
+  return keepsEvery(loose, strict) && drawsNothing(masked(formula, held), reader) ? held : withLeadingDraw(formula, strict, reader);
 }
+
+/** Whether `spans` holds each of `kept`. */
+const keepsEvery = (spans: readonly Span[], kept: readonly Span[]): boolean =>
+  kept.every((one) => spans.some((span) => span.start === one.start && span.end === one.end));
 
 /** `decisions` with the direct draw `formula` reads first ahead of them, where it may be held (`leadingDraw`). */
 function withLeadingDraw(formula: string, decisions: Span[], reader: DecisionReader): Span[] {
