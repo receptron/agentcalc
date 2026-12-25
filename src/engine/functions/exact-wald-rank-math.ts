@@ -1,6 +1,6 @@
 /**
  * Whether a robust Wald test's block is singular, decided from the score rows in the design's coordinates rather than
- * from the score numerators adj(G)·S: each observation's design row with a nonzero factor (as narrow as the design's),
+ * from the score numerators adj(G)·S: each observation's weighted design row with a nonzero factor,
  * or each cluster's exact sum of weighted design rows times residual numerators. With those rows S, each weighted by a positive
  * number, and G the design's whole-number Gram matrix, the block of the tested coordinates is singular exactly when
  * some z ≠ 0 has S·z = 0 and (G·z)ᵤ = 0 for every untested coordinate u: when those rows stacked have rank below G's

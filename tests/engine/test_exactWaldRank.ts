@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
+import type { ScoreSource } from "../../src/engine/functions/exact-scores-math.ts";
 import { exactWaldF, type ExactWald } from "../../src/engine/functions/exact-wald-math.ts";
 import { exactRank, isTestedBlockSingular, observationSpan, type ScoreSpan } from "../../src/engine/functions/exact-wald-rank-math.ts";
 import { twoWayInputs } from "../../src/engine/functions/panel-exact-scores-math.ts";
@@ -30,6 +31,13 @@ const MAX_LAGS = 3;
 const ROBUST_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // Each repeated design row appears twice with residuals −1 and +1 (Codex's pooled PANELOLS case on #643).
 const PANEL_ROWS = 100;
+// A WLS fit whose last row has weight 0 but a nonzero residual: its row must not count as a direction.
+const ZERO_WEIGHT_COLUMNS = [
+  [1, 1, 0, 0],
+  [0, 0, 1, 1],
+];
+const ZERO_WEIGHT_WEIGHTS = [1, 1, 1, 0];
+const ZERO_WEIGHT_YS = [1, -1, 0, 1];
 
 const cosineDesign = (k: number, n: number): number[][] =>
   Array.from({ length: k }, (_, j) => Array.from({ length: n }, (_, i) => Math.cos((i + 1) * (j + 1))));
@@ -156,6 +164,16 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
       const scored = scoreCovariance(design, residuals, false, rule);
       if (Array.isArray(scored)) assertSameDecision(scored, design.length, `${where} ${JSON.stringify(rule)}`);
     });
+  });
+
+  it("reads a weighted fit's rows with their weights, a row of weight 0 adding no direction", () => {
+    const [columns, weights, ys] = [ZERO_WEIGHT_COLUMNS, ZERO_WEIGHT_WEIGHTS, ZERO_WEIGHT_YS];
+    const whitened = columns.map((column) => column.map((x, i) => x * Math.sqrt(weights[i] ?? 0)));
+    const source: ScoreSource = { kind: "weighted", design: columns, powers: [0, 0], ys, unitsPower: 0, weights };
+    const covariance = robustCovariance(whitened, [1, -1, 0, 0], false, "hc0", source);
+    assert.ok(Array.isArray(covariance));
+    assertSameDecision(covariance, columns.length, "zero weight");
+    assert.equal(isTestedBlockSingular(exactWaldOf(covariance)?.span?.() ?? { rows: [], gram: [] }, 0, columns.length), true);
   });
 
   it("counts a two-way panel's indicator coordinates as untested: a slope full rank beside them though S is not", () => {
