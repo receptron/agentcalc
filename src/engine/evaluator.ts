@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -29,6 +29,7 @@ import {
   liftedOperands,
   answersChosenArgument,
   tooFewArgumentsError,
+  type FunctionDefinition,
 } from "./registry";
 import { FUNCTION_NAME_SOURCE, nameStartBefore } from "./functionName";
 import { BLANK_ELEMENT_CALL, blankElementRead, blankElementsAsZero, isBlankElement } from "./blankElement";
@@ -262,6 +263,10 @@ const keepingBlanksIn =
     evaluateKeepingBlanks(formula, context);
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
+/** Whether `func` takes as many arguments as `args`: one given too few or too many is refused before any is read. */
+const takesArguments = (func: FunctionDefinition, args: readonly string[]): boolean =>
+  args.length >= (func.minArgs ?? 0) && (func.maxArgs === undefined || args.length <= func.maxArgs);
+
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
   const sheetOnce = withSheetsWrittenInEvaluatorForm(writtenFormula, context.currentSheet ?? null);
@@ -316,9 +321,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedSpreadingDraws(normalizedFuncName, formula, liftedOperands(normalizedFuncName, formula), CALL_NAMES, (name) =>
-        functionRegistry.isBuiltIn(name),
-      );
+      const lifted = liftedSpreadingDraws(normalizedFuncName, formula, liftedOperands(normalizedFuncName, formula), {
+        names: CALL_NAMES,
+        isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
+        keepsWhole: (text) => takesArguments(func, parseFunctionArgs(argsStr)) && keepsDrawnArgument(normalizedFuncName, parseFunctionArgs(argsStr), text),
+      });
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;

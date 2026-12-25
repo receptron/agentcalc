@@ -278,10 +278,41 @@ function eitherHanded(
 const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
   handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
 
+/** A call operand's table, read after the operands written before it (`before`). A spread draw that every element
+ *  already fails before, on an error the call stops at, is left in each element as written: an element that stops at
+ *  an earlier argument takes no draw, as the call stopping there does. */
+function calledOperandTable(operand: HandedOperand, context: EvaluatorContext, errors: ErrorElements, before: readonly OperandTable[]): OperandTable {
+  const unread = operand.spreadDraw === true && errors === "answer" && before.length > 0 && failsEverywhere(before, context);
+  return unread ? { shape: { rows: 1, columns: 1 }, elementAt: () => operand.text } : operandTable(operand, context, errors);
+}
+
+/** Whether every element over `tables` holds an error in one of them, a range's cell read for it. */
+function failsEverywhere(tables: readonly OperandTable[], context: EvaluatorContext): boolean {
+  const { rows, columns } = combinedShape(tables.map(({ shape }) => shape));
+  const failsAt = (row: number, col: number): boolean => tables.some((table) => isErrorPiece(table, pieceAt(table, row, col), context));
+  return Array.from({ length: rows }, (_, row) => row).every((row) => Array.from({ length: columns }, (_, col) => col).every((col) => failsAt(row, col)));
+}
+
+/** Whether `piece`, an element of `table`, is an error: an error element, or a range's reference to a cell holding one. */
+function isErrorPiece(table: OperandTable, piece: string | SpreadsheetError, context: EvaluatorContext): boolean {
+  if (typeof piece !== "string") return true;
+  return table.isRange === true && cellFails(piece, context);
+}
+
+/** Whether the cell `reference` names holds an error. */
+function cellFails(reference: string, context: EvaluatorContext): boolean {
+  try {
+    return isSpreadsheetErrorValue(context.evaluateValue?.(reference) ?? null);
+  } catch (failure) {
+    if (isFormulaError(failure)) return true;
+    throw failure;
+  }
+}
+
 function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors))));
+    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => calledOperandTable(operand, context, errors, read))));
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;

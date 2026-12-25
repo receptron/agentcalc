@@ -12,6 +12,8 @@ import { isOnExcelGrid } from "./excelGrid";
 import { isWrittenSheetPrefix } from "./sheetReference";
 import { isElementwise } from "./elementwiseFunctions";
 import { answersChosenArgument } from "./registry";
+import { argumentStarts } from "./argumentStarts";
+import { parseFunctionArgs } from "./expressionText";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
@@ -218,23 +220,40 @@ const textBetween = (formula: string, operands: ArrayOperand[]): string =>
   operands.reduceRight((text, { start, end }) => text.slice(0, start) + text.slice(end), formula);
 
 /** The operands a call over arrays, named `name` and written `call`, is lifted over (`lifted`, its tables), with the
- *  one drawing call among its arguments added and marked `spreadDraw` as `operandsSpreadingDraws` marks it in an
- *  expression: drawn once and that draw spread over every element, as the same draw bound by LET is. A choosing
- *  function, which reads a branch only for the elements that take it, keeps `lifted` as it is. */
-export function liftedSpreadingDraws(
-  name: string,
-  call: string,
-  lifted: ArrayOperand[],
-  names: CallNames,
-  isBuiltIn: (name: string) => boolean,
-): ArrayOperand[] {
+ *  one drawing call among its arguments, as `operandsSpreadingDraws` marks it in an expression, added as its whole
+ *  argument and marked `spreadDraw`: drawn once and spread over every element, as the same draw bound by LET is. Only
+ *  where that argument holds no table and `keepsWhole` says the call's own reading keeps its value, so a lift that falls
+ *  back to that reading does not draw it again. A choosing function, which reads a branch only for the elements that
+ *  take it, keeps `lifted` as it is. */
+export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOperand[], scan: SpreadScan): ArrayOperand[] {
   const open = call.indexOf("(");
   if (lifted.length === 0 || !isElementwise(name) || answersChosenArgument(name) || open === -1) return lifted;
-  const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), names, isBuiltIn).map((operand) => shifted(operand, open + 1));
+  const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), scan.names, scan.isBuiltIn).map((operand) => shifted(operand, open + 1));
   const tableStarts = new Set(lifted.map(({ start }) => start));
   const tables = spread.filter(({ spreadDraw }) => spreadDraw !== true);
   const keepsTables = tables.length === lifted.length && tables.every(({ start }) => tableStarts.has(start));
-  return keepsTables && tables.length < spread.length ? spread : lifted;
+  const draw = spread.find(({ spreadDraw }) => spreadDraw === true);
+  const whole = keepsTables && draw !== undefined ? wholeArgument(call, draw, tables) : null;
+  return whole !== null && scan.keepsWhole(whole.text) ? [...tables, whole].sort((one, other) => one.start - other.start) : lifted;
+}
+
+/** What `liftedSpreadingDraws` scans a call with: its call names, which names are built in, and whether the call's own
+ *  reading keeps a whole argument's drawn value. */
+export interface SpreadScan {
+  names: CallNames;
+  isBuiltIn: (name: string) => boolean;
+  keepsWhole: (text: string) => boolean;
+}
+
+/** The argument of `call` holding `draw`, as an operand drawn once; null where it also holds a table or is not found. */
+function wholeArgument(call: string, draw: ArrayOperand, tables: ArrayOperand[]): ArrayOperand | null {
+  const starts = argumentStarts(call);
+  const args = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
+  const at = (starts ?? []).findIndex((start, index) => start <= draw.start && draw.end <= start + (args[index]?.length ?? 0));
+  const [start, text] = [starts?.[at], args[at]];
+  if (start === undefined || text === undefined) return null;
+  const end = start + text.length;
+  return tables.some((table) => table.start < end && table.end > start) ? null : { kind: "call", start, end, text, spreadDraw: true };
 }
 
 /** `operand` moved `by` characters on. */

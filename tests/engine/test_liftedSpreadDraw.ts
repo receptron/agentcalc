@@ -4,9 +4,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { valuesOn } from "./formulaAnswers.ts";
+import { valueBelow, valuesOn } from "./formulaAnswers.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 import { liftedSpreadingDraws } from "../../src/engine/drawnOperands.ts";
 import { CALL_NAMES, functionRegistry, liftedOperands } from "../../src/engine/registry.ts";
+import { keepsDrawnArgument } from "../../src/engine/computedRangeReads.ts";
+import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
 
@@ -16,7 +19,13 @@ const answer = (formula: string): CellValue => valuesOn([STORED], [formula])[0] 
 /** The operands `call` is lifted over, a draw spread among them marked. */
 const spreadOperands = (call: string): { text: string; spreadDraw?: boolean }[] => {
   const name = call.slice(0, call.indexOf("("));
-  return liftedSpreadingDraws(name, call, liftedOperands(name, call), CALL_NAMES, (called) => functionRegistry.isBuiltIn(called)).map(({ text, spreadDraw }) =>
+  const args = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
+  const scan = {
+    names: CALL_NAMES,
+    isBuiltIn: (called: string) => functionRegistry.isBuiltIn(called),
+    keepsWhole: (text: string) => keepsDrawnArgument(name, args, text),
+  };
+  return liftedSpreadingDraws(name, call, liftedOperands(name, call), scan).map(({ text, spreadDraw }) =>
     spreadDraw === true ? { text, spreadDraw } : { text },
   );
 };
@@ -34,8 +43,40 @@ describe("a draw among a lifted function's arguments", () => {
     ].forEach(([lifted = "", bound = ""]) => assert.equal(answer(lifted), answer(bound), lifted));
   });
 
+  it("draws once where the lift falls back to the call's own reading, or the call is refused before reading", () => {
+    [
+      ['=ROUND({1.234},RAND()*5)&"|"&RAND()', "1.2|0.8", 2],
+      ['=ROUND(SEQUENCE(1)*1.234,RAND()*5)&"|"&RAND()', "1.2|0.8", 2],
+      ['=CONCATENATE({"RAND()"},RAND())&"|"&RAND()', "RAND()0.2|0.8", 2],
+      ["=IFERROR(SUM(ROUND(RAND()*10,SEQUENCE(0))),RAND())", 0.8, 2],
+      ["=IFERROR(SUM(ABS({1;2},RAND())),RAND())", 0.2, 1],
+    ].forEach(([formula = "", answer, draws]) =>
+      assert.deepEqual(
+        withScriptedDraws([0.2, 0.8, 0.3], () => valueBelow([[1]], String(formula))),
+        { answer, draws },
+        String(formula),
+      ),
+    );
+  });
+
+  it("takes no draw where every element stops at an error written before it, one where only some do", () => {
+    const rows = [["=NA()"], ["=NA()"], [3]];
+    [
+      ["=IFERROR(SUM(ROUND({#N/A;#N/A},RAND())),RAND())", 0.2, 1],
+      ["=IFERROR(SUM(ROUND(A1:A2,RAND())),RAND())", 0.2, 1],
+      ["=IFERROR(SUM(ROUND({#N/A;1.26},RAND()*3)),RAND())", 0.8, 2],
+      ["=IFERROR(SUM(ROUND(A1:A3,RAND()*3)),RAND())", 0.8, 2],
+    ].forEach(([formula = "", answer, draws]) =>
+      assert.deepEqual(
+        withScriptedDraws([0.2, 0.8], () => valueBelow(rows, String(formula))),
+        { answer, draws },
+        String(formula),
+      ),
+    );
+  });
+
   it("is marked only for a function answering element by element, beside a table it is lifted over, with no other call", () => {
-    assert.deepEqual(spreadOperands("ROUND({1;2},RAND()*5)"), [{ text: "{1;2}" }, { text: "RAND()", spreadDraw: true }]);
+    assert.deepEqual(spreadOperands("ROUND({1;2},RAND()*5)"), [{ text: "{1;2}" }, { text: "RAND()*5", spreadDraw: true }]);
     assert.deepEqual(spreadOperands("IF({TRUE;TRUE},RAND())"), [{ text: "{TRUE;TRUE}" }]);
     assert.deepEqual(spreadOperands("ROUND({1;2},RAND()*ABS(5))"), [{ text: "{1;2}" }]);
     assert.deepEqual(spreadOperands("ROUND({1;2},RAND()+RAND())"), [{ text: "{1;2}" }]);
