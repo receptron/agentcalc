@@ -11,13 +11,14 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 import { armaStates, differencingStates, type ArimaSpec } from "./arima-model-math";
 import type { Matrix } from "./matrix-math";
+import type { SparseCells } from "../sparseCells";
 import { isMissing } from "./series-fill-math";
 import type { Read } from "./table-args";
 
 // The most states a model may carry, which bounds each filter step's work.
 const MAX_STATES = 64;
 // The most points a fit runs over: each likelihood evaluation is one filter pass.
-const MAX_POINTS = 10_000;
+export const MAX_POINTS = 10_000;
 // The most forecast steps, so a huge horizon is refused before its rows are built.
 const MAX_HORIZON = 10_000;
 
@@ -36,6 +37,17 @@ export function seriesPoints(cells: readonly CellValue[]): Read<(number | null)[
   if (error !== undefined && isSpreadsheetErrorValue(error)) return error;
   if (!cells.every((cell) => isMissing(cell) || holdsNumber(cell))) return VALUE_ERROR;
   return cells.map((cell) => (isMissing(cell) ? null : toNumber(cell)));
+}
+
+/** seriesPoints of a line read as its stored cells: the same points, each place not kept a blank, so missing. */
+export function storedSeriesPoints(cells: SparseCells): Read<(number | null)[]> {
+  const kept = seriesPoints(cells.values);
+  if (isSpreadsheetErrorValue(kept)) return kept;
+  const points: (number | null)[] = new Array<number | null>(cells.size).fill(null);
+  cells.places.forEach((place, index) => {
+    points[place] = kept[index] ?? null;
+  });
+  return points;
 }
 
 /** `count` whole non-negative orders; a different count #VALUE!, a fraction or negative #NUM!. */

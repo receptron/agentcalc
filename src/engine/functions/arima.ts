@@ -17,8 +17,10 @@ import {
   enoughPoints,
   horizonOf,
   leastPoints,
+  MAX_POINTS,
   ordersOf,
   seriesPoints,
+  storedSeriesPoints,
   trendAllowed,
   trendNames,
   TRENDS,
@@ -31,7 +33,8 @@ import type { ArimaData } from "./arima-start-math";
 import { arimaNames, forecastTable, residualCells, summaryTable, type FitSummary } from "./arima-table-math";
 import type { Matrix } from "./matrix-math";
 import { lineWithMissingArg } from "./series-fill";
-import { allRead, isLeftOut, numberCellsArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, isGridReference, isLeftOut, numberCellsArg, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { isLineShape } from "./lineReference";
 import { alongSeries } from "./time-series";
 import { wordArg } from "./wordArg";
 
@@ -48,7 +51,19 @@ export interface Points {
   isRow: boolean;
 }
 
+/** A reference to a line longer than any fit runs over, read from its stored cells rather than laid out; null for any
+ *  other argument, and for a sheet whose places not kept are not blank. */
+function longLinePoints(args: string[], context: FunctionContext): Read<Points> | null {
+  const arg = args[0]?.trim() ?? "";
+  const stored = isGridReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  if (!stored || stored.fillers || stored.size <= MAX_POINTS || !isLineShape(stored.size, stored.columns)) return null;
+  const values = storedSeriesPoints(stored);
+  return isSpreadsheetErrorValue(values) ? values : { values, isRow: stored.columns > 1 };
+}
+
 export function pointsArg(args: string[], context: FunctionContext): Read<Points> {
+  const long = longLinePoints(args, context);
+  if (long) return long;
   const line = lineWithMissingArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const values = seriesPoints(line.cells);
@@ -132,6 +147,8 @@ interface Prepared {
 }
 
 function prepared(model: ModelArgs, trend: Trend, exog: Matrix, future: Matrix): Read<Prepared> {
+  // Every refusal below is #NUM! too, so a series past the bound is answered before each point's regressors are built.
+  if (model.points.values.length > MAX_POINTS) return NUM_ERROR;
   const regressors = withTrend(trend, 0, exog);
   const spec = arimaSpecOf(model.order, model.seasonal, regressors[0]?.length ?? 0);
   if (isSpreadsheetErrorValue(spec)) return spec;
