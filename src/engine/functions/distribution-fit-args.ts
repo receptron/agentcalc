@@ -13,14 +13,16 @@ import { referenceBounds } from "./reference-math";
 import { rangeNumbers } from "./statistical";
 import { cellGrid, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
+import { pairSide, valuesOf } from "./pairSides";
 
 const [SAMPLE_AT, FAMILY_AT] = [0, 1];
 /** Where KS.1SAMP and the one-sample KS.TEST take scipy's parameters. */
 export const PARAMETERS_AT = 2;
 
-/** The numbers among an argument's cells (a range or an array), or the first error among them. */
+/** The numbers among an argument's cells (a range, an array, or a reference too large to lay out's stored cells), or
+ *  the first error among them. */
 function numbersAt(args: string[], context: FunctionContext, at: number): Read<number[]> {
-  const cells: CellValue[] = blankAwareRangeReader(context)(requiredArg(context, args, at));
+  const cells = valuesOf(pairSide(requiredArg(context, args, at), context, blankAwareRangeReader(context)));
   return cells.find(isSpreadsheetErrorValue) ?? rangeNumbers(cells);
 }
 

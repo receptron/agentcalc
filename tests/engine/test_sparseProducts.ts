@@ -56,7 +56,7 @@ describe("sumOfSparseProducts", () => {
   it("is 0 when nothing is kept", () => assert.equal(sumOfSparseProducts([grid(4, 4, []), grid(4, 4, [])]), 0));
 });
 
-// One more kept cell than V8's Map holds, in a read of more places than any sheet.
+// One more kept cell than V8's Map holds, in a read past the layout cap.
 const PAST_MAP_LIMIT = 2 ** 24 + 1;
 const HUGE_SIZE = 2 ** 32;
 
