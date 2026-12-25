@@ -74,12 +74,17 @@ const mayAnswerReference = (text: string): boolean => mayNameReference(text) || 
  *  to an error is that error, ahead of its modes. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
   const [range = "", ...modes] = args;
-  const read = rangeRead(range, context);
-  if (typeof read !== "string") return isSpreadsheetErrorValue(read.value) ? read.value : arrayAnswered(args, context, read.value);
-  const named = [read, ...modes];
-  const reading = keptRangeRead(context);
-  const reference = trimmedReference(named, context, reading.read);
-  return reference === null ? arrayAnswered(named, context, reading.kept()) : cellsOf(reference, context);
+  enterReadAheadArgument(context.currentCell, range);
+  try {
+    const read = rangeRead(range, context);
+    if (typeof read !== "string") return isSpreadsheetErrorValue(read.value) ? read.value : arrayAnswered(args, context, read.value);
+    const named = [read, ...modes];
+    const reading = keptRangeRead(context);
+    const reference = trimmedReference(named, context, reading.read);
+    return reference === null ? arrayAnswered(named, context, reading.kept()) : cellsOf(reference, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
 };
 
 functionRegistry.register({
