@@ -128,10 +128,10 @@ const drawnPositive = (random: Random): number[] => {
   return Array.from({ length: 3 + Math.floor(random() * 30) }, () => Math.exp(random() * 4) * scale);
 };
 
-/** The likelihood is computed to within a few ulps of its two parts' sizes; a peak flatter than that is level with its sides. */
+/** Measured, not derived: the generated samples' rounding at a flat peak stays within a few ulps of its two parts' sizes. */
 const LIKELIHOOD_ROUNDING_ULPS = 4;
 
-/** How far rounding can move a log-likelihood (λ − 1)·Σ logs − n/2 · log var at lambda. */
+/** A margin for rounding in a log-likelihood (λ − 1)·Σ logs − n/2 · log var at lambda, scaled by its two parts. */
 const likelihoodRounding = (likelihood: number, lambda: number, logs: readonly number[]): number =>
   LIKELIHOOD_ROUNDING_ULPS * Number.EPSILON * (Math.abs(likelihood) + Math.abs(lambda - 1) * logs.reduce((total, log) => total + Math.abs(log), 0));
 
