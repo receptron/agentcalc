@@ -35,7 +35,9 @@ From the Codex consult posted on #228: a one-value draw at a range place (`COUNT
 twice or beside a callback, Database criteria, compound operands, and MATCH's match type. An unseeded sampler now
 takes the paths `RANDARRAY` takes on main, so where those differ from the `LET` form (a drawing key losing an
 `XLOOKUP`'s reference, an earlier range error passed over, a whole argument read twice under `IFERROR`) it differs
-alike; those are #228's rows for every draw, not this change's.
+alike; those are #228's rows for every draw, not this change's. A call the evaluator lifts over its array operands before
+refusing its count or an empty place (`INDEX(EDATE(,LHS(1,3)),1)`, `INDEX(ABS(LHS(1,3),2),1)`) leaves its sampler
+uncounted, so it reads as on main, drawing as main draws.
 
 ## Verification
 

@@ -119,6 +119,7 @@ describe("callAnswersAnew", () => {
     assert.ok(!at("LHS(LHS(1,3))", "LHS", 1));
     assert.ok(at("SUMIF(ROWS(LHS(1,3)),1)", "LHS"));
     assert.ok(at("SUMIF(FOO(LHS(1,3)),1)", "LHS"));
+    assert.ok(at("INDEX(1ROWS(LHS(1,3),1),1)", "LHS"));
   });
 
   it("counts no sampler name a LET or LAMBDA binds where that call surrounds it", () => {

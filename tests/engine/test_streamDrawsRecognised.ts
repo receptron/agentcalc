@@ -114,7 +114,9 @@ describe("a sampler the stream rule leaves as on main", () => {
       "OFFSET(LHS(LHS(1,3)),0,0)",
     ].forEach((formula) => assert.equal(answer(`=${formula}`), "#ERROR!", formula));
   });
+});
 
+describe("a sampler written in the forms the evaluator reads once", () => {
   it("reads a sampler with a trailing empty argument the evaluator drops once, as LET does", () => {
     ["LHS(1,3,,)", 'RANDOM.DRAW("normal",{0,1},3,,)', "SAMPLE(A1:A10,3,,TRUE,1,)"].forEach((draw) =>
       assert.deepEqual(measured(`INDEX(${draw},1)`), measured(`LET(t,${draw},INDEX(t,1))`), draw),
@@ -125,6 +127,10 @@ describe("a sampler the stream rule leaves as on main", () => {
     ["EDATE", "GCD"].forEach((call) =>
       assert.deepEqual(measured(`INDEX(${call}(ROWS(LHS(1,3)),),1)`), measured(`LET(t,LHS(1,3),INDEX(${call}(ROWS(t),),1))`), call),
     );
+  });
+
+  it("reads a sampler under a call written as part of a longer name once, as LET does", () => {
+    ["1ROWS", "1.ROWS"].forEach((call) => assert.deepEqual(measured(`INDEX(${call}(LHS(1,3),1),1)`), measured(`LET(t,LHS(1,3),INDEX(${call}(t,1),1))`), call));
   });
 
   it("reads a sampler in a binding's value once, whatever the bound name is spelled", () => {

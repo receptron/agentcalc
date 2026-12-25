@@ -80,12 +80,16 @@ function boundCoverage(scopes: readonly BindingScope[], length: number): Map<str
 function factsOf(blanked: string): SamplerFacts {
   if (lastText.blanked !== blanked || lastText.facts === undefined) {
     const scan = scanBrackets(blanked);
-    const refused = refusedCoverage(blanked, scan, calledNamesAt(blanked), unreadFrom);
+    const refused = refusedCoverage(blanked, scan, wholeCalledNames(blanked), unreadFrom);
     const facts = { scan, bound: boundCoverage(bindingScopes(blanked), blanked.length), refused };
     Object.assign(lastText, { blanked, facts });
   }
   return lastText.facts ?? { scan: scanBrackets(blanked), bound: new Map(), refused: [] };
 }
+
+/** `calledNamesAt`, less any run on from a name character, digit or dot, which the evaluator never calls. */
+const wholeCalledNames = (blanked: string): { name: string; start: number }[] =>
+  calledNamesAt(blanked).filter(({ start }) => !followsNameCharacter(blanked, start));
 
 /** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler (SAMPLE,
  *  RANDOM.DRAW, LHS) the evaluator dispatches there (a whole name, its `(` right after it, in no call refused for its
