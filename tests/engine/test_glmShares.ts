@@ -145,3 +145,39 @@ describe("GLM's binomial identity fits whose rows' scores cancel at one x", () =
     assert.ok(constant[1] === 0.5 && slope[1] === 0 && isNear(slope[2], HUGE_TRIALS_SLOPE_ERROR), JSON.stringify(table));
   });
 });
+
+// Every row a few successes short of its 1e8 trials: each share keeps its tail 1 − s/T only to ε/(1 − s/T), which
+// bounds how closely the fit can mirror its complement's.
+const SHORT_TRIALS = 1e8;
+const SHORT_BY = [1, 2, 4];
+const MIRROR_TOLERANCE = 1e-7;
+
+/** The constant's and the slope's coefficient and error for successes `successes` of SHORT_TRIALS at x = 0, 1, 2. */
+function shortFit(link: string, successes: readonly number[]): number[] {
+  const rows = successes.map((count, x) => [count, x, SHORT_TRIALS]);
+  const table = spilledBeside(`=GLM(A1:A3,B1:B3,"binomial","${link}",,,,C1:C3)`, rows);
+  return ["const", "x1"].flatMap((name) => (table.find((row) => row[0] === name) ?? []).slice(1, 3).map(Number));
+}
+
+describe("GLM's rows each a few successes short of all their trials", () => {
+  it("fits them under logit and probit as the complement's fit mirrored, and fits them under cloglog", () => {
+    (["logit", "probit"] as const).forEach((link) => {
+      const [near, complement] = [
+        shortFit(
+          link,
+          SHORT_BY.map((short) => SHORT_TRIALS - short),
+        ),
+        shortFit(link, SHORT_BY),
+      ];
+      const mirrored = complement.map((value, at) => (at % 2 === 0 ? -value : value));
+      near.forEach((value, at) =>
+        assert.ok(Math.abs(value - (mirrored[at] ?? Number.NaN)) <= MIRROR_TOLERANCE * Math.abs(mirrored[at] ?? 0), `${link} ${at}: ${value}`),
+      );
+    });
+    const cloglog = shortFit(
+      "cloglog",
+      SHORT_BY.map((short) => SHORT_TRIALS - short),
+    );
+    assert.ok(cloglog.length === 4 && cloglog.every(Number.isFinite), JSON.stringify(cloglog));
+  });
+});
