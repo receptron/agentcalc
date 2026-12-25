@@ -311,8 +311,9 @@ const BOX_RANGE = 10;
 const HALF = 0.5;
 // f's rounding, in units of its largest value per term, where the value at the minimum and at the stop are compared.
 const VALUE_ROUNDINGS = 4;
-// Seeds a fixed gap above the minimum once failed: a gtol stop within gtol of a bound in a narrow box (873), and ftol
-// stops where a step nearly across the slope barely lowered f, short of the minimum scipy's L-BFGS-B reaches there.
+// Seeds a fixed gap above the minimum once failed: a gtol stop within gtol of the bound its slope pushes into (873),
+// and ftol stops where a step nearly across the slope lowered f by little or nothing, short of the minimum scipy's
+// L-BFGS-B reaches there.
 const PINNED_SEEDS = [767378, 873, 2165, 4427, 4607, 4724];
 
 interface BoxedQuadratic {

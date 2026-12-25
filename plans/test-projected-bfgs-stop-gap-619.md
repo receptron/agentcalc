@@ -5,9 +5,9 @@
 The generated test held the search's value within a fixed share of the clamped minimum's, claiming the gap an ftol
 stop leaves is of the order of ftol. Neither stopping rule bounds it that way:
 
-- `PROJECTED_BFGS_SEED=873`: a gtol stop beside a bound in a box narrower than gtol. scipy's L-BFGS-B stops at the
+- `PROJECTED_BFGS_SEED=873`: a gtol stop within gtol of the upper bound its slope pushes into. scipy's L-BFGS-B stops at the
   same point; a slope into a bound within gtol of it leaves up to gtol times that slope.
-- Seeds 767378, 2165, 4427, 4607, 4724: ftol stops after a step nearly across the slope barely lowered f. ftol bounds
+- Seeds 767378, 2165, 4427, 4607, 4724: ftol stops after a step nearly across the slope lowered f by little or nothing. ftol bounds
   that decrease, not the improvement left in another direction. scipy's L-BFGS-B, stepping otherwise, reaches the
   minimum there: an optimisation-quality difference within the engine's contract (it stops by scipy's rules, not on
   scipy's path), filed as #657.
