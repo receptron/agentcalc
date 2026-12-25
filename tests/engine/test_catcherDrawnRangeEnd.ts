@@ -40,7 +40,6 @@ describe("a catcher with a drawn first argument as a range end", () => {
     [
       ["=SUM(IFERROR(RANDBETWEEN(1,1)/0,A2):A3)", "=LET(d,RANDBETWEEN(1,1),SUM(IFERROR(d/0,A2):A3))"],
       ["=SUM(IFNA(RANDBETWEEN(1,1)*NA(),A2):A3)", "=LET(d,RANDBETWEEN(1,1),SUM(IFNA(d*NA(),A2):A3))"],
-      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "=LET(d,REDUCE(1,{1},RANDBETWEEN),SUM(IFERROR(d/0,A2):A3))"],
     ].forEach(([written = "", bound = ""]) => assert.deepEqual(drawsWhile(written), drawsWhile(bound), written));
   });
 
@@ -57,8 +56,18 @@ describe("a catcher with a drawn first argument as a range end", () => {
     [
       ["=SUM(IFERROR(RANDBETWEEN(1,1),A2):A3)", "#VALUE!"],
       ["=SUM(IFNA(RANDBETWEEN(1,1)/0,A2):A3)", "#DIV/0!"],
-      ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
     ].forEach(([formula = "", answer]) => assert.deepEqual(drawsWhile(formula), { draws: 1, answer }, formula));
+  });
+
+  it("leaves a catcher lifted over a table to its own reading, answering as on main", () => {
+    [
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "#VALUE!"],
+      ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
+      ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2):A3)", "#VALUE!"],
+      ["=SUM(A3:IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2))", "#VALUE!"],
+      ["=SUM(IFERROR(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#VALUE!"],
+      ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#DIV/0!"],
+    ].forEach(([formula = "", answer]) => assert.equal(drawsWhile(formula).answer, answer, formula));
   });
 
   it("answers #NUM! for a fallback holding a number past the doubles, as main does", () => {

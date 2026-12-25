@@ -6,7 +6,8 @@
  *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
  *   plain reference whose cells hold no error.
  * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
- *   not know) and whose second is a plain reference, in no argument read only when needed: the first is calculated
+ *   not know) and whose second is a plain reference, in no argument read only when needed and lifted over no operand
+ *   that may answer a table: the first is calculated
  *   once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
  *   the second when its cells hold no error; else the error the range end then answers (the call's own error, else
  *   #VALUE!), so the draw is not taken again.
@@ -38,6 +39,9 @@ export interface PassingReader {
   /** Whether a first argument that may answer anew can be calculated ahead here: the call stands in no argument read
    *  only when needed (pieceByPieceCalls.ts), so taking it is no draw a skipped argument would not take. */
   readsAnewAhead: boolean;
+  /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
+   *  answer is then a table, whose shape one value read ahead does not tell. */
+  liftsOverTable: (text: string) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -79,11 +83,11 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
 }
 
 /** For a first argument that may answer anew, calculated once: the second, a plain reference whose cells hold no
- *  error, when the call catches its one value; else the error code the range end answers. Null where it may not be read
- *  ahead, and for one answering alike, left to the call's own reading: reading that ahead too would multiply the cost
- *  of a nest of catchers. */
+ *  error, when the call catches its one value; else the error code the range end answers. Null, left to the call's own
+ *  reading, where it may not be read ahead, where the call is lifted over a table, and for one answering alike: reading
+ *  that ahead too would multiply the cost of a nest of catchers. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  if (!reader.readsAnewAhead || reader.answersAlike(first)) return null;
+  if (!reader.readsAnewAhead || reader.answersAlike(first) || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
   const fallback = reader.evaluateKeepingTables(second);

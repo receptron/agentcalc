@@ -3,7 +3,7 @@
  * rather than its value.
  */
 import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
-import { functionRegistry, answersChosenArgument, answersTable } from "./registry";
+import { functionRegistry, answersChosenArgument, answersTable, liftedOperands } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
@@ -98,6 +98,7 @@ const passingReader = (context: EvaluatorContext, readsAnewAhead: boolean): Pass
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
   readsAnewAhead,
+  liftsOverTable: (text) => liftedOperands(callParts(text)?.name ?? "", text).length > 0,
 });
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved

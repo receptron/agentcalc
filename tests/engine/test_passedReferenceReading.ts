@@ -46,6 +46,7 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     namesMissingSheet: () => false,
     answersAlike: (text) => !text.includes("RAND"),
     readsAnewAhead: true,
+    liftsOverTable: () => false,
   };
   return { reader, evaluated };
 }

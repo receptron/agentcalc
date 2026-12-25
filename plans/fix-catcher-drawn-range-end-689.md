@@ -1,4 +1,4 @@
-# fix: a catcher whose first argument draws passes its fallback reference as a range end (#689)
+# fix: a catcher whose first argument draws passes its fallback reference as a range end (part of #689)
 
 ## Problem
 
@@ -27,6 +27,12 @@ the range) both are still read ahead; that is filed as #719 for every choosing c
   `chosenCell` already writes an error code there for INDEX. This keeps the draw from being taken again by the call's
   own reading.
 
+A call lifted over an operand that may answer a table (`liftedOperands`: `RANDARRAY(1)/0`, `SEQUENCE(1)*RAND()/0`,
+and a draw handed to a helper such as `REDUCE(1,{1},RANDBETWEEN)`, since REDUCE may answer a table) is also left to its
+own reading, as on main. Its answer is then a table whose shape depends on the fallback's (`IFNA(RANDARRAY(1)/0,A1:A2)`
+is two rows), which one value read ahead does not tell, and an error thrown by the first argument loses its table
+shape. Those keep main's answers and draws; #689 stays open for them.
+
 A first argument that answers alike is still left to the call's own reading. Reading it ahead too would multiply the
 cost of a nest of catchers, which `test_passedReferenceReading.ts` pins (#277). That case, `SUM(IFERROR(1/0,A1):A3)`
 answering #VALUE!, is filed as #712.
@@ -35,15 +41,15 @@ answering #VALUE!, is filed as #712.
 
 - `tests/engine/test_catcherDrawnRangeEnd.ts`: the issue's rows answer as LET, with the same draws; a fallback holding
   a value passes on either side of `:`, and a nest draws once; where no reference is passed, the call draws once and
-  answers the range end's error; in XLOOKUP's and FILTER's fallback it draws only where that fallback is read. Each
-  test fails on main through at least one row; the rows answering an error without a table, and the unused fallbacks,
-  answer as on main and guard that.
-- `test_passedReference.ts` also pins that nothing is passed where the call is held back, and that the fallback is read
-  once. Turning either back (the gate always open, a second read of the fallback) turns a test red.
+  answers the range end's error; in XLOOKUP's and FILTER's fallback it draws only where that fallback is read. Those
+  tests fail on main through at least one row. Two more guard main's answers and pass there: a catcher lifted over a
+  table, and a fallback holding a number past the doubles (#NUM!).
+- `test_passedReference.ts` also pins that nothing is passed where the call is held back or lifted over a table, and
+  that the fallback is read once. Turning either back (the gate always open, a second read of the fallback) turns a test red.
 - `test_passedReference.ts`: the new form's unit cases. `test_passedReferenceReading.ts` now permits a drawn first
   argument among the texts evaluated.
 - Old-vs-new run over generated catchers beside `:` (first argument alike or drawing, fallback a cell, range, blank,
   error, other sheet or missing sheet, under several readers): every formula that changed has a first argument that
-  draws, and sampled changes answer as the same catcher with a plain first cell or as IF does. The generator held no
-  clock read or unknown function; those were checked by hand (`SUM(IFERROR(TODAY()/0,A1):A2)` and
-  `SUM(A1:IFERROR(BOGUS(),A2))`, #VALUE! on main, answer 3).
+  may answer anew (a draw, or `TODAY()`), none has a first argument lifted over a table, and sampled changes answer as
+  the same catcher with a plain first cell or as IF does. An unknown function was checked by hand:
+  `SUM(A1:IFERROR(BOGUS(),A2))`, #VALUE! on main, answers 3.
