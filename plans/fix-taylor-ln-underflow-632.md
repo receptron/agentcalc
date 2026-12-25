@@ -22,7 +22,7 @@ restore it. #618 guards `+`, `−`, `·`, `/` and whole powers at the node level
 
 A coefficient below the doubles that the plain recurrence keeps as 0 enters a later step as 0, which a large factor
 does not lift (`1E300*LN(1E-100+1E-250*x)` to order 3 is 0 at x³, about 3.3E−151). That is any function's, not LN's
-recurrence (`1E300*EXP(-800+x)` and `1E300*SIN(1E-200*x)` alike), filed separately.
+recurrence (`1E300*EXP(-800+x)` and `1E300*SIN(1E-200*x)` alike), filed as #737.
 
 ## Checked
 
