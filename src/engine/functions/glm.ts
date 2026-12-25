@@ -16,6 +16,7 @@ import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { nearOneExponent } from "./pairScale";
 import { observedFor } from "./glm-observed-math";
+import { saturatedExactly } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg } from "./table-args";
@@ -35,7 +36,6 @@ function modelArg(args: string[], context: FunctionContext, name: FamilyName, al
     link: LINKS[linkName],
     mleScale: name === "gaussian" && linkName === "identity",
     observed: observedFor(name, linkName, alpha),
-    mergedRetry: name === "binomial" && linkName === "identity",
   };
 }
 
@@ -82,7 +82,10 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(observed)) return observed;
   const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
   const glmData = { ...observed, design: data.design };
-  const fit = fitGlm(glmData, model);
+  const columns = [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns];
+  const saturation = { successes: read.data.ys, trials, columns, exponents };
+  const saturating = name === "binomial" && model.link === LINKS.identity;
+  const fit = fitGlm(glmData, saturating ? { ...model, saturatedAt: (beta) => saturatedExactly(saturation, beta) } : model);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, glmRows(model, glmData, fit));
   return shown(table, summary, coefficientCount(read));

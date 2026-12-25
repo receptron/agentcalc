@@ -90,16 +90,3 @@ export function mergedRows(ys: readonly number[], weights: readonly number[], de
     counts: groups.map((group) => group.length),
   };
 }
-
-/** Whether each merged row carries its whole group's weighted outcome exactly: Σ y·w over the group less the merged
- *  y·w is 0 when summed exactly, and no group was kept apart. */
-export function mergedExactly(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[], merged: MergedRows): boolean {
-  const groups = rowGroups(design, ys.length);
-  return (
-    groups.length === merged.ys.length &&
-    groups.every(
-      (group, at) =>
-        exactDot([...group.map((row) => ys[row] ?? 0), merged.ys[at] ?? 0], [...group.map((row) => weights[row] ?? 1), -(merged.weights[at] ?? 0)]) === 0,
-    )
-  );
-}
