@@ -27,6 +27,9 @@ const ROUNDED_THIRDS = [0.3333333333333333, 0.33333333333333326];
 // Codex's trials whose (T − 2)/T round, exactly, to neighbouring doubles; 2/T rounds to a midpoint for the first.
 const TWO_SHORT_TRIALS = [7205759403792793, 2 ** 53];
 const ROUNDED_TWO_SHORT = [0.9999999999999997, 0.9999999999999998];
+// Codex's 640 rows of three and two failures, one of 2^53 − 1 trials, the rest 2^53: the exact share rounds to this.
+const MIXED_COPIES = 640;
+const MIXED_ROUNDED = 0.9999999999999997;
 // Codex's copies whose summed counts pass 2^53, with (T − k)/T rounded exactly (Python's fractions).
 const UNEVEN_COPIES = [5, 640];
 const UNEVEN_CASES = [
@@ -134,6 +137,15 @@ describe("GLM's constant column taken on its failures, at the doubles' last digi
       answers,
       UNEVEN_COPIES.flatMap(() => UNEVEN_CASES.map(({ rounded }) => rounded)),
     );
+  });
+
+  it("rounds a quotient near a midpoint the exact way, with mixed trials and failures", () => {
+    const rows = Array.from({ length: MIXED_COPIES }, (_, row) => {
+      const trials = row === 0 ? 2 ** 53 - 1 : 2 ** 53;
+      return [trials - (row % 2 === 0 ? 3 : 2), 1, trials];
+    });
+    const formula = `=GLM(A1:A${MIXED_COPIES},B1:B${MIXED_COPIES},"binomial","identity",FALSE,,,C1:C${MIXED_COPIES})`;
+    assert.equal(numberAt(spilledBeside(formula, rows), 1, COEFFICIENT_COLUMN), MIXED_ROUNDED);
   });
 });
 

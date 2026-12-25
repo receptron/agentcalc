@@ -7,7 +7,8 @@
  * most 2^53 and its failures are its trials less its successes exactly. Pure.
  */
 
-import { type DoubleDouble, ddAdd, ddDivide, ddDivideBy, ddMultiply, ddOf, ddValue, twoSum } from "./double-double-math";
+import { ddAdd, ddDivideBy, ddOf, ddValue, twoSum } from "./double-double-math";
+import { nearestOf, over, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
 import { constantEntry } from "./glm-settle-math";
 
 /** The design's first constant column and its entry, through which 1 = entry · (1/entry) enters the predictor. */
@@ -48,10 +49,11 @@ export const successCoefficients = (failureCoefficients: readonly number[], { co
 // 1/entry carried to twice the doubles' digits, so a coefficient near it keeps its difference and rounds once.
 const reciprocalLess = (entry: number, coefficient: number): number => ddValue(ddAdd(ddDivideBy(ddOf(1), entry), ddOf(-coefficient)));
 
-// Totals carried to twice the doubles' digits: a sum of counts near 2^53 is past the doubles' integers.
-const totalOf = (values: readonly number[]): DoubleDouble => values.reduce((total, value) => ddAdd(total, ddOf(value)), ddOf(0));
-
-/** A constant-only fit's coefficient from its count totals, rounded once: mapped back from the failures' it would be
- *  rounded twice, once in the failure share and once in 1/entry less it. */
-export const constantOnlyCoefficient = (successes: readonly number[], trials: readonly number[], entry: number): number =>
-  ddValue(ddDivide(totalOf(successes), ddMultiply(totalOf(successes.map((_, row) => trials[row] ?? 1)), ddOf(entry))));
+/** A constant-only fit's coefficient from its count totals, Σs / (ΣT·entry) in exact rational arithmetic and rounded
+ *  once: mapped back from the failures' it would be rounded twice, once in the failure share and once in 1/entry less
+ *  it. */
+export function constantOnlyCoefficient(successes: readonly number[], trials: readonly number[], entry: number): number {
+  const total = (values: readonly number[]): bigint => values.reduce((sum, value) => sum + unitsOf(value), 0n);
+  const [successUnits, trialUnits] = [total(successes), total(successes.map((_, row) => trials[row] ?? 1))];
+  return nearestOf(over(ratio(successUnits << BigInt(UNIT_EXPONENT), 1n), ratio(trialUnits * unitsOf(entry), 1n)), 0);
+}

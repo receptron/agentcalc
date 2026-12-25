@@ -77,6 +77,9 @@ describe("the successes' coefficients from the failures'", () => {
     assert.equal(constantOnlyCoefficient([trials - 2, trials - 2], [trials, trials], 1), 0.9999999999999997);
     assert.equal(constantOnlyCoefficient([3, 1], [4, 4], 2), 0.25);
     assert.equal(constantOnlyCoefficient([1], [], 4), 0.25);
+    assert.equal(constantOnlyCoefficient([2 ** 53, 1], [1, 0], 1), 2 ** 53);
+    assert.equal(constantOnlyCoefficient([2 ** 53, 3], [1, 0], 1), 2 ** 53 + 4);
+    assert.equal(constantOnlyCoefficient([3, 1], [4, 4], -2), -0.25);
     const copies = Array.from({ length: 640 }, () => 2 ** 53 - 1);
     assert.equal(
       constantOnlyCoefficient(
