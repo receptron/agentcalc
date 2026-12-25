@@ -51,6 +51,12 @@ describe("blankCount", () => {
   it("is 0 for no places", () => assert.equal(blankCount(sparse(0, [])), 0));
 });
 
+const CELL_AT_SEEDS = 500;
+const CELL_AT_MAX_SIZE = 40;
+const CELL_AT_DENSE_SHARE = 0.3;
+const CELL_AT_KEPT_SHARE = 0.4;
+const CELL_AT_VALUES: CellValue[] = [1, 0, "", "x", true, VALUE_ERROR];
+
 describe("cellAt", () => {
   it("reads a kept cell at its place and every other place as blank", () => {
     const at = cellAt(
@@ -61,6 +67,22 @@ describe("cellAt", () => {
     );
     assert.deepEqual([0, 1, 2, 3, 4, 5, 99].map(at), ["", "", "x", "", 0, "", ""]);
   });
+
+  it(`reads every place as a Map of the kept places would (seeds 0–${CELL_AT_SEEDS - 1})`, () =>
+    Array.from({ length: CELL_AT_SEEDS }, (_, seed) => seed).forEach((seed) => {
+      const random = seededRandom(seed);
+      const size = Math.floor(random() * CELL_AT_MAX_SIZE);
+      const keepsAll = random() < CELL_AT_DENSE_SHARE;
+      const places = Array.from({ length: size }, (_, place) => place).filter(() => keepsAll || random() < CELL_AT_KEPT_SHARE);
+      const cells: SparseCells = { size, places, values: places.map(() => pick(random, CELL_AT_VALUES)) };
+      const byPlace = new Map(places.map((place, index) => [place, cells.values[index] ?? ""]));
+      const asked = [-1, 0.5, size, size + 1, ...Array.from({ length: size }, (_, place) => place)];
+      assert.deepEqual(
+        asked.map(cellAt(cells)),
+        asked.map((place) => byPlace.get(place) ?? ""),
+        `seed ${seed}`,
+      );
+    }));
 });
 
 describe("countMeetingAll", () => {

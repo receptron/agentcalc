@@ -49,10 +49,26 @@ export interface SparseCondition {
 /** Every cell of a range read whole, each kept at its own place. */
 export const denseCells = (values: readonly CellValue[]): SparseCells => ({ size: values.length, places: values.map((_value, place) => place), values });
 
-/** The cell at each place: a kept one, or blank. */
+/** The cell at each place: a kept one, or blank. Found by searching the ascending places rather than through a Map,
+ *  which V8 caps below the places a read can keep. */
 export function cellAt(cells: SparseCells): (place: number) => CellValue {
-  const byPlace = new Map(cells.places.map((place, index) => [place, cells.values[index] ?? ""]));
-  return (place) => byPlace.get(place) ?? "";
+  if (cells.places.length === cells.size) return (place) => cells.values[place] ?? "";
+  return (place) => {
+    const index = ascendingIndexOf(cells.places, place);
+    return index < 0 ? "" : (cells.values[index] ?? "");
+  };
+}
+
+/** Where `target` stands in the ascending `sorted`, or -1. */
+function ascendingIndexOf(sorted: readonly number[], target: number): number {
+  let [low, high] = [0, sorted.length - 1];
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const value = sorted[middle] ?? target;
+    if (value === target) return middle;
+    [low, high] = value < target ? [middle + 1, high] : [low, middle - 1];
+  }
+  return -1;
 }
 
 /** The places any of `lists` holds, ascending, each once. */
