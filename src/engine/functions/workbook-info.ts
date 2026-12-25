@@ -78,13 +78,18 @@ export function referenced(arg: string, context: FunctionContext): Referenced {
   // Its reading and calculation of the argument share one scope (readAheadValues.ts).
   enterReadAheadArgument(context.currentCell, arg);
   try {
-    const reading = argumentReading(arg.trim(), context);
-    if (reading === null) return calculated(arg.trim(), context);
-    if (reading.kind === "reference") return namedAreas(reading, arg.trim(), context);
-    return reading.kind === "value" ? valueRead(reading.value, arg.trim()) : calculated(reading.text, context);
+    return referencedInScope(arg, context);
   } finally {
     leaveReadAheadArgument();
   }
+}
+
+/** `referenced` inside a scope its reader opened on `arg`, for a reader that calculates the argument again after. */
+export function referencedInScope(arg: string, context: FunctionContext): Referenced {
+  const reading = argumentReading(arg.trim(), context);
+  if (reading === null) return calculated(arg.trim(), context);
+  if (reading.kind === "reference") return namedAreas(reading, arg.trim(), context);
+  return reading.kind === "value" ? valueRead(reading.value, arg.trim()) : calculated(reading.text, context);
 }
 
 /** What a cell holds for FORMULATEXT and ISFORMULA: its formula, null for none, or the argument's error. */

@@ -81,6 +81,20 @@ describe("INDEX over a union with an array of positions, read as a reference, an
   it("a callback calling it draws once per call", () => {
     assert.deepEqual(drawnBelow(`=MAP({1,2},LAMBDA(x,ROWS(${rows})))`, [HIGH, LOW, HIGH]), { answer: [[2, 2]], draws: 2 });
   });
+  it("AGGREGATE's k whose area draws to an error answers from that one draw, as the area written there would", () => {
+    ["0", "3", "1/0"].forEach((bad) => {
+      const formula = `=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1,2},1,IF(RAND()<0.5,1,${bad})))`;
+      assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [["#VALUE!", "#VALUE!"]], draws: 1 }, formula);
+      assert.deepEqual(drawnBelow(formula, [LOW, HIGH]), { answer: [[4, 3]], draws: 1 }, formula);
+      assert.deepEqual(drawnBelow(`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1,2},1,${bad}))`, []).answer, [["#VALUE!", "#VALUE!"]], bad);
+    });
+  });
+  it("AGGREGATE's k whose area draws to an error, written twice alike, draws once for each", () => {
+    const k = `INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,0))`;
+    const formula = `=AGGREGATE(14,6,A1:A4,${k})+AGGREGATE(15,6,A1:A4,${k})`;
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), { answer: [["#VALUE!"], ["#VALUE!"]], draws: 2 });
+    assert.deepEqual(drawnBelow(formula, [LOW, LOW]), { answer: [[5], [5]], draws: 2 });
+  });
 });
 
 describe("INDEX over a union read as a reference where the reader's argument is not the call itself", () => {

@@ -362,13 +362,12 @@ export type IndexPick = "cell" | "area";
 const liftsOverPositions = (args: string[]): boolean => args.slice(1, INDEX_AREA_ARGUMENT).some((arg) => answersTable(arg.trim()));
 
 /** INDEX lifting over its positions, taken element by element: only the error its area answers, else null. A written
- *  area is calculated again there, so its reading is kept for that calculation to take; a plain number is not. */
+ *  area is calculated again there, so its reading, an error too, is kept for that calculation to take; a plain number is not. */
 function liftedIndexReference(args: string[], context: EvaluatorContext): SpreadsheetError | null {
   const areaRead = PLAIN_NUMBER.test((args[INDEX_AREA_ARGUMENT] ?? "").trim()) ? undefined : [];
   const reference = indexedReference(args, context, areaRead);
-  if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   areaRead?.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value, `INDEX(${args.join(",")})`));
-  return null;
+  return reference === null || isSpreadsheetErrorValue(reference) ? reference : null;
 }
 
 /** INDEX(reference, row, [column]) as the reference of the cells it picks, when it picks a rectangle
