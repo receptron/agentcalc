@@ -1,8 +1,9 @@
 /**
- * XLOOKUP reads its if_not_found only when nothing matches. A cell's formula whose XLOOKUP surely finds its value, as
- * the sheet is written, has a drawing one-cell OFFSET written as that fallback replaced by the OFFSET's base before
- * anything reads ahead, so the unread fallback draws nothing. The find is decided from written values alone
- * (writtenLookup.ts), reading nothing calculated; any other formula is left as written. Pure: the rows are given.
+ * XLOOKUP reads its if_not_found only when nothing matches. A formula holding an XLOOKUP that surely finds its value,
+ * as the sheet is written, has a drawing one-cell OFFSET written as that fallback replaced by the OFFSET's base before
+ * anything reads ahead, so the unread fallback draws nothing: a cell's formula, and each part of it evaluated on its
+ * own (a call's argument, a chosen branch). The find is decided from written values alone (writtenLookup.ts), reading
+ * nothing calculated; any other formula is left as written. Pure: the rows are given.
  */
 
 import { parseFunctionArgs } from "./expressionText";
@@ -30,9 +31,6 @@ const ONE_UNQUALIFIED_CELL = /^\$?[A-Z]+\$?\d+$/i;
 const DRAW = /\bRAND\s*\(\s*\)/i;
 const DRAW_OR_NUMBER = /\bRAND\s*\(\s*\)|(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?/gi;
 const ARITHMETIC_LEFT = /^[\s+\-*/^()]*$/;
-// An opening bracket groups only at the start or where the last character before it, spaces aside, is one of these;
-// after anything else (a name, a reference, a closing bracket) it may call a value, so it counts as a call.
-const GROUP_OPENERS = new Set([..."(+-*/^&=<>,;"]);
 const CALL_THROUGH_A_VALUE = /\)\s*\(/;
 // The evaluator dispatches some calls by patterns that stop at a line break, so a formula holding one keeps its path.
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
@@ -60,50 +58,47 @@ function nameBefore(blanked: string, at: number): string {
   return blanked.slice(start.at, at);
 }
 
-/** Whether the bracket at `at` of literal-blanked text is a group's, from what is written before it. */
-function opensGroup(blanked: string, at: number): boolean {
-  const before = blanked.slice(0, at).trimEnd();
-  return before === "" || GROUP_OPENERS.has(before[before.length - 1] ?? "");
-}
+/** A bracket open in the scan: a call's or group's, or an array constant's. */
+type Opener = "(" | "{";
 
-/** A bracket open in the scan: which kind, and whether it holds what is inside as a call or an array constant does. */
-interface OpenBracket {
-  readonly opener: "(" | "{";
-  readonly isCall: boolean;
+/** The scan's state: the brackets open and how many of them are braces, whether every one so far closed by its own
+ *  kind, and the deepest nesting. */
+interface BracketScan {
+  readonly open: Opener[];
+  braces: number;
+  matched: boolean;
+  deepest: number;
 }
 
 /** Opens a bracket in the scan. */
-function openBracket(open: OpenBracket[], state: { enclosing: number }, bracket: OpenBracket): void {
-  open.push(bracket);
-  state.enclosing += bracket.isCall ? 1 : 0;
+function openBracket(scan: BracketScan, opener: Opener): void {
+  scan.open.push(opener);
+  scan.braces += opener === "{" ? 1 : 0;
+  scan.deepest = Math.max(scan.deepest, scan.open.length);
 }
 
 /** Closes the innermost bracket, marking the scan unmatched when it is of another kind or none is open. */
-function closeBracket(open: OpenBracket[], state: { enclosing: number; matched: boolean }, opener: OpenBracket["opener"]): void {
-  const closed = open.pop();
-  state.matched &&= closed?.opener === opener;
-  state.enclosing -= closed?.isCall === true ? 1 : 0;
+function closeBracket(scan: BracketScan, opener: Opener): void {
+  const closed = scan.open.pop();
+  scan.matched &&= closed === opener;
+  scan.braces -= closed === "{" ? 1 : 0;
 }
 
-/** The XLOOKUP calls of literal-blanked text that stand in no call (grouping brackets aside) and in no array constant,
- *  in one pass: a count of the named calls and braces open at each position. */
-function topLevelXlookups(blanked: string): XlookupCall[] {
+/** The XLOOKUP calls of literal-blanked text that stand in no array constant, in one pass, outer before inner. */
+function xlookupCalls(blanked: string): XlookupCall[] {
   const closes = closingBrackets(blanked);
-  const open: OpenBracket[] = [];
-  const state = { enclosing: 0, matched: true, deepest: 0 };
+  const scan: BracketScan = { open: [], braces: 0, matched: true, deepest: 0 };
   const found: XlookupCall[] = [];
   codeUnits(blanked).forEach((char, at) => {
-    if (char === ")" || char === "}") closeBracket(open, state, char === ")" ? "(" : "{");
-    if (char === "{") openBracket(open, state, { opener: "{", isCall: true });
-    state.deepest = Math.max(state.deepest, open.length);
+    if (char === ")" || char === "}") closeBracket(scan, char === ")" ? "(" : "{");
+    if (char === "{") openBracket(scan, "{");
     if (char !== "(") return;
     const name = nameBefore(blanked, at);
     const close = closes[at] ?? -1;
-    if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && state.enclosing === 0) found.push({ start: at - name.length, open: at, close });
-    openBracket(open, state, { opener: "(", isCall: name !== "" || !opensGroup(blanked, at) });
-    state.deepest = Math.max(state.deepest, open.length);
+    if (name.toUpperCase() === XLOOKUP_NAME && close !== -1 && scan.braces === 0) found.push({ start: at - name.length, open: at, close });
+    openBracket(scan, "(");
   });
-  return state.matched && open.length === 0 && state.deepest <= MAX_BRACKET_DEPTH ? found : [];
+  return scan.matched && scan.open.length === 0 && scan.deepest <= MAX_BRACKET_DEPTH ? found : [];
 }
 
 /** Whether a displacement is built of numbers, `+ - * / ^`, brackets and `RAND()` alone: no reference, no name. */
@@ -160,14 +155,14 @@ function withArguments(formula: string, rewritings: readonly (readonly [XlookupC
   return pieces.join("");
 }
 
-/** A cell's whole formula with each unread drawing fallback of a top-level XLOOKUP that surely finds its value written
- *  as its base; a formula spelling a choosing call's or LET's name, calling a bracketed value or breaking a line is left
- *  as written. */
+/** `formula` with each unread drawing fallback of an XLOOKUP that surely finds its value written as its base; a formula
+ *  spelling a choosing call's or LET's name, calling a bracketed value or breaking a line is left as written, its parts
+ *  read when each is evaluated on its own. */
 export function withUnreadFallbacksAsBase(formula: string, reading: FallbackReading): string {
   const blanked = blankedLiterals(formula);
   if (!NAMES_OFFSET.test(blanked) || !NAMES_RAND.test(blanked) || LINE_BREAK.test(formula)) return formula;
   if (SQUARE_BRACKET.test(blanked) || CALL_THROUGH_A_VALUE.test(blanked) || mentionsPieceByPieceName(blanked)) return formula;
-  const rewritings = topLevelXlookups(blanked).flatMap((call): (readonly [XlookupCall, string])[] => {
+  const rewritings = xlookupCalls(blanked).flatMap((call): (readonly [XlookupCall, string])[] => {
     const args = rewrittenArguments(formula, call, reading);
     return args === null ? [] : [[call, args]];
   });

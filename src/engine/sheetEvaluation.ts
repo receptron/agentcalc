@@ -108,6 +108,10 @@ export function sheetEvaluation(sources: EvaluationSources) {
     undoneProbes: journal.undoneProbes,
   });
 
+  // The sheet as written does not change while it is calculated, so one exact-lookup reading serves every formula.
+  const fallbackReading = { lookup: writtenLookupOf(data) };
+  const unreadFallbacksAsBase = (formula: string): string => withUnreadFallbacksAsBase(formula, fallbackReading);
+
   // What a formula is evaluated against; see EvaluatorContext.
   const evaluationContext = (): EvaluatorContext => ({
     getCellValue,
@@ -148,6 +152,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     attachFormat: (format) => preferredFormats.attach(cellsBeingCalculated.at(-1), format),
     definedNames: nameScope ?? undefined,
+    unreadFallbacksAsBase,
   });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
@@ -163,9 +168,6 @@ export function sheetEvaluation(sources: EvaluationSources) {
     ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
   ];
 
-  // The sheet as written does not change while it is calculated, so one exact-lookup reading serves every formula.
-  const fallbackReading = { lookup: writtenLookupOf(data) };
-
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
    *  fitted to its range, so its own shape is never refused. */
@@ -178,7 +180,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, fallbackReading), {
+    const value = evaluateFormulaFn(unreadFallbacksAsBase(formula), {
       ...evaluationContext(),
       refusesTable,
       rootEvaluation: evaluateAtRoot,

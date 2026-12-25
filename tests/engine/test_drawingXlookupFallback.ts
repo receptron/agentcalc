@@ -1,5 +1,6 @@
-// A cell whose XLOOKUP surely finds its value leaves a drawing one-cell OFFSET written as its if_not_found undrawn;
-// every other formula draws as on main (6f6a9b91), whose answers and draw counts the rows below record.
+// An XLOOKUP that surely finds its value leaves a drawing one-cell OFFSET written as its if_not_found undrawn, in a
+// cell's formula or in any part of it read on its own; every other formula draws as on main (6f6a9b91), whose answers
+// and draw counts the rows below record.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -38,10 +39,10 @@ describe("draws taken before a later draw", () => {
     [`-${xlookup("1", "OFFSET(A1,RAND(),0)")}`, 0],
     [`${xlookup("1", "OFFSET(A1,RAND(),0)")}+${xlookup("2", "OFFSET(A1,RAND(),0)")}`, 1],
     ["(XLOOKUP(1,A1:A2,B1:B2,OFFSET(A1,RAND()*0+1,0))+1)*2", 0],
+    [`IF(TRUE,${xlookup("1", BLANK_FALLBACK)})`, 0],
+    [`ABS(${xlookup("1", "OFFSET(A1,RAND(),0)")})`, 0],
     [xlookup("99", "OFFSET(A1,RAND(),0)"), 1],
     // Every shape below keeps main's reading ahead, so its draw is taken on a hit too.
-    [`IF(TRUE,${xlookup("1", BLANK_FALLBACK)})`, 1],
-    [`ABS(${xlookup("1", "OFFSET(A1,RAND(),0)")})`, 1],
     [xlookup("A1:A2", BLANK_FALLBACK), 1],
     [xlookup("A3:A4", BLANK_FALLBACK), 1],
     [xlookup("ABS(1)", BLANK_FALLBACK), 1],
@@ -131,12 +132,13 @@ describe("on a sheet of one row", () => {
     ['=XLOOKUP(B1:C1 B1:B2,B1:C1,D1:E1,OFFSET(D1,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
     ['=XLOOKUP(1,B1:C1,D1:E1,OFFSET(B1:C1 B1:B2,RAND(),1))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
     ["=XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RANDBETWEEN(),1))", [1, 2, 3, 4], "#ERROR!"],
-    // A call through a bracketed value, and a choosing call's name handed on as a value, keep main's reading.
+    // A choosing call's name handed on as a value keeps main's reading; a call through a bracketed value reads its
+    // XLOOKUP on its own, so the unread fallback draws nothing.
     ["=(LET)(XLOOKUP,SUM,XLOOKUP(1,B1:C1,D1:E1,OFFSET(A1,RAND()*0,1)))", [1, 2, 3, 4], 12],
     ["=(LET)(XLOOKUP,SUM,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))", [1, 2, 3, 4], 15],
     ["=(LAMBDA)(XLOOKUP,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1)))(SUM)", [1, 2, 3, 4], 15],
-    ['=(ABS)(XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)))&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
-    ['=(IF)(TRUE,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)),9)&"|"&RAND()', [1, 2, 3, 4], `3|${second}`],
+    ['=(ABS)(XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)))&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
+    ['=(IF)(TRUE,XLOOKUP(1,B1:C1,D1:E1,OFFSET(D1,RAND(),1)),9)&"|"&RAND()', [1, 2, 3, 4], `3|${first}`],
     // A signed or subnormal lookup value, and square brackets, keep main's reading; a stored negative number is a hit.
     ["=XLOOKUP(-1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,1))", [-1e-310, 2, 3, 4], 4],
     ["=XLOOKUP(-1E-310,B1:C1,D1:E1,OFFSET(D1,RAND()*0,-3))", [-1e-310, 2, 3, 4], "#REF!"],
@@ -249,8 +251,6 @@ const LEFT_AS_WRITTEN: readonly string[] = [
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)+0)",
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0),0)",
   "税XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-  "税(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
-  "ABS(XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
   "IF(TRUE,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&IF(TRUE,1)",
   "LET(a,1,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
@@ -269,8 +269,6 @@ const LEFT_AS_WRITTEN: readonly string[] = [
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&\n1",
   "(ABS)(1)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
   "MAP({1},IF)+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
-  "ABS (XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
-  "A1 (XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
   '"XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"',
 ];
 
@@ -290,6 +288,10 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten("-(XLOOKUP(3.0E0,A1:A2,B:B,OFFSET(C1,RAND(),.5))+1)*2"), "-(XLOOKUP(3.0E0,A1:A2,B:B,C1)+1)*2");
     assert.equal(rewritten("{1,2}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"), "{1,2}+XLOOKUP(1,A1:A2,B1:B2,C1)");
     assert.equal(rewritten("1+ ( XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))"), "1+ ( XLOOKUP(1,A1:A2,B1:B2,C1))");
+    // An XLOOKUP inside any call is taken too: the call reads it as it reads it alone.
+    ["ABS(", "ABS (", "税(", "A1 ("].forEach((call) => {
+      assert.equal(rewritten(`${call}XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))`), `${call}XLOOKUP(1,A1:A2,B1:B2,C1))`, call);
+    });
     assert.equal(rewritten("XLOOKUP( 1 , A1:A2 ,B1:B2 ,  OFFSET(C1,RAND(),0)  )"), "XLOOKUP( 1 , A1:A2 ,B1:B2 ,  C1  )");
     const hit = "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))";
     // XLOOKUP, OFFSET and RAND open three brackets, so 61 groups around it nest 64 deep and 62 groups 65.
