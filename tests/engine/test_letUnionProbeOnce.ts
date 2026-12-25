@@ -10,6 +10,7 @@ import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SCRIPT = [0.3, 0.8, 0.1];
+const CAPTURING = ["LET(f,LAMBDA(q,q),LET(LAMBDA,LAMBDA(q,r,(A1,B1)),f))", "LET(fal\u017fe,(A1,B1),v,1=2,v)", "LET(v,1=2,LET(fal\u017fe,(A1,B1),v))"];
 
 describe("a LET binding writing a union it does not answer", () => {
   it("draws its value once, as the value written in place does", () => {
@@ -28,6 +29,16 @@ describe("a LET binding writing a union it does not answer", () => {
       ["LET(t,LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0)),t)", 0.3, 1],
       // A LET given whole to a function reading unions still answers the union it binds.
       ["AREAS(LET(u,IF(RAND()<0.5,(A1,B1),A2),u))", 2, 1],
+      // An operator spaced or beside a range, and a deciding union beside a single cell or an empty argument.
+      ["LET(x,LET(v,RAND()<0.5,SUM((A1,B1)) * v),x)", 3, 1],
+      ["LET(x,LET(v,RAND(),SUM((A1,B1))*A1:A1*v),x)", 0.8999999999999999, 1],
+      ["LET(x,LET(v,RAND(),IF(SUM((A1,B1)),v,A2)),x)", 0.3, 1],
+      ["LET(x,LET(v,RAND(),IF(SUM((A1,B1)),v,)),x)", 0.3, 1],
+      // A name a value written in for another name could be captured by keeps the probe.
+      ...CAPTURING.flatMap((value): (readonly [string, unknown, number])[] => [
+        [`LET(x,${value},AREAS(x))`, 2, 0],
+        [`LET(x,${value},SUM(x))`, 3, 0],
+      ]),
       // A LAMBDA called inside a function's arguments or an operator answers no union of the whole.
       ["LET(x,LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1),f(v))),SUM(x))", 3.3, 1],
       ["LET(x,LET(f,LAMBDA(q,q),v,RAND(),SUM((A1,B1))*f(v)),SUM(x))", 0.8999999999999999, 1],
@@ -112,6 +123,11 @@ describe("mayAnswerUnion", () => {
       "LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0))",
       '"(A1,B1)"',
       "1",
+      "A1",
+      "",
+      "SUM((A1,B1)) * v",
+      "SUM((A1,B1))*A1:A1*v",
+      "LET(v,RAND(),IF(SUM((A1,B1)),v,A2))",
     ].forEach((text) => assert.equal(mayAnswerUnion(text), false, text));
     assert.ok(generated.some((text) => !mayAnswerUnion(text) && text.includes("(A1,B1)")));
   });
@@ -128,6 +144,7 @@ describe("mayAnswerUnion", () => {
       "SWITCH(1,1,A2,(A1,B1))",
       "LET(IF,LAMBDA(q,r,s,(A1,B1)),IF(1,2,3))",
       "LET(fal\u017fe,(A1,B1),FALSE)",
+      ...CAPTURING,
       "LET(f,LAMBDA(q,(A1,B1)),(f(1),C1))",
       "x",
     ].forEach((text) => assert.equal(mayAnswerUnion(text), true, text));

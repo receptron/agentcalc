@@ -13,14 +13,16 @@ probe cannot find one, and the value is then evaluated again by `shapedValueOf`,
 probes only where it holds. The rule lists what answers false, each form answering a value; everything else answers
 true and is probed as before:
 
+- an empty argument, or a single reference;
 - a call of a built-in function no LET name shadows, other than IF, IFS, CHOOSE, SWITCH and LET (IFERROR and IFNA
   included, which `unionAnsweredBy` reads no union through);
 - IF, IFS, CHOOSE or SWITCH whose every result argument is one of these, or a LET whose calculation is;
 - a LET name whose value is (each asked once; no name is written in, so the work grows with the text);
-- a literal, or an expression an operator answers at its top level (no top-level space, colon or `!`).
+- a literal, or an expression an arithmetic, comparison or `&` operator answers at its top level.
 
-A name a LET binds is looked up before anything else, so a name shadowing a chooser or spelling a literal
-(`LET(IF,LAMBDA(…),IF(1,2,3))`) answers as its value does.
+A name a LET binds is looked up before anything else. A LET binding a name that text written in for another name could
+be captured by (one spelt as a function, LAMBDA or a logical value, or not plain ASCII) answers true and keeps the
+probe, since the resolver writes names in as text.
 
 ## Left out
 

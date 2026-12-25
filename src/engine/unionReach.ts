@@ -14,6 +14,7 @@ import { stripOuterParens } from "./outerParens";
 import { blankedLiterals } from "./percentOperator";
 import { isUnion } from "./referenceAreas";
 import { closingBracket } from "./referenceCalls";
+import { isSoleReference } from "./spillCandidate";
 
 /** What each name a LET binds around the text may answer: whether its value may answer a union, asked once. */
 type Scope = ReadonlyMap<string, () => boolean>;
@@ -26,19 +27,23 @@ interface Call {
 const CALL_START = /^([A-Za-z_][\w.]*)\s*\(/;
 const CHOOSERS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"]);
 const VALUE_OPERATOR = /[-+*/^&=<>%]/;
+const ORDINARY_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+const WRITTEN_AS_OTHER = new Set(["LAMBDA", "TRUE", "FALSE"]);
 const LITERAL = /^(?:"(?:[^"]|"")*"|[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
 
 /** Whether `text` may answer a union (see the file's note). */
 export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, new Map(), isBuiltIn);
 
-/** False only for: a call of a built-in function no LET name shadows, other than IF, IFS, CHOOSE, SWITCH and LET (whose
- *  answer is a value; IFERROR and IFNA included, which `unionAnsweredBy` reads no union through); such a chooser or a
- *  LET whose every result is one of these; a LET name whose value is; a literal; an operator's answer. */
+/** False only for: an empty argument; a single reference; a call of a built-in function no LET name shadows, other than IF, IFS,
+ *  CHOOSE, SWITCH and LET (whose answer is a value; IFERROR and IFNA included, which `unionAnsweredBy` reads no union
+ *  through); such a chooser, or a LET binding only ordinary names (see `bindsOrdinaryName`), whose every result is one
+ *  of these; a LET name whose value is; a literal; an expression an operator answers at its top level. */
 function reaches(text: string, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
   const bare = stripOuterParens(text);
   if (isUnion(text) || parseFunctionArgs(bare).length > 1) return true;
   const bound = scope.get(bare.trim().toUpperCase());
   if (bound !== undefined) return bound();
+  if (bare.trim() === "" || (isSoleReference(bare) && !isValidName(bare))) return false;
   const call = wholeCall(bare);
   if (call !== null) return callReaches(call, scope, isBuiltIn);
   return isValidName(bare) || !answersValue(bare);
@@ -72,7 +77,7 @@ function resultPlaces(name: string, count: number): number[] {
  *  LET may: it is left to the probe as before. */
 function letReaches(args: string[], outer: Scope, isBuiltIn: IsBuiltIn): boolean {
   const names = args.slice(0, -1).filter((_, at) => at % 2 === 0);
-  if (args.length < 3 || args.length % 2 === 0 || !names.every((name) => isValidName(name))) return true;
+  if (args.length < 3 || args.length % 2 === 0 || !names.every((name) => bindsOrdinaryName(name, isBuiltIn))) return true;
   const scope = names.reduce((bound, name, at) => {
     const before = new Map(bound);
     const asked: { answer?: boolean } = {};
@@ -81,7 +86,15 @@ function letReaches(args: string[], outer: Scope, isBuiltIn: IsBuiltIn): boolean
   return reaches(args.at(-1) ?? "", scope, isBuiltIn);
 }
 
-/** Whether `bare` is a literal, or an expression an operator answers at its top level (a value, never a reference). */
+/** Whether a LET binding `name` leaves the text the resolver writes in readable as written: a valid ASCII name that no
+ *  function, LAMBDA or logical value is spelt as, so no value written in for another name is captured by it. */
+const bindsOrdinaryName = (name: string, isBuiltIn: IsBuiltIn): boolean => {
+  const upper = name.trim().toUpperCase();
+  return isValidName(name) && ORDINARY_NAME.test(name.trim()) && !WRITTEN_AS_OTHER.has(upper) && !isBuiltIn(upper);
+};
+
+/** Whether `bare` is a literal, or an expression an arithmetic, comparison or `&` operator answers at its top level: the
+ *  reference operators bind tighter, so its answer is a value, never a reference. */
 function answersValue(bare: string): boolean {
   if (LITERAL.test(bare.trim())) return true;
   const blanked = blankedLiterals(bare);
@@ -94,6 +107,5 @@ function answersValue(bare: string): boolean {
     },
     { depth: 0, chars: [] },
   );
-  const written = topLevel.chars.join("");
-  return VALUE_OPERATOR.test(written) && !/[\s:!]/.test(written.trim());
+  return VALUE_OPERATOR.test(topLevel.chars.join(""));
 }
