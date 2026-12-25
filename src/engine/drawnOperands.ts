@@ -10,6 +10,8 @@ import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isLogicalName } from "./boundNames";
 import { isOnExcelGrid } from "./excelGrid";
 import { isWrittenSheetPrefix } from "./sheetReference";
+import { isElementwise } from "./elementwiseFunctions";
+import { answersChosenArgument } from "./registry";
 
 /** Whether `call` draws anew by its text, a draw or the clock called or handed to a helper by name, written only in
  *  PERMITTED tokens: text, numbers, operators and brackets, a built-in function called or handed over, a logical, a
@@ -213,3 +215,26 @@ const invokesAnAnswer = (text: string): boolean => spokenTokens(text).some((toke
 /** `formula` with every operand taken out. */
 const textBetween = (formula: string, operands: ArrayOperand[]): string =>
   operands.reduceRight((text, { start, end }) => text.slice(0, start) + text.slice(end), formula);
+
+/** The operands a call over arrays, named `name` and written `call`, is lifted over (`lifted`, its tables), with the
+ *  one drawing call among its arguments added and marked `spreadDraw` as `operandsSpreadingDraws` marks it in an
+ *  expression: drawn once and that draw spread over every element, as the same draw bound by LET is. A choosing
+ *  function, which reads a branch only for the elements that take it, keeps `lifted` as it is. */
+export function liftedSpreadingDraws(
+  name: string,
+  call: string,
+  lifted: ArrayOperand[],
+  names: CallNames,
+  isBuiltIn: (name: string) => boolean,
+): ArrayOperand[] {
+  const open = call.indexOf("(");
+  if (lifted.length === 0 || !isElementwise(name) || answersChosenArgument(name) || open === -1) return lifted;
+  const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), names, isBuiltIn).map((operand) => shifted(operand, open + 1));
+  const tableStarts = new Set(lifted.map(({ start }) => start));
+  const tables = spread.filter(({ spreadDraw }) => spreadDraw !== true);
+  const keepsTables = tables.length === lifted.length && tables.every(({ start }) => tableStarts.has(start));
+  return keepsTables && tables.length < spread.length ? spread : lifted;
+}
+
+/** `operand` moved `by` characters on. */
+const shifted = (operand: ArrayOperand, by: number): ArrayOperand => ({ ...operand, start: operand.start + by, end: operand.end + by });

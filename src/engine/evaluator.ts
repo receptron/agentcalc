@@ -95,7 +95,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
-import { operandsSpreadingDraws } from "./drawnOperands";
+import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
 import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -316,7 +316,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedOperands(normalizedFuncName, formula);
+      const lifted = liftedSpreadingDraws(normalizedFuncName, formula, liftedOperands(normalizedFuncName, formula), CALL_NAMES, (name) =>
+        functionRegistry.isBuiltIn(name),
+      );
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;
