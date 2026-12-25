@@ -258,6 +258,16 @@ describe("a choice reading a function by name", () => {
     });
   });
 
+  it("holds a choice decided by an array by its written form, as an outer LET binds it", () => {
+    [
+      ["IF(IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE}),A1,A2)", "IF(RAND()<0.5,{TRUE,TRUE},{FALSE,FALSE})", "IF(u,A1,A2)"],
+      ["CHOOSE(IF(RAND()<0.5,{1,1},{2,2}),A1,A2)", "IF(RAND()<0.5,{1,1},{2,2})", "CHOOSE(u,A1,A2)"],
+      ["IF(RAND()<0.5+{0,0},A1,A2)", "RAND()<0.5+{0,0}", "IF(u,A1,A2)"],
+    ].forEach(([choice = "", decider = "", bound = ""]) =>
+      assert.deepEqual(measured(`SUM(RAND(),${choice})`), measured(`LET(u,${decider},SUM(RAND(),${bound}))`), choice),
+    );
+  });
+
   it("binds through LET the reference of a choice whose decider still draws once a decision inside it is held", () => {
     ["ROW", "ISREF"].forEach((reader) => {
       const bound = (decision: string): string => `LET(x,IF(SUM(IF(${decision},A1,A2),RAND()),A11,A1),${reader}(x))`;
