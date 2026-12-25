@@ -17,8 +17,9 @@ same cell, under the reader's scope on that argument and no other.
 
 - `liftedIndexReference` keeps the area it read whatever it answered, an error included.
 - AGGREGATE opens the reader scope on its fourth argument around both its reading and its calculation again
-  (`fourthRead`). The reading runs through `referencedInScope`, the body of `referenced` without a scope of its own, so
-  what it keeps is still there for the calculation. Every other caller of `referenced` keeps its own scope.
+  (`readFourthKeeping`), where k holds an INDEX call: only an INDEX call keeps what its reading read. `referenced` is
+  told its reader opened the scope, so what it keeps is still there for the calculation. Any other k is read as on main,
+  chosen inline in `aggregateOver`, so a chain of cells through it costs no extra frame.
 
 ## Left out
 
@@ -33,5 +34,5 @@ same cell, under the reader's scope on that argument and no other.
   tests fail.
 - Old and new answers compared over generated nonvolatile AGGREGATE calls, with k an INDEX over unions, positions and
   areas (errors, choices, arrays, cells), and with choices decided by a table: no difference.
-- Chains of AGGREGATE cells against main, with and without `--jitless`: equal through an INDEX k, one row fewer through
-  a choice k, the residual #593 accepted for chains through a choice.
+- Chains of AGGREGATE cells against main, with and without `--jitless`, through k as an INDEX, a choice and arithmetic,
+  and of `SHEET` cells: equal.

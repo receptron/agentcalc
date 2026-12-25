@@ -28,7 +28,7 @@ import { leavesRowOut } from "../filteredRows";
 import { toScalarNumber } from "../numericCoercion";
 import { numberWritten } from "../emptyArgumentNumber";
 import { numberArg } from "./distribution-args";
-import { referenced, referencedInScope } from "./workbook-info";
+import { referenced } from "./workbook-info";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
 // Excel takes up to 253 references after function_num and options.
@@ -134,7 +134,25 @@ interface FourthReading {
 function readFourth(args: string[], context: FunctionContext): FourthReading | null {
   const text = args[K_INDEX];
   if (text === undefined || text.trim() === "" || isSoleReference(text.trim())) return null;
-  const reading = referencedInScope(text, context);
+  return fourthReadingOf(text, referenced(text, context));
+}
+
+// Only an INDEX call keeps what its reading read (its area), so only a k holding one needs the calculation in its scope.
+const INDEX_CALL = /\bINDEX\s*\(/i;
+
+/** k holding an INDEX call, read and read again where AGGREGATE may lift it, in one scope: the second takes what the first
+ *  kept. */
+function readFourthKeeping(functionNumber: number, text: string, context: FunctionContext): FourthReading | null {
+  enterReadAheadArgument(context.currentCell, text);
+  try {
+    return withLiftingValue(functionNumber, fourthReadingOf(text, referenced(text, context, false)), context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+/** The fourth argument `text` as `reading` read it. */
+function fourthReadingOf(text: string, reading: ReturnType<typeof referenced>): FourthReading {
   if (reading.kind === "value") return { text, kind: reading.kind, value: reading.value, decided: text };
   // An error the calculation answered, or a reference call over single values named, is the value k was read as.
   const value = reading.kind === "error" && reading.returned ? reading.error : undefined;
@@ -165,16 +183,6 @@ function withLiftingValue(functionNumber: number, fourth: FourthReading | null, 
   if (fourth?.value !== undefined || context.evaluateValue === undefined) return fourth;
   if (fourth === null || !liftsFourthArgument(functionNumber, aggregateArgumentKind(fourth.text, fourth.kind))) return fourth;
   return { ...fourth, value: context.evaluateValue(fourth.decided) };
-}
-
-/** The fourth argument read, and read again where AGGREGATE may lift it, in one scope: the second takes what the first kept. */
-function fourthRead(functionNumber: number, args: string[], context: FunctionContext): FourthReading | null {
-  enterReadAheadArgument(context.currentCell, args[K_INDEX] ?? "");
-  try {
-    return withLiftingValue(functionNumber, readFourth(args, context), context);
-  } finally {
-    leaveReadAheadArgument();
-  }
 }
 
 /** k as the fourth argument's reading already calculated it, when that is one value. */
@@ -237,7 +245,13 @@ const aggregateHandler: FunctionHandler = (args, context) => {
 /** AGGREGATE over its written arguments, its function and options numbers already read. */
 function aggregateOver(call: AggregateCall, args: string[]): FormulaValue {
   const { functionNumber, context } = call;
-  const fourth = readingUnused(functionNumber, args) ? null : fourthRead(functionNumber, args, context);
+  const k = args[K_INDEX] ?? "";
+  // Chosen here, not in a helper, so a chain of cells through a k with no INDEX call costs no extra frame.
+  const fourth = readingUnused(functionNumber, args)
+    ? null
+    : INDEX_CALL.test(k)
+      ? readFourthKeeping(functionNumber, k, context)
+      : withLiftingValue(functionNumber, readFourth(args, context), context);
   const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
   if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));
