@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { callsIndirect, writesCell, writesMissingSheet } from "../../src/engine/functions/missingSheetWritten.ts";
+import { writesMissingSheet } from "../../src/engine/functions/missingSheetWritten.ts";
 
 const SHEETS = ["S", "My Sheet"];
 
@@ -17,21 +17,5 @@ describe("writesMissingSheet", () => {
 
   it("checks nothing when the workbook's sheets are not known", () => {
     assert.equal(writesMissingSheet("Missing!A1", undefined), false);
-  });
-});
-
-describe("callsIndirect", () => {
-  it("finds an INDIRECT call in any case, and not one inside text", () => {
-    assert.equal(callsIndirect('IFERROR(INDIRECT("S!A1"),A1)'), true);
-    assert.equal(callsIndirect("indirect(A1)"), true);
-    assert.equal(callsIndirect('LEN("INDIRECT(A1)")'), false);
-    assert.equal(callsIndirect("IF(TRUE,A1)"), false);
-  });
-});
-
-describe("writesCell", () => {
-  it("finds a cell written anywhere, and not a call or text spelled like one", () => {
-    ["A1", "IF(TRUE,$B$2)", "S!A1:A4", "LET(q,C3,q)"].forEach((text) => assert.equal(writesCell(text), true, text));
-    ["IF(TRUE,1,2)", "LOG10(100)", '"A1"', "SUM(x)", ""].forEach((text) => assert.equal(writesCell(text), false, text));
   });
 });

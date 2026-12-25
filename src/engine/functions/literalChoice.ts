@@ -1,0 +1,51 @@
+/**
+ * The reference a lookup array names through brackets and through IF or CHOOSE decided by a written literal, read from
+ * its text alone, so naming it calculates nothing. Pure.
+ */
+import { isOnExcelGrid } from "../excelGrid";
+import { stripOuterParens } from "../outerParens";
+import { isUnion } from "../referenceAreas";
+import { splitSheetReference } from "../sheetReference";
+import { isSoleReference } from "../spillCandidate";
+import { callParts } from "../unionCalls";
+
+/** Whether the function `name` takes `count` arguments, as it is registered. */
+export type TakesArguments = (name: string, count: number) => boolean;
+
+const LOGICAL = /^(?:TRUE|FALSE)$/i;
+// Signs, percents, exponents and text are calculations or conversions, so only plain digits count.
+const UNSIGNED_DECIMAL = /^(?:\d+\.?\d*|\.\d+)$/;
+const POSITIVE_INTEGER = /^[1-9]\d*$/;
+
+/** The one on-grid reference `text` names through brackets, and IF or CHOOSE whose condition or index is a written
+ *  literal, each call taking its registered arguments; null for anything that would need a calculation to tell. */
+export function literallyChosenReference(text: string, takes: TakesArguments): string | null {
+  const bare = stripOuterParens(text.trim()).trim();
+  if (isGridReference(bare)) return bare;
+  const call = callParts(bare);
+  if (call === null || !takes(call.name, call.args.length)) return null;
+  const branch = literalBranch(call.name, call.args);
+  return branch === undefined ? null : literallyChosenReference(branch, takes);
+}
+
+/** The argument IF or CHOOSE picks by a written literal, or undefined. */
+function literalBranch(name: string, args: readonly string[]): string | undefined {
+  const [decider = "", ...choices] = args;
+  if (name === "CHOOSE") return POSITIVE_INTEGER.test(decider) ? choices[Number(decider) - 1] : undefined;
+  const holds = name === "IF" ? literalCondition(decider) : null;
+  return holds === null ? undefined : choices[holds ? 0 : 1];
+}
+
+/** A written TRUE, FALSE or finite unsigned number as a condition reads it, or null. */
+function literalCondition(text: string): boolean | null {
+  if (LOGICAL.test(text)) return text.toUpperCase() === "TRUE";
+  const number = Number(text);
+  return UNSIGNED_DECIMAL.test(text) && Number.isFinite(number) ? number !== 0 : null;
+}
+
+/** Whether `text` is one reference, no union, every corner of it on Excel's grid. */
+function isGridReference(text: string): boolean {
+  if (!isSoleReference(text) || isUnion(text)) return false;
+  const reference = splitSheetReference(text)?.ref ?? text;
+  return reference.split(":").every(isOnExcelGrid);
+}

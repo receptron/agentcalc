@@ -1,7 +1,7 @@
 /**
  * XLOOKUP and XMATCH: their match and search modes, the search, and what XLOOKUP answers.
  */
-import { numberArgument, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
+import { functionRegistry, numberArgument, answersTable, rawRangeReader, requiredArg, toString, type FunctionHandler, type FunctionContext } from "../registry";
 import { binarySearchIndex, firstMatchingText, isNearerOnSide, isSameLookupCell, type LookupCell } from "./lookup-math";
 import { compiledPattern, regexTest } from "./regex-math";
 import type { CellValue, FormulaValue } from "../types";
@@ -19,8 +19,9 @@ import { readingOnce } from "./readingOnce";
 import { tableReadInPlace } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
-import { callsIndirect, writesCell, writesMissingSheet } from "./missingSheetWritten";
-import { stripOuterParens } from "../outerParens";
+import { writesMissingSheet } from "./missingSheetWritten";
+import { literallyChosenReference } from "./literalChoice";
+import { takesArgumentCount } from "../functionArity";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -140,40 +141,25 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
   const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
   if (returnBounds === null) return null;
-  const once = keptFor(lookupArg, readingOnce(context));
-  return pickedOrNone(() => {
-    if (isSpreadsheetErrorValue(blankKeepingLookupValue(once, requiredArg(once, args, 0)))) return null;
-    const lookupArray = searchedLookupArray(args[1] ?? "", once);
-    return lookupArray === null ? null : pickedArgument(searchedWith(args, lookupArray), once, returnBounds);
-  });
+  const searched = searchedWith(args, searchedLookupArray(args[1] ?? "", context.sheetNames));
+  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
 };
 
 /** `args` with `lookupArray` searched in place of the one written. */
 const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
 
-/** `context` whose evaluations of `text` are each calculated once, so the search reuses the lookup value read ahead. */
-function keptFor(text: string, context: FunctionContext): FunctionContext {
-  const keep = <T>(read: (asked: string) => T): ((asked: string) => T) => {
-    const kept: T[] = [];
-    return (asked) => {
-      if (asked !== text) return read(asked);
-      if (kept.length === 0) kept.push(read(asked));
-      return kept[0] ?? read(asked);
-    };
-  };
-  const keepingBlanks = context.evaluateKeepingBlanks;
-  return { ...context, evaluateFormula: keep(context.evaluateFormula), evaluateKeepingBlanks: keepingBlanks && keep(keepingBlanks) };
+/** The lookup array as XLOOKUP alone reads it: the reference brackets, and IF or CHOOSE decided by a written literal,
+ *  name, read from the text so nothing is calculated ahead. Any other, and one writing a missing sheet anywhere, is
+ *  searched as written. */
+function searchedLookupArray(arg: string, sheetNames: readonly string[] | undefined): string {
+  const named = literallyChosenReference(arg, takesArguments);
+  return named === null || writesMissingSheet(arg, sheetNames) ? arg : named;
 }
 
-/** The lookup array as XLOOKUP alone reads it: the reference a choice or brackets around it name, its error cells
- *  included, decided only for a wrapper that writes a cell, no missing sheet and no INDIRECT call. One writing a
- *  missing sheet is left to the whole call (null); any other is searched as written, its choice not decided ahead. */
-function searchedLookupArray(arg: string, context: FunctionContext): string | null {
-  if (writesMissingSheet(arg, context.sheetNames)) return null;
-  if (callsIndirect(arg) || !writesCell(arg)) return arg;
-  const named = stripOuterParens((referenceNamedBy(arg, context) ?? arg).trim());
-  return isSoleReference(named) ? named : arg;
-}
+const takesArguments = (name: string, count: number): boolean => {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count);
+};
 
 /** `pick`, a formula error it throws answered as no pick: the whole call then answers that error, as it does alone. */
 function pickedOrNone(pick: () => string | null): string | null {

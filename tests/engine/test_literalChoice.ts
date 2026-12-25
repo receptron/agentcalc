@@ -1,0 +1,64 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { literallyChosenReference } from "../../src/engine/functions/literalChoice.ts";
+import { takesArgumentCount } from "../../src/engine/functionArity.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import "../../src/engine/functions/index.ts";
+
+const takes = (name: string, count: number): boolean => {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count);
+};
+const chosen = (text: string): string | null => literallyChosenReference(text, takes);
+
+describe("literallyChosenReference", () => {
+  it("names the reference brackets, and IF or CHOOSE decided by a written literal, wrap", () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ["A1", "A1"],
+      [" ( $A$1:B3 ) ", "$A$1:B3"],
+      ["((S!D1))", "S!D1"],
+      ["IF(TRUE,A1)", "A1"],
+      ["if(false,A1,'My Sheet'!B2)", "'My Sheet'!B2"],
+      ["IF(2.5,A:A,B1)", "A:A"],
+      ["IF(0,A1,1:3)", "1:3"],
+      ["IF(.0,A1,B1)", "B1"],
+      ["CHOOSE(2,A1,(B1:B4),C1)", "B1:B4"],
+      ["IF(TRUE,CHOOSE(1,IF(FALSE,0,(D1))),0)", "D1"],
+      ["IF(TRUE,A1,Missing!A1:A2)", "A1"],
+    ];
+    cases.forEach(([text, reference]) => assert.equal(chosen(text), reference, text));
+  });
+
+  it("names nothing a calculation would have to tell, or that is not one reference on the grid", () => {
+    const refused = [
+      "IF(A1,B1,C1)",
+      "IF(1=1,B1)",
+      "IF(-1,B1)",
+      "IF(+1,B1)",
+      "IF(1%,B1)",
+      "IF(1E2,B1)",
+      'IF("TRUE",B1)',
+      `IF(${"9".repeat(310)},B1)`,
+      "IF(FALSE,B1)",
+      "IF(TRUE,,B1)",
+      "IF(TRUE,B1,C1,D1)",
+      "CHOOSE(1.5,B1,C1)",
+      "CHOOSE(0,B1)",
+      "CHOOSE(3,B1,C1)",
+      `CHOOSE(1,${Array.from({ length: 255 }, () => "B1").join(",")})`,
+      "IFERROR(1/0,B1)",
+      "LET(q,B1,q)",
+      'INDIRECT("B1")',
+      "SWITCH(1,1,B1)",
+      "A1#",
+      "XFE1",
+      "A0",
+      "(A1,B1)",
+      "A1:B2 B1:C3",
+      "myName",
+      "1",
+      "",
+    ];
+    refused.forEach((text) => assert.equal(chosen(text), null, text));
+  });
+});
