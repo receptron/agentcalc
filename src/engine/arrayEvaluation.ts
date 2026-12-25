@@ -20,6 +20,7 @@ import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
 import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
+import { caughtOperands } from "./caughtArgument";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -251,7 +252,8 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
-  const tables = tablesOrNull(withHanded(operands, takeHandedOperands(context.currentCell, call, operands)), context, errors, keep);
+  const handed = eitherHanded(takeHandedOperands(context.currentCell, call, operands), caughtOperands(context.currentCell, call, operands));
+  const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep);
   if (tables === null) return null;
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
@@ -268,6 +270,15 @@ export function evaluateCallOverArrays(
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */
 const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean =>
   context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
+
+/** Per operand, what a choice's decision handed it, else what a catcher's decision kept for it. */
+function eitherHanded(
+  byChoice: readonly (FormulaValue | undefined)[] | undefined,
+  byCatcher: readonly (FormulaValue | undefined)[] | undefined,
+): (FormulaValue | undefined)[] | undefined {
+  if (byChoice === undefined || byCatcher === undefined) return byChoice?.slice() ?? byCatcher?.slice();
+  return byChoice.map((handed, index) => (handed !== undefined ? handed : byCatcher[index]));
+}
 
 /** `operands`, each with the value handed to it, where any is. */
 const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
