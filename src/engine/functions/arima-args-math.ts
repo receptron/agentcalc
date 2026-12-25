@@ -17,7 +17,7 @@ import type { Read } from "./table-args";
 // The most states a model may carry, which bounds each filter step's work.
 const MAX_STATES = 64;
 // The most points a fit runs over: each likelihood evaluation is one filter pass.
-const MAX_POINTS = 10_000;
+export const MAX_POINTS = 10_000;
 // The most forecast steps, so a huge horizon is refused before its rows are built.
 const MAX_HORIZON = 10_000;
 
@@ -77,8 +77,9 @@ export const withTrend = (trend: Trend, first: number, exog: Matrix): Matrix => 
 export const leastPoints = (spec: ArimaSpec): number =>
   spec.d + spec.seasonalD * spec.period + spec.p + spec.q + (spec.seasonalP + spec.seasonalQ) * spec.period + 1 + spec.regressors;
 
-/** A series long enough for the model and within MAX_POINTS. */
-export function enoughPoints(points: readonly (number | null)[], least: number): SpreadsheetError | null {
+/** A series of `count` places, its points `points`, long enough for the model and within MAX_POINTS. */
+export function enoughPoints(points: readonly (number | null)[], least: number, count = points.length): SpreadsheetError | null {
+  if (count > MAX_POINTS) return NUM_ERROR;
   const known = points.filter((point) => point !== null).length;
-  return known >= least && points.length <= MAX_POINTS ? null : NUM_ERROR;
+  return known >= least ? null : NUM_ERROR;
 }
