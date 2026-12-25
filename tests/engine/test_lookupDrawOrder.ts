@@ -109,8 +109,31 @@ const ERRORS: readonly (readonly [string, string])[] = [
   ["HLOOKUP(ABS(1),IF(RAND()<1,NA(),{1,2}),D!A1)", "#N/A"],
 ];
 
+// A table that fails where the option is valid: the lookup answers the table's own failure, thrown again where it reads it.
+const TABLE_FAILURES: readonly (readonly [string, string])[] = [
+  ["MATCH(ABS(1),IF(RAND()<1,1/0,{1;2}),0*RAND())", "#DIV/0!"],
+  ["XMATCH(ABS(1),IF(RAND()<1,1/0,{1;2}),0*RAND())", "#DIV/0!"],
+  ["VLOOKUP(ABS(1),IF(RAND()<1,1/0,{1;2}),1+0*RAND())", "#DIV/0!"],
+  ["HLOOKUP(ABS(1),IF(RAND()<1,1/0,{1,2}),1+0*RAND())", "#DIV/0!"],
+  ["MATCH(ABS(1),IF(RAND(1)<1,NA(),{1;2}),0*RAND())", "#ERROR!"],
+  ["XMATCH(ABS(1),IF(RAND(1)<1,NA(),{1;2}),0*RAND())", "#ERROR!"],
+  ["VLOOKUP(ABS(1),IF(RAND(1)<1,NA(),{1;2}),1+0*RAND())", "#ERROR!"],
+  ["HLOOKUP(ABS(1),IF(RAND(1)<1,NA(),{1,2}),1+0*RAND())", "#ERROR!"],
+];
+
 describe("a lookup's drawing table read at its place", () => {
   it("keeps the error the call answers", () => {
     ERRORS.forEach(([call, error]) => assert.equal(answer(`=${call}`), error, call));
+  });
+
+  it("answers the table's own failure where the option is valid", () => {
+    TABLE_FAILURES.forEach(([call, error]) => assert.equal(answer(`=${call}`), error, call));
+  });
+
+  it("is not read ahead when no later argument may answer anew", () => {
+    ["MATCH(ABS(1),%T,1/0)", "XMATCH(ABS(1),%T,1/0)", "VLOOKUP(ABS(1),%T,1/0)", "HLOOKUP(ABS(1),%T,1/0)"].forEach((call) => {
+      assert.equal(callsOf("SORT", `=${call.replace("%T", "SORT(LET(fn,LAMBDA(x,x),fn({2;1})))")}`), 0, call);
+      assert.equal(callsOf("SORT", `=${call.replace("%T", "SORT(IF(RAND()<2,{2;1}))")}`), 0, call);
+    });
   });
 });

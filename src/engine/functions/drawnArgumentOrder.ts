@@ -28,13 +28,19 @@ function replayed(reading: TableReading): CellValue[][] {
   throw reading.failure;
 }
 
-/** `context` with argument `at` read now when it is a table a call answers that may answer anew: the called-table
- *  reader, the one the lookups read such a table through, then answers that text with this one reading. Any other
- *  argument is left to the lookup's own reading. */
+/** Whether argument `at` is read at its place: a table a call answers that may answer anew, with a later argument
+ *  that may too, so only the order of the two can differ from the lookup's own reading. */
+const readsInPlace = (args: readonly string[], at: number): boolean => {
+  const arg = args[at] ?? "";
+  return answersTable(arg) && mayAnswerAnew(arg) && args.slice(at + 1).some(mayAnswerAnew);
+};
+
+/** `context` with argument `at` read now when `readsInPlace`: the called-table reader, the one the lookups read such a
+ *  table through, then answers that text with this one reading. Any other argument is left to the lookup's own reading. */
 export function tableReadInPlace(args: readonly string[], context: FunctionContext, at: number): FunctionContext {
   const arg = args[at];
   const read = context.getCalledTableKeepingBlanks;
-  if (arg === undefined || !read || !answersTable(arg) || !mayAnswerAnew(arg)) return context;
+  if (arg === undefined || !read || !readsInPlace(args, at)) return context;
   const reading = readingOf(() => read(arg));
   return { ...context, getCalledTableKeepingBlanks: (text) => (text === arg ? replayed(reading) : read(text)) };
 }
