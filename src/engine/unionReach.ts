@@ -65,7 +65,7 @@ export function mayAnswerUnion(text: string, isBuiltIn: IsBuiltIn): boolean {
  *  of these; a LET name whose value is; a literal; an expression an operator answers at its top level. */
 function reaches(text: string, scope: Scope | null, walk: Walk): boolean {
   // Each bracket stripped from around the text is a step: stripping rescans what is left.
-  walk.stepsLeft -= 1 + (LEADING_BRACKETS.exec(text.trimStart())?.[0].length ?? 0);
+  walk.stepsLeft -= 1 + (LEADING_BRACKETS.exec(text)?.[0].replace(/\s/g, "").length ?? 0);
   if (walk.stepsLeft < 0) return true;
   const bare = stripOuterParens(text);
   if (parseFunctionArgs(bare).length > 1) return true;

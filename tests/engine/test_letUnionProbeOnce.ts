@@ -35,6 +35,8 @@ describe("a LET binding writing a union it does not answer", () => {
       ["LET(x,LET(v,RAND(),IF(SUM((A1,B1)),v,A2)),x)", 0.3, 1],
       ["LET(x,LET(v,RAND(),IF(SUM((A1,B1)),v,)),x)", 0.3, 1],
       ['LET(x,LET(v,RAND(),IF(SUM((A1,B1)),v,"a""b")),x)', 0.3, 1],
+      // Spaces inside a bracket cost nothing.
+      ...[1, 1001].map((spaces): readonly [string, unknown, number] => [`LET(x,LET(v,RAND(),IF(SUM((A1,B1)),v,(${" ".repeat(spaces)}0))),x)`, 0.3, 1]),
       // A name a value written in for another name could be captured by keeps the probe.
       ...CAPTURING.flatMap((value): (readonly [string, unknown, number])[] => [
         [`LET(x,${value},AREAS(x))`, 2, 0],
