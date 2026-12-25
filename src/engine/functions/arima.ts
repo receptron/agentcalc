@@ -44,8 +44,8 @@ const DEFAULT_HORIZON = 1;
 const PARTS = ["summary", "forecast", "residuals"] as const;
 type Part = (typeof PARTS)[number];
 
-/** The series' points, how many places it has, and whether it lies in a row. A series longer than its reader takes
- *  has a count and no points: every reader refuses it by its length or its missing places. */
+/** The series' points, how many places it has, and whether it lies in a row. A series that `longLinePoints` reads has a
+ *  count and no points: every reader refuses it by its length or its missing places. */
 export interface Points {
   values: (number | null)[];
   count: number;
@@ -65,7 +65,7 @@ function longLinePoints(args: string[], context: FunctionContext, longest: numbe
   return isSpreadsheetErrorValue(kept) ? kept : { values: [], count: stored.size, isRow: stored.columns > 1 };
 }
 
-/** The series at the first argument; one longer than `longest` points is not laid out. */
+/** The series at the first argument; one that `longLinePoints` reads is not laid out. */
 export function pointsArg(args: string[], context: FunctionContext, longest = MAX_POINTS): Read<Points> {
   const long = longLinePoints(args, context, longest);
   if (long) return long;

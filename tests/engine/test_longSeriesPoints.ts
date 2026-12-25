@@ -15,6 +15,7 @@ import { valuesOn } from "./formulaAnswers.ts";
 
 const COLUMN = "S!A1:A1048576";
 const LONG = MAX_POINTS + 1;
+const SHEET_WIDTH = 16384;
 const LITERALS: ReadonlyMap<string, CellValue[][]> = new Map([
   ["{1,0,0}", [[1, 0, 0]]],
   ["{0.5,1}", [[0.5, 1]]],
@@ -56,22 +57,23 @@ describe("a series past its reader's longest, read from its stored cells", () =>
       getCellValue: () => 0,
       getRangeValues: () => [],
       getRangeGrid: (range) => {
-        if (range === COLUMN) throw new Error("laid out");
+        if (!LITERALS.has(range)) throw new Error("laid out");
         return LITERALS.get(range) ?? [[0]];
       },
       getSparseRangeValues: () => grid,
       evaluateFormula: () => 0,
     };
   }
-  const call = (name: string, context: FunctionContext, rest: string[] = []): unknown => functionRegistry.get(name)?.handler([COLUMN, ...rest], context);
+  const call = (name: string, context: FunctionContext, rest: string[] = [], reference = COLUMN): unknown =>
+    functionRegistry.get(name)?.handler([reference, ...rest], context);
 
   it("answers each reader without laying the line out", () => {
     const context = sparseOnly({ size: LONG });
     assert.deepEqual(call("CROSTON", context), VALUE_ERROR);
     assert.deepEqual(call("MANNKENDALL.TEST", context), NUM_ERROR);
     assert.deepEqual(call("STATESPACE.LEVEL", context), NUM_ERROR);
-    assert.deepEqual(call("MANNKENDALL.TEST", sparseOnly({ size: MAX_TREND_POINTS + 1 })), NUM_ERROR);
-    assert.deepEqual(call("MANNKENDALL.TEST", sparseOnly({ size: LONG, columns: LONG })), NUM_ERROR);
+    assert.deepEqual(call("MANNKENDALL.TEST", sparseOnly({ size: MAX_TREND_POINTS + 1 }), [], `S!A1:A${MAX_TREND_POINTS + 1}`), NUM_ERROR);
+    assert.deepEqual(call("MANNKENDALL.TEST", sparseOnly({ size: SHEET_WIDTH, columns: SHEET_WIDTH }), [], "S!A1:XFD1"), NUM_ERROR);
   });
 
   it("builds nothing per place: a line longer than any array answers", () => {
@@ -91,7 +93,8 @@ describe("a series past its reader's longest, read from its stored cells", () =>
   it("lays out a line no longer than its reader takes, one whose places are all kept, and a sheet with fillers", () => {
     assert.throws(() => call("CROSTON", sparseOnly({ size: MAX_POINTS })), /laid out/);
     assert.throws(() => call("MANNKENDALL.TEST", sparseOnly({ size: MAX_TREND_POINTS })), /laid out/);
-    assert.throws(() => call("CROSTON", sparseOnly({ size: 2, places: [0, 1] })), /laid out/);
+    const everyPlace = Array.from({ length: LONG }, (_, place) => place);
+    assert.throws(() => call("CROSTON", sparseOnly({ size: LONG, places: everyPlace, values: everyPlace.map(() => 1) })), /laid out/);
     assert.throws(() => call("CROSTON", sparseOnly({ size: LONG, fillers: [0] })), /laid out/);
   });
 });
@@ -133,5 +136,30 @@ describe("a whole column as a series (#450)", () => {
     const row: SheetData = { name: "S", data: [[1, 2]] };
     assert.deepEqual(valuesOn([row], ["=MANNKENDALL.TEST(S!A1:XFD1)"]), [NUM_ERROR.code]);
     assert.deepEqual(valuesOn([{ name: "S", data: [[1]] }], ["=MANNKENDALL.TEST(S!A1:XFD1)"]), [NUM_ERROR.code]);
+  });
+});
+
+describe("a long series' competing answers (#450)", () => {
+  const SHORT_COLUMN = `S!A1:A${LONG}`;
+  const firstFour = (third: string, fourth: string): Placed[] => [
+    [0, "x"],
+    [1, "=NA()"],
+    [2, third],
+    [3, fourth],
+  ];
+
+  it("answers the first error that is not #N/A, ahead of text", () => {
+    assert.deepEqual(answer(firstFour("=1/0", "=SQRT(-1)"), `=MANNKENDALL.TEST(${COLUMN})`), DIV_ZERO_ERROR.code);
+    assert.deepEqual(answer(firstFour("=SQRT(-1)", "=1/0"), `=MANNKENDALL.TEST(${COLUMN})`), NUM_ERROR.code);
+  });
+
+  it("checks ARIMA's exog against the series' places, ahead of its length", () => {
+    const cells: Placed[] = [
+      [0, 1],
+      [1, 2],
+    ];
+    assert.deepEqual(answer(cells, `=ARIMA(${SHORT_COLUMN},{1,0,0},,,SEQUENCE(${LONG}))`), NUM_ERROR.code);
+    assert.deepEqual(answer(cells, `=ARIMA(${SHORT_COLUMN},{1,0,0},,,{1;2})`), VALUE_ERROR.code);
+    assert.deepEqual(answer(cells, `=ARIMA(${SHORT_COLUMN},{1,0,0},,,SEQUENCE(${LONG}),1/0)`), DIV_ZERO_ERROR.code);
   });
 });
