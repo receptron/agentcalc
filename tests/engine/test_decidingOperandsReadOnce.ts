@@ -143,8 +143,14 @@ describe("a decision's operands are taken only by their own occurrence", () => {
   });
 
   it("a choice rewritten before it is taken element by element is handed nothing, and draws as before", () => {
-    const rewritten = `=AGGREGATE(14,4,A1:A4,IF(${drawn}<0.2,INDEX(A1:A4,1),2))`;
+    const rewritten = `=AGGREGATE(14,4,A1:A4,IF(${drawn}<0.2,INDEX(A1:A4,A1),2))`;
     assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), PINNED_REWRITE);
+  });
+
+  it("a choice answering INDEX of a written reference at a written position is held, its decider drawn once as LET binds it", () => {
+    const held = `AGGREGATE(14,4,A1:A4,IF(t,INDEX(A1:A4,1),2))`;
+    assert.deepEqual(drawnBelow(`=${held.replace("t", `${drawn}<0.2`)}`, [FIRST, UNEVEN]), once([[4, 3]]));
+    assert.deepEqual(drawnBelow(`=LET(t,${drawn}<0.2,${held})`, [FIRST, UNEVEN]), once([[4, 3]]));
   });
 });
 
