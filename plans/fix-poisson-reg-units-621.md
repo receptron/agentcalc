@@ -31,6 +31,8 @@ Poisson with the log link, gives it:
   finer is promised;
 - raised weights formed from the original means and weights with the whole power applied once (`raisedProducts`):
   the shifts first would round a normal mean toward the smallest double before raising it;
+- a move past the doubles shrunk, all coefficients by one power of two, to within the doubles (`movesOf`), so the
+  halvings bring it back inside where they would otherwise never start;
 - a column nonzero, of one sign, only at weighted zero counts answers `#NUM!` before IRLS (`countsSeparate`): the
   log-likelihood rises without end along it, and walking there over many unmerged rows takes seconds;
 - rows merged only where both x and the count repeat (`sharedOutcomeRows`): a merged count would round away a far
