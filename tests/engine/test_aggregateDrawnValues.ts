@@ -103,6 +103,8 @@ describe("isDrawnValue of a LET", () => {
       "LET(A1,RAND(),A1)",
       "LET(z,RAND())",
       "LET(x,RAND(),x+A1)",
+      'LET(x,INDIRECT("A1"),y,RAND(),x+y)',
+      'LET(x,RAND(),""LAMBDA(1))',
       "LET(x,RAND(),MAP(x,Z9))",
       "LET(x,RAND(),IFERROR(1x,x))",
       "LET(ß,RAND(),IFERROR(1ß,ß))",
@@ -127,6 +129,8 @@ describe("letBoundParts", () => {
       assert.equal(letBoundParts(text), null, text),
     );
     assert.deepEqual(letBoundParts("LET(x,RAND(),LOG10(x))"), ["RAND()", "LOG10(0)"]);
+    assert.deepEqual(letBoundParts('LET(x,1,RAND()+x&"x""y")'), ["1", 'RAND()+0&"x""y"']);
+    assert.equal(letBoundParts('LET(x,RAND(),""INDIRECT("A1"))'), null);
     const longName = "a".repeat(LONG_NAME_LENGTH);
     assert.deepEqual(letBoundParts(`LET(${longName},RAND(),2)`), ["RAND()", "2"]);
     assert.deepEqual(letBoundParts("LET(x,1,y,TRUE,x+y*{1;2})"), ["1", "TRUE", "0+0*{1;2}"]);

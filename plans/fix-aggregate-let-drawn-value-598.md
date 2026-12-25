@@ -28,6 +28,10 @@ before (this refuses some safe texts, by choice):
   bracket right after it (not `LET`), or `TRUE`/`FALSE`: no reference, no workbook function, no callback by name;
 - the names are distinct valid names, no part is empty, and the call is within the count `LET` takes.
 
+The grammar applies to an argument as the evaluator hands it to `AGGREGATE`, after it rewrites `x%` as `(x/100)`,
+`x#` as `ANCHORARRAY(x)` and an immediately called `(LAMBDA(v,v))(x)` as `((x))`; such a `LET` is bound as an outer
+`LET` binds it.
+
 An argument that writes no draw keeps the check on its whole text, so a `LET` there reads every argument as before.
 A `LET` writing a draw it may not reach (`LET(x,1,IF(TRUE,x,RAND()))`) is bound once like any other argument that
 writes one.

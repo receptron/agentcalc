@@ -189,6 +189,19 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
     );
   });
 
+  it("reads every argument as before beside a LET handing a drawing callback", () => {
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),MAP(x,LAMBDA(x,RAND()))))")),
+      { answer: 12.1, draws: 4 },
+    );
+  });
+
+  it("binds a LET the evaluator rewrote before the call as an outer LET binds it", () => {
+    ["(LAMBDA(v,v))(x)", "IFERROR(x#,x)", "x%"].forEach((calculation) =>
+      assertAsBound([`AGGREGATE(9,4,A1:A2,LET(x,RAND(),${calculation}))`, `LET(q,LET(x,RAND(),${calculation}),AGGREGATE(9,4,A1:A2,q))`]),
+    );
+  });
+
   it("reads every argument as before beside a LET calling a sampler", () => {
     assert.deepEqual(
       withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),SAMPLE({1;2;3;4},2)))")),

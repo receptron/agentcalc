@@ -15,7 +15,8 @@ const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
 // Anything else (`:`, `#`, `!`, `$`, `%`, an error literal, a non-ASCII letter) leaves the text unsplit.
 const TOKEN = /\s+|"[^"]*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_.]*|[-+*/^&=<>,;(){}]/g;
 const NAME_TOKEN = /^[A-Za-z_]/;
-const NUMBER_TOKEN = /^[\d.]/;
+// A number or string literal run straight into a name or number (`1A1`, `""LAMBDA(`) refuses the split.
+const VALUE_TOKEN = /^[\d."]/;
 const NAME_OR_NUMBER = /^[\w.]/;
 const SPACE_TOKEN = /^\s/;
 const OPEN = "(";
@@ -39,18 +40,19 @@ function letArguments(text: string): string[] | null {
 }
 
 /** The tokens of `text`, its literals blanked, or null when it writes anything `TOKEN` does not read, or a number run
- *  into a name or number after it (`1A1`, `1.A2`), which the evaluator may read otherwise. */
+ *  or string into a name or number after it (`1A1`, `1.A2`, `""LAMBDA(`), which the evaluator may read otherwise. */
 function tokensOf(text: string): Token[] | null {
   const tokens = [...blankedLiterals(text).matchAll(TOKEN)].map((match) => ({ text: match[0], start: match.index }));
   const endOf = (at: number): number => (tokens[at]?.start ?? 0) + (tokens[at]?.text.length ?? 0);
   const contiguous = tokens.every((token, at) => token.start === endOf(at - 1)) && endOf(tokens.length - 1) === text.length;
-  const runOn = tokens.some((token, at) => NUMBER_TOKEN.test(token.text) && NAME_OR_NUMBER.test(tokens[at + 1]?.text ?? ""));
+  const runOn = tokens.some((token, at) => VALUE_TOKEN.test(token.text) && NAME_OR_NUMBER.test(tokens[at + 1]?.text ?? ""));
   return contiguous && !runOn ? tokens : null;
 }
 
 /** How the name token at `at` is written: called (a bracket right after it), spaced from a bracket, or bare. */
 function nameCall(tokens: readonly Token[], at: number): "called" | "spaced" | "bare" {
-  const next = tokens.slice(at + 1).find((token) => !SPACE_TOKEN.test(token.text));
+  const after = tokens[at + 1];
+  const next = after !== undefined && SPACE_TOKEN.test(after.text) ? tokens[at + 2] : after;
   if (next?.text !== OPEN) return "bare";
   return tokens[at + 1]?.text === OPEN ? "called" : "spaced";
 }
