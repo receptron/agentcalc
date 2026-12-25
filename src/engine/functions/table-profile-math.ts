@@ -1,7 +1,8 @@
 /**
  * The rules of VALUECOUNTS, DESCRIBE, CORRMATRIX and COVMATRIX, as pandas' `value_counts()`, `describe()`,
  * `corr()` and `cov()` compute them, over cells already read (a blank cell is empty text). Text is grouped
- * without regard to case, as UNIQUE groups it; an error among the cells is the answer.
+ * without regard to case, as UNIQUE groups it; an error among the cells is the answer. A column of a table too large
+ * to lay out is kept as its stored cells, so only their places can pair with another column.
  */
 
 import { CALC_ERROR, DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -10,6 +11,8 @@ import { mean, numericPairs, percentileInclusive } from "./analysis-math";
 import { cellIdentity } from "./array-functions-math";
 import { correlationCoefficient, type CorrelationMethod } from "./correlation-tests-math";
 import type { NumericPairs } from "./numericPairs";
+import { keptPairs } from "../sparseProducts";
+import { denseCells, type SparseCells } from "../sparseCells";
 import { finiteCell } from "./series-transforms-math";
 import { populationCovariance, sampleCovariance } from "./regression-math";
 import { worksheetSampleStdev } from "./worksheet-spread-math";
@@ -65,15 +68,28 @@ export function describeColumns(columns: readonly CellValue[][], headers?: reado
 /** A statistic of two columns over the rows where both hold a number. */
 type PairStatistic = (pairs: NumericPairs) => CellValue;
 
-function pairStatisticOf(left: CellValue[], right: CellValue[], statistic: PairStatistic): CellValue {
-  const pairs = numericPairs(left, right);
+/** A column laid out row by row, or the stored cells of one too large to lay out. */
+export type ProfileColumn = CellValue[] | SparseCells;
+
+const isLaidOutColumn = (column: ProfileColumn): column is CellValue[] => Array.isArray(column);
+const storedOf = (column: ProfileColumn): SparseCells => (isLaidOutColumn(column) ? denseCells(column) : column);
+
+/** A column's cells: every row of a laid-out column, only the kept cells of a stored one. */
+export const keptCellsOf = (column: ProfileColumn): CellValue[] => (isLaidOutColumn(column) ? column : [...column.values]);
+
+/** Two columns' numeric pairs; a stored column is paired only at its kept places, the only rows it holds a number. */
+const columnPairs = (left: ProfileColumn, right: ProfileColumn): NumericPairs | SpreadsheetError =>
+  isLaidOutColumn(left) && isLaidOutColumn(right) ? numericPairs(left, right) : numericPairs(...keptPairs(storedOf(left), storedOf(right)));
+
+function pairStatisticOf(left: ProfileColumn, right: ProfileColumn, statistic: PairStatistic): CellValue {
+  const pairs = columnPairs(left, right);
   return isSpreadsheetErrorValue(pairs) ? pairs : finiteCell(statistic(pairs));
 }
 
 /** The statistic of every pair of columns, computed once per pair and mirrored, so the matrix is
  *  exactly symmetric (it is its own transpose for `labelled`); the headers above and beside when given. */
-function pairwiseMatrix(columns: CellValue[][], statistic: PairStatistic, headers?: readonly CellValue[]): CellArray | SpreadsheetError {
-  const failed = firstError(columns.flat()) ?? (headers ? firstError(headers) : undefined);
+function pairwiseMatrix(columns: ProfileColumn[], statistic: PairStatistic, headers?: readonly CellValue[]): CellArray | SpreadsheetError {
+  const failed = firstError(columns.flatMap(keptCellsOf)) ?? (headers ? firstError(headers) : undefined);
   if (failed) return failed;
   const upper = columns.map((left, row) => columns.map((right, column) => (column < row ? "" : pairStatisticOf(left, right, statistic))));
   const matrix = upper.map((cells, row) => cells.map((cell, column) => (column < row ? (upper[column]?.[row] ?? cell) : cell)));
@@ -81,10 +97,10 @@ function pairwiseMatrix(columns: CellValue[][], statistic: PairStatistic, header
 }
 
 /** CORRMATRIX: the correlation of every pair of columns, over the rows where both hold a number. */
-export const correlationMatrix = (columns: CellValue[][], method: CorrelationMethod, headers?: readonly CellValue[]): CellArray | SpreadsheetError =>
+export const correlationMatrix = (columns: ProfileColumn[], method: CorrelationMethod, headers?: readonly CellValue[]): CellArray | SpreadsheetError =>
   pairwiseMatrix(columns, correlationCoefficient(method), headers);
 
 /** COVMATRIX: the covariance of every pair of columns over the rows where both hold a number,
  *  divided by n - 1 (sample, as COVARIANCE.S and pandas' cov) or n (as COVARIANCE.P). */
-export const covarianceMatrix = (columns: CellValue[][], sample: boolean, headers?: readonly CellValue[]): CellArray | SpreadsheetError =>
+export const covarianceMatrix = (columns: ProfileColumn[], sample: boolean, headers?: readonly CellValue[]): CellArray | SpreadsheetError =>
   pairwiseMatrix(columns, sample ? sampleCovariance : populationCovariance, headers);

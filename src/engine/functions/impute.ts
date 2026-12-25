@@ -4,10 +4,13 @@
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { booleanArg, cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { naFailureAsMissing } from "./naFailureAsMissing";
-import { imputed, isImputeMethod, type ImputeMethod } from "./impute-math";
+import { imputed, isImputeMethod, storedImputeRefusal, type ImputeMethod } from "./impute-math";
+import { blockWithout, isSparse, storedColumns } from "./cellBlock";
+import { oversizedCells } from "./pairSides";
+import type { SparseGrid } from "../sparseCells";
 
 const DEFAULT_NEIGHBOURS = 5;
 
@@ -27,12 +30,26 @@ function neighboursArg(args: string[], context: FunctionContext): Read<number> {
   return Number.isInteger(k) && k >= 1 ? k : NUM_ERROR;
 }
 
+/** IMPUTE of a table too large to lay out: its body's refusal, the header row left as it is. */
+function storedImputed(block: SparseGrid, method: ImputeMethod, hasHeader: boolean): SpreadsheetError {
+  const body = blockWithout(block, hasHeader ? 1 : 0, 0);
+  return isSparse(body)
+    ? storedImputeRefusal(
+        body.values,
+        storedColumns(body).map((column) => column.values),
+        method,
+      )
+    : NUM_ERROR;
+}
+
 // IMPUTE(data, [method], [k], [has_header]): the header row, when there is one, is kept as it is.
 const imputeHandler: FunctionHandler = (args, context) => {
-  const grid = naFailureAsMissing(() => cellGrid(args, context, 0));
+  const stored = oversizedCells(requiredArg(context, args, 0), context);
+  const grid = stored ?? naFailureAsMissing(() => cellGrid(args, context, 0));
   const [method, k, hasHeader] = [methodArg(args, context), neighboursArg(args, context), booleanArg(args, context, 3, false)];
   if (isSpreadsheetErrorValue(method) || isSpreadsheetErrorValue(k) || isSpreadsheetErrorValue(hasHeader))
     return [method, k, hasHeader].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
+  if (isSparse(grid)) return storedImputed(grid, method, hasHeader);
   const body = imputed(hasHeader ? grid.slice(1) : grid, method, k);
   if (isSpreadsheetErrorValue(body) || !hasHeader) return body;
   return [grid[0] ?? [], ...body];
