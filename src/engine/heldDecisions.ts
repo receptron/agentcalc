@@ -94,14 +94,16 @@ export interface DecisionReader {
   readonly refusesBeforeReading: (name: string) => boolean;
   /** Whether `text` hands a helper a function answering anew by name (`MAP(…,RANDBETWEEN)`). */
   readonly handsAnew: (text: string) => boolean;
+  /** Whether `text` is IF or CHOOSE with a function among its choices, which LET binds unread. */
+  readonly choosesCallables: (text: string) => boolean;
 }
 
 /** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
  *  arguments, whose first argument may answer anew and holds no such decision (then those are held, in the order
  *  written, as the innermost draws), whose arguments other than answers answer alike, each a value written (a SWITCH
- *  case, a later IFS condition), whose answers all answer alike or each draw nothing when read again (`readsTheClock`),
- *  no answer of which is a function, and one answer of which is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any
- *  other call is read as before. */
+ *  case, a later IFS condition), whose answers all answer alike or each draw nothing when read again (`readsTheClock`;
+ *  then its decider writes no union and chooses no function), no answer of which is a function, and one answer of which
+ *  is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const decision = decisionShaped(text, reader, true);
   return decision !== null && spansIn(decision.decider, reader, 0, false).length === 0 ? decision : null;
@@ -121,8 +123,8 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   // A held call may be probed and spread before it is read: an answer read more than once must not draw.
-  // LET probes a decider writing a union and reads it again; a held decider is read once, so it would draw otherwise.
-  if (!answers.every(alike) && (!answers.every(readsTheClock) || writesUnion(decider))) return null;
+  // LET probes a decider writing a union and reads it again, and binds one choosing a function unread: held, it would draw otherwise.
+  if (!answers.every(alike) && (!answers.every(readsTheClock) || writesUnion(decider) || reader.choosesCallables(decider))) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
@@ -192,8 +194,10 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (loose.every(({ start, end }) => decisionShaped(formula.slice(start, end), reader, false) !== null)) return held;
   const strict = spansIn(formula, reader, 0, false);
   // A choice with an answer that may answer anew was not held before: it adds to the holds only where it displaces
-  // none and nothing else in the formula may answer anew (a draw or a clock).
-  return keepsEvery(loose, strict) && drawsNothing(masked(formula, held), reader) ? held : withLeadingDraw(formula, strict, reader);
+  // none and nothing else in the formula may answer anew (a draw, a clock or a sampler named).
+  const rest = masked(formula, held);
+  const alone = drawsNothing(rest, reader) && !NAMES_SAMPLER.test(blankedLiterals(rest));
+  return keepsEvery(loose, strict) && alone ? held : withLeadingDraw(formula, strict, reader);
 }
 
 /** Whether `spans` holds each of `kept`. */

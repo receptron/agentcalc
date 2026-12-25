@@ -89,6 +89,26 @@ describe("the spans held with an answer that reads the clock", () => {
     assert.deepEqual(measured("SUM(IF(IF(RAND()>2,A1,NOW())>0.7,A1,A2),IF(RAND()>0.7,B1,B3))").slice(1), [3, 2]);
   });
 
+  it("hold the choice beside a choice held before", () => {
+    const formula = "SUM(IF(RAND()<0.5,A1,TODAY()),IF(RAND()<0.7,B1,B3))";
+    assert.deepEqual(spanTexts(formula, READER), ["IF(RAND()<0.5,A1,TODAY())", "IF(RAND()<0.7,B1,B3)"]);
+    assert.deepEqual(measured(formula).slice(1), [23, 2]);
+  });
+
+  it("hold nothing where the decider may choose a function, as before", () => {
+    [
+      ["SUM(IF(CHOOSE(1+RAND(),1,SUM),A1,TODAY()),IF(RAND()<0.7,B1,B3))", 3],
+      ["SUM(IF(IF(RAND()<0.5,1,LAMBDA(x,x)),A1,TODAY()),IF(RAND()<0.7,B1,B3))", "#CALC!"],
+    ].forEach(([formula = "", expected]) => {
+      assert.deepEqual(spanTexts(String(formula), READER), ["IF(RAND()<0.7,B1,B3)"], String(formula));
+      assert.deepEqual(measured(String(formula)).slice(1), [expected, 2], String(formula));
+    });
+  });
+
+  it("hold nothing where a sampler is named elsewhere, as before", () => {
+    assert.deepEqual(spanTexts("SUM(REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,TODAY()))", READER), []);
+  });
+
   it("hold nothing where the decider may write a union, as before", () => {
     const formula = "SUM(IF(IF(RAND()<0.5,1,(A1,B1)),A1,TODAY()),IF(RAND()<0.7,B1,B3))";
     assert.deepEqual(spanTexts(formula, READER), ["IF(RAND()<0.7,B1,B3)"]);
