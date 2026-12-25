@@ -11,7 +11,7 @@ import { expSeries, lnSeries, multiplySeries, scaleSeries, subtractSeries } from
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { exact, scaledPart } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
-import { forTrials, type Random } from "./seededRandom.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 500;
@@ -22,11 +22,12 @@ const RELATIVE_TOLERANCE = 2 ** -40;
 const ROUTE_TOLERANCE = 2 ** -36;
 const SUBNORMAL_STEP = 2 ** -1074;
 const LONGEST = 6;
-// Powers of two the base starts below its unshifted series: past half the normal doubles' smallest exponent, so its
-// square leaves them, and short of where the shifted answer falls below the subnormal grid and checks nothing.
-const FIRST_SHIFT = 512;
+// Powers of two the base starts below its unshifted series: m times the first leaves the normal doubles' smallest
+// exponent, and SHIFTS more stop short of where the shifted answer falls below the subnormal grid and checks nothing.
+const SMALLEST_NORMAL_EXPONENT = 1022;
 const SHIFTS = 24;
-const START_POWER = 2;
+// Starts the base power takes as a product, and ones it takes by Miller's recurrence; each times an even shift is whole.
+const START_POWERS = [2, 2.5, 3];
 
 const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1E-200+x)^(2+x)),0,1)", [0, 2e-200]],
@@ -38,6 +39,10 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1E-310+x)^(1+x)),0,2)", [1e-310, 1, -712.8013788281542]],
   ["=TAYLOR(LAMBDA(x,(1E-170-1E138*x)^(2+4E305*x)),0,1)", [0, -3.565757863235951e-32]],
   ["=TAYLOR(LAMBDA(x,(3E-155+2E-160*x)^(2+0.5*x)),0,2)", [9e-310, -1.6011092270643401e-307, 1.4241948652947566e-305]],
+  // An exponent starting at a fraction or past 2 (#702): the base power by Miller's recurrence from a bounded start.
+  ["=TAYLOR(LAMBDA(x,(1E-200+x)^(2.5+x)),0,1)", [0, 2.5e-300]],
+  ["=TAYLOR(LAMBDA(x,(1E-200+x)^(3+x)),0,2)", [0, 0, 3e-200]],
+  ["=TAYLOR(LAMBDA(x,(1E-120+x)^(3.25-x)),0,4)", [0, 3.25e-270, 3.65625e-150, 1.5234375e-30, 9.521484375e88]],
 ];
 
 const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
@@ -71,9 +76,9 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
     assert.equal(underflowedVariablePower([2 ** -511, 1], [2, 1]), null);
   });
 
-  it("declines an exponent starting where the factored route does not apply", () => {
-    assert.equal(underflowedVariablePower([1e-200, 1], [2.5, 1]), null);
-    assert.equal(underflowedVariablePower([1e-200, 1], [3, 1]), null);
+  it("declines a base not above 0 and a start whose power of two the bounded route does not carry", () => {
+    assert.equal(underflowedVariablePower([-1e-200, 1], [2.5, 1]), null);
+    assert.equal(underflowedVariablePower([1e-200, 1], [1e300, 1]), null);
   });
 
   // The first's slope cancels on the route, so its bound does not vouch for it; the second's x² is past the largest double.
@@ -93,27 +98,28 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
 const laterOf = (random: Random, length: number): number[] => Array.from({ length: length - 1 }, () => (random() < 1 / 2 ? -1 : 1) * (1 / 8 + random()));
 
 describe("TAYLOR's variable power below the normal doubles against the same base shifted into them", () => {
-  it(`answers 2^(−2q)·EXP(g·LN u − q·ln 2·(g − 2)) for the base 2^(−q)·u (seed ${SEED})`, () => {
+  it(`answers 2^(−m·q)·EXP(g·LN u − q·ln 2·(g − m)) for the base 2^(−q)·u, m = g₀ (seed ${SEED})`, () => {
     const counted = { shown: 0, answered: 0 };
     forTrials(SEED, TRIALS, (random) => {
-      const q = FIRST_SHIFT + Math.floor(random() * SHIFTS);
+      const startPower = pick(random, START_POWERS);
+      const q = 2 * Math.ceil(SMALLEST_NORMAL_EXPONENT / startPower / 2) + 2 * Math.floor((random() * SHIFTS) / 2);
       const length = 2 + Math.floor(random() * (LONGEST - 1));
       const unshifted = [1 / 2 + random(), ...laterOf(random, length)];
-      const exponent = [START_POWER, ...laterOf(random, length)];
+      const exponent = [startPower, ...laterOf(random, length)];
       const answer = underflowedVariablePower(
         unshifted.map((value) => timesPowerOfTwo(value, -q)),
         exponent,
       );
-      const shiftedExponent = scaleSeries(subtractSeries(exponent, [START_POWER]), q * Math.LN2);
+      const shiftedExponent = scaleSeries(subtractSeries(exponent, [startPower]), q * Math.LN2);
       const inside = expSeries(subtractSeries(multiplySeries(exponent, lnSeries(unshifted) ?? []), shiftedExponent));
       const size = Math.max(...inside.map(Math.abs));
-      const shown = inside.some((value) => timesPowerOfTwo(value, -START_POWER * q) !== 0);
+      const shown = inside.some((value) => timesPowerOfTwo(value, -startPower * q) !== 0);
       counted.shown += shown ? 1 : 0;
       if (answer === null) return;
       counted.answered += shown ? 1 : 0;
       inside.forEach((value, k) => {
-        const expected = timesPowerOfTwo(value, -START_POWER * q);
-        const allowed = timesPowerOfTwo(ROUTE_TOLERANCE * size, -START_POWER * q) + SUBNORMAL_STEP;
+        const expected = timesPowerOfTwo(value, -startPower * q);
+        const allowed = timesPowerOfTwo(ROUTE_TOLERANCE * size, -startPower * q) + SUBNORMAL_STEP;
         assert.ok(
           Math.abs((answer[k] ?? Number.NaN) - expected) <= allowed,
           `seed ${SEED}: ${JSON.stringify([unshifted, exponent, q])} at k = ${k}: ${answer[k]}, shifted ${expected}`,
