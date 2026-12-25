@@ -1,15 +1,21 @@
 /**
  * The reference an IFERROR, IFNA or LET beside a range operator passes through, as Excel reads it (`A1:IFERROR(B2,1)`
  * is `A1:B2`). Only these forms are permitted, each read from the call's text (as the engine has written it in by
- * then) before anything is evaluated:
+ * then):
  * - IFERROR or IFNA of two arguments whose first is a plain cell: that cell when the call does not catch its value
  *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
  *   plain reference whose cells hold no error.
+ * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
+ *   not know) and whose second is one plain cell, where the reader may read it anew ahead (`readsAnewAhead`) and lifted
+ *   over no operand that may answer a table: the first is calculated once, ahead, as a choosing call's drawn deciding argument is
+ *   (unionCalls.ts); where the call catches its one value, the second when it holds no error; else the error the range
+ *   end then answers (the call's own error, #NUM! past the doubles, else #VALUE!), so the draw is not taken again.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts),
  *   when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
- * Anything else, a nest included, passes nothing here and is read as on main: nothing but plain references is
- * evaluated, so no call inside is read ahead. Pure: evaluation, LET's argument count and the sheet check are injected.
+ * Anything else, a nest included, passes nothing here and is read as on main: nothing but plain references and a
+ * first argument that may answer anew is evaluated, so no other call inside is read ahead.
+ * Pure: evaluation, LET's argument count, whether a text answers alike and the sheet check are injected.
  */
 
 import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
@@ -17,8 +23,9 @@ import { answersAgree, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
 import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
-import { isCellArray } from "./cellArray";
-import type { CellValue } from "./types";
+import { cellsOf, isCellArray, scalarOf } from "./cellArray";
+import { finiteOrNum, isSpreadsheetErrorValue, VALUE_ERROR } from "./spreadsheet-errors";
+import type { CellValue, FormulaValue } from "./types";
 
 /** How a call written directly beside a range operator is read: a plain reference evaluated with a table kept
  *  whole, LET's argument count, and whether an argument is a reference on a sheet the workbook does not have. */
@@ -26,6 +33,15 @@ export interface PassingReader {
   evaluateKeepingTables: Evaluate;
   takesLetArguments: TakesLetArguments;
   namesMissingSheet: (text: string) => boolean;
+  /** Whether `text` answers alike however often it is calculated: no draw, clock read or unknown function. */
+  answersAlike: (text: string) => boolean;
+  /** Whether a first argument that may answer anew can be calculated ahead here: the call stands in no argument read
+   *  only when needed, and taking it out of the formula leaves no other reference call out of its turn
+   *  (choiceRanges.ts `readsCallAhead`). */
+  readsAnewAhead: boolean;
+  /** Whether the call `text` is lifted over an operand that may answer a table (registry.ts `liftedOperands`): its
+   *  answer is then a table, whose shape one value read ahead does not tell. */
+  liftsOverTable: (text: string) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -48,15 +64,44 @@ function settled(written: string, reader: PassingReader): string | null {
   return holdsNoError(reader.evaluateKeepingTables(written)) ? written.trim() : null;
 }
 
-/** IFERROR's or IFNA's passed argument: its first, a plain cell, unless that holds an error; the second, a plain
- *  reference holding no error, when the first's error is the one caught; else null. */
+/** IFERROR's or IFNA's passed argument: as a plain cell first argument passes it (`cellFallbackPassed`), or a
+ *  calculated one (`calculatedFallbackPassed`); else null. */
 function fallbackPassed(name: string, args: string[], reader: PassingReader): string | null {
   const [first = "", second = ""] = args;
-  if (args.length !== FALLBACK_ARGUMENTS || !isPlainCell(first)) return null;
+  if (args.length !== FALLBACK_ARGUMENTS) return null;
+  if (isPlainCell(first)) return cellFallbackPassed(name, first, second, reader);
+  return isPlainReference(first) || !isPlainCell(second) ? null : calculatedFallbackPassed(name, first, second, reader);
+}
+
+/** The first, a plain cell, unless that holds an error; the second, a plain reference holding no error, when the
+ *  first's error is the one caught; else null. */
+function cellFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   const value = reader.evaluateKeepingTables(first);
   if (isCellArray(value)) return null;
   if (!catches(name, value)) return holdsNoError(value) ? first.trim() : null;
   return isPlainReference(second) ? settled(second, reader) : null;
+}
+
+/** For a first argument that may answer anew, calculated once, and a second that is one plain cell: that cell, when the
+ *  call catches the first's one value and the cell holds no error; else the error code the range end answers. Every
+ *  answer involved is then one value, so nothing in place of the call loses a table's shape (the first argument's,
+ *  as `liftsOverTable` rules out its lift). Null, decided before anything is calculated, where it may not be read
+ *  ahead, where the call is lifted over a table, and for one answering alike: reading that ahead too would multiply the
+ *  cost of a nest of catchers. */
+function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
+  if (!reader.readsAnewAhead || reader.answersAlike(first) || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
+  const value = reader.evaluateKeepingTables(first);
+  if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
+  const fallback = reader.evaluateKeepingTables(second);
+  return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
+}
+
+/** The error a range end answering `value` fails with: its own error where it is one, #NUM! for a number past the
+ *  doubles, else #VALUE!. */
+function endErrorCode(value: FormulaValue | null): string {
+  const single = value !== null && cellsOf(value).length === 1 ? scalarOf(value) : VALUE_ERROR;
+  const read = typeof single === "number" ? finiteOrNum(single) : single;
+  return isSpreadsheetErrorValue(read) ? read.code : VALUE_ERROR.code;
 }
 
 /** LET's plain reference, when the LET answers what the reference does. */

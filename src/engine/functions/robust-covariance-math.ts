@@ -18,7 +18,8 @@ import { coefficientNumerators, designRows, exactScoreInputs, GIVEN_RESIDUALS, r
 import { exactWaldF } from "./exact-wald-math";
 import { observationSpan } from "./exact-wald-rank-math";
 import { unitWeights, weightedGram } from "./score-rows-math";
-import { waldCovarianceOf, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
+import { sourceRankBound } from "./mean-fit-rank-math";
+import { waldCovarianceOf, withRobustDoubles, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -90,27 +91,34 @@ export function robustCovariance(
   if (isSpreadsheetErrorValue(weights) || isSpreadsheetErrorValue(scoreWeights)) return NUM_ERROR;
   const doubles = congruent(unitUpperInverse(r), middle(basis, squaredLengths, weights));
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
-  if (inputs === null) return doubles;
-  const numerators = coefficientNumerators(inputs.exact, designRows(inputs.exact, inputs.factors));
+  if (inputs === null) return withRobustDoubles(doubles, sourceRankBound(design, kept, source));
+  const sums = designRows(inputs.exact, inputs.factors);
+  const numerators = coefficientNumerators(inputs.exact, sums);
   const span = observationSpan(inputs.exact, inputs.factors.integers);
-  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients, span };
+  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients, span, sums: { ...sums, gram: inputs.exact.gram } };
   return withWaldCovariance(weightedGram(roundedScores(numerators), scoreWeights, basis.length, 1), doubles, wald);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
- *  robust `fvalue`, from the exact scores where the covariance carries them and they are within their work budget
- *  (exact-wald-math.ts); past that budget a block the score rows show singular is #NUM!, else the doubles' covariance
- *  decides; none to test, or a block that has no inverse (a perfect fit), is #NUM!. */
-export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number): Read<number> {
+ *  robust `fvalue`, from the exact scores where the covariance carries them and an exact route is within its work
+ *  budget (exact-wald-math.ts); past every budget a block the score rows show singular, or wider than a robust
+ *  covariance's proved rank bound (mean-fit-rank-math.ts), is #NUM!, else the doubles' covariance decides, a robust F
+ *  there negative, or not finite times `multiplier` (the statistic it becomes), #NUM!; none to test, or a block that has
+ *  no inverse (a perfect fit), is #NUM!. */
+export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number, multiplier = 1): Read<number> {
   const tested = coefficients.slice(first);
   if (tested.length === 0) return NUM_ERROR;
   const exact = covariance.exactWald === undefined ? null : exactWaldF(covariance.exactWald, coefficients, first);
   if (exact !== null) return exact;
-  const inverted = inverse(
-    waldCovarianceOf(covariance)
-      .slice(first)
-      .map((row) => row.slice(first)),
-  );
+  const { robust } = covariance;
+  if (robust !== undefined && tested.length > robust.rankBound) return NUM_ERROR;
+  const f = doublesWaldF(tested, waldCovarianceOf(covariance), first);
+  return robust !== undefined && !isSpreadsheetErrorValue(f) && !(f >= 0 && f * multiplier < Infinity) ? NUM_ERROR : f;
+}
+
+/** bᵀV⁻¹b over the count tested, from the covariance in doubles; a block with no inverse is #NUM!. */
+function doublesWaldF(tested: readonly number[], covariance: readonly number[][], first: number): Read<number> {
+  const inverted = inverse(covariance.slice(first).map((row) => row.slice(first)));
   if (isSpreadsheetErrorValue(inverted)) return NUM_ERROR;
   return (
     dot(
@@ -154,10 +162,10 @@ function linestPlaces(fit: Regression): { column: number; coefficient: number; k
 }
 
 /** The Wald F of the coefficients from `first` on, #NUM! when they are more than the covariance can
- *  test (`waldRank`, at most G − 1 for a cluster covariance). */
-export function robustF(coefficients: readonly number[], covariance: Read<number[][]>, first: number, waldRank: number): Read<number> {
+ *  test (`waldRank`, at most G − 1 for a cluster covariance); `multiplier` as waldF's. */
+export function robustF(coefficients: readonly number[], covariance: Read<number[][]>, first: number, waldRank: number, multiplier = 1): Read<number> {
   if (isSpreadsheetErrorValue(covariance)) return covariance;
-  return coefficients.length - first > waldRank ? NUM_ERROR : waldF(coefficients, covariance, first);
+  return coefficients.length - first > waldRank ? NUM_ERROR : waldF(coefficients, covariance, first, multiplier);
 }
 
 /** LINEST's table with stats, its standard errors and F made robust: each kept coefficient's error the

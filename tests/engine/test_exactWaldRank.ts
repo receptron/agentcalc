@@ -131,7 +131,7 @@ describe("a robust Wald block singular past the exact Wald F's budget (#643)", (
     });
   });
 
-  it("still answers the doubles' F for a full-rank block past the budget", () => {
+  it("answers a full-rank block past the budget from the score sums, and null without them", () => {
     const [k = 0] = PAST_BUDGET_SIZES;
     const residuals = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => Math.sin(i + 1));
     const covariance = robustCovariance(cosineDesign(k, PAST_BUDGET_ROWS), residuals, false, "hc0");
@@ -139,8 +139,10 @@ describe("a robust Wald block singular past the exact Wald F's budget (#643)", (
     const exactWald = exactWaldOf(covariance);
     assert.ok(exactWald);
     const coefficients = Array.from({ length: k }, (_, j) => 1 + j);
-    assert.equal(exactWaldF(exactWald, coefficients, 0), null);
-    assert.equal(typeof waldF(coefficients, covariance, 0), "number");
+    const exact = exactWaldF(exactWald, coefficients, 0);
+    assert.equal(typeof exact, "number");
+    assert.equal(waldF(coefficients, covariance, 0), exact);
+    assert.equal(exactWaldF({ ...exactWald, sums: null }, coefficients, 0), null);
   });
 
   it("answers #NUM! for PANELOLS whose repeated rows' residuals cancel, past the budget", () => {
@@ -168,13 +170,17 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
     });
   });
 
-  it("reads HAC's observation rows rather than its window sums, which would leave the rank past its budget", () => {
+  it("reads HAC's observation rows rather than its window sums, which leave the rank and the bordered form past their budgets", () => {
     const residuals = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => (i === 0 ? 2 ** -700 : i < HAC_SIN_ROWS ? Math.sin(i + 1) : 0));
     const rule: ScoreRule = { kind: "hac", maxLags: HAC_WIDE_LAGS, corrected: false };
     const covariance = scoreCovariance(cosineDesign(HAC_WIDE_K, PAST_BUDGET_ROWS), residuals, false, rule);
     assert.ok(Array.isArray(covariance));
     const coefficients = Array.from({ length: HAC_WIDE_K }, (_, i) => i + 1);
     assert.ok(isSpreadsheetErrorValue(waldF(coefficients, covariance, 0)));
+    // The window sums are there but past the bordered route's budget, so the span alone answers.
+    const exactWald = exactWaldOf(covariance);
+    assert.ok(exactWald?.sums);
+    assert.equal(exactWaldF({ ...exactWald, span: null }, coefficients, 0), null);
   });
 
   it("reads a weighted fit's rows with their weights, a row of weight 0 adding no direction", () => {
@@ -213,7 +219,7 @@ describe("which rows and coordinates the span reads, and where it stops", () => 
         [0n, 0n, 1n],
       ],
     };
-    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };
+    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span, sums: null };
     assert.equal(exactWaldF(wald, [1, 1], 1), null);
     assert.ok(isSpreadsheetErrorValue(exactWaldF(wald, [1, 1], 0)));
   });
@@ -228,7 +234,7 @@ describe("which rows and coordinates the span reads, and where it stops", () => 
       ],
     };
     assert.equal(isTestedBlockSingular(span, 0, 2), null);
-    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };
+    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span, sums: null };
     assert.equal(exactWaldF(wald, [1, 1], 0), null);
   });
 });
