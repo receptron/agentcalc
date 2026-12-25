@@ -100,6 +100,10 @@ describe("a catcher's first argument written as one reference call is read once 
     const caught = "ISREF(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
     assert.deepEqual(drawnBelow(`=${caught}+${caught}`, [HIGH, LOW]), answered(0, 2));
   });
+  it("hands the kept value to the catcher's handler where the operand is not otherwise reused", () => {
+    const formula = "=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,2,SPARKLINE(A1:A4))),1))";
+    assert.deepEqual(drawnBelow(formula, [HIGH, LOW]), answered(3, 1));
+  });
   it("takes each catcher's own draw where two written alike share one formula", () => {
     const k = "AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
     assert.deepEqual(drawnBelow(`=10*${k}+${k}`, [HIGH, LOW]), answered(43, 2));

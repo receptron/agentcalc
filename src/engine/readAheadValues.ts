@@ -5,6 +5,7 @@
  * calculation of the same argument, and nothing else. A value is kept only where that argument is the INDEX call itself,
  * so the only call that can take it is that argument's own: any other INDEX evaluated inside is written within it and
  * so cannot be written alike. It is taken once, earliest first, in that scope only, and is gone when the scope ends.
+ * A scope also keeps single values apart from that queue, one per key (a catcher's first argument, caughtArgument.ts).
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
@@ -49,13 +50,13 @@ export function keepReadAhead(cell: CellCoordinates | undefined, key: string, va
   else kept.set(key, [value]);
 }
 
-/** Whether the innermost scope, the cell being calculated's, keeps any value: most calculations never look further. */
+/** Whether the innermost scope, the cell being calculated's, keeps any queued value: most calculations never look further. */
 export function keepsReadAhead(cell: CellCoordinates | undefined): boolean {
   const scope = scopes.at(-1);
   return cell !== undefined && scope?.cell === cell && scope.kept !== undefined && [...scope.kept.values()].some((queue) => queue.length > 0);
 }
 
-/** Whether the innermost scope keeps any value and is the reading of `call` itself: only that call's own calculation takes
+/** Whether the innermost scope keeps any queued value and is the reading of `call` itself: only that call's own calculation takes
  *  what was kept for it. */
 export function readsAheadFor(cell: CellCoordinates | undefined, call: string): boolean {
   return keepsReadAhead(cell) && scopes.at(-1)?.argument === comparable(call);

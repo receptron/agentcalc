@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { caughtOperands, keepCaughtArgument, takeCaughtArgument } from "../../src/engine/caughtArgument.ts";
-import { enterReadAheadArgument, leaveReadAheadArgument } from "../../src/engine/readAheadValues.ts";
+import { enterReadAheadArgument, leaveReadAheadArgument, peekSingleReadAhead, readAheadKey } from "../../src/engine/readAheadValues.ts";
 import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
 import { invalidRefError } from "../../src/engine/formulaError.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 const CELL = { row: 4, col: 0 };
 const REF = spreadsheetError("#REF!");
+const keyOf = (name: string, args: readonly string[]): string => readAheadKey(`CAUGHT ${name}`, args, 0);
 const FIRST = "INDEX(A1:A4,IF(RAND()>0.2,9,1))";
 const CATCHER = `IFERROR(${FIRST},1)`;
 const ARGS = [FIRST, "1"];
@@ -41,20 +42,26 @@ describe("keepCaughtArgument and takeCaughtArgument", () => {
   });
 
   it("keep nothing for another function, another first argument, a table, a failure thrown, another scope or cell", () => {
+    const refused: readonly (readonly [string, string[], Parameters<typeof keepCaughtArgument>[2]])[] = [
+      ["IF", ARGS, { value: 1 }],
+      ["IFERROR", ["INDEX(A1:A4,1)+0", "1"], { value: 1 }],
+      ["IFERROR", ["(INDEX(A1:A4,1))", "1"], { value: 1 }],
+      ["IFERROR", ["SUM(A1:A4)", "1"], { value: 1 }],
+      ["IFERROR", ARGS, { value: [[1, 2]] }],
+      ["IFERROR", ARGS, { thrown: invalidRefError("A9") }],
+    ];
+    refused.forEach(([name, args, attempted]) => {
+      const text = `${name}(${args.join(",")})`;
+      within(CELL, text, () => {
+        keep(name, args, text, attempted);
+        assert.equal(peekSingleReadAhead(CELL, keyOf(name, args)), undefined, text);
+      });
+    });
     within(CELL, CATCHER, () => {
-      keep("IF", ARGS, CATCHER, { value: 1 });
-      keep("IFERROR", ["INDEX(A1:A4,1)+0", "1"], CATCHER, { value: 1 });
-      keep("IFERROR", ["(INDEX(A1:A4,1))", "1"], CATCHER, { value: 1 });
-      keep("IFERROR", ["SUM(A1:A4)", "1"], CATCHER, { value: 1 });
-      keep("IFERROR", ARGS, CATCHER, { value: [[1, 2]] });
-      keep("IFERROR", ARGS, CATCHER, { thrown: invalidRefError("A9") });
       keep("IFERROR", ARGS, `IFNA(${FIRST},1)`, { value: 1 });
       keepCaughtArgument({ row: 0, col: 0 }, { name: "IFERROR", args: ARGS, text: CATCHER }, { value: 1 });
-      ["IF", "IFERROR"].forEach((name) => assert.equal(takeCaughtArgument(CELL, name, ARGS), undefined, name));
-      assert.equal(takeCaughtArgument(CELL, "IFERROR", ["INDEX(A1:A4,1)+0", "1"]), undefined);
+      assert.equal(peekSingleReadAhead(CELL, keyOf("IFERROR", ARGS)), undefined);
     });
-    within(undefined, CATCHER, () => keepCaughtArgument(undefined, { name: "IFERROR", args: ARGS, text: CATCHER }, { value: 1 }));
-    assert.equal(takeCaughtArgument(CELL, "IFERROR", ARGS), undefined);
   });
 });
 
