@@ -14,7 +14,6 @@ const ONE_COLUMN = [[1, 2, 3]];
 const CANCELLING_OUTCOMES = [1e300, 1, -1e300];
 const BINOMIAL_SHARES = [0.5, 0.25];
 const BINOMIAL_TRIALS = [2, 4];
-// #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
 // #649's rows (successes, x, trials): two of 2^220 trials at a tiny x whose scores cancel, and two of 2 at 1.5.
 const HUGE_TRIALS = 2 ** 220;
 const TINY_X = 1.2 * 2 ** -110;
@@ -26,6 +25,26 @@ const CANCELLING_SCORE_ROWS = [
 ];
 const CANCELLING_SCORE_SCALES = [1, 13, 3, 1e-6];
 const CANCELLING_SCORE_TOLERANCE = 1e-12;
+// Codex's five rows beside 2^110 trials: a maximum with a group on the edge, and a fit main polishes to an intercept.
+const EDGE_TRIALS = 2 ** 110;
+const EDGE_GROUP_ROWS = [
+  [0, 0, 1],
+  [EDGE_TRIALS, 1, EDGE_TRIALS],
+  [0, 1, 3 * EDGE_TRIALS],
+  [3 * EDGE_TRIALS, 3, 3 * EDGE_TRIALS],
+  [0, 3, EDGE_TRIALS],
+];
+const POLISHED_SHIFT = 12 * 2 ** 58;
+const POLISHED_ROWS = [
+  [0, 0, 1],
+  [EDGE_TRIALS + POLISHED_SHIFT, 1, EDGE_TRIALS + POLISHED_SHIFT],
+  [0, 1, 6 * EDGE_TRIALS - POLISHED_SHIFT],
+  [2 * EDGE_TRIALS, 2, 2 * EDGE_TRIALS],
+  [0, 2, 5 * EDGE_TRIALS],
+];
+// Main's polished intercept for POLISHED_ROWS, which the merged check must not cut short.
+const POLISHED_INTERCEPT = 7.237488871900438e-16;
+// #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
 const SCALES = [1, 3, 1e-6, 1e6];
 const ZERO_MEAN_GROUP = [-1, 1];
 const POSITIVE_GROUP = [-1, 1.5];
@@ -510,6 +529,12 @@ describe("GLM's interior check over repeated rows whose scores cancel", () => {
       const scaledError = typeof slopeError === "number" ? slopeError * scale : Number.NaN;
       assert.ok(Math.abs(scaledError - 1 / 6) <= CANCELLING_SCORE_TOLERANCE, `at ${scale}: ${scaledError}`);
     });
+  });
+
+  it("keeps #NUM! where a merged group's outcome is on the edge, and main's polishing where the rows accept", () => {
+    const formula = '=GLM(A1:A5,B1:B5,"binomial","identity",,,,C1:C5)';
+    assert.equal(spilledBeside(formula, EDGE_GROUP_ROWS)[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside(formula, POLISHED_ROWS)[1]?.[1], POLISHED_INTERCEPT);
   });
 });
 

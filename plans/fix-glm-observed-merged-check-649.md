@@ -10,14 +10,21 @@ passes the rows' room, so a resolved fit was refused (`#NUM!`). Main fits it, an
 
 ## Fix
 
-`interiorFit` in `glm-math.ts`: where the check over the rows as given refuses, the same check is run over the rows
-with repeated design rows merged (`mergedRows`, which IRLS already fits). A merged row's score comes from its summed
-counts, so the cancelling scores never form. It is the same likelihood, and `mergedRows` keeps a group apart where its
-summed weight or mean would round. The step and the polishing stay on the rows as given. The merged check is only a
-second chance and never refuses a fit the first accepts.
+`glm-math.ts`: where `interiorFit` would answer `#NUM!` (the rows' own check never accepted, and polishing ended or
+could not move), `mergedInterior` runs the same check once over the rows with repeated design rows merged
+(`mergedRows`, which IRLS already fits). A merged row's score comes from its group's counts, so the cancelling scores
+never form. It is taken only where:
+
+- the observed terms carry each row's weight, so a merged row's terms are its group's (`GlmModel.weightsObserved`, set
+  for the binomial family; Poisson's and negative binomial's terms do not carry the weight);
+- some rows did merge, and every merged group's outcome is inside the range, so no group's maximum is on the edge
+  (Codex's five-row case, whose group at x = 0 has no successes, stays `#NUM!`).
+
+Every answer it changes was `#NUM!`; a fit the rows' own check accepts, at any polishing step, is untouched.
 
 ## Verification
 
-- `test_glmRows.ts`: #649's rows fit (½, 0) with slope standard error 1/6 over the units of x, at 1, 13, 3 and 1e-6
-  (red on main).
+- `test_glmRows.ts`: #649's rows fit (½, 0), slope standard error times the units 1/6, at units 1, 13, 3 and 1e-6
+  (red on main). Codex's edge-group rows stay `#NUM!`, and his polished rows keep main's intercept.
+- Mutations that each go red: the fallback dropped; the inside-the-range guard dropped.
 - The GLM suites are otherwise unchanged.

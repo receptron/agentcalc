@@ -58,6 +58,8 @@ export interface GlmModel {
   mleScale: boolean;
   /** The observed parts where the link reaches the family's edge at a finite predictor. */
   observed?: ObservedModel;
+  /** Whether the observed terms carry each row's weight, so a merged row's terms are its group's (binomial). */
+  weightsObserved?: boolean;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -413,14 +415,23 @@ function improvingMove(
 function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: number): Read<number[]> {
   const { observed } = model;
   if (observed === undefined) return beta;
-  const { accepted: acceptedRowwise, step } = observedCheck(data, model, observed, beta);
-  // Repeated rows' large scores can cancel exactly while their rounding bound does not; merged, those scores never form.
-  const accepted = acceptedRowwise || (step !== null && observedCheck(mergedRows(data.ys, data.weights, data.design), model, observed, beta).accepted);
+  const { accepted, step } = observedCheck(data, model, observed, beta);
   // An accepted fit's correction is within a small share of its room, so one more full step settles it to rounding.
   if (accepted) return (step === null ? null : improvingMove(data, model, observed, beta, step, 0)) ?? beta;
-  if (step === null || remaining === 0) return NUM_ERROR;
+  if (step === null || remaining === 0) return mergedInterior(data, model, observed, beta);
   const next = improvingMove(data, model, observed, beta, step, MAX_HALVINGS);
-  return next === null ? NUM_ERROR : interiorFit(data, model, next, remaining - 1);
+  return next === null ? mergedInterior(data, model, observed, beta) : interiorFit(data, model, next, remaining - 1);
+}
+
+/** beta where the rows' own check could not accept it but the check over repeated rows merged does: repeated rows'
+ *  large scores can cancel exactly while their rounding bound does not, and merged those scores never form. Taken only
+ *  where a merged row's terms are its group's and every group's outcome is inside the range, so no group's maximum
+ *  is on the edge; else #NUM!. */
+function mergedInterior(data: GlmData, model: GlmModel, observed: ObservedModel, beta: number[]): Read<number[]> {
+  if (model.weightsObserved !== true) return NUM_ERROR;
+  const merged = mergedRows(data.ys, data.weights, data.design);
+  if (merged.counts.every((count) => count === 1) || !merged.ys.every(model.family.validMean)) return NUM_ERROR;
+  return observedCheck(merged, model, observed, beta).accepted ? beta : NUM_ERROR;
 }
 
 /** The maximum-likelihood fit, or #NUM!. */
