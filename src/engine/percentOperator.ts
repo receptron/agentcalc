@@ -10,6 +10,7 @@
 import { errorStartBefore } from "./errorLiterals";
 import { endOfStringLiteral } from "./expressionText";
 import { UNQUOTED_SHEET_NAME_CHARACTERS } from "./sheetReference";
+import { isSoleRangeReference } from "./spillCandidate";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 // A sheet name may hold letters and digits of any script (`日本!B1%`).
@@ -128,10 +129,45 @@ function percentChainStart(plain: string): number {
   return walk.start;
 }
 
-/** Whether the operand starting at `start` is the whole bracket the `%` just before wrote, holding no `:`: a range, and a
- *  malformed one most of all, keeps one bracket per `%`, the form its answer or leftover text was read in. */
+/** Whether the blanked text `plain` holds a `:` outside every bracket in it. */
+function hasTopLevelColon(plain: string): boolean {
+  const scan = { depth: 0 };
+  return [...plain].some((char) => {
+    if (char === "(") scan.depth++;
+    if (char === ")") scan.depth--;
+    return char === ":" && scan.depth === 0;
+  });
+}
+
+const PERCENT_DIVISION = PERCENT_CLOSE.slice(0, -1);
+
+/** Where the text from `start` to `end` ends without the divisions by 100 a `%` run wrote at its end. */
+function endBeforeDivisions(text: string, start: number, end: number): number {
+  const cut = { end };
+  while (cut.end - start >= PERCENT_DIVISION.length && text.slice(0, cut.end).endsWith(PERCENT_DIVISION)) cut.end -= PERCENT_DIVISION.length;
+  return cut.end;
+}
+
+/** The span of the operand a `%` run divides, from the inside of the bracket the last `%` wrote: its divisions taken
+ *  off, and each bracket an earlier `%` of the run wrote around it opened, so a run kept nested is judged by its operand. */
+function runOperand(text: string, plain: string, start: number, end: number): { start: number; end: number } {
+  const span = { start, end: endBeforeDivisions(text, start, end) };
+  while (span.end - span.start > 1 && plain[span.start] === "(" && openingBracketOf(plain, span.end - 1) === span.start) {
+    const close = endBeforeDivisions(text, span.start + 1, span.end - 1);
+    if (close === span.end - 1) break;
+    span.start += 1;
+    span.end = close;
+  }
+  return span;
+}
+
+/** Whether the operand starting at `start` is the whole bracket the `%` just before wrote, the operand of its run holding
+ *  a `:` only inside a bracket of its own or being a whole range reference: a range chain of any other shape, a malformed
+ *  one most of all, keeps one bracket per `%`, the form its answer or leftover text was read in. */
 function isPercentBracket(text: string, plain: string, start: number): boolean {
-  return text.endsWith(PERCENT_CLOSE) && openingBracketOf(plain, text.length - 1) === start && !plain.slice(start).includes(":");
+  if (!text.endsWith(PERCENT_CLOSE) || openingBracketOf(plain, text.length - 1) !== start) return false;
+  const operand = runOperand(text, plain, start + 1, text.length - 1);
+  return !hasTopLevelColon(plain.slice(operand.start, operand.end)) || isSoleRangeReference(text.slice(operand.start, operand.end));
 }
 
 /** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. A `%` right after one
