@@ -26,6 +26,11 @@ describe("noteDirectOperands", () => {
     assert.deepEqual(noted, [{ place: 3, text: "SEQUENCE(1,2)", value: TABLE }]);
   });
 
+  it("notes a one-cell table as that table", () => {
+    const noted = notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand("SEQUENCE(1,1)", 0)], [[[1]]], cell));
+    assert.deepEqual(noted, [{ place: 3, text: "SEQUENCE(1,1)", value: [[1]] }]);
+  });
+
   it("notes nothing for another cell, other text, a later evaluation, one value, or no decision under way", () => {
     const other = { row: 1, col: 0 };
     assert.deepEqual(
@@ -42,7 +47,7 @@ describe("noteDirectOperands", () => {
     });
     assert.deepEqual(twice, []);
     assert.deepEqual(
-      notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand("SEQUENCE(1,1)", 0)], [[[1]]], cell)),
+      notedWhile(cell, text, 3, () => noteDirectOperands(text, [operand("SEQUENCE(1,1)", 0)], [1], cell)),
       [],
     );
     assert.doesNotThrow(() => noteDirectOperands(text, [operand("SEQUENCE(1,2)", 0)], [TABLE], cell));
