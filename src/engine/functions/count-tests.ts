@@ -8,14 +8,15 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import type { CellArray } from "../types";
 import { chiSquareContingency, contingencySummary, cramersV } from "./contingency-math";
 import { residualBlocks } from "./contingency-residuals-math";
-import { countTable, isTwoByTwo } from "./countTables";
+import { anyShape, countTable, isTwoByTwo } from "./countTables";
 import { FISHER_ALTERNATIVES, type FisherAlternative } from "./fisher-exact-math";
 import { divergenceTerm, LAMBDA_WORDS } from "./power-divergence-math";
 import { mcnemar, proportionsZTest } from "./proportion-tests-math";
-import { allRead, booleanArg, cellGrid, type Read } from "./table-args";
+import type { CellValue } from "../types";
+import { allRead, booleanArg, cellGridUnlessOversized, type Read } from "./table-args";
+import { blockFirstError, isSparse } from "./cellBlock";
 import { statisticCell } from "./testResult";
 import { wordArg } from "./wordArg";
 
@@ -24,8 +25,6 @@ const [LAMBDA_AT, RESIDUALS_AT] = [2, 3];
 // statsmodels' words for the one-sided alternatives, read as FISHER.TEST's.
 const STATSMODELS_ALTERNATIVES: Record<string, FisherAlternative> = { smaller: "less", larger: "greater" };
 const ALTERNATIVE_WORDS = [...FISHER_ALTERNATIVES, ...Object.keys(STATSMODELS_ALTERNATIVES)];
-
-const anyShape = (grid: CellArray): boolean => grid.length > 0;
 
 /** A table of counts and a flag after it: `whole` counts as scipy's association requires them. */
 function tableAndFlag(args: string[], context: FunctionContext, whole: boolean, fallback: boolean): Read<[number[][], boolean]> {
@@ -59,7 +58,11 @@ const cramersVHandler: FunctionHandler = (args, context) => {
 /** Two numbers, one per sample: an error cell is the answer, another count of cells #N/A, a cell that
  *  is not a number #VALUE!. */
 function twoNumbers(args: string[], context: FunctionContext, index: number): Read<number[]> {
-  const cells = cellGrid(args, context, index).flat();
+  const block = cellGridUnlessOversized(args, context, index);
+  return isSparse(block) ? (blockFirstError(block) ?? NA_ERROR) : laidOutNumbers(block.flat());
+}
+
+function laidOutNumbers(cells: CellValue[]): Read<number[]> {
   const error = cells.find(isSpreadsheetErrorValue);
   if (error) return error;
   if (cells.length !== SAMPLES) return NA_ERROR;

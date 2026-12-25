@@ -120,12 +120,24 @@ describe("INDEX over a union with an array of positions, read as a reference, an
   });
 });
 
-describe("INDEX over a union read as a reference where the reader's argument is not the call itself", () => {
-  it("keeps nothing: each reading draws afresh, as on main", () => {
-    const cases: readonly (readonly [string, readonly number[], CellValue[][], number])[] = [
-      [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},{1;2}+0*INDEX(A1,1),1,${DRAWN_AREA}))`, [HIGH, LOW], [[4], [3]], 2],
+describe("INDEX over a union whose positions are computed with a call answering a reference, under a reader, whose area draws", () => {
+  const rows = `INDEX(${UNION},{1;2}+0*INDEX(A1,1),1,${DRAWN_AREA})`;
+  it("reads the area once though the call is rewritten with that reference before it is calculated", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue[][]])[] = [
+      [`=ROWS(${rows})`, [HIGH, LOW], [[2]]],
+      [`=SINGLE(${rows})`, [HIGH, LOW], [[3]]],
+      [`=SINGLE(${rows})`, [LOW, HIGH], [[1]]],
+      [`=AGGREGATE(14,4,A1:A4,${rows})`, [HIGH, LOW], [[2], [1]]],
+      [`=ISREF(${rows})`, [HIGH, LOW], [[false]]],
+      [`=TRIMRANGE(${rows})`, [HIGH, LOW], [[3], [4]]],
+      [`=SINGLE(IF(A1>0,${rows}))`, [HIGH, LOW], [[3]]],
+      [`=SINGLE(INDEX(${UNION},1,{1,2}+0*INDEX(A1,1),${DRAWN_AREA}))`, [HIGH, LOW], [[3]]],
     ];
-    cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: count }, formula));
+    cases.forEach(([formula, draws, answer]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: 1 }, formula));
+  });
+  it("leaves another occurrence, and a call outside a reader, to draw their own", () => {
+    assert.deepEqual(drawnBelow(`=SINGLE(${rows})+SINGLE(${rows})*10`, [HIGH, LOW]), { answer: [[13]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=SUM(${rows})`, [HIGH, LOW]), { answer: [[7]], draws: 1 });
   });
 });
 

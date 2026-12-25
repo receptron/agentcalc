@@ -11,7 +11,8 @@ import type { CellValue } from "../types";
 import { FLEISS_METHODS, fleissKappa, aggregateRaters, KRIPPENDORFF_LEVELS, krippendorffAlpha, kendallW, type KendallW } from "./rater-agreement-math";
 import { countRows, labelRows, numberRows, unitRatings } from "./rating-table-math";
 import { cronbachAlpha, ICC_NAMES, ICC_TYPES, iccCoefficients, iccTable, meanSquares, tooSmall, type CronbachFit, type IccType } from "./reliability-math";
-import { booleanArg, cellGrid, optionalNumberArg, type Read } from "./table-args";
+import { booleanArg, cellGridUnlessOversized, optionalNumberArg, type Read } from "./table-args";
+import { isSparse } from "./cellBlock";
 import { statisticCell } from "./testResult";
 import { DETAIL_SPILLS } from "./testArgs";
 import { wordArg } from "./wordArg";
@@ -22,7 +23,7 @@ const MIN_RATERS = 2;
 
 /** The table at 0 read as complete numeric rows, #N/A for fewer than two rows or columns. */
 function numberTable(args: string[], context: FunctionContext): Read<number[][]> {
-  const rows = numberRows(cellGrid(args, context, 0));
+  const rows = numberRows(cellGridUnlessOversized(args, context, 0));
   if (isSpreadsheetErrorValue(rows)) return rows;
   return tooSmall(rows) ?? rows;
 }
@@ -78,7 +79,7 @@ const iccHandler: FunctionHandler = (args, context) => {
 
 /** The count table: given as counts, or counted from each subject's labels. */
 function fleissTable(args: string[], context: FunctionContext, counts: boolean): Read<{ table: number[][]; categories: number }> {
-  const grid = cellGrid(args, context, 0);
+  const grid = cellGridUnlessOversized(args, context, 0);
   if (counts) {
     const rows = countRows(grid);
     return isSpreadsheetErrorValue(rows) ? rows : { table: rows, categories: rows[0]?.length ?? 0 };
@@ -105,9 +106,10 @@ const fleissHandler: FunctionHandler = (args, context) => {
 const krippendorffHandler: FunctionHandler = (args, context) => {
   const level = wordArg(args, context, OPTION_AT, KRIPPENDORFF_LEVELS, "nominal");
   if (isSpreadsheetErrorValue(level)) return level;
-  const units = unitRatings(cellGrid(args, context, 0));
+  const block = cellGridUnlessOversized(args, context, 0);
+  const units = unitRatings(block);
   if (isSpreadsheetErrorValue(units)) return units;
-  if ((units[0]?.length ?? 0) < MIN_RATERS) return NA_ERROR;
+  if ((isSparse(block) ? block.columns : (units[0]?.length ?? 0)) < MIN_RATERS) return NA_ERROR;
   if (level !== "nominal" && units.flat().some((rating) => typeof rating === "string")) return VALUE_ERROR;
   const alpha = krippendorffAlpha(units, level);
   return isSpreadsheetErrorValue(alpha) ? alpha : statisticCell(alpha);
@@ -124,7 +126,7 @@ const kendallRows = ({ w, statistic, df, pvalue }: KendallW): CellValue[][] => [
 const kendallHandler: FunctionHandler = (args, context) => {
   const detail = booleanArg(args, context, OPTION_AT);
   if (isSpreadsheetErrorValue(detail)) return detail;
-  const rows = numberRows(cellGrid(args, context, 0));
+  const rows = numberRows(cellGridUnlessOversized(args, context, 0));
   const fit = isSpreadsheetErrorValue(rows) ? rows : kendallW(rows);
   if (isSpreadsheetErrorValue(fit)) return fit;
   return detail ? kendallRows(fit) : statisticCell(fit.w);
