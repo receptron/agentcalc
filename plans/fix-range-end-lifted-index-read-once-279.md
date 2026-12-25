@@ -10,13 +10,17 @@ that draws between a valid and a failing one, the check and the calculation coul
 
 ## Change
 
-What is PERMITTED, all else as before: a call beside a range operator that is one INDEX lifting over its positions with
+What is PERMITTED, all else as before (an area written as a choice between values is then drawn once): a call beside a range operator that is one INDEX lifting over its positions with
 an area written other than a plain number (`liftedIndexCall`, as OFFSET's base) is read for its reference and, when it
 answers none, calculated in one scope of that call (readAheadValues.ts), opened inline in `evaluateNamed` and closed
 before the formula is read afresh with a reference. The existing INDEX key does the handoff.
 
 ## Left out
 
+- An area that draws without a choice (`1+INT(RAND()*3)`): the formula root's `resolveIndexRanges` reads it before any
+  scope opens, as it does TRIMRANGE's range: #724.
+- An area that is a choice between references (`IF(RAND()<0.5,A1,A2)`): the calculation's held-decision pass decides it
+  again; a remaining piece of #279.
 - A range end that is a choice or another call (#606, #574), rewritten positions, d1 and d2 under a reader: other
   pieces of #279.
 
