@@ -21,6 +21,6 @@ LAMBDA keeps the read-ahead it had. `resolvedAt` leaves such a call as written, 
 
 - `tests/engine/test_choiceRangeUnread.ts`: the issue's rows and their siblings draw only the trailing RAND with RAND
   scripted; a range that is read still draws its choice first. `rangeEndUnread` pinned both ways.
-- Old against new over generated formulas (choices with and without a draw, as either end of thirteen range shapes,
-  under fifteen callers): with no draw every answer is the same; with a draw, answers differ only where the range is
+- Old against new over generated formulas (choices with and without a draw, as either end of each range shape,
+  under each caller): with no draw every answer is the same; with a draw, answers differ only where the range is
   never read (a refused call or a deciding operand).
