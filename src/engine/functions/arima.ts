@@ -57,7 +57,7 @@ export interface Points {
 function longLinePoints(args: string[], context: FunctionContext, longest: number): Read<Points> | null {
   const arg = args[0]?.trim() ?? "";
   const size = referenceSize(arg);
-  if (!size || size.rows * size.columns <= longest) return null;
+  if (!size || (size.rows > 1 && size.columns > 1) || size.rows * size.columns <= longest) return null;
   const stored = context.getSparseRangeValues?.(arg);
   if (!stored || stored.fillers || stored.size <= longest || stored.places.length === stored.size) return null;
   if (!isLineShape(stored.size, stored.columns)) return null;

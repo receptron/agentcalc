@@ -34,39 +34,39 @@ function columnSheet(cells: readonly Placed[]): SheetData {
 
 const answer = (cells: readonly Placed[], formula: string): CellValue => valuesOn([columnSheet(cells)], [formula])[0] ?? "";
 
-describe("a series past its reader's longest, read from its stored cells", () => {
-  interface StubSheet {
-    size: number;
-    columns?: number;
-    values?: SparseGrid["values"];
-    places?: number[];
-    fillers?: CellValue[];
-  }
-  /** A context whose sheet is a line of `size` places holding the cells given, and whose laid-out read fails. */
-  function sparseOnly(sheet: StubSheet): FunctionContext {
-    const grid: SparseGrid = {
-      size: sheet.size,
-      columns: sheet.columns ?? 1,
-      places: sheet.places ?? [0, 1],
-      values: sheet.values ?? [1, 2],
-      fillers: sheet.fillers,
-    };
-    return {
-      functionName: "TEST",
-      sheetNames: ["S"],
-      getCellValue: () => 0,
-      getRangeValues: () => [],
-      getRangeGrid: (range) => {
-        if (!LITERALS.has(range)) throw new Error("laid out");
-        return LITERALS.get(range) ?? [[0]];
-      },
-      getSparseRangeValues: () => grid,
-      evaluateFormula: () => 0,
-    };
-  }
-  const call = (name: string, context: FunctionContext, rest: string[] = [], reference = COLUMN): unknown =>
-    functionRegistry.get(name)?.handler([reference, ...rest], context);
+interface StubSheet {
+  size: number;
+  columns?: number;
+  values?: SparseGrid["values"];
+  places?: number[];
+  fillers?: CellValue[];
+}
+/** A context whose sheet is a line of `size` places holding the cells given, and whose laid-out read fails. */
+function sparseOnly(sheet: StubSheet): FunctionContext {
+  const grid: SparseGrid = {
+    size: sheet.size,
+    columns: sheet.columns ?? 1,
+    places: sheet.places ?? [0, 1],
+    values: sheet.values ?? [1, 2],
+    fillers: sheet.fillers,
+  };
+  return {
+    functionName: "TEST",
+    sheetNames: ["S"],
+    getCellValue: () => 0,
+    getRangeValues: () => [],
+    getRangeGrid: (range) => {
+      if (!LITERALS.has(range)) throw new Error("laid out");
+      return LITERALS.get(range) ?? [[0]];
+    },
+    getSparseRangeValues: () => grid,
+    evaluateFormula: () => 0,
+  };
+}
+const call = (name: string, context: FunctionContext, rest: string[] = [], reference = COLUMN): unknown =>
+  functionRegistry.get(name)?.handler([reference, ...rest], context);
 
+describe("a series past its reader's longest, read from its stored cells", () => {
   it("answers each reader without laying the line out", () => {
     const context = sparseOnly({ size: LONG });
     assert.deepEqual(call("CROSTON", context), VALUE_ERROR);
@@ -82,6 +82,19 @@ describe("a series past its reader's longest, read from its stored cells", () =>
     assert.deepEqual(call("ARIMA.FILTER", endless, ["{1,0,0}", "{0.5,1}"]), NUM_ERROR);
     assert.deepEqual(call("STATESPACE.LEVEL", endless), NUM_ERROR);
     assert.deepEqual(call("CROSTON", endless), VALUE_ERROR);
+  });
+
+  it("probes a block of rows and columns once, for its shape", () => {
+    const probes: string[] = [];
+    const context: FunctionContext = {
+      ...sparseOnly({ size: 2 * LONG, columns: 2 }),
+      getSparseRangeValues: (range) => {
+        probes.push(range);
+        return { size: 2 * LONG, columns: 2, places: [0], values: [1] };
+      },
+    };
+    assert.deepEqual(call("CROSTON", context, [], `S!A1:B${LONG}`), VALUE_ERROR);
+    assert.deepEqual(probes, [`S!A1:B${LONG}`]);
   });
 
   it("answers a kept error cell and text as the laid-out read does", () => {
@@ -119,6 +132,8 @@ describe("a whole column as a series (#450)", () => {
       [`=THETA(${COLUMN})`, VALUE_ERROR.code],
       [`=STATESPACE.LEVEL(${COLUMN},1/0)`, DIV_ZERO_ERROR.code],
       [`=STATESPACE.LEVEL(${COLUMN},,"bad")`, VALUE_ERROR.code],
+      [`=STATESPACE.LEVEL(${COLUMN},,,1/0)`, DIV_ZERO_ERROR.code],
+      [`=ARIMA.FILTER(${COLUMN},{1,0,0},{0.5},,1/0)`, DIV_ZERO_ERROR.code],
       [`=MANNKENDALL.TEST(${COLUMN},"bad")`, NUM_ERROR.code],
     ];
     expected.forEach(([formula, code]) => assert.deepEqual(answer(cells, formula), code, formula));
