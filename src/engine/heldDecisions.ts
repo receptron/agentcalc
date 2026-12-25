@@ -102,7 +102,7 @@ export interface DecisionReader {
  *  arguments, whose first argument may answer anew and holds no such decision (then those are held, in the order
  *  written, as the innermost draws), whose arguments other than answers answer alike, each a value written (a SWITCH
  *  case, a later IFS condition), whose answers all answer alike or each draw nothing when read again (`readsTheClock`;
- *  then its decider writes no union and chooses no function), no answer of which is a function, and one answer of which
+ *  then `decisionSpans` keeps it only where `bindsAsHeld`), no answer of which is a function, and one answer of which
  *  is a reference written (`A1`, `A1:B3`, `Sheet2!A1`). Any other call is read as before. */
 export function drawnDecision(text: string, reader: DecisionReader): DrawnDecision | null {
   const decision = decisionShaped(text, reader, true);
@@ -123,8 +123,7 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   // A held call may be probed and spread before it is read: an answer read more than once must not draw.
-  // LET probes a decider writing a union and reads it again, and binds one choosing a function unread: held, it would draw otherwise.
-  if (!answers.every(alike) && (!answers.every(readsTheClock) || writesUnion(decider) || reader.choosesCallables(decider))) return null;
+  if (!answers.every(alike) && !answers.every(readsTheClock)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }

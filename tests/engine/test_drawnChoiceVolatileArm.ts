@@ -99,6 +99,7 @@ describe("the spans held with an answer that reads the clock", () => {
     [
       ["SUM(IF(CHOOSE(1+RAND(),1,SUM),A1,TODAY()),IF(RAND()<0.7,B1,B3))", 3],
       ["SUM(IF(IF(RAND()<0.5,1,LAMBDA(x,x)),A1,TODAY()),IF(RAND()<0.7,B1,B3))", "#CALC!"],
+      ["SUM(IF(+CHOOSE(1+RAND(),1,SUM),A1,TODAY()),IF(RAND()<0.7,B1,B3))", 3],
     ].forEach(([formula = "", expected]) => {
       assert.deepEqual(spanTexts(String(formula), READER), ["IF(RAND()<0.7,B1,B3)"], String(formula));
       assert.deepEqual(measured(String(formula)).slice(1), [expected, 2], String(formula));
@@ -108,7 +109,7 @@ describe("the spans held with an answer that reads the clock", () => {
 
 describe("the spans held with an answer that reads the clock, where they would read otherwise", () => {
   it("hold only main's spans where a choice held before has a decider LET binds otherwise", () => {
-    ["IF(CHOOSE(1+RAND(),1,SUM),A1,A2)", "IF(IF(RAND()<0.9,1,(A1,B1)),A1,A2)"].forEach((sibling) => {
+    ["IF(CHOOSE(1+RAND(),1,SUM),A1,A2)", "IF(IF(RAND()<0.9,1,(A1,B1)),A1,A2)", "IF(+CHOOSE(1+RAND(),1,SUM),A1,A2)"].forEach((sibling) => {
       const formula = `SUM(IF(RAND()<2,A1,TODAY()),${sibling},IF(RAND()<0.7,B1,B3))`;
       assert.deepEqual(spanTexts(formula, READER), [sibling, "IF(RAND()<0.7,B1,B3)"], formula);
       assert.deepEqual(measured(formula).slice(1), [24, 3], formula);
