@@ -1,22 +1,22 @@
 /** Whether a formula's text, in the evaluator's form, names a sheet the workbook lacks. Pure. */
 
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
-import { formulaTokens, isOther, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isOther, lastSolidIndex, type FormulaToken } from "./formulaTokens";
 import { sheetNameMatching, unquotedSheetName } from "./sheetNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
 const REF_ERROR_TEXT = "#REF!";
 const NAMING_CALL = "INDIRECT";
 
-// Back from a sheet name past `:` to the `!` before the range's first cell: `Sheet2!A1:Sheet2!A2` names one sheet twice.
-const RANGE_START_BANG = 3;
-
 /** Whether the token at `at` names a sheet before `!` that is not among `sheetNames`, or ends a span of sheets
  *  (`XX:Sheet2!A1`) rather than a range on one sheet written with its sheet at both ends. */
 function namesMissingSheetAt(tokens: readonly FormulaToken[], at: number, sheetNames: readonly string[]): boolean {
   const token = tokens[at];
   if (token === undefined || (token.kind !== "word" && token.kind !== "sheet") || !isOther(tokens[at + 1], "!")) return false;
-  const endsSpan = isOther(tokens[at - 1], ":") && !isOther(tokens[at - RANGE_START_BANG], "!");
+  const colon = lastSolidIndex(tokens, at);
+  // Back past `:` and the range's first cell to its `!`: `Sheet2!A1 : Sheet2!A2` names one sheet twice.
+  const firstCellSheetMark = lastSolidIndex(tokens, lastSolidIndex(tokens, colon));
+  const endsSpan = isOther(tokens[colon], ":") && !isOther(tokens[firstCellSheetMark], "!");
   return endsSpan || sheetNameMatching(sheetNames, unquotedSheetName(token.text)) === null;
 }
 

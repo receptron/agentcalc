@@ -7,7 +7,6 @@
 import { isCellArray, scalarOf } from "../cellArray";
 import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement";
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
-import { evaluatesAlike } from "../answersAlike";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -21,7 +20,7 @@ import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -141,7 +140,7 @@ function pickingCall(arg: string): { name: string; pick: Pick; args: string[] } 
 /** Whether the picking call's arguments a pick reads answer alike when evaluated again: one read only when needed
  *  (XLOOKUP's if_not_found) is never evaluated by the pick, so a draw there is taken only once it is picked. */
 const picksAlike = (name: string, args: readonly string[]): boolean =>
-  isBuiltIn(name) && args.every((text, place) => readsArgumentWhenNeeded(name, place) || evaluatesAlike(text, isBuiltIn));
+  isBuiltIn(name) && args.every((text, place) => readsArgumentWhenNeeded(name, place) || answersAlikeReadAhead(text, blankedLiterals(text)));
 
 /** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
  *  written; null for any other text and for a call whose pick, or the argument picked, may answer anew when evaluated again. */
@@ -152,13 +151,13 @@ function pickedArgument(arg: string, context: FunctionContext): string | null {
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
   const picked = pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
-  return picked !== null && evaluatesAlike(picked, isBuiltIn) ? picked : null;
+  return picked !== null && answersAlikeReadAhead(picked, blankedLiterals(picked)) ? picked : null;
 }
 
 /** Whether `text` may be decided ahead of its own evaluation: it answers alike when evaluated again, or it is a
  *  picking call whose pick does (`pickedArgument`). */
 const decidedAlikeAhead = (text: string): boolean => {
-  if (evaluatesAlike(text, isBuiltIn)) return true;
+  if (answersAlikeReadAhead(text, blankedLiterals(text))) return true;
   const picking = pickingCall(text);
   return picking !== null && picksAlike(picking.name, picking.args);
 };

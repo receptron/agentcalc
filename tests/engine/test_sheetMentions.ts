@@ -33,6 +33,7 @@ describe("mentionsMissingSheet", () => {
       "",
       "IF(A1,1,2)",
       "SUM(Sheet1!A1:Sheet1!B2)",
+      "SUM(Sheet1!A1 : Sheet1!B2)",
       "SUM(#CALC!,#SPILL!,#ERROR!)",
       '"a\\"XX!A1"',
     ].forEach((text) => assert.equal(mentionsMissingSheet(text, SHEETS), false, text));

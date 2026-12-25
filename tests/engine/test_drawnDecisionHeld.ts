@@ -30,8 +30,17 @@ const SPACES = 4000;
 /** ABS calls around a choice that nest it past Excel's limit of brackets. */
 const PAST_NESTING_LIMIT = 62;
 
+/** `SUM(RAND(),IF(RAND()<0.5,A1,HANDED_DRAWS))` as main answers it, the branch drawing in turn. */
+const MAIN_HANDED_BRANCH_SUM = 2.3;
+const MAIN_HANDED_BRANCH_DRAWS = 4;
+/** XLOOKUP whose key draws twice through MAP, missing and so taking its drawing fallback, as main draws it. */
+const MAIN_HANDED_LOOKUP_DRAWS = 3;
+
 /** `formula` with every `RAND()<0.5` decided as written, drawing nothing. */
 const undrawn = (formula: string): string => formula.replaceAll("RAND()<0.5", "TRUE");
+
+/** A calculation drawing twice through a function handed to MAP by name. */
+const HANDED_DRAWS = "SUM(MAP({1,1},{1,1},RANDBETWEEN))";
 
 // `$` is the drawn decision, `t` its LET name; each choice may answer A11, which is blank.
 const DECISIONS: readonly (readonly [string, string])[] = [
@@ -63,6 +72,11 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["LET(x,IF($,Sheet2!A1:Sheet2!A2,5),ISREF(x))", "RAND()<2"],
   ["SUM(RAND(),IF($,Sheet2!A1:Sheet2!A2,5))", "RAND()<0.5"],
   ["ISBLANK(IF($,A11,A1))+SUM(Sheet2!A1:Sheet2!A2)", "RAND()<2"],
+  ["SUM(RAND(),IF($,Sheet2!A1 :Sheet2!A2,5))", "RAND()<0.5"],
+  ["ISBLANK(IF($,A11,A1))+SUM(Sheet2!A1 : Sheet2!A2)", "RAND()<2"],
+  ["ISBLANK(IF($,A11,A1))", HANDED_DRAWS],
+  ["IFERROR(IF ($,A1,A2),RAND())", "RAND()<0.5"],
+  ['IF ($,A11,A1)&"!"', "RAND()<0.5"],
   ["ISBLANK(IF($,A11,A1))+ISERROR(#CALC!)+ISERROR(#SPILL!)+ISERROR(#ERROR!)", "RAND()<2"],
   ['ISBLANK(IF($,A11,A1))+LEN("\\")+LEN("XX!A1")+LEN("INDIRECT[")', "RAND()<2"],
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()>0.5"],
@@ -185,6 +199,11 @@ describe("which choices decided by a draw are held", () => {
     );
   });
 
+  it("draws in turn where a branch draws through a function handed by name, and picks once before a drawing fallback", () => {
+    assert.deepEqual(measured(`SUM(RAND(),IF(RAND()<0.5,A1,${HANDED_DRAWS}))`), [MAIN_HANDED_BRANCH_SUM, MAIN_HANDED_BRANCH_DRAWS]);
+    assert.deepEqual(measured(`ISREF(XLOOKUP(${HANDED_DRAWS},A1:A3,B1:B3,RAND()))`), [false, MAIN_HANDED_LOOKUP_DRAWS]);
+  });
+
   it("draws nothing for a choice in a fallback its call leaves unread", () => {
     assert.deepEqual(measured("XLOOKUP(1,A1:A3,B1:B3,IF(RAND()<0.5,A1,A2))"), [2, 0]);
     assert.deepEqual(measured("FILTER(A1,TRUE,IF(RAND()<0.5,A1,A2))"), [1, 0]);
@@ -301,7 +320,7 @@ describe("XLOOKUP with a drawing if_not_found", () => {
 
 const FOUND: readonly (readonly [string, string, string])[] = [
   ["IF(RAND()<2,A11,A1)", "RAND()<2", "IF(X,A11,A1)"],
-  ["(CHOOSE(NOW(),A1,B1))", "NOW()", "CHOOSE(X,A1,B1)"],
+  ["(CHOOSE(NOW(),A1,B1))", "NOW()", "(CHOOSE(X,A1,B1))"],
   ["IF(MYFN(),A1:A3,1)", "MYFN()", "IF(X,A1:A3,1)"],
   ["IF(RAND()<2,(Sheet2!A1),1)", "RAND()<2", "IF(X,(Sheet2!A1),1)"],
   ["SWITCH(RAND(),1,2,A1)", "RAND()", "SWITCH(X,1,2,A1)"],
@@ -359,6 +378,7 @@ const REFUSED: readonly string[] = [
   "IFS(RAND()<2,A1,B1>0,5)",
   "IF(RAND()<2,XFE1,5)",
   "IF(RAND()<2,A1048577,5)",
+  "IF (RAND()<2,A1,5)",
 ];
 
 describe("drawnDecision", () => {
@@ -369,6 +389,7 @@ describe("drawnDecision", () => {
     namesFunction: (text: string): boolean => text === "ABS",
     readsWhenNeeded: (): boolean => false,
     refusesBeforeReading: (): boolean => false,
+    handsAnew: (): boolean => false,
   };
 
   it("finds a choosing call whose first argument may answer anew and one of whose answers is a reference", () => {
@@ -393,6 +414,7 @@ describe("decisionSpans and withDecisionsHeld", () => {
     namesFunction: (): boolean => false,
     readsWhenNeeded: (name: string): boolean => ["IF", "IFS", "IFERROR", "LET"].includes(name),
     refusesBeforeReading: (name: string): boolean => name === "EDATE",
+    handsAnew: (text: string): boolean => text.includes("RANDBETWEEN"),
   };
   const held = (formula: string): string => {
     const holding = { evaluate: (text: string): string => text, hold: (value: unknown): string => `H(${String(value)})` };
@@ -406,6 +428,7 @@ describe("decisionSpans and withDecisionsHeld", () => {
       ["SUM(ISBLANK(IF(RAND()<2,A11,A1)),(IF(NOW(),A1,A2)+1))", "SUM(ISBLANK(IF(H(RAND()<2),A11,A1)),(IF(H(NOW()),A1,A2)+1))"],
       ["IF(ISBLANK(IF(RAND()<2,A11,A1)),IF(RAND()<2,A1,A2),0)", "IF(ISBLANK(IF(H(RAND()<2),A11,A1)),IF(RAND()<2,A1,A2),0)"],
       ["IF(IF(RAND()<2,A11:A11,A1),A11,A1)", "IF(IF(H(RAND()<2),A11:A11,A1),A11,A1)"],
+      ["SUM(( IF( RAND()<2 , A11,A1) ))", "SUM(( IF( H(RAND()<2) , A11,A1) ))"],
     ].forEach(([formula = "", written]) => assert.equal(held(formula), written, formula));
   });
 
@@ -419,6 +442,7 @@ describe("decisionSpans and withDecisionsHeld", () => {
       "SUM(IF(RAND()<2,A1,IF(TRUE,XX!A1,0)))",
       "SUM(INDEX(XX!A1,1),IF(RAND()<2,A1,A2))",
       "EDATE(1,IF(RAND()<2,A1,A2))",
+      "IF(RAND()<2,A1,MAP(1,RANDBETWEEN))",
       "EDATE(IF(RAND()<2,A1,A2))",
       "A1:IF(RAND()<2,A1,A2)",
       "",

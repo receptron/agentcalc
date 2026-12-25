@@ -57,7 +57,7 @@ export const isChoosingCall = (name: string): boolean => CHOOSING.has(name);
 /** Whether a call's count is one its handler takes, beyond the registry's bounds: IFS in pairs. */
 export const takesOwnCount = (name: string, count: number): boolean => name !== "IFS" || count % PAIR === 0;
 
-const CALL_NAME = new RegExp(String.raw`^(${NAME_SOURCE})\s*\(`, "u");
+const CALL_NAME = new RegExp(String.raw`^(${NAME_SOURCE})\(`, "u");
 
 // A built-in's name is spelled in ASCII; a name in another script that merely upper-cases to one (`ıF`) is no call of it.
 const BUILT_IN_SPELLING = new RegExp(`^${FUNCTION_NAME_SOURCE}$`, "i");
@@ -88,6 +88,8 @@ export interface DecisionReader {
   readonly readsWhenNeeded: (name: string, place: number) => boolean;
   /** Whether `name` refuses before reading any argument (an Analysis ToolPak function scanning for a logical). */
   readonly refusesBeforeReading: (name: string) => boolean;
+  /** Whether `text` hands a helper a function answering anew by name (`MAP(…,RANDBETWEEN)`). */
+  readonly handsAnew: (text: string) => boolean;
 }
 
 /** The deciding call `text` (IF, IFS, CHOOSE, SWITCH) as a decision to hold, or null. Held: a call taking its count of
@@ -104,10 +106,14 @@ export function drawnDecision(text: string, reader: DecisionReader): DrawnDecisi
   const answers = rest.filter((_, at) => answersAt(at + 1, call.args.length));
   const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
-  if (!rest.every((arg) => evaluatesAlike(arg, reader.isBuiltIn)) || answers.some(reader.namesFunction)) return null;
-  if (decider === undefined || evaluatesAlike(decider, reader.isBuiltIn) || drawnDecision(decider, reader) !== null) return null;
-  return { decider, decidedBy: (held) => `${call.name}(${[held, ...rest].join(",")})` };
+  const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
+  if (!rest.every(alike) || answers.some(reader.namesFunction)) return null;
+  if (decider === undefined || alike(decider) || drawnDecision(decider, reader) !== null) return null;
+  const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
+  return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
+
+const CALL_NAME_START = /[^\s(]/;
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
 export interface Holding {
@@ -177,7 +183,8 @@ function readArguments(text: string, reader: DecisionReader): { text: string; st
   return spans;
 }
 
-const CALL_START = new RegExp(String.raw`${NAME_SOURCE}\s*\(`, "uy");
+// Excel takes no space between a function's name and its bracket: `IF (` is no call.
+const CALL_START = new RegExp(String.raw`${NAME_SOURCE}\(`, "uy");
 const REFERENCE_MARK = /[!$]/;
 const BEFORE_CALL = /[\s(]/;
 const AFTER_CALL = /[\s)]/;

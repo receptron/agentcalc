@@ -7,6 +7,8 @@ import { takesArgumentCount } from "./functionArity";
 import { isFunctionValueText } from "./functionValues";
 import { readsArgumentWhenNeeded } from "./pieceByPieceCalls";
 import { isToolPakFunction } from "./emptyArgumentRefusal";
+import { answersAlikeReadAhead } from "./referenceCalls";
+import { blankedLiterals } from "./percentOperator";
 
 /** How a decision is found among `sheetNames`. */
 export const decisionReader = (sheetNames: readonly string[] | undefined): DecisionReader => ({
@@ -19,6 +21,7 @@ export const decisionReader = (sheetNames: readonly string[] | undefined): Decis
   namesFunction: (text) => isFunctionValueText(text, isFunctionValueName),
   readsWhenNeeded: readsArgumentWhenNeeded,
   refusesBeforeReading: isToolPakFunction,
+  handsAnew: (text) => !answersAlikeReadAhead(text, blankedLiterals(text)),
 });
 
 /** Whether a cell may hold drawn decisions among `sheetNames`: checked on its formula as written, names written in

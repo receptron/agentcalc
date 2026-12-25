@@ -506,7 +506,7 @@ export const answersAlikeAhead = (text: string): boolean => answersAlikeReadAhea
 
 /** Whether `text` (`blanked` its literal-blanked text) answers alike however often it is read: it calls nothing that
  *  answers anew and hands no such function to a helper by name. */
-const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
+export const answersAlikeReadAhead = (text: string, blanked: string): boolean =>
   evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && !handsAnewByName(blanked);
 
 /** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the
