@@ -8,7 +8,7 @@ cell answers `#ERROR!`.
 
 ## Rule (settled with Codex on #450)
 
-The #608 rule, per reader. A reference past the layout cap is kept as its stored cells (`cellGridUnlessOversized`).
+The #608 rule, per reader. A direct reference past the layout cap, whose sheet the calculation reads as stored cells, is kept as its stored cells (`cellGridUnlessOversized`).
 Each check that comes before the numbers keeps its answer and its order. Where the numbers would next be read as a
 table, the answer is `#NUM!`, the layout cap. Such a block is never one row or one column.
 

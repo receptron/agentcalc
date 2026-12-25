@@ -40,6 +40,16 @@ function tallSheet(extra: readonly Placed[] = []): SheetData {
   return { name: "T", data: data.map((line) => Array.from({ length: line.length }, (_, column) => line[column] ?? null)) };
 }
 
+/** Sheet `name` holding only `cells`. */
+function sheetOf(name: string, cells: readonly Placed[]): SheetData {
+  const data: SourceCell[][] = Array.from({ length: Math.max(...cells.map(([row]) => row + 1)) }, () => []);
+  cells.forEach(([row, column, value]) => {
+    const line = data[row] ?? [];
+    line[column] = value;
+  });
+  return { name, data: data.map((line) => Array.from({ length: line.length }, (_, column) => line[column] ?? null)) };
+}
+
 const onTall = (formula: string, extra: readonly Placed[] = []): CellValue => answerOn([tallSheet(extra)], formula);
 
 describe("the remaining readers on a reference too large to lay out, on an empty sheet (#450)", () => {
@@ -105,23 +115,13 @@ describe("the remaining readers on a reference too large to lay out, as tall as 
       [0, 0, 0.5],
       [9, 20, value],
     ];
-    const padjust = (value: StoredCellValue): CellValue => answerOn([{ name: "S", data: [] }, tallOnly(pValues(value))], `=PADJUST(${BLOCK})`);
+    const padjust = (value: StoredCellValue): CellValue => answerOn([{ name: "S", data: [] }, sheetOf("T", pValues(value))], `=PADJUST(${BLOCK})`);
     assert.deepEqual(padjust(0.25), NUM_ERROR.code);
     assert.deepEqual(padjust(2), NUM_ERROR.code);
     assert.deepEqual(padjust("text"), VALUE_ERROR.code);
     assert.deepEqual(padjust("=1/0"), DIV_ZERO_ERROR.code);
   });
 });
-
-/** Sheet T holding only `cells`. */
-function tallOnly(cells: readonly Placed[]): SheetData {
-  const data: SourceCell[][] = Array.from({ length: Math.max(...cells.map(([row]) => row + 1)) }, () => []);
-  cells.forEach(([row, column, value]) => {
-    const line = data[row] ?? [];
-    line[column] = value;
-  });
-  return { name: "T", data: data.map((line) => Array.from({ length: line.length }, (_, column) => line[column] ?? null)) };
-}
 
 describe("gridReadUnlessOversized beside a missing sheet (#450)", () => {
   const MISSING = "Missing!A1:XFD262144";
@@ -156,5 +156,72 @@ describe("gridReadUnlessOversized beside a missing sheet (#450)", () => {
     const { context, reads } = stubContext();
     assert.deepEqual(gridReadUnlessOversized(PRESENT, context), { rows: 262144, columns: 16384 });
     assert.deepEqual(reads, []);
+  });
+});
+
+describe("each reader's order of answers past the layout cap, case by case (#450)", () => {
+  const onS = (cells: readonly Placed[], formula: string): CellValue => answerOn([sheetOf("S", cells)], formula.replaceAll("@", HUGE));
+  const firstThree: Placed[] = [
+    [0, 0, 1],
+    [1, 0, 2],
+    [2, 0, 3],
+  ];
+  const durationsSheet = (extra: readonly Placed[]): SheetData =>
+    sheetOf("U", [
+      ...Array.from({ length: TALL }, (_, row): Placed[] => [
+        [row, 0, row + 1],
+        [row, 1, 1],
+      ]).flat(),
+      ...extra,
+    ]);
+  const onSurvival = (durationCells: readonly Placed[], blockCells: readonly Placed[], formula: string): CellValue =>
+    answerOn([tallSheet(blockCells), durationsSheet(durationCells)], formula);
+  const survival = `=SURVREG(U!A1:A${TALL},U!B1:B${TALL},${BLOCK})`;
+
+  it("compares a block's places, blanks included, not its stored cells", () => {
+    assert.deepEqual(onS(firstThree, "=SURVREG(@,{1;2;3},{1;2;3})"), NA_ERROR.code);
+    assert.deepEqual(onS(firstThree, "=PARTIAL.CORREL(@,{1;2;3},{1;2;3})"), NA_ERROR.code);
+  });
+
+  it("answers SURVREG's lengths before its error cells, then durations', events' and covariates' errors in turn", () => {
+    assert.deepEqual(answerOn([tallSheet([[5, 3, "=1/0"]])], `=SURVREG(${FIRST},T!B1:B10,${BLOCK})`), NA_ERROR.code);
+    const durationError: Placed = [7, 0, "=NA()"];
+    const eventError: Placed = [4, 1, "=1/0"];
+    const covariateError: Placed = [6, 3, "=INDEX({1},5)"];
+    assert.deepEqual(onSurvival([durationError, eventError], [covariateError], survival), NA_ERROR.code);
+    assert.deepEqual(onSurvival([eventError], [covariateError], survival), DIV_ZERO_ERROR.code);
+    assert.deepEqual(onSurvival([], [covariateError], survival), REF_ERROR.code);
+    assert.deepEqual(onSurvival([], [], `=SURVREG(U!A1:A${TALL},U!B1:B${TALL},${BLOCK},"bad")`), NUM_ERROR.code);
+  });
+
+  it("answers MIXEDLM's error cells, has_header, one-column, height and reml in that order", () => {
+    const random: Placed[] = [[0, 3, "=INDEX({1},5)"]];
+    assert.deepEqual(onTall(`=MIXEDLM(${FIRST},${SECOND},${SECOND},${BLOCK},,1/0)`, random), REF_ERROR.code);
+    assert.deepEqual(onTall(`=MIXEDLM(${BLOCK},${SECOND},${SECOND},,,1/0)`), DIV_ZERO_ERROR.code);
+    assert.deepEqual(onEmpty("=MIXEDLM({1;2;3},@,{1,2;3,4;5,6})"), VALUE_ERROR.code);
+    assert.deepEqual(onEmpty('=MIXEDLM({1;2;3},@,{1;1;2},,"bad")'), NA_ERROR.code);
+  });
+
+  it("answers PARTIAL.CORREL's x before a failing y, and the cap before its method", () => {
+    assert.deepEqual(onS([[4, 4, "=INDEX({1},5)"]], "=PARTIAL.CORREL(@,NA(),{1;2;3})"), REF_ERROR.code);
+    assert.deepEqual(onTall(`=PARTIAL.CORREL(${FIRST},${SECOND},${BLOCK},"bad")`), NUM_ERROR.code);
+  });
+
+  it("answers DUMMIES' second flag and PADJUST's third argument before the reference", () => {
+    const withError: Placed[] = [[3, 3, "=1/0"]];
+    assert.deepEqual(onS(withError, "=DUMMIES(@,,NA())"), NA_ERROR.code);
+    assert.deepEqual(onS(withError, "=PADJUST(@,,0)"), NUM_ERROR.code);
+  });
+
+  it("answers PADJUST's first error cell in reading order, then text, then a value out of range", () => {
+    const mixed: Placed[] = [
+      [0, 5, 2],
+      [1, 2, "text"],
+      [2, 9, "=INDEX({1},5)"],
+      [2, 1, "=1/0"],
+      [3, 0, 0.5],
+    ];
+    assert.deepEqual(onS(mixed, "=PADJUST(@)"), DIV_ZERO_ERROR.code);
+    assert.deepEqual(onS(mixed.slice(0, 2), "=PADJUST(@)"), VALUE_ERROR.code);
   });
 });
