@@ -1,5 +1,6 @@
-// What reading an IFERROR, IFNA or LET beside `:` evaluates (passedReference.ts): only plain references, and a LET
-// whose values are all plain references, so a nest costs what it costs on main (#277). Rerun with
+// What reading an IFERROR, IFNA or LET beside `:` evaluates (passedReference.ts): only plain references, a LET whose
+// values are all plain references, and a catcher's first argument that draws, so a nest costs what it costs on main
+// (#277). Rerun with
 // PASSED_REFERENCE_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -43,17 +44,22 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     },
     takesLetArguments: takes,
     namesMissingSheet: () => false,
+    answersAlike: (text) => !text.includes("RAND"),
+    readsAnewAhead: true,
+    liftsOverTable: () => false,
   };
   return { reader, evaluated };
 }
 
 describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})`, () => {
-  it("is only plain references, and a LET whose values are all plain references", () => {
+  it("is only plain references, a LET whose values are all plain references, and a catcher's first argument that draws", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: SAMPLES }, () => generatedCall(random, CALL_DEPTH)).forEach((call) => {
       const { reader, evaluated } = recordingReader();
       directlyPassed(call, reader);
-      evaluated.forEach((text) => assert.ok(isPlainReference(text) || plainLetReference(text, takes) !== null, `seed ${baseSeed}: ${call} evaluates ${text}`));
+      evaluated.forEach((text) =>
+        assert.ok(isPlainReference(text) || plainLetReference(text, takes) !== null || text.includes("RAND"), `seed ${baseSeed}: ${call} evaluates ${text}`),
+      );
     });
   });
 });

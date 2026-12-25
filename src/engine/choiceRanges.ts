@@ -48,12 +48,19 @@ const caughtEvaluate =
     }
   };
 
+/** What may be read ahead of a choosing call: an OFFSET or INDIRECT it chooses (`calls`), and a catcher's first
+ *  argument that may answer anew (`anew`, passedReference.ts). */
+interface ReadAhead {
+  calls: boolean;
+  anew: boolean;
+}
+
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
- *  that INDEX answers; null when it chooses no single cell. An OFFSET or INDIRECT is read only `whereCallsReadAhead`. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, whereCallsReadAhead: boolean): string | null {
-  const answer = passedThrough(text, passingReader(context), evaluate);
+ *  that INDEX or a catcher answers; null when it chooses no single cell. What is read ahead is as `ahead` permits. */
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead): string | null {
+  const answer = passedThrough(text, passingReader(context, ahead.anew), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const called = whereCallsReadAhead ? calledReferenceAhead(chosen, context) : null;
+  const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
   return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
 }
@@ -65,13 +72,20 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
   return called !== null && isSoleReference(called) ? called : null;
 }
 
-/** Whether an OFFSET or INDIRECT the choosing call from `start` to `close` chooses may be read ahead: the call stands in
- *  no argument read only when needed, no other reference call does, it draws nothing, and the formula's other reference calls may be read ahead once it
- *  is gone, as the choosing call that kept them in their turn then is. */
-function readsChosenCallAhead(text: string, blanked: string, start: number, close: number): boolean {
+/** Whether the choosing call from `start` to `close` may be read ahead: it stands in no argument read only when needed,
+ *  no other reference call is held back, and the formula's other reference calls may be read ahead once it is gone,
+ *  as the choosing call that kept them in their turn then is. */
+function readsCallAhead(text: string, blanked: string, start: number, close: number): boolean {
   if (heldBackPositions(blanked)[start] === true || holdsHeldReferenceCall(blanked, start, close)) return false;
-  if (!answersAlikeAhead(text.slice(start, close + 1))) return false;
   return readsReferenceCallsAhead(`${text.slice(0, start)}${PLACE_HELD}${text.slice(close + 1)}`);
+}
+
+/** How far the choosing call from `start` to `close` (its name and bracket `opening`) is read ahead: an OFFSET or
+ *  INDIRECT it chooses where the call may be read ahead and draws nothing, and an argument answering anew where it may
+ *  be read ahead and its bracket touches its name (`IFERROR (` is no call; heldDecisions.ts). */
+function readAhead(text: string, blanked: string, start: number, close: number, opening: string): ReadAhead {
+  const permitted = readsCallAhead(text, blanked, start, close);
+  return { calls: permitted && answersAlikeAhead(text.slice(start, close + 1)), anew: permitted && !/\s\($/.test(opening) };
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
@@ -84,7 +98,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readsChosenCallAhead(text, blanked, start, close));
+  const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]));
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
