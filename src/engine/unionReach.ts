@@ -15,9 +15,11 @@ import { blankedLiterals } from "./percentOperator";
 import { isUnion } from "./referenceAreas";
 import { closingBracket } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
+import { isLoneLiteral } from "./stringLiterals";
 
-/** What each name a LET binds around the text may answer: whether its value may answer a union, asked once. */
-type Scope = ReadonlyMap<string, () => boolean>;
+/** What a name a LET binds around the text may answer (whether its value may answer a union, asked once), or undefined
+ *  for a name none binds. Each LET links its names to the scope around it, so a wide LET holds one entry per name. */
+type Scope = (name: string) => (() => boolean) | undefined;
 type IsBuiltIn = (name: string) => boolean;
 interface Call {
   name: string;
@@ -29,10 +31,11 @@ const CHOOSERS: ReadonlySet<string> = new Set(["IF", "IFS", "CHOOSE", "SWITCH"])
 const VALUE_OPERATOR = /[-+*/^&=<>%]/;
 const ORDINARY_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 const WRITTEN_AS_OTHER = new Set(["LAMBDA", "TRUE", "FALSE"]);
-const LITERAL = /^(?:"(?:[^"]|"")*"|[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
+const NO_NAMES: Scope = () => undefined;
+const LITERAL = /^(?:[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
 
 /** Whether `text` may answer a union (see the file's note). */
-export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, new Map(), isBuiltIn);
+export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => reaches(text, NO_NAMES, isBuiltIn);
 
 /** False only for: an empty argument; a single reference; a call of a built-in function no LET name shadows, other than IF, IFS,
  *  CHOOSE, SWITCH and LET (whose answer is a value; IFERROR and IFNA included, which `unionAnsweredBy` reads no union
@@ -41,7 +44,7 @@ export const mayAnswerUnion = (text: string, isBuiltIn: IsBuiltIn): boolean => r
 function reaches(text: string, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
   const bare = stripOuterParens(text);
   if (isUnion(text) || parseFunctionArgs(bare).length > 1) return true;
-  const bound = scope.get(bare.trim().toUpperCase());
+  const bound = scope(bare.trim().toUpperCase());
   if (bound !== undefined) return bound();
   if (bare.trim() === "" || (isSoleReference(bare) && !isValidName(bare))) return false;
   const call = wholeCall(bare);
@@ -58,7 +61,7 @@ function wholeCall(bare: string): Call | null {
 }
 
 function callReaches(call: Call, scope: Scope, isBuiltIn: IsBuiltIn): boolean {
-  if (scope.has(call.name)) return true;
+  if (scope(call.name) !== undefined) return true;
   if (call.name === "LET") return letReaches(call.args, scope, isBuiltIn);
   if (CHOOSERS.has(call.name)) return resultPlaces(call.name, call.args.length).some((at) => reaches(call.args[at] ?? "", scope, isBuiltIn));
   return !isBuiltIn(call.name);
@@ -78,11 +81,12 @@ function resultPlaces(name: string, count: number): number[] {
 function letReaches(args: string[], outer: Scope, isBuiltIn: IsBuiltIn): boolean {
   const names = args.slice(0, -1).filter((_, at) => at % 2 === 0);
   if (args.length < 3 || args.length % 2 === 0 || !names.every((name) => bindsOrdinaryName(name, isBuiltIn))) return true;
-  const scope = names.reduce((bound, name, at) => {
-    const before = new Map(bound);
+  const scope = names.reduce<Scope>((before, name, at) => {
+    const key = name.trim().toUpperCase();
     const asked: { answer?: boolean } = {};
-    return bound.set(name.trim().toUpperCase(), () => (asked.answer ??= reaches(args[2 * at + 1] ?? "", before, isBuiltIn)));
-  }, new Map(outer));
+    const answer = (): boolean => (asked.answer ??= reaches(args[2 * at + 1] ?? "", before, isBuiltIn));
+    return (looked) => (looked === key ? answer : before(looked));
+  }, outer);
   return reaches(args.at(-1) ?? "", scope, isBuiltIn);
 }
 
@@ -96,7 +100,7 @@ const bindsOrdinaryName = (name: string, isBuiltIn: IsBuiltIn): boolean => {
 /** Whether `bare` is a literal, or an expression an arithmetic, comparison or `&` operator answers at its top level: the
  *  reference operators bind tighter, so its answer is a value, never a reference. */
 function answersValue(bare: string): boolean {
-  if (LITERAL.test(bare.trim())) return true;
+  if (isLoneLiteral(bare.trim()) || LITERAL.test(bare.trim())) return true;
   const blanked = blankedLiterals(bare);
   const topLevel = [...blanked].reduce<{ depth: number; chars: string[] }>(
     (state, char) => {
