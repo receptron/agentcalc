@@ -18,7 +18,8 @@ import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
-import { mayNameMissingSheet } from "./missingSheetWritten";
+import { callsIndirect, writesMissingSheet } from "./missingSheetWritten";
+import { namesMissingSheet } from "../rangeArguments";
 import { stripOuterParens } from "../outerParens";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
@@ -139,26 +140,40 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
   const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
   if (returnBounds === null) return null;
-  const once = readingOnce(context);
+  const once = keptFor(lookupArg, readingOnce(context));
   return pickedOrNone(() => {
     if (isSpreadsheetErrorValue(blankKeepingLookupValue(once, requiredArg(once, args, 0)))) return null;
     const lookupArray = searchedLookupArray(args[1] ?? "", once);
-    return lookupArray === null
-      ? null
-      : pickedArgument(
-          args.map((arg, place) => (place === 1 ? lookupArray : arg)),
-          once,
-          returnBounds,
-        );
+    return lookupArray === null ? null : pickedArgument(searchedWith(args, lookupArray), once, returnBounds);
   });
 };
 
+/** `args` with `lookupArray` searched in place of the one written. */
+const searchedWith = (args: string[], lookupArray: string): string[] => args.map((arg, place) => (place === 1 ? lookupArray : arg));
+
+/** `context` whose evaluations of `text` are each calculated once, so the search reuses the lookup value read ahead. */
+function keptFor(text: string, context: FunctionContext): FunctionContext {
+  const keep = <T>(read: (asked: string) => T): ((asked: string) => T) => {
+    const kept: T[] = [];
+    return (asked) => {
+      if (asked !== text) return read(asked);
+      if (kept.length === 0) kept.push(read(asked));
+      return kept[0] ?? read(asked);
+    };
+  };
+  const keepingBlanks = context.evaluateKeepingBlanks;
+  return { ...context, evaluateFormula: keep(context.evaluateFormula), evaluateKeepingBlanks: keepingBlanks && keep(keepingBlanks) };
+}
+
 /** The lookup array as XLOOKUP alone reads it: the reference a choice or brackets around it name, its error cells
- *  included; null where the call's own #REF! may stand, for a wrapper that may name a sheet the workbook does not have. */
+ *  included, only for a wrapper that writes no missing sheet and calls no INDIRECT. One calling INDIRECT is searched as
+ *  written; one writing or naming a missing sheet is left to the whole call (null), its choice decided there alone. */
 function searchedLookupArray(arg: string, context: FunctionContext): string | null {
+  if (writesMissingSheet(arg, context.sheetNames)) return null;
   const named = stripOuterParens((referenceNamedBy(arg, context) ?? arg).trim());
   if (!isSoleReference(named)) return arg;
-  return mayNameMissingSheet(arg, context.sheetNames) ? null : named;
+  if (!callsIndirect(arg)) return named;
+  return namesMissingSheet(named, context.sheetNames) ? null : arg;
 }
 
 /** `pick`, a formula error it throws answered as no pick: the whole call then answers that error, as it does alone. */

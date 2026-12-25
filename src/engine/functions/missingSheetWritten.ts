@@ -7,10 +7,11 @@ import { blankedLiterals } from "../percentOperator";
 import { splitSheetReference } from "../sheetReference";
 import { sheetNameMatching } from "../sheetNames";
 
-/** Whether `text` may name a sheet missing from `sheetNames`: it writes one before a `!`, or calls INDIRECT, whose
- *  text may. Anything before a `!` that is no sheet's name counts as missing. */
-export function mayNameMissingSheet(text: string, sheetNames: readonly string[] | undefined): boolean {
-  if (calledNames(blankedLiterals(text)).some((name) => name.toUpperCase() === "INDIRECT")) return true;
+/** Whether `text` calls INDIRECT, whose text may name any sheet. */
+export const callsIndirect = (text: string): boolean => calledNames(blankedLiterals(text)).some((name) => name.toUpperCase() === "INDIRECT");
+
+/** Whether `text` writes, before a `!`, a sheet missing from `sheetNames`; anything there that is no sheet's name counts. */
+export function writesMissingSheet(text: string, sheetNames: readonly string[] | undefined): boolean {
   if (sheetNames === undefined) return false;
   const tokens = evaluatorFormTokens(text);
   return tokens.some((token, at) => tokens[at + 1]?.text === "!" && isMissingSheet(token.text, sheetNames));

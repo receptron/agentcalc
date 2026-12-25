@@ -14,10 +14,10 @@ the issue first listed (`#REF!` under SUM) no longer reproduces on main.
 
 `xlookup.ts` `searchedLookupArray`: once the return array is a reference and the lookup value reads without error,
 the lookup array is read as the reference it names (`referenceNamedBy`, brackets around it dropped), as the call alone
-reads it. The reference stands in only when the wrapper as written may name no sheet the workbook lacks
-(`mayNameMissingSheet`: every sheet written before a `!` exists, and no INDIRECT call); otherwise the picker picks
-nothing, so the whole call is calculated and answers what it answers alone, a #REF! included. Anything else is searched
-as written, as before. Reading the return array and the lookup value first keeps the choice from being calculated where
+reads it. The reference stands in only when the wrapper writes no sheet the workbook lacks
+(`writesMissingSheet`) and calls no INDIRECT (`callsIndirect`). A wrapper writing a missing sheet is left to the whole
+call before its choice is decided; one calling INDIRECT is searched as written, as before, unless the reference it names
+is on a missing sheet, whose #REF! the whole call answers. Anything else is searched as written, as before. The lookup value is read once, kept for the search. Reading the return array and the lookup value first keeps the choice from being calculated where
 the call alone never reaches it.
 
 ## Left out
@@ -32,4 +32,6 @@ the call alone never reaches it.
   qualified, a range and one error cell) and match/search modes, each alone against under SUM; the error cell under an
   approximate match; the missing-sheet cases; a wrapper also naming a missing sheet, under SUM, AVERAGE, MIN, MAX and
   PRODUCT; an INDIRECT left unread; the choice's SPARKLINE calls where the call alone reaches it or not.
-- `tests/engine/test_missingSheetWritten.ts`: `mayNameMissingSheet` both ways.
+- `tests/engine/test_missingSheetWritten.ts`: `writesMissingSheet` and `callsIndirect` both ways.
+- A safe INDIRECT wrapper keeps the picked cell for COUNTA, COUNTBLANK, ROW and ISREF; SPARKLINE in the lookup value runs
+  once, and in a choice beside a missing sheet not at all.

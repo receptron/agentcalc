@@ -92,6 +92,17 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
     assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`]), [10, 10]);
   });
 
+  it("keeps the cell a safe INDIRECT wrapper picks for a function reading the reference", () => {
+    const call = 'XLOOKUP(1,IF(TRUE,A1,INDIRECT("S!A1")),C1,99)';
+    const forms = [`=${call}`, `=COUNTA(${call})`, `=COUNTBLANK(${call})`, `=ROW(${call})`, `=ISREF(${call})`];
+    assert.deepEqual(answersOnS(forms), [0, 0, 1, 1, true]);
+  });
+
+  it("reads the lookup value once and decides no choice beside a missing sheet", () => {
+    assert.equal(callsOf("SPARKLINE", '=IF(SUM(XLOOKUP(LEN(SPARKLINE({1,2}))*0+1,A1,B1,99)),"","")'), 1);
+    assert.equal(callsOf("SPARKLINE", '=IFERROR(SUM(XLOOKUP(1,IF(LEN(SPARKLINE({1,2}))=0,A1,Missing!A1),B1,99)),"")'), 0);
+  });
+
   it("calculates the lookup array's choice only where the call alone reaches it", () => {
     assert.equal(callsOf("SPARKLINE", '=IFERROR(SUM(XLOOKUP(ABS(),IF(LEN(SPARKLINE({1,2}))=0,A1),B1,99)),"")'), 0);
     assert.equal(callsOf("SPARKLINE", '=IF(SUM(XLOOKUP(8,IF(LEN(SPARKLINE({1,2}))=0,A1),{1},99,1)),"","")'), 1);
