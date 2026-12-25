@@ -197,8 +197,17 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   // none and nothing else in the formula may answer anew (a draw, a clock or a sampler named).
   const rest = masked(formula, held);
   const alone = drawsNothing(rest, reader) && !NAMES_SAMPLER.test(blankedLiterals(rest));
-  return keepsEvery(loose, strict) && alone ? held : withLeadingDraw(formula, strict, reader);
+  return keepsEvery(loose, strict) && alone && loose.every(bindsAsHeld(formula, reader)) ? held : withLeadingDraw(formula, strict, reader);
 }
+
+/** Whether the decision at a span of `formula` is read as LET binds it: LET probes a decider writing a union and reads it
+ *  again, and binds one choosing a function unread. */
+const bindsAsHeld =
+  (formula: string, reader: DecisionReader) =>
+  ({ start, end }: Span): boolean => {
+    const decider = decisionShaped(formula.slice(start, end), reader, true)?.decider;
+    return decider === undefined || !(writesUnion(decider) || reader.choosesCallables(decider));
+  };
 
 /** Whether `spans` holds each of `kept`. */
 const keepsEvery = (spans: readonly Span[], kept: readonly Span[]): boolean =>

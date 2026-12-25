@@ -23,11 +23,12 @@ draw in an expression or a helper) would draw once per read; Codex rounds 3 to 6
 paths, so those choices are read as before and #693 stays open for them.
 
 Such a choice was not held before, so `decisionSpans` keeps the spans found with clock answers allowed only where every
-span is one the strict form holds, or where they include every span the strict form holds (`keepsEvery`: a choice newly
-held inside a held decider would replace it) and the formula with its held spans written as 0 has nothing else that may
-answer anew, a draw, a clock or a sampler named (a newly held decider would be drawn ahead of that draw). Otherwise it scans again with answers required to answer alike
-(`spansIn`'s `volatileAnswers`), which gives main's spans. `drawnDecision` checks its decider for decisions in that
-strict form.
+span is one the strict form holds, or where all of these hold: they include every span the strict form holds
+(`keepsEvery`: a choice newly held inside a held decider would replace it); no held decider, a strict sibling's
+included, writes a union or chooses a function (`bindsAsHeld`); and the formula with its held spans written as 0 has
+nothing else that may answer anew, a draw, a clock or a sampler named (a newly held decider would be drawn ahead of it).
+Otherwise it scans again with answers required to answer alike (`spansIn`'s `volatileAnswers`), which gives main's
+spans. `drawnDecision` checks its decider for decisions in that strict form.
 
 ## Tests
 
@@ -36,7 +37,7 @@ strict form.
   reference picked, a sheet reference, an earlier direct draw, sibling choices, an array decider, lifted and
   positional readers, an `IFERROR` fallback range, a fragment read again; empty answers; held span texts in order, a
   leading draw included; choices held before around a newly eligible one keep main's spans; another draw left, a range
-  answer, a name past the grid and drawing answers hold nothing. Three of the tests fail on main.
+  answer, a name past the grid and drawing answers hold nothing.
 
 ## Left as is
 
