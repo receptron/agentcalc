@@ -7,18 +7,16 @@
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { bitLength } from "./dyadic-sum-math";
+import { bitLength, roundedToDouble } from "./dyadic-sum-math";
 import {
   adjugateAndDeterminant,
   EXACT_WORK_BUDGET,
-  scaledQuotient,
   sumOfProducts,
   wholeColumn,
   wordsOf,
   type CoefficientNumerators,
   type ExactCoefficients,
 } from "./exact-scores-math";
-import { plainValue } from "./scaledNumber";
 
 /** What the exact Wald F reads: the score rows' numerators, each row's weight (none for 1), the factor the Gram matrix
  *  of the rows is multiplied by, and the fit's exact coefficients (none where the residuals were given). */
@@ -32,6 +30,8 @@ export interface ExactWald {
 // The elimination's cost in products of its entries' words, per entry and step.
 const ELIMINATION_PRODUCTS = 2;
 const WORD_BITS = 64;
+// Quotient bits kept before the one rounding, past a double's mantissa and its rounding bit.
+const QUOTIENT_BITS = 64;
 
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
 
@@ -46,6 +46,16 @@ function isWaldAffordable(rows: readonly bigint[][], tested: readonly number[], 
   const gramWords = wordsOf(2 * rowWords * WORD_BITS + weightBits + bitLength(BigInt(rows.length + 1)));
   const gram = rows.length * t ** 2 * rowWords * (rowWords + wordsOf(weightBits));
   return gram + ELIMINATION_PRODUCTS * t ** 3 * (t * gramWords) ** 2 <= EXACT_WORK_BUDGET;
+}
+
+/** numerator · 2^power / denominator for positive whole numbers, rounded once to the nearest double, subnormals
+ *  included: the truncated quotient keeps a sticky bit below every place the rounding reads. */
+function roundedQuotient(numerator: bigint, denominator: bigint, power: number): number {
+  if (numerator === 0n) return 0;
+  const shift = QUOTIENT_BITS + bitLength(denominator) - bitLength(numerator);
+  const [dividend, divisor] = shift >= 0 ? [numerator << BigInt(shift), denominator] : [numerator, denominator << BigInt(-shift)];
+  const sticky = dividend % divisor === 0n ? 0n : 1n;
+  return roundedToDouble({ integer: ((dividend / divisor) << 1n) | sticky, power: power - shift - 1 });
 }
 
 /** Σᵢ aᵢ·Qᵢ·Qᵢᵀ over the tested coordinates. */
@@ -91,5 +101,5 @@ export function exactWaldF(wald: ExactWald, coefficients: readonly number[], fir
   );
   const factor = wholeColumn([wald.factor]);
   const below = reduced.determinant * b * b * (factor.integers[0] ?? 1n) * BigInt(tested.length);
-  return plainValue(scaledQuotient(denominator * denominator * quadratic, below, 2 * m - (weights?.power ?? 0) - factor.power));
+  return roundedQuotient(denominator * denominator * quadratic, below, 2 * m - (weights?.power ?? 0) - factor.power);
 }

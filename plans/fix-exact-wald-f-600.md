@@ -15,7 +15,7 @@ reproductions in the issue).
 - b is the fit's exact coefficients where the scores came from a refit (refit, weighted, PANELOLS, IV2SLS), the
   doubles read as dyadics where the residuals were given.
 - c is every factor the covariance is multiplied by: HC1's, cluster's and HAC's corrections, PANELOLS's n over its
-  effective count, DID's factor. HC2 and HC3 weight each row by its leverage weight, read exactly.
+  effective count, DID's factor (DID reports no F). HC2 and HC3 weight each row by its leverage weight, read exactly.
 - Own work budget; past it, and wherever no exact scores exist, the doubles' F as before.
 
 ## Changes
@@ -30,8 +30,9 @@ reproductions in the issue).
 ## Tests
 
 `tests/engine/test_exactWald.ts`: the issue's reproductions, Codex's near-singular case with the exact
-coefficients, unit and order invariance per rule, and the helper's arithmetic.
+coefficients, HC2 and HC3 there, unit and order invariance per rule (cluster included), a subnormal F, the doubles' F
+past the budget, and the helper's arithmetic.
 
 ## Left out
 
-Designs past the work budget, which keep the doubles' F: filed as its own issue.
+Designs past the work budget, which keep the doubles' F: #643. IV2SLS's χ² is the exact F times the tested count, so it is not rounded once.

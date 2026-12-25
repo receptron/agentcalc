@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { exactWaldF, type ExactWald } from "../../src/engine/functions/exact-wald-math.ts";
 import { robustCovariance, waldF } from "../../src/engine/functions/robust-covariance-math.ts";
+import { withWaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
@@ -36,6 +37,13 @@ const NEAR_SINGULAR_TINY = 2 ** -60;
 const NEAR_SINGULAR_LEVEL = 5;
 // The F's agreement across orders and units: a few roundings of the scores and coefficients.
 const UNIT_TOLERANCE = 1e-12;
+// y = [1, −1/2, −s] on x = [1, 2, 1], no constant: the slope is −s/6 and HC0's F is s²/(2 − s + 7s²/6), just above half
+// the smallest subnormal, so one rounding gives it and a rounding to 53 bits first gives 0.
+const SUBNORMAL_RESIDUAL = 2 ** -537;
+const SUBNORMAL_X = [1, 2, 1];
+const SUBNORMAL_SLOPE_DIVISOR = 6;
+// Clusters of UNIT_ROWS, two rows each.
+const UNIT_GROUPS = [0, 0, 1, 1, 2, 2];
 // Units the F does not depend on.
 const UNIT_SCALES = [2 ** -30, 1e-3, 10, 2 ** 40];
 const UNIT_ROWS = [
@@ -88,6 +96,28 @@ describe("the robust Wald F from the exact scores (#600)", () => {
       null,
     );
   });
+
+  it("answers the doubles' F past the work budget, from the covariance the Wald test reads", () => {
+    const wide = Array.from({ length: 4 }, () => Array.from({ length: 2 }, () => 1n << 1_000_000n));
+    const displayed = [
+      [1, 0],
+      [0, 1],
+    ];
+    const doubles = [
+      [2, 0],
+      [0, 8],
+    ];
+    assert.equal(waldF([2, 4], withWaldCovariance(displayed, doubles, wald(wide)), 0), (2 + 2) / 2);
+  });
+
+  it("rounds an F below the normal range once, to the nearest subnormal", () => {
+    const slope = -SUBNORMAL_RESIDUAL / SUBNORMAL_SLOPE_DIVISOR;
+    const ys = [1, -1 / 2, -SUBNORMAL_RESIDUAL];
+    const residuals = ys.map((y, row) => y - slope * (SUBNORMAL_X[row] ?? 0));
+    const covariance = robustCovariance([SUBNORMAL_X], residuals, false, "hc0", { kind: "refit", ys });
+    assert.ok(Array.isArray(covariance));
+    assert.equal(waldF([slope], covariance, 0), Number.MIN_VALUE);
+  });
 });
 
 describe("a robust Wald F whose scores make the tested block singular (#600)", () => {
@@ -128,29 +158,26 @@ describe("a full-rank robust Wald F, exactly (#600)", () => {
     ];
     assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc0")', rows), 1);
     assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc1")', rows), 1 / 2);
+    assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc2")', rows), 1 / 2);
+    assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc3")', rows), 1 / 4);
   });
 
   it("answers the same F in reversed column order and in other units, for every robust rule", () => {
     const end = UNIT_ROWS.length;
+    const grouped = (rows: number[][]): number[][] => rows.map((row, at) => [...row, UNIT_GROUPS[at] ?? 0]);
     const reversed = UNIT_ROWS.map(([y = 0, a = 0, b = 0]) => [y, b, a]);
-    ['"hc0"', '"hc1"', '"hc2"', '"hc3"', '"HAC:1",TRUE'].forEach((rule) => {
+    ['"hc0"', '"hc1"', '"hc2"', '"hc3"', '"HAC:1",TRUE', `"cluster",D1:D${end}`].forEach((rule) => {
       const formula = `=OLS(A1:A${end},B1:C${end},TRUE,FALSE,${rule})`;
-      const base = statistic(formula, UNIT_ROWS);
+      const base = statistic(formula, grouped(UNIT_ROWS));
       assert.equal(typeof base, "number", rule);
       const near = (value: unknown, label: string): void =>
         assert.ok(
           typeof value === "number" && typeof base === "number" && Math.abs(value - base) <= UNIT_TOLERANCE * base,
           `${rule} ${label} ${value} ${base}`,
         );
-      near(statistic(formula, reversed), "reversed");
+      near(statistic(formula, grouped(reversed)), "reversed");
       UNIT_SCALES.forEach((scale) =>
-        near(
-          statistic(
-            formula,
-            UNIT_ROWS.map(([y = 0, a = 0, b = 0]) => [y * scale, a / scale, b * scale]),
-          ),
-          `${scale}`,
-        ),
+        near(statistic(formula, grouped(UNIT_ROWS.map(([y = 0, a = 0, b = 0]) => [y * scale, a / scale, b * scale]))), `${scale}`),
       );
     });
   });
