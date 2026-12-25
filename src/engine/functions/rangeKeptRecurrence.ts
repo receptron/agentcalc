@@ -40,6 +40,10 @@ const ROUNDING = Number.EPSILON;
 const BOUND_MARGIN = 1 + 2 ** -30;
 // Below this an answer is subnormal and can hold fewer digits than the limit vouches for.
 const SMALLEST_NORMAL = 2 ** -1022;
+// Below half the smallest subnormal a value rounds to 0, whatever its bound within it.
+const HALF_SMALLEST_POWER = -1075;
+// A normal plain coefficient is refused where the bound shows it farther than this, relatively, from the truth.
+const PLAIN_KEPT_LIMIT = 2 ** -40;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 // What a step answers for input outside the supported form: no bound at all, so nothing is vouched for.
 export const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
@@ -160,6 +164,57 @@ export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms
   const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouched[k] ?? Number.NaN)));
   const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, vouched[k] ?? null) : Number.isFinite(recovered[k])));
   return consistent ? recovered : [...plain];
+}
+
+/** Whether every value a bound allows is at most half the smallest subnormal, so rounds to 0 (a tie to the even 0). */
+function roundsToZero({ value, uncertainty }: Bounded): boolean {
+  const beyondHalf = scaledSum([
+    [Math.abs(value.mantissa), value.exponent],
+    [uncertainty.mantissa, uncertainty.exponent],
+    [-1, HALF_SMALLEST_POWER],
+  ]);
+  return beyondHalf.mantissa <= 0;
+}
+
+/** The sign of |value − centre| + side·uncertainty − tolerance: with side 1, whether some value the bound allows lies
+ *  farther from value than the tolerance; with side −1, whether every value does. */
+export function reachBeyond(value: number, { value: centre, uncertainty }: Bounded, side: number, [size, scale]: Piece): number {
+  const offset = scaledSum([
+    [value, 0],
+    [-centre.mantissa, centre.exponent],
+  ]);
+  const reach = scaledSum([
+    [Math.abs(offset.mantissa), offset.exponent],
+    [side * uncertainty.mantissa, uncertainty.exponent],
+    [-size, scale],
+  ]);
+  return Math.sign(reach.mantissa);
+}
+
+/** Whether the bounded route vouches for a coefficient: within the limit of itself, or within half the smallest
+ *  subnormal of 0. */
+const vouched = (coefficient: Bounded): boolean =>
+  (coefficient.value.mantissa === 0 && coefficient.uncertainty.mantissa === 0) || withinLimit(coefficient) || roundsToZero(coefficient);
+
+/** Whether the bound shows the plain coefficient off: farther from every value it allows than the limit of itself, or,
+ *  below the normal doubles, than half a step of their grid, which a correct rounding stays within. */
+function plainShownOff(plainCoefficient: number, bounded: Bounded): boolean {
+  if (!Number.isFinite(plainCoefficient)) return true;
+  const tolerance: Piece = Math.abs(plainCoefficient) >= SMALLEST_NORMAL ? [PLAIN_KEPT_LIMIT * Math.abs(plainCoefficient), 0] : [1, HALF_SMALLEST_POWER];
+  return reachBeyond(plainCoefficient, bounded, -1, tolerance) > 0;
+}
+
+/** Whether a tainted coefficient's plain value stands: the bound vouches for it and does not show it off. */
+export const boundKeepsPlain = (plainCoefficient: number, bounded: Bounded): boolean => vouched(bounded) && !plainShownOff(plainCoefficient, bounded);
+
+/** The plain coefficients where a step from `firstLost` on lost digits to a product or quotient below the normal
+ *  numbers: those before it, and those after whose bound keeps them (boundKeepsPlain), stand; any other is the scaled
+ *  route's answer where it vouches for one, else NaN. The plain recurrence alone where nothing was lost. */
+export function lossKeptRecurrence(plain: readonly number[], terms: ScaledTerms, firstLost: number): number[] {
+  if (firstLost >= plain.length) return rangeKeptRecurrence(plain, terms);
+  const bounded = boundedRecurrence(plain.length, terms);
+  const stands = (value: number, k: number): boolean => (k < firstLost ? Number.isFinite(value) : boundKeepsPlain(value, bounded[k] ?? UNBOUNDED));
+  return plain.map((value, k) => (stands(value, k) ? value : (vouchedAnswer(bounded[k]) ?? Number.NaN)));
 }
 
 /** Every coefficient from the scaled route, each rounded once, where the route vouches for all of them and their bounds

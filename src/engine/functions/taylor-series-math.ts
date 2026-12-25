@@ -11,7 +11,7 @@ import { twoProduct, twoSum } from "./double-double-math";
 import { exactPowerSeries, startPowerIsExact } from "./exact-power-series-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { isWithinRelativeLimit, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, scaledRecurrence, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
+import { exact, lossKeptRecurrence, rangeKeptParts, rangeKeptRecurrence, rounded, scaledRecurrence, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -104,20 +104,45 @@ export function underflowedExpSeries(a: Series): Series | null {
   return scaledRecurrence(a.length, expTerms(a));
 }
 
+const lnStep =
+  (a: Series) =>
+  (l: number[], k: number): number =>
+    k === 0 ? Math.log(at(a, 0)) : (at(a, k) - lnStepSum(a, l, k) / k) / at(a, 0);
+
+const lnStepSum = (a: Series, l: readonly number[], k: number): number => sum(1, k - 1, (j) => j * at(l, j) * at(a, k - j));
+
+const lnTerms =
+  (a: Series): ScaledTerms =>
+  (l, k) =>
+    k === 0
+      ? { products: [[rounded(scaledOf(Math.log(at(a, 0))), Number.EPSILON)]], divisors: [] }
+      : { products: [[exact(k), exactAt(a, k)], ...indices(k - 1).map((i) => [exact(-(i + 1)), l(i + 1), exactAt(a, k - i - 1)])], divisors: [k, at(a, 0)] };
+
+/** Whether step k of LN's plain recurrence lost digits below the normal numbers: in a product j·l_j·a_{k−j}, in the
+ *  quotient by k, or in the quotient by a_0 of a coefficient a later step reads. */
+function lnStepLoses(a: Series, l: readonly number[], k: number): boolean {
+  const products = indices(k - 1).some((i) => inexactBelowNormal((i + 1) * at(l, i + 1), at(a, k - i - 1)));
+  const stepSum = lnStepSum(a, l, k);
+  const readLater = k < a.length - 1;
+  return products || inexactQuotientBelowNormal(stepSum, k) || (readLater && inexactQuotientBelowNormal(at(a, k) - stepSum / k, at(a, 0)));
+}
+
 /** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0, worked scaled as
- *  (k a_k − Σ j l_j a_{k−j}) / k / a_0. */
+ *  (k a_k − Σ j l_j a_{k−j}) / k / a_0. From a step that lost digits below the normal numbers on, a coefficient the
+ *  scaled route does not show within its limit is that route's answer, or NaN where it vouches for none. */
 export function lnSeries(a: Series): Series | null {
-  const a0 = at(a, 0);
-  if (!(a0 > 0)) return null;
-  return rangeKept(
-    [a],
-    a.length,
-    (l, k) => (k === 0 ? Math.log(a0) : (at(a, k) - sum(1, k - 1, (j) => j * at(l, j) * at(a, k - j)) / k) / a0),
-    (l, k) =>
-      k === 0
-        ? { products: [[rounded(scaledOf(Math.log(a0)), Number.EPSILON)]], divisors: [] }
-        : { products: [[exact(k), exactAt(a, k)], ...indices(k - 1).map((i) => [exact(-(i + 1)), l(i + 1), exactAt(a, k - i - 1)])], divisors: [k, a0] },
-  );
+  if (!(at(a, 0) > 0)) return null;
+  const plain = recurrence(a.length, lnStep(a));
+  if (!a.every(Number.isFinite)) return plain;
+  const firstLost = indices(a.length).findIndex((k) => k > 0 && lnStepLoses(a, plain, k));
+  return lossKeptRecurrence(plain, lnTerms(a), firstLost < 0 ? a.length : firstLost);
+}
+
+/** ln(a) wholly on the scaled route, each coefficient rounded once and one below the normal numbers kept
+ *  (scaledRecurrence), where the route vouches for every coefficient; null otherwise. Only for TAYLOR's answer: a later
+ *  step would lift a coefficient's lost digits. */
+export function scaledLnSeries(a: Series): Series | null {
+  return at(a, 0) > 0 && a.every(Number.isFinite) ? scaledRecurrence(a.length, lnTerms(a)) : null;
 }
 
 // Below this a product has left the normal numbers and carries few of its digits.
