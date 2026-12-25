@@ -20,7 +20,8 @@ import {
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import { allRead } from "./table-args";
-import { writtenInPlace } from "./chosenArgument";
+import { handsDecidingOperands, writtenInPlace } from "./chosenArgument";
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import {
   averageDeviation,
@@ -66,10 +67,25 @@ const probabilityHandler: FunctionHandler = (args, context) => {
 
 /** COUNTBLANK: the cells of a range that hold nothing, a formula that answered "" included. The blank
  *  cells of a range reaching past the sheet are counted without being listed. */
-const countBlankHandler: FunctionHandler = (args, context) => {
-  const range = writtenInPlace(requiredArg(context, args, 0), context);
+function blanksIn(written: string, context: FunctionContext): number {
+  const range = writtenInPlace(written, context);
   const sparse = context.getSparseRangeValues?.(range);
   return sparse ? blankCount(sparse) : blankAwareRangeReader(context)(range).filter((value) => value === "").length;
+}
+
+/** `blanksIn` of a choice whose decision may hand its tables on, read in that choice's scope (readAheadValues.ts). */
+function choiceBlanksIn(written: string, context: FunctionContext): number {
+  enterReadAheadArgument(context.currentCell, written);
+  try {
+    return blanksIn(written, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
+const countBlankHandler: FunctionHandler = (args, context) => {
+  const written = requiredArg(context, args, 0);
+  return handsDecidingOperands(written) ? choiceBlanksIn(written, context) : blanksIn(written, context);
 };
 
 const sourceOf = ({ isScalar, fromArrayConstant }: ArgumentValue): ValueSource => {
