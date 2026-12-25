@@ -63,10 +63,11 @@ describe("read as on main", () => {
     // A fallback beside a range operator, and a LAMBDA's body holding its argument's value, keep main's reading ahead.
     [`ABS(XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0):A3))${LATER}`, ["1|0.8", 2]],
     [`MAP({1,2},LAMBDA(v,${HIT}+v))`, [2, 2]],
-    // The name must meet its bracket, and anything but an operator, a separator, a bracket or an ASCII space before
-    // it belongs to the name, as for a lookup standing alone.
+    // The name must meet its bracket, and anything but an operator, a separator, a bracket, an ASCII space or a tab
+    // before it belongs to the name, as for a lookup standing alone.
     [`ABS(XLOOKUP (1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))${LATER}`, ["1|0.8", 2]],
     [`ABS(\u00a0XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))${LATER}`, ["1|0.8", 2]],
+    [`ABS(\u2003XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))${LATER}`, ["1|0.8", 2]],
   ];
   cases.forEach(([formula, expected]) => {
     it(formula, () => assert.deepEqual(measured(formula), expected));
@@ -80,8 +81,8 @@ const rowAnswers = (cells: readonly (string | number)[]): unknown[] =>
 describe("a lookup standing alone in a cell keeps its own budget of scanned cells", () => {
   const SPENT = "XLOOKUP(1,E1:E262144,E1:E262144,OFFSET(A1,RAND(),0))";
   const ALONE = '=XLOOKUP(1,A1:B1,A1:B1,OFFSET(A1,RAND(),0))&"|"&RAND()';
-  // C1's lookup would scan past a whole budget of cells, so it is not decided and reads its fallback as on main:
-  // ISOMITTED leaves it unread, the chosen branch draws it first. D1's lookup standing alone is still decided.
+  // The draws C1 and D1 take: D1's lookup standing alone is decided whatever C1 holds. Only the IF case scans C1's
+  // lookup inside a call, spending that budget; ISOMITTED's argument is never read.
   const cases: readonly (readonly [string, string])[] = [
     [`=ISOMITTED(${SPENT})`, "1|0.3"],
     [`=IF(TRUE,NA():A1+ABS(${SPENT}))`, "1|0.8"],

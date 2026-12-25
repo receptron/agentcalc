@@ -14,7 +14,7 @@ applied wherever the engine resolves reference calls ahead (`resolveReferenceCal
 
 - every XLOOKUP in the text is taken, whatever call holds it, except one inside an array constant; its name is read as
   for a lookup standing alone: it meets its bracket (`XLOOKUP (…)` keeps main's reading), and it runs back to an
-  operator, a separator, a bracket or an ASCII space, so any other character before it, non-ASCII whitespace included,
+  operator, a separator, a bracket, an ASCII space or a tab, so any other character before it, non-ASCII whitespace included,
   makes it another name (`ABS(\u00a0XLOOKUP(…))` keeps main's reading);
 - a text spelling a choosing call's or LET's name is left as written, as before; each part of it evaluated on its own
   (a chosen branch, a LAMBDA's body) is a text of its own and is read by the same rule;
