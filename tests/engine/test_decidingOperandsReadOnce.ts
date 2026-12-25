@@ -96,6 +96,14 @@ describe("COUNTA reads a choice's decided table once", () => {
   });
 });
 
+describe("COUNTBLANK reads a choice's decided table once", () => {
+  it("counts the empty text the first table chose, from one draw", () => {
+    const choice = 'IF(RANDARRAY(1,A2)<0.2,"",1)';
+    assert.deepEqual(drawnBelow(`=COUNTBLANK(${choice})`, [[[0.1, 0.9]], [[0.1, 0.1]]]), once([[1]]));
+    assert.deepEqual(drawnBelow(`=COUNTBLANK(${choice})`, [[[0.1, 0.1]], [[0.9, 0.9]]]), once([[2]]));
+  });
+});
+
 describe("a decision's operands are taken only by their own occurrence", () => {
   const drawn = "RANDARRAY(1,A2)";
 
@@ -168,6 +176,8 @@ const READERS = [
   "=SUBTOTAL(103,_)",
   "=ROW(_)",
   "=COLUMN(_)",
+  "=COUNTBLANK(_)",
+  "=COUNTBLANK( _ )",
   "=SINGLE(_)",
   "=@_",
   "=_",
