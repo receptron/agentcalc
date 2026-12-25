@@ -18,6 +18,21 @@ const ROWS = 6;
 const POWERS = [-700, -300, 0, 300, 700];
 const ENTRY_RANGE = 9;
 
+// Identical clusters, so every cluster's score is exactly 0; covariates far above 1 that the fit's scaling reads as 1.
+const [BUDGET_CLUSTERS, BUDGET_PER_CLUSTER, BUDGET_COVARIATES, BUDGET_MODULUS] = [32, 32, 20, 17];
+const BUDGET_SCALE = 2 ** 200;
+const COLUMN_A = 65;
+
+const columnName = (index: number): string => String.fromCharCode(COLUMN_A + index);
+
+/** y, treated, post, the covariates and the cluster of each row. */
+const budgetRows = (): number[][] =>
+  Array.from({ length: BUDGET_CLUSTERS * BUDGET_PER_CLUSTER }, (_, i) => {
+    const r = i % BUDGET_PER_CLUSTER;
+    const covariates = Array.from({ length: BUDGET_COVARIATES }, (_, j) => (r === j ? BUDGET_SCALE : 0));
+    return [(r * r) % BUDGET_MODULUS, r % 2, Math.floor(r / 2) % 2, ...covariates, Math.floor(i / BUDGET_PER_CLUSTER)];
+  });
+
 const issueRows = (): number[][] => [
   [LARGE, 1, 1, 1, 0],
   [-LARGE, 1, 1, 1, 0],
@@ -48,6 +63,30 @@ describe("OLS's exact scores from the data as given (#662)", () => {
       const [ols, wls] = bothFits(issueRows(), covType);
       assert.deepEqual(ols, wls, covType);
     });
+  });
+
+  it("answers the robust F of an x whose small values the fit's scaling underflows, as WLS does", () => {
+    const rows = [
+      [0, LARGE, 1],
+      [0, LARGE, 1],
+      [1, SMALL, 1],
+      [1, 2 * SMALL, 1],
+    ];
+    const fOf = (formula: string): unknown => spilledBeside(formula, rows).find((row) => row[0] === "F-statistic")?.[1];
+    const f = fOf('=OLS(A1:A4,B1:B4,FALSE,FALSE,"HC0")');
+    assert.equal(typeof f, "number");
+    assert.equal(f, fOf('=WLS(A1:A4,B1:B4,C1:C4,FALSE,FALSE,TRUE,"HC0")'));
+  });
+
+  it("keeps exact scores for whole-number columns and y a power of two apart from 1, as the fit's scaling would", () => {
+    const n = BUDGET_CLUSTERS * BUDGET_PER_CLUSTER;
+    const [last, cluster] = [columnName(BUDGET_COVARIATES + 2), columnName(BUDGET_COVARIATES + 3)];
+    const did = spilledBeside(`=DID(A1:A${n},B1:B${n},C1:C${n},D1:${last}${n},${cluster}1:${cluster}${n})`, budgetRows());
+    assert.deepEqual(did.find((row) => row[0] === "treated:post")?.slice(2, 4), [0, "#NUM!"]);
+    const interacted = budgetRows().map(([y = 0, treated = 0, post = 0, ...rest]) => [y * BUDGET_SCALE, treated, post, treated * post, ...rest]);
+    const [lastX, olsCluster] = [columnName(BUDGET_COVARIATES + 3), columnName(BUDGET_COVARIATES + 4)];
+    const ols = spilledBeside(`=OLS(A1:A${n},B1:${lastX}${n},TRUE,FALSE,"cluster",${olsCluster}1:${olsCluster}${n})`, interacted);
+    assert.deepEqual(ols.find((row) => row[0] === "x3")?.slice(2, 4), [0, "#NUM!"]);
   });
 
   it(`answers what WLS with unit weights answers on generated rows of far-apart powers (seed ${SEED})`, () => {

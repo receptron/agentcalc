@@ -148,6 +148,17 @@ function columnSpan(values: readonly number[]): { top: number; bottom: number } 
   );
 }
 
+/** The values over the highest power of two above 1 that divides every one, and that power (0 where none does): an
+ *  exact read, so whole numbers like 1024 cost the work budget the bits a fit's own scaling would leave them. */
+export function liftedColumn(values: readonly number[]): { values: number[]; power: number } {
+  const lowest = values.reduce(
+    (low, value) => (value === 0 || !Number.isFinite(value) ? low : Math.min(low, setBitPowers(value).lowest)),
+    Number.POSITIVE_INFINITY,
+  );
+  const power = Number.isFinite(lowest) && lowest > 0 ? lowest : 0;
+  return { values: values.map((value) => value / 2 ** power), power };
+}
+
 /** The bits of the widest whole number wholeColumn gives the values, read from the doubles alone. */
 export function columnBits(values: readonly number[]): number {
   const { top, bottom } = columnSpan(values);
@@ -305,19 +316,20 @@ type ExactSource = Exclude<ScoreSource, { kind: "doubles" } | { kind: "exact" }>
 /** The source's kept design columns and its weights (none unless weighted), within the work budget for `sumRows` rows
  *  of sums, read exactly with G reduced; null past the budget or where G is exactly singular. */
 function sourceDesign(
-  fit: { design: readonly number[][]; kept: readonly boolean[]; residuals: readonly number[] },
+  fit: { design: readonly number[][]; kept: readonly boolean[] },
   source: ExactSource,
+  factors: readonly number[],
   sumRows: number,
 ): ExactDesign | null {
   const weights = source.kind === "weighted" ? source.weights : null;
   const given: { design?: readonly (readonly number[])[]; powers?: readonly number[] } = source.kind === "given" ? {} : source;
-  const columns = (given.design ?? fit.design).filter((_, column) => fit.kept[column]);
+  const columns = (given.design ?? fit.design).filter((_, column) => fit.kept[column]).map(liftedColumn);
   const powers = (given.powers ?? []).filter((_, column) => fit.kept[column]);
-  const factors = source.kind === "given" ? fit.residuals : source.ys;
-  if (!isExactAffordable({ columns, factors, refitted: source.kind !== "given", weights }, sumRows)) return null;
-  const read = columns.map((column, j) => {
-    const whole = wholeColumn(column);
-    return { ...whole, power: whole.power - (powers[j] ?? 0) };
+  const affordable = isExactAffordable({ columns: columns.map(({ values }) => values), factors, refitted: source.kind !== "given", weights }, sumRows);
+  if (!affordable) return null;
+  const read = columns.map(({ values, power }, j) => {
+    const whole = wholeColumn(values);
+    return { ...whole, power: whole.power + power - (powers[j] ?? 0) };
   });
   return exactDesign(read, weights === null ? null : wholeColumn(weights).integers);
 }
@@ -331,11 +343,12 @@ export function exactScoreInputs(
   const { source } = fit;
   if (source.kind === "doubles") return null;
   if (source.kind === "exact") return source.inputs(sumRows);
-  const exact = sourceDesign(fit, source, sumRows);
+  const ys = source.kind === "given" ? { values: fit.residuals, power: 0 } : liftedColumn(source.ys);
+  const exact = sourceDesign(fit, source, ys.values, sumRows);
   if (exact === null) return null;
   if (source.kind === "given") return { exact, factors: givenResiduals(fit.residuals), coefficients: null };
-  const { factors, coefficients } = refittedFit(exact, wholeColumn(source.ys));
-  const unitsPower = source.kind === "refit" ? (source.unitsPower ?? 0) : source.unitsPower;
+  const { factors, coefficients } = refittedFit(exact, wholeColumn(ys.values));
+  const unitsPower = (source.unitsPower ?? 0) - ys.power;
   const powers = coefficients.powers.map((power) => power - unitsPower);
   return { exact, factors: { ...factors, power: factors.power - unitsPower }, coefficients: { ...coefficients, powers } };
 }
