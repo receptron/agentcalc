@@ -51,3 +51,15 @@ describe("a catcher around a choice deciding by a handed draw", () => {
     assert.equal(answerOf(formula), answerOf(formula.replaceAll(HANDED, DIRECT)));
   });
 });
+
+const BLANK_SHEET = { name: "S", data: [[{ v: 1 }], [{}], [{}]] };
+const blankAnswerOf = (formula: string): unknown => valuesOn([BLANK_SHEET], [formula])[0];
+
+describe("a nested catcher over a choice deciding by a handed draw", () => {
+  it("keeps the blank the choice answers, as the direct draw and LET do", () => {
+    const formula = `=ISBLANK(IFERROR(IF(${HANDED},A2,A1),RAND()))`;
+    assert.equal(blankAnswerOf(formula), true);
+    assert.equal(blankAnswerOf(formula.replace(HANDED, DIRECT)), true);
+    assert.equal(blankAnswerOf(`=LET(d,${HANDED},ISBLANK(IFERROR(IF(d,A2,A1),RAND())))`), true);
+  });
+});
