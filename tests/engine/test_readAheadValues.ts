@@ -229,6 +229,8 @@ describe("a kept key renamed for its call rewritten", () => {
     assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
     assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 0)), readAheadKey("SUM", ["A1", "B1"], 0));
     assert.equal(rekey("other"), "other");
+    assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 2)), readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 2));
+    assert.equal(rekeyedCall("sum", "A1,INDEX(B1,1)", " sum( A1 , B1 ) ")(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
   });
   it("leaves every key when the rewrite is not the same call with as many arguments", () => {
     const key0 = readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1);

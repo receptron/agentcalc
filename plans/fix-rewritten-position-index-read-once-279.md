@@ -13,7 +13,8 @@ drew again.
 
 What is PERMITTED, all else as before: when `referencedOperands` rewrites a call that is the innermost scope's own
 argument, the same cell's, `carryReadAheadThroughRewrite` moves that scope to the rewritten call and renames each kept
-key argument by argument (`rekeyedCall`, its own module). A rewrite that is not one whole call of the same name with as
+key argument by argument (`rekeyedCall`, its own module). The renaming is built on first use and is linear in the
+call's length, so a wide call rewritten outside any reader costs nothing extra. A rewrite that is not one whole call of the same name with as
 many arguments renames nothing.
 
 ## Left out
