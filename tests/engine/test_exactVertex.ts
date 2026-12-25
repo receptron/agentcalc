@@ -65,7 +65,11 @@ describe("meetsHeldVertex", () => {
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1 + 2 ** -52, 2]), false);
   });
 
-  it("is true where the step moves straight away from the point or across it, or x is on it", () => {
+  it("is false where the step moves one coordinate toward the point while the whole moves away", () => {
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1 + 2 ** -52, 2 + 2 ** -50], [1, 2 + 2 ** -48]), false);
+  });
+
+  it("is true where the step moves no coordinate toward the point, or x is on it", () => {
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 + 2 ** -49]), true);
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1 + 2 ** -50, 2 + 2 ** -50]), true);
     assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT, AT), true);

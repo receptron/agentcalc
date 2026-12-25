@@ -52,9 +52,9 @@ const wholeRow = (values: readonly number[]): bigint[] => wholeNumbers(values.ma
 const VERTEX_SLACK_BITS = 46n;
 
 /** Whether `held` defines one point over x's variables, `blocker` passes exactly through it, x lies within
- *  VERTEX_SLACK_BITS of it, and the segment to `stepped` (x after the step to the blocker) never nears it: the held normals
- *  have full rank, neither their right-hand sides nor the blocker raise it, and the step would only move x off the
- *  vertex its rounding already reaches. False for a non-finite entry. */
+ *  VERTEX_SLACK_BITS of it, and the step to `stepped` (x after the step to the blocker) moves no coordinate toward
+ *  it: the held normals have full rank, neither their right-hand sides nor the blocker raise it, and the step would
+ *  only move x off the vertex its rounding already reaches. False for a non-finite entry. */
 export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, x: readonly number[], stepped: readonly number[]): boolean {
   const augmented = [...held, blocker].map((row) => [...row.normal, -row.rhs]);
   if (![...augmented.flat(), ...x, ...stepped].every(Number.isFinite)) return false;
@@ -93,9 +93,9 @@ const offsetsFrom = (vertex: ExactPoint, x: readonly number[], shift: bigint): b
     return ((entry.integer * vertex.denominator) << (BigInt(entry.power) + shift)) - ((vertex.numerators[k] ?? 0n) << shift);
   });
 
-/** Whether the segment from x to `stepped` starts toward the vertex: as distance along a segment is convex, one that
- *  does not start toward it never comes nearer, so the step cannot reach any point the vertex's rows would not. */
+/** Whether the step moves any coordinate of x toward the vertex's: a later row can weigh that coordinate alone, so a
+ *  step that is farther overall can still correct the one coordinate a row depends on. */
 const approaches = (offsets: readonly bigint[], steppedOffsets: readonly bigint[]): boolean =>
-  offsets.reduce((sum, offset, k) => sum + offset * ((steppedOffsets[k] ?? 0n) - offset), 0n) < 0n;
+  offsets.some((offset, k) => offset * ((steppedOffsets[k] ?? 0n) - offset) < 0n);
 
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);

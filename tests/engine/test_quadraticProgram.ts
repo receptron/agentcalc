@@ -397,6 +397,37 @@ const crossing = (): QuadraticProgramSpec => {
   };
 };
 
+// The step moves w away from the vertex more than it moves y toward it, and the last row weighs y alone.
+const mixedDirections = (): QuadraticProgramSpec => {
+  const ulp = 2 ** -52;
+  const tilt = 2 ** -14;
+  return {
+    ...spec(
+      [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ],
+      [0, -1.125, -1, -1.03125],
+      [1, 0, -1, 0],
+      [3, 3, 3, 3],
+    ),
+    inequalities: {
+      coefficients: [
+        [0, 1, 0, 1],
+        [-1, -0.25, 0, 0],
+        [1, 0.25, 0, 0],
+        [0, -1, 0, 0],
+        [0, -2, 0, -1],
+        [0, 0, -1, 0],
+        [0, -1, tilt, 0],
+      ],
+      rhs: [2 + 48 * ulp, -1.25 - ulp, 1.25 + ulp, -1, -3, 0, tilt - 1 - 4 * ulp],
+    },
+  };
+};
+
 describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
   it("takes a real move to a row through the vertex where x is a real move short of it", () => {
     // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
@@ -440,6 +471,13 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
     const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "crossing");
+  });
+
+  it("takes a step that moves one coordinate toward the vertex while the whole moves away", () => {
+    const program = mixedDirections();
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "mixed directions");
   });
 });
 
