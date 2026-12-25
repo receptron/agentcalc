@@ -24,6 +24,9 @@ const COUNTS = [1, 2, 1, 3, 4, 5];
 const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
 const Z_COLUMN = 3;
+// Codex's pairs of rows a few successes in 2^53 each, beside one row of all successes: their slope's z is about −4.73.
+const REPLICATED_PAIRS = 512;
+const REPLICATED_Z = 4.5;
 const SLOPE_ROW_WITH_CONSTANT = 2;
 const SLOPE_ROW_ALONE = 1;
 const BINOMIAL_TRIALS = [4, 16];
@@ -418,7 +421,23 @@ describe("GLM's binomial identity fit near all its trials, taken on its failures
     );
   });
 
-  it("keeps the successes where the failures would round away a difference between rows, or past 2^53 trials", () => {
+  it("answers a constant column's share and standard error near all the trials in any units", () => {
+    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)';
+    const expected = Math.sqrt((1 - 1 / NEAR_EDGE_TRIALS) / 3) / NEAR_EDGE_TRIALS;
+    CONSTANT_COLUMN_SCALES.forEach((scale) => {
+      const table = spilledBeside(
+        formula,
+        [0, 1, 2].map(() => [NEAR_EDGE_TRIALS - 1, scale, NEAR_EDGE_TRIALS]),
+      );
+      const [share, error] = [numberAt(table, 1, COEFFICIENT_COLUMN) * scale, numberAt(table, 1, ERROR_COLUMN) * scale];
+      assert.ok(isNear(share, 1 - 1 / NEAR_EDGE_TRIALS, SETTLED_TOLERANCE), `at ${scale}: share ${share}`);
+      assert.ok(isNear(error, expected, SETTLED_TOLERANCE), `at ${scale}: ${error} against ${expected}`);
+    });
+  });
+});
+
+describe("GLM's binomial identity fit kept on its successes", () => {
+  it("keeps the successes where the failures would round away a difference between rows", () => {
     const [trials, apart] = [2 ** 120, 2 ** -54];
     const grouped = [0.25 + apart, 0.25 - apart, 0.875, 0.875].map((share, row) => [share * trials, row < 2 ? 0 : 1, trials]);
     const pearson = spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', grouped).find((row) => row[0] === "Pearson chi2")?.[1];
@@ -433,20 +452,15 @@ describe("GLM's binomial identity fit near all its trials, taken on its failures
     const rounded = [0.625, 0.625 - 2 ** -53].map((share, row) => [share * 2 ** 112, row === 0 ? -1 : 1, thirds]);
     const roundedZ = numberAt(spilledBeside('=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', [...rounded, [1, 0, 1]]), 2, Z_COLUMN);
     assert.ok(roundedZ < -1, `${roundedZ}`);
-  });
-
-  it("answers a constant column's share and standard error near all the trials in any units", () => {
-    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)';
-    const expected = Math.sqrt((1 - 1 / NEAR_EDGE_TRIALS) / 3) / NEAR_EDGE_TRIALS;
-    CONSTANT_COLUMN_SCALES.forEach((scale) => {
-      const table = spilledBeside(
-        formula,
-        [0, 1, 2].map(() => [NEAR_EDGE_TRIALS - 1, scale, NEAR_EDGE_TRIALS]),
-      );
-      const [share, error] = [numberAt(table, 1, COEFFICIENT_COLUMN) * scale, numberAt(table, 1, ERROR_COLUMN) * scale];
-      assert.ok(isNear(share, 1 - 1 / NEAR_EDGE_TRIALS, SETTLED_TOLERANCE), `at ${scale}: share ${share}`);
-      assert.ok(isNear(error, expected, SETTLED_TOLERANCE), `at ${scale}: ${error} against ${expected}`);
-    });
+    const [large, smaller] = [61 * 2 ** 47, 60 * 2 ** 47];
+    const nearNone = Array.from({ length: REPLICATED_PAIRS }, () => [
+      [9, 0, large],
+      [8, 1, smaller],
+    ]).flat();
+    const rows = [...nearNone, [1, 0, 1]];
+    const range = `A1:A${rows.length},B1:B${rows.length},"binomial","identity",,,,C1:C${rows.length}`;
+    const nearNoneZ = numberAt(spilledBeside(`=GLM(${range})`, rows), 2, Z_COLUMN);
+    assert.ok(nearNoneZ < -REPLICATED_Z, `${nearNoneZ}`);
   });
 });
 

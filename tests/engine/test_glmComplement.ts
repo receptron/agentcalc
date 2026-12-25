@@ -32,6 +32,12 @@ describe("the side a binomial identity fit is taken on", () => {
     assert.equal(failureSide([2 ** 111, trials - 2 ** 60, trials - 2 ** 60], [trials, trials, trials], [ONES, XS]), null);
   });
 
+  it("compares only shares above 0, so a row of all successes beside rows near none keeps the successes", () => {
+    const trials = 61 * 2 ** 47;
+    assert.equal(failureSide([9, 8, 1], [trials, trials, 1], [ONES, XS]), null);
+    assert.notEqual(failureSide([0, TRIALS - 1, 3e14], [TRIALS, TRIALS, TRIALS], [ONES, XS]), null);
+  });
+
   it("keeps the successes where the design has no constant column", () => {
     assert.equal(failureSide([TRIALS - 1, 3e14, 4e14], [TRIALS, TRIALS, TRIALS], [XS]), null);
     assert.equal(failureSide([3, 3], [4, 4], []), null);

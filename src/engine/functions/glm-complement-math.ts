@@ -1,11 +1,10 @@
 /**
- * A binomial identity fit with a constant column whose observed shares come nearer all their trials than none, fitted
- * on its failures: a share within ulps of 1 keeps only a few digits of 1 − μ, and the failures' share near 0 keeps
- * them. Their fit is the same model reflected, μ′ = 1 − μ, so its covariance is the successes' and only the
- * coefficients map back. It is taken only where every row's trials are at most 2^53 and its failures are its trials
- * less its successes exactly: there a share's rounding stays far below its binomial sampling error on either side,
- * where past 2^53 trials one ulp of a share near ½, coarser among the failures above ½, can be many standard errors.
- * Pure.
+ * A binomial identity fit with a constant column, fitted on its failures where that rounds its shares' distances to
+ * the far edge less: a share p keeps 1 − p to a relative ε·p/(1 − p), worst at the largest p short of 1, and a failure
+ * share likewise. So the failures are fitted where the smallest failure share above 0 is below the smallest success
+ * share above 0; shares of exactly 0 or 1 round nothing. Their fit is the same model reflected, μ′ = 1 − μ, so its
+ * covariance is the successes' and only the coefficients map back. It is taken only where every row's trials are at
+ * most 2^53 and its failures are its trials less its successes exactly. Pure.
  */
 
 import { twoSum } from "./double-double-math";
@@ -24,9 +23,9 @@ const MOST_TRIALS = 2 ** 53;
  *  successes exact. */
 const exactlyComplemented = (trials: number, successes: number): boolean => trials <= MOST_TRIALS && twoSum(trials, -successes)[1] === 0;
 
-/** The failure shares, from the counts, and the constant column to map back through, where some row is nearer all
- *  its trials than any row is to none and every row's failures may stand for its successes; null where the successes
- *  are fitted as they are (ties included). */
+/** The failure shares, from the counts, and the constant column to map back through, where the smallest failure share
+ *  above 0 is below the smallest success share above 0 and every row's failures may stand for its successes; null
+ *  where the successes are fitted as they are (ties included). */
 export function failureSide(
   successes: readonly number[],
   trials: readonly number[],
@@ -37,9 +36,9 @@ export function failureSide(
   const trialsAt = (row: number): number => trials[row] ?? 1;
   if (!successes.every((count, row) => exactlyComplemented(trialsAt(row), count))) return null;
   const failures = successes.map((count, row) => (trialsAt(row) - count) / trialsAt(row));
-  const smallest = (shares: readonly number[]): number => shares.reduce((least, share) => Math.min(least, share), Infinity);
-  const nearestNone = smallest(successes.map((count, row) => count / trialsAt(row)));
-  return smallest(failures) < nearestNone ? { failures, constant } : null;
+  const smallestAbove0 = (shares: readonly number[]): number => shares.reduce((least, share) => (share > 0 ? Math.min(least, share) : least), Infinity);
+  const nearestNone = smallestAbove0(successes.map((count, row) => count / trialsAt(row)));
+  return smallestAbove0(failures) < nearestNone ? { failures, constant } : null;
 }
 
 /** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
