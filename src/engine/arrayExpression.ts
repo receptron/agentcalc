@@ -25,8 +25,6 @@ export interface ArrayOperand {
   text: string;
   /** A call that draws and answers one value, calculated once for every element. */
   spreadDraw?: boolean;
-  /** Written in an argument that decides which argument a choosing function answers. */
-  decides?: boolean;
 }
 
 /** What the scan needs to know about a name written before "(": whether it is a call at all, and

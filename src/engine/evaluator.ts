@@ -44,7 +44,7 @@ import { recursionLimit } from "./recursionLimit";
 import { normalizedValue, rowsOfRange, scalarOf } from "./cellArray";
 import { answerKeepingOneCell, keepsOneCellAnswer } from "./oneCellTables";
 import { finiteAnswer } from "./finiteAnswer";
-import { argumentArrayOperands, arrayOperands, type ArrayOperand } from "./arrayExpression";
+import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
 import { rekeyedCall } from "./rewrittenCallKeys";
@@ -277,11 +277,6 @@ function spreadScan(name: string, func: FunctionDefinition, argsStr: string): Sp
   };
 }
 
-/** `lifted`, a choosing call's deciding marks kept only where each deciding operand reads alike when the call reads it
- *  again (`scan.readsAgain`), so a choice answering its chosen argument whole does not draw a decider anew. */
-const decidersReadingAlike = (lifted: ArrayOperand[], scan: SpreadScan): ArrayOperand[] =>
-  lifted.every(({ decides, text }) => decides !== true || scan.readsAgain(text)) ? lifted : lifted.map((operand) => ({ ...operand, decides: false }));
-
 /** Whether the call `name` (`func`) reads `writtenArgs` at all: one refusing an empty place, or given too few or too
  *  many arguments once its empty places are read, is refused before any is read. */
 const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: readonly string[]): boolean =>
@@ -342,8 +337,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const scan = spreadScan(normalizedFuncName, func, argsStr);
-      const lifted = liftedSpreadingDraws(normalizedFuncName, formula, decidersReadingAlike(liftedOperands(normalizedFuncName, formula), scan), scan);
+      const lifted = liftedSpreadingDraws(
+        normalizedFuncName,
+        formula,
+        liftedOperands(normalizedFuncName, formula),
+        spreadScan(normalizedFuncName, func, argsStr),
+      );
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) {
         carryReadAheadThroughRewrite(context.currentCell, formula, withReferences, rekeyedCall(funcName, argsStr, withReferences));

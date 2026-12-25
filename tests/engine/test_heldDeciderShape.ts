@@ -1,5 +1,5 @@
-// A choosing function decided by a LET name, or by a LET, that answered one value answers its chosen argument whole, as
-// the value written in its place does; one that answered an array, one cell included, still answers element by element.
+// A choosing function decided by a LET name answers as the name's text written in its place: whole when no array, range or
+// call that may answer a table stands in that text, element by element over every argument otherwise.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -33,8 +33,24 @@ const BOUND: readonly (readonly [string, string])[] = [
   ["1<2", "TRUE"],
   ["ABS(0)", "0"],
   ["0+1", "1"],
-  ["INDEX({1,0},2)", "0"],
 ];
+
+// Bindings whose text may answer a table, or whose value is one (a trimmed range has no array operand): each reads as
+// that text written in place.
+const TABLE_CAPABLE = ["INDEX({1,0},2)", "TAKE({0;1},1)", "REDUCE(1,{1},LAMBDA(a,b,a+b))", "{0}", "SEQUENCE(1)-1", "A1.:.A3>1"];
+
+// Bindings that draw one value, directly or through a decision of their own, as LET holds each.
+const DRAWN = [
+  "RAND()>0.5",
+  "RAND()",
+  "RANDBETWEEN(0,1)",
+  "IF(RAND()>0.5,1,0)",
+  "IF(RAND()>0.5,0,1)+0",
+  "IF(RAND()>0.5,A1,A2)+0",
+  "RAND()+IF(RAND()>0.5,A1,A2)",
+];
+
+const literalOf = (value: unknown): string => (typeof value === "boolean" ? String(value).toUpperCase() : String(value));
 
 describe("a choice decided by a LET name bound to one value", () => {
   it("answers as the value written in the name's place, and draws only the argument it chooses", () => {
@@ -55,7 +71,6 @@ describe("a choice decided by a LET name bound to one value", () => {
       ["=LET(t,1<2,ROWS(IF(t,{1;2},A1:A3)))", 2],
       ["=LET(t,1>2,u,t,ROWS(IF(u,A1:A3,{1;2})))", 2],
       ["=ROWS(LET(t,1>2,IF(t,A1:A3,{1;2})))", 2],
-      ["=ROWS(IF(LET(t,1>2,t),{1;2;3},{1;2}))", 2],
       ["=LET(t,1>2,INDEX(IF(t,{1;2;3},{1;2}),3))", "#REF!"],
     ]);
   });
@@ -91,9 +106,39 @@ describe("a choice decided by a drawn LET name, picking a volatile answer beside
   });
 });
 
-describe("a choice decided by a LET that draws", () => {
-  it("reads as before: its decider is not drawn again by the choice's own reading", () => {
+describe("a choice decided by a LET name, beside the name's text written in its place", () => {
+  it("answers and draws alike, through a name bound to another", () => {
+    [...BOUND.map(([binding]) => binding), ...TABLE_CAPABLE].forEach((binding) =>
+      CHOICES.forEach((choice) =>
+        READERS.forEach((reader) => {
+          const inPlace = measured(`=${reader(choice(`(${binding})`))}`);
+          [`=LET(t,${binding},${reader(choice("t"))})`, `=LET(s,${binding},t,s,${reader(choice("t"))})`].forEach((formula) =>
+            assert.deepEqual(measured(formula), inPlace, formula),
+          );
+        }),
+      ),
+    );
+  });
+});
+
+describe("a choice decided by a LET name bound to a draw", () => {
+  it("answers as the value drawn written in the name's place, the binding drawn once", () => {
+    DRAWN.forEach((binding) => {
+      const literal = literalOf(measured(`=${binding}`).answer);
+      CHOICES.forEach((choice) =>
+        READERS.forEach((reader) => {
+          const formula = `=LET(t,${binding},${reader(choice("t"))})`;
+          assert.deepEqual(measured(formula), measured(`=LET(t,${binding},${reader(choice(literal))})`), formula);
+        }),
+      );
+    });
+  });
+});
+
+describe("a choice decided by a LET call", () => {
+  it("reads as before, lifted over every argument", () => {
     assert.deepEqual(measured("=ROWS(IF(LET(u,RAND(),u>0.5)*1,{1;2;3},{1;2}))"), { answer: 3, draws: 2 });
+    assert.deepEqual(measured("=ROWS(IF(LET(t,1>2,t),{1;2;3},{1;2}))"), { answer: 3, draws: 0 });
   });
 });
 
@@ -106,6 +151,7 @@ describe("a choice decided by a LET name bound to a one-cell array", () => {
       ["=LET(t,{0},INDEX(IF(t,{1;2;3},{1;2}),3))", "#N/A"],
       ["=ROWS(IF({0},{1;2;3},{1;2}))", 3],
       ["=ROWS(IF(TAKE({0;1},1),{1;2;3},{1;2}))", 3],
+      ["=LET(t,TAKE({0;1},1),ROWS(IF(t,{1;2;3},{1;2})))", 3],
     ]);
   });
 });

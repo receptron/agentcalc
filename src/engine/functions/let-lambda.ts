@@ -16,6 +16,7 @@ import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambda
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import {
+  CALL_NAMES,
   functionRegistry,
   isFunctionValueName,
   numberArgument,
@@ -43,7 +44,7 @@ import {
   type SpreadsheetError,
 } from "../spreadsheet-errors";
 import type { CellArray, CellValue, FormulaValue } from "../types";
-import { alignedIndex, combinedShape } from "../arrayExpression";
+import { alignedIndex, arrayOperands, combinedShape } from "../arrayExpression";
 import { choosesCallables } from "../functionValues";
 import { stripOuterParens } from "../outerParens";
 import { emptyValueText } from "../letEmptyValue";
@@ -64,10 +65,22 @@ const nextNumber = { value: 0 };
 /** The calls a calculation wrote for its values, released when it is done. */
 type Holdings = number[];
 
-/** The text standing for `value` while `holdings` are kept. */
-function hold(value: FormulaValue, holdings: Holdings): string {
+// Held values whose text answers no table where it is written (no array, range or call that may answer one stands in it),
+// so a choice they decide is not lifted, as that text is not; any other may stand for a one-cell table.
+const oneValueHolds = new Set<number>();
+const HELD_NUMBER = /\(\s*(\d+)\s*\)\s*$/;
+
+/** Whether `written`, which evaluated to `value`, answers one value wherever it is written. */
+const writesOneValue = (written: string, value: FormulaValue): boolean => !isCellArray(value) && arrayOperands(written, CALL_NAMES).length === 0;
+
+/** Whether the held value `call` stands for may answer a table. */
+const heldValueAnswersTable = (call: string): boolean => !oneValueHolds.has(Number(HELD_NUMBER.exec(call)?.[1]));
+
+/** The text standing for `value`, which `written` evaluated to when known, while `holdings` are kept. */
+function hold(value: FormulaValue, holdings: Holdings, written?: string): string {
   nextNumber.value += 1;
   heldValues.set(nextNumber.value, value);
+  if (written !== undefined && writesOneValue(written, value)) oneValueHolds.add(nextNumber.value);
   holdings.push(nextNumber.value);
   return `${HELD_VALUE}(${nextNumber.value})`;
 }
@@ -78,7 +91,10 @@ function withHoldings(calculate: (holdings: Holdings) => FormulaValue): FormulaV
   try {
     return calculate(holdings);
   } finally {
-    holdings.forEach((number) => heldValues.delete(number));
+    holdings.forEach((number) => {
+      heldValues.delete(number);
+      oneValueHolds.delete(number);
+    });
   }
 }
 
@@ -87,8 +103,8 @@ export const withValuesHeld = (values: FormulaValue[], calculate: (texts: string
   withHoldings((holdings) => calculate(values.map((value) => hold(value, holdings))));
 
 /** `calculate`'s answer given a way to hold a value as the text standing for it, each value held released after. */
-export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue) => string) => FormulaValue): FormulaValue =>
-  withHoldings((holdings) => calculate((value) => hold(value, holdings)));
+export const withHoldingScope = (calculate: (holdValue: (value: FormulaValue, written?: string) => string) => FormulaValue): FormulaValue =>
+  withHoldings((holdings) => calculate((value, written) => hold(value, holdings, written)));
 
 // LET.VALUE(n): the value held as n, or #REF! once it is released (or for a number never held).
 const heldValueHandler: FunctionHandler = (args, context) => heldValues.get(Number(requiredArg(context, args, 0))) ?? REF_ERROR;
@@ -140,7 +156,7 @@ function bindingFor(name: string, written: string, context: FunctionContext, hol
   if (reference !== null) return { name, text: reference };
   // IF or CHOOSE among functions stays as written, so a call of the name calls the one chosen.
   if (choosesCallables(written, isFunctionValueName)) return { name, text: `(${written.trim()})` };
-  return { name, text: hold(shapedValueOf(decided, context), holdings) };
+  return { name, text: hold(shapedValueOf(decided, context), holdings, decided) };
 }
 
 /** `written` with the drawn decisions it reads before answering held (heldDecisions.ts), so a choice of references is
@@ -150,7 +166,7 @@ function withDecisionHeld(written: string, context: FunctionContext, holdings: H
   const reader = decisionReader(context.sheetNames);
   const holding = {
     evaluate: (text: string) => shapedValueOf(text, context),
-    hold: (value: FormulaValue) => hold(value, holdings),
+    hold: (value: FormulaValue, written?: string) => hold(value, holdings, written),
     reference: (text: string) => boundReference(text, context),
   };
   const spans = decisionSpans(written, reader);
@@ -506,6 +522,7 @@ LET_LAMBDA_FUNCTIONS.forEach((definition) => functionRegistry.register({ ...defi
 functionRegistry.register({
   name: HELD_VALUE,
   handler: heldValueHandler,
+  answersTableFor: heldValueAnswersTable,
   minArgs: 1,
   maxArgs: 1,
   description: "The value a LET name or a LAMBDA parameter stands for while it is calculated; written by the engine, not by a formula",

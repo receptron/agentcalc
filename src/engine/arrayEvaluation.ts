@@ -7,7 +7,7 @@ import { byElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
-import { answerKeepingOneCell, passesShape } from "./oneCellTables";
+import { answerKeepingOneCell } from "./oneCellTables";
 import { alignedIndex, combinedShape, parseArrayConstant, type ArrayOperand, type TableShape } from "./arrayExpression";
 import { isAreaOnExcelGrid } from "./excelGrid";
 import { parseRangeBounds } from "./formulaRefs";
@@ -37,8 +37,6 @@ interface OperandTable {
   unreadDraw?: boolean;
   /** The value at an element of a constant or a call's table. */
   valueAt?: (row: number, col: number) => CellValue;
-  /** A deciding call operand read for its shape that answered one value, not an array, one cell included. */
-  answersOneValue?: boolean;
 }
 
 /** A range's element is the reference to its cell (`A1:A3*2` → `A2*2`), so a blank cell, text and
@@ -71,20 +69,6 @@ export type BlankAnswer = (elementFormula: string) => boolean;
  *  passes on (`{1,#N/A}*2`), or written out, for a function that may catch it (`IFERROR`). */
 export type ErrorElements = "answer" | "written";
 
-/** A deciding call operand's value as `callValue` reads it. A LET or a held value, which answers the shape it was handed,
- *  is read for its shape too where the table reading is at hand, so whether it answered one value is known. Another call
- *  is not: a function that may answer a reference (TAKE, INDEX) is read here as its value, one cell as one value. */
-function decidingCallValue(
-  text: string,
-  context: EvaluatorContext,
-  handed?: FormulaValue,
-): { value: FormulaValue; isArray: boolean; answersOneValue?: boolean } {
-  const evaluateTable = context.evaluateTableKeepingBlanks ?? (context.keepsOneCellTable === true ? context.evaluateTable : undefined);
-  if (evaluateTable === undefined || !passesShape(text.slice(0, text.indexOf("(")).trim())) return callValue(text, context, handed);
-  const value = handed ?? evaluateTable(text);
-  return { value: normalizedValue(value), isArray: context.keepsOneCellTable === true && isCellArray(value), answersOneValue: !isCellArray(value) };
-}
-
 /** Values written in their element's place: text as a literal, a number or a logical value bracketed, a
  *  blank element as the call answering one. */
 function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
@@ -101,22 +85,15 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
 /** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
 type HandedOperand = ArrayOperand & { handed?: FormulaValue };
 
-function operandTable({ kind, text, spreadDraw, decides, handed }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
+function operandTable({ kind, text, spreadDraw, handed }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  if (spreadDraw === true) return calledTable(drawnValue(text, context), errors);
-  return calledTable(decides === true ? decidingCallValue(text, context, handed) : callValue(text, context, handed), errors);
-}
-
-function calledTable(
-  { value, isArray, answersOneValue }: { value: FormulaValue; isArray: boolean; answersOneValue?: boolean },
-  errors: ErrorElements,
-): OperandTable {
-  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value, answersOneValue };
+  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
+  return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
 }
 
 /** A drawing operand's one value, a table read as one value is (#VALUE!); its failure is its error, which every
@@ -275,32 +252,18 @@ export function evaluateCallOverArrays(
   keep?: KeepOperand,
 ): FormulaValue | null {
   const handed = eitherHanded(takeHandedOperands(context.currentCell, call, operands), caughtOperands(context.currentCell, call, operands));
-  const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep, (read) => !decidedByOneValue(operands, read));
+  const tables = tablesOrNull(withHanded(operands, handed), context, errors, keep);
   if (tables === null) return null;
   noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
-  if (tables.length < operands.length) return keptCalls(operands, tables, keep);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
   if (answersBlank?.(elementFormula(call, operands, piecesAt(tables, 0, 0))) === true) return BLANK_ELEMENT;
-  return keptCalls(operands, tables, keep);
-}
-
-/** Null, each call operand read handed to `keep` first, for the call's own reading to take. */
-function keptCalls(operands: ArrayOperand[], tables: OperandTable[], keep: KeepOperand | undefined): null {
   operands.forEach(({ kind, text }, index) => {
     const value = tables[index]?.value;
     if (kind === "call" && value !== undefined) keep?.(text, value);
   });
   return null;
-}
-
-/** Whether every deciding operand of a choosing call is among those `read` and answered one value, read for its shape
- *  (`decidingCallValue`): the choice then answers its chosen argument whole, as Excel does, and the arguments after its
- *  deciders are not read here. */
-function decidedByOneValue(operands: readonly ArrayOperand[], read: readonly OperandTable[]): boolean {
-  const deciding = operands.flatMap((operand, index) => (operand.decides === true ? [index] : []));
-  return deciding.length > 0 && deciding.every((index) => read[index]?.answersOneValue === true);
 }
 
 /** Whether a one-cell answer over `tables` stays a table: its shape is asked for and an operand is an array. */
@@ -357,19 +320,10 @@ function cellValue(reference: string, context: EvaluatorContext): FormulaValue |
   }
 }
 
-function tablesOrNull(
-  operands: HandedOperand[],
-  context: EvaluatorContext,
-  errors: ErrorElements,
-  keep?: KeepOperand,
-  readsOn: (read: readonly OperandTable[]) => boolean = () => true,
-): OperandTable[] | null {
+function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
-    operands.every((operand) => {
-      read.push(failureHandedTo(keep, operand, () => calledOperandTable(operand, context, errors, read)));
-      return readsOn(read);
-    });
+    operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => calledOperandTable(operand, context, errors, read))));
     return read;
   } catch (failure) {
     if (!isFormulaError(failure)) throw failure;
