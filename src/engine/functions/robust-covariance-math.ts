@@ -11,6 +11,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { orthogonalise, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
+import type { ScaledRegression } from "./linestScale";
 import { inverse } from "./matrix-math";
 import { dot } from "./projection";
 import { coefficientNumerators, designRows, exactScoreInputs, GIVEN_RESIDUALS, roundedScores, type ScoreSource } from "./exact-scores-math";
@@ -120,6 +121,12 @@ export function waldF(coefficients: readonly number[], covariance: WaldCovarianc
 /** The design's columns: a constant first when there is one (1s, or WLS's √w), then each x. */
 export const designOf = ({ ys, columns }: RegressionData, withConstant: boolean, constant?: readonly number[]): number[][] =>
   withConstant ? [constant ? [...constant] : ys.map(() => 1), ...columns] : columns;
+
+/** The design as given and each column's power of two its scaled one was divided by: the exact scores read it in the
+ *  fitted units without rounding it there. */
+export function unscaledDesign(data: RegressionData, withConstant: boolean, scaled: ScaledRegression): { design: number[][]; powers: number[] } {
+  return { design: designOf(data, withConstant), powers: withConstant ? [0, ...scaled.xExponents] : scaled.xExponents };
+}
 
 /** A covariance of the kept coefficients from the design, the residuals and whether there is a constant. */
 export type CovarianceOf = (design: number[][], residuals: readonly number[], withConstant: boolean, source: ScoreSource) => Read<number[][]>;

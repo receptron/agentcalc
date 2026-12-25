@@ -202,14 +202,15 @@ export function isExactWorkAffordable({ size, count, widest, weightBits, factorB
 }
 
 /** Where a covariance's exact scores come from: the response whose least-squares residuals the caller passes, refitted
- *  exactly, its residuals 2^unitsPower times the caller's where the caller fitted y in other units; a weighted fit's
+ *  exactly, its residuals 2^unitsPower times the caller's where the caller fitted y in other units, on the design as
+ *  given read at the caller's powers (as a weighted fit's) where the caller scaled its design; a weighted fit's
  *  unwhitened design, response and weights as given, refitted exactly by weighted least squares, so that no whitened
  *  product rounds first, each design column read as divided by 2^powers[j] and y by 2^unitsPower, the units the
  *  caller fitted in, without rounding them there; inputs the caller forms itself within the budget; the residuals as
  *  given, read exactly; or none, the doubles' arithmetic throughout (a fit whose values
  *  round before they reach here, so that no exact refit is the fit's). */
 export type ScoreSource =
-  | { kind: "refit"; ys: readonly number[]; unitsPower?: number }
+  | { kind: "refit"; ys: readonly number[]; unitsPower?: number; design?: readonly number[][]; powers?: readonly number[] }
   | { kind: "weighted"; design: readonly number[][]; powers: readonly number[]; ys: readonly number[]; unitsPower: number; weights: readonly number[] }
   | { kind: "exact"; inputs: (sumRows: number) => ExactScoreInputs | null }
   | { kind: "given" }
@@ -309,8 +310,9 @@ function sourceDesign(
   sumRows: number,
 ): ExactDesign | null {
   const weights = source.kind === "weighted" ? source.weights : null;
-  const columns = (source.kind === "weighted" ? source.design : fit.design).filter((_, column) => fit.kept[column]);
-  const powers = (source.kind === "weighted" ? source.powers : []).filter((_, column) => fit.kept[column]);
+  const given: { design?: readonly (readonly number[])[]; powers?: readonly number[] } = source.kind === "given" ? {} : source;
+  const columns = (given.design ?? fit.design).filter((_, column) => fit.kept[column]);
+  const powers = (given.powers ?? []).filter((_, column) => fit.kept[column]);
   const factors = source.kind === "given" ? fit.residuals : source.ys;
   if (!isExactAffordable({ columns, factors, refitted: source.kind !== "given", weights }, sumRows)) return null;
   const read = columns.map((column, j) => {
