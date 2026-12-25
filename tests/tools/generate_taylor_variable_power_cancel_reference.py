@@ -6,7 +6,7 @@
 and g whose base starts small but normal, where the double route EXP(g*LN(f)) rounds e^(g_0 ln f_0) and sums LN f's
 coefficients, growing like (f_1/f_0)^k, that cancel to the answer. The exponent starts at 0, 1 or 2.
 
-FIXED holds the issue's formulas; the rest are drawn from SEED, each coefficient a double of at most 15 significant
+FIXED holds the issue's formulas and a coefficient close to the correction's cutoff; the rest are drawn from SEED, each coefficient a double of at most 15 significant
 digits, so the formula's literals are exactly those doubles. Each series is worked in mpmath at PRECISION_DIGITS digits
 as exp(g*ln f) by the truncated-series recurrences for ln and exp; a coefficient outside the normal doubles is written as
 null (the test checks only the cases whose every coefficient is a normal double).
@@ -36,6 +36,8 @@ FIXED = [
     ([1e-100, 1.0], [2.0, 1.0], 3),
     ([1e-100, 1.0], [1.0, -200.0], 3),
     ([5.1193634140970e-100, 7.15215273874218], [1.0, -214.023590103174], 3),
+    # A plain coefficient just past the cutoff near the subnormal grid, where the cutoff times the coefficient rounds up.
+    ([1.0, 4.05108737057e-152], [1.0, 5.7746620644928e-157], 2),
 ]
 
 

@@ -91,7 +91,7 @@ export function recoveredVariablePower(base: Series, exponent: Series): Series |
   return answer.every(Number.isFinite) ? answer : null;
 }
 
-// The factored route holds each coefficient it answers within 2^-40 of itself, so a plain one farther than twice that is off.
+// Twice the factored route's 2^-40 bound; a difference is divided by it, exactly, as a product could round on the subnormal grid.
 const SHOWN_WRONG = 2 ** -39;
 
 /** f^g by the factored route where it vouches for every coefficient and shows one of the plain route's (`plain`) off by
@@ -99,7 +99,7 @@ const SHOWN_WRONG = 2 ** -39;
 export function correctedVariablePower(base: Series, exponent: Series, plain: Series): Series | null {
   const factored = recoveredVariablePower(base, exponent);
   if (factored === null) return null;
-  const shownWrong = (value: number, k: number): boolean => !(Math.abs(value - at(factored, k)) <= SHOWN_WRONG * Math.abs(at(factored, k)));
+  const shownWrong = (value: number, k: number): boolean => !(Math.abs(value - at(factored, k)) / SHOWN_WRONG <= Math.abs(at(factored, k)));
   return plain.some(shownWrong) ? factored : null;
 }
 

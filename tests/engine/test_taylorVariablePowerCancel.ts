@@ -7,7 +7,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { correctedVariablePower } from "../../src/engine/functions/taylor-variable-power-math.ts";
+import { correctedVariablePower, recoveredVariablePower } from "../../src/engine/functions/taylor-variable-power-math.ts";
 import { power } from "../../src/engine/functions/taylor-rules.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { describeReference, pandasReference } from "./pandasReference.ts";
@@ -29,6 +29,9 @@ const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 300;
 // The factored route answers a coefficient only within 2^-40 of itself, before its final rounding.
 const RELATIVE_TOLERANCE = 2 ** -40;
+// The correction's cutoff, twice the factored route's bound.
+const SHOWN_WRONG = 2 ** -39;
+const MOST_KEPT = 0.9;
 const BOTH_VARYING = { base: false, exponent: false };
 const START_POWERS = [0, 1, 2];
 const LONGEST = 6;
@@ -59,12 +62,24 @@ describe("TAYLOR's correction of a variable power, and where it stops", () => {
     assert.deepEqual(answer, [4.99999999999989e-201, 9.99999999999978e-101, 0.49999999999998895, 0]);
   });
 
-  it(`leaves an ordinary series' plain coefficients alone (seed ${SEED})`, () => {
+  it("keeps the plain coefficients bit for bit where the factored route agrees with them", () => {
+    const plain = power([1e-100, 1, 0], [2, 1, 0], BOTH_VARYING);
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,POWER(1E-100+x,2+x)),0,2)", [[0]]), plain);
+  });
+
+  it(`answers an ordinary series from the factored route only where that route shows the plain one off (seed ${SEED})`, () => {
+    const kept = { count: 0 };
     forTrials(SEED, TRIALS, (random) => {
       const [base, exponent] = drawnPower(random, 2 + Math.floor(random() * (LONGEST - 1)));
-      const plain = power(base, exponent, BOTH_VARYING);
-      assert.ok(Array.isArray(plain) && correctedVariablePower(base, exponent, plain) === null, `seed ${SEED}: ${JSON.stringify([base, exponent])}`);
+      const [plain, factored] = [power(base, exponent, BOTH_VARYING), recoveredVariablePower(base, exponent)];
+      assert.ok(Array.isArray(plain), `seed ${SEED}: ${JSON.stringify([base, exponent])}`);
+      const agrees =
+        factored === null || plain.every((value, k) => Math.abs(value - (factored[k] ?? Number.NaN)) / SHOWN_WRONG <= Math.abs(factored[k] ?? Number.NaN));
+      assert.deepEqual(correctedVariablePower(base, exponent, plain), agrees ? null : factored, `seed ${SEED}: ${JSON.stringify([base, exponent])}`);
+      kept.count += agrees ? 1 : 0;
     });
+    // Where the plain route does not cancel, the correction must stay the exception.
+    assert.ok(kept.count >= MOST_KEPT * TRIALS, `seed ${SEED}: kept ${kept.count} of ${TRIALS}`);
   });
 });
 
