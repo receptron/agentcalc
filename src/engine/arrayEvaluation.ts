@@ -216,20 +216,14 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
-  const tables = tablesDrawnLast(operands, context, errors);
+  const tables = tablesInWrittenOrder(operands, context, errors);
   noteDirectOperands(formula, operands, valuesOf(tables), context.currentCell);
   return evaluateOverTables(formula, operands, tables, context);
 }
 
-/** Each operand's table, a spread draw read after every other, as each element would read it after the tables. */
-function tablesDrawnLast(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] {
-  const tables: OperandTable[] = [];
-  const drawnLast = [...operands.entries()].sort(([, first], [, second]) => Number(first.spreadDraw === true) - Number(second.spreadDraw === true));
-  drawnLast.forEach(([index, operand]) => {
-    tables[index] = operandTable(operand, context, errors);
-  });
-  return tables;
-}
+/** Each operand's table, read in written order, a spread draw at its own place as the same draws bound by LET are. */
+const tablesInWrittenOrder = (operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements): OperandTable[] =>
+  operands.map((operand) => operandTable(operand, context, errors));
 
 /** Each call operand's value as its call answered it: a one-cell array as that table, so it is handed back as one. */
 const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] =>
