@@ -81,6 +81,12 @@ describe("TAYLOR of a variable power whose start is below the normal doubles (#5
     assert.equal(underflowedVariablePower([1e-200, 1], [1e300, 1]), null);
   });
 
+  // 1.5^−1900's exponential, e^(−1900·ln 1.5), is itself below the doubles, so its bound would vouch for an exact 0.
+  it("declines a start whose exponential is no normal double, leaving the plain #NUM!", () => {
+    assert.equal(underflowedVariablePower([1.5, 1e308, 0, 0], [-1900, 1, 0, 0]), null);
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1.5+1E308*x)^(-1900+x)),0,3)", [[0]]), ["#NUM!"]);
+  });
+
   // The first's slope cancels on the route, so its bound does not vouch for it; the second's x² is past the largest double.
   it("declines a series the route cannot vouch for or that leaves the doubles", () => {
     assert.equal(underflowedVariablePower([1e-310, 7.13801378828152e-307], [1, 10]), null);
