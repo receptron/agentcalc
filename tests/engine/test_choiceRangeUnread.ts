@@ -34,7 +34,7 @@ describe("a drawn choice ending a range that is never read", () => {
     );
   });
 
-  it("answers as main does where its range is read: an empty place the function drops, a calculation, a signed group, an intersection, a reference call", () => {
+  it("answers as main does where its range is read: an empty place the function drops, a calculation, a signed group, an intersection, a reference call anywhere in the formula", () => {
     const READ_CHOICE = "IF(RAND()>0.5,A1,A2)";
     const cases: [string, { answer: unknown; draws: number }][] = [
       [`SUM(ABS(${READ_CHOICE}:A3,))+RAND()`, { answer: 32.8, draws: 2 }],
@@ -43,6 +43,11 @@ describe("a drawn choice ending a range that is never read", () => {
       ["COUNTA((+A1:A2):IF(TRUE,A2,A1))", { answer: 2, draws: 0 }],
       ["COUNTA(A2 (IF(TRUE,A2,A1):A3))", { answer: 2, draws: 0 }],
       ["COUNT(OFFSET(IF(TRUE,A2,A1):A3))", { answer: 0, draws: 0 }],
+      ["COUNT(OFFSET(5:IF(TRUE,A2,A1),0,0))", { answer: 0, draws: 0 }],
+      ["COUNT(OFFSET(PI(IF(TRUE,A2,A1):A3)))", { answer: 0, draws: 0 }],
+      ["COUNT(BOGUS(IF(TRUE,A2,A1):A3),A1:OFFSET(A1,1,0))", { answer: 2, draws: 0 }],
+      ["COUNT(BOGUS(IF(TRUE,A2,A1):A3),INDEX(A1:A2,1):A2)", { answer: 2, draws: 0 }],
+      [`COUNT(5:${READ_CHOICE}:A3,A1:OFFSET(A1,1,0))+RAND()`, { answer: 2.8, draws: 2 }],
     ];
     cases.forEach(([formula, expected]) =>
       assert.deepEqual(
@@ -54,7 +59,7 @@ describe("a drawn choice ending a range that is never read", () => {
   });
 });
 
-const READS: ReadsArguments = (name, writtenArgs) => !(name === "BOGUS" || name === "OFFSET" || (name === "PI" && writtenArgs.length > 0));
+const READS: ReadsArguments = (name, writtenArgs) => !(name === "BOGUS" || (name === "PI" && writtenArgs.length > 0));
 const endAt = (text: string): number => text.indexOf("C");
 
 describe("rangeEndUnread", () => {
@@ -77,7 +82,6 @@ describe("rangeEndUnread", () => {
       "BOGUS (C:A3)",
       "税BOGUS(C:A3)",
       "Sheet1!BOGUS(C:A3)",
-      "OFFSET(C:A3)",
       "SUM((1+1):C)",
       "SUM((+A1:A2):C)",
       "C:A3",

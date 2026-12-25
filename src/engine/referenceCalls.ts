@@ -575,8 +575,10 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
  *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
  *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
  *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
-const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && readsCallsAhead(formula, blanked);
+const readsAheadBesideChoice = (formula: string, blanked: string): boolean => namesReferenceCall(formula) && readsCallsAhead(formula, blanked);
+
+/** Whether `formula` names a call resolveReferenceCalls reads ahead: OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY or INDEX. */
+export const namesReferenceCall = (formula: string): boolean => NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula);
 
 const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
 

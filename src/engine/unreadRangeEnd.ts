@@ -17,7 +17,6 @@ export type ReadsArguments = (name: string, writtenArgs: readonly string[]) => b
 
 // Only these forms skip the read-ahead; any other keeps it, drawing as before rather than answering differently.
 const CALL_NAME_BEFORE = /[A-Za-z_][\w.]*$/;
-const REFERENCE_CALLS: ReadonlySet<string> = new Set(["OFFSET", "INDIRECT", "TRIMRANGE", "ANCHORARRAY"]);
 const QUALIFIERS = new Set(["!", "$", "'"]);
 const DECIDING_KINDS: ReadonlySet<string> = new Set(["literal", "error"]);
 
@@ -40,7 +39,7 @@ function refusableCallName(blanked: string, open: number): string | undefined {
   if (name === undefined) return undefined;
   const start = open - name.length;
   const standsAlone = !followsNameCharacter(blanked, start) && !QUALIFIERS.has(characterBefore(blanked, start));
-  return standsAlone && !REFERENCE_CALLS.has(name.toUpperCase()) ? name.toUpperCase() : undefined;
+  return standsAlone ? name.toUpperCase() : undefined;
 }
 
 /** The offsets, in UTF-16 code units as `at` is, of the `(` brackets still open at `at`, outermost first. */

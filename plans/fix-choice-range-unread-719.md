@@ -14,9 +14,11 @@ operand that already decides the range (an error, a number, text or a calculatio
 only; any other form keeps the read-ahead, so it draws as on main rather than answering differently:
 
 - a call holding the place is refused before reading its arguments, where the call is an ASCII name written against
-  its bracket, standing alone (no name character, sheet qualifier or `$` before it), and is no reference call
-  (OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, which `resolveReferenceCalls` reads with refusals of its own);
-- the place starts an operand of a range chain whose deciding operand, a value or an error, ends before it.
+  its bracket, standing alone (no name character, sheet qualifier or `$` before it);
+- the place starts an operand of a range chain whose deciding operand, a value or an error, ends before it;
+
+both only in a formula naming no call `resolveReferenceCalls` reads ahead (OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY,
+INDEX): a choice left written there vetoes that read-ahead for the whole formula, changing a sibling's answer.
 
 Which calls read their arguments is injected: the evaluator answers a registered function taking its written arguments
 as it counts them (an empty place it drops; one it refuses counts as read), or any name a LET, a LAMBDA or a defined
@@ -33,7 +35,7 @@ an unread end as written, beside the existing `insidePieceByPieceCall` gate.
 
 ## Left for #757
 
-Each keeps main's read-ahead, so no answer changes: an unknown call where the formula holds any LET or LAMBDA, a
+Each keeps main's read-ahead, so no answer changes against main: an unknown call where the formula holds any LET or LAMBDA, a
 deciding operand in an inner chain, a deciding operand after an unresolved call, an empty place refused before the
-range, a calculation deciding the chain, a call name that is not ASCII or not written against its bracket, and a
-reference call.
+range, a calculation deciding the chain, a call name that is not ASCII or not written against its bracket, and any
+shape in a formula naming a reference call or INDEX.

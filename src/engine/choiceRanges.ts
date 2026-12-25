@@ -15,6 +15,7 @@ import {
   holdsHeldReferenceCall,
   indexCallReference,
   joinedAtRangeOperator,
+  namesReferenceCall,
   readsReferenceCallsAhead,
   referenceCallAnswer,
 } from "./referenceCalls";
@@ -96,7 +97,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, gates: ResolvingGates
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
-  if (insidePieceByPieceCall(blanked, start) || rangeEndUnread(text, start, gates.readsArguments)) return text;
+  if (insidePieceByPieceCall(blanked, start) || (gates.mayLeaveUnread && rangeEndUnread(text, start, gates.readsArguments))) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && gates.isBracketed()) return text;
   const cell = chosenCell(call, caughtEvaluate(context), context, readAhead(text, blanked, start, close, match[0]));
@@ -104,10 +105,12 @@ function resolvedAt(text: string, match: RegExpMatchArray, gates: ResolvingGates
 }
 
 /** What decides whether a choosing call beside `:` is read ahead, besides its place: whether the formula holds a
- *  bracketed range operand, and which calls read their arguments (`rangeEndUnread`). */
+ *  bracketed range operand, which calls read their arguments (`rangeEndUnread`), and whether a choice at an unread end
+ *  may be left written: not where the formula names a reference call, whose read-ahead a choice left in it vetoes. */
 interface ResolvingGates {
   isBracketed: () => boolean;
   readsArguments: ReadsArguments;
+  mayLeaveUnread: boolean;
 }
 
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
@@ -117,6 +120,7 @@ export function resolveChoiceRanges(formula: string, context: EvaluatorContext, 
   const known: { bracketed?: boolean } = {};
   // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
   const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, { isBracketed, readsArguments }, context), formula);
+  const mayLeaveUnread = !namesReferenceCall(formula);
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, { isBracketed, readsArguments, mayLeaveUnread }, context), formula);
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }
