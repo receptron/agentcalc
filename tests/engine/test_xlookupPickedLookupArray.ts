@@ -47,7 +47,19 @@ const MISSING_BESIDE = [
 ];
 const AGGREGATES = ["SUM", "AVERAGE", "MIN", "MAX", "PRODUCT"];
 
-const WRAPPERS = ["%", "IF(TRUE,%)", "(%)", "((%))", "CHOOSE(1,%)", "CHOOSE(2,0,%)", "IF(FALSE,0,%)", "IF(1,%)", "if(0.0,0,%)", "IF(true,CHOOSE(1,(%)),0)"];
+const WRAPPERS = [
+  "%",
+  "IF(TRUE,%)",
+  "(%)",
+  "((%))",
+  "CHOOSE(1,%)",
+  "CHOOSE(2,0,%)",
+  "IF(FALSE,0,%)",
+  "IF(1,%)",
+  "if(0.0,0,%)",
+  "IF(true,CHOOSE(1,(%)),0)",
+  "CHOOSE(01,%)",
+];
 const LOOKED_UP: readonly (readonly [string, string])[] = [
   ["A1:A4", "B1:B4"],
   ["S!A1:A4", "S!B1:B4"],
@@ -96,6 +108,12 @@ describe("an aggregate over XLOOKUP whose lookup array wraps a reference", () =>
     const call = 'XLOOKUP(1,IF(TRUE,A1,INDIRECT("S!A1")),C1,99)';
     const forms = [`=${call}`, `=COUNTA(${call})`, `=COUNTBLANK(${call})`, `=ROW(${call})`, `=ISREF(${call})`];
     assert.deepEqual(answersOnS(forms), [0, 0, 1, 1, true]);
+  });
+
+  it("reads a subnormal IF condition as FALSE, as IF does", () => {
+    const call = `XLOOKUP("x",IF(0.${"0".repeat(310)}1,A1,A2),B1,99+0*LEN(SPARKLINE({1,2})))`;
+    assert.deepEqual(answersOnS([`=${call}`, `=SUM(${call})`, `=AVERAGE(${call})`]), [10, 10, 10]);
+    assert.equal(callsOf("SPARKLINE", `=SUM(${call})`), callsOf("SPARKLINE", `=${call}`));
   });
 
   it("keeps the cell picked beside an unused branch on a missing sheet for a function reading the reference", () => {

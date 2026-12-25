@@ -25,6 +25,9 @@ describe("literallyChosenReference", () => {
       ["CHOOSE(2,A1,(B1:B4),C1)", "B1:B4"],
       ["IF(TRUE,CHOOSE(1,IF(FALSE,0,(D1))),0)", "D1"],
       ["IF(TRUE,A1,Missing!A1:A2)", "A1"],
+      ["CHOOSE(01,A1,B1)", "A1"],
+      ["CHOOSE(002,A1,B1)", "B1"],
+      [`IF(0.${"0".repeat(310)}1,A2,A1)`, "A1"],
     ];
     cases.forEach(([text, reference]) => assert.equal(chosen(text), reference, text));
   });
@@ -44,6 +47,7 @@ describe("literallyChosenReference", () => {
       "IF(TRUE,B1,C1,D1)",
       "CHOOSE(1.5,B1,C1)",
       "CHOOSE(0,B1)",
+      "CHOOSE(00,B1)",
       "CHOOSE(3,B1,C1)",
       `CHOOSE(1,${Array.from({ length: 255 }, () => "B1").join(",")})`,
       "IFERROR(1/0,B1)",
@@ -52,6 +56,8 @@ describe("literallyChosenReference", () => {
       "SWITCH(1,1,B1)",
       "A1#",
       "XFE1",
+      "'S:T'!A1",
+      "S:T!A1",
       "A0",
       "(A1,B1)",
       "A1:B2 B1:C3",

@@ -11,9 +11,10 @@ as the next larger value. The cross-sheet split the issue first listed (`#REF!` 
 ## Change
 
 `literalChoice.ts` `literallyChosenReference` reads, from the text alone, the one reference a lookup array names through
-what needs no calculation to decide: brackets, IF whose condition is a written TRUE, FALSE or unsigned finite decimal,
-and CHOOSE whose index is a written positive integer, each call taking its registered argument count. It ends only at
-one reference on Excel's grid. `xlookup.ts` `searchedLookupArray` searches that reference in place of the wrapper.
+what needs no calculation to decide: brackets, IF whose condition is a written TRUE, FALSE or unsigned finite decimal
+(read by the engine's own truth test, so a subnormal is FALSE), and CHOOSE whose index is written digits naming a
+choice, each call taking its registered argument count. It ends only at
+one reference on one sheet and on Excel's grid. `xlookup.ts` `searchedLookupArray` searches that reference in place of the wrapper.
 Anything else, and a lookup array writing a missing sheet anywhere (an unused branch on one is still read by the call
 alone), is searched as written, as on main. The picker calculates nothing it did not calculate before.
 
