@@ -11,7 +11,8 @@ FALSE where `LET` binding the decider answers TRUE. IFS, CHOOSE and SWITCH the s
 
 `decisionShaped` requires the conditions and cases (the arguments that are not answers) to answer alike, no longer
 every answer. Where an answer may answer anew, each answer must draw nothing when read again (`readsTheClock`): left
-empty, a single value written (a number, a text, a logical, a cell on the grid) or `NOW()` or `TODAY()`. Such a choice
+empty, a single value written (a number, a text, a logical, a cell on the grid) or `NOW()` or `TODAY()`, and its decider must write no union (`LET` probes a union and reads the decider again, a held
+decider is read once). Such a choice
 is held as any other: its decider is drawn once, ahead, and the call is read with the held value in its place
 (`decidedBy`), which is the call `LET` binding the decider reads.
 
@@ -23,8 +24,8 @@ paths, so those choices are read as before and #693 stays open for them.
 
 Such a choice was not held before, so `decisionSpans` keeps the spans found with clock answers allowed only where every
 span is one the strict form holds, or where they include every span the strict form holds (`keepsEvery`: a choice newly
-held inside a held decider would replace it) and the formula with its held spans written as 0 draws nothing else (a
-newly held decider would be drawn ahead of that draw). Otherwise it scans again with answers required to answer alike
+held inside a held decider would replace it) and the formula with its held spans written as 0 has nothing else that may
+answer anew, a draw or a clock (a newly held decider would be drawn ahead of that draw). Otherwise it scans again with answers required to answer alike
 (`spansIn`'s `volatileAnswers`), which gives main's spans. `drawnDecision` checks its decider for decisions in that
 strict form.
 

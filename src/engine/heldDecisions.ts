@@ -22,6 +22,7 @@ import { isOnExcelGrid } from "./excelGrid";
 import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
 import { splitSheetReference } from "./sheetReference";
+import { writesUnion } from "./unionArguments";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -120,7 +121,8 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   // A held call may be probed and spread before it is read: an answer read more than once must not draw.
-  if (!answers.every(alike) && !answers.every(readsTheClock)) return null;
+  // LET probes a decider writing a union and reads it again; a held decider is read once, so it would draw otherwise.
+  if (!answers.every(alike) && (!answers.every(readsTheClock) || writesUnion(decider))) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
 }
@@ -190,7 +192,7 @@ export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (loose.every(({ start, end }) => decisionShaped(formula.slice(start, end), reader, false) !== null)) return held;
   const strict = spansIn(formula, reader, 0, false);
   // A choice with an answer that may answer anew was not held before: it adds to the holds only where it displaces
-  // none and nothing else in the formula draws.
+  // none and nothing else in the formula may answer anew (a draw or a clock).
   return keepsEvery(loose, strict) && drawsNothing(masked(formula, held), reader) ? held : withLeadingDraw(formula, strict, reader);
 }
 

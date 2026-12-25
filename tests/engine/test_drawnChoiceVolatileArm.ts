@@ -76,6 +76,7 @@ describe("the spans held with an answer that reads the clock", () => {
     [
       ["ISBLANK(IF(RANDBETWEEN(1,1),A11,NOW()))", ["IF(RANDBETWEEN(1,1),A11,NOW())"]],
       ["CHOOSE(RAND()+1,,A1,TODAY())", ["CHOOSE(RAND()+1,,A1,TODAY())"]],
+      ['CHOOSE(RAND()+1,A11,1,TRUE,"x",NOW())', ['CHOOSE(RAND()+1,A11,1,TRUE,"x",NOW())']],
       ["SUM(RAND(),ISBLANK(IF(RAND()<0.5,A11,NOW())))", ["RAND()", "IF(RAND()<0.5,A11,NOW())"]],
     ].forEach(([formula = "", spans]) => assert.deepEqual(spanTexts(String(formula), READER), spans, String(formula)));
   });
@@ -88,7 +89,14 @@ describe("the spans held with an answer that reads the clock", () => {
     assert.deepEqual(measured("SUM(IF(IF(RAND()>2,A1,NOW())>0.7,A1,A2),IF(RAND()>0.7,B1,B3))").slice(1), [3, 2]);
   });
 
-  it("hold nothing where another draw is left, as before", () => {
+  it("hold nothing where the decider may write a union, as before", () => {
+    const formula = "SUM(IF(IF(RAND()<0.5,1,(A1,B1)),A1,TODAY()),IF(RAND()<0.7,B1,B3))";
+    assert.deepEqual(spanTexts(formula, READER), ["IF(RAND()<0.7,B1,B3)"]);
+    assert.deepEqual(measured(formula).slice(1), ["#VALUE!", 3]);
+  });
+
+  it("hold nothing where another draw or clock is left, as before", () => {
+    assert.deepEqual(spanTexts("IF(RAND()<2,A11,TODAY())+NOW()", READER), []);
     const formula = "SUM(1+RAND(),ISBLANK(IF(RAND()<0.5,A11,NOW())))";
     assert.deepEqual(spanTexts(formula, READER), []);
     assert.deepEqual(measured(formula), measured("LET(a,1+RAND(),t,RAND()<0.5,SUM(a,ISBLANK(IF(t,A11,NOW()))))"));
@@ -101,8 +109,11 @@ describe("the spans held with an answer that reads the clock", () => {
   });
 
   it("hold nothing with an answer that draws, as before", () => {
-    ["ISBLANK(IF(RANDBETWEEN(1,1),A11,RAND()))", "IF(RAND()<2,A1,RANDBETWEEN(1,2))", "ISBLANK(IF(RAND()<2,A11,NOW()+RAND()))"].forEach((formula) =>
-      assert.deepEqual(spanTexts(formula, READER), [], formula),
-    );
+    [
+      "ISBLANK(IF(RANDBETWEEN(1,1),A11,RAND()))",
+      "IF(RAND()<2,A1,RANDBETWEEN(1,2))",
+      "ISBLANK(IF(RAND()<2,A11,NOW()+RAND()))",
+      "IF(RAND()<2,A11,NOW(1))",
+    ].forEach((formula) => assert.deepEqual(spanTexts(formula, READER), [], formula));
   });
 });
