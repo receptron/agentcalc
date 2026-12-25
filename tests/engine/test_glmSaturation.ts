@@ -34,6 +34,9 @@ describe("saturatedExactly", () => {
     assert.equal(saturatedExactly({ successes: [], trials: [], columns: [], exponents: [] }, []), true);
     assert.equal(saturatedExactly({ successes: [1], trials: [], columns: [[1]], exponents: [0] }, [1]), false);
     assert.equal(saturatedExactly({ successes: [Number.NaN], trials: [2], columns: [[1]], exponents: [0] }, [0.5]), false);
+    assert.equal(saturatedExactly({ successes: [-1, 3], trials: [2, 2], columns: [[1, 1]], exponents: [0] }, [0.5]), false);
+    assert.equal(saturatedExactly({ successes: [3, -1], trials: [2, 2], columns: [[1, 1]], exponents: [0] }, [0.5]), false);
+    assert.equal(saturatedExactly({ successes: [0, 2], trials: [0, 4], columns: [[1, 1]], exponents: [0] }, [0.5]), false);
     assert.equal(saturatedExactly({ successes: [1], trials: [2], columns: [[Number.POSITIVE_INFINITY]], exponents: [0] }, [0]), false);
   });
 

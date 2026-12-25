@@ -35,9 +35,12 @@ function predictorUnits({ columns, exponents }: SaturationData, beta: readonly n
 
 const allFinite = (values: readonly number[]): boolean => values.every(Number.isFinite);
 
-/** Whether every number is finite, with one trials entry per row and one coefficient per column. */
+/** Whether every number is finite, each row's successes within its positive trials, with one coefficient per column. */
 const wellFormed = ({ successes, trials, columns }: SaturationData, beta: readonly number[]): boolean =>
-  trials.length === successes.length && beta.length === columns.length && [successes, trials, beta, ...columns].every(allFinite);
+  trials.length === successes.length &&
+  beta.length === columns.length &&
+  [successes, trials, beta, ...columns].every(allFinite) &&
+  successes.every((count, row) => count >= 0 && count <= (trials[row] ?? 0) && (trials[row] ?? 0) > 0);
 
 /** Whether beta gives every group of rows sharing a design row its share exactly, strictly between none and all of
  *  its trials. */

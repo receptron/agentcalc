@@ -19,7 +19,9 @@ share inside the range that maximum is interior, so no rounded check is needed o
 What may be accepted is one permitted case: a coefficient vector that is exactly the saturated fit over the user's
 own numbers (`saturatedExactly`, `glm-saturation-math.ts`). For each group of rows sharing a supplied design row, the
 supplied successes must equal the group's trials times x·beta, in exact rational arithmetic on the supplied successes,
-trials and design (beta read in the scaled columns' units), and lie strictly between none and all of the trials.
+trials and design (beta read in the scaled columns' units), and lie strictly between none and all of the trials;
+every count must be within its positive trials. The certificate is about the coefficients in the scaled columns'
+units: restoring a column's units may round one again on output, as for every fit.
 `saturatedCandidate` tries beta and, with a constant column, beta with only its constant kept: when every group's
 share is the same, the settled slope can round away from 0. `glm.ts` sets `saturatedNear` for a binomial identity
 fit only.

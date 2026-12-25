@@ -79,8 +79,17 @@ const hiddenScoreRows = (scale: number): number[][] => [
   [5, TINY_X, scale, 8],
   [3, TINY_X, -scale, 8],
 ];
+// Codex's rows with −m and m successes beside the tiny x, whose shares divide to −0 and cancel in a group total.
+const NEGATIVE_COUNT_ROWS = (tiny: number): number[][] => [
+  [-tiny, TINY_X, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, HUGE_TRIALS],
+  [tiny, TINY_X, 1],
+  [1, TINY_X, 1],
+  [1, 1.5, 2],
+  [1, 1.5, 2],
+];
 const twoColumnFormula = (rows: number): string => `=GLM(A1:A${rows},B1:C${rows},"binomial","identity",,,,D1:D${rows})`;
-// Main's polished intercept for POLISHED_ROWS, which the merged check must not cut short.
+// Main's polished intercept for POLISHED_ROWS, which the saturation fallback must not cut short.
 const POLISHED_INTERCEPT = 7.237488871900438e-16;
 // #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
 const SCALES = [1, 3, 1e-6, 1e6];
@@ -567,6 +576,13 @@ describe("GLM's interior check over repeated rows whose scores cancel", () => {
       const scaledError = typeof slopeError === "number" ? slopeError * scale : Number.NaN;
       assert.ok(Math.abs(scaledError - 1 / 6) <= CANCELLING_SCORE_TOLERANCE, `at ${scale}: ${scaledError}`);
     });
+  });
+
+  it("keeps #NUM! for a negative count a division rounds to −0, and fits the same rows with both counts 0", () => {
+    const formula = '=GLM(A1:A6,B1:B6,"binomial","identity",,,,C1:C6)';
+    assert.equal(spilledBeside(formula, NEGATIVE_COUNT_ROWS(Number.MIN_VALUE))[0]?.[0], "#NUM!");
+    const control = spilledBeside(formula, NEGATIVE_COUNT_ROWS(0));
+    assert.deepEqual([control[1]?.[1], control[2]?.[1]], [0.5, 0], JSON.stringify(control[0]));
   });
 
   it("fits them with a balanced row more whose group's trials no double holds", () => {
