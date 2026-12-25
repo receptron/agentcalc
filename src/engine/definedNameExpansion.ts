@@ -7,6 +7,8 @@
 
 import { isOther, isWhitespace, lastSolidIndex, nextSolidToken, type FormulaToken } from "./formulaTokens";
 import { startsColumnRange } from "./sheetlessReferences";
+import { isSoleReference } from "./spillCandidate";
+import { stripOuterParens } from "./outerParens";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
 import { CELL_FORM, EVALUATOR_FORM, type TextForm } from "./textForm";
@@ -107,7 +109,8 @@ function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
   const text = expandedDefinition(defined, expansion);
   const lambda = isLambdaBody(text) ? parseLambda(text, expansion.form) : null;
   if (lambda !== null) return { name: defined.name, lambda, keepsLineRanges: true };
-  return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name), keepsLineRanges: true };
+  const keepsCalls = expansion.scope.isFunctionName(defined.name);
+  return { name: defined.name, text: `(${text})`, keepsCalls, standsForReference: isSoleReference(stripOuterParens(text)), keepsLineRanges: true };
 }
 
 /** In a definition, each spelling another scope defines that the definition's own does not: undefined there, #NAME?,
