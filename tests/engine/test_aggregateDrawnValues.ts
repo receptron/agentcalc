@@ -132,7 +132,14 @@ describe("letBoundParts", () => {
     assert.deepEqual(letBoundParts("LET(x,RAND(),LOG10(x))"), ["RAND()", "LOG10(0)"]);
     assert.deepEqual(letBoundParts('LET(x,1,RAND()+x&"x""y")'), ["1", 'RAND()+0&"x""y"']);
     assert.equal(letBoundParts('LET(x,RAND(),""INDIRECT("A1"))'), null);
-    ["LET(x,SUM(1),sum,RAND(),x+sum)", "LET(x,RAND(),IFERROR(SUM (1),x))", "LET (x,RAND(),x)"].forEach((text) => assert.equal(letBoundParts(text), null, text));
+    [
+      "LET(x,SUM(1),sum,RAND(),x+sum)",
+      "LET(sum,RAND(),SUM(1))",
+      "LET(x,RAND(),TRUE(1)+x)",
+      "LET(x,RAND(),x+y)",
+      "LET(x,RAND(),IFERROR(SUM (1),x))",
+      "LET (x,RAND(),x)",
+    ].forEach((text) => assert.equal(letBoundParts(text), null, text));
     const longName = "a".repeat(LONG_NAME_LENGTH);
     assert.deepEqual(letBoundParts(`LET(${longName},RAND(),2)`), ["RAND()", "2"]);
     assert.deepEqual(letBoundParts("LET(x,1,y,TRUE,x+y*{1;2})"), ["1", "TRUE", "0+0*{1;2}"]);

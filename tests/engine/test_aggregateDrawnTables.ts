@@ -209,6 +209,7 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
       ["LET(x,LOG10(1),x+RAND())", 12.8],
       ["LET(x,RAND(),IFERROR(SUM (1),x))", 12.8],
       ['LET(x,RAND(),INDIRECT(IF(x<0.5,"A1","A2")))', 23],
+      ["LET(sum,RAND(),SUM(1))", "#VALUE!"],
     ].forEach(([argument = "", expected = 0]) =>
       assert.deepEqual(
         withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,${argument})`)),
