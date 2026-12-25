@@ -121,8 +121,20 @@ describe("the spans held with an answer that reads the clock, where they would r
       assert.deepEqual(measured(formula).slice(1), [24, 3], formula);
     });
   });
+});
+
+describe("the spans held with an answer that reads the clock, where the evaluator rewrites the formula", () => {
+  it("hold only main's spans where a range chain is written", () => {
+    [
+      ["LET(x,A1,SUM(IF(IF(RAND()<0.9,1,(x:B1:C1,B1)),A1,TODAY()),IF(RAND()<0.7,B1,B3)))", [3, 2]],
+      ["LET(x,A1,SUM(IF(RAND()<2,A1,TODAY()),IF(IF(RAND()<0.9,1,(x:B1:C1,B1)),A1,A2),IF(RAND()<0.5,B1,B3)))", [24, 3]],
+    ].forEach(([formula = "", expected]) => assert.deepEqual(measured(String(formula)).slice(1), expected, String(formula)));
+    assert.deepEqual(spanTexts("SUM(IF(RAND()<2,A11,TODAY()),A1:B1:C1)", READER), []);
+  });
 
   it("hold only main's spans where a unary plus is written", () => {
+    assert.deepEqual(spanTexts("SUM(+1,IF(RAND()<2,A11,TODAY()))", READER), []);
+    assert.deepEqual(spanTexts("SUM(1,IF(RAND()<2,A11,TODAY()))", READER), ["IF(RAND()<2,A11,TODAY())"]);
     const blank = "ISBLANK(IF(RAND()<2,+A11,TODAY()))";
     [
       [`SUM(--ISBLANK(IF(${blank},A11,NOW())),IF(RAND()<0.7,B1,B3))`, "IF(RAND()<0.7,B1,B3)", 2],
