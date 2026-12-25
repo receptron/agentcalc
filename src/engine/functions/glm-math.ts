@@ -413,7 +413,9 @@ function improvingMove(
 function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: number): Read<number[]> {
   const { observed } = model;
   if (observed === undefined) return beta;
-  const { accepted, step } = observedCheck(data, model, observed, beta);
+  const { accepted: acceptedRowwise, step } = observedCheck(data, model, observed, beta);
+  // Repeated rows' large scores can cancel exactly while their rounding bound does not; merged, those scores never form.
+  const accepted = acceptedRowwise || (step !== null && observedCheck(mergedRows(data.ys, data.weights, data.design), model, observed, beta).accepted);
   // An accepted fit's correction is within a small share of its room, so one more full step settles it to rounding.
   if (accepted) return (step === null ? null : improvingMove(data, model, observed, beta, step, 0)) ?? beta;
   if (step === null || remaining === 0) return NUM_ERROR;

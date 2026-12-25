@@ -15,6 +15,17 @@ const CANCELLING_OUTCOMES = [1e300, 1, -1e300];
 const BINOMIAL_SHARES = [0.5, 0.25];
 const BINOMIAL_TRIALS = [2, 4];
 // #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
+// #649's rows (successes, x, trials): two of 2^220 trials at a tiny x whose scores cancel, and two of 2 at 1.5.
+const HUGE_TRIALS = 2 ** 220;
+const TINY_X = 1.2 * 2 ** -110;
+const CANCELLING_SCORE_ROWS = [
+  [0, TINY_X, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, HUGE_TRIALS],
+  [1, 1.5, 2],
+  [1, 1.5, 2],
+];
+const CANCELLING_SCORE_SCALES = [1, 13, 3, 1e-6];
+const CANCELLING_SCORE_TOLERANCE = 1e-12;
 const SCALES = [1, 3, 1e-6, 1e6];
 const ZERO_MEAN_GROUP = [-1, 1];
 const POSITIVE_GROUP = [-1, 1.5];
@@ -484,6 +495,20 @@ describe("GLM's fits whose sums pass the largest double", () => {
       ).slice(1, 3);
       const mean = (NEAR_MAX_COUNTS[1] ?? 0) / scale;
       assert.ok(isNear(coefficient, mean) && isNear(error, Math.sqrt(mean / scale / NEAR_MAX_COUNTS.length)), `${scale}: ${coefficient}, ${error}`);
+    });
+  });
+});
+
+describe("GLM's interior check over repeated rows whose scores cancel", () => {
+  it("fits rows of 2^220 trials beside a design spanning 2^110 in any units of x", () => {
+    const formula = '=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)';
+    CANCELLING_SCORE_SCALES.forEach((scale) => {
+      const rows = CANCELLING_SCORE_ROWS.map(([successes = 0, x = 0, trials = 0]) => [successes, x * scale, trials]);
+      const table = spilledBeside(formula, rows);
+      const [constant, slope, slopeError] = [table[1]?.[1], table[2]?.[1], table[2]?.[2]];
+      assert.deepEqual([constant, slope], [0.5, 0], `at ${scale}: ${JSON.stringify(table[0])}`);
+      const scaledError = typeof slopeError === "number" ? slopeError * scale : Number.NaN;
+      assert.ok(Math.abs(scaledError - 1 / 6) <= CANCELLING_SCORE_TOLERANCE, `at ${scale}: ${scaledError}`);
     });
   });
 });
