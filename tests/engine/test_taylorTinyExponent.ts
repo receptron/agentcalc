@@ -119,7 +119,6 @@ describe("where a weight is lost, every order is answered correctly rounded", ()
   });
 });
 
-// Each plain value below is also within 2^−40 of the exact series, which a power is checked against (keptOrExact).
 describe("the plain recurrence answers wherever its weights keep their precision and its range and product checks pass", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones and no step leaves the range", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
@@ -132,7 +131,7 @@ describe("the plain recurrence answers wherever its weights keep their precision
     assert.equal(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100 + 100 * 2 ** 48), -7318349394477056);
     assert.ok(at2j(5, 2 ** 51 - 30, 1, -(2 ** 51 - 31) / 2) === 0);
     assert.ok(at2j(7, 0.14, 2 ** 50, 0.43 * 2 ** 100) === 0);
-    // The exact −4472074429978949199 cancels below the rounding of its terms; the sign is main's, which forming the weight as r·j + (j − k) lost.
+    // The exact −4472074429978949199 cancels below the rounding of its terms; only the sign, which forming the weight as r·j + (j − k) lost, is checked.
     assert.ok((at2j(15, -9007199254741086, 33, 4904419994206522368) ?? 0) < 0);
   });
 

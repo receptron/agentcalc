@@ -52,8 +52,8 @@ const CUBE_X2 = isNumbers(cubeAlone) ? (cubeAlone[2] ?? Number.NaN) : Number.NaN
 // 3·a₀²·a₂, the cube's x² coefficient.
 const CUBE_X2_TRUE = 3 * 1.13e30 ** 2 * 1e-180;
 
-// Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them
-// (a power's, where they are within 2^−40 of its exact series).
+// Exact zeros, including those beside a tiny divisor start, and lossless cancellations: the values answered, which for a
+// power are its plain values only where they are within 2^−40 of its exact series.
 const UNCHANGED: [string, number[]][] = [
   // A correctly rounded subnormal quotient stays what IF compares, though later arithmetic reads its bound.
   ["=TAYLOR(LAMBDA(x,IF((1.5+2^(-52))*2^(-1022)/(3*2^52)>0,x,2*x)),0,2)", [0, 1, 0]],
@@ -280,7 +280,7 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
     ANSWERED.forEach(([formula, expected]) => assertCoefficients(formula, expected));
   });
 
-  it("keeps coefficients the plain recurrence formed without a loss", () => {
+  it("answers the values listed for coefficients the plain recurrence formed without a loss", () => {
     assert.ok(Math.abs(CUBE_X2 - CUBE_X2_TRUE) <= VOUCHED * CUBE_X2_TRUE, `x² of the cube alone: ${CUBE_X2}`);
     UNCHANGED.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula), expected, formula));
   });
