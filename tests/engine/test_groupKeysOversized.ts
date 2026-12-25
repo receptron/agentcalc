@@ -9,6 +9,7 @@ import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engi
 import type { SheetData } from "../../src/engine/index.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { answerOn, onEmpty, TALL } from "./oversizedSheets.ts";
+import { pick, runSeededChecks, type Random } from "./seededRandom.ts";
 
 // A full-width reference too large to lay out, and one as tall as the sheet.
 const ROWS_K = `K!A1:XFD${TALL}`;
@@ -21,6 +22,36 @@ const COLUMNS = 162;
 const keys: SheetData = { name: "K", data: [[null, "a"], [null, null, null, 1], [null, "A"], [], [1]] };
 
 const joined = (formula: string): string => `=TEXTJOIN(",",FALSE,${formula})`;
+
+// Generated keys: short keys from few cells, so keys often meet, telling apart number and text, case, blank and empty
+// text, offset and every component of a key, with an occasional error.
+const POINTS = 6;
+const SPAN = 2;
+const KEY_CELLS: SheetData["data"][number] = [1, "x", "X", "y", { v: '="1"' }, { v: '=""' }, null, null];
+const ERROR_CELLS: SheetData["data"][number] = [{ v: "=1/0" }, { v: "=NA()" }];
+const ERROR_ODDS = 0.08;
+const BASE_SEED = 722;
+const SEEDS = 40;
+
+const keyCell = (random: Random): SheetData["data"][number][number] => (random() < ERROR_ODDS ? pick(random, ERROR_CELLS) : pick(random, KEY_CELLS));
+const generatedSheet = (random: Random, name: string, rows: number, columns: number): SheetData => ({
+  name,
+  data: Array.from({ length: rows }, () => Array.from({ length: columns }, () => keyCell(random))),
+});
+const pointsRow = (count: number): string => `{${Array.from({ length: count }, (_, at) => at + 1).join(",")}}`;
+
+/** The stored keys' answers beside the same cells laid out: CUMCOUNT by the rows of K, CUMSUM by the columns of L. */
+function storedAndLaidOut(random: Random, where: string): void {
+  const sheets = [generatedSheet(random, "K", POINTS, SPAN), generatedSheet(random, "L", SPAN, POINTS)];
+  const answers = valuesOn(sheets, [
+    joined(`TAKE(CUMCOUNT(${ROWS_K}),${POINTS})`),
+    joined("CUMCOUNT(K!A1:B6)"),
+    joined(`TAKE(CUMSUM(${pointsRow(COLUMNS)},L!A1:FF${SHEET_ROWS}),,${POINTS})`),
+    joined(`CUMSUM(${pointsRow(POINTS)},L!A1:F2)`),
+  ]);
+  assert.equal(answers[0], answers[1], `${where} rows`);
+  assert.equal(answers[2], answers[3], `${where} columns`);
+}
 
 describe("CUMCOUNT and the by keys on a reference too large to lay out, on an empty sheet (#722)", () => {
   it("counts every row of blank keys as one group", () => {
@@ -43,6 +74,12 @@ describe("CUMCOUNT and the by keys on a reference too large to lay out, on an em
 });
 
 describe("CUMCOUNT and the by keys on a reference too large to lay out, holding cells (#722)", () => {
+  // The rule is that stored keys group as the same cells laid out, so it is checked over generated keys rather than
+  // listed case by case.
+  it("group generated stored keys as the same cells laid out", () => {
+    runSeededChecks(BASE_SEED, SEEDS, [storedAndLaidOut]);
+  });
+
   it("group the stored keys as the same cells laid out group them", () => {
     const answers = valuesOn([keys], [joined(`TAKE(CUMCOUNT(${ROWS_K}),5)`), joined("CUMCOUNT(K!A1:D5)"), joined(`TAKE(CUMCOUNT(${ROWS_K},FALSE),5)`)]);
     assert.equal(answers[0], "0,0,1,0,0");

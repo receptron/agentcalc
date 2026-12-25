@@ -40,6 +40,8 @@ CUMCOUNT, the series functions with `by` keys of every shape, and CORREL.CI.
 `tests/engine/test_groupKeysOversized.ts` covers:
 
 - each reader on an empty huge reference;
+- generated keys (number and text, case, blank and empty text, offsets, several components, errors) grouped from
+  stored cells and from the same cells laid out, by rows and by columns, with the same answers;
 - CUMCOUNT on stored keys against the same cells laid out, and counted down;
 - a row series grouped by the columns of stored keys;
 - RESAMPLE's #NUM!, and its key error answering before its function is checked;
