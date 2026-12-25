@@ -104,6 +104,7 @@ describe("isDrawnValue of a LET", () => {
       "LET(z,RAND())",
       "LET(x,RAND(),x+A1)",
       'LET(x,INDIRECT("A1"),y,RAND(),x+y)',
+      'LET(x,RAND(),INDIRECT(IF(x<0.5,"A1","A2")))',
       'LET(x,RAND(),""LAMBDA(1))',
       "LET(x,RAND(),MAP(x,Z9))",
       "LET(x,RAND(),IFERROR(1x,x))",

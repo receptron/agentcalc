@@ -102,9 +102,10 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
   });
 
   it("reads every argument as before beside a LET that draws nothing, or one binding a reference", () => {
-    [['AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))', 14]].forEach(([formula = "", expected = 0]) =>
-      assert.equal(answer(`=${formula}`), expected, String(formula)),
-    );
+    [
+      ['AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))', 14],
+      ['AGGREGATE(9,4,A1:A2,LET(x,1,x),IF(TRUE,"2",RAND()))', 15],
+    ].forEach(([formula = "", expected = 0]) => assert.equal(answer(`=${formula}`), expected, String(formula)));
     // With these draws A1 bound as a reference answers 22; bound as a value it would answer 12.
     const offset = withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1,LET(x,A1,y,RAND(),OFFSET(x,RANDBETWEEN(0,2),0)))"));
     assert.deepEqual(offset, { answer: 22, draws: 4 });
@@ -207,6 +208,7 @@ describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
       ["LET(x,SUM(1),sum,RAND(),x+sum)", 13.8],
       ["LET(x,LOG10(1),x+RAND())", 12.8],
       ["LET(x,RAND(),IFERROR(SUM (1),x))", 12.8],
+      ['LET(x,RAND(),INDIRECT(IF(x<0.5,"A1","A2")))', 23],
     ].forEach(([argument = "", expected = 0]) =>
       assert.deepEqual(
         withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,${argument})`)),
