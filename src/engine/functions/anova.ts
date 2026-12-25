@@ -8,11 +8,12 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import type { FormulaValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import { isNumberRow } from "./countTables";
+import { isSparse, storedNumberTableRefusal } from "./cellBlock";
 import { oneWayTable, twoFactorTable, welchAnova, welchTable } from "./anova-math";
 import { oneWayAnovaTest } from "./hypothesis-tests-math";
-import { booleanArg, cellGrid, optionalNumberArg, type Read } from "./table-args";
+import { booleanArg, cellGridUnlessOversized, optionalNumberArg, type Read } from "./table-args";
 import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { overGroupsWithWord, withDetailFlag } from "./trailingWord";
 import { DETAIL_SPILLS } from "./testArgs";
@@ -40,9 +41,12 @@ const anovaTestHandler = withDetailFlag((detail) =>
   byMethod({ classic: (groups) => testAnswer(oneWayAnovaTest(groups), detail), welch: (groups) => testAnswer(welchTest(groups), detail) }),
 );
 
+const isNumberCell = (cell: CellValue): boolean => typeof cell === "number";
+
 /** ANOVA2's table: its first error cell, or #VALUE! for a cell that is not a number (a blank too). */
 function numberTable(args: string[], context: FunctionContext): Read<number[][]> {
-  const grid = cellGrid(args, context, 0);
+  const grid = cellGridUnlessOversized(args, context, 0);
+  if (isSparse(grid)) return storedNumberTableRefusal(grid, isNumberCell);
   const error = grid.flat().find(isSpreadsheetErrorValue);
   if (error) return error;
   const rows = grid.filter(isNumberRow);
