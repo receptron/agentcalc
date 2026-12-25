@@ -1,0 +1,58 @@
+/**
+ * A binomial identity fit with a constant column, fitted on its failures where that rounds its shares' distances to
+ * the far edge less: a share p keeps 1 − p to a relative ε·p/(1 − p), worst at the largest p short of 1, and a failure
+ * share likewise. So the failures are fitted where the smallest failure share above 0 is below the smallest success
+ * share, and no row is without successes: such a row's fitted mean can sit near 0, which reflection puts near 1. Their fit is the same model reflected, μ′ = 1 − μ, so its
+ * covariance is the successes' and only the coefficients map back. It is taken only where every row's trials are at
+ * most 2^53 and its failures are its trials less its successes exactly. Pure.
+ */
+
+import { ddAdd, ddDivideBy, ddOf, ddValue, twoSum } from "./double-double-math";
+import { nearestOf, over, ratio, UNIT_EXPONENT, unitsOf } from "./exactRational";
+import { constantEntry } from "./glm-settle-math";
+
+/** The design's first constant column and its entry, through which 1 = entry · (1/entry) enters the predictor. */
+export interface ConstantColumn {
+  column: number;
+  entry: number;
+}
+
+// The doubles' integers end here; past it a count's own rounding, and a share's, can exceed its sampling error.
+const MOST_TRIALS = 2 ** 53;
+
+/** Whether the row's failures may stand for its successes: trials within the doubles' integers, and trials −
+ *  successes exact. */
+const exactlyComplemented = (trials: number, successes: number): boolean => trials <= MOST_TRIALS && twoSum(trials, -successes)[1] === 0;
+
+/** The failure shares, from the counts, and the constant column to map back through, where every row has successes,
+ *  the smallest failure share above 0 is below the smallest success share, and every row's failures may stand for its
+ *  successes; null where the successes are fitted as they are (ties included). */
+export function failureSide(
+  successes: readonly number[],
+  trials: readonly number[],
+  design: readonly (readonly number[])[],
+): { failures: number[]; constant: ConstantColumn } | null {
+  const constant = constantEntry(design);
+  if (constant === null) return null;
+  const trialsAt = (row: number): number => trials[row] ?? 1;
+  if (!successes.every((count, row) => count > 0 && exactlyComplemented(trialsAt(row), count))) return null;
+  const failures = successes.map((count, row) => (trialsAt(row) - count) / trialsAt(row));
+  const smallestAbove0 = (shares: readonly number[]): number => shares.reduce((least, share) => (share > 0 ? Math.min(least, share) : least), Infinity);
+  const nearestNone = smallestAbove0(successes.map((count, row) => count / trialsAt(row)));
+  return smallestAbove0(failures) < nearestNone ? { failures, constant } : null;
+}
+
+/** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
+export const successCoefficients = (failureCoefficients: readonly number[], { column, entry }: ConstantColumn): number[] =>
+  failureCoefficients.map((coefficient, at) => (at === column ? reciprocalLess(entry, coefficient) : -coefficient));
+
+// 1/entry carried to twice the doubles' digits, so a coefficient near it keeps its difference and rounds once.
+const reciprocalLess = (entry: number, coefficient: number): number => ddValue(ddAdd(ddDivideBy(ddOf(1), entry), ddOf(-coefficient)));
+
+/** A constant-only fit's coefficient from its count totals, Σs / (ΣT·entry) exactly, rounded once in the scaled
+ *  column's units: mapped back from the failures' it would round in the failure share and again in 1/entry less it. */
+export function constantOnlyCoefficient(successes: readonly number[], trials: readonly number[], entry: number): number {
+  const total = (values: readonly number[]): bigint => values.reduce((sum, value) => sum + unitsOf(value), 0n);
+  const [successUnits, trialUnits] = [total(successes), total(successes.map((_, row) => trials[row] ?? 1))];
+  return nearestOf(over(ratio(successUnits << BigInt(UNIT_EXPONENT), 1n), ratio(trialUnits * unitsOf(entry), 1n)), 0);
+}

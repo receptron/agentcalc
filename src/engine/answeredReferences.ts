@@ -29,7 +29,7 @@ import { answersAlikeReadAhead } from "./referenceCalls";
 import { blankedLiterals } from "./percentOperator";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
-function blankChosenBy(text: string, context: EvaluatorContext): string | null {
+function blankChosenBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
   const isCellEmpty = context.isCellEmpty;
   if (!isCellEmpty) return null;
   const cell = blankChosen(text, {
@@ -37,7 +37,7 @@ function blankChosenBy(text: string, context: EvaluatorContext): string | null {
     isCellEmpty,
     isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
     mayAnswerTable: answersTable,
-    referenceOf: boundReferenceOf(context),
+    referenceOf,
   });
   // The call's own checks (its argument count) still decide: one that fails answers its error. Evaluating
   // it reads nothing new, as its deciding arguments answer alike and the cell it chooses is a reference.
@@ -119,11 +119,22 @@ function blankAnswerFor(name: string, context: EvaluatorContext): BlankAnswer | 
 
 /** The cell or range a choosing call or LET answers (`COUNTA(IF(TRUE,A1:A3))` reads A1:A3),
  *  as #493 follows it for ROW and ISREF; null for any other text, a union and an error. */
-function chosenReferenceBy(text: string, context: EvaluatorContext): string | null {
+function chosenReferenceBy(text: string, context: EvaluatorContext, referenceOf: ReferenceOf = boundReferenceOf(context)): string | null {
   const call = callParts(text);
   if (call === null ? !LOOKUP_CALL.test(text.trim()) : !call.args.some(mayNameReference)) return null;
-  const reference = boundReferenceOf(context)(text);
+  const reference = referenceOf(text);
   return reference === null || !isSoleReference(reference) ? null : reference;
+}
+
+/** `referenceOf` finding the reference of a text that answers alike when calculated again only once; any other text,
+ *  one handing a draw or a workbook function to a helper by name included, is found each time as before. */
+function foundOnce(referenceOf: ReferenceOf): ReferenceOf {
+  const found = new Map<string, string | null>();
+  return (text) => {
+    if (!answersAlikeReadAhead(text, blankedLiterals(text))) return referenceOf(text);
+    if (!found.has(text)) found.set(text, referenceOf(text));
+    return found.get(text) ?? null;
+  };
 }
 
 /** The reference a TAKE or DROP call keeps (`SLOPE(TAKE(A1:A4,4),…)` reads A1:A4), when `slicesWrittenRange` lets
@@ -136,9 +147,11 @@ function slicedReferenceBy(text: string, context: EvaluatorContext): string | nu
 
 /** The reference the call `text` answers that reads otherwise than its value: an empty cell a choosing
  *  call, a LET or an INDEX call answers, or a cell or range a choosing call or LET answers; null for
- *  anything else. */
-const referenceAnsweredBy = (text: string, context: EvaluatorContext): string | null =>
-  blankChosenBy(text, context) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context);
+ *  anything else. Both probes share one `foundOnce` finder. */
+function referenceAnsweredBy(text: string, context: EvaluatorContext): string | null {
+  const referenceOf = foundOnce(boundReferenceOf(context));
+  return blankChosenBy(text, context, referenceOf) ?? letRangeBy(text, context) ?? chosenReferenceBy(text, context, referenceOf);
+}
 
 /** `formula` with each call among its array operands that answers such a reference (`LET(x,D1,x)&"!"`)
  *  written as the reference, read as it is, on its own sheet where a bare written end beside it in its range chain would
