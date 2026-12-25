@@ -19,12 +19,12 @@ formed a product below the normal doubles (judged on the plain doubles it multip
 coefficient of a quotient or power. A quotient also loses a coefficient below the normal doubles, or a 0 from a nonzero
 numerator. A power from a start of 0 is formed by repeated squaring, so every product of those steps is checked; from
 any other start powerSeries already takes the exact route past a lost product, so only a subnormal coefficient, or a 0
-not by its form whose bound lies below the normal doubles, was lost. A 0 whose bound reaches the normal doubles is an
-ordinary cancellation and keeps its plain rounding. With nothing tainted the plain answer stands and nothing is
-bounded. Otherwise an untainted coefficient is the plain one, carried as exact; a tainted one is the bounded coefficient
-rounded once where it is within 2^−40 of itself, or within half the smallest subnormal of 0, else the answer is #NUM!.
-A tainted coefficient is trusted only where it is normal or exactly its bound, so a 0 rounded from a bound is read
-through its bound by later operations.
+not by its form whose bound lies wholly below half the smallest subnormal, was lost. Any other 0 is an ordinary
+cancellation and keeps its plain rounding. With nothing tainted the plain answer stands and nothing is bounded, except
+that a power from a nonzero start with a 0 not by its form works its bound to judge that 0. Otherwise an untainted
+coefficient is the plain one, carried as exact; a tainted one is the bounded coefficient rounded once where it is within
+2^−40 of itself, or within half the smallest subnormal of 0, else the answer is #NUM!. A tainted coefficient is trusted
+only where it is normal or exactly its bound, so a 0 rounded from a bound is read through its bound by later operations.
 
 taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
 their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other

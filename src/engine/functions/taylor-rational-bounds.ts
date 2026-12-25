@@ -103,19 +103,18 @@ function isWithinBound(plain: number, bounded: Bounded): boolean {
   return beyond.mantissa <= 0;
 }
 
-/** Whether a bound lies wholly below the normal doubles. */
-function liesBelowNormal({ value, uncertainty }: Bounded): boolean {
+/** Whether every value a bound allows is below half the smallest subnormal, so rounds to 0. */
+function roundsToZero({ value, uncertainty }: Bounded): boolean {
   const largest = scaledSum([
     [Math.abs(value.mantissa), value.exponent],
     [uncertainty.mantissa, uncertainty.exponent],
   ]);
-  return Number.isFinite(largest.mantissa) && (largest.mantissa === 0 || log2Of(largest) < Math.log2(SMALLEST_NORMAL));
+  return Number.isFinite(largest.mantissa) && (largest.mantissa === 0 || log2Of(largest) < HALF_SMALLEST_POWER);
 }
 
-/** Whether a plain 0 or subnormal lies outside a bound below the normal doubles: the step that formed it underflowed
- *  whole. A bound reaching the normal doubles makes it an ordinary cancellation, which keeps its plain rounding. */
-const underflowedWhole = (plain: number, bounded: Bounded): boolean =>
-  (plain === 0 || isBelowNormal(plain)) && !isWithinBound(plain, bounded) && liesBelowNormal(bounded);
+/** Whether a plain 0 stands for a nonzero value too small for the doubles: a factor can lift what it lost. A 0 whose
+ *  bound reaches past that is an ordinary cancellation, which keeps its plain rounding. */
+const underflowedToZero = (plain: number, bounded: Bounded): boolean => plain === 0 && !isWithinBound(plain, bounded) && roundsToZero(bounded);
 
 /** Whether a coefficient answered from the bounded route may be taken as the plain route takes it: a normal double, or
  *  the bounded value itself, known exactly. A 0 or subnormal rounded from a bound is not: a factor can lift its loss. */
@@ -126,11 +125,7 @@ const isExactlyKept = (value: number, bounded: Bounded): boolean =>
  *  smallest subnormal of 0 (answered 0); null otherwise. */
 function vouched(coefficient: Bounded): number | null {
   if ((coefficient.value.mantissa === 0 && coefficient.uncertainty.mantissa === 0) || withinLimit(coefficient)) return plainValue(coefficient.value);
-  const largest = scaledSum([
-    [Math.abs(coefficient.value.mantissa), coefficient.value.exponent],
-    [coefficient.uncertainty.mantissa, coefficient.uncertainty.exponent],
-  ]);
-  return Number.isFinite(largest.mantissa) && log2Of(largest) < HALF_SMALLEST_POWER ? 0 : null;
+  return roundsToZero(coefficient) ? 0 : null;
 }
 
 /** a_k − Σ_{j≥1} b_j q_{k−j}, summed in divideSeries's order. */
@@ -154,12 +149,12 @@ const taintedAt = (readsEarlier: boolean, intact: readonly boolean[], lost: read
   intact.map((_, k) => (readsEarlier ? intact.slice(0, k + 1).includes(false) : intact[k] === false) || lost[k] === true);
 
 /** A recurrence reading its own earlier coefficients, worked on bounds: each tainted step bounded and every later one
- *  with it, each untainted one carried as its plain value, and a plain 0 or subnormal its bound excludes tainted. */
+ *  with it, each untainted one carried as its plain value. */
 function carriedRecurrence(plain: Series, tainted: readonly boolean[], step: Step): { series: BoundedSeries; tainted: boolean[] } {
   return plain.reduce<{ series: BoundedSeries; tainted: boolean[] }>(
     (carried, value, k) => {
       const bounded = step(carried.series, k);
-      const lost = tainted[k] === true || carried.tainted[k - 1] === true || underflowedWhole(value, bounded);
+      const lost = tainted[k] === true || carried.tainted[k - 1] === true;
       return { series: [...carried.series, lost ? bounded : exact(value)], tainted: [...carried.tainted, lost] };
     },
     { series: [], tainted: [] },
@@ -230,8 +225,8 @@ function isStructuralZero(base: Series, power: Series, n: number, k: number): bo
 
 /** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
  *  earlier coefficients. From a start of 0 a coefficient is lost where a product of the repeated squaring was; from any
- *  other start powerSeries takes the exact route past a lost product, so only a subnormal, or a 0 but by its form whose
- *  bound shows an underflow, was. The plain answer where nothing is lost and every base coefficient is trusted;
+ *  other start powerSeries takes the exact route past a lost product, so only a subnormal, or a 0 but by its form that
+ *  stands for a value too small for the doubles, was; each later coefficient read it. The plain answer where nothing is lost and every base coefficient is trusted;
  *  otherwise each coefficient is checked on the bounded power. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
   const intact = plain.map((_, k) => base.trusted[k] !== false);
@@ -242,5 +237,10 @@ export function rangeKeptPower(plain: Series, base: SeriesView, n: number): Rang
   const zerosByForm = fromZero || plain.every((value, k) => value !== 0 || isStructuralZero(base.plain, plain, n, k));
   if (!tainted.includes(true) && zerosByForm) return { answer: plain, view: plainView(plain) };
   const bounded = boundedWholePower(base.bounds(), n);
-  return keptFrom(plain, carriedRecurrence(plain, tainted, (_, k) => at(bounded, k)).tainted, bounded);
+  const lostHere = plain.map((value, k) => tainted[k] === true || underflowedToZero(value, at(bounded, k)));
+  return keptFrom(
+    plain,
+    lostHere.map((_, k) => lostUpTo(lostHere, k)),
+    bounded,
+  );
 }
