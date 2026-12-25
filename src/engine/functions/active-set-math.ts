@@ -200,7 +200,7 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
     if (step.ray) return "unbounded";
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
   } else {
-    const length = blockingShareTaken(state.released, blocking);
+    const length = blockingShareTaken(state.released, blocking, step.direction, state.drift);
     Object.assign(state, { ...moved(state, step.direction, length, blocking.lengthNoise), working: [...state.working, blocking.index] });
     state.x = heldAtBounds(problem, state);
   }

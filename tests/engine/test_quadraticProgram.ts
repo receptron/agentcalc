@@ -244,6 +244,47 @@ function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: Q
   });
 }
 
+describe("QUADPROG steps to a row met within its share's rounding", () => {
+  it("takes a step to a row met within its share's rounding where the step moves x past its rounding", () => {
+    // The released y bound's step meets x + 2⁻⁴⁵·y ≤ 1 + 2⁻⁴⁶ at half its length, an exact move of 0.5 in y whose
+    // share is within the row's rounding: held at once, the search stopped at (1, 0) short of (1, 0.5).
+    const program: QuadraticProgramSpec = {
+      ...spec(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [0, -1],
+        [1, 0],
+        [2, 2],
+      ),
+      inequalities: { coefficients: [[1, 2 ** -45]], rhs: [1 + 2 ** -46] },
+    };
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "half step");
+  });
+
+  it("takes a step to a row whose share's rounding passes the doubles", () => {
+    // normal·x + rhs passes the doubles, so the share's rounding is infinite while the share itself is finite.
+    const program: QuadraticProgramSpec = {
+      ...spec(
+        [
+          [0, 0],
+          [0, 0],
+        ],
+        [0, -1],
+        [1e308, 0],
+        [Infinity, Infinity],
+      ),
+      inequalities: { coefficients: [[1, 1]], rhs: [1.5e308] },
+    };
+    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "infinite rounding");
+  });
+});
+
 describe(`QUADPROG over generated programs (seed ${SEED})`, () => {
   it("stays feasible, reaches the exact optimal value, and beats feasible points", () =>
     forTrials(SEED, TRIALS, (random) => {
