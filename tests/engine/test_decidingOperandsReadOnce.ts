@@ -13,6 +13,7 @@ const SECOND: CellArray = [[0.9, 0.1]];
 const UNEVEN: CellArray = [[0.8, 0.7]];
 const PINNED_SQUARE = { answer: [[4]], draws: 2 };
 const PINNED_REWRITE = { answer: [[3, 3]], draws: 2 };
+const PINNED_NOT_FOLLOWED = { answer: [[2]], draws: 2 };
 
 /** Everything `formula` below A1:A4 holding 1 to 4 spills, RANDARRAY answering `tables` in turn, and how many it answered. */
 function drawnBelow(formula: string, tables: readonly CellArray[]): { answer: CellValue[][]; draws: number } {
@@ -145,6 +146,43 @@ describe("a decision's operands are taken only by their own occurrence", () => {
   it("a choice rewritten before it is taken element by element is handed nothing, and draws as before", () => {
     const rewritten = `=AGGREGATE(14,4,A1:A4,IF(${drawn}<0.2,INDEX(A1:A4,1),2))`;
     assert.deepEqual(drawnBelow(rewritten, [FIRST, UNEVEN]), PINNED_REWRITE);
+  });
+});
+
+describe("a choice a choosing call chooses is read once by the list readers following it", () => {
+  const inner = "IF(RANDARRAY(1,A2)<0.2,1,2)";
+  const LOW: CellArray = [[0.1, 0.1]];
+  const HIGH: CellArray = [[0.9, 0.9]];
+  const OUTERS = [
+    `IF(TRUE,${inner},0)`,
+    `IF(FALSE,0,${inner})`,
+    `IF(A1>0,${inner},${inner})`,
+    `CHOOSE(2,0,${inner})`,
+    `IFS(FALSE,0,TRUE,${inner})`,
+    `SWITCH(2,1,0,2,${inner})`,
+    `SWITCH(9,1,0,${inner})`,
+    `IF(TRUE,CHOOSE(1,${inner},0))`,
+    ` ( if(true, ( ${inner} ) ) ) `,
+  ];
+
+  it("answers from the first table, from one draw", () => {
+    OUTERS.forEach((outer) => {
+      assert.deepEqual(drawnBelow(`=SUM(${outer})`, [LOW, HIGH]), once([[2]]), outer);
+      assert.deepEqual(drawnBelow(`=AVERAGE(${outer})`, [HIGH, LOW]), once([[2]]), outer);
+      assert.deepEqual(drawnBelow(`=MAX(${outer},0)`, [LOW, HIGH]), once([[1]]), outer);
+      assert.deepEqual(drawnBelow(`=XOR(${outer})`, [LOW, HIGH]), once([[false]]), outer);
+    });
+  });
+
+  it("each occurrence draws its own", () => {
+    const outer = `IF(TRUE,${inner},0)`;
+    assert.deepEqual(drawnBelow(`=SUM(${outer},${outer})`, [LOW, HIGH]), { answer: [[6]], draws: 2 });
+    assert.deepEqual(drawnBelow(`=SUM(${outer})+SUM(RANDARRAY(1,A2))`, [LOW, HIGH]), { answer: [[3.8]], draws: 2 });
+  });
+
+  it("a choice the reader does not follow to its chosen argument draws as before", () => {
+    assert.deepEqual(drawnBelow(`=SUM(IF(TRUE,${inner},0)+0)`, [LOW, HIGH]), once([[2]]));
+    assert.deepEqual(drawnBelow(`=SINGLE(IF(TRUE,${inner},0))`, [LOW, HIGH]), PINNED_NOT_FOLLOWED);
   });
 });
 
