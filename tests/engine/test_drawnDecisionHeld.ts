@@ -33,6 +33,10 @@ const PAST_NESTING_LIMIT = 62;
 /** `SUM(RAND(),IF(RAND()<0.5,A1,HANDED_DRAWS))` as main answers it, the branch drawing in turn. */
 const MAIN_HANDED_BRANCH_SUM = 2.3;
 const MAIN_HANDED_BRANCH_DRAWS = 4;
+/** `SUM(RAND(),IF(RAND()<0.5,A1,LET(RAND,1,2)))` as main answers it. */
+const MAIN_IN_TURN_SUM_SPELLED = 2.3;
+/** `XLOOKUP (` spelled with a space, as main draws it. */
+const MAIN_SPACED_LOOKUP_DRAWS = 3;
 /** XLOOKUP whose key draws twice through MAP, missing and so taking its drawing fallback, as main draws it. */
 const MAIN_HANDED_LOOKUP_DRAWS = 3;
 
@@ -68,6 +72,11 @@ const DECISIONS: readonly (readonly [string, string])[] = [
   ["LET(x,IF($,A11,(A1,B1)),ISBLANK(x))", "RAND()<0.5"],
   ["SUM(RAND(),COUNTIF(IF($,A1:A3,B1:B3),1))", "RAND()<0.5"],
   ["SUM(RAND(),VLOOKUP(1,IF($,A1:B3,A1:C3),2))", "RAND()<0.5"],
+  ["SUM(RAND(),ROW(IF($,A11,A1)))", "RAND()<0.5"],
+  ["RAND()&ISREF(IF($,A11,5))", "RAND()<0.5"],
+  ['RAND()&CELL("address",IF($,B1,A1))', "RAND()<0.5"],
+  ["SUM(RAND(),COUNTBLANK(IF($,A10:A12,A1)))", "RAND()<0.5"],
+  ["SUM(RAND(),SUM(IF($,A1:A3,B1:B3)))", "RAND()<0.5"],
   ['SUM(RAND(),SWITCH($,"a""b",5,A1))', "RAND()<0.5"],
   ["LET(x,IF($,Sheet2!A1:Sheet2!A2,5),ISREF(x))", "RAND()<2"],
   ["SUM(RAND(),IF($,Sheet2!A1:Sheet2!A2,5))", "RAND()<0.5"],
@@ -197,6 +206,19 @@ describe("which choices decided by a draw are held", () => {
         name,
       ),
     );
+  });
+});
+
+describe("a choice reading a function by name", () => {
+  it("reads a decision as main does where a name spelled as a drawing function is bound by LET, refusing by spelling", () => {
+    assert.deepEqual(measured("SUM(RAND(),IF(RAND()<0.5,A1,LET(RAND,1,2)))"), [MAIN_IN_TURN_SUM_SPELLED, 2]);
+  });
+
+  it("keeps main's reading of a lookup that draws nothing, and of a lookup spelled with a space before its bracket", () => {
+    assert.deepEqual(measured("LET(x,IF(TRUE,A11,MAP({1},{1},RANDBETWEEN)),ISBLANK(x))"), [true, 0]);
+    assert.deepEqual(measured("ISREF(XLOOKUP(99,A1:A3,B1:B3,IF(TRUE,A11,LET(RAND,1,RAND))))"), [true, 0]);
+    assert.deepEqual(measured("ISREF(XLOOKUP (1,A1:A3,B1:B3,RAND()))"), [false, MAIN_SPACED_LOOKUP_DRAWS]);
+    assert.deepEqual(measured("ROW(XLOOKUP (1,A1:A3,B1:B3,RAND()))"), ["#NAME?", MAIN_SPACED_LOOKUP_DRAWS]);
   });
 
   it("draws in turn where a branch draws through a function handed by name, and picks once before a drawing fallback", () => {

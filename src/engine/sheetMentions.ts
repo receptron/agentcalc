@@ -1,7 +1,7 @@
 /** Whether a formula's text, in the evaluator's form, names a sheet the workbook lacks. Pure. */
 
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
-import { formulaTokens, isOther, lastSolidIndex, type FormulaToken } from "./formulaTokens";
+import { formulaTokens, isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { sheetNameMatching, unquotedSheetName } from "./sheetNames";
 import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 
@@ -13,11 +13,21 @@ const NAMING_CALL = "INDIRECT";
 function namesMissingSheetAt(tokens: readonly FormulaToken[], at: number, sheetNames: readonly string[]): boolean {
   const token = tokens[at];
   if (token === undefined || (token.kind !== "word" && token.kind !== "sheet") || !isOther(tokens[at + 1], "!")) return false;
-  const colon = lastSolidIndex(tokens, at);
-  // Back past `:` and the range's first cell to its `!`: `Sheet2!A1 : Sheet2!A2` names one sheet twice.
-  const firstCellSheetMark = lastSolidIndex(tokens, lastSolidIndex(tokens, colon));
-  const endsSpan = isOther(tokens[colon], ":") && !isOther(tokens[firstCellSheetMark], "!");
-  return endsSpan || sheetNameMatching(sheetNames, unquotedSheetName(token.text)) === null;
+  return endsSheetSpan(tokens, at) || sheetNameMatching(sheetNames, unquotedSheetName(token.text)) === null;
+}
+
+/** Whether the sheet name at `at` follows `:` closing a span of sheets, not a range whose first cell names its sheet
+ *  too (`Sheet2!A1 : Sheet2!A2`). */
+function endsSheetSpan(tokens: readonly FormulaToken[], at: number): boolean {
+  const colon = solidBefore(tokens, at);
+  return isOther(tokens[colon], ":") && !isOther(tokens[solidBefore(tokens, solidBefore(tokens, colon))], "!");
+}
+
+/** The index of the last token before `index` that is not whitespace, -1 for none; walks back only over whitespace. */
+function solidBefore(tokens: readonly FormulaToken[], index: number): number {
+  const previous = index - 1;
+  const token = tokens[previous];
+  return token !== undefined && isWhitespace(token) ? solidBefore(tokens, previous) : previous;
 }
 
 /** Whether the token at `at` names INDIRECT, called or passed as a function, which names its reference in text. */
