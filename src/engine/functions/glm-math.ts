@@ -58,6 +58,8 @@ export interface GlmModel {
   mleScale: boolean;
   /** The observed parts where the link reaches the family's edge at a finite predictor. */
   observed?: ObservedModel;
+  /** Whether the log-likelihood is concave in the coefficients, so an interior stationary point is the maximum. */
+  concave?: boolean;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -230,21 +232,20 @@ const predictorMoves = (data: GlmData, from: readonly number[], to: readonly num
     to.map((value, j) => value - (from[j] ?? 0)),
   );
 
-/** The move from `from` toward `target`, halved while it swings or leaves the family's means, at most
- *  `halvings` times; null when it still does. */
+/** The move from `from` toward `target`, halved while it swings or is not `inside`, at most `halvings` times; null
+ *  when it still does. */
 function dampedMove(
   data: MergedRows,
-  model: GlmModel,
+  inside: (beta: readonly number[]) => boolean,
   from: readonly number[],
   target: number[],
   previous: readonly number[] | null,
   halvings: number,
 ): number[] | null {
-  const valid = !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, target)));
-  if (valid && !swings(predictorMoves(data, from, target), previous, data.counts)) return target;
+  if (inside(target) && !swings(predictorMoves(data, from, target), previous, data.counts)) return target;
   if (halvings === 0) return null;
   const halfway = target.map((value, j) => (value + (from[j] ?? 0)) / 2);
-  return dampedMove(data, model, from, halfway, previous, halvings - 1);
+  return dampedMove(data, inside, from, halfway, previous, halvings - 1);
 }
 
 /** IRLS from beta until a step settles, at most `remaining` more; #NUM! when it does not settle (unless the observed
@@ -258,7 +259,7 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
   const target = step.target;
   const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), model.link.carriesUnits, step.rounding);
   if (settledHere && meansInside(data, model, target)) return target;
-  const next = dampedMove(data, model, beta, target, previous, MAX_HALVINGS);
+  const next = dampedMove(data, (point) => meansInside(data, model, point), beta, target, previous, MAX_HALVINGS);
   // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.
   if (next === null) return model.observed === undefined ? NUM_ERROR : beta;
   return irlsFrom(data, model, next, predictorMoves(data, beta, next), remaining - 1);
@@ -273,16 +274,50 @@ function constantFit(data: GlmData, model: GlmModel, average: number): number[] 
   return constant === null ? null : data.design.map((_, j) => (j === constant.column ? model.link.link(average) / constant.entry : 0));
 }
 
+// A point this near the edge, relative to the predictor's terms, is on it in some units and inside it in others.
+const START_MARGIN_SHARE = Math.sqrt(Number.EPSILON);
+
+/** Whether every mean at beta is inside the range by more than a share of the largest row's terms. */
+function clearlyInside(data: GlmData, model: GlmModel, beta: readonly number[]): boolean {
+  const margin = START_MARGIN_SHARE * rowSizes(data, beta).reduce((largest, size) => Math.max(largest, size), 0);
+  const means = etasAt(data.design, beta).map(model.link.mean);
+  return means.every((mean) => model.family.validMean(mean - margin) && model.family.validMean(mean + margin));
+}
+
+/** The columns' weighted least-squares fit to the constant predictor at the average, each column solved in units of
+ *  its largest entry so the solve, and with it the start, is the same in any units. */
+function projection(data: GlmData, model: GlmModel, average: number): number[] | null {
+  const largest = data.design.map((column) => column.reduce((most, entry) => Math.max(most, Math.abs(entry)), 0));
+  const normalized = data.design.map((column, j) => column.map((entry) => entry / (largest[j] || 1)));
+  const solved = weightedRegression(
+    normalized,
+    data.weights,
+    data.ys.map(() => model.link.link(average)),
+  );
+  return isSpreadsheetErrorValue(solved) ? null : solved.map((coefficient, j) => coefficient / (largest[j] || 1));
+}
+
+/** The point the first step is halved toward, and which points on the way count as inside: the constant-only fit, or
+ *  without a constant column and for a concave log-likelihood (where an interior stationary point is the maximum),
+ *  the projection, whose path admits only points clearly inside. */
+function startAnchor(data: MergedRows, model: GlmModel, average: number): { point: number[]; inside: (beta: readonly number[]) => boolean } | null {
+  const constant = constantFit(data, model, average);
+  if (constant !== null) return { point: constant, inside: (beta) => meansInside(data, model, beta) };
+  if (model.concave !== true) return null;
+  const projected = projection(data, model, average);
+  return projected === null ? null : { point: projected, inside: (beta) => clearlyInside(data, model, beta) };
+}
+
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
- *  link) is halved back toward the constant-only fit, which is inside it. */
+ *  link) is halved back toward the constant-only fit, or its projection on the columns, where that is inside it. */
 function irls(data: GlmData, model: GlmModel, starts: readonly number[], average: number): Read<number[]> {
   const first = irlsStep(data, model, starts.map(model.link.link));
   if (isSpreadsheetErrorValue(first)) return first;
   // Past the starting means every step is a function of the design rows' means, which repeated rows share.
   const merged = mergedRows(data.ys, data.weights, data.design);
   if (meansInside(merged, model, first)) return irlsFrom(merged, model, first, null, MAX_ITERATIONS);
-  const inside = constantFit(merged, model, average);
-  const moved = inside !== null && meansInside(merged, model, inside) ? dampedMove(merged, model, inside, first, null, MAX_HALVINGS) : null;
+  const anchor = startAnchor(merged, model, average);
+  const moved = anchor !== null && anchor.inside(anchor.point) ? dampedMove(merged, anchor.inside, anchor.point, first, null, MAX_HALVINGS) : null;
   return moved === null ? NUM_ERROR : irlsFrom(merged, model, moved, null, MAX_ITERATIONS);
 }
 
