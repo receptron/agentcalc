@@ -12,7 +12,7 @@ the first argument again.
 ## Change
 
 What is PERMITTED, all else as before: the first argument of IFERROR or IFNA, written as one INDEX, OFFSET or INDIRECT
-call, as the catcher's decision evaluated it, is handed to the catcher's own calculation of the same occurrence, in the
+call, where the fallback is a number or logical literal or empty (`IFERROR(x,)`), as the catcher's decision evaluated it, is handed to the catcher's own calculation of the same occurrence, in the
 same cell, under the reader's scope on that argument (`readAheadValues.ts`), as #572 hands an INDEX area on.
 
 - `readAheadValues.ts`: a scope also keeps an evaluation (`Attempted`: a value or what it threw), one per key, to be
@@ -28,7 +28,16 @@ same cell, under the reader's scope on that argument (`readAheadValues.ts`), as 
 
 `UNSETTLED` is unchanged: the catcher is still calculated as written; only the first argument's evaluation is shared.
 
+The fallback is restricted because the decision reads a failure as an error value: handed on as such, it lets the catcher
+be taken over a fallback that answers a table, where the failure thrown would have stopped it
+(`=AGGREGATE(14,4,A1:A4,IFNA(INDEX(1/0,1),{1;2}))` is one `#DIV/0!`). With a plain fallback no operand is a table, so the
+catcher falls to its handler either way, and the handler reads its first argument's failure as a value already.
+
 ## Left out
+
+- Any other fallback: a table, a reference (`IFERROR(X,A3)`, where AGGREGATE also closes its scope before reading a
+  scalar k), text, or a call (`IFNA(X,INDEX(A1:A4,1))`, rewritten to a reference before the catcher is calculated). Each
+  draws twice, as on main.
 
 - A fallback that is itself a drawing reference call, read when the first argument fails
   (`IFERROR(INDEX(…9…),INDEX(…))`): the fallback is read as a reference and then calculated again.

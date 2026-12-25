@@ -56,6 +56,23 @@ describe("keepCaughtArgument and takeCaughtArgument", () => {
   });
 });
 
+describe("keepCaughtArgument's fallback", () => {
+  it("keeps the first argument only before a number or logical literal, or a fallback left out", () => {
+    ["1", "-1.5", "TRUE", ""].forEach((fallback) =>
+      within(CELL, CATCHER, () => {
+        keep("IFERROR", [FIRST, fallback], CATCHER, { value: 1 });
+        assert.deepEqual(takeCaughtArgument(CELL, "IFERROR", [FIRST, fallback]), { value: 1 }, fallback);
+      }),
+    );
+    ["{1;2}", "A3", '"t"', "INDEX(A1:A4,1)", "SEQUENCE(2)", "Missing!A1"].forEach((fallback) =>
+      within(CELL, CATCHER, () => {
+        keep("IFERROR", [FIRST, fallback], CATCHER, { value: 1 });
+        assert.equal(takeCaughtArgument(CELL, "IFERROR", [FIRST, fallback]), undefined, fallback);
+      }),
+    );
+  });
+});
+
 describe("caughtOperands", () => {
   const operand = (text: string, start: number, kind: ArrayOperand["kind"] = "call"): ArrayOperand => ({ kind, start, end: start + text.length, text });
 

@@ -13,20 +13,26 @@ import { argumentStarts } from "./argumentStarts";
 const CATCHERS: ReadonlySet<string> = new Set(["IFERROR", "IFNA"]);
 const REFERENCE_CALL = /^(?:INDEX|OFFSET|INDIRECT)\s*\(/i;
 
+const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|)$/i;
+
+/** Whether the catcher's fallback is one number or logical literal, or left out. A failure handed on as a value lets the
+ *  catcher be taken over a fallback that answers a table where the failure thrown would have stopped it. */
+const hasPlainFallback = (args: readonly string[]): boolean => args.length === 2 && NUMBER_OR_LOGICAL.test((args[1] ?? "").trim());
+
 const keyOf = (name: string, args: readonly string[]): string => readAheadKey(`CAUGHT ${name}`, args, 0);
 
 /** Whether `text` is one INDEX, OFFSET or INDIRECT call and nothing else. */
 const isReferenceCall = (text: string): boolean => REFERENCE_CALL.test(text.trim()) && argumentStarts(text.trim()) !== null;
 
-/** Keeps the evaluation `attempted` of the catcher `call`'s first argument, where that argument is one reference call
- *  and the evaluation answered one value or threw: a table is taken element by element, not by the catcher's handler. */
+/** Keeps the evaluation `attempted` of the catcher `call`'s first argument, where that argument is one reference call, its
+ *  fallback plain, and the evaluation answered one value or threw: a table is taken element by element, not by the handler. */
 export function keepCaughtArgument(
   cell: CellCoordinates | undefined,
   call: { name: string; args: readonly string[]; text: string },
   attempted: Attempted,
 ): void {
   const [first = ""] = call.args;
-  if (!CATCHERS.has(call.name.toUpperCase()) || !isReferenceCall(first)) return;
+  if (!CATCHERS.has(call.name.toUpperCase()) || !isReferenceCall(first) || !hasPlainFallback(call.args)) return;
   if ("value" in attempted && isCellArray(attempted.value)) return;
   keepAttemptReadAhead(cell, keyOf(call.name, call.args), attempted, call.text);
 }

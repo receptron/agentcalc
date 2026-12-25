@@ -91,7 +91,7 @@ describe("a catcher's first argument written as one reference call is read once 
   });
   it("ISREF, CELL and ROWS read the catcher with one draw", () => {
     const caught = "IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1)";
-    [`=ISREF(${caught})`, `=CELL("address",${caught})`, "=ROWS(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),A1:A2))"].forEach((formula) => {
+    [`=ISREF(${caught})`, `=CELL("address",${caught})`, `=ROWS(${caught})`].forEach((formula) => {
       assert.equal(drawnBelow(formula, [HIGH, LOW]).draws, 1, formula);
       assert.equal(drawnBelow(formula, [LOW, HIGH]).draws, 1, formula);
     });
@@ -99,6 +99,18 @@ describe("a catcher's first argument written as one reference call is read once 
   it("two catchers written alike draw once each", () => {
     const caught = "ISREF(IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
     assert.deepEqual(drawnBelow(`=${caught}+${caught}`, [HIGH, LOW]), answered(0, 2));
+  });
+  it("takes each catcher's own draw where two written alike share one formula", () => {
+    const k = "AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),1))";
+    assert.deepEqual(drawnBelow(`=10*${k}+${k}`, [HIGH, LOW]), answered(43, 2));
+    assert.deepEqual(drawnBelow(`=10*${k}+${k}`, [LOW, HIGH]), answered(34, 2));
+  });
+  it("hands nothing on before a fallback that may answer a table, so a failure stops the catcher as before", () => {
+    assert.deepEqual(spilledBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(1/0,1),{1;2}))"), [["#DIV/0!"]]);
+    assert.deepEqual(spilledBelow("=COUNTA(IFNA(INDEX(A1:A4,Missing!A1),{1;2}))"), [[1]]);
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFNA(INDEX(A1:A4,Missing!A1),SEQUENCE(2,1,RAND())))", [HIGH]), answered("#REF!", 0));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,Missing!A1),{1;2}+RAND()))", [HIGH]), answered(3, 1));
+    assert.deepEqual(drawnBelow("=AGGREGATE(14,4,A1:A4,IFERROR(INDEX(A1:A4,IF(RAND()>0.2,9,2)),{1;2}))", [HIGH, LOW]), answered(3, 2));
   });
   it("answers as the catcher calculated alone, from the same draw", () => {
     ["IFNA(INDEX(A1:A4,IF(RAND()>0.2,9,1)),1)", "IFERROR(OFFSET(A1,IF(RAND()>0.2,-9,1),0),3)"].forEach((caught) => {
