@@ -121,13 +121,29 @@ const TABLE_FAILURES: readonly (readonly [string, string])[] = [
   ["HLOOKUP(ABS(1),IF(RAND(1)<1,NA(),{1,2}),1+0*RAND())", "#ERROR!"],
 ];
 
+// A table read early that fails, against an option that draws and fails too: the option, written first to fail, wins.
+const COMPETING_FAILURES: readonly (readonly [string, string])[] = ["MATCH", "XMATCH", "VLOOKUP", "HLOOKUP"].flatMap((name) => [
+  [`${name}(ABS(1),IF(RAND(1)<1,NA(),{1;2}),RAND()/0)`, "#DIV/0!"],
+  [`${name}(ABS(1),IF(RAND()<1,NA(),{1;2}),RAND()/0)`, "#DIV/0!"],
+]);
+
 describe("a lookup's drawing table read at its place", () => {
   it("keeps the error the call answers", () => {
     ERRORS.forEach(([call, error]) => assert.equal(answer(`=${call}`), error, call));
   });
 
+  it("lets a drawing option's error win over a table failing in its early reading", () => {
+    COMPETING_FAILURES.forEach(([call, error]) => assert.equal(answer(`=${call}`), error, call));
+  });
+
   it("answers the table's own failure where the option is valid", () => {
     TABLE_FAILURES.forEach(([call, error]) => assert.equal(answer(`=${call}`), error, call));
+  });
+
+  // Allowed: a local LAMBDA's call is not told apart from a workbook function's, so such a table may be read in place.
+  it("reads a table of local calls in place before a failing local-call option, answering the same", () => {
+    const call = "MATCH(ABS(1),SORT(LET(fn,LAMBDA(x,x),fn({2;1}))),SUM(LET(fn,LAMBDA(x,x),fn(1/0))))";
+    assert.equal(answer(`=${call}`), "#DIV/0!");
   });
 
   it("is not read ahead when no later argument may answer anew", () => {

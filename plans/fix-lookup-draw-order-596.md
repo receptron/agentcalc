@@ -26,6 +26,10 @@ a LET of its own is not kept there, and reading kept options ahead could put the
 
 - A later argument that is a call answering a table read as one value (`INDEX(…)`, a one-cell `SORT(…)`) is drawn
   ahead of the call by the lift probe, for SMALL and INDEX as well as the lookups: #659.
+- A draw called through a name `LET` binds it to, or a callback in brackets, is not seen as a draw by the shared
+  detection, so neither the table nor an option written so counts as answering anew: #670.
+- A table of local `LAMBDA` calls counts as answering anew, as a workbook function's call does, so it may be read in
+  place before a failing option: the answer is the same, the table is calculated once more.
 - A lookup answering an earlier argument's error calculates nothing after it, so draws there are not taken where `LET`
   takes them: #665.
 
@@ -34,5 +38,5 @@ a LET of its own is not kept there, and reading kept options ahead could put the
 - `tests/engine/test_lookupDrawOrder.ts`: MATCH, VLOOKUP, HLOOKUP and XMATCH with a drawing table (a choice, and a
   choice bound by a LET inside it) and each drawing option, against the LET form, red on main's source; XMATCH's two
   modes stay in order; the table call is read once, drawing or not, and not ahead when no later argument may answer
-  anew; the errors main answers where an option's error and the table's compete, and the table's own failure where the
+  anew; the errors main answers where an option's error and the table's compete, a drawing option's error over a table failing early, and the table's own failure where the
   option is valid (red if the failure is not thrown again).
