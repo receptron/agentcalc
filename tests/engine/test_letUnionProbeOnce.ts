@@ -161,19 +161,24 @@ describe("a LET whose names each double the one before", () => {
     assert.equal(mayAnswerUnion(value), false);
     assert.deepEqual(withScriptedDraws(SCRIPT, () => answer(`=LET(t,${value},t)`)).draws, 1);
   });
+
+  it("asks each name once, however often it is read", () => {
+    assert.equal(mayAnswerUnion(`LET(v,1,${"v,IF(TRUE,v,v),".repeat(60)}v)`), false);
+  });
 });
 
-describe("a LET of many names, or a deeply nested union, in a branch not chosen", () => {
+describe("a LET of many names, a deeply nested union or many brackets, in a branch not chosen", () => {
   const nested = `${"(".repeat(4000)}A1${",A1)".repeat(4000)}`;
+  const wrapped = `${"(".repeat(8000)}1${")".repeat(8000)}`;
   const ranged = `'x'+${"A1:(".repeat(3000)}A1${")".repeat(3000)}+Sheet2!A1:B1`;
-  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`, nested, ranged].map(
+  const formulas = [`LET(v,1,${"v,1,".repeat(20000)}2)`, `LET(v,1,${"v,v,".repeat(12000)}v)`, nested, wrapped, ranged].map(
     (wide) => `LET(t,IF(TRUE,SUM((A1,B1)),${wide}),t)`,
   );
 
   it("is read without recursing along its names, and gives up on a long chain of them", () => {
     assert.deepEqual(
       formulas.map((formula) => mayAnswerUnion(formula.slice("LET(t,".length, -",t)".length))),
-      [false, true, true, false],
+      [false, true, true, true, false],
     );
   });
 

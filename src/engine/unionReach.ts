@@ -46,6 +46,7 @@ const ORDINARY_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 const WRITTEN_AS_OTHER = new Set(["LAMBDA", "TRUE", "FALSE"]);
 // The texts one reading looks at before it gives up; a formula this wide is probed as before.
 const MOST_STEPS = 1000;
+const LEADING_BRACKETS = /^[(\s]*/;
 const LITERAL = /^(?:[\d.]+(?:E[+-]?\d+)?|TRUE|FALSE|#[A-Z0-9/!?]+|\{.*\})$/is;
 
 /** Whether `text` may answer a union (see the file's note). */
@@ -63,7 +64,8 @@ export function mayAnswerUnion(text: string, isBuiltIn: IsBuiltIn): boolean {
  *  through); such a chooser, or a LET binding only ordinary names (see `bindsOrdinaryName`), whose every result is one
  *  of these; a LET name whose value is; a literal; an expression an operator answers at its top level. */
 function reaches(text: string, scope: Scope | null, walk: Walk): boolean {
-  walk.stepsLeft -= 1;
+  // Each bracket stripped from around the text is a step: stripping rescans what is left.
+  walk.stepsLeft -= 1 + (LEADING_BRACKETS.exec(text.trimStart())?.[0].length ?? 0);
   if (walk.stepsLeft < 0) return true;
   const bare = stripOuterParens(text);
   if (parseFunctionArgs(bare).length > 1) return true;
