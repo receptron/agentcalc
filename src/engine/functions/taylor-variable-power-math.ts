@@ -8,7 +8,7 @@
  * vouched for. f and g are taken as exact: the caller admits only exact polynomials at 0. Pure.
  */
 
-import { rangeKeptParts, rounded, exact, type Bounded, type ScaledStep, type ScaledTerms } from "./rangeKeptRecurrence";
+import { rangeKeptParts, rounded, exact, scaledPart, type Bounded, type ScaledStep, type ScaledTerms } from "./rangeKeptRecurrence";
 import { scaledOf } from "./exact-residual-math";
 import type { Series } from "./taylor-series-math";
 
@@ -16,6 +16,8 @@ import type { Series } from "./taylor-series-math";
 const MOST_START_POWER = 2;
 const SERIES_COUNT = 5;
 const [LOG, EXPONENT, EXPONENTIAL, BASE_POWER, ANSWER] = [0, 1, 2, 3, 4];
+// Below this a power's start has left the normal doubles, and the plain route's EXP starts from a rounded e^(g₀ ln f₀).
+const SMALLEST_NORMAL = 2 ** -1022;
 
 interface PowerInputs {
   base: Series;
@@ -80,11 +82,22 @@ function logStep(base: Series, k: number, log: (j: number) => Bounded): ScaledSt
 export function recoveredVariablePower(base: Series, exponent: Series): Series | null {
   const inputs = powerInputs(base, exponent);
   if (inputs === null) return null;
-  const positions = indices(base.length).map((k) => SERIES_COUNT * k + ANSWER);
+  const positions = answerPositions(base.length);
   // No plain value is offered, so every coefficient is the bounded route's: finite doubles of this route can still have
   // cancelled or underflowed, and rangeKeptParts keeps a finite plain value unchecked.
   const unknown = indices(SERIES_COUNT * base.length).map(() => Number.NaN);
   const kept = rangeKeptParts(unknown, factoredTerms(inputs), [positions]);
   const answer = positions.map((step) => kept[step] ?? Number.NaN);
   return answer.every(Number.isFinite) ? answer : null;
+}
+
+const answerPositions = (length: number): number[] => indices(length).map((k) => SERIES_COUNT * k + ANSWER);
+
+/** f^g by the factored route where its start f₀^{g₀} is below the normal doubles, every coefficient taken from the route
+ *  and rounded once, one below the normals included (scaledPart); null where the route does not apply or vouch for all.
+ *  Only for a series no later step reads, since a division or difference there would lift a coefficient's lost digits. */
+export function underflowedVariablePower(base: Series, exponent: Series): Series | null {
+  const inputs = powerInputs(base, exponent);
+  if (inputs === null || !(at(base, 0) ** inputs.startPower < SMALLEST_NORMAL)) return null;
+  return scaledPart(SERIES_COUNT * base.length, factoredTerms(inputs), answerPositions(base.length));
 }
