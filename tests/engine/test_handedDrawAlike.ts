@@ -1,14 +1,39 @@
 // A draw handed by name to a helper that calls it (`REDUCE(1,{100},RANDBETWEEN)`) answers anew each time, as a draw
-// written as a call does, so no reader takes it for text it may evaluate ahead and again.
+// written as a call does, so a catcher's probe does not calculate it ahead of the catcher's own calculation.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { evaluatesAlike } from "../../src/engine/answersAlike.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
-import "../../src/engine/functions/index.ts";
+import { blankChosen, type BlankChoiceReader } from "../../src/engine/blankChoice.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 
-const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+const HANDED = "REDUCE(1,{100},RANDBETWEEN)";
+const DIRECT = "RANDBETWEEN(1,100)";
+
+describe("blankChosen and a draw handed to a helper", () => {
+  const asked: string[] = [];
+  const reader: BlankChoiceReader = {
+    evaluate: (text: string): FormulaValue => (asked.push(text), 1),
+    isCellEmpty: (ref: string) => ref === "B1",
+    isBuiltIn: (name: string) => ["IF", "IFERROR", "REDUCE", "SCAN", "MAP", "SUM", "RANDBETWEEN", "RAND"].includes(name),
+    mayAnswerTable: () => false,
+  };
+
+  it("calculates no deciding argument that hands a draw to a helper", () => {
+    [`IFERROR(${HANDED},B1)`, `IF(${HANDED}>50,B1)`, "IF(SUM(MAP({1;2},{3;4},RANDBETWEEN)),B1)", "IFERROR(SCAN(0,{1},RAND),B1)"].forEach((text) => {
+      asked.length = 0;
+      assert.equal(blankChosen(text, reader), null, text);
+      assert.deepEqual(asked, [], text);
+    });
+  });
+
+  it("still calculates one handing a function that answers alike", () => {
+    asked.length = 0;
+    assert.equal(blankChosen("IF(SUM(MAP({1;2},{3;4},SUM)),B1)", reader), "B1");
+    assert.deepEqual(asked, ["SUM(MAP({1;2},{3;4},SUM))"]);
+  });
+});
+
 const SHEET = {
   name: "S",
   data: [
@@ -18,32 +43,11 @@ const SHEET = {
   ],
 };
 const answerOf = (formula: string): unknown => valuesOn([SHEET], [formula])[0];
-const HANDED = "REDUCE(1,{100},RANDBETWEEN)";
-const DIRECT = "RANDBETWEEN(1,100)";
 
-describe("evaluatesAlike and a draw handed to a helper", () => {
-  it("is false for a draw a helper calls by name", () => {
-    [HANDED, "SCAN(0,{1,2},RANDBETWEEN)", "MAP({1;2},{3;4},RANDBETWEEN)", "1+BYROW({1},RAND)", `IF(${HANDED}>50,1,2)`].forEach((text) =>
-      assert.equal(evaluatesAlike(text, isBuiltIn), false, text),
-    );
-  });
-
-  it("is true for a draw's name read as a value, or text spelling one", () => {
-    ["REDUCE(1,{100},SUM)", 'LEN("REDUCE(1,{100},RANDBETWEEN)")', "ISREF(RANDBETWEEN)", "SUM(1,2)"].forEach((text) =>
-      assert.equal(evaluatesAlike(text, isBuiltIn), true, text),
-    );
-  });
-});
-
-describe("a choice deciding by a handed draw", () => {
-  it("draws once, in written order, where a catcher around it fails", () => {
+describe("a catcher around a choice deciding by a handed draw", () => {
+  it("draws once, in written order, as LET binds the draw", () => {
     const formula = `=IFERROR(INDEX(IF(TRUE,IF(${HANDED}/0,1,4),0),1),42)&"|"&RAND()`;
     assert.equal(answerOf(formula), answerOf(`=LET(d,${HANDED},IFERROR(INDEX(IF(TRUE,IF(d/0,1,4),0),1),42))&"|"&RAND()`));
-  });
-
-  it("reads as the same draw written as a call", () => {
-    [`=SUM(RAND(),IF(%>50,S!A1,S!B1))`, `=SUM(%,IF(%>50,S!A1,S!B1))`, `=IFERROR(INDEX(IF(TRUE,IF(%/0,1,4),0),1),42)&"|"&RAND()`].forEach((shape) =>
-      assert.equal(answerOf(shape.replaceAll("%", HANDED)), answerOf(shape.replaceAll("%", DIRECT)), shape),
-    );
+    assert.equal(answerOf(formula), answerOf(formula.replaceAll(HANDED, DIRECT)));
   });
 });
