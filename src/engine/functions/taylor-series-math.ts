@@ -169,9 +169,8 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
  *  power is not finite answers null; one whose power rounds to 0 takes exactPowerSeries at once, or is 0 throughout where no
- *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite
- *  leaves the plain series, as does a start whose power is below the normal numbers and not formed exactly
- *  (`startPowerIsExact`). */
+ *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite leaves the plain series; a start
+ *  whose power is below the normal numbers and not formed exactly (`startPowerIsExact`) takes `keptBeforeLoss`. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
@@ -179,10 +178,18 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   // Every plain coefficient is a multiple of p_0, so a p_0 lost to 0 would answer 0 for each, representable or not.
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
-  const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
-  if (!exactlyWorkable) return plain.series;
-  return plain.lost ? exactPowerSeries(a, r) : keptOrExact(plain.series, exactPowerSeries(a, r));
+  if (!workable) return plain.series;
+  if (!isNormal(p0) && !startPowerIsExact(at(a, 0), r)) return keptBeforeLoss(plain, exactPowerSeries(a, r));
+  return plain.firstLost < a.length ? exactPowerSeries(a, r) : keptOrExact(plain.series, exactPowerSeries(a, r));
 }
+
+/** keptOrExact up to the first lost step, the exact series from it on. Where a_0^r is carried as a pair, a plain
+ *  coefficient within the limit stands, as the pair can round one near a tie the wrong way; a subnormal p_0 kept few
+ *  digits, so a coefficient it scaled past the limit takes the exact one. */
+const keptBeforeLoss = ({ series, firstLost }: PlainPower, exact: Series): Series => [
+  ...keptOrExact(series.slice(0, firstLost), exact),
+  ...exact.slice(firstLost),
+];
 
 /** Each plain coefficient where the exact one is finite and the plain one within the limit of it, else the exact one.
  *  Miller's weights carry both signs, so a step can cancel terms far larger than its answer, and each cancellation
@@ -207,9 +214,15 @@ function mayReachDoubles(a: Series, r: number): boolean {
   return r * log2Start + growthBits >= SMALLEST_EXPONENT;
 }
 
-/** The plain recurrence, and whether a step of it left the range, lost bits to a product below the normal numbers or
- *  lost a weight. A quotient by k·a_0 that loses bits does not by itself count. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; lost: boolean } {
+interface PlainPower {
+  series: Series;
+  /** The first step that left the range, lost bits to a product below the normal numbers or lost a weight; the
+   *  series' length where none did. */
+  firstLost: number;
+}
+
+/** The plain recurrence and its first lost step. A quotient by k·a_0 that loses bits does not by itself count. */
+function plainPower(a: Series, r: number, p0: number): PlainPower {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -217,8 +230,9 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; lost: b
     return inRange && !lostBitsBelowNormal(a, steps, k, r);
   };
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
-  if (!orders.every(keeps)) return { series: steps, lost: true };
-  return { series: steps, lost: orders.some((k) => !weightsKeepPrecision(a, steps, k, r)) };
+  const offRange = orders.find((k) => !keeps(k));
+  if (offRange !== undefined) return { series: steps, firstLost: offRange };
+  return { series: steps, firstLost: orders.find((k) => !weightsKeepPrecision(a, steps, k, r)) ?? a.length };
 }
 
 /** The smallest nonzero magnitude in a series, Infinity where it has none. */
