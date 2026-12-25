@@ -3,8 +3,9 @@
  * V = c · 2^w · P·G·P / q², with G = Σᵢ aᵢ·Qᵢ·Qᵢᵀ the whole-number Gram matrix of the score rows' numerators Q (each
  * row's weight aᵢ · 2^w, c the rule's factor), P = diag(2^powerⱼ) and q their common denominator. So the tested block is
  * singular exactly when its G is, which no rounding decides, and bᵀV⁻¹b = q²·2^(2m − w)·vᵀadj(G)v / (c·det(G)·B²) for
- * b = v·2^m·P / B read exactly: one quotient of whole numbers, rounded once. Past that elimination's work budget, rows
- * as narrow as the design's still decide whether the block is singular (exact-wald-rank-math.ts). Pure.
+ * b = v·2^m·P / B read exactly: one quotient of whole numbers, rounded once. Past that elimination's work budget, the
+ * score rows in the design's coordinates decide whether the block is singular, within a budget of their own
+ * (exact-wald-rank-math.ts); past both, the doubles' F decides. Pure.
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -21,14 +22,14 @@ import {
 import { isTestedBlockSingular, type ScoreSpan } from "./exact-wald-rank-math";
 
 /** What the exact Wald F reads: the score rows' numerators, each row's weight (none for 1), the factor the Gram matrix
- *  of the rows is multiplied by, the fit's exact coefficients (none where the residuals were given), and rows spanning
- *  the scores in the design's coordinates (none where not formed). */
+ *  of the rows is multiplied by, the fit's exact coefficients (none where the residuals were given), and the rows
+ *  spanning the scores in the design's coordinates, formed only past the budget (none where not available). */
 export interface ExactWald {
   numerators: CoefficientNumerators;
   weights: readonly number[] | null;
   factor: number;
   coefficients: ExactCoefficients | null;
-  span: ScoreSpan | null;
+  span: (() => ScoreSpan) | null;
 }
 
 // The elimination's cost in products of its entries' words, per entry and step.
@@ -91,7 +92,7 @@ function aligned(integers: readonly bigint[], shifts: readonly number[], b: bigi
 
 /** Past the work budget: #NUM! where the span shows the block singular, else null (the doubles' F decides then). */
 const pastBudget = (wald: ExactWald, first: number): SpreadsheetError | null =>
-  wald.span !== null && isTestedBlockSingular(wald.span, first, wald.numerators.powers.length) === true ? NUM_ERROR : null;
+  wald.span !== null && isTestedBlockSingular(wald.span(), first, wald.numerators.powers.length) === true ? NUM_ERROR : null;
 
 /** The exact Wald F of the coefficients from `first` on: #NUM! when their Gram matrix is singular, null past the
  *  work budget unless the span shows it singular (the doubles' F decides then). `coefficients` are the fit's doubles,

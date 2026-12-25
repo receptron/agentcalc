@@ -127,7 +127,7 @@ function exactScoreCovariance(
   const sums = exactSums(designRows(exact, factors), rule, exact.weighted.length);
   const numerators = coefficientNumerators(exact, sums);
   const scores = roundedScores(numerators);
-  const span = rule.kind === "cluster" ? { rows: sums.rows, gram: exact.gram } : observationSpan(exact, factors.integers);
+  const span = rule.kind === "cluster" ? () => ({ rows: sums.rows, gram: exact.gram }) : observationSpan(exact, factors.integers);
   return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients, span } };
 }
 

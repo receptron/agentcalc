@@ -1,8 +1,10 @@
 /**
- * Whether a robust Wald test's block is singular, decided from rows as narrow as the design's rather than from the score
- * numerators adj(G)·S. With the score rows S in the design's coordinates, each weighted by a positive number, and G the
- * design's whole-number Gram matrix, the block of the tested coordinates is singular exactly when some z ≠ 0 has S·z = 0
- * and (G·z)ᵤ = 0 for every untested coordinate u: when those rows stacked have rank below G's size. Pure.
+ * Whether a robust Wald test's block is singular, decided from the score rows in the design's coordinates rather than
+ * from the score numerators adj(G)·S: each observation's design row with a nonzero factor (as narrow as the design's),
+ * or each cluster's exact sum (as wide as its residual numerators). With those rows S, each weighted by a positive
+ * number, and G the design's whole-number Gram matrix, the block of the tested coordinates is singular exactly when
+ * some z ≠ 0 has S·z = 0 and (G·z)ᵤ = 0 for every untested coordinate u: when those rows stacked have rank below G's
+ * size. Within its own work budget only. Pure.
  */
 
 import { bitLength } from "./dyadic-sum-math";
@@ -19,12 +21,11 @@ const ELIMINATION_PRODUCTS = 2;
 
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);
 
-/** Each weighted design row whose factor is not exactly 0: an observation's score is that row times its factor and a
- *  positive weight, and HAC's runs recover the rows from their sums, so both span what these rows span. */
-export const observationSpan = (exact: ExactDesign, factors: readonly bigint[]): ScoreSpan => ({
-  rows: factors.flatMap((factor, i) => (factor === 0n ? [] : [exact.weighted.map((column) => column[i] ?? 0n)])),
-  gram: exact.gram,
-});
+/** Each weighted design row whose factor is not exactly 0, formed when asked: an observation's score is that row times
+ *  its factor and a positive weight, and HAC's runs recover the rows from their sums, so both span what these rows span. */
+export const observationSpan =
+  ({ weighted, gram }: ExactDesign, factors: readonly bigint[]): (() => ScoreSpan) =>
+  () => ({ rows: factors.flatMap((factor, i) => (factor === 0n ? [] : [weighted.map((column) => column[i] ?? 0n)])), gram });
 
 /** Whether the elimination of `rows` over `width` columns is within the work budget: step s works on minors of s rows. */
 function isRankAffordable(rows: readonly (readonly bigint[])[], width: number): boolean {

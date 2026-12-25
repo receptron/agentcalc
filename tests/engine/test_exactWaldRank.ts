@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
 import { exactWaldF, type ExactWald } from "../../src/engine/functions/exact-wald-math.ts";
-import { exactRank, isTestedBlockSingular } from "../../src/engine/functions/exact-wald-rank-math.ts";
+import { exactRank, isTestedBlockSingular, observationSpan } from "../../src/engine/functions/exact-wald-rank-math.ts";
+import { twoWayInputs } from "../../src/engine/functions/panel-exact-scores-math.ts";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
 import type { WaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -64,7 +65,7 @@ function assertSameDecision(covariance: WaldCovariance, size: number, where: str
       first,
     );
     assert.notEqual(exact, null, `${where} first ${first}`);
-    assert.equal(isTestedBlockSingular(exactWald.span ?? { rows: [], gram: [] }, first, size), isSpreadsheetErrorValue(exact), `${where} first ${first}`);
+    assert.equal(isTestedBlockSingular(exactWald.span?.() ?? { rows: [], gram: [] }, first, size), isSpreadsheetErrorValue(exact), `${where} first ${first}`);
   });
 }
 
@@ -154,6 +155,33 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
       const scored = scoreCovariance(design, residuals, false, rule);
       if (Array.isArray(scored)) assertSameDecision(scored, design.length, `${where} ${JSON.stringify(rule)}`);
     });
+  });
+
+  it("counts a two-way panel's indicator coordinates as untested: a slope full rank beside them though S is not", () => {
+    // Entity and period cells 00 four times, then 01, 10, 11.
+    const entities = [0, 0, 0, 0, 0, 1, 1];
+    const times = [0, 0, 0, 0, 1, 0, 1];
+    const effects = { entities, entityCount: 2, times, timeCount: 2, entityEffects: true, timeEffects: true };
+    const inputs = twoWayInputs([[1, -1, 1, -1, 0, 0, 0]], [1, 1, -1, -1, 0, 0, 0], effects, times, entities.length);
+    assert.ok(inputs);
+    const span = observationSpan(inputs.exact, inputs.factors.integers)();
+    assert.ok(exactRank(span.rows, span.gram.length) < span.gram.length);
+    assert.equal(isTestedBlockSingular(span, 0, 1), false);
+  });
+
+  it("tests from the first tested coordinate past the budget, the earlier ones untested", () => {
+    // Scores wide past the exact Wald budget, all along the second coordinate of an identity design.
+    const wide = Array.from({ length: 4 }, () => [0n, 1n << 1_000_000n]);
+    const span = {
+      rows: [[0n, 1n]],
+      gram: [
+        [1n, 0n],
+        [0n, 1n],
+      ],
+    };
+    const wald = { numerators: { rows: wide, powers: [0, 0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: () => span };
+    assert.equal(exactWaldF(wald, [1, 1], 1), null);
+    assert.ok(isSpreadsheetErrorValue(exactWaldF(wald, [1, 1], 0)));
   });
 
   it("answers null past its own work budget", () => {
