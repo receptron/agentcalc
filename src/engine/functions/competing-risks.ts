@@ -11,7 +11,7 @@ import { competingCohortOf, incidenceTable, isCause, type CompetingCohort } from
 import { cumulativeIncidence } from "./cuminc-math";
 import { grayTest } from "./gray-test-math";
 import { columnArg } from "./survival";
-import { filledRows, firstError } from "./survival-subjects";
+import { filledRows, firstError, type SubjectColumn } from "./survival-subjects";
 import { distinctLabels, subjectsByGroup } from "./survival-table-math";
 import { booleanArg, isLeftOut, optionalNumberArg, type Read } from "./table-args";
 
@@ -34,7 +34,7 @@ function causeArg(args: string[], context: FunctionContext, at: number): Read<nu
 function cohortArg(args: string[], context: FunctionContext, causeAt: number, groupsAt: number): Read<CohortRead> {
   const hasHeader = booleanArg(args, context, HEADER_AT);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const column = (at: number): CellValue[] => columnArg(args, context, at, hasHeader);
+  const column = (at: number): SubjectColumn => columnArg(args, context, at, hasHeader);
   const [durations, types] = [column(DURATIONS_AT), column(TYPES_AT)];
   const rows = filledRows([durations, types]);
   if (isSpreadsheetErrorValue(rows)) return rows;
