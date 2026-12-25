@@ -1,0 +1,145 @@
+// POISSON.REG in any units of x: it is GLM's Poisson fit over every x at a power of two near 1, so an x times s answers
+// its coefficient divided by s, its error by |s|, and the same z, p and verdict, including counts near either end of
+// the doubles.
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+const SCALES = [1e-12, 1e-3, 3, -2, 1e12, 1e150, 1e-150];
+// Each scaled fit is the unit one up to a few roundings.
+const RELATIVE_TOLERANCE = 1e-9;
+// A z near 0 in the unit fit is compared by its distance instead.
+const ABSOLUTE_TOLERANCE = 1e-9;
+// #511's strata, split by x = −s against +s.
+const STRATA = [0, 0, 1, 1, 1, 0];
+// A count of 0 where x is set and counts elsewhere: the slope runs to −∞.
+const SEPARATED_COUNTS = [0, 1, 1];
+// A count near the smallest double beside counts of 1: its mean is that count, μ = e^(slope·s).
+const TINY_COUNT = 2e-309;
+const TINY_COUNT_UNITS = [1, 4, 5, 6, 16];
+// Two groups of equal size whose x differ by this share, and their counts.
+const GROUP_SHARE = 1.001;
+const NEAR_EQUAL_SHARE = 1.0009;
+const HUGE_COUNT = 1e30;
+// Generated tables: how many, the largest count, and how often a count or an x is 0.
+const GENERATED_TABLES = 40;
+const LARGEST_COUNT = 8;
+const ZERO_SHARE = 0.15;
+const SEED = Number(process.env["POISSON_UNITS_SEED"] ?? Date.now() % 1_000_000);
+
+const isNear = (value: number, reference: number): boolean =>
+  Math.abs(value - reference) <= Math.max(RELATIVE_TOLERANCE * Math.abs(reference), ABSOLUTE_TOLERANCE);
+
+const row = (table: CellValue[][], label: string): CellValue[] => table.find((cells) => cells[0] === label) ?? [];
+
+/** Each x row's coefficient times s, error times |s|, z times sign(s) and p against the unit table's; the verdict alike. */
+function expectScaled(scaled: CellValue[][], unit: CellValue[][], scale: number, where: string): void {
+  assert.equal(String(scaled[0]?.[0]).startsWith("#"), String(unit[0]?.[0]).startsWith("#"), `${where}: verdict`);
+  unit
+    .filter((cells) => String(cells[0]).startsWith("x"))
+    .forEach((reference) => {
+      const cells = row(scaled, String(reference[0]));
+      const factors = [scale, Math.abs(scale), Math.sign(scale), 1];
+      factors.forEach((factor, k) => {
+        const [value, expected] = [cells[k + 1], reference[k + 1]];
+        assert.ok(
+          typeof value === "number" && typeof expected === "number" && isNear(value * factor, expected),
+          `${where} ${reference[0]}[${k + 1}]: ${value} against ${expected}`,
+        );
+      });
+    });
+}
+
+/** The formula's table over rows whose x columns (after the count) are times `scale`, against the unit one's. */
+function expectUnitFree(formula: string, rows: number[][], where: string): void {
+  const at = (scale: number): CellValue[][] =>
+    spilledBeside(
+      formula,
+      rows.map(([y = 0, ...xs]) => [y, ...xs.map((x) => x * scale)]),
+    );
+  const unit = at(1);
+  SCALES.forEach((scale) => expectScaled(at(scale), unit, scale, `${where} at ${scale}`));
+}
+
+/** A table's x1 row as [coefficient, error, z]. */
+const x1Of = (formula: string, rows: number[][]): number[] => row(spilledBeside(formula, rows), "x1").slice(1, 4).map(Number);
+
+describe("POISSON.REG in any units of x", () => {
+  it("answers #511's strata in any units, with and without a constant", () => {
+    const rows = STRATA.map((y, at) => [y, at < STRATA.length / 2 ? -1 : 1]);
+    ["FALSE", "TRUE"].forEach((constant) => expectUnitFree(`=POISSON.REG(A1:A6,B1:B6,${constant})`, rows, `strata ${constant}`));
+  });
+
+  it("is #NUM! for a column whose rows with counts are all 0, whatever its units", () => {
+    [1, ...SCALES].forEach((scale) =>
+      assert.equal(
+        spilledBeside(
+          "=POISSON.REG(A1:A3,B1:B3,FALSE)",
+          SEPARATED_COUNTS.map((y, at) => [y, at === 0 ? scale : 0]),
+        )[0]?.[0],
+        "#NUM!",
+        `at ${scale}`,
+      ),
+    );
+  });
+
+  it("fits a count near the smallest double beside counts of 1, its slope ln(count)/s and its error 1/(s·√count)", () => {
+    ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'].forEach((formula) =>
+      TINY_COUNT_UNITS.forEach((scale) => {
+        const [slope = Number.NaN, error = Number.NaN] = x1Of(`=${formula}`, [
+          [TINY_COUNT, scale],
+          [1, 0],
+          [1, 0],
+        ]);
+        assert.ok(isNear(slope * scale, Math.log(TINY_COUNT)), `${formula} at ${scale}: ${slope}`);
+        assert.ok(isNear(error * scale * Math.sqrt(TINY_COUNT), 1), `${formula} at ${scale}: ${error}`);
+      }),
+    );
+  });
+
+  it("answers two groups' slope ln(ratio)/(s·share) at any units, small counts or huge", () => {
+    [1, HUGE_COUNT].forEach((size) =>
+      [1, 3, 10].forEach((scale) => {
+        const rows = [1, 1, 2, 2].map((y, at) => [y * size, 1, scale * (at < 2 ? 1 : GROUP_SHARE)]);
+        const slope = row(spilledBeside("=POISSON.REG(A1:A4,B1:C4,FALSE)", rows), "x2")[1];
+        assert.ok(typeof slope === "number" && isNear(slope * scale, Math.LN2 / (GROUP_SHARE - 1)), `${size} at ${scale}: ${slope}`);
+      }),
+    );
+  });
+
+  it("answers a zero slope with z 0 for equal huge counts, whatever the units", () => {
+    [1, 3, 10].forEach((scale) => {
+      const rows = [1, 1, NEAR_EQUAL_SHARE, NEAR_EQUAL_SHARE].map((x) => [HUGE_COUNT, 1, scale * x]);
+      const [slope, , z] = row(spilledBeside("=POISSON.REG(A1:A4,B1:C4,FALSE)", rows), "x2").slice(1, 4);
+      assert.deepEqual([slope, z], [0, 0], `at ${scale}`);
+    });
+  });
+});
+
+describe(`POISSON.REG over generated tables (POISSON_UNITS_SEED=${SEED})`, () => {
+  let state = SEED;
+  const random = (): number => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const count = (): number => (random() < ZERO_SHARE ? 0 : Math.floor(random() * LARGEST_COUNT));
+  const x = (): number => (random() < ZERO_SHARE ? 0 : Math.round((random() * 4 - 1) * 100) / 100);
+
+  it("answers each table in any units of x, and as GLM's Poisson fit does", () => {
+    Array.from({ length: GENERATED_TABLES }, (_, table) => {
+      const size = 3 + Math.floor(random() * 6);
+      const width = 1 + Math.floor(random() * 2);
+      const rows = Array.from({ length: size }, () => [count(), ...Array.from({ length: width }, x)]);
+      const last = width === 1 ? "B" : "C";
+      ["FALSE", "TRUE"].forEach((constant) => {
+        const formula = `=POISSON.REG(A1:A${size},B1:${last}${size},${constant})`;
+        expectUnitFree(formula, rows, `table ${table} ${constant}`);
+        const glm = spilledBeside(`=GLM(A1:A${size},B1:${last}${size},"poisson","log",${constant})`, rows);
+        const own = spilledBeside(formula, rows);
+        assert.deepEqual(
+          own.filter((cells) => /^(x|const)/.test(String(cells[0]))),
+          glm.filter((cells) => /^(x|const)/.test(String(cells[0]))),
+          `table ${table} ${constant}`,
+        );
+      });
+    });
+  });
+});

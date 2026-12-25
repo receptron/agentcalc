@@ -2,26 +2,39 @@
 
 ## Problem
 
-POISSON.REG's IRLS stopped when a step moved no coefficient by more than a share of its size, or of 1. A small
-coefficient (x in large units) is held to an absolute bar, so the stop, and with it the slope, depends on x's units.
-Separation in large units settles to a finite slope where the same data in unit x is `#NUM!`.
+POISSON.REG had its own IRLS, on x in its own units and stopped on the coefficients' steps. A column in large units
+stopped early with a different slope, and data whose slope runs to −∞ settled to a finite one in large units. #610
+tried four repairs inside that loop and each lost a case main fits; #668's first round (stopping on the linear
+predictor) accepted an unconverged slope along a near-collinear direction and lost a fit at unit x.
 
 ## Fix
 
-Stop IRLS on the linear predictor η = Xβ instead: a step settles when it moves no row's η by more than the same share
-of η (or of 1). η does not depend on x's units, so the stop does not either. The working design, the start, the
-identification check and every other step are unchanged.
+POISSON.REG is GLM's Poisson log fit (`fitGlm`, one model built by `glmModel` for both), on every x at a power of
+two near 1 as GLM, LOGIT and MNLOGIT work them. GLM already steps from exactly summed scores and settles on the
+predictors, so it is unit-free; what it lacked were POISSON.REG's ranges. A model flag, `countRange`, set only for
+Poisson with the log link, gives it:
 
-## Why not the #610 attempts
+- the weight μ itself and g′·value as value/μ, so neither (1/μ)² nor 1/μ passes the doubles for a mean near the
+  smallest double;
+- a last weight scaling that raises the weights toward the top of the range, so the information's inverse of such a
+  mean stays finite;
+- POISSON.REG's step budget, and a move halved as often as a double can be, so a fit far from its counts climbs to
+  the range instead of failing;
+- without a constant column, a first step outside the range halved back toward coefficients of 0 (means of 1);
+- equal counts through a constant column answered exactly, where IRLS's rounding is many standard errors.
 
-#610 tried rescaling x near 1, a common power of two, a fallback, and per-column equilibration; each lost a case main
-fits (a count near the smallest double, two columns of different sizes, equal huge counts). This change leaves the
-working numerics alone and only moves the stop, so those cases answer exactly as on main.
+POISSON.REG keeps its own summary rows (Pearson χ² divided before it is squared, no Scale row).
+
+## Not covered
+
+A slope whose true value is near 0 under huge counts still carries IRLS's rounding, which can be many standard
+errors; only the all-equal case is exact.
 
 ## Verification
 
-- `tests/engine/test_unitFreeFits.ts`: the strata and a two-column table, with and without a constant, scale only
-  with x's units; separation is `#NUM!` at every unit; the near-smallest-double counts still fit. The first two are red
-  on main.
-- Differential against main over generated count tables, each at several units: no fit gained or lost; fits change
-  only where main's answer depended on the units.
+- `tests/engine/test_poissonUnits.ts`: #511's strata and generated tables scale with x's units and match GLM's
+  Poisson coefficient rows; separation is `#NUM!` at every unit; #610's tiny count (POISSON.REG and GLM), two groups
+  at small and huge counts and equal huge counts answer their closed forms. Every test is red on main.
+- Differentials against main, run in the review: every other GLM family and link answers byte for byte as before over
+  generated tables; POISSON.REG over generated tables gains and loses no fit and moves only where main's answer
+  depended on the units.

@@ -27,7 +27,7 @@ import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { information, weightedRegression } from "./poisson-math";
-import { headroomExponent, scaledBy, scaleExponent } from "./pairScale";
+import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
 import { mergedRows, type MergedRows } from "./glm-rows-math";
@@ -35,8 +35,15 @@ import { mergedRows, type MergedRows } from "./glm-rows-math";
 type Read<T> = T | SpreadsheetError;
 
 const MAX_ITERATIONS = 200;
+// Where μ is far above y the log link's working response is about η − 1, so IRLS lowers an η that starts too high by
+// about 1 a step; a count fit without a constant can start too high by up to ln of the largest number.
+const SETTLING_ITERATIONS = 100;
+const COUNT_ITERATIONS = SETTLING_ITERATIONS + Math.ceil(Math.log(Number.MAX_VALUE));
 // A move is halved at most this often; each halving brings it closer to where it started.
 const MAX_HALVINGS = 60;
+// A count fit's move from means far below their counts is about y/μ, which can pass the doubles; it is halved as often
+// as a double can be, so such a move still climbs to the edge of the range.
+const COUNT_HALVINGS = Math.ceil(Math.log2(Number.MAX_VALUE)) - Math.floor(Math.log2(Number.MIN_VALUE));
 // A move that turns back on the one before is halved until it is at most this share of that one.
 const SWING_SHARE = 0.5;
 // Observed Newton steps that may polish a settled fit before its interior is established.
@@ -63,6 +70,9 @@ export interface GlmModel {
   /** beta, or a coefficient vector near it, that is exactly the saturated fit over the user's own numbers, else
    *  null; where given, a fit the rows' interior check refuses is taken when it is. */
   saturatedNear?: (beta: readonly number[]) => number[] | null;
+  /** Poisson's log link, whose IRLS weight is μ itself: formed and divided by μ, with the steps, weight shifts and
+   *  start that counts near either end of the doubles need. */
+  countRange?: boolean;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -87,12 +97,24 @@ function shiftedIntoRange(values: readonly number[]): { scaled: number[]; expone
 
 // Each system is solved as it stands first; only where that is #NUM! is it solved again with its weights and values
 // shifted by powers of two, since any common shift can round a block far below the largest to 0.
-type Scaling = "none" | "shifted";
+// A count fit's weights are last raised toward the top of the range, so a mean far below the largest keeps its
+// information's inverse within the doubles.
+type Scaling = "none" | "shifted" | "raised";
 const SCALINGS: readonly Scaling[] = ["none", "shifted"];
+const COUNT_SCALINGS: readonly Scaling[] = [...SCALINGS, "raised"];
+
+const scalingsOf = (model: GlmModel): readonly Scaling[] => (model.countRange === true ? COUNT_SCALINGS : SCALINGS);
 
 /** The first scaling's answer that is not #NUM!, each tried only where the one before it failed. */
-const firstAnswer = <T>(attempt: (scaling: Scaling) => Read<T>): Read<T> =>
-  SCALINGS.reduce<Read<T>>((found, scaling) => (isSpreadsheetErrorValue(found) ? attempt(scaling) : found), NUM_ERROR);
+const firstAnswer = <T>(attempt: (scaling: Scaling) => Read<T>, scalings: readonly Scaling[] = SCALINGS): Read<T> =>
+  scalings.reduce<Read<T>>((found, scaling) => (isSpreadsheetErrorValue(found) ? attempt(scaling) : found), NUM_ERROR);
+
+/** value·g′(μ); a count fit's g′ is 1/μ, divided by so a mean near the smallest double does not make it infinite. */
+const timesSlope = (model: GlmModel, value: number, mean: number): number => (model.countRange === true ? value / mean : value * model.link.slope(mean));
+
+/** 1 / (V(μ)·g′(μ)²), a count fit's μ itself, which the reciprocal's square would pass the doubles before. */
+const weightBase = ({ family, link, countRange }: GlmModel, mean: number): number =>
+  countRange === true ? mean : 1 / (family.variance(mean) * link.slope(mean) ** 2);
 
 /** Values as they stand, or shifted into range, with the exponent they are divided by. */
 const valuesIn = (scaling: Scaling, values: readonly number[]): { scaled: number[]; exponent: number } =>
@@ -100,18 +122,14 @@ const valuesIn = (scaling: Scaling, values: readonly number[]): { scaled: number
 
 /** The IRLS weights w / (V(μ)·g′(μ)²) at the means, divided by 2^exponent. Shifted, each 1/(V·g′²) is scaled before
  *  w, itself shifted into range, multiplies it, so neither a merged row's count nor its trials carry it past the doubles. */
-function irlsWeightsIn(
-  scaling: Scaling,
-  { family, link }: GlmModel,
-  weights: readonly number[],
-  means: readonly number[],
-): { scaled: number[]; exponent: number } {
-  const bases = means.map((mean) => 1 / (family.variance(mean) * link.slope(mean) ** 2));
+function irlsWeightsIn(scaling: Scaling, model: GlmModel, weights: readonly number[], means: readonly number[]): { scaled: number[]; exponent: number } {
+  const bases = means.map((mean) => weightBase(model, mean));
   if (scaling === "none") return { scaled: bases.map((base, row) => (weights[row] ?? 1) * base), exponent: 0 };
   const scaledBases = commonlyScaled(bases);
   const scaledWeights = shiftedIntoRange(bases.map((_, row) => weights[row] ?? 1));
   const weighted = shiftedIntoRange(scaledBases.scaled.map((base, row) => (scaledWeights.scaled[row] ?? 1) * base));
-  return { scaled: weighted.scaled, exponent: scaledBases.exponent + scaledWeights.exponent + weighted.exponent };
+  const raised = scaling === "raised" ? raisedExponent(weighted.scaled) : 0;
+  return { scaled: scaledBy(weighted.scaled, raised), exponent: scaledBases.exponent + scaledWeights.exponent + weighted.exponent + raised };
 }
 
 /** The inverse of a system formed from weights divided by 2^exponent, multiplied back; #NUM! when it is singular. */
@@ -130,13 +148,13 @@ function meansOf({ family, link }: GlmModel, etas: readonly number[]): Read<numb
 function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> {
   const means = meansOf(model, etas);
   if (isSpreadsheetErrorValue(means)) return means;
-  const working = etas.map((eta, row) => eta + ((data.ys[row] ?? 0) - (means[row] ?? 0)) * model.link.slope(means[row] ?? 0));
+  const working = etas.map((eta, row) => eta + timesSlope(model, (data.ys[row] ?? 0) - (means[row] ?? 0), means[row] ?? 0));
   // The solution is linear in the working response, so a power of two taken out of it is multiplied back.
   return firstAnswer((scaling) => {
     const response = valuesIn(scaling, working);
     const beta = weightedRegression(data.design, irlsWeightsIn(scaling, model, data.weights, means).scaled, response.scaled);
     return isSpreadsheetErrorValue(beta) ? beta : scaledBy(beta, -response.exponent);
-  });
+  }, scalingsOf(model));
 }
 
 /** Each row's size Σ|x·β| at the coefficients. */
@@ -153,7 +171,7 @@ const rowSizes = (data: GlmData, coefficients: readonly number[]): number[] =>
 function irlsStepFrom(data: GlmData, model: GlmModel, beta: readonly number[]): Read<{ target: number[]; rounding: (row: number) => number }> {
   const means = meansOf(model, etasAt(data.design, beta));
   if (isSpreadsheetErrorValue(means)) return means;
-  return firstAnswer((scaling) => irlsStepIn(scaling, data, model, beta, means));
+  return firstAnswer((scaling) => irlsStepIn(scaling, data, model, beta, means), scalingsOf(model));
 }
 
 /** irlsStepFrom's step at its means under one scaling, or #NUM! where that system is singular or overflows. */
@@ -166,7 +184,7 @@ function irlsStepIn(
 ): Read<{ target: number[]; rounding: (row: number) => number }> {
   const weights = irlsWeightsIn(scaling, model, data.weights, means).scaled;
   // The working residual is formed before its weight, which alone can pass the doubles' range.
-  const residuals = means.map((mean, row) => ((data.ys[row] ?? 0) - mean) * model.link.slope(mean));
+  const residuals = means.map((mean, row) => timesSlope(model, (data.ys[row] ?? 0) - mean, mean));
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
@@ -202,7 +220,7 @@ function splitScores(
   values: { scaled: number[]; exponent: number },
 ): number[] {
   const rows = data.ys.length;
-  const slopes = means.map((mean, row) => (weights[row] ?? 0) * model.link.slope(mean));
+  const slopes = means.map((mean, row) => timesSlope(model, weights[row] ?? 0, mean));
   const { upperTail } = model.link;
   // Above ½ a share's residual is 1 − μ, formed from η, less 1 − y, which is exact there.
   const tails = upperTail === undefined || values.exponent !== 0 ? null : etasAt(data.design, beta).map(upperTail);
@@ -262,7 +280,7 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
   const target = step.target;
   const settledHere = predictorSettled(predictorMoves(data, beta, target), rowSizes(data, target), model.link.carriesUnits, step.rounding);
   if (settledHere && meansInside(data, model, target)) return target;
-  const next = dampedMove(data, (point) => meansInside(data, model, point), beta, target, previous, MAX_HALVINGS);
+  const next = dampedMove(data, (point) => meansInside(data, model, point), beta, target, previous, halvingsOf(model));
   // As at the iteration limit, a fit whose halvings run out beside the edge is the observed correction's to decide.
   if (next === null) return model.observed === undefined ? NUM_ERROR : beta;
   return irlsFrom(data, model, next, predictorMoves(data, beta, next), remaining - 1);
@@ -306,10 +324,15 @@ function projection(data: GlmData, model: GlmModel, average: number): number[] |
 function startAnchor(data: MergedRows, model: GlmModel, average: number): { point: number[]; inside: (beta: readonly number[]) => boolean } | null {
   const constant = constantFit(data, model, average);
   if (constant !== null) return { point: constant, inside: (beta) => meansInside(data, model, beta) };
+  // Every count fit's coefficients of 0 are inside: means of 1.
+  if (model.countRange === true) return { point: data.design.map(() => 0), inside: (beta) => meansInside(data, model, beta) };
   if (model.concave !== true) return null;
   const projected = projection(data, model, average);
   return projected === null ? null : { point: projected, inside: (beta) => clearlyInside(data, model, beta) };
 }
+
+const iterationsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_ITERATIONS : MAX_ITERATIONS);
+const halvingsOf = (model: GlmModel): number => (model.countRange === true ? COUNT_HALVINGS : MAX_HALVINGS);
 
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
  *  link) is halved back toward the constant-only fit, or its projection on the columns, where that is inside it. */
@@ -318,10 +341,10 @@ function irls(data: GlmData, model: GlmModel, starts: readonly number[], average
   if (isSpreadsheetErrorValue(first)) return first;
   // Past the starting means every step is a function of the design rows' means, which repeated rows share.
   const merged = mergedRows(data.ys, data.weights, data.design);
-  if (meansInside(merged, model, first)) return irlsFrom(merged, model, first, null, MAX_ITERATIONS);
+  if (meansInside(merged, model, first)) return irlsFrom(merged, model, first, null, iterationsOf(model));
   const anchor = startAnchor(merged, model, average);
-  const moved = anchor !== null && anchor.inside(anchor.point) ? dampedMove(merged, anchor.inside, anchor.point, first, null, MAX_HALVINGS) : null;
-  return moved === null ? NUM_ERROR : irlsFrom(merged, model, moved, null, MAX_ITERATIONS);
+  const moved = anchor !== null && anchor.inside(anchor.point) ? dampedMove(merged, anchor.inside, anchor.point, first, null, halvingsOf(model)) : null;
+  return moved === null ? NUM_ERROR : irlsFrom(merged, model, moved, null, iterationsOf(model));
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -357,7 +380,7 @@ function covarianceAt(model: GlmModel, data: GlmData, means: readonly number[], 
     const fisher = information(data.design, scaled);
     const unscaled = inverse(fisher);
     return isSpreadsheetErrorValue(unscaled) || !unscaled.flat().every(Number.isFinite) ? NUM_ERROR : { fisher, unscaled, exponent };
-  });
+  }, scalingsOf(model));
   if (isSpreadsheetErrorValue(solved) || !identified(solved.fisher, solved.unscaled)) return NUM_ERROR;
   const { unscaled, exponent } = solved;
   // The dispersion's and the weights' powers stay apart from the entries, so an error is restored after its root.
@@ -464,11 +487,16 @@ function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: 
  *  the largest likelihood any fit can, inside the range when every share is. */
 const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => model.saturatedNear?.(beta) ?? NUM_ERROR;
 
+/** A count fit's exact answer where every count is equal and a column is constant: each mean is that count, which
+ *  IRLS reaches only to its rounding, and with counts large enough that rounding is many standard errors. */
+const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
+  model.countRange === true && data.ys.every((y) => y === data.ys[0]) ? constantFit(data, model, data.ys[0] ?? Number.NaN) : null;
+
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
   const average = weightedAverage(data);
   const starts = data.ys.map((y) => model.family.start(y, average));
-  const settledCoefficients = irls(data, model, starts, average);
+  const settledCoefficients = equalCountsFit(data, model) ?? irls(data, model, starts, average);
   if (isSpreadsheetErrorValue(settledCoefficients)) return settledCoefficients;
   const coefficients = interiorFit(data, model, settledCoefficients, MAX_POLISHING_STEPS);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;

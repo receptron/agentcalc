@@ -43,6 +43,13 @@ export function headroomExponent(values: readonly number[]): number {
   return exponent > 0 ? exponent - SAFE_EXPONENT : exponent < 0 ? exponent + SAFE_EXPONENT : 0;
 }
 
+/** The even exponent e that brings the largest of `values` to the top of 2^±SAFE_EXPONENT divided by 2^e, whatever its
+ *  size: values far below it then keep their reciprocals in range. 0 for all-zero or non-finite ones. */
+export function raisedExponent(values: readonly number[]): number {
+  const exponent = largestExponent(values);
+  return exponent === null ? 0 : evenBelow(exponent - SAFE_EXPONENT);
+}
+
 /** The even exponent e that brings `values` near 1 divided by 2^e, whatever their size; 0 for all-zero or
  *  non-finite ones. */
 export function nearOneExponent(values: readonly number[]): number {
