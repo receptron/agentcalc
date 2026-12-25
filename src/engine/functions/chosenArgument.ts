@@ -9,6 +9,7 @@ import { BLANK_ELEMENT, blankElementRead, isBlankElement } from "../blankElement
 import { letEvaluatesAlike, soleCell } from "../blankChoice";
 import { evaluatesAlike } from "../answersAlike";
 import { holdsChoiceHandingDraw } from "../drawnChoiceText";
+import { mayHoldDecisions } from "../heldDecisionVeto";
 import { chosenReading, type ChosenReading, type DecidingKind, type PlacedArguments } from "../chosenReading";
 import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
@@ -22,7 +23,7 @@ import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
-import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
+import { answersAlikeReadAhead, closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
@@ -124,21 +125,62 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
 }
 
 const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
+// Excel calls a function only when its bracket follows the name: `XLOOKUP (` is no call.
+const ADJACENT_CALLED_NAME = /^([A-Z][\w.]*)\(/i;
 
-/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
- *  written; null for any other text and for a call that may answer anew when evaluated again. */
-function pickedArgument(arg: string, context: FunctionContext): string | null {
+const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+
+const evaluatedAlike = (text: string): boolean => evaluatesAlike(text, isBuiltIn);
+
+const readAheadAlike = (text: string): boolean => answersAlikeReadAhead(text, blankedLiterals(text));
+
+type Pick = (args: string[], context: FunctionContext) => string | null;
+
+interface PickingCall {
+  readonly name: string;
+  readonly pick: Pick;
+  readonly args: string[];
+}
+
+/** A whole call to a function answering a reference it picks (XLOOKUP): its name, the picking, and its arguments. */
+function pickingCall(arg: string, calledName: RegExp): PickingCall | null {
   const call = stripOuterParens(arg.trim());
-  const name = (CALLED_NAME.exec(call)?.[1] ?? "").toUpperCase();
+  const name = (calledName.exec(call)?.[1] ?? "").toUpperCase();
   const pick = functionRegistry.get(name)?.chosenArgument;
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called)) || holdsDrawnChoice(call)) return null;
-  const args = parseFunctionArgs(call.slice(open + 1, -1));
+  return { name, pick, args: parseFunctionArgs(call.slice(open + 1, -1)) };
+}
+
+/** A picking call that may be read ahead, and whether it is read leaving a fallback it reads only when needed
+ *  (XLOOKUP's if_not_found) unevaluated; then every argument the pick reads, and any function it hands a helper by
+ *  name, must answer alike, as the fallback's draw is taken only once it is picked. */
+function alikePickingCall(text: string): { picking: PickingCall; leavesFallback: boolean } | null {
+  const call = stripOuterParens(text.trim());
+  const whole = evaluatedAlike(call) && !holdsDrawnChoice(call) ? pickingCall(text, CALLED_NAME) : null;
+  if (whole !== null) return { picking: whole, leavesFallback: false };
+  if (!mayHoldDecisions()) return null;
+  const picking = pickingCall(text, ADJACENT_CALLED_NAME);
+  if (picking === null || !isBuiltIn(picking.name)) return null;
+  const readsAlike = picking.args.every((arg, place) => readsArgumentWhenNeeded(picking.name, place) || readAheadAlike(arg));
+  return readsAlike ? { picking, leavesFallback: true } : null;
+}
+
+/** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
+ *  written; null for any other text and for a call whose pick, or the argument picked, may answer anew when evaluated again. */
+function pickedArgument(arg: string, context: FunctionContext): string | null {
+  const reading = alikePickingCall(arg);
+  if (reading === null) return null;
+  const { name, pick, args } = reading.picking;
   // Such a call is evaluated as written, where a missing sheet it always reads decides its error.
   if (args.some((text, place) => !readsArgumentWhenNeeded(name, place) && namesMissingSheet(text, context.sheetNames))) return null;
-  return pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  const picked = pick(args, { ...context, functionName: name, isBlankReference: context.isBlankReference ?? namesBlankCell(context) });
+  return picked === null || !reading.leavesFallback || readAheadAlike(picked) ? picked : null;
 }
+
+/** Whether `text` may be decided ahead of its own evaluation: it answers alike when evaluated again, or it is a
+ *  picking call that may be read ahead (`alikePickingCall`). */
+const decidedAlikeAhead = (text: string): boolean => (evaluatedAlike(text) && !holdsDrawnChoice(text)) || alikePickingCall(text) !== null;
 
 /** Whether an argument is a reference to one blank cell, for a context that does not say (one built
  *  from an evaluator's, which a lookup's blank lookup value needs). */
@@ -320,14 +362,12 @@ export function decidedReading(arg: string, context: FunctionContext): ArgumentR
   return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
 }
 
-/** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
- *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
+/** `referenceNamedBy` for a call that may be decided ahead (`decidedAlikeAhead`), null for any other: a call
+ *  whose decision holds a draw or a workbook function is never decided ahead of its own evaluation. */
 export const alikeReferenceOf =
   (context: FunctionContext): ReferenceOf =>
   (text) =>
-    evaluatesAlike(text, isBuiltIn) && !holdsDrawnChoice(text) ? referenceNamedBy(text, context) : null;
-
-const isBuiltIn = (name: string): boolean => functionRegistry.isBuiltIn(name);
+    decidedAlikeAhead(text) ? referenceNamedBy(text, context) : null;
 
 /** Whether `text` holds a choosing call handing a draw to a helper by name and can answer no reference as a whole
  *  (`holdsChoiceHandingDraw`), so probing it for a reference would only draw it ahead of its reading. */
