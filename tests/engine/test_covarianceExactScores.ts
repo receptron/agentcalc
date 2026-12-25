@@ -2,7 +2,7 @@
 // work budget, a sandwich covariance's scores are exact before they are rounded (#525), from the
 // response's exact residuals: a small genuine one survives, a structural zero stays 0 however the fitted residuals
 // round, and neither a reciprocal, a group sum nor a weighted square leaves the number range on the way where the
-// variance itself is a double. The Wald test reads the doubles' covariance, as before.
+// variance itself is a double. The Wald test reads the exact scores too (test_exactWald.ts).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
@@ -187,7 +187,7 @@ describe("the Wald test's singular blocks (#525)", () => {
 });
 
 describe("the Wald test's full-rank and parallel blocks (#525)", () => {
-  it("answers a near-singular full-rank block's F as the doubles' covariance gives it, however the exact Gram rounds", () => {
+  it("answers a near-singular full-rank block's F exactly, however the Gram matrix of the rounded scores rounds", () => {
     NEAR_SINGULAR_CASES.forEach(({ tiny, top, bottom }) => {
       const rows = [
         [tiny, 1, top],
@@ -202,13 +202,14 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     });
   });
 
-  it("scales the covariance the Wald test reads with the covariance itself", () => {
-    const scaledBlock = scaledCovariance(withWaldCovariance([[1]], [[3]]), 2);
+  it("scales the covariance the Wald test reads, and the exact scores' factor, with the covariance itself", () => {
+    const wald = { numerators: { rows: [[1n]], powers: [0], denominator: 1n }, weights: null, factor: 1, coefficients: null };
+    const scaledBlock = scaledCovariance(withWaldCovariance([[1]], [[3]], wald), 2);
     assert.ok(Array.isArray(scaledBlock));
-    assert.deepEqual([scaledBlock.map((row) => [...row]), waldCovarianceOf(scaledBlock)], [[[2]], [[6]]]);
+    assert.deepEqual([scaledBlock.map((row) => [...row]), waldCovarianceOf(scaledBlock), scaledBlock.exactWald?.factor], [[[2]], [[6]], 2]);
   });
 
-  it("answers a full-rank block whose rounded determinant is tiny, as the doubles' covariance gives it", () => {
+  it("answers a full-rank block whose rounded determinant is tiny exactly", () => {
     const tiny = 2 ** -25;
     const rows = [
       [tiny, 1, 1],
@@ -220,7 +221,7 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     assert.equal(f, 1);
   });
 
-  it("answers #NUM! for a Wald test whose scores are parallel, as the doubles' covariance does", () => {
+  it("answers #NUM! for a Wald test whose scores are parallel", () => {
     const rows = Array.from({ length: PARALLEL_REPEATS }, () => PARALLEL_ROWS).flat();
     const end = rows.length;
     const fStatistic = (cells: (string | number)[][], formula: string): unknown => spilledBeside(formula, cells).find((row) => row[0] === "F-statistic")?.[1];
