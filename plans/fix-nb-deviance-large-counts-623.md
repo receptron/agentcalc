@@ -15,21 +15,24 @@ w·u − φ(v)/α + y·φ(u).
 - While u is at most 1 (means near their counts, or αy large) the second form's terms do not cancel and it is used.
 - Past that the logarithms are far apart and the first form is used directly.
 - ln(1 + u) and ln(1 + v) for u, v near −1 or past the doubles are the logarithms of 1 + u = y(1 + αμ)/(μ(1 + αy))
-  and 1 + v = (1 + αy)/(1 + αμ), formed as whole ratios; their logarithms are taken apart only where a ratio leaves
-  the doubles.
-- Divisions by α go through w (ln(1 + v)/α = w·ln(1 + v)/v), and products with α are formed in 1/α where α is large,
-  so neither a tiny nor a huge α overflows or loses the answer.
+  and 1 + v = (1 + αy)/(1 + αμ), formed from ratios of normal doubles.
+- The rule for every intermediate: a ratio or product is used whole only where it is a normal double (checked factor
+  by factor); elsewhere its logarithms are taken apart, which is where they are far apart and do not cancel. Products
+  with α are formed in 1/α where α is large, and y is factored out of y·ln(1 + u) where that product alone overflows.
+- Divisions by α go through w (ln(1 + v)/α = w·ln(1 + v)/v) while v is finite.
 - A count of 0 is −ln(1 + v)/α = ln(1 + αμ)/α by the same route.
 
 ## Verification
 
 - `tests/tools/generate_nb_deviance_reference.py` (mpmath) writes the half deviance over counts from 1e-20 to 1e300,
-  means from far below to far above them and α from 1e-300 to 1e308, leaving out answers below the normal doubles; and
-  the deviance of a log-link fit to counts near 1e14 solved at that precision.
+  means from far below to far above them and α from 1e-300 to 1e308, at edge triples where intermediates leave the
+  normal doubles, and at seeded log-uniform triples across the doubles, leaving out answers outside the normal doubles;
+  and the deviance of a log-link fit (Fisher scoring) to counts near 1e14 solved at that precision.
 - `tests/engine/test_nbDeviance.ts`: the function against the first fixture, the family's deviance as twice it, 0 at
   y = μ, and `GLM`'s deviance against the second in several units of x.
 - Mutations that each go red: the direct formula; the ratio of sides formed with α where α is large; dividing by α
-  directly; ln(1 + u) by `log1p` everywhere; the split used past u = 1.
+  directly; ln(1 + u) by `log1p` everywhere; the split used past u = 1; v formed when αμ overflows; a subnormal ratio
+  accepted; y·ln(1 + u) left to overflow; 1 + u formed through a subnormal y/μ.
 
 ## Not in scope
 

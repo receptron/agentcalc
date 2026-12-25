@@ -3,7 +3,8 @@
  * u = δ/(μ(1 + αy)), w = δ/(1 + αμ) and v = αw it is exactly y·ln(1 + u) − ln(1 + v)/α, and, with
  * φ(t) = ln(1 + t) − t, w·u − φ(v)/α + y·φ(u): terms that do not cancel while u is at most 1, which covers the means
  * near their counts where the two logarithms nearly cancel. Past that the logarithms are far apart and taken
- * directly. Divisions by α go through w, so neither a tiny nor a huge α loses the answer. Pure.
+ * directly. Every ratio or product is used whole only where it is a normal double; elsewhere its logarithms are taken
+ * apart, which do not cancel there. Divisions by α go through w while v is finite. Pure.
  */
 
 import { log1pmx } from "./log1pmx";
@@ -27,8 +28,15 @@ const logOnePlusProduct = (alpha: number, x: number): number => (Number.isFinite
 /** x/(1 + α·z); where α·z passes the doubles z is above 1, so x/z/α keeps every digit that matters. */
 const overOnePlusProduct = (x: number, alpha: number, z: number): number => (Number.isFinite(alpha * z) ? x / (1 + alpha * z) : x / z / alpha);
 
-/** ln of a ratio formed in the doubles, or the fallback's logarithms apart where it is not. */
-const logOf = (ratio: number, apart: () => number): number => (ratio > 0 && Number.isFinite(ratio) ? Math.log(ratio) : apart());
+const SMALLEST_NORMAL = 2 ** -1022;
+
+const isNormal = (x: number): boolean => x >= SMALLEST_NORMAL && Number.isFinite(x);
+
+/** ln of a product of ratios each formed as a normal double, or the fallback's logarithms apart where any is not. */
+const logOf = (factors: readonly number[], apart: () => number): number => {
+  const product = factors.reduce((formed, factor) => formed * factor, 1);
+  return factors.every(isNormal) && isNormal(product) ? Math.log(product) : apart();
+};
 
 const direct = (t: number): boolean => t >= NEAR_MINUS_ONE && Number.isFinite(t);
 
@@ -39,11 +47,11 @@ function sharesOf(y: number, mean: number, alpha: number): Shares {
   const residual = y - mean;
   const w = overOnePlusProduct(residual, alpha, mean);
   const scaled = (alpha * residual) / (1 + alpha * mean);
-  const v = Number.isFinite(scaled) ? scaled : alpha * w;
+  const v = Number.isFinite(scaled) && Number.isFinite(alpha * mean) ? scaled : alpha * w;
   const u = overOnePlusProduct(residual, alpha, y) / mean;
-  const sides = alpha <= 1 ? (1 + alpha * y) / (1 + alpha * mean) : (y + 1 / alpha) / (mean + 1 / alpha);
-  const logV = direct(v) ? Math.log1p(v) : logOf(sides, () => logOnePlusProduct(alpha, y) - logOnePlusProduct(alpha, mean));
-  const logU = direct(u) ? Math.log1p(u) : logOf(y / mean / sides, () => Math.log(y) - Math.log(mean) - logV);
+  const [outcomeSide, meanSide] = alpha <= 1 ? [1 + alpha * y, 1 + alpha * mean] : [y + 1 / alpha, mean + 1 / alpha];
+  const logV = direct(v) ? Math.log1p(v) : logOf([outcomeSide / meanSide], () => logOnePlusProduct(alpha, y) - logOnePlusProduct(alpha, mean));
+  const logU = direct(u) ? Math.log1p(u) : logOf([y / outcomeSide, meanSide / mean], () => Math.log(y) - Math.log(mean) - logV);
   return { u, v, w, logU, logV };
 }
 
@@ -57,11 +65,15 @@ function overAlpha({ v, w, logV }: Shares, alpha: number): { log: number; phi: n
   return { log: w * (logV / v), phi: w * (phi(v, logV) / v) };
 }
 
+/** y·ln(1 + u) − ln(1 + v)/α, with y factored out where its product alone passes the doubles. */
+const apartFromLogs = (y: number, logU: number, logVOverAlpha: number): number =>
+  Number.isFinite(y * logU) ? y * logU - logVOverAlpha : y * (logU - logVOverAlpha / y);
+
 /** Half the negative binomial's unit deviance at count y ≥ 0, mean μ > 0 and α > 0. */
 export function negativeBinomialHalfDeviance(y: number, mean: number, alpha: number): number {
   const shares = sharesOf(y, mean, alpha);
   const divided = overAlpha(shares, alpha);
   if (y === 0) return -divided.log;
-  if (!(shares.u <= SPLIT_UP_TO)) return y * shares.logU - divided.log;
+  if (!(shares.u <= SPLIT_UP_TO)) return apartFromLogs(y, shares.logU, divided.log);
   return shares.w * shares.u - divided.phi + y * phi(shares.u, shares.logU);
 }
