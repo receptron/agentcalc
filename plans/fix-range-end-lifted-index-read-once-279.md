@@ -10,7 +10,7 @@ that draws between a valid and a failing one, the check and the calculation coul
 
 ## Change
 
-What is PERMITTED, all else as before (an area written as a choice between values is then drawn once): a call beside a range operator that is one INDEX lifting over its positions with
+What is PERMITTED, all else as before (an area written as a choice between scalar values that INDEX writes once before lifting is then drawn once; a branch calling a database function such as `DSUM` keeps it from being written, so such an area still draws again): a call beside a range operator that is one INDEX lifting over its positions with
 an area written other than a plain number (`liftedIndexCall`, as OFFSET's base) is read for its reference and, when it
 answers none, calculated in one scope of that call (readAheadValues.ts), opened inline in `evaluateNamed` and closed
 before the formula is read afresh with a reference. The existing INDEX key does the handoff.
