@@ -9,7 +9,8 @@ its missing points.
 
 ## Rule (settled with Codex on #450, comment 8051156912, item A)
 
-The answers stay the same, and the work follows the stored cells instead of the line's length: no array or walk as long as the line. `seriesPoints` keeps its
+The answers stay the same, and the work follows the sheet's stored rows and kept cells instead of the line's length: no
+array or walk as long as the line, and the implicit tail past the stored area is skipped. `seriesPoints` keeps its
 precedence: the first error that is not `#N/A`, then text that is not a number `#VALUE!`; a blank or `#N/A` place is
 missing. Each consumer then applies its own checks and bound as before.
 

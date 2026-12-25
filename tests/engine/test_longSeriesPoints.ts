@@ -134,6 +134,12 @@ describe("a whole column as a series (#450)", () => {
       [`=STATESPACE.LEVEL(${COLUMN},,"bad")`, VALUE_ERROR.code],
       [`=STATESPACE.LEVEL(${COLUMN},,,1/0)`, DIV_ZERO_ERROR.code],
       [`=ARIMA.FILTER(${COLUMN},{1,0,0},{0.5},,1/0)`, DIV_ZERO_ERROR.code],
+      [`=ARIMA.FILTER(${COLUMN},{1,0,0},{0.5},,1,"bad")`, VALUE_ERROR.code],
+      [`=ARIMA.FILTER(${COLUMN},{1,0,0},1/0)`, DIV_ZERO_ERROR.code],
+      [`=ARIMA(${COLUMN},{1,0,0},1/0)`, DIV_ZERO_ERROR.code],
+      [`=ARIMA(${COLUMN},{1,0,0},,"bad")`, VALUE_ERROR.code],
+      [`=ARIMA(${COLUMN},{1,0,0},,,,,"bad")`, VALUE_ERROR.code],
+      [`=ARIMA(${COLUMN},{1,0,0},,,,,,"bad")`, VALUE_ERROR.code],
       [`=MANNKENDALL.TEST(${COLUMN},"bad")`, NUM_ERROR.code],
     ];
     expected.forEach(([formula, code]) => assert.deepEqual(answer(cells, formula), code, formula));
