@@ -31,6 +31,8 @@ const HUGE_COUNT = 1e30;
 const SMALL_COUNT = 1e-200;
 const LARGE_COUNT = 1e200;
 const LARGEST_EQUAL_COUNT = 1e308;
+// A count beside it at this share of it, so the counts are not all equal.
+const UNEQUAL_SHARE = 1.5;
 // Generated tables: how many, the largest count, and how often a count or an x is 0.
 const GENERATED_TABLES = 40;
 const LARGEST_COUNT = 8;
@@ -196,15 +198,17 @@ describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles"
       ),
     ));
 
-  it("fits equal counts near the largest double without a constant, whose sum passes it", () =>
-    formulas.forEach((formula) => {
-      const [slope = Number.NaN] = x1Of(`=${formula}`, [
-        [LARGEST_EQUAL_COUNT, 1],
-        [LARGEST_EQUAL_COUNT, 0],
-        [LARGEST_EQUAL_COUNT, 0],
-      ]);
-      assert.ok(isNear(slope, Math.log(LARGEST_EQUAL_COUNT)), `${formula}: ${slope}`);
-    }));
+  it("fits counts near the largest double without a constant, equal or not, whose sum passes it", () =>
+    formulas.forEach((formula) =>
+      [1, UNEQUAL_SHARE].forEach((share) => {
+        const [slope = Number.NaN] = x1Of(`=${formula}`, [
+          [LARGEST_EQUAL_COUNT, 1],
+          [share * LARGEST_EQUAL_COUNT, 0],
+          [LARGEST_EQUAL_COUNT, 0],
+        ]);
+        assert.ok(isNear(slope, Math.log(LARGEST_EQUAL_COUNT)), `${formula} at ${share}: ${slope}`);
+      }),
+    ));
 
   it("answers a Pearson χ² whose squares would pass the doubles", () => {
     const table = spilledBeside(

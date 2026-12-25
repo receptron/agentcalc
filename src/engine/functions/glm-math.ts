@@ -26,8 +26,7 @@ import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { information, pearsonPart, weightedRegression } from "./poisson-math";
-import { sampleMean } from "./sampleMean";
+import { countAverage, information, pearsonPart, weightedRegression } from "./poisson-math";
 import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
 import { exactDot, exactSum, scaledSumOfProducts } from "./exact-residual-math";
@@ -381,7 +380,7 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row) => y * (weights[row] ?? 1))) / sum(weights);
 
 /** The outcomes' average a fit starts from; a count fit's, whose weights are 1, without its sum passing the doubles. */
-const averageOf = (model: GlmModel, data: GlmData): number => (model.countRange === true ? sampleMean(data.ys) : weightedAverage(data));
+const averageOf = (model: GlmModel, data: GlmData): number => (model.countRange === true ? countAverage(data.ys) : weightedAverage(data));
 
 /** Pearson's χ²: Σ w (y − μ)² / V(μ). */
 const pearsonChiSquare = ({ family, countRange }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>

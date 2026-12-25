@@ -12,11 +12,19 @@ import type { LogitData, LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { sampleMean } from "./sampleMean";
+import { scaledBy, scaleExponent } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 type Read<T> = T | SpreadsheetError;
 
 /** Counts statsmodels can fit: numbers at least 0, not all 0 (where the constant would run to −∞). */
 export const isCountOutcome = (ys: readonly number[]): boolean => ys.every((y) => y >= 0 && Number.isFinite(y)) && ys.some((y) => y > 0);
+
+/** The counts' mean, worked on counts shifted to a largest near 1 so their sum does not pass the doubles. */
+export function countAverage(ys: readonly number[]): number {
+  const exponent = scaleExponent(ys);
+  return timesPowerOfTwo(sampleMean(scaledBy(ys, exponent)), exponent);
+}
 
 /** XᵀWv over the design's columns. */
 const weightedMoments = (design: readonly number[][], weights: readonly number[], values: readonly number[]): number[] =>
@@ -50,7 +58,7 @@ export function poissonRows({ ys }: LogitData, fit: LogitFit & { means: readonly
   const { means } = fit;
   const nullLikelihood = logLikelihood(
     ys,
-    ys.map(() => sampleMean(ys)),
+    ys.map(() => countAverage(ys)),
   );
   const totalDeviance = 2 * ys.reduce((sum, y, row) => sum + deviancePart(y, means[row] ?? 1), 0);
   const pearson = ys.reduce((sum, y, row) => sum + pearsonPart(y, means[row] ?? 1), 0);
