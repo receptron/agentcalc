@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { calculateWorkbook, SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SEPARATOR = "|";
 const DRAWS_SEEN = 30;
@@ -66,6 +67,7 @@ function withWorkbookDraw(formula: string): [unknown, number] {
 }
 
 const K_STEP = 10;
+const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 describe("AGGREGATE's reference form over drawn arguments", () => {
   it("answers and draws as the arguments bound by LET, for every function and options", () => {
@@ -92,6 +94,21 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     ["RAND()", "NOW()"].forEach((draw) =>
       assert.deepEqual(spillsBeside(`=AGGREGATE(9,6,C1,HSTACK(B2+0*${draw}))`), spillsBeside(`=LET(a,HSTACK(B2+0*${draw}),AGGREGATE(9,6,C1,a))`), draw),
     );
+  });
+
+  it("binds a drawing LET argument as an outer LET binds it, its names read as values", () => {
+    const LET_DRAWN = ["LET(x,RAND(),x)", "LET(x,RANDARRAY(2),y,x*2,x+y)", "LET(x,RAND(),SEQUENCE(3)*x)", 'LET(x,RAND(),IF(x>0.5,"t",x))', "LET(x,1,RAND()+x)"];
+    [2, 3, 9].forEach((fn) => [4, 6].forEach((options) => LET_DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).forEach(assertAsBound))));
+  });
+
+  it("reads every argument as before beside a LET that draws nothing, or one binding a reference", () => {
+    [
+      ['AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))', 14],
+      ['AGGREGATE(9,4,A1:A2,LET(x,1,x),IF(TRUE,"2",RAND()))', 15],
+    ].forEach(([formula = "", expected = 0]) => assert.equal(answer(`=${formula}`), expected, String(formula)));
+    // With these draws A1 bound as a reference answers 22; bound as a value it would answer 12.
+    const offset = withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1,LET(x,A1,y,RAND(),OFFSET(x,RANDBETWEEN(0,2),0)))"));
+    assert.deepEqual(offset, { answer: 22, draws: 4 });
   });
 
   it("calls a workbook function in an argument once, as bound by LET", () => {
@@ -156,5 +173,91 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
     assert.equal(answer("=AGGREGATE(9,4,SEQUENCE(3),SEQUENCE(3))"), 12);
     assert.equal(answer("=AGGREGATE(9,6,A1:A4,SEQUENCE(1,1))"), answer("=SUM(A1:A4)+1"));
     assert.equal(answer("=AGGREGATE(2,6,SEQUENCE(3)/{1;0;1})"), 2);
+  });
+});
+
+describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
+  it("reads every argument as before beside a LET reading a cell after a number", () => {
+    [
+      ["1A1+x", 23.8],
+      [".A2+x", 12.91],
+    ].forEach(([calculation = "", expected = 0]) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),${calculation}))`)),
+        { answer: expected, draws: 2 },
+        String(calculation),
+      ),
+    );
+  });
+
+  it("reads every argument as before beside a LET handing a drawing callback", () => {
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),MAP(x,LAMBDA(x,RAND()))))")),
+      { answer: 12.1, draws: 4 },
+    );
+  });
+
+  it("binds a LET the evaluator rewrote before the call as an outer LET binds it", () => {
+    ["(LAMBDA(v,v))(x)", "IFERROR(x#,x)", "x%"].forEach((calculation) =>
+      assertAsBound([`AGGREGATE(9,4,A1:A2,LET(x,RAND(),${calculation}))`, `LET(q,LET(x,RAND(),${calculation}),AGGREGATE(9,4,A1:A2,q))`]),
+    );
+  });
+
+  it("reads every argument as before beside a LET calling a function named as one of its names, or binding a cell-shaped call", () => {
+    [
+      ["LET(x,SUM(1),sum,RAND(),x+sum)", 13.8],
+      ["LET(x,LOG10(1),x+RAND())", 12.8],
+      ["LET(x,RAND(),IFERROR(SUM (1),x))", 12.8],
+      ['LET(x,RAND(),INDIRECT(IF(x<0.5,"A1","A2")))', 23],
+      ["LET(sum,RAND(),SUM(1))", "#VALUE!"],
+    ].forEach(([argument = "", expected = 0]) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,${argument})`)),
+        { answer: expected, draws: 2 },
+        String(argument),
+      ),
+    );
+  });
+});
+
+describe("AGGREGATE beside a LET outside the grammar", () => {
+  it("reads every argument as before beside a LET spaced from its bracket", () => {
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET (x,RAND(),x))")),
+      { answer: "#NAME?", draws: 2 },
+    );
+  });
+
+  it("reads every argument as before beside a LET calling a sampler", () => {
+    assert.deepEqual(
+      withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),SAMPLE({1;2;3;4},2)))")),
+      { answer: 17, draws: 2 },
+    );
+  });
+
+  it("reads every argument as before beside a LET whose call or name follows an error, a range or a spill sign", () => {
+    ["#N/A/LET(x,1,x)", "#N/A/ LET(x,1,x)"].forEach((hidden) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,1,IFERROR(${hidden},RAND()*0)),IF(TRUE,"2",RAND()))`)),
+        { answer: 14, draws: 2 },
+        hidden,
+      ),
+    );
+    ["#N/A/LAMBDA(x)", "#N/A/ LAMBDA(x)"].forEach((hidden) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),IFERROR(${hidden},x)))`)),
+        { answer: 12.8, draws: 2 },
+        hidden,
+      ),
+    );
+    // A workbook function, called or handed as a callback, reads every argument as before.
+    ["K()", "MAP(x,K)", "BYROW(x,K)", "K(A1:LET(x,A2,x))", "K(A1:LAMBDA(x))", "K(A1:SPARKLINE({1,2}))", "K(A1:RAND(1))", "K(A1#/LET(x,1,x))"].forEach(
+      (hidden) =>
+        assert.deepEqual(
+          withScriptedDraws(SCRIPT, () => withWorkbookDraw(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),${hidden}))`)),
+          { answer: [32, 2], draws: 2 },
+          hidden,
+        ),
+    );
   });
 });

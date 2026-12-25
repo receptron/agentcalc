@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { noteDirectOperands, notingAttempt, type NotedOperand } from "../../src/engine/decidingOperands.ts";
 import type { ArrayOperand } from "../../src/engine/arrayExpression.ts";
 import "../../src/engine/index.ts";
-import { handsDecidingOperands } from "../../src/engine/functions/chosenArgument.ts";
+import { followsToHandingChoice, handsDecidingOperands } from "../../src/engine/functions/chosenArgument.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
 
 const TABLE: FormulaValue = [[1, 2]];
@@ -81,5 +81,29 @@ describe("handsDecidingOperands", () => {
       "(IF(SEQUENCE(1,2)>0,1,0))",
       "",
     ].forEach((arg) => assert.equal(handsDecidingOperands(arg), false, arg));
+  });
+});
+
+describe("followsToHandingChoice", () => {
+  const drawn = "IF(RANDARRAY(1,A2)<0.2,1,2)";
+
+  it("follows a choosing call to a chosen choice that may hand its tables on", () => {
+    [`IF(TRUE,${drawn},0)`, ` choose(2,0,${drawn}) `, `SWITCH(9,1,0,${drawn})`, `IFERROR(${drawn},0)`].forEach((choice) =>
+      assert.equal(followsToHandingChoice(choice, drawn), true, choice),
+    );
+  });
+
+  it("does not follow what is no one choosing call, nor a chosen argument handing nothing", () => {
+    [
+      [`LET(x,1,${drawn})`, drawn],
+      [`XLOOKUP(1,A1,${drawn})`, drawn],
+      [`IF(TRUE,${drawn})+0`, drawn],
+      [`IF(TRUE,${drawn}`, drawn],
+      [`(IF(TRUE,${drawn}))`, drawn],
+      ["", drawn],
+      ["IF(TRUE,A1:A2,0)", "A1:A2"],
+      ["IF(TRUE,IF(A1>0,1,2),0)", "IF(A1>0,1,2)"],
+      [`IF(TRUE,${drawn}+0,0)`, `${drawn}+0`],
+    ].forEach(([choice, chosen]) => assert.equal(followsToHandingChoice(choice, chosen), false, choice));
   });
 });
