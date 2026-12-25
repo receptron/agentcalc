@@ -42,6 +42,22 @@ const POLISHED_ROWS = [
   [2 * EDGE_TRIALS, 2, 2 * EDGE_TRIALS],
   [0, 2, 5 * EDGE_TRIALS],
 ];
+// Codex's rows (successes, x1, x2, trials) whose x2 contrast of 2^-56 a merged group's rounded successes would erase,
+// and with a fifth group whose rounded predictor hides a spurious x2.
+const HALF_ULP_SHARE = 2 ** -55;
+const ROUNDED_GROUP_ROWS = [
+  [0, TINY_X, 0, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, 0, HUGE_TRIALS],
+  [HALF_ULP_SHARE * HUGE_TRIALS, TINY_X, 1, HUGE_TRIALS],
+  [HUGE_TRIALS, TINY_X, 1, HUGE_TRIALS],
+  [1, 1.5, 0, 2],
+  [1, 1.5, 0, 2],
+];
+const MISSED_SHARE_ROWS = [
+  ...ROUNDED_GROUP_ROWS.slice(0, 4),
+  [(1 / 16 - HALF_ULP_SHARE) * HUGE_TRIALS, TINY_X, 1, HUGE_TRIALS / 8],
+  ...ROUNDED_GROUP_ROWS.slice(4),
+];
 // Main's polished intercept for POLISHED_ROWS, which the merged check must not cut short.
 const POLISHED_INTERCEPT = 7.237488871900438e-16;
 // #535's round-8 group: y = −1 and 1 at x = s, whose mean 0 a log or inverse link reaches only at an infinite predictor.
@@ -535,6 +551,11 @@ describe("GLM's interior check over repeated rows whose scores cancel", () => {
     const formula = '=GLM(A1:A5,B1:B5,"binomial","identity",,,,C1:C5)';
     assert.equal(spilledBeside(formula, EDGE_GROUP_ROWS)[0]?.[0], "#NUM!");
     assert.equal(spilledBeside(formula, POLISHED_ROWS)[1]?.[1], POLISHED_INTERCEPT);
+  });
+
+  it("keeps #NUM! where merging rounds a group's successes or the fit's predictor misses a share", () => {
+    const formula = (rows: number) => `=GLM(A1:A${rows},B1:C${rows},"binomial","identity",,,,D1:D${rows})`;
+    [ROUNDED_GROUP_ROWS, MISSED_SHARE_ROWS].forEach((rows) => assert.equal(spilledBeside(formula(rows.length), rows)[0]?.[0], "#NUM!"));
   });
 });
 

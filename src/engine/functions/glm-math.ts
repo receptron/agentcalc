@@ -30,7 +30,7 @@ import { information, weightedRegression } from "./poisson-math";
 import { headroomExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
-import { mergedRows, type MergedRows } from "./glm-rows-math";
+import { mergedExactly, mergedRows, type MergedRows } from "./glm-rows-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -58,8 +58,9 @@ export interface GlmModel {
   mleScale: boolean;
   /** The observed parts where the link reaches the family's edge at a finite predictor. */
   observed?: ObservedModel;
-  /** Whether the observed terms carry each row's weight, so a merged row's terms are its group's (binomial). */
-  weightsObserved?: boolean;
+  /** Whether the interior check may be retried over merged rows: a binomial identity fit, whose observed terms carry
+   *  each row's weight and whose predictor is its mean. */
+  mergedRetry?: boolean;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -425,14 +426,19 @@ function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: 
 
 /** beta where the rows' own check could not accept it but the check over repeated rows merged does: repeated rows'
  *  large scores can cancel exactly while their rounding bound does not, and merged those scores never form. Taken only
- *  where a merged row's terms are its group's and every group's outcome is inside the range, so no group's maximum
- *  is on the edge; else #NUM!. */
+ *  for an exactly saturated fit: every merged row carries its group's successes exactly, every share is inside the
+ *  range, and beta's predictor is each share exactly; else #NUM!. */
 function mergedInterior(data: GlmData, model: GlmModel, observed: ObservedModel, beta: number[]): Read<number[]> {
-  if (model.weightsObserved !== true) return NUM_ERROR;
+  if (model.mergedRetry !== true) return NUM_ERROR;
   const merged = mergedRows(data.ys, data.weights, data.design);
   if (merged.counts.every((count) => count === 1) || !merged.ys.every(model.family.validMean)) return NUM_ERROR;
+  if (!mergedExactly(data.ys, data.weights, data.design, merged) || !sharesFitted(merged, beta)) return NUM_ERROR;
   return observedCheck(merged, model, observed, beta).accepted ? beta : NUM_ERROR;
 }
+
+/** Whether each merged row's identity predictor at beta is its share exactly, summed without rounding. */
+const sharesFitted = (merged: MergedRows, beta: readonly number[]): boolean =>
+  merged.ys.every((share, row) => exactDot([...merged.design.map((column) => column[row] ?? 0), share], [...beta, -1]) === 0);
 
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
