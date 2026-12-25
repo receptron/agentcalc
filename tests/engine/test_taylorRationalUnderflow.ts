@@ -78,6 +78,13 @@ const RECOVERED: [string, number[]][] = [
 
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
+  // A power's recurrence rounds its x⁴ to 0 here; the coefficients before that keep the plain p₀ the constant cancels.
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,4)", [1, 0, 3.8306999999999996e-120, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,5)", [1, 0, 3.8306999999999996e-120, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,6)", [1, 0, 3.8306999999999996e-120, 0, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,4)", [1, 0, 3.8306999999999996e-120, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,5)", [1, 0, 3.8306999999999996e-120, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,6)", [1, 0, 3.8306999999999996e-120, 0, 0, 0, 0]],
   ["=TAYLOR(LAMBDA(x,x/x),1E-200,2)", [1, 0, 0]],
   ["=TAYLOR(LAMBDA(x,x*x-x*x),1E-200,2)", [0, 0, 0]],
   ["=TAYLOR(LAMBDA(x,((2*x)*3-6*x)+x*x),1E-200,2)", [0, 2e-200, 1]],

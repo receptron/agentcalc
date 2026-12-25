@@ -131,7 +131,9 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  of that keeps its precision it is the answer, bit for bit. Where one overflows, loses bits to a product rounded
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
- *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
+ *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. Where the only
+ *  loss is a quotient by k·a_0 rounded below the normal numbers, the coefficients before it keep their plain values,
+ *  which no loss touched. A start whose
  *  power is not finite answers null; one whose power rounds to 0 takes exactPowerSeries at once, or is 0 throughout where no
  *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite
  *  leaves the plain series, as does a start whose power is below the normal numbers and not formed exactly
@@ -143,9 +145,14 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   // Every plain coefficient is a multiple of p_0, so a p_0 lost to 0 would answer 0 for each, representable or not.
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
-  if (!plain.lost) return plain.series;
+  if (plain.exactFrom === null) return plain.series;
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
-  return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
+  return exactlyWorkable ? keptBefore(plain.series, exactPowerSeries(a, r), plain.exactFrom) : plain.series;
+}
+
+/** The plain coefficients before index `from`, then the exact ones. */
+function keptBefore(plain: Series, exactSeries: Series, from: number): Series {
+  return exactSeries.map((value, k) => (k < from ? at(plain, k) : value));
 }
 
 // 2^SMALLEST_EXPONENT is half the smallest double: a value below it rounds to 0.
@@ -162,19 +169,18 @@ function mayReachDoubles(a: Series, r: number): boolean {
   return r * log2Start + growthBits >= SMALLEST_EXPONENT;
 }
 
-/** The plain recurrence, and whether a step of it left the range, lost bits to a product below the normal numbers or
- *  lost a weight. A quotient by k·a_0 that loses bits there counts only where a later step reads it. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; lost: boolean } {
+/** The plain recurrence, and the first index the exact route must answer (null where none): 0 where a step left the
+ *  range, lost bits to a product below the normal numbers or lost a weight; otherwise the first step whose quotient by
+ *  k·a_0 lost bits below the normal numbers and that a later step reads. */
+function plainPower(a: Series, r: number, p0: number): { series: Series; exactFrom: number | null } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
-  const keeps = (k: number): boolean => {
-    const inRange = Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
-    const readLater = k < a.length - 1;
-    return inRange && !lostBitsBelowNormal(a, steps, k, r) && !(readLater && inexactQuotientBelowNormal(powerStepSum(a, steps, k, r), k * at(a, 0)));
-  };
+  const inRange = (k: number): boolean => Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
-  if (!orders.every(keeps)) return { series: steps, lost: true };
-  return { series: steps, lost: orders.some((k) => !weightsKeepPrecision(a, steps, k, r)) };
+  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, exactFrom: 0 };
+  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, exactFrom: 0 };
+  const quotientLost = (k: number): boolean => k < a.length - 1 && inexactQuotientBelowNormal(powerStepSum(a, steps, k, r), k * at(a, 0));
+  return { series: steps, exactFrom: orders.find(quotientLost) ?? null };
 }
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
