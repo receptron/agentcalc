@@ -91,6 +91,8 @@ describe("decisionSpans", () => {
       "SUM(RAND(),LET(x,LHS(1,3),LHS,1,SUM(x))*0,IF(RAND()<0.5,A1,B1))",
       "SUM(RANDBETWEEN(1,100+0*REDUCE(1,{1},LHS)),IF(RAND()<0.5,A1,B1))",
       "SUM(RAND(),(A1,A2),IF(RAND()<0.5,A1,B1))",
+      "SUM(RANDBETWEEN(1,10+RAND()),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),ROWS(LHS(1,3,7)),IF(RAND()<0.5,A1,B1))",
     ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
   });
 
@@ -99,7 +101,7 @@ describe("decisionSpans", () => {
   });
 
   it("holds no direct draw where a value held ahead is read, an earlier pass having drawn first", () => {
-    const formula = "SUM(RAND(),IF(ROWS(LHS(1,3))+IF(LET.VALUE(1),A1,A2)>5,B1,B2))";
+    const formula = "SUM(RAND(),IF(RAND()+IF(LET.VALUE(1),A1,A2)>5,B1,B2))";
     assert.deepEqual(held(formula), [formula.slice("SUM(RAND(),".length, -1)]);
   });
 

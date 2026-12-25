@@ -18,7 +18,9 @@ that argument is not taken, so the aggregate's reading of a scalar stays. It is 
 its count), and reads no value held by an earlier pass. `withDecisionsHeld` holds its
 value as LET binds it, ahead of the deciders.
 
-Any other formula keeps main's holding, decisions alone.
+Any other expression keeps main's holding, decisions alone. "Formula" here is each expression passed to
+`decisionSpans`: a cell's formula, and each LET binding value on its own (`let-lambda.ts`), so a binding is ordered
+within itself.
 
 Dropping the hold instead (this PR's first form) took the decision back to before #604: a decider drawn per element
 of an array, a blank pick read as `#VALUE!`. Holding every direct draw read before the last decision (second form) also
