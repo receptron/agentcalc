@@ -386,7 +386,7 @@ function wholeOperands(tokens: readonly FormulaToken[], reading: Reading): Range
 /** The operands of `tokens` when the whole of them is one reference: an operand (perhaps bracketed) or a chain of
  *  references; null otherwise. */
 export function wholeReference(tokens: readonly FormulaToken[]): RangeOperand[] | null {
-  const operands = wholeOperands(tokens, TOP_READING);
+  const operands = wholeOperands(tokens, formulaReading(tokens));
   return operands !== null && operands.every((operand) => operand.kind === "reference") ? operands : null;
 }
 

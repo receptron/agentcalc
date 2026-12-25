@@ -140,15 +140,15 @@ function hasTopLevelColon(plain: string): boolean {
   });
 }
 
-// The `:` a flat run allows inside a call or group: one touching a reference's end on each side, as in `A1:B2`,
+// The `:` a flat run allows inside a call or group: one between characters a reference can end and start with, as in `A1:B2`,
 // `$A:$A`, `S!A1:A2` or `INDEX(…):A2`. Any other `:` (`SUM(:1)`, `SUM(A1 :A2)`, `SUM(A1::B2)`) keeps the run nested.
 const REFERENCE_COLON = /(?<=[\w$)'.]):(?=[\w$('.])/g;
 
-/** Whether every `:` in the blanked text `plain` touches a reference's end on each side. */
+/** Whether every `:` in the blanked text `plain` sits between characters a reference can end and start with. */
 const hasOnlyReferenceColons = (plain: string): boolean => !plain.replace(REFERENCE_COLON, "").includes(":");
 
 /** Whether a `%` run may divide its operand inside one bracket: the operand, read where the run starts, holds a `:` only
- *  inside a call or group of its own, each touching a reference's end on both sides, or is a whole reference (`A1:A2`,
+ *  inside a call or group of its own, each between characters a reference can end and start with, or is a whole reference (`A1:A2`,
  *  `A1:A2:B3`); any other operand holding a `:` keeps one bracket per `%`, the form its answer or leftover text was read
  *  in. */
 function isFlatRunOperand(operand: string, plainOperand: string): boolean {
