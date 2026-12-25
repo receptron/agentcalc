@@ -92,4 +92,7 @@ export interface EvaluatorContext {
   /** The defined names a formula sees, written in again wherever a part of it is evaluated: a named LAMBDA's call of
    *  itself is left as its name until then. */
   definedNames?: NameScope | undefined;
+  /** `formula` with each drawing fallback an XLOOKUP surely leaves unread, as the current sheet is written, replaced by
+   *  its base (drawingFallback.ts); any other formula as given. */
+  unreadFallbacksAsBase?: ((formula: string) => string) | undefined;
 }
