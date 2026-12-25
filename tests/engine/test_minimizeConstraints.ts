@@ -334,16 +334,19 @@ function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
   return { found, expected, objective };
 }
 
-// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still a few times
-// that above the projection's, as scipy's do (the general limit); this many shares leaves room over the worst measured.
+// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still above the
+// projection's, as scipy's do. f's curvature along the boundary is 1/f there, so steps sized for B's start fall short
+// by that ratio and the gap they stop at grows with f; this many shares of f·accuracy leaves room over the worst measured.
 const KRAFT_STOP_SHARES = 10;
 
-/** The projection, or a point Kraft's absolute tests stop at, as scipy's do: f within KRAFT_STOP_SHARES of their accuracy. */
+/** The projection, or a point Kraft's absolute tests stop at, as scipy's do: f within KRAFT_STOP_SHARES of their
+ *  accuracy times the projection's f. */
 const assertProjected = (target: number[], normal: number[], rhs: number): void => {
   const { found, expected, objective } = halfSpaceProjection(target, normal, rhs);
   const context = JSON.stringify({ target, normal, rhs, found });
   assert.ok(!isSpreadsheetErrorValue(found) && found.converged, context);
-  assert.ok(isNear(found.x, expected) || Math.abs(found.value - objective(expected)) < KRAFT_STOP_SHARES * KRAFT_ACCURACY, context);
+  const least = objective(expected);
+  assert.ok(isNear(found.x, expected) || Math.abs(found.value - least) < KRAFT_STOP_SHARES * KRAFT_ACCURACY * least, context);
 };
 
 describe("cases the generated programs once failed", () => {
@@ -374,6 +377,11 @@ describe("cases the generated programs once failed", () => {
     const found = constrainedMinimum({ objective, start: [0, 0, 0], box: bounds, constraints, evaluations: EVALUATIONS });
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
     assert.ok(Math.abs(found.value - exact.fun) <= PROGRAM_TOLERANCE * scale(exact.fun), JSON.stringify({ found, exact }));
+  });
+
+  // A short normal puts the projection far off, where f is flat along the boundary; scipy's SLSQP stops at this point too.
+  it("stops on a far projection's boundary where Kraft's tests do", () => {
+    assertProjected([-1.4119344549253583, -0.45955277793109417], [-0.015029818285256624, -0.005745768081396818], -0.8443269915878773);
   });
 });
 
