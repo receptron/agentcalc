@@ -13,15 +13,20 @@ import { withIntersectionsResolved } from "../implicitIntersection";
 import { referenceNamedBy } from "./chosenArgument";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 
+/** A table's first value, or the value itself. */
+const firstValue = (value: ReturnType<FunctionHandler>): ReturnType<FunctionHandler> => (isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value);
+
+/** `@` of the reference `named`, as the cell it picks. */
+const intersected = (named: string, context: Parameters<FunctionHandler>[1]): string => withIntersectionsResolved(`@${named}`, context.currentCell);
+
 const singleHandler: FunctionHandler = (args, context) => {
   const arg = requiredArg(context, args, 0);
   enterReadAheadArgument(context.currentCell, arg);
   try {
     const named = referenceNamedBy(arg, context);
     if (named !== null && isSpreadsheetError(named)) return spreadsheetError(named);
-    if (named !== null && isSoleReference(named)) return context.evaluateFormula(withIntersectionsResolved(`@${named}`, context.currentCell));
-    const value = (context.evaluateValue ?? context.evaluateFormula)(arg);
-    return isCellArray(value) ? (value[0]?.[0] ?? VALUE_ERROR) : value;
+    if (named !== null && isSoleReference(named)) return context.evaluateFormula(intersected(named, context));
+    return firstValue((context.evaluateValue ?? context.evaluateFormula)(arg));
   } finally {
     leaveReadAheadArgument();
   }
