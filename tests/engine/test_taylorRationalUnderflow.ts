@@ -62,6 +62,8 @@ const RECOVERED: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5),0,5)", [1e150, 5e-89, 0, 5e180, 2e-58, 3e-297]],
   ["=TAYLOR(LAMBDA(x,POWER(1E30+1E-209*x+1E60*x*x*x,5)),0,5)", [1e150, 5e-89, 0, 5e180, 2e-58, 3e-297]],
   ["=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5*1E100),0,5)", [1e250, 5e11, 1e-227, 5e280, 2e42, 3e-197]],
+  // x⁸ reads the lost x² only through x⁵.
+  ["=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x^3)^5),0,8)", [1e150, 5e-89, 0, 5e180, 2e-58, 3e-297, 1e211, 3e-28, 3e-267]],
   ["=TAYLOR(LAMBDA(x,POWER(x,3)/x),1E-200,1)", [0, 2e-200]],
   ["=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*x)^2*2^1000),0,1)", [1, 2 ** -75]],
   ["=TAYLOR(LAMBDA(x,POWER(2^(-500)+2^(-576)*x,2)*2^1000),0,1)", [1, 2 ** -75]],
@@ -78,6 +80,12 @@ const RECOVERED: [string, number[]][] = [
 
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
+  // The first cube's x² rounds below the normals, and the residual its x³ reads is far below that coefficient's rounding.
+  ["=TAYLOR(LAMBDA(x,(1E30+1E-180*x+x^3)^3-(1E30+x^3)^3+x^3),0,3)", [0, 3e-120, 0, 1]],
+  ["=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x+x^3,3)-POWER(1E30+x^3,3)+x^3),0,3)", [0, 3e-120, 0, 1]],
+  // The first cube's recurrence rounds its x⁴ to 0, which its x⁵ reads only through a₁ = 0: both cubes keep plain x⁵.
+  ["=TAYLOR(LAMBDA(x,(1E30+1E-180*x^2+x^5)^3-(1E30+x^5)^3+x^5),0,5)", [0, 0, 3e-120, 0, 0, 1]],
+  ["=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x^2+x^5,3)-POWER(1E30+x^5,3)+x^5),0,5)", [0, 0, 3e-120, 0, 0, 1]],
   // A power's recurrence rounds its x⁴ to 0 here; the coefficients before that keep the plain p₀ the constant cancels.
   ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,4)", [1, 0, 3.8306999999999996e-120, 0, 0]],
   ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,5)", [1, 0, 3.8306999999999996e-120, 0, 0, 0]],

@@ -27,7 +27,7 @@ the plain one, carried as exact; a tainted one is the bounded coefficient rounde
 itself, or within half the smallest subnormal of 0, else the answer is #NUM!. A tainted coefficient is trusted only
 where it is normal or exactly its bound, so a 0 rounded from a bound is read through its bound by later operations. The
 power recurrence itself (`plainPower`) also takes its exact route where a step's quotient by k·a₀ rounds below the
-normal doubles and a later step reads it, since that step's lost digits move every later coefficient; the coefficients before it keep their plain values, which no loss touched.
+normal doubles and a later step reads it, since that step's lost digits move every coefficient that reads it. Only those take the exact values: the recurrence is linear in p, so the residual a step reads is bounded by Σ |w·a_j|·δ_{k−j} / |k·a_0| with δ half the smallest subnormal at each lost quotient, and a coefficient whose bound reaches a margin below half an ulp of its plain value (`HARMLESS_RESIDUAL_LOG`) takes the exact one. The others keep their plain values, and so does the lost coefficient itself.
 
 taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
 their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other

@@ -132,8 +132,8 @@ const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. Where the only
- *  loss is a quotient by k·a_0 rounded below the normal numbers, the coefficients before it keep their plain values,
- *  which no loss touched. A start whose
+ *  loss is a quotient by k·a_0 rounded below the normal numbers, only the coefficients that residual can move
+ *  (`movedByLostQuotients`) take the exact values: the others keep their plain ones. A start whose
  *  power is not finite answers null; one whose power rounds to 0 takes exactPowerSeries at once, or is 0 throughout where no
  *  coefficient can reach the doubles (`mayReachDoubles`). A term that is not finite
  *  leaves the plain series, as does a start whose power is below the normal numbers and not formed exactly
@@ -145,14 +145,9 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   // Every plain coefficient is a multiple of p_0, so a p_0 lost to 0 would answer 0 for each, representable or not.
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
-  if (plain.exactFrom === null) return plain.series;
+  if (!plain.exactAt.includes(true)) return plain.series;
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
-  return exactlyWorkable ? keptBefore(plain.series, exactPowerSeries(a, r), plain.exactFrom) : plain.series;
-}
-
-/** The plain coefficients before index `from`, then the exact ones. */
-function keptBefore(plain: Series, exactSeries: Series, from: number): Series {
-  return exactSeries.map((value, k) => (k < from ? at(plain, k) : value));
+  return exactlyWorkable ? exactPowerSeries(a, r).map((value, k) => (plain.exactAt[k] === true ? value : at(plain.series, k))) : plain.series;
 }
 
 // 2^SMALLEST_EXPONENT is half the smallest double: a value below it rounds to 0.
@@ -169,18 +164,46 @@ function mayReachDoubles(a: Series, r: number): boolean {
   return r * log2Start + growthBits >= SMALLEST_EXPONENT;
 }
 
-/** The plain recurrence, and the first index the exact route must answer (null where none): 0 where a step left the
- *  range, lost bits to a product below the normal numbers or lost a weight; otherwise the first step whose quotient by
- *  k·a_0 lost bits below the normal numbers and that a later step reads. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; exactFrom: number | null } {
+/** The plain recurrence, and which coefficients the exact route must answer: every one where a step left the range,
+ *  lost bits to a product below the normal numbers or lost a weight; otherwise those that read a lost quotient. */
+function plainPower(a: Series, r: number, p0: number): { series: Series; exactAt: boolean[] } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const inRange = (k: number): boolean => Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
+  const whole = steps.map(() => true);
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
-  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, exactFrom: 0 };
-  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, exactFrom: 0 };
-  const quotientLost = (k: number): boolean => k < a.length - 1 && inexactQuotientBelowNormal(powerStepSum(a, steps, k, r), k * at(a, 0));
-  return { series: steps, exactFrom: orders.find(quotientLost) ?? null };
+  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, exactAt: whole };
+  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, exactAt: whole };
+  return { series: steps, exactAt: movedByLostQuotients(a, steps, r) };
+}
+
+// A residual below 2^-60 of a coefficient cannot move its rounding, ties included, with room for the bound's own error.
+const HARMLESS_RESIDUAL_LOG = -60 * Math.LN2;
+const HALF_SMALLEST_SUBNORMAL_LOG = -1075 * Math.LN2;
+
+/** Whether each coefficient reads a residual that can move its rounding. A quotient by k·a_0 rounded inexactly below the
+ *  normal numbers leaves at most half the smallest subnormal; the recurrence is linear in p, so step k reads at most
+ *  Σ |w·a_j|·δ_{k−j} / |k·a_0| of the earlier residuals δ. A lost coefficient's own residual moves only later ones. */
+function movedByLostQuotients(a: Series, steps: Series, r: number): boolean[] {
+  const lostAt = (k: number): boolean => k > 0 && inexactQuotientBelowNormal(powerStepSum(a, steps, k, r), k * at(a, 0));
+  const start: { residuals: SignedLog[]; moved: boolean[] } = { residuals: [], moved: [] };
+  return steps.reduce((state, plainValue, k) => {
+    const read = residualRead(a, r, state.residuals, k);
+    const own = lostAt(k) ? { sign: 1, log: HALF_SMALLEST_SUBNORMAL_LOG } : ZERO_LOG;
+    const moved = read.sign !== 0 && read.log >= HARMLESS_RESIDUAL_LOG + Math.log(Math.abs(plainValue));
+    return { residuals: [...state.residuals, signedLogSum([read, own])], moved: [...state.moved, moved] };
+  }, start).moved;
+}
+
+/** Σ |w·a_j|·δ_{k−j} / |k·a_0|, the bound on the residual step k reads from the earlier ones. */
+function residualRead(a: Series, r: number, residuals: readonly SignedLog[], k: number): SignedLog {
+  if (k === 0) return ZERO_LOG;
+  const magnitude = (value: number): SignedLog => toSignedLog(Math.abs(value));
+  const terms = indices(k).map((i) =>
+    signedLogTimes(signedLogTimes(magnitude(shiftedWeight(r, i + 1, k)), magnitude(at(a, i + 1))), residuals[k - i - 1] ?? ZERO_LOG),
+  );
+  const sum = signedLogSum(terms);
+  return sum.sign === 0 ? ZERO_LOG : { sign: 1, log: sum.log - Math.log(Math.abs(k * at(a, 0))) };
 }
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
