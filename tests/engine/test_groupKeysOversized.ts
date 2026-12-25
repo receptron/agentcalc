@@ -1,0 +1,72 @@
+// CUMCOUNT's keys and the series functions' `by` keys (CUMSUM, FILLNA, SHIFT, RANKS, DIFF and their kin) keep a
+// reference too large to lay out as its stored cells, and so do CORREL.CI's two sides: each answered #ERROR! on
+// S!A1:XFD262144. Keys group as the same cells laid out would; the first error in the keys' reading order answers,
+// after the shape check (#722).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { SheetData } from "../../src/engine/index.ts";
+import { valuesOn } from "./formulaAnswers.ts";
+import { answerOn, onEmpty } from "./oversizedSheets.ts";
+
+// The rows of a full-width reference too large to lay out, and the columns of one as tall as the sheet.
+const TALL = 8193;
+const ROWS_K = `K!A1:XFD${TALL}`;
+const SHEET_ROWS = 1048576;
+const COLUMNS_K = `K!A1:FF${SHEET_ROWS}`;
+const COLUMNS = 162;
+
+// Keys in K: rows 1 and 3 share "a" in column B (text compares without regard to case), row 2 holds "b" further out.
+const keys: SheetData = { name: "K", data: [[null, "a"], [null, null, null, "b"], [null, "A"], [], [1]] };
+
+const joined = (formula: string): string => `=TEXTJOIN(",",FALSE,${formula})`;
+
+describe("CUMCOUNT and the by keys on a reference too large to lay out, on an empty sheet (#722)", () => {
+  it("counts every row of blank keys as one group", () => {
+    assert.deepEqual(onEmpty("=ROWS(CUMCOUNT(@))"), 262144);
+    assert.deepEqual(onEmpty("=INDEX(CUMCOUNT(@),262144,1)"), 262143);
+    assert.deepEqual(onEmpty("=INDEX(CUMCOUNT(@,FALSE),1,1)"), 262143);
+  });
+
+  it("answers #VALUE! for by keys of another size than the series", () => {
+    ["=CUMSUM({1;2},@)", "=CUMSUM({1,2},@)", '=FILLNA({1;2},"ffill",@)', "=SHIFT({1;2},1,,@)", "=DIFF({1;2},1,@)"].forEach((formula) =>
+      assert.deepEqual(onEmpty(formula), VALUE_ERROR.code, formula),
+    );
+  });
+
+  it("pairs CORREL.CI's sides by their stored cells", () => {
+    assert.deepEqual(onEmpty("=CORREL.CI(@,{1;2;3})"), NA_ERROR.code);
+    assert.deepEqual(onEmpty("=CORREL.CI({1;2;3},@)"), NA_ERROR.code);
+    assert.deepEqual(onEmpty("=CORREL.CI(@,@)"), DIV_ZERO_ERROR.code);
+  });
+});
+
+describe("CUMCOUNT and the by keys on a reference too large to lay out, holding cells (#722)", () => {
+  it("group the stored keys as the same cells laid out group them", () => {
+    const answers = valuesOn([keys], [joined(`TAKE(CUMCOUNT(${ROWS_K}),5)`), joined("CUMCOUNT(K!A1:D5)"), joined(`TAKE(CUMCOUNT(${ROWS_K},FALSE),5)`)]);
+    assert.equal(answers[0], "0,0,1,0,0");
+    assert.equal(answers[1], answers[0]);
+    // Row 4's blank key is shared by every blank row below the stored cells, so it counts them all down.
+    assert.equal(answers[2], `1,0,0,${TALL - 5},0`);
+  });
+
+  it("group a series of rows by the columns of stored keys", () => {
+    const row = `{${Array.from({ length: COLUMNS }, (_, at) => at + 1).join(",")}}`;
+    const answers = valuesOn([keys], [joined(`TAKE(CUMSUM(${row},${COLUMNS_K}),,4)`), joined(`TAKE(CUMSUM({1,2,3,4},K!A1:D5),,4)`)]);
+    assert.equal(answers[0], answers[1]);
+  });
+
+  it("answer #NUM! for RESAMPLE's keys, each as wide as the reference, once their shape fits", () => {
+    const dates = `SEQUENCE(${TALL})`;
+    assert.deepEqual(answerOn([keys], `=RESAMPLE(${dates},${dates},"D",SUM,${ROWS_K})`), NUM_ERROR.code);
+  });
+
+  it("answer the first error in the keys' reading order, after the shape", () => {
+    const errors: SheetData = { name: "K", data: [[null, { v: "=1/0" }], [{ v: "=NA()" }]] };
+    assert.deepEqual(answerOn([errors], `=CUMCOUNT(${ROWS_K})`), DIV_ZERO_ERROR.code);
+    assert.deepEqual(answerOn([errors], `=CUMSUM({1;2},${ROWS_K})`), VALUE_ERROR.code);
+    const row = `{${Array.from({ length: COLUMNS }, (_, at) => at + 1).join(",")}}`;
+    assert.deepEqual(answerOn([errors], `=CUMSUM(${row},${COLUMNS_K})`), NA_ERROR.code);
+  });
+});
