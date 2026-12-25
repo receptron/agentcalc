@@ -73,6 +73,28 @@ const GENERATED_TABLES = 40;
 const LARGEST_COUNT = 8;
 const ZERO_SHARE = 0.15;
 const SEED = Number(process.env["POISSON_UNITS_SEED"] ?? Date.now() % 1_000_000);
+// A design whose columns, each scaled to unit length, span less than this volume is nearly collinear: its fit moves with
+// units by its condition number times the rounding, past the tolerance (#720), so only GLM's answer is held for it.
+const MIN_DESIGN_VOLUME = 1e-4;
+
+/** The determinant of a small square matrix, by cofactors along its first row. */
+const determinant = (matrix: readonly (readonly number[])[]): number =>
+  (matrix[0] ?? []).reduce(
+    (total, value, column) => total + (column % 2 === 0 ? 1 : -1) * value * determinant(matrix.slice(1).map((line) => line.filter((_, at) => at !== column))),
+    matrix.length === 0 ? 1 : 0,
+  );
+
+/** The squared volume its columns span, each scaled to unit length: 1 for orthogonal columns, 0 for dependent ones. */
+function designVolume(rows: readonly number[][], constant: boolean): number {
+  const columns = [...(constant ? [rows.map(() => 1)] : []), ...(rows[0] ?? []).slice(1).map((_, at) => rows.map((cells) => cells[at + 1] ?? 0))];
+  const lengths = columns.map((column) => Math.hypot(...column));
+  if (lengths.some((length) => length === 0)) return 0;
+  return determinant(
+    columns.map((left, i) =>
+      columns.map((right, j) => left.reduce((total, value, at) => total + value * (right[at] ?? 0), 0) / ((lengths[i] ?? 1) * (lengths[j] ?? 1))),
+    ),
+  );
+}
 
 const isNear = (value: number, reference: number): boolean =>
   Math.abs(value - reference) <= Math.max(RELATIVE_TOLERANCE * Math.abs(reference), ABSOLUTE_TOLERANCE);
@@ -378,7 +400,8 @@ describe(`POISSON.REG over generated tables (POISSON_UNITS_SEED=${SEED})`, () =>
       const last = width === 1 ? "B" : "C";
       ["FALSE", "TRUE"].forEach((constant) => {
         const formula = `=POISSON.REG(A1:A${size},B1:${last}${size},${constant})`;
-        expectUnitFree(formula, rows, `table ${table} ${constant}`);
+        const volume = designVolume(rows, constant === "TRUE");
+        if (volume === 0 || volume >= MIN_DESIGN_VOLUME) expectUnitFree(formula, rows, `table ${table} ${constant}`);
         const glm = spilledBeside(`=GLM(A1:A${size},B1:${last}${size},"poisson","log",${constant})`, rows);
         const own = spilledBeside(formula, rows);
         assert.deepEqual(
