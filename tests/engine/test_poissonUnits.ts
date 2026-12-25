@@ -22,6 +22,10 @@ const TINY_COUNT_UNITS = [1, 4, 5, 6, 16];
 const GROUP_SHARE = 1.001;
 const NEAR_EQUAL_SHARE = 1.0009;
 const HUGE_COUNT = 1e30;
+// Counts whose fitted means or squared residuals reach past the doubles.
+const SMALL_COUNT = 1e-200;
+const LARGE_COUNT = 1e200;
+const LARGEST_EQUAL_COUNT = 1e308;
 // Generated tables: how many, the largest count, and how often a count or an x is 0.
 const GENERATED_TABLES = 40;
 const LARGEST_COUNT = 8;
@@ -114,6 +118,63 @@ describe("POISSON.REG in any units of x", () => {
       const [slope, , z] = row(spilledBeside("=POISSON.REG(A1:A4,B1:C4,FALSE)", rows), "x2").slice(1, 4);
       assert.deepEqual([slope, z], [0, 0], `at ${scale}`);
     });
+  });
+
+  it("answers equal counts through a constant exactly: deviance, Pearson χ² and pseudo r² 0", () => {
+    ["=POISSON.REG(A1:A3,B1:B3)", '=GLM(A1:A3,B1:B3,"poisson","log")'].forEach((formula) => {
+      const table = spilledBeside(
+        formula,
+        [1, 2, 3].map((x) => [HUGE_COUNT, x]),
+      );
+      ["Deviance", "Pearson chi2", "Pseudo R-squ. (CS)"].forEach((label) =>
+        assert.ok(row(table, label)[1] === 0, `${formula} ${label}: ${row(table, label)[1]}`),
+      );
+    });
+  });
+});
+
+describe("GLM's Poisson fit, which POISSON.REG is, near the ends of the doubles", () => {
+  const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
+
+  it("fits a slope whose mean at another row rounds to 0: 1e-200 = t + 2t², t = e^slope", () =>
+    formulas.forEach((formula) => {
+      const [slope = Number.NaN] = x1Of(`=${formula}`, [
+        [0, 2],
+        [SMALL_COUNT, 1],
+        [SMALL_COUNT, 0],
+      ]);
+      assert.ok(isNear(slope, Math.log(SMALL_COUNT)), `${formula}: ${slope}`);
+    }));
+
+  it("is #NUM! where every row x marks has a count of 0, as its mean rounds to 0", () =>
+    formulas.forEach((formula) =>
+      assert.equal(
+        spilledBeside(`=${formula}`, [
+          [0, 2],
+          [0, 1],
+          [1, 0],
+        ])[0]?.[0],
+        "#NUM!",
+        formula,
+      ),
+    ));
+
+  it("fits equal counts near the largest double without a constant, whose sum passes it", () =>
+    formulas.forEach((formula) => {
+      const [slope = Number.NaN] = x1Of(`=${formula}`, [
+        [LARGEST_EQUAL_COUNT, 1],
+        [LARGEST_EQUAL_COUNT, 0],
+        [LARGEST_EQUAL_COUNT, 0],
+      ]);
+      assert.ok(isNear(slope, Math.log(LARGEST_EQUAL_COUNT)), `${formula}: ${slope}`);
+    }));
+
+  it("answers a Pearson χ² whose squares would pass the doubles", () => {
+    const table = spilledBeside(
+      `=${formulas[1]}`,
+      [1, 2, 3].map((share) => [share * LARGE_COUNT, 1]),
+    );
+    assert.ok(isNear(Number(row(table, "Pearson chi2")[1]), LARGE_COUNT), JSON.stringify(row(table, "Pearson chi2")));
   });
 });
 

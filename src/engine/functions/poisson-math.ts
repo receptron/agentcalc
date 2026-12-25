@@ -8,7 +8,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { deviance, poissonLogTerm } from "./binomialTerm";
-import { etasAt, type LogitData, type LogitFit } from "./logit-math";
+import type { LogitData, LogitFit } from "./logit-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { dot } from "./projection";
 import { sampleMean } from "./sampleMean";
@@ -35,8 +35,6 @@ export function weightedRegression(design: readonly number[][], weights: readonl
   return beta.every(Number.isFinite) ? beta : NUM_ERROR;
 }
 
-const meansAt = (design: readonly number[][], beta: readonly number[]): number[] => etasAt(design, beta).map(Math.exp);
-
 /** Σ y ln μ − μ − ln Γ(y + 1). */
 const logLikelihood = (ys: readonly number[], means: readonly number[]): number => ys.reduce((sum, y, row) => sum + poissonLogTerm(y, means[row] ?? 1), 0);
 
@@ -44,12 +42,11 @@ const logLikelihood = (ys: readonly number[], means: readonly number[]): number 
 const deviancePart = (y: number, mean: number): number => (y === 0 ? mean : deviance(y, mean));
 
 /** (y − μ)² / μ, divided before it is squared so counts near the largest number do not overflow. */
-const pearsonPart = (y: number, mean: number): number => (y - mean) * ((y - mean) / mean);
+export const pearsonPart = (y: number, mean: number): number => (y - mean) * ((y - mean) / mean);
 
 /** The summary rows under the coefficient table, as statsmodels' GLM summary heads them. */
-export function poissonRows(data: LogitData, fit: LogitFit): CellValue[][] {
-  const { ys, design } = data;
-  const means = meansAt(design, fit.coefficients);
+export function poissonRows({ ys }: LogitData, fit: LogitFit & { means: readonly number[] }): CellValue[][] {
+  const { means } = fit;
   const nullLikelihood = logLikelihood(
     ys,
     ys.map(() => sampleMean(ys)),

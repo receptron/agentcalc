@@ -26,7 +26,8 @@ import type { Link } from "./glm-links";
 import { etasAt, identified, type LogitFit } from "./logit-math";
 import { constantEntry, hatRounding, predictorSettled, settlingSize, termSize } from "./glm-settle-math";
 import { inverse, type Matrix } from "./matrix-math";
-import { information, weightedRegression } from "./poisson-math";
+import { information, pearsonPart, weightedRegression } from "./poisson-math";
+import { sampleMean } from "./sampleMean";
 import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
 import { exactDot, exactSum } from "./exact-residual-math";
@@ -139,10 +140,14 @@ function unscaledInverse(system: Matrix, exponent: number): Read<Matrix> {
 }
 
 /** The means at η, or #NUM! when one leaves the family's range. */
-function meansOf({ family, link }: GlmModel, etas: readonly number[]): Read<number[]> {
+function meansOf({ family, link, countRange }: GlmModel, etas: readonly number[]): Read<number[]> {
   const means = etas.map(link.mean);
-  return means.every(family.validMean) ? means : NUM_ERROR;
+  return means.every(countRange === true ? countMean : family.validMean) ? means : NUM_ERROR;
 }
+
+/** A count fit's mean e^η, which may round to 0 below the doubles at a finite η: such a row adds nothing to the
+ *  information, so a coefficient only it would fix is refused as not identified. */
+const countMean = (mean: number): boolean => mean >= 0 && Number.isFinite(mean);
 
 /** One IRLS step from the starting means' predictor η: the weighted regression of the working response. */
 function irlsStep(data: GlmData, model: GlmModel, etas: readonly number[]): Read<number[]> {
@@ -182,13 +187,14 @@ function irlsStepIn(
   beta: readonly number[],
   means: readonly number[],
 ): Read<{ target: number[]; rounding: (row: number) => number }> {
-  const weights = irlsWeightsIn(scaling, model, data.weights, means).scaled;
+  const weighted = irlsWeightsIn(scaling, model, data.weights, means);
+  const weights = weighted.scaled;
   // The working residual is formed before its weight, which alone can pass the doubles' range.
   const residuals = means.map((mean, row) => timesSlope(model, (data.ys[row] ?? 0) - mean, mean));
   const covariance = inverse(information(data.design, weights));
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   // Weights and covariance carry reciprocal powers of two, so the move and its rounding are those of the unscaled ones.
-  const scores = splitScores(data, model, weights, beta, means, valuesIn(scaling, [...data.ys, ...means]));
+  const scores = splitScores(data, model, scoreSlopes(model, data.weights, weighted, means), beta, valuesIn(scaling, [...data.ys, ...means]));
   const move = covariance.map((line) => dot(line, scores));
   if (!move.every(Number.isFinite)) return NUM_ERROR;
   const sizes = rowSizes(data, beta);
@@ -208,19 +214,24 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: numbe
   return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
 }
 
+/** Each row's w·g′(μ) from its IRLS weight; a count fit's is its own weight times the weights' power of two, since the
+ *  canonical link's g′ is 1/(Vg′²)'s reciprocal, which a mean rounded to 0 would leave undefined. */
+function scoreSlopes(model: GlmModel, weights: readonly number[], weighted: { scaled: number[]; exponent: number }, means: readonly number[]): number[] {
+  if (model.countRange === true) return scaledBy(weights, weighted.exponent);
+  return means.map((mean, row) => (weighted.scaled[row] ?? 0) * model.link.slope(mean));
+}
+
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses
  *  a mean far below the outcomes, whose own terms then decide the score. Outcomes and means share one power of two,
  *  restored after the sum, so terms that cancel are not lost to an overflow first. */
 function splitScores(
   data: GlmData,
   model: GlmModel,
-  weights: readonly number[],
+  slopes: readonly number[],
   beta: readonly number[],
-  means: readonly number[],
   values: { scaled: number[]; exponent: number },
 ): number[] {
   const rows = data.ys.length;
-  const slopes = means.map((mean, row) => timesSlope(model, weights[row] ?? 0, mean));
   const { upperTail } = model.link;
   // Above ½ a share's residual is 1 − μ, formed from η, less 1 − y, which is exact there.
   const tails = upperTail === undefined || values.exponent !== 0 ? null : etasAt(data.design, beta).map(upperTail);
@@ -352,9 +363,16 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 /** The outcomes' mean, each weighted by its trials. */
 const weightedAverage = ({ ys, weights }: GlmData): number => sum(ys.map((y, row) => y * (weights[row] ?? 1))) / sum(weights);
 
+/** The outcomes' average a fit starts from; a count fit's, whose weights are 1, without its sum passing the doubles. */
+const averageOf = (model: GlmModel, data: GlmData): number => (model.countRange === true ? sampleMean(data.ys) : weightedAverage(data));
+
 /** Pearson's χ²: Σ w (y − μ)² / V(μ). */
-const pearsonChiSquare = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
-  sum(ys.map((y, row) => ((weights[row] ?? 1) * (y - (means[row] ?? 0)) ** 2) / family.variance(means[row] ?? 1)));
+const pearsonChiSquare = ({ family, countRange }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
+  sum(
+    ys.map((y, row) =>
+      countRange === true ? pearsonPart(y, means[row] ?? 1) : ((weights[row] ?? 1) * (y - (means[row] ?? 0)) ** 2) / family.variance(means[row] ?? 1),
+    ),
+  );
 
 const totalDeviance = ({ family }: GlmModel, { ys, weights }: GlmData, means: readonly number[]): number =>
   sum(ys.map((y, row) => family.deviance(y, means[row] ?? 1, weights[row] ?? 1)));
@@ -494,13 +512,15 @@ const equalCountsFit = (data: GlmData, model: GlmModel): number[] | null =>
 
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
-  const average = weightedAverage(data);
+  const average = averageOf(model, data);
   const starts = data.ys.map((y) => model.family.start(y, average));
-  const settledCoefficients = equalCountsFit(data, model) ?? irls(data, model, starts, average);
+  const exact = equalCountsFit(data, model);
+  const settledCoefficients = exact ?? irls(data, model, starts, average);
   if (isSpreadsheetErrorValue(settledCoefficients)) return settledCoefficients;
   const coefficients = interiorFit(data, model, settledCoefficients, MAX_POLISHING_STEPS);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const means = meansOf(model, etasAt(data.design, coefficients));
+  // Equal counts' means are the counts themselves, which e^η of their coefficients is only to a rounding.
+  const means = exact === null ? meansOf(model, etasAt(data.design, coefficients)) : [...data.ys];
   if (isSpreadsheetErrorValue(means)) return means;
   const scale = scaleOf(model, data, means, data.ys.length - coefficients.length);
   const covariance = covarianceAt(model, data, means, scale);
@@ -510,9 +530,9 @@ export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {
 
 /** The constant-only model's log-likelihood, statsmodels' llnull: every mean the weighted mean of
  *  the outcomes, at the fitted model's scale. */
-function nullLogLikelihood({ family }: GlmModel, data: GlmData, scale: number): number {
-  const average = weightedAverage(data);
-  return sum(data.ys.map((y, row) => family.logLikelihood(y, average, data.weights[row] ?? 1, scale)));
+function nullLogLikelihood(model: GlmModel, data: GlmData, scale: number): number {
+  const average = averageOf(model, data);
+  return sum(data.ys.map((y, row) => model.family.logLikelihood(y, average, data.weights[row] ?? 1, scale)));
 }
 
 /** The summary rows under the coefficient table: POISSON.REG's, then the scale. */
