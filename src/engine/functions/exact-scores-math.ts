@@ -277,7 +277,6 @@ export function scaledQuotient(numerator: bigint, denominator: bigint, power: nu
   return normalised({ mantissa: numerator < 0n ? -mantissa : mantissa, exponent: power - shift - 1 });
 }
 
-/** Each row of sums in the coefficients' coordinates, every entry an exact quotient correctly rounded. */
 /** Each row of sums in the coefficients' coordinates before rounding: entry c is rows[c] · 2^powers[c] / denominator. */
 export interface CoefficientNumerators {
   rows: bigint[][];
@@ -296,6 +295,7 @@ export const coefficientNumerators = (design: ExactDesign, { rows, power, denomi
 export const roundedScores = ({ rows, powers, denominator }: CoefficientNumerators): ScaledNumber[][] =>
   rows.map((row) => row.map((value, c) => scaledQuotient(value, denominator, powers[c] ?? 0)));
 
+/** Each row of sums in the coefficients' coordinates, every entry an exact quotient correctly rounded. */
 export const coefficientScores = (design: ExactDesign, sums: DesignSums): ScaledNumber[][] => roundedScores(coefficientNumerators(design, sums));
 
 /** A source that forms exact scores, with what they are formed from: its design, factors and weights. */

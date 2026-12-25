@@ -42,6 +42,17 @@ const UNIT_TOLERANCE = 1e-12;
 const SUBNORMAL_RESIDUAL = 2 ** -537;
 const SUBNORMAL_X = [1, 2, 1];
 const SUBNORMAL_SLOPE_DIVISOR = 6;
+// Given residuals whose two score coordinates sit at different powers, and fractional coefficients.
+const GIVEN_DESIGN = [
+  [0.5, 0.5, 0, 0],
+  [1, 1, 1, 1],
+];
+// The meat is [[2 + 2⁻¹¹⁹, −1], [−1, 1/2]], of determinant 2⁻¹²⁰: b = (−1/2, 1/4) nearly in its null direction gives
+// F = 1/16; (1/4, −1/2) gives (9/32)·2¹²⁰/2.
+const GIVEN_COEFFICIENTS = [-0.5, 0.25];
+const GIVEN_F = 1 / 16;
+const GIVEN_SWAPPED_COEFFICIENTS = [0.25, -0.5];
+const GIVEN_SWAPPED_F = 9 * 2 ** 114;
 // Clusters of UNIT_ROWS, two rows each.
 const UNIT_GROUPS = [0, 0, 1, 1, 2, 2];
 // Units the F does not depend on.
@@ -55,11 +66,20 @@ const UNIT_ROWS = [
   [6.25, 6, 1.3],
 ];
 
-const statistic = (formula: string, rows: readonly (readonly (number | string)[])[]): unknown =>
+const spilledStatistic = (formula: string, rows: readonly (readonly (number | string)[])[], label: string): unknown =>
   spilledBeside(
     formula,
     rows.map((row) => [...row]),
-  ).find((row) => row[0] === "F-statistic")?.[1];
+  ).find((row) => row[0] === label)?.[1];
+
+const statistic = (formula: string, rows: readonly (readonly (number | string)[])[]): unknown => spilledStatistic(formula, rows, "F-statistic");
+
+const nearSingularRows = (): number[][] => [
+  [NEAR_SINGULAR_TINY, 1, NEAR_SINGULAR_LEVEL],
+  [-NEAR_SINGULAR_TINY, 1, NEAR_SINGULAR_LEVEL],
+  [2, 0, NEAR_SINGULAR_LEVEL],
+  [0, 0, NEAR_SINGULAR_LEVEL],
+];
 
 const wald = (rows: bigint[][], weights: number[] | null = null, coefficients: ExactWald["coefficients"] = null): ExactWald => ({
   numerators: { rows, powers: rows[0]?.map(() => 0) ?? [], denominator: 1n },
@@ -150,16 +170,40 @@ describe("a robust Wald F whose scores make the tested block singular (#600)", (
 
 describe("a full-rank robust Wald F, exactly (#600)", () => {
   it("answers a near-singular full-rank block's F from the exact coefficients, not the fitted doubles", () => {
-    const rows = [
-      [NEAR_SINGULAR_TINY, 1, NEAR_SINGULAR_LEVEL],
-      [-NEAR_SINGULAR_TINY, 1, NEAR_SINGULAR_LEVEL],
-      [2, 0, NEAR_SINGULAR_LEVEL],
-      [0, 0, NEAR_SINGULAR_LEVEL],
-    ];
+    const rows = nearSingularRows();
     assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc0")', rows), 1);
     assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc1")', rows), 1 / 2);
     assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc2")', rows), 1 / 2);
     assert.equal(statistic('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc3")', rows), 1 / 4);
+  });
+
+  it("answers a near-singular block's statistic from each refit's exact coefficients: WLS, IV2SLS and PANELOLS", () => {
+    const rows = nearSingularRows();
+    assert.equal(
+      statistic(
+        '=WLS(A1:A4,B1:C4,D1:D4,FALSE,FALSE,TRUE,"hc0")',
+        rows.map((row) => [...row, 1]),
+      ),
+      1,
+    );
+    assert.equal(spilledStatistic('=IV2SLS(A1:A4,B1:B4,C1:C4,C1:C4,FALSE,FALSE,"robust")', rows, "Wald chi2"), 2);
+    const paired = rows.flatMap((row, entity) => [
+      [...row, entity, 0],
+      [...row.map((value) => -value), entity, 1],
+    ]);
+    assert.equal(statistic('=PANELOLS(A1:A8,B1:C8,D1:D8,E1:E8,TRUE,FALSE,FALSE,"robust")', paired), 1 / 2);
+    const mirrored = rows.flatMap((row, entity) => [
+      [...row.map((value) => -value), entity + rows.length, 0],
+      [...row, entity + rows.length, 1],
+    ]);
+    assert.equal(statistic('=PANELOLS(A1:A16,B1:C16,D1:D16,E1:E16,TRUE,TRUE,FALSE,"robust")', [...paired, ...mirrored]), 5 / 4);
+  });
+
+  it("answers a full-rank F from given residuals whose score coordinates sit at different powers", () => {
+    const covariance = robustCovariance(GIVEN_DESIGN, [NEAR_SINGULAR_TINY, -NEAR_SINGULAR_TINY, 1, -1], false, "hc0");
+    assert.ok(Array.isArray(covariance));
+    assert.equal(waldF(GIVEN_COEFFICIENTS, covariance, 0), GIVEN_F);
+    assert.equal(waldF(GIVEN_SWAPPED_COEFFICIENTS, covariance, 0), GIVEN_SWAPPED_F);
   });
 
   it("answers the same F in reversed column order and in other units, for every robust rule", () => {
