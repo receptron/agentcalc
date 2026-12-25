@@ -5,12 +5,11 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionDefinition, type FunctionHandler } from "../registry";
 import type { CellValue } from "../types";
-import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { denseCells, type SparseCells } from "../sparseCells";
-import { firstErrorOf, keptPairs } from "../sparseProducts";
 import { isSoleReference } from "../spillCandidate";
 import { overNumbers, overWholeNumbers } from "./statistical";
-import { numericPairs } from "./analysis-math";
+import { storedNumericPairs } from "./analysis-math";
 import type { NumericPairs } from "./numericPairs";
 import { allRead, numberArg } from "./table-args";
 import { flushedSubnormal } from "../subnormalFlush";
@@ -111,11 +110,7 @@ const arrayCells = (args: string[], context: FunctionContext, index: number): Sp
 const pairedArrays =
   (rule: (pairs: NumericPairs) => number): FunctionHandler =>
   (args, context) => {
-    const [first, second] = [arrayCells(args, context, 0), arrayCells(args, context, 1)];
-    const firstError = firstErrorOf([first, second]);
-    if (firstError !== undefined) return firstError;
-    if (first.size !== second.size) return NA_ERROR;
-    const pairs = numericPairs(...keptPairs(first, second));
+    const pairs = storedNumericPairs(arrayCells(args, context, 0), arrayCells(args, context, 1));
     return "ys" in pairs ? finiteAnswer(rule(pairs)) : pairs;
   };
 

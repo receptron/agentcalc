@@ -21,7 +21,7 @@ import {
 } from "./taylor-series-math";
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
-import { recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
+import { correctedVariablePower, recoveredVariablePower, underflowedVariablePower } from "./taylor-variable-power-math";
 import { negatedSeries, plainView, rangeKeptOperation, rangeKeptPower, type RangeKept, type SeriesView } from "./taylor-rational-bounds";
 
 interface TaylorPoint {
@@ -47,7 +47,7 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
   const answer = isSeries(evaluated) && isRefused(root) ? NUM_ERROR : evaluated;
   const underflowed = recoveredUnderflow(root, point, evaluate) ?? exactPowerOf(root, point, evaluate, underflowedVariablePower);
   if (underflowed !== null) return underflowed;
-  if (!isSpreadsheetErrorValue(answer)) return answer;
+  if (isSeries(answer)) return exactPowerOf(root, point, evaluate, (base, exponent) => correctedVariablePower(base, exponent, answer)) ?? answer;
   return recoveredAnswer(root, point, evaluate) ?? exactPowerOf(root, point, evaluate, recoveredVariablePower) ?? answer;
 }
 
