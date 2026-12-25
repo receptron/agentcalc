@@ -73,10 +73,10 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { drawnArgumentRead, indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
-import { settlingRangeError } from "./rangeSettlement";
-import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
+import { drawnArgumentError, settlingRangeError } from "./rangeSettlement";
+import { computedRangeError, drawnTableReading, errorAtRangeArgument, wholeErrorOf, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -341,6 +341,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
+        drawnTableReading(reading, (inner) => drawnArgumentRead(inner) !== null, drawnArgumentError(normalizedFuncName, context, wholeErrorOf(reading))),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);
