@@ -321,7 +321,7 @@ function sourceDesign(
   factors: readonly number[],
   sumRows: number,
 ): ExactDesign | null {
-  const weights = source.kind === "weighted" ? source.weights : null;
+  const weights = source.kind === "weighted" && !source.weights.every((weight) => weight === 1) ? source.weights : null;
   const given: { design?: readonly (readonly number[])[]; powers?: readonly number[] } = source.kind === "given" ? {} : source;
   const columns = (given.design ?? fit.design).filter((_, column) => fit.kept[column]).map(liftedColumn);
   const powers = (given.powers ?? []).filter((_, column) => fit.kept[column]);

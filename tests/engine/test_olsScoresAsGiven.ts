@@ -33,6 +33,18 @@ const budgetRows = (): number[][] =>
     return [(r * r) % BUDGET_MODULUS, r % 2, Math.floor(r / 2) % 2, ...covariates, Math.floor(i / BUDGET_PER_CLUSTER)];
   });
 
+// Identical clusters sized so OLS's exact scores sit just inside the budget: a unit weight must not tip WLS past it.
+const [BOUNDARY_CLUSTERS, BOUNDARY_AMPLITUDE] = [237, 2050];
+
+/** y, treated, post, their product, the covariates at the boundary's amplitude, the cluster and a unit weight. */
+const boundaryRows = (): number[][] =>
+  Array.from({ length: BOUNDARY_CLUSTERS * BUDGET_PER_CLUSTER }, (_, i) => {
+    const r = i % BUDGET_PER_CLUSTER;
+    const [treated, post] = [r % 2, Math.floor(r / 2) % 2];
+    const covariates = Array.from({ length: BUDGET_COVARIATES }, (_, j) => (r === j ? BOUNDARY_AMPLITUDE : 0));
+    return [(r * r) % BUDGET_MODULUS, treated, post, treated * post, ...covariates, Math.floor(i / BUDGET_PER_CLUSTER), 1];
+  });
+
 const issueRows = (): number[][] => [
   [LARGE, 1, 1, 1, 0],
   [-LARGE, 1, 1, 1, 0],
@@ -87,6 +99,19 @@ describe("OLS's exact scores from the data as given (#662)", () => {
     const [lastX, olsCluster] = [columnName(BUDGET_COVARIATES + 3), columnName(BUDGET_COVARIATES + 4)];
     const ols = spilledBeside(`=OLS(A1:A${n},B1:${lastX}${n},TRUE,FALSE,"cluster",${olsCluster}1:${olsCluster}${n})`, interacted);
     assert.deepEqual(ols.find((row) => row[0] === "x3")?.slice(2, 4), [0, "#NUM!"]);
+  });
+
+  it("answers what WLS with unit weights answers at the edge of the exact-score budget", () => {
+    const rows = boundaryRows();
+    const n = rows.length;
+    const [lastX, cluster, weight] = [columnName(BUDGET_COVARIATES + 3), columnName(BUDGET_COVARIATES + 4), columnName(BUDGET_COVARIATES + 5)];
+    const seOf = (formula: string): unknown =>
+      spilledBeside(formula, rows)
+        .find((row) => row[0] === "x3")
+        ?.slice(2, 4);
+    const ols = seOf(`=OLS(A1:A${n},B1:${lastX}${n},TRUE,FALSE,"cluster",${cluster}1:${cluster}${n})`);
+    assert.deepEqual(ols, [0, "#NUM!"]);
+    assert.deepEqual(seOf(`=WLS(A1:A${n},B1:${lastX}${n},${weight}1:${weight}${n},TRUE,FALSE,TRUE,"cluster",${cluster}1:${cluster}${n})`), ols);
   });
 
   it(`answers what WLS with unit weights answers on generated rows of far-apart powers (seed ${SEED})`, () => {
