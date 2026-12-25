@@ -6,7 +6,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { borderedQuadratic, isBorderedAffordable, type BorderedInputs } from "../../src/engine/functions/exact-wald-bordered-math.ts";
 import { adjugateAndDeterminant, sumOfProducts } from "../../src/engine/functions/exact-scores-math.ts";
-import { robustCovariance, waldF } from "../../src/engine/functions/robust-covariance-math.ts";
+import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/cluster-hac-covariance-math.ts";
+import { exactWaldF } from "../../src/engine/functions/exact-wald-math.ts";
+import { robustCovariance, waldF, type RobustType } from "../../src/engine/functions/robust-covariance-math.ts";
+import type { WaldCovariance } from "../../src/engine/functions/wald-covariance-math.ts";
 
 const TRIALS = 600;
 const SEED = 643;
@@ -14,6 +17,9 @@ const LCG = { multiplier: 1664525, increment: 1013904223, range: 2 ** 32 };
 const SMALL = [-3, -2, -1, 0, 1, 2, 3];
 const ROWS = 100;
 const REGRESSORS = 12;
+// Disjoint blocks of three rows, each column 2^30 + 1 on its own block: past the adjugate route's budget once refitted.
+const [BLOCKS, BLOCK_ROWS, BLOCK_ENTRY] = [10, 3, 2 ** 30 + 1];
+const BLOCK_YS = [0, 2, 1];
 // One row's residual e among 1s: the exact F of every coefficient is 4 / (k·e²).
 const RESIDUAL_SCALES = [1, 3 * 2 ** -28, 2 ** -60];
 
@@ -157,5 +163,65 @@ describe("the robust Wald F past the adjugate route's work budget (#643)", () =>
       assert.ok(Array.isArray(covariance));
       assert.equal(waldF(coefficients, covariance, 0), 4 / (REGRESSORS * e * e), `e = ${e}`);
     });
+  });
+});
+
+/** Each block's coefficient is 1 / entry with residuals (−1, 1, 0): its HC0 b²/V is 4.5, scaled by each rule's factor. */
+function blockFit(): { design: number[][]; residuals: number[]; ys: number[] } {
+  const rows = BLOCKS * BLOCK_ROWS;
+  const design = range(BLOCKS).map((j) => range(rows).map((i) => (Math.floor(i / BLOCK_ROWS) === j ? BLOCK_ENTRY : 0)));
+  const ys = range(rows).map((i) => BLOCK_YS[i % BLOCK_ROWS] ?? 0);
+  return { design, residuals: ys.map((y) => y - 1), ys };
+}
+
+function blockCovariance(rule: RobustType | ScoreRule): WaldCovariance {
+  const { design, residuals, ys } = blockFit();
+  const source = { kind: "refit" as const, ys };
+  const covariance =
+    typeof rule === "string" ? robustCovariance(design, residuals, false, rule, source) : scoreCovariance(design, residuals, false, rule, source);
+  assert.ok(Array.isArray(covariance));
+  return covariance;
+}
+
+describe("the producers hand the bordered route their score sums and weights (#643)", () => {
+  const blockRows = BLOCKS * BLOCK_ROWS;
+  const cases: [string, RobustType | ScoreRule, number][] = [
+    ["HC0", "hc0", 4.5],
+    ["HC1, whose score weights are n / (n − k)", "hc1", 3],
+    ["corrected HAC(1)", { kind: "hac", maxLags: 1, corrected: true }, 6],
+    ["singleton clusters", { kind: "cluster", groups: range(blockRows), count: blockRows }, 3],
+  ];
+  it("HC0, HC1, corrected HAC(1) and singleton clusters answer each rule's F, and null without the sums", () => {
+    cases.forEach(([name, rule, expected]) => {
+      const { exactWald } = blockCovariance(rule);
+      assert.ok(exactWald, name);
+      const placeholders = range(BLOCKS).map(() => 0);
+      assert.equal(exactWaldF(exactWald, placeholders, 0), expected, name);
+      assert.equal(exactWaldF({ ...exactWald, sums: null }, placeholders, 0), null, name);
+    });
+  });
+
+  it("without the sums, a full-rank block reads the doubles' covariance, not the displayed one", () => {
+    const covariance = blockCovariance("hc1");
+    const { exactWald, forWald } = covariance;
+    assert.ok(exactWald && forWald);
+    const coefficients = range(BLOCKS).map(() => 1 / BLOCK_ENTRY);
+    const displayed = range(BLOCKS).map((i) => range(BLOCKS).map((j) => (i === j ? 1 : 0)));
+    const unsummed: WaldCovariance = Object.assign(displayed, { forWald, exactWald: { ...exactWald, sums: null } });
+    const fromDoubles = waldF(
+      coefficients,
+      forWald.map((row) => [...row]),
+      0,
+    );
+    assert.equal(typeof fromDoubles, "number");
+    assert.equal(waldF(coefficients, unsummed, 0), fromDoubles);
+    assert.notEqual(
+      waldF(
+        coefficients,
+        displayed.map((row) => [...row]),
+        0,
+      ),
+      fromDoubles,
+    );
   });
 });

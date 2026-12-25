@@ -131,7 +131,7 @@ describe("a robust Wald block singular past the exact Wald F's budget (#643)", (
     });
   });
 
-  it("answers a full-rank block past the budget from the score sums, and the doubles' F only without them", () => {
+  it("answers a full-rank block past the budget from the score sums, and null without them", () => {
     const [k = 0] = PAST_BUDGET_SIZES;
     const residuals = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => Math.sin(i + 1));
     const covariance = robustCovariance(cosineDesign(k, PAST_BUDGET_ROWS), residuals, false, "hc0");
@@ -143,7 +143,6 @@ describe("a robust Wald block singular past the exact Wald F's budget (#643)", (
     assert.equal(typeof exact, "number");
     assert.equal(waldF(coefficients, covariance, 0), exact);
     assert.equal(exactWaldF({ ...exactWald, sums: null }, coefficients, 0), null);
-    assert.equal(typeof waldF(coefficients, Object.assign([...covariance], { exactWald: { ...exactWald, sums: null } }), 0), "number");
   });
 
   it("answers #NUM! for PANELOLS whose repeated rows' residuals cancel, past the budget", () => {
