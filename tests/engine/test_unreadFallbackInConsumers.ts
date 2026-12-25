@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 /** RAND's answers in turn. */
 const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
@@ -17,7 +18,8 @@ const measured = (formula: string): [unknown, number] => {
 
 const HIT = "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))";
 const MISS = "XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND(),0))";
-const BLANK_HIT = "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A11,RAND()*0,0))";
+/** A hit whose return cell is blank. */
+const BLANK_HIT = "XLOOKUP(1,A1:A2,B11:B12,OFFSET(A11,RAND()*0,0))";
 const LATER = '&"|"&RAND()';
 
 describe("a lookup that surely finds its value, inside a call", () => {
@@ -44,8 +46,8 @@ describe("a lookup that surely finds its value, in a part evaluated on its own",
     // The decision takes the first draw (TRUE), the lookup none, the later RAND the second.
     [`IF(RAND()<0.5,${HIT},9)${LATER}`, ["1|0.8", 2]],
     [`LAMBDA(v,${HIT}+v)(1)${LATER}`, ["2|0.3", 1]],
-    // A chosen branch answers the cell's value, not its reference, as on main.
-    [`ISBLANK(IF(TRUE,${BLANK_HIT}))${LATER}`, ["FALSE|0.3", 1]],
+    // The blank cell the lookup picks stays blank through the chosen branch.
+    [`ISBLANK(IF(TRUE,${BLANK_HIT}))${LATER}`, ["TRUE|0.3", 1]],
   ];
   cases.forEach(([formula, expected]) => {
     it(formula, () => assert.deepEqual(measured(formula), expected));
@@ -61,8 +63,28 @@ describe("read as on main", () => {
     // A fallback beside a range operator, and a LAMBDA's body holding its argument's value, keep main's reading ahead.
     [`ABS(XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0):A3))${LATER}`, ["1|0.8", 2]],
     [`MAP({1,2},LAMBDA(v,${HIT}+v))`, [2, 2]],
+    // The name must meet its bracket, as for a lookup standing alone.
+    [`ABS(XLOOKUP (1,A1:A2,A1:A2,OFFSET(A1,RAND(),0)))${LATER}`, ["1|0.8", 2]],
   ];
   cases.forEach(([formula, expected]) => {
     it(formula, () => assert.deepEqual(measured(formula), expected));
+  });
+});
+
+/** One row of cells calculated with RAND answering SCRIPT: the row's answers. */
+const rowAnswers = (cells: readonly (string | number)[]): unknown[] =>
+  withScriptedDraws(SCRIPT, () => new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [cells.map((v) => ({ v }))] }])[0]?.data[0]).answer ?? [];
+
+describe("a lookup standing alone in a cell keeps its own budget of scanned cells", () => {
+  const SPENT = "XLOOKUP(1,E1:E262144,E1:E262144,OFFSET(A1,RAND(),0))";
+  const ALONE = '=XLOOKUP(1,A1:B1,A1:B1,OFFSET(A1,RAND(),0))&"|"&RAND()';
+  // The spending lookup is past the budget left inside calls, so it reads its fallback as on main: ISOMITTED leaves it
+  // unread, the chosen branch draws it first. The lookup standing alone draws nothing either way.
+  const cases: readonly (readonly [string, string])[] = [
+    [`=ISOMITTED(${SPENT})`, "1|0.3"],
+    [`=IF(TRUE,NA():A1+ABS(${SPENT}))`, "1|0.8"],
+  ];
+  cases.forEach(([spending, expected]) => {
+    it(spending, () => assert.equal(rowAnswers([1, 2, spending, ALONE])[3], expected));
   });
 });

@@ -219,6 +219,10 @@ describe("on a sheet, read as on main", () => {
 const LINEAR_READ_LIMIT_MS = 5000;
 
 /** Formulas the rewriting leaves as written, against A1:B2 written as 1, 2 / 3, =1. */
+/** XLOOKUPs inside a call: left as written standing alone, taken anywhere. */
+const IN_CALLS: readonly string[] = ["ABS(", "ABS (", "税(", "A1 ("].map((call) => `${call}XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))`);
+
+/** Left as written by a rewriting of XLOOKUPs standing alone; all but IN_CALLS by one of XLOOKUPs anywhere too. */
 const LEFT_AS_WRITTEN: readonly string[] = [
   "",
   "XLOOKUP(",
@@ -251,6 +255,8 @@ const LEFT_AS_WRITTEN: readonly string[] = [
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)+0)",
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0),0)",
   "税XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))",
+  ...IN_CALLS,
+  "ABS(XLOOKUP (1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
   "IF(TRUE,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
   "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&IF(TRUE,1)",
   "LET(a,1,XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))",
@@ -280,7 +286,8 @@ describe("withUnreadFallbacksAsBase", () => {
       [{ v: 3 }, { v: "=1" }],
     ]),
   };
-  const rewritten = (formula: string): string => withUnreadFallbacksAsBase(formula, reading);
+  const rewritten = (formula: string): string => withUnreadFallbacksAsBase(formula, reading, "standing alone");
+  const rewrittenAnywhere = (formula: string): string => withUnreadFallbacksAsBase(formula, reading, "anywhere");
 
   it("writes the base of an unread drawing fallback", () => {
     assert.equal(rewritten('XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))&"|"&RAND()'), 'XLOOKUP(1,A1:A2,B1:B2,C1)&"|"&RAND()');
@@ -288,16 +295,14 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten("-(XLOOKUP(3.0E0,A1:A2,B:B,OFFSET(C1,RAND(),.5))+1)*2"), "-(XLOOKUP(3.0E0,A1:A2,B:B,C1)+1)*2");
     assert.equal(rewritten("{1,2}+XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))"), "{1,2}+XLOOKUP(1,A1:A2,B1:B2,C1)");
     assert.equal(rewritten("1+ ( XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))"), "1+ ( XLOOKUP(1,A1:A2,B1:B2,C1))");
-    // An XLOOKUP inside any call is taken too: the call reads it as it reads it alone.
-    ["ABS(", "ABS (", "税(", "A1 ("].forEach((call) => {
-      assert.equal(rewritten(`${call}XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0)))`), `${call}XLOOKUP(1,A1:A2,B1:B2,C1))`, call);
-    });
     assert.equal(rewritten("XLOOKUP( 1 , A1:A2 ,B1:B2 ,  OFFSET(C1,RAND(),0)  )"), "XLOOKUP( 1 , A1:A2 ,B1:B2 ,  C1  )");
     const hit = "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))";
     // XLOOKUP, OFFSET and RAND open three brackets, so 61 groups around it nest 64 deep and 62 groups 65.
     const grouped = (depth: number): string => `${"(".repeat(depth)}${hit}${")".repeat(depth)}`;
     assert.equal(rewritten(grouped(61)), `${"(".repeat(61)}XLOOKUP(1,A1:A2,B1:B2,C1)${")".repeat(61)}`);
     assert.equal(rewritten(grouped(62)), grouped(62));
+    assert.equal(rewrittenAnywhere(`ABS${grouped(60)}`), `ABS${"(".repeat(60)}XLOOKUP(1,A1:A2,B1:B2,C1)${")".repeat(60)}`);
+    assert.equal(rewrittenAnywhere(`ABS${grouped(62)}`), `ABS${grouped(62)}`);
     // A fallback of 128 characters is rewritten, one of 129 is not.
     const chained = (terms: number, pad: string): string => `XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,${pad}${"1+".repeat(terms)}RAND(),0))`;
     assert.equal(rewritten(chained(54, " ")), "XLOOKUP(1,A1:A2,B1:B2,C1)");
@@ -318,10 +323,17 @@ describe("withUnreadFallbacksAsBase", () => {
     assert.equal(rewritten(overlapping), overlapping);
     const many = Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,OFFSET(C1,RAND(),0))").join("+");
     assert.equal(rewritten(many), Array.from({ length: 2000 }, () => "XLOOKUP(1,A1:A2,B1:B2,C1)").join("+"));
+    assert.equal(rewrittenAnywhere(`SUM(${many})`), `SUM(${rewritten(many)})`);
   });
 
   it("leaves every other shape as written", () => {
     LEFT_AS_WRITTEN.forEach((formula) => assert.equal(rewritten(formula), formula, formula));
+  });
+
+  it("takes an XLOOKUP inside a call where it reaches anywhere, and leaves every other shape as written", () => {
+    IN_CALLS.forEach((formula) => assert.equal(rewrittenAnywhere(formula), formula.replace("OFFSET(C1,RAND(),0)", "C1"), formula));
+    const others = LEFT_AS_WRITTEN.filter((formula) => !IN_CALLS.includes(formula));
+    others.forEach((formula) => assert.equal(rewrittenAnywhere(formula), formula, formula));
   });
 });
 

@@ -12,7 +12,8 @@ after the bar, as did `IF(TRUE,…)`, `SUM`, `ISREF`, `ROW` and a LAMBDA's body.
 The rewrite of #468 (an unread fallback written as its OFFSET's base, the find decided from the sheet as written) is
 applied wherever the engine resolves reference calls ahead (`resolveReferenceCalls`), not only to the cell's formula:
 
-- every XLOOKUP in the text is taken, whatever call holds it, except one inside an array constant;
+- every XLOOKUP in the text is taken, whatever call holds it, except one inside an array constant; its name meets its
+  bracket, as for a lookup standing alone (`XLOOKUP (…)` keeps main's reading);
 - a text spelling a choosing call's or LET's name is left as written, as before; each part of it evaluated on its own
   (a chosen branch, a LAMBDA's body) is a text of its own and is read by the same rule;
 - every other condition of #468 is unchanged: the lookup value, the lookup and return ranges, the fallback's form and
@@ -20,11 +21,17 @@ applied wherever the engine resolves reference calls ahead (`resolveReferenceCal
 
 A lookup that may miss is not touched, so a fallback that is read resolves and draws as on main.
 
+The scan of written cells is bounded per sheet calculation (#468's budget). A lookup standing alone in a cell's formula
+keeps #468's reading and budget; lookups reached inside calls and chosen parts have a budget of their own, so they can
+never leave a lookup standing alone undecided where main decided it.
+
 ## Implementation
 
-- `src/engine/drawingFallback.ts`: the scan takes every XLOOKUP outside an array constant (no enclosing-call test).
-- `src/engine/evaluatorContext.ts`, `src/engine/sheetEvaluation.ts`: the sheet's written-lookup reading is offered on the
-  evaluation context as `unreadFallbacksAsBase`; the cell's formula is still rewritten before evaluation, as in #468.
+- `src/engine/drawingFallback.ts`: the scan takes a reach, `"standing alone"` (#468's, unchanged) or `"anywhere"`
+  (every XLOOKUP outside an array constant).
+- `src/engine/evaluatorContext.ts`, `src/engine/sheetEvaluation.ts`: the cell's formula is rewritten before evaluation
+  as in #468, with its own written-lookup reading; a second reading is offered on the evaluation context as
+  `unreadFallbacksAsBase`, reaching anywhere.
 - `src/engine/referenceCalls.ts`: `resolveReferenceCalls` rewrites the text it is given before reading ahead.
 
 ## Left for later (#349, #680)

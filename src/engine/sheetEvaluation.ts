@@ -108,9 +108,11 @@ export function sheetEvaluation(sources: EvaluationSources) {
     undoneProbes: journal.undoneProbes,
   });
 
-  // The sheet as written does not change while it is calculated, so one exact-lookup reading serves every formula.
-  const fallbackReading = { lookup: writtenLookupOf(data) };
-  const unreadFallbacksAsBase = (formula: string): string => withUnreadFallbacksAsBase(formula, fallbackReading);
+  // The sheet as written does not change while it is calculated, so one exact-lookup reading serves every formula. A
+  // lookup standing alone in a cell's formula has its own budget of cells, which lookups inside calls cannot spend.
+  const cellReading = { lookup: writtenLookupOf(data) };
+  const partReading = { lookup: writtenLookupOf(data) };
+  const unreadFallbacksAsBase = (formula: string): string => withUnreadFallbacksAsBase(formula, partReading, "anywhere");
 
   // What a formula is evaluated against; see EvaluatorContext.
   const evaluationContext = (): EvaluatorContext => ({
@@ -180,7 +182,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
       found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
       return found.refusal !== null;
     };
-    const value = evaluateFormulaFn(unreadFallbacksAsBase(formula), {
+    const value = evaluateFormulaFn(withUnreadFallbacksAsBase(formula, cellReading, "standing alone"), {
       ...evaluationContext(),
       refusesTable,
       rootEvaluation: evaluateAtRoot,
