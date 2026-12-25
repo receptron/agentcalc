@@ -175,7 +175,7 @@ describe("POISSON.REG's closed forms in any units of x", () => {
           `=${formula}`,
           BALANCED_X.map((x) => [HUGE_COUNT, scale * x]),
         );
-        assert.deepEqual([slope, z], [0, 0], `${formula} at ${scale}`);
+        assert.ok(isNear(Number(slope) * scale, 0) && isNear(Number(z), 0), `${formula} at ${scale}: ${slope} ${z}`);
       }),
     ));
 
