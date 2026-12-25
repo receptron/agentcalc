@@ -248,9 +248,10 @@ function endOfVerbatim(text: string, index: number, form: TextForm): number | nu
 const NO_OFFSETS: ReadonlySet<number> = new Set();
 
 /** Whether `identifier`, bound to a reference and spaced from the bracket after it, is an intersection operand there:
- *  a reference is never called, so the space is Excel's intersection operator. */
+ *  a reference is never called, so the space is Excel's intersection operator. A name spelled as a function keeps its
+ *  call (`keepsCalls`). */
 const intersectsReference = (identifier: string, after: string, binding: Binding): boolean =>
-  /^\s+\(/.test(after) && "text" in binding && binding.standsForReference === true && sameName(identifier, binding.name);
+  /^\s+\(/.test(after) && "text" in binding && binding.standsForReference === true && binding.keepsCalls !== true && sameName(identifier, binding.name);
 
 /** `text` with `binding` written in. */
 export function substituteName(text: string, binding: Binding, form: TextForm = EVALUATOR_FORM): string {

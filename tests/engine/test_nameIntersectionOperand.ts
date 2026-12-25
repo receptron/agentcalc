@@ -16,6 +16,9 @@ const NAMES: DefinedNameSpec[] = [
   { name: "u", refersTo: "=(Sheet1!$B$2)" },
   { name: "k", refersTo: "=5" },
   { name: "f", refersTo: "=LAMBDA(a,a+1)" },
+  { name: "INDEX", refersTo: "=Sheet1!$A$1" },
+  { name: "g", refersTo: "=ATAN2" },
+  { name: "lg", refersTo: "=Sheet1!LOG10" },
 ];
 
 /** What `formula` answers in A4 of Sheet1, beside the names. */
@@ -43,6 +46,12 @@ describe("a defined name standing for a reference beside a bracketed operand", (
     assert.equal(answer("=f (2)"), 3);
     assert.equal(answer("=f(2)"), 3);
     assert.deepEqual(answer("=k (1)"), answer("=(5)(1)"));
+  });
+
+  it("keeps the call of a name spelled as a function, and reads a function's name as no cell", () => {
+    assert.equal(answer("=SUM(INDEX (A1:B2,2,2))"), 5);
+    assert.deepEqual(answer("=g (1,1)"), answer("=ATAN2 (1,1)"));
+    assert.equal(answer("=SUM(lg (A1))"), "#NULL!");
   });
 });
 
