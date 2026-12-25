@@ -5,8 +5,8 @@ import { internalLiterals } from "../../src/engine/stringLiterals.ts";
 
 describe("hasLiteralArgumentsOnly", () => {
   it("is a call whose every argument is a number or logical literal, or left out", () => {
-    ["RANDARRAY(1,1)", "RANDARRAY()", " SEQUENCE(1) ", "SEQUENCE(1,1,-2.5,1E3)", "RANDARRAY(1,1,0,1,TRUE)", "RANDARRAY(1,,1)"].forEach((call) =>
-      assert.equal(hasLiteralArgumentsOnly(call), true, call),
+    ["RANDARRAY(1,1)", "RANDARRAY()", " SEQUENCE(1) ", "SEQUENCE(1,1,-2.5,1E3)", "SEQUENCE(2.,.5)", "RANDARRAY(1,1,0,1,TRUE)", "RANDARRAY(1,,1)"].forEach(
+      (call) => assert.equal(hasLiteralArgumentsOnly(call), true, call),
     );
   });
   it("refuses text, well formed or not, whatever its quotes", () => {
@@ -27,6 +27,8 @@ describe("hasLiteralArgumentsOnly", () => {
       "",
       "SEQUENCE(",
       "(SEQUENCE(1))",
+      "SEQUENCE(1.2.3)",
+      `SEQUENCE(${"9".repeat(5000)}x)`,
     ].forEach((text) => assert.equal(hasLiteralArgumentsOnly(text), false, text));
   });
 });

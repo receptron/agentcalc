@@ -9,7 +9,7 @@ import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
 
 const CALLED = /^[A-Z_][\w.]*\(/i;
-const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|)$/i;
+const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|)$/i;
 
 export function hasLiteralArgumentsOnly(call: string): boolean {
   const written = call.trim();
