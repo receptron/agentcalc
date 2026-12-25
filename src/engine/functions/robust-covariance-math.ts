@@ -15,6 +15,7 @@ import { inverse } from "./matrix-math";
 import { dot } from "./projection";
 import { coefficientNumerators, designRows, exactScoreInputs, GIVEN_RESIDUALS, roundedScores, type ScoreSource } from "./exact-scores-math";
 import { exactWaldF } from "./exact-wald-math";
+import { observationSpan } from "./exact-wald-rank-math";
 import { unitWeights, weightedGram } from "./score-rows-math";
 import { waldCovarianceOf, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 
@@ -90,7 +91,8 @@ export function robustCovariance(
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
   if (inputs === null) return doubles;
   const numerators = coefficientNumerators(inputs.exact, designRows(inputs.exact, inputs.factors));
-  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients };
+  const span = observationSpan(inputs.exact, inputs.factors.integers);
+  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients, span };
   return withWaldCovariance(weightedGram(roundedScores(numerators), scoreWeights, basis.length, 1), doubles, wald);
 }
 

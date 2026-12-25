@@ -25,6 +25,7 @@ import {
 import { groupSums, unitWeights, weightedGram, windowSums } from "./score-rows-math";
 import { withWaldCovariance } from "./wald-covariance-math";
 import type { ExactWald } from "./exact-wald-math";
+import { observationSpan } from "./exact-wald-rank-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -123,9 +124,11 @@ function exactScoreCovariance(
 ): Read<{ covariance: number[][]; wald: ExactWald }> {
   const factor = sumsFactor(rule, factors.integers.length, size);
   if (isSpreadsheetErrorValue(factor)) return factor;
-  const numerators = coefficientNumerators(exact, exactSums(designRows(exact, factors), rule, exact.weighted.length));
+  const sums = exactSums(designRows(exact, factors), rule, exact.weighted.length);
+  const numerators = coefficientNumerators(exact, sums);
   const scores = roundedScores(numerators);
-  return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients } };
+  const span = rule.kind === "cluster" ? { rows: sums.rows, gram: exact.gram } : observationSpan(exact, factors.integers);
+  return { covariance: weightedGram(scores, unitWeights(scores.length), size, factor), wald: { numerators, weights: null, factor, coefficients, span } };
 }
 
 /** The covariance of the kept coefficients, in the design's order; no residual degrees of freedom is #NUM!, as HC's.
