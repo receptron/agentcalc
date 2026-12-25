@@ -167,8 +167,18 @@ export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms
  *  the limit of its value and one step of the subnormal grid: only for a series no later step reads, since a division or
  *  difference there would lift the digits it lost. */
 export function scaledRecurrence(length: number, terms: ScaledTerms): number[] | null {
+  return scaledPart(
+    length,
+    terms,
+    Array.from({ length }, (_, k) => k),
+  );
+}
+
+/** The same for the coefficients at `part`'s positions of a recurrence of `length` steps, the others only read. */
+export function scaledPart(length: number, terms: ScaledTerms, part: readonly number[]): number[] | null {
   const steps = boundedRecurrence(length, terms);
-  return steps.every((step) => isBelowCeiling(step) && withinLimit(step)) ? steps.map((step) => plainValue(step.value)) : null;
+  const taken = part.map((k) => steps[k] ?? UNBOUNDED);
+  return taken.every((step) => isBelowCeiling(step) && withinLimit(step)) ? taken.map((step) => plainValue(step.value)) : null;
 }
 
 // A coefficient whose value plus its bound reaches this may be past the largest double: a double is finite only below
