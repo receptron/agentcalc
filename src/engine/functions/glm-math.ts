@@ -273,7 +273,11 @@ function constantFit(data: GlmData, model: GlmModel, average: number): number[] 
   const constant = constantEntry(data.design);
   const target = model.link.link(average);
   if (constant !== null) return data.design.map((_, j) => (j === constant.column ? target / constant.entry : 0));
-  const projected = weightedRegression(data.design, data.weights, data.ys.map(() => target));
+  const projected = weightedRegression(
+    data.design,
+    data.weights,
+    data.ys.map(() => target),
+  );
   return isSpreadsheetErrorValue(projected) ? null : projected;
 }
 
