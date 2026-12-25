@@ -28,5 +28,11 @@ export function isDrawnTable(text: string, isBuiltIn: (name: string) => boolean)
   return callsDrawing(text) && answersNoReference(text, isBuiltIn);
 }
 
-/** Whether `text` draws, or calls a sampling function, seeded or not. */
-export const drawsOrSamples = (text: string): boolean => drawsRandomly(text) || callsAnyOf(blankedLiterals(text), SAMPLING_CALLS);
+const handsAnyOf = (blanked: string, names: ReadonlySet<string>): boolean =>
+  writtenNames(blanked).some((written) => isBareName(written) && names.has(written.name.toUpperCase()));
+
+/** Whether `text` draws, or calls or hands over a sampling function, seeded or not. */
+export function drawsOrSamples(text: string): boolean {
+  const blanked = blankedLiterals(text);
+  return drawsRandomly(text) || callsAnyOf(blanked, SAMPLING_CALLS) || handsAnyOf(blanked, SAMPLING_CALLS);
+}

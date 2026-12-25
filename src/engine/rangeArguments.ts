@@ -174,12 +174,17 @@ function leftToCall(arg: string, reading: RangeReading): boolean {
 const innerOf = (arg: string): string => stripOuterParens(arg.trim()).trim();
 
 /** The deferred reading of a call's range places through `reading`: a calculation left to the call that `isDrawnTable`
- *  tells is a drawn table, read for the error its whole value is (a table holding errors is none). */
-export const drawnTableReading = (reading: RangeReading, isDrawnTable: (inner: string) => boolean): DeferredReading => ({
+ *  tells is a drawn table, read for the error its whole value (`valueOf`, as LET binds it) is; a table holding errors is
+ *  none. */
+export const drawnTableReading = (
+  reading: RangeReading,
+  isDrawnTable: (inner: string) => boolean,
+  valueOf: (inner: string) => FormulaValue,
+): DeferredReading => ({
   deferred: (arg) => leftToCall(arg, reading) && isDrawnTable(innerOf(arg)),
   leftUnread: (arg) => leftToCall(arg, reading) && !isDrawnTable(innerOf(arg)),
   errorOf: (arg) => {
-    const value = reading.evaluate(innerOf(arg));
+    const value = valueOf(innerOf(arg));
     return isSpreadsheetErrorValue(value) ? value.code : undefined;
   },
 });

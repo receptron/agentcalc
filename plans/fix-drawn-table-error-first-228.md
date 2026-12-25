@@ -17,8 +17,11 @@ This is part of the third prerequisite Codex set for PR #586 (counting unseeded 
   value, calculated once, is all a reader takes from it.
 - Which calls (`evaluator.ts` `deferredReadingOf`): the cell's whole formula written with no defined name or table
   (`EvaluatorContext.rootFormula`, as a part of a formula may hold a rewrite of a draw), unchanged by its reference
-  calls' resolution, whose every argument that draws or samples (SAMPLE, LHS, RANDOM.DRAW, seeded or not, until #586) is
-  a drawn table at a range place (`rangeArguments.ts` `drawsOnlyInRangeTables`). A draw anywhere
+  calls' resolution, whose every argument that draws or samples (SAMPLE, LHS, RANDOM.DRAW, called or handed by name,
+  seeded or not, until #586) is a drawn table at a range place (`rangeArguments.ts` `drawsOnlyInRangeTables`). A call
+  lifted over an array key or criterion (`XLOOKUP({1;2},RANDARRAY(0),#REF!)`) is read element by element as on main.
+- A deferred table is read as LET binds it (`let-lambda.ts` `shapedValueOf`), so a one-cell table whose element is an
+  error is read once. A draw anywhere
   else (a lookup key, a criterion, a reference call resolved ahead, a draw handed by name) leaves the call as on main,
   rejecting some calls that would be safe, on purpose: each of those needs its own ordering (#704).
 - Range places (`rangeArguments.ts` `errorAtRangeArgument`): in such a call, a range place before the first range

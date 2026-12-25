@@ -77,6 +77,7 @@ import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
+import { shapedValueOf } from "./functions/let-lambda";
 import {
   computedRangeError,
   drawnTableReading,
@@ -115,7 +116,7 @@ function deferredReadingOf(name: string, written: string, resolved: string, cont
   const [, writtenName, argsStr] = written.trim().match(SIMPLE_CALL) ?? [];
   if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
   const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsOrSamples, isDrawnTableText);
-  return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText) : undefined;
+  return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText, (inner) => shapedValueOf(inner, { ...context, functionName: name })) : undefined;
 }
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.

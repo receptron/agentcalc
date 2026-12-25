@@ -29,6 +29,10 @@ const TABLES: readonly (readonly [string, readonly [unknown, number]])[] = [
   ["INDEX(RANDARRAY(0),1)", ["#CALC!", 1]],
   ["IF(RAND()<2,RANDARRAY(0))+1", ["#CALC!", 2]],
   ["IF(RAND()<0.5,NA(),RANDARRAY(2))", ["#N/A", 1]],
+  // A one-cell table whose element is an error is read once, as LET binds it.
+  ["ABS(1/RANDARRAY(1,1,0,1,TRUE))", ["#DIV/0!", 1]],
+  ["ABS(RANDARRAY(1)/0)", ["#DIV/0!", 1]],
+  ["IF(RANDARRAY(1)/0,1,0)", ["#DIV/0!", 1]],
 ];
 
 describe("a drawn table before a later range error answers as bound by LET", () => {
@@ -91,6 +95,11 @@ const AS_ON_MAIN: readonly (readonly [string, readonly [unknown, number]])[] = [
   ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),SAMPLE({1;2},1),1,#REF!,1)", ["#REF!", 0]],
   ['SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),RANDOM.DRAW("normal",{0,1},2),1,#REF!,1)', ["#REF!", 0]],
   ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),LHS(1,2,7),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),REDUCE(1,{1},SAMPLE),1,#REF!,1)", ["#REF!", 0]],
+  ["SUMIFS(IF(RANDBETWEEN(1,100)<50,RANDARRAY(0),NA()),REDUCE(1,{2},LHS),1,#REF!,1)", ["#REF!", 0]],
+  // A call lifted over an array key or criterion is read element by element, as on main.
+  ["XLOOKUP({1;2},RANDARRAY(0),#REF!)", ["#REF!", 0]],
+  ["SUMIF(RANDARRAY(0),{1;2},#REF!)", ["#REF!", 0]],
   ["SUMIF(IF(1,RANDARRAY(0),SUM),1,#REF!)", ["#REF!", 0]],
   ["SUMIF(CHOOSE(1,RANDARRAY(0),SUM),1,#REF!)", ["#REF!", 0]],
   ["SUMIFS(TODAY()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
