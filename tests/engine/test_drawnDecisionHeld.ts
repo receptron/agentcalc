@@ -201,9 +201,9 @@ describe("a choosing call deciding another", () => {
   it("evaluates a decider whole where a choice in it answers a function, as LET binding that decider's value", () => {
     const sibling = "IF(RAND()<0.5,E1,F1)";
     ["IF(RAND()<0.5,B1,ABS)", "CHOOSE(1+(RAND()<0.5),B1,B1,ABS)"].forEach((decider) => {
-      const formula = `SUM(IF(${decider},C1,D1),${sibling})`;
+      const formula = `SUM(RAND(),IF(${decider},C1,D1),${sibling})`;
       // `+0` binds the value: LET binds a choice among functions as written, a function to call.
-      const bound = `LET(t,${decider}+0,v,RAND()<0.5,SUM(IF(t,C1,D1),${sibling.replace("RAND()<0.5", "v")}))`;
+      const bound = `LET(t,${decider}+0,v,RAND()<0.5,SUM(RAND(),IF(t,C1,D1),${sibling.replace("RAND()<0.5", "v")}))`;
       assert.deepEqual(rowMeasured(formula, [1, 11, 2, 22]), rowMeasured(bound, [1, 11, 2, 22]), decider);
     });
   });
@@ -335,6 +335,12 @@ describe("a decider LET binds differently", () => {
 });
 
 describe("a formula that may name a missing sheet", () => {
+  it("reads a lookup's reference as main does in a cell naming a missing sheet", () => {
+    assert.deepEqual(measured("ISREF(XLOOKUP(1,A1:A3,B1:B3,XX!A1+RAND()))"), [false, 0]);
+    assert.deepEqual(measured("IF(TRUE,ISREF(XLOOKUP(1,A1:A3,B1:B3,RAND())),XX!A1)"), [false, 0]);
+    assert.deepEqual(measured("LET(x,XLOOKUP(1,A1:A3,B1:B3,RAND()),ISREF(x))+ISERROR(#REF!)"), [1, 0]);
+  });
+
   it("vetoes only its own cell: a cell it reads on the way holds its decisions as before", () => {
     const row = (first: string) => [[{ v: first }, { v: "=ISBLANK(IF(RAND()<2,C1,D1))" }, { v: "" }, { v: 4 }]];
     ["=IF(TRUE,B1,#REF!)", "=B1"].forEach((first) =>
