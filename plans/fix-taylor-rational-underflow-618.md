@@ -27,7 +27,7 @@ the plain one, carried as exact; a tainted one is the bounded coefficient rounde
 itself, or within half the smallest subnormal of 0, else the answer is #NUM!. A tainted coefficient is trusted only
 where it is normal or exactly its bound, so a 0 rounded from a bound is read through its bound by later operations. The
 power recurrence itself (`plainPower`) also takes its exact route where a step's quotient by k·a₀ rounds below the
-normal doubles and a later step reads it, since that step's lost digits move every coefficient that reads it. Only those take the exact values: the recurrence is linear in p, so the residual a step reads is bounded by Σ |w·a_j|·δ_{k−j} / |k·a_0| with δ half the smallest subnormal at each lost quotient, and a coefficient whose bound reaches a margin below half an ulp of its plain value (`HARMLESS_RESIDUAL_LOG`) takes the exact one. The others keep their plain values, and so does the lost coefficient itself.
+normal doubles and a later step reads it, since that step's lost digits move every coefficient that reads it. Only those take the exact values: the recurrence is linear in p, so the residual a step reads is bounded by Σ |w·a_j|·δ_{k−j} / |k·a_0| with δ half the smallest subnormal at each lost quotient, and a coefficient whose bound reaches the selection threshold (`HARMLESS_RESIDUAL_LOG`) takes the exact one; a quotient rounded inexactly below the normals seeds δ with half the smallest subnormal or the quotient itself, whichever is smaller. The others keep their plain values, and so does the lost coefficient itself.
 
 taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
 their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other
@@ -40,6 +40,10 @@ node is trusted and taken as exact.
 - The bounds are independent, so correlated tiny terms that cancel (`x*x/x` at 1E−200 to order 2, `(x*x)/(x*x)` at
   1E−160, `(x*x-x*x)*1E300` at 1E−200) are #NUM!.
 - A coefficient the plain recurrence formed by cancellation keeps that rounding, as before.
+- A bound past the range the bounded series carry is #NUM!, as a power of a power can reach (`(x^64)^64` at 1E−200,
+  which main answers 0, 0).
+- The power residual's threshold selects which coefficients take the exact value; it is not a proof that a residual
+  below it leaves a rounding at a tie unchanged.
 
 ## Tests
 

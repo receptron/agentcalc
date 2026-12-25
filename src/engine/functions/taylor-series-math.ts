@@ -169,35 +169,43 @@ function mayReachDoubles(a: Series, r: number): boolean {
 function plainPower(a: Series, r: number, p0: number): { series: Series; exactAt: boolean[] } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
-  const inRange = (k: number): boolean => Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
+  const sums = steps.map((_, k) => (k === 0 ? 0 : powerStepSum(a, steps, k, r)));
+  const inRange = (k: number): boolean => Number.isFinite(at(sums, k)) && Number.isFinite(k * at(a, 0));
   const whole = steps.map(() => true);
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
   if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, exactAt: whole };
   if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, exactAt: whole };
-  return { series: steps, exactAt: movedByLostQuotients(a, steps, r) };
+  return { series: steps, exactAt: movedByLostQuotients(a, steps, sums, r) };
 }
 
-// A residual below 2^-60 of a coefficient cannot move its rounding, ties included, with room for the bound's own error.
+// The selection threshold: a coefficient whose residual bound stays below 2^-60 of it keeps its plain value.
 const HARMLESS_RESIDUAL_LOG = -60 * Math.LN2;
 const HALF_SMALLEST_SUBNORMAL_LOG = -1075 * Math.LN2;
 
-/** Whether each coefficient reads a residual that can move its rounding. A quotient by k·a_0 rounded inexactly below the
- *  normal numbers leaves at most half the smallest subnormal; the recurrence is linear in p, so step k reads at most
- *  Σ |w·a_j|·δ_{k−j} / |k·a_0| of the earlier residuals δ. A lost coefficient's own residual moves only later ones. */
-function movedByLostQuotients(a: Series, steps: Series, r: number): boolean[] {
-  const lostAt = (k: number): boolean => k > 0 && inexactQuotientBelowNormal(powerStepSum(a, steps, k, r), k * at(a, 0));
+/** Whether each coefficient reads a residual bound past the selection threshold. The recurrence is linear in p, so
+ *  step k reads at most Σ |w·a_j|·δ_{k−j} / |k·a_0| of the earlier residuals δ. A lost coefficient's own residual
+ *  moves only later ones. */
+function movedByLostQuotients(a: Series, steps: Series, sums: Series, r: number): boolean[] {
+  const owns = sums.map((sum, k) => ownResidual(sum, k * at(a, 0), k));
+  if (owns.every((own) => own.sign === 0)) return steps.map(() => false);
   const start: { residuals: SignedLog[]; moved: boolean[] } = { residuals: [], moved: [] };
   return steps.reduce((state, plainValue, k) => {
     const read = residualRead(a, r, state.residuals, k);
-    const own = lostAt(k) ? { sign: 1, log: HALF_SMALLEST_SUBNORMAL_LOG } : ZERO_LOG;
     const moved = read.sign !== 0 && read.log >= HARMLESS_RESIDUAL_LOG + Math.log(Math.abs(plainValue));
-    return { residuals: [...state.residuals, signedLogSum([read, own])], moved: [...state.moved, moved] };
+    return { residuals: [...state.residuals, signedLogSum([read, owns[k] ?? ZERO_LOG])], moved: [...state.moved, moved] };
   }, start).moved;
+}
+
+/** What rounding sum/divisor dropped, where it lies below the normal numbers and is inexact: at most half the smallest
+ *  subnormal, and at most the quotient itself. */
+function ownResidual(sum: number, divisor: number, k: number): SignedLog {
+  if (k === 0 || !inexactQuotientBelowNormal(sum, divisor)) return ZERO_LOG;
+  return { sign: 1, log: Math.min(HALF_SMALLEST_SUBNORMAL_LOG, Math.log(Math.abs(sum)) - Math.log(Math.abs(divisor))) };
 }
 
 /** Σ |w·a_j|·δ_{k−j} / |k·a_0|, the bound on the residual step k reads from the earlier ones. */
 function residualRead(a: Series, r: number, residuals: readonly SignedLog[], k: number): SignedLog {
-  if (k === 0) return ZERO_LOG;
+  if (k === 0 || residuals.every((residual) => residual.sign === 0)) return ZERO_LOG;
   const magnitude = (value: number): SignedLog => toSignedLog(Math.abs(value));
   const terms = indices(k).map((i) =>
     signedLogTimes(signedLogTimes(magnitude(shiftedWeight(r, i + 1, k)), magnitude(at(a, i + 1))), residuals[k - i - 1] ?? ZERO_LOG),

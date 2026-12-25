@@ -81,6 +81,14 @@ const RECOVERED: [string, number[]][] = [
 // Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
 const UNCHANGED: [string, number[]][] = [
   // The first cube's x² rounds below the normals, and the residual its x³ reads is far below that coefficient's rounding.
+  [
+    "=TAYLOR(LAMBDA(x,(1E40+1E-192*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-240*x^5),0,5)",
+    [0, 3.0000000000000005e-112, 0, 0, 6.000000000000001e-22, 1e-240],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(1E40+1E-192*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-240*x^5),0,5)",
+    [0, 3.0000000000000005e-112, 0, 0, 6.000000000000001e-22, 1e-240],
+  ],
   ["=TAYLOR(LAMBDA(x,(1E30+1E-180*x+x^3)^3-(1E30+x^3)^3+x^3),0,3)", [0, 3e-120, 0, 1]],
   ["=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x+x^3,3)-POWER(1E30+x^3,3)+x^3),0,3)", [0, 3e-120, 0, 1]],
   // The first cube's recurrence rounds its x⁴ to 0, which its x⁵ reads only through a₁ = 0: both cubes keep plain x⁵.
@@ -127,6 +135,8 @@ const UNCHANGED: [string, number[]][] = [
 
 // The bounds are independent, so a cancellation between correlated tiny terms cannot be vouched for.
 const REFUSED = [
+  // The bound of a power of a power leaves the range the bounded series carry.
+  "=TAYLOR(LAMBDA(x,(x^64)^64),1E-200,1)",
   "=TAYLOR(LAMBDA(x,x*x/x),1E-200,2)",
   "=TAYLOR(LAMBDA(x,x^2/x),1E-200,2)",
   "=TAYLOR(LAMBDA(x,(x*x)/(x+x^2)),1E-200,2)",
