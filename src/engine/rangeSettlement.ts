@@ -26,15 +26,16 @@ export interface SettlingContext {
 /** What a value read for a settled argument settles it as. */
 const valueSettlement = (value: CellValue): Settlement => (isSpreadsheetErrorValue(value) ? { kind: "error", code: value.code } : { kind: "value", value });
 
-/** What the operand a decided choice leaves reads as: itself when it names a reference or may answer a table (handed
- *  to the call as written, unread, its choice already decided), else its one value, evaluated once. The whole argument
+/** What the operand a decided choice leaves reads as: itself when it names a reference, or may answer a table and
+ *  deciding drew (handed to the call as written, unread, for its readers to read once), else its one value, evaluated
+ *  once. A table picked without a draw is left unsettled, so the call reads the argument as written. The whole argument
  *  read back after deciding drew is left unsettled, as evaluating it would decide again; a whole reference call is the
  *  call's to read. */
 function operandSettlement(operand: string, arg: string, drewDeciding: boolean, context: SettlingContext): Settlement {
   const whole = keptKey(operand) === keptKey(arg);
   if (whole && drewDeciding) return { kind: "unsettled" };
   if (namesReference(operand, context.tests)) return whole ? { kind: "unsettled" } : { kind: "reference", text: operand };
-  if (context.tests.answersTable(keptKey(operand))) return whole ? { kind: "unsettled" } : { kind: "operand", text: operand };
+  if (context.tests.answersTable(keptKey(operand))) return whole || !drewDeciding ? { kind: "unsettled" } : { kind: "operand", text: operand };
   const value = readOutcome(operand, context.evaluator.evaluateFormula);
   return Array.isArray(value) ? { kind: "unsettled" } : valueSettlement(value);
 }
@@ -107,5 +108,5 @@ export const settlingRangeError =
     const text = settledText(settlement, writtenAs(context.tests.answersTable(keptKey(arg))));
     if (text === null) return unsettled(arg, place);
     args[place] = text;
-    return settlement.kind === "reference" || settlement.kind === "operand" ? unsettled(text, place) : undefined;
+    return settlement.kind === "reference" ? unsettled(text, place) : undefined;
   };

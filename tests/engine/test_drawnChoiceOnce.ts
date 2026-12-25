@@ -8,7 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { handedDrawStarts } from "../../src/engine/drawnOperands.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
-import { picksAsOperand } from "../../src/engine/rangeErrorReads.ts";
+import { picksAsOperand, withoutOneValueFolds } from "../../src/engine/tableChoices.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
 
@@ -357,26 +357,44 @@ describe("a choice handing a draw beside a function spelled like a cell", () => 
 });
 
 describe("picksAsOperand", () => {
-  const answersTable = (text: string): boolean => text.includes("{") || text.includes("REDUCE");
+  const answersTable = (text: string): boolean => text.includes("{") || /REDUCE|RANDARRAY|SAMPLE/.test(text);
 
-  it("tells a choice answering the shape of what it picks", () => {
+  it("tells a choice answering the operand it picks", () => {
     [
       "IF(RAND()>0.5,{1;2},1)",
       `IF(${HANDED_DRAW}>50,{1;2},{2;1})`,
       `IF(${HANDED_DRAW}>0,1/0,1)`,
+      'IF(REDUCE("a",{1},RAND)>0,1,2)',
       "CHOOSE(1,{1;2},IF(TRUE,{3},4))",
       "SWITCH(1,1,{1;2},3)",
+      "IFS(TRUE,SAMPLE({1;2},1))",
     ].forEach((text) => assert.equal(picksAsOperand(text, answersTable), true, text));
   });
 
-  it("refuses a table condition beside a branch of another shape, and any text but a choice", () => {
+  it("refuses a condition that may answer a table, a branch naming a reference, and any text but a choice", () => {
     [
+      "IF(RANDARRAY(1,2)<0.2,1,2)",
       `IF(${HANDED_DRAW}>50,{1;2},1)`,
-      `IF(TRUE,1,IF(${HANDED_DRAW}>50,{1;2},{1;2;3}))`,
-      `IFS(${HANDED_DRAW}>50,{1;2},TRUE,1)`,
+      `IF(${HANDED_DRAW}>50,{1;2},{1;2;3})`,
+      "IF(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50,1,2)",
+      "IF(REDUCE(B1,{100},RANDBETWEEN)>50,1,2)",
+      "IF(REDUCE(1,{100},RANDARRAY)>50,1,2)",
+      "SWITCH(1,{1;2},3,4)",
+      "CHOOSE({1;2},3,4)",
+      "IF(RAND()>0.5,A1:A3,{1;2})",
+      "IF(RAND()>0.5,INDEX(A1:A3,1),{1;2})",
+      `IF(TRUE,1,IF(${HANDED_DRAW}>{1;2},1,2))`,
       "IF(TRUE,1,2)+1",
       "SUM({1;2})",
       "",
     ].forEach((text) => assert.equal(picksAsOperand(text, answersTable), false, text));
+  });
+
+  it("writes a REDUCE folding a one-value draw from a literal as its one value", () => {
+    assert.equal(withoutOneValueFolds(`${HANDED_DRAW}>50`), "0>50");
+    assert.equal(withoutOneValueFolds(`REDUCE(1,{1},RAND)+REDUCE(0,{2},RANDBETWEEN)`), "0+0");
+    ["REDUCE(1,{1},RANDARRAY)", "REDUCE(A1,{1},RAND)", "REDUCE(1,{1})", 'MAP({1},RAND)&"REDUCE(1,{1},RAND)"'].forEach((text) =>
+      assert.equal(withoutOneValueFolds(text), text),
+    );
   });
 });
