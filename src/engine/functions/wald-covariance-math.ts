@@ -17,12 +17,3 @@ export const withWaldCovariance = (exact: number[][], doubles: number[][], wald:
 
 /** The covariance the doubles' Wald test reads. */
 export const waldCovarianceOf = (covariance: WaldCovariance): number[][] => covariance.forWald ?? covariance;
-
-const timesFactor = (matrix: number[][], factor: number): number[][] => matrix.map((row) => row.map((value) => value * factor));
-
-/** Both covariances, and the exact scores' factor, times a positive factor. */
-export function scaledWaldCovariance(covariance: WaldCovariance, factor: number): WaldCovariance {
-  const { forWald, exactWald } = covariance;
-  if (forWald === undefined || exactWald === undefined) return timesFactor(covariance, factor);
-  return withWaldCovariance(timesFactor(covariance, factor), timesFactor(forWald, factor), { ...exactWald, factor: exactWald.factor * factor });
-}

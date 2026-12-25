@@ -85,7 +85,10 @@ function ivFit(data: IvData, type: PanelCovariance): Read<IvFit> {
   return {
     coefficients,
     residuals,
-    covariance: baseCovariance(design, residuals, data.withConstant, type, data.ys.length, { kind: "exact", inputs: (sumRows) => ivInputs(data, sumRows) }),
+    covariance: baseCovariance(design, residuals, data.withConstant, type, {
+      divisor: data.ys.length,
+      source: { kind: "exact", inputs: (sumRows) => ivInputs(data, sumRows) },
+    }),
     df,
   };
 }

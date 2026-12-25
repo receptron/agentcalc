@@ -12,7 +12,7 @@ import { isTooLargeToLayOut } from "./completeRows";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import type { ScoreSource } from "./exact-scores-math";
 import { inference } from "./ols-math";
-import { baseCovariance, fullRankFit, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
+import { baseCovariance, fullRankFit, type PanelCovariance } from "./full-rank-fit-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { exponentOf } from "./treatment-effect-scale-math";
 
@@ -83,9 +83,9 @@ function inferenceOf(
 ): { covariance: Read<number[][]>; degrees: number } {
   const { source, residuals } = fitted;
   const [n, k] = [residuals.length, design.length];
-  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, n - k, source), degrees: n - k };
+  if (type.kind !== "clustered") return { covariance: baseCovariance(design, residuals, true, type, { divisor: n - k, source }), degrees: n - k };
   const factor = (type.count / (type.count - 1)) * ((n - 1) / (n - k));
-  return { covariance: scaledCovariance(baseCovariance(design, residuals, true, type, n - k, source), factor), degrees: type.count - 1 };
+  return { covariance: baseCovariance(design, residuals, true, type, { divisor: n - k, source, scale: factor }), degrees: type.count - 1 };
 }
 
 /** The exact scores refit y and the covariates as given: centring y rounds each value on its own, and the constant takes

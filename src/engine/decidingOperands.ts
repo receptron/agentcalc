@@ -8,6 +8,7 @@ import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
 import type { ArrayOperand } from "./arrayExpression";
 import { isCellArray } from "./cellArray";
+import { hasLiteralArgumentsOnly } from "./literalArgumentsCall";
 import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
 
 /** An operand a decision calculated: where it is written in the choice, its text, and its value. */
@@ -27,9 +28,10 @@ interface Deciding {
 
 const deciding: Deciding[] = [];
 
-/** Whether `value` is a table of more than one cell, which reads alike whether a one-cell table's shape is kept or not
- *  and which the call is always taken element by element over. */
-const isManyCellTable = (value: FormulaValue): boolean => isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1);
+/** Whether `value`, a call's, may be handed to that call taken element by element: a table of more than one cell, read
+ *  alike whether a one-cell table's shape is kept or not, or a one-cell table of a call lifted over nothing. */
+const isHandedTable = (value: FormulaValue, call: string): boolean =>
+  isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1 || hasLiteralArgumentsOnly(call));
 
 /** A choice being decided: the cell it is decided for, where each of its arguments starts in it, where what its deciding
  *  arguments calculate is noted, and the whole call an argument is, if any. */
@@ -53,7 +55,7 @@ export function notingAttempt(
     deciding.push({ cell, text: text.trim(), start: starts?.[at] ?? -1, noted, reached: starts?.[at] === undefined });
     try {
       const value = evaluate(text);
-      if (isManyCellTable(value) && starts?.[at] !== undefined) noteWhole(noted, starts[at], wholeCall(text.trim()), value);
+      if (isCellArray(value) && starts?.[at] !== undefined) noteWhole(noted, starts[at], wholeCall(text.trim()), value);
       return { value };
     } catch (thrown) {
       return { thrown };
@@ -65,7 +67,7 @@ export function notingAttempt(
 
 /** Notes `whole`, a deciding argument's whole call answering `value`, at its place, the argument starting at `start`. */
 function noteWhole(noted: NotedOperand[], start: number, whole: { offset: number; call: string } | null, value: FormulaValue): void {
-  if (whole !== null) noted.push({ place: start + whole.offset, text: whole.call, value });
+  if (whole !== null && isHandedTable(value, whole.call)) noted.push({ place: start + whole.offset, text: whole.call, value });
 }
 
 /** Notes the call operands an evaluation of `formula` calculated, where that evaluation is the deciding argument under way
@@ -82,7 +84,7 @@ export function noteDirectOperands(
   const lead = formula.length - formula.trimStart().length;
   operands.forEach(({ kind, start, text }, index) => {
     const value = values[index];
-    if (kind === "call" && value !== undefined && isManyCellTable(value)) frame.noted.push({ place: frame.start + start - lead, text, value });
+    if (kind === "call" && value !== undefined && isHandedTable(value, text)) frame.noted.push({ place: frame.start + start - lead, text, value });
   });
 }
 
