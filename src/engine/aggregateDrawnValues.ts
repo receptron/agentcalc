@@ -15,6 +15,7 @@ import { choosesCallables } from "./functionValues";
 import { functionRegistry, handedArguments, isFunctionValueName } from "./registry";
 import { MAX_BRACKET_DEPTH } from "./drawingFallback";
 import { letBoundParts } from "./letBoundParts";
+import { writesUnion } from "./unionArguments";
 
 // A range, a spill reference or a sheet name in the text may make it answer a reference.
 const REFERENCE_SIGN = /[:#!]/;
@@ -92,7 +93,7 @@ export const deepestBracket = (blanked: string): number =>
  *  writes no range, spill, sheet or grouped list (a union) outside a workbook function's arguments, chooses no callable,
  *  draws no chart, and every other name in it is one `keepsReading` permits, or no reference is written at all, so a
  *  choice or lookup in it picks only values. Error literals are no reference sign; a text nested past Excel's limit is
- *  turned away. A text that is one LET call is taken when each value it binds and its calculation can answer only a value. */
+ *  turned away. A text that is one LET call is taken as `letAnswersOnlyValue` says. */
 export function isDrawnValue(text: string): boolean {
   // Each error literal blanked at its width, so a name written after one (`#N/A/FOO(1)`) is still read.
   const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
@@ -100,21 +101,35 @@ export function isDrawnValue(text: string): boolean {
   // Past Excel's nesting limit the per-call scans below would grow with the depth; such a text keeps main's path.
   if (deepestBracket(blanked) > MAX_BRACKET_DEPTH) return false;
   if (!callsADraw(text, scanned)) return false;
-  // A LET answers a value when each value it binds and its calculation do, the names bound before each read as values.
   const parts = letBoundParts(text);
-  return parts === null ? answersOnlyValue(text) : parts.every(answersOnlyValue);
+  return parts === null ? answersOnlyValue(text) : letAnswersOnlyValue(text, parts);
+}
+
+/** Whether a LET (`text`, split into `parts`) answers only a value: it writes no union, which a binding probes apart,
+ *  each value it binds writes no reference at all, so its name is no reference, and its calculation, the names read as
+ *  values, can answer only a value. */
+function letAnswersOnlyValue(text: string, parts: readonly string[]): boolean {
+  const calculation = parts.at(-1) ?? "";
+  const bindsValues = parts.slice(0, -1).every((part) => valueNames(part)?.every(namesNoReference) === true);
+  return !writesUnion(text) && bindsValues && answersOnlyValue(calculation);
 }
 
 /** Whether `text` can answer only a value: see `isDrawnValue`. */
 function answersOnlyValue(text: string): boolean {
+  const names = valueNames(text);
+  return names !== null && (names.every(keepsReadingOf) || names.every(namesNoReference));
+}
+
+/** The built-in names `text` writes outside a workbook function's arguments, or null when it chooses a callable, writes
+ *  a range, spill, sheet or grouped list there, or draws a chart. */
+function valueNames(text: string): WrittenName[] | null {
   const scanned = text.replace(ERROR_LITERAL, (code) => " ".repeat(code.length));
   const blanked = blankedLiterals(scanned);
-  if (choosesCallables(text, isFunctionValueName)) return false;
+  if (choosesCallables(text, isFunctionValueName)) return null;
   const outside = workbookArgumentsBlanked(scanned, blanked);
-  if (REFERENCE_SIGN.test(outside) || writesGroupedList(scanned, outside)) return false;
-  if (writtenNames(scanned).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return false;
-  const names = builtInNames(scanned).filter((written) => outside[written.start] !== " ");
-  return names.every(keepsReadingOf) || names.every(namesNoReference);
+  if (REFERENCE_SIGN.test(outside) || writesGroupedList(scanned, outside)) return null;
+  if (writtenNames(scanned).some((written) => written.name.toUpperCase() === DRAWS_A_CHART)) return null;
+  return builtInNames(scanned).filter((written) => outside[written.start] !== " ");
 }
 
 /** Whether `text` (`scanned`: its error literals blanked at their width) calls a drawing built-in or a workbook function,
@@ -165,21 +180,24 @@ function passesCountCheck(text: string, closes: readonly number[], written: Writ
 /** Whether calculating `arg` can take a draw only through a call it writes: every call in it is a kept built-in (no
  *  Database function, whose criteria cells are calculated in the call) or a workbook function, it hands no function by
  *  name or LAMBDA, and it calls no function drawing from the stream when unseeded, which the draw list does not name. */
-function drawsOnlyAsWritten(arg: string): boolean {
-  const parts = letBoundParts(arg);
-  return parts === null ? callsOnlyAsWritten(arg) : parts.every(callsOnlyAsWritten);
-}
-
-/** Whether `arg`'s every call is kept and draws only as written: see `drawsOnlyAsWritten`. */
-const callsOnlyAsWritten = (arg: string): boolean =>
+const drawsOnlyAsWritten = (arg: string): boolean =>
   !mayHandCallback(arg) &&
   calledNames(blankedLiterals(arg)).every((name) => !STREAM_DRAWS.has(name.toUpperCase()) && (keptCall(name) || isWorkbookCall(name.toUpperCase())));
+
+/** `drawsOnlyAsWritten` of a drawing argument, which a LET may be (`letBoundParts`): each of its parts, its names read
+ *  as values. Only a drawing argument is bound ahead, so any other keeps the check on its whole text. */
+function drawingDrawsOnlyAsWritten(arg: string): boolean {
+  const parts = letBoundParts(arg);
+  return parts === null ? drawsOnlyAsWritten(arg) : parts.every(drawsOnlyAsWritten);
+}
 
 /** The places of AGGREGATE's arguments (from `first`) that LET would bind as values answering anew, in written order;
  *  none when any argument may draw other than through a call it writes (`drawsOnlyAsWritten`) or any argument that may
  *  answer anew is not one (`isDrawnValue`), so the call reads them all as before. */
 export function drawnPlaces(args: readonly string[], first: number): number[] {
   const drawing = args.flatMap((arg, index) => (index >= first && !evaluatesAlike(arg, (name) => functionRegistry.isBuiltIn(name)) ? [index] : []));
-  if (!args.slice(first).every(drawsOnlyAsWritten)) return [];
+  const readsAsWritten = (arg: string, index: number): boolean =>
+    index < first || (drawing.includes(index) ? drawingDrawsOnlyAsWritten(arg) : drawsOnlyAsWritten(arg));
+  if (!args.every(readsAsWritten)) return [];
   return drawing.every((index) => isDrawnValue(args[index] ?? "")) ? drawing : [];
 }

@@ -9,20 +9,29 @@ argument bound by an outer `LET`.
 
 ## Rule
 
-A text that is one `LET` call and nothing else is split (`letBoundParts.ts`) into its values and its calculation,
-each with the names bound before it written as a number of the name's width. The text is taken when it calls a draw
-(checked on the whole text, as before) and every part passes the existing checks on its own. A part is turned away,
-and the whole text with it, when a name the LET binds is written there called, as a sheet or range start, or before
-its binding; when it writes a `LET` of its own; or when it is written empty. Names must be distinct valid names.
+A drawing argument that is one `LET` call and nothing else is split (`letBoundParts.ts`) into its values and its
+calculation, each with the names bound before it written as a number of the name's width. It is taken when:
 
-Each part is then a text the existing rule accepts with its names standing for values, so the LET answers only a
-value and draws only through the calls it writes.
+- the whole text calls a draw (checked as before) and writes no union, which a binding probes apart;
+- each value it binds writes no reference at all (only names `namesNoReference` permits outside a workbook
+  function's arguments), so the name it binds is a value and never a reference;
+- its calculation, the names read as values, passes the existing value check;
+- every part, the names read as values, draws only through calls it writes.
+
+A part is turned away, and the whole text with it, when a name the LET binds is written there called, as a sheet or
+range start, or before its binding; when it writes a `LET` of its own; or when it is written empty. Names must be
+distinct valid names, and the call within the count `LET` takes.
+
+An argument that draws nothing keeps the check on its whole text, so a `LET` there reads every argument as before.
 
 ## Scope
 
 Only the `LET` row of #598. The other shapes listed there (`MAP`/`BYROW` callbacks, reference calls around a draw,
 ranges in arithmetic, `SPARKLINE`, unions, LAMBDA calls, Database functions, empty arguments, deep nesting, samplers)
-stay turned away. A `LET` binding a range (`LET(x,A1:A2,x+RAND())`) stays turned away too.
+stay turned away. A `LET` binding a reference (`LET(x,A1:A2,x+RAND())`, `LET(x,A1,…)`) stays turned away too.
+
+The comparison with an outer `LET` holds for `AGGREGATE`'s function and options written as numbers; options that draw
+are read before either binding (pre-existing order).
 
 ## Tests
 

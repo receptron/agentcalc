@@ -11,6 +11,8 @@ import { isDrawnValue } from "../../src/engine/aggregateDrawnValues.ts";
 const WORKBOOK_K: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, handler: () => 1 };
 // Excel's limit on nesting, counting RAND's own bracket.
 const EXCEL_NESTING = 64;
+// LET takes at most this many names before its calculation.
+const LET_MOST_NAMES = 126;
 const withK = (text: string): boolean => functionRegistry.withOverlay(new Map([["K", WORKBOOK_K]]), () => isDrawnValue(text));
 
 describe("isDrawnValue", () => {
@@ -88,10 +90,17 @@ describe("isDrawnValue of a LET", () => {
       "LET(z,RAND(),MAP(z,LAMBDA(v,v)))",
       "LET(z,RAND(),LET(y,z,y))",
       "LET(z,RAND(),LET(y,1,y+z))",
+      "LET(z,RAND(),LET(z,1,z))",
+      "LET(x,A1,y,RAND(),OFFSET(x,RANDBETWEEN(0,2),0))",
+      "LET(x,A1,y,RAND(),IF(y<0.5,x,1))",
+      "LET(x,A1+0*RAND(),x)",
+      "LET(x,(A1),y,RAND(),x+y)",
+      `LET(${Array.from({ length: LET_MOST_NAMES + 1 }, (_, at) => `n${at},${at}`).join(",")},RAND())`,
       "LET(z,RAND(),z)+1",
       "(LET(z,RAND(),z))",
       "LET(A1,RAND(),A1)",
       "LET(z,RAND())",
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
+    ["LET(x,RAND(),K((A1,A2))+x)", "LET(x,K(A1),y,RAND(),x+y)"].forEach((text, at) => assert.equal(withK(text), at === 1, text));
   });
 });

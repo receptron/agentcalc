@@ -5,6 +5,7 @@ import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
+import { functionRegistry } from "./registry";
 
 const LET_NAME = "LET";
 // A number standing where a bound name is written: a value, never a reference, a call or a name.
@@ -18,7 +19,9 @@ function letArguments(text: string): string[] | null {
   const close = closingBrackets(blankedLiterals(trimmed))[first.callOpen] ?? -1;
   if (close !== trimmed.length - 1) return null;
   const args = parseFunctionArgs(trimmed.slice(first.callOpen + 1, close));
-  return args.length >= 3 && args.length % 2 === 1 ? args : null;
+  // Past the count LET takes the evaluator refuses the call, so its parts are never split.
+  const takes = functionRegistry.get(LET_NAME)?.maxArgs ?? 0;
+  return args.length >= 3 && args.length <= takes && args.length % 2 === 1 ? args : null;
 }
 
 /** `part` with each name of `bound` written as a number of its width, or null when a name LET binds is written there

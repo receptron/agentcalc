@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { calculateWorkbook, SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
+import { withScriptedDraws } from "./scriptedDraws.ts";
 
 const SEPARATOR = "|";
 const DRAWS_SEEN = 30;
@@ -66,6 +67,7 @@ function withWorkbookDraw(formula: string): [unknown, number] {
 }
 
 const K_STEP = 10;
+const SCRIPT = [0.3, 0.8, 0.6, 0.1, 0.9];
 
 describe("AGGREGATE's reference form over drawn arguments", () => {
   it("answers and draws as the arguments bound by LET, for every function and options", () => {
@@ -98,6 +100,15 @@ describe("AGGREGATE's reference form over drawn arguments", () => {
     const LET_DRAWN = ["LET(x,RAND(),x)", "LET(x,RANDARRAY(2),y,x*2,x+y)", "LET(x,RAND(),SEQUENCE(3)*x)", 'LET(x,RAND(),IF(x>0.5,"t",x))', "LET(x,1,RAND()+x)"];
     [2, 3, 9].forEach((fn) => [4, 6].forEach((options) => LET_DRAWN.forEach((x) => shapesOf(`${fn},${options}`, x).forEach(assertAsBound))));
     assert.deepEqual(withWorkbookDraw("=AGGREGATE(9,4,A1:A4,LET(x,K(),x+1))"), withWorkbookDraw("=LET(k,LET(x,K(),x+1),AGGREGATE(9,4,A1:A4,k))"));
+  });
+
+  it("reads every argument as before beside a LET that draws nothing, or one binding a reference", () => {
+    [['AGGREGATE(9,4,LET(x,A1:A2,SUM(x)),IF(TRUE,"2",RAND()))', 14]].forEach(([formula = "", expected = 0]) =>
+      assert.equal(answer(`=${formula}`), expected, String(formula)),
+    );
+    // With these draws A1 bound as a reference answers 22; bound as a value it would answer 12.
+    const offset = withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1,LET(x,A1,y,RAND(),OFFSET(x,RANDBETWEEN(0,2),0)))"));
+    assert.deepEqual(offset, { answer: 22, draws: 4 });
   });
 
   it("calls a workbook function in an argument once, as bound by LET", () => {
