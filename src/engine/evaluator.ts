@@ -118,14 +118,15 @@ const BINDS_NAMES = /(?<![\w.$])(?:LET|LAMBDA)\s*\(/i;
 const isDefinedName = (name: string, scope: NameScope | undefined): boolean =>
   scope !== undefined && (scope.table.workbook.has(name) || [...scope.table.sheets.values()].some((names) => names.has(name)));
 
-/** Whether a call `name` given `count` arguments in `formula` reads them: a registered function taking that many, or a
- *  name a LET, a LAMBDA or a defined name may bind; a name nothing binds is #NAME? before its arguments are read. */
+/** Whether a call `name` written with `writtenArgs` in `formula` reads them: a registered function taking them as the
+ *  evaluator counts them (an empty place it refuses reads those before it, so counts as read), or a name a LET, a LAMBDA
+ *  or a defined name may bind; a name nothing binds is #NAME? before its arguments are read. */
 const readsArgumentsIn =
   (formula: string, context: EvaluatorContext) =>
-  (name: string, count: number): boolean => {
+  (name: string, writtenArgs: readonly string[]): boolean => {
     const definition = functionRegistry.get(name);
-    if (definition !== undefined) return takesArgumentCount(definition, count);
-    return BINDS_NAMES.test(formula) || isDefinedName(name, context.definedNames);
+    if (definition === undefined) return BINDS_NAMES.test(formula) || isDefinedName(name, context.definedNames);
+    return refusedEmptyArgument(name, writtenArgs, definition.minArgs ?? 0) !== undefined || readsArguments(name, definition, writtenArgs);
   };
 
 /** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for

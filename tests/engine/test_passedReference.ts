@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { directlyPassed, passedThrough, passesDirectly, type PassingReader } from "../../src/engine/passedReference.ts";
 import { holdsBracketedRangeOperand } from "../../src/engine/groupedRangeEnd.ts";
 import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
+
+const READS_ALL = (): boolean => true;
 import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -389,9 +391,9 @@ describe("resolveChoiceRanges", () => {
 
   it("reads IFERROR's and IFNA's first argument with its shape kept, so a table passes nothing", () => {
     const table = contextWith(() => [[12]]);
-    assert.equal(resolveChoiceRanges("ROWS(A1:IFERROR(B2,1))", table), "ROWS(A1:IFERROR(B2,1))");
-    assert.equal(resolveChoiceRanges("ROWS(A1:IFNA(B2,1))", table), "ROWS(A1:IFNA(B2,1))");
-    assert.equal(resolveChoiceRanges("ROWS(A1:IFERROR(B2,1))", contextWith(twelve)), "ROWS(A1:B2)");
+    assert.equal(resolveChoiceRanges("ROWS(A1:IFERROR(B2,1))", table, READS_ALL), "ROWS(A1:IFERROR(B2,1))");
+    assert.equal(resolveChoiceRanges("ROWS(A1:IFNA(B2,1))", table, READS_ALL), "ROWS(A1:IFNA(B2,1))");
+    assert.equal(resolveChoiceRanges("ROWS(A1:IFERROR(B2,1))", contextWith(twelve), READS_ALL), "ROWS(A1:B2)");
   });
 });
 

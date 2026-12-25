@@ -34,9 +34,25 @@ describe("a drawn choice ending a range that is never read", () => {
       assert.equal(withScriptedDraws(SCRIPT, () => answer(`=${formula}`)).draws, 2, formula),
     );
   });
+
+  it("answers as main does where its range is read: an empty place the function drops, a calculation", () => {
+    const READ_CHOICE = "IF(RAND()>0.5,A1,A2)";
+    const cases: [string, { answer: unknown; draws: number }][] = [
+      [`SUM(ABS(${READ_CHOICE}:A3,))+RAND()`, { answer: 32.8, draws: 2 }],
+      [`IFERROR(SUM(ABS(${CHOICE}:A3,)),0)+RAND()`, { answer: 32.8, draws: 2 }],
+      [`SUM(A1:(SUM(${READ_CHOICE}:A3)+1))+RAND()`, { answer: "#VALUE!", draws: 1 }],
+    ];
+    cases.forEach(([formula, expected]) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=${formula}`)),
+        expected,
+        formula,
+      ),
+    );
+  });
 });
 
-const READS: ReadsArguments = (name, count) => !(name === "BOGUS" || (name === "PI" && count > 0));
+const READS: ReadsArguments = (name, writtenArgs) => !(name === "BOGUS" || (name === "PI" && writtenArgs.length > 0));
 const endAt = (text: string): number => text.indexOf("C");
 
 describe("rangeEndUnread", () => {
@@ -47,7 +63,7 @@ describe("rangeEndUnread", () => {
   });
 
   it("is false where the range is read", () => {
-    ["SUM(C:A3)", "SUM(A1:C)", "SUM(C:#N/A)", "SUM(C:5)", "PI()+SUM(C:A3)", "SUM(A1:B1:C)", "C:A3", ""].forEach((text) =>
+    ["SUM(C:A3)", "SUM(A1:C)", "SUM(C:#N/A)", "SUM(C:5)", "PI()+SUM(C:A3)", "SUM(A1:B1:C)", "A1:(SUM(C:A3)+1)", "𠮷!A1+SUM(C:A3)", "C:A3", ""].forEach((text) =>
       assert.equal(rangeEndUnread(text, Math.max(0, endAt(text)), READS), false, text),
     );
   });

@@ -9,6 +9,8 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { closingBracket, closingBrackets, referenceCallAnswer, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
+
+const READS_ALL = (): boolean => true;
 import { cellAt } from "./cellAccess.ts";
 import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -182,8 +184,8 @@ describe("a chosen reference call beside other reference calls the choosing call
     const context = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: (text: string) => (text.startsWith('"') ? text.slice(1, -1) : true) };
     ["OFFSET(A2,0,0)", 'INDIRECT("A2")'].forEach((call) => {
       const drawn = `SUM(ROWS(A1:IF(RAND()>0,${call},A3)))`;
-      assert.equal(resolveChoiceRanges(drawn, context), drawn, call);
-      assert.notEqual(resolveChoiceRanges(drawn.replace("RAND()>0", "TRUE"), context), drawn.replace("RAND()>0", "TRUE"), call);
+      assert.equal(resolveChoiceRanges(drawn, context, READS_ALL), drawn, call);
+      assert.notEqual(resolveChoiceRanges(drawn.replace("RAND()>0", "TRUE"), context, READS_ALL), drawn.replace("RAND()>0", "TRUE"), call);
     });
   });
 
