@@ -227,16 +227,27 @@ const TRIM_BOTH: TrimMode = 3;
 
 /** A TRIMRANGE trim argument as a mode, 3 (both edges) when left out; #VALUE! outside 0 to 3. */
 function trimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
-  // A scope of its own, so a mode written like the range does not take what the range's reading kept.
+  const value = numberAt(args, index, context, TRIM_BOTH);
+  if (value === undefined || isSpreadsheetErrorValue(value)) return value ?? TRIM_BOTH;
+  return trimModeOf(value) ?? VALUE_ERROR;
+}
+
+/** `trimModeAt` in a scope of its own, so a mode written like the range does not take what the range's reading kept. */
+function scopedTrimModeAt(args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError {
   enterReadAheadArgument(context.currentCell, args[index] ?? "");
   try {
-    const value = numberAt(args, index, context, TRIM_BOTH);
-    if (value === undefined || isSpreadsheetErrorValue(value)) return value ?? TRIM_BOTH;
-    return trimModeOf(value) ?? VALUE_ERROR;
+    return trimModeAt(args, index, context);
   } finally {
     leaveReadAheadArgument();
   }
 }
+
+/** A mode left out, empty or a sole reference calculates no call, so it can take nothing and needs no scope. */
+const callsNothing = (mode: string | undefined): boolean => mode === undefined || mode.trim() === "" || isSoleReference(mode.trim());
+
+/** The mode at `index`, read without a scope where it calls nothing: a chain of cells through it costs what it did. */
+const modeAt = (args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError =>
+  callsNothing(args[index]) ? trimModeAt(args, index, context) : scopedTrimModeAt(args, index, context);
 
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
 const filledOn =
@@ -246,7 +257,7 @@ const filledOn =
 
 /** TRIMRANGE's trim modes, rows then columns, or the first error of them. */
 export function trimRangeModes(args: string[], context: EvaluatorContext): [TrimMode, TrimMode] | SpreadsheetError {
-  const [rowMode, colMode] = [trimModeAt(args, 1, context), trimModeAt(args, 2, context)];
+  const [rowMode, colMode] = [modeAt(args, 1, context), modeAt(args, 2, context)];
   if (isSpreadsheetErrorValue(rowMode)) return rowMode;
   return isSpreadsheetErrorValue(colMode) ? colMode : [rowMode, colMode];
 }

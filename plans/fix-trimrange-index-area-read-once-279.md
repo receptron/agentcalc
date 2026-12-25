@@ -19,8 +19,10 @@ occurrence, in the same cell, under the reader's scope on that argument and no o
 
 - `trimRangeHandler` opens the reader scope (`readAheadValues.ts`) on its range around its reading, entered in place
   and left in a `finally`.
-- `trimModeAt` calculates each mode in a scope of its own, opened on that mode. A value is taken only from the
-  innermost scope, so a mode cannot take what the range's reading kept, and the range's own calculation still can.
+- Each mode that calls something is calculated in a scope of its own, opened on that mode. A value is taken only from
+  the innermost scope, so a mode cannot take what the range's reading kept, and the range's own calculation still can.
+  A mode left out, empty or a sole reference calls nothing, so it can take nothing and is read without a scope, as on
+  main: a chain of cells through such a mode costs no more stack than it did.
 
 ## Left out
 
@@ -29,6 +31,8 @@ occurrence, in the same cell, under the reader's scope on that argument and no o
 - An INDEX whose position is rewritten before it is calculated (`TRIMRANGE(INDEX(A1:A4,{1;2}+IF(RAND()<0.5,1,2)))`):
   a later piece on #279.
 - TRIMRANGE of an OFFSET over a picked INDEX: the OFFSET piece.
+- An area drawn inside a call of its own (`INDEX(A1:A2,IF(RAND()<0.5,1,2))` as area_num) is not calculated as written,
+  and can still draw more than once.
 
 ## Verification
 
