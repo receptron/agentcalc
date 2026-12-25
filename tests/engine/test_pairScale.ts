@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { headroomExponent, pairScaled, scaleExponent } from "../../src/engine/functions/pairScale.ts";
+import { headroomExponent, losslessNearOneExponent, nearOneExponent, pairScaled, scaleExponent } from "../../src/engine/functions/pairScale.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import type { NumericPairs } from "../../src/engine/functions/numericPairs.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -235,5 +235,38 @@ describe("headroomExponent", () => {
     [[2 ** 240, 1], [2 ** -240], [0, 0], [], [Number.NaN], [Infinity, 1]].forEach((values) =>
       assert.equal(headroomExponent(values), 0, JSON.stringify(values)),
     );
+  });
+});
+
+// A power of two that keeps one bit at its lowest above the smallest double once a column is divided.
+const ABOVE_SMALLEST_BITS = 54;
+
+describe("losslessNearOneExponent", () => {
+  it("is nearOneExponent's where every value divides by it exactly", () =>
+    [[8, 1], [3, 0.25, -6], [2 ** 300, 1], [1e-200, 3e-201], [0.5]].forEach((values) =>
+      assert.equal(losslessNearOneExponent(values), nearOneExponent(values), `${values}`),
+    ));
+
+  it("backs off to the largest even exponent that keeps the lowest bit of the smallest value", () => {
+    assert.equal(losslessNearOneExponent([3, Number.MIN_VALUE]), 0);
+    assert.equal(losslessNearOneExponent([12, Number.MIN_VALUE]), 0);
+    assert.equal(losslessNearOneExponent([3 * 2 ** ABOVE_SMALLEST_BITS, 2 ** (ABOVE_SMALLEST_BITS - 1074)]), ABOVE_SMALLEST_BITS);
+    assert.equal(losslessNearOneExponent([2 ** 100, -(2 ** -1071)]), 2);
+  });
+
+  it("divides every value exactly by what it answers", () =>
+    [
+      [3, Number.MIN_VALUE],
+      [1e300, 5e-324, 7e-310],
+      [12, 3 * Number.MIN_VALUE],
+    ].forEach((values) => {
+      const exponent = losslessNearOneExponent(values);
+      values.forEach((value) => assert.equal(timesPowerOfTwo(timesPowerOfTwo(value, -exponent), exponent), value, `${value} by ${exponent}`));
+    }));
+
+  it("answers 0 for no values, zeros alone, or non-finite ones", () => {
+    assert.equal(losslessNearOneExponent([]), 0);
+    assert.equal(losslessNearOneExponent([0, 0]), 0);
+    assert.equal(losslessNearOneExponent([Number.POSITIVE_INFINITY, 1]), 0);
   });
 });

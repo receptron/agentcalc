@@ -16,7 +16,7 @@ import { fitGlm, glmRows, type GlmData, type GlmFit, type GlmModel } from "./glm
 import { tableRead } from "./linest";
 import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
-import { nearOneExponent } from "./pairScale";
+import { losslessNearOneExponent, nearOneExponent } from "./pairScale";
 import { glmModel } from "./glm-model";
 import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
@@ -113,7 +113,8 @@ const glmHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(trials)) return trials;
   const observed = outcomes(model.family, read.data.ys, trials);
   if (isSpreadsheetErrorValue(observed)) return observed;
-  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, nearOneExponent);
+  const exponentOf = model.countRange === true ? losslessNearOneExponent : nearOneExponent;
+  const { data, exponents } = logitDesign(observed.ys, read.data.columns, read.withConstant, exponentOf);
   const glmData = { ...observed, design: data.design };
   const frame = { columns: [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns], exponents, withConstant: read.withConstant };
   const oriented = orientedFit(name, model, glmData, read.data.ys, frame);

@@ -9,7 +9,7 @@ import { isRangeNumber } from "../numericCoercion";
 import { DEFAULT_ALPHA } from "./glm-families";
 import { fitGlm } from "./glm-math";
 import { glmModel } from "./glm-model";
-import { nearOneExponent } from "./pairScale";
+import { losslessNearOneExponent } from "./pairScale";
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -43,7 +43,7 @@ const poissonHandler: FunctionHandler = (args, context) => {
   const summary = summaryArg(args, context, 4);
   if (isSpreadsheetErrorValue(summary)) return summary;
   if (!isCountOutcome(read.data.ys)) return NUM_ERROR;
-  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant, nearOneExponent);
+  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant, losslessNearOneExponent);
   const fit = fitGlm({ ...data, weights: data.ys.map(() => 1) }, POISSON_MODEL);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, poissonRows(data, fit));

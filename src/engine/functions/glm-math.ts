@@ -29,10 +29,10 @@ import { inverse, type Matrix } from "./matrix-math";
 import { countAverage, information, pearsonPart, weightedRegression } from "./poisson-math";
 import { headroomExponent, raisedExponent, scaledBy, scaleExponent } from "./pairScale";
 import { dot } from "./projection";
-import { exactDot, exactSum, productPieces, scaledOf, scaledSum, scaledSumOfProducts, type Piece } from "./exact-residual-math";
-import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { countRows, countsSeparate, mergedRows, type CountRows, type MergedRows } from "./glm-rows-math";
-import { twoProduct } from "./double-double-math";
+import { exactDot, exactSum } from "./exact-residual-math";
+import { countScores, type ScaledScores } from "./glm-count-score-math";
+import { timesPowerOfTwo } from "./scaledNumber";
+import { countRows, countsSeparate, mergedRows, type MergedRows } from "./glm-rows-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -228,13 +228,6 @@ function rowScoreTerms(slope: number, outcome: number, mean: number, tail: numbe
   return tail !== null && mean > HALF ? [slope * (tail - (1 - outcome)), 0] : [slope * outcome, -slope * mean];
 }
 
-/** Each score as a double times 2 to its own power, which its covariance term carries, so a score past the doubles
- *  whose move is not still moves, and one far below another column's is not lost beside it. */
-interface ScaledScores {
-  scaled: number[];
-  exponents: number[];
-}
-
 const plainScores = (scores: number[]): ScaledScores => ({ scaled: scores, exponents: scores.map(() => 0) });
 
 // The power of two a count fit's move past the doubles is brought within, its direction kept: halving goes on from it.
@@ -252,36 +245,6 @@ function movesOf(covariance: readonly (readonly number[])[], scores: ScaledScore
   const largest = Math.max(...reduced.map((value) => Math.abs(value)));
   const shrink = largest > 0 ? Math.ceil(Math.log2(largest)) + top - LARGEST_MOVE_POWER : 0;
   return reduced.map((value) => timesPowerOfTwo(value, top - Math.max(shrink, 0)));
-}
-
-/** A count fit's Σ x·w·(y − μ) per column (the canonical link's w·g′ is the weight itself), divided by 2^exponent: the
- *  counts and means as they stand, x·w split exactly into two parts, summed exactly in scaled arithmetic and divided
- *  once, so no term is lost before the sum, whether near the smallest double or beside a count near the largest. */
-function countScores(data: GlmData, means: readonly number[], exponent: number): ScaledScores {
-  const sums = isCountRows(data) ? mergedCountSums(data, means) : rowCountSums(data, means);
-  return { scaled: sums.map((sum) => sum.mantissa), exponents: sums.map((sum) => sum.exponent - exponent) };
-}
-
-const isCountRows = (data: GlmData): data is CountRows => "outcomeParts" in data;
-
-/** Each column's fixed Σ x·w·y less Σ x·W·μ over the merged rows, summed exactly and rounded once. */
-const mergedCountSums = (data: CountRows, means: readonly number[]): ScaledNumber[] =>
-  data.design.map((column, at) =>
-    scaledSum([...(data.outcomeParts[at] ?? []), ...column.flatMap((x, row) => meanPieces(x, data.weights[row] ?? 1, means[row] ?? 0))]),
-  );
-
-/** −x·w·μ exactly, as pieces. */
-const meanPieces = (x: number, weight: number, mean: number): Piece[] =>
-  mean === 0 ? [] : twoProduct(x, weight).flatMap((part) => (part === 0 ? [] : productPieces(scaledOf(part), scaledOf(-mean))));
-
-/** Each column's Σ x·w·(y − μ) over the rows as given, summed exactly and rounded once. */
-function rowCountSums(data: GlmData, means: readonly number[]): ScaledNumber[] {
-  const values = [...data.ys, ...data.ys, ...means.map((mean) => -mean), ...means.map((mean) => -mean)];
-  return data.design.map((column) => {
-    const parts = column.map((x, row) => twoProduct(x, data.weights[row] ?? 1));
-    const factors = [...parts.map(([high]) => high), ...parts.map(([, low]) => low)];
-    return scaledSumOfProducts(0, [...factors, ...factors], values);
-  });
 }
 
 /** Σ x·w·g′(μ)·(y − μ) per column, with the outcome and fitted terms summed exactly apart: y − μ rounded first loses

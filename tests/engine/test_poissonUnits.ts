@@ -281,6 +281,36 @@ describe("POISSON.REG's moves past the doubles, in any units of x", () => {
     ));
 });
 
+// A zero count at x = 3s beside a count near the largest double at the smallest double's x: e^(3s·slope) is
+// 1e308 · MIN_VALUE / 3, which a column shifted toward 1 by rounding would lose.
+const SUBNORMAL_X_COUNT = 1e308;
+const SUBNORMAL_X_SHARE = 3;
+const SUBNORMAL_X_SCALES = [1, 2, 3, 4];
+// The same column with every x a normal double.
+const NORMAL_X_FACTOR = 2 ** 54;
+
+describe("POISSON.REG's column shifted toward 1 without losing an x", () => {
+  const formulas = ["POISSON.REG(A1:A3,B1:B3,FALSE)", 'GLM(A1:A3,B1:B3,"poisson","log",FALSE)'];
+
+  it("fits a subnormal x beside a normal one at every scale, and the column times 2^54 alike", () =>
+    formulas.forEach((formula) =>
+      [1, NORMAL_X_FACTOR].forEach((factor) =>
+        SUBNORMAL_X_SCALES.forEach((scale) => {
+          const unit = scale * factor;
+          const rows = [
+            [0, SUBNORMAL_X_SHARE * unit],
+            [SUBNORMAL_X_COUNT, unit * Number.MIN_VALUE],
+            [1, 0],
+          ];
+          const [slope = Number.NaN, error = Number.NaN] = x1Of(`=${formula}`, rows);
+          const share = (SUBNORMAL_X_COUNT * Number.MIN_VALUE) / SUBNORMAL_X_SHARE;
+          assert.ok(isNear(slope * unit, Math.log(share) / SUBNORMAL_X_SHARE), `${formula} at ${unit}: ${slope}`);
+          assert.ok(isNear(error * unit * SUBNORMAL_X_SHARE * Math.sqrt(share), 1), `${formula} at ${unit}: ${error}`);
+        }),
+      ),
+    ));
+});
+
 describe("POISSON.REG's scores apart in size, one per column", () => {
   const formulas = ["POISSON.REG(A1:A3,B1:C3,FALSE)", 'GLM(A1:A3,B1:C3,"poisson","log",FALSE)'];
   const apart = (count: number, scale: number, huge = APART_FROM_HUGE): number[][] => [

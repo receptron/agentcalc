@@ -13,6 +13,7 @@
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { NumericPairs } from "./numericPairs";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { bitLength, dyadicOf } from "./dyadic-sum-math";
 
 type Result = number | SpreadsheetError;
 
@@ -55,6 +56,25 @@ export function raisedExponent(values: readonly number[]): number {
 export function nearOneExponent(values: readonly number[]): number {
   const exponent = largestExponent(values);
   return exponent === null ? 0 : evenBelow(exponent);
+}
+
+// The power of the smallest double's one bit.
+const SMALLEST_BIT_POWER = -1074;
+
+/** The power of a finite nonzero value's lowest set bit. */
+function lowestBitPower(value: number): number {
+  const { integer, power } = dyadicOf(value);
+  const magnitude = integer < 0n ? -integer : integer;
+  return power + bitLength(magnitude & -magnitude) - 1;
+}
+
+/** nearOneExponent's, backed off to the largest even exponent that divides every value exactly: a division that
+ *  rounds an entry near the smallest double erases or moves it, and with it a count fit's information. */
+export function losslessNearOneExponent(values: readonly number[]): number {
+  const exponent = nearOneExponent(values);
+  if (exponent <= 0) return exponent;
+  const lowest = values.reduce((least, value) => (value === 0 || !Number.isFinite(value) ? least : Math.min(least, lowestBitPower(value))), Infinity);
+  return Number.isFinite(lowest) ? Math.min(exponent, evenBelow(lowest - SMALLEST_BIT_POWER)) : exponent;
 }
 
 /** A value fitted over a column divided by 2^exponent, back in the column's own units: an exact step. */
