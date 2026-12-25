@@ -27,10 +27,6 @@ interface Deciding {
 
 const deciding: Deciding[] = [];
 
-/** Whether `value` is a table of more than one cell, which reads alike whether a one-cell table's shape is kept or not
- *  and which the call is always taken element by element over. */
-const isManyCellTable = (value: FormulaValue): boolean => isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1);
-
 /** A choice being decided: the cell it is decided for, where each of its arguments starts in it, where what its deciding
  *  arguments calculate is noted, and the whole call an argument is, if any. */
 export interface DecidingChoice {
@@ -53,7 +49,7 @@ export function notingAttempt(
     deciding.push({ cell, text: text.trim(), start: starts?.[at] ?? -1, noted, reached: starts?.[at] === undefined });
     try {
       const value = evaluate(text);
-      if (isManyCellTable(value) && starts?.[at] !== undefined) noteWhole(noted, starts[at], wholeCall(text.trim()), value);
+      if (isCellArray(value) && starts?.[at] !== undefined) noteWhole(noted, starts[at], wholeCall(text.trim()), value);
       return { value };
     } catch (thrown) {
       return { thrown };
@@ -82,7 +78,7 @@ export function noteDirectOperands(
   const lead = formula.length - formula.trimStart().length;
   operands.forEach(({ kind, start, text }, index) => {
     const value = values[index];
-    if (kind === "call" && value !== undefined && isManyCellTable(value)) frame.noted.push({ place: frame.start + start - lead, text, value });
+    if (kind === "call" && value !== undefined && isCellArray(value)) frame.noted.push({ place: frame.start + start - lead, text, value });
   });
 }
 

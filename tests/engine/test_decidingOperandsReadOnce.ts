@@ -61,9 +61,19 @@ describe("a choice decided by a table a call operand answers takes that operand 
     assert.deepEqual(drawnBelow(formula, [FIRST, SECOND]), { answer: [[2]], draws: 2 });
   });
 
-  it("a one-cell table is decided as before", () => {
+  // The second draw left is the one-cell call's scalar fallback calculating its operands again (#228).
+  it("a one-cell table the decision calculated is handed on too, leaving only the scalar fallback's draw", () => {
     const cells: CellArray[] = [[[0.1]], [[0.9]], [[0.1]]];
-    assert.equal(drawnBelow("=SUM(IF(RANDARRAY(1,1)<0.2,1,2))", cells).draws, cells.length);
+    ["SUM", "MAX", "COUNTA", "AND", "ROWS"].forEach((reader) => {
+      assert.equal(drawnBelow(`=${reader}(IF(RANDARRAY(1,1)<0.2,1,2))`, cells).draws, 2, reader);
+    });
+    ["IFS(RANDARRAY(1,1)<0.2,1,TRUE,2)", "SWITCH(RANDARRAY(1,1)<0.2,TRUE,1,2)", "IFERROR(RANDARRAY(1,1)<0.2,1)", "CHOOSE((RANDARRAY(1,1)<0.2)+1,1,2)"].forEach(
+      (choice) => assert.equal(drawnBelow(`=SUM(${choice})`, cells).draws, 2, choice),
+    );
+  });
+
+  it("a deciding argument that is one call answering a one-cell table is drawn once", () => {
+    assert.deepEqual(drawnBelow("=SUM(IF(RANDARRAY(1,1),1,2))", [[[0.1]], [[0]]]), once([[1]]));
   });
 });
 
@@ -194,6 +204,26 @@ describe("a choice decided by a table a call operand answers answers from its fi
             assert.deepEqual(scripted, once(drawnBelow(formula, [FIRST, FIRST, FIRST]).answer), formula);
           }),
         ),
+      ),
+    );
+  });
+});
+
+describe("a one-cell table a decision hands on answers as the call calculated afresh", () => {
+  const CHOICES = ["IF(_<2,{1,2},A3)", "IFS(_<2,{1,2},TRUE,A3)", "IFERROR(1/(_<2),{1,2})", "IFNA(_*1,{1,2})", "CHOOSE((_<2)+1,{1,2},A3)"];
+  const constantOf: readonly [string, string][] = [
+    ["TRANSPOSE({0})", "{0}"],
+    ["SEQUENCE(1)", "{1}"],
+    ["SEQUENCE(1,1,5)", "{5}"],
+    ["FILTER(A1:A4,A1:A4=2)", "{2}"],
+  ];
+  it("answers as its written one-cell constant, under every chooser and reader", () => {
+    constantOf.forEach(([call, constant]) =>
+      CHOICES.forEach((choice) =>
+        ["=SUM(%)", "=MAX(%)", "=COUNTA(%)", "=AGGREGATE(9,4,%)", "=%"].forEach((reader) => {
+          const written = (operand: string): string => reader.replace("%", choice.replace("_", operand));
+          assert.deepEqual(drawnBelow(written(call), []), drawnBelow(written(constant), []), written(call));
+        }),
       ),
     );
   });
