@@ -431,6 +431,7 @@ describe("a text the reference-free scan must not take for a handed choice", () 
     `IF(TRUE,1,1 #/B1+${fold})`,
     `IF(TRUE,1,1$B$1+${fold})`,
     `IF(TRUE,1,ABſ(1)+${fold})`,
+    `IF(TRUE,1,1E+1B1+${fold})`,
   ].forEach((range) => {
     it(`refuses it and reads as before: ${range}`, () => {
       assert.equal(holdsDrawnChoice(range), false);
@@ -440,7 +441,16 @@ describe("a text the reference-free scan must not take for a handed choice", () 
 });
 
 describe("a helper spelled where the evaluator makes no call", () => {
-  ["1REDUCE(1,{1},RANDBETWEEN)", "1.REDUCE(1,{1},RANDBETWEEN)", "{REDUCE(1,{1},RANDBETWEEN)}", "1MAP({1},RAND)"].forEach((spelled) => {
+  [
+    "1REDUCE(1,{1},RANDBETWEEN)",
+    "1.REDUCE(1,{1},RANDBETWEEN)",
+    "{REDUCE(1,{1},RANDBETWEEN)}",
+    "1MAP({1},RAND)",
+    "1E+1REDUCE(1,{1},RANDBETWEEN)",
+    "1E-2MAP({1},RAND)",
+    "{{1},MAP({1},RAND)}",
+    "{{1},REDUCE(1,{1},RANDBETWEEN)}",
+  ].forEach((spelled) => {
     const choice = `IF(TRUE,1/0,${spelled})`;
     it(`is no handed draw, and the repeated error is kept: ${spelled}`, () => {
       assert.equal(holdsDrawnChoice(choice), false);
@@ -449,7 +459,9 @@ describe("a helper spelled where the evaluator makes no call", () => {
   });
 
   it("keeps a plain choice handing a draw, with an array argument, text and a signed exponent", () => {
-    [`IF(${HANDED_DRAW}>1E+1,{1;2},{3;4})`, `IF(${HANDED_DRAW}&"#/B1 $x"="a",{1},{2})`].forEach((text) => assert.equal(holdsDrawnChoice(text), true, text));
+    [`IF(${HANDED_DRAW}>1E+1,{1;2},{3;4})`, `IF(${HANDED_DRAW}>1.5E-1,{1,2;3,4},{5})`, `IF(${HANDED_DRAW}&"#/B1 $x"="a",{1},{2})`].forEach((text) =>
+      assert.equal(holdsDrawnChoice(text), true, text),
+    );
   });
 });
 

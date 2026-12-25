@@ -26,12 +26,12 @@ export function answersNoReference(text: string, isBuiltIn: (name: string) => bo
 // brackets. A sheet, range, `$`, `#`, `@` or non-ASCII letter (`ABſ` folds to ABS in the registry, not the evaluator) is refused.
 const PLAIN_TEXT = /^[A-Za-z0-9_.(),{};+\-*/^&<>=%\s]*$/;
 // Each run of word characters, a number with a signed exponent taken whole.
-const WORD_RUN = /(?:\d+\.?\d*|\.\d+)E[+-]\d+|[A-Za-z0-9_.]+/gi;
-const NUMBER_RUN = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+const WORD_RUN = /(?:\d+(?:\.\d*)?|\.\d+)E[+-]\d+(?![A-Za-z0-9_.])|[A-Za-z0-9_.]+/gi;
+const NUMBER_RUN = /^(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i;
 // A name spaced from its bracket is no call the evaluator makes (`REDUCE (…)` is #NAME?).
 const SPACED_CALL = /[\w.]\s+\(/;
-// A call inside an array constant is no call (`{REDUCE(…)}` is #ERROR!).
-const CALL_IN_ARRAY = /\{[^}]*\(/;
+// A call or a nested brace inside an array constant is refused: `{REDUCE(…)}` is #ERROR!, no call.
+const CALL_IN_ARRAY = /\{[^}]*[({]/;
 
 /** Whether `blanked` is written in PLAIN_TEXT only, each word run a number or a name (`1B1` reads B1 after a number
  *  and `1REDUCE(…)` is no call), every call next to its bracket and none inside an array constant. */
