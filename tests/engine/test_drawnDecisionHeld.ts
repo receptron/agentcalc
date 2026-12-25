@@ -52,6 +52,8 @@ const MAIN_IN_TURN_SUM_SPELLED = 2.3;
 /** The row a choice `IF(d,A11,A1)` answers when its decider is drawn once (TRUE), and when drawn again (FALSE). */
 const SCRIPT_FIRST_TRUE_ROW = 11;
 const SCRIPT_SECOND_FALSE_ROW = 1;
+/** The sibling decision taking the first draw (E1), then B1 its own (FALSE, so D1). */
+const SIBLING_FIRST_SUM = 13;
 /** `ISBLANK(IF(SUM(MAP(…,RANDBETWEEN)),A11,A1))` as main draws it: the decider read twice. */
 const MAIN_HANDED_DECIDER_DRAWS = 4;
 /** `XLOOKUP (` spelled with a space, as main draws it. */
@@ -210,7 +212,7 @@ describe("a choosing call deciding another", () => {
 
   it("holds the draw inside a catcher deciding a choice, not the catcher's answer", () => {
     ["IFERROR", "IFNA"].forEach((catcher) => {
-      const read = (decision: string): string => `ROW(IF(${catcher}(IF(${decision},A11:A11,A1),0),A11,A1))`;
+      const read = (decision: string): string => `SUM(RAND(),ROW(IF(${catcher}(IF(${decision},A11:A11,A1),0),A11,A1)))`;
       assert.deepEqual(measured(read("RAND()<0.5")), measured(`LET(u,RAND()<0.5,${read("u")})`), catcher);
     });
   });
@@ -269,6 +271,7 @@ describe("a choice reading a function by name", () => {
       const bound = `LET(t,${pick},u,RAND()<0.5,SUM(IF(t,C1,D1),IF(u,E1,F1)))`;
       assert.deepEqual(rowMeasured(formula, [1, 11, 2, 22]), rowMeasured(bound, [1, 11, 2, 22]), pick);
     });
+    assert.deepEqual(rowMeasured("SUM(IF(XLOOKUP(1,C1,B1,RAND()),C1,D1),IF(RAND()<0.5,E1,F1))", [1, 11, 2, 22]), [SIBLING_FIRST_SUM, false, 2]);
   });
 
   it("holds a choice decided by an array by its written form, as an outer LET binds it", () => {
