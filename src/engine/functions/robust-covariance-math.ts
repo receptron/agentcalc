@@ -98,8 +98,8 @@ export function robustCovariance(
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
  *  robust `fvalue`, from the exact scores where the covariance carries them and they are within their work budget
- *  (exact-wald-math.ts), else from the doubles' covariance; none to test, or a block that has no inverse (a perfect
- *  fit), is #NUM!. */
+ *  (exact-wald-math.ts); past that budget a block the score rows show singular is #NUM!, else the doubles' covariance
+ *  decides; none to test, or a block that has no inverse (a perfect fit), is #NUM!. */
 export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number): Read<number> {
   const tested = coefficients.slice(first);
   if (tested.length === 0) return NUM_ERROR;

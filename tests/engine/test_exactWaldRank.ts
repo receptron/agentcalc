@@ -1,5 +1,5 @@
-// A robust Wald block that is singular past the exact Wald F's work budget (#643): rows as narrow as the design's
-// decide it, so the F is #NUM! rather than the inverse of a rounded singular block. Generated cases print their seed;
+// A robust Wald block that is singular past the exact Wald F's work budget (#643): the weighted rows or exact cluster
+// sums decide it, so the F is #NUM! rather than the inverse of a rounded singular block. Generated cases print their seed;
 // rerun one with WALD_RANK_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -32,6 +32,8 @@ const ROBUST_TYPES: readonly RobustType[] = ["hc0", "hc1", "hc2", "hc3"];
 // Each repeated design row appears twice with residuals −1 and +1 (Codex's pooled PANELOLS case on #643).
 const PANEL_ROWS = 100;
 // A WLS fit whose last row has weight 0 but a nonzero residual: its row must not count as a direction.
+// HAC whose window sums are wide and many though few observations score: their rank is past its budget.
+const [HAC_WIDE_K, HAC_WIDE_LAGS, HAC_SIN_ROWS] = [12, 90, 10];
 const ZERO_WEIGHT_COLUMNS = [
   [1, 1, 0, 0],
   [0, 0, 1, 1],
@@ -166,6 +168,15 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
     });
   });
 
+  it("reads HAC's observation rows rather than its window sums, which would leave the rank past its budget", () => {
+    const residuals = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => (i === 0 ? 2 ** -700 : i < HAC_SIN_ROWS ? Math.sin(i + 1) : 0));
+    const rule: ScoreRule = { kind: "hac", maxLags: HAC_WIDE_LAGS, corrected: false };
+    const covariance = scoreCovariance(cosineDesign(HAC_WIDE_K, PAST_BUDGET_ROWS), residuals, false, rule);
+    assert.ok(Array.isArray(covariance));
+    const coefficients = Array.from({ length: HAC_WIDE_K }, (_, i) => i + 1);
+    assert.ok(isSpreadsheetErrorValue(waldF(coefficients, covariance, 0)));
+  });
+
   it("reads a weighted fit's rows with their weights, a row of weight 0 adding no direction", () => {
     const [columns, weights, ys] = [ZERO_WEIGHT_COLUMNS, ZERO_WEIGHT_WEIGHTS, ZERO_WEIGHT_YS];
     const whitened = columns.map((column) => column.map((x, i) => x * Math.sqrt(weights[i] ?? 0)));
@@ -175,7 +186,9 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
     assertSameDecision(covariance, columns.length, "zero weight");
     assert.equal(isTestedBlockSingular(exactWaldOf(covariance)?.span?.() ?? { rows: [], gram: [] }, 0, columns.length), true);
   });
+});
 
+describe("which rows and coordinates the span reads, and where it stops", () => {
   it("counts a two-way panel's indicator coordinates as untested: a slope full rank beside them though S is not", () => {
     // Entity and period cells 00 four times, then 01, 10, 11.
     const entities = [0, 0, 0, 0, 0, 1, 1];
