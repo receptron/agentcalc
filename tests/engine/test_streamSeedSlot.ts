@@ -76,6 +76,7 @@ describe("callAnswersAnew", () => {
     assert.ok(!at("ROWS(LHS(1,3,7))", "LHS"));
     assert.ok(!at("LET(lhs,1,lhs)+LHS(1,1,7)", "lhs", 1));
     assert.ok(!at("MAP({1},LHS)", "LHS"));
+    assert.ok(!at("ROWS(LHS (1,3))", "LHS"));
   });
 
   it("counts no sampler name a LET or LAMBDA binds anywhere inside it, so it reads as on main there", () => {

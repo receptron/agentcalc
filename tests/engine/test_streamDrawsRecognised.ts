@@ -90,6 +90,16 @@ describe("a stream draw in an argument", () => {
     );
   });
 
+  it("keeps main's #NAME? for a sampler spaced from its bracket, which is never called", () => {
+    ["SUMIF(LHS (1,3),1)", "COUNTIF(LHS (1,3),1)"].forEach((formula) => assert.deepEqual(measured(formula), ["#NAME?", 0], formula));
+  });
+
+  it("reads a sampler in a binding's value once, whatever the bound name is spelled", () => {
+    const once = measured("LET(s,SAMPLE(A1:A10,3),INDEX(s,1))");
+    assert.deepEqual(measured("LET(sample,INDEX(SAMPLE(A1:A10,3),1),sample)"), once);
+    assert.deepEqual(measured("LET(s,INDEX(SAMPLE(A1:A10,3),1),s)"), once);
+  });
+
   it("counts a seed slot written empty as left out", () => {
     assert.deepEqual(measured("ROWS(SAMPLE(A1:A10,3,))"), measured("LET(t,SAMPLE(A1:A10,3,),ROWS(t))"));
     assert.deepEqual(measured("XLOOKUP(1,A1:A3,LHS(1,3, ))"), measured("LET(t,LHS(1,3, ),XLOOKUP(1,A1:A3,t))"));

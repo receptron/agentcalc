@@ -6,7 +6,7 @@
 import { blankedLiterals } from "./percentOperator";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { samplesUnseeded } from "./streamSeedSlot";
-import { bindingScopes, isBoundAt } from "./bindingScopes";
+import { bindingScopes, isBoundAt, type BindingScope } from "./bindingScopes";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -31,14 +31,22 @@ export function calledNamesAt(blanked: string): { name: string; start: number }[
 /** Whether the function `name` answers anew each time it is called: a draw or the clock. */
 export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name.toUpperCase());
 
-/** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or, called there and bound by
- *  no LET or LAMBDA around it, a sampler (SAMPLE, RANDOM.DRAW, LHS) whose seed is left out, drawn from the stream. */
+// The binding scopes of the text last asked about, so a walk over one text's calls computes them once.
+const lastScopes: { blanked: string; scopes: readonly BindingScope[] | undefined } = { blanked: "", scopes: undefined };
+
+function scopesOf(blanked: string): readonly BindingScope[] {
+  if (lastScopes.blanked !== blanked || lastScopes.scopes === undefined) Object.assign(lastScopes, { blanked, scopes: bindingScopes(blanked) });
+  return lastScopes.scopes ?? [];
+}
+
+/** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or, called there with its
+ *  `(` right after it (as the evaluator dispatches it) and bound by no LET or LAMBDA call around it in this text, a
+ *  sampler (SAMPLE, RANDOM.DRAW, LHS) whose seed is left out, drawn from the stream. */
 export function callAnswersAnew(blanked: string, name: string, start: number): boolean {
   if (answersAnew(name)) return true;
-  OPENS_CALL.lastIndex = start + name.length;
-  if (!OPENS_CALL.test(blanked)) return false;
-  const open = blanked.indexOf("(", start + name.length);
-  return samplesUnseeded(name, blanked, open) && !isBoundAt(bindingScopes(blanked), name.toUpperCase(), start);
+  const open = start + name.length;
+  if (blanked[open] !== "(" || !samplesUnseeded(name, blanked, open)) return false;
+  return !isBoundAt(scopesOf(blanked), name.toUpperCase(), start);
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do

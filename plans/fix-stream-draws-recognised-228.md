@@ -17,10 +17,12 @@ sampler takes no seed draw of its own (a draw written in the slot still draws). 
 asks it beside `answersAnew` wherever the call's text is in hand: `evaluatesAlike`, `computedRangeReads`
 (`keepsValue`, `callsOnlyPureFunctions`, the drawn-argument check), `rangeErrorReads.alikeBesideDraws` and
 `aggregateDrawnValues`. `answersAnew` by name alone keeps main's list, so a seeded call answers as on main everywhere,
-and a sampler only named (handed to a helper, or a token in `drawnOperands`) keeps main's reading. A name a `LET` or
-`LAMBDA` binds is no sampler anywhere inside that call (`bindingScopes` spans the whole call), so a sampler called in
-its own binding's value also keeps main's reading. The seed-slot scan stops at the call's close, so adjacent calls stay
-linear.
+and a sampler only named (handed to a helper, or a token in `drawnOperands`) keeps main's reading. A sampler name
+with its `(` not right after it is never called (`#NAME?`), and a name a `LET` or `LAMBDA` call binds is not counted
+where that call surrounds it in the text a reader classifies (`bindingScopes` spans the whole call, computed once per
+text). So a sampler called in its own binding's value is counted where a reader sees it without the `LET` around it,
+as the `LET`-bound form reads it, and left at main's reading where the reader sees the whole `LET`. The seed-slot scan
+stops at the call's close, so a walk over one text stays linear.
 
 ## Left in #228
 
