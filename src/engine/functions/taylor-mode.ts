@@ -64,7 +64,7 @@ function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outco
   };
   const guarded = (node: Expr, plain: Outcome): Outcome => (isSeries(plain) ? guard.kept(node, plain) : plain);
   // Checked before the node reads them, so nothing (an IF's arm included) is worked from a refused value.
-  const readsRefused = (node: Expr): boolean => strictlyRead(node, evaluate, settled).some((child) => isSeries(evaluate(child)) && guard.isRefused(child));
+  const readsRefused = (node: Expr): boolean => readsRefusedChild(node, evaluate, settled, guard.isRefused);
   const settled = settledNear(steady, evaluate);
   const guard = rangeGuard(evaluate, steady, settled);
   return { evaluate, isRefused: guard.isRefused };
@@ -216,15 +216,25 @@ function derivedFrom(node: Expr, evaluate: (node: Expr) => Outcome, steady: Pred
   return arm === null || arm === LEFT_OUT ? [] : [arm];
 }
 
-/** The children a node reads as plain doubles rather than through their views: every child, except an operation's
- *  operands, the base of a whole power from 1, a negation's operand and an IF's arms. A refused one refuses the node. */
-function strictlyRead(node: Expr, evaluate: (node: Expr) => Outcome, settled: Predicate): Expr[] {
-  if ((node.kind === "arithmetic" && node.operator !== "^") || node.kind === "negate") return [];
-  if (node.kind === "call" && node.name === "IF") return node.args.slice(0, 1);
+/** Whether a node would read a refused child as a plain double, judged in the order the node reads its children: every
+ *  child except an operation's operands, the base of a whole power from 1, a negation's operand and an IF's arms. */
+function readsRefusedChild(node: Expr, evaluate: (node: Expr) => Outcome, settled: Predicate, isRefused: Predicate): boolean {
+  const refused = (child: Expr): boolean => isSeries(evaluate(child)) && isRefused(child);
   const operands = powerOperandsOf(node);
+  if (operands === null) return strictChildren(node).some(refused);
+  const [base, exponent] = operands;
+  evaluate(base);
+  // An exponent that is an error leaves the power an error before anything settles it.
+  if (!isSeries(evaluate(exponent))) return false;
+  if (isRefused(exponent)) return true;
   // A 0th power reads its base only as a domain check, so the base is read as a plain value there.
-  if (operands !== null && (wholeExponent(operands[1], evaluate, settled) ?? 0) > 0) return [operands[1]];
-  return childrenOf(node);
+  return (wholeExponent(exponent, evaluate, settled) ?? 0) > 0 ? false : refused(base);
+}
+
+/** A node's children read as plain doubles, for any node but a power. */
+function strictChildren(node: Expr): Expr[] {
+  if ((node.kind === "arithmetic" && node.operator !== "^") || node.kind === "negate") return [];
+  return node.kind === "call" && node.name === "IF" ? node.args.slice(0, 1) : childrenOf(node);
 }
 
 /** A rational operation's or whole power's kept answer, or null for any other node. */

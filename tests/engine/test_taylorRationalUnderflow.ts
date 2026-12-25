@@ -24,8 +24,8 @@ const LEAST_ANSWERED_SHARE = 0.9;
 const answerOf = (formula: string): CellValue[] => spilledColumnBeside(formula, [[0]]);
 
 /** The names a LAMBDA body read from the worksheet while TAYLOR worked it at x0 to order 1. */
-function namesRead(body: string, x0: number): string[] {
-  const node = parseBody(body, ["x"], new ExprStore());
+function namesRead(body: string, x0: number, parameters: readonly string[] = ["x"]): string[] {
+  const node = parseBody(body, parameters, new ExprStore());
   assert.ok(node !== null, body);
   const read: string[] = [];
   taylorCoefficients(node, { variable: "x", x0, order: 1, constantValue: (text) => (read.push(text), 1) });
@@ -275,6 +275,15 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
     assert.deepEqual(namesRead("IF(1E-200*1E-200*1E300,x,IF(A1,1,2))", 1e-200), []);
     assert.deepEqual(namesRead("IF(x*x/x>A1,x,2*x)", 1e-200), []);
     assert.deepEqual(namesRead("EXP(x*x/x)+A1", 1e-200), ["A1"]);
+    assert.deepEqual(namesRead("2^IF(1E-200*1E-200*1E300,x,IF(A1,x,2))", 1e-200), []);
+    assert.deepEqual(namesRead("POWER(2,IF(1E-200*1E-200*1E300,x,IF(A1,x,2)))", 1e-200), []);
+  });
+
+  it("reads a power's base before its exponent, as the plain route does", () => {
+    assert.deepEqual(namesRead("A1^B1", 0), ["A1", "B1"]);
+    assert.deepEqual(namesRead("POWER(A1,B1)", 0), ["A1", "B1"]);
+    assert.deepEqual(namesRead("A1^(1E-200*1E-200*1E300*1E100)", 0), ["A1"]);
+    assert.deepEqual(namesRead("A1^(2+1E-200*1E-200*1E300*1E100)", 0), ["A1"]);
   });
 
   it("agrees with mpmath on drawn formulas, or is #NUM!", () => {

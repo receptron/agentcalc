@@ -36,9 +36,9 @@ other is read through its bound by later operations, so a power cannot lift what
 taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`), which records refused nodes. Negation
 and an IF's picked arm take their operand's view and refusal; a power qualifies where the evaluator's `settled` predicate
 proves its exponent constant; any other node is trusted and taken as exact. A node that reads a child as a plain double
-(`strictlyRead`: everything except an operation's operands, the base of a whole power from 1, a negation's operand and an IF's arms)
-is #NUM! where that child was refused, checked before the node reads anything (an IF picks no arm from a refused
-condition), and so is a refused root. A quotient whose divisor's bound reaches 0 has no bound, so every later bound read through it is unbounded. Every answer is therefore the plain route's, which is
+(`readsRefusedChild`: everything except an operation's operands, the base of a whole power from 1, a negation's operand and an IF's arms)
+is #NUM! where that child was refused, checked in the order the node reads its children and before it reads anything else (an IF picks no arm from a
+refused condition; a power reads its base, then its exponent, and settles no exponent that is refused or an error), and so is a refused root. A quotient whose divisor's bound reaches 0 has no bound, so every later bound read through it is unbounded. Every answer is therefore the plain route's, which is
 main's, or #NUM!.
 
 Products and quotients skip their per-term check where the smallest nonzero coefficients of the two series multiply to
