@@ -15,8 +15,8 @@ const ROWS: StoredCellValue[][] = [[1], [""], [""]];
 /** The answer's error code, or the answer itself. */
 const shown = (answer: CellValue): CellValue => (isSpreadsheetErrorValue(answer) ? answer.code : answer);
 
-/** How many times RANDBETWEEN's handler runs while `formula` is calculated below `ROWS`, and its answer. */
-function drawsWhile(formula: string): { draws: number; answer: CellValue } {
+/** How many times RANDBETWEEN's handler runs during `run`, and what `run` answers. */
+function drawsDuring<T>(run: () => T): { draws: number; answer: T } {
   const definition = functionRegistry.get("RANDBETWEEN");
   assert.ok(definition);
   const draws = { count: 0 };
@@ -28,12 +28,19 @@ function drawsWhile(formula: string): { draws: number; answer: CellValue } {
     },
   });
   try {
-    const answer = shown(valueBelow(ROWS, formula));
+    const answer = run();
     return { draws: draws.count, answer };
   } finally {
     functionRegistry.register(definition);
   }
 }
+
+/** How many times RANDBETWEEN's handler runs while `formula` is calculated below `ROWS`, and its answer. */
+const drawsWhile = (formula: string): { draws: number; answer: CellValue } => drawsDuring(() => shown(valueBelow(ROWS, formula)));
+
+/** `levels` catchers nested in each other's first argument, each falling back to `fallback` beside `:`. */
+const nestedCatchers = (levels: number, fallback: string): string =>
+  `=${Array.from({ length: levels }).reduce<string>((inner) => `SUM(IFERROR(${inner}/0,${fallback}):A3)`, "RANDBETWEEN(1,1)")}`;
 
 describe("a catcher with a drawn first argument as a range end", () => {
   it("answers as the same draw bound by LET", () => {
@@ -59,21 +66,12 @@ describe("a catcher with a drawn first argument as a range end", () => {
     ].forEach(([formula = "", answer]) => assert.deepEqual(drawsWhile(formula), { draws: 1, answer }, formula));
   });
 
-  it("leaves a catcher lifted over a table to its own reading, answering as on main", () => {
-    [
-      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "#VALUE!"],
-      ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
-      ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2):A3)", "#VALUE!"],
-      ["=SUM(A3:IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2))", "#VALUE!"],
-      ["=SUM(IFERROR(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#VALUE!"],
-      ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#DIV/0!"],
-    ].forEach(([formula = "", answer]) => assert.equal(drawsWhile(formula).answer, answer, formula));
-  });
-
-  it("leaves a caught fallback of several cells holding an error to the call's own reading, its spill kept", () => {
-    const rows = [["=NA()"], [2], [3]];
-    ["=ISNA(IFERROR(RANDBETWEEN(1,1)/0,A1:A2):A3)", "=ISNA(A3:IFNA(RANDBETWEEN(1,1)*NA(),A1:A2))"].forEach((formula) =>
-      assert.deepEqual(spilledColumnBeside(formula, rows), [true, false], formula),
+  it("draws once however deep catchers nest", () => {
+    [1, 2, 3, 4].forEach((levels) =>
+      ["A1", "A1:A2"].forEach((fallback) => {
+        const formula = nestedCatchers(levels, fallback);
+        assert.equal(drawsWhile(formula).draws, 1, formula);
+      }),
     );
   });
 
@@ -93,5 +91,29 @@ describe("a catcher with a drawn first argument as a range end", () => {
       [`=FILTER(A1:A3,A1:A3>0,${fallback})`, 1, 0],
       [`=FILTER(A1:A3,A1:A3>5,${fallback})`, 1, 1],
     ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawsWhile(String(formula)), { draws, answer }, String(formula)));
+  });
+});
+
+describe("a catcher beside `:` left to its own reading, as on main", () => {
+  it("leaves a catcher lifted over a table to its own reading, answering as on main", () => {
+    [
+      ["=SUM(IFERROR(REDUCE(1,{1},RANDBETWEEN)/0,A2):A3)", "#VALUE!"],
+      ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
+      ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2):A3)", "#VALUE!"],
+      ["=SUM(A3:IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1:A2))", "#VALUE!"],
+      ["=SUM(IFERROR(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#VALUE!"],
+      ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#DIV/0!"],
+    ].forEach(([formula = "", answer]) => assert.equal(drawsWhile(formula).answer, answer, formula));
+  });
+
+  it("leaves a fallback of several cells to the call's own reading, its spill kept and its draw taken once", () => {
+    const rows = [["=NA()"], [2], [3]];
+    ["=ISNA(IFERROR(RANDBETWEEN(1,1)/0,A1:A2):A3)", "=ISNA(A3:IFNA(RANDBETWEEN(1,1)*NA(),A1:A2))"].forEach((formula) =>
+      assert.deepEqual(
+        drawsDuring(() => spilledColumnBeside(formula, rows)),
+        { draws: 1, answer: [true, false] },
+        formula,
+      ),
+    );
   });
 });

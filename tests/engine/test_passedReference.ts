@@ -114,12 +114,12 @@ describe("directlyPassed with a calculated first argument", () => {
   it("passes the second argument, a plain reference holding no error, when a drawn first argument is caught", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0,B2)", reader), "B2");
     assert.equal(directlyPassed("IFERROR(RAND()/0,A11)", reader), "A11");
-    assert.equal(directlyPassed("IFERROR(RAND()/0, B2:C3 )", reader), "B2:C3");
+    assert.equal(directlyPassed("IFERROR(RAND()/0, B2 )", reader), "B2");
   });
 
-  it("passes nothing for a first argument answering alike, or a fallback that is no plain reference", () => {
-    ["IFERROR(1/0,B2)", "IFNA(NA(),B2)", "IFERROR(RAND()/0,1)", "IFERROR(RAND()/0,Missing!A1)", "IFERROR(RAND()/0,B2,C3)"].forEach((text) =>
-      assert.equal(directlyPassed(text, reader), null, text),
+  it("passes nothing for a first argument answering alike, or a fallback that is no plain cell", () => {
+    ["IFERROR(1/0,B2)", "IFNA(NA(),B2)", "IFERROR(RAND()/0,1)", "IFERROR(RAND()/0,Missing!A1)", "IFERROR(RAND()/0,B2,C3)", "IFERROR(RAND()/0,B2:C3)"].forEach(
+      (text) => assert.equal(directlyPassed(text, reader), null, text),
     );
   });
 
