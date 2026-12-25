@@ -15,6 +15,8 @@ import { pairScaled } from "./pairScale";
 import type { NumericPairs } from "./numericPairs";
 import { sampleMean } from "./sampleMean";
 import { withinSignedUnitInterval } from "./unitInterval";
+import type { SparseCells } from "../sparseCells";
+import { firstErrorOf, keptPairs } from "../sparseProducts";
 
 const MIN_PAIRS = 2;
 const PERCENT_MAX = 1;
@@ -47,6 +49,14 @@ export function numericPairs(yValues: CellValue[], xValues: CellValue[]): Numeri
     return isRangeNumber(y) && x !== undefined && isRangeNumber(x) ? [{ y: toNumber(y), x: toNumber(x) }] : [];
   });
   return { ys: kept.map((pair) => pair.y), xs: kept.map((pair) => pair.x) };
+}
+
+/** `numericPairs` over two lists kept as their stored cells (sparseCells.ts): the first error cell in either list,
+ *  then #N/A for lists of different sizes; a place the first list does not keep is blank and makes no pair. */
+export function storedNumericPairs(first: SparseCells, second: SparseCells): NumericPairs | SpreadsheetError {
+  const failed = firstErrorOf([first, second]);
+  if (failed !== undefined) return failed;
+  return first.size === second.size ? numericPairs(...keptPairs(first, second)) : NA_ERROR;
 }
 
 export const sumOfCrossDeviations = ({ ys, xs }: NumericPairs): number => correctedSumOfProducts(deviationsFrom(ys, mean(ys)), deviationsFrom(xs, mean(xs)));
