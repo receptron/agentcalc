@@ -85,6 +85,9 @@ export interface EvaluatorContext {
   /** Only for a cell's own formula, never a part of it: evaluates a formula standing for the whole one (one
    *  element of it over arrays) the same way. Its presence makes the outermost `+`/`-` snap a cancellation (rootSnap.ts). */
   rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
+  /** The cell's own formula as handed to the evaluator, when no defined name or table was written into it; a part of it,
+   *  or a text rewritten from it, is told apart by not being this text. */
+  rootFormula?: string | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
   /** Attach a preferred number format to the formula's cell; see FunctionContext. */
