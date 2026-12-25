@@ -43,7 +43,7 @@ const levelHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(part)) return part;
   const horizon = horizonArg(args, context, 3);
   if (isSpreadsheetErrorValue(horizon)) return horizon;
-  const short = enoughPoints(points.values, leastPoints(trend));
+  const short = enoughPoints(points.values, leastPoints(trend), points.count);
   if (short) return short;
   const fit = fitLevel(trend, points.values);
   return isSpreadsheetErrorValue(fit) ? fit : levelAnswer(fit, trend, part, points, horizon);

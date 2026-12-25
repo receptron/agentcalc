@@ -59,9 +59,9 @@ function mkTable(result: MkResult): CellArray | SpreadsheetError {
 
 // MANNKENDALL.TEST(values, [variant], [alpha], [period])
 const mannKendallHandler: FunctionHandler = (args, context) => {
-  const points = pointsArg(args, context);
+  const points = pointsArg(args, context, MAX_TREND_POINTS);
   if (isSpreadsheetErrorValue(points)) return points;
-  if (points.values.length > MAX_TREND_POINTS) return NUM_ERROR;
+  if (points.count > MAX_TREND_POINTS) return NUM_ERROR;
   const variant = wordArg(args, context, VARIANT_AT, MK_VARIANTS, "original");
   if (isSpreadsheetErrorValue(variant)) return variant;
   const alpha = alphaArg(args, context);
