@@ -1,6 +1,7 @@
 /**
- * Recurrences whose plain steps can pass the largest number though their answer does not. The plain recurrence's
- * finite coefficients stand bit for bit. Where one is not finite, the series is also built with every factor's
+ * Recurrences whose plain steps can pass the largest number though their answer does not. In rangeKeptRecurrence the
+ * plain recurrence's finite coefficients stand bit for bit; lossKeptRecurrence may replace one after a step that lost
+ * digits below the normal numbers. Where one is not finite, the series is also built with every factor's
  * exponent carried apart and a bound on each coefficient's error, and a coefficient is taken from that route only where
  * its bound is within the limit: products that overflow while their sum does not have cancelled, and cancellation can
  * leave no digit standing. Pure.

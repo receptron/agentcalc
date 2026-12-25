@@ -85,8 +85,8 @@ describe("TAYLOR of LN whose recurrence underflows before its division by a₀ (
     assert.deepEqual(answer, [-230.16841008353333, 9.138405132905592e-151, -4.175522418655764e-301, 2995917418.2013297]);
   });
 
-  // Near the smallest normal, 2^−40 of x² would round onto the subnormal grid; the allowance stays exact. Every value the
-  // first's bound allows is not within 2^−40 of its plain −3.2765184060529756E−308, so the scaled value stands; the
+  // Near the smallest normal, 2^−40 of x² would round onto the subnormal grid; the allowance stays exact. Some values the
+  // first's bound allows lie beyond 2^−40 of its plain −3.2765184060529756E−308, so the scaled value stands; the
   // second's plain −2.6854031249975617E−308 is held (scaled −2.6854031250000004E−308).
   it("decides a coefficient near the smallest normal by its exact allowance", () => {
     assert.equal(spilledColumnBeside("=TAYLOR(LAMBDA(x,LN(0.0001+2.55989E-158*x)),0,2)", [[0]])[2], -3.27651840605e-308);
