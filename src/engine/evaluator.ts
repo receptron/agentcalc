@@ -76,7 +76,18 @@ import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
-import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
+import { drawsOrSamples, isDrawnTable } from "./drawnTable";
+import { shapedValueOf } from "./functions/let-lambda";
+import {
+  computedRangeError,
+  drawnTableReading,
+  drawsOnlyInRangeTables,
+  errorAtRangeArgument,
+  type DeferredReading,
+  type RangeReading,
+  namesMissingSheet,
+  readsFirstAt,
+} from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -94,6 +105,19 @@ import { withRangeChainsBoundedInEvaluatorForm, withSheetsWrittenInEvaluatorForm
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { besideRangeOperator, decidedRange, rangeAwaitsCall, type DecidedRange } from "./rangeOperandValues";
 import { withIsOmittedAnswered } from "./isOmittedAnswered";
+
+const isDrawnTableText = (inner: string): boolean => isDrawnTable(inner, (called) => functionRegistry.isBuiltIn(called));
+
+/** The deferred reading of the call `name`, written as `written` and `resolved` once its reference calls were: only for
+ *  the cell's own formula (a part of it may hold a rewrite of a draw), unchanged by that resolution, drawing in its range
+ *  places' drawn tables alone. */
+function deferredReadingOf(name: string, written: string, resolved: string, context: EvaluatorContext, reading: RangeReading): DeferredReading | undefined {
+  if (context.rootFormula?.trim() !== written.trim() || resolved.trim() !== written.trim()) return undefined;
+  const [, writtenName, argsStr] = written.trim().match(SIMPLE_CALL) ?? [];
+  if (writtenName?.toUpperCase() !== name || argsStr === undefined || closesBeforeEnd(argsStr)) return undefined;
+  const drawsOnlyInTables = drawsOnlyInRangeTables(name, parseFunctionArgs(argsStr), drawsOrSamples, isDrawnTableText);
+  return drawsOnlyInTables ? drawnTableReading(reading, isDrawnTableText, (inner) => shapedValueOf(inner, { ...context, functionName: name })) : undefined;
+}
 
 // Calls taken element by element with an argument every element reads alike written once as calculated.
 const OVER_ARRAY_CALLS: Readonly<Record<string, (call: LiftedCall) => string | null>> = { MATCH: matchCallOverArray, INDEX: indexCallOverArray };
@@ -341,6 +365,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
             readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
         ),
+        deferredReadingOf(normalizedFuncName, inlined, resolved, context, reading),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);

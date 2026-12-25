@@ -347,7 +347,12 @@ function openSheet(
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = answeredAheadOfMissingOperand(missingSheetOperand(source, sheetNames), () =>
         withCellHolding(cellMayHoldDecisions(resolved, internalLiterals(written), sheetNames), () =>
-          evaluateAnswer(withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))), { row, col }, arrayRanges.has(positionKey)),
+          evaluateAnswer(
+            withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
+            { row, col },
+            arrayRanges.has(positionKey),
+            resolved === source,
+          ),
         ),
       );
       const result = placedAnswer(value, { row, col }, formulaText, loopReads.length > loopReadsAtStart, refusal);
