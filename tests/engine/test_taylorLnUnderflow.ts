@@ -63,23 +63,34 @@ describe("TAYLOR of LN whose recurrence underflows before its division by a₀ (
     assert.equal(scaledLnSeries([1e-100, Number.POSITIVE_INFINITY]), null);
   });
 
-  // Where no step loses digits the plain coefficients stand, though the scaled route would round x² of the second to
-  // −5E−211 and the third's x³, a cancellation to 0, has no scaled series at all.
+  // Where no step loses digits the plain coefficients stand: the third's x², 2^−1031 less an exact 2^−1030/2, is an exact
+  // 0, and the fourth's x³, a cancellation to 0, has no scaled series at all.
   it("keeps the plain recurrence where no step loses digits", () => {
     assert.deepEqual(lnSeries([1, 1, 0, 0]), [0, 1, -0.5, 0.3333333333333333]);
     assert.deepEqual(lnSeries([1e-100, 1, 0]), [-230.25850929940458, 1e100, -5e199]);
-    assert.equal(lnSeries([1e-100, 1e-205, 0])?.[2], -5.0000000000002315e-211);
+    assert.deepEqual(lnSeries([1, 2 ** -515, 2 ** -1031]), [0, 2 ** -515, 0]);
+    assert.equal(scaledLnSeries([1, 2 ** -515, 2 ** -1031]), null);
     assert.deepEqual(lnSeries([3, 3, 1, 0]), [1.0986122886681096, 1, -0.16666666666666666, 0]);
     assert.equal(scaledLnSeries([3, 3, 1, 0]), null);
     assert.equal(lnSeries([0, 1]), null);
     assert.equal(lnSeries([-1, 1]), null);
   });
 
-  // After x²'s loss, x³'s plain value, 2995917418.2013297, is held within 2^−40 by every value its bound allows, so it
-  // stands where the scaled route would round to 2995917418.20133.
-  it("keeps a later plain coefficient its bound holds after a loss", () => {
+  // Each plain value below is held within 2^−40 by every value its bound allows, so it stands where the scaled route
+  // would round otherwise: x², after its own product 1E−310 and that product's half lost digits, is
+  // −5.0000000000002315E−211 (scaled −5E−211); x³, after x²'s loss, is 2995917418.2013297 (scaled 2995917418.20133).
+  it("keeps a plain coefficient its bound holds after a loss", () => {
+    assert.equal(lnSeries([1e-100, 1e-205, 0])?.[2], -5.0000000000002315e-211);
     const answer = lnSeries([1.0942828485456369e-100, 1e-250, 0, 3.278381046396841e-91]);
     assert.deepEqual(answer, [-230.16841008353333, 9.138405132905592e-151, -4.175522418655764e-301, 2995917418.2013297]);
+  });
+
+  // Near the smallest normal, 2^−40 of x² would round onto the subnormal grid; the allowance stays exact. Every value the
+  // first's bound allows is not within 2^−40 of its plain −3.2765184060529756E−308, so the scaled value stands; the
+  // second's plain −2.6854031249975617E−308 is held (scaled −2.6854031250000004E−308).
+  it("decides a coefficient near the smallest normal by its exact allowance", () => {
+    assert.equal(spilledColumnBeside("=TAYLOR(LAMBDA(x,LN(0.0001+2.55989E-158*x)),0,2)", [[0]])[2], -3.27651840605e-308);
+    assert.equal(spilledColumnBeside("=TAYLOR(LAMBDA(x,LN(0.0001+2.3175E-158*x)),0,2)", [[0]])[2], -2.6854031249975617e-308);
   });
 
   // The plain x², −3.1515561799971333E−212, is within 2^−40 of some value its bound allows but not of every one: the

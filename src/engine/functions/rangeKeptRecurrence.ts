@@ -46,7 +46,8 @@ const HALF_SMALLEST_POWER = -1075;
 const SMALLEST_POWER = -1074;
 const SMALLEST_STEP = 2 ** SMALLEST_POWER;
 // A normal plain coefficient is refused where the bound shows it farther than this, relatively, from the truth.
-const PLAIN_KEPT_LIMIT = 2 ** -40;
+const PLAIN_KEPT_POWER = -40;
+const PLAIN_KEPT_LIMIT = 2 ** PLAIN_KEPT_POWER;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 // What a step answers for input outside the supported form: no bound at all, so nothing is vouched for.
 export const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
@@ -230,7 +231,8 @@ export function lossKeptRecurrence(plain: readonly number[], terms: ScaledTerms,
 function boundHoldsPlain(plainCoefficient: number, bounded: Bounded): boolean {
   if (!Number.isFinite(plainCoefficient)) return false;
   const size = Math.abs(plainCoefficient);
-  if (size >= SMALLEST_NORMAL) return reachBeyond(plainCoefficient, bounded, 1, [PLAIN_KEPT_LIMIT * size, 0]) <= 0;
+  // Scaled, not multiplied out: near the smallest normal, 2^−40 of it would round onto the subnormal grid.
+  if (size >= SMALLEST_NORMAL) return reachBeyond(plainCoefficient, bounded, 1, [size, PLAIN_KEPT_POWER]) <= 0;
   // In units of the grid's step: size / SMALLEST_STEP is whole and below 2^52, so this sum is exact.
   const allowance: Piece = [(size / SMALLEST_STEP) * PLAIN_KEPT_LIMIT + 1, SMALLEST_POWER];
   return boundKeepsPlain(plainCoefficient, bounded) && reachBeyond(plainCoefficient, bounded, 1, allowance) <= 0;
