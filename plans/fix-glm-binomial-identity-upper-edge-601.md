@@ -13,12 +13,13 @@ all their trials at a constant column, the fit's verdict turned on the rounding 
 Following Codex's design consult on #601:
 
 - `src/engine/functions/glm-complement-math.ts`, pure: `failureSide` finds the design's constant column
-  (`constantEntry`, so a constant x without `const` counts) and, where the smallest failure share above 0 (from the
-  counts) is below the smallest success share above 0, every row's trials are at most 2^53 and its trials less its successes is
-  exact (`twoSum`), gives the failure shares; ties, a complement that would round, or trials past the doubles'
-  integers (where one ulp of a share near ½, coarser among the failures, can be many standard errors) keep the
-  successes. `successCoefficients`
-  maps the failures' coefficients back: the constant column's 1/entry less its coefficient, every other negated.
+  (`constantEntry`, so a constant x without `const` counts) and gives the failure shares (from the counts) where every
+  row has successes, the smallest failure share above 0 is below the smallest success share, every row's trials are
+  at most 2^53, and its trials less its successes is exact (`twoSum`). Everything else keeps the successes: ties, a
+  row without successes (its fitted mean can sit near 0, which reflection puts near 1), a complement that would
+  round, and trials past the doubles' integers (where one ulp of a share near ½, coarser among the failures, can be
+  many standard errors). `successCoefficients` maps the failures' coefficients back: the constant column's 1/entry
+  less its coefficient, every other negated.
 - `glm.ts` fits the chosen side for binomial + identity, takes the summary rows from that fit (log-likelihood,
   deviance and Pearson χ² are the same either way), and maps only the coefficients; the covariance is unchanged by
   the reflection, and z, p and the intervals are recomputed from the mapped coefficients.
@@ -26,21 +27,27 @@ Following Codex's design consult on #601:
 ## Verification
 
 - `tests/tools/generate_glm_upper_edge_reference.py` solves #601's rows at high precision and writes the coefficients and
-  standard errors of both orientations; `test_glmUnits.ts` compares both orientations against it at every edge scale.
-  The constant-column case is checked against its closed form, share (T − 1)/T and standard error √((1 − 1/T)/3)/T
-  times the units, at several scales. Both are red on main.
-- `test_glmComplement.ts` covers `failureSide` (chosen, kept on ties and nearer-none, no constant column, a constant
-  column anywhere, missing trials, no rows) and `successCoefficients`.
-- Why above 0: a share p keeps 1 − p to a relative ε·p/(1 − p), worst at the largest p short of 1, and a failure
-  share likewise; the side whose worst is smaller is fitted, and shares of exactly 0 or 1 round nothing.
+  standard errors of both orientations; `test_glmFailureSide.ts` compares both orientations against it at every edge
+  scale. The constant-column case is checked against its closed form, share (T − 1)/T and standard error
+  √((1 − 1/T)/3)/T times the units, at several scales. Both are red on main.
+- `test_glmFailureSide.ts` also checks a reflected fit against its failures fitted as successes (the same summary rows,
+  the slope negated, the constant's z and interval recomputed), and pins Codex's kept-successes cases: a contrast
+  rounded away among the failures, trials past 2^53, rows near none beside a row of all successes, and rows without
+  successes beside rows of 9 in 16 (z against its closed form).
+- `test_glmComplement.ts` covers `failureSide` (chosen, kept on ties, rows without successes, nearer-none, inexact
+  complements, trials past 2^53, no constant column, a constant column anywhere, missing trials, no rows) and
+  `successCoefficients`.
+- Why the smallest shares: a share p keeps 1 − p to a relative ε·p/(1 − p), worst at the largest p short of 1, and a
+  failure share likewise; the side whose worst is smaller is fitted. A failure share of 0 rounds nothing and does not
+  count.
 - Mutations that each go red: ties fitted on the failures; the constant's entry ignored; failure shares taken as
-  1 − share; the exactness check dropped; the trials cap dropped; shares of 0 counted (Codex's rows with trials far past 2^53, whose
-  Pearson χ² and contrast it erased).
+  1 − share; the exactness check dropped; the trials cap dropped; failure shares of 0 counted; rows without successes
+  allowed; the summary rows taken from the successes with the failures' fit.
 
 ## Not in scope
 
-- The switch needs a constant column and an observed failure share strictly below every success share; a fitted
-  mean near 1 alone does not trigger it.
+- The switch needs a constant column, successes in every row, and an observed failure share above 0 strictly below
+  every success share; a fitted mean near 1 alone does not trigger it.
 
 - Rows near both edges, and a fitted mean near 1 with no observed share there: the side chosen from the observed shares
   does not certify the fitted tail (#677).

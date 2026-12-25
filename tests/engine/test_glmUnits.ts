@@ -1,7 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { referenceCases } from "./referenceFixture.ts";
 import {
   CORRECTION_SHARE,
   correctionAccepted,
@@ -23,10 +22,6 @@ const STRATA_OUTCOMES = [0, 0, 1, 1, 1, 0];
 const COUNTS = [1, 2, 1, 3, 4, 5];
 const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
-const Z_COLUMN = 3;
-// Codex's pairs of rows a few successes in 2^53 each, beside one row of all successes: their slope's z is about −4.73.
-const REPLICATED_PAIRS = 512;
-const REPLICATED_Z = 4.5;
 const SLOPE_ROW_WITH_CONSTANT = 2;
 const SLOPE_ROW_ALONE = 1;
 const BINOMIAL_TRIALS = [4, 16];
@@ -82,9 +77,6 @@ const STATIONARY_SHARE = 1e-10;
 const BOTH_OUTCOME_SUCCESSES = [1e8, 9e8, 999999999];
 // Its last mean is 1e-9 below 1, so 1 − μ, and the standard errors through it, carry rounding of eps / 1e-9.
 const NEAR_EDGE_ERROR_TOLERANCE = 1e-7;
-// Three rows one success short of these trials, at a constant column: the share's 1 − μ is 1/T, about 8 ulps of 1.
-const NEAR_EDGE_TRIALS = 1.1e15;
-const CONSTANT_COLUMN_SCALES = [1, 3, 1e12];
 // Codex's outcomes over x = 0…4: the residual [1, −2, 1, 0, 0] is orthogonal to both columns, so least squares fits
 // an intercept of exactly 0, a slope of 2, and a scale of 6 / 3.
 const ZERO_INTERCEPT_OUTCOMES = [1, 0, 5, 6, 8];
@@ -121,23 +113,6 @@ const INVERSE_ERROR_FACTOR = 4 * Math.sqrt(3);
 /** The #511 strata: x = −s in the first three rows, +s in the last three. */
 const strata = (scale: number): number[][] => STRATA_OUTCOMES.map((y, row) => [y, row < STRATA_OUTCOMES.length / 2 ? -scale : scale]);
 const countLine = (scale: number): number[][] => COUNTS.map((y, row) => [y, (row + 1) * scale]);
-
-// One failure in 1e15 trials beside two interior rows (tests/tools/generate_glm_upper_edge_reference.py).
-interface UpperEdgeCase {
-  successes: number[];
-  trials: number;
-  xs: number[];
-  coefficients: number[];
-  failureCoefficients: number[];
-  standardErrors: number[];
-}
-
-const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
-const isUpperEdgeCase = (value: unknown): value is UpperEdgeCase =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof Reflect.get(value, "trials") === "number" &&
-  ["successes", "xs", "coefficients", "failureCoefficients", "standardErrors"].every((key) => isNumberList(Reflect.get(value, key)));
 
 const numberAt = (table: CellValue[][], row: number, column: number): number => {
   const value = table[row]?.[column];
@@ -392,75 +367,6 @@ describe("GLM's slow or edge-side fits in any units", () => {
       const [slope, error] = scaledSlope(formula, rowsAt, SLOPE_ROW_WITH_CONSTANT, scale);
       assert.ok(isNear(slope, unitSlope) && isNear(error, unitError, NEAR_EDGE_ERROR_TOLERANCE), `at ${scale}: ${slope}, ${error}`);
     });
-  });
-});
-
-describe("GLM's binomial identity fit near all its trials, taken on its failures", () => {
-  it("answers an upper-edge fit as mpmath does in any units, in either orientation", () => {
-    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)';
-    referenceCases("glm-upper-edge-reference.json", isUpperEdgeCase).forEach(({ successes, trials, xs, coefficients, failureCoefficients, standardErrors }) =>
-      [false, true].forEach((complement) => {
-        const [constant = 0, slope = 0] = complement ? failureCoefficients : coefficients;
-        EDGE_SCALES.forEach((scale) => {
-          const table = spilledBeside(
-            formula,
-            successes.map((y, row) => [complement ? trials - y : y, (xs[row] ?? 0) * scale, trials]),
-          );
-          const expected = [constant, slope / scale, standardErrors[0] ?? 0, (standardErrors[1] ?? 0) / Math.abs(scale)];
-          const answers = [
-            numberAt(table, 1, COEFFICIENT_COLUMN),
-            numberAt(table, 2, COEFFICIENT_COLUMN),
-            numberAt(table, 1, ERROR_COLUMN),
-            numberAt(table, 2, ERROR_COLUMN),
-          ];
-          answers.forEach((answer, at) =>
-            assert.ok(isNear(answer, expected[at] ?? 0, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${answer} against ${expected[at]}`),
-          );
-        });
-      }),
-    );
-  });
-
-  it("answers a constant column's share and standard error near all the trials in any units", () => {
-    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",FALSE,,,C1:C3)';
-    const expected = Math.sqrt((1 - 1 / NEAR_EDGE_TRIALS) / 3) / NEAR_EDGE_TRIALS;
-    CONSTANT_COLUMN_SCALES.forEach((scale) => {
-      const table = spilledBeside(
-        formula,
-        [0, 1, 2].map(() => [NEAR_EDGE_TRIALS - 1, scale, NEAR_EDGE_TRIALS]),
-      );
-      const [share, error] = [numberAt(table, 1, COEFFICIENT_COLUMN) * scale, numberAt(table, 1, ERROR_COLUMN) * scale];
-      assert.ok(isNear(share, 1 - 1 / NEAR_EDGE_TRIALS, SETTLED_TOLERANCE), `at ${scale}: share ${share}`);
-      assert.ok(isNear(error, expected, SETTLED_TOLERANCE), `at ${scale}: ${error} against ${expected}`);
-    });
-  });
-});
-
-describe("GLM's binomial identity fit kept on its successes", () => {
-  it("keeps the successes where the failures would round away a difference between rows", () => {
-    const [trials, apart] = [2 ** 120, 2 ** -54];
-    const grouped = [0.25 + apart, 0.25 - apart, 0.875, 0.875].map((share, row) => [share * trials, row < 2 ? 0 : 1, trials]);
-    const pearson = spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', grouped).find((row) => row[0] === "Pearson chi2")?.[1];
-    assert.equal(pearson, (2 * trials * apart ** 2) / (0.25 * 0.75));
-    const contrast = [
-      [0.25 - apart, -1],
-      [0.25 + apart, 1],
-    ].map(([share = 0, x = 0]) => [share * 2 ** 112, x, 2 ** 112]);
-    const slopeZ = numberAt(spilledBeside('=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', [...contrast, [1, 0, 1]]), 2, Z_COLUMN);
-    assert.ok(slopeZ > 1, `${slopeZ}`);
-    const thirds = 1.5 * 2 ** 112;
-    const rounded = [0.625, 0.625 - 2 ** -53].map((share, row) => [share * 2 ** 112, row === 0 ? -1 : 1, thirds]);
-    const roundedZ = numberAt(spilledBeside('=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', [...rounded, [1, 0, 1]]), 2, Z_COLUMN);
-    assert.ok(roundedZ < -1, `${roundedZ}`);
-    const [large, smaller] = [61 * 2 ** 47, 60 * 2 ** 47];
-    const nearNone = Array.from({ length: REPLICATED_PAIRS }, () => [
-      [9, 0, large],
-      [8, 1, smaller],
-    ]).flat();
-    const rows = [...nearNone, [1, 0, 1]];
-    const range = `A1:A${rows.length},B1:B${rows.length},"binomial","identity",,,,C1:C${rows.length}`;
-    const nearNoneZ = numberAt(spilledBeside(`=GLM(${range})`, rows), 2, Z_COLUMN);
-    assert.ok(nearNoneZ < -REPLICATED_Z, `${nearNoneZ}`);
   });
 });
 

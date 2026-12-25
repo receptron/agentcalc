@@ -32,10 +32,14 @@ describe("the side a binomial identity fit is taken on", () => {
     assert.equal(failureSide([2 ** 111, trials - 2 ** 60, trials - 2 ** 60], [trials, trials, trials], [ONES, XS]), null);
   });
 
-  it("compares only shares above 0, so a row of all successes beside rows near none keeps the successes", () => {
+  it("leaves out failure shares of 0, so a row of all successes beside rows near none keeps the successes", () => {
     const trials = 61 * 2 ** 47;
     assert.equal(failureSide([9, 8, 1], [trials, trials, 1], [ONES, XS]), null);
-    assert.notEqual(failureSide([0, TRIALS - 1, 3e14], [TRIALS, TRIALS, TRIALS], [ONES, XS]), null);
+  });
+
+  it("keeps the successes where some row has none, whose fitted mean can sit near 0", () => {
+    assert.equal(failureSide([0, TRIALS - 1, 3e14], [TRIALS, TRIALS, TRIALS], [ONES, XS]), null);
+    assert.notEqual(failureSide([2, TRIALS - 1, 3e14], [TRIALS, TRIALS, TRIALS], [ONES, XS]), null);
   });
 
   it("keeps the successes where the design has no constant column", () => {

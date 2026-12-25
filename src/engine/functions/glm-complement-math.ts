@@ -2,7 +2,7 @@
  * A binomial identity fit with a constant column, fitted on its failures where that rounds its shares' distances to
  * the far edge less: a share p keeps 1 − p to a relative ε·p/(1 − p), worst at the largest p short of 1, and a failure
  * share likewise. So the failures are fitted where the smallest failure share above 0 is below the smallest success
- * share above 0; shares of exactly 0 or 1 round nothing. Their fit is the same model reflected, μ′ = 1 − μ, so its
+ * share, and no row is without successes: such a row's fitted mean can sit near 0, which reflection puts near 1. Their fit is the same model reflected, μ′ = 1 − μ, so its
  * covariance is the successes' and only the coefficients map back. It is taken only where every row's trials are at
  * most 2^53 and its failures are its trials less its successes exactly. Pure.
  */
@@ -23,9 +23,9 @@ const MOST_TRIALS = 2 ** 53;
  *  successes exact. */
 const exactlyComplemented = (trials: number, successes: number): boolean => trials <= MOST_TRIALS && twoSum(trials, -successes)[1] === 0;
 
-/** The failure shares, from the counts, and the constant column to map back through, where the smallest failure share
- *  above 0 is below the smallest success share above 0 and every row's failures may stand for its successes; null
- *  where the successes are fitted as they are (ties included). */
+/** The failure shares, from the counts, and the constant column to map back through, where every row has successes,
+ *  the smallest failure share above 0 is below the smallest success share, and every row's failures may stand for its
+ *  successes; null where the successes are fitted as they are (ties included). */
 export function failureSide(
   successes: readonly number[],
   trials: readonly number[],
@@ -34,7 +34,7 @@ export function failureSide(
   const constant = constantEntry(design);
   if (constant === null) return null;
   const trialsAt = (row: number): number => trials[row] ?? 1;
-  if (!successes.every((count, row) => exactlyComplemented(trialsAt(row), count))) return null;
+  if (!successes.every((count, row) => count > 0 && exactlyComplemented(trialsAt(row), count))) return null;
   const failures = successes.map((count, row) => (trialsAt(row) - count) / trialsAt(row));
   const smallestAbove0 = (shares: readonly number[]): number => shares.reduce((least, share) => (share > 0 ? Math.min(least, share) : least), Infinity);
   const nearestNone = smallestAbove0(successes.map((count, row) => count / trialsAt(row)));
