@@ -49,6 +49,27 @@ describe("INDEX over a union with an array of positions and an area that draws",
   });
 });
 
+describe("INDEX over a union with a position written as a range, read as a reference, and an area that draws", () => {
+  const rows = `INDEX(${UNION},A1:A2,1,${DRAWN_AREA})`;
+  it("AGGREGATE's k picks every element from the area its reference reading drew", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue[][]])[] = [
+      [`=AGGREGATE(14,4,A1:A4,${rows})`, [HIGH, LOW], [[2], [1]]],
+      [`=AGGREGATE(14,4,A1:A4,${rows})`, [LOW, HIGH], [[4], [3]]],
+      [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},1,B1:B2,${DRAWN_AREA}))`, [HIGH, LOW], [[2], [2]]],
+      [`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},A1:A2,1,IF(RAND()<0.5,1,3)))`, [HIGH, LOW], [["#VALUE!"], ["#VALUE!"]]],
+    ];
+    cases.forEach(([formula, draws, answer]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: 1 }, formula));
+  });
+  it("leaves another occurrence to draw its own", () => {
+    const k = `AGGREGATE(14,4,A1:A4,${rows})`;
+    assert.deepEqual(drawnBelow(`=${k}+${k}*10`, [HIGH, LOW]), { answer: [[42], [31]], draws: 2 });
+  });
+  it("keeps an area written as a plain number, and a position written as one cell, as before", () => {
+    assert.deepEqual(drawnBelow(`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},A1:A2,1,2))`, []), { answer: [[2], [1]], draws: 0 });
+    assert.deepEqual(drawnBelow(`=AGGREGATE(14,4,A1:A4,INDEX(${UNION},A1,1,${DRAWN_AREA}))`, [HIGH, LOW]), { answer: [[2]], draws: 1 });
+  });
+});
+
 describe("INDEX over a union with an array of positions, read as a reference, and an area that draws", () => {
   const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
   it("each reference reader draws the area once", () => {
