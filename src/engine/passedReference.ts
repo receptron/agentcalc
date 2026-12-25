@@ -5,7 +5,8 @@
  * - IFERROR or IFNA of two arguments whose first is a plain cell: that cell when the call does not catch its value
  *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
  *   plain reference whose cells hold no error.
- * - IFERROR or IFNA of two arguments whose first draws and whose second is a plain reference: the first is calculated
+ * - IFERROR or IFNA of two arguments whose first may answer anew (a draw, a clock read or a function the engine does
+ *   not know) and whose second is a plain reference, in no argument read only when needed: the first is calculated
  *   once, ahead, as a choosing call's drawn deciding argument is (unionCalls.ts); where the call catches its one value,
  *   the second when its cells hold no error; else the error the range end then answers (the call's own error, else
  *   #VALUE!), so the draw is not taken again.
@@ -13,7 +14,7 @@
  *   when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
  * Anything else, a nest included, passes nothing here and is read as on main: nothing but plain references and a
- * first argument that draws is evaluated, so no other call inside is read ahead.
+ * first argument that may answer anew is evaluated, so no other call inside is read ahead.
  * Pure: evaluation, LET's argument count, whether a text answers alike and the sheet check are injected.
  */
 
@@ -32,8 +33,11 @@ export interface PassingReader {
   evaluateKeepingTables: Evaluate;
   takesLetArguments: TakesLetArguments;
   namesMissingSheet: (text: string) => boolean;
-  /** Whether `text` answers alike however often it is calculated: it draws nothing. */
+  /** Whether `text` answers alike however often it is calculated: no draw, clock read or unknown function. */
   answersAlike: (text: string) => boolean;
+  /** Whether a first argument that may answer anew can be calculated ahead here: the call stands in no argument read
+   *  only when needed (pieceByPieceCalls.ts), so taking it is no draw a skipped argument would not take. */
+  readsAnewAhead: boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -74,14 +78,16 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
   return isPlainReference(second) ? settled(second, reader) : null;
 }
 
-/** For a first argument that draws, calculated once: the second, a plain reference whose cells hold no error, when the
- *  call catches its one value; else the error code the range end answers. Null for one answering alike, left to the
- *  call's own reading, since reading it ahead too would multiply the cost of a nest of catchers. */
+/** For a first argument that may answer anew, calculated once: the second, a plain reference whose cells hold no
+ *  error, when the call catches its one value; else the error code the range end answers. Null where it may not be read
+ *  ahead, and for one answering alike, left to the call's own reading: reading that ahead too would multiply the cost
+ *  of a nest of catchers. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
-  if (reader.answersAlike(first)) return null;
+  if (!reader.readsAnewAhead || reader.answersAlike(first)) return null;
   const value = reader.evaluateKeepingTables(first);
-  const caught = value !== null && !isCellArray(value) && catches(name, value);
-  return (caught ? settled(second, reader) : null) ?? endErrorCode(caught ? reader.evaluateKeepingTables(second) : value);
+  if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
+  const fallback = reader.evaluateKeepingTables(second);
+  return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
 }
 
 /** The error a range end answering `value` fails with: its own error where it is one, else #VALUE!. */

@@ -48,12 +48,19 @@ const caughtEvaluate =
     }
   };
 
+/** What may be read ahead of a choosing call: an OFFSET or INDIRECT it chooses (`calls`), and a catcher's first
+ *  argument that may answer anew (`anew`, passedReference.ts). */
+interface ReadAhead {
+  calls: boolean;
+  anew: boolean;
+}
+
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
- *  that INDEX answers; null when it chooses no single cell. An OFFSET or INDIRECT is read only `whereCallsReadAhead`. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, whereCallsReadAhead: boolean): string | null {
-  const answer = passedThrough(text, passingReader(context), evaluate);
+ *  that INDEX or a catcher answers; null when it chooses no single cell. What is read ahead is as `ahead` permits. */
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext, ahead: ReadAhead): string | null {
+  const answer = passedThrough(text, passingReader(context, ahead.anew), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const called = whereCallsReadAhead ? calledReferenceAhead(chosen, context) : null;
+  const called = ahead.calls ? calledReferenceAhead(chosen, context) : null;
   const cell = indexCallReference(chosen, context, "area") ?? called ?? chosen;
   return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
 }
@@ -84,7 +91,8 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const cell = chosenCell(call, caughtEvaluate(context), context, readsChosenCallAhead(text, blanked, start, close));
+  const ahead = { calls: readsChosenCallAhead(text, blanked, start, close), anew: heldBackPositions(blanked)[start] !== true };
+  const cell = chosenCell(call, caughtEvaluate(context), context, ahead);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 

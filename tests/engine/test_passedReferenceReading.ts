@@ -45,6 +45,7 @@ function recordingReader(): { reader: PassingReader; evaluated: string[] } {
     takesLetArguments: takes,
     namesMissingSheet: () => false,
     answersAlike: (text) => !text.includes("RAND"),
+    readsAnewAhead: true,
   };
   return { reader, evaluated };
 }

@@ -92,11 +92,12 @@ function takesLetArguments(count: number): boolean {
 }
 
 /** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
-const passingReader = (context: EvaluatorContext): PassingReader => ({
+const passingReader = (context: EvaluatorContext, readsAnewAhead: boolean): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   takesLetArguments,
   namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
   answersAlike: (text) => answersAlikeReadAhead(text, blankedLiterals(text)),
+  readsAnewAhead,
 });
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved

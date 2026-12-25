@@ -1,5 +1,6 @@
 // An IFERROR or IFNA whose first argument draws, written beside `:`, is the plain reference it falls back to where it
-// catches that argument's value, read from one calculation of it, as the same draw bound by LET is (#689).
+// catches that argument's value, read from one calculation of it, as the same draw bound by LET is (#689); in an
+// argument read only when needed, it draws only where that argument is read.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -58,5 +59,15 @@ describe("a catcher with a drawn first argument as a range end", () => {
       ["=SUM(IFNA(RANDBETWEEN(1,1)/0,A2):A3)", "#DIV/0!"],
       ["=SUM(IFERROR(SEQUENCE(2)*RANDBETWEEN(1,1)/0,A2):A3)", "#VALUE!"],
     ].forEach(([formula = "", answer]) => assert.deepEqual(drawsWhile(formula), { draws: 1, answer }, formula));
+  });
+
+  it("draws in an argument read only when needed only where that argument is read", () => {
+    const fallback = "SUM(IFERROR(RANDBETWEEN(1,1)/0,A1):A3)";
+    [
+      [`=XLOOKUP(1,A1:A3,A1:A3,${fallback})`, 1, 0],
+      [`=XLOOKUP(9,A1:A3,A1:A3,${fallback})`, 1, 1],
+      [`=FILTER(A1:A3,A1:A3>0,${fallback})`, 1, 0],
+      [`=FILTER(A1:A3,A1:A3>5,${fallback})`, 1, 1],
+    ].forEach(([formula = "", answer, draws]) => assert.deepEqual(drawsWhile(String(formula)), { draws, answer }, String(formula)));
   });
 });

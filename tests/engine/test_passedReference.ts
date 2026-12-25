@@ -51,6 +51,7 @@ const STUB_READER: PassingReader = {
   takesLetArguments: takes,
   namesMissingSheet: (text) => text.startsWith("Missing!"),
   answersAlike: (text) => !text.includes("RAND"),
+  readsAnewAhead: true,
 };
 const chooserValue = (text: string): FormulaValue => (text === "TRUE" ? true : 0);
 
@@ -127,6 +128,18 @@ describe("directlyPassed with a calculated first argument", () => {
     assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", reader), "#N/A");
     assert.equal(directlyPassed("IFERROR(RAND()/0,F8)", reader), "#DIV/0!");
     assert.equal(directlyPassed("IFERROR(RANDARRAY(2)/0,B2)", reader), "#VALUE!");
+  });
+
+  it("passes nothing where the call stands in an argument read only when needed", () => {
+    const heldBack = { ...reader, readsAnewAhead: false };
+    ["IFERROR(RAND()/0,B2)", "IFNA(RAND()/0,B2)", "IFERROR(RAND(),B2)"].forEach((text) => assert.equal(directlyPassed(text, heldBack), null, text));
+  });
+
+  it("reads the fallback once, an erroneous one included", () => {
+    const read: string[] = [];
+    const recording = { ...reader, evaluateKeepingTables: (text: string) => (read.push(text.trim()), stubEvaluate(text)) };
+    assert.equal(directlyPassed("IFERROR(RAND()/0,E8)", recording), "#N/A");
+    assert.deepEqual(read, ["RAND()/0", "E8"]);
   });
 });
 
