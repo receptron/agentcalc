@@ -152,6 +152,20 @@ function isHandedToHelper(tokens: readonly FormulaToken[], at: number, enclosing
   return enclosing.place === callbackPlace || (enclosing.callee === "MAP" && enclosing.place > callbackPlace);
 }
 
+const DRAWS = /^(?:RAND|RANDBETWEEN|RANDARRAY)$/i;
+
+/** The offsets in `text` of each drawing function handed by name to a helper that calls it, as its whole callback
+ *  argument (`REDUCE(1,{100},RANDBETWEEN)`); a name standing anywhere else is a value, not a draw. */
+export function handedDrawStarts(text: string): Set<number> {
+  const tokens = evaluatorFormTokens(text);
+  const starts = tokens.reduce<number[]>((offsets, { text: piece }, at) => (offsets.push((offsets[at] ?? 0) + piece.length), offsets), [0]);
+  const spoken = tokens.flatMap((token, at) => (isSpace(token) ? [] : [{ token, start: starts[at] ?? 0 }]));
+  const spokenTokens = spoken.map(({ token }) => token);
+  const callees = enclosingCalls(spokenTokens);
+  const handed = spoken.filter(({ token }, at) => token.kind === "word" && DRAWS.test(token.text) && isHandedToHelper(spokenTokens, at, callees[at]));
+  return new Set(handed.map(({ start }) => start));
+}
+
 // The registry folds case past ASCII (`ABſ` finds ABS) where the evaluator calls no such name.
 const ASCII_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 
