@@ -47,7 +47,7 @@ import { finiteAnswer } from "./finiteAnswer";
 import { argumentArrayOperands, arrayOperands } from "./arrayExpression";
 import { matchCallOverArray, type LiftedCall } from "./arrayMatchType";
 import { indexCallOverArray } from "./arrayIndexArea";
-import { keepsReadAhead, readAheadKey, takeReadAhead } from "./readAheadValues";
+import { enterReadAheadArgument, keepsReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
 import { isSoleRangeReference } from "./spillCandidate";
 import { numberFromText } from "./numericCoercion";
 import { topLevelGroups } from "./concatPrecedence";
@@ -75,7 +75,7 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
 import { drawsOrSamples, isDrawnTable } from "./drawnTable";
@@ -547,14 +547,26 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         searchIndex = funcStartIndex + blankCell.length;
         continue;
       }
-      const operandReference = besideRangeOperator(expr, funcStartIndex, argsEndIndex) ? calledReference(fullMatch, context) : null;
+      const beside = besideRangeOperator(expr, funcStartIndex, argsEndIndex);
+      // An INDEX taken element by element is read for its reference and calculated in one scope, so its area is drawn
+      // once; read inline, as OFFSET's base is, so a chain of cells costs no more stack than it did.
+      const lifted = beside ? liftedIndexCall(fullMatch) : null;
+      const read: { reference?: string | null; value?: { result: CellValue } } = {};
+      if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+      try {
+        read.reference = beside ? calledReference(fullMatch, context) : null;
+        if (lifted !== null && read.reference === null) read.value = { result: callValue(expr, fullMatch, funcStartIndex, context) };
+      } finally {
+        if (lifted !== null) leaveReadAheadArgument();
+      }
+      const { reference: operandReference = null } = read;
       // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
       if (operandReference !== null)
         return evaluateKeepingBlanks(
           joinedAtRangeOperator(expr.substring(0, funcStartIndex), operandReference, expr.substring(argsEndIndex), context.currentSheet),
           context,
         );
-      const result = callValue(expr, fullMatch, funcStartIndex, context);
+      const result = read.value === undefined ? callValue(expr, fullMatch, funcStartIndex, context) : read.value.result;
       // A nested call that errored poisons the expression the same way an
       // errored reference does — substituting it produced `"#NUM!"+1` text.
       // Only the error VALUE counts: text that merely spells an error (CONCAT)
