@@ -19,6 +19,8 @@ nothing changes outside a reader's scope.
 
 - A position computed as an array (`{1;2}+0*INDEX(A1,1)`, d2): the operand rewrite changes the call's key; a later
   piece of #279.
+- A position computed by another call (`1+0*INDEX(A1,1)`) and an area with a branch that calls INDEX
+  (`IF(RAND()<0.5,1,INDEX(A2,1))`): the calculation does not take the kept area for them, so they draw as on main.
 - Other readers already drew once for this shape.
 
 ## Verification
