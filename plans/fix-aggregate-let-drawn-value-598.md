@@ -26,7 +26,7 @@ before (this refuses some safe texts, by choice):
   into a name or number after it (`1A1`, `.A2`, `1LAMBDA(`) refuses the split;
 - every name token is a name the `LET` binds, written bare after its binding, a built-in function called with its
   bracket right after it (not `LET`), or `TRUE`/`FALSE`: no reference, no workbook function, no callback by name;
-- the names are distinct valid names, no part is empty, and the call is within the count `LET` takes.
+- the names are distinct valid ASCII names, no part is empty, and the call is within the count `LET` takes.
 
 A bound value calling a built-in whose name is shaped as a cell (`LET(x,LOG10(1),x+RAND())`) fails the existing
 no-reference check on bound values and reads every argument as before; this is kept conservative.

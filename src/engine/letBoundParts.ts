@@ -15,6 +15,7 @@ const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
 // Anything else (`:`, `#`, `!`, `$`, `%`, an error literal, a non-ASCII letter) leaves the text unsplit.
 const TOKEN = /\s+|"[^"]*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_.]*|[-+*/^&=<>,;(){}]/g;
 const NAME_TOKEN = /^[A-Za-z_]/;
+const ASCII_NAME = /^[A-Za-z_][A-Za-z0-9_.]*$/;
 // A number or string literal run straight into a name or number (`1A1`, `""LAMBDA(`) refuses the split.
 const VALUE_TOKEN = /^[\d."]/;
 const NAME_OR_NUMBER = /^[\w.]/;
@@ -84,10 +85,13 @@ function boundAsValues(part: string, bound: readonly string[], binding: readonly
 export function letBoundParts(text: string): string[] | null {
   const args = letArguments(text);
   if (args === null) return null;
-  const names = args.filter((_, index) => index % 2 === 0 && index < args.length - 1).map((name) => name.trim().toUpperCase());
+  const written = args.filter((_, index) => index % 2 === 0 && index < args.length - 1).map((name) => name.trim());
+  // A name is read as the token scan reads one, so an uppercase spelt otherwise (`ß` as `SS`) never matches a use.
+  if (!written.every((name) => ASCII_NAME.test(name))) return null;
+  const names = written.map((name) => name.toUpperCase());
   if (!names.every(isValidName) || new Set(names).size !== names.length) return null;
   const parts = args.filter((_, index) => index % 2 === 1 || index === args.length - 1);
   if (parts.some((part) => part.trim() === "")) return null;
-  const written = parts.map((part, index) => boundAsValues(part, names.slice(0, index), names));
-  return written.every((part): part is string => part !== null) ? written : null;
+  const substituted = parts.map((part, index) => boundAsValues(part, names.slice(0, index), names));
+  return substituted.every((part): part is string => part !== null) ? substituted : null;
 }

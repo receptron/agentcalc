@@ -104,6 +104,7 @@ describe("isDrawnValue of a LET", () => {
       "LET(z,RAND())",
       "LET(x,RAND(),x+A1)",
       'LET(x,INDIRECT("A1"),y,RAND(),x+y)',
+      "LET(x,RAND(),TRUE(1)+x)",
       'LET(x,RAND(),INDIRECT(IF(x<0.5,"A1","A2")))',
       'LET(x,RAND(),""LAMBDA(1))',
       "LET(x,RAND(),MAP(x,Z9))",
@@ -135,7 +136,9 @@ describe("letBoundParts", () => {
     [
       "LET(x,SUM(1),sum,RAND(),x+sum)",
       "LET(sum,RAND(),SUM(1))",
-      "LET(x,RAND(),TRUE(1)+x)",
+      "LET(x,RAND(),TRUE (1)+x)",
+      "LET(ß,RAND(),SS)",
+      "LET(x,RAND(),y,x)",
       "LET(x,RAND(),x+y)",
       "LET(x,RAND(),IFERROR(SUM (1),x))",
       "LET (x,RAND(),x)",
