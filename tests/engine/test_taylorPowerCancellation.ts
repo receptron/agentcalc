@@ -58,6 +58,8 @@ describe("TAYLOR of a power whose Miller recurrence cancels (#651)", () => {
     assert.equal(past?.[4], 0.09);
     assert.equal(past?.[1], 6.000000000000001);
     assert.equal(powerSeries([0.1, 10, 0.3, 0, 0], 2)?.[4], 0.09000000000002117);
+    // Exactly at the limit: x⁴ is 1, and the plain 1 − 2^−40 stands.
+    assert.equal(powerSeries([1 + 2 ** -40, 256, 1, 0, 0], 2)?.[4], 1 - 2 ** -40);
   });
 
   // A subnormal or 0 exact coefficient is a reference too: x⁴ of the first is the smallest subnormal, where the plain

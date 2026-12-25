@@ -15,6 +15,8 @@ never tried.
   plain coefficient within 2^−40 of a finite exact coefficient, replacing the others. A lost series still takes the
   exact series throughout. A coefficient the plain route
   already got right keeps its value bit for bit; an exact one that overflows is no reference, so it stands (`#NUM!`).
+  The check also corrects a plain series that carries a rounded start without cancelling (a start whose square is
+  subnormal, such as 1.125·2^−537, where x's plain coefficient read the rounded p₀).
 - A first draft estimated each step's cancellation instead (Σ|terms| against the sum). Review showed what an estimate
   misses: errors carried through successive mild cancellations, a rounded weight r + 1 multiplied by a cancellation,
   and a comparison whose subnormal terms round to 0 = 0. Checking against the exact series covers each; it costs an

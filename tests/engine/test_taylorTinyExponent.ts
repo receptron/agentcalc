@@ -119,6 +119,7 @@ describe("where a weight is lost, every order is answered correctly rounded", ()
   });
 });
 
+// Each plain value below is also within 2^−40 of the exact series, which a power is checked against (keptOrExact).
 describe("the plain recurrence answers wherever its weights keep their precision and its range and product checks pass", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones and no step leaves the range", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
@@ -147,7 +148,7 @@ describe("the plain recurrence answers wherever its weights keep their precision
   });
 
   it("answers as main does where weights rounded as an ordinary exponent's stay within the step's own rounding", () => {
-    // A step that cancels is no reason to leave the plain route: these are main's answers, bit for bit.
+    // A step that cancels within 2^−40 of the exact series keeps the plain route: these are main's answers, bit for bit.
     assert.equal(powerSeries([1, 3.4, 5.7280956000000005], 0.005)?.[2], -0.00011502199999999588);
     assert.equal(powerSeries([1, 1.5516025371560476, 1.9273347475755516], 0.0001839667864698764)?.[2], 0.00013315901934267665);
   });
