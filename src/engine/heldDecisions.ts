@@ -186,8 +186,15 @@ function mayLead(formula: string): boolean {
 }
 
 /** `formula` with each of `spans` (in order, apart) written as 0. */
-const masked = (formula: string, spans: readonly Span[]): string =>
-  spans.reduceRight((text, { start, end }) => `${text.slice(0, start)}0${text.slice(end)}`, formula);
+function masked(formula: string, spans: readonly Span[]): string {
+  const pieces: string[] = [];
+  const from = spans.reduce((at, { start, end }) => {
+    pieces.push(formula.slice(at, start), "0");
+    return end;
+  }, 0);
+  pieces.push(formula.slice(from));
+  return pieces.join("");
+}
 
 /** Whether `text` takes no draw: built-in calls answering alike, none handed by name. */
 const drawsNothing = (text: string, reader: DecisionReader): boolean =>

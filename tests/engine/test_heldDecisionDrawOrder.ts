@@ -97,6 +97,8 @@ describe("decisionSpans", () => {
       "SUM(RANDBETWEEN(1,100+0*REDUCE(1,{1},LHS)),IF(RAND()<0.5,A1,B1))",
       "SUM(RAND(),(A1,A2),IF(RAND()<0.5,A1,B1))",
       "SUM(RAND(),(OFFSET(A1,0,0),A2),IF(RAND()<0.5,A1,B1))",
+      "ABS(RAND(),1)+IF(RAND()<0.5,A1,B1)",
+      "RAND(1)+IF(RAND()<0.5,A1,B1)",
       "SUM(RANDBETWEEN(1,10+RAND()),IF(RAND()<0.5,A1,B1))",
       "SUM(RAND(),ROWS(LHS(1,3,7)),IF(RAND()<0.5,A1,B1))",
     ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
