@@ -74,7 +74,8 @@ import { inlineLambdaCalls } from "./nameBinding";
 import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } from "./functionValues";
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
-import { chosenAnswer } from "./unionCalls";
+import { callParts, chosenAnswer } from "./unionCalls";
+import { mayAnswerUnion } from "./unionReach";
 import { indexCallReference, joinedAtRangeOperator, liftedIndexCall, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { settlingRangeError } from "./rangeSettlement";
@@ -173,6 +174,14 @@ function callValue(expr: string, fullMatch: string, at: number, context: Evaluat
  *  unless an operand to the range's left fails first. */
 const rangeValueFailure = (expr: string, rangeAt: number, context: EvaluatorContext): FormulaError =>
   failureAt(expr, rangeAt, propagatedError(VALUE_ERROR.code), context);
+
+/** The union a call holding one answers, read through `chosenAnswer`; a LET that can answer none is not calculated for it. */
+const unionAnswerOf =
+  (context: EvaluatorContext) =>
+  (call: string): string | null =>
+    callParts(call)?.name === "LET" && !mayAnswerUnion(call, (name) => functionRegistry.isBuiltIn(name))
+      ? null
+      : chosenAnswer(call, (text) => formulaCaught(text, context));
 
 /** The reference a call standing as a range operand answers (`OFFSET(B2,0,0)`, `INDEX(A1:C3,2,2)`, `IF(1,B2)`), or
  *  null when it answers none: there the call is that reference, as in Excel, not its cell's value. */
@@ -298,7 +307,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const resolved = withRangeChainsBoundedInEvaluatorForm(
     resolveReferenceCalls(resolveChoiceRanges(inlined, context), context, calledReferenceOf(context), resolutionRangeRead(context, ranges)),
   );
-  const referenced = spreadUnionArguments(resolved, (call) => chosenAnswer(call, (text) => formulaCaught(text, context)));
+  const referenced = spreadUnionArguments(resolved, unionAnswerOf(context));
   // TRUE written in the formula reads as a logical cell does from here on, `10%` as 0.1, and a unary `+` is dropped.
   const formula = percentAsDivision(logicalLiteralsAsBooleans(withoutUnaryPlus(referenced)));
   // A formula that is one string literal is its text. Only one: `"a"="b"` also

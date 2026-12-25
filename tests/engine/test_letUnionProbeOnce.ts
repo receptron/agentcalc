@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { unionAnsweredBy, type Evaluate } from "../../src/engine/unionCalls.ts";
-import { mayAnswerUnion } from "../../src/engine/unionReach.ts";
+import { mayAnswerUnion as answersUnionWith } from "../../src/engine/unionReach.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
 import { answer } from "./passedReferenceSheet.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 
@@ -21,6 +22,13 @@ describe("a LET binding writing a union it does not answer", () => {
       ["LET(x,IF(RAND()<0.5,(A1,B1),A2),AREAS(x))", 2, 1],
       ["LET(u,(A1,B1),x,IF(RAND()<0.5,u,A2),AREAS(x))", 2, 1],
       ["LET(x,LET(u,(A1,B1),IF(RAND()<0.5,u,A2)),AREAS(x))", 2, 1],
+      // A union of a chosen union and another area, and a union only in a deciding argument.
+      ["LET(x,LET(u,IF(TRUE,(A1,B1),A2),(u,C1)),AREAS(x))", 3, 0],
+      ["LET(x,LET(u,IF(TRUE,(A1,B1),A2),(u,C1)),SUM(x))", 6, 0],
+      ["LET(t,LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0)),t)", 0.3, 1],
+      // A LET given whole to a function reading unions is calculated once too.
+      ["SUM(LET(v,RAND()<0.5,SUM((A1,B1))*v))", 3, 1],
+      ["AREAS(LET(u,IF(RAND()<0.5,(A1,B1),A2),u))", 2, 1],
     ];
     cases.forEach(([formula, expected, draws]) =>
       assert.deepEqual(
@@ -32,7 +40,7 @@ describe("a LET binding writing a union it does not answer", () => {
   });
 });
 
-const LEAVES = ["(A1,B1)", "((A1,B1))", "A1", "1", "SUM((A1,B1))", "(A1,B1) A1", "u", "f(1)", "INDEX((A1,B1),1,1,1)"];
+const LEAVES = ["(u,C1)", "(f(1),C1)", "(A1,B1)", "((A1,B1))", "A1", "1", "SUM((A1,B1))", "(A1,B1) A1", "u", "f(1)", "INDEX((A1,B1),1,1,1)"];
 const WRAPPERS = [
   "IF(TRUE,%,A2)",
   "IF(FALSE,A2,%)",
@@ -52,6 +60,10 @@ const WRAPPERS = [
   "(%)",
   "SUM(%)",
   "%*1",
+  "LET(u,IF(TRUE,(A1,B1),A2),%)",
+  "LET(f,LAMBDA(q,IF(TRUE,(A1,B1),A2)),%)",
+  "LET(ABS,LAMBDA(q,(A1,B1)),ABS(%))",
+  "IF(IF(TRUE,TRUE,%),1,2)",
 ];
 
 /** Every leaf inside up to `depth` wrappers. */
@@ -64,6 +76,8 @@ const literal: Evaluate = (text) => {
   if (written === "TRUE" || written === "FALSE") return written === "TRUE";
   return /^\d+$/.test(written) ? Number(written) : null;
 };
+
+const mayAnswerUnion = (text: string): boolean => answersUnionWith(text, (name) => functionRegistry.isBuiltIn(name));
 
 describe("mayAnswerUnion", () => {
   const generated = texts(2);
@@ -78,15 +92,41 @@ describe("mayAnswerUnion", () => {
   });
 
   it("is false for a union written only inside another call, an operator or a catcher", () => {
-    ["SUM((A1,B1))", "SUM((A1,B1))*2", "IFERROR((A1,B1),A2)", "LET(v,RAND(),SUM((A1,B1))*v)", "IF(RAND()<0.5,SUM((A1,B1)),0)", "A1", ""].forEach((text) =>
-      assert.equal(mayAnswerUnion(text), false, text),
-    );
+    [
+      "SUM((A1,B1))",
+      "SUM((A1,B1))*2",
+      "IFERROR((A1,B1),A2)",
+      "LET(v,RAND(),SUM((A1,B1))*v)",
+      "IF(RAND()<0.5,SUM((A1,B1)),0)",
+      "IF(IF(TRUE,TRUE,(A1,B1)),1,0)",
+      "LET(v,RAND(),IF(IF(TRUE,TRUE,(A1,B1)),v,0))",
+      "A1",
+      "",
+    ].forEach((text) => assert.equal(mayAnswerUnion(text), false, text));
     assert.ok(generated.some((text) => !mayAnswerUnion(text) && text.includes("(A1,B1)")));
   });
 
   it("is true for a union any branch of a chain answers, through names and LAMBDAs", () => {
-    ["(A1,B1)", "IF(c,(A1,B1),A2)", "CHOOSE(k,A2,IF(c,A3,(A1,B1)))", "LET(u,(A1,B1),IF(c,u,A2))", "LET(f,LAMBDA(q,(A1,B1)),f(1))"].forEach((text) =>
-      assert.equal(mayAnswerUnion(text), true, text),
-    );
+    [
+      "(A1,B1)",
+      "IF(c,(A1,B1),A2)",
+      "CHOOSE(k,A2,IF(c,A3,(A1,B1)))",
+      "LET(u,(A1,B1),IF(c,u,A2))",
+      "LET(f,LAMBDA(q,(A1,B1)),f(1))",
+      "LET(u,IF(TRUE,(A1,B1),A2),(u,C1))",
+      "LET(ABS,LAMBDA(q,(A1,B1)),ABS(1))",
+      "SWITCH(1,1,A2,(A1,B1))",
+      "x",
+    ].forEach((text) => assert.equal(mayAnswerUnion(text), true, text));
+  });
+});
+
+describe("a LET whose names each double the one before", () => {
+  it("is read without writing them in", () => {
+    const steps = 60;
+    const chain = Array.from({ length: steps }, () => "v,v+v").join(",");
+    const value = `LET(v,RAND(),${chain},SUM((A1,B1))*v)`;
+    assert.equal(mayAnswerUnion(value), false);
+    assert.deepEqual(withScriptedDraws(SCRIPT, () => answer(`=LET(t,${value},t)`)).draws, 1);
   });
 });
