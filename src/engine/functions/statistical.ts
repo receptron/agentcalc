@@ -35,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
+import { chosenOf, followsToHandingChoice, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
@@ -63,7 +63,8 @@ export interface ArgumentValue {
  *  its chosen argument as if written in its place, or its one value (`SUM(CHOOSE(2,B1:B3,TRUE))` counts the TRUE). */
 function argumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
   const chosen = chosenOf(arg, context);
-  if (chosen?.kind === "argument") return argumentValues(chosen.text, context, readRange);
+  if (chosen?.kind === "argument")
+    return followsToHandingChoice(arg, chosen.text) ? choiceArgumentValues(chosen.text, context, readRange) : argumentValues(chosen.text, context, readRange);
   if (chosen?.kind === "value") return [{ value: chosen.value, isScalar: true }];
   // A call that may answer a table is read as a range is, its cells as a range's (`SUM(SORT(A1:A9))`).
   if (chosen || isCellReferenceArgument(arg) || answersTable(arg)) {
