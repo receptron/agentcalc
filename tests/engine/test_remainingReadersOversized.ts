@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { gridReadUnlessOversized, isGridRead } from "../../src/engine/functions/linest.ts";
 import { invalidRefError } from "../../src/engine/formulaError.ts";
-import type { FunctionContext } from "../../src/engine/registry.ts";
+import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { CALC_ERROR, DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, SourceCell, StoredCellValue } from "../../src/engine/types.ts";
 import type { SheetData } from "../../src/engine/index.ts";
@@ -223,5 +223,50 @@ describe("each reader's order of answers past the layout cap, case by case (#450
     ];
     assert.deepEqual(onS(mixed, "=PADJUST(@)"), DIV_ZERO_ERROR.code);
     assert.deepEqual(onS(mixed.slice(0, 2), "=PADJUST(@)"), VALUE_ERROR.code);
+  });
+});
+
+describe("the readers' competing answers past the layout cap (#450)", () => {
+  const errors: Placed[] = [
+    [0, 0, "=1/0"],
+    [1, 0, "=INDEX({1},5)"],
+  ];
+  const onErrors = (formula: string): CellValue => answerOn([sheetOf("S", errors)], formula.replaceAll("@", HUGE));
+
+  it("answers MIXEDLM's error cells in the order y, x, groups, random_x", () => {
+    assert.deepEqual(onErrors("=MIXEDLM(S!A2,@,{1})"), REF_ERROR.code);
+    assert.deepEqual(onErrors("=MIXEDLM.RANDOM({1},@,S!A2)"), DIV_ZERO_ERROR.code);
+    assert.deepEqual(onErrors("=MIXEDLM({1},{2},S!A2,@)"), REF_ERROR.code);
+  });
+
+  it("answers PARTIAL.CORREL's y and covariates errors ahead of their lengths", () => {
+    assert.deepEqual(onErrors("=PARTIAL.CORREL({1},@,S!A2)"), DIV_ZERO_ERROR.code);
+    assert.deepEqual(onErrors("=PARTIAL.CORREL({1},{2},@)"), DIV_ZERO_ERROR.code);
+  });
+
+  it("counts a laid-out row's places, not its rows", () => {
+    assert.deepEqual(onErrors("=PARTIAL.CORREL({1,2,3},{1;2;3},{1;2;4})"), DIV_ZERO_ERROR.code);
+  });
+
+  it("answers DUMMIES' first flag before its second, and PADJUST's method before its third argument", () => {
+    assert.deepEqual(onErrors("=DUMMIES(@,NA(),1/0)"), NA_ERROR.code);
+    assert.deepEqual(onErrors('=PADJUST(@,"bad",0)'), VALUE_ERROR.code);
+  });
+
+  it("reads SURVREG's covariates, then durations, then events", () => {
+    const reads: string[] = [];
+    const context: FunctionContext = {
+      functionName: "SURVREG",
+      sheetNames: ["S"],
+      getCellValue: () => 0,
+      getRangeValues: () => [],
+      getRangeGrid: (range) => {
+        reads.push(range);
+        return [[1], [2], [3]];
+      },
+      evaluateFormula: () => 0,
+    };
+    functionRegistry.get("SURVREG")?.handler(["S!A1:A3", "S!B1:B3", "S!C1:C3"], context);
+    assert.deepEqual(reads.slice(0, 3), ["S!C1:C3", "S!A1:A3", "S!B1:B3"]);
   });
 });
