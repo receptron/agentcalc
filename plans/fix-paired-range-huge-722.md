@@ -17,6 +17,14 @@ function pairing two lists through it. The covariances' blank-cell check read th
   `FORECAST*`, `COVAR`, `COVARIANCE.*`, `SPEARMAN`, `KENDALL`, `CORREL.TEST`, `PROB`, `ENTROPY`, `THEILSLOPES`,
   `SIEGELSLOPES`) reads such a reference by its stored cells.
 - The covariances' blank-cell check takes the first error of such a reference from its stored cells.
+- `keptPairs` indexes a read that keeps every place directly instead of through `cellAt`'s Map: a dense list of more
+  places than V8's Map size limit, still under the layout cap (`S!A1:XFD1025`), would otherwise throw.
+
+## Left out
+
+A reference too large to lay out in a slot that reads one value (PROB's bounds, ENTROPY's base, the third argument of
+CORREL.TEST and the robust slopes) still lays it out. That is every function's one-value slot, not these readers, so it
+is split to #736.
 
 ## Unchanged on ordinary inputs
 
@@ -27,5 +35,5 @@ old-against-new run of generated paired formulas on generated sheets gave identi
 ## Tests
 
 `tests/engine/test_pairedRangesOversized.ts`: the issue's formulas with the reference on either side, two such
-references paired, the covariance's blank-cell check, the same cells inside and past the sheet pairing alike, and the
-error order.
+references paired, a laid-out pair past the Map size limit, the covariance's blank-cell check, the same cells inside
+and past the sheet pairing alike (also two references whose stored cells fall out of step), and the error order.
