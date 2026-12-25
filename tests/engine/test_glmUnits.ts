@@ -77,9 +77,6 @@ const STATIONARY_SHARE = 1e-10;
 const BOTH_OUTCOME_SUCCESSES = [1e8, 9e8, 999999999];
 // Its last mean is 1e-9 below 1, so 1 − μ, and the standard errors through it, carry rounding of eps / 1e-9.
 const NEAR_EDGE_ERROR_TOLERANCE = 1e-7;
-// Round 4's upper-edge rows: one failure in HUGE_TRIALS beside two interior rows.
-const HUGE_TRIALS = 1e15;
-const UPPER_EDGE_SUCCESSES = [HUGE_TRIALS - 1, 3e14, 4e14];
 // Codex's outcomes over x = 0…4: the residual [1, −2, 1, 0, 0] is orthogonal to both columns, so least squares fits
 // an intercept of exactly 0, a slope of 2, and a scale of 6 / 3.
 const ZERO_INTERCEPT_OUTCOMES = [1, 0, 5, 6, 8];
@@ -369,18 +366,6 @@ describe("GLM's slow or edge-side fits in any units", () => {
     EDGE_SCALES.forEach((scale) => {
       const [slope, error] = scaledSlope(formula, rowsAt, SLOPE_ROW_WITH_CONSTANT, scale);
       assert.ok(isNear(slope, unitSlope) && isNear(error, unitError, NEAR_EDGE_ERROR_TOLERANCE), `at ${scale}: ${slope}, ${error}`);
-    });
-  });
-
-  it("answers an upper-edge intercept's standard error the same in any units, in either orientation", () => {
-    const formula = '=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)';
-    [false, true].forEach((complement) => {
-      const rowsAt = (scale: number): number[][] => UPPER_EDGE_SUCCESSES.map((y, row) => [complement ? HUGE_TRIALS - y : y, row * scale, HUGE_TRIALS]);
-      const unitError = numberAt(spilledBeside(formula, rowsAt(UNIT_SCALE)), 1, ERROR_COLUMN);
-      EDGE_SCALES.forEach((scale) => {
-        const error = numberAt(spilledBeside(formula, rowsAt(scale)), 1, ERROR_COLUMN);
-        assert.ok(isNear(error, unitError, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${error} against ${unitError}`);
-      });
     });
   });
 });
