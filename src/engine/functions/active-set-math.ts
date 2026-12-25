@@ -29,7 +29,8 @@ import {
   type SubspaceStep,
 } from "./quadratic-step-math";
 import { isExactKktVertex } from "./exact-kkt-math";
-import { meetsHeldVertex, type VertexRow } from "./exact-vertex-math";
+import { isExactKktAt } from "./exact-vertex-kkt-math";
+import { meetsHeldVertex, type ExactPoint, type VertexRow } from "./exact-vertex-math";
 import { blockingShareTaken, isRoundingRelease, isSameRowSet, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
@@ -194,12 +195,22 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
 }
 
 /** Whether `blocking` passes exactly through the vertex the rows held and released at x define, x up to its rounding,
- *  and the step to it would move x no nearer that vertex. */
+ *  the step to it moves no coordinate of x toward that vertex, and the vertex is the exact program's minimum with
+ *  `blocking` held: only then can x stop short of the blocker by its rounding and still be the answer. */
 const meetsVertexOf = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare, direction: readonly number[]): boolean => {
   const rowAt = (index: number): VertexRow => problem.constraints[index] ?? { normal: [], rhs: Number.NaN };
   const stepped = moved(state, direction, blocking.length).x;
-  return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x, stepped);
+  const isOptimalAt = (vertex: ExactPoint): boolean =>
+    isExactProgramOf(problem, state) && isExactKktAt(problem.constraints, [...state.working, blocking.index], problem.q, problem.c, vertex);
+  return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x, stepped, isOptimalAt);
 };
+
+/** problem.isExactProgram's answer, asked once per search; false where the caller gives none. */
+function isExactProgramOf(problem: ActiveSetProblem, state: SearchState): boolean {
+  if (problem.isExactProgram === undefined) return false;
+  state.exactProgram ??= problem.isExactProgram();
+  return state.exactProgram;
+}
 
 /** The step to where `blocking` stops it, or in full; "unbounded" for a ray none stops. A step that moves x forgets
  *  the releases made before it. */

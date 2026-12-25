@@ -13,7 +13,12 @@ import { dot, drawn, generatedProblem, small, transposed } from "./quadraticProg
 import { boundedLeastSquares } from "../../src/engine/functions/bounded-least-squares-math.ts";
 import { assertClose, objective, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
 import { checkAgainstExact } from "./quadraticProgramVerdict.ts";
-import { solveQuadraticProgram, type QuadraticOptimum, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import {
+  solveQuadraticProgram,
+  type QuadraticOptimum,
+  type QuadraticProgramSpec,
+  type SolveOptions,
+} from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { isNumbers } from "./fixtureGuards.ts";
@@ -24,6 +29,8 @@ const PINNED = 1e-9;
 const PINNED_X = 1e-5;
 const SEED = Number(process.env["QUADPROG_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
+// QUADPROG solves its own program as given, so it may certify an exact KKT point (quadratic-programming.ts).
+const AS_QUADPROG: SolveOptions = { certifyRoundingRelease: true };
 // How far a generated optimum may leave a constraint, break a KKT condition, or lose to a sampled point, per unit scale.
 const SAMPLED_POINTS = 20;
 
@@ -216,7 +223,7 @@ describe("QUADPROG under rounding", () => {
         { lower: 1, upper: 5 },
       ],
     };
-    const answer = solveQuadraticProgram(program);
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "seed 169072");
   });
@@ -260,7 +267,7 @@ describe("QUADPROG steps to a row met within its share's rounding", () => {
       ),
       inequalities: { coefficients: [[1, 2 ** -45]], rhs: [1 + 2 ** -46] },
     };
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "half step");
   });
@@ -279,7 +286,7 @@ describe("QUADPROG steps to a row met within its share's rounding", () => {
       ),
       inequalities: { coefficients: [[1, 1]], rhs: [1.5e308] },
     };
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "infinite rounding");
   });
@@ -310,7 +317,7 @@ describe("QUADPROG steps on to a row that misses the vertex its held rows define
         rhs: [-1, TINY_SLOPE / 2, 1 + TINY_SLOPE],
       },
     };
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "drifted y");
   });
@@ -334,7 +341,7 @@ describe("QUADPROG steps on to a row that misses the vertex its held rows define
         rhs: [-1, 1 + 2 ** -14 + 2 ** -47],
       },
     };
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "just past");
   });
@@ -428,6 +435,39 @@ const mixedDirections = (): QuadraticProgramSpec => {
   };
 };
 
+// Seed 169072's program with z added: its last row weighs the second inequality's slack by 2¹⁰ against z alone.
+const seedWithAmplifier = (): QuadraticProgramSpec => ({
+  q: [
+    [27, 0, 1, 24],
+    [0, 1, 0, 0],
+    [1, 0, 31, -18],
+    [24, 0, -18, 35],
+  ],
+  c: [0, -64 - 2 ** -10, -2, 5],
+  inequalities: {
+    coefficients: [
+      [4, 0, 0, 2],
+      [-5, 0, 5, 2],
+      [4, 0, 4, 5],
+      [-5, 2 ** -10, 5, 2],
+    ],
+    rhs: [1, 6, 0, 6.0625],
+  },
+  equalities: {
+    coefficients: [
+      [-3, 0, 0, 2],
+      [3, 0, 4, -3],
+    ],
+    rhs: [12, -23],
+  },
+  bounds: [
+    { lower: -3, upper: -2 },
+    { lower: 0, upper: 128 },
+    { lower: -3, upper: -2 },
+    { lower: 1, upper: 5 },
+  ],
+});
+
 describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
   it("takes a real move to a row through the vertex where x is a real move short of it", () => {
     // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
@@ -452,7 +492,7 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
         rhs: [-bound, bound, -1],
       },
     };
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "opposite rows");
   });
@@ -460,7 +500,7 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
   [2 ** -48, 2 ** -49].forEach((slack) => {
     it(`takes a move of a few ulps toward the vertex that a later row amplifies (slack ${slack})`, () => {
       const program = amplified(slack);
-      const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+      const answer = solveQuadraticProgram(program, AS_QUADPROG);
       assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
       checkAgainstExact(program, answer.x, "amplified");
     });
@@ -468,16 +508,23 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
 
   it("takes a step that crosses the vertex its rows define", () => {
     const program = crossing();
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "crossing");
   });
 
   it("takes a step that moves one coordinate toward the vertex while the whole moves away", () => {
     const program = mixedDirections();
-    const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "mixed directions");
+  });
+
+  it("takes a step to a row whose slack a later row amplifies where the vertex is not the minimum", () => {
+    const program = seedWithAmplifier();
+    const answer = solveQuadraticProgram(program, AS_QUADPROG);
+    assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+    checkAgainstExact(program, answer.x, "seed with amplifier");
   });
 });
 
@@ -485,7 +532,7 @@ describe(`QUADPROG over generated programs (seed ${SEED})`, () => {
   it("stays feasible, reaches the exact optimal value, and beats feasible points", () =>
     forTrials(SEED, TRIALS, (random) => {
       const { problem, point } = generatedProblem(random);
-      const optimum = solveQuadraticProgram(problem);
+      const optimum = solveQuadraticProgram(problem, AS_QUADPROG);
       assert.ok(!isSpreadsheetErrorValue(optimum), `seed ${SEED} solved: ${isSpreadsheetErrorValue(optimum) ? optimum.code : "ok"} ${JSON.stringify(problem)}`);
       checkOptimal(problem, point, optimum, random);
     }));

@@ -54,8 +54,15 @@ const VERTEX_SLACK_BITS = 46n;
 /** Whether `held` defines one point over x's variables, `blocker` passes exactly through it, x lies within
  *  VERTEX_SLACK_BITS of it, and the step to `stepped` (x after the step to the blocker) moves no coordinate toward
  *  it: the held normals have full rank, neither their right-hand sides nor the blocker raise it, and the step would
- *  only move x off the vertex its rounding already reaches. False for a non-finite entry. */
-export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, x: readonly number[], stepped: readonly number[]): boolean {
+ *  only move x off the vertex its rounding already reaches; and `isOptimalAt` holds at the vertex. False for a
+ *  non-finite entry. */
+export function meetsHeldVertex(
+  held: readonly VertexRow[],
+  blocker: VertexRow,
+  x: readonly number[],
+  stepped: readonly number[],
+  isOptimalAt: (vertex: ExactPoint) => boolean,
+): boolean {
   const augmented = [...held, blocker].map((row) => [...row.normal, -row.rhs]);
   if (![...augmented.flat(), ...x, ...stepped].every(Number.isFinite)) return false;
   if (exactRank(held.map((row) => wholeRow(row.normal))) !== x.length) return false;
@@ -65,7 +72,7 @@ export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, 
   const offsets = offsetsFrom(vertex, x, shift);
   const steppedOffsets = offsetsFrom(vertex, stepped, shift);
   const largest = vertex.numerators.reduce((most, value) => (absolute(value) > most ? absolute(value) : most), 0n) << shift;
-  return offsets.every((offset) => absolute(offset) << VERTEX_SLACK_BITS <= largest) && !approaches(offsets, steppedOffsets);
+  return offsets.every((offset) => absolute(offset) << VERTEX_SLACK_BITS <= largest) && !approaches(offsets, steppedOffsets) && isOptimalAt(vertex);
 }
 
 /** The first rows, in order, that each raise the rank of those before them. */
@@ -73,7 +80,7 @@ const independentRows = (rows: readonly bigint[][]): bigint[][] =>
   rows.reduce<bigint[][]>((chosen, row) => (exactRank([...chosen, row]) > chosen.length ? [...chosen, row] : chosen), []);
 
 /** A point vₖ = numeratorsₖ / denominator exactly. */
-interface ExactPoint {
+export interface ExactPoint {
   numerators: bigint[];
   denominator: bigint;
 }
