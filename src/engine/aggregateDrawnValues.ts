@@ -77,7 +77,7 @@ function writesGroupedList(text: string, blanked: string): boolean {
 }
 
 /** The deepest nesting of round brackets in `blanked` (literals blanked). */
-const deepestBracket = (blanked: string): number =>
+export const deepestBracket = (blanked: string): number =>
   blanked.split("").reduce(
     (depth, char) => {
       const at = depth.at + (char === "(" ? 1 : 0) - (char === ")" ? 1 : 0);
