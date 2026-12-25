@@ -231,7 +231,9 @@ function tablesDrawnLast(operands: ArrayOperand[], context: EvaluatorContext, er
   return tables;
 }
 
-const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] => tables.map(({ value }) => value);
+/** Each call operand's value as its call answered it: a one-cell array as that table, so it is handed back as one. */
+const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] =>
+  tables.map(({ value, isArray }) => (isArray === true && value !== undefined && !isCellArray(value) ? [[value]] : value));
 
 /** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
 export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean) => void;
