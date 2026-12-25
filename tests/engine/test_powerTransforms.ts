@@ -128,18 +128,30 @@ const drawnPositive = (random: Random): number[] => {
   return Array.from({ length: 3 + Math.floor(random() * 30) }, () => Math.exp(random() * 4) * scale);
 };
 
+/** The likelihood is computed to within a few ulps of its two parts' sizes; a peak flatter than that is level with its sides. */
+const LIKELIHOOD_ROUNDING_ULPS = 4;
+
+/** How far rounding can move a log-likelihood (λ − 1)·Σ logs − n/2 · log var at lambda. */
+const likelihoodRounding = (likelihood: number, lambda: number, logs: readonly number[]): number =>
+  LIKELIHOOD_ROUNDING_ULPS * Number.EPSILON * (Math.abs(likelihood) + Math.abs(lambda - 1) * logs.reduce((total, log) => total + Math.abs(log), 0));
+
 describe("the maximum-likelihood lambda over generated samples", () => {
-  it("is a peak: the likelihood is no higher a little either side", () => {
+  it("is a peak: the likelihood is no higher a little either side, beyond its rounding", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const values = drawnPositive(random);
       const signed = values.map((value) => (random() < 0.4 ? -value : value));
       [
-        { lambda: boxcoxLambda(values), likelihood: (at: number) => boxcoxLogLikelihood(values, at) },
-        { lambda: yeojohnsonLambda(signed), likelihood: (at: number) => yeojohnsonLogLikelihood(signed, at) },
-      ].forEach(({ lambda, likelihood }) => {
+        { lambda: boxcoxLambda(values), likelihood: (at: number) => boxcoxLogLikelihood(values, at), logs: values.map(Math.log) },
+        {
+          lambda: yeojohnsonLambda(signed),
+          likelihood: (at: number) => yeojohnsonLogLikelihood(signed, at),
+          logs: signed.map((value) => Math.log1p(Math.abs(value))),
+        },
+      ].forEach(({ lambda, likelihood, logs }) => {
         if (typeof lambda !== "number") return assert.fail(`seed ${baseSeed}: ${String(lambda)}`);
-        const step = 1e-4 * Math.max(1, Math.abs(lambda));
-        assert.ok(likelihood(lambda) >= Math.max(likelihood(lambda - step), likelihood(lambda + step)), `seed ${baseSeed}: ${values.join(",")}`);
+        const [step, peak] = [1e-4 * Math.max(1, Math.abs(lambda)), likelihood(lambda)];
+        const sides = Math.max(likelihood(lambda - step), likelihood(lambda + step));
+        assert.ok(peak >= sides - likelihoodRounding(peak, lambda, logs), `seed ${baseSeed}: ${values.join(",")} signed ${signed.join(",")}`);
       });
     });
   });
