@@ -21,6 +21,9 @@ RANDARRAY first); it now binds them in written order.
 
 - `tests/engine/test_spreadDraw.ts`: the issue's rows and a direct `RANDARRAY` operand on either side of the draw
   answer as the same draws bound by LET in written order; each fails on main.
+- Old-vs-new run over generated expressions (a scalar draw, a reference or no draw, beside one or two table operands that
+  draw or do not, under each operator): every formula that changed holds a drawing table operand and another draw;
+  sampled changes answer as the LET binding the draws in written order, which main does not.
 
 ## Left open (#683)
 
