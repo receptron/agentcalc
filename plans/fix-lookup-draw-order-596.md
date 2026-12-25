@@ -26,6 +26,8 @@ a LET of its own is not kept there, and reading kept options ahead could put the
 
 - A later argument that is a call answering a table read as one value (`INDEX(…)`, a one-cell `SORT(…)`) is drawn
   ahead of the call by the lift probe, for SMALL and INDEX as well as the lookups: #659.
+- A lookup over an array of lookup values is taken element by element: MATCH's array rewrite calculates the match
+  type ahead, and each element calculates the table and options again: #575.
 - A draw called through a name `LET` binds it to, or a callback in brackets, is not seen as a draw by the shared
   detection, so neither the table nor an option written so counts as answering anew: #670.
 - A table of local `LAMBDA` calls counts as answering anew, as a workbook function's call does, so it may be read in
