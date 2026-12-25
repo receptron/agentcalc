@@ -171,6 +171,11 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,POWER(1E40+2E-184*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-225*x^5),0,5)",
   "=TAYLOR(LAMBDA(x,(1E40+1E-192*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-240*x^5),0,5)",
   "=TAYLOR(LAMBDA(x,POWER(1E40+1E-192*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-240*x^5),0,5)",
+  // A quotient whose divisor's bound reaches 0 has no bound: nothing reading it is trusted.
+  "=TAYLOR(LAMBDA(x,((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1),0,1)",
+  "=TAYLOR(LAMBDA(x,IF(((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1>0,x,2*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,-((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1),0,1)",
+  "=TAYLOR(LAMBDA(x,((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))^2),0,1)",
   // A quotient read as its bound's centre but held only loosely is not read as exact.
   "=TAYLOR(LAMBDA(x,(((2^(-1030)/(10*2^(-1030)))^64*10^64)^64)^64*x),0,1)",
   // The bound of a power of a power leaves the range the bounded series carry.
@@ -243,6 +248,10 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
 
   it("is #NUM! where the bounded route cannot vouch for a coefficient", () => {
     REFUSED.forEach((formula) => assert.deepEqual(answerOf(formula), ["#NUM!"], formula));
+  });
+
+  it("refuses an IF whose condition is refused before reading either arm", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,IF(1E-200*1E-200*1E300,x,A1)),1E-200,1)", [["abc"]]), ["#NUM!"]);
   });
 
   it("agrees with mpmath on drawn formulas, or is #NUM!", () => {

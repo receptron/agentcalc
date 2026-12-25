@@ -37,7 +37,8 @@ taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`),
 and an IF's picked arm take their operand's view and refusal; a power qualifies where the evaluator's `settled` predicate
 proves its exponent constant; any other node is trusted and taken as exact. A node that reads a child as a plain double
 (`strictlyRead`: everything except an operation's operands, a whole power's base, a negation's operand and an IF's arms)
-is #NUM! where that child was refused, and so is a refused root. Every answer is therefore the plain route's, which is
+is #NUM! where that child was refused, and so is a refused root; an IF's condition is checked before an arm is
+picked. A quotient whose divisor's bound reaches 0 has no bound, so every later bound read through it is unbounded. Every answer is therefore the plain route's, which is
 main's, or #NUM!.
 
 Products and quotients skip their per-term check where the smallest nonzero coefficients of the two series multiply to
@@ -47,10 +48,6 @@ n times the base's finest binary place is at least the smallest normal exponent,
 is a multiple of that power of 2; and a power's 0 whose every step term reads a 0 is its own cancellation without
 summing the step. Each skip answers as the full check does: with every skip turned off, the code answers bit for bit
 as with them on, over generated formulas run beside each other.
-
-taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
-their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other
-node is trusted and taken as exact.
 
 ## Left out
 

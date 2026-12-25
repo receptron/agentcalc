@@ -42,27 +42,36 @@ const COMPARE: Readonly<Record<ComparisonOperator, (a: number, b: number) => boo
 
 /** The coefficients f⁽ᵏ⁾(x0)/k! for k = 0 … order, or the error. */
 export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | SpreadsheetError {
-  const memo = new Map<number, Outcome>();
-  const length = point.order + 1;
-  const steady = steadyNear(point.variable);
-  const evaluate = (node: Expr): Outcome => {
-    const known = memo.get(node.id);
-    if (known) return known;
-    const plain = finite(seriesOf(node, { point, length, evaluate, steady, settled }));
-    const outcome = !isSeries(plain) ? plain : readsRefused(node) ? NUM_ERROR : rangeKept(node, plain);
-    memo.set(node.id, outcome);
-    return outcome;
-  };
-  const settled = settledNear(steady, evaluate);
-  const guard = rangeGuard(evaluate, steady, settled);
-  const rangeKept = guard.kept;
-  const readsRefused = (node: Expr): boolean => strictlyRead(node, evaluate, settled).some(guard.isRefused);
+  const { evaluate, isRefused } = guardedEvaluator(point);
   const evaluated = evaluate(root);
-  const answer = guard.isRefused(root) ? NUM_ERROR : evaluated;
+  const answer = isRefused(root) ? NUM_ERROR : evaluated;
   const underflowed = recoveredUnderflow(root, point, evaluate);
   if (underflowed !== null) return underflowed;
   if (!isSpreadsheetErrorValue(answer)) return answer;
   return recoveredAnswer(root, point, evaluate) ?? recoveredPower(root, point, evaluate) ?? answer;
+}
+
+/** Every node's series through the guard, once: #NUM! where it reads a refused child as a plain double. */
+function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outcome; isRefused: Predicate } {
+  const memo = new Map<number, Outcome>();
+  const [length, steady] = [point.order + 1, steadyNear(point.variable)];
+  const evaluate = (node: Expr): Outcome => {
+    const known = memo.get(node.id);
+    if (known) return known;
+    const outcome = refusedCondition(node) ? NUM_ERROR : guarded(node, finite(seriesOf(node, { point, length, evaluate, steady, settled })));
+    memo.set(node.id, outcome);
+    return outcome;
+  };
+  const guarded = (node: Expr, plain: Outcome): Outcome =>
+    !isSeries(plain) ? plain : strictlyRead(node, evaluate, settled).some(guard.isRefused) ? NUM_ERROR : guard.kept(node, plain);
+  // An IF's condition is checked before an arm is picked, so a refused condition reads neither arm.
+  const refusedCondition = (node: Expr): boolean => {
+    const condition = node.kind === "call" && node.name === "IF" ? node.args[0] : undefined;
+    return condition !== undefined && isSeries(evaluate(condition)) && guard.isRefused(condition);
+  };
+  const settled = settledNear(steady, evaluate);
+  const guard = rangeGuard(evaluate, steady, settled);
+  return { evaluate, isRefused: guard.isRefused };
 }
 
 /** The root EXP's series on the scaled route where its start e^{a_0} is below the normal doubles

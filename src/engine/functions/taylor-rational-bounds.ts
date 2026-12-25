@@ -9,7 +9,7 @@
  */
 
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { boundedStep, exact, withinLimit, type Bounded } from "./rangeKeptRecurrence";
+import { boundedStep, exact, UNBOUNDED, withinLimit, type Bounded } from "./rangeKeptRecurrence";
 import { plainValue } from "./scaledNumber";
 import { finestBinaryPlace } from "./doubleBits";
 import {
@@ -84,6 +84,9 @@ export const negatedSeries = (series: BoundedSeries): BoundedSeries => series.ma
 
 /** A node no rational operation forms: its coefficients trusted and taken as exact. */
 export const plainView = (plain: Series): SeriesView => ({ plain, trusted: plain.map(() => true), bounds: () => exactSeries(plain) });
+
+/** A refused node with no bound: nothing in it is trusted, and every later bound read through it is unbounded. */
+const unboundedView = (plain: Series): SeriesView => ({ plain, trusted: plain.map(() => false), bounds: () => plain.map(() => UNBOUNDED) });
 
 const boundedSum = (a: BoundedSeries, b: BoundedSeries, sign: number): BoundedSeries =>
   a.map((ak, k) => boundedStep({ products: [[ak], [sign > 0 ? at(b, k) : negated(at(b, k))]], divisors: [] }));
@@ -233,7 +236,7 @@ function boundedOperation(operator: RationalOperator, plain: Series, operands: r
     return keptFrom(plain, tainted, () => bounded);
   }
   const step = quotientStep(a, b);
-  if (step === null) return { answer: null, view: plainView(plain) };
+  if (step === null) return { answer: null, view: unboundedView(plain) };
   const quotient = carriedRecurrence(plain, tainted, step);
   return keptFrom(plain, quotient.tainted, () => quotient.series);
 }
@@ -291,16 +294,16 @@ function exactlyReadPower(base: Series, power: Series, n: number): boolean[] {
   return read;
 }
 
-/** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
- *  earlier coefficients. A coefficient is lost, with every later one, where a base coefficient up to it is not trusted,
- *  where it is below the normal doubles, or (from a start of 0) where a product of the repeated squaring was; it is
- *  then answered from the bounded power. From a nonzero start, a 0 that is not the plain route's own cancellation
- *  stands for a value the doubles cannot hold: it is answered as 0 and read through its bound. Every other coefficient
- *  is the plain one, read exactly. */
 /** Per coefficient of a^n, whether the plain recurrence's quotient by k·a₀ rounded inexactly below the normal numbers. */
 const quotientsLostBelowNormal = (base: Series, power: Series, n: number): boolean[] =>
   power.map((_, k) => k > 0 && inexactQuotientBelowNormal(powerStepSumOverNonzero(base, power, k, n), k * plainAt(base, 0)));
 
+/** base^n for a whole n kept from underflow, read as a recurrence over every base coefficient up to its own and its own
+ *  earlier coefficients. A coefficient is lost, with every later one, where a base coefficient up to it is not trusted,
+ *  where it or its step's quotient is below the normal doubles, or (from a start of 0) where a product of the repeated
+ *  squaring was; it then keeps its plain value only where the bounded power keeps it. From a nonzero start, a 0 that is
+ *  not the plain route's own cancellation is read through its bound. Every other coefficient is the plain one, read
+ *  exactly. */
 export function rangeKeptPower(plain: Series, base: SeriesView, n: number): RangeKept {
   const intact = plain.map((_, k) => base.trusted[k] !== false);
   const fromZero = plainAt(base.plain, 0) === 0;
