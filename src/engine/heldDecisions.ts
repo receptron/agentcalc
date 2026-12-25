@@ -22,6 +22,7 @@ import { isOnExcelGrid } from "./excelGrid";
 import { HELD_VALUE } from "./boundNames";
 import { SAMPLERS } from "./streamSeedSlot";
 import { splitSheetReference } from "./sheetReference";
+import { isCellArray, normalizedValue } from "./cellArray";
 import type { FormulaValue } from "./types";
 
 const PAIR = 2;
@@ -79,6 +80,14 @@ export function wholeCall(text: string): { name: string; args: string[] } | null
 export interface DrawnDecision {
   readonly decider: string;
   readonly decidedBy: (held: string) => string;
+  /** For a call with an answer that may answer anew, how the one it picks is found (`pickedText`). */
+  readonly picking?: Picking;
+}
+
+/** The call written with its held decider and each answer as its place (`IF(held,1,2)`), and the answers by place. */
+export interface Picking {
+  readonly placesBy: (held: string) => string;
+  readonly answerAt: (place: number) => string | undefined;
 }
 
 /** What finding and reaching a decision needs to know of the workbook. */
@@ -117,13 +126,24 @@ function decisionShaped(text: string, reader: DecisionReader): DrawnDecision | n
   const others = rest.filter((_, at) => !answersAt(at + 1, call.args.length));
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
-  if (!rest.every(alike) || answers.some(reader.namesFunction)) return null;
+  if (!others.every(alike) || answers.some(reader.namesFunction)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
-  return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };
+  const decidedBy = (held: string): string => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}`;
+  return answers.every(alike) ? { decider, decidedBy } : { decider, decidedBy, picking: pickingOf(call, answersAt) };
 }
 
 const CALL_NAME_START = /[^\s(]/;
+
+/** How the call `call` picks among its answers, each answer at its place past the decider. */
+function pickingOf(call: { name: string; args: string[] }, answersAt: (place: number, count: number) => boolean): Picking {
+  const rest = call.args.slice(1);
+  const isAnswer = (place: number): boolean => answersAt(place, call.args.length);
+  return {
+    placesBy: (held) => `${call.name}(${[held, ...rest.map((arg, at) => (isAnswer(at + 1) ? String(at + 1) : arg))].join(",")})`,
+    answerAt: (place) => (Number.isInteger(place) && isAnswer(place) ? rest[place - 1] : undefined),
+  };
+}
 
 /** How a decision is held: its deciding argument's value, and the text standing for a value while it is held. */
 export interface Holding {
@@ -155,10 +175,21 @@ export function withDecisionsHeld(formula: string, spans: readonly Span[], reade
   return pieces.join("");
 }
 
+/** What stands for a decision whose decider is held as `held`: the call reading it; or, for a call with an answer that
+ *  may answer anew, the answer it picks written alone, so only that one is read, as LET reads the call; or the value
+ *  the call answers where it picks none (an error, FALSE) or answers element by element. */
+function decidedText(decision: DrawnDecision, held: string, holding: Holding): string {
+  if (decision.picking === undefined) return decision.decidedBy(held);
+  const picked = normalizedValue(holding.evaluate(decision.picking.placesBy(held)));
+  const answer = typeof picked === "number" ? decision.picking.answerAt(picked) : undefined;
+  if (answer === undefined) return holding.hold(isCellArray(picked) ? holding.evaluate(decision.decidedBy(held)) : picked);
+  return isWrittenReference(answer) ? answer.trim() : `(${answer})`;
+}
+
 /** What stands for the held span `text`: a decision with its decider held, a direct draw's value, or `text`. */
 function heldText(text: string, reader: DecisionReader, holding: Holding): string {
   const decision = drawnDecision(text, reader);
-  if (decision !== null) return decision.decidedBy(heldDecider(decision.decider, holding));
+  if (decision !== null) return decidedText(decision, heldDecider(decision.decider, holding), holding);
   return isDirectDraw(text, reader) ? holding.hold(holding.evaluate(text)) : text;
 }
 
