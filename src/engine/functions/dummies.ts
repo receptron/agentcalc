@@ -7,7 +7,8 @@
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { dummyColumns } from "./dummies-math";
-import { allRead, booleanArg, cellGrid } from "./table-args";
+import { allRead, booleanArg, cellGridUnlessOversized } from "./table-args";
+import { isSparse } from "./cellBlock";
 
 const DROP_FIRST_AT = 1;
 const HAS_HEADER_AT = 2;
@@ -17,8 +18,8 @@ const dummiesHandler: FunctionHandler = (args, context) => {
   const flags = allRead([booleanArg(args, context, DROP_FIRST_AT, false), booleanArg(args, context, HAS_HEADER_AT, false)]);
   if (isSpreadsheetErrorValue(flags)) return flags;
   const [dropFirst, hasHeader] = flags;
-  const grid = cellGrid(args, context, 0);
-  if (grid.some((row) => row.length > 1)) return VALUE_ERROR;
+  const grid = cellGridUnlessOversized(args, context, 0);
+  if (isSparse(grid) || grid.some((row) => row.length > 1)) return VALUE_ERROR;
   const cells = grid.map((row) => row[0] ?? "");
   return hasHeader
     ? dummyColumns(cells.slice(1), { dropFirst: dropFirst === true, name: cells[0] ?? "" })

@@ -11,7 +11,8 @@ import { CALC_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type Sprea
 import type { CellArray, CellValue } from "../types";
 import { adjustedPValues, adjustMethod, DEFAULT_ALPHA, DEFAULT_METHOD, type AdjustMethod } from "./padjust-math";
 import { DEFAULT_NULL_SHARE, isLocalFdrName, localFdr } from "./local-fdr-math";
-import { cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
+import { cellGridUnlessOversized, isLeftOut, optionalNumberArg, type Read } from "./table-args";
+import { blockKeptCells, isSparse } from "./cellBlock";
 
 const METHOD_AT = 1;
 const ALPHA_AT = 2;
@@ -74,8 +75,8 @@ const padjustHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(method)) return method;
   const third = thirdArg(args, context, method);
   if (isSpreadsheetErrorValue(third)) return third;
-  const grid = cellGrid(args, context, 0);
-  return pValuesProblem(grid.flat()) ?? adjustedGrid(grid, method, third);
+  const grid = cellGridUnlessOversized(args, context, 0);
+  return pValuesProblem(blockKeptCells(grid)) ?? (isSparse(grid) ? NUM_ERROR : adjustedGrid(grid, method, third));
 };
 
 functionRegistry.register({
