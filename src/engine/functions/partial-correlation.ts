@@ -7,22 +7,23 @@ import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionCont
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { correlation, numericPairs } from "./analysis-math";
-import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
+import { completeRows, type CompleteRows } from "./completeRows";
+import { blockCount, blockFirstError, blockHeight, isSparse, type CellBlock } from "./cellBlock";
 import { sharperComplement } from "./correlation-complement-math";
 import { fisherInterval } from "./fisher-interval-math";
 import { FISHER_ALTERNATIVES } from "./fisher-exact-math";
 import { PARTIAL_METHODS, partialCorrelation, partialCorrelationTable } from "./partial-correlation-math";
 import type { NumericPairs } from "./numericPairs";
-import { cellGrid, optionalNumberArg } from "./table-args";
+import { cellGridUnlessOversized, optionalNumberArg } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const DEFAULT_CONFIDENCE = 0.95;
 
 /** The argument's cells, or its first error cell. Each argument is read only once those before it hold no error,
  *  so a later argument's failing calculation cannot answer for an earlier error. */
-function errorFreeGrid(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
-  const grid = cellGrid(args, context, index);
-  return firstErrorCell(grid) ?? grid;
+function errorFreeGrid(args: string[], context: FunctionContext, index: number): CellBlock | SpreadsheetError {
+  const grid = cellGridUnlessOversized(args, context, index);
+  return blockFirstError(grid) ?? grid;
 }
 
 /** x, y and the covariates side by side, one row per observation: the first error cell of x, then y, then the
@@ -34,8 +35,10 @@ function observations(args: string[], context: FunctionContext): CompleteRows | 
   if (isSpreadsheetErrorValue(yGrid)) return yGrid;
   const covariates = errorFreeGrid(args, context, 2);
   if (isSpreadsheetErrorValue(covariates)) return covariates;
+  const count = blockCount(xGrid);
+  if (blockCount(yGrid) !== count || blockHeight(covariates) !== count) return NA_ERROR;
+  if (isSparse(xGrid) || isSparse(yGrid) || isSparse(covariates)) return NUM_ERROR;
   const [xs, ys] = [xGrid.flat(), yGrid.flat()];
-  if (ys.length !== xs.length || covariates.length !== xs.length) return NA_ERROR;
   const table: CellArray = xs.map((x, row): CellValue[] => [x, ys[row] ?? "", ...(covariates[row] ?? [])]);
   return completeRows(table);
 }
