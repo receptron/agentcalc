@@ -19,6 +19,11 @@ const CONSTANT_COLUMN_SCALES = [1, 3, 1e12];
 // Codex's pairs of rows a few successes in 2^53 each, beside one row of all successes: their slope's z is about −4.73.
 const REPLICATED_PAIRS = 512;
 const REPLICATED_Z = 4.5;
+// Codex's rows 1 and 2 short of 2^53 trials at a constant column of 3: (1 − k/2^53)/3, rounded exactly (Python's
+// fractions), are distinct doubles.
+const COPIES = 512;
+const SHORT_COUNTS = [1, 2];
+const ROUNDED_THIRDS = [0.3333333333333333, 0.33333333333333326];
 // A reflected fit with a slope, its constant near 1 and its other shares moderate.
 const TRIALS_NEAR_EDGE = 1e15;
 const SUMMARY_SUCCESSES = [TRIALS_NEAR_EDGE - 1, 3e14, 4e14];
@@ -85,6 +90,17 @@ describe("GLM's binomial identity fit near all its trials, taken on its failures
       assert.ok(isNear(share, 1 - 1 / NEAR_EDGE_TRIALS, SETTLED_TOLERANCE), `at ${scale}: share ${share}`);
       assert.ok(isNear(error, expected, SETTLED_TOLERANCE), `at ${scale}: ${error} against ${expected}`);
     });
+  });
+});
+
+describe("GLM's constant column taken on its failures, at the doubles' last digit", () => {
+  it("answers each count's correctly rounded share over the entry", () => {
+    const formula = `=GLM(A1:A${COPIES},B1:B${COPIES},"binomial","identity",FALSE,,,C1:C${COPIES})`;
+    const answers = SHORT_COUNTS.map((short) => {
+      const rows = Array.from({ length: COPIES }, () => [2 ** 53 - short, 3, 2 ** 53]);
+      return numberAt(spilledBeside(formula, rows), 1, COEFFICIENT_COLUMN);
+    });
+    assert.deepEqual(answers, ROUNDED_THIRDS);
   });
 });
 

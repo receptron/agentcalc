@@ -4,7 +4,7 @@
 # ///
 """Reference answers for a binomial identity fit whose mean lies within ulps of 1.
 
-Writes tests/engine/fixtures/glm-upper-edge-reference.json, which tests/engine/test_glmUnits.ts compares GLM's
+Writes tests/engine/fixtures/glm-upper-edge-reference.json, which tests/engine/test_glmFailureSide.ts compares GLM's
 coefficients and standard errors against in both orientations (the failures' fit is 1 − μ: its constant 1 − β₀, its
 slope −β₁, its standard errors the same). Each case's maximum solves the score equations
 Σ T(s/T − μ)/(μ(1 − μ))·x = 0 (Fisher scoring, then Newton's method) at enough digits that 1 − μ keeps all of its

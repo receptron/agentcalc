@@ -18,8 +18,7 @@ Following Codex's design consult on #601:
   at most 2^53, and its trials less its successes is exact (`twoSum`). Everything else keeps the successes: ties, a
   row without successes (its fitted mean can sit near 0, which reflection puts near 1), a complement that would
   round, and trials past the doubles' integers (where one ulp of a share near ½, coarser among the failures, can be
-  many standard errors). `successCoefficients` maps the failures' coefficients back: the constant column's 1/entry
-  less its coefficient, every other negated.
+  many standard errors). `successCoefficients` maps the failures' coefficients back: the constant column's 1/entry, carried to twice the doubles' digits, less its coefficient and rounded once, every other negated.
 - `glm.ts` fits the chosen side for binomial + identity, takes the summary rows from that fit (log-likelihood,
   deviance and Pearson χ² are the same either way), and maps only the coefficients; the covariance is unchanged by
   the reflection, and z, p and the intervals are recomputed from the mapped coefficients.
@@ -33,7 +32,8 @@ Following Codex's design consult on #601:
 - `test_glmFailureSide.ts` also checks a reflected fit against its failures fitted as successes (the same summary rows,
   the slope negated, the constant's z and interval recomputed), and pins Codex's kept-successes cases: a contrast
   rounded away among the failures, trials past 2^53, rows near none beside a row of all successes, and rows without
-  successes beside rows of 9 in 16 (z against its closed form).
+  successes beside rows of 9 in 16 (z against its closed form), and a constant column of 3 at 2^53 trials whose
+  shares differ in the last digit.
 - `test_glmComplement.ts` covers `failureSide` (chosen, kept on ties, rows without successes, nearer-none, inexact
   complements, trials past 2^53, no constant column, a constant column anywhere, missing trials, no rows) and
   `successCoefficients`.
@@ -42,7 +42,7 @@ Following Codex's design consult on #601:
   count.
 - Mutations that each go red: ties fitted on the failures; the constant's entry ignored; failure shares taken as
   1 − share; the exactness check dropped; the trials cap dropped; failure shares of 0 counted; rows without successes
-  allowed; the summary rows taken from the successes with the failures' fit.
+  allowed; the summary rows taken from the successes with the failures' fit; 1/entry rounded before the subtraction.
 
 ## Not in scope
 

@@ -7,7 +7,7 @@
  * most 2^53 and its failures are its trials less its successes exactly. Pure.
  */
 
-import { twoSum } from "./double-double-math";
+import { ddAdd, ddDivideBy, ddOf, ddValue, twoSum } from "./double-double-math";
 import { constantEntry } from "./glm-settle-math";
 
 /** The design's first constant column and its entry, through which 1 = entry · (1/entry) enters the predictor. */
@@ -43,4 +43,7 @@ export function failureSide(
 
 /** The successes' coefficients from the failures': 1 − Σ xⱼβ′ⱼ with 1 = entry · (1/entry) on the constant column. */
 export const successCoefficients = (failureCoefficients: readonly number[], { column, entry }: ConstantColumn): number[] =>
-  failureCoefficients.map((coefficient, at) => (at === column ? 1 / entry - coefficient : -coefficient));
+  failureCoefficients.map((coefficient, at) => (at === column ? reciprocalLess(entry, coefficient) : -coefficient));
+
+// 1/entry carried to twice the doubles' digits, so a coefficient near it keeps its difference and rounds once.
+const reciprocalLess = (entry: number, coefficient: number): number => ddValue(ddAdd(ddDivideBy(ddOf(1), entry), ddOf(-coefficient)));

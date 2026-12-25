@@ -59,10 +59,17 @@ describe("the side a binomial identity fit is taken on", () => {
   });
 });
 
+// The nearest double to 1/3 − 1/(3·2^53), by exact rational arithmetic; 1/3 rounded first gives the double below it.
+const ONE_THIRD_LESS_A_THIRD_ULP = 0.3333333333333333;
+
 describe("the successes' coefficients from the failures'", () => {
   it("negates every slope and takes the constant's 1/entry less the failures' constant", () => {
     assert.deepEqual(successCoefficients([0.25, -0.5, 2], { column: 0, entry: 1 }), [0.75, 0.5, -2]);
     assert.deepEqual(successCoefficients([0.5, 0.25], { column: 1, entry: 4 }), [-0.5, 0]);
+  });
+
+  it("rounds the constant once, keeping a failures' constant far below 1/entry", () => {
+    assert.deepEqual(successCoefficients([1 / (3 * 2 ** 53)], { column: 0, entry: 3 }), [ONE_THIRD_LESS_A_THIRD_ULP]);
   });
 
   it("gives back the failures' coefficients when applied twice", () => {
