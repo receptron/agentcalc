@@ -33,4 +33,5 @@ same cell, under the reader's scope on that argument and no other.
   tests fail.
 - Old and new answers compared over generated nonvolatile AGGREGATE calls, with k an INDEX over unions, positions and
   areas (errors, choices, arrays, cells), and with choices decided by a table: no difference.
-- Chains of AGGREGATE cells against main, with and without `--jitless`.
+- Chains of AGGREGATE cells against main, with and without `--jitless`: equal through an INDEX k, one row fewer through
+  a choice k, the residual #593 accepted for chains through a choice.
