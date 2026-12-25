@@ -12,6 +12,8 @@ import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spr
 import type { CellValue } from "../types";
 import { wordArg } from "./wordArg";
 import { overSamples, readRanges } from "./hypothesis-tests";
+import { isLaidOut, readSides, sizeOf, storedOf, type PairSide } from "./pairSides";
+import { cellAt } from "../sparseCells";
 import { DETAIL_SPILLS } from "./testArgs";
 import { testAnswer } from "./testResult";
 import { withDetailFlag } from "./trailingWord";
@@ -22,17 +24,26 @@ const MAX_TREATMENTS = 255;
 
 /** The blocks of related samples: one per position where every range holds a number, a value from
  *  each range; ranges of different sizes have no pairing (#N/A). */
-export function blocksOf(ranges: CellValue[][]): number[][] | SpreadsheetError {
-  const size = ranges[0]?.length ?? 0;
-  if (ranges.some((range) => range.length !== size)) return NA_ERROR;
-  const positions = Array.from({ length: size }, (_, position) => ranges.map((range) => range[position] ?? ""));
+export function blocksOf(sides: PairSide[]): number[][] | SpreadsheetError {
+  const size = sizeOf(sides[0] ?? []);
+  if (sides.some((side) => sizeOf(side) !== size)) return NA_ERROR;
+  const positions = sides.every(isLaidOut) ? laidOutPositions(sides, size) : storedPositions(sides);
   return positions.filter((cells) => cells.every(isRangeNumber)).map((cells) => cells.map(toNumber));
 }
 
+const laidOutPositions = (ranges: CellValue[][], size: number): CellValue[][] =>
+  Array.from({ length: size }, (_, position) => ranges.map((range) => range[position] ?? ""));
+
+/** The cells of every side at each place the first keeps: a place it does not keep is blank, so holds no block. */
+function storedPositions(sides: PairSide[]): CellValue[][] {
+  const readers = sides.map((side) => cellAt(storedOf(side)));
+  return storedOf(sides[0] ?? []).places.map((place) => readers.map((at) => at(place)));
+}
+
 const friedmanHandler = withDetailFlag((detail): FunctionHandler => (args, context) => {
-  const ranges = readRanges(args, context, args.length);
-  if (!Array.isArray(ranges)) return ranges;
-  const blocks = blocksOf(ranges);
+  const sides = readSides(args, context, args.length);
+  if (isSpreadsheetErrorValue(sides)) return sides;
+  const blocks = blocksOf(sides);
   return isSpreadsheetErrorValue(blocks) ? blocks : testAnswer(friedman(blocks), detail);
 });
 
