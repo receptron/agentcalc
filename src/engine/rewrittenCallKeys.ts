@@ -31,11 +31,12 @@ function renaming(name: string, argsStr: string, rewritten: string): (key: strin
   const args = parseFunctionArgs(argsStr);
   const after = sameCallArguments(name, args.length, rewritten);
   if (after === null) return (key) => key;
+  // Permitted: exactly the places the call's own keys are made with, spelled as `readAheadKey` spells them.
+  const places = new Set(args.map((_, at) => String(at)));
   const [head, tail, renamedTail] = [readAheadKey(name, [], 0).split("\u0000")[0] ?? "", tailOf(args), tailOf(after)];
   return (key) => {
     const [keyName, at = "", ...rest] = key.split("\u0000");
-    const isPlace = keyName === head && String(Number(at)) === at && Number.isInteger(Number(at)) && Number(at) < args.length;
-    return isPlace && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
+    return keyName === head && places.has(at) && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
   };
 }
 

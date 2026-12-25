@@ -231,8 +231,8 @@ describe("a kept key renamed for its call rewritten", () => {
     assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
     assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 0)), readAheadKey("SUM", ["A1", "B1"], 0));
     assert.equal(rekey("other"), "other");
-    const padded = readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1).replace("\u00001\u0000", "\u000001\u0000");
-    assert.equal(rekey(padded), padded);
+    const atPlace = (place: string): string => readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 0).replace("\u00000\u0000", `\u0000${place}\u0000`);
+    ["01", "-1", "-0", "1.0", "1e0", " 1", "2", "", "0x1", "Infinity"].forEach((place) => assert.equal(rekey(atPlace(place)), atPlace(place), place));
     assert.equal(rekey(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 2)), readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 2));
     assert.equal(rekeyedCall("sum", "A1,INDEX(B1,1)", " sum( A1 , B1 ) ")(readAheadKey("SUM", ["A1", "INDEX(B1,1)"], 1)), readAheadKey("SUM", ["A1", "B1"], 1));
   });
