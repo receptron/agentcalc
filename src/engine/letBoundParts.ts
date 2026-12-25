@@ -1,8 +1,7 @@
 // The parts of a text written as one LET call, each name it binds written as a number where it stands for a value.
 
 import { isValidName } from "./boundNames";
-import { isBareName, writtenNames, type WrittenName } from "./calledText";
-import { calledNamesAt } from "./answersAlike";
+import { writtenNames } from "./calledText";
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
@@ -12,9 +11,19 @@ const LET_NAME = "LET";
 // A number standing where a bound name is written: a value, never a reference, a call or a name.
 const VALUE_DIGIT = "0";
 const LOGICALS: ReadonlySet<string> = new Set(["TRUE", "FALSE"]);
-// The characters a split LET may write outside its literals: ASCII names, numbers, arrays and operators, no sign that
-// makes a reference (`:`, `#`, `!`, `$`) and nothing a name scan could read otherwise than the evaluator.
-const PERMITTED_SIGNS = /^[A-Za-z0-9_.\s+\-*/^&=<>,;(){}"]*$/;
+// The only tokens a split part may write: spaces, a string literal, a number, an ASCII name, an operator or bracket.
+// Anything else (`:`, `#`, `!`, `$`, `%`, an error literal, a non-ASCII letter) leaves the text unsplit.
+const TOKEN = /\s+|"[^"]*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_.]*|[-+*/^&=<>,;(){}]/g;
+const NAME_TOKEN = /^[A-Za-z_]/;
+const NUMBER_TOKEN = /^[\d.]/;
+const NAME_OR_NUMBER = /^[\w.]/;
+const SPACE_TOKEN = /^\s/;
+const OPEN = "(";
+
+interface Token {
+  text: string;
+  start: number;
+}
 
 /** The arguments of `text` when it is one LET call and nothing else (`LET(x,RAND(),x)`), else null. */
 function letArguments(text: string): string[] | null {
@@ -29,44 +38,50 @@ function letArguments(text: string): string[] | null {
   return args.length >= 3 && args.length <= takes && args.length % 2 === 1 ? args : null;
 }
 
-/** Whether `written` is a built-in function called, or a logical: the only names a part may write but its own. */
-const isPermittedName = (written: WrittenName): boolean =>
-  !written.isReference && (written.callOpen === -1 ? LOGICALS.has(written.name.toUpperCase()) : functionRegistry.isBuiltIn(written.name.toUpperCase()));
+/** The tokens of `text`, its literals blanked, or null when it writes anything `TOKEN` does not read, or a number run
+ *  into a name or number after it (`1A1`, `1.A2`), which the evaluator may read otherwise. */
+function tokensOf(text: string): Token[] | null {
+  const tokens = [...blankedLiterals(text).matchAll(TOKEN)].map((match) => ({ text: match[0], start: match.index }));
+  const endOf = (at: number): number => (tokens[at]?.start ?? 0) + (tokens[at]?.text.length ?? 0);
+  const contiguous = tokens.every((token, at) => token.start === endOf(at - 1)) && endOf(tokens.length - 1) === text.length;
+  const runOn = tokens.some((token, at) => NUMBER_TOKEN.test(token.text) && NAME_OR_NUMBER.test(tokens[at + 1]?.text ?? ""));
+  return contiguous && !runOn ? tokens : null;
+}
 
-/** `part` with each name of `bound` written as a number of its width, or null unless every name in it is a value bound
- *  before it, written bare, or a name `isPermittedName` permits other than LET, which could bind these names again. */
+/** How the name token at `at` is written: called (a bracket right after it), spaced from a bracket, or bare. */
+function nameCall(tokens: readonly Token[], at: number): "called" | "spaced" | "bare" {
+  const next = tokens.slice(at + 1).find((token) => !SPACE_TOKEN.test(token.text));
+  if (next?.text !== OPEN) return "bare";
+  return tokens[at + 1]?.text === OPEN ? "called" : "spaced";
+}
+
+/** Whether the name token at `at` is one a part may write: a name bound before it written bare, a built-in function
+ *  other than LET called, or a logical. A name bound later, a reference, a workbook function or a callback is not. */
+function permittedName(tokens: readonly Token[], at: number, bound: readonly string[], binding: readonly string[]): boolean {
+  const name = (tokens[at]?.text ?? "").toUpperCase();
+  const call = nameCall(tokens, at);
+  if (binding.includes(name)) return call === "bare" && bound.includes(name);
+  if (call === "called") return name !== LET_NAME && functionRegistry.isBuiltIn(name);
+  return call === "bare" && LOGICALS.has(name);
+}
+
+/** `part` with each name of `bound` written as a number of its width, or null unless every token in it is one
+ *  `tokensOf` reads and every name one `permittedName` permits. */
 function boundAsValues(part: string, bound: readonly string[], binding: readonly string[]): string | null {
-  const chars = part.split("");
-  const names = writtenNames(part);
-  const isLocal = (written: WrittenName): boolean => !written.isReference && binding.includes(written.name.toUpperCase());
-  const locals = names.filter(isLocal);
-  const valueOnly = locals.every((written) => isBareName(written) && bound.includes(written.name.toUpperCase()));
-  const othersPermitted = names.every((written) => isLocal(written) || (isPermittedName(written) && written.name.toUpperCase() !== LET_NAME));
-  if (!valueOnly || !othersPermitted) return null;
-  locals.forEach((written) => chars.fill(VALUE_DIGIT, written.start, written.end));
-  const substituted = chars.join("");
-  return binding.some((name) => writesName(substituted, name)) ? null : substituted;
-}
-
-/** Whether `name` is still written in `text` outside its literals, after any character but a name character: a bound
- *  name the name scan passed over (`1x`). A run of digits before it counts, so some safe texts are refused. */
-function writesName(text: string, name: string): boolean {
-  const escaped = name.replace(/[.\\]/g, "\\$&");
-  return new RegExp(`(?<![A-Za-z_.\\\\])${escaped}(?![A-Za-z0-9_.])`, "i").test(blankedLiterals(text));
-}
-
-/** Whether the name scan reads as a call every call the draw scan finds in `text`. Only such a text is split: a call
- *  the name scan passes over (after a digit) could bind or call anything. */
-function readsEveryCall(text: string): boolean {
-  const calls = new Set(writtenNames(text).flatMap((written) => (written.callOpen === -1 ? [] : [written.start])));
-  return calledNamesAt(blankedLiterals(text)).every(({ start }) => calls.has(start));
+  const tokens = tokensOf(part);
+  if (tokens === null) return null;
+  const names = tokens.flatMap((token, at) => (NAME_TOKEN.test(token.text) ? [at] : []));
+  if (!names.every((at) => permittedName(tokens, at, bound, binding))) return null;
+  const isLocal = (token: Token): boolean => NAME_TOKEN.test(token.text) && binding.includes(token.text.toUpperCase());
+  const written = (token: Token): string => part.slice(token.start, token.start + token.text.length);
+  return tokens.map((token) => (isLocal(token) ? VALUE_DIGIT.repeat(token.text.length) : written(token))).join("");
 }
 
 /** When `text` is one LET call whose names are distinct valid names, its value parts and its calculation, in written
  *  order, each with the names bound before it written as numbers; else null. A part written empty is turned away. */
 export function letBoundParts(text: string): string[] | null {
   const args = letArguments(text);
-  if (args === null || !PERMITTED_SIGNS.test(blankedLiterals(text)) || !readsEveryCall(text)) return null;
+  if (args === null) return null;
   const names = args.filter((_, index) => index % 2 === 0 && index < args.length - 1).map((name) => name.trim().toUpperCase());
   if (!names.every(isValidName) || new Set(names).size !== names.length) return null;
   const parts = args.filter((_, index) => index % 2 === 1 || index === args.length - 1);

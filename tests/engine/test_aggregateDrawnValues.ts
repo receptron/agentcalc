@@ -14,6 +14,7 @@ const WORKBOOK_K: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, hand
 const EXCEL_NESTING = 64;
 // LET takes at most this many names before its calculation.
 const LET_MOST_NAMES = 126;
+const LONG_NAME_LENGTH = 40000;
 const withK = (text: string): boolean => functionRegistry.withOverlay(new Map([["K", WORKBOOK_K]]), () => isDrawnValue(text));
 
 describe("isDrawnValue", () => {
@@ -122,7 +123,12 @@ describe("letBoundParts", () => {
       assert.equal(letBoundParts(`LET(x,RAND(),K(${before}LET(x,A2,x)))`), null, before),
     );
     assert.equal(letBoundParts("LET(x,1,#N/A/x)"), null);
-    assert.equal(letBoundParts("LET(x,1,1x)"), null);
+    ["LET(x,1,1x)", "LET(x,RAND(),1A1+x)", "LET(x,RAND(),.A2+x)", "LET(x,RAND(),1LAMBDA(1))", "LET(x,RAND(),x (1))", "LET(x,RAND(),x%)"].forEach((text) =>
+      assert.equal(letBoundParts(text), null, text),
+    );
+    assert.deepEqual(letBoundParts("LET(x,RAND(),LOG10(x))"), ["RAND()", "LOG10(0)"]);
+    const longName = "a".repeat(LONG_NAME_LENGTH);
+    assert.deepEqual(letBoundParts(`LET(${longName},RAND(),2)`), ["RAND()", "2"]);
     assert.deepEqual(letBoundParts("LET(x,1,y,TRUE,x+y*{1;2})"), ["1", "TRUE", "0+0*{1;2}"]);
   });
 });

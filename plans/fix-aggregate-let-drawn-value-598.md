@@ -21,11 +21,11 @@ calculation, each with the names bound before it written as a number of the name
 The split is permitted only for a `LET` written in a narrow grammar, and every other text reads every argument as
 before (this refuses some safe texts, by choice):
 
-- outside its string literals it writes only ASCII letters, digits, `_`, `.`, spaces, operators, brackets, braces, `,`
-  and `;`, so no reference sign (`:`, `#`, `!`, `$`) and no error literal;
-- every name in a part is a name the `LET` binds, written bare after its binding, a built-in function called (not
-  `LET`), or `TRUE`/`FALSE`: no reference, no workbook function, no callback by name;
-- the name scan reads every call the draw scan reads, and no bound name is left written after the substitution (`1x`);
+- each part is read by one fixed token scan: spaces, string literals, numbers, ASCII names, operators, brackets,
+  braces, `,` and `;`. Anything else (`:`, `#`, `!`, `$`, `%`, an error literal, a non-ASCII letter) or a number run
+  into a name or number after it (`1A1`, `.A2`, `1LAMBDA(`) refuses the split;
+- every name token is a name the `LET` binds, written bare after its binding, a built-in function called with its
+  bracket right after it (not `LET`), or `TRUE`/`FALSE`: no reference, no workbook function, no callback by name;
 - the names are distinct valid names, no part is empty, and the call is within the count `LET` takes.
 
 An argument that writes no draw keeps the check on its whole text, so a `LET` there reads every argument as before.

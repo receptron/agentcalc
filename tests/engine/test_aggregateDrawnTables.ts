@@ -176,6 +176,19 @@ describe("AGGREGATE calls whose arguments are read as before", () => {
 });
 
 describe("AGGREGATE beside a LET the name scan cannot read whole", () => {
+  it("reads every argument as before beside a LET reading a cell after a number", () => {
+    [
+      ["1A1+x", 23.8],
+      [".A2+x", 12.91],
+    ].forEach(([calculation = "", expected = 0]) =>
+      assert.deepEqual(
+        withScriptedDraws(SCRIPT, () => answer(`=AGGREGATE(9,4,A1:A2,LET(x,RAND(),${calculation}))`)),
+        { answer: expected, draws: 2 },
+        String(calculation),
+      ),
+    );
+  });
+
   it("reads every argument as before beside a LET calling a sampler", () => {
     assert.deepEqual(
       withScriptedDraws(SCRIPT, () => answer("=AGGREGATE(9,4,A1:A2,LET(x,RAND(),SAMPLE({1;2;3;4},2)))")),
