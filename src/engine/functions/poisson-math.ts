@@ -1,7 +1,7 @@
 /**
  * POISSON.REG's rules: Poisson regression with the log link, as statsmodels' `sm.GLM(y, X,
  * family=sm.families.Poisson()).fit()`, fitted by GLM's IRLS (glm-math.ts) on every x at a power of two near 1, so
- * x's units do not move the fit; here are the counts it takes, the weighted regression GLM's steps solve, and the
+ * x's units move the fit only by rounding; here are the counts it takes, the weighted regression GLM's steps solve, and the
  * summary rows. Data where a coefficient runs off to infinity (every count 0 where an x marks them) is #NUM!.
  */
 

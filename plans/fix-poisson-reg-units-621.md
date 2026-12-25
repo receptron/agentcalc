@@ -21,14 +21,21 @@ Poisson with the log link, gives it:
 - POISSON.REG's step budget, and a move halved as often as a double can be, so a fit far from its counts climbs to
   the range instead of failing;
 - without a constant column, a first step outside the range halved back toward coefficients of 0 (means of 1);
-- equal counts through a constant column answered exactly, where IRLS's rounding is many standard errors.
+- a mean that rounds to 0 below the doubles is kept (its row adds no information, so separation stays `#NUM!` as
+  not identified), and each score's w·g′ is the weight times the weights' power of two, never 0/0;
+- the average from `sampleMean`, and Pearson χ² divided before it is squared, so huge counts do not overflow them;
+- equal counts through a constant column answered exactly, with those counts as the means, where IRLS's rounding is
+  many standard errors.
 
 POISSON.REG keeps its own summary rows (Pearson χ² divided before it is squared, no Scale row).
 
 ## Not covered
 
-A slope whose true value is near 0 under huge counts still carries IRLS's rounding, which can be many standard
-errors; only the all-equal case is exact.
+- Without a constant, counts near either end of the doubles whose information spans beyond double precision can be
+  `#NUM!` where a fit exists, and in a few such tables the verdict depends on x's units (#720). Restarting a failed
+  step at coefficients 0 found more fits but made many more verdicts depend on the units, so it was not kept.
+- A slope whose true value is near 0 under huge counts still carries IRLS's rounding, which can be many standard
+  errors; only the all-equal case is exact.
 
 ## Verification
 
@@ -36,5 +43,6 @@ errors; only the all-equal case is exact.
   Poisson coefficient rows; separation is `#NUM!` at every unit; #610's tiny count (POISSON.REG and GLM), two groups
   at small and huge counts and equal huge counts answer their closed forms. Every test is red on main.
 - Differentials against main, run in the review: every other GLM family and link answers byte for byte as before over
-  generated tables; POISSON.REG over generated tables gains and loses no fit and moves only where main's answer
-  depended on the units.
+  generated tables. Over generated count tables checked against an LP test for MLE existence, POISSON.REG no longer
+  fits any table without an MLE, answers `#NUM!` for fewer tables with one, and its verdict depends on x's units in
+  far fewer tables than on main; the fits main had and it lacks are those main answered at some units only.
