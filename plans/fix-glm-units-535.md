@@ -24,7 +24,8 @@ edge, and only rounding decided which side it landed.
   positive definite, or no improving step, is `#NUM!`.
 - Round 3: the score sums are taken exactly (`exactDot`), so the rounding allowance bounds only each term's own
   rounding (round 26: a row the per-column bound refuses is checked again with each score projected onto it through
-  X·H⁻¹ first, where H⁻¹'s opposite entries for an uncentered year cancel); the binomial log link's terms take 1 − μ from η (`expm1`); y/μ² is divided twice; the negative
+  X·H⁻¹ first, where H⁻¹'s opposite entries for an uncentered year cancel; with trials past about 2^100 whose scores
+  cancel, that projection's own evaluation can still cancel, #649); the binomial log link's terms take 1 − μ from η (`expm1`); y/μ² is divided twice; the negative
   binomial's curvature is factored so it does not cancel; a first IRLS step that leaves the range is halved back
   toward the constant-only fit; the directional rise certifies a move only for a concave likelihood
   (`moveRises`). The negative binomial's identity link is not concave, so its answer is a local maximum, as
