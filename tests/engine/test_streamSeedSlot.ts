@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { samplesUnseeded, topLevelArguments } from "../../src/engine/streamSeedSlot.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
+import { callAnswersAnew } from "../../src/engine/answersAlike.ts";
 
 /** Whether the first call of `name` in `text` is a sampler left unseeded. */
 function unseeded(name: string, text: string): boolean {
@@ -54,5 +55,32 @@ describe("samplesUnseeded", () => {
     assert.ok(unseeded("sample", "sample(A1:A10,3)"));
     assert.ok(!unseeded("RAND", "RAND()"));
     assert.ok(!unseeded("SUM", "SUM(1,2)"));
+  });
+});
+
+describe("callAnswersAnew", () => {
+  const at = (text: string, name: string, nth = 0): boolean => {
+    const blanked = blankedLiterals(text);
+    const starts = Array.from(blanked.matchAll(new RegExp(name, "g")), (found) => found.index ?? 0);
+    return callAnswersAnew(blanked, name, starts[nth] ?? -1);
+  };
+
+  it("counts the clock and RAND's family by name, called or not", () => {
+    assert.ok(at("RAND()", "RAND"));
+    assert.ok(at("REDUCE(1,{1},RANDBETWEEN)", "RANDBETWEEN"));
+    assert.ok(at("NOW()", "NOW"));
+  });
+
+  it("counts a sampler only where it is called unseeded", () => {
+    assert.ok(at("ROWS(LHS(1,3))", "LHS"));
+    assert.ok(!at("ROWS(LHS(1,3,7))", "LHS"));
+    assert.ok(!at("LET(lhs,1,lhs)+LHS(1,1,7)", "lhs", 1));
+    assert.ok(!at("MAP({1},LHS)", "LHS"));
+  });
+
+  it("counts no sampler name a LET or LAMBDA binds anywhere inside it, so it reads as on main there", () => {
+    assert.ok(!at("LET(lhs,LAMBDA(x,x),lhs(3))", "lhs", 1));
+    assert.ok(!at("LET(lhs,LHS(1,3),lhs)", "LHS"));
+    assert.ok(at("LET(lhs,1,lhs)+ROWS(LHS(1,3))", "LHS"));
   });
 });

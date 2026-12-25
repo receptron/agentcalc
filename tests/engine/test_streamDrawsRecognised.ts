@@ -78,8 +78,16 @@ describe("a stream draw in an argument", () => {
       ['ROW(XLOOKUP(ROWS(RANDOM.DRAW("normal",{0,1},3,7)),{1;2;3},B1:B3))', 3],
       ["ROW(XLOOKUP(ROWS(SAMPLE(A1:A10,3,A1)),{1;2;3},B1:B3))", 3],
       ["SUMIF(SAMPLE(A1:A3,4,7),1,#REF!)", "#NUM!"],
+      ["EDATE(LET(lhs,LAMBDA(x,x),lhs(3)),TRUE)", "#VALUE!"],
+      ["EDATE(LET(sample,LAMBDA(x,x),sample(ROWS(SAMPLE(A1:A3,1,7)))),TRUE)", "#VALUE!"],
     ];
     cases.forEach(([formula, expected]) => assert.deepEqual(measured(formula), [expected, 0], formula));
+  });
+
+  it("keeps main's error and draw beside a bound name spelled as a sampler", () => {
+    ["SUMIF(LET(lhs,1,ROWS(SAMPLE(A1:A3,1,7))),1,RAND()/0)", "SUMIF(LET(lhs,1,lhs),1,RAND()/0)", "SUMIF(LET(sample,1,sample),1,RAND()/0)"].forEach((formula) =>
+      assert.deepEqual(measured(formula), ["#DIV/0!", 1], formula),
+    );
   });
 
   it("counts a seed slot written empty as left out", () => {

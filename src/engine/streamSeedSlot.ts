@@ -12,21 +12,18 @@ const SEED_SLOTS: ReadonlyMap<string, number> = new Map([
 
 /** The trimmed top-level arguments of the call whose `(` is at `open` in literal-blanked text; an unclosed call loses its last. */
 export function topLevelArguments(blanked: string, open: number): string[] {
-  const state = { depth: 0, from: open + 1 };
+  const state = { depth: 1, from: open + 1, at: open + 1 };
   const parts: string[] = [];
-  blanked
-    .slice(open)
-    .split("")
-    .every((char, offset) => {
-      if (char === "(" || char === "{") state.depth += 1;
-      else if (char === ")" || char === "}") state.depth -= 1;
-      const endsPart = state.depth === 0 || (state.depth === 1 && char === ",");
-      if (endsPart && offset > 0) {
-        parts.push(blanked.slice(state.from, open + offset).trim());
-        state.from = open + offset + 1;
-      }
-      return state.depth > 0;
-    });
+  while (state.at < blanked.length && state.depth > 0) {
+    const char = blanked[state.at];
+    if (char === "(" || char === "{") state.depth += 1;
+    else if (char === ")" || char === "}") state.depth -= 1;
+    if (state.depth === 0 || (state.depth === 1 && char === ",")) {
+      parts.push(blanked.slice(state.from, state.at).trim());
+      state.from = state.at + 1;
+    }
+    state.at += 1;
+  }
   return parts;
 }
 

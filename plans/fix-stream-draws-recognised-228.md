@@ -12,12 +12,15 @@ the first), `ROWS(LHS(1,3))` took two draws, `SUM(TRIMRANGE(SAMPLE(A1:A10,3)))` 
 ## Change
 
 A sampler call counts as a draw only where its seed slot (zero-based: `SAMPLE` 2, `RANDOM.DRAW` 3, `LHS` 2) is absent
-or empty, as `seedArg` and `isLeftOut` read it; any text written there, a cell or a calculation included, is a seed and
-draws nothing. `streamSeedSlot.ts` decides it from the call's written arguments, and `answersAlike.callAnswersAnew`
+or empty, as `seedArg` and `isLeftOut` read it; any text written there, a cell or a calculation included, is a seed, so the
+sampler takes no seed draw of its own (a draw written in the slot still draws). `streamSeedSlot.ts` decides it from the call's written arguments, and `answersAlike.callAnswersAnew`
 asks it beside `answersAnew` wherever the call's text is in hand: `evaluatesAlike`, `computedRangeReads`
 (`keepsValue`, `callsOnlyPureFunctions`, the drawn-argument check), `rangeErrorReads.alikeBesideDraws` and
 `aggregateDrawnValues`. `answersAnew` by name alone keeps main's list, so a seeded call answers as on main everywhere,
-and a sampler only named (handed to a helper, or a token in `drawnOperands`) keeps main's reading.
+and a sampler only named (handed to a helper, or a token in `drawnOperands`) keeps main's reading. A name a `LET` or
+`LAMBDA` binds is no sampler anywhere inside that call (`bindingScopes` spans the whole call), so a sampler called in
+its own binding's value also keeps main's reading. The seed-slot scan stops at the call's close, so adjacent calls stay
+linear.
 
 ## Left in #228
 

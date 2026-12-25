@@ -6,6 +6,7 @@
 import { blankedLiterals } from "./percentOperator";
 import { NAME_CHARACTERS } from "./nameCharacters";
 import { samplesUnseeded } from "./streamSeedSlot";
+import { bindingScopes, isBoundAt } from "./bindingScopes";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
 // evaluated ahead of the call itself: RAND's draws are counted per formula, and an extra one shifts them.
@@ -30,10 +31,15 @@ export function calledNamesAt(blanked: string): { name: string; start: number }[
 /** Whether the function `name` answers anew each time it is called: a draw or the clock. */
 export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name.toUpperCase());
 
-/** Whether the call of `name` written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler
- *  (SAMPLE, RANDOM.DRAW, LHS) whose seed is left out, which draws it from the formula's stream. */
-export const callAnswersAnew = (blanked: string, name: string, start: number): boolean =>
-  answersAnew(name) || samplesUnseeded(name, blanked, blanked.indexOf("(", start + name.length));
+/** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or, called there and bound by
+ *  no LET or LAMBDA around it, a sampler (SAMPLE, RANDOM.DRAW, LHS) whose seed is left out, drawn from the stream. */
+export function callAnswersAnew(blanked: string, name: string, start: number): boolean {
+  if (answersAnew(name)) return true;
+  OPENS_CALL.lastIndex = start + name.length;
+  if (!OPENS_CALL.test(blanked)) return false;
+  const open = blanked.indexOf("(", start + name.length);
+  return samplesUnseeded(name, blanked, open) && !isBoundAt(bindingScopes(blanked), name.toUpperCase(), start);
+}
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
  *  not answer anew. */
