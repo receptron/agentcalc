@@ -205,3 +205,39 @@ describe(`generated data (seed ${baseSeed}; rerun with GLM_SEED=${baseSeed})`, (
     );
   });
 });
+
+// #623's counts: y = 1e14·[1, 2, 1, 3, 4, 5] at x = s·[1…6], whose deviance two logarithms near 1e15 once cancelled to.
+const LARGE_COUNTS = [1, 2, 1, 3, 4, 5].map((count) => 1e14 * count);
+const COUNT_UNITS = [1, 3, 1e-6];
+// The fits agree to rounding in every unit, so their deviances do too.
+const DEVIANCE_TOLERANCE = 1e-12;
+// Small counts, where the direct logarithms are exact enough to check the rearranged form against.
+const SMALL_COUNTS = [1, 2, 3, 7];
+const SMALL_MEAN_SHARES = [0.25, 0.9, 1, 1.3, 4];
+const ALPHAS = [0.01, 0.5, 1, 4];
+
+/** 2·(y·ln(y/μ) − (y + 1/α)·ln((1 + αy)/(1 + αμ))), taken directly. */
+const directDeviance = (y: number, mean: number, alpha: number): number =>
+  2 * ((y === 0 ? 0 : y * Math.log(y / mean)) - (y + 1 / alpha) * Math.log((1 + alpha * y) / (1 + alpha * mean)));
+
+describe("the negative binomial's deviance", () => {
+  it("agrees with the direct logarithms at small counts, and is 2·ln(1 + αμ)/α at a count of 0", () => {
+    ALPHAS.forEach((alpha) => {
+      const { deviance } = familyOf("negativebinomial", alpha);
+      SMALL_COUNTS.forEach((y) =>
+        SMALL_MEAN_SHARES.forEach((share) => assert.ok(isClose(deviance(y, y * share, 1), directDeviance(y, y * share, alpha)), `${alpha} ${y} ${share}`)),
+      );
+      assert.equal(deviance(0, 2, 1), (2 * Math.log1p(alpha * 2)) / alpha);
+      assert.equal(deviance(3, 3, 1), 0);
+    });
+  });
+
+  it("keeps its digits at counts near 1e14, the same in any units of x", () => {
+    const totals = COUNT_UNITS.map((units) => {
+      const rows = LARGE_COUNTS.map((y, row) => [y, units * (row + 1)]);
+      return spilledBeside('=GLM(A1:A6,B1:B6,"negativebinomial")', rows).find((row) => row[0] === "Deviance")?.[1];
+    });
+    const [first = Number.NaN] = totals.map(Number);
+    totals.forEach((total, at) => assert.ok(isClose(total, first, DEVIANCE_TOLERANCE, 0) && first > 0, `${COUNT_UNITS[at]}: ${total}`));
+  });
+});
