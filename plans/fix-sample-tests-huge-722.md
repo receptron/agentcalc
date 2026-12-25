@@ -4,8 +4,8 @@
 
 The sample tests read their ranges through `readRanges` (hypothesis-tests.ts), or through their own blank-aware read:
 `T.TEST` (distributions.ts), `TOST` (tost.ts), and the sample of `KS.TEST` against a distribution, `KS.1SAMP` and
-`DIST.FIT` (`numbersAt` in distribution-fit-args.ts). Both lay the reference out, so a huge, mostly blank reference such as `S!A1:XFD262144`
-answered #ERROR!.
+`DIST.FIT` (`numbersAt` in distribution-fit-args.ts). Each laid the reference out, so a huge, mostly blank reference
+such as `S!A1:XFD262144` answered #ERROR!.
 
 ## Fix
 
@@ -35,5 +35,6 @@ old-against-new run of generated sample-test formulas on generated sheets gave i
 ## Tests
 
 `tests/engine/test_sampleTestsOversized.ts`: each test's answer on an empty huge reference; the numbers of a huge
-reference against the same cells inside the sheet; place-by-place pairing against staggered stored cells; the first
-error cell. The shared sheets moved to `tests/engine/oversizedSheets.ts`.
+reference against the same cells inside the sheet; place-by-place pairing against staggered stored cells; a small
+table whose stored cells hold fewer values than the other side's, so only pairing by place answers; the first error
+cell. The shared sheets moved to `tests/engine/oversizedSheets.ts`.
