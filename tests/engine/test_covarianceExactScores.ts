@@ -203,7 +203,7 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
   });
 
   it("scales the covariance the Wald test reads, and the exact scores' factor, with the covariance itself", () => {
-    const wald = { numerators: { rows: [[1n]], powers: [0], denominator: 1n }, weights: null, factor: 1, coefficients: null };
+    const wald = { numerators: { rows: [[1n]], powers: [0], denominator: 1n }, weights: null, factor: 1, coefficients: null, span: null };
     const scaledBlock = scaledCovariance(withWaldCovariance([[1]], [[3]], wald), 2);
     assert.ok(Array.isArray(scaledBlock));
     assert.deepEqual([scaledBlock.map((row) => [...row]), waldCovarianceOf(scaledBlock), scaledBlock.exactWald?.factor], [[[2]], [[6]], 2]);

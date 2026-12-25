@@ -15,6 +15,7 @@ import { inverse } from "./matrix-math";
 import { dot } from "./projection";
 import { coefficientNumerators, designRows, exactScoreInputs, GIVEN_RESIDUALS, roundedScores, type ScoreSource } from "./exact-scores-math";
 import { exactWaldF } from "./exact-wald-math";
+import { observationSpan } from "./exact-wald-rank-math";
 import { unitWeights, weightedGram } from "./score-rows-math";
 import { waldCovarianceOf, withWaldCovariance, type WaldCovariance } from "./wald-covariance-math";
 
@@ -90,14 +91,15 @@ export function robustCovariance(
   const inputs = exactScoreInputs({ design, kept, residuals, source }, residuals.length);
   if (inputs === null) return doubles;
   const numerators = coefficientNumerators(inputs.exact, designRows(inputs.exact, inputs.factors));
-  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients };
+  const span = observationSpan(inputs.exact, inputs.factors.integers);
+  const wald = { numerators, weights: scoreWeights, factor: 1, coefficients: inputs.coefficients, span };
   return withWaldCovariance(weightedGram(roundedScores(numerators), scoreWeights, basis.length, 1), doubles, wald);
 }
 
 /** The Wald F that every coefficient from `first` on is 0: bᵀV⁻¹b over their count, as statsmodels'
  *  robust `fvalue`, from the exact scores where the covariance carries them and they are within their work budget
- *  (exact-wald-math.ts), else from the doubles' covariance; none to test, or a block that has no inverse (a perfect
- *  fit), is #NUM!. */
+ *  (exact-wald-math.ts); past that budget a block the score rows show singular is #NUM!, else the doubles' covariance
+ *  decides; none to test, or a block that has no inverse (a perfect fit), is #NUM!. */
 export function waldF(coefficients: readonly number[], covariance: WaldCovariance, first: number): Read<number> {
   const tested = coefficients.slice(first);
   if (tested.length === 0) return NUM_ERROR;

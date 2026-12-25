@@ -31,11 +31,12 @@ export function wholeColumn(values: readonly number[]): WholeColumn {
   return { integers, power };
 }
 
-/** The design's columns read exactly, each also times the weights' whole numbers (its own where unweighted), with adj(G)
- *  and det(G) of G, their whole numbers' XᵀWX. */
+/** The design's columns read exactly, each also times the weights' whole numbers (its own where unweighted), with G,
+ *  their whole numbers' XᵀWX, and its adj(G) and det(G). */
 export interface ExactDesign {
   columns: WholeColumn[];
   weighted: bigint[][];
+  gram: bigint[][];
   adjugate: bigint[][];
   determinant: bigint;
 }
@@ -95,7 +96,7 @@ export function exactDesign(columns: WholeColumn[], weights: readonly bigint[] |
   const upper = weighted.map((left, j) => columns.map((right, l) => (l < j ? 0n : sumOfProducts(left, right.integers))));
   const gram = upper.map((row, j) => row.map((value, l) => (l < j ? (upper[l]?.[j] ?? 0n) : value)));
   const reduced = adjugateAndDeterminant(gram);
-  return reduced === null ? null : { columns, weighted, ...reduced };
+  return reduced === null ? null : { columns, weighted, gram, ...reduced };
 }
 
 // The BigInt work, counted in products of 64-bit words, past which the exact scores are not formed: elimination works
