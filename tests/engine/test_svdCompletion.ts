@@ -186,6 +186,13 @@ describe("the SVD's completed left vectors", () => {
   });
 });
 
+/** a × b for three-vectors. */
+const crossProduct = ([a1 = 0, a2 = 0, a3 = 0]: readonly number[], [b1 = 0, b2 = 0, b3 = 0]: readonly number[]): number[] => [
+  a2 * b3 - a3 * b2,
+  a3 * b1 - a1 * b3,
+  a1 * b2 - a2 * b1,
+];
+
 // A corruption well past CLOSE, yet within A·v/σ's rounding near σmax·ε.
 const CORRUPTION = 1e-9;
 
@@ -219,6 +226,9 @@ describe("a direction just below σmax·ε, where A·v/σ rounds far past CLOSE"
     ];
     const svd = svdOf(matrix);
     assert.deepEqual(svd.completed, [false, false, true]);
+    // The kept U₂ lies in the span of the first two columns (the third is three times the first), off its normal.
+    const normal = crossProduct(column(matrix, 0), column(matrix, 1));
+    assert.ok(Math.abs(dotOf(column(svd.u, 1), normal)) <= CLOSE * lengthOf(normal));
     assert.ok(completionsHold(matrix, svd));
     assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
   });
@@ -287,7 +297,10 @@ describe("a completion beside vectors near ε in size, in a table longer than th
     const svd = singularValueDecomposition(Array.from({ length: tall[0]?.length ?? 0 }, (_, at) => column(tall, at)));
     assert.ok(!isSpreadsheetErrorValue(svd));
     assert.ok(completedDeparture(svd.v, svd.values) <= CLOSE);
-    assert.ok(svd.completed.every((completed) => !completed));
+    assert.deepEqual(
+      svd.completed,
+      svd.values.map(() => false),
+    );
   });
 });
 
