@@ -33,6 +33,8 @@ interface OperandTable {
   isRange?: boolean;
   /** A call operand's value, as calculated here. */
   value?: FormulaValue;
+  /** A spread draw left in each element as written, read by each element that reads it. */
+  unreadDraw?: boolean;
   /** The value at an element of a constant or a call's table. */
   valueAt?: (row: number, col: number) => CellValue;
 }
@@ -182,7 +184,8 @@ function sharedElements(
   evaluateAt: (row: number, col: number) => CellValue,
 ): ((row: number, col: number) => CellValue) | null {
   const { rows, columns } = combinedShape(tables.map((table) => table.shape));
-  if (rows * columns < SHARED_ELEMENTS_FROM || !elementsAlikeOverBlanks(formula, operands)) return null;
+  const drawsPerElement = tables.some(({ unreadDraw }) => unreadDraw === true);
+  if (rows * columns < SHARED_ELEMENTS_FROM || drawsPerElement || !elementsAlikeOverBlanks(formula, operands)) return null;
   const blanksOnce: { blanks?: (((row: number, col: number) => boolean) | null)[] } = {};
   const keyAt = (row: number, col: number): string | null => {
     blanksOnce.blanks ??= operands.map(({ kind, text }) => (kind === "range" ? blankPlaces(text, context) : null));
@@ -285,7 +288,7 @@ const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | u
  *  them first. Otherwise it is left in each element as written, read by the elements that read it, as before. */
 function calledOperandTable(operand: HandedOperand, context: EvaluatorContext, errors: ErrorElements, before: readonly OperandTable[]): OperandTable {
   const unread = operand.spreadDraw === true && !holdsNumbersEverywhere(before, context);
-  return unread ? { shape: { rows: 1, columns: 1 }, elementAt: () => operand.text } : operandTable(operand, context, errors);
+  return unread ? { shape: { rows: 1, columns: 1 }, elementAt: () => operand.text, unreadDraw: true } : operandTable(operand, context, errors);
 }
 
 /** Whether every element over `tables` holds a number in each, a range's cell read for it; a table of

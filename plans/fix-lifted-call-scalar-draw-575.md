@@ -31,6 +31,11 @@ It is drawn only where every element certainly reads it (the rule states what is
   finite number, a range's cells read for it (`calledOperandTable`, arrayEvaluation.ts); a blank cell is read as zero by
   these handlers, so it counts as one. A table of SHARED_ELEMENTS_FROM elements or more is not looked through.
 
+Every call among the tables must read alike again where the lift falls back to the call's own reading: it takes no
+draw, or the call keeps its value (`readsAlikeAgain`); otherwise moving the draw ahead could newly let that table draw
+twice. Where the draw is left unread, the elements of a large table are not shared, as the draw written in them is
+read by each.
+
 Anywhere else the draw is left in each element's formula as written and read as on main, by the elements that read it.
 This deliberately leaves some safe calls drawing per element, such as `ROUND({#N/A;1.26},RAND())`,
 `MOD(RANDARRAY(2)*3,RAND())` or any function not listed. A table resolved before the call is lifted (OFFSET, INDEX or an

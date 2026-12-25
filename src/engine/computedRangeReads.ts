@@ -144,6 +144,10 @@ export const operandKeeper =
 
 /** Whether `operandKeeper` keeps a whole drawing argument `text` of the call `name` over `args` for the call's own
  *  reading, decided from the text alone, so a value drawn for the call's lift is not drawn again where it falls back. */
+/** Whether reading `text`, an argument of the call `name`, again after a lift falls back answers as the first read: it
+ *  takes no draw, or the call's own reading keeps its value (`keepsDrawnArgument`). */
+export const readsAlikeAgain = (name: string, args: readonly string[], text: string): boolean => !drawsAnew(text) || keepsDrawnArgument(name, args, text);
+
 export function keepsDrawnArgument(name: string, args: readonly string[], text: string): boolean {
   const key = keptKey(text);
   const others = args.filter((arg) => keptKey(arg) !== key);

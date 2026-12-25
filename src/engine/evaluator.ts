@@ -3,7 +3,7 @@
  *
  * Evaluates spreadsheet formulas including functions, cell references, and arithmetic
  */
-import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, withComputedRanges } from "./computedRangeReads";
+import { drawnArgumentKeys, keepsDrawnArgument, keepsOperand, operandKeeper, readsAlikeAgain, withComputedRanges } from "./computedRangeReads";
 import {
   type ReadAhead,
   emptyArgumentError,
@@ -329,6 +329,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
         keepsWhole: (text) =>
           readsArguments(normalizedFuncName, func, parseFunctionArgs(argsStr)) && keepsDrawnArgument(normalizedFuncName, parseFunctionArgs(argsStr), text),
+        readsAgain: (text) => readsAlikeAgain(normalizedFuncName, parseFunctionArgs(argsStr), text),
       });
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);

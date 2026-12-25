@@ -229,7 +229,8 @@ export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOp
   const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), scan.names, scan.isBuiltIn).map((operand) => shifted(operand, open + 1));
   const tableStarts = new Set(lifted.map(({ start }) => start));
   const tables = spread.filter(({ spreadDraw }) => spreadDraw !== true);
-  const keepsTables = tables.length === lifted.length && tables.every(({ start }) => tableStarts.has(start));
+  const keepsTables =
+    tables.length === lifted.length && tables.every(({ start, kind, text }) => tableStarts.has(start) && (kind !== "call" || scan.readsAgain(text)));
   const draw = spread.find(({ spreadDraw }) => spreadDraw === true);
   const whole = keepsTables && draw !== undefined ? wholeArgument(call, draw, tables) : null;
   return whole !== null && scan.keepsWhole(whole.text) ? [...tables, whole].sort((one, other) => one.start - other.start) : lifted;
@@ -246,6 +247,8 @@ export interface SpreadScan {
   names: CallNames;
   isBuiltIn: (name: string) => boolean;
   keepsWhole: (text: string) => boolean;
+  /** Whether a table's call, read again where the lift falls back to the call's own reading, answers alike. */
+  readsAgain: (text: string) => boolean;
 }
 
 /** The argument of `call` holding `draw`, as an operand drawn once; null where it also holds a table, is not found, or an

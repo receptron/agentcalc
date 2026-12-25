@@ -8,7 +8,7 @@ import { valueBelow, valuesOn } from "./formulaAnswers.ts";
 import { withScriptedDraws } from "./scriptedDraws.ts";
 import { liftedSpreadingDraws } from "../../src/engine/drawnOperands.ts";
 import { CALL_NAMES, functionRegistry, liftedOperands } from "../../src/engine/registry.ts";
-import { keepsDrawnArgument } from "../../src/engine/computedRangeReads.ts";
+import { keepsDrawnArgument, readsAlikeAgain } from "../../src/engine/computedRangeReads.ts";
 import { parseFunctionArgs } from "../../src/engine/expressionText.ts";
 
 const STORED = { name: "S", data: [[{ v: 1 }], [{ v: 2 }], [{ v: 3 }]] };
@@ -24,6 +24,7 @@ const spreadOperands = (call: string): { text: string; spreadDraw?: boolean }[] 
     names: CALL_NAMES,
     isBuiltIn: (called: string) => functionRegistry.isBuiltIn(called),
     keepsWhole: (text: string) => keepsDrawnArgument(name, args, text),
+    readsAgain: (text: string) => readsAlikeAgain(name, args, text),
   };
   return liftedSpreadingDraws(name, call, liftedOperands(name, call), scan).map(({ text, spreadDraw }) =>
     spreadDraw === true ? { text, spreadDraw } : { text },
@@ -78,6 +79,7 @@ describe("a draw among a lifted function's arguments", () => {
       ["ROUND({1e999;1e999},RAND())", "err|0.2", 1],
       ["ROUND({1;2}+0,RAND())", "1,2|0.3", 3],
       ["CONCATENATE({1;2},RAND(),{1;2;3})", "err|0.3", 3],
+      ["ROUND({1;2},RAND(),1)", "err|0.2", 1],
     ].forEach(([call = "", answer, draws]) =>
       assert.deepEqual(
         withScriptedDraws([0.2, 0.8, 0.3], () => valueBelow(rows, wrapped(String(call)))),
@@ -90,8 +92,11 @@ describe("a draw among a lifted function's arguments", () => {
 
 describe("where a lifted function spreads a draw, and where not", () => {
   it("does not look through a table of many elements, so it draws per element there", () => {
-    const { draws } = withScriptedDraws([0.2], () => valueBelow([[1]], '=ROWS(ROUND(SEQUENCE(4096),RAND()))&"|"&RAND()'));
-    assert.equal(draws, 4097);
+    [
+      '=ROWS(ROUND(SEQUENCE(4096),RAND()))&"|"&RAND()',
+      '=SUM(POWER(SEQUENCE(4096,1,2,0),RAND()))&"|"&RAND()',
+      '=SUM(ROUND(B1:B4096,RAND()))&"|"&RAND()',
+    ].forEach((formula) => assert.equal(withScriptedDraws([0.2], () => valueBelow([[1]], formula)).draws, 4097, formula));
   });
 
   it("reads a trailing empty place as the call does", () => {
@@ -106,6 +111,8 @@ describe("where a lifted function spreads a draw, and where not", () => {
     assert.deepEqual(spreadOperands("ROUND(1.5,RAND())"), []);
     assert.deepEqual(spreadOperands("ROUND({1;2}/0,RAND())"), [{ text: "{1;2}" }]);
     assert.deepEqual(spreadOperands("DATE(2020,{1;2},RAND())"), [{ text: "{1;2}" }]);
+    assert.deepEqual(spreadOperands('POWER(RAND(),{"RAND()"})'), [{ text: '{"RAND()"}' }]);
+    assert.deepEqual(spreadOperands("POWER(RAND()*5,SEQUENCE(1,1,RAND()*10)+0)"), [{ text: "SEQUENCE(1,1,RAND()*10)" }]);
     assert.deepEqual(spreadOperands("MOD({1;2},RAND())"), [{ text: "{1;2}" }, { text: "RAND()", spreadDraw: true }]);
     assert.deepEqual(spreadOperands("ROUND(RAND(),{1;2})"), [{ text: "RAND()", spreadDraw: true }, { text: "{1;2}" }]);
   });
