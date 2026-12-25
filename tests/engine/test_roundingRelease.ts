@@ -52,6 +52,9 @@ const settled = [0, 0];
 const drifted = (size: number): number[] => [size, size];
 const onVertex = (): boolean => true;
 const offVertex = (): boolean => false;
+const unreached = (): boolean => {
+  throw new Error("the vertex is checked only for a positive share");
+};
 
 describe("blockingShareTaken", () => {
   it("is 0 for a row the search did not release whose share is within its rounding and moves x by rounding alone", () => {
@@ -75,6 +78,8 @@ describe("blockingShareTaken", () => {
   it("is the share itself where the row misses the vertex the held and released rows define", () => {
     assert.equal(blockingShareTaken([], { index: 9, length: 4.9e-13, lengthNoise: 5e-12 }, ALONG_Y, drifted(1e-12), offVertex), 4.9e-13);
     assert.equal(blockingShareTaken([], { index: 0, length: 0, lengthNoise: 0 }, ALONG_Y, settled, offVertex), 0);
+    assert.equal(blockingShareTaken([], { index: 0, length: 0, lengthNoise: 0 }, ALONG_Y, settled, unreached), 0);
+    assert.equal(blockingShareTaken([], { index: 0, length: -0, lengthNoise: 1 }, ALONG_Y, drifted(1), unreached), -0);
   });
 
   it("is the share itself for a row released at this x, however small", () => {

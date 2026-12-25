@@ -51,34 +51,48 @@ const wholeRow = (values: readonly number[]): bigint[] => wholeNumbers(values.ma
 // search leaves at a vertex, and well inside what a real step to a row would move it.
 const VERTEX_SLACK_BITS = 46n;
 
-/** Whether `held` defines one point over x's variables, `blocker` passes exactly through it, and x lies within
- *  VERTEX_SLACK_BITS of it: the held normals have full rank, neither their right-hand sides nor the blocker raise it,
- *  and x is that point up to its rounding. False for a non-finite entry. */
-export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, x: readonly number[]): boolean {
+/** Whether `held` defines one point over x's variables, `blocker` passes exactly through it, x lies within
+ *  VERTEX_SLACK_BITS of it, and `stepped` (x after the step to the blocker) is no nearer it than x: the held normals
+ *  have full rank, neither their right-hand sides nor the blocker raise it, and the step would only move x off the
+ *  vertex its rounding already reaches. False for a non-finite entry. */
+export function meetsHeldVertex(held: readonly VertexRow[], blocker: VertexRow, x: readonly number[], stepped: readonly number[]): boolean {
   const augmented = [...held, blocker].map((row) => [...row.normal, -row.rhs]);
-  if (![...augmented.flat(), ...x].every(Number.isFinite)) return false;
+  if (![...augmented.flat(), ...x, ...stepped].every(Number.isFinite)) return false;
   if (exactRank(held.map((row) => wholeRow(row.normal))) !== x.length) return false;
   if (exactRank(augmented.map(wholeRow)) !== x.length) return false;
-  return isNearVertex(x, independentRows(held.map((row) => wholeRow([...row.normal, row.rhs]))));
+  const vertex = vertexOf(independentRows(held.map((row) => wholeRow([...row.normal, row.rhs]))), x.length);
+  const shift = BigInt(Math.max(0, ...[...x, ...stepped].map((value) => -dyadicOf(value).power)));
+  const offsets = offsetsFrom(vertex, x, shift);
+  const steppedOffsets = offsetsFrom(vertex, stepped, shift);
+  const largest = vertex.numerators.reduce((most, value) => (absolute(value) > most ? absolute(value) : most), 0n) << shift;
+  return offsets.every((offset) => absolute(offset) << VERTEX_SLACK_BITS <= largest) && sumOfSquares(steppedOffsets) >= sumOfSquares(offsets);
 }
 
 /** The first rows, in order, that each raise the rank of those before them. */
 const independentRows = (rows: readonly bigint[][]): bigint[][] =>
   rows.reduce<bigint[][]>((chosen, row) => (exactRank([...chosen, row]) > chosen.length ? [...chosen, row] : chosen), []);
 
-/** Whether x lies within VERTEX_SLACK_BITS of the point square whole-number rows [normal | rhs] define, by Cramer's
- *  rule: vₖ = det(Nₖ) / det(N), Nₖ with column k replaced by the right-hand sides. */
-function isNearVertex(x: readonly number[], rows: readonly bigint[][]): boolean {
-  const normals = rows.map((row) => row.slice(0, x.length));
-  const denominator = determinant(normals);
-  const numerators = x.map((_, k) => determinant(rows.map((row) => row.map((value, j) => (j === k ? (row[x.length] ?? 0n) : value)).slice(0, x.length))));
-  const largest = numerators.reduce((most, value) => (absolute(value) > most ? absolute(value) : most), 0n);
-  const dyadics = x.map(dyadicOf);
-  const shift = BigInt(Math.max(0, ...dyadics.map((entry) => -entry.power)));
-  return dyadics.every((entry, k) => {
-    const scaled = (entry.integer * denominator) << (BigInt(entry.power) + shift);
-    return absolute(scaled - ((numerators[k] ?? 0n) << shift)) << VERTEX_SLACK_BITS <= largest << shift;
-  });
+/** A point vₖ = numeratorsₖ / denominator exactly. */
+interface ExactPoint {
+  numerators: bigint[];
+  denominator: bigint;
 }
+
+/** The point n square whole-number rows [normal | rhs] define, by Cramer's rule: vₖ = det(Nₖ) / det(N), Nₖ with
+ *  column k replaced by the right-hand sides. */
+function vertexOf(rows: readonly bigint[][], n: number): ExactPoint {
+  const normals = rows.map((row) => row.slice(0, n));
+  const replaced = (k: number): bigint[][] => rows.map((row) => row.slice(0, n).map((value, j) => (j === k ? (row[n] ?? 0n) : value)));
+  return { numerators: Array.from({ length: n }, (_, k) => determinant(replaced(k))), denominator: determinant(normals) };
+}
+
+/** Each (xₖ − vₖ)·denominator·2^shift, a whole number where 2^shift clears x's fractions. */
+const offsetsFrom = (vertex: ExactPoint, x: readonly number[], shift: bigint): bigint[] =>
+  x.map((value, k) => {
+    const entry = dyadicOf(value);
+    return ((entry.integer * vertex.denominator) << (BigInt(entry.power) + shift)) - ((vertex.numerators[k] ?? 0n) << shift);
+  });
+
+const sumOfSquares = (values: readonly bigint[]): bigint => values.reduce((sum, value) => sum + value * value, 0n);
 
 const absolute = (value: bigint): bigint => (value < 0n ? -value : value);

@@ -340,6 +340,33 @@ describe("QUADPROG steps on to a row that misses the vertex its held rows define
   });
 });
 
+// A y within the vertex's rounding still decides z through the last row, which scales it by 2¹⁴.
+const amplified = (slack: number): QuadraticProgramSpec => {
+  const bound = 1.25 + slack;
+  return {
+    ...spec(
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      [0, -1.125, -1],
+      [1, 0, -1],
+      [3, 3, 3],
+    ),
+    inequalities: {
+      coefficients: [
+        [-1, -0.25, 0],
+        [1, 0.25, 0],
+        [0, -1, 0],
+        [0, 0, -1],
+        [0, -1, 2 ** -14],
+      ],
+      rhs: [-bound, bound, -1, 0, -1],
+    },
+  };
+};
+
 describe("QUADPROG steps on from a point short of the vertex its rows define", () => {
   it("takes a real move to a row through the vertex where x is a real move short of it", () => {
     // After the first tilted row is released, its opposite meets the vertex exactly while x is still 2⁻³³ below it.
@@ -367,6 +394,15 @@ describe("QUADPROG steps on from a point short of the vertex its rows define", (
     const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
     assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
     checkAgainstExact(program, answer.x, "opposite rows");
+  });
+
+  [2 ** -48, 2 ** -49].forEach((slack) => {
+    it(`takes a move of a few ulps toward the vertex that a later row amplifies (slack ${slack})`, () => {
+      const program = amplified(slack);
+      const answer = solveQuadraticProgram(program, { certifyRoundingRelease: true });
+      assert.ok(!isSpreadsheetErrorValue(answer), JSON.stringify(answer));
+      checkAgainstExact(program, answer.x, "amplified");
+    });
   });
 });
 

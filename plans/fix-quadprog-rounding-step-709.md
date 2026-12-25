@@ -15,23 +15,26 @@ rounding alone, off the vertex. With the row then held, the working set is a ver
 ## Fix
 
 `blockingShareTaken` (rounding-release-math.ts): a blocking row's share is taken as 0, so the row joins the working
-set where x already meets it, only where the share is within its own rounding, its move along the step stays within
+set where x already meets it, only where the share is positive and within its own rounding, its move along the step stays within
 the rounding each entry of x already carries (its drift), and the row passes exactly through the vertex the rows
 held and released at x define (`meetsHeldVertex`, exact-vertex-math.ts: the held normals have full rank and neither
 the right-hand sides nor the blocker raise it, by fraction-free elimination over the doubles as stored, and x lies
-within a few dozen ulps of that vertex's largest coordinate, the vertex found exactly by Cramer's rule). Any other
+within a few dozen ulps of that vertex's largest coordinate, the vertex found exactly by Cramer's rule, and the step
+would bring x no nearer that vertex). Any other
 share is taken as before: a share within its rounding can still be a real move (a small slack over a small approach,
 a rounding bound that passes the doubles, drift an earlier move left that covers a later one, or x still a real move
-short of a vertex the blocker meets). A row released at this x keeps its share, so the search
+short of a vertex the blocker meets, or a step of a few ulps toward the vertex that a later row amplifies). A row released at this x keeps its share, so the search
 does not take a release back without x moving; that case stays with the rounding-release certificate.
 
 ## Verification
 
 - The seed's program as a fixed test, held to the exact verdict; red without the fix.
-- Five programs where a share within its rounding is a real move (an exact half step in y; a rounding bound that
+- Seven programs where a share within its rounding is a real move (an exact half step in y; a rounding bound that
   overflows; drift from an earlier move covering a later one; a move of a few ulps past the vertex; x short of a
-  vertex its opposite row meets), held to the exact verdict with the certification QUADPROG uses. Each of the vertex
-  condition's mutants (always met, never met, x's distance unchecked) turns one of these tests red.
+  vertex its opposite row meets; a step of a few ulps toward the vertex that a later row amplifies, at two slacks),
+  held to the exact verdict with the certification QUADPROG uses. The vertex condition always met, never met, or
+  without the nearer-step check each turns one of these tests red; x's distance from the vertex is a second guard
+  that only the unit tests reach.
 - `exactRank` and `meetsHeldVertex` unit tests both ways.
 - `blockingShareTaken` unit tests both ways: within rounding, beyond it, a released row, and non-finite shares.
 - Generated programs over two seed ranges, old against new: no answer misses the exact verdict on the new search

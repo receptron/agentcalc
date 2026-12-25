@@ -30,7 +30,11 @@ export const blockingShareTaken = (
   drift: readonly number[],
   meetsHeldVertex: () => boolean,
 ): number =>
-  blocking.length <= blocking.lengthNoise && !released.includes(blocking.index) && movesWithinDrift(blocking.length, direction, drift) && meetsHeldVertex()
+  blocking.length > 0 &&
+  blocking.length <= blocking.lengthNoise &&
+  !released.includes(blocking.index) &&
+  movesWithinDrift(blocking.length, direction, drift) &&
+  meetsHeldVertex()
     ? 0
     : blocking.length;
 

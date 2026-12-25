@@ -6,6 +6,7 @@ import { exactRank, meetsHeldVertex } from "../../src/engine/functions/exact-ver
 const row = (normal: number[], rhs: number): { normal: number[]; rhs: number } => ({ normal, rhs });
 const AXES = [row([1, 0], 1), row([0, 1], 2)];
 const AT = [1, 2];
+const AWAY = [2, 3];
 
 describe("exactRank", () => {
   it("counts independent rows, skipping a column with no pivot", () => {
@@ -39,32 +40,40 @@ describe("exactRank", () => {
 
 describe("meetsHeldVertex", () => {
   it("is true for a row through the point, also among more held rows than variables", () => {
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT), true);
-    assert.equal(meetsHeldVertex([...AXES, row([2, -1], 0)], row([-5, 2], -1), AT), true);
-    assert.equal(meetsHeldVertex(AXES, row([2 ** -45, 1], 2 + 2 ** -45), AT), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT, AWAY), true);
+    assert.equal(meetsHeldVertex([...AXES, row([2, -1], 0)], row([-5, 2], -1), AT, AWAY), true);
+    assert.equal(meetsHeldVertex(AXES, row([2 ** -45, 1], 2 + 2 ** -45), AT, AWAY), true);
   });
 
   it("is false for a row that misses the point by any amount, however small", () => {
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3 + 2 ** -51), AT), false);
-    assert.equal(meetsHeldVertex(AXES, row([2 ** -45, 1], 2 + 2 ** -46), AT), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3 + 2 ** -51), AT, AWAY), false);
+    assert.equal(meetsHeldVertex(AXES, row([2 ** -45, 1], 2 + 2 ** -46), AT, AWAY), false);
   });
 
   it("is true for x a few ulps from the point, and false for x a real move away", () => {
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50]), true);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1 - 2 ** -52, 2]), true);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -33]), false);
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 1]), false);
-    assert.equal(meetsHeldVertex([row([1, 0], 0), row([0, 1], 0)], row([1, 1], 0), [0, Number.MIN_VALUE]), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], AWAY), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1 - 2 ** -52, 2], AWAY), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -33], AWAY), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 1], AWAY), false);
+    assert.equal(meetsHeldVertex([row([1, 0], 0), row([0, 1], 0)], row([1, 1], 0), [0, Number.MIN_VALUE], AWAY), false);
+  });
+
+  it("is false where the step would bring x nearer the point, however little", () => {
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2]), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 + 2 ** -51]), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), [1, 2 + 2 ** -50], [1, 2 - 2 ** -50]), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT, AT), true);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], 3), AT, [1, Number.NaN]), false);
   });
 
   it("is false where the held rows define no single point or disagree", () => {
-    assert.equal(meetsHeldVertex([row([1, 0], 1)], row([1, 0], 1), AT), false);
-    assert.equal(meetsHeldVertex([row([1, 1], 1), row([2, 2], 2)], row([1, 1], 1), AT), false);
-    assert.equal(meetsHeldVertex([...AXES, row([1, 1], 4)], row([1, 0], 1), AT), false);
+    assert.equal(meetsHeldVertex([row([1, 0], 1)], row([1, 0], 1), AT, AWAY), false);
+    assert.equal(meetsHeldVertex([row([1, 1], 1), row([2, 2], 2)], row([1, 1], 1), AT, AWAY), false);
+    assert.equal(meetsHeldVertex([...AXES, row([1, 1], 4)], row([1, 0], 1), AT, AWAY), false);
   });
 
   it("is false for a non-finite entry", () => {
-    assert.equal(meetsHeldVertex(AXES, row([1, 1], Infinity), AT), false);
-    assert.equal(meetsHeldVertex([row([1, Number.NaN], 1), row([0, 1], 2)], row([1, 1], 3), AT), false);
+    assert.equal(meetsHeldVertex(AXES, row([1, 1], Infinity), AT, AWAY), false);
+    assert.equal(meetsHeldVertex([row([1, Number.NaN], 1), row([0, 1], 2)], row([1, 1], 3), AT, AWAY), false);
   });
 });

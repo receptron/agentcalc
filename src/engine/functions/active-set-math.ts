@@ -193,10 +193,12 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   return "moved";
 }
 
-/** Whether `blocking` passes exactly through the vertex the rows held and released at x define, x up to its rounding. */
-const meetsVertexOf = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare): boolean => {
+/** Whether `blocking` passes exactly through the vertex the rows held and released at x define, x up to its rounding,
+ *  and the step to it would move x no nearer that vertex. */
+const meetsVertexOf = (problem: ActiveSetProblem, state: SearchState, blocking: BlockingShare, direction: readonly number[]): boolean => {
   const rowAt = (index: number): VertexRow => problem.constraints[index] ?? { normal: [], rhs: Number.NaN };
-  return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x);
+  const stepped = moved(state, direction, blocking.length).x;
+  return meetsHeldVertex([...state.working, ...state.released].map(rowAt), rowAt(blocking.index), state.x, stepped);
 };
 
 /** The step to where `blocking` stops it, or in full; "unbounded" for a ray none stops. A step that moves x forgets
@@ -207,7 +209,7 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
     if (step.ray) return "unbounded";
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
   } else {
-    const length = blockingShareTaken(state.released, blocking, step.direction, state.drift, () => meetsVertexOf(problem, state, blocking));
+    const length = blockingShareTaken(state.released, blocking, step.direction, state.drift, () => meetsVertexOf(problem, state, blocking, step.direction));
     Object.assign(state, { ...moved(state, step.direction, length, blocking.lengthNoise), working: [...state.working, blocking.index] });
     state.x = heldAtBounds(problem, state);
   }
