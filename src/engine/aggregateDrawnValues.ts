@@ -3,7 +3,7 @@
 
 import { blankedLiterals } from "./percentOperator";
 import { DRAWS_A_CHART, keptCall, mayHandCallback } from "./computedRangeReads";
-import { answersAnew, calledNames, evaluatesAlike } from "./answersAlike";
+import { callAnswersAnew, calledNames, evaluatesAlike } from "./answersAlike";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
 import { keepsReadingOf } from "./aggregateCalculated";
 import { parseFunctionArgs } from "./expressionText";
@@ -117,7 +117,7 @@ function callsADraw(text: string, scanned: string): boolean {
   const calls = writtenNames(scanned).filter((written) => written.callOpen !== -1);
   const known = (written: WrittenName): boolean => functionRegistry.isBuiltIn(written.name) || isWorkbookCall(written.name.toUpperCase());
   const draws = (written: WrittenName): boolean =>
-    dispatchedAsWritten(written, inConstant) && (answersAnew(written.name) || isWorkbookCall(written.name.toUpperCase()));
+    dispatchedAsWritten(written, inConstant) && (callAnswersAnew(blanked, written.name, written.start) || isWorkbookCall(written.name.toUpperCase()));
   return calls.every((written) => known(written) && passesCountCheck(text, closes, written)) && calls.some(draws);
 }
 

@@ -6,7 +6,7 @@ import { calledCriteriaCells } from "./lookupBlankCells";
 import { calledRangeCells } from "./calledRangeCells";
 import { stripOuterParens } from "./outerParens";
 import { isBareName, writtenNames } from "./calledText";
-import { answersAnew, calledNames, calledNamesAt } from "./answersAlike";
+import { callAnswersAnew, calledNames, calledNamesAt } from "./answersAlike";
 import { blankedLiterals } from "./percentOperator";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import { answersTable, categoryOf, functionRegistry } from "./registry";
@@ -23,23 +23,28 @@ export const DRAWS_A_CHART = "SPARKLINE";
 /** Whether an argument's value read ahead may stand for the call's own reading of it: every name written in it
  *  (outside literals) is a reference, a logical or a call `keptCall` permits that answers alike and draws no
  *  chart. A bare name may be a callback the call invokes (`MAP(x,RANDBETWEEN)`), so its value is read again. */
-export const keepsValue = (text: string, keptCall: (name: string) => boolean): boolean =>
-  writtenNames(text).every((written) => {
+export function keepsValue(text: string, keptCall: (name: string) => boolean): boolean {
+  const blanked = blankedLiterals(text);
+  return writtenNames(text).every((written) => {
     const name = written.name.toUpperCase();
     if (isBareName(written)) return false;
-    return written.callOpen === -1 || (keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART);
+    return written.callOpen === -1 || (keptCall(name) && !callAnswersAnew(blanked, name, written.start) && name !== DRAWS_A_CHART);
   });
+}
 
-const isPureCall = (name: string): boolean => keptCall(name) && !answersAnew(name) && name !== DRAWS_A_CHART;
+const isPureCall = (blanked: string, name: string, start: number): boolean =>
+  keptCall(name) && !callAnswersAnew(blanked, name, start) && name !== DRAWS_A_CHART;
 
 /** Whether every call or callback `text` names is a built-in answering alike and drawing no chart, or a name a LET or
  *  LAMBDA in it binds spelled as no built-in, so evaluating it again changes nothing (`keepsValue` without its refusal
  *  of every bare name). A bound name spelled as a chart or a draw is refused: it may be called before its binding. */
 export function callsOnlyPureFunctions(text: string): boolean {
   const scopes = bindingScopes(text);
-  const permitted = (name: string, start: number): boolean => isPureCall(name) || (isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name));
+  const blanked = blankedLiterals(text);
+  const permitted = (name: string, start: number): boolean =>
+    isPureCall(blanked, name, start) || (isBoundAt(scopes, name, start) && !functionRegistry.isBuiltIn(name));
   // `writtenNames` skips a name just after `:`, a range's end, where `B1:SPARKLINE(…)` still calls it.
-  const calls = calledNamesAt(blankedLiterals(text));
+  const calls = calledNamesAt(blanked);
   return (
     calls.every(({ name, start }) => permitted(name.toUpperCase(), start)) &&
     writtenNames(text).every((written) => (written.callOpen === -1 && !isBareName(written)) || permitted(written.name.toUpperCase(), written.start))
@@ -108,7 +113,10 @@ const writtenOnce = (args: readonly string[], text: string): boolean => args.joi
 export const mayHandCallback = (arg: string): boolean =>
   writtenNames(arg).some((written) => isBareName(written) || (written.callOpen !== -1 && written.name.toUpperCase() === "LAMBDA"));
 
-const drawsAnew = (arg: string): boolean => calledNames(blankedLiterals(arg)).some(answersAnew) || handsDrawOnly(arg);
+function drawsAnew(arg: string): boolean {
+  const blanked = blankedLiterals(arg);
+  return calledNamesAt(blanked).some(({ name, start }) => callAnswersAnew(blanked, name, start)) || handsDrawOnly(arg);
+}
 
 /** Whether `arg` is a choice handing a draw to a helper by name that can answer no reference (`holdsChoiceHandingDraw`):
  *  its bare names are built-in draws a helper calls, no callback whose body could read like the operand, so it draws
