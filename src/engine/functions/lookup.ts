@@ -36,6 +36,7 @@ import { propagatedError } from "../formulaError";
 import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
+import { drawnArgumentReading } from "./drawnArgumentOrder";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
  *  target in an ascending list, -1 the smallest not below it in a descending list. -1 for none. */
@@ -85,13 +86,19 @@ const isWrittenTable = (arg: string): boolean => !isSoleReference(arg) && !answe
 
 /** The value of each argument after the first written in place (not a reference, an array, a call answering a table
  *  or empty), by position, calculated once: Excel calculates them all before the function reads any, where a
- *  referenced cell is read only when the function needs it. The first error stops it, as it is the answer. */
+ *  referenced cell is read only when the function needs it. A drawing table between them is drawn at its place, so the
+ *  draws keep written order. The first error stops it, as it is the answer. */
 type WrittenValues = ReadonlyMap<number, CellValue>;
 
 function writtenValues(args: string[], context: FunctionContext): WrittenValues {
   const values = new Map<number, CellValue>();
+  const drawn = drawnArgumentReading(args, context);
   args.some((arg, at) => {
-    if (at === 0 || !isWrittenTable(arg) || arg.trim() === "") return false;
+    if (at === 0 || arg.trim() === "") return false;
+    if (!isWrittenTable(arg)) {
+      drawn(at);
+      return false;
+    }
     const value = context.evaluateFormula(arg);
     values.set(at, value);
     return isSpreadsheetErrorValue(value);

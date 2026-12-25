@@ -16,6 +16,7 @@ import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
 import type { RangeBounds } from "../formulaRefs";
 import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
+import { readDrawnArgumentsFrom } from "./drawnArgumentOrder";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
@@ -234,6 +235,7 @@ function matchedLine(table: LookupTable, alongRow: boolean, matchIdx: number): F
 export const xmatchHandler: FunctionHandler = (args, context) => {
   const lookupValue = blankKeepingLookupValue(context, requiredArg(context, args, 0));
   if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
+  readDrawnArgumentsFrom(args, context, 1);
   const modes = writtenModes(args, context, 2, 3);
   if (isSpreadsheetErrorValue(modes)) return modes;
   const index = xPosition(context, requiredArg(context, args, 1), lookupValue, modes);
