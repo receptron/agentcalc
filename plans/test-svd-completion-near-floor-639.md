@@ -14,7 +14,7 @@ engine is right.
 
 Rounds 1 and 2 of the Codex review allowed for that rounding, then guarded the allowance, and each version still
 misjudged some generated matrix: a completion passing as computed, a resolved column failed by the guard, and a
-resolved column whose error sits in v beyond any product estimate. Below σmax·ε, A·v/σ is dominated by rounding in v,
+resolved column whose error sits in v beyond any product estimate. Below σmax·ε, A·v/σ can magnify rounding in v past any fixed tolerance,
 and orthonormality cannot tell how a vector was produced.
 
 ## Fix

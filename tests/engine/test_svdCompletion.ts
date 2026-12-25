@@ -1,8 +1,8 @@
 // The SVD's left vectors for singular values at or below σmax·ε that are not directions the sweeps resolved are
 // completed: each is the residual of the first unit coordinate vector with the largest residual off the kept vectors and
 // the completions before it, normalised. Which columns were completed is the SVD's own report: below σmax·ε, A·v/σ
-// rounds too far to tell from outside, so named matrices pin which directions are kept. The generated check rebuilds
-// that pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
+// can magnify rounding past CLOSE, so named matrices pin which directions are kept. The generated check rebuilds that
+// pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
 // rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>. Past a cap on
 // how many tied coordinates are projected the pick can differ; the generated matrices have fewer rows than the cap.
 
@@ -218,7 +218,7 @@ describe("a direction just below σmax·ε, where A·v/σ rounds far past CLOSE"
       [9.313225746154785e-10, 0.0000152587890625, 2.7939677238464355e-9],
     ];
     const svd = svdOf(matrix);
-    assert.equal(completedColumns(matrix, svd).length, 1);
+    assert.deepEqual(svd.completed, [false, false, true]);
     assert.ok(completionsHold(matrix, svd));
     assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
   });
@@ -231,7 +231,7 @@ describe("a direction just below σmax·ε, where A·v/σ rounds far past CLOSE"
     ];
     const matrix = x.map((entry, row) => [entry, y[row] ?? 0, 3 * entry]);
     const svd = svdOf(matrix);
-    assert.equal(completedColumns(matrix, svd).length, 2);
+    assert.deepEqual(svd.completed, [false, true, true]);
     assert.ok(completionsHold(matrix, svd));
     assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
   });
@@ -287,6 +287,7 @@ describe("a completion beside vectors near ε in size, in a table longer than th
     const svd = singularValueDecomposition(Array.from({ length: tall[0]?.length ?? 0 }, (_, at) => column(tall, at)));
     assert.ok(!isSpreadsheetErrorValue(svd));
     assert.ok(completedDeparture(svd.v, svd.values) <= CLOSE);
+    assert.ok(svd.completed.every((completed) => !completed));
   });
 });
 
