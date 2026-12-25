@@ -28,6 +28,16 @@ const ROUNDED_THIRDS = [0.3333333333333333, 0.33333333333333326];
 const TWO_SHORT_TRIALS = [7205759403792793, 2 ** 53];
 const ROUNDED_TWO_SHORT = [0.9999999999999997, 0.9999999999999998];
 // Codex's 640 rows of three and two failures, one of 2^53 − 1 trials, the rest 2^53: the exact share rounds to this.
+// Codex's rows a reflected fit settles only through the saturation fallback, whose candidate predicts the failures' ¼.
+const REFLECTED_TRIALS = 2 ** 52;
+const REFLECTED_TINY_TRIALS = 2 ** -167;
+const REFLECTED_X = 1.2 * 2 ** -110;
+const REFLECTED_FALLBACK_ROWS = [
+  [(7 * REFLECTED_TRIALS) / 8, REFLECTED_X, REFLECTED_TRIALS],
+  [(5 * REFLECTED_TRIALS) / 8, REFLECTED_X, REFLECTED_TRIALS],
+  [(3 * REFLECTED_TINY_TRIALS) / 4, 1.5, REFLECTED_TINY_TRIALS],
+  [(3 * REFLECTED_TINY_TRIALS) / 4, 1.5, REFLECTED_TINY_TRIALS],
+];
 const MIXED_COPIES = 640;
 const MIXED_ROUNDED = 0.9999999999999997;
 // Codex's copies whose summed counts pass 2^53, with (T − k)/T rounded exactly (Python's fractions).
@@ -215,5 +225,10 @@ describe("GLM's binomial identity fit kept on its successes where some row has n
     });
     const closedForm = ((second?.share ?? 0) - (first?.share ?? 0)) / Math.sqrt((first?.variance ?? 0) + (second?.variance ?? 0));
     assert.ok(isNear(z, closedForm), `${z} against ${closedForm}`);
+  });
+
+  it("certifies a reflected fit's saturation over its failures, not its successes", () => {
+    const table = spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', REFLECTED_FALLBACK_ROWS);
+    assert.deepEqual([table[1]?.[1], Math.abs(numberAt(table, 2, COEFFICIENT_COLUMN))], [0.75, 0], JSON.stringify(table[0]));
   });
 });
