@@ -19,7 +19,15 @@ import { isFormulaError } from "./formulaError";
 import { unionPieces } from "./referenceAreas";
 import { loneWrittenError } from "./errorLiterals";
 import { spillReadFailure } from "./spillReadFailure";
-import { enterReadAheadArgument, keepReadAhead, leaveReadAheadArgument, readAheadKey, takeReadAhead } from "./readAheadValues";
+import {
+  enterReadAheadArgument,
+  keepReadAhead,
+  leaveReadAheadArgument,
+  leaveReadAheadArgumentHanding,
+  readAheadKey,
+  readsArgument,
+  takeReadAhead,
+} from "./readAheadValues";
 import { scalarOf } from "./cellArray";
 
 // INDEX(reference, row_num, [column_num], [area_num]): where area_num is, and how many arguments there are at most.
@@ -304,7 +312,16 @@ export function trimRangeModes(args: string[], context: EvaluatorContext): [Trim
  *  trimmed by the function itself. The range read ahead for its error is read through `readRange`. */
 function trimRangeReference(args: string[], context: EvaluatorContext, _referenceOf?: ReferenceOf, readRange?: RangeRead): string | SpreadsheetError | null {
   if (args.length < TRIMRANGE_ARGS.min || args.length > TRIMRANGE_ARGS.max) return VALUE_ERROR;
-  const failed = rangeArgumentError("TRIMRANGE", args, context, readRange);
+  // Read inline, scope included, as OFFSET's base is: a chain of cells costs no more stack than it did.
+  const lifted = readsArgument(context.currentCell, `TRIMRANGE(${args.join(",")})`) ? liftedIndexCall(args[0] ?? "") : null;
+  const read: { failed?: SpreadsheetError } = {};
+  if (lifted !== null) enterReadAheadArgument(context.currentCell, lifted);
+  try {
+    read.failed = rangeArgumentError("TRIMRANGE", args, context, readRange);
+  } finally {
+    if (lifted !== null) leaveReadAheadArgumentHanding();
+  }
+  const { failed } = read;
   if (failed !== undefined) return failed;
   const reference = stripOuterParens(args[0] ?? "");
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;

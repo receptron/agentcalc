@@ -6,6 +6,7 @@
  * so the only call that can take it is that argument's own: any other INDEX evaluated inside is written within it and
  * so cannot be written alike. It is taken once, earliest first, in that scope only, and is gone when the scope ends.
  * A scope also keeps single values apart from that queue, one per key (a catcher's first argument, caughtArgument.ts).
+ * A call read in a reader's scope of that call may hand what its argument's reading kept to its own calculation (TRIMRANGE).
  */
 import type { CellCoordinates } from "./cellCoordinates";
 import type { FormulaValue } from "./types";
@@ -33,6 +34,30 @@ export function enterReadAheadArgument(cell: CellCoordinates | undefined, argume
 /** Closes the innermost scope, with the values kept in it. */
 export function leaveReadAheadArgument(): void {
   scopes.pop();
+}
+
+/** Whether the innermost scope, the cell being calculated's, is the reading of `call` itself. */
+export const readsArgument = (cell: CellCoordinates | undefined, call: string): boolean =>
+  cell !== undefined && scopes.at(-1)?.cell === cell && scopes.at(-1)?.argument === comparable(call);
+
+/** Closes the innermost scope, handing its queued values to the scope around it when that is the same cell's: a call
+ *  read in the reader's scope keeps what its own argument's reading read, for its own calculation to take. */
+export function leaveReadAheadArgumentHanding(): void {
+  const { cell, kept } = scopes.pop() ?? {};
+  const outer = scopes.at(-1);
+  if (!kept || !outer || cell === undefined || outer.cell !== cell) return;
+  const into = outer.kept ?? new Map<string, FormulaValue[]>();
+  outer.kept = into;
+  kept.forEach((queue, key) => into.set(key, [...(into.get(key) ?? []), ...queue]));
+}
+
+/** `enterReadAheadArgument` for an argument of the call `name(args)`, taking what the innermost scope queued when that
+ *  scope is the reading of this call itself: only its own calculation, written alike, can be that call. */
+export function enterReadAheadArgumentOf(cell: CellCoordinates | undefined, argument: string, name: string, args: readonly string[]): void {
+  const outer = scopes.at(-1);
+  const handed = outer?.kept !== undefined && readsArgument(cell, `${name}(${args.join(",")})`) ? outer.kept : undefined;
+  if (outer && handed) delete outer.kept;
+  scopes.push({ cell, argument: comparable(argument), ...(handed ? { kept: handed } : {}) });
 }
 
 /** The key an argument is kept under: the call's name, the argument's place and every argument as written. */

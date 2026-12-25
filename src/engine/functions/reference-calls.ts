@@ -17,7 +17,7 @@ import { stripOuterParens } from "../outerParens";
 import { parseFunctionArgs } from "../expressionText";
 import { blankedLiterals } from "../percentOperator";
 import type { FormulaValue } from "../types";
-import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
+import { enterReadAheadArgument, enterReadAheadArgumentOf, leaveReadAheadArgument } from "../readAheadValues";
 
 /** The cells a resolved reference names, read as the reference written there reads, or the error it
  *  resolved to. */
@@ -74,7 +74,7 @@ const mayAnswerReference = (text: string): boolean => mayNameReference(text) || 
  *  to an error is that error, ahead of its modes. */
 const trimRangeHandler: FunctionHandler = (args, context) => {
   const [range = "", ...modes] = args;
-  enterReadAheadArgument(context.currentCell, range);
+  enterReadAheadArgumentOf(context.currentCell, range, "TRIMRANGE", args);
   try {
     const read = rangeRead(range, context);
     if (typeof read !== "string") return isSpreadsheetErrorValue(read.value) ? read.value : arrayAnswered(args, context, read.value);

@@ -202,6 +202,40 @@ describe("OFFSET over an INDEX taken element by element whose area draws", () =>
   });
 });
 
+describe("a reader whose argument is TRIMRANGE over an INDEX taken element by element whose area draws", () => {
+  const trimmed = `TRIMRANGE(INDEX(${UNION},{1;2},1,${DRAWN_AREA}))`;
+  it("reads the range from the one draw that checked it", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue[][]])[] = [
+      [`=ROWS(${trimmed})`, [HIGH, LOW], [[2]]],
+      [`=ISREF(${trimmed})`, [HIGH, LOW], [[false]]],
+      [`=SINGLE(${trimmed})`, [HIGH, LOW], [[3]]],
+      [`=SINGLE(${trimmed})`, [LOW, HIGH], [[1]]],
+      [`=AGGREGATE(14,4,A1:A4,${trimmed})`, [HIGH, LOW], [[2], [1]]],
+      [`=TRIMRANGE(${trimmed})`, [HIGH, LOW], [[3], [4]]],
+      [`=ROWS(TRIMRANGE(INDEX(${UNION},{1;2},1,${DRAWN_AREA}),3))`, [HIGH, LOW], [[2]]],
+      [`=SINGLE(TRIMRANGE(INDEX(${UNION},1,{1,2},${DRAWN_AREA})))`, [HIGH, LOW], [[3]]],
+      [`=SINGLE(IF(A1>0,${trimmed}))`, [HIGH, LOW], [[3]]],
+    ];
+    cases.forEach(([formula, draws, answer]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: 1 }, formula));
+  });
+  it("answers the error the one draw picked", () => {
+    const failing = `TRIMRANGE(INDEX(${UNION},{1;2},1,IF(RAND()<0.5,1,3)))`;
+    assert.deepEqual(drawnBelow(`=ROWS(${failing})`, [HIGH, LOW]), { answer: [["#REF!"]], draws: 1 });
+    assert.deepEqual(drawnBelow(`=SINGLE(${failing})`, [LOW, HIGH]), { answer: [[1]], draws: 1 });
+  });
+  it("leaves another occurrence to draw its own", () => {
+    const cases: readonly (readonly [string, readonly number[], CellValue[][], number])[] = [
+      [`=SINGLE(${trimmed})+SINGLE(${trimmed})*10`, [HIGH, LOW], [[13]], 2],
+      [`=SINGLE(${trimmed})+SUM(${trimmed})*10`, [HIGH, LOW], [[33]], 2],
+    ];
+    cases.forEach(([formula, draws, answer, count]) => assert.deepEqual(drawnBelow(formula, draws), { answer, draws: count }, formula));
+  });
+  it("draws a mode on its own", () => {
+    const one = `INDEX(${UNION},{1},1,${DRAWN_AREA})`;
+    assert.deepEqual(drawnBelow(`=SINGLE(TRIMRANGE(${one},${one}))`, [HIGH, LOW, LOW]), { answer: [[3]], draws: 2 });
+  });
+});
+
 describe("TRIMRANGE over an INDEX taken element by element whose area draws", () => {
   const rows = `INDEX(${UNION},{1;2},1,${DRAWN_AREA})`;
   it("trims the area the one draw picked", () => {
