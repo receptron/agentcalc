@@ -97,7 +97,7 @@ import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans,
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
 import { endOfStringLiteral, findCellRefs, maskStringLiterals, parseFunctionArgs, renderOperand, substituteCellRefs } from "./expressionText";
 import { evaluateCallOverArrays, evaluateOverArrays } from "./arrayEvaluation";
-import { liftedSpreadingDraws, operandsSpreadingDraws } from "./drawnOperands";
+import { liftedSpreadingDraws, operandsSpreadingDraws, type SpreadScan } from "./drawnOperands";
 import { percentAsDivision } from "./percentOperator";
 import { withoutUnaryPlus } from "./unaryPlus";
 import { isLoneLiteral, literalText } from "./stringLiterals";
@@ -264,6 +264,18 @@ const keepingBlanksIn =
     evaluateKeepingBlanks(formula, context);
 
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
+/** How `liftedSpreadingDraws` scans the call `name` (`func`) written with `argsStr`, its arguments parsed once, when asked. */
+function spreadScan(name: string, func: FunctionDefinition, argsStr: string): SpreadScan {
+  const parsed: { args?: string[] } = {};
+  const args = (): string[] => (parsed.args ??= parseFunctionArgs(argsStr));
+  return {
+    names: CALL_NAMES,
+    isBuiltIn: (called) => functionRegistry.isBuiltIn(called),
+    keepsWhole: (text) => readsArguments(name, func, args()) && keepsDrawnArgument(name, args(), text),
+    readsAgain: (text) => readsAlikeAgain(name, args(), text),
+  };
+}
+
 /** Whether the call `name` (`func`) reads `writtenArgs` at all: one refusing an empty place, or given too few or too
  *  many arguments once its empty places are read, is refused before any is read. */
 const readsArguments = (name: string, func: FunctionDefinition, writtenArgs: readonly string[]): boolean =>
@@ -324,13 +336,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (func && isValidFunction) {
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
-      const lifted = liftedSpreadingDraws(normalizedFuncName, formula, liftedOperands(normalizedFuncName, formula), {
-        names: CALL_NAMES,
-        isBuiltIn: (name) => functionRegistry.isBuiltIn(name),
-        keepsWhole: (text) =>
-          readsArguments(normalizedFuncName, func, parseFunctionArgs(argsStr)) && keepsDrawnArgument(normalizedFuncName, parseFunctionArgs(argsStr), text),
-        readsAgain: (text) => readsAlikeAgain(normalizedFuncName, parseFunctionArgs(argsStr), text),
-      });
+      const lifted = liftedSpreadingDraws(
+        normalizedFuncName,
+        formula,
+        liftedOperands(normalizedFuncName, formula),
+        spreadScan(normalizedFuncName, func, argsStr),
+      );
       const withReferences = referencedOperands(formula, lifted, context);
       if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
       const rewrittenOverArray = lifted.length > 0 ? overArrayCall(funcName, argsStr, formula, context) : null;

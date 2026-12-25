@@ -39,6 +39,8 @@ describe("a draw among a lifted function's arguments", () => {
       ['=TEXTJOIN(",",,MOD(S!A1:A3,RANDBETWEEN(2,9)))&"|"&RAND()', '=LET(r,RANDBETWEEN(2,9),TEXTJOIN(",",,MOD(S!A1:A3,r)))&"|"&RAND()'],
       ['=TEXTJOIN(",",,ROUND(RAND(),{1;2;3}))&"|"&RAND()', '=LET(r,RAND(),TEXTJOIN(",",,ROUND(r,{1;2;3})))&"|"&RAND()'],
       ['=TEXTJOIN(",",,ROUND({1;2;3},SUM(RANDARRAY(2))))&"|"&RAND()', '=LET(r,SUM(RANDARRAY(2)),TEXTJOIN(",",,ROUND({1;2;3},r)))&"|"&RAND()'],
+      ['=IFERROR(TEXTJOIN(",",,ROUND({1;2},LN(RAND()-1))),"e")&"|"&RAND()', '=LET(r,LN(RAND()-1),IFERROR(TEXTJOIN(",",,ROUND({1;2},r)),"e"))&"|"&RAND()'],
+      ['=TEXTJOIN(",",,POWER(RAND()*5,RANDARRAY(2)))&"|"&RAND()', '=LET(r,RAND()*5,t,RANDARRAY(2),TEXTJOIN(",",,POWER(r,t)))&"|"&RAND()'],
       ['=TEXTJOIN(",",,TRUNC(S!A1:A3,RANDBETWEEN(0,2)))&"|"&RAND()', '=LET(r,RANDBETWEEN(0,2),TEXTJOIN(",",,TRUNC(S!A1:A3,r)))&"|"&RAND()'],
       ['=TEXTJOIN(",",,MOD(RANDARRAY(2),RANDBETWEEN(1,3)))&"|"&RAND()', '=LET(t,RANDARRAY(2),r,RANDBETWEEN(1,3),TEXTJOIN(",",,MOD(t,r)))&"|"&RAND()'],
     ].forEach(([lifted = "", bound = ""]) => assert.equal(answer(lifted), answer(bound), lifted));
@@ -97,6 +99,19 @@ describe("where a lifted function spreads a draw, and where not", () => {
       '=SUM(POWER(SEQUENCE(4096,1,2,0),RAND()))&"|"&RAND()',
       '=SUM(ROUND(B1:B4096,RAND()))&"|"&RAND()',
     ].forEach((formula) => assert.equal(withScriptedDraws([0.2], () => valueBelow([[1]], formula)).draws, 4097, formula));
+  });
+
+  it("leaves a call unchanged where a table beside the draw reads Database criteria again", () => {
+    const rows = [
+      ["k", "x"],
+      [1, "=RAND()>0.5"],
+      [2, ""],
+    ];
+    const formula = "=POWER(RAND(),SEQUENCE(1+DCOUNT(A1:A3,1,B1:B2)))";
+    assert.deepEqual(
+      withScriptedDraws([0.8, 0.8, 0.2, 0.2, 0.8, 0.8, 0.3, 0.4], () => valueBelow(rows, formula)),
+      { answer: 0.2, draws: 5 },
+    );
   });
 
   it("reads a trailing empty place as the call does", () => {

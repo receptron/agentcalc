@@ -32,7 +32,8 @@ It is drawn only where every element certainly reads it (the rule states what is
   these handlers, so it counts as one. A table of SHARED_ELEMENTS_FROM elements or more is not looked through.
 
 Every call among the tables must read alike again where the lift falls back to the call's own reading: it takes no
-draw, or the call keeps its value (`readsAlikeAgain`); otherwise moving the draw ahead could newly let that table draw
+draw, or the call keeps its value, and every call in it is one the call's reading keeps, so no Database criteria
+are read again (`readsAlikeAgain`); otherwise moving the draw ahead could newly let that table draw
 twice. Where the draw is left unread, the elements of a large table are not shared, as the draw written in them is
 read by each.
 
