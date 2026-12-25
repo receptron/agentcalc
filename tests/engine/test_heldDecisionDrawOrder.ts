@@ -27,11 +27,16 @@ describe("a choice decided by a draw after a direct draw", () => {
       ["RAND()+INDEX(IF(RAND()<0.5,A1,B1),1)", "LET(r,RAND(),d,RAND()<0.5,r+INDEX(IF(d,A1,B1),1))"],
       ["SUM(RAND()+IF(RAND()<0.5,A1,B1)+{1,2})", "LET(r,RAND(),d,RAND()<0.5,SUM(r+IF(d,A1,B1)+{1,2}))"],
       ["SUM(RAND(),ISBLANK(IF(RANDBETWEEN(1,100)>50,A11,A1)))", "LET(r,RAND(),d,RANDBETWEEN(1,100)>50,SUM(r,ISBLANK(IF(d,A11,A1))))"],
+      ["SUM(RANDARRAY(2),IF(RAND()<0.5,A1,A2))", "LET(r,RANDARRAY(2),d,RAND()<0.5,SUM(r,IF(d,A1,A2)))"],
     ].forEach(([formula = "", bound = ""]) => assert.deepEqual(measured(formula), measured(bound), formula));
   });
 
   it("keeps a blank pick after a direct draw", () => {
     assert.deepEqual(measured(`SUM(RANDBETWEEN(1,1),IF(RANDBETWEEN(1,1),A11,A1)&"!")`), [1, 2]);
+  });
+
+  it("takes no draw a call failing first leaves unread", () => {
+    assert.deepEqual(measured("SUM(IFERROR(LEFT(NA(),RAND()),0),IF(RAND()<0.5,A1,A2))"), [1, 1]);
   });
 
   it("is held where it comes first, or only calls answering alike come before it", () => {
@@ -50,26 +55,39 @@ describe("decisionSpans", () => {
     assert.deepEqual(held("ISBLANK(IF(RAND()<2,A11,A1))+1"), ["IF(RAND()<2,A11,A1)"]);
   });
 
-  it("holds the direct draws read before the last decision with them", () => {
-    assert.deepEqual(held("SUM(RAND(),IF(RAND()<0.5,A1,B1),RANDBETWEEN(1,9))"), ["RAND()", "IF(RAND()<0.5,A1,B1)"]);
-    assert.deepEqual(held("SUM(IF(RAND()<0.5,A1,B1),RANDARRAY(2),IF(RAND()<0.5,A2,B2))"), ["IF(RAND()<0.5,A1,B1)", "RANDARRAY(2)", "IF(RAND()<0.5,A2,B2)"]);
-    assert.deepEqual(held("ABS(RAND())+IF(RAND()<0.5,A1,B1)"), ["RAND()", "IF(RAND()<0.5,A1,B1)"]);
-    assert.deepEqual(held("RANDBETWEEN(1,IF(RAND()<0.5,A3,B3))+IF(RAND()<0.5,A1,B1)"), ["RANDBETWEEN(1,IF(RAND()<0.5,A3,B3))", "IF(RAND()<0.5,A1,B1)"]);
+  it("holds the direct draw read first with them, through the first argument of a call reading it first", () => {
+    assert.deepEqual(held("SUM(RAND(),IF(RAND()<0.5,A1,B1))"), ["RAND()", "IF(RAND()<0.5,A1,B1)"]);
+    assert.deepEqual(held("-ABS(RANDBETWEEN(1,9))+IF(RAND()<0.5,A1,B1)"), ["RANDBETWEEN(1,9)", "IF(RAND()<0.5,A1,B1)"]);
+    assert.deepEqual(held("SUM( (RANDARRAY(2)) ,IF(RAND()<0.5,A1,B1))"), ["RANDARRAY(2)", "IF(RAND()<0.5,A1,B1)"]);
   });
 
-  it("holds the decisions alone where another draw may come before one", () => {
+  it("holds the decisions alone where anything else in the formula draws, or a draw is not read first", () => {
     [
-      "SUM(REDUCE(1,{1},RANDBETWEEN),IF(RAND()<0.5,A1,B1))",
-      "SUM(ROWS(SAMPLE(A1:A3,2)),IF(RAND()<0.5,A1,B1))",
-      "SUM(FOO(1),IF(RAND()<0.5,A1,B1))",
-      "SUM(NOW(),IF(RAND()<0.5,A1,B1))",
-      "SUM(IF(FALSE,RAND(),1),IF(RAND()<0.5,A1,B1))",
-      "SUM(MAKEARRAY(2,2,LAMBDA(r,c,RAND())),IF(RAND()<0.5,A1,B1))",
-      "SUM(LET(x,RAND(),x),IF(RAND()<0.5,A1,B1))",
-    ].forEach((formula) => assert.deepEqual(held(formula), [formula.slice(formula.lastIndexOf("IF(RAND()<0.5,A1"), -1)], formula));
+      "SUM(RAND(),IF(RAND()<0.5,A1,B1),RANDBETWEEN(1,9))",
+      "SUM(RAND(),REDUCE(1,{1},RANDBETWEEN),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),ROWS(SAMPLE(A1:A3,2)),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),FOO(1),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),NOW(),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),IF(FALSE,RAND(),1),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),MAKEARRAY(2,2,LAMBDA(r,c,RAND())),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),LET(x,RAND(),x),IF(RAND()<0.5,A1,B1))",
+      "SUM(RAND(),RANDARRAY(IF(RAND()<0.5,1,2)),IF(RAND()<0.5,A1,B1))",
+      "SUM(IFERROR(LEFT(NA(),RAND()),0),IF(RAND()<0.5,A1,B1))",
+      "SUM(RANDBETWEEN(1,ROWS(LHS(1,3))),IF(RAND()<0.5,A1,B1))",
+      "LEFT(RAND(),1)+IF(RAND()<0.5,A1,B1)",
+    ].forEach((formula) => assert.deepEqual(held(formula), ["IF(RAND()<0.5,A1,B1)"], formula));
   });
 
-  it("holds no direct draw without a decision after it", () => {
+  it("holds an inner decision alone where the choice around it draws too", () => {
+    assert.deepEqual(held("IF(RAND()+IF(RAND()<0.5,A1,A2)<2,B1,B2)"), ["IF(RAND()<0.5,A1,A2)"]);
+  });
+
+  it("holds no direct draw where a value held ahead is read, an earlier pass having drawn first", () => {
+    const formula = "SUM(RAND(),IF(ROWS(LHS(1,3))+IF(LET.VALUE(1),A1,A2)>5,B1,B2))";
+    assert.deepEqual(held(formula), [formula.slice("SUM(RAND(),".length, -1)]);
+  });
+
+  it("holds no direct draw without a decision", () => {
     assert.deepEqual(held("SUM(RAND(),RANDBETWEEN(1,9))"), []);
   });
 });

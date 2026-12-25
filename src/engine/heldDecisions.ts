@@ -19,6 +19,7 @@ import { deepestBracket } from "./aggregateDrawnValues";
 import { followsNameCharacter, NAME_SOURCE } from "./nameCharacters";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isOnExcelGrid } from "./excelGrid";
+import { HELD_VALUE } from "./boundNames";
 import { splitSheetReference } from "./sheetReference";
 import type { FormulaValue } from "./types";
 
@@ -163,62 +164,55 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
 /** The drawn decisions in `formula`, in the order written: among its calls outside every call, and within the
  *  arguments a built-in function reads before it answers (a choosing call's first), unless the call fails before
  *  reading them (a count it does not take, a refusal ahead of all). None in a formula naming a sheet the workbook
- *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. With them, the direct draws read
- *  before the last (`RAND()`), so every draw is taken in the order written, as LET binding them in that order; but
- *  none of those when another draw may come before it. */
+ *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. With them, the direct draw the
+ *  formula reads first (`leadingDraw`) when nothing else in it draws and it reads no value held ahead, so both are drawn in the order written, as LET
+ *  binding them in that order. */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
   const decisions = spansIn(formula, reader, 0);
-  const lastEnd = Math.max(...decisions.map(({ end }) => end));
-  const ahead = drawsAhead(formula, reader, 0);
-  if (decisions.length === 0 || ahead.opaque.some((at) => at < lastEnd)) return decisions;
-  return [...decisions, ...ahead.direct.filter(({ start }) => start < lastEnd)].sort((one, other) => one.start - other.start);
+  const lead = decisions.length === 0 || holdsValue(formula) ? null : leadingDraw(formula, reader, 0);
+  if (lead === null || lead.end > (decisions[0]?.start ?? 0) || !drawsNothing(masked(formula, [lead, ...decisions]), reader)) return decisions;
+  return [lead, ...decisions];
 }
 
-/** The draws read in `formula` outside every drawn decision: direct ones held by value, and where any other may draw. */
-interface DrawsAhead {
-  readonly direct: Span[];
-  readonly opaque: number[];
-}
+/** Whether `formula` reads a value held ahead of it, which an earlier pass may have drawn before its first draw. */
+const holdsValue = (formula: string): boolean => blankedLiterals(formula).toUpperCase().includes(`${HELD_VALUE}(`);
 
-const DIRECT_DRAWS = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
-
-/** Calls whose arguments are not read once in place: a LAMBDA's body, a LET's names. */
-const BINDING_CALLS = new Set(["LAMBDA", "LET"]);
+/** `formula` with each of `spans` (in order, apart) written as 0. */
+const masked = (formula: string, spans: readonly Span[]): string =>
+  spans.reduceRight((text, { start, end }) => `${text.slice(0, start)}0${text.slice(end)}`, formula);
 
 /** Whether `text` takes no draw: built-in calls answering alike, none handed by name. */
 const drawsNothing = (text: string, reader: DecisionReader): boolean =>
   evaluatesAlike(text, reader.isBuiltIn) && !reader.handsAnew(text) && handedDrawStarts(text).size === 0;
 
-/** Whether `text` is a call of RAND, RANDBETWEEN or RANDARRAY holding no decision, whose value LET binds as drawn. */
+const DIRECT_DRAWS = new Set(["RAND", "RANDBETWEEN", "RANDARRAY"]);
+
+/** Calls that read their first argument first, as a value, whatever the others hold. */
+const LEADING_READERS = new Set(["SUM", "PRODUCT", "MAX", "MIN", "AVERAGE", "ABS"]);
+
+const LEADING_MARKS = /[\s(+-]*/y;
+
+/** Whether `text` is a call of RAND, RANDBETWEEN or RANDARRAY whose arguments draw nothing, its value bound as LET
+ *  binds a draw. */
 function isDirectDraw(text: string, reader: DecisionReader): boolean {
   const call = wholeCall(text);
-  return call !== null && DIRECT_DRAWS.has(call.name) && reader.takesArguments(call.name, call.args.length) && spansIn(text, reader, 0).length === 0;
+  return call !== null && DIRECT_DRAWS.has(call.name) && reader.takesArguments(call.name, call.args.length) && drawsNothing(call.args.join(","), reader);
 }
 
-function drawsAhead(formula: string, reader: DecisionReader, offset: number): DrawsAhead {
-  const calls = topLevelCalls(formula);
-  const between = calls.reduceRight((text, { start, end }) => `${text.slice(0, start)}0${text.slice(end)}`, formula);
-  const found: DrawsAhead = { direct: [], opaque: drawsNothing(between, reader) ? [] : [offset] };
-  calls.forEach(({ start, end }) => {
-    const inner = drawsIn(formula.slice(start, end), reader, offset + start);
-    found.direct.push(...inner.direct);
-    found.opaque.push(...inner.opaque);
-  });
-  return found;
-}
-
-/** The draws the call `text`, at `at` in the formula, reads outside every drawn decision. */
-function drawsIn(text: string, reader: DecisionReader, at: number): DrawsAhead {
-  if (decisionShaped(text, reader) !== null || drawsNothing(text, reader)) return { direct: [], opaque: [] };
-  if (isDirectDraw(text, reader)) return { direct: [{ start: at, end: at + text.length }], opaque: [] };
-  const args = BINDING_CALLS.has(wholeCall(text)?.name ?? "") ? [] : readArguments(text, reader);
-  const unread = args.reduceRight((rest, arg) => `${rest.slice(0, arg.start)}0${rest.slice(arg.start + arg.text.length)}`, text);
-  const inner = args.map((arg) => drawsAhead(arg.text, reader, at + arg.start));
-  return {
-    direct: inner.flatMap(({ direct }) => direct),
-    opaque: [...(drawsNothing(unread, reader) ? [] : [at]), ...inner.flatMap(({ opaque }) => opaque)],
-  };
+/** The direct draw `formula` reads before anything else, signs and brackets aside, through the first argument of the
+ *  calls in LEADING_READERS; null for any other formula: a call ahead of it may fail before reading it. */
+function leadingDraw(formula: string, reader: DecisionReader, offset: number): Span | null {
+  LEADING_MARKS.lastIndex = 0;
+  LEADING_MARKS.exec(formula);
+  const at = LEADING_MARKS.lastIndex;
+  const first = topLevelCalls(formula).find(({ start }) => start === at);
+  const text = first === undefined ? "" : formula.slice(first.start, first.end);
+  if (first !== undefined && isDirectDraw(text, reader)) return { start: offset + first.start, end: offset + first.end };
+  const call = wholeCall(text);
+  const lead = call?.args[0];
+  if (call === null || lead === undefined || !LEADING_READERS.has(call.name) || !reader.takesArguments(call.name, call.args.length)) return null;
+  return leadingDraw(lead, reader, offset + at + text.indexOf(lead, text.indexOf("(")));
 }
 
 const OPEN_BRACKET = /\(/g;
