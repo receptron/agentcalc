@@ -1,0 +1,301 @@
+/**
+ * TAYLOR's +, −, · and / where a term or coefficient falls below the normal doubles: the plain recurrence keeps it as
+ * rounded there, and a later division or a large factor lifts what it lost into normal coefficients. Such coefficients
+ * keep their plain value where a bounded series vouches for it and are #NUM! otherwise; coefficients the plain recurrence
+ * formed without a loss stand as they were. References: tests/tools/generate_taylor_rational_underflow_reference.py.
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
+import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { taylorCoefficients } from "../../src/engine/functions/taylor-mode.ts";
+
+const VOUCHED = 2 ** -40;
+// A reference's scale bounds every term its coefficient sums; a route keeping each term to VOUCHED stays within this.
+const AGREEMENT = 2 ** -39;
+// One step of the subnormal doubles, more than rounding to them may move a coefficient.
+const SUBNORMAL_ROUNDING = 2 ** -1074;
+// Most of the drawn formulas have an answer; a route refusing them wholesale must not pass.
+const LEAST_ANSWERED_SHARE = 0.9;
+
+const answerOf = (formula: string): CellValue[] => spilledColumnBeside(formula, [[0]]);
+
+/** The names a LAMBDA body read from the worksheet while TAYLOR worked it at x0 to order 1. */
+function namesRead(body: string, x0: number, parameters: readonly string[] = ["x"]): string[] {
+  const node = parseBody(body, parameters, new ExprStore());
+  assert.ok(node !== null, body);
+  const read: string[] = [];
+  taylorCoefficients(node, { variable: "x", x0, order: 1, constantValue: (text) => (read.push(text), 1) });
+  return read;
+}
+
+const isNumbers = (values: readonly CellValue[]): values is number[] => values.every((value) => typeof value === "number");
+
+function assertCoefficients(formula: string, expected: readonly number[]): void {
+  const got = answerOf(formula);
+  assert.ok(isNumbers(got) && got.length === expected.length, `${formula}: ${JSON.stringify(got)}`);
+  got.forEach((value, k) => {
+    const close = Math.abs(value - (expected[k] ?? Number.NaN)) <= VOUCHED * Math.abs(expected[k] ?? 0);
+    assert.ok(close, `${formula} coefficient ${k}: ${value} vs ${expected[k]}`);
+  });
+}
+
+// A lost term whose bound keeps the plain value within the limit stands.
+const ANSWERED: [string, number[]][] = [["=TAYLOR(LAMBDA(x,1E200*((x+3)/(x+3+1E-310*x^2))),0,2)", [1e200, 0, -1e-110 / 3]]];
+
+// x² of (1.13E30 + 1E-180·x²)³ alone: it follows the platform's rounding of 1.13E30³, which differs by an ulp across them.
+const cubeAlone = answerOf("=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3),0,2)");
+const CUBE_X2 = isNumbers(cubeAlone) ? (cubeAlone[2] ?? Number.NaN) : Number.NaN;
+// 3·a₀²·a₂, the cube's x² coefficient.
+const CUBE_X2_TRUE = 3 * 1.13e30 ** 2 * 1e-180;
+
+// Exact zeros, including those beside a tiny divisor start, and lossless cancellations stand as the plain route has them.
+const UNCHANGED: [string, number[]][] = [
+  // A correctly rounded subnormal quotient stays what IF compares, though later arithmetic reads its bound.
+  ["=TAYLOR(LAMBDA(x,IF((1.5+2^(-52))*2^(-1022)/(3*2^52)>0,x,2*x)),0,2)", [0, 1, 0]],
+  // A kept normal value off its bound keeps its plain value, which a power lifts as the plain route does.
+  ["=TAYLOR(LAMBDA(x,((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)^8*((1-2^(-38))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)", [0, 1]],
+  ["=TAYLOR(LAMBDA(x,POWER((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520,8)*((1-2^(-38))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)", [0, 1]],
+  // A power's 0 whose weighted term past the doubles meets a 0 is still its own cancellation.
+  ["=TAYLOR(LAMBDA(x,(0.5+1E308*x^2)^2*(1+0.1*x-4E307*x^3)),0,3)", [0.25, 0.025, 1e308, 1.2474001934592e291]],
+  // A power quotient rounded below the normals only past the order taken leaves the twins' cancellation.
+  [
+    "=TAYLOR(LAMBDA(x,(2^100+(1+2^(-27))*x^3+2^(-540)*x^4-(1+2^(-26))*2^(-101)*x^6)^2-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,8)",
+    [0, 0, 0, 0, 7.044203657368268e-133, 0, 8.673617379884035e-19, 5.556896915114802e-163, 0],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,(2^100+(1+2^(-27))*x^3+2^(-540)*x^4-(1+2^(-26))*2^(-101)*x^6)^2-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
+    [0, 0, 0, 0, 7.044203657368268e-133, 0, 8.673617379884035e-19],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(2^100+(1+2^(-27))*x^3+2^(-540)*x^4-(1+2^(-26))*2^(-101)*x^6,2)-POWER(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6,2)+x^6*2^(-60)),0,8)",
+    [0, 0, 0, 0, 7.044203657368268e-133, 0, 8.673617379884035e-19, 5.556896915114802e-163, 0],
+  ],
+  // A power's recurrence rounds its x⁴ to 0 here; the coefficients before that keep the plain p₀ the constant cancels.
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,4)", [1, 0, CUBE_X2, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,5)", [1, 0, CUBE_X2, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,(1.13E30+1E-180*x^2)^3-1.13E30^3+1),0,6)", [1, 0, CUBE_X2, 0, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,4)", [1, 0, CUBE_X2, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,5)", [1, 0, CUBE_X2, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,POWER(1.13E30+1E-180*x^2,3)-POWER(1.13E30,3)+1),0,6)", [1, 0, CUBE_X2, 0, 0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,x/x),1E-200,2)", [1, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,x*x-x*x),1E-200,2)", [0, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,((2*x)*3-6*x)+x*x),1E-200,2)", [0, 2e-200, 1]],
+  ["=TAYLOR(LAMBDA(x,((x/x)+(1E-180*x))*1E-180),-1E-150,2)", [1e-180, 0, 0]],
+  ["=TAYLOR(LAMBDA(x,x^3/(0.5+x)),0,5)", [0, 0, 0, 2, -4, 8]],
+  ["=TAYLOR(LAMBDA(x,x^3/(1E-200+x)),0,3)", [0, 0, 0, 1e200]],
+  ["=TAYLOR(LAMBDA(x,(1E-300*x)/(1E-200+x)),0,3)", [0, 1e-100, -1e100, 1e300]],
+  ["=TAYLOR(LAMBDA(x,(1E300+1E-40*x)/1),0,1)", [1e300, 1e-40]],
+  ["=TAYLOR(LAMBDA(x,x^40/(1+1E8*x)),0,40)", [...Array.from({ length: 40 }, () => 0), 1]],
+  ["=TAYLOR(LAMBDA(x,1/(1+1E10*x^2)),0,9)", [1, 0, -1e10, 0, 1e20, 0, -1e30, 0, 1e40, 0]],
+  ["=TAYLOR(LAMBDA(x,(x*x)/(1+x)),1E-200,1)", [0, 2e-200]],
+  ["=TAYLOR(LAMBDA(x,(3E-308+3E-308*x)/(1+x)),0,1)", [3e-308, 0]],
+  ["=TAYLOR(LAMBDA(x,(x*x-x*x)+(1E-180*1E-180)*x),1E-200,1)", [0, 0]],
+  ["=TAYLOR(LAMBDA(x,SINH(4)+(SQRT(4+(x+1.5)^2))^2),0.97,3)", [37.39081719712775, 4.94, 1.0000000000000002, 0]],
+  ["=TAYLOR(LAMBDA(x,(1E-110*x+1E-110*x^2-5E-111*x^3)^2),0,4)", [0, 0, 1.0000000000000002e-220, 2.0000000000000004e-220, 0]],
+  ["=TAYLOR(LAMBDA(x,(1E-150+2E-8*x-2E134*x^2)^2),0,2)", [1e-300, 4e-158, 6.02479966275721e-32]],
+  ["=TAYLOR(LAMBDA(x,(1E-150+1E-100*x-5E-51*x^2)^2),0,2)", [1e-300, 2e-250, 2.607221766725046e-217]],
+  ["=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1+x+1E-16*(x^2+x^3+x^4+x^5+x^6))),0,6)", [1, 1, 1, 1, 1, 1, 0]],
+  ["=TAYLOR(LAMBDA(x,(1+x+1E-18*x^2)^2),0,4)", [1, 2, 1, 2e-18, 0]],
+  [
+    "=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1E300+1E300*x+1E284*(x^2+x^3+x^4+x^5+x^6))),0,6)",
+    [1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 0],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,(1+2*x+2*x^2+2*x^3+2*x^4+2*x^5+x^6)/(1E300+1E300*x+1E284*(x^2+x^3+x^4+x^5+x^6))),0,7)",
+    [1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 1e-300, 0, -5e-316],
+  ],
+  ["=TAYLOR(LAMBDA(x,(2^(-300)+2^(-530)*x-2^(-761)*(1-2^(-50))*x^2)^2),0,2)", [2 ** -600, 2 ** -829, 0]],
+  // B is exactly A; a comparison and an exponent read both as the plain route has them.
+  ["=TAYLOR(LAMBDA(x,IF(((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)<((((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)-0.75)+0.75)-2^(-43),2*x,x)),0,1)", [0, 1]],
+  [
+    "=TAYLOR(LAMBDA(x,(2^400)^(((((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)-0.75)+0.75)+(2-((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)))*x/2^800),0,1)",
+    [0, 1],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(2^400,((((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)-0.75)+0.75)+(2-((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)))*x/2^800),0,1)",
+    [0, 1],
+  ],
+  // The plain route cancels two normal terms to 0 at x⁴, where the exact coefficient is 2^−1080: an ordinary cancellation.
+  ["=TAYLOR(LAMBDA(x,(1+2^(-240)*x+2^(-540)*x^2)^2*2^1000),0,4)", [2 ** 1000, 2 ** 761, 2 ** 520, 2 ** 221, 0]],
+];
+
+// The bounds are independent, so a cancellation between correlated tiny terms cannot be vouched for.
+const REFUSED = [
+  // A coefficient the plain route lost to underflow, which the bound shows off, is #NUM!: no value is replaced.
+  "=TAYLOR(LAMBDA(x,x*x/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,x^2/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,-(x*x)/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,IF(TRUE,x*x,0)/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,x*x/1E-200),1E-200,2)",
+  "=TAYLOR(LAMBDA(x,(x*x)*1E200),1E-200,2)",
+  "=TAYLOR(LAMBDA(x,(x*x)^2/(x*x*x)),1E-100,1)",
+  "=TAYLOR(LAMBDA(x,1E-300/(1E-150+1E-200*x)),0,2)",
+  "=TAYLOR(LAMBDA(x,1E-200/(1E150+1E250*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,1E200/(1E-100+(1E-200*x)*1E-200)),0,1)",
+  "=TAYLOR(LAMBDA(x,1E-300/(x*x)),1E-160,1)",
+  "=TAYLOR(LAMBDA(x,(3E-308*1E-10)*1E10+x),0,1)",
+  "=TAYLOR(LAMBDA(x,1E300*((1E-300+x)/3E15)),0,1)",
+  "=TAYLOR(LAMBDA(x,(x*x)*(1+1E200*x)),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,(1E-200+1E-90*x)/(1E150+1E250*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,x^2*1E300),1E-160,1)",
+  "=TAYLOR(LAMBDA(x,POWER(x,2)*1E300),1E-160,1)",
+  "=TAYLOR(LAMBDA(x,(1E-160+x^3)^2*1E300),0,1)",
+  "=TAYLOR(LAMBDA(x,(1E-200+x)^2*1E300),0,1)",
+  "=TAYLOR(LAMBDA(x,x^5*2^1000),2^(-215),1)",
+  "=TAYLOR(LAMBDA(x,POWER(x,5)*2^1000),2^(-215),1)",
+  "=TAYLOR(LAMBDA(x,(x*(1-1E-15))^5*2^1000),2^(-215),1)",
+  "=TAYLOR(LAMBDA(x,x^3/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,(2^100+2^(-540)*x)^2*2^800),0,2)",
+  "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5),0,5)",
+  "=TAYLOR(LAMBDA(x,POWER(1E30+1E-209*x+1E60*x*x*x,5)),0,5)",
+  "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x*x*x)^5*1E100),0,5)",
+  "=TAYLOR(LAMBDA(x,(1E30+1E-209*x+1E60*x^3)^5),0,8)",
+  "=TAYLOR(LAMBDA(x,POWER(x,3)/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*x)^2*2^1000),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(2^(-500)+2^(-576)*x,2)*2^1000),0,1)",
+  "=TAYLOR(LAMBDA(x,(2^(-500)+2^(-576)*(1-2^(-52))*x)^2*2^1000),0,1)",
+  "=TAYLOR(LAMBDA(x,(1E100*x+1E-200*x^2)^3),0,5)",
+  "=TAYLOR(LAMBDA(x,POWER(1E100*x+1E-200*x^2,3)),0,5)",
+  "=TAYLOR(LAMBDA(x,(1E100+1E-150*x+(1E-200*x^2)*1E-200)^2*1E100),0,2)",
+  "=TAYLOR(LAMBDA(x,POWER(1E100+1E-150*x+(1E-200*x^2)*1E-200,2)*1E100),0,2)",
+  "=TAYLOR(LAMBDA(x,x^IF(TRUE,2,x)/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,x^(1+SIGN(x))/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,POWER(x,IF(TRUE,2,x))/x),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,POWER(x,1+SIGN(x))/x),1E-200,1)",
+  // A refused value is #NUM! to anything that reads it as a plain double: a function, a comparison, an exponent.
+  "=TAYLOR(LAMBDA(x,EXP(x*x/x)),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,EXP(-(x*x/x))),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,EXP(IF(TRUE,x*x/x,0))),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,IF(TRUE,x*x/x,0)),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,IF(x*x/x>0,x,2*x)),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,2^(x*x/x)),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,IF(TRUE,x*x/x,0)*1),1E-200,1)",
+  // A power quotient rounded below the normals is read through its bound: the bound shows the plain x⁵ off.
+  "=TAYLOR(LAMBDA(x,(1E30+1E-180*x+x^3)^3-(1E30+x^3)^3+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x+x^3,3)-POWER(1E30+x^3,3)+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,(1E30+1E-180*x^2+x^5)^3-(1E30+x^5)^3+x^5),0,5)",
+  "=TAYLOR(LAMBDA(x,POWER(1E30+1E-180*x^2+x^5,3)-POWER(1E30+x^5,3)+x^5),0,5)",
+  "=TAYLOR(LAMBDA(x,(2^60+2^(-630)*x+2^400*x^3+2^(-930)*x^5)^5-(2^60+2^(-630)*x+2^400*x^3)^5-5*2^(-690)*x^5+2^(-740)*x^5),0,5)",
+  // So do twins whose power recurrence rounded a quotient below the normals, where the plain route cancels them.
+  "=TAYLOR(LAMBDA(x,(2^100+2^(-540)*x^2+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
+  "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-540)*x^2+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6,2)-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
+  "=TAYLOR(LAMBDA(x,(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9+2^(-540)*x^2)^2-(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9)^2+x^9*2^(-60)),0,9)",
+  "=TAYLOR(LAMBDA(x,POWER(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9+2^(-540)*x^2,2)-(2^100+(1+2^(-27))*x^3+2^70*x^5+(1+2^(-27))*x^6-(1+2^(-26))*2^(-100)*x^9)^2+x^9*2^(-60)),0,9)",
+  "=TAYLOR(LAMBDA(x,(1E40+2E-184*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-225*x^5),0,5)",
+  "=TAYLOR(LAMBDA(x,POWER(1E40+2E-184*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-225*x^5),0,5)",
+  "=TAYLOR(LAMBDA(x,(1E40+1E-192*x+1E130*x^3+3E-300*x^5)^3-(1E40+1E130*x^3+3E-300*x^5)^3+1E-240*x^5),0,5)",
+  "=TAYLOR(LAMBDA(x,POWER(1E40+1E-192*x+1E130*x^3+3E-300*x^5,3)-POWER(1E40+1E130*x^3+3E-300*x^5,3)+1E-240*x^5),0,5)",
+  // A quotient whose divisor's bound reaches 0 has no bound: nothing reading it is trusted.
+  "=TAYLOR(LAMBDA(x,((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1),0,1)",
+  "=TAYLOR(LAMBDA(x,IF(((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1>0,x,2*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,-((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))*1),0,1)",
+  "=TAYLOR(LAMBDA(x,((1E-200*1E-200*1E300)/((1E-160*1E-160-1E-160*1E-160)*1E300+1E-40))^2),0,1)",
+  // A 0th power reads a refused base as a plain value, so it refuses too.
+  "=TAYLOR(LAMBDA(x,IF((1/(2^(-100)-2^(-550)*2^(-550)*2^1000))^0,x,2*x)),0,1)",
+  "=TAYLOR(LAMBDA(x,(1/(2^(-100)-2^(-550)*2^(-550)*2^1000))^0),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(1/(2^(-100)-2^(-550)*2^(-550)*2^1000),0)),0,1)",
+  "=TAYLOR(LAMBDA(x,EXP((2^(-100)-2^(-550)*2^(-550)*2^1000)^0)),0,1)",
+  // A quotient read as its bound's centre but held only loosely is not read as exact.
+  "=TAYLOR(LAMBDA(x,(((2^(-1030)/(10*2^(-1030)))^64*10^64)^64)^64*x),0,1)",
+  // The bound of a power of a power leaves the range the bounded series carry.
+  "=TAYLOR(LAMBDA(x,(x^64)^64),1E-200,1)",
+  // A kept value off its bound's centre, or held only loosely, is read through the bound, which nested powers widen.
+  "=TAYLOR(LAMBDA(x,((((1+2^(-50))*2^(-522)*2^(-522)*2^522*2^522)^64)^64)^64*((1-2^(-32))*2^(-522)*2^(-522)*2^522*2^522)*x),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(POWER(POWER((1+2^(-50))*2^(-522)*2^(-522)*2^522*2^522,64),64),64)*((1-2^(-32))*2^(-522)*2^(-522)*2^522*2^522)*x),0,1)",
+  // A tainted twin is read through a bound centred on its true value, the other at its rounding: their roundings no
+  // longer cancel.
+  "=TAYLOR(LAMBDA(x,(5*2^(-1022)+3*x+3.003*x^2)/(10+10*x)-(3*x+3.003*x^2)/(10+10*x)+1E-20*x^2),0,2)",
+  "=TAYLOR(LAMBDA(x,(2^100+2^(-530)*x+1.6*x^3)^2-(2^100+1.6*x^3)^2+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-530)*x+1.6*x^3,2)-POWER(2^100+1.6*x^3,2)+x^3),0,3)",
+  "=TAYLOR(LAMBDA(x,((5*2^(-1022)*x+3*x^2)/10-3*x^2/10)*1E20+x^2),0,2)",
+  // A quotient carries its tainted step into every later one, so a later cancellation of its own is bounded too.
+  "=TAYLOR(LAMBDA(x,(2^(-1030)+x+x^3)/(1+x^2)),0,3)",
+  "=TAYLOR(LAMBDA(x,(((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520)^64)^64*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(POWER((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520,64),64)*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
+  "=TAYLOR(LAMBDA(x,x*x/x),1E-200,2)",
+  "=TAYLOR(LAMBDA(x,x^2/x),1E-200,2)",
+  "=TAYLOR(LAMBDA(x,(x*x)/(x+x^2)),1E-200,2)",
+  "=TAYLOR(LAMBDA(x,(x*x)/(x*x)),1E-160,1)",
+  "=TAYLOR(LAMBDA(x,1E-20/(x*x)),1E-160,1)",
+  "=TAYLOR(LAMBDA(x,(x*x-x*x)*1E300),1E-200,1)",
+  "=TAYLOR(LAMBDA(x,(x*x-x*x+1E-180*1E-180)*1E300*1E60),1E-170,1)",
+  // q₂'s numerator cancels to a subnormal beside the term 1E-215·q₀, which underflowed.
+  "=TAYLOR(LAMBDA(x,(3E-284+7E-288*x+6.999999999996999E-304*x^2)/(1E-124+1E-140*x+1E-215*x^2)),0,2)",
+  // x²'s exact 2^−1110 rounds to 0 and its bound, about 2^−1109 wide, cannot vouch for it once lifted.
+  "=TAYLOR(LAMBDA(x,(2^(-300)+2^(-530)*x-2^(-761)*(1-2^(-50))*x^2)^2*2^1000),0,2)",
+  "=TAYLOR(LAMBDA(x,POWER(2^(-300)+2^(-530)*x-2^(-761)*(1-2^(-50))*x^2,2)*2^1000),0,2)",
+];
+
+interface ReferenceCase {
+  formula: string;
+  reference: number[];
+  scale: number[];
+}
+
+const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === "number");
+
+const isReferenceCase = (value: unknown): value is ReferenceCase =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof Reflect.get(value, "formula") === "string" &&
+  isNumberList(Reflect.get(value, "reference")) &&
+  isNumberList(Reflect.get(value, "scale"));
+
+/** Whether the answer is #NUM!, or every coefficient within the agreement of its scale (and subnormal rounding). */
+function agrees({ formula, reference, scale }: ReferenceCase): "answered" | "refused" {
+  const got = answerOf(formula);
+  if (!isNumbers(got)) {
+    assert.deepEqual(got, ["#NUM!"], formula);
+    return "refused";
+  }
+  assert.ok(got.length === reference.length && scale.length === reference.length, `${formula}: ${JSON.stringify(got)}`);
+  got.forEach((value, k) => {
+    const allowed = AGREEMENT * (scale[k] ?? 0) + SUBNORMAL_ROUNDING;
+    assert.ok(Math.abs(value - (reference[k] ?? Number.NaN)) <= allowed, `${formula} coefficient ${k}: ${value} vs ${reference[k]}`);
+  });
+  return "answered";
+}
+
+describe("TAYLOR keeps rational arithmetic from underflow", () => {
+  it("answers a lost term whose bound keeps the plain value", () => {
+    ANSWERED.forEach(([formula, expected]) => assertCoefficients(formula, expected));
+  });
+
+  it("keeps coefficients the plain recurrence formed without a loss", () => {
+    assert.ok(Math.abs(CUBE_X2 - CUBE_X2_TRUE) <= VOUCHED * CUBE_X2_TRUE, `x² of the cube alone: ${CUBE_X2}`);
+    UNCHANGED.forEach(([formula, expected]) => assert.deepEqual(answerOf(formula), expected, formula));
+  });
+
+  it("is #NUM! where the bounded route cannot vouch for a coefficient", () => {
+    REFUSED.forEach((formula) => assert.deepEqual(answerOf(formula), ["#NUM!"], formula));
+  });
+
+  it("refuses an IF whose condition is refused before reading either arm", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,IF(1E-200*1E-200*1E300,x,A1)),1E-200,1)", [["abc"]]), ["#NUM!"]);
+  });
+
+  it("reads nothing past a refused value", () => {
+    assert.deepEqual(namesRead("IF(1E-200*1E-200*1E300,x,IF(A1,1,2))", 1e-200), []);
+    assert.deepEqual(namesRead("IF(x*x/x>A1,x,2*x)", 1e-200), []);
+    assert.deepEqual(namesRead("EXP(x*x/x)+A1", 1e-200), ["A1"]);
+    assert.deepEqual(namesRead("2^IF(1E-200*1E-200*1E300,x,IF(A1,x,2))", 1e-200), []);
+    assert.deepEqual(namesRead("POWER(2,IF(1E-200*1E-200*1E300,x,IF(A1,x,2)))", 1e-200), []);
+  });
+
+  it("reads a power's base before its exponent, as the plain route does", () => {
+    assert.deepEqual(namesRead("A1^B1", 0), ["A1", "B1"]);
+    assert.deepEqual(namesRead("POWER(A1,B1)", 0), ["A1", "B1"]);
+    assert.deepEqual(namesRead("A1^(1E-200*1E-200*1E300*1E100)", 0), ["A1"]);
+    assert.deepEqual(namesRead("A1^(2+1E-200*1E-200*1E300*1E100)", 0), ["A1"]);
+  });
+
+  it("agrees with mpmath on drawn formulas, or is #NUM!", () => {
+    const cases = referenceCases("taylor-rational-underflow-reference.json", isReferenceCase);
+    const answered = cases.map(agrees).filter((outcome) => outcome === "answered").length;
+    assert.ok(answered >= LEAST_ANSWERED_SHARE * cases.length, `answered ${answered} of ${cases.length}`);
+  });
+});
