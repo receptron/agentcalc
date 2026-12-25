@@ -20,7 +20,8 @@ calculation, each with the names bound before it written as a number of the name
 
 A part is turned away, and the whole text with it, when a name the LET binds is written there called, as a sheet or
 range start, or before its binding; when it writes a `LET` of its own; or when it is written empty. Names must be
-distinct valid names, and the call within the count `LET` takes.
+distinct valid names, and the call within the count `LET` takes. Names are read past error literals, so a call glued
+after one (`#N/A/LET(`, `#N/A/LAMBDA(`) is seen.
 
 An argument that draws nothing keeps the check on its whole text, so a `LET` there reads every argument as before.
 
@@ -30,8 +31,7 @@ Only the `LET` row of #598. The other shapes listed there (`MAP`/`BYROW` callbac
 ranges in arithmetic, `SPARKLINE`, unions, LAMBDA calls, Database functions, empty arguments, deep nesting, samplers)
 stay turned away. A `LET` binding a reference (`LET(x,A1:A2,x+RAND())`, `LET(x,A1,…)`) stays turned away too.
 
-The comparison with an outer `LET` holds for `AGGREGATE`'s function and options written as numbers; options that draw
-are read before either binding (pre-existing order).
+The comparison with an outer `LET` holds for `AGGREGATE`'s function and options written as numbers.
 
 ## Tests
 

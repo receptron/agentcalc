@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionDefinition } from "../../src/engine/registry.ts";
 import { isDrawnValue } from "../../src/engine/aggregateDrawnValues.ts";
+import { letBoundParts } from "../../src/engine/letBoundParts.ts";
 
 const WORKBOOK_K: FunctionDefinition = { name: "K", minArgs: 0, maxArgs: 1, handler: () => 1 };
 // Excel's limit on nesting, counting RAND's own bracket.
@@ -95,12 +96,25 @@ describe("isDrawnValue of a LET", () => {
       "LET(x,A1,y,RAND(),IF(y<0.5,x,1))",
       "LET(x,A1+0*RAND(),x)",
       "LET(x,(A1),y,RAND(),x+y)",
-      `LET(${Array.from({ length: LET_MOST_NAMES + 1 }, (_, at) => `n${at},${at}`).join(",")},RAND())`,
+      "LET(x,1,IFERROR(#N/A/LET(x,1,x),RAND()*0))",
       "LET(z,RAND(),z)+1",
       "(LET(z,RAND(),z))",
       "LET(A1,RAND(),A1)",
       "LET(z,RAND())",
     ].forEach((text) => assert.equal(isDrawnValue(text), false, text));
     ["LET(x,RAND(),K((A1,A2))+x)", "LET(x,K(A1),y,RAND(),x+y)"].forEach((text, at) => assert.equal(withK(text), at === 1, text));
+  });
+});
+
+describe("letBoundParts", () => {
+  it("splits a LET up to the count it takes, and no further", () => {
+    const written = (count: number): string => `LET(${Array.from({ length: count }, (_, at) => `_n${at},${at}`).join(",")},RAND())`;
+    assert.equal(letBoundParts(written(LET_MOST_NAMES))?.length, LET_MOST_NAMES + 1);
+    assert.equal(letBoundParts(written(LET_MOST_NAMES + 1)), null);
+  });
+
+  it("reads names past an error literal glued before them", () => {
+    assert.equal(letBoundParts("LET(x,1,IFERROR(#N/A/LET(x,1,x),0))"), null);
+    assert.deepEqual(letBoundParts("LET(x,1,#N/A/x)"), ["1", "#N/A/0"]);
   });
 });

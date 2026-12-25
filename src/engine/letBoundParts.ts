@@ -2,6 +2,7 @@
 
 import { isValidName } from "./boundNames";
 import { isBareName, writtenNames, type WrittenName } from "./calledText";
+import { errorLiteralsBlanked } from "./errorLiteralsBlanked";
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBrackets } from "./referenceCalls";
@@ -26,10 +27,10 @@ function letArguments(text: string): string[] | null {
 
 /** `part` with each name of `bound` written as a number of its width, or null when a name LET binds is written there
  *  other than as a value bound before it (called, as a sheet or range start, or before its binding), or when it writes
- *  a LET of its own, which could bind one of these names again. */
+ *  a LET of its own, which could bind one of these names again. Names are read past error literals (`#N/A/LET(`). */
 function boundAsValues(part: string, bound: readonly string[], binding: readonly string[]): string | null {
   const chars = part.split("");
-  const names = writtenNames(part);
+  const names = writtenNames(errorLiteralsBlanked(part));
   if (names.some((written) => written.callOpen !== -1 && written.name.toUpperCase() === LET_NAME)) return null;
   const isLocal = (written: WrittenName): boolean => !written.isReference && binding.includes(written.name.toUpperCase());
   const locals = names.filter(isLocal);
