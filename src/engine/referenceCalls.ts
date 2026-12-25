@@ -9,7 +9,7 @@ import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
-import { isSoleReference } from "./spillCandidate";
+import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
@@ -453,8 +453,17 @@ const indexReference = (args: string[], context: EvaluatorContext, pick: IndexPi
     context,
   );
 
+/** Whether a picked INDEX keeps the area it reads: a position written as a range is taken element by element once the
+ *  reference is refused, and that calculation reads a written area again; a plain-number area is not kept. */
+function keepsPickedArea(args: string[]): boolean {
+  const area = (args[INDEX_AREA_ARGUMENT] ?? "").trim();
+  return area !== "" && !PLAIN_NUMBER.test(area) && args.slice(1, INDEX_AREA_ARGUMENT).some(isSoleRangeReference);
+}
+
 function pickedIndexReference(args: string[], context: EvaluatorContext, pick: IndexPick): string | SpreadsheetError | null {
-  const reference = indexedReference(args, context);
+  const areaRead = keepsPickedArea(args) ? [] : undefined;
+  const reference = indexedReference(args, context, areaRead);
+  areaRead?.forEach((value) => keepReadAhead(context.currentCell, indexAreaKey(args), value, `INDEX(${args.join(",")})`));
   if (reference === null || isSpreadsheetErrorValue(reference)) return reference;
   const bounds = isSoleReference(reference) ? referenceBounds(reference) : null;
   if (!bounds || args.length < 2) return null;
