@@ -54,7 +54,9 @@ export interface ExactFactors {
   denominator: bigint;
 }
 
-const sumOfProducts = (left: readonly bigint[], right: readonly bigint[]): bigint => left.reduce((sum, value, at) => sum + value * (right[at] ?? 0n), 0n);
+/** Σ leftᵢ·rightᵢ, exactly. */
+export const sumOfProducts = (left: readonly bigint[], right: readonly bigint[]): bigint =>
+  left.reduce((sum, value, at) => sum + value * (right[at] ?? 0n), 0n);
 
 /** One fraction-free Gauss-Jordan step on pivot k: every other row combined with row k, divided exactly by the
  *  previous pivot. */

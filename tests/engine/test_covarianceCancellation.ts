@@ -1,9 +1,9 @@
 // A sandwich covariance keeps a small variance beside larger terms that cancel (#525) where the caller's source allows
 // exact scores and the design is within their work budget: every variance is then a sum of squares in the
 // coefficients' coordinates, the scores formed exactly before they are rounded; a weighted fit's from its unwhitened
-// data and weights, a panel's with effects from its data with the effects taken out exactly. A Gram entry past the
-// pieces budget is summed with Dot2's accuracy. Past the work budget, and for IV2SLS, the arithmetic is main's. The
-// reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
+// data and weights, a panel's with effects from its data with the effects taken out exactly, IV2SLS's from both stages
+// exactly. A Gram entry past the pieces budget is summed with Dot2's accuracy. Past the work budget the arithmetic is
+// main's. The reference diagonals are exact rationals from tests/tools/generate_covariance_cancellation_reference.py.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { scoreCovariance, type ScoreRule } from "../../src/engine/functions/clus
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { ivInputs } from "../../src/engine/functions/iv-exact-scores-math.ts";
 import { effectsInputs } from "../../src/engine/functions/panel-exact-scores-math.ts";
 import { PIECES_ROW_BUDGET } from "../../src/engine/functions/score-rows-math.ts";
 
@@ -55,6 +56,14 @@ interface PanelCase {
   times: number[];
   diagonals: Record<string, number[]>;
 }
+interface IvCase {
+  exog: number[][];
+  endog: number[][];
+  instruments: number[][];
+  ys: number[];
+  groups: number[];
+  diagonals: Record<string, number[]>;
+}
 const hasArrays = (value: unknown, keys: readonly string[]): boolean =>
   typeof value === "object" &&
   value !== null &&
@@ -64,6 +73,7 @@ const isCase = (value: unknown): value is Case => hasArrays(value, ["columns", "
 const isWeightedCase = (value: unknown): value is WeightedCase => hasArrays(value, ["columns", "ys", "weights", "groups"]);
 const isPanelCase = (value: unknown): value is PanelCase =>
   typeof value === "object" && value !== null && typeof Reflect.get(value, "effects") === "string" && hasArrays(value, ["columns", "ys", "entities", "times"]);
+const isIvCase = (value: unknown): value is IvCase => hasArrays(value, ["exog", "endog", "instruments", "ys", "groups"]);
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/covariance-cancellation-reference.json", import.meta.url), "utf8"));
 const fixtureList = (key: string): unknown => (typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined);
 const read = fixtureList("cases");
@@ -75,6 +85,11 @@ const WEIGHTED_CASES: WeightedCase[] = weightedRead;
 const panelRead = fixtureList("panel");
 if (!Array.isArray(panelRead) || !panelRead.every(isPanelCase)) throw new Error("covariance-cancellation panel fixture is malformed");
 const PANEL_REFERENCE: PanelCase[] = panelRead;
+const ivRead = fixtureList("iv");
+if (!Array.isArray(ivRead) || !ivRead.every(isIvCase)) throw new Error("covariance-cancellation IV fixture is malformed");
+const IV_REFERENCE: IvCase[] = ivRead;
+// IV2SLS's cov_type for each IV reference diagonal; the clusters are column B's.
+const IV_COVARIANCES: Record<string, string> = { robust: '"robust"', clustered: '"clustered",B1:B{n}' };
 // PANELOLS's cov_type for each panel reference diagonal; the clusters are the entities.
 const PANEL_COVARIANCES: Record<string, string> = { robust: '"robust"', clustered: '"clustered",C1:C{n}' };
 // WLS's cov_type for each reference diagonal; HAC with one lag and the n / (n − k) correction.
@@ -152,6 +167,9 @@ const PANEL_CASES = [
 // Each cluster's structural moment is 6 − 5β = 0 at β = 6/5, though the residuals round.
 const IV_OUTCOMES = [0, 3, 3, 0, 0, 0, 3, 3, 0, 0];
 const IV_REGRESSORS = [1, 0, 2, 1, 1, 1, 0, 2, 1, 1];
+// y = 3x instrumented by x + 1 with no constant: every structural residual is 0.
+const IV_PERFECT_X = [1, 2, 3, 4];
+const IV_PERFECT_SLOPE = 3;
 const BLOCK_SIZE = 30;
 const BLOCK_VALUE = 0.1;
 
@@ -224,6 +242,53 @@ function panelErrors(entry: PanelCase, covariance: string): CellValue[] {
     .slice(1, entry.columns.length + 1)
     .map((row) => row[2] ?? "");
 }
+
+/** A spreadsheet column's letters, A for 0. */
+const columnLetter = (index: number): string => String.fromCharCode("A".charCodeAt(0) + index);
+
+/** IV2SLS's errors of the constant, the exogenous regressor if any and the endogenous one under `covariance`. */
+function ivErrors(entry: IvCase, covariance: string): CellValue[] {
+  const n = entry.ys.length;
+  const columns = [...entry.exog, ...entry.endog, ...entry.instruments];
+  const rows = entry.ys.map((y, row) => [y, entry.groups[row] ?? 0, ...columns.map((column) => column[row] ?? 0)]);
+  const range = (from: number, count: number): string => (count === 0 ? "" : `${columnLetter(from)}1:${columnLetter(from + count - 1)}${n}`);
+  const [exog, endog, instruments] = [range(2, entry.exog.length), range(2 + entry.exog.length, 1), range(3 + entry.exog.length, entry.instruments.length)];
+  const formula = `=IV2SLS(A1:A${n},${exog},${endog},${instruments},TRUE,FALSE,${covariance.replace("{n}", String(n))})`;
+  return spilledBeside(formula, rows)
+    .slice(1, entry.exog.length + 3)
+    .map((row) => row[2] ?? "");
+}
+
+describe("IV2SLS's sandwich beside cancelling terms (#595)", () => {
+  it("has every robust and clustered error within rounding of the exact one, both stages exact", () => {
+    IV_REFERENCE.forEach((entry, index) => {
+      Object.entries(IV_COVARIANCES).forEach(([name, covariance]) => {
+        const squares = ivErrors(entry, covariance).map((error) => (typeof error === "number" ? error ** 2 : Number.NaN));
+        assertNear(squares, entry.diagonals[name], RELATIVE_TOLERANCE.plain, `IV case ${index} ${name}`);
+      });
+    });
+  });
+
+  it("answers a clustered error of 0 where each cluster's structural moment is 0, though the residuals round", () => {
+    const rows = IV_OUTCOMES.map((y, row) => [y, IV_REGRESSORS[row] ?? 0, 1, row < IV_OUTCOMES.length / 2 ? 1 : 2]);
+    const [, endogenous] = spilledBeside('=IV2SLS(A1:A10,,B1:B10,C1:C10,FALSE,FALSE,"clustered",D1:D10)', rows);
+    assert.deepEqual([endogenous?.[2], endogenous?.[3]], [0, "#NUM!"]);
+  });
+
+  it("answers a perfect fit's robust error 0, though the doubles' projections leave it short of 0", () => {
+    const rows = IV_PERFECT_X.map((x) => [IV_PERFECT_SLOPE * x, x, x + 1]);
+    const [endogenous] = spilledBeside('=IV2SLS(A1:A4,,B1:B4,C1:C4,FALSE,FALSE,"robust")', rows).slice(1);
+    assert.deepEqual([endogenous?.[2], endogenous?.[3]], [0, "#NUM!"]);
+  });
+
+  it("forms exact inputs in the coefficients' coordinates within the budget, none past it or on collinear instruments", () => {
+    const ones = IV_OUTCOMES.map(() => 1);
+    const data = { ys: IV_OUTCOMES, exog: [ones], endog: [IV_REGRESSORS], instruments: [IV_REGRESSORS.map((x, row) => x + row)] };
+    assert.equal(ivInputs(data, IV_OUTCOMES.length)?.exact.adjugate.length, 2);
+    assert.equal(ivInputs(data, PAST_BUDGET_SUMS), null);
+    assert.equal(ivInputs({ ...data, instruments: [ones] }, IV_OUTCOMES.length), null);
+  });
+});
 
 describe("a panel's sandwich with effects beside cancelling terms (#595)", () => {
   it("has every PANELOLS robust and clustered error within rounding of the exact one, for each kind of effect", () => {
@@ -380,13 +445,7 @@ describe("a sandwich whose Gram matrix is past the pieces budget, from the exact
   });
 });
 
-describe("a design past the exact scores' work budget, and IV2SLS, as main (#525)", () => {
-  it("answers IV2SLS's clustered error as the doubles' arithmetic does, its structural residuals rounded", () => {
-    const rows = IV_OUTCOMES.map((y, row) => [y, IV_REGRESSORS[row] ?? 0, 1, row < IV_OUTCOMES.length / 2 ? 1 : 2]);
-    const [, endogenous] = spilledBeside('=IV2SLS(A1:A10,,B1:B10,C1:C10,FALSE,FALSE,"clustered",D1:D10)', rows);
-    assert.deepEqual([endogenous?.[2], endogenous?.[3]], [0, "#NUM!"]);
-  });
-
+describe("a design past the exact scores' work budget, as main (#525)", () => {
   it("answers groups whose residuals cancel an error of 0 past the budget, as the doubles' arithmetic does", () => {
     const rows = pastBudgetRows();
     const n = rows.length;

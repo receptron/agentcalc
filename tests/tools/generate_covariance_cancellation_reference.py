@@ -17,6 +17,10 @@ the effects' indicators in exact rationals, and the robust and entity-clustered 
 by n/(n - k - the effects' df count), the count dropped for clusters that nest the one effect, as linearmodels' debiased
 fit; with both effects the count is entities + periods - 1 however many parts the panel falls into.
 
+The IV cases are IV2SLS fits, a constant and maybe an exogenous regressor beside one endogenous one and one or two
+excluded instruments: the projections and the structural residuals are exact rationals, and the robust and clustered
+sandwiches are linearmodels' at debiased=False, with no scale.
+
 Writes tests/engine/fixtures/covariance-cancellation-reference.json, read by tests/engine/test_covarianceCancellation.ts.
 Regenerate with:  python3 tests/tools/generate_covariance_cancellation_reference.py && yarn format
 """
@@ -39,6 +43,10 @@ PANEL_TENTH = 0.1
 # Panels that fall apart into this many parts, with both effects.
 PANEL_BLOCKS = 2
 PANEL_SPLIT_CASES = 5
+IV_CASES = 30
+IV_CLUSTERS = (3, 5)
+# Variants: whether an exogenous regressor sits beside the constant, and the count of excluded instruments.
+IV_VARIANTS = [(False, 1), (True, 1), (False, 2), (True, 2)]
 # Weights whose square roots are not doubles, beside some that are.
 WEIGHT_CHOICES = [1, 2, 3, 5, 0.1, 7.5]
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "covariance-cancellation-reference.json"
@@ -236,9 +244,10 @@ def panel_diagonals(within, residuals, bread, entities, extra):
 def panel_case(rng, effects, blocks=1):
     """y = 2·x₂ + a whole level for each effect taken out (so y holds the small residuals), off by residuals: each
     entity's a multiple of [1, -2, 1] over its three periods, the multiples summing to 0 within each block of entities,
-    beside a far smaller one along t. Each regressor is t times an entity's own slope, x₁'s plus an entity's own shift,
-    both off whole numbers by tenths, whose means round; so with either effect or both every within regressor is
-    orthogonal to the large residuals, and each cluster's scores cancel but for the small ones. With blocks, each block
+    beside a far smaller one along t. x₁ is t times an entity's own slope plus its own shift, off whole numbers by tenths,
+    whose means round, and x₂ whole numbers; so before rounding to doubles every within regressor is orthogonal to the
+    large residuals with either effect or both, and each cluster's scores cancel but for the small ones (the reference
+    reads the stored doubles). With blocks, each block
     of entities has its own periods, so the panel falls apart into that many parts."""
     per_block = 2 * rng.randint(1, 2) if blocks > 1 else rng.randint(PANEL_ENTITIES[0], PANEL_ENTITIES[1])
     entity_count = per_block * blocks
@@ -278,6 +287,68 @@ def panel_cases(rng):
     return cases
 
 
+def tenths_line(rng, steps, clusters):
+    """Each cluster's own line in its step, slope and intercept off whole numbers by tenths."""
+    slopes = [1 + PANEL_TENTH * rng.randint(1, 9) for _ in range(clusters)]
+    shifts = [PANEL_TENTH * rng.randint(1, 9) for _ in range(clusters)]
+    return [slopes[c] * t + shifts[c] for c, t in steps]
+
+
+def iv_fit(exog, endog, instruments, ys):
+    """The exact projections of X on Z, the structural residuals and (X̂ᵀX̂)⁻¹, for linearmodels' IV2SLS sandwiches at
+    debiased=False; None where ZᵀZ or X̂ᵀX̂ is singular."""
+    xs = transpose([[Fraction(v) for v in col] for col in exog + endog])
+    zs = transpose([[Fraction(v) for v in col] for col in exog + instruments])
+    k, m = len(xs[0]), len(zs[0])
+    zz = inverse([[sum(z[a] * z[b] for z in zs) for b in range(m)] for a in range(m)])
+    if zz is None:
+        return None
+    zx = [[sum(z[a] * x[b] for z, x in zip(zs, xs)) for b in range(k)] for a in range(m)]
+    hats = [[sum(z[a] * zz[a][b] * zx[b][j] for a in range(m) for b in range(m)) for j in range(k)] for z in zs]
+    bread = inverse([[sum(h[a] * h[b] for h in hats) for b in range(k)] for a in range(k)])
+    if bread is None:
+        return None
+    moments = [sum(h[a] * Fraction(y) for h, y in zip(hats, ys)) for a in range(k)]
+    beta = [sum(bread[a][b] * moments[b] for b in range(k)) for a in range(k)]
+    residuals = [Fraction(y) - sum(b * v for b, v in zip(beta, x)) for x, y in zip(xs, ys)]
+    return hats, residuals, bread
+
+
+def iv_diagonals(hats, residuals, bread, groups):
+    k = len(bread)
+    robust = sandwich(bread, outer_sum(hats, [e * e for e in residuals], k))
+    labels = sorted(set(groups))
+    sums = [[sum(h[a] * e for h, e, g in zip(hats, residuals, groups) if g == label) for a in range(k)] for label in labels]
+    clustered = sandwich(bread, outer_sum(sums, [1] * len(labels), k))
+    return {name: [float(m[j][j]) for j in range(k)] for name, m in {"robust": robust, "clustered": clustered}.items()}
+
+
+def iv_case(rng, with_exog, instrument_count):
+    """y = 2·x + residuals: each cluster's a multiple of [1, -2, 1] over its three steps, beside a far smaller one along
+    the step. Every instrument and the exogenous regressor are each cluster's own line in the step, off whole numbers by
+    tenths, so before rounding to doubles the projections are lines in the step within each cluster too, orthogonal to the
+    large residuals: each cluster's scores cancel but for the small ones (the reference reads the stored doubles). x is the first instrument off by tenths of its own."""
+    clusters = rng.randint(IV_CLUSTERS[0], IV_CLUSTERS[1])
+    steps = [(c, t) for c in range(clusters) for t in range(PANEL_PERIODS)]
+    instruments = [tenths_line(rng, steps, clusters) for _ in range(instrument_count)]
+    exog = [[1] * len(steps)] + ([tenths_line(rng, steps, clusters)] if with_exog else [])
+    endog = [[z + PANEL_TENTH * rng.randint(-9, 9) for z in instruments[0]]]
+    large = [rng.randint(1, 9) * rng.choice([-1, 1]) for _ in range(clusters)]
+    small = [rng.choice([-1, 1]) * 2.0 ** -rng.randint(40, 50) for _ in range(clusters)]
+    ys = [2 * x + large[c] * PANEL_CURVE[t] + small[c] * (t - 1) for x, (c, t) in zip(endog[0], steps)]
+    return {"exog": exog[1:], "endog": endog, "instruments": instruments, "ys": ys, "groups": [c for c, _ in steps]}
+
+
+def iv_cases(rng):
+    cases = []
+    for index in range(IV_CASES):
+        case = iv_case(rng, *IV_VARIANTS[index % len(IV_VARIANTS)])
+        fitted = iv_fit([[1] * len(case["ys"])] + case["exog"], case["endog"], case["instruments"], case["ys"])
+        if fitted is not None:
+            cases.append({**case, "diagonals": iv_diagonals(*fitted, case["groups"])})
+    return cases
+
+
 def main():
     rng = random.Random(SEED)
     cases = []
@@ -291,7 +362,7 @@ def main():
         if found is not None:
             cases.append({"columns": columns, "residuals": residuals, "groups": groups, "diagonals": found})
     weighted = weighted_cases(rng)
-    OUT.write_text(json.dumps({"cases": cases, "weighted": weighted, "panel": panel_cases(rng)}, indent=2) + "\n")
+    OUT.write_text(json.dumps({"cases": cases, "weighted": weighted, "panel": panel_cases(rng), "iv": iv_cases(rng)}, indent=2) + "\n")
 
 
 if __name__ == "__main__":
