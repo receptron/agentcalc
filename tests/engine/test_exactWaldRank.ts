@@ -170,13 +170,17 @@ describe(`the span's singularity is the exact Wald F's (seed ${SEED})`, () => {
     });
   });
 
-  it("reads HAC's observation rows rather than its window sums, which would leave the rank past its budget", () => {
+  it("reads HAC's observation rows rather than its window sums, which leave the rank and the bordered form past their budgets", () => {
     const residuals = Array.from({ length: PAST_BUDGET_ROWS }, (_, i) => (i === 0 ? 2 ** -700 : i < HAC_SIN_ROWS ? Math.sin(i + 1) : 0));
     const rule: ScoreRule = { kind: "hac", maxLags: HAC_WIDE_LAGS, corrected: false };
     const covariance = scoreCovariance(cosineDesign(HAC_WIDE_K, PAST_BUDGET_ROWS), residuals, false, rule);
     assert.ok(Array.isArray(covariance));
     const coefficients = Array.from({ length: HAC_WIDE_K }, (_, i) => i + 1);
     assert.ok(isSpreadsheetErrorValue(waldF(coefficients, covariance, 0)));
+    // The window sums are there but past the bordered route's budget, so the span alone answers.
+    const exactWald = exactWaldOf(covariance);
+    assert.ok(exactWald?.sums);
+    assert.equal(exactWaldF({ ...exactWald, span: null }, coefficients, 0), null);
   });
 
   it("reads a weighted fit's rows with their weights, a row of weight 0 adding no direction", () => {
