@@ -23,8 +23,9 @@ where that call surrounds it in the text a reader classifies (`bindingScopes` sp
 text). So a sampler called in its own binding's value is counted where a reader sees it without the `LET` around it,
 as the `LET`-bound form reads it, and left at main's reading where the reader sees the whole `LET`. Only a call the evaluator dispatches
 counts: a whole name (not after a digit, dot or name character), its `(` right after it, outside an array constant,
-with an argument count its definition accepts. One scan per text finds bracket closes, array-constant depth and
-bound-name coverage, and each check walks only its call's top-level characters.
+with an argument count its definition accepts, and inside no call the evaluator refuses for its own count (the
+registry's bounds read as `passesCountCheck` reads them). One scan per text finds bracket closes, array-constant depth,
+bound-name and refused-call coverage, and each check walks only its call's top-level characters.
 
 ## Left in #228
 

@@ -100,10 +100,19 @@ describe("a sampler the stream rule leaves as on main", () => {
   });
 
   // The whole cell answers the refusal, so no later RAND() in it is read.
-  it("keeps main's refusal of a sampler in an array constant or with a count it refuses", () => {
-    ["SUMIF({LHS(1,3)},1,#REF!)", "XLOOKUP(1,LHS(1),#REF!)", "OFFSET({SAMPLE(A1:A3,1)},0,0)", "OFFSET(SAMPLE(1),0,0)"].forEach((formula) =>
-      assert.equal(answer(`=${formula}`), "#ERROR!", formula),
-    );
+  it("keeps main's refusal of a sampler in an array constant, with a count it refuses, or inside a call refused so", () => {
+    [
+      "SUMIF({LHS(1,3)},1,#REF!)",
+      "XLOOKUP(1,LHS(1),#REF!)",
+      "OFFSET({SAMPLE(A1:A3,1)},0,0)",
+      "OFFSET(SAMPLE(1),0,0)",
+      "SUMIF(ROWS(LHS(1,3),1),1)",
+      'COUNTIF(ROWS(RANDOM.DRAW("normal",{0,1},3),1),1)',
+      "XLOOKUP(1,ROWS(SAMPLE(A1:A3,2),1),#REF!)",
+      "ANCHORARRAY(ROWS(LHS(1,3),1))",
+      "SUMIF(LHS(LHS(1,3)),1,#REF!)",
+      "OFFSET(LHS(LHS(1,3)),0,0)",
+    ].forEach((formula) => assert.equal(answer(`=${formula}`), "#ERROR!", formula));
   });
 
   it("reads a sampler in a binding's value once, whatever the bound name is spelled", () => {

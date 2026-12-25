@@ -3,9 +3,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { argumentSpans, SAMPLERS, samplesUnseeded, scanBrackets } from "../../src/engine/streamSeedSlot.ts";
+import { argumentSpans, refusedCoverage, SAMPLERS, samplesUnseeded, scanBrackets } from "../../src/engine/streamSeedSlot.ts";
+import { callAnswersAnew, calledNamesAt } from "../../src/engine/answersAlike.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
-import { callAnswersAnew } from "../../src/engine/answersAlike.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/index.ts";
 
@@ -98,10 +98,46 @@ describe("callAnswersAnew", () => {
     assert.ok(!at("SUMIF(XLHS(1,3),1)", "LHS"));
   });
 
+  it("counts no sampler inside a call the evaluator refuses for its argument count", () => {
+    assert.ok(!at("SUMIF(ROWS(LHS(1,3),1),1)", "LHS"));
+    assert.ok(!at("LHS(LHS(1,3))", "LHS", 1));
+    assert.ok(at("SUMIF(ROWS(LHS(1,3)),1)", "LHS"));
+    assert.ok(at("SUMIF(FOO(LHS(1,3)),1)", "LHS"));
+  });
+
   it("counts no sampler name a LET or LAMBDA binds where that call surrounds it", () => {
     assert.ok(!at("LET(lhs,LAMBDA(x,x),lhs(3,3))", "lhs", 1));
     assert.ok(!at("LET(lhs,LHS(1,3),lhs)", "LHS"));
     assert.ok(at("LET(lhs,1,lhs)+ROWS(LHS(1,3))", "LHS"));
     assert.ok(at("LET(lhs,1,lhs)+ROWS(LHS(1,3))+LET(sample,1,sample)", "LHS"));
+  });
+});
+
+describe("refusedCoverage", () => {
+  /** Which positions of `text` stand inside a call `refuses` refuses. */
+  const covered = (text: string, refuses: (name: string, writtenEmpty: readonly boolean[]) => boolean): string => {
+    const blanked = blankedLiterals(text);
+    const coverage = refusedCoverage(blanked, scanBrackets(blanked), calledNamesAt(blanked), refuses);
+    return text
+      .split("")
+      .map((char, at) => ((coverage[at] ?? 0) > 0 ? char : "."))
+      .join("");
+  };
+  const oneArgument = (name: string, writtenEmpty: readonly boolean[]): boolean => name === "F" && writtenEmpty.length !== 1;
+
+  it("covers the inside of each refused call, nested calls included, and nothing else", () => {
+    assert.equal(covered("G(F(1,H(2)),3)", oneArgument), "....1,H(2)....");
+    assert.equal(covered("F(1)+F(2)", oneArgument), ".........");
+  });
+
+  it("hands the rule which arguments are written empty", () => {
+    const seen: boolean[][] = [];
+    covered("F(1, ,{2,3},)", (name, writtenEmpty) => (seen.push([...writtenEmpty]), false));
+    assert.deepEqual(seen, [[false, true, false, true]]);
+  });
+
+  it("covers nothing for an unclosed call or text with no call", () => {
+    assert.equal(covered("F(1,2", oneArgument), ".....");
+    assert.equal(covered("", oneArgument), "");
   });
 });

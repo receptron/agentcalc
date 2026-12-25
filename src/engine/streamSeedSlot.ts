@@ -77,3 +77,28 @@ export function samplesUnseeded(name: string, blanked: string, open: number, sca
   const seed = spans[sampler.seed];
   return seed === undefined || isBlankSpan(blanked, seed);
 }
+
+/** Whether the evaluator refuses a call of `name` for its arguments, of which those written empty are `true`. */
+export type RefusesCall = (name: string, writtenEmpty: readonly boolean[]) => boolean;
+
+/** For each position of literal-blanked text, how many of `calls` (each name with its `(` right after it) the
+ *  evaluator refuses before reading their arguments surround it. */
+export function refusedCoverage(blanked: string, scan: BracketScan, calls: readonly { name: string; start: number }[], refuses: RefusesCall): number[] {
+  const steps = new Array<number>(blanked.length + 1).fill(0);
+  calls.forEach(({ name, start }) => {
+    const open = start + name.length;
+    const spans = blanked[open] === "(" ? argumentSpans(blanked, open, scan.closes) : undefined;
+    if (
+      spans === undefined ||
+      !refuses(
+        name,
+        spans.map((span) => isBlankSpan(blanked, span)),
+      )
+    )
+      return;
+    steps[open + 1] = (steps[open + 1] ?? 0) + 1;
+    steps[scan.closes[open] ?? open] = (steps[scan.closes[open] ?? open] ?? 0) - 1;
+  });
+  steps.reduce((total, step, at) => (steps[at] = total + step), 0);
+  return steps;
+}

@@ -5,7 +5,10 @@
 
 import { blankedLiterals } from "./percentOperator";
 import { followsNameCharacter, NAME_CHARACTERS } from "./nameCharacters";
-import { SAMPLERS, samplesUnseeded, scanBrackets, type BracketScan } from "./streamSeedSlot";
+import { refusedCoverage, SAMPLERS, samplesUnseeded, scanBrackets, type BracketScan } from "./streamSeedSlot";
+import { functionRegistry, handedArguments } from "./registry";
+import { takesArgumentCount } from "./functionArity";
+import { emptyArgumentsAsRead, refusedEmptyArgument } from "./emptyArgumentRefusal";
 import { bindingScopes, type BindingScope } from "./bindingScopes";
 
 // Each answers anew every time it is evaluated (a draw, the clock), so a call holding one is never
@@ -38,6 +41,21 @@ interface SamplerFacts {
   scan: BracketScan;
   /** For each sampler name a LET or LAMBDA in the text binds, how many such calls surround each position. */
   bound: ReadonlyMap<string, readonly number[]>;
+  /** How many calls the evaluator refuses for their argument count surround each position. */
+  refused: readonly number[];
+}
+
+// Placeholder argument texts: the count rules read only whether each argument is written empty.
+const [EMPTY_ARGUMENT, WRITTEN_ARGUMENT] = ["", "x"];
+
+/** Whether the evaluator refuses a known built-in call for its argument count, as `passesCountCheck` reads it. */
+function refusesCount(name: string, writtenEmpty: readonly boolean[]): boolean {
+  const upper = name.toUpperCase();
+  const definition = functionRegistry.get(upper);
+  if (definition === undefined) return false;
+  const args = writtenEmpty.map((empty) => (empty ? EMPTY_ARGUMENT : WRITTEN_ARGUMENT));
+  if (refusedEmptyArgument(upper, args, definition.minArgs ?? 0) !== undefined) return true;
+  return !takesArgumentCount(definition, handedArguments(emptyArgumentsAsRead(upper, args), definition).length);
 }
 
 /** For each sampler name `scopes` bind, how many of those scopes surround each position of a text `length` long. */
@@ -59,22 +77,25 @@ function boundCoverage(scopes: readonly BindingScope[], length: number): Map<str
 
 function factsOf(blanked: string): SamplerFacts {
   if (lastText.blanked !== blanked || lastText.facts === undefined) {
-    const facts = { scan: scanBrackets(blanked), bound: boundCoverage(bindingScopes(blanked), blanked.length) };
+    const scan = scanBrackets(blanked);
+    const refused = refusedCoverage(blanked, scan, calledNamesAt(blanked), refusesCount);
+    const facts = { scan, bound: boundCoverage(bindingScopes(blanked), blanked.length), refused };
     Object.assign(lastText, { blanked, facts });
   }
-  return lastText.facts ?? { scan: scanBrackets(blanked), bound: new Map() };
+  return lastText.facts ?? { scan: scanBrackets(blanked), bound: new Map(), refused: [] };
 }
 
 /** Whether the name written at `start` in literal-blanked text answers anew: `answersAnew`, or a sampler (SAMPLE,
- *  RANDOM.DRAW, LHS) the evaluator dispatches there (a whole name, its `(` right after it), bound by no LET or LAMBDA
- *  call around it in this text, whose seed is left out, so it draws it from the stream. */
+ *  RANDOM.DRAW, LHS) the evaluator dispatches there (a whole name, its `(` right after it, in no call refused for its
+ *  argument count), bound by no LET or LAMBDA call around it in this text, whose seed is left out, so it draws it from the stream. */
 export function callAnswersAnew(blanked: string, name: string, start: number): boolean {
   if (answersAnew(name)) return true;
   const open = start + name.length;
   const upper = name.toUpperCase();
   if (blanked[open] !== "(" || !SAMPLERS.has(upper) || followsNameCharacter(blanked, start)) return false;
   const facts = factsOf(blanked);
-  return samplesUnseeded(upper, blanked, open, facts.scan) && (facts.bound.get(upper)?.[start] ?? 0) === 0;
+  const inRefusedCall = (facts.refused[start] ?? 0) > 0;
+  return samplesUnseeded(upper, blanked, open, facts.scan) && !inRefusedCall && (facts.bound.get(upper)?.[start] ?? 0) === 0;
 }
 
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
