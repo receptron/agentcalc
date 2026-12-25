@@ -33,6 +33,10 @@ own reading, as on main. Its answer is then a table whose shape depends on the f
 is two rows), which one value read ahead does not tell, and an error thrown by the first argument loses its table
 shape. Those keep main's answers and draws; #689 stays open for them.
 
+Where the catcher catches its value and the fallback is several cells one of which holds an error, it is left to its
+own reading too: an enclosing call may lift over those cells (`ISNA(IFERROR(…,A1:A2):A3)` spills two answers), which
+one error code in its place would collapse.
+
 A first argument that answers alike is still left to the call's own reading. Reading it ahead too would multiply the
 cost of a nest of catchers, which `test_passedReferenceReading.ts` pins (#277). That case, `SUM(IFERROR(1/0,A1):A3)`
 answering #VALUE!, is filed as #712.
@@ -40,10 +44,11 @@ answering #VALUE!, is filed as #712.
 ## Verification
 
 - `tests/engine/test_catcherDrawnRangeEnd.ts`: the issue's rows answer as LET, with the same draws; a fallback holding
-  a value passes on either side of `:`, and a nest draws once; where no reference is passed, the call draws once and
-  answers the range end's error; in XLOOKUP's and FILTER's fallback it draws only where that fallback is read. Those
-  tests fail on main through at least one row. Two more guard main's answers and pass there: a catcher lifted over a
-  table, and a fallback holding a number past the doubles (#NUM!).
+  a value passes on either side of `:`, and a nest draws once; in XLOOKUP's and FILTER's fallback it draws only where
+  that fallback is read. Those three tests fail on main. Four more pass on main and guard its answers: where no
+  reference is passed, the call draws once and answers the range end's error (dropping the error handoff turns it red);
+  a catcher lifted over a table; a caught fallback of several cells holding an error, whose spill an enclosing call
+  keeps; and a fallback holding a number past the doubles (#NUM!).
 - `test_passedReference.ts` also pins that nothing is passed where the call is held back or lifted over a table, and
   that the fallback is read once. Turning either back (the gate always open, a second read of the fallback) turns a test red.
 - `test_passedReference.ts`: the new form's unit cases. `test_passedReferenceReading.ts` now permits a drawn first

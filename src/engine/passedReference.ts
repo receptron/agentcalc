@@ -84,14 +84,16 @@ function cellFallbackPassed(name: string, first: string, second: string, reader:
 
 /** For a first argument that may answer anew, calculated once: the second, a plain reference whose cells hold no
  *  error, when the call catches its one value; else the error code the range end answers. Null, left to the call's own
- *  reading, where it may not be read ahead, where the call is lifted over a table, and for one answering alike: reading
- *  that ahead too would multiply the cost of a nest of catchers. */
+ *  reading, where it may not be read ahead, where the call is lifted over a table, where a caught fallback of more
+ *  than one cell holds an error (an enclosing call may lift over its cells), and for one answering alike: reading that
+ *  ahead too would multiply the cost of a nest of catchers. */
 function calculatedFallbackPassed(name: string, first: string, second: string, reader: PassingReader): string | null {
   if (!reader.readsAnewAhead || reader.answersAlike(first) || reader.liftsOverTable(`${name}(${first},${second})`)) return null;
   const value = reader.evaluateKeepingTables(first);
   if (value === null || isCellArray(value) || !catches(name, value)) return endErrorCode(value);
   const fallback = reader.evaluateKeepingTables(second);
-  return holdsNoError(fallback) ? second.trim() : endErrorCode(fallback);
+  if (holdsNoError(fallback)) return second.trim();
+  return isCellArray(fallback) && cellsOf(fallback).length > 1 ? null : endErrorCode(fallback);
 }
 
 /** The error a range end answering `value` fails with: its own error where it is one, #NUM! for a number past the

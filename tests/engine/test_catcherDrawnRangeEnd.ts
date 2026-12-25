@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { valueBelow } from "./formulaAnswers.ts";
+import { spilledColumnBeside, valueBelow } from "./formulaAnswers.ts";
 
 // A1 = 1, A2:A3 blank: the issue's sheet. The formula is written in A4.
 const ROWS: StoredCellValue[][] = [[1], [""], [""]];
@@ -68,6 +68,13 @@ describe("a catcher with a drawn first argument as a range end", () => {
       ["=SUM(IFERROR(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#VALUE!"],
       ["=SUM(IFNA(SEQUENCE(1)*RANDBETWEEN(1,1)/0,A1):A3)", "#DIV/0!"],
     ].forEach(([formula = "", answer]) => assert.equal(drawsWhile(formula).answer, answer, formula));
+  });
+
+  it("leaves a caught fallback of several cells holding an error to the call's own reading, its spill kept", () => {
+    const rows = [["=NA()"], [2], [3]];
+    ["=ISNA(IFERROR(RANDBETWEEN(1,1)/0,A1:A2):A3)", "=ISNA(A3:IFNA(RANDBETWEEN(1,1)*NA(),A1:A2))"].forEach((formula) =>
+      assert.deepEqual(spilledColumnBeside(formula, rows), [true, false], formula),
+    );
   });
 
   it("answers #NUM! for a fallback holding a number past the doubles, as main does", () => {
