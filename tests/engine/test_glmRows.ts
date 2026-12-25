@@ -608,9 +608,8 @@ describe("GLM's interior check over repeated rows whose scores cancel", () => {
   });
 });
 
-// Rows enough that a walk toward a separated count fit's optimum, step by step, would take seconds.
+// Rows enough, of distinct counts no merge joins, that a walk toward a separated count fit's optimum would take seconds.
 const SEPARATED_ROWS = 5000;
-const SEPARATED_COUNT_CYCLE = 7;
 
 describe("countsSeparate: a column nonzero, of one sign, only at weighted zero counts", () => {
   it("is true for one sign of x at zero counts only, whatever the sign", () => {
@@ -636,7 +635,7 @@ describe("countsSeparate: a column nonzero, of one sign, only at weighted zero c
   });
 
   it("answers #NUM! at once for many rows of a column separated on zero counts, both formulas, and fits a control", () => {
-    const rows = Array.from({ length: SEPARATED_ROWS }, (_, at) => (at % 2 === 0 ? [0, 1] : [1 + (at % SEPARATED_COUNT_CYCLE), 0]));
+    const rows = Array.from({ length: SEPARATED_ROWS }, (_, at) => (at % 2 === 0 ? [0, 1] : [1 + at, 0]));
     const control = rows.map((pair, at) => (at === 0 ? [2, 1] : pair));
     [`POISSON.REG(A1:A${SEPARATED_ROWS},B1:B${SEPARATED_ROWS})`, `GLM(A1:A${SEPARATED_ROWS},B1:B${SEPARATED_ROWS},"poisson","log")`].forEach((formula) => {
       assert.deepEqual(spilledBeside(`=${formula}`, rows)[0], ["#NUM!"], formula);
