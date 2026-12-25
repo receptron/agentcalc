@@ -168,7 +168,7 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; lost: b
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
-    const inRange = Number.isFinite(plainSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
+    const inRange = Number.isFinite(powerStepSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
     return inRange && !lostBitsBelowNormal(a, steps, k, r);
   };
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
@@ -176,10 +176,24 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; lost: b
   return { series: steps, lost: orders.some((k) => !weightsKeepPrecision(a, steps, k, r)) };
 }
 
+/** The smallest nonzero magnitude in a series, Infinity where it has none. */
+export const smallestMagnitude = (series: readonly number[]): number => Math.min(...series.filter((value) => value !== 0).map(Math.abs));
+
+/** Whether no product of a power step can fall below the normal numbers: for a whole r each nonzero weight is at least
+ *  1, so each product is at least the smallest nonzero |a_j|, and that times the smallest nonzero |p_i|. */
+const stepProductsStayNormal = (a: Series, p: readonly number[], r: number): boolean =>
+  Number.isInteger(r) && smallestMagnitude(a) >= SMALLEST_NORMAL && smallestMagnitude(a) * smallestMagnitude(p) >= SMALLEST_NORMAL;
+
+/** a_k's step sum with each term whose earlier coefficient is 0 left out, so a weighted term past the doubles that a 0
+ *  multiplies does not make it NaN; it equals powerStepSum wherever that is a number. */
+export const powerStepSumOverNonzero = (a: Series, p: readonly number[], k: number, r: number): number =>
+  sum(1, k, (j) => (at(p, k - j) === 0 ? 0 : shiftedWeight(r, j, k) * at(a, j) * at(p, k - j)));
+
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
  *  any loss, however small, takes the exact route. */
-function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
+export function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
+  if (stepProductsStayNormal(a, p, r)) return false;
   return indices(k).some((i) => {
     const j = i + 1;
     const [weight, term, earlier] = [shiftedWeight(r, j, k), at(a, j), at(p, k - j)];
@@ -195,8 +209,15 @@ function inexactBelowNormal(u: number, v: number): boolean {
   return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;
 }
 
+/** Whether s/d, rounded, lies below the normal numbers and differs from the exact quotient. */
+export function inexactQuotientBelowNormal(s: number, d: number): boolean {
+  const quotient = s / d;
+  if (!Number.isFinite(quotient) || Math.abs(quotient) >= SMALLEST_NORMAL || s === 0) return false;
+  return scaledSum([...productPieces(scaledOf(quotient), scaledOf(d)), [-s, 0]]).mantissa !== 0;
+}
+
 /** The weight r·j + (j − k) as the plain recurrence forms it. */
-const shiftedWeight = (r: number, j: number, k: number): number => (r + 1) * j - k;
+export const shiftedWeight = (r: number, j: number, k: number): number => (r + 1) * j - k;
 
 // Dekker's product is exact for operands inside this range (double-double-math.ts), and 0.
 const EXACT_PRODUCT_RANGE = 2 ** 500;
@@ -304,8 +325,9 @@ function weightsKeepPrecision(a: Series, p: readonly number[], k: number, r: num
   return plainComparison(weights) ?? scaledComparison(a, p, k, r, weights);
 }
 
-const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => shiftedWeight(r, j, k) * at(a, j) * at(p, k - j));
-const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
+export const powerStepSum = (a: Series, p: readonly number[], k: number, r: number): number =>
+  sum(1, k, (j) => shiftedWeight(r, j, k) * at(a, j) * at(p, k - j));
+const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => powerStepSum(a, p, k, r) / (k * at(a, 0));
 
 const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
 

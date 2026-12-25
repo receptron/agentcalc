@@ -1,0 +1,668 @@
+{
+  "cases": [
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(x)*(((x)-(1E-20))*((1)-(1E-160)))),1E-120,2)",
+      "reference": [-9.999999999999999e-141, -1e-20, 1.0],
+      "scale": [9.999999999999999e-141, 1e-20, 1.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E300)/(x))-((x)-(x)))*(((x)+(1E-20))*((x)*(x)))),1E-160,1)", "reference": [1e120, 1e280], "scale": [1e120, 3e280] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-280)*(x))*((x)-(1)))*(-((x)-(x)))),1E-160,1)", "reference": [0.0, 0.0], "scale": [0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,3)", "reference": [1e-100, 1.0, 0.0, 0.0], "scale": [1e-100, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((2)+(x))*(2)),1E-100,2)", "reference": [4.0, 2.0, 0.0], "scale": [4.0, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1E140))+((x)*(1E0)))/(1E-120)),1E-200,2)", "reference": [-1e260, 2e120, 0.0], "scale": [1e260, 2e120, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1E180))-((x)*(x)))-(((x)*(1E-160))+((x)/(1E0)))),0,1)", "reference": [-1e180, -1e-160], "scale": [1e180, 2.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-80)*(x))*((1E140)-(1E-180)))/((x)*(1E-120))),1E-120,1)", "reference": [1e180, 0.0], "scale": [1e180, 2e300] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)+(x))*(-(2)))+(1E280)),1E-100,1)", "reference": [1e280, -4.0], "scale": [1e280, 4.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((3)-(x))+((2)*(2)))),-1E-150,2)", "reference": [-7.0, 1.0, 0.0], "scale": [7.0, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-120,1)", "reference": [1e-120, 1.0], "scale": [1e-120, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*(1E140)),1E-200,1)", "reference": [1.0000000000000001e-60, 1e140], "scale": [1.0000000000000001e-60, 1e140] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((3)*(1E-300))+(2))*(((x)-(x))-((2)/(1E-300)))),1E-100,3)",
+      "reference": [-3.9999999999999996e300, 0.0, 0.0, 0.0],
+      "scale": [3.9999999999999996e300, 4.0, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,3)", "reference": [-1e-150, 1.0, 0.0, 0.0], "scale": [1e-150, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E-260)-((1E-20)/(x)))*(((1E-240)+(x))*((x)-(2)))),-1E-150,1)",
+      "reference": [2e-20, -1.9999999999999998e40],
+      "scale": [2e-20, 3.9999999999999997e130]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-((-(1E260))+((1E40)-(x)))),1E-100,2)", "reference": [1e260, 1.0, 0.0], "scale": [1e260, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(x))/(-(3)))-((x)+((x)+(1E-40)))),1E-100,2)",
+      "reference": [-1e-40, -2.0, -0.3333333333333333],
+      "scale": [1e-40, 2.0, 0.3333333333333333]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-120)/(1E-20))-((2)+(1)))-(-(x))),0,1)", "reference": [-3.0, 1.0], "scale": [3.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((3)/(x))-(((1)/(1E220))/((x)/(x)))),1E-120,1)",
+      "reference": [3e120, -3.0000000000000002e240],
+      "scale": [3e120, 3.0000000000000002e240]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(x)),1E-120,2)", "reference": [-1e-120, -1.0, 0.0], "scale": [1e-120, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E120)*((-(x))*((2)-(x)))),1E-100,2)", "reference": [-2e20, -2e120, 1e120], "scale": [2e20, 2e120, 1e120] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)-(x))/((1E-180)-(1E40)))*(1E-300)),1E-100,1)", "reference": [-0.0, 0.0], "scale": [0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(2)+(((2)-(x))*(1E300))),-1E-150,2)", "reference": [2e300, -1e300, 0.0], "scale": [2e300, 1e300, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E260)+(1E180))-((x)/(3)))+(x)),1E-160,2)",
+      "reference": [1e260, 0.6666666666666666, 0.0],
+      "scale": [1e260, 1.3333333333333333, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*(((x)*(1E-240))*((3)+(1E-60)))),-1E-150,3)", "reference": [0.0, -0.0, 3e-240, 0.0], "scale": [0.0, 0.0, 3e-240, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,3)", "reference": [0.0, 1.0, 0.0, 0.0], "scale": [0.0, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(1))*(x))+(((1E0)*(1E-40))*((1E-60)*(3)))),1E-160,2)",
+      "reference": [2.9999999999999996e-100, 2e-160, 1.0],
+      "scale": [2.9999999999999996e-100, 2e-160, 1.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)+(x))+((x)-(x)))-(((x)-(1E40))*((x)-(1E60)))),0,1)", "reference": [-1e100, 1e60], "scale": [1e100, 1e60] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((x)-(x))/((1E-260)-(1E-80)))),1E-200,1)", "reference": [0.0, 0.0], "scale": [2e-120, 2e80] },
+    { "formula": "=TAYLOR(LAMBDA(x,((-(x))/((1)*(1E-220)))-(x)),0,1)", "reference": [0.0, -1e220], "scale": [0.0, 1e220] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(1E-160))/(1E180))+((-(x))/((2)+(1E-180)))),1E-120,1)", "reference": [-5e-121, -0.5], "scale": [5e-121, 0.5] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-120)-(x))+((2)*(2)))/((x)+((x)*(x)))),1E-100,1)", "reference": [4e100, -4e200], "scale": [4e100, 4e200] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1)+(x)),1E-160,1)", "reference": [1.0, 1.0], "scale": [1.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1)+((1E-140)/(1E80)))+(((x)/(2))+((1E100)+(1E280)))),1E-120,3)",
+      "reference": [1e280, 0.5, 0.0, 0.0],
+      "scale": [1e280, 0.5, 0.0, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((2)-(x))*((x)/(1E20)))-(((1E-40)-(1E-100))+((1E-240)*(1E-120)))),1E-120,2)",
+      "reference": [-1e-40, 2e-20, -1e-20],
+      "scale": [1e-40, 2e-20, 1e-20]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)-((1E280)+(x)))+(-((2)*(1E220)))),0,1)", "reference": [-1e280, 0.0], "scale": [1e280, 2.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)*(1E-160))-(x))-(((x)*(x))-((2)+(x)))),1E-100,2)", "reference": [2.0, -2e-100, -1.0], "scale": [2.0, 2.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)+(2))/((x)+(2)))-(((3)*(x))*((x)*(1E-200)))),-1E-150,2)", "reference": [1.0, 0.0, -3e-200], "scale": [1.0, 1.0, 0.5] },
+    { "formula": "=TAYLOR(LAMBDA(x,(-((3)/(x)))-(((1E280)*(x))+((1E60)-(x)))),1E-120,1)", "reference": [-1e160, -1e280], "scale": [1e160, 1e280] },
+    { "formula": "=TAYLOR(LAMBDA(x,(-((2)/(3)))+(((x)-(1E80))-(1E-60))),1E-100,3)", "reference": [-1e80, 1.0, 0.0, 0.0], "scale": [1e80, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)/(3))-(1E280))-(((3)*(1E160))*((x)*(x)))),1E-200,1)",
+      "reference": [-1e280, 0.3333333333333333],
+      "scale": [1e280, 0.3333333333333333]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)+(x))+(1E-220))/(((1E-260)/(1E-180))*((1E180)+(x)))),1E-200,2)",
+      "reference": [2e-300, 2e-100, -2.0000000000000002e-280],
+      "scale": [2e-300, 2e-100, 2.0000000000000002e-280]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-20)*(1E20))-((x)+(x)))+(-((x)-(1E-200)))),1E-200,3)",
+      "reference": [1.0, -3.0, 0.0, 0.0],
+      "scale": [1.0, 3.0, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1E-280))/((1E0)-(1E100)))*(((1E-300)+(1))/(1E260))),1E-200,1)", "reference": [-0.0, -0.0], "scale": [0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,1)", "reference": [1e-160, 1.0], "scale": [1e-160, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((1E-140)+(x))-((2)*(3)))),-1E-150,3)", "reference": [6.0, -1.0, 0.0, 0.0], "scale": [6.0, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((x)-(1E0))-((x)-(x)))),1E-100,2)", "reference": [1.0, -1.0, 0.0], "scale": [1.0, 3.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((2)/(x))*(-(x)))/(((2)*(1E-80))-((2)+(3)))),1E-100,3)",
+      "reference": [0.4, 0.0, 0.0, 0.0],
+      "scale": [0.4, 8e99, 7.999999999999999e199, 7.999999999999999e299]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,1)", "reference": [1e-100, 1.0], "scale": [1e-100, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,3)", "reference": [-1e-150, 1.0, 0.0, 0.0], "scale": [1e-150, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((3)*((x)*(1E0)))+(-((1E40)*(x)))),1E-100,1)",
+      "reference": [-1.0000000000000001e-60, -1e40],
+      "scale": [1.0000000000000001e-60, 1e40]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(((3)-(x))-((1E140)-(1E-180)))),1E-200,1)", "reference": [1e140, 2.0], "scale": [1e140, 2.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1E180))+(-(1E40)))-(((x)+(1E100))*(x))),1E-200,1)", "reference": [-1e180, -1e100], "scale": [1e180, 1e100] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E220)*(x)),0,3)", "reference": [0.0, 1e220, 0.0, 0.0], "scale": [0.0, 1e220, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(x)),1E-160,3)", "reference": [2e-160, 2.0, 0.0, 0.0], "scale": [2e-160, 2.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(3))/((1E180)+(x)))/((1E-160)*((1E-60)-(x)))),1E-100,2)",
+      "reference": [-3e40, -3.0000000000000002e100, -3.0000000000000005e160],
+      "scale": [3e40, 3.0000000000000002e100, 3.0000000000000005e160]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((3)*(x))*((x)+(3)))),0,2)", "reference": [0.0, -9.0, -3.0], "scale": [0.0, 9.0, 3.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1)/(1E120))-((x)/(1E180)))+(((x)*(1))*((1E-160)-(x)))),0,2)",
+      "reference": [1e-120, 1e-160, -1.0],
+      "scale": [1e-120, 1e-160, 1.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*((1E-100)/(1E-120))),1E-120,3)", "reference": [1e-100, 1e20, 0.0, 0.0], "scale": [1e-100, 1e20, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(1E280))+((x)+(1)))+(1E-220)),1E-120,3)", "reference": [1.0, 1.0, 0.0, 0.0], "scale": [1.0, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(x))/((1E0)*(3)))/(x)),1E-200,2)",
+      "reference": [3.3333333333333335e-201, 0.3333333333333333, -0.0],
+      "scale": [3.3333333333333335e-201, 1.0, 1.3333333333333333e200]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E180)-(x)),1E-200,3)", "reference": [1e180, -1.0, 0.0, 0.0], "scale": [1e180, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(x))*((x)/(2)))-(((x)*(1))/((1E180)*(x)))),1E-120,3)",
+      "reference": [-1e-180, 1.5e-240, 1.4999999999999999e-120, 0.5],
+      "scale": [1e-180, 2e-60, 2e60, 2e180]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)*(1))/((x)/(x)))+(1)),1E-100,1)", "reference": [1.0, 1.0], "scale": [1.0, 3.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,2)", "reference": [1e-100, 1.0, 0.0], "scale": [1e-100, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(-((x)-(1)))),1E-200,2)", "reference": [1.0, 0.0, 0.0], "scale": [1.0, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*(2)),1E-160,2)", "reference": [2e-160, 2.0, 0.0], "scale": [2e-160, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)/((x)*((1)/(1E-100)))),1E-100,2)", "reference": [1e-100, 0.0, 0.0], "scale": [1e-100, 2.0, 2e100] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)+(x))-(-(1E-100)))-((2)-((x)+(1E120)))),0,2)", "reference": [1e120, 2.0, 0.0], "scale": [1e120, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1)/(1E20))*((x)+(x)))-(((2)*(1E280))+((x)-(3)))),1E-120,1)", "reference": [-2e280, -1.0], "scale": [2e280, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-120,3)", "reference": [1e-120, 1.0, 0.0, 0.0], "scale": [1e-120, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((1E-280)*((1E100)*(1E-240)))+(x)),0,2)", "reference": [0.0, 1.0, 0.0], "scale": [0.0, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E160)-(x)),1E-100,2)", "reference": [1e160, -1.0, 0.0], "scale": [1e160, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,2)", "reference": [1e-100, 1.0, 0.0], "scale": [1e-100, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(1E-100)*(((1)/(x))*((x)+(1)))),1E-100,3)",
+      "reference": [1.0, -1e100, 1e200, -9.999999999999999e299],
+      "scale": [1.0, 1e100, 1e200, 9.999999999999999e299]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(((1E-300)*(x))+((x)+(1E240)))),1E-100,1)", "reference": [1e240, 2.0], "scale": [1e240, 2.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(1E-160))*((1E240)+(1E100)))*((x)+(-(x)))),0,1)", "reference": [0.0, 0.0], "scale": [0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((2)+(1))-((x)+(1E-200)))/(((2)+(x))/((1E-220)-(1E0)))),0,2)",
+      "reference": [-1.5, 1.25, -0.625],
+      "scale": [1.5, 1.25, 0.625]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)*(x))+((1E-140)*(3)))+(((x)+(3))-((1E80)-(3)))),1E-160,2)", "reference": [-1e80, 1.0, 1.0], "scale": [1e80, 1.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,3)", "reference": [1e-100, 1.0, 0.0, 0.0], "scale": [1e-100, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(((x)+(1E-140))/((1E180)+(1E-120)))),0,2)", "reference": [-1e-320, 1.0, 0.0], "scale": [1e-320, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-60)/(1E-180))+(x))*(-(1E180))),1E-120,1)",
+      "reference": [-9.999999999999999e299, -1e180],
+      "scale": [9.999999999999999e299, 1e180]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(-((1E120)+(2)))+(x)),1E-100,3)", "reference": [-1e120, 1.0, 0.0, 0.0], "scale": [1e120, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E-300)*((x)+(3)))/(-(-(3)))),1E-120,1)",
+      "reference": [1e-300, 3.3333333333333334e-301],
+      "scale": [1e-300, 3.3333333333333334e-301]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)+((2)*(1E160)))+((x)*((x)-(3)))),1E-120,2)", "reference": [2e160, -2.0, 1.0], "scale": [2e160, 4.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((3)-(3))*(((1E-180)+(x))-((1E-200)*(3)))),1E-100,1)", "reference": [0.0, 0.0], "scale": [6e-100, 6.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)/(1E180))*((1E300)*(x)))-(-((1E-20)-(x)))),1E-100,1)", "reference": [2e20, 2e120], "scale": [2e20, 2e120] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-200,2)", "reference": [1e-200, 1.0, 0.0], "scale": [1e-200, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E140)-(1E240))-(x))+(1E140)),1E-100,2)", "reference": [-1e240, -1.0, 0.0], "scale": [1e240, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)-((1E220)*(2)))/(((1E-100)*(1E160))/((x)*(x)))),1E-200,1)", "reference": [-2e-240, -4e-40], "scale": [2e-240, 4e-40] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)+(1))+((1)*(3)))*(((1E-160)-(1E180))*((1E-20)*(2)))),1E-160,2)",
+      "reference": [-8e160, -2e160, 0.0],
+      "scale": [8e160, 2e160, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-220)+(x))*((x)-(x)))/(1E280)),1E-160,2)", "reference": [0.0, 0.0, 0.0], "scale": [0.0, 0.0, 2e-280] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E260)-(1))-((1E140)+(x)))*(((1E-260)-(1E-120))+((2)-(1)))),1E-200,1)",
+      "reference": [1e260, -1.0],
+      "scale": [3.0000000000000003e260, 3.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)/(1))*(1))-(((3)/(1E0))/((x)-(1E-180)))),1E-120,1)",
+      "reference": [-3e120, 3.0000000000000002e240],
+      "scale": [3e120, 3.0000000000000002e240]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(x))*((1)*(3)))+(1E100)),1E-160,3)", "reference": [1e100, 0.0, 0.0, 0.0], "scale": [1e100, 6.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(2))*((1E-300)*(x)))+(x)),1E-120,2)", "reference": [1e-120, 1.0, 5e-301], "scale": [1e-120, 1.0, 5e-301] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((3)-(2))*((x)/(1E240)))-(1E-220)),1E-200,3)",
+      "reference": [-1e-220, 1e-240, 0.0, 0.0],
+      "scale": [1e-220, 5e-240, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((x)-(x))+((1E0)*(x)))),1E-200,1)", "reference": [-1e-200, -1.0], "scale": [3e-200, 3.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-120,1)", "reference": [1e-120, 1.0], "scale": [1e-120, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E220)-(2))*(1E-260))*(((x)+(x))-(-(1E280)))),1E-100,3)",
+      "reference": [1e240, 2e-40, 0.0, 0.0],
+      "scale": [1e240, 2e-40, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((x)+(x))-(x))),0,2)", "reference": [0.0, -1.0, 0.0], "scale": [0.0, 3.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-60)*(x))-((x)*(1E-300)))/(1E-180)),1E-120,3)",
+      "reference": [0.9999999999999999, 1e120, 0.0, 0.0],
+      "scale": [0.9999999999999999, 1e120, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,1)", "reference": [-1e-150, 1.0], "scale": [1e-150, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)/(-((1E120)*(1E-300)))),1E-200,2)", "reference": [-1e-20, -1e180, 0.0], "scale": [1e-20, 1e180, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(1E-60)*(((1E-60)/(3))+((x)-(x)))),0,1)",
+      "reference": [3.333333333333333e-121, 0.0],
+      "scale": [3.333333333333333e-121, 2e-60]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E220)/(1))/((1E-300)+(3)))-(((1E-200)+(x))*(-(1E-300)))),-1E-150,1)",
+      "reference": [3.3333333333333333e219, 1e-300],
+      "scale": [3.3333333333333333e219, 1e-300]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E-120)*(-((x)-(1E60)))),-1E-150,3)", "reference": [1e-60, -1e-120, 0.0, 0.0], "scale": [1e-60, 1e-120, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(3)+((x)/((3)+(x)))),-1E-150,3)",
+      "reference": [3.0, 0.3333333333333333, -0.1111111111111111, 0.037037037037037035],
+      "scale": [3.0, 0.3333333333333333, 0.1111111111111111, 0.037037037037037035]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)*(1))/(1E160))-(x)),1E-200,3)", "reference": [-1e-200, -1.0, 0.0, 0.0], "scale": [1e-200, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(1E-120)),1E-200,1)", "reference": [-1e-120, 1.0], "scale": [1e-120, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E260)-(x))+((1E-200)/(1E-80)))-(-((1E-160)-(1)))),0,1)", "reference": [1e260, -1.0], "scale": [1e260, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((-(3))*((1)-(x)))*((1E-240)*((x)-(1E100)))),1E-100,1)", "reference": [3e-140, -3e-140], "scale": [3e-140, 3e-140] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,3)", "reference": [-1e-150, 1.0, 0.0, 0.0], "scale": [1e-150, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(x))*(1E240))/((-(1E-300))+((2)*(2)))),1E-160,2)",
+      "reference": [-2.5e79, -2.5e239, 0.0],
+      "scale": [2.5e79, 2.5e239, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)*(2))*((-(3))+(1))),-1E-150,1)", "reference": [4e-150, -4.0], "scale": [8e-150, 8.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E20)-(3))+(2))+(((1E160)-(x))+(1E-140))),1E-120,3)",
+      "reference": [1e160, -1.0, 0.0, 0.0],
+      "scale": [1e160, 1.0, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)*((x)*(1E240)))*((1E-260)+((1E-120)-(2)))),0,1)", "reference": [0.0, 0.0], "scale": [0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-260)*(x))/(-(1E240)))/(((x)+(x))+(-(1E140)))),-1E-150,1)", "reference": [-0.0, 0.0], "scale": [0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(x))+(-(x)))*((x)+((1E-200)+(x)))),1E-200,2)", "reference": [3e-200, 2.0, -2.0], "scale": [3e-200, 8.0, 1e201] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,-(((x)+(3))*((1E-180)*(1E-40)))),1E-120,1)",
+      "reference": [-2.9999999999999998e-220, -1e-220],
+      "scale": [2.9999999999999998e-220, 1e-220]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E-260)/(((x)+(1E-220))+(1E120))),1E-120,1)", "reference": [0.0, -0.0], "scale": [0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(1E-280))/((1E240)/(1E220)))/((x)+((1E0)*(x)))),-1E-150,1)",
+      "reference": [4.999999999999999e-301, 0.0],
+      "scale": [4.999999999999999e-301, 9.999999999999999e-151]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E0)/(2))/(2))-(((x)/(2))+((1E300)-(x)))),0,2)", "reference": [-1e300, 0.5, 0.0], "scale": [1e300, 1.5, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(-((x)/(1)))/(((2)*(1E120))/((1E280)*(1E-140)))),-1E-150,1)", "reference": [5e-131, -5e19], "scale": [5e-131, 5e19] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,3)", "reference": [1e-160, 1.0, 0.0, 0.0], "scale": [1e-160, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+((-(x))*(1E-260))),1E-100,3)", "reference": [1e-100, 1.0, 0.0, 0.0], "scale": [1e-100, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(1)),1E-100,3)", "reference": [-1.0, 1.0, 0.0, 0.0], "scale": [1.0, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)+((1E-220)/(x)))-((1E280)*((1E120)/(1E140)))),1E-120,3)",
+      "reference": [-9.999999999999999e259, -1e20, 1e140, -1e260],
+      "scale": [9.999999999999999e259, 1e20, 1e140, 1e260]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)+(1E-40))/((1E-240)+(x)))/(((1E140)+(1E280))/((x)-(1E200)))),1E-100,3)",
+      "reference": [-9.999999999999998e-21, 9.999999999999999e79, -9.999999999999998e179, 9.999999999999998e279],
+      "scale": [9.999999999999998e-21, 9.999999999999999e79, 9.999999999999998e179, 9.999999999999998e279]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E100)+((x)/(1E-120)))+((-(1E200))*((1E80)+(x)))),1E-200,2)",
+      "reference": [-1e280, -1e200, 0.0],
+      "scale": [1e280, 1e200, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)/(-(1)))/(x)),1E-200,1)", "reference": [-1.0, 0.0], "scale": [1.0, 2e200] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,3)", "reference": [1e-100, 1.0, 0.0, 0.0], "scale": [1e-100, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E20)/(x))-((x)-(3)))-((-(x))-((1E-240)-(x)))),1E-100,1)", "reference": [1e120, -1e220], "scale": [1e120, 1e220] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E-280)+(((1)*(x))-((1E240)*(x)))),0,3)", "reference": [1e-280, -1e240, 0.0, 0.0], "scale": [1e-280, 1e240, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-160)-(3))*(1E-80))+(((x)+(3))/((1)-(2)))),1E-120,3)",
+      "reference": [-3.0, -1.0, 0.0, 0.0],
+      "scale": [3.0, 1.0, 0.0, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)+(1))/(1E200))-(((1E40)+(1E120))*((1E-80)+(2)))),1E-160,2)",
+      "reference": [-2e120, 1e-200, 0.0],
+      "scale": [2e120, 1e-200, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(1)),1E-120,2)", "reference": [1.0, 1.0, 0.0], "scale": [1.0, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,3)", "reference": [1e-160, 1.0, 0.0, 0.0], "scale": [1e-160, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-200,1)", "reference": [1e-200, 1.0], "scale": [1e-200, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,1)", "reference": [-1e-150, 1.0], "scale": [1e-150, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((-(x))/((1)-(1E-300)))-(x)),1E-100,1)", "reference": [-2e-100, -2.0], "scale": [2e-100, 2.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)+((1E-100)-(1E-20)))+((1)/(1E60))),-1E-150,1)", "reference": [-1e-20, 1.0], "scale": [1e-20, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E-20)/((x)/(x)))/(((1E0)*(1E-60))/((x)/(x)))),-1E-150,1)",
+      "reference": [1e40, 0.0],
+      "scale": [1e40, 3.9999999999999995e190]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-220)*(x))+((1E-120)*(x)))-(((1E40)-(1E40))*((1E-80)*(1E60)))),1E-160,3)",
+      "reference": [1e-280, 1e-120, 0.0, 0.0],
+      "scale": [2e20, 1e-120, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(x)),1E-120,3)", "reference": [-1e-120, -1.0, 0.0, 0.0], "scale": [1e-120, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,2)", "reference": [1e-100, 1.0, 0.0], "scale": [1e-100, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-280)+(1E-280))+(1E160))*(x)),0,1)", "reference": [0.0, 1e160], "scale": [0.0, 1e160] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,2)", "reference": [1e-160, 1.0, 0.0], "scale": [1e-160, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E260)+(x))-((1E220)+(1E300)))+(((1E-240)-(1E300))+((1E-20)*(3)))),-1E-150,1)",
+      "reference": [-2e300, 1.0],
+      "scale": [2e300, 1.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,3)", "reference": [1e-160, 1.0, 0.0, 0.0], "scale": [1e-160, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((1E80)-(x))/((1E-40)/(3)))),1E-120,3)", "reference": [-3e120, 3e40, 0.0, 0.0], "scale": [3e120, 3e40, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,1)", "reference": [1e-100, 1.0], "scale": [1e-100, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)-(x))*(-(x)))+(((x)/(1E40))*((x)*(1)))),-1E-150,3)",
+      "reference": [0.0, -2e-190, 1e-40, 0.0],
+      "scale": [2e-300, 4e-150, 2.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)*(1E0))*((1)/(1E100)))-(((x)+(x))-(1E-80))),1E-200,2)", "reference": [1e-80, -2.0, 0.0], "scale": [1e-80, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(x))-((1)+(x)))*(((1)+(2))*((x)/(x)))),1E-100,3)",
+      "reference": [-3.0, -3.0, 3.0, 0.0],
+      "scale": [3.0, 6e100, 6e200, 5.999999999999999e300]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(((1E-240)-(1E60))+((1E60)/(1E260)))),1E-200,1)", "reference": [-1e60, 1.0], "scale": [1e60, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((-(x))+((3)+(1E-220)))-(1E-220)),1E-200,1)", "reference": [3.0, -1.0], "scale": [3.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(x))-((x)+(1)))/((1)-((x)+(x)))),0,1)", "reference": [-1.0, -3.0], "scale": [1.0, 5.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-((1E-160)*((x)+(1)))),-1E-150,1)", "reference": [-1.0000000001e-150, 1.0], "scale": [1.0000000001e-150, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*(((x)+(x))+(-(1E260)))),-1E-150,3)", "reference": [1e110, -1e260, 2.0, 0.0], "scale": [1e110, 1e260, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+((1E160)+((x)/(1E-260)))),1E-200,1)", "reference": [1e160, 1e260], "scale": [1e160, 1e260] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E280)+((x)*(x)))/(((x)-(x))+((1E20)*(1E220)))),1E-100,2)",
+      "reference": [1e40, 0.0, 1e-240],
+      "scale": [1e40, 2e-200, 1e-240]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)+(-(x)))+(-((1E220)/(3)))),1E-100,3)",
+      "reference": [-3.3333333333333333e219, 0.0, 0.0, 0.0],
+      "scale": [3.3333333333333333e219, 2.0, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(-((x)-(1)))-((x)+((1E-240)*(x)))),-1E-150,3)", "reference": [1.0, -2.0, 0.0, 0.0], "scale": [1.0, 2.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(-(-(2)))/(((x)-(x))+((1E260)*(1)))),1E-200,2)", "reference": [2e-260, 0.0, 0.0], "scale": [2e-260, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(1E-60))/((x)/(x)))/(((3)-(1E20))-((1E-60)/(1E-80)))),-1E-150,1)",
+      "reference": [5e-81, 0.0],
+      "scale": [5e-81, 9.999999999999999e69]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E-140)*((x)/(1)))-(((1)+(1E160))/(1E40))),1E-160,3)",
+      "reference": [-1e120, 1e-140, 0.0, 0.0],
+      "scale": [1e120, 1e-140, 0.0, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-200)-(x))+((x)-(x)))*(((1E-180)-(x))/(1E-60))),1E-160,3)",
+      "reference": [1e-260, 2e-100, 1e60, 0.0],
+      "scale": [3e-260, 6e-100, 3.0000000000000002e60, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-200,1)", "reference": [1e-200, 1.0], "scale": [1e-200, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E-200)/(((1E120)+(1E300))/((x)*(x)))),-1E-150,1)", "reference": [0.0, -0.0], "scale": [0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-300)-(1E-280))/((1E-180)+(3)))/(x)),1E-100,3)",
+      "reference": [-3.333333333333333e-181, 3.333333333333333e-81, -3.3333333333333328e19, 3.333333333333333e119],
+      "scale": [3.333333333333333e-181, 3.333333333333333e-81, 3.3333333333333328e19, 3.333333333333333e119]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)+(1E-20))-(3))/(((1E60)-(1E-80))-((1E-160)-(1E-280)))),0,3)",
+      "reference": [-3e-60, 1.0000000000000001e-60, 0.0, 0.0],
+      "scale": [3e-60, 1.0000000000000001e-60, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((1E-100)+(x))/((x)+(1E-100)))),1E-120,1)", "reference": [-1.0, 0.0], "scale": [1.0, 2e100] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)/((-(1E120))/(x))),-1E-150,1)", "reference": [-0.0, 2e-270], "scale": [0.0, 2e-270] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E160)*(x))*((3)*(1E-280)))*((x)/((x)+(3)))),-1E-150,3)",
+      "reference": [0.0, -2e-270, 1e-120, -3.333333333333333e-121],
+      "scale": [0.0, 2e-270, 1e-120, 3.333333333333333e-121]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(3)-(((x)-(1))+(1E20))),1E-120,1)", "reference": [-1e20, -1.0], "scale": [1e20, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(1E40)/(((1E-20)-(x))-((1E140)/(x)))),-1E-150,3)",
+      "reference": [1e-250, -1e-100, -9.999999999999998e-261, 1e-240],
+      "scale": [1e-250, 1e-100, 1.9999999999999997e50, 4e200]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)-(x))/(((1E180)*(x))/((x)+(x)))),1E-120,1)", "reference": [0.0, 0.0], "scale": [4e-300, 1.2e-179] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,2)", "reference": [1e-160, 1.0, 0.0], "scale": [1e-160, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E60)/(((1E-80)/(x))-((x)/(x)))),1E-100,2)", "reference": [1e40, 1e140, 1e220], "scale": [1e40, 1e140, 2e240] },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)-(1E-180))*(((3)+(1E-200))+((x)+(x)))),1E-160,1)", "reference": [3e-160, 3.0], "scale": [3e-160, 3.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,2)", "reference": [1e-100, 1.0, 0.0], "scale": [1e-100, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1E0))*((x)+(1E220)))+(x)),0,2)", "reference": [-1e220, 1e220, 1.0], "scale": [1e220, 1e220, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(((x)/(1E-80))/(1E-200))),-1E-150,1)", "reference": [-1e130, 1e280], "scale": [1e130, 1e280] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(x))*((3)*(x)))+(((1)*(2))*((1E-40)+(1E280)))),1E-100,3)",
+      "reference": [2e280, -6e-100, -3.0, 0.0],
+      "scale": [2e280, 6e-100, 3.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(2))-((1E-300)+(1E-300)))-(x)),1E-160,2)", "reference": [-5e-161, -0.5, 0.0], "scale": [1.5e-160, 1.5, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)-(2))+((x)-(1E-160)))+(1E-80)),1E-160,3)", "reference": [1e-80, 1.0, 0.0, 0.0], "scale": [4.0, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)/((3)+(1E-40)))*(((2)*(1))+((x)*(x)))),1E-120,2)",
+      "reference": [6.666666666666666e-121, 0.6666666666666666, 1e-120],
+      "scale": [6.666666666666666e-121, 0.6666666666666666, 1e-120]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E180)/(1E160))/((3)+(2)))+(-((1E-140)*(x)))),1E-200,1)", "reference": [2e19, -1e-140], "scale": [2e19, 1e-140] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,2)", "reference": [0.0, 1.0, 0.0], "scale": [0.0, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(((1)+(1E300))*((2)+(x)))),0,1)", "reference": [-2e300, -1e300], "scale": [2e300, 1e300] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)+(x))*(3))+(1E80)),1E-120,3)", "reference": [1e80, 6.0, 0.0, 0.0], "scale": [1e80, 6.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((3)-((x)+(1E240)))-((-(1))*((1E240)*(x)))),1E-120,2)", "reference": [-1e240, 1e240, 0.0], "scale": [1e240, 1e240, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,2)", "reference": [-1e-150, 1.0, 0.0], "scale": [1e-150, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-180)/(1))+(1E20))+(((3)-(x))+((x)-(x)))),0,1)", "reference": [1e20, -1.0], "scale": [1e20, 3.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-300)+(x))-((1E-220)/(1E-120)))+((-(1E-200))-((1E200)/(1E-100)))),-1E-150,2)",
+      "reference": [-9.999999999999999e299, 1.0, 0.0],
+      "scale": [9.999999999999999e299, 1.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,3)", "reference": [1e-160, 1.0, 0.0, 0.0], "scale": [1e-160, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-200)*(1E80))-(x))-((-(1))/(3))),1E-160,2)",
+      "reference": [0.3333333333333333, -1.0, 0.0],
+      "scale": [0.3333333333333333, 1.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*(x)),1E-200,2)", "reference": [0.0, 2e-200, 1.0], "scale": [0.0, 2e-200, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-200,3)", "reference": [1e-200, 1.0, 0.0, 0.0], "scale": [1e-200, 1.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-((1E200)+(1E0))),1E-160,2)", "reference": [-1e200, 1.0, 0.0], "scale": [1e200, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(1E-200))/(1))-(((1E0)+(1E260))/((2)-(x)))),1E-100,3)",
+      "reference": [-5e259, -2.5e259, -1.25e259, -6.25e258],
+      "scale": [5e259, 2.5e259, 1.25e259, 6.25e258]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-180)-(x))+(2))*((1E160)+((1)/(3)))),0,3)", "reference": [2e160, -1e160, 0.0, 0.0], "scale": [2e160, 1e160, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)*(x))*((1E160)+(1E140)))-(((1E260)-(x))-(1E180))),1E-200,3)",
+      "reference": [-1e260, 1.0, 1e160, 0.0],
+      "scale": [1e260, 1.0, 1e160, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(1E-120))-((x)+(1E-260)))-((1)/((1E-140)+(3)))),1E-120,2)",
+      "reference": [-0.3333333333333333, -1.0, 0.0],
+      "scale": [0.3333333333333333, 1.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,2)", "reference": [1e-100, 1.0, 0.0], "scale": [1e-100, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-((x)-(2))),1E-120,2)", "reference": [2.0, 0.0, 0.0], "scale": [2.0, 2.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(((x)/(1E220))+((1E-180)+(1E-40)))),1E-100,1)", "reference": [-1e-40, 1.0], "scale": [1e-40, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)/(x))-((x)/(x)))+(((x)+(1E-240))/((1)/(1E-160)))),1E-100,3)",
+      "reference": [1e-260, 1e-160, 0.0, 0.0],
+      "scale": [2.0, 4e100, 4e200, 3.9999999999999996e300]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-120,1)", "reference": [1e-120, 1.0], "scale": [1e-120, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((3)/(1E160))+((1E0)*(x)))+(2)),1E-120,2)", "reference": [2.0, 1.0, 0.0], "scale": [2.0, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((2)*(x))/((3)/(x)))*(1E260)),1E-120,1)",
+      "reference": [6.666666666666667e19, 1.3333333333333334e140],
+      "scale": [6.666666666666667e19, 1.3333333333333334e140]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)+(x))*((1E-60)+(x)))/(((1E120)+(x))/((1E-220)-(x)))),0,1)", "reference": [0.0, -2e-180], "scale": [0.0, 2e-180] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1)-(x))-((1E20)-(1E200)))+((-(2))/((2)*(x)))),1E-100,2)",
+      "reference": [1e200, 1e200, -9.999999999999999e299],
+      "scale": [1e200, 1e200, 9.999999999999999e299]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((1)*(x))*(-(x)))),1E-120,1)", "reference": [1e-240, 2e-120], "scale": [1e-240, 2e-120] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(x)),0,1)", "reference": [0.0, -1.0], "scale": [0.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(x))+((1E-260)/(x)))-(-((1E-120)-(1E20)))),-1E-150,1)",
+      "reference": [-1e20, -9.999999999999999e39],
+      "scale": [1e20, 9.999999999999999e39]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E160)-((1E160)/(1E280)))+(((1E-300)*(x))/((x)+(x)))),-1E-150,3)",
+      "reference": [1e160, 0.0, 0.0, 0.0],
+      "scale": [1e160, 1e-150, 1.0, 1e150]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((x)-(1))-((1E120)-(x)))),1E-120,3)", "reference": [1e120, -2.0, 0.0, 0.0], "scale": [1e120, 2.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)-((1E220)+(1)))/((1)-((1E120)-(x)))),1E-100,1)",
+      "reference": [1e100, 1.0000000000000001e-20],
+      "scale": [1e100, 1.0000000000000001e-20]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(x))-((x)*(1E-40)))/(((1E-180)+(1E120))+(-(1E80)))),1E-200,1)",
+      "reference": [-1e-320, -1e-120],
+      "scale": [1e-320, 1e-120]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(x))+((x)-(1E-160)))+(x)),1E-100,1)", "reference": [1.0, 2.0], "scale": [1.0, 2e100] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,2)", "reference": [1e-160, 1.0, 0.0], "scale": [1e-160, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-80)+(x))+((x)/(1E-280)))-(x)),1E-200,1)", "reference": [1e80, 1e280], "scale": [1e80, 1e280] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E20)/(((x)-(x))+(1E160))),0,2)", "reference": [1e-140, 0.0, 0.0], "scale": [1e-140, 2e-300, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)-(1E220))-((-(3))+((x)/(1E-220)))),0,3)", "reference": [-1e220, -1e220, 0.0, 0.0], "scale": [1e220, 1e220, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(3)-(((1E180)+(x))*((2)+(x)))),1E-100,3)", "reference": [-2e180, -1e180, -1.0, 0.0], "scale": [2e180, 1e180, 1.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(1E-260)+((2)/((1E-40)+(x)))),1E-100,3)",
+      "reference": [2e40, -2.0000000000000003e80, 2.0000000000000005e120, -2.0000000000000006e160],
+      "scale": [2e40, 2.0000000000000003e80, 2.0000000000000005e120, 2.0000000000000006e160]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+(((1E-180)-(x))*(1E-140))),1E-200,1)", "reference": [1e-200, 1.0], "scale": [1e-200, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E40)-(x))/((1)+(x)))-(((2)*(1E-220))+(x))),1E-100,2)", "reference": [1e40, -1e40, 1e40], "scale": [1e40, 1e40, 1e40] },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)*(-(1)))/(((3)-(x))-(x))),0,1)", "reference": [0.0, -0.3333333333333333], "scale": [0.0, 0.3333333333333333] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)-(x))-((x)/(1E-240)))/(1E260)),0,3)", "reference": [2e-260, -1e-20, 0.0, 0.0], "scale": [2e-260, 1e-20, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(2))/((1)/(1E-280)))+(x)),1E-160,3)", "reference": [1e-160, 1.0, 0.0, 0.0], "scale": [1e-160, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E100)/(1E260))/((1)-(1E60)))/(((1E0)/(x))-((1E240)/(1)))),1E-200,2)",
+      "reference": [0.0, -1e-300, 1e-100],
+      "scale": [0.0, 1e-300, 1e-100]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)/((x)*(1E80)))*(((1E-40)-(1E0))+((1E-180)/(x)))),1E-120,2)",
+      "reference": [-1e-80, -1.0000000000000001e-20, 1e100],
+      "scale": [1e-80, 2e40, 2e160]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(x))-((1E300)*(1E0)))-((1E-40)+((x)-(3)))),-1E-150,3)",
+      "reference": [-1e300, -2.0, 0.0, 0.0],
+      "scale": [1e300, 2.0, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-(x)),-1E-150,3)", "reference": [0.0, 0.0, 0.0, 0.0], "scale": [2e-150, 2.0, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E-140)*(x))-(1))*((1E-200)-((2)+(x)))),1E-160,1)", "reference": [2.0, 1.0], "scale": [2.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((x)/((x)-(1)))*((x)-(x))),1E-100,2)", "reference": [0.0, 0.0, 0.0], "scale": [2e-200, 4e-100, 2.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((1E160)*(x))+(1E160))),1E-160,1)", "reference": [-1e160, -1e160], "scale": [1e160, 1e160] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),-1E-150,2)", "reference": [-1e-150, 1.0, 0.0], "scale": [1e-150, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(x)),1E-200,1)", "reference": [-1e-200, -1.0], "scale": [1e-200, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)/(1E300))/((1E-280)*(1E-40)))/(((1E-100)/(2))/((x)*(1E-300)))),1E-200,2)",
+      "reference": [0.0, 0.0, 2e-180],
+      "scale": [0.0, 0.0, 6e-180]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1))+((x)-(1E80)))-((x)*((x)+(1E-20)))),1E-160,1)", "reference": [-1e80, 2.0], "scale": [1e80, 2.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E260)+(1E-180))*((x)-(1E-100)))/((2)-((x)+(x)))),1E-100,2)",
+      "reference": [0.0, 5e259, 5e259],
+      "scale": [1.0000000000000002e160, 5e259, 5e259]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((-(x))/((x)+(1E-40)))*(-((1E80)*(x)))),1E-160,1)",
+      "reference": [1e-200, 2.0000000000000003e-40],
+      "scale": [1e-200, 2.0000000000000003e-40]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E300)*(3))/((1E20)*(2)))*(((x)*(x))+((1)+(3)))),-1E-150,2)",
+      "reference": [6e280, -3e130, 1.5e280],
+      "scale": [6e280, 3e130, 1.5e280]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E60)-(1E-300))-(1))-(((x)/(2))-(x))),0,1)", "reference": [1e60, 0.5], "scale": [1e60, 1.5] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)+((1E-220)+((x)-(1E-280)))),1E-120,3)", "reference": [2e-120, 2.0, 0.0, 0.0], "scale": [2e-120, 2.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(-((1E-220)-(1E160)))/(((1E-240)+(x))-((1E160)+(x)))),0,3)",
+      "reference": [-1.0, 0.0, 0.0, 0.0],
+      "scale": [1.0, 2e-160, 4e-320, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-200,2)", "reference": [1e-200, 1.0, 0.0], "scale": [1e-200, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E140)-(((1E-220)/(3))-(x))),1E-120,2)", "reference": [1e140, 1.0, 0.0], "scale": [1e140, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)*(1))+((1)/(2)))+(((x)*(1E240))+((x)+(1E-20)))),1E-100,1)", "reference": [1e140, 1e240], "scale": [1e140, 1e240] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,1)", "reference": [1e-100, 1.0], "scale": [1e-100, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(x)*((1E-20)*((1E-100)*(3)))),1E-100,2)",
+      "reference": [2.9999999999999998e-220, 2.9999999999999998e-120, 0.0],
+      "scale": [2.9999999999999998e-220, 2.9999999999999998e-120, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(-(x))-(((1E-260)+(2))-((1E-100)/(x)))),1E-200,1)", "reference": [1e100, -1e300], "scale": [1e100, 1e300] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)-(1E180))+((1E-240)-(1E-240)))+((x)+((x)*(1E100)))),0,1)", "reference": [-1e180, 1e100], "scale": [1e180, 1e100] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-160,1)", "reference": [1e-160, 1.0], "scale": [1e-160, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((x)-(1E220))*(-(x)))),-1E-150,2)", "reference": [1e70, -1e220, 1.0], "scale": [1e70, 1e220, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E-20)-(((x)*(2))/((x)*(x)))),1E-120,1)", "reference": [-2e120, 2e240], "scale": [2e120, 6.0000000000000005e240] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,1)", "reference": [1e-100, 1.0], "scale": [1e-100, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,1)", "reference": [0.0, 1.0], "scale": [0.0, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)-(1E-280))-(-(1E-180)))+(((1E60)+(1E160))-((3)*(x)))),0,1)", "reference": [1e160, -3.0], "scale": [1e160, 3.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((2)*((1)*(1E240)))-((1E-80)+((x)-(1E240)))),-1E-150,2)",
+      "reference": [3e240, -1.0, 0.0],
+      "scale": [3.0000000000000002e240, 1.0, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)/(1E240))+((1E-300)-(1)))*((1E0)+((x)*(1E0)))),1E-100,2)",
+      "reference": [-1.0, -1.0, 1e-240],
+      "scale": [1.0, 1.0, 1e-240]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1)+(1E120))/((2)-(3)))-(-((1E80)+(x)))),-1E-150,1)", "reference": [-1e120, 1.0], "scale": [1e120, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(1E-180))-(-(x)))/(((1E120)*(1E300))-((x)/(3)))),1E-120,1)", "reference": [0.0, 1e-240], "scale": [0.0, 1e-240] },
+    { "formula": "=TAYLOR(LAMBDA(x,-(x)),1E-100,2)", "reference": [-1e-100, -1.0, 0.0], "scale": [1e-100, 1.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,x),0,3)", "reference": [0.0, 1.0, 0.0, 0.0], "scale": [0.0, 1.0, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E20)-(1))+(1E40))/(((x)+(1E300))/(x))),1E-120,3)",
+      "reference": [0.0, 1e-260, -0.0, 0.0],
+      "scale": [0.0, 1e-260, 2e-140, 4.0000000000000004e-20]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((2)+((x)-(1E180)))*(((1E220)*(1E-300))/(1E60))),1E-160,2)",
+      "reference": [-1e40, 1.0000000000000001e-140, 0.0],
+      "scale": [1e40, 1.0000000000000001e-140, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E160)*(1E-220))*(-(x)))/(((1E160)+(1E-280))-((x)*(1E-280)))),1E-160,3)",
+      "reference": [-0.0, -1e-220, -0.0, -0.0],
+      "scale": [0.0, 1e-220, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,x),1E-100,1)", "reference": [1e-100, 1.0], "scale": [1e-100, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)-((x)-(x))),1E-100,1)", "reference": [1e-100, 1.0], "scale": [3e-100, 3.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((-(x))*(1E60))+((3)+((x)+(x)))),1E-120,3)", "reference": [3.0, -1e60, 0.0, 0.0], "scale": [3.0, 1e60, 0.0, 0.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,(((2)*(1E-60))-((x)-(1E260)))+(1E60)),1E-120,1)", "reference": [1e260, -1.0], "scale": [1e260, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(1E-220)/(((1E-40)-(x))/(3))),1E-120,2)",
+      "reference": [3e-180, 3e-140, 3.0000000000000006e-100],
+      "scale": [3e-180, 3e-140, 3.0000000000000006e-100]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((1E40)-((1E200)/(1E200)))/(((x)+(x))-(-(1E120)))),0,2)",
+      "reference": [1e-80, -2.0000000000000003e-200, 4e-320],
+      "scale": [1e-80, 2.0000000000000003e-200, 4e-320]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((x)/(x))+((1E-180)*(x)))*(1E-180)),-1E-150,2)", "reference": [1e-180, 0.0, 0.0], "scale": [1e-180, 2e-30, 2e120] },
+    { "formula": "=TAYLOR(LAMBDA(x,(x)*((3)+(x))),1E-200,2)", "reference": [3e-200, 3.0, 1.0], "scale": [3e-200, 3.0, 1.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((2)+(1E-140))*((x)*(1E260)))+(((x)+(x))-((2)-(1E-120)))),1E-120,1)",
+      "reference": [2e140, 2e260],
+      "scale": [2e140, 2e260]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,((1E100)*((x)/(1E-80)))-(1E240)),1E-100,3)", "reference": [-1e240, 1e180, 0.0, 0.0], "scale": [1e240, 1e180, 0.0, 0.0] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E100)/(1E-20))+(1))-(((1)+(x))+((1E-60)-(x)))),1E-160,2)",
+      "reference": [1.0000000000000001e120, 0.0, 0.0],
+      "scale": [1.0000000000000001e120, 2.0, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((x)-(x))+(x))/((1E-260)*(2))),1E-200,3)",
+      "reference": [5e59, 5e259, 0.0, 0.0],
+      "scale": [1.5000000000000001e60, 1.5000000000000002e260, 0.0, 0.0]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,(((1E160)+(x))+((x)/(x)))*((-(x))-((1E80)-(x)))),1E-200,1)", "reference": [-1e240, -1e80], "scale": [1e240, 2e280] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,(((1E-240)-(1E-40))*((1E220)+(1E160)))/(((1E180)+(x))+(2))),1E-200,3)",
+      "reference": [-0.9999999999999999, 9.999999999999998e-181, -0.0, 0.0],
+      "scale": [0.9999999999999999, 9.999999999999998e-181, 0.0, 0.0]
+    },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)/((x)/(x)))/((-(1E-100))*((x)/(x)))),1E-100,3)",
+      "reference": [-1.0, -1e100, 0.0, 0.0],
+      "scale": [1.0, 5e100, 1.9999999999999998e201, 7.599999999999999e301]
+    },
+    { "formula": "=TAYLOR(LAMBDA(x,-(((1E-120)+(1))-((x)/(3)))),0,1)", "reference": [-1.0, 0.3333333333333333], "scale": [1.0, 0.3333333333333333] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E180)-(x)),1E-160,1)", "reference": [1e180, -1.0], "scale": [1e180, 1.0] },
+    { "formula": "=TAYLOR(LAMBDA(x,((1E180)-((x)*(1E160)))+(((x)+(1E180))*((2)-(x)))),-1E-150,1)", "reference": [3e180, -1e180], "scale": [3e180, 1e180] },
+    { "formula": "=TAYLOR(LAMBDA(x,(1E200)*((1E-160)/((x)+(1E100)))),-1E-150,2)", "reference": [1e-60, -1e-160, 1e-260], "scale": [1e-60, 1e-160, 1e-260] },
+    {
+      "formula": "=TAYLOR(LAMBDA(x,((x)/((x)+(1E-60)))+(2)),-1E-150,2)",
+      "reference": [2.0, 1e60, -1.0000000000000001e120],
+      "scale": [2.0, 1e60, 1.0000000000000001e120]
+    }
+  ]
+}
