@@ -10,8 +10,6 @@ import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isLogicalName } from "./boundNames";
 import { isOnExcelGrid } from "./excelGrid";
 import { isWrittenSheetPrefix } from "./sheetReference";
-import { isElementwise } from "./elementwiseFunctions";
-import { answersChosenArgument } from "./registry";
 import { argumentStarts } from "./argumentStarts";
 import { parseFunctionArgs } from "./expressionText";
 
@@ -227,7 +225,7 @@ const textBetween = (formula: string, operands: ArrayOperand[]): string =>
  *  take it, keeps `lifted` as it is. */
 export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOperand[], scan: SpreadScan): ArrayOperand[] {
   const open = call.indexOf("(");
-  if (lifted.length === 0 || !isElementwise(name) || answersChosenArgument(name) || open === -1) return lifted;
+  if (lifted.length === 0 || !READS_NUMBERS_IN_ORDER.has(name) || open === -1) return lifted;
   const spread = operandsSpreadingDraws(call.slice(open + 1, call.lastIndexOf(")")), scan.names, scan.isBuiltIn).map((operand) => shifted(operand, open + 1));
   const tableStarts = new Set(lifted.map(({ start }) => start));
   const tables = spread.filter(({ spreadDraw }) => spreadDraw !== true);
@@ -236,6 +234,11 @@ export function liftedSpreadingDraws(name: string, call: string, lifted: ArrayOp
   const whole = keepsTables && draw !== undefined ? wholeArgument(call, draw, tables) : null;
   return whole !== null && scan.keepsWhole(whole.text) ? [...tables, whole].sort((one, other) => one.start - other.start) : lifted;
 }
+
+/** Functions whose handler reads every argument as a number in written order (mathematical.ts `overNumbers`), stopping
+ *  only at one that fails: given numbers before the draw, every element reads it. Other handlers check an argument
+ *  before reading the draw, or read later ones first (RATIONAL, VALUETOTEXT, BASE), so they are not listed. */
+const READS_NUMBERS_IN_ORDER: ReadonlySet<string> = new Set(["ROUND", "ROUNDUP", "ROUNDDOWN", "FLOOR", "CEILING", "POWER", "MOD", "TRUNC", "LOG"]);
 
 /** What `liftedSpreadingDraws` scans a call with: its call names, which names are built in, and whether the call's own
  *  reading keeps a whole argument's drawn value. */
@@ -246,7 +249,7 @@ export interface SpreadScan {
 }
 
 /** The argument of `call` holding `draw`, as an operand drawn once; null where it also holds a table, is not found, or an
- *  argument before it is neither a number written out nor one table, whose elements are then read for numbers. */
+ *  argument before it is not exactly one table, whose elements are then read for numbers. */
 function wholeArgument(call: string, draw: ArrayOperand, tables: ArrayOperand[]): ArrayOperand | null {
   const starts = argumentStarts(call) ?? [];
   const args = parseFunctionArgs(call.slice(call.indexOf("(") + 1, -1));
@@ -254,15 +257,14 @@ function wholeArgument(call: string, draw: ArrayOperand, tables: ArrayOperand[])
   const [start, text] = [starts[at], args[at]];
   if (start === undefined || text === undefined) return null;
   const end = start + text.length;
-  const plainBefore = starts.slice(0, at).every((before, index) => isPlainArgument(args[index] ?? "", before, tables));
-  return plainBefore && !tables.some((table) => table.start < end && table.end > start) ? { kind: "call", start, end, text, spreadDraw: true } : null;
+  const tablesBefore = starts.slice(0, at).every((before, index) => isTableArgument(args[index] ?? "", before, tables));
+  const inside = tables.some((table) => table.start < end && table.end > start);
+  return tablesBefore && !inside ? { kind: "call", start, end, text, spreadDraw: true } : null;
 }
 
-const WRITTEN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
-
-/** Whether `arg`, starting at `start`, is a number written out or exactly one of `tables`. */
-const isPlainArgument = (arg: string, start: number, tables: ArrayOperand[]): boolean =>
-  WRITTEN_NUMBER.test(arg) || tables.some((table) => table.start === start && table.end === start + arg.length);
+/** Whether `arg`, starting at `start`, is exactly one of `tables`. */
+const isTableArgument = (arg: string, start: number, tables: ArrayOperand[]): boolean =>
+  tables.some((table) => table.start === start && table.end === start + arg.length);
 
 /** `operand` moved `by` characters on. */
 const shifted = (operand: ArrayOperand, by: number): ArrayOperand => ({ ...operand, start: operand.start + by, end: operand.end + by });

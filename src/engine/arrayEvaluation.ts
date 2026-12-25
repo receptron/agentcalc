@@ -304,7 +304,7 @@ function isNumberAt(table: OperandTable, row: number, col: number, context: Eval
   if (tableRow < 0 || tableCol < 0) return false;
   const element = table.elementAt(tableRow, tableCol);
   const value = table.isRange === true && typeof element === "string" ? cellValue(element, context) : table.valueAt?.(tableRow, tableCol);
-  return typeof value === "number";
+  return typeof value === "number" && Number.isFinite(value);
 }
 
 /** The value of the cell `reference` names; null where reading it fails. */

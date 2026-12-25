@@ -21,19 +21,22 @@ spread where its argument also holds a table (`ABS({1;2;3}+RAND())`), where its 
 inside a literal included (`CONCATENATE({"RAND()"},RAND())`), or where another argument may hand a callback. A call
 given too few or too many arguments is refused before any is read, so it is not spread either.
 
-It is drawn only where every element certainly reads it (the rule states what is permitted, not what is refused). Every
-argument before the draw's is a number written out or exactly one table (`liftedSpreadingDraws`), and every element
-of those tables holds a number, a range's cells read for it (`calledOperandTable`, arrayEvaluation.ts); a table of
-SHARED_ELEMENTS_FROM elements or more is not looked through, so it draws per element as before. A function reads its arguments in order and stops at the first that
-fails, so then no element stops before the draw. Anywhere else (an error, text, a blank or an expression such as
-`{1;2}/0` before it, an empty place) the draw is left in each element's formula as written and read as on main, by the
-elements that read it. This deliberately leaves some safe calls drawing per element, such as `ROUND({#N/A;1.26},RAND())`
-or `MOD(RANDARRAY(2)*3,RAND())`. A table resolved before the call is lifted (OFFSET, INDEX
-or an IF decided ahead) is read before a draw written to its left, for expressions and lifted calls alike; that is #731.
+It is drawn only where every element certainly reads it (the rule states what is permitted, not what is refused):
 
-Only a function answering element by element throughout (`elementwiseFunctions.ts`) is read this way. A choosing
-function (IF, CHOOSE, IFS, SWITCH and the catchers) reads a branch only for the elements that take it, so drawing
-there once needs a rule of its own; `IF({TRUE;TRUE},RAND())` is left open in #575.
+- the function is one whose handler reads every argument as a number in written order and stops only at one that
+  fails (`READS_NUMBERS_IN_ORDER`: ROUND, ROUNDUP, ROUNDDOWN, FLOOR, CEILING, POWER, MOD, TRUNC, LOG, all built on
+  mathematical.ts `overNumbers`). Other handlers check an argument before reading the draw (RATIONAL, GEODIST,
+  BLACKSCHOLES) or read later arguments first (VALUETOTEXT, BASE), so they are not listed;
+- every argument before the draw's is exactly one table (`liftedSpreadingDraws`), and every element of it holds a
+  finite number, a range's cells read for it (`calledOperandTable`, arrayEvaluation.ts); a blank cell is read as zero by
+  these handlers, so it counts as one. A table of SHARED_ELEMENTS_FROM elements or more is not looked through.
+
+Anywhere else the draw is left in each element's formula as written and read as on main, by the elements that read it.
+This deliberately leaves some safe calls drawing per element, such as `ROUND({#N/A;1.26},RAND())`,
+`MOD(RANDARRAY(2)*3,RAND())` or any function not listed. A table resolved before the call is lifted (OFFSET, INDEX or an
+IF decided ahead) is read before a draw written to its left, for expressions and lifted calls alike; that is #731. A
+choosing function (IF, CHOOSE, IFS, SWITCH and the catchers) is not listed; `IF({TRUE;TRUE},RAND())` is left open in
+#575.
 
 ## Verification
 

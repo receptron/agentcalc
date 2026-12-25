@@ -38,9 +38,8 @@ describe("a draw among a lifted function's arguments", () => {
       ['=TEXTJOIN(",",,MOD(S!A1:A3,RANDBETWEEN(2,9)))&"|"&RAND()', '=LET(r,RANDBETWEEN(2,9),TEXTJOIN(",",,MOD(S!A1:A3,r)))&"|"&RAND()'],
       ['=TEXTJOIN(",",,ROUND(RAND(),{1;2;3}))&"|"&RAND()', '=LET(r,RAND(),TEXTJOIN(",",,ROUND(r,{1;2;3})))&"|"&RAND()'],
       ['=TEXTJOIN(",",,ROUND({1;2;3},SUM(RANDARRAY(2))))&"|"&RAND()', '=LET(r,SUM(RANDARRAY(2)),TEXTJOIN(",",,ROUND({1;2;3},r)))&"|"&RAND()'],
+      ['=TEXTJOIN(",",,TRUNC(S!A1:A3,RANDBETWEEN(0,2)))&"|"&RAND()', '=LET(r,RANDBETWEEN(0,2),TEXTJOIN(",",,TRUNC(S!A1:A3,r)))&"|"&RAND()'],
       ['=TEXTJOIN(",",,MOD(RANDARRAY(2),RANDBETWEEN(1,3)))&"|"&RAND()', '=LET(t,RANDARRAY(2),r,RANDBETWEEN(1,3),TEXTJOIN(",",,MOD(t,r)))&"|"&RAND()'],
-      ['=TEXTJOIN(",",,DATE(2020,S!A1:A3,RANDBETWEEN(1,3)))&"|"&RAND()', '=LET(r,RANDBETWEEN(1,3),TEXTJOIN(",",,DATE(2020,S!A1:A3,r)))&"|"&RAND()'],
-      ['=TEXTJOIN(",",,LEFT({1.234,2.345},RANDBETWEEN(5,1)))&"|"&RAND()', '=LET(r,RANDBETWEEN(5,1),TEXTJOIN(",",,LEFT({1.234,2.345},r)))&"|"&RAND()'],
     ].forEach(([lifted = "", bound = ""]) => assert.equal(answer(lifted), answer(bound), lifted));
   });
 
@@ -72,6 +71,13 @@ describe("a draw among a lifted function's arguments", () => {
       ["COMPLEX(,{1;2},RAND())", "err|0.2", 1],
       ["DATE({#N/A;#N/A},1,RAND())", "err|0.3", 3],
       ["ROUND({#N/A;1.26},RAND()*3)", "err|0.8", 2],
+      ["RATIONAL({1;2},0,RAND())", "err|0.2", 1],
+      ["VALUETOTEXT(RAND(),{2;2})", "err|0.2", 1],
+      ["BASE(RAND(),2,{#N/A;#N/A})", "err|0.2", 1],
+      ["CONCATENATE(1e999,{1;2},RAND())", "err|0.2", 1],
+      ["ROUND({1e999;1e999},RAND())", "err|0.2", 1],
+      ["ROUND({1;2}+0,RAND())", "1,2|0.3", 3],
+      ["CONCATENATE({1;2},RAND(),{1;2;3})", "err|0.3", 3],
     ].forEach(([call = "", answer, draws]) =>
       assert.deepEqual(
         withScriptedDraws([0.2, 0.8, 0.3], () => valueBelow(rows, wrapped(String(call)))),
@@ -80,7 +86,9 @@ describe("a draw among a lifted function's arguments", () => {
       ),
     );
   });
+});
 
+describe("where a lifted function spreads a draw, and where not", () => {
   it("does not look through a table of many elements, so it draws per element there", () => {
     const { draws } = withScriptedDraws([0.2], () => valueBelow([[1]], '=ROWS(ROUND(SEQUENCE(4096),RAND()))&"|"&RAND()'));
     assert.equal(draws, 4097);
@@ -90,9 +98,6 @@ describe("a draw among a lifted function's arguments", () => {
     const drawn = (formula: string) => withScriptedDraws([0.2, 0.8, 0.3], () => valueBelow([[1]], formula));
     assert.deepEqual(drawn('=TEXTJOIN(",",,POWER({1;2},RAND(),))&"|"&RAND()'), drawn('=TEXTJOIN(",",,POWER({1;2},RAND()))&"|"&RAND()'));
   });
-});
-
-describe("the operands a lifted function spreads a draw over", () => {
   it("is marked only for a function answering element by element, beside a table it is lifted over, with no other call", () => {
     assert.deepEqual(spreadOperands("ROUND({1;2},RAND()*5)"), [{ text: "{1;2}" }, { text: "RAND()*5", spreadDraw: true }]);
     assert.deepEqual(spreadOperands("IF({TRUE;TRUE},RAND())"), [{ text: "{TRUE;TRUE}" }]);
@@ -100,6 +105,8 @@ describe("the operands a lifted function spreads a draw over", () => {
     assert.deepEqual(spreadOperands("ROUND({1;2},RAND()+RAND())"), [{ text: "{1;2}" }]);
     assert.deepEqual(spreadOperands("ROUND(1.5,RAND())"), []);
     assert.deepEqual(spreadOperands("ROUND({1;2}/0,RAND())"), [{ text: "{1;2}" }]);
-    assert.deepEqual(spreadOperands("DATE(2020,{1;2},RAND())"), [{ text: "{1;2}" }, { text: "RAND()", spreadDraw: true }]);
+    assert.deepEqual(spreadOperands("DATE(2020,{1;2},RAND())"), [{ text: "{1;2}" }]);
+    assert.deepEqual(spreadOperands("MOD({1;2},RAND())"), [{ text: "{1;2}" }, { text: "RAND()", spreadDraw: true }]);
+    assert.deepEqual(spreadOperands("ROUND(RAND(),{1;2})"), [{ text: "RAND()", spreadDraw: true }, { text: "{1;2}" }]);
   });
 });
