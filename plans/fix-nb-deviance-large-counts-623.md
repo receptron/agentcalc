@@ -15,11 +15,11 @@ w·u − φ(v)/α + y·φ(u).
 - While u is at most 1 (means near their counts, or αy large) the second form's terms do not cancel and it is used.
 - Past that the logarithms are far apart and the first form is used directly.
 - ln(1 + u) and ln(1 + v) for u, v near −1 or past the doubles are the logarithms of 1 + u = y(1 + αμ)/(μ(1 + αy))
-  and 1 + v = (1 + αy)/(1 + αμ), formed from ratios of normal doubles.
-- The rule for every intermediate: a ratio or product is used whole only where it is a normal double (checked factor
-  by factor); elsewhere its logarithms are taken apart, which is where they are far apart and do not cancel. Products
-  with α are formed in 1/α where α is large, and y is factored out of y·ln(1 + u) where that product alone overflows.
-- Divisions by α go through w (ln(1 + v)/α = w·ln(1 + v)/v) while v is finite.
+  and 1 + v = (1 + αy)/(1 + αμ), each grouped into products of ratios (for 1 + u either grouping is tried). A product
+  is used only where every factor and the product are normal doubles; where none forms, the logarithms are taken
+  apart, and they are then far apart. Products with α are formed in 1/α where α is large, and y is factored out of
+  y·ln(1 + u) where that product alone overflows.
+- ln(1 + v)/α and φ(v)/α go through w (ln(1 + v)/α = w·ln(1 + v)/v) while v is finite.
 - A count of 0 is −ln(1 + v)/α = ln(1 + αμ)/α by the same route.
 
 ## Verification
@@ -32,7 +32,7 @@ w·u − φ(v)/α + y·φ(u).
   y = μ, and `GLM`'s deviance against the second in several units of x.
 - Mutations that each go red: the direct formula; the ratio of sides formed with α where α is large; dividing by α
   directly; ln(1 + u) by `log1p` everywhere; the split used past u = 1; v formed when αμ overflows; a subnormal ratio
-  accepted; y·ln(1 + u) left to overflow; 1 + u formed through a subnormal y/μ.
+  accepted; y·ln(1 + u) left to overflow; 1 + u formed through a subnormal y/μ; 1 + u by one grouping only.
 
 ## Not in scope
 

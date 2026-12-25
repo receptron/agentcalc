@@ -35,6 +35,7 @@ EDGE_CASES = [
     (0.0, 1e200, 1e123),
     (1.7e308, 5.1e307, 1e-309),
     (1e-252, 1.3e71, 1.5e246),
+    (2e-308, 6.8e-308, 1.0),
 ]
 # Log-uniform triples across the doubles, from a fixed seed; a share of the means lie within a few digits of y.
 RANDOM_SEED = 623
