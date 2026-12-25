@@ -13,7 +13,7 @@ import type { Matrix } from "./matrix-math";
 const lowestPower = (row: readonly Dyadic[]): number => Math.min(0, ...row.filter((entry) => entry.integer !== 0n).map((entry) => entry.power));
 
 /** The dyadics times one power of two that makes each a whole number, exactly. */
-function wholeNumbers(row: readonly Dyadic[]): bigint[] {
+export function wholeNumbers(row: readonly Dyadic[]): bigint[] {
   const lowest = lowestPower(row);
   return row.map((entry) => (entry.integer === 0n ? 0n : entry.integer << BigInt(entry.power - lowest)));
 }
