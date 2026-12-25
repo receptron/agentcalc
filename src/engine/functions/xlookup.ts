@@ -18,6 +18,8 @@ import { referenceNamedBy } from "./chosenArgument";
 import { readingOnce } from "./readingOnce";
 import { failsAsLookupArray } from "./lookupArrayError";
 import { isFormulaError } from "../formulaError";
+import { namesMissingSheet } from "../rangeArguments";
+import { stripOuterParens } from "../outerParens";
 import { blankKeepingLookupValue, exactMatchIndex, inclusiveRange, indexedPosition, lookupCells, lookupTable, type LookupTable } from "./lookupReading";
 
 /** The match and search modes XLOOKUP and XMATCH have. */
@@ -136,8 +138,19 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
   const [lookupArg = "", , returnArray = ""] = args;
   if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable(lookupArg.trim())) return null;
   const returnBounds = writtenBounds(referenceNamedBy(returnArray, context) ?? returnArray);
-  return returnBounds === null ? null : pickedOrNone(() => pickedArgument(args, readingOnce(context), returnBounds));
+  const lookupArray = searchedLookupArray(args[1] ?? "", context);
+  if (returnBounds === null || lookupArray === null) return null;
+  const searched = args.map((arg, place) => (place === 1 ? lookupArray : arg));
+  return pickedOrNone(() => pickedArgument(searched, readingOnce(context), returnBounds));
 };
+
+/** The lookup array as XLOOKUP alone reads it: the reference a choice or brackets around it name, its error cells
+ *  included; null for one on a sheet the workbook does not have, whose #REF! the whole call answers. */
+function searchedLookupArray(arg: string, context: FunctionContext): string | null {
+  const named = stripOuterParens((referenceNamedBy(arg, context) ?? arg).trim());
+  if (!isSoleReference(named)) return arg;
+  return namesMissingSheet(named, context.sheetNames) ? null : named;
+}
 
 /** `pick`, a formula error it throws answered as no pick: the whole call then answers that error, as it does alone. */
 function pickedOrNone(pick: () => string | null): string | null {
