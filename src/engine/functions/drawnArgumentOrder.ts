@@ -1,29 +1,40 @@
 /**
  * A lookup reads its options (a match type, a column, a mode) before the table it searches, but Excel calculates every
- * argument in written order, as LET binds them. A drawing argument the evaluator keeps for the call
- * (`drawnArgumentKeys`) is drawn at its first reading and that draw serves every later one, so reading it at its place
- * in written order is all it takes for the draws to come out in that order.
+ * argument in written order, as LET binds them. A table a call answers that may answer anew (a draw, a workbook
+ * function) is therefore read at its place, and the lookup's own reading of it takes that one reading.
  */
-import { drawnArgumentKeys, keptKey } from "../computedRangeReads";
-import type { FunctionContext } from "../registry";
+import { evaluatesAlike } from "../answersAlike";
+import { handedDrawStarts } from "../drawnOperands";
+import { answersTable, functionRegistry, type FunctionContext } from "../registry";
+import type { CellValue } from "../types";
 
-/** Reads, through `context`, argument `at` when the call keeps its draw; a failure is kept as the value it reads as. */
-type DrawnArgumentReading = (at: number) => void;
+/** What one reading of a table gave: its cells, or what it threw. */
+type TableReading = { cells: CellValue[][] } | { failure: unknown };
 
-/** How the call reads each kept drawing argument at its place; an argument it does not keep is left to its own reading,
- *  as reading it here would draw it once more. */
-export function drawnArgumentReading(args: readonly string[], context: FunctionContext): DrawnArgumentReading {
-  const kept = drawnArgumentKeys(context.functionName, args);
-  const read = context.evaluateKeepingBlanks;
-  if (kept.size === 0 || !read) return () => undefined;
-  return (at) => {
-    const arg = args[at];
-    if (arg !== undefined && kept.has(keptKey(arg))) read(arg);
-  };
+/** Whether `text` may answer anew when calculated again: it calls a draw or a workbook function, or hands a draw to a helper. */
+const mayAnswerAnew = (text: string): boolean => !evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) || handedDrawStarts(text).size > 0;
+
+function readingOf(read: () => CellValue[][]): TableReading {
+  try {
+    return { cells: read() };
+  } catch (failure) {
+    return { failure };
+  }
 }
 
-/** Reads every kept drawing argument from `from` on, in written order. */
-export function readDrawnArgumentsFrom(args: readonly string[], context: FunctionContext, from: number): void {
-  const reading = drawnArgumentReading(args, context);
-  args.forEach((_, at) => at >= from && reading(at));
+/** The cells `reading` gave, or what it threw, thrown again where the lookup reads the table. */
+function replayed(reading: TableReading): CellValue[][] {
+  if ("cells" in reading) return reading.cells;
+  throw reading.failure;
+}
+
+/** `context` with argument `at` read now when it is a table a call answers that may answer anew: the called-table
+ *  reader, the one the lookups read such a table through, then answers that text with this one reading. Any other
+ *  argument is left to the lookup's own reading. */
+export function tableReadInPlace(args: readonly string[], context: FunctionContext, at: number): FunctionContext {
+  const arg = args[at];
+  const read = context.getCalledTableKeepingBlanks;
+  if (arg === undefined || !read || !answersTable(arg) || !mayAnswerAnew(arg)) return context;
+  const reading = readingOf(() => read(arg));
+  return { ...context, getCalledTableKeepingBlanks: (text) => (text === arg ? replayed(reading) : read(text)) };
 }

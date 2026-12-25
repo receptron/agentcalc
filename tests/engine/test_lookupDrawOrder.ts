@@ -6,9 +6,26 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+
+const DIVIDING = { name: "D", data: [[{ v: "=1/0" }]] };
 
 /** What `formula` answers alone in the first cell of the formula sheet, so its draws are seeded as any other's there. */
-const answer = (formula: string): CellValue => valuesOn([], [formula])[0] ?? null;
+const answer = (formula: string): CellValue => valuesOn([DIVIDING], [formula])[0] ?? null;
+
+/** How many times `name` is called while `formula` is calculated. */
+function callsOf(name: string, formula: string): number {
+  const definition = functionRegistry.get(name);
+  assert.ok(definition);
+  const calls: number[] = [];
+  functionRegistry.register({ ...definition, handler: (args, context) => (calls.push(1), definition.handler(args, context)) });
+  try {
+    answer(formula);
+  } finally {
+    functionRegistry.register(definition);
+  }
+  return calls.length;
+}
 
 const [FIRST_DRAW = 0, SECOND_DRAW = 0] = String(answer('=RAND()&"|"&RAND()')).split("|").map(Number);
 const BETWEEN = (FIRST_DRAW + SECOND_DRAW) / 2;
@@ -17,6 +34,11 @@ const BETWEEN = (FIRST_DRAW + SECOND_DRAW) / 2;
 function choiceByFirstDraw(taken: string, other: string): string {
   const firstIsAbove = FIRST_DRAW > SECOND_DRAW;
   return `IF(RAND()${firstIsAbove ? ">" : "<"}${BETWEEN},${taken},${other})`;
+}
+
+/** The same choice, its draw bound by a LET inside the argument. */
+function boundChoiceByFirstDraw(taken: string, other: string): string {
+  return `LET(z,RAND(),IF(z${FIRST_DRAW > SECOND_DRAW ? ">" : "<"}${BETWEEN},${taken},${other}))`;
 }
 
 // Each call: `%T` the drawing table, `%O` the drawing option written after it; the table the first draw takes is
@@ -46,12 +68,49 @@ describe("a lookup's drawing table and a later drawing option", () => {
     });
   });
 
+  it("are drawn in written order with the table's draw bound inside it", () => {
+    CALLS.forEach(([call, taken, other, option]) => {
+      const table = boundChoiceByFirstDraw(taken, other);
+      assert.equal(answer(written(call, table, option)), answer(boundByLet(call, table, option)), call);
+    });
+  });
+
+  it("leave XMATCH's two modes in written order", () => {
+    const modes = "XMATCH(1,{1;1},RAND(),IF(RAND()<0.5,1,-1))";
+    const bound = "LET(a,RAND(),b,IF(RAND()<0.5,1,-1),XMATCH(1,{1;1},a,b))";
+    assert.equal(answer(`=${modes}&"|"&RAND()`), answer(`=${bound}&"|"&RAND()`));
+  });
+
   it("take the first draw for the table when no option draws", () => {
     assert.equal(answer(written("MATCH(ABS(1),%T,0)", choiceByFirstDraw("{1;2}", "{2;1}"), "")), `1|${String(SECOND_DRAW)}`);
     assert.equal(answer(written("XMATCH(ABS(1),%T)", choiceByFirstDraw("{1;2}", "{2;1}"), "")), `1|${String(SECOND_DRAW)}`);
   });
 
-  it("leave a table that draws nothing to its own reading", () => {
-    assert.equal(answer(written("MATCH(ABS(1),%T,%O)", "SORT({2;1})", "0*RAND()")), `1|${String(SECOND_DRAW)}`);
+  it("read a table once, whether it draws or not", () => {
+    ["MATCH(ABS(1),%T,%O)", "XMATCH(ABS(1),%T,%O)"].forEach((call) => {
+      assert.equal(callsOf("SORT", written(call, "SORT({2;1})", "0")), 1, call);
+      assert.equal(callsOf("SORT", written(call, "SORT(IF(RAND()<2,{2;1}))", "0*RAND()")), 1, call);
+    });
+    assert.equal(callsOf("SORT", written("VLOOKUP(ABS(1),%T,%O,FALSE)", "SORT(IF(RAND()<2,{2;1}))", "1+0*RAND()")), 1);
+  });
+});
+
+// Each answers as before the table was read at its place: an option's error is still answered ahead of the table's,
+// and a table that fails is raised only where the lookup reads it.
+const ERRORS: readonly (readonly [string, string])[] = [
+  ["MATCH(ABS(1),IF(RAND(1)<1,NA(),{1;2}),1/0)", "#DIV/0!"],
+  ["MATCH(ABS(1),IF(RAND()<1,NA(),{1;2}),1/0)", "#DIV/0!"],
+  ["MATCH(ABS(1),IF(RAND()<1,NA(),{1;2}),D!A1)", "#REF!"],
+  ["XMATCH(ABS(1),IF(RAND(1)<1,NA(),{1;2}),1/0)", "#DIV/0!"],
+  ["XMATCH(ABS(1),IF(RAND()<1,NA(),{1;2}),D!A1)", "#DIV/0!"],
+  ["VLOOKUP(ABS(1),IF(RAND(1)<1,NA(),{1;2}),1/0)", "#DIV/0!"],
+  ["VLOOKUP(ABS(1),IF(RAND()<1,NA(),{1,2}),D!A1)", "#N/A"],
+  ["HLOOKUP(ABS(1),IF(RAND(1)<1,NA(),{1;2}),1/0)", "#DIV/0!"],
+  ["HLOOKUP(ABS(1),IF(RAND()<1,NA(),{1,2}),D!A1)", "#N/A"],
+];
+
+describe("a lookup's drawing table read at its place", () => {
+  it("keeps the error the call answers", () => {
+    ERRORS.forEach(([call, error]) => assert.equal(answer(`=${call}`), error, call));
   });
 });

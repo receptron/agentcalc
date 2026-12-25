@@ -10,23 +10,27 @@ the lookup value is no call; with a call there (`ABS(1)`), or for XMATCH at all,
 
 ## Change
 
-- `functions/drawnArgumentOrder.ts`: `drawnArgumentReading` reads an argument the evaluator keeps as a draw for the
-  call (`drawnArgumentKeys`, the same rule the evaluator's readers keep by) through the context's keeping reader, so
-  its first reading is the draw every later reading takes. An argument the call does not keep is left alone: reading it
-  ahead would draw it once more.
-- `lookup.ts` `writtenValues`: in its left-to-right pass over the arguments after the lookup value, a table argument
-  (not written in place) is read there, so MATCH, VLOOKUP and HLOOKUP draw in written order. Errors keep their
-  precedence: a failure read there is kept and raised where the table was read before.
-- `xlookup.ts` `xmatchHandler`: reads the kept drawing arguments in written order after the lookup value, ahead of its
-  modes. XLOOKUP already reads its arrays' shapes before its modes.
+- `functions/drawnArgumentOrder.ts` `tableReadInPlace`: when the table argument is a table a call answers that may
+  answer anew (a draw, a workbook function, a draw handed to a helper), it is read at its place through the
+  called-table reader, the one the lookups read such a table through, and the context answers the lookup's later
+  reading of that text with this one reading; a failure it threw is thrown again there, so the error a call answers
+  is unchanged. Any other table is left to the lookup's own reading.
+- `lookup.ts`: MATCH, VLOOKUP and HLOOKUP read their lookup value, then take that context for everything after it.
+- `xlookup.ts` `xmatchHandler`: the same, ahead of its modes. XLOOKUP already reads its arrays' shapes before its modes.
+
+A first version read only the arguments the evaluator keeps as draws (`drawnArgumentKeys`); a table drawing through
+a LET of its own is not kept there, and reading kept options ahead could put them before an unkept one (review round 1).
 
 ## Left out
 
 - A later argument holding a drawing `INDEX` call is drawn ahead of the call by another route, for SMALL and INDEX as
   well as the lookups: #659.
+- A lookup answering an earlier argument's error calculates nothing after it, so draws there are not taken where `LET`
+  takes them: #665.
 
 ## Verification
 
-- `tests/engine/test_lookupDrawOrder.ts`: MATCH, VLOOKUP, HLOOKUP and XMATCH with a drawing table and each drawing
-  option, against the LET form; every row is red on main's source.
-- A call drawing nothing takes no new reading: `drawnArgumentKeys` is empty and the reading does nothing.
+- `tests/engine/test_lookupDrawOrder.ts`: MATCH, VLOOKUP, HLOOKUP and XMATCH with a drawing table (a choice, and a
+  choice bound by a LET inside it) and each drawing option, against the LET form, red on main's source; XMATCH's two
+  modes stay in order; the table call is read once, drawing or not; the errors main answers where an option's error
+  and the table's compete, or the table fails to calculate.
