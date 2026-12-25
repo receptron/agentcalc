@@ -6,13 +6,17 @@
 import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { closingBracket } from "./referenceCalls";
+import { isLoneLiteral } from "./stringLiterals";
 
 const CALLED = /^[A-Z_][\w.]*\(/i;
-const LITERAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"(?:[^"]|"")*"|)$/i;
+const NUMBER_OR_LOGICAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|)$/i;
+
+/** A number, logical value or text literal, in the evaluator's form (`"a\"b"`), or an argument left out. */
+const isLiteral = (arg: string): boolean => NUMBER_OR_LOGICAL.test(arg) || (arg.startsWith('"') && isLoneLiteral(arg));
 
 export function hasLiteralArgumentsOnly(call: string): boolean {
   const written = call.trim();
   const open = written.indexOf("(");
   if (!CALLED.test(written) || closingBracket(blankedLiterals(written), open) !== written.length - 1) return false;
-  return parseFunctionArgs(written.slice(open + 1, -1)).every((arg) => LITERAL.test(arg.trim()));
+  return parseFunctionArgs(written.slice(open + 1, -1)).every((arg) => isLiteral(arg.trim()));
 }
