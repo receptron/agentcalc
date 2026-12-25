@@ -37,6 +37,11 @@ describe("the issue's formulas", () => {
     assert.equal(below("=SUM(LET(x,OFFSET(A1,1,0,3,1),x))"), 9);
   });
 
+  it("read the reference a choice decided by a draw answers, its condition decided once", () => {
+    assert.equal(below("=LET(x,IF(RAND()<2,A3,5),ISREF(x))"), true);
+    assert.equal(below("=LET(x,IF(RAND()<2,A3,5),x)"), 3);
+  });
+
   it("read an empty cell a bound call answers as empty", () => {
     assert.equal(below('=LET(x,LET(y,C1,y),x)&"!"'), "!");
     assert.equal(below("=COUNTA(LET(x,LET(y,IF(TRUE,B2),y),x))"), 0);
@@ -52,9 +57,8 @@ describe("what stays a value", () => {
     assert.equal(below("=LET(x,IF(TRUE,(A1,B1)),AREAS(x))"), 2);
   });
 
-  it("a call holding a draw, so its condition is decided once", () => {
-    assert.equal(below("=LET(x,IF(RAND()<2,A3,5),ISREF(x))"), false);
-    assert.equal(below("=LET(x,IF(RAND()<2,A3,5),x)"), 3);
+  it("a call whose branch holds a draw", () => {
+    assert.equal(below("=LET(x,IF(TRUE,A3,RAND()),ISREF(x))"), false);
   });
 });
 
