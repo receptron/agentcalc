@@ -207,6 +207,37 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     });
   });
 
+  it("answers a full-rank block whose rounded determinant is tiny exactly", () => {
+    const tiny = 2 ** -25;
+    const rows = [
+      [tiny, 1, 1],
+      [-tiny, 1, 1],
+      [2, 0, 1],
+      [0, 0, 1],
+    ];
+    const f = spilledBeside('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc0")', rows).find((row) => row[0] === "F-statistic")?.[1];
+    assert.equal(f, 1);
+  });
+
+  it("answers #NUM! for a Wald test whose scores are parallel", () => {
+    const rows = Array.from({ length: PARALLEL_REPEATS }, () => PARALLEL_ROWS).flat();
+    const end = rows.length;
+    const fStatistic = (cells: (string | number)[][], formula: string): unknown => spilledBeside(formula, cells).find((row) => row[0] === "F-statistic")?.[1];
+    ['"hc0"', '"HAC:0"'].forEach((rule) => assert.equal(fStatistic(rows, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,${rule})`), "#NUM!", rule));
+    const far = rows.map((row) => row.map((value) => value * FAR_SCALE));
+    assert.equal(fStatistic(far, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,"hc0")`), "#NUM!", "past the plain range");
+  });
+
+  it("reads a long design whose values do not fit one argument list", () => {
+    const residuals = Array.from({ length: LONG_COUNT }, (_, at) => (at % 2 === 0 ? 1 : -1));
+    near(firstVariance(robustCovariance([ones(LONG_COUNT)], residuals, false, "hc0")), 1 / LONG_COUNT, "HC0");
+    const groups = residuals.map((residual) => (residual > 0 ? 0 : 1));
+    const rule: ScoreRule = { kind: "cluster", groups, count: 2, corrected: false };
+    near(firstVariance(scoreCovariance([ones(LONG_COUNT)], residuals, false, rule)), TWO_CLUSTER_VARIANCE, "two clusters");
+  });
+});
+
+describe("a finite-sample factor taken into the exact variance before it rounds (#666)", () => {
   it("scales the covariance the Wald test reads, and the exact scores' factor, with the covariance itself", () => {
     const rule: ScoreRule = { kind: "hac", maxLags: 0, corrected: false };
     const [design, residuals] = [[[1, 2, 3, 4]], [1, -1, 2, -2]];
@@ -239,34 +270,5 @@ describe("the Wald test's full-rank and parallel blocks (#525)", () => {
     ];
     const [, , treated] = spilledBeside("=DID(A1:A8,B1:B8,C1:C8,,D1:D8)", didRows);
     assert.equal(treated?.[2], Math.sqrt(Number.MIN_VALUE));
-  });
-
-  it("answers a full-rank block whose rounded determinant is tiny exactly", () => {
-    const tiny = 2 ** -25;
-    const rows = [
-      [tiny, 1, 1],
-      [-tiny, 1, 1],
-      [2, 0, 1],
-      [0, 0, 1],
-    ];
-    const f = spilledBeside('=OLS(A1:A4,B1:C4,FALSE,FALSE,"hc0")', rows).find((row) => row[0] === "F-statistic")?.[1];
-    assert.equal(f, 1);
-  });
-
-  it("answers #NUM! for a Wald test whose scores are parallel", () => {
-    const rows = Array.from({ length: PARALLEL_REPEATS }, () => PARALLEL_ROWS).flat();
-    const end = rows.length;
-    const fStatistic = (cells: (string | number)[][], formula: string): unknown => spilledBeside(formula, cells).find((row) => row[0] === "F-statistic")?.[1];
-    ['"hc0"', '"HAC:0"'].forEach((rule) => assert.equal(fStatistic(rows, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,${rule})`), "#NUM!", rule));
-    const far = rows.map((row) => row.map((value) => value * FAR_SCALE));
-    assert.equal(fStatistic(far, `=OLS(A1:A${end},B1:C${end},FALSE,FALSE,"hc0")`), "#NUM!", "past the plain range");
-  });
-
-  it("reads a long design whose values do not fit one argument list", () => {
-    const residuals = Array.from({ length: LONG_COUNT }, (_, at) => (at % 2 === 0 ? 1 : -1));
-    near(firstVariance(robustCovariance([ones(LONG_COUNT)], residuals, false, "hc0")), 1 / LONG_COUNT, "HC0");
-    const groups = residuals.map((residual) => (residual > 0 ? 0 : 1));
-    const rule: ScoreRule = { kind: "cluster", groups, count: 2, corrected: false };
-    near(firstVariance(scoreCovariance([ones(LONG_COUNT)], residuals, false, rule)), TWO_CLUSTER_VARIANCE, "two clusters");
   });
 });
