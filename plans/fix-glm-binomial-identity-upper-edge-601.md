@@ -21,7 +21,8 @@ Following Codex's design consult on #601:
   many standard errors). `successCoefficients` maps the failures' coefficients back: the constant column's 1/entry, carried to twice the doubles' digits, less its coefficient and rounded once, every other negated.
 - A reflected constant-only fit takes its coefficient from the count totals, Σs/(ΣT·entry), in exact rational arithmetic (`exactRational`), and
   rounded once (`constantOnlyCoefficient`): mapped back from the failures' it would be rounded twice (Codex's C-bis
-  decision on round 6).
+  decision on round 6). The guarantee is for the coefficient in the scaled column's units; restoring a column's
+  units rounds again when the result is subnormal, as on main for every scaled-design fitter (#692).
 - `glm.ts` fits the chosen side for binomial + identity, takes the summary rows from that fit (log-likelihood,
   deviance and Pearson χ² are the same either way), and maps only the coefficients; the covariance is unchanged by
   the reflection, and z, p and the intervals are recomputed from the mapped coefficients.

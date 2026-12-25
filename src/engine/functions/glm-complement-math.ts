@@ -49,9 +49,8 @@ export const successCoefficients = (failureCoefficients: readonly number[], { co
 // 1/entry carried to twice the doubles' digits, so a coefficient near it keeps its difference and rounds once.
 const reciprocalLess = (entry: number, coefficient: number): number => ddValue(ddAdd(ddDivideBy(ddOf(1), entry), ddOf(-coefficient)));
 
-/** A constant-only fit's coefficient from its count totals, Σs / (ΣT·entry) in exact rational arithmetic and rounded
- *  once: mapped back from the failures' it would be rounded twice, once in the failure share and once in 1/entry less
- *  it. */
+/** A constant-only fit's coefficient from its count totals, Σs / (ΣT·entry) exactly, rounded once in the scaled
+ *  column's units: mapped back from the failures' it would round in the failure share and again in 1/entry less it. */
 export function constantOnlyCoefficient(successes: readonly number[], trials: readonly number[], entry: number): number {
   const total = (values: readonly number[]): bigint => values.reduce((sum, value) => sum + unitsOf(value), 0n);
   const [successUnits, trialUnits] = [total(successes), total(successes.map((_, row) => trials[row] ?? 1))];
