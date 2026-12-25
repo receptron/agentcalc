@@ -163,7 +163,8 @@ const ROUNDING = Number.EPSILON;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
- *  of that keeps its precision it is the answer, bit for bit. Where one overflows, loses bits to a product rounded
+ *  of that keeps its precision, each coefficient within the limit of a finite exact one stands bit for bit, and any
+ *  other takes the exact one (keptOrExact), where the exact series can be formed. Where one overflows, loses bits to a product rounded
  *  below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes (r + 1 keeps
  *  none of a tiny r's digits), the whole series is worked exactly from the doubles given and p_0, and each coefficient
  *  rounded once: rounding before such a loss can also have cancelled away an earlier coefficient's digits. A start whose
@@ -178,10 +179,19 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   // Every plain coefficient is a multiple of p_0, so a p_0 lost to 0 would answer 0 for each, representable or not.
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
-  if (!plain.lost) return plain.series;
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
-  return exactlyWorkable ? exactPowerSeries(a, r) : plain.series;
+  if (!exactlyWorkable) return plain.series;
+  return plain.lost ? exactPowerSeries(a, r) : keptOrExact(plain.series, exactPowerSeries(a, r));
 }
+
+/** Each plain coefficient where the exact one is finite and the plain one within the limit of it, else the exact one.
+ *  Miller's weights carry both signs, so a step can cancel terms far larger than its answer, and each cancellation
+ *  carries the errors of the steps it reads; checking against the exact series bounds what no estimate of that did. */
+const keptOrExact = (plain: Series, exact: Series): Series =>
+  plain.map((value, k) => {
+    const reference = at(exact, k);
+    return Number.isFinite(reference) && Math.abs(value - reference) / SCALED_ERROR_LIMIT <= Math.abs(reference) ? value : reference;
+  });
 
 // 2^SMALLEST_EXPONENT is half the smallest double: a value below it rounds to 0.
 const SMALLEST_EXPONENT = -1075;
