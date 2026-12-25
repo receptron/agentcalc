@@ -4,14 +4,15 @@ import { hasLiteralArgumentsOnly } from "../../src/engine/literalArgumentsCall.t
 import { internalLiterals } from "../../src/engine/stringLiterals.ts";
 
 describe("hasLiteralArgumentsOnly", () => {
-  it("is a call whose every argument is a number, logical or text literal, or left out", () => {
-    ["RANDARRAY(1,1)", "RANDARRAY()", " SEQUENCE(1) ", "SEQUENCE(1,1,-2.5,1E3)", "RANDARRAY(1,1,0,1,TRUE)", 'TEXTSPLIT("a,b",",")', "RANDARRAY(1,,1)"].forEach(
-      (call) => assert.equal(hasLiteralArgumentsOnly(call), true, call),
+  it("is a call whose every argument is a number or logical literal, or left out", () => {
+    ["RANDARRAY(1,1)", "RANDARRAY()", " SEQUENCE(1) ", "SEQUENCE(1,1,-2.5,1E3)", "RANDARRAY(1,1,0,1,TRUE)", "RANDARRAY(1,,1)"].forEach((call) =>
+      assert.equal(hasLiteralArgumentsOnly(call), true, call),
     );
   });
-  it("reads text in the evaluator's form, a quote within it included", () => {
-    assert.equal(hasLiteralArgumentsOnly(internalLiterals('TEXTSPLIT("a""b",";")')), true);
-    assert.equal(hasLiteralArgumentsOnly(internalLiterals('TEXTSPLIT("a""b"&A1,";")')), false);
+  it("refuses text, well formed or not, whatever its quotes", () => {
+    ['TEXTSPLIT("a""b",";")', 'TEXTSPLIT("a,b",",")', 'F(")', 'F("a"")', 'TEXTSPLIT("a""b"&A1,";")'].forEach((call) =>
+      assert.equal(hasLiteralArgumentsOnly(internalLiterals(call)), false, call),
+    );
   });
   it("is no call with a reference, array, name, call or operator in an argument, and no other text", () => {
     [

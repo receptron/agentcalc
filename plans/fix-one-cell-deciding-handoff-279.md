@@ -15,10 +15,12 @@ The decision's own extra draw, the second, is #279's. The third is #228's.
 ## Change
 
 - `decidingOperands.ts`: a call operand, or a whole deciding argument, answering a one-cell table is noted too when the
-  call is written with literal arguments only (`literalArgumentsCall.ts`). Such a call is lifted over nothing, so it
+  call is written with number and logical literals only, or arguments left out (`literalArgumentsCall.ts`). Such a
+  call is lifted over nothing, so it
   answers alike whether a one-cell table's shape is kept (the decision) or not (the taker's scalar read). A call with a
   reference, array or call in an argument can differ: kept shape lifts `SEQUENCE({2})` to one cell, a scalar read
-  answers two rows.
+  answers two rows. That rule is written as what is permitted: text arguments are refused too, which costs a one-cell
+  `TEXTSPLIT` a second calculation but never an answer, so no quoting form can slip through.
 - `arrayEvaluation.ts`: an operand's value is noted as its call answered it, a one-cell array as that table
   (`OperandTable.value` holds it collapsed to its one value, `isArray` says it was a table), so the call taken element
   by element reads the handed value with the shape it would have calculated.
