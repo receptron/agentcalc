@@ -87,6 +87,17 @@ const UNCHANGED: [string, number[]][] = [
   // A kept normal value off its bound is read through the bound, so a power of it is not off by the power's multiple.
   ["=TAYLOR(LAMBDA(x,((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520)^8*((1-2^(-38))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)", [0, 1]],
   ["=TAYLOR(LAMBDA(x,POWER((1+2^(-41))*2^(-520)*2^(-520)*2^520*2^520,8)*((1-2^(-38))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)", [0, 1]],
+  // A coefficient reading a lost quotient only through a zero weight keeps the plain rounding its twin cancels.
+  [
+    "=TAYLOR(LAMBDA(x,(2^100+2^(-540)*x^2+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
+    [0, 0, 7.044203657368268e-133, 0, 0, 5.556896915114802e-163, 8.673617379884035e-19],
+  ],
+  [
+    "=TAYLOR(LAMBDA(x,POWER(2^100+2^(-540)*x^2+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6,2)-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,6)",
+    [0, 0, 7.044203657368268e-133, 0, 0, 5.556896915114802e-163, 8.673617379884035e-19],
+  ],
+  // A power's 0 whose weighted term past the doubles meets a 0 is still its own cancellation.
+  ["=TAYLOR(LAMBDA(x,(0.5+1E308*x^2)^2*(1+0.1*x-4E307*x^3)),0,3)", [0.25, 0.025, 1e308, 1.2474001934592e291]],
   // Coefficients before a power's first lost quotient keep the plain rounding their twin cancels.
   [
     "=TAYLOR(LAMBDA(x,(2^100+(1+2^(-27))*x^3+2^(-540)*x^4-(1+2^(-26))*2^(-101)*x^6)^2-(2^100+(1+2^(-27))*x^3-(1+2^(-26))*2^(-101)*x^6)^2+x^6*2^(-60)),0,8)",
@@ -168,6 +179,9 @@ const UNCHANGED: [string, number[]][] = [
 const REFUSED = [
   // The bound of a power of a power leaves the range the bounded series carry.
   "=TAYLOR(LAMBDA(x,(x^64)^64),1E-200,1)",
+  // A kept value its bound shows off by a few ulps is read through its bound, which nested powers widen past the limit.
+  "=TAYLOR(LAMBDA(x,(((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520)^64)^64*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
+  "=TAYLOR(LAMBDA(x,POWER(POWER((1+2^(-49))*2^(-520)*2^(-520)*2^520*2^520,64),64)*((1-2^(-37))*2^(-520)*2^(-520)*2^520*2^520)*x),0,1)",
   "=TAYLOR(LAMBDA(x,x*x/x),1E-200,2)",
   "=TAYLOR(LAMBDA(x,x^2/x),1E-200,2)",
   "=TAYLOR(LAMBDA(x,(x*x)/(x+x^2)),1E-200,2)",

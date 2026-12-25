@@ -27,20 +27,22 @@ the plain one, carried as exact. A tainted one is #NUM! where its bound cannot v
 or within half the smallest subnormal of 0); the bound rounded once where the bound shows the plain value off (farther
 than 2^−40 of itself, or half a grid step below the normals, from every value it allows); and its plain value
 otherwise. A tainted coefficient is trusted only where it is normal and its bound does not show it off by more than
-ordinary rounding (2^−48), or where it is exactly its bound; any other is read through its bound by later operations,
+its own rounding (one ulp), or where it is exactly its bound; any other is read through its bound by later operations,
 so a power cannot lift what a kept value lost. The power recurrence itself (`plainPower`) takes its exact route where a
-step's quotient by k·a₀ rounds below the normal doubles, by the same rule: from that step on, a coefficient takes the
-exact value only where its plain value lies more than 2^−40 (below the normals, one step of their grid) from it; every
-other coefficient, and every one before that step, keeps its plain rounding, so a sibling worked plainly still cancels
-it.
+step's quotient by k·a₀ rounds below the normal doubles, by the same rule: a coefficient that is such a quotient or
+reads one, through a term whose weight and base coefficient are nonzero, takes the exact value only where its plain
+value lies more than 2^−40 (below the normals, one step of their grid) from it; every other coefficient keeps its plain
+rounding, so a sibling worked plainly still cancels it. The guard's test of a power's 0 as its own cancellation reads
+the same terms, and sums the step leaving out each term whose earlier coefficient is 0, so a weighted term past the
+doubles that a 0 multiplies does not make it NaN.
 
 Products and quotients skip their per-term check where the smallest nonzero coefficients of the two series multiply to
 a normal double; a power's step products (whole exponent) where the smallest nonzero base coefficient is normal and
 times the smallest nonzero power coefficient stays normal; a power from a start of 0 skips replaying its squaring where
 n times the base's finest binary place is at least the smallest normal exponent, since every product the squaring forms
 is a multiple of that power of 2; and a power's 0 whose every step term reads a 0 is its own cancellation without
-summing the step. Each skip answers as the full check does: the pre-skip and skipped code agree bit for bit on the
-generated formulas run beside each other.
+summing the step. Each skip answers as the full check does: with every skip turned off, the code answers bit for bit
+as with them on, over generated formulas run beside each other.
 
 taylor-mode.ts runs every node's plain answer through this guard (`rangeGuard`): negation and an IF's picked arm take
 their operand's view; a power qualifies where the evaluator's `settled` predicate proves its exponent constant; any other

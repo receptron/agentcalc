@@ -146,8 +146,8 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   if (p0 === 0 && workable) return mayReachDoubles(a, r) ? exactPowerSeries(a, r) : a.map(() => 0);
   const plain = plainPower(a, r, p0);
   if (plain.lost === "none") return plain.series;
-  // Coefficients before the first lost quotient never read it, so they stay as the plain recurrence formed them.
-  const stands = (k: number, value: number): boolean => k < plain.firstLost || plainStands(at(plain.series, k), value);
+  // A coefficient that reads no lost quotient through a weighted term stays as the plain recurrence formed it.
+  const stands = (k: number, value: number): boolean => plain.readsLost[k] !== true || plainStands(at(plain.series, k), value);
   const exactlyWorkable = (isNormal(p0) || startPowerIsExact(at(a, 0), r)) && workable;
   if (!exactlyWorkable) return plain.series;
   const exactValues = exactPowerSeries(a, r);
@@ -179,16 +179,17 @@ function mayReachDoubles(a: Series, r: number): boolean {
 
 /** The plain recurrence, and what it lost: "whole" where a step left the range, lost bits to a product below the normal
  *  numbers or lost a weight; "quotient" where the only loss is a quotient by k·a_0 rounded inexactly below them. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; lost: "none" | "quotient" | "whole"; firstLost: number } {
+function plainPower(a: Series, r: number, p0: number): { series: Series; lost: "none" | "quotient" | "whole"; readsLost: readonly boolean[] } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const sums = steps.map((_, k) => (k === 0 ? 0 : powerStepSum(a, steps, k, r)));
   const inRange = (k: number): boolean => Number.isFinite(at(sums, k)) && Number.isFinite(k * at(a, 0));
   // Weights are judged only where every step kept its range: past one that did not, sums may not be numbers.
-  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, lost: "whole", firstLost: 0 };
-  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, lost: "whole", firstLost: 0 };
-  const firstLost = orders.find((k) => inexactQuotientBelowNormal(at(sums, k), k * at(a, 0)));
-  return firstLost === undefined ? { series: steps, lost: "none", firstLost: a.length } : { series: steps, lost: "quotient", firstLost };
+  if (!orders.every((k) => inRange(k) && !lostBitsBelowNormal(a, steps, k, r))) return { series: steps, lost: "whole", readsLost: [] };
+  if (!orders.every((k) => weightsKeepPrecision(a, steps, k, r))) return { series: steps, lost: "whole", readsLost: [] };
+  const lostHere = steps.map((_, k) => k > 0 && inexactQuotientBelowNormal(at(sums, k), k * at(a, 0)));
+  if (!lostHere.includes(true)) return { series: steps, lost: "none", readsLost: [] };
+  return { series: steps, lost: "quotient", readsLost: readingLost(a, r, lostHere) };
 }
 
 /** The smallest nonzero magnitude in a series, Infinity where it has none. */
@@ -198,6 +199,21 @@ export const smallestMagnitude = (series: readonly number[]): number => Math.min
  *  1, so each product is at least the smallest nonzero |a_j|, and that times the smallest nonzero |p_i|. */
 const stepProductsStayNormal = (a: Series, p: readonly number[], r: number): boolean =>
   Number.isInteger(r) && smallestMagnitude(a) >= SMALLEST_NORMAL && smallestMagnitude(a) * smallestMagnitude(p) >= SMALLEST_NORMAL;
+
+/** Per coefficient of a^r, whether it is a lost quotient or reads one, through a term whose weight and a_j are nonzero. */
+function readingLost(a: Series, r: number, lostHere: readonly boolean[]): boolean[] {
+  const reads: boolean[] = [];
+  lostHere.forEach((lost, k) => {
+    const readsLostTerm = (j: number): boolean => shiftedWeight(r, j, k) !== 0 && at(a, j) !== 0 && reads[k - j] === true;
+    reads.push(lost || indices(k).some((i) => readsLostTerm(i + 1)));
+  });
+  return reads;
+}
+
+/** a_k's step sum with each term whose earlier coefficient is 0 left out, so a weighted term past the doubles that a 0
+ *  multiplies does not make it NaN; it equals powerStepSum wherever that is a number. */
+export const powerStepSumOverNonzero = (a: Series, p: readonly number[], k: number, r: number): number =>
+  sum(1, k, (j) => (at(p, k - j) === 0 ? 0 : shiftedWeight(r, j, k) * at(a, j) * at(p, k - j)));
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
@@ -227,7 +243,7 @@ function inexactQuotientBelowNormal(s: number, d: number): boolean {
 }
 
 /** The weight r·j + (j − k) as the plain recurrence forms it. */
-const shiftedWeight = (r: number, j: number, k: number): number => (r + 1) * j - k;
+export const shiftedWeight = (r: number, j: number, k: number): number => (r + 1) * j - k;
 
 // Dekker's product is exact for operands inside this range (double-double-math.ts), and 0.
 const EXACT_PRODUCT_RANGE = 2 ** 500;

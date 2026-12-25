@@ -11,7 +11,15 @@ import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { boundedStep, exact, withinLimit, type Bounded } from "./rangeKeptRecurrence";
 import { plainValue } from "./scaledNumber";
 import { finestBinaryPlace } from "./doubleBits";
-import { constantSeries, lostBitsBelowNormal, multiplySeries, powerStepSum, smallestMagnitude, type Series } from "./taylor-series-math";
+import {
+  constantSeries,
+  lostBitsBelowNormal,
+  multiplySeries,
+  powerStepSumOverNonzero,
+  shiftedWeight,
+  smallestMagnitude,
+  type Series,
+} from "./taylor-series-math";
 
 export type BoundedSeries = readonly Bounded[];
 
@@ -40,8 +48,8 @@ const HALF_SMALLEST_POWER = -1075;
 const ROUNDING = Number.EPSILON;
 // A normal plain coefficient is replaced only where the bound shows it farther than this, relatively, from the truth.
 const PLAIN_KEPT_LIMIT = 2 ** -40;
-// A kept normal value its bound shows farther than this, relatively, from the truth is not read as exact.
-const TRUSTED_LIMIT = 2 ** -48;
+// A kept normal value its bound shows off by more than its own rounding, relatively, is not read as exact: a power lifts it.
+const TRUSTED_LIMIT = Number.EPSILON;
 // The reciprocal's bound is worked in rounded arithmetic; this keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
 
@@ -271,15 +279,16 @@ function squaringLosses(base: Series, n: number): PlainPower {
 
 /** Per coefficient of base^n from a nonzero start, whether it is read exactly: a nonzero one, or a 0 that is the plain
  *  route's own cancellation, past p₀ (a nonzero a₀^n), where its step formed every product without losing bits below
- *  the normal doubles, summed them to exactly 0 and read only earlier coefficients themselves read exactly. */
+ *  the normal doubles, summed them to exactly 0 and read, through terms of nonzero weight, only earlier coefficients
+ *  themselves read exactly. */
 function exactlyReadPower(base: Series, power: Series, n: number): boolean[] {
   const support = indices(base.length).filter((j) => j > 0 && plainAt(base, j) !== 0);
   const read: boolean[] = [];
   power.forEach((value, k) => {
-    const reading = support.filter((j) => j <= k);
+    const reading = support.filter((j) => j <= k && shiftedWeight(n, j, k) !== 0);
     // A step whose every term reads a 0 sums exactly to 0: its whole weights lose nothing below the normal doubles.
     const sumsToZero = (): boolean =>
-      reading.every((j) => plainAt(power, k - j) === 0) || (!lostBitsBelowNormal(base, power, k, n) && powerStepSum(base, power, k, n) === 0);
+      reading.every((j) => plainAt(power, k - j) === 0) || (!lostBitsBelowNormal(base, power, k, n) && powerStepSumOverNonzero(base, power, k, n) === 0);
     const cancelled = (): boolean => k > 0 && reading.every((j) => read[k - j] === true) && sumsToZero();
     read.push(value !== 0 || cancelled());
   });
