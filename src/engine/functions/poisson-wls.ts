@@ -6,6 +6,10 @@
  */
 
 import { isRangeNumber } from "../numericCoercion";
+import { DEFAULT_ALPHA } from "./glm-families";
+import { fitGlm } from "./glm-math";
+import { glmModel } from "./glm-model";
+import { losslessNearOneExponent } from "./pairScale";
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -14,7 +18,7 @@ import { isOversizedTable, type TableRead } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { choiceAt, olsData, type OlsData } from "./ols";
 import { olsSummary, withoutHeader } from "./ols-math";
-import { fitPoisson, isCountOutcome, poissonRows } from "./poisson-math";
+import { isCountOutcome, poissonRows } from "./poisson-math";
 import { asRegressionFailure } from "./regressionFailure";
 import type { CovarianceChoice } from "./robust-covariance-args";
 import { booleanArg, type Read } from "./table-args";
@@ -29,6 +33,9 @@ export const shown = (table: CellValue[][], summary: boolean, rows: number): Cel
 
 export const coefficientCount = ({ names, withConstant }: OlsData): number => names.length + (withConstant ? 1 : 0);
 
+// GLM's Poisson fit, so the two answer alike; the negative binomial's alpha is not read.
+const POISSON_MODEL = glmModel("poisson", "log", DEFAULT_ALPHA);
+
 // POISSON.REG(known_y, [known_x], [const], [has_header], [summary])
 const poissonHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 3);
@@ -36,8 +43,8 @@ const poissonHandler: FunctionHandler = (args, context) => {
   const summary = summaryArg(args, context, 4);
   if (isSpreadsheetErrorValue(summary)) return summary;
   if (!isCountOutcome(read.data.ys)) return NUM_ERROR;
-  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant);
-  const fit = fitPoisson(data);
+  const { data, exponents } = logitDesign(read.data.ys, read.data.columns, read.withConstant, losslessNearOneExponent);
+  const fit = fitGlm({ ...data, weights: data.ys.map(() => 1) }, POISSON_MODEL);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, poissonRows(data, fit));
   return shown(table, summary, coefficientCount(read));

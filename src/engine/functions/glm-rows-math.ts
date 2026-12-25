@@ -4,7 +4,8 @@
  * sums the outcomes exactly before a mean is subtracted from them: signed outcomes that cancel stay cancelled.
  */
 
-import { exactDot, exactSum } from "./exact-residual-math";
+import { exactDot, exactSum, type Piece } from "./exact-residual-math";
+import { dyadicOf, exactTotal, productOf } from "./dyadic-sum-math";
 
 /** Outcomes, weights and design columns, as GlmData holds them, with how many rows each merged row stands for. */
 export interface MergedRows {
@@ -78,6 +79,65 @@ const mergeableGroups = (ys: readonly number[], weights: readonly number[], grou
     const representable = meanRepresents(ys, weights, group);
     return representable ? [group] : group.map((row) => [row]);
   });
+
+/** Whether a column is nonzero, of one sign, only where a weighted count is 0: the log-likelihood then rises without
+ *  end as its coefficient takes those rows' means to 0, so no count fit exists. */
+export function countsSeparate(ys: readonly number[], weights: readonly number[], column: readonly number[]): boolean {
+  const supported = column.flatMap((x, row) => (x !== 0 && (weights[row] ?? 1) !== 0 ? [row] : []));
+  const [first] = supported;
+  if (first === undefined) return false;
+  const sign = Math.sign(column[first] ?? 0);
+  return supported.every((row) => ys[row] === 0 && (weights[row] ?? 1) > 0 && Math.sign(column[row] ?? 0) === sign);
+}
+
+/** A count fit's rows with each repeated design row merged, and each column's Σ x·w·y over the rows they stand for. */
+export interface CountRows extends MergedRows {
+  outcomeParts: Piece[][];
+}
+
+/** The data with each repeated design row merged into its first, its weight the rows' exact sum (a group whose sum is
+ *  not exact kept apart), and each column's fixed Σ x·w·y kept exactly: the score is then that sum less the merged
+ *  rows' means, summed once, so no outcome is rounded into another before the means are taken from them. */
+export function countRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): CountRows {
+  const groups = rowGroups(design, ys.length).flatMap((group) => (isExactTotal(weights, group) ? [group] : group.map((row) => [row])));
+  const firsts = groups.map((group) => group[0] ?? 0);
+  return {
+    ys: groups.map((group) => groupOutcome(ys, weights, group)),
+    weights: groups.map((group) => exactSum(group.map((row) => weights[row] ?? 1))),
+    design: design.map((column) => firsts.map((row) => column[row] ?? 0)),
+    counts: groups.map((group) => group.length),
+    outcomeParts: design.map((column) => outcomePart(ys, weights, column)),
+  };
+}
+
+/** Σ x·w·y over a column's rows, exactly, as pieces of at most CHUNK_BITS bits each. */
+function outcomePart(ys: readonly number[], weights: readonly number[], column: readonly number[]): Piece[] {
+  const products = column.flatMap((x, row) => {
+    const [y, weight] = [ys[row] ?? 0, weights[row] ?? 1];
+    return x === 0 || y === 0 || weight === 0 ? [] : [productOf(productOf(dyadicOf(x), dyadicOf(weight)), dyadicOf(y))];
+  });
+  const total = exactTotal(products);
+  return dyadicPieces(total.integer < 0n ? -1 : 1, total.integer < 0n ? -total.integer : total.integer, total.power);
+}
+
+// Each piece of an exact sum holds this many bits, so it is a double exactly.
+const CHUNK_BITS = 53;
+const CHUNK_MASK = (1n << BigInt(CHUNK_BITS)) - 1n;
+
+/** sign · magnitude · 2^power as pieces, lowest bits first, whose exact sum is it. */
+function dyadicPieces(sign: number, magnitude: bigint, power: number): Piece[] {
+  if (magnitude === 0n) return [];
+  const low = magnitude & CHUNK_MASK;
+  const rest = dyadicPieces(sign, magnitude >> BigInt(CHUNK_BITS), power + CHUNK_BITS);
+  return low === 0n ? rest : [[sign * Number(low), power], ...rest];
+}
+
+/** Whether a group's weights sum to a finite double exactly. */
+function isExactTotal(weights: readonly number[], group: readonly number[]): boolean {
+  const groupWeights = group.map((row) => weights[row] ?? 1);
+  const total = exactSum(groupWeights);
+  return Number.isFinite(total) && exactSum([total, ...groupWeights.map((weight) => -weight)]) === 0;
+}
 
 /** The data with each repeated design row merged into its first. */
 export function mergedRows(ys: readonly number[], weights: readonly number[], design: readonly (readonly number[])[]): MergedRows {
