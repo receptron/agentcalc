@@ -20,6 +20,9 @@ This is part of the third prerequisite Codex set for PR #586 (counting unseeded 
   calls' resolution, whose every argument that draws or samples (SAMPLE, LHS, RANDOM.DRAW, called or handed by name,
   seeded or not, until #586) is a drawn table at a range place (`rangeArguments.ts` `drawsOnlyInRangeTables`). A call
   lifted over an array key or criterion (`XLOOKUP({1;2},RANDARRAY(0),#REF!)`) is read element by element as on main.
+  A formula the evaluator rewrites before reading it (`ISOMITTED` answered, a function value written, as in
+  `SUMIF(RANDARRAY(0),ISOMITTED(1),#REF!)`) is no longer the cell's formula as written and reads as on main; so does
+  a call that fails before its range scan (a missing sheet probed in a choice).
 - A deferred table is read as LET binds it (`let-lambda.ts` `shapedValueOf`), so a one-cell table whose element is an
   error is read once. A draw anywhere
   else (a lookup key, a criterion, a reference call resolved ahead, a draw handed by name) leaves the call as on main,

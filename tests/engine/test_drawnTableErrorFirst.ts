@@ -54,6 +54,7 @@ describe("a drawn table before a later range error answers as bound by LET", () 
     ["SUMIF(RANDARRAY(0),TRUE,#REF!)", ["#CALC!", 1]],
     ["SUMIF(RANDARRAY(0),1%,#REF!)", ["#CALC!", 1]],
     ["SUMIF(RANDARRAY(0),+1,#REF!)", ["#CALC!", 1]],
+    ["SUMIF(RANDARRAY(0),0,#REF!)", ["#CALC!", 1]],
   ];
   others.forEach(([formula, expected]) => {
     it(formula, () => assert.deepEqual(measured(formula), expected));
@@ -101,6 +102,12 @@ const AS_ON_MAIN: readonly (readonly [string, readonly [unknown, number]])[] = [
   ["XLOOKUP({1;2},RANDARRAY(0),#REF!)", ["#REF!", 0]],
   ["SUMIF(RANDARRAY(0),{1;2},#REF!)", ["#REF!", 0]],
   ["SUMIF(IF(1,RANDARRAY(0),SUM),1,#REF!)", ["#REF!", 0]],
+  // A formula the evaluator rewrites before reading it (ISOMITTED answered, a function value written) is not the cell's
+  // formula as written; a missing sheet fails before the range scan.
+  ["SUMIF(RANDARRAY(0),ISOMITTED(1),#REF!)", ["#REF!", 0]],
+  ["SUMIF(RANDARRAY(ISOMITTED(1)),1,#REF!)", ["#REF!", 0]],
+  ["SUMIF(RANDARRAY(0),(ABS)(1),#REF!)", ["#REF!", 0]],
+  ["SUMIFS(RANDARRAY(0),IF(FALSE,Missing!A1,1),1,#REF!,1)", ["#REF!", 0]],
   ["SUMIF(CHOOSE(1,RANDARRAY(0),SUM),1,#REF!)", ["#REF!", 0]],
   ["SUMIFS(TODAY()/0,RANDARRAY(0),1,#REF!,1)", ["#REF!", 0]],
   ["XLOOKUP(RAND(),RANDARRAY(0),#REF!)", ["#REF!", 1]],
