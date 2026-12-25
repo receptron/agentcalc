@@ -245,10 +245,6 @@ function scopedTrimModeAt(args: string[], index: number, context: EvaluatorConte
 /** A mode left out, empty or a sole reference calculates no call, so it can take nothing and needs no scope. */
 const callsNothing = (mode: string | undefined): boolean => mode === undefined || mode.trim() === "" || isSoleReference(mode.trim());
 
-/** The mode at `index`, read without a scope where it calls nothing: a chain of cells through it costs what it did. */
-const modeAt = (args: string[], index: number, context: EvaluatorContext): TrimMode | SpreadsheetError =>
-  callsNothing(args[index]) ? trimModeAt(args, index, context) : scopedTrimModeAt(args, index, context);
-
 /** Whether the cell at (row, col) of `bounds`' sheet holds something, as the calculator tells it. */
 const filledOn =
   (bounds: RangeBounds, context: EvaluatorContext) =>
@@ -257,7 +253,9 @@ const filledOn =
 
 /** TRIMRANGE's trim modes, rows then columns, or the first error of them. */
 export function trimRangeModes(args: string[], context: EvaluatorContext): [TrimMode, TrimMode] | SpreadsheetError {
-  const [rowMode, colMode] = [modeAt(args, 1, context), modeAt(args, 2, context)];
+  // Chosen here, not in a helper, so a chain of cells through a mode that calls nothing costs no extra frame.
+  const rowMode = callsNothing(args[1]) ? trimModeAt(args, 1, context) : scopedTrimModeAt(args, 1, context);
+  const colMode = callsNothing(args[2]) ? trimModeAt(args, 2, context) : scopedTrimModeAt(args, 2, context);
   if (isSpreadsheetErrorValue(rowMode)) return rowMode;
   return isSpreadsheetErrorValue(colMode) ? colMode : [rowMode, colMode];
 }
