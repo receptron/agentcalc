@@ -7,8 +7,18 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./symbolic-expression";
-import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
+import { childrenOf, mentionsOf, type ArithmeticOperator, type ComparisonOperator, type Expr } from "./symbolic-expression";
+import {
+  addSeries,
+  constantSeries,
+  divideSeries,
+  multiplySeries,
+  negateSeries,
+  subtractSeries,
+  underflowedExpSeries,
+  variableSeries,
+  type Series,
+} from "./taylor-series-math";
 import { isExactPolynomial } from "./taylor-exact-polynomial";
 import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 import { recoveredVariablePower } from "./taylor-variable-power-math";
@@ -37,13 +47,27 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
   const evaluate = (node: Expr): Outcome => {
     const known = memo.get(node.id);
     if (known) return known;
-    const outcome = finite(seriesOf(node, { point, length, evaluate, steady }));
+    const outcome = finite(seriesOf(node, { point, length, evaluate, steady, settled }));
     memo.set(node.id, outcome);
     return outcome;
   };
+  const settled = settledNear(steady, evaluate);
   const answer = evaluate(root);
+  const underflowed = recoveredUnderflow(root, point, evaluate);
+  if (underflowed !== null) return underflowed;
   if (!isSpreadsheetErrorValue(answer)) return answer;
   return recoveredAnswer(root, point, evaluate) ?? recoveredPower(root, point, evaluate) ?? answer;
+}
+
+/** The root EXP's series on the scaled route where its start e^{a_0} is below the normal doubles
+ *  (underflowedExpSeries), under recoveredAnswer's gate; null otherwise. Tried whatever the plain answer, which there is
+ *  a finite series of wrong zeros; only the root, since a later step would lift a coefficient's lost digits. A variable
+ *  power is left out: its EXP reads LN f and a product, which are rounded, as exact. */
+function recoveredUnderflow(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
+  if (root.kind !== "call" || root.name !== "EXP" || !permitsRecovery(root.name, root.args, point)) return null;
+  const args = allSeries(root.args, evaluate);
+  const series = isSpreadsheetErrorValue(args) || args[0] === undefined ? null : underflowedExpSeries(args[0]);
+  return series !== null && series.every(Number.isFinite) ? series : null;
 }
 
 /** The root power's series by the factored route, where the root is base^exponent or POWER(base, exponent) of two exact
@@ -85,6 +109,8 @@ interface Walk {
   evaluate: (node: Expr) => Outcome;
   /** Whether a node is exactly constant near x0, not merely to the order kept. */
   steady: (node: Expr) => boolean;
+  /** steady, or constant near x0 by what the walk evaluated; read only by a power. */
+  settled: (node: Expr) => boolean;
 }
 
 /** Free of the variable, a comparison (one that reached a value is constant near x0), or built only of those. */
@@ -99,6 +125,44 @@ function steadyNear(variable: string): (node: Expr) => boolean {
     return steady;
   };
   return visit;
+}
+
+/** Steady, an IF by the arm it picks near x0, a SIGN (it answers only at a nonzero start), or built only of those: each
+ *  constant near x0 once evaluated, whatever the variable does in an arm not picked. An unpicked arm is never visited. */
+function settledNear(steady: (node: Expr) => boolean, evaluate: (node: Expr) => Outcome): (node: Expr) => boolean {
+  const seen = new Map<number, boolean>();
+  const visit = (node: Expr): boolean => {
+    const known = seen.get(node.id);
+    if (known !== undefined) return known;
+    const settled = steady(node) || settledByKind(node, visit, steady, evaluate);
+    seen.set(node.id, settled);
+    return settled;
+  };
+  return visit;
+}
+
+function settledByKind(node: Expr, visit: (node: Expr) => boolean, steady: (node: Expr) => boolean, evaluate: (node: Expr) => Outcome): boolean {
+  if (node.kind === "variable") return false;
+  if (node.kind !== "call") return childrenOf(node).every(visit);
+  if (node.name === "SIGN") return true;
+  if (node.name !== "IF") return node.args.every(visit);
+  const arm = pickedArm(node.args, evaluate, steady);
+  return arm === LEFT_OUT || (arm !== null && visit(arm));
+}
+
+const LEFT_OUT = "left out";
+
+/** The IF arm its condition picks near x0, LEFT_OUT for an arm not written (0), or null where it picks none. */
+function pickedArm(
+  [condition, whenTrue, whenFalse]: Expr[],
+  evaluate: (node: Expr) => Outcome,
+  steady: (node: Expr) => boolean,
+): Expr | typeof LEFT_OUT | null {
+  const test = condition === undefined || whenTrue === undefined ? null : evaluate(condition);
+  if (test === null || !isSeries(test)) return null;
+  if (test[0] !== 0) return whenTrue ?? null;
+  if (condition === undefined || !steady(condition)) return null;
+  return whenFalse ?? LEFT_OUT;
 }
 
 /** A series with a coefficient that is no finite number is #NUM!. */
@@ -126,15 +190,31 @@ function seriesOf(node: Expr, walk: Walk): Outcome {
       return leafSeries(point.constantValue(node.text), length);
     case "negate":
       return withSeries([node.operand], evaluate, ([a]) => negateSeries(a ?? []));
-    case "arithmetic":
-      return withSeries([node.left, node.right], evaluate, ([a, b]) => arithmetic(node.operator, a ?? [], b ?? []));
+    case "arithmetic": {
+      const operator = node.operator;
+      if (operator === "^") return poweredSeries([node.left, node.right], walk);
+      return withSeries([node.left, node.right], evaluate, ([a, b]) => arithmetic(operator, a ?? [], b ?? []));
+    }
     case "comparison":
       return withSeries([node.left, node.right], evaluate, ([a, b]) =>
         comparison(node.operator, a ?? [], b ?? [], walk.steady(node.left) && walk.steady(node.right)),
       );
     case "call":
-      return node.name === "IF" ? chosenBranch(node.args, walk) : withSeries(node.args, evaluate, (args) => calledSeries(node.name, args, length));
+      return calledNode(node.name, node.args, walk);
   }
+}
+
+function calledNode(name: string, args: Expr[], walk: Walk): Outcome {
+  if (name === "IF") return chosenBranch(args, walk);
+  if (name === "POWER") return poweredSeries(args, walk);
+  return withSeries(args, walk.evaluate, (series) => calledSeries(name, series, walk.length));
+}
+
+/** base^exponent or POWER(base, exponent), with whether each side is constant near x0, which the power rule reads. */
+function poweredSeries(operands: Expr[], { evaluate, settled }: Walk): Outcome {
+  const [base, exponent] = operands;
+  if (base === undefined || exponent === undefined) return VALUE_ERROR;
+  return withSeries([base, exponent], evaluate, ([a, b]) => power(a ?? [], b ?? [], { base: settled(base), exponent: settled(exponent) }));
 }
 
 const leafSeries = (value: number | null, length: number): Outcome => (value === null ? VALUE_ERROR : constantSeries(value, length));
@@ -144,7 +224,7 @@ function withSeries(nodes: Expr[], evaluate: (node: Expr) => Outcome, combine: (
   return isSpreadsheetErrorValue(series) ? series : combine(series);
 }
 
-function arithmetic(operator: string, a: Series, b: Series): Outcome {
+function arithmetic(operator: Exclude<ArithmeticOperator, "^">, a: Series, b: Series): Outcome {
   switch (operator) {
     case "+":
       return addSeries(a, b);
@@ -154,8 +234,6 @@ function arithmetic(operator: string, a: Series, b: Series): Outcome {
       return multiplySeries(a, b);
     case "/":
       return divideSeries(a, b) ?? NUM_ERROR;
-    default:
-      return power(a, b);
   }
 }
 
@@ -166,13 +244,14 @@ function comparison(operator: ComparisonOperator, a: Series, b: Series, sidesSte
 }
 
 /** The IF branch its condition picks near x0; a condition at 0 there that is not constant near x0 is #NUM!. */
-function chosenBranch([condition, whenTrue, whenFalse]: Expr[], { evaluate, length, steady }: Walk): Outcome {
+function chosenBranch(args: Expr[], { evaluate, length, steady }: Walk): Outcome {
+  const [condition, whenTrue] = args;
   if (condition === undefined || whenTrue === undefined) return VALUE_ERROR;
   const test = evaluate(condition);
   if (!isSeries(test)) return test;
-  if (test[0] !== 0) return evaluate(whenTrue);
-  if (!steady(condition)) return NUM_ERROR;
-  return whenFalse === undefined ? constantSeries(0, length) : evaluate(whenFalse);
+  const arm = pickedArm(args, evaluate, steady);
+  if (arm === null) return NUM_ERROR;
+  return arm === LEFT_OUT ? constantSeries(0, length) : evaluate(arm);
 }
 
 function calledSeries(name: string, args: Series[], length: number): Outcome {

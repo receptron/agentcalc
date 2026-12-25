@@ -15,6 +15,7 @@ import { normalUpperQuantile, normalUpperTail } from "./distribution-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { rowInColumnUnits } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -162,14 +163,13 @@ export interface LogitSummary extends CoefficientSource {
   yName: CellValue;
 }
 
-/** The coefficient rows, the constant first, each coefficient and error multiplied back to the
- *  scale of its x. */
+/** The coefficient rows, the constant first, each found in the fit's scale and answered in the scale of its x. */
 function coefficientRows({ fit, exponents, withConstant, names }: CoefficientSource): CellValue[][] {
   const labels = [...(withConstant ? ["const"] : []), ...names];
   return labels.map((label, j) => {
-    const back = (value: number): number => timesPowerOfTwo(value, -(exponents[j] ?? 0));
-    const error = timesPowerOfTwo(Math.sqrt(fit.covariance[j]?.[j] ?? 0), (fit.covarianceExponent ?? 0) / 2 - (exponents[j] ?? 0));
-    return coefficientRow(label, back(fit.coefficients[j] ?? 0), error);
+    // The covariance's own power of two is restored after the root, so an error whose variance passes the doubles is kept.
+    const error = timesPowerOfTwo(Math.sqrt(fit.covariance[j]?.[j] ?? 0), (fit.covarianceExponent ?? 0) / 2);
+    return rowInColumnUnits(coefficientRow(label, fit.coefficients[j] ?? 0, error), exponents[j] ?? 0);
   });
 }
 
@@ -210,10 +210,13 @@ export function scaledTerm(x: number, coefficient: number, exponent: number): nu
   return timesPowerOfTwo(mantissas, ofX + ofCoefficient - exponent);
 }
 
+/** Σ x_j·β_j·2^−e_j, x in its own units and β fitted over x / 2^e, each term formed by scaledTerm. */
+export const scaledLinear = (values: readonly number[], coefficients: readonly number[], exponents: readonly number[]): number =>
+  values.reduce((sum, x, j) => sum + scaledTerm(x, coefficients[j] ?? 0, exponents[j] ?? 0), 0);
+
 /** The fitted probability at one set of x values, in the fit's own scale. */
 export function probabilityAt(fit: LogitFit, exponents: readonly number[], withConstant: boolean, xs: readonly number[]): number {
-  const values = [...(withConstant ? [1] : []), ...xs];
-  return logistic(values.reduce((sum, x, j) => sum + scaledTerm(x, fit.coefficients[j] ?? 0, exponents[j] ?? 0), 0));
+  return logistic(scaledLinear([...(withConstant ? [1] : []), ...xs], fit.coefficients, exponents));
 }
 
 /** Outcomes that are each 0 or 1, holding both (one alone is separated by any constant). */

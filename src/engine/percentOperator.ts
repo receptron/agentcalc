@@ -18,6 +18,7 @@ const SIGNED_EXPONENT = /\d[eE][+-]$/;
 const SIGNED_EXPONENT_LENGTH = 3;
 const SURROGATE_PAIR = /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/;
 const WHITE_SPACE = /\s/;
+const PERCENT_CLOSE = "/100)";
 const LONGEST_ERROR_LENGTH = Math.max(...SPREADSHEET_ERRORS.map((code) => code.length));
 
 /** `text` with the inside of each string literal blanked to `_`, the length unchanged, so the
@@ -115,10 +116,9 @@ function operandStartIn(plain: string, end: number): number {
   return last !== undefined && OPERAND_CHAR.test(last) ? startOfNameBefore(plain, end) : -1;
 }
 
-/** Where the operand of a `%` after `text` starts: while the operand found starts at a `:`, `:` binding tighter than
+/** Where the operand of a `%` after the blanked formula `plain` starts: while the operand found starts at a `:`, `:` binding tighter than
  *  `%`, it takes in the operand before that `:` too (`(A1):(3)%` divides `(A1):(3)`, not `:(3)`). */
-function percentChainStart(text: string): number {
-  const plain = blankedLiterals(text);
+function percentChainStart(plain: string): number {
   const walk = { start: operandStartIn(plain, plain.trimEnd().length) };
   while (walk.start > 0 && plain[walk.start] === ":") {
     const before = operandStartIn(plain, endBeforeSpaces(plain, walk.start));
@@ -128,12 +128,22 @@ function percentChainStart(text: string): number {
   return walk.start;
 }
 
-/** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. */
-function withPercentApplied(text: string): string {
-  const start = percentChainStart(text);
+/** Whether the operand starting at `start` is the whole bracket the `%` just before wrote, holding no `:`: a range, and a
+ *  malformed one most of all, keeps one bracket per `%`, the form its answer or leftover text was read in. */
+function isPercentBracket(text: string, plain: string, start: number): boolean {
+  return text.endsWith(PERCENT_CLOSE) && openingBracketOf(plain, text.length - 1) === start && !plain.slice(start).includes(":");
+}
+
+/** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. A `%` right after one
+ *  whose operand is the bracket that `%` wrote (no range) divides inside it once more, `(1/100/100)`: the nested form's arithmetic
+ *  left to right, so a long run of `%` is no deeper than one. */
+function withPercentApplied(text: string, followsPercent: boolean): string {
+  const plain = blankedLiterals(text);
+  const start = percentChainStart(plain);
   if (start === -1) return `${text}%`;
+  if (followsPercent && isPercentBracket(text, plain, start)) return `${text.slice(0, -1)}${PERCENT_CLOSE}`;
   const end = text.trimEnd().length;
-  return `${text.slice(0, start)}(${text.slice(start, end)}/100)`;
+  return `${text.slice(0, start)}(${text.slice(start, end)}${PERCENT_CLOSE}`;
 }
 
 /** `formula` with every postfix `%` outside a string literal written as a division by 100. A `%`
@@ -146,7 +156,7 @@ export function percentAsDivision(formula: string): string {
     const char = formula[cursor.at] ?? "";
     const isQuote = char === '"' || char === "'";
     const end = isQuote ? endOfStringLiteral(formula, cursor.at) : cursor.at + 1;
-    if (char === "%") pieces.splice(0, pieces.length, withPercentApplied(pieces.join("")));
+    if (char === "%") pieces.splice(0, pieces.length, withPercentApplied(pieces.join(""), formula[cursor.at - 1] === "%"));
     else pieces.push(formula.slice(cursor.at, end));
     cursor.at = end;
   }

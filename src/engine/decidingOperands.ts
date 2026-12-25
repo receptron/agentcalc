@@ -1,0 +1,105 @@
+/**
+ * The call operands a choosing call's decision calculated (`RANDARRAY(1,A2)` in `IF(RANDARRAY(1,A2)<0.2,1,2)`). A decision
+ * a table settles leaves the call to be taken element by element, which calculates those operands again. The decision
+ * keeps each in the reader's scope (readAheadValues.ts) under the choice's text and the operand's place in it, and the
+ * call taken element by element takes the one at its own operand's place, so an operand that draws is drawn once.
+ */
+import type { CellCoordinates } from "./cellCoordinates";
+import type { FormulaValue } from "./types";
+import type { ArrayOperand } from "./arrayExpression";
+import { isCellArray } from "./cellArray";
+import { keepReadAhead, readAheadKey, readsAheadFor, takeReadAhead } from "./readAheadValues";
+
+/** An operand a decision calculated: where it is written in the choice, its text, and its value. */
+export interface NotedOperand {
+  place: number;
+  text: string;
+  value: FormulaValue;
+}
+
+interface Deciding {
+  cell: CellCoordinates | undefined;
+  text: string;
+  start: number;
+  noted: NotedOperand[];
+  reached: boolean;
+}
+
+const deciding: Deciding[] = [];
+
+/** Whether `value` is a table of more than one cell, which reads alike whether a one-cell table's shape is kept or not
+ *  and which the call is always taken element by element over. */
+const isManyCellTable = (value: FormulaValue): boolean => isCellArray(value) && (value.length > 1 || (value[0]?.length ?? 0) > 1);
+
+/** A choice being decided: the cell it is decided for, where each of its arguments starts in it, where what its deciding
+ *  arguments calculate is noted, and the whole call an argument is, if any. */
+export interface DecidingChoice {
+  cell: CellCoordinates | undefined;
+  starts: readonly number[] | null;
+  noted: NotedOperand[];
+  wholeCall: (written: string) => { offset: number; call: string } | null;
+}
+
+/** An argument's evaluation: its value, or what it threw. */
+export type Attempted = { value: FormulaValue } | { thrown: unknown };
+
+/** Attempts the deciding arguments of a choice with `evaluate`, given each argument's text and place. The call operands an
+ *  argument's own evaluation calculates are noted, and so is the argument itself when it is one call answering a table. */
+export function notingAttempt(
+  { cell, starts, noted, wholeCall }: DecidingChoice,
+  evaluate: (text: string) => FormulaValue,
+): (text: string, at: number) => Attempted {
+  return (text, at) => {
+    deciding.push({ cell, text: text.trim(), start: starts?.[at] ?? -1, noted, reached: starts?.[at] === undefined });
+    try {
+      const value = evaluate(text);
+      if (isManyCellTable(value) && starts?.[at] !== undefined) noteWhole(noted, starts[at], wholeCall(text.trim()), value);
+      return { value };
+    } catch (thrown) {
+      return { thrown };
+    } finally {
+      deciding.pop();
+    }
+  };
+}
+
+/** Notes `whole`, a deciding argument's whole call answering `value`, at its place, the argument starting at `start`. */
+function noteWhole(noted: NotedOperand[], start: number, whole: { offset: number; call: string } | null, value: FormulaValue): void {
+  if (whole !== null) noted.push({ place: start + whole.offset, text: whole.call, value });
+}
+
+/** Notes the call operands an evaluation of `formula` calculated, where that evaluation is the deciding argument under way
+ *  itself, in the cell it is decided for; an operand calculated by anything it reads, another cell included, is not. */
+export function noteDirectOperands(
+  formula: string,
+  operands: readonly ArrayOperand[],
+  values: readonly (FormulaValue | undefined)[],
+  cell: CellCoordinates | undefined,
+): void {
+  const frame = deciding.at(-1);
+  if (frame === undefined || frame.reached || frame.cell !== cell || formula.trim() !== frame.text) return;
+  frame.reached = true;
+  const lead = formula.length - formula.trimStart().length;
+  operands.forEach(({ kind, start, text }, index) => {
+    const value = values[index];
+    if (kind === "call" && value !== undefined && isManyCellTable(value)) frame.noted.push({ place: frame.start + start - lead, text, value });
+  });
+}
+
+const keyOf = (choice: string, place: number, text: string): string => readAheadKey("CHOICE", [choice, String(place), text], 0);
+
+/** Keeps the operands a decision of `choice` noted, for its own calculation element by element to take. */
+export const keepDecidingOperands = (cell: CellCoordinates | undefined, noted: readonly NotedOperand[], choice: string): void =>
+  noted.forEach(({ place, text, value }) => keepReadAhead(cell, keyOf(choice.trim(), place, text), value, choice));
+
+/** For the call `call` taken element by element, each call operand's value its decision kept at that operand's place,
+ *  taken now; undefined where none is, and for every operand unless the reader's argument is `call` itself. */
+export function takeHandedOperands(
+  cell: CellCoordinates | undefined,
+  call: string,
+  operands: readonly ArrayOperand[],
+): (FormulaValue | undefined)[] | undefined {
+  if (!readsAheadFor(cell, call)) return undefined;
+  const lead = call.length - call.trimStart().length;
+  return operands.map(({ kind, start, text }) => (kind === "call" ? takeReadAhead(cell, keyOf(call.trim(), start - lead, text))?.value : undefined));
+}

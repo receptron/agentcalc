@@ -2,6 +2,7 @@
  * Statistical Functions
  */
 
+import { enterReadAheadArgument, leaveReadAheadArgument } from "../readAheadValues";
 import type { DateOrder } from "../timeText";
 
 import { alignedValueRange } from "../alignedRange";
@@ -34,7 +35,7 @@ import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 import { cellsOf } from "../cellArray";
-import { chosenOf, writtenInPlace } from "./chosenArgument";
+import { chosenOf, handsDecidingOperands, writtenInPlace } from "./chosenArgument";
 import { sampleMean } from "./sampleMean";
 import { isUnion, unionPieces } from "../referenceAreas";
 import { parseArrayConstant } from "../arrayExpression";
@@ -72,6 +73,17 @@ function argumentValues(arg: string, context: FunctionContext, readRange: RangeG
   return [{ value: context.evaluateFormula(arg), isScalar: true }];
 }
 
+/** `argumentValues` of a choice whose decision may hand its tables on, its deciding and calculating sharing one scope
+ *  (readAheadValues.ts). Only such a choice keeps anything there, so other arguments are read without one. */
+function choiceArgumentValues(arg: string, context: FunctionContext, readRange: RangeGetter): ArgumentValue[] {
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    return argumentValues(arg, context, readRange);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
 const EMPTY_ARGUMENT_VALUES: Readonly<Record<EmptyListReading, ArgumentValue[]>> = {
   zero: [{ value: 0, isScalar: true }],
   valueError: [{ value: VALUE_ERROR, isScalar: true }],
@@ -81,7 +93,8 @@ const EMPTY_ARGUMENT_VALUES: Readonly<Record<EmptyListReading, ArgumentValue[]>>
 export const collectArgumentValues = (args: string[], context: FunctionContext, readRange: RangeGetter): ArgumentValue[] =>
   args.flatMap((rawArg) => {
     const arg = rawArg?.trim();
-    return arg ? argumentValues(arg, context, readRange) : EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
+    if (!arg) return EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)];
+    return handsDecidingOperands(arg) ? choiceArgumentValues(arg, context, readRange) : argumentValues(arg, context, readRange);
   });
 
 /** The numbers an aggregate reads from its arguments, or the first error among them in argument
@@ -240,10 +253,21 @@ const countaOf = (written: string, context: FunctionContext): number => {
   return collectRawValues([arg], context).filter(isFilledValue).length;
 };
 
+/** `countaOf` of a choice whose decision may hand its tables on, read in that choice's scope as `choiceArgumentValues` is. */
+function choiceCountaOf(arg: string, context: FunctionContext): number {
+  enterReadAheadArgument(context.currentCell, arg);
+  try {
+    return countaOf(arg, context);
+  } finally {
+    leaveReadAheadArgument();
+  }
+}
+
 const countaHandler: FunctionHandler = (args, context) =>
   args.reduce((count, rawArg) => {
     const arg = rawArg?.trim();
-    return arg ? count + countaOf(arg, context) : count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+    if (!arg) return count + EMPTY_ARGUMENT_VALUES[emptyListReading(context.functionName)].length;
+    return count + (handsDecidingOperands(arg) ? choiceCountaOf(arg, context) : countaOf(arg, context));
   }, 0);
 
 const countifHandler: FunctionHandler = (args, context) => {

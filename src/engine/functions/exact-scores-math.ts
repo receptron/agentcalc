@@ -4,8 +4,9 @@
  * power, so XᵀX = P·G·P with G whole numbers and P = diag(2^powerⱼ). The factors are the residuals as given, or, where
  * the response is given, its exact residuals from the fit: 2^power_y·(det(G)·Yᵢ − Σⱼ Xᵢⱼ·(adj(G)·XᵀY)ⱼ) / det(G). A sum s
  * of factor-weighted design rows, sⱼ = 2^powerⱼ·2^power_e·Sⱼ / q, then has the coefficients' coordinates (XᵀX)⁻¹s,
- * whose entry c is 2^(power_e − power_c)·Σⱼ adj(G)cⱼ·Sⱼ / (det(G)·q): one whole number over another. A score that is
- * exactly 0 is 0, and one far smaller than the terms it cancels from keeps its digits. The BigInt work grows with the
+ * whose entry c is 2^(power_e − power_c)·Σⱼ adj(G)cⱼ·Sⱼ / (det(G)·q): one whole number over another. A weighted fit's
+ * weights, read as whole numbers W, enter G = XᵀWX, the refit's XᵀWY and each row's Wᵢ·Xᵢ·factorᵢ; their power of
+ * two cancels between G⁻¹ and the sums, so the formula above holds unchanged. A score that is exactly 0 is 0, and one far smaller than the terms it cancels from keeps its digits. The BigInt work grows with the
  * columns' count and widths, so a caller asks isExactAffordable first. Pure.
  */
 
@@ -30,9 +31,11 @@ export function wholeColumn(values: readonly number[]): WholeColumn {
   return { integers, power };
 }
 
-/** The design's columns read exactly, with adj(G) and det(G) of G, their whole numbers' XᵀX. */
+/** The design's columns read exactly, each also times the weights' whole numbers (its own where unweighted), with adj(G)
+ *  and det(G) of G, their whole numbers' XᵀWX. */
 export interface ExactDesign {
   columns: WholeColumn[];
+  weighted: bigint[][];
   adjugate: bigint[][];
   determinant: bigint;
 }
@@ -83,12 +86,14 @@ function adjugateAndDeterminant(gram: readonly bigint[][]): { adjugate: bigint[]
   return regular ? { adjugate: rows.map((row) => row.slice(size)), determinant: state.previous } : null;
 }
 
-/** The design's columns read exactly, with G reduced; null where G is exactly singular. */
-export function exactDesign(columns: WholeColumn[]): ExactDesign | null {
-  const upper = columns.map((left, j) => columns.map((right, l) => (l < j ? 0n : sumOfProducts(left.integers, right.integers))));
+/** The design's columns read exactly, weighted by `weights` (whole numbers) where given, with G reduced; null where G
+ *  is exactly singular. */
+export function exactDesign(columns: WholeColumn[], weights: readonly bigint[] | null = null): ExactDesign | null {
+  const weighted = columns.map(({ integers }) => (weights === null ? integers : integers.map((value, i) => value * (weights[i] ?? 0n))));
+  const upper = weighted.map((left, j) => columns.map((right, l) => (l < j ? 0n : sumOfProducts(left, right.integers))));
   const gram = upper.map((row, j) => row.map((value, l) => (l < j ? (upper[l]?.[j] ?? 0n) : value)));
   const reduced = adjugateAndDeterminant(gram);
-  return reduced === null ? null : { columns, ...reduced };
+  return reduced === null ? null : { columns, weighted, ...reduced };
 }
 
 // The BigInt work, counted in products of 64-bit words, past which the exact scores are not formed: elimination works
@@ -149,51 +154,64 @@ export function columnBits(values: readonly number[]): number {
 
 const wordsOf = (bits: number): number => bits / WORD_BITS + 1;
 
-/** What the exact scores are formed from: the design's columns, and the residuals or, where they are refitted, the
- *  response. */
+/** What the exact scores are formed from: the design's columns, the residuals or, where they are refitted, the
+ *  response, and a weighted fit's weights. */
 export interface ExactInputs {
   columns: readonly (readonly number[])[];
   factors: readonly number[];
   refitted: boolean;
+  weights?: readonly number[] | null;
 }
 
-/** Whether the exact scores, over `sumRows` rows of sums, are within the work budget: XᵀX of the whole numbers is n
- *  products per entry of two columns' widths; G's entries have at most twice a column's bits plus log₂ n, and its
- *  determinant and adjugate k times that; a refitted residual's numerator is as wide as the determinant beside the
- *  response's bits, and so is each row of the design times its factor. Each score is k² products of the adjugate's
- *  width by its sum's. */
-export function isExactAffordable({ columns, factors, refitted }: ExactInputs, sumRows: number): boolean {
-  const size = columns.length;
-  const count = factors.length;
+/** Whether the exact scores, over `sumRows` rows of sums, are within the work budget: XᵀWX of the whole numbers is n
+ *  products per entry of a column's width by a weighted column's; G's entries have at most those bits plus log₂ n, and
+ *  its determinant and adjugate k times that; a refitted residual's numerator is as wide as the determinant beside the
+ *  response's and a weighted column's bits, and so is each weighted row of the design times its factor. Each score is
+ *  k² products of the adjugate's width by its sum's. */
+export function isExactAffordable({ columns, factors, refitted, weights = null }: ExactInputs, sumRows: number): boolean {
   const widest = columns.reduce((bits, column) => Math.max(bits, columnBits(column)), 1);
-  const determinantBits = size * (2 * widest + Math.log2(count + 1));
-  const factorBits = columnBits(factors) + (refitted ? determinantBits + widest : 0);
-  const [columnWords, determinantWords, factorWords] = [wordsOf(widest), wordsOf(determinantBits), wordsOf(factorBits)];
-  const sumWords = wordsOf(widest + factorBits + Math.log2(count + 1));
-  const gram = count * size ** 2 * columnWords ** 2;
-  const rows = count * size * columnWords * (factorWords + (refitted ? determinantWords : 0));
+  const weightBits = weights === null ? 0 : columnBits(weights);
+  const shape = { size: columns.length, count: factors.length, widest, weightBits, factorBits: columnBits(factors), refitted };
+  return isExactWorkAffordable(shape, sumRows);
+}
+
+/** The widths isExactAffordable reads from the doubles: k columns of n rows, the widest column's bits, the weights'
+ *  and the residuals' or response's. */
+export interface ExactShape {
+  size: number;
+  count: number;
+  widest: number;
+  weightBits: number;
+  factorBits: number;
+  refitted: boolean;
+}
+
+/** isExactAffordable's estimate from the widths alone, for a caller whose whole numbers are not doubles' own. */
+export function isExactWorkAffordable({ size, count, widest, weightBits, factorBits: givenBits, refitted }: ExactShape, sumRows: number): boolean {
+  const weightedBits = widest + weightBits;
+  const determinantBits = size * (widest + weightedBits + Math.log2(count + 1));
+  const factorBits = givenBits + (refitted ? determinantBits + weightedBits : 0);
+  const [columnWords, weightedWords, determinantWords, factorWords] = [wordsOf(widest), wordsOf(weightedBits), wordsOf(determinantBits), wordsOf(factorBits)];
+  const sumWords = wordsOf(weightedBits + factorBits + Math.log2(count + 1));
+  const gram = count * size ** 2 * columnWords * weightedWords;
+  const rows = count * size * weightedWords * (factorWords + (refitted ? determinantWords : 0));
   const scores = SCORE_COST * sumRows * size ** 2 * determinantWords * sumWords + GRAM_COST * sumRows * size ** 2;
   return gram + ELIMINATION_PRODUCTS * size ** 3 * determinantWords ** 2 + rows + scores <= EXACT_WORK_BUDGET;
 }
 
-/** The kept columns of the design read exactly, with G reduced, where that is within the work budget for `sumRows`
- *  rows of sums of `factors` (the response where `refitted`); null where it is not, or G is exactly singular. */
-export function affordableExactDesign(
-  design: readonly number[][],
-  kept: readonly boolean[],
-  sumRows: number,
-  factors: ExactInputs["factors"],
-  refitted: boolean,
-): ExactDesign | null {
-  const columns = design.filter((_, column) => kept[column]);
-  return isExactAffordable({ columns, factors, refitted }, sumRows) ? exactDesign(columns.map(wholeColumn)) : null;
-}
-
 /** Where a covariance's exact scores come from: the response whose least-squares residuals the caller passes, refitted
- *  exactly, its residuals 2^unitsPower times the caller's where the caller fitted y in other units; the residuals as
- *  given, read exactly; or none, the doubles' arithmetic throughout (a fit whose values round before they reach here,
- *  such as a weighted fit's whitened products, so that no exact refit is the fit's). */
-export type ScoreSource = { kind: "refit"; ys: readonly number[]; unitsPower?: number } | { kind: "given" } | { kind: "doubles" };
+ *  exactly, its residuals 2^unitsPower times the caller's where the caller fitted y in other units; a weighted fit's
+ *  unwhitened design, response and weights as given, refitted exactly by weighted least squares, so that no whitened
+ *  product rounds first, each design column read as divided by 2^powers[j] and y by 2^unitsPower, the units the
+ *  caller fitted in, without rounding them there; inputs the caller forms itself within the budget; the residuals as
+ *  given, read exactly; or none, the doubles' arithmetic throughout (a fit whose values
+ *  round before they reach here, so that no exact refit is the fit's). */
+export type ScoreSource =
+  | { kind: "refit"; ys: readonly number[]; unitsPower?: number }
+  | { kind: "weighted"; design: readonly number[][]; powers: readonly number[]; ys: readonly number[]; unitsPower: number; weights: readonly number[] }
+  | { kind: "exact"; inputs: (sumRows: number) => ExactScoreInputs | null }
+  | { kind: "given" }
+  | { kind: "doubles" };
 
 export const GIVEN_RESIDUALS: ScoreSource = { kind: "given" };
 
@@ -208,17 +226,19 @@ export const givenResiduals = (residuals: readonly number[]): ExactFactors => ({
 
 /** The response's residuals from the exact fit on the design: whole-number numerators over det(G), so a residual that
  *  is exactly 0, or a group's that cancel, are so whatever the fitted doubles' rounding. */
-export function refittedResiduals({ columns, adjugate, determinant }: ExactDesign, ys: readonly number[]): ExactFactors {
-  const y = wholeColumn(ys);
-  const moments = columns.map((column) => sumOfProducts(column.integers, y.integers));
+export const refittedResiduals = (exact: ExactDesign, ys: readonly number[]): ExactFactors => refittedWhole(exact, wholeColumn(ys));
+
+/** refittedResiduals of a response already read as whole numbers. */
+export function refittedWhole({ columns, weighted, adjugate, determinant }: ExactDesign, y: WholeColumn): ExactFactors {
+  const moments = weighted.map((column) => sumOfProducts(column, y.integers));
   const solution = adjugate.map((weights) => sumOfProducts(weights, moments));
   const fitted = (i: number): bigint => columns.reduce((sum, column, j) => sum + (column.integers[i] ?? 0n) * (solution[j] ?? 0n), 0n);
   return { integers: y.integers.map((value, i) => determinant * value - fitted(i)), power: y.power, denominator: determinant };
 }
 
-/** Each observation's design row times its factor, exactly. */
-export function designRows({ columns }: ExactDesign, factors: ExactFactors): DesignSums {
-  const rows = factors.integers.map((factor, i) => columns.map((column) => (column.integers[i] ?? 0n) * factor));
+/** Each observation's weighted design row times its factor, exactly. */
+export function designRows({ weighted }: ExactDesign, factors: ExactFactors): DesignSums {
+  const rows = factors.integers.map((factor, i) => weighted.map((column) => (column[i] ?? 0n) * factor));
   return { rows, power: factors.power, denominator: factors.denominator };
 }
 
@@ -246,17 +266,41 @@ export const coefficientScores = (design: ExactDesign, { rows, power, denominato
     ),
   );
 
+/** A source that forms exact scores, with what they are formed from: its design, factors and weights. */
+type ExactSource = Exclude<ScoreSource, { kind: "doubles" } | { kind: "exact" }>;
+
+/** The source's kept design columns and its weights (none unless weighted), within the work budget for `sumRows` rows
+ *  of sums, read exactly with G reduced; null past the budget or where G is exactly singular. */
+function sourceDesign(
+  fit: { design: readonly number[][]; kept: readonly boolean[]; residuals: readonly number[] },
+  source: ExactSource,
+  sumRows: number,
+): ExactDesign | null {
+  const weights = source.kind === "weighted" ? source.weights : null;
+  const columns = (source.kind === "weighted" ? source.design : fit.design).filter((_, column) => fit.kept[column]);
+  const powers = (source.kind === "weighted" ? source.powers : []).filter((_, column) => fit.kept[column]);
+  const factors = source.kind === "given" ? fit.residuals : source.ys;
+  if (!isExactAffordable({ columns, factors, refitted: source.kind !== "given", weights }, sumRows)) return null;
+  const read = columns.map((column, j) => {
+    const whole = wholeColumn(column);
+    return { ...whole, power: whole.power - (powers[j] ?? 0) };
+  });
+  return exactDesign(read, weights === null ? null : wholeColumn(weights).integers);
+}
+
 /** What a covariance's exact scores are formed from: null where the source is the doubles, the design is past the work
  *  budget for `sumRows` rows of sums, or G is exactly singular. */
 export function exactScoreInputs(
   fit: { design: readonly number[][]; kept: readonly boolean[]; residuals: readonly number[]; source: ScoreSource },
   sumRows: number,
 ): ExactScoreInputs | null {
-  const { design, kept, residuals, source } = fit;
+  const { source } = fit;
   if (source.kind === "doubles") return null;
-  const exact = affordableExactDesign(design, kept, sumRows, source.kind === "refit" ? source.ys : residuals, source.kind === "refit");
+  if (source.kind === "exact") return source.inputs(sumRows);
+  const exact = sourceDesign(fit, source, sumRows);
   if (exact === null) return null;
-  if (source.kind === "given") return { exact, factors: givenResiduals(residuals) };
+  if (source.kind === "given") return { exact, factors: givenResiduals(fit.residuals) };
   const refitted = refittedResiduals(exact, source.ys);
-  return { exact, factors: { ...refitted, power: refitted.power - (source.unitsPower ?? 0) } };
+  const unitsPower = source.kind === "refit" ? (source.unitsPower ?? 0) : source.unitsPower;
+  return { exact, factors: { ...refitted, power: refitted.power - unitsPower } };
 }

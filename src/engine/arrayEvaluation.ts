@@ -3,6 +3,7 @@
  * replaced by its element there.
  */
 
+import { byElements } from "./elementCalls";
 import type { CellValue, FormulaValue } from "./types";
 import { bracketedOperand } from "./numberOperand";
 import { isCellArray, normalizedValue, scalarOf } from "./cellArray";
@@ -18,6 +19,7 @@ import { renderOperand } from "./expressionText";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { elementsAlikeOverBlanks, sharedElementKey, type ElementPiece } from "./blankAlikeElements";
 import { BLANK_ELEMENT, BLANK_ELEMENT_CALL, isBlankElement } from "./blankElement";
+import { noteDirectOperands, takeHandedOperands } from "./decidingOperands";
 
 /** An array operand as the element formulas see it: its shape, and what stands in its place in the
  *  formula for one element — the text written there, or the error that element is. */
@@ -42,15 +44,16 @@ function rangeTable(range: string): OperandTable {
   return { shape, elementAt: (row, col) => `${bounds.sheetPrefix}${indexToColumn(left + col)}${top + row}`, isRange: true };
 }
 
-/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for. */
-function callValue(text: string, context: EvaluatorContext): { value: FormulaValue; isArray: boolean } {
+/** A call operand's value, its blank elements kept; read for its shape too when the whole formula's shape is asked for.
+ *  A value its choice's decision calculated (decidingOperands.ts), `handed`, is taken in place of calculating it. */
+function callValue(text: string, context: EvaluatorContext, handed?: FormulaValue): { value: FormulaValue; isArray: boolean } {
   const evaluateTable = context.evaluateTableKeepingBlanks ?? context.evaluateTable;
   if (context.keepsOneCellTable === true && evaluateTable) {
-    const value = evaluateTable(text);
+    const value = handed ?? evaluateTable(text);
     return { value: normalizedValue(value), isArray: isCellArray(value) };
   }
   const evaluate = context.evaluateKeepingBlanks ?? context.evaluateValue ?? context.evaluateFormula;
-  return { value: normalizedValue(evaluate(text)), isArray: false };
+  return { value: normalizedValue(handed ?? evaluate(text)), isArray: false };
 }
 
 /** Whether one element's formula answers a reference to a blank cell (`XLOOKUP((2),D1:D3,E1:E3)` with E2
@@ -74,14 +77,17 @@ function valueTable(rows: CellValue[][], errors: ErrorElements): OperandTable {
   return { shape, elementAt };
 }
 
-function operandTable({ kind, text, spreadDraw }: ArrayOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
+/** An operand of a call taken element by element, with the value its choice's decision calculated for it, if any. */
+type HandedOperand = ArrayOperand & { handed?: FormulaValue };
+
+function operandTable({ kind, text, spreadDraw, handed }: HandedOperand, context: EvaluatorContext, errors: ErrorElements): OperandTable {
   if (kind === "range") return rangeTable(text);
   if (kind === "constant") {
     const rows = parseArrayConstant(text);
     if (!rows) throw unknownError(`Invalid array constant: ${text}`);
     return { ...valueTable(rows, errors), isArray: true };
   }
-  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context);
+  const { value, isArray } = spreadDraw === true ? drawnValue(text, context) : callValue(text, context, handed);
   return { ...valueTable(isCellArray(value) ? value : [[value]], errors), isArray, value };
 }
 
@@ -209,7 +215,9 @@ const piecesAt = (tables: OperandTable[], row: number, col: number): (string | S
 /** An expression over arrays, as a table: the largest height and width among its operands, a single
  *  row or column repeated along the other, and #N/A past the end of a shorter operand (Excel). */
 export function evaluateOverArrays(formula: string, operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements = "answer"): FormulaValue {
-  return evaluateOverTables(formula, operands, tablesDrawnLast(operands, context, errors), context);
+  const tables = tablesDrawnLast(operands, context, errors);
+  noteDirectOperands(formula, operands, valuesOf(tables), context.currentCell);
+  return evaluateOverTables(formula, operands, tables, context);
 }
 
 /** Each operand's table, a spread draw read after every other, as each element would read it after the tables. */
@@ -221,6 +229,8 @@ function tablesDrawnLast(operands: ArrayOperand[], context: EvaluatorContext, er
   });
   return tables;
 }
+
+const valuesOf = (tables: readonly OperandTable[]): (FormulaValue | undefined)[] => tables.map(({ value }) => value);
 
 /** Where a call operand's value calculated here is handed, by the operand's text, for the call's own reading. */
 export type KeepOperand = (text: string, value: FormulaValue, afterFailure?: boolean) => void;
@@ -239,8 +249,9 @@ export function evaluateCallOverArrays(
   answersBlank?: BlankAnswer,
   keep?: KeepOperand,
 ): FormulaValue | null {
-  const tables = tablesOrNull(operands, context, errors, keep);
+  const tables = tablesOrNull(withHanded(operands, takeHandedOperands(context.currentCell, call, operands)), context, errors, keep);
   if (tables === null) return null;
+  noteDirectOperands(call, operands, valuesOf(tables), context.currentCell);
   const hasRange = operands.some(({ kind }) => kind === "range");
   const isSingle = tables.every(({ shape }) => shape.rows === 1 && shape.columns === 1);
   if (hasRange || !isSingle || keepsOneCell(tables, context)) return evaluateOverTables(call, operands, tables, context, answersBlank);
@@ -256,7 +267,11 @@ export function evaluateCallOverArrays(
 const keepsOneCell = (tables: OperandTable[], context: EvaluatorContext): boolean =>
   context.keepsOneCellTable === true && tables.some(({ isArray }) => isArray === true);
 
-function tablesOrNull(operands: ArrayOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
+/** `operands`, each with the value handed to it, where any is. */
+const withHanded = (operands: ArrayOperand[], handed: readonly (FormulaValue | undefined)[] | undefined): HandedOperand[] =>
+  handed === undefined ? operands : operands.map((operand, index) => ({ ...operand, handed: handed[index] }));
+
+function tablesOrNull(operands: HandedOperand[], context: EvaluatorContext, errors: ErrorElements, keep?: KeepOperand): OperandTable[] | null {
   const read: OperandTable[] = [];
   try {
     operands.forEach((operand) => read.push(failureHandedTo(keep, operand, () => operandTable(operand, context, errors))));
@@ -294,8 +309,10 @@ function evaluateOverTables(
   const shape = combinedShape(tables.map((table) => table.shape));
   const evaluateAt = (row: number, col: number): CellValue => evaluateElement(formula, operands, piecesAt(tables, row, col), context, answersBlank);
   const ranges = operands.flatMap(({ kind, text }) => (kind === "range" ? [text] : []));
-  if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
-  const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
-  const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
-  return answerKeepingOneCell(table, keepsOneCell(tables, context));
+  return byElements(context.currentCell, () => {
+    if (refusesTableAnswer(shape, ranges, () => evaluateAt(0, 0), context)) return SPILL_ERROR;
+    const elementAt = sharedElements(formula, operands, tables, context, evaluateAt) ?? evaluateAt;
+    const table = Array.from({ length: shape.rows }, (_, row) => Array.from({ length: shape.columns }, (_cell, col) => elementAt(row, col)));
+    return answerKeepingOneCell(table, keepsOneCell(tables, context));
+  });
 }

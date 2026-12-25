@@ -7,11 +7,12 @@ import { drawnArgumentKeys, keepsOperand, operandKeeper, withComputedRanges } fr
 import {
   type ReadAhead,
   emptyArgumentError,
-  errorOfArgument,
+  errorReadOnce,
   rangeReadingOf,
   readAheadFirst,
   refusesLogicalAhead,
   resolutionRangeRead,
+  settlingTests,
 } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
@@ -74,6 +75,7 @@ import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
+import { settlingRangeError } from "./rangeSettlement";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
 import { callsNothing, namesOnlyKnownSheets } from "./valueCallRangeEnd";
 import { sheetNameMatching } from "./sheetNames";
@@ -318,20 +320,17 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
       const reading = rangeReadingOf(context, ranges);
+      const earlierError = errorReadOnce(liftKept, ranges);
+      // A drawing range argument settled where it is read is written into `args` as what it read as.
       const rangeError = errorAtRangeArgument(
         normalizedFuncName,
         args,
-        (arg) => errorOfArgument(arg, liftKept),
-        (arg, place) =>
+        earlierError,
+        settlingRangeError(normalizedFuncName, args, { evaluator: context, tests: settlingTests(reading) }, earlierError, (arg, place) =>
           computedRangeError(arg, reading, () =>
-            readsFirstAt(
-              normalizedFuncName,
-              args,
-              place,
-              (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier),
-              (earlier) => errorOfArgument(earlier, liftKept),
-            ),
+            readsFirstAt(normalizedFuncName, args, place, (earlier) => reading.decidedAhead(earlier) && callsNothing(earlier), earlierError),
           ),
+        ),
       );
       if (rangeError !== undefined) {
         refuseMissingSheetBehind(normalizedFuncName, args, spreadsheetError(rangeError), failsWhole);

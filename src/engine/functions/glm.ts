@@ -11,7 +11,8 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import { DEFAULT_ALPHA, FAMILY_NAMES, familyOf, type Family, type FamilyName } from "./glm-families";
 import { LINK_NAMES, LINKS } from "./glm-links";
 import { fitGlm, glmRows, type GlmModel } from "./glm-math";
-import { gridArg } from "./linest";
+import { tableRead } from "./linest";
+import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { nearOneExponent } from "./pairScale";
 import { observedFor } from "./glm-observed-math";
@@ -41,8 +42,8 @@ function modelArg(args: string[], context: FunctionContext, name: FamilyName, al
 function trialsArg(args: string[], context: FunctionContext, read: OlsData): number[] | SpreadsheetError {
   const ones = read.data.ys.map(() => 1);
   if (isLeftOut(args, PARAMETER_AT)) return ones;
-  const grid = gridArg(requiredArg(context, args, PARAMETER_AT), context);
-  if (grid.length !== 1 || grid[0]?.length !== 1) return weightsArg(args, context, read, PARAMETER_AT, grid);
+  const grid = tableRead(requiredArg(context, args, PARAMETER_AT), context);
+  if (isOversizedTable(grid) || grid.length !== 1 || grid[0]?.length !== 1) return weightsArg(args, context, read, PARAMETER_AT, grid);
   const only = grid[0]?.[0];
   if (isSpreadsheetErrorValue(only)) return only;
   const trials = optionalNumberArg(args, withTableRead(context, args[PARAMETER_AT] ?? "", grid), PARAMETER_AT, 1);

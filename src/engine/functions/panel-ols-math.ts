@@ -1,9 +1,10 @@
 /**
  * PanelOLS as linearmodels' `PanelOLS(y, X, entity_effects=…, time_effects=…).fit()` at its default
  * `debiased=True`: y and X with the effects taken out (panel-within-math.ts), fitted by least squares
- * with no constant. With df = n − k − the effects' rank, the unadjusted covariance is Σe²/df·(X̃ᵀX̃)⁻¹,
+ * with no constant. With df = n − k − the effects' df count (linearmodels' entities + periods − 1 with both, however
+ * many parts the panel falls into), the unadjusted covariance is Σe²/df·(X̃ᵀX̃)⁻¹,
  * the robust one the sandwich times n/df, and the clustered one the sandwich of per-group score sums
- * times n/(n − k − e), e the effects' rank unless one effect alone is nested in the clusters (linearmodels'
+ * times n/(n − k − e), e that count unless one effect alone is nested in the clusters (linearmodels'
  * auto_df). Inference is by t over df, F the robust Wald F over k and df.
  */
 
@@ -13,6 +14,7 @@ import { fUpper } from "./distribution-families-math";
 import { coefficientTable, labelledRows } from "./econometric-table-math";
 import type { ScoreSource } from "./exact-scores-math";
 import { baseCovariance, fullRankCoefficients, residualsOf, rSquaredOf, scaledCovariance, type PanelCovariance } from "./full-rank-fit-math";
+import { effectsInputs } from "./panel-exact-scores-math";
 import { isAbsorbed, isNested, withinTransform, type PanelEffects } from "./panel-within-math";
 import { robustF } from "./robust-covariance-math";
 
@@ -28,27 +30,23 @@ export interface PanelData {
 }
 
 /** The degrees of freedom the effects take from a clustered covariance: none when a single effect is
- *  nested in the clusters (linearmodels' auto_df), else their rank. */
+ *  nested in the clusters (linearmodels' auto_df), else their df count. */
 function clusteredExtra(effects: PanelEffects, groups: readonly number[], rank: number): number {
   const single = effects.entityEffects !== effects.timeEffects;
   const effectGroups = effects.entityEffects ? effects.entities : effects.times;
   return single && effectGroups && isNested(effectGroups, groups) ? 0 : rank;
 }
 
-/** The fit's exact scores refit y where no effect is taken out; demeaned columns round each value on its own, so an
- *  exact refit of them is not the panel's fit, and they keep the doubles' arithmetic. */
-const withinSource = (within: readonly number[], rank: number): ScoreSource => (rank === 0 ? { kind: "refit", ys: within } : { kind: "doubles" });
+/** The fit's exact scores refit y where no effect is taken out, and otherwise take the effects out of the data as given
+ *  exactly (panel-exact-scores-math.ts): demeaned columns round each value on its own, so no exact refit of them is the
+ *  panel's fit. */
+const withinSource = (data: PanelData, rank: number): ScoreSource =>
+  rank === 0 ? { kind: "refit", ys: data.ys } : { kind: "exact", inputs: (sumRows) => effectsInputs(data.columns, data.ys, data.effects, sumRows) };
 
 /** The covariance of the within fit at linearmodels' debiased scale; no degrees of freedom left is #NUM!. */
-function panelCovariance(
-  design: number[][],
-  fitted: { within: number[]; residuals: number[] },
-  type: PanelCovariance,
-  effects: PanelEffects,
-  rank: number,
-): Read<number[][]> {
-  const { within, residuals } = fitted;
-  const source = withinSource(within, rank);
+function panelCovariance(design: number[][], residuals: number[], type: PanelCovariance, data: PanelData, rank: number): Read<number[][]> {
+  const { effects } = data;
+  const source = withinSource(data, rank);
   const n = residuals.length;
   const df = n - design.length - rank;
   if (type.kind === "unadjusted") return baseCovariance(design, residuals, false, type, df, source);
@@ -75,7 +73,7 @@ function panelFit(data: PanelData, type: PanelCovariance): Read<PanelFit> {
   const df = data.ys.length - coefficients.length - rank;
   if (df <= 0) return NUM_ERROR;
   const residuals = residualsOf(within, design, coefficients);
-  return { coefficients, residuals, within, covariance: panelCovariance(design, { within, residuals }, type, data.effects, rank), df };
+  return { coefficients, residuals, within, covariance: panelCovariance(design, residuals, type, data, rank), df };
 }
 
 /** R², the robust F and its p, the observations, entities, periods and residual degrees of freedom. */
