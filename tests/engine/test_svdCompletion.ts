@@ -1,7 +1,8 @@
 // The SVD's left vectors for singular values at or below σmax·ε that are not directions the sweeps resolved are
 // completed: each is the residual of the first unit coordinate vector with the largest residual off the kept vectors and
-// the completions before it, normalised. The generated check rebuilds
-// that pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
+// the completions before it, normalised. Which columns were completed is the SVD's own report: below σmax·ε, A·v/σ
+// can magnify rounding past CLOSE, so named matrices pin which directions are kept. The generated check rebuilds that
+// pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
 // rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>. Past a cap on
 // how many tied coordinates are projected the pick can differ; the generated matrices have fewer rows than the cap.
 
@@ -90,12 +91,11 @@ function deficientMatrix(random: Random): Matrix {
   });
 }
 
-/** Whether U's column `index` is the SVD's own direction A·vⱼ/σⱼ rather than a completion. */
-function isComputed(matrix: Matrix, svd: Svd, index: number): boolean {
-  const value = svd.values[index] ?? 0;
-  if (!(value > 0)) return false;
-  const v = column(svd.v, index);
-  return matrix.every((row, at) => Math.abs(dotOf(row, v) / value - (svd.u[at]?.[index] ?? 0)) <= CLOSE);
+/** Whether U's column `index` is unit and orthogonal to every other column, to CLOSE. */
+function isOrthonormalIn(u: Matrix, index: number): boolean {
+  const columns = (u[0] ?? []).map((_, at) => column(u, at));
+  const own = columns[index] ?? [];
+  return columns.every((other, at) => Math.abs(dotOf(own, other) - (at === index ? 1 : 0)) <= CLOSE);
 }
 
 /** A tall matrix of real entries whose last column repeats or triples its first: its σ below σmax·ε is rounding. */
@@ -108,14 +108,32 @@ function dependentColumnMatrix(random: Random): Matrix {
   });
 }
 
-/** The left vectors completed for `matrix`: those whose singular value is at or below σmax·ε and that are not its own
- *  direction, each with the vectors it was completed off (every kept one, and the completions before it). */
-function completedColumns(matrix: Matrix): { completed: number[]; before: number[][] }[] {
+function svdOf(matrix: Matrix): Svd {
   const svd = singularValueDecomposition(matrix);
   assert.ok(!isSpreadsheetErrorValue(svd));
-  const floor = (svd.values[0] ?? 0) * Number.EPSILON;
+  return svd;
+}
+
+/** Whether `svd` keeps every σ above σmax·ε, every column it did not complete is orthonormal in U, and each completed one
+ *  is the residual of the coordinate with the largest residual. The SVD turns each column's sign; the residual's
+ *  direction is the same either way. */
+const completionsHold = (matrix: Matrix, svd: Svd = svdOf(matrix)): boolean =>
+  svd.values.every((value, index) => !(svd.completed[index] && value > (svd.values[0] ?? 0) * Number.EPSILON)) &&
+  svd.completed.every((completed, index) => completed || isOrthonormalIn(svd.u, index)) &&
+  completedColumns(matrix, svd).every(
+    ({ completed, before }) =>
+      isLargestResidual(completed, before) ||
+      isLargestResidual(
+        completed.map((value) => -value),
+        before,
+      ),
+  );
+
+/** The left vectors the SVD reports it completed for `matrix`, each with the vectors it was completed off (every kept
+ *  one, and the completions before it). */
+function completedColumns(matrix: Matrix, svd: Svd = svdOf(matrix)): { completed: number[]; before: number[][] }[] {
   const columns = svd.values.map((_, index) => column(svd.u, index));
-  const kept = svd.values.map((value, index) => value > floor || isComputed(matrix, svd, index));
+  const kept = svd.completed.map((completed) => !completed);
   const keptColumns = columns.filter((_, index) => kept[index]);
   const completedBefore = (index: number): number[][] => columns.slice(0, index).filter((_, at) => !kept[at]);
   return columns.flatMap((completed, index) => (kept[index] ? [] : [{ completed, before: [...keptColumns, ...completedBefore(index)] }]));
@@ -126,19 +144,7 @@ describe("the SVD's completed left vectors", () => {
 
   it(`are the residual of the coordinate with the largest residual (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed);
-    Array.from({ length: GENERATED_CASES }, () => deficientMatrix(random)).forEach((matrix, index) =>
-      completedColumns(matrix).forEach(({ completed, before }) =>
-        // The SVD turns each column's sign; the residual's direction is the same either way.
-        assert.ok(
-          isLargestResidual(completed, before) ||
-            isLargestResidual(
-              completed.map((value) => -value),
-              before,
-            ),
-          `case ${index}`,
-        ),
-      ),
-    );
+    Array.from({ length: GENERATED_CASES }, () => deficientMatrix(random)).forEach((matrix, index) => assert.ok(completionsHold(matrix), `case ${index}`));
   });
 
   it(`complete every vector below σmax·ε of a table with a repeated or scaled column, whose direction is rounding (seed ${baseSeed})`, () => {
@@ -150,6 +156,7 @@ describe("the SVD's completed left vectors", () => {
       const columns = svd.values.map((_, at) => column(svd.u, at));
       svd.values.forEach((value, at) => {
         if (value > floor) return;
+        assert.ok(svd.completed[at], `case ${index}`);
         const completed = columns[at] ?? [];
         const before = columns.slice(0, at);
         assert.ok(
@@ -176,6 +183,67 @@ describe("the SVD's completed left vectors", () => {
     before.forEach((unit) => assert.ok(Math.abs(dotOf(unit, completed)) <= CLOSE));
     // The first row's value is the smallest, so its coordinate has the largest residual.
     assert.ok(completed.every((value) => Math.abs(value) <= Math.abs(completed[0] ?? 0)));
+  });
+});
+
+/** a × b for three-vectors. */
+const crossProduct = ([a1 = 0, a2 = 0, a3 = 0]: readonly number[], [b1 = 0, b2 = 0, b3 = 0]: readonly number[]): number[] => [
+  a2 * b3 - a3 * b2,
+  a3 * b1 - a1 * b3,
+  a1 * b2 - a2 * b1,
+];
+
+// A corruption well past CLOSE, yet within A·v/σ's rounding near σmax·ε.
+const CORRUPTION = 1e-9;
+
+/** `svd` with U's column `index` moved by CORRUPTION in its first entry. */
+const corruptedAt = (svd: Svd, index: number): Svd => ({
+  ...svd,
+  u: svd.u.map((row, at) => row.map((entry, place) => (at === 0 && place === index ? entry + CORRUPTION : entry))),
+});
+
+describe("a direction just below σmax·ε, where A·v/σ rounds far past CLOSE", () => {
+  // σ₂ = ε/2 below σmax·ε, yet A·v₂/σ₂ is exactly e₂: the sweeps resolve it and U keeps it.
+  it("keeps a direction the sweeps resolved exactly", () => {
+    const svd = svdOf([
+      [1, 0],
+      [0, HALF_EPSILON],
+      [0, 0],
+    ]);
+    assert.deepEqual(svd.completed, [false, false]);
+    assert.deepEqual(
+      svd.u.map((row) => Math.abs(row[1] ?? 0)),
+      [0, 1, 0],
+    );
+  });
+
+  // SVD_COMPLETION_SEED=834041's case 26: the sweeps resolve σ₂, and U keeps that direction rather than completing it.
+  it("is left alone where the sweeps resolved it, and rejected when corrupted within its rounding", () => {
+    const matrix = [
+      [0.00048828125, 33554432, 0.00146484375],
+      [1.862645149230957e-9, 0.00000762939453125, 5.587935447692871e-9],
+      [9.313225746154785e-10, 0.0000152587890625, 2.7939677238464355e-9],
+    ];
+    const svd = svdOf(matrix);
+    assert.deepEqual(svd.completed, [false, false, true]);
+    // The kept U₂ lies in the span of the first two columns (the third is three times the first), off its normal.
+    const normal = crossProduct(column(matrix, 0), column(matrix, 1));
+    assert.ok(Math.abs(dotOf(column(svd.u, 1), normal)) <= CLOSE * lengthOf(normal));
+    assert.ok(completionsHold(matrix, svd));
+    assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
+  });
+
+  // Columns x, y, 3x: σ₂ is not resolved, so U₂ is completed, and A·v₂/σ₂ lies within its rounding of it.
+  it("is still checked as a completion where U completed it, and rejected when corrupted within that rounding", () => {
+    const [x, y] = [
+      [2 ** -4, 2 ** -29, 2 ** -30],
+      [2 ** 25, 2 ** -10, 2 ** -1],
+    ];
+    const matrix = x.map((entry, row) => [entry, y[row] ?? 0, 3 * entry]);
+    const svd = svdOf(matrix);
+    assert.deepEqual(svd.completed, [false, true, true]);
+    assert.ok(completionsHold(matrix, svd));
+    assert.ok(!completionsHold(matrix, corruptedAt(svd, 1)));
   });
 });
 
@@ -229,6 +297,10 @@ describe("a completion beside vectors near ε in size, in a table longer than th
     const svd = singularValueDecomposition(Array.from({ length: tall[0]?.length ?? 0 }, (_, at) => column(tall, at)));
     assert.ok(!isSpreadsheetErrorValue(svd));
     assert.ok(completedDeparture(svd.v, svd.values) <= CLOSE);
+    assert.deepEqual(
+      svd.completed,
+      svd.values.map(() => false),
+    );
   });
 });
 
