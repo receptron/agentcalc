@@ -19,18 +19,38 @@ const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
  *  a sheet and a defined name are refused too; this rejects some texts that answer no reference, on purpose. */
 export function answersNoReference(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedWords(text);
-  return !/[!'[\]:]/.test(blanked) && !SPACED_CALL.test(blanked) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
+  return isWrittenPlainly(blanked) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
 }
 
-// A name spaced from its bracket is no call the evaluator makes (`REDUCE (…)` is #NAME?), so it is refused.
+// The characters a permitted text is written in once its literals are blanked: ASCII names, numbers, operators and
+// brackets. A sheet, range, `$`, `#`, `@` or non-ASCII letter (`ABſ` folds to ABS in the registry, not the evaluator) is refused.
+const PLAIN_TEXT = /^[A-Za-z0-9_.(),{};+\-*/^&<>=%\s]*$/;
+// Each run of word characters, a number with a signed exponent taken whole.
+const WORD_RUN = /(?:\d+\.?\d*|\.\d+)E[+-]\d+|[A-Za-z0-9_.]+/gi;
+const NUMBER_RUN = /^(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i;
+// A name spaced from its bracket is no call the evaluator makes (`REDUCE (…)` is #NAME?).
 const SPACED_CALL = /[\w.]\s+\(/;
+// A call inside an array constant is no call (`{REDUCE(…)}` is #ERROR!).
+const CALL_IN_ARRAY = /\{[^}]*\(/;
+
+/** Whether `blanked` is written in PLAIN_TEXT only, each word run a number or a name (`1B1` reads B1 after a number
+ *  and `1REDUCE(…)` is no call), every call next to its bracket and none inside an array constant. */
+function isWrittenPlainly(blanked: string): boolean {
+  const runs = blanked.match(WORD_RUN) ?? [];
+  const wordsPlain = runs.every((run) => NUMBER_RUN.test(run) || /^[A-Za-z_]/.test(run));
+  return PLAIN_TEXT.test(blanked) && wordsPlain && !SPACED_CALL.test(blanked) && !CALL_IN_ARRAY.test(blanked);
+}
 
 /** `text` with its string literals blanked and its error literals as spaces of their length: an error's `!` is no sheet
  *  qualifier, and a name after its `/` (`#N/A/B1`) is read on its own. */
 const blankedWords = (text: string): string =>
   formulaTokens(blankedLiterals(text), SPREADSHEET_ERRORS)
     .map(({ kind, text: piece }) => (kind === "error" ? " ".repeat(piece.length) : piece))
-    .join("");
+    .join("")
+    .replace(BLANKED_STRING, (literal) => " ".repeat(literal.length));
+
+// A string literal as `blankedLiterals` leaves it: quotes around underscores.
+const BLANKED_STRING = /"_*"/g;
 
 function isFunctionWord(written: WrittenName, isBuiltIn: (name: string) => boolean): boolean {
   // A call spelled like a cell (`LOG10(1)`) is a call: no cell is followed by a bracket.
