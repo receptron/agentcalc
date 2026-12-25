@@ -25,7 +25,8 @@ paths, so those choices are read as before and #693 stays open for them.
 Such a choice was not held before, so `decisionSpans` keeps the spans found with clock answers allowed only where every
 span is one the strict form holds, or where all of these hold: they include every span the strict form holds
 (`keepsEvery`: a choice newly held inside a held decider would replace it); no held decider, a strict sibling's
-included, writes a union or chooses a function (`bindsAsHeld`); no unary plus or range chain is written (the evaluator drops the plus and bounds the chain before `LET` binds, which may bare a union or decision only `LET` finds); and the formula with its held spans written as 0 has
+included, writes a union or chooses a function (`bindsAsHeld`); no unary plus or range chain is written in the text scanned, each fragment the evaluator reads again being scanned on
+its own (the evaluator drops the plus and bounds the chain before `LET` binds, which may bare a union or decision only `LET` finds); and the formula with its held spans written as 0 has
 nothing else that may answer anew, a draw, a clock or a sampler named (a newly held decider would be drawn ahead of it).
 Otherwise it scans again with answers required to answer alike (`spansIn`'s `volatileAnswers`), which gives main's
 spans. `drawnDecision` checks its decider for decisions in that strict form.

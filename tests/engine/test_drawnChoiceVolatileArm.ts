@@ -145,6 +145,10 @@ describe("the spans held with an answer that reads the clock, where the evaluato
     });
   });
 
+  it("hold nothing where a draw is handed to a helper elsewhere, as before", () => {
+    assert.deepEqual(spanTexts("SUM(REDUCE(1,{9},RANDBETWEEN),IF(RAND()<2,A1,TODAY()))", READER), []);
+  });
+
   it("hold nothing where a sampler is named elsewhere, as before", () => {
     assert.deepEqual(spanTexts("SUM(REDUCE(1,{1},LHS)*0,IF(RAND()<0.5,A1,TODAY()))", READER), []);
   });

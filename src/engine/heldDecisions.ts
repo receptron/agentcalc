@@ -187,7 +187,8 @@ function heldText(text: string, reader: DecisionReader, holding: Holding): strin
  *  lacks, whose failure may come ahead of any draw, or nested past Excel's limit. With them, the direct draw the
  *  formula reads first (`leadingDraw`) when nothing else in it draws and it reads no value held ahead, so both are drawn in the order written, as LET
  *  binding them in that order. A choice an answer of which may answer anew is held only where nothing in the formula
- *  outside the held decisions and a held leading draw may answer anew, and no unary plus or range chain is written. */
+ *  outside the held decisions and a held leading draw may answer anew, and bounding range chains and dropping a unary
+ *  plus leave the text scanned as written (each fragment the evaluator reads again is scanned on its own). */
 export function decisionSpans(formula: string, reader: DecisionReader): Span[] {
   if (vetoesDecisions(formula, reader)) return [];
   const loose = spansIn(formula, reader, 0, true);
