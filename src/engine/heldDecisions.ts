@@ -117,6 +117,8 @@ function decisionShaped(text: string, reader: DecisionReader, volatileAnswers: b
   if (!answers.some(isWrittenReference) || !others.every(isWrittenScalar)) return null;
   const alike = (arg: string): boolean => evaluatesAlike(arg, reader.isBuiltIn) && !reader.handsAnew(arg);
   if (!(volatileAnswers ? others : rest).every(alike) || answers.some(reader.namesFunction)) return null;
+  // Beside an answer that may answer anew, a range answer has that one read for each of its cells.
+  if (!answers.every(alike) && !answers.filter(alike).every(isWrittenScalar)) return null;
   if (decider === undefined || (evaluatesAlike(decider, reader.isBuiltIn) && handedDrawStarts(decider).size === 0)) return null;
   const deciderAt = text.indexOf(decider, text.indexOf("(", text.search(CALL_NAME_START)));
   return { decider, decidedBy: (held) => `${text.slice(0, deciderAt)}${held}${text.slice(deciderAt + decider.length)}` };

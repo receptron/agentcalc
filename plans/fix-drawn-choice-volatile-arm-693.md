@@ -13,6 +13,9 @@ FALSE where `LET` binding the decider answers TRUE. IFS, CHOOSE and SWITCH the s
 answers. Such a choice is held as any other: its decider is drawn once, ahead, and the call is read with the held value
 in its place (`decidedBy`), which is the call `LET` binding the decider reads.
 
+Its answers that answer alike must be single values (a cell, a number, a text, a logical): beside a range answer, a
+choice decided by a held value reads its volatile answer once per cell of the range (#732).
+
 Such a choice was not held before, so `decisionSpans` holds it only where the formula, its held spans written as 0,
 draws nothing else; otherwise it scans again with answers required to answer alike (`spansIn`'s `volatileAnswers`),
 which finds the decisions main holds, a choice around one not held included. `drawnDecision` checks its decider for

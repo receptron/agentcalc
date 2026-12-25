@@ -84,6 +84,14 @@ describe("a held choice with an answer that may answer anew", () => {
     );
   });
 
+  it("is not held beside a range answer, as before", () => {
+    const reader = decisionReader(["S", "Sheet2"]);
+    ["ROWS(SWITCH(RANDBETWEEN(1,1),1,RAND(),A1:A12))", "COUNTA(TRIMRANGE(IF(RAND()<2,RAND(),A1:A12)))"].forEach((formula) => {
+      assert.deepEqual(decisionSpans(formula, reader), [], formula);
+      assert.deepEqual(measured(formula).slice(1), [1, formula.startsWith("ROWS") ? 3 : 2], formula);
+    });
+  });
+
   it("is not held where another draw may come around it, as before", () => {
     [
       ["SUM(1+RAND(),IF(RAND()<0.5,A1,RAND()))", "LET(a,1+RAND(),t,RAND()<0.5,SUM(a,IF(t,A1,RAND())))"],
