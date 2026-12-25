@@ -59,6 +59,8 @@ describe("INDEX over a union with an array of positions, read as a reference, an
       [`=CELL("address",${rows})`, [["#VALUE!"]]],
       [`=ROW(${rows})`, [["#VALUE!"], ["#VALUE!"]]],
       [`=COLUMN(${rows})`, [["#VALUE!"], ["#VALUE!"]]],
+      [`=SINGLE(${rows})`, [[3]]],
+      [`=@${rows}`, [[3]]],
     ];
     readers.forEach(([formula, answer]) => assert.deepEqual(drawnBelow(formula, [HIGH, LOW, LOW]), { answer, draws: 1 }, formula));
   });
