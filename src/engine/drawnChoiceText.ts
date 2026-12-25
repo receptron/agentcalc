@@ -15,11 +15,11 @@ import { SPREADSHEET_ERRORS } from "./spreadsheet-errors";
 const REFUSED_CALLS = /^(?:INDIRECT|LET|LAMBDA)$/i;
 
 /** Whether `text` is written only in PERMITTED words, so it can answer no reference and draws only what its words say:
- *  a logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a sheet and a
- *  defined name are refused too; this rejects some texts that answer no reference, on purpose. */
+ *  a logical, or a built-in function it calls or hands over other than INDIRECT, LET and LAMBDA. A cell, a range (`1:1`),
+ *  a sheet and a defined name are refused too; this rejects some texts that answer no reference, on purpose. */
 export function answersNoReference(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const blanked = blankedLiterals(text);
-  return !/[!'[\]]/.test(withoutErrorLiterals(blanked)) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
+  return !/[!'[\]:]/.test(withoutErrorLiterals(blanked)) && writtenNames(blanked).every((written) => isFunctionWord(written, isBuiltIn));
 }
 
 /** `text` without its error literals, whose `!` (`#DIV/0!`) is no sheet qualifier. */

@@ -28,15 +28,11 @@ paths the called form already takes, with no trial read of its own.
 - In computedRangeReads.ts it counts as a drawing argument (`drawsAnew`). Its bare draw name is not taken for a
   callback, so it is kept for the call's own reading, as a called draw is.
 
-- A choosing call that may answer a table, at a range place, is settled as #603 settles a scalar one when its pick
-  is its answer (`picksAsOperand`, tableChoices.ts, pure):
-  - No condition may answer a table, except a REDUCE folding RAND or RANDBETWEEN from a literal, which answers one
-    cell. That exception holds only beside branches answering no table or constants of one shape.
-  - No branch may name a reference.
-  - A table picked after the decision drew is handed to the readers unread. One picked without a draw keeps the call's
-    path.
-  - A picked value is written as the one-cell table `TOCOL(v)`. An error fails the call.
-  - So `SUMIF(E,1,E)` with `E = IF(REDUCE(…)>0,1/0,1)` fails with `#DIV/0!`, as the same choice drawing nothing does.
+- `withoutOneValueFolds` (oneValueFolds.ts, pure) writes each outermost REDUCE that folds RAND or RANDBETWEEN from a
+  literal as the one value it answers, as Excel's REDUCE answers its accumulator. The settlement tests
+  (argumentReadAhead.ts) ask whether an argument may answer a table through it, so #603 settles a handed draw as it
+  settles the called one. So `SUMIF(E,1,E)` with `E = IF(REDUCE(…)>0,1/0,1)` fails with `#DIV/0!`.
+- A cell-like built-in called (`LOG10(1)`) is a call. A range (`1:1`) is refused as a cell is.
 
 ## Scope
 
@@ -44,6 +40,9 @@ Everything else reads as before:
 
 - A choice that may answer a reference keeps its reference and can still be drawn more than once. So can a failing
   decision nested in another choice, and a LET read whole as an operand (`LET(v,X,INDEX(v,1))&"|"`) (#583).
+- A drawing argument that may answer a table loses an error it decides on without drawing, called or handed
+  (`IF(TRUE,1/0,IF(D>0,{1;2},1))`) (#644). Settling such arguments changed shapes, blanks, reference pickers and the
+  identity of a picked draw, so it is left to that issue.
 - A range argument that holds no drawn choice, such as `COUNTIF(REDUCE(…)/0,1)`, is read ahead as before.
 - Where the called draw itself reads out of written order, the handed one now shares that order: MATCH and VLOOKUP
   read a drawing range after their later options (#596).

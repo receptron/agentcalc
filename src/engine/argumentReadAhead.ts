@@ -19,6 +19,7 @@ import { evaluatesAlike } from "./answersAlike";
 import { holdsOffsetOfCalculation } from "./referenceCalls";
 import { type RangeReading } from "./rangeArguments";
 import { endsAtValueCall, namesOnlyKnownSheets } from "./valueCallRangeEnd";
+import { withoutOneValueFolds } from "./oneValueFolds";
 import { holdsChoiceHandingDraw } from "./drawnChoiceText";
 import type { EvaluatorContext } from "./evaluatorContext";
 
@@ -137,7 +138,7 @@ const rangeReadingOf = (context: EvaluatorContext, values: Map<string, FormulaVa
 const settlingTests = (reading: RangeReading): SettlingTests => ({
   decidedAhead: reading.decidedAhead,
   decidedBesideDraws: (arg) => alikeBesideDraws(arg, (name) => functionRegistry.isBuiltIn(name)) && !holdsOffsetOfCalculation(arg),
-  answersTable,
+  answersTable: (arg) => answersTable(withoutOneValueFolds(arg)),
   isRangeChain: isRangeWithNonReferenceText,
   namesSheet: (inner) => !namesOnlyKnownSheets(inner, () => false),
 });

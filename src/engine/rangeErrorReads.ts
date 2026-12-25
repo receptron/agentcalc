@@ -9,7 +9,6 @@ import { isUnion } from "./referenceAreas";
 import { isSoleReference } from "./spillCandidate";
 import { isBareName, writtenNames } from "./calledText";
 import { blankedLiterals } from "./percentOperator";
-import { picksAsOperand } from "./tableChoices";
 import { answersAnew, calledNames } from "./answersAlike";
 import type { SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { CellValue } from "./types";
@@ -48,21 +47,19 @@ export const alikeBesideDraws = (text: string, isBuiltIn: (name: string) => bool
   });
 
 /** Whether the range argument `arg` is settled where it is read: it draws, is not decided ahead only for its draws, and is no reference,
- *  union or range chain, which the readers read as such, nor a table other than a choice deciding by its conditions,
- *  whose chosen table is handed to the readers unread. A text naming a sheet keeps their path: they inspect its
+ *  union, table or range chain, which the readers read as such. A text naming a sheet keeps their path: they inspect its
  *  qualifiers (a missing sheet fails the call whole). */
 export const settlesWhereRead = (arg: string, tests: SettlingTests): boolean => {
   if (isUnion(arg.trim())) return false;
   const inner = stripOuterParens(arg.trim()).trim();
   if (inner === "" || isSoleReference(inner) || !drawsRandomly(inner) || tests.decidedAhead(inner) || !tests.decidedBesideDraws(inner)) return false;
-  return (!tests.answersTable(inner) || picksAsOperand(inner, tests.answersTable)) && !tests.isRangeChain(inner) && !tests.namesSheet(inner);
+  return !tests.answersTable(inner) && !tests.isRangeChain(inner) && !tests.namesSheet(inner);
 };
 
-/** What a settled range argument read as: the reference its choice picks, the operand that may answer a table its
- *  choice picks (for the call to read), the error it is, a value, or nothing settled (a choice left unsettled after it
- *  drew), which the call reads as written. */
+/** What a settled range argument read as: the reference its choice picks, the error it is, a value, or nothing settled
+ *  (a choice left unsettled after it drew), which the call reads as written. */
 export type Settlement =
-  | { readonly kind: "reference" | "operand"; readonly text: string }
+  | { readonly kind: "reference"; readonly text: string }
   | { readonly kind: "error"; readonly code: SpreadsheetErrorCode }
   | { readonly kind: "value"; readonly value: CellValue }
   | { readonly kind: "unsettled" };
@@ -70,7 +67,7 @@ export type Settlement =
 /** The text a settled argument is written as for the call, or null when it stays as written (`written` writes a value
  *  as the operand reading as it, null for one it cannot write, such as a blank element). */
 export function settledText(settlement: Settlement, written: (value: CellValue) => string | null): string | null {
-  if (settlement.kind === "reference" || settlement.kind === "operand") return settlement.text;
+  if (settlement.kind === "reference") return settlement.text;
   if (settlement.kind === "error") return settlement.code;
   return settlement.kind === "value" ? written(settlement.value) : null;
 }

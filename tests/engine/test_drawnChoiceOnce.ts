@@ -8,7 +8,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { valuesOn } from "./formulaAnswers.ts";
 import { handedDrawStarts } from "../../src/engine/drawnOperands.ts";
 import { answersNoReference } from "../../src/engine/drawnChoiceText.ts";
-import { picksAsOperand, withoutOneValueFolds } from "../../src/engine/tableChoices.ts";
+import { withoutOneValueFolds } from "../../src/engine/oneValueFolds.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { holdsDrawnChoice } from "../../src/engine/functions/chosenArgument.ts";
 
@@ -356,45 +356,44 @@ describe("a choice handing a draw beside a function spelled like a cell", () => 
   });
 });
 
-describe("picksAsOperand", () => {
-  const answersTable = (text: string): boolean => text.includes("{") || /REDUCE|RANDARRAY|SAMPLE/.test(text);
-
-  it("tells a choice answering the operand it picks", () => {
-    [
-      "IF(RAND()>0.5,{1;2},1)",
-      `IF(${HANDED_DRAW}>50,{1;2},{2;1})`,
-      `IF(${HANDED_DRAW}>0,1/0,1)`,
-      'IF(REDUCE("a",{1},RAND)>0,1,2)',
-      "CHOOSE(1,{1;2},IF(TRUE,{3},4))",
-      "SWITCH(1,1,{1;2},3)",
-      "IFS(TRUE,SAMPLE({1;2},1))",
-    ].forEach((text) => assert.equal(picksAsOperand(text, answersTable), true, text));
-  });
-
-  it("refuses a condition that may answer a table, a branch naming a reference, and any text but a choice", () => {
-    [
-      "IF(RANDARRAY(1,2)<0.2,1,2)",
-      `IF(${HANDED_DRAW}>50,{1;2},1)`,
-      `IF(${HANDED_DRAW}>50,{1;2},{1;2;3})`,
-      "IF(REDUCE(1,{100},LAMBDA(a,b,RANDBETWEEN(a,b)))>50,1,2)",
-      "IF(REDUCE(B1,{100},RANDBETWEEN)>50,1,2)",
-      "IF(REDUCE(1,{100},RANDARRAY)>50,1,2)",
-      "SWITCH(1,{1;2},3,4)",
-      "CHOOSE({1;2},3,4)",
-      "IF(RAND()>0.5,A1:A3,{1;2})",
-      "IF(RAND()>0.5,INDEX(A1:A3,1),{1;2})",
-      `IF(TRUE,1,IF(${HANDED_DRAW}>{1;2},1,2))`,
-      "IF(TRUE,1,2)+1",
-      "SUM({1;2})",
-      "",
-    ].forEach((text) => assert.equal(picksAsOperand(text, answersTable), false, text));
-  });
-
-  it("writes a REDUCE folding a one-value draw from a literal as its one value", () => {
+describe("withoutOneValueFolds", () => {
+  it("writes a REDUCE folding a one-value draw from a literal as its one value, outermost only", () => {
     assert.equal(withoutOneValueFolds(`${HANDED_DRAW}>50`), "0>50");
-    assert.equal(withoutOneValueFolds(`REDUCE(1,{1},RAND)+REDUCE(0,{2},RANDBETWEEN)`), "0+0");
-    ["REDUCE(1,{1},RANDARRAY)", "REDUCE(A1,{1},RAND)", "REDUCE(1,{1})", 'MAP({1},RAND)&"REDUCE(1,{1},RAND)"'].forEach((text) =>
-      assert.equal(withoutOneValueFolds(text), text),
+    assert.equal(withoutOneValueFolds("REDUCE(1,{1},RAND)+REDUCE(0,{2},RANDBETWEEN)"), "0+0");
+    assert.equal(withoutOneValueFolds(`REDUCE(1,${HANDED_DRAW},RANDBETWEEN)+{1;2}>0+0+0`), "0+{1;2}>0+0+0");
+  });
+
+  it("keeps any other REDUCE, and text naming one", () => {
+    ["REDUCE(1,{1},RANDARRAY)", "REDUCE(A1,{1},RAND)", "REDUCE(1,{1})", "REDUCE(1,{1},LAMBDA(a,b,RAND()))", 'MAP({1},RAND)&"REDUCE(1,{1},RAND)"', ""].forEach(
+      (text) => assert.equal(withoutOneValueFolds(text), text),
     );
+  });
+});
+
+describe("a choice deciding on an error around a handed draw", () => {
+  ["IF(TRUE,1/0,%D)+0", "IFERROR(1/0,IF(TRUE,1/0,%D))", "IF(TRUE,1/0,%D)"].forEach((choice) =>
+    ["=SUMIF(%E,1,%E)", "=COUNTBLANK(%E)"].forEach((template) => {
+      const formula = template.replaceAll("%E", choice).replaceAll("%D", HANDED_DRAW);
+      it(`keeps the error without reading the draw: ${formula}`, () => {
+        assert.equal(answer(formula), "#DIV/0!");
+        assert.equal(callsOf("REDUCE", formula), 0);
+      });
+    }),
+  );
+});
+
+describe("a choice deciding on an error that may answer a table", () => {
+  it("reads as the same choice calling the draw", () => {
+    const choice = "IF(TRUE,1/0,IF(%D>0,{1;2},1))";
+    [`=SUMIF(${choice},1,${choice})`, `=COUNTBLANK(${choice})`].forEach((formula) =>
+      assert.equal(answer(formula.replaceAll("%D", HANDED_DRAW)), answer(formula.replaceAll("%D", "RANDBETWEEN(1,100)")), formula),
+    );
+  });
+});
+
+describe("a choice handing a draw beside a whole row", () => {
+  it("may answer a reference, so it is no reference-free choice", () => {
+    assert.equal(holdsDrawnChoice(`IF(TRUE,1:1,${HANDED_DRAW})`), false);
+    assert.equal(holdsDrawnChoice(`IF(TRUE,A:A,${HANDED_DRAW})`), false);
   });
 });
