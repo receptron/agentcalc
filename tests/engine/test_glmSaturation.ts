@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { saturatedExactly } from "../../src/engine/functions/glm-saturation-math.ts";
+import { saturatedCandidate, saturatedExactly } from "../../src/engine/functions/glm-saturation-math.ts";
 
 const ONES = [1, 1, 1, 1];
 const X = [0, 0, 1, 1];
@@ -35,5 +35,16 @@ describe("saturatedExactly", () => {
     assert.equal(saturatedExactly({ successes: [1], trials: [], columns: [[1]], exponents: [0] }, [1]), false);
     assert.equal(saturatedExactly({ successes: [Number.NaN], trials: [2], columns: [[1]], exponents: [0] }, [0.5]), false);
     assert.equal(saturatedExactly({ successes: [1], trials: [2], columns: [[Number.POSITIVE_INFINITY]], exponents: [0] }, [0]), false);
+  });
+
+  it("takes beta, else its constant alone, whichever is saturated, and the constant only with a constant column", () => {
+    const halves = { successes: [1, 3, 1, 1], trials: [4, 4, 2, 2], columns: [ONES, X], exponents: [0, 0] };
+    assert.deepEqual(saturatedCandidate(halves, HALVES_FIT, true), HALVES_FIT);
+    assert.deepEqual(saturatedCandidate(halves, [0.5, Number.MIN_VALUE], true), HALVES_FIT);
+    assert.equal(saturatedCandidate(halves, [0.5, Number.MIN_VALUE], false), null);
+    assert.equal(saturatedCandidate(halves, [0.25, 0], true), null);
+    const sloped = { ...halves, successes: [1, 1, 3, 3], trials: [4, 4, 4, 4] };
+    assert.deepEqual(saturatedCandidate(sloped, [0.25, 0.5], true), [0.25, 0.5]);
+    assert.equal(saturatedCandidate(sloped, [0.25, 0.5 + Number.EPSILON], true), null);
   });
 });

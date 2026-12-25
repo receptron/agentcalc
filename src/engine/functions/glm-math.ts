@@ -58,9 +58,9 @@ export interface GlmModel {
   mleScale: boolean;
   /** The observed parts where the link reaches the family's edge at a finite predictor. */
   observed?: ObservedModel;
-  /** Whether beta is the saturated fit exactly, over the user's own numbers; where given, a fit the rows' interior
-   *  check refuses is retried over repeated rows merged. */
-  saturatedAt?: (beta: readonly number[]) => boolean;
+  /** beta, or a coefficient vector near it, that is exactly the saturated fit over the user's own numbers, else
+   *  null; where given, a fit the rows' interior check refuses is taken when it is. */
+  saturatedNear?: (beta: readonly number[]) => number[] | null;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -419,20 +419,15 @@ function interiorFit(data: GlmData, model: GlmModel, beta: number[], remaining: 
   const { accepted, step } = observedCheck(data, model, observed, beta);
   // An accepted fit's correction is within a small share of its room, so one more full step settles it to rounding.
   if (accepted) return (step === null ? null : improvingMove(data, model, observed, beta, step, 0)) ?? beta;
-  if (step === null || remaining === 0) return mergedInterior(data, model, observed, beta);
+  if (step === null || remaining === 0) return saturatedInterior(model, beta);
   const next = improvingMove(data, model, observed, beta, step, MAX_HALVINGS);
-  return next === null ? mergedInterior(data, model, observed, beta) : interiorFit(data, model, next, remaining - 1);
+  return next === null ? saturatedInterior(model, beta) : interiorFit(data, model, next, remaining - 1);
 }
 
-/** beta where the rows' own check could not accept it but the check over repeated rows merged does: repeated rows'
- *  large scores can cancel exactly while their rounding bound does not, and merged those scores never form. Taken only
- *  where beta is exactly the saturated fit, whose likelihood no fit exceeds; else #NUM!. */
-function mergedInterior(data: GlmData, model: GlmModel, observed: ObservedModel, beta: number[]): Read<number[]> {
-  if (model.saturatedAt?.(beta) !== true) return NUM_ERROR;
-  const merged = mergedRows(data.ys, data.weights, data.design);
-  if (merged.counts.every((count) => count === 1)) return NUM_ERROR;
-  return observedCheck(merged, model, observed, beta).accepted ? beta : NUM_ERROR;
-}
+/** The exactly saturated fit near beta where the rows' own check could not accept beta, else #NUM!: repeated rows'
+ *  large scores can cancel exactly while their rounding bound does not, and a fit matching every group's share has
+ *  the largest likelihood any fit can, inside the range when every share is. */
+const saturatedInterior = (model: GlmModel, beta: number[]): Read<number[]> => model.saturatedNear?.(beta) ?? NUM_ERROR;
 
 /** The maximum-likelihood fit, or #NUM!. */
 export function fitGlm(data: GlmData, model: GlmModel): Read<GlmFit> {

@@ -16,7 +16,7 @@ import { isOversizedTable } from "./linest-math";
 import { logitDesign, zSummary } from "./logit-math";
 import { nearOneExponent } from "./pairScale";
 import { observedFor } from "./glm-observed-math";
-import { saturatedExactly } from "./glm-saturation-math";
+import { saturatedCandidate } from "./glm-saturation-math";
 import { olsData, type OlsData } from "./ols";
 import { coefficientCount, shown, summaryArg, weightsArg } from "./poisson-wls";
 import { isLeftOut, optionalNumberArg } from "./table-args";
@@ -85,7 +85,7 @@ const glmHandler: FunctionHandler = (args, context) => {
   const columns = [...(read.withConstant ? [read.data.ys.map(() => 1)] : []), ...read.data.columns];
   const saturation = { successes: read.data.ys, trials, columns, exponents };
   const saturating = name === "binomial" && model.link === LINKS.identity;
-  const fit = fitGlm(glmData, saturating ? { ...model, saturatedAt: (beta) => saturatedExactly(saturation, beta) } : model);
+  const fit = fitGlm(glmData, saturating ? { ...model, saturatedNear: (beta) => saturatedCandidate(saturation, beta, read.withConstant) } : model);
   if (isSpreadsheetErrorValue(fit)) return fit;
   const table = zSummary({ fit, exponents, withConstant: read.withConstant, names: read.names }, read.yName, glmRows(model, glmData, fit));
   return shown(table, summary, coefficientCount(read));

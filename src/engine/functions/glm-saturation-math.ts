@@ -19,7 +19,9 @@ function groupsOf(columns: readonly (readonly number[])[], rows: number): number
   const groups = new Map<string, number[]>();
   Array.from({ length: rows }, (_, row) => row).forEach((row) => {
     const key = JSON.stringify(columns.map((column) => column[row] ?? 0));
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [row]);
+    else group.push(row);
   });
   return [...groups.values()];
 }
@@ -48,4 +50,12 @@ export function saturatedExactly(data: SaturationData, beta: readonly number[]):
     const first = rows[0] ?? 0;
     return successes > 0n && successes < trials && successes << shift === trials * predictorUnits(data, beta, first, top);
   });
+}
+
+/** beta, or else beta with only its constant kept, whichever is exactly the saturated fit; null when neither is: a
+ *  fit whose groups all share one share can settle a slope rounding away from 0. */
+export function saturatedCandidate(data: SaturationData, beta: readonly number[], withConstant: boolean): number[] | null {
+  const constantOnly = beta.map((coefficient, j) => (j === 0 ? coefficient : 0));
+  const candidates = withConstant ? [[...beta], constantOnly] : [[...beta]];
+  return candidates.find((candidate) => saturatedExactly(data, candidate)) ?? null;
 }
