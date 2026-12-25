@@ -34,7 +34,7 @@ function renaming(name: string, argsStr: string, rewritten: string): (key: strin
   const [head, tail, renamedTail] = [readAheadKey(name, [], 0).split("\u0000")[0] ?? "", tailOf(args), tailOf(after)];
   return (key) => {
     const [keyName, at = "", ...rest] = key.split("\u0000");
-    const isPlace = keyName === head && /^\d+$/.test(at) && Number(at) < args.length;
+    const isPlace = keyName === head && String(Number(at)) === at && Number.isInteger(Number(at)) && Number(at) < args.length;
     return isPlace && rest.join("\u0000") === tail ? [keyName, at, renamedTail].join("\u0000") : key;
   };
 }
