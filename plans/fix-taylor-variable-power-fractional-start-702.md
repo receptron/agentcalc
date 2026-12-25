@@ -12,7 +12,7 @@ doubles builds f^m as a product of exact coefficients, so it admitted only m = g
   - `boundedPowerStart(f₀, m)`: f₀^m as 2^n · e^(m·ln(mantissa) + frac·ln 2), with f₀ = mantissa · 2^e and e·m split
     exactly by TwoProduct into n + frac; its bound is a power of two at least (2|m| + 4)·EPS, covering Math.log,
     Math.exp and the roundings. Unbounded for a base not above 0, an m that is not finite, an n past the exponents the
-    bounded route carries, or an exponential (about e^(±0.7·m)) that is no normal double, whose rounding that bound does
+    bounded route carries, or a computed exponential (its argument at most (|m| + 0.501)·ln 2 in size) that is no normal double, whose rounding that bound does
     not cover.
   - `powerStep`: Miller's recurrence p_k = Σ ((m + 1)·j − k)·f_j·p_{k−j} / (k·f₀) as a bounded step, the weights exact
     for a whole m below 2^40 and bounded by their rounding otherwise.

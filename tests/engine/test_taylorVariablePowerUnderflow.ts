@@ -43,6 +43,8 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,(1E-200+x)^(2.5+x)),0,1)", [0, 2.5e-300]],
   ["=TAYLOR(LAMBDA(x,(1E-200+x)^(3+x)),0,2)", [0, 0, 3e-200]],
   ["=TAYLOR(LAMBDA(x,(1E-120+x)^(3.25-x)),0,4)", [0, 3.25e-270, 3.65625e-150, 1.5234375e-30, 9.521484375e88]],
+  ["=TAYLOR(LAMBDA(x,(1E200+x)^(-2+1E200*x)),0,1)", [0, 4.6051701859880914e-198]],
+  ["=TAYLOR(LAMBDA(x,(1E200+x)^(-2.5+1E200*x)),0,1)", [0, 4.605170185988092e-298]],
 ];
 
 const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");

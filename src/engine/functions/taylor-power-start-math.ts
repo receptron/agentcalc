@@ -31,8 +31,8 @@ function powerOfTwoAbove(value: number): number {
 }
 
 /** f₀^m as 2^n · e^(m·ln(mantissa) + frac·ln 2), where f₀ = mantissa · 2^e and e·m = n + frac exactly (e·m split by
- *  TwoProduct); unbounded where n passes what the bounded route carries, or where the exponential, about e^(±0.7·m),
- *  is no normal double, whose rounding the bound does not cover. */
+ *  TwoProduct); unbounded where n passes what the bounded route carries, or where the computed exponential, whose
+ *  argument is at most (|m| + 0.501)·ln 2 in size, is no normal double, whose rounding the bound does not cover. */
 export function boundedPowerStart(f0: number, m: number): Bounded {
   const { mantissa, exponent } = scaledOf(f0);
   const [high, low] = twoProduct(exponent, m);

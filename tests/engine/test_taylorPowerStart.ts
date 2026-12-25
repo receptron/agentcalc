@@ -36,6 +36,8 @@ describe("boundedPowerStart", () => {
     assert.ok(holds(boundedPowerStart(2 ** -301, 2.5), { mantissa: Math.SQRT2, exponent: -753 }));
     assert.ok(holds(boundedPowerStart(2 ** -400, 3), { mantissa: 1, exponent: -1200 }));
     assert.ok(holds(boundedPowerStart(2 ** 600, -2), { mantissa: 1, exponent: -1200 }));
+    // e·m = −1001 − 1001·EPS, whose low part TwoProduct keeps: dropped, it moves the power by about 16 EPS.
+    assert.ok(holds(boundedPowerStart(2 ** -1001, 1 + Number.EPSILON), { mantissa: 2 ** (-1001 * Number.EPSILON), exponent: -1001 }));
   });
 
   it("agrees with Math.pow where the power is a normal double", () => {
@@ -56,6 +58,7 @@ describe("boundedPowerStart", () => {
       [0.5, Number.POSITIVE_INFINITY],
       [1e-200, 1e300],
       [1.5, -1900],
+      [1.5, -1830],
       [1.5, 1900],
     ].forEach(([f0 = 0, m = 0]) => assert.deepEqual(boundedPowerStart(f0, m), UNBOUNDED, `${f0}^${m}`));
   });
