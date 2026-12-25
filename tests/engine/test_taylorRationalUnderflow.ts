@@ -9,6 +9,9 @@ import assert from "node:assert/strict";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
+import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
+import { taylorCoefficients } from "../../src/engine/functions/taylor-mode.ts";
 
 const VOUCHED = 2 ** -40;
 // A reference's scale bounds every term its coefficient sums; a route keeping each term to VOUCHED stays within this.
@@ -19,6 +22,15 @@ const SUBNORMAL_ROUNDING = 2 ** -1074;
 const LEAST_ANSWERED_SHARE = 0.9;
 
 const answerOf = (formula: string): CellValue[] => spilledColumnBeside(formula, [[0]]);
+
+/** The names a LAMBDA body read from the worksheet while TAYLOR worked it at x0 to order 1. */
+function namesRead(body: string, x0: number): string[] {
+  const node = parseBody(body, ["x"], new ExprStore());
+  assert.ok(node !== null, body);
+  const read: string[] = [];
+  taylorCoefficients(node, { variable: "x", x0, order: 1, constantValue: (text) => (read.push(text), 1) });
+  return read;
+}
 
 const isNumbers = (values: readonly CellValue[]): values is number[] => values.every((value) => typeof value === "number");
 
@@ -257,6 +269,12 @@ describe("TAYLOR keeps rational arithmetic from underflow", () => {
 
   it("refuses an IF whose condition is refused before reading either arm", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,IF(1E-200*1E-200*1E300,x,A1)),1E-200,1)", [["abc"]]), ["#NUM!"]);
+  });
+
+  it("reads nothing past a refused value", () => {
+    assert.deepEqual(namesRead("IF(1E-200*1E-200*1E300,x,IF(A1,1,2))", 1e-200), []);
+    assert.deepEqual(namesRead("IF(x*x/x>A1,x,2*x)", 1e-200), []);
+    assert.deepEqual(namesRead("EXP(x*x/x)+A1", 1e-200), ["A1"]);
   });
 
   it("agrees with mpmath on drawn formulas, or is #NUM!", () => {

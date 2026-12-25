@@ -44,7 +44,7 @@ const COMPARE: Readonly<Record<ComparisonOperator, (a: number, b: number) => boo
 export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | SpreadsheetError {
   const { evaluate, isRefused } = guardedEvaluator(point);
   const evaluated = evaluate(root);
-  const answer = isRefused(root) ? NUM_ERROR : evaluated;
+  const answer = isSeries(evaluated) && isRefused(root) ? NUM_ERROR : evaluated;
   const underflowed = recoveredUnderflow(root, point, evaluate);
   if (underflowed !== null) return underflowed;
   if (!isSpreadsheetErrorValue(answer)) return answer;
@@ -58,17 +58,13 @@ function guardedEvaluator(point: TaylorPoint): { evaluate: (node: Expr) => Outco
   const evaluate = (node: Expr): Outcome => {
     const known = memo.get(node.id);
     if (known) return known;
-    const outcome = refusedCondition(node) ? NUM_ERROR : guarded(node, finite(seriesOf(node, { point, length, evaluate, steady, settled })));
+    const outcome = readsRefused(node) ? NUM_ERROR : guarded(node, finite(seriesOf(node, { point, length, evaluate, steady, settled })));
     memo.set(node.id, outcome);
     return outcome;
   };
-  const guarded = (node: Expr, plain: Outcome): Outcome =>
-    !isSeries(plain) ? plain : strictlyRead(node, evaluate, settled).some(guard.isRefused) ? NUM_ERROR : guard.kept(node, plain);
-  // An IF's condition is checked before an arm is picked, so a refused condition reads neither arm.
-  const refusedCondition = (node: Expr): boolean => {
-    const condition = node.kind === "call" && node.name === "IF" ? node.args[0] : undefined;
-    return condition !== undefined && isSeries(evaluate(condition)) && guard.isRefused(condition);
-  };
+  const guarded = (node: Expr, plain: Outcome): Outcome => (isSeries(plain) ? guard.kept(node, plain) : plain);
+  // Checked before the node reads them, so nothing (an IF's arm included) is worked from a refused value.
+  const readsRefused = (node: Expr): boolean => strictlyRead(node, evaluate, settled).some((child) => isSeries(evaluate(child)) && guard.isRefused(child));
   const settled = settledNear(steady, evaluate);
   const guard = rangeGuard(evaluate, steady, settled);
   return { evaluate, isRefused: guard.isRefused };
