@@ -58,6 +58,8 @@ export interface GlmModel {
   mleScale: boolean;
   /** The observed parts where the link reaches the family's edge at a finite predictor. */
   observed?: ObservedModel;
+  /** Whether the log-likelihood is concave in the coefficients, so any start inside the range reaches the one maximum. */
+  concave?: boolean;
 }
 
 /** A settled fit: LOGIT's coefficients, covariance and log-likelihood, with the means and the scale. */
@@ -267,18 +269,31 @@ function irlsFrom(data: MergedRows, model: GlmModel, beta: number[], previous: n
 /** Whether every mean at beta is inside the family's range. */
 const meansInside = (data: GlmData, model: GlmModel, beta: readonly number[]): boolean => !isSpreadsheetErrorValue(meansOf(model, etasAt(data.design, beta)));
 
-/** The constant-only fit at the average, through whichever column is the constant; without one, the columns'
- *  weighted least-squares fit to that constant predictor, which scales with each column's units. Null where neither forms. */
+/** The constant-only fit at the average, through whichever column is the constant; null without one. */
 function constantFit(data: GlmData, model: GlmModel, average: number): number[] | null {
   const constant = constantEntry(data.design);
-  const target = model.link.link(average);
-  if (constant !== null) return data.design.map((_, j) => (j === constant.column ? target / constant.entry : 0));
+  return constant === null ? null : data.design.map((_, j) => (j === constant.column ? model.link.link(average) / constant.entry : 0));
+}
+
+// The projection's solve error grows with the design's condition; a start this near the edge, relative to the
+// predictor's terms, is on it in some units and inside it in others, so it is not taken.
+const START_MARGIN_SHARE = Math.sqrt(Number.EPSILON);
+
+/** Without a constant column, the columns' weighted least-squares fit to the constant predictor at the average, which
+ *  scales with each column's units; only for a concave log-likelihood, where any start inside reaches the maximum, and
+ *  only where every mean is inside the range by more than a share of the largest row's terms. */
+function projectedStart(data: GlmData, model: GlmModel, average: number): number[] | null {
+  if (model.concave !== true || constantEntry(data.design) !== null) return null;
   const projected = weightedRegression(
     data.design,
     data.weights,
-    data.ys.map(() => target),
+    data.ys.map(() => model.link.link(average)),
   );
-  return isSpreadsheetErrorValue(projected) ? null : projected;
+  if (isSpreadsheetErrorValue(projected)) return null;
+  const sizes = rowSizes(data, projected);
+  const margin = START_MARGIN_SHARE * sizes.reduce((largest, size) => Math.max(largest, size), 0);
+  const means = etasAt(data.design, projected).map(model.link.mean);
+  return means.every((mean) => model.family.validMean(mean - margin) && model.family.validMean(mean + margin)) ? projected : null;
 }
 
 /** IRLS from the starting means. A first step that leaves the range (an intercept of exactly 0 under the identity
@@ -289,7 +304,7 @@ function irls(data: GlmData, model: GlmModel, starts: readonly number[], average
   // Past the starting means every step is a function of the design rows' means, which repeated rows share.
   const merged = mergedRows(data.ys, data.weights, data.design);
   if (meansInside(merged, model, first)) return irlsFrom(merged, model, first, null, MAX_ITERATIONS);
-  const inside = constantFit(merged, model, average);
+  const inside = constantFit(merged, model, average) ?? projectedStart(merged, model, average);
   const moved = inside !== null && meansInside(merged, model, inside) ? dampedMove(merged, model, inside, first, null, MAX_HALVINGS) : null;
   return moved === null ? NUM_ERROR : irlsFrom(merged, model, moved, null, MAX_ITERATIONS);
 }

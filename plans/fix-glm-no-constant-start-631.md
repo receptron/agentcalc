@@ -1,4 +1,4 @@
-# fix: a GLM without a constant starts inside the range in any units (#631)
+# fix: a binomial or Poisson identity GLM without a constant starts inside the range in any units (#631)
 
 ## Problem
 
@@ -10,13 +10,24 @@ was nothing to halve toward, so only a rounding error in the right direction let
 
 ## Fix
 
-`constantFit` in `glm-math.ts`: without a constant column, the start to halve toward is the columns' weighted
-least-squares fit to the constant predictor at the average, link(ȳ). It scales with each column's units, so the
-halving, and with it the verdict, does not depend on them. It is used, as the constant-only fit is, only where all its
-means are inside the range; otherwise the answer is `#NUM!` as before.
+`glm-math.ts`: without a constant column, `projectedStart` gives the point to halve toward: the columns' weighted
+least-squares fit to the constant predictor at the average, link(ȳ), which scales with each column's units. It is taken
+only where both hold:
+
+- the log-likelihood is concave in the coefficients (`GlmModel.concave`, set for the binomial and Poisson identity
+  fits), so any start inside the range reaches the one maximum. Elsewhere IRLS from such a start can settle on a
+  local optimum below the best (Codex's negative binomial and gamma identity and Gaussian inverse cases), so those
+  stay `#NUM!` as on main;
+- every mean is inside the range by more than √ε of the largest row's terms. A projected start that is on the edge in
+  real arithmetic lands inside or outside by rounding, which depends on the units; within the margin it is not taken.
 
 ## Verification
 
-- `test_glmUnits.ts`: #631's rows fit their maximum (1/(8s), 1/4) at every edge scale and more (red on main).
-- The GLM suites are otherwise unchanged; this path is reached only where the first step leaves the range and there
-  is no constant column, which was `#NUM!` before.
+- `test_glmUnits.ts`: #631's rows fit their maximum (1/(8s), 1/4) at every edge scale and more (red on main). Rows
+  whose projected start is on the edge give `#NUM!` at every unit main does. Codex's three non-concave fits stay
+  `#NUM!`.
+- Mutations that each go red: the projected start dropped; the concavity condition dropped; the margin set to 0.
+
+## Not in scope
+
+- A start on the edge in real arithmetic: main's own path fits such rows at some units and not others (#681).

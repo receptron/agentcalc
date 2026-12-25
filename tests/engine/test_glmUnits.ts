@@ -49,6 +49,43 @@ const NEAR_POISSON_ALPHA = 1e-6;
 const NO_CONSTANT_OUTCOMES = [1, 0, 1, 0];
 const NO_CONSTANT_X = [1, 0, 0, 3];
 const NO_CONSTANT_OTHER = [0, 1, 1, 1];
+// The projected start's slope is 0 in real arithmetic, so the first row's mean is on the range's edge.
+const ON_EDGE_OTHER = [0, 1, 1, 2];
+// Units where main's own start answers #NUM! too; at some others it fits, unit-dependently (#681).
+const ON_EDGE_SCALES = [1, 2, 3, 4, 7, 21, 0.5, -1, -2];
+// Codex's fits where IRLS from a projected start settles on a local optimum below the best.
+const NOT_CONCAVE_FITS = [
+  {
+    formula: '=GLM(A2:A6,B2:C6,"negativebinomial","identity",FALSE,TRUE,,10)',
+    rows: [
+      ["y", "x", "z"],
+      [0, 1, 0],
+      [1, -1, 3],
+      [20, 2, 2],
+      [1, -1, 1],
+      [10, 1, 1],
+    ],
+  },
+  {
+    formula: '=GLM(A1:A5,B1:C5,"gamma","identity",FALSE)',
+    rows: [
+      [1, 10, 5],
+      [1, -1, 1],
+      [1, -1, 2],
+      [100, 10, 3],
+      [500, 0, 1],
+    ],
+  },
+  {
+    formula: '=GLM(A1:A4,B1:C4,"gaussian","inverse",FALSE)',
+    rows: [
+      [0, -2, 1],
+      [0, -2, -3],
+      [2, 1, -1],
+      [6, 0, -3],
+    ],
+  },
+];
 const NO_CONSTANT_SLOPE = 1 / 8;
 const NO_CONSTANT_OTHER_COEFFICIENT = 1 / 4;
 const NO_CONSTANT_SCALES = [2, 4, 0.5];
@@ -401,6 +438,24 @@ describe("GLM's slow or edge-side fits in any units", () => {
         assert.ok(isNear(error, unitError, SETTLED_TOLERANCE), `complement ${complement} at ${scale}: ${error} against ${unitError}`);
       });
     });
+  });
+});
+
+describe("GLM's start without a constant column, where it is not taken", () => {
+  it("gives one verdict in every unit where the projected start lies on the range's edge", () => {
+    const formula = '=GLM(A1:A4,B1:C4,"binomial","identity",FALSE)';
+    const verdicts = ON_EDGE_SCALES.map((scale) => {
+      const rows = NO_CONSTANT_OUTCOMES.map((y, row) => [y, scale * (NO_CONSTANT_X[row] ?? 0), ON_EDGE_OTHER[row] ?? 0]);
+      return spilledBeside(formula, rows)[0]?.[0];
+    });
+    assert.deepEqual(
+      verdicts,
+      verdicts.map(() => "#NUM!"),
+    );
+  });
+
+  it("keeps refusing a fit without a constant whose log-likelihood is not concave", () => {
+    NOT_CONCAVE_FITS.forEach(({ formula, rows }) => assert.equal(spilledBeside(formula, rows)[0]?.[0], "#NUM!", formula));
   });
 });
 
