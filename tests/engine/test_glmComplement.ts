@@ -20,6 +20,12 @@ describe("the side a binomial identity fit is taken on", () => {
     assert.equal(failureSide([0, 4, 2], [4, 4, 4], [ONES, XS]), null);
   });
 
+  it("keeps the successes where some row's trials less its successes would round", () => {
+    const [trials, share] = [2 ** 120, 0.25 + 2 ** -54];
+    assert.equal(failureSide([share * trials, trials - 1, trials - 1], [trials, trials, trials], [ONES, XS]), null);
+    assert.notEqual(failureSide([0.25 * trials, trials - 2 ** 70, trials - 2 ** 70], [trials, trials, trials], [ONES, XS]), null);
+  });
+
   it("keeps the successes where the design has no constant column", () => {
     assert.equal(failureSide([TRIALS - 1, 3e14, 4e14], [TRIALS, TRIALS, TRIALS], [XS]), null);
     assert.equal(failureSide([3, 3], [4, 4], []), null);

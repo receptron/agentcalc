@@ -23,6 +23,7 @@ const STRATA_OUTCOMES = [0, 0, 1, 1, 1, 0];
 const COUNTS = [1, 2, 1, 3, 4, 5];
 const COEFFICIENT_COLUMN = 1;
 const ERROR_COLUMN = 2;
+const Z_COLUMN = 3;
 const SLOPE_ROW_WITH_CONSTANT = 2;
 const SLOPE_ROW_ALONE = 1;
 const BINOMIAL_TRIALS = [4, 16];
@@ -415,6 +416,19 @@ describe("GLM's binomial identity fit near all its trials, taken on its failures
         });
       }),
     );
+  });
+
+  it("keeps the successes where the failures would round away a difference between rows", () => {
+    const [trials, apart] = [2 ** 120, 2 ** -54];
+    const grouped = [0.25 + apart, 0.25 - apart, 0.875, 0.875].map((share, row) => [share * trials, row < 2 ? 0 : 1, trials]);
+    const pearson = spilledBeside('=GLM(A1:A4,B1:B4,"binomial","identity",,,,C1:C4)', grouped).find((row) => row[0] === "Pearson chi2")?.[1];
+    assert.equal(pearson, (2 * trials * apart ** 2) / (0.25 * 0.75));
+    const contrast = [
+      [0.25 - apart, -1],
+      [0.25 + apart, 1],
+    ].map(([share = 0, x = 0]) => [share * 2 ** 112, x, 2 ** 112]);
+    const slopeZ = numberAt(spilledBeside('=GLM(A1:A3,B1:B3,"binomial","identity",,,,C1:C3)', [...contrast, [1, 0, 1]]), 2, Z_COLUMN);
+    assert.ok(slopeZ > 1, `${slopeZ}`);
   });
 
   it("answers a constant column's share and standard error near all the trials in any units", () => {
