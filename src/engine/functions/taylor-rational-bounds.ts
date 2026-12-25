@@ -9,7 +9,7 @@
  */
 
 import { scaledOf, scaledSum, type Piece } from "./exact-residual-math";
-import { boundedStep, exact, UNBOUNDED, withinLimit, type Bounded } from "./rangeKeptRecurrence";
+import { boundedStep, boundKeepsPlain, exact, reachBeyond, UNBOUNDED, type Bounded } from "./rangeKeptRecurrence";
 import { plainValue } from "./scaledNumber";
 import { finestBinaryPlace } from "./doubleBits";
 import {
@@ -45,11 +45,7 @@ type Step = (series: BoundedSeries, k: number) => Bounded;
 
 const SMALLEST_NORMAL_POWER = -1022;
 const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_POWER;
-// Below half the smallest subnormal a value rounds to 0, whatever its bound within it.
-const HALF_SMALLEST_POWER = -1075;
 const ROUNDING = Number.EPSILON;
-// A normal plain coefficient is refused where the bound shows it farther than this, relatively, from the truth.
-const PLAIN_KEPT_LIMIT = 2 ** -40;
 // A normal value is read as exact only where its bound holds it within this, relatively: its own rounding.
 const TRUSTED_LIMIT = Number.EPSILON;
 // The reciprocal's bound is worked in rounded arithmetic; this keeps it above what it bounds.
@@ -118,53 +114,12 @@ function reciprocal({ value, uncertainty }: Bounded): Bounded | null {
   return { value: inverse, uncertainty: scaledSum(pieces) };
 }
 
-/** Whether every value a bound allows is at most half the smallest subnormal, so rounds to 0 (a tie to the even 0). */
-function roundsToZero({ value, uncertainty }: Bounded): boolean {
-  const beyondHalf = scaledSum([
-    [Math.abs(value.mantissa), value.exponent],
-    [uncertainty.mantissa, uncertainty.exponent],
-    [-1, HALF_SMALLEST_POWER],
-  ]);
-  return beyondHalf.mantissa <= 0;
-}
-
 /** Whether a coefficient answered from the bounded route may be taken as the plain route takes it: a normal double that
  *  is its bound's rounded centre, the bound holding it within its own rounding, or the bounded value itself, known
  *  exactly. Any other is read through its bound: a product or power can lift what it lost. */
 const isExactlyKept = (value: number, bounded: Bounded): boolean =>
   (Math.abs(value) >= SMALLEST_NORMAL && value === plainValue(bounded.value) && reachBeyond(value, bounded, 1, [TRUSTED_LIMIT * Math.abs(value), 0]) <= 0) ||
   (bounded.uncertainty.mantissa === 0 && value === plainValue(bounded.value));
-
-/** The sign of |value − centre| + side·uncertainty − tolerance: with side 1, whether some value the bound allows lies
- *  farther from value than the tolerance; with side −1, whether every value does. */
-function reachBeyond(value: number, { value: centre, uncertainty }: Bounded, side: number, [size, scale]: Piece): number {
-  const offset = scaledSum([
-    [value, 0],
-    [-centre.mantissa, centre.exponent],
-  ]);
-  const reach = scaledSum([
-    [Math.abs(offset.mantissa), offset.exponent],
-    [side * uncertainty.mantissa, uncertainty.exponent],
-    [-size, scale],
-  ]);
-  return Math.sign(reach.mantissa);
-}
-
-/** Whether the bounded route vouches for a coefficient: within the limit of itself, or within half the smallest
- *  subnormal of 0. */
-const vouched = (coefficient: Bounded): boolean =>
-  (coefficient.value.mantissa === 0 && coefficient.uncertainty.mantissa === 0) || withinLimit(coefficient) || roundsToZero(coefficient);
-
-/** Whether the bound shows the plain coefficient off: farther from every value it allows than the limit of itself, or,
- *  below the normal doubles, than half a step of their grid, which a correct rounding stays within. */
-function plainShownOff(plainCoefficient: number, bounded: Bounded): boolean {
-  if (!Number.isFinite(plainCoefficient)) return true;
-  const tolerance: Piece = Math.abs(plainCoefficient) >= SMALLEST_NORMAL ? [PLAIN_KEPT_LIMIT * Math.abs(plainCoefficient), 0] : [1, HALF_SMALLEST_POWER];
-  return reachBeyond(plainCoefficient, bounded, -1, tolerance) > 0;
-}
-
-/** Whether a tainted coefficient's plain value stands: the bound vouches for it and does not show it off. */
-const boundKeepsPlain = (plainCoefficient: number, bounded: Bounded): boolean => vouched(bounded) && !plainShownOff(plainCoefficient, bounded);
 
 /** a_k − Σ_{j≥1} b_j q_{k−j}, summed in divideSeries's order. */
 const plainNumerator = (a: Series, b: Series, q: Series, k: number): number =>
